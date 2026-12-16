@@ -1,0 +1,347 @@
+import { mkdirSync } from 'node:fs';
+import { dirname } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { gzipSync } from 'node:zlib';
+import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
+import type { RawDetail, RawListItem } from './types.ts';
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+
+-- One row per lot, as it stands now.
+CREATE TABLE IF NOT EXISTS lots (
+  id INTEGER PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'open',  -- open; closed: ended, final_price is its last price; withdrawn: gone before its end
+  title TEXT NOT NULL,
+  year INTEGER,
+  make TEXT,
+  model TEXT,
+  trim TEXT,
+  vin TEXT,
+  odometer_km INTEGER,
+  specs TEXT,                           -- gcc, imported or null
+  flags TEXT NOT NULL DEFAULT '[]',     -- JSON: salvage, insurance_cancelled, wrong_odometer, accident
+  price INTEGER,                        -- current bid, AED
+  bids INTEGER NOT NULL DEFAULT 0,
+  min_increment INTEGER,
+  ends_at TEXT,                         -- UTC
+  approved INTEGER,                     -- as the live channel sends it; its meaning is not documented
+  url TEXT NOT NULL,
+  image TEXT,
+  detail TEXT,                          -- LotDetail, JSON
+  list_raw TEXT,                        -- the list item as the site sent it
+  detail_raw BLOB,                      -- the page data as the site sent it, gzip
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  detail_at TEXT,                       -- null: details to read (new lot, or its description changed)
+  last_bid_at TEXT,
+  closed_at TEXT,
+  final_price INTEGER
+);
+CREATE INDEX IF NOT EXISTS lots_status ON lots(status, ends_at);
+
+-- Every change the site made to a lot, field by field (bids are in their own table).
+CREATE TABLE IF NOT EXISTS changes (
+  lot_id INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  source TEXT NOT NULL,                 -- list, detail or live
+  field TEXT NOT NULL,
+  old TEXT,
+  new TEXT
+);
+CREATE INDEX IF NOT EXISTS changes_lot ON changes(lot_id, at);
+
+-- Every bid seen on the live channel. Nothing about the bidder is kept.
+CREATE TABLE IF NOT EXISTS bids (
+  lot_id INTEGER NOT NULL,
+  at TEXT NOT NULL,
+  price INTEGER,
+  bids INTEGER,
+  ends_at TEXT,
+  approved INTEGER
+);
+CREATE INDEX IF NOT EXISTS bids_lot ON bids(lot_id, at);
+
+-- Every reading of the full list.
+CREATE TABLE IF NOT EXISTS pulls (
+  at TEXT NOT NULL,
+  total INTEGER NOT NULL,
+  added INTEGER NOT NULL,
+  changed INTEGER NOT NULL,
+  moved INTEGER NOT NULL,
+  closed INTEGER NOT NULL,
+  withdrawn INTEGER NOT NULL,
+  ms INTEGER NOT NULL
+);
+`;
+
+export interface LotRow {
+  id: number;
+  status: string;
+  title: string;
+  year: number | null;
+  make: string | null;
+  model: string | null;
+  trim: string | null;
+  vin: string | null;
+  odometer_km: number | null;
+  specs: string | null;
+  flags: string;
+  price: number | null;
+  bids: number;
+  min_increment: number | null;
+  ends_at: string | null;
+  approved: number | null;
+  url: string;
+  image: string | null;
+  detail: string | null;
+  first_seen_at: string;
+  last_seen_at: string;
+  changed_at: string;
+  detail_at: string | null;
+  last_bid_at: string | null;
+  closed_at: string | null;
+  final_price: number | null;
+}
+
+export interface PullResult {
+  total: number;
+  /** New lots. */
+  added: number;
+  /** Lots whose description changed (title, year, odometer, specs, flags, end, photo). */
+  changed: number;
+  /** Lots whose price or number of bids moved since the last reading. */
+  moved: number;
+  closed: number;
+  withdrawn: number;
+}
+
+/** List fields compared from one reading to the next. Those marked `describes` send the lot back for a new reading of its details. */
+const LIST_FIELDS: { col: keyof LotRow; get: (c: LotCore) => string | number | null; describes: boolean; bid?: boolean }[] = [
+  { col: 'title', get: (c) => c.title, describes: true },
+  { col: 'year', get: (c) => c.year, describes: true },
+  { col: 'odometer_km', get: (c) => c.odometerKm, describes: true },
+  { col: 'specs', get: (c) => c.specs, describes: true },
+  { col: 'flags', get: (c) => JSON.stringify(c.flags), describes: true },
+  { col: 'image', get: (c) => c.image, describes: true },
+  { col: 'ends_at', get: (c) => c.endsAt, describes: false },
+  { col: 'min_increment', get: (c) => c.minIncrement, describes: false },
+  { col: 'price', get: (c) => c.price, describes: false, bid: true },
+  { col: 'bids', get: (c) => c.bids, describes: false, bid: true },
+];
+
+/** Detail fields whose changes are written down. */
+const DETAIL_FIELDS: (keyof LotDetail)[] = ['make', 'model', 'trim', 'vin', 'origin', 'notes', 'options', 'conditions', 'vat', 'inspectionReport', 'fees'];
+
+const text = (v: unknown): string | null => (v === null || v === undefined ? null : typeof v === 'string' ? v : JSON.stringify(v));
+
+export type Store = ReturnType<typeof openStore>;
+
+export function openStore(path: string) {
+  if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
+  const db = new DatabaseSync(path);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;');
+  db.exec(SCHEMA);
+
+  const q = {
+    getMeta: db.prepare('SELECT value FROM meta WHERE key = ?'),
+    setMeta: db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
+    getLot: db.prepare('SELECT * FROM lots WHERE id = ?'),
+    insertLot: db.prepare(`INSERT INTO lots (id, status, title, year, odometer_km, specs, flags, price, bids, min_increment, ends_at, url, image,
+      list_raw, first_seen_at, last_seen_at, changed_at) VALUES (?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    change: db.prepare('INSERT INTO changes (lot_id, at, source, field, old, new) VALUES (?, ?, ?, ?, ?, ?)'),
+    openIds: db.prepare(`SELECT id, ends_at, price FROM lots WHERE status = 'open'`),
+    close: db.prepare('UPDATE lots SET status = ?, closed_at = ?, final_price = ?, changed_at = ? WHERE id = ?'),
+    due: db.prepare(`SELECT id FROM lots WHERE status = 'open' AND (detail_at IS NULL OR detail_at < ?)
+      ORDER BY detail_at IS NOT NULL, ends_at LIMIT ?`),
+    saveDetail: db.prepare(`UPDATE lots SET make = ?, model = ?, trim = ?, vin = ?, detail = ?, detail_raw = ?, detail_at = ? WHERE id = ?`),
+    detailSeen: db.prepare('UPDATE lots SET detail_at = ? WHERE id = ?'),
+    bid: db.prepare('INSERT INTO bids (lot_id, at, price, bids, ends_at, approved) VALUES (?, ?, ?, ?, ?, ?)'),
+    applyBid: db.prepare(`UPDATE lots SET price = coalesce(?, price), bids = coalesce(?, bids), ends_at = coalesce(?, ends_at),
+      approved = coalesce(?, approved), last_bid_at = ?, changed_at = ?,
+      status = 'open', closed_at = NULL, final_price = NULL WHERE id = ?`),
+    pull: db.prepare('INSERT INTO pulls (at, total, added, changed, moved, closed, withdrawn, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+  };
+
+  // Update statements differ by the fields that changed: keep each one once prepared.
+  const prepared = new Map<string, ReturnType<typeof db.prepare>>();
+  const stmt = (sql: string) => {
+    let s = prepared.get(sql);
+    if (!s) prepared.set(sql, (s = db.prepare(sql)));
+    return s;
+  };
+
+  function tx<T>(work: () => T): T {
+    db.exec('BEGIN');
+    try {
+      const out = work();
+      db.exec('COMMIT');
+      return out;
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+
+  const getLot = (id: number) => q.getLot.get(id) as unknown as LotRow | undefined;
+
+  return {
+    db,
+
+    meta(key: string): string | null {
+      const row = q.getMeta.get(key) as { value: string } | undefined;
+      return row ? row.value : null;
+    },
+
+    setMeta(key: string, value: string) {
+      q.setMeta.run(key, value);
+    },
+
+    getLot,
+
+    /**
+     * Applies a full reading of the list: adds new lots, writes down what changed,
+     * and settles the lots that left the list (closed if their end has passed, withdrawn otherwise).
+     */
+    applyList(items: { core: LotCore; raw: RawListItem }[], now: string): PullResult {
+      return tx(() => {
+        const res: PullResult = { total: items.length, added: 0, changed: 0, moved: 0, closed: 0, withdrawn: 0 };
+        const seen = new Set<number>();
+        for (const { core, raw } of items) {
+          seen.add(core.id);
+          const old = getLot(core.id);
+          if (!old) {
+            q.insertLot.run(core.id, core.title, core.year, core.odometerKm, core.specs, JSON.stringify(core.flags), core.price, core.bids,
+              core.minIncrement, core.endsAt, core.url, core.image, JSON.stringify(raw), now, now, now);
+            res.added += 1;
+            continue;
+          }
+          const sets: string[] = ['last_seen_at = ?', 'list_raw = ?'];
+          const vals: (string | number | null)[] = [now, JSON.stringify(raw)];
+          let described = false;
+          let moved = false;
+          for (const f of LIST_FIELDS) {
+            const next = f.get(core);
+            const prev = old[f.col] as string | number | null;
+            if (prev === next) continue;
+            sets.push(`${f.col} = ?`);
+            vals.push(next);
+            if (f.bid) moved = true;
+            else {
+              described = true;
+              q.change.run(core.id, now, 'list', f.col, text(prev), text(next));
+            }
+            if (f.describes) sets.push('detail_at = NULL');
+          }
+          if (old.status !== 'open') {
+            sets.push(`status = 'open'`, 'closed_at = NULL', 'final_price = NULL');
+            q.change.run(core.id, now, 'list', 'status', old.status, 'open');
+            described = true;
+          }
+          if (described || moved) {
+            sets.push('changed_at = ?');
+            vals.push(now);
+          }
+          if (described) res.changed += 1;
+          if (moved) res.moved += 1;
+          stmt(`UPDATE lots SET ${[...new Set(sets)].join(', ')} WHERE id = ?`).run(...vals, core.id);
+        }
+        const open = q.openIds.all() as unknown as { id: number; ends_at: string | null; price: number | null }[];
+        const missing = open.filter((l) => !seen.has(l.id));
+        // A list much shorter than what we follow is more likely a hiccup of the site than lots leaving: settle nothing then.
+        if (items.length >= open.length * 0.5) {
+          for (const l of missing) {
+            const ended = l.ends_at !== null && l.ends_at <= now;
+            const status = ended ? 'closed' : 'withdrawn';
+            q.close.run(status, now, ended ? l.price : null, now, l.id);
+            q.change.run(l.id, now, 'list', 'status', 'open', status);
+            if (ended) res.closed += 1;
+            else res.withdrawn += 1;
+          }
+        }
+        return res;
+      });
+    },
+
+    logPull(at: string, res: PullResult, ms: number) {
+      q.pull.run(at, res.total, res.added, res.changed, res.moved, res.closed, res.withdrawn, ms);
+    },
+
+    /** Lots whose details are missing or older than `maxAgeH`: new lots first, then the oldest readings. */
+    detailsDue(now: string, maxAgeH: number, limit: number): number[] {
+      const cutoff = new Date(new Date(now).getTime() - maxAgeH * 3_600_000).toISOString();
+      return (q.due.all(cutoff, limit) as unknown as { id: number }[]).map((r) => r.id);
+    },
+
+    /** Saves a reading of a lot's page and writes down what changed in its description. Returns the changed fields. */
+    saveDetail(id: number, detail: LotDetail, raw: RawDetail, now: string): string[] {
+      return tx(() => {
+        const old = getLot(id);
+        if (!old) return [];
+        const before = old.detail ? (JSON.parse(old.detail) as LotDetail) : null;
+        const changed: string[] = [];
+        if (before) {
+          for (const f of DETAIL_FIELDS) {
+            const a = text(before[f]);
+            const b = text(detail[f]);
+            if (a !== b) {
+              changed.push(f);
+              q.change.run(id, now, 'detail', f, a, b);
+            }
+          }
+          if (before.photos.length !== detail.photos.length) {
+            changed.push('photos');
+            q.change.run(id, now, 'detail', 'photos', String(before.photos.length), String(detail.photos.length));
+          }
+        }
+        const rawLight = { ...raw, Data: { ...raw.Data, SimilarVehicles: undefined } };
+        q.saveDetail.run(detail.make, detail.model, detail.trim, detail.vin, JSON.stringify(detail), gzipSync(JSON.stringify(rawLight)), now, id);
+        if (changed.length) stmt('UPDATE lots SET changed_at = ? WHERE id = ?').run(now, id);
+        return changed;
+      });
+    },
+
+    /** The page of the lot could not be read (gone): note the attempt so that it is not asked again at once. */
+    detailMissing(id: number, now: string) {
+      q.detailSeen.run(now, id);
+    },
+
+    /** Applies a bid from the live channel. Returns false when the lot is not known yet. */
+    applyBid(b: BidUpdate, now: string): boolean {
+      return tx(() => {
+        const known = getLot(b.id);
+        if (!known) return false;
+        q.bid.run(b.id, now, b.price, b.bids, b.endsAt, b.approved);
+        q.applyBid.run(b.price, b.bids, b.endsAt, b.approved, now, now, b.id);
+        if (known.status !== 'open') q.change.run(b.id, now, 'live', 'status', known.status, 'open');
+        if (b.endsAt && known.ends_at && b.endsAt !== known.ends_at) q.change.run(b.id, now, 'live', 'ends_at', known.ends_at, b.endsAt);
+        return true;
+      });
+    },
+
+    lots(status = 'open'): LotRow[] {
+      return stmt('SELECT * FROM lots WHERE status = ? ORDER BY ends_at, id').all(status) as unknown as LotRow[];
+    },
+
+    summary(now: string) {
+      const one = (sql: string, ...args: (string | number)[]) => Object.values(stmt(sql).get(...args) ?? {})[0] as number;
+      const hourAgo = new Date(new Date(now).getTime() - 3_600_000).toISOString();
+      const lastPull = stmt('SELECT * FROM pulls ORDER BY at DESC LIMIT 1').get() as Record<string, unknown> | undefined;
+      return {
+        open: one(`SELECT count(*) FROM lots WHERE status = 'open'`),
+        withDetails: one(`SELECT count(*) FROM lots WHERE status = 'open' AND detail IS NOT NULL`),
+        closed: one(`SELECT count(*) FROM lots WHERE status = 'closed'`),
+        withdrawn: one(`SELECT count(*) FROM lots WHERE status = 'withdrawn'`),
+        bidsLastHour: one('SELECT count(*) FROM bids WHERE at >= ?', hourAgo),
+        bidsTotal: one('SELECT count(*) FROM bids'),
+        changesTotal: one('SELECT count(*) FROM changes'),
+        lastPull: lastPull ?? null,
+      };
+    },
+
+    close() {
+      db.close();
+    },
+  };
+}

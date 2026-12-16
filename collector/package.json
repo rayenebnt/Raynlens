@@ -1,0 +1,25 @@
+{
+  "name": "raynlens-collector",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Keeps a local copy of the vehicles listed on Emirates Auction: lots, details and live bids.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/main.ts",
+    "once": "node --disable-warning=ExperimentalWarning src/main.ts --once",
+    "status": "node --disable-warning=ExperimentalWarning src/status.ts",
+    "export": "node --disable-warning=ExperimentalWarning src/export.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@microsoft/signalr": "^8.0.29"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2"
+  }
+}

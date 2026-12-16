@@ -1,0 +1,86 @@
+import { config } from './config.ts';
+
+/** The site refused us (403). We stop and wait: we never try to get around a refusal. */
+export class Refused extends Error {}
+
+export const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+// One queue per host, so that requests to a host go one at a time, at least `config.gapMs` apart.
+const queues = new Map<string, Promise<unknown>>();
+const lastCall = new Map<string, number>();
+
+function paced<T>(host: string, task: () => Promise<T>): Promise<T> {
+  const previous = queues.get(host) ?? Promise.resolve();
+  const run = previous.then(async () => {
+    const wait = (lastCall.get(host) ?? 0) + config.gapMs - Date.now();
+    if (wait > 0) await sleep(wait);
+    try {
+      return await task();
+    } finally {
+      lastCall.set(host, Date.now());
+    }
+  });
+  queues.set(
+    host,
+    run.catch(() => undefined),
+  );
+  return run;
+}
+
+export interface RequestOptions {
+  method?: 'GET' | 'POST';
+  headers?: Record<string, string>;
+  /** Sent as JSON. */
+  body?: unknown;
+}
+
+export interface Answer<T> {
+  status: number;
+  /** null when the page does not exist (404). */
+  data: T | null;
+}
+
+/** Waits after a failure: network error, 429 or 5xx. Past the last one, we give up until the next cycle. */
+const RETRY_MS = [2_000, 5_000, 15_000, 60_000];
+
+async function request<T>(url: string, opts: RequestOptions, read: (res: Response) => Promise<T>): Promise<Answer<T>> {
+  const host = new URL(url).host;
+  for (let attempt = 0; ; attempt += 1) {
+    let res: Response;
+    try {
+      res = await paced(host, () =>
+        fetch(url, {
+          method: opts.method ?? 'GET',
+          headers: {
+            'User-Agent': config.userAgent,
+            ...(opts.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...opts.headers,
+          },
+          body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+          signal: AbortSignal.timeout(30_000),
+        }),
+      );
+    } catch (err) {
+      const wait = RETRY_MS[attempt];
+      if (wait === undefined) throw err;
+      await sleep(wait);
+      continue;
+    }
+    if (res.ok) return { status: res.status, data: await read(res) };
+    await res.body?.cancel().catch(() => undefined);
+    if (res.status === 404) return { status: 404, data: null };
+    if (res.status === 401 || res.status === 403) throw new Refused(`${host} refused the request (${res.status})`);
+    const wait = RETRY_MS[attempt];
+    if ((res.status === 429 || res.status >= 500) && wait !== undefined) {
+      const after = Number(res.headers.get('retry-after'));
+      await sleep(Number.isFinite(after) && after > 0 ? Math.min(after, 600) * 1000 : wait);
+      continue;
+    }
+    throw new Error(`${host} answered ${res.status}`);
+  }
+}
+
+export const getJson = <T>(url: string, opts: RequestOptions = {}) =>
+  request<T>(url, { ...opts, headers: { Accept: 'application/json', ...opts.headers } }, (res) => res.json() as Promise<T>);
+
+export const getText = (url: string, opts: RequestOptions = {}) => request<string>(url, opts, (res) => res.text());

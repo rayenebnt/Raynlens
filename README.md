@@ -4,6 +4,17 @@
 
 Raynlens aide à acheter des voitures aux enchères aux Émirats arabes unis, en commençant par les voitures vendues sur Emirates Auction. Pour chaque voiture : valeur de revente estimée, prix d'adjudication probable, frais (maison de vente, réparations, transfert, transport), enchère maximale conseillée, profit estimé, score de l'affaire et niveau de confiance. Service indépendant, non affilié aux maisons de vente.
 
+## Données réelles : le collecteur Emirates Auction
+
+Le dossier [`collector/`](collector) contient le collecteur. Il tient à jour une copie des véhicules publiés sur Emirates Auction :
+- la liste de tous les lots ;
+- la fiche de chaque voiture, avec ses photos et les frais propres au lot ;
+- les enchères en direct.
+
+Les nouvelles enchères arrivent en moins d'une seconde. Les lots ajoutés, modifiés ou terminés sont repérés en 5 minutes au plus.
+
+Le mode d'emploi est dans [`collector/README.md`](collector/README.md). La maquette ci-dessous utilise encore des données d'exemple.
+
 ## Prototype
 
 Le dossier [`prototype/`](prototype) contient la maquette cliquable, dans la direction de design « Terminal ».

@@ -1,0 +1,96 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { fromListItem } from '../src/normalize.ts';
+import type { LotDetail } from '../src/normalize.ts';
+import { openStore } from '../src/store.ts';
+import type { RawListItem } from '../src/types.ts';
+
+const item = (id: number, over: Partial<RawListItem> = {}): RawListItem => ({
+  Id: id,
+  Title: `Car ${id}`,
+  Year: 2020,
+  Odometer: 50000,
+  Tags: [{ TagName: 'GCC specs' }],
+  CurrentPriceStr: '10,000',
+  Bids: 1,
+  EndDate: '2026-12-20T18:00:00',
+  MinIncrement: 100,
+  ...over,
+});
+const reading = (...raws: RawListItem[]) => raws.map((raw) => ({ core: fromListItem(raw), raw }));
+
+const T1 = '2026-12-17T08:00:00.000Z';
+const T2 = '2026-12-17T08:05:00.000Z';
+const AFTER_END = '2026-12-20T15:00:00.000Z';
+
+test('new lots, then changes, then bids', () => {
+  const s = openStore(':memory:');
+  let r = s.applyList(reading(item(1), item(2)), T1);
+  assert.deepEqual(r, { total: 2, added: 2, changed: 0, moved: 0, closed: 0, withdrawn: 0 });
+  assert.deepEqual(s.detailsDue(T1, 24, 10), [1, 2]);
+
+  // Lot 1 gets a bid; lot 2 has its odometer corrected by the site.
+  r = s.applyList(reading(item(1, { CurrentPriceStr: '10,500', Bids: 2 }), item(2, { Odometer: 5000 })), T2);
+  assert.equal(r.moved, 1);
+  assert.equal(r.changed, 1);
+  const changes = s.db.prepare('SELECT lot_id, field, old, new FROM changes').all();
+  assert.deepEqual(JSON.parse(JSON.stringify(changes)), [{ lot_id: 2, field: 'odometer_km', old: '50000', new: '5000' }]);
+  assert.equal(s.getLot(1)?.price, 10500);
+  s.close();
+});
+
+test('a changed description sends the lot back for a new reading of its page', () => {
+  const s = openStore(':memory:');
+  s.applyList(reading(item(1)), T1);
+  const detail = { make: 'Example', model: 'Wagon', trim: null, vin: null, notes: [], options: [], conditions: [], photos: [], fees: { admin: [] } } as unknown as LotDetail;
+  s.saveDetail(1, detail, { Data: { Id: 1 } }, T1);
+  assert.deepEqual(s.detailsDue(T2, 24, 10), []);
+  s.applyList(reading(item(1, { Title: 'Car 1 (salvage)', Tags: [{ TagName: 'Salvage' }] })), T2);
+  assert.deepEqual(s.detailsDue(T2, 24, 10), [1]);
+  // And a later reading of the page writes down what changed in it.
+  const changed = s.saveDetail(1, { ...detail, notes: ['Salvage'] }, { Data: { Id: 1 } }, T2);
+  assert.deepEqual(changed, ['notes']);
+  s.close();
+});
+
+test('lots that leave the list: closed after their end, withdrawn before', () => {
+  const s = openStore(':memory:');
+  const others = [item(4), item(5), item(6)];
+  s.applyList(reading(item(1), item(2), item(3, { EndDate: '2026-12-25T18:00:00' }), ...others), T1);
+  // Lots 1 and 3 leave; lot 2 is past its end but still listed (a late bid extended it): it stays open.
+  const r = s.applyList(reading(item(2), ...others), AFTER_END);
+  assert.equal(r.closed, 1);
+  assert.equal(r.withdrawn, 1);
+  assert.equal(s.getLot(1)?.status, 'closed');
+  assert.equal(s.getLot(1)?.final_price, 10000);
+  assert.equal(s.getLot(2)?.status, 'open');
+  assert.equal(s.getLot(3)?.status, 'withdrawn');
+  // Back in the list: open again.
+  s.applyList(reading(item(2), item(3, { EndDate: '2026-12-25T18:00:00' }), ...others), AFTER_END);
+  assert.equal(s.getLot(3)?.status, 'open');
+  s.close();
+});
+
+test('a much shorter list settles nothing', () => {
+  const s = openStore(':memory:');
+  s.applyList(reading(item(1), item(2), item(3), item(4)), T1);
+  const r = s.applyList(reading(item(1)), AFTER_END);
+  assert.equal(r.closed + r.withdrawn, 0);
+  assert.equal(s.getLot(4)?.status, 'open');
+  s.close();
+});
+
+test('live bids update the lot and are kept, extensions too', () => {
+  const s = openStore(':memory:');
+  s.applyList(reading(item(1)), T1);
+  assert.equal(s.applyBid({ id: 1, price: 11000, bids: 2, endsAt: '2026-12-20T14:03:00.000Z', approved: 0 }, T2), true);
+  assert.equal(s.applyBid({ id: 99, price: 500, bids: 1, endsAt: null, approved: null }, T2), false);
+  const lot = s.getLot(1);
+  assert.equal(lot?.price, 11000);
+  assert.equal(lot?.bids, 2);
+  assert.equal(lot?.ends_at, '2026-12-20T14:03:00.000Z');
+  assert.equal((s.db.prepare('SELECT count(*) AS n FROM bids').get() as { n: number }).n, 1);
+  const ext = s.db.prepare(`SELECT field FROM changes WHERE source = 'live'`).all() as { field: string }[];
+  assert.deepEqual(ext.map((x) => x.field), ['ends_at']);
+  s.close();
+});
