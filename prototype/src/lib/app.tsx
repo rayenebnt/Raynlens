@@ -20,22 +20,41 @@ function save(key: string, value: unknown) {
   }
 }
 
-// ---------------------------------------------------------------- layout proposals (A to D) for screens 3 and 4
+// ---------------------------------------------------------------- the account (simulated: no server, no payment)
 
-export type V = 'a' | 'b' | 'c' | 'd';
-export const VS: V[] = ['a', 'b', 'c', 'd'];
-export type Screen = 'list' | 'lot';
-type Vs = Record<Screen, V>;
-
-const isV = (x: unknown): x is V => typeof x === 'string' && (VS as string[]).includes(x);
-
-function startVs(): Vs {
-  const saved = load<Partial<Vs>>('raynlens.v', {});
-  const out: Vs = { list: isV(saved.list) ? saved.list : 'a', lot: isV(saved.lot) ? saved.lot : 'a' };
-  const r = parse(window.location.hash);
-  if (r.v) out[r.name === 'lot' ? 'lot' : 'list'] = r.v;
-  return out;
+export type Plan = 'visitor' | 'free' | 'day' | 'week' | 'pro' | 'merchant';
+export type Paid = Exclude<Plan, 'visitor' | 'free'>;
+export type Billing = 'month' | 'year';
+export interface Account {
+  plan: Plan;
+  billing: Billing;
+  /** Pro at the founding members' price. */
+  founder: boolean;
+  /** The car opened with the free analysis of the signup. */
+  freeCar: string | null;
 }
+/** What a checkout sells. */
+export interface Offer { plan: Paid; billing: Billing }
+
+const VISITOR: Account = { plan: 'visitor', billing: 'month', founder: false, freeCar: null };
+const PLANS: Plan[] = ['visitor', 'free', 'day', 'week', 'pro', 'merchant'];
+export const isPaid = (p: Plan): p is Paid => p !== 'visitor' && p !== 'free';
+
+/** Founding members: the first 50 Pro subscribers. Sample figure for the prototype. */
+export const FOUNDERS = { max: 50, taken: 13 };
+
+/** The example analysis of the home page: open to everyone, so a visitor can read a whole analysis first. */
+export const SAMPLE_LOT = '1042';
+
+function startAccount(): Account {
+  const a = load<Partial<Account>>('raynlens.account', {});
+  const plan = PLANS.includes(a.plan as Plan) ? (a.plan as Plan) : 'visitor';
+  const freeCar = typeof a.freeCar === 'string' && CAR_BY_ID.has(a.freeCar) ? a.freeCar : null;
+  return { plan, billing: a.billing === 'year' ? 'year' : 'month', founder: a.founder === true, freeCar };
+}
+
+/** The dialogs any screen can open. */
+export type Dialog = null | { kind: 'signup'; car?: string } | { kind: 'checkout'; offer: Offer } | { kind: 'account' };
 
 // ---------------------------------------------------------------- app state
 
@@ -52,9 +71,19 @@ interface AppValue {
   say(text: string): void;
   sayKey(key: Key, vars?: Vars): void;
   soon(): void;
-  /** The proposal shown for each screen. */
-  vs: Vs;
-  setV(screen: Screen, v: V): void;
+  account: Account;
+  /** Whether the full analysis of this car is open: a paid plan, the car of the free analysis, or the example. */
+  canSee(id: string): boolean;
+  /** Creates the free account; with a car, opens its analysis with the free one. */
+  signUp(car?: string): void;
+  /** Spends the free analysis on this car (asks to sign up first). */
+  spendFree(id: string): void;
+  buy(offer: Offer): void;
+  /** The prototype switch: see the site as a visitor, a free account or a paid plan. */
+  viewAs(plan: 'visitor' | 'free' | 'pro'): void;
+  logOut(): void;
+  dialog: Dialog;
+  open(d: Dialog): void;
 }
 
 const Ctx = createContext<AppValue | null>(null);
@@ -63,16 +92,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => (load<string>('raynlens.lang', 'en') === 'fr' ? 'fr' : 'en'));
   const [watched, setWatched] = useState<ReadonlySet<string>>(() => new Set(load<string[]>('raynlens.watch', [])));
   const [toast, setToast] = useState<Toast | null>(null);
-  const [vs, setVs] = useState<Vs>(startVs);
+  const [account, setAccountState] = useState<Account>(startAccount);
+  const [dialog, setDialog] = useState<Dialog>(null);
   const timer = useRef<number | undefined>(undefined);
 
-  const setV = useCallback((screen: Screen, v: V) => {
-    setVs((old) => {
-      if (old[screen] === v) return old;
-      const next = { ...old, [screen]: v };
-      save('raynlens.v', next);
-      return next;
-    });
+  const setAccount = useCallback((a: Account) => {
+    setAccountState(a);
+    save('raynlens.account', a);
   }, []);
 
   const t = useMemo(() => makeT(lang), [lang]);
@@ -110,10 +136,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
       say,
       sayKey: (key, vars) => say(t(key, vars)),
       soon: () => say(t('soon')),
-      vs,
-      setV,
+      account,
+      canSee: (id) => isPaid(account.plan) || account.freeCar === id || id === SAMPLE_LOT,
+      signUp: (car) => {
+        const next: Account = { ...account, plan: account.plan === 'visitor' ? 'free' : account.plan, freeCar: car ?? account.freeCar };
+        setAccount(next);
+        setDialog(null);
+        const name = car ? CAR_BY_ID.get(car)?.name : undefined;
+        say(name ? t('acc.welcomeCar', { name }) : t('acc.welcome'));
+      },
+      spendFree: (id) => {
+        if (account.plan === 'visitor') return setDialog({ kind: 'signup', car: id });
+        if (account.freeCar || isPaid(account.plan)) return;
+        setAccount({ ...account, freeCar: id });
+        say(t('acc.freeUsed', { name: CAR_BY_ID.get(id)?.name ?? '' }));
+      },
+      buy: (offer) => {
+        setAccount({ ...account, plan: offer.plan, billing: offer.billing, founder: offer.plan === 'pro' && offer.billing === 'month' });
+        setDialog(null);
+        say(t('pay.done', { plan: t(`plan.${offer.plan}`) }));
+      },
+      viewAs: (plan) => {
+        setAccount(plan === 'pro' ? { plan, billing: 'month', founder: true, freeCar: account.freeCar } : { ...VISITOR, plan });
+        say(t('demo.now', { who: t(`demo.${plan}`) }));
+      },
+      logOut: () => {
+        setAccount(VISITOR);
+        setDialog(null);
+        say(t('acc.loggedOut'));
+      },
+      dialog,
+      open: setDialog,
     }),
-    [lang, t, f, watched, toast, say, vs, setV],
+    [lang, t, f, watched, toast, say, account, setAccount, dialog],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -125,16 +180,18 @@ export function useApp(): AppValue {
   return v;
 }
 
-// ---------------------------------------------------------------- routes: #sale and #lot-1042
-// A letter at the end picks a layout proposal: #sale-b, #lot-1042-c.
+// ---------------------------------------------------------------- routes
+// #home, #calendar, #sale, #lot-1042, #pricing. Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
 
-export type Route = { name: 'sale'; v?: V } | { name: 'lot'; id: string; v?: V };
+export type Route = { name: 'home' } | { name: 'calendar' } | { name: 'sale' } | { name: 'pricing' } | { name: 'lot'; id: string };
 
 function parse(hash: string): Route {
-  const lot = /^#?lot-(\d{4})(?:-([abcd]))?$/.exec(hash);
-  if (lot && CAR_BY_ID.has(lot[1])) return { name: 'lot', id: lot[1], v: lot[2] as V | undefined };
-  const sale = /^#?sale-([abcd])$/.exec(hash);
-  return { name: 'sale', v: sale?.[1] as V | undefined };
+  const lot = /^#?lot-(\d{4})(?:-[a-d])?$/.exec(hash);
+  if (lot && CAR_BY_ID.has(lot[1])) return { name: 'lot', id: lot[1] };
+  if (/^#?sale(?:-[a-d])?$/.test(hash)) return { name: 'sale' };
+  if (hash === '#calendar') return { name: 'calendar' };
+  if (hash === '#pricing') return { name: 'pricing' };
+  return { name: 'home' };
 }
 
 export function useRoute(): Route {
@@ -148,9 +205,10 @@ export function useRoute(): Route {
 }
 
 export const lotHref = (id: string) => `#lot-${id}`;
+export const HOME_HREF = '#home';
+export const CALENDAR_HREF = '#calendar';
 export const SALE_HREF = '#sale';
-/** The address of a screen with its proposal letter, to share or reload it as shown. */
-export const hrefWith = (route: Route, v: V) => (route.name === 'lot' ? `#lot-${route.id}-${v}` : `#sale-${v}`);
+export const PRICING_HREF = '#pricing';
 
 export function cx(...names: (string | false | null | undefined)[]): string {
   return names.filter(Boolean).join(' ');

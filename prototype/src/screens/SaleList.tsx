@@ -1,122 +1,37 @@
-import type { V } from '../lib/app';
 import { BAND_COUNT, CARS } from '../lib/data';
-import { cx, useApp } from '../lib/app';
+import { CALENDAR_HREF, useApp } from '../lib/app';
 import { useNow } from '../lib/time';
 import { BandIcon, Countdown } from '../components/bits';
-import {
-  CarRow,
-  EmptyList,
-  FilterPanel,
-  ListSheets,
-  MobileControls,
-  NO_FILTERS,
-  SortSeg,
-  TagList,
-  useListModel,
-  type ListModel,
-  type ListUi,
-} from './list/model';
-import { ListCards } from './list/ListCards';
+import { ListSheets, useListModel, type ListUi } from './list/model';
 import { ListPicks } from './list/ListPicks';
-import { ListMap } from './list/ListMap';
 
 export { START_UI, type ListUi } from './list/model';
 
-// ---------------------------------------------------------------- the screen: one header, four proposals for the cars
+// ---------------------------------------------------------------- screen 3: the cars of one sale
 
-export function SaleList({ ui, setUi, v }: { ui: ListUi; setUi(ui: ListUi): void; v: V }) {
+export function SaleList({ ui, setUi }: { ui: ListUi; setUi(ui: ListUi): void }) {
   const m = useListModel(ui, setUi);
   return (
-    <main id="main" className={cx('sale', `sale--${v}`)}>
+    <main id="main" className="sale">
       <SaleHead />
-      {v === 'a' && <TableView m={m} />}
-      {v === 'b' && <ListCards m={m} />}
-      {v === 'c' && <ListPicks m={m} />}
-      {v === 'd' && <ListMap m={m} />}
+      <ListPicks m={m} />
       <ListSheets m={m} />
     </main>
-  );
-}
-
-// ---------------------------------------------------------------- A · the table
-
-function TableView({ m }: { m: ListModel }) {
-  const { t, f } = useApp();
-  const { shown } = m;
-  return (
-    <div className="wrap sbody">
-      <aside className="side d-only" aria-labelledby="fp-d-title">
-        <div className="fpanel">
-          <div className="fpanel__head">
-            <h2 className="lbl" id="fp-d-title">
-              {t('f.title')}
-            </h2>
-            {m.tags.length > 0 && (
-              <button type="button" className="link num" onClick={() => m.setFilters(NO_FILTERS)}>
-                {t('f.reset')}
-              </button>
-            )}
-          </div>
-          <FilterPanel idp="fp-d" filters={m.ui.filters} q={m.ui.q} setFilters={m.setFilters} />
-        </div>
-      </aside>
-
-      <section className="results" aria-labelledby="results-title">
-        <h2 className="sr" id="results-title">
-          {t('list.label')}
-        </h2>
-
-        <MobileControls m={m} />
-
-        {/* desktop toolbar */}
-        <div className="tbar d-only">
-          <p className="tbar__count" aria-live="polite">
-            <b className="num">{m.countText}</b>
-          </p>
-          <TagList m={m} />
-          <SortSeg m={m} />
-        </div>
-
-        <div className="lhead" aria-hidden="true">
-          <span className="lbl m-only">{t('col.photo')}</span>
-          <span className="lbl m-only">{t('col.carM')}</span>
-          <span className="lbl m-only ta-e">{t('col.score')}</span>
-          <span className="d-only" />
-          <span className="lbl d-only">{t('col.car')}</span>
-          <span className="lbl d-only ta-e">{t('col.bid')}</span>
-          <span className="lbl d-only ta-e">{t('col.time')}</span>
-          <span className="lbl d-only ta-e">{t('col.max')}</span>
-          <span className="lbl d-only ta-c">{t('col.score')}</span>
-          <span className="d-only" />
-        </div>
-
-        {shown.length ? (
-          <ul className="list">
-            {shown.map((c) => (
-              <CarRow key={c.id} car={c} />
-            ))}
-          </ul>
-        ) : (
-          <EmptyList m={m} />
-        )}
-        {shown.length > 0 && <p className="lend num">{t('list.end', { n: f.num(shown.length) })}</p>}
-      </section>
-    </div>
   );
 }
 
 // ---------------------------------------------------------------- sale header
 
 export function SaleHead() {
-  const { t, f, soon } = useApp();
+  const { t, f } = useApp();
   return (
     <section className="shead" aria-labelledby="page-title">
       <div className="wrap shead__in">
         <div className="shead__title">
           <nav className="crumbs d-only" aria-label="Breadcrumb">
-            <button type="button" className="lbl" onClick={soon}>
+            <a className="lbl" href={CALENDAR_HREF}>
               {t('sale.crumb')}
-            </button>
+            </a>
             <span className="lbl" aria-hidden="true">
               /
             </span>

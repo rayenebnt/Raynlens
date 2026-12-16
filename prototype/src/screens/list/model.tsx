@@ -5,8 +5,9 @@ import { cx, lotHref, useApp } from '../../lib/app';
 import { BandIcon, Countdown, Icon, ScoreBadge, SpecsTag } from '../../components/bits';
 import { CarArt } from '../../components/CarArt';
 import { Sheet } from '../../components/chrome';
+import { Hide, useLocked } from '../../components/lock';
 
-// The list state, filters and controls shared by the four list proposals.
+// The list state, filters and controls of the sale list.
 
 export type Sort = 'deal' | 'end' | 'priceAsc' | 'priceDesc';
 export interface Filters {
@@ -66,7 +67,7 @@ export function toggled<V>(list: V[], v: V): V[] {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 }
 
-// ---------------------------------------------------------------- the model each proposal reads
+// ---------------------------------------------------------------- the model the list reads
 
 type SheetName = null | 'filters' | 'sort';
 
@@ -214,7 +215,7 @@ export function MobileControls({ m, sort = true }: { m: ListModel; sort?: boolea
   );
 }
 
-/** Desktop: verdict chips, budget, all filters, count and sort in one row (proposals B, C and D). */
+/** Desktop: verdict chips, budget, all filters, count and sort in one row. */
 export function QuickBar({ m, sort = true, bands = true, children }: { m: ListModel; sort?: boolean; bands?: boolean; children?: ReactNode }) {
   const { t, f } = useApp();
   const fl = m.ui.filters;
@@ -311,6 +312,7 @@ export function ListSheets({ m }: { m: ListModel }) {
       {m.sheet === 'filters' && (
         <Sheet
           id="filters"
+          kind="drawer"
           title={t('f.title')}
           onClose={() => m.setSheet(null)}
           footer={
@@ -521,6 +523,7 @@ export function Select({
 
 export function CarRow({ car }: { car: Car }) {
   const { t, f, watched, toggleWatch } = useApp();
+  const locked = useLocked();
   const on = watched.has(car.id);
   return (
     <li className="row">
@@ -556,8 +559,8 @@ export function CarRow({ car }: { car: Car }) {
       <div className="row__time d-only">
         <Countdown endsAt={car.endsAt} />
       </div>
-      <div className={cx('row__max d-only num', car.bid > car.maxBid && 'is-over')}>
-        {car.maxBid > 0 ? f.aed(car.maxBid) : '—'}
+      <div className={cx('row__max d-only num', !locked && car.bid > car.maxBid && 'is-over')}>
+        {car.maxBid > 0 ? <Hide>{f.aed(car.maxBid)}</Hide> : '—'}
       </div>
       <ScoreBadge car={car} />
       <button

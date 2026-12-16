@@ -1,13 +1,14 @@
 import { useState } from 'react';
 import type { Band, Car } from '../../lib/data';
-import { cx, lotHref, useApp } from '../../lib/app';
+import { cx, isPaid, lotHref, PRICING_HREF, useApp } from '../../lib/app';
 import { useEvery } from '../../lib/time';
 import { BandIcon, Countdown, Icon, ScoreBadge } from '../../components/bits';
 import { CarArt } from '../../components/CarArt';
+import { Hide, Locked, Tpl, useLocked } from '../../components/lock';
 import { BANDS, CarRow, EmptyList, MobileControls, QuickBar, TagList, type ListModel } from './model';
-import { RoomMeter } from './ListCards';
 
-// C · Raynlens sorts the sale: the best deals, what closes within the hour, then every car by verdict.
+// Raynlens sorts the sale: the best deals, what closes within the hour, then every car by verdict.
+// Scores are free for everyone; max bids and profits stay blurred until the car's analysis is open.
 
 const HOUR = 3600_000;
 
@@ -28,10 +29,11 @@ export function ListPicks({ m }: { m: ListModel }) {
   return (
     <div className="wrap lpicks">
       <QuickBar m={m} sort={false} bands={false} />
-      <div className="lcards__tags d-only">
+      <div className="ltags d-only">
         <TagList m={m} />
       </div>
       <MobileControls m={m} sort={false} />
+      <Upsell />
 
       {!m.shown.length ? (
         <EmptyList m={m} />
@@ -91,9 +93,19 @@ export function ListPicks({ m }: { m: ListModel }) {
 }
 
 function PickCard({ car }: { car: Car }) {
-  const { t, f } = useApp();
+  const { canSee } = useApp();
   return (
-    <li className="pick">
+    <Locked on={!canSee(car.id)}>
+      <PickBody car={car} />
+    </Locked>
+  );
+}
+
+function PickBody({ car }: { car: Car }) {
+  const { t, f } = useApp();
+  const locked = useLocked();
+  return (
+    <li className={cx('pick', locked && 'is-locked')}>
       <div className="pick__img">
         <CarArt car={car} />
       </div>
@@ -101,7 +113,7 @@ function PickCard({ car }: { car: Car }) {
         <div className="pick__head">
           <div className="pick__title">
             <h3 className="pick__name">
-              <a className="card__link" href={lotHref(car.id)}>
+              <a className="stretch" href={lotHref(car.id)}>
                 {car.name}
               </a>
             </h3>
@@ -111,8 +123,16 @@ function PickCard({ car }: { car: Car }) {
           </div>
           <ScoreBadge car={car} />
         </div>
-        <p className="pick__bid num">{t('pk.bidUpTo', { aed: f.aed(car.maxBid) })}</p>
-        <p className="pick__profit num">{t('pk.profit', { aed: f.aed(car.profit), pct: f.pct(car.margin).replace(/^\+/, '') })}</p>
+        <p className="pick__bid num">
+          <Tpl text={t('pk.bidUpTo')} parts={{ aed: <Hide>{f.aed(car.maxBid)}</Hide> }} />
+          {locked && <Icon name="lock" size={16} className="pick__lock" />}
+        </p>
+        <p className="pick__profit num">
+          <Tpl
+            text={t('pk.profit')}
+            parts={{ aed: <Hide>{f.aed(car.profit)}</Hide>, pct: <Hide>{f.pct(car.margin).replace(/^\+/, '')}</Hide> }}
+          />
+        </p>
         <p className="pick__live num">
           <span>
             {t('car.currentBid')} <b>{f.aed(car.bid)}</b>
@@ -128,20 +148,22 @@ function PickCard({ car }: { car: Car }) {
 }
 
 function SoonRow({ car }: { car: Car }) {
-  const { t, f } = useApp();
+  const { t, f, canSee } = useApp();
   return (
     <li className="srow">
       <Countdown endsAt={car.endsAt} className="srow__cd" />
       <div className="srow__main">
         <h3 className="srow__name">
-          <a className="card__link" href={lotHref(car.id)}>
+          <a className="stretch" href={lotHref(car.id)}>
             {car.name}
           </a>
         </h3>
         <p className="srow__meta num">
           {car.year} · {f.km(car.km)} · {t('list.bids', { n: car.bids })} · {f.aed(car.bid)}
         </p>
-        <RoomMeter car={car} />
+        <Locked on={!canSee(car.id)}>
+          <RoomMeter car={car} />
+        </Locked>
       </div>
       <ScoreBadge car={car} />
     </li>
@@ -174,7 +196,7 @@ function Group({ band, cars }: { band: Band; cars: Car[] }) {
           <div className="results grp__list">
             <ul className="list">
               {rows.map((c) => (
-                <CarRow key={c.id} car={c} />
+                <LockedRow key={c.id} car={c} />
               ))}
             </ul>
           </div>
@@ -189,5 +211,77 @@ function Group({ band, cars }: { band: Band; cars: Car[] }) {
         )}
       </div>
     </section>
+  );
+}
+
+function LockedRow({ car }: { car: Car }) {
+  const { canSee } = useApp();
+  return (
+    <Locked on={!canSee(car.id)}>
+      <CarRow car={car} />
+    </Locked>
+  );
+}
+
+/** How much of the max bid the current bid already uses. Locked: an empty bar and a hidden amount. */
+export function RoomMeter({ car }: { car: Car }) {
+  const { t, f } = useApp();
+  const locked = useLocked();
+  const used = car.bid / Math.max(1, car.maxBid);
+  const room = car.maxBid - car.bid;
+  const tone = locked ? 'is-locked' : room < 0 ? 'is-over' : used >= 0.92 ? 'is-near' : '';
+  return (
+    <div className={cx('meter', tone)}>
+      {locked ? (
+        <div className="meter__bar" aria-hidden="true" />
+      ) : (
+        <div
+          className="meter__bar"
+          role="meter"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(Math.min(1, used) * 100)}
+          aria-label={t('c.meter', { pct: f.pct(used).replace(/^\+/, '') })}
+        >
+          <i style={{ width: `${Math.min(1, used) * 100}%` }} />
+        </div>
+      )}
+      <p className="meter__t num">
+        {locked ? (
+          <>
+            <Icon name="lock" size={12} />
+            <Tpl text={t('c.room')} parts={{ aed: <Hide>{f.aed(Math.abs(room) || car.step)}</Hide> }} />
+          </>
+        ) : room > 0 ? (
+          t('c.room', { aed: f.aed(room) })
+        ) : room === 0 ? (
+          t('c.atMax')
+        ) : (
+          t('c.over', { aed: f.aed(-room) })
+        )}
+      </p>
+    </div>
+  );
+}
+
+/** For visitors and free accounts: what the scores show, and what the analysis adds. */
+function Upsell() {
+  const { t, account, open } = useApp();
+  if (isPaid(account.plan)) return null;
+  const visitor = account.plan === 'visitor';
+  return (
+    <aside className="upsell">
+      <Icon name="lock" size={18} className="upsell__ic" />
+      <p className="upsell__t">{t(visitor ? 'up.visitor' : 'up.free')}</p>
+      {visitor ? (
+        <button type="button" className="btn btn--pri btn--sm" onClick={() => open({ kind: 'signup' })}>
+          {t('nav.signup')}
+        </button>
+      ) : (
+        <a className="btn btn--line btn--sm" href={PRICING_HREF}>
+          {t('acc.seePlans')}
+        </a>
+      )}
+    </aside>
   );
 }

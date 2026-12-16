@@ -12,27 +12,27 @@ Le dossier [`prototype/`](prototype) contient la maquette cliquable, dans la dir
 - Interface en anglais par défaut, avec un bouton pour passer en français. La mise en page utilise des propriétés CSS logiques pour accueillir l'arabe (lecture de droite à gauche) plus tard.
 - Version ordinateur à partir de 1 100 px de large, version mobile en dessous.
 
-Écrans faits :
+Les six écrans :
 
 | Écran | Adresse | Fichier |
 | --- | --- | --- |
-| 3. Liste des voitures d'une vente (filtres, tris, score visible par tous) | `#sale` | `src/screens/SaleList.tsx` |
-| 4. Page d'analyse d'une voiture (verdict, détail du calcul, points d'attention) | `#lot-1042` | `src/screens/CarPage.tsx` |
+| 1. Accueil : promesse, fonctionnement en 3 étapes, exemple d'analyse, formules, questions fréquentes | `#home` | `src/screens/Home.tsx` |
+| 2. Calendrier des ventes à venir : date, maison de vente, nombre de voitures, filtre par ville, rappels | `#calendar` | `src/screens/Calendar.tsx` |
+| 3. Liste des voitures d'une vente (sélection : meilleures affaires, ce qui ferme bientôt, puis le reste par verdict ; filtres, tris, score visible par tous) | `#sale` | `src/screens/SaleList.tsx` |
+| 4. Analyse d'une voiture (mise en page équilibrée : photos à gauche, verdict à droite) | `#lot-1042` | `src/screens/CarPage.tsx` |
+| 5. La même analyse sans formule payante : chiffres floutés, analyse gratuite, offres pour débloquer | `#lot-1189` en visiteur | `src/screens/car/Unlock.tsx` |
+| 6. Tarifs : les 5 formules, Pro mis en avant, mensuel ou annuel, membres fondateurs, comparatif | `#pricing` | `src/screens/Pricing.tsx` |
 
-Les écrans 1 (accueil), 2 (calendrier des ventes), 5 (visiteur sans formule payante) et 6 (tarifs) viendront à l'étape suivante.
+Le lot 1042 sert d'exemple : son analyse reste ouverte à tous, comme sur l'accueil.
 
-### Propositions de mise en page des écrans 3 et 4
+### Formules et comptes simulés
 
-Une bande en haut de la maquette (hors produit) passe d'une proposition à l'autre. Le choix est gardé dans l'adresse et dans le navigateur.
-
-| Proposition | Écran 3 · liste | Écran 4 · analyse |
-| --- | --- | --- |
-| A | Tableau : une ligne par voiture (`#sale-a`) | Équilibrée : photos à gauche, verdict à droite (`#lot-1042-a`) |
-| B | Vignettes : photo, trois chiffres clés, marge restante avant le max (`#sale-b`) | Décision : la réponse d'abord, d'où vient le profit, les preuves en graphiques (`#lot-1042-b`) |
-| C | Sélection : meilleures affaires, ce qui ferme dans l'heure, puis le reste par verdict (`#sale-c`) | Simulateur : choisir un prix d'achat et voir profit, marge et verdict (`#lot-1042-c`) |
-| D | Carte des affaires : toute la vente sur un graphique, avec le même contenu en tableau (`#sale-d`) | Rapport : sections lues de haut en bas, graphiques des annonces et des ventes passées (`#lot-1042-d`) |
-
-Sans lettre (`#sale`, `#lot-1042`), la maquette affiche la dernière proposition choisie.
+- Gratuit : la liste et les scores, plus 1 analyse complète au choix, offerte à l'inscription.
+- Pass 24 h (19 AED) et Pass 7 jours (69 AED) : toutes les analyses pendant la durée du pass, paiement unique.
+- Pro : 199 AED par mois ou 1 990 AED par an (2 mois offerts). Les 50 premiers abonnés mensuels paient 149 AED par mois tant qu'ils restent abonnés (13 places sont déjà prises dans la maquette).
+- Marchand : 699 AED par mois, tout le Pro plus 3 comptes et l'export des données.
+- Paiement : sur le site, un bouton « payer par carte » ; dans l'appli (version mobile), l'achat intégré de l'App Store ou de Google Play. Aucun vrai paiement, aucun champ de carte : un clic active la formule.
+- Une bande « Maquette » en haut de l'écran (hors produit) montre le site en visiteur, en compte gratuit ou en formule payante. Le compte est gardé dans le navigateur.
 
 ### Police
 
@@ -51,13 +51,15 @@ npm run dev
 ### Organisation du code
 
 - `src/lib/data.ts` : voitures d'exemple et règles de calcul.
-- `src/lib/i18n.ts` : textes anglais et français, formats (AED, km, dates, heure des Émirats).
-- `src/lib/app.tsx` : langue, voitures suivies, messages, proposition affichée, navigation par adresse (`#sale`, `#lot-1042`, `#sale-b`, `#lot-1042-c`).
-- `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures.
-- `src/components/Proposals.tsx` : la bande qui change de proposition ; `src/components/charts.tsx` : outils communs aux graphiques.
-- `src/screens/list/` : propositions B, C et D de la liste (`ListCards`, `ListPicks`, `ListMap`) et ce qu'elles partagent (`model.tsx`).
-- `src/screens/car/` : propositions B, C et D de l'analyse (`CarDecision`, `CarSim`, `CarReport`) et les éléments communs (`parts.tsx`).
-- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `src/styles/proposals.css` : la mise en forme des propositions.
+- `src/lib/sales.ts` : calendrier d'exemple des ventes à venir.
+- `src/lib/plans.ts` : prix des formules et places de membres fondateurs.
+- `src/lib/i18n.ts` et `src/lib/i18n-site.ts` : textes anglais et français, formats (AED, km, dates, heure des Émirats).
+- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite), voitures suivies, messages, fenêtres, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-1042`, `#pricing`).
+- `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `account.tsx` pour la bande « Maquette », l'inscription, le paiement simulé et le compte ; `lock.tsx` pour les chiffres floutés.
+- `src/screens/` : un fichier par écran ; `plans.tsx` regroupe les cartes de formules, le bandeau membres fondateurs et le comparatif, partagés par l'accueil et les tarifs.
+- `src/screens/list/` : la liste d'une vente (`ListPicks`) et ce qu'elle partage avec les filtres (`model.tsx`).
+- `src/screens/car/` : les blocs de l'analyse (`parts.tsx`) et le déblocage (`Unlock.tsx`).
+- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés.
 - `src/styles/fonts.ts` et `src/styles/fonts-ar.css` : chargement de Rubik (lettres latines, et arabes pour plus tard).
 
 ### Règles de calcul de la maquette
@@ -65,7 +67,6 @@ npm run dev
 - Frais = frais de la maison de vente + réparations estimées + transfert de propriété + transport.
 - Profit estimé = valeur de revente − prix probable − frais.
 - Enchère max = le prix le plus haut, par paliers de 500 AED, qui laisse encore 10 % de marge après frais. Les frais de la maison de vente (environ 3 %) sont recalculés à ce prix.
-- Seuil de rentabilité = le prix le plus haut, par paliers de 500 AED, qui ne fait pas perdre d'argent.
 - Confiance : élevée avec au moins 10 annonces comparables et 6 ventes passées, moyenne avec au moins 5 et 3, faible sinon.
 - Score de 3 à 97, selon la marge au prix probable, ajusté par la confiance : 70 et plus = bonne affaire, 45 à 69 = correcte, moins de 45 = risquée.
 - Dépôt pour enchérir : 5 000 AED sous 50 000 AED, 10 000 AED sous 150 000 AED, 20 000 AED au-delà.

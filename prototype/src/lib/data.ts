@@ -88,8 +88,6 @@ export function maxBidFor(b: Money, margin: number): number {
   while (p > 500 && marginAt(b, p) < margin) p -= 500;
   return p;
 }
-/** Highest price, in steps of 500, at which the car does not lose money. */
-export const breakEvenOf = (b: Money) => maxBidFor(b, 0);
 
 const NOW = Date.now();
 

@@ -2,9 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppProvider, SALE_HREF, useApp, useRoute } from './lib/app';
 import { CAR_BY_ID } from './lib/data';
 import { BottomNav, Footer, TopBar, ToastView } from './components/chrome';
-import { Proposals } from './components/Proposals';
+import { DemoBar, Dialogs } from './components/account';
+import { Home } from './screens/Home';
+import { Calendar } from './screens/Calendar';
 import { SaleList, START_UI, type ListUi } from './screens/SaleList';
 import { CarPage } from './screens/CarPage';
+import { Pricing } from './screens/Pricing';
 
 export function App() {
   return (
@@ -16,11 +19,11 @@ export function App() {
 
 function Shell() {
   const route = useRoute();
-  const { t, vs, setV } = useApp();
+  const { t, open } = useApp();
   const [ui, setUi] = useState<ListUi>(START_UI);
   const listY = useRef(0);
   const first = useRef(true);
-  const page = route.name === 'lot' ? `lot-${route.id}` : 'sale';
+  const page = route.name === 'lot' ? `lot-${route.id}` : route.name;
 
   // Remember where the list was scrolled, to come back to the same car.
   useLayoutEffect(() => {
@@ -32,8 +35,9 @@ function Shell() {
     return () => window.removeEventListener('scroll', keep);
   }, [route.name]);
 
-  // New page: restore or reset the scroll, then move focus to its title (not on first load).
+  // New page: close any dialog, restore or reset the scroll, then move focus to its title (not on first load).
   useLayoutEffect(() => {
+    open(null);
     window.scrollTo(0, route.name === 'sale' ? listY.current : 0);
     if (first.current) {
       first.current = false;
@@ -42,13 +46,17 @@ function Shell() {
     document.getElementById('page-title')?.focus({ preventScroll: true });
   }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // A letter in the address (#sale-b, #lot-1042-c) picks the proposal to show.
   useEffect(() => {
-    if (route.v) setV(route.name === 'lot' ? 'lot' : 'list', route.v);
-  }, [route, setV]);
-
-  useEffect(() => {
-    const name = route.name === 'lot' ? `${CAR_BY_ID.get(route.id)?.name} · ${t('car.lot', { id: route.id })}` : t('sale.name');
+    const name =
+      route.name === 'lot'
+        ? `${CAR_BY_ID.get(route.id)?.name} · ${t('car.lot', { id: route.id })}`
+        : route.name === 'sale'
+          ? t('sale.name')
+          : route.name === 'calendar'
+            ? t('cal.title')
+            : route.name === 'pricing'
+              ? t('pr.title')
+              : t('foot.tag');
     document.title = `${name} · Raynlens`;
   }, [route, t]);
 
@@ -59,21 +67,26 @@ function Shell() {
 
   return (
     <>
-      <a className="skip" href="#main" onClick={(e) => {
-        e.preventDefault();
-        document.getElementById('page-title')?.focus();
-      }}>
+      <a
+        className="skip"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById('page-title')?.focus();
+        }}
+      >
         {t('skip')}
       </a>
-      <Proposals route={route} />
-      <TopBar page={route.name} query={ui.q} onQuery={onQuery} />
-      {route.name === 'lot' ? (
-        <CarPage key={route.id} id={route.id} v={vs.lot} />
-      ) : (
-        <SaleList ui={ui} setUi={setUi} v={vs.list} />
-      )}
+      <DemoBar />
+      <TopBar route={route} query={ui.q} onQuery={onQuery} />
+      {route.name === 'home' && <Home />}
+      {route.name === 'calendar' && <Calendar />}
+      {route.name === 'sale' && <SaleList ui={ui} setUi={setUi} />}
+      {route.name === 'lot' && <CarPage key={route.id} id={route.id} />}
+      {route.name === 'pricing' && <Pricing />}
       <Footer />
-      {route.name === 'sale' && <BottomNav />}
+      {route.name !== 'lot' && <BottomNav route={route} />}
+      <Dialogs />
       <ToastView />
     </>
   );

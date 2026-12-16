@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { cx, SALE_HREF, useApp } from '../lib/app';
+import { CALENDAR_HREF, cx, HOME_HREF, isPaid, PRICING_HREF, useApp, type Route } from '../lib/app';
 import { Icon, LangToggle, Logo } from './bits';
 
 // ---------------------------------------------------------------- top bar
 
-export function TopBar({ page, query, onQuery }: { page: 'sale' | 'lot'; query: string; onQuery(q: string): void }) {
-  const { t, soon } = useApp();
-  const [open, setOpen] = useState(false);
+const SALES_PAGES: Route['name'][] = ['calendar', 'sale', 'lot'];
+
+export function TopBar({ route, query, onQuery }: { route: Route; query: string; onQuery(q: string): void }) {
+  const { t, soon, account, open } = useApp();
+  const [searching, setSearching] = useState(false);
+  const onSales = SALES_PAGES.includes(route.name);
+  const member = account.plan !== 'visitor';
+  const planName = t(`plan.${account.plan}`);
 
   const field = (id: string, autoFocus = false) => (
     <label className="search" htmlFor={id}>
@@ -24,18 +29,19 @@ export function TopBar({ page, query, onQuery }: { page: 'sale' | 'lot'; query: 
       />
     </label>
   );
+  const here = (on: boolean) => (on ? { className: 'is-on', 'aria-current': 'page' as const } : {});
 
   return (
-    <header className={cx('top', page === 'lot' && 'top--hm')}>
+    <header className={cx('top', route.name === 'lot' && 'top--hm')}>
       <div className="wrap top__in">
-        <a className="brand" href={SALE_HREF} aria-label="Raynlens">
+        <a className="brand" href={HOME_HREF} aria-label={t('nav.home')}>
           <Logo size={28} />
           <span className="brand__word" aria-hidden="true">
             RAYNLENS
           </span>
         </a>
         <nav className="top__nav" aria-label={t('nav.main')}>
-          <a href={SALE_HREF} className="is-on" aria-current={page === 'sale' ? 'page' : undefined}>
+          <a href={CALENDAR_HREF} {...here(onSales)}>
             {t('nav.sales')}
           </a>
           <button type="button" onClick={soon}>
@@ -44,30 +50,51 @@ export function TopBar({ page, query, onQuery }: { page: 'sale' | 'lot'; query: 
           <button type="button" onClick={soon}>
             {t('nav.alerts')}
           </button>
-          <button type="button" onClick={soon}>
+          <a href={PRICING_HREF} {...here(route.name === 'pricing')}>
             {t('nav.pricing')}
-          </button>
+          </a>
         </nav>
         <div className="top__end">
-          <div className="d-only">{field('q-desk')}</div>
+          {onSales && <div className="d-only">{field('q-desk')}</div>}
           <LangToggle />
-          <button
-            type="button"
-            className="ib m-only"
-            aria-expanded={open}
-            aria-controls="msearch"
-            aria-label={open ? t('search.close') : t('search.open')}
-            onClick={() => setOpen(!open)}
-          >
-            <Icon name={open ? 'close' : 'search'} />
-          </button>
-          <button type="button" className="acct d-only" onClick={soon} aria-label={t('plan.label')}>
-            <Icon name="user" />
-            <span className="plan num">{t('plan.pro')}</span>
-          </button>
+          {onSales && (
+            <button
+              type="button"
+              className="ib m-only"
+              aria-expanded={searching}
+              aria-controls="msearch"
+              aria-label={searching ? t('search.close') : t('search.open')}
+              onClick={() => setSearching(!searching)}
+            >
+              <Icon name={searching ? 'close' : 'search'} />
+            </button>
+          )}
+          {member ? (
+            <button
+              type="button"
+              className={cx('acct', isPaid(account.plan) && 'is-paid')}
+              onClick={() => open({ kind: 'account' })}
+              aria-label={t('plan.label', { plan: planName })}
+            >
+              <Icon name="user" />
+              <span className="plan num d-only">{planName}</span>
+            </button>
+          ) : (
+            <>
+              <button type="button" className="btn btn--text btn--sm top__login d-only" onClick={soon}>
+                {t('nav.login')}
+              </button>
+              <button type="button" className="btn btn--pri btn--sm top__signup d-only" onClick={() => open({ kind: 'signup' })}>
+                {t('nav.signup')}
+              </button>
+              <button type="button" className="acct m-only" aria-label={t('nav.signup')} onClick={() => open({ kind: 'signup' })}>
+                <Icon name="user" />
+              </button>
+            </>
+          )}
         </div>
       </div>
-      {open && (
+      {searching && onSales && (
         <div className="msearch m-only" id="msearch">
           <div className="wrap">{field('q-mob', true)}</div>
         </div>
@@ -78,12 +105,17 @@ export function TopBar({ page, query, onQuery }: { page: 'sale' | 'lot'; query: 
 
 // ---------------------------------------------------------------- mobile tab bar
 
-export function BottomNav() {
+export function BottomNav({ route }: { route: Route }) {
   const { t, soon } = useApp();
+  const here = (on: boolean) => (on ? { className: 'is-on', 'aria-current': 'page' as const } : {});
   return (
     <nav className="bnav m-only" aria-label={t('nav.main')}>
       <div className="bnav__in">
-        <a href={SALE_HREF} className="is-on" aria-current="page">
+        <a href={HOME_HREF} {...here(route.name === 'home')}>
+          <Icon name="home" size={22} />
+          {t('nav.home')}
+        </a>
+        <a href={CALENDAR_HREF} {...here(SALES_PAGES.includes(route.name))}>
           <Icon name="calendar" size={22} />
           {t('nav.sales')}
         </a>
@@ -91,14 +123,10 @@ export function BottomNav() {
           <Icon name="star" size={22} />
           {t('nav.watchlist')}
         </button>
-        <button type="button" onClick={soon}>
-          <Icon name="bell" size={22} />
-          {t('nav.alerts')}
-        </button>
-        <button type="button" onClick={soon}>
-          <Icon name="user" size={22} />
-          {t('nav.account')}
-        </button>
+        <a href={PRICING_HREF} {...here(route.name === 'pricing')}>
+          <Icon name="tag" size={22} />
+          {t('nav.pricing')}
+        </a>
       </div>
     </nav>
   );
@@ -136,18 +164,21 @@ export function ToastView() {
 
 // ---------------------------------------------------------------- bottom sheet (mobile dialogs)
 
+/** A dialog: a bottom sheet on a phone; on a computer, a side drawer or a centred window. */
 export function Sheet({
   id,
   title,
   onClose,
   children,
   footer,
+  kind,
 }: {
   id: string;
   title: string;
   onClose(): void;
   children: ReactNode;
   footer?: ReactNode;
+  kind?: 'drawer' | 'modal';
 }) {
   const { t } = useApp();
   const box = useRef<HTMLDivElement>(null);
@@ -161,7 +192,9 @@ export function Sheet({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close.current();
       if (e.key !== 'Tab' || !box.current) return;
-      const items = box.current.querySelectorAll<HTMLElement>('button, select, input, a[href], [tabindex="0"]');
+      const items = [...box.current.querySelectorAll<HTMLElement>('button, select, input, a[href], [tabindex="0"]')].filter(
+        (el) => el.getClientRects().length > 0,
+      );
       if (!items.length) return;
       const first = items[0];
       const last = items[items.length - 1];
@@ -184,7 +217,7 @@ export function Sheet({
   return (
     <>
       <div className="scrim" onClick={() => close.current()} />
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={`${id}-t`} ref={box} tabIndex={-1}>
+      <div className={cx('sheet', kind && `sheet--${kind}`)} role="dialog" aria-modal="true" aria-labelledby={`${id}-t`} ref={box} tabIndex={-1}>
         <div className="sheet__head">
           <h2 id={`${id}-t`} className="sheet__title">
             {title}

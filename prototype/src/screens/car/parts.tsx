@@ -4,8 +4,11 @@ import { cx, SALE_HREF, useApp } from '../../lib/app';
 import type { Fmt, T } from '../../lib/i18n';
 import { BandChip, BandIcon, Countdown, Icon, SpecsTag } from '../../components/bits';
 import { CarArt, VIEWS } from '../../components/CarArt';
+import { Hide, Tpl, useLocked } from '../../components/lock';
+import { Unlock } from './Unlock';
 
-// The pieces of the car analysis, shared by the four proposals of screen 4.
+// The pieces of the car analysis (screen 4). Inside <Locked on>, the paid figures blur and the advice
+// gives way to the free analysis and the offers (screen 5).
 
 /** Back to the sale, lot number and share: a sticky bar on a phone, a thin bar on a computer. */
 export function CarBars({ car }: { car: Car }) {
@@ -135,6 +138,7 @@ export function LiveBox({ car }: { car: Car }) {
 
 export function Verdict({ car }: { car: Car }) {
   const { t, f } = useApp();
+  const locked = useLocked();
   const advice = adviceOf(car);
   const sentence = {
     good: () => t('adv.good', { max: f.aed(car.maxBid), likely: f.aed(car.likely), profit: f.aed(car.profit) }),
@@ -160,16 +164,20 @@ export function Verdict({ car }: { car: Car }) {
         <div className="kpi kpi--max">
           <dt className="lbl">{t('v.maxBid')}</dt>
           <dd>
-            <b className="num">{f.aed(car.maxBid)}</b>
+            <b className="num">
+              <Hide>{f.aed(car.maxBid)}</Hide>
+            </b>
             <small>{t('v.maxHint')}</small>
           </dd>
         </div>
         <div className="kpi">
           <dt className="lbl">{t('v.profit')}</dt>
           <dd>
-            <b className={cx('num', car.profit >= 0 ? 'is-pos' : 'is-neg')}>{f.aed(car.profit, true)}</b>
+            <b className={cx('num', !locked && (car.profit >= 0 ? 'is-pos' : 'is-neg'))}>
+              <Hide>{f.aed(car.profit, true)}</Hide>
+            </b>
             <small className="num">
-              {f.pct(car.margin)} · {t('v.profitAt', { aed: f.aedK(car.likely) })}
+              <Hide>{f.pct(car.margin)}</Hide> · <Tpl text={t('v.profitAt')} parts={{ aed: <Hide>{f.aedK(car.likely)}</Hide> }} />
             </small>
           </dd>
         </div>
@@ -203,13 +211,17 @@ export function Verdict({ car }: { car: Car }) {
         </div>
       </dl>
 
-      <p className="advice">{sentence}</p>
-
-      <Ladder car={car} />
-
-      <p className={cx('room num', room < 0 && 'is-neg', room === 0 && 'is-zero')}>
-        {room > 0 ? t('v.room', { aed: f.aed(room) }) : room === 0 ? t('v.atMax') : t('v.overMax', { aed: f.aed(-room) })}
-      </p>
+      {locked ? (
+        <Unlock car={car} />
+      ) : (
+        <>
+          <p className="advice">{sentence}</p>
+          <Ladder car={car} />
+          <p className={cx('room num', room < 0 && 'is-neg', room === 0 && 'is-zero')}>
+            {room > 0 ? t('v.room', { aed: f.aed(room) }) : room === 0 ? t('v.atMax') : t('v.overMax', { aed: f.aed(-room) })}
+          </p>
+        </>
+      )}
     </section>
   );
 }
@@ -324,19 +336,22 @@ export function alertOf(car: Car, t: T, f: Fmt) {
 
 export function Actions({ car }: { car: Car }) {
   const { t, f, say, watched, toggleWatch } = useApp();
+  const locked = useLocked();
   const on = watched.has(car.id);
   const alert = alertOf(car, t, f);
   return (
     <div className="acts">
-      <div className="acts__row d-only">
+      <div className={cx('acts__row d-only', locked && 'acts__row--one')}>
         <button type="button" className={cx('btn btn--line', on && 'is-on')} aria-pressed={on} onClick={() => toggleWatch(car.id)}>
           <Icon name="star" filled={on} size={18} />
           {on ? t('car.watching') : t('car.watch')}
         </button>
-        <button type="button" className="btn btn--pri" onClick={() => say(alert.done)}>
-          <Icon name="bell" size={18} />
-          {alert.label}
-        </button>
+        {!locked && (
+          <button type="button" className="btn btn--pri" onClick={() => say(alert.done)}>
+            <Icon name="bell" size={18} />
+            {alert.label}
+          </button>
+        )}
       </div>
       <button type="button" className="btn btn--text" onClick={() => say(t('act.openToast'))}>
         {t('act.open')}
@@ -348,9 +363,17 @@ export function Actions({ car }: { car: Car }) {
 }
 
 export function ActionBar({ car }: { car: Car }) {
-  const { t, f, say, watched, toggleWatch } = useApp();
+  const { t, f, say, watched, toggleWatch, account, spendFree } = useApp();
+  const locked = useLocked();
   const on = watched.has(car.id);
   const alert = alertOf(car, t, f);
+  const freeLeft = !account.freeCar;
+  const toOffers = () => {
+    const box = document.getElementById('unlock');
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    box?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'center' });
+    box?.focus({ preventScroll: true });
+  };
   return (
     <div className="abar m-only">
       <div className="abar__in">
@@ -358,10 +381,21 @@ export function ActionBar({ car }: { car: Car }) {
           <Icon name="star" filled={on} size={18} />
           {on ? t('car.watching') : t('car.watch')}
         </button>
-        <button type="button" className="btn btn--pri" onClick={() => say(alert.done)}>
-          <Icon name="bell" size={18} />
-          {alert.label}
-        </button>
+        {!locked ? (
+          <button type="button" className="btn btn--pri" onClick={() => say(alert.done)}>
+            <Icon name="bell" size={18} />
+            {alert.label}
+          </button>
+        ) : freeLeft ? (
+          <button type="button" className="btn btn--pri" onClick={() => spendFree(car.id)}>
+            {t('lock.free')}
+          </button>
+        ) : (
+          <button type="button" className="btn btn--pri" onClick={toOffers}>
+            <Icon name="lock" size={18} />
+            {t('lock.bar')}
+          </button>
+        )}
       </div>
     </div>
   );
@@ -420,9 +454,15 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     }
 }
 
+/** Facts from the listing anyone can read; the other watch-outs come from the paid analysis. */
+const PUBLIC_WATCH: ReadonlySet<Watch['key']> = new Set(['us', 'import', 'km', 'damage', 'service', 'conf']);
+
 export function WatchOuts({ car }: { car: Car }) {
   const { t, f } = useApp();
+  const locked = useLocked();
   const items = watchOuts(car);
+  const shown = locked ? items.filter((w) => PUBLIC_WATCH.has(w.key)) : items;
+  const hidden = items.length - shown.length;
   const ok = checks(car);
   const text = (w: Watch) => watchText(car, w, t, f);
 
@@ -432,9 +472,9 @@ export function WatchOuts({ car }: { car: Car }) {
         {t('w.title')}
         {items.length > 0 && <span className="sec__n num">{items.length}</span>}
       </h2>
-      {items.length ? (
+      {shown.length > 0 && (
         <ul className="wouts">
-          {items.map((w) => (
+          {shown.map((w) => (
             <li key={w.key} className={cx('wout', `is-${w.level}`)}>
               <BandIcon band={w.level} size={10} />
               <div>
@@ -444,9 +484,14 @@ export function WatchOuts({ car }: { car: Car }) {
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="muted">{t('w.none')}</p>
       )}
+      {hidden > 0 && (
+        <p className="lockline">
+          <Icon name="lock" size={16} />
+          {hidden === 1 ? t('lock.watch1') : t('lock.watch', { n: hidden })}
+        </p>
+      )}
+      {!items.length && <p className="muted">{t('w.none')}</p>}
       {ok.length > 0 && (
         <div className="oks">
           <h3 className="lbl">{t('ok.title')}</h3>
@@ -525,6 +570,8 @@ export function Facts({ car }: { car: Car }) {
 // ---------------------------------------------------------------- how we got these numbers
 
 const FIRST_ROWS = 5;
+/** Rows of the comparables and past sales left to see in a locked analysis. */
+const LOCKED_ROWS = 3;
 
 export function useMore(total: number) {
   const [all, setAll] = useState(false);
@@ -544,6 +591,7 @@ export function MoreButton({ more, controls }: { more: ReturnType<typeof useMore
 
 export function Breakdown({ car }: { car: Car }) {
   const { t, f } = useApp();
+  const locked = useLocked();
   return (
     <section className="sec" aria-labelledby="b-title">
       <h2 className="sec__title" id="b-title">
@@ -553,7 +601,9 @@ export function Breakdown({ car }: { car: Car }) {
       <div className="blk">
         <div className="blk__head">
           <h3 className="lbl">{t('b.resale')}</h3>
-          <b className="blk__v num">{f.aed(car.resale)}</b>
+          <b className="blk__v num">
+            <Hide>{f.aed(car.resale)}</Hide>
+          </b>
         </div>
         <p className="blk__how">{t('b.resaleHow', { n: car.compsTotal })}</p>
         <CompsTable car={car} />
@@ -562,7 +612,9 @@ export function Breakdown({ car }: { car: Car }) {
       <div className="blk">
         <div className="blk__head">
           <h3 className="lbl">{t('b.likely')}</h3>
-          <b className="blk__v num">{f.aed(car.likely)}</b>
+          <b className="blk__v num">
+            <Hide>{f.aed(car.likely)}</Hide>
+          </b>
         </div>
         <p className="blk__how">{t('b.likelyHow', { n: car.salesTotal })}</p>
         <SalesTable car={car} />
@@ -572,7 +624,9 @@ export function Breakdown({ car }: { car: Car }) {
         <div className="blk">
           <div className="blk__head">
             <h3 className="lbl">{t('b.costs')}</h3>
-            <b className="blk__v num">{f.aed(car.costs)}</b>
+            <b className="blk__v num">
+              <Hide>{f.aed(car.costs)}</Hide>
+            </b>
           </div>
           <CostsList car={car} />
         </div>
@@ -584,25 +638,35 @@ export function Breakdown({ car }: { car: Car }) {
           <dl className="math num">
             <div>
               <dt>{t('m.resale')}</dt>
-              <dd>{f.aed(car.resale)}</dd>
+              <dd>
+                <Hide>{f.aed(car.resale)}</Hide>
+              </dd>
             </div>
             <div>
               <dt>− {t('m.likely')}</dt>
-              <dd>{f.aed(-car.likely)}</dd>
+              <dd>
+                <Hide>{f.aed(-car.likely)}</Hide>
+              </dd>
             </div>
             <div>
               <dt>− {t('m.costs')}</dt>
-              <dd>{f.aed(-car.costs)}</dd>
+              <dd>
+                <Hide>{f.aed(-car.costs)}</Hide>
+              </dd>
             </div>
-            <div className={cx('math__res', car.profit < 0 && 'is-neg')}>
+            <div className={cx('math__res', locked ? 'is-locked' : car.profit < 0 && 'is-neg')}>
               <dt>= {t('m.profit')}</dt>
               <dd>
-                {f.aed(car.profit, true)}
-                <small>{f.pct(car.margin)}</small>
+                <Hide>{f.aed(car.profit, true)}</Hide>
+                <small>
+                  <Hide>{f.pct(car.margin)}</Hide>
+                </small>
               </dd>
             </div>
           </dl>
-          <p className="blk__how">{t('m.rule', { aed: f.aed(car.maxBid) })}</p>
+          <p className="blk__how">
+            <Tpl text={t('m.rule')} parts={{ aed: <Hide>{f.aed(car.maxBid)}</Hide> }} />
+          </p>
           <Deposit car={car} />
         </div>
       </div>
@@ -626,7 +690,9 @@ export function Deposit({ car }: { car: Car }) {
 /** The comparable listings, five rows then the rest on demand. */
 export function CompsTable({ car, id = 't-comps', all = false }: { car: Car; id?: string; all?: boolean }) {
   const { t } = useApp();
+  const locked = useLocked();
   const comps = useMore(car.comps.length);
+  const rows = locked ? LOCKED_ROWS : all ? car.comps.length : comps.rows;
   return (
     <>
       <table className="tbl tbl--comps" id={id}>
@@ -643,12 +709,19 @@ export function CompsTable({ car, id = 't-comps', all = false }: { car: Car; id?
           </tr>
         </thead>
         <tbody>
-          {car.comps.slice(0, all ? car.comps.length : comps.rows).map((c, i) => (
+          {car.comps.slice(0, rows).map((c, i) => (
             <CompRow key={i} c={c} />
           ))}
         </tbody>
       </table>
-      {!all && <MoreButton more={comps} controls={id} />}
+      {locked ? (
+        <p className="lockline">
+          <Icon name="lock" size={16} />
+          {t('lock.comps', { n: car.compsTotal })}
+        </p>
+      ) : (
+        !all && <MoreButton more={comps} controls={id} />
+      )}
     </>
   );
 }
@@ -656,7 +729,9 @@ export function CompsTable({ car, id = 't-comps', all = false }: { car: Car; id?
 /** The similar past sales, five rows then the rest on demand. */
 export function SalesTable({ car, id = 't-sales', all = false }: { car: Car; id?: string; all?: boolean }) {
   const { t } = useApp();
+  const locked = useLocked();
   const sales = useMore(car.sales.length);
+  const rows = locked ? LOCKED_ROWS : all ? car.sales.length : sales.rows;
   return (
     <>
       <table className="tbl tbl--sales" id={id}>
@@ -673,12 +748,19 @@ export function SalesTable({ car, id = 't-sales', all = false }: { car: Car; id?
           </tr>
         </thead>
         <tbody>
-          {car.sales.slice(0, all ? car.sales.length : sales.rows).map((s) => (
+          {car.sales.slice(0, rows).map((s) => (
             <SaleRow key={s.lot + s.date} s={s} />
           ))}
         </tbody>
       </table>
-      {!all && <MoreButton more={sales} controls={id} />}
+      {locked ? (
+        <p className="lockline">
+          <Icon name="lock" size={16} />
+          {t('lock.sales', { n: car.salesTotal })}
+        </p>
+      ) : (
+        !all && <MoreButton more={sales} controls={id} />
+      )}
     </>
   );
 }
@@ -695,7 +777,9 @@ export function CostsList({ car }: { car: Car }) {
           {t('fee.auction')}
           <small>{t('fee.auctionHint')}</small>
         </span>
-        <b className="num">{f.aed(car.auctionFee)}</b>
+        <b className="num">
+          <Hide>{f.aed(car.auctionFee)}</Hide>
+        </b>
       </li>
       <li>
         <span>
@@ -705,7 +789,9 @@ export function CostsList({ car }: { car: Car }) {
               {car.repairs.map((r) => (
                 <li key={r.key}>
                   <span>{t(`rep.${r.key}`)}</span>
-                  <span className="num">{f.aed(r.amount)}</span>
+                  <span className="num">
+                    <Hide>{f.aed(r.amount)}</Hide>
+                  </span>
                 </li>
               ))}
             </ul>
@@ -713,25 +799,33 @@ export function CostsList({ car }: { car: Car }) {
             <small>{t('fee.repairsNone')}</small>
           )}
         </span>
-        <b className="num">{f.aed(car.repairsTotal)}</b>
+        <b className="num">
+          <Hide>{f.aed(car.repairsTotal)}</Hide>
+        </b>
       </li>
       <li>
         <span>
           {t('fee.transfer')}
           <small>{t('fee.transferHint')}</small>
         </span>
-        <b className="num">{f.aed(car.transfer)}</b>
+        <b className="num">
+          <Hide>{f.aed(car.transfer)}</Hide>
+        </b>
       </li>
       <li>
         <span>
           {t('fee.transport')}
           <small>{transportHint}</small>
         </span>
-        <b className="num">{f.aed(car.transport)}</b>
+        <b className="num">
+          <Hide>{f.aed(car.transport)}</Hide>
+        </b>
       </li>
       <li className="costs__total">
         <span>{t('fee.total')}</span>
-        <b className="num">{f.aed(car.costs)}</b>
+        <b className="num">
+          <Hide>{f.aed(car.costs)}</Hide>
+        </b>
       </li>
     </ul>
   );
@@ -750,7 +844,9 @@ export function CompRow({ c }: { c: Comp }) {
       <td className="c-year num">{c.year}</td>
       <td className="c-km num">{f.km(c.km)}</td>
       <td className="c-days num">{t('b.days', { n: c.days })}</td>
-      <td className="c-price num ta-e">{f.aed(c.price)}</td>
+      <td className="c-price num ta-e">
+        <Hide>{f.aed(c.price)}</Hide>
+      </td>
     </tr>
   );
 }
@@ -765,7 +861,9 @@ export function SaleRow({ s }: { s: PastSale }) {
       </td>
       <td className="c-year num">{s.year}</td>
       <td className="c-km num">{f.km(s.km)}</td>
-      <td className="c-price num ta-e">{f.aed(s.price)}</td>
+      <td className="c-price num ta-e">
+        <Hide>{f.aed(s.price)}</Hide>
+      </td>
     </tr>
   );
 }

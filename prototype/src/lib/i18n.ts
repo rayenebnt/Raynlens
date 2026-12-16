@@ -2,7 +2,7 @@
 // Arabic comes later: add an `ar` dictionary and set dir="rtl". Rubik already covers Arabic (styles/fonts-ar.css).
 // The layout already uses logical CSS properties, so it mirrors without rewriting.
 
-import { EN_P, FR_P } from './i18n-proposals';
+import { EN_S, FR_S } from './i18n-site';
 
 export type Lang = 'en' | 'fr';
 
@@ -13,21 +13,20 @@ const en = {
   'nav.watchlist': 'Watchlist',
   'nav.alerts': 'Alerts',
   'nav.pricing': 'Pricing',
-  'nav.account': 'Account',
   'lang.label': 'Language',
   'search.label': 'Search this sale',
   'search.ph': 'Search make, model or lot',
   'search.open': 'Search',
   'search.close': 'Close search',
   'plan.pro': 'Pro',
-  'plan.label': 'Your account, Pro plan',
-  soon: 'This screen comes in the next step of the prototype.',
+  'plan.label': 'Your account, {plan} plan',
+  soon: 'Not in this prototype yet.',
   'foot.tag': 'Car auction insights',
   'foot.legal': 'Indicative estimates. Independent service, not affiliated with auction houses.',
   'foot.proto': 'Prototype with sample data: no real cars, prices or payments.',
 
-  'sale.crumb': 'Sales',
-  'sale.name': 'Thursday car sale',
+  'sale.crumb': 'Upcoming sales',
+  'sale.name': 'Online car sale',
   'sale.kicker': 'Emirates Auction · Online',
   'sale.meta': 'Emirates Auction · online sale · lots close one by one',
   'sale.live': 'Live',
@@ -37,7 +36,6 @@ const en = {
   'stat.risky': 'Risky',
   'stat.next': 'Next close',
 
-  'list.label': 'Cars in this sale',
   'list.count': '{n} cars',
   'list.count1': '1 car',
   'list.of': '{n} of {total}',
@@ -46,15 +44,6 @@ const en = {
   'list.bids': '{n} bids',
   'list.lot': 'Lot {id}',
   'list.closed': 'Closed',
-  'list.end': 'End of the list · {n} cars',
-  'col.car': 'Car',
-  'col.carM': 'Car · bid · time left',
-  'col.photo': 'Photo',
-  'col.bid': 'Current bid',
-  'col.time': 'Time left',
-  'col.max': 'Max bid',
-  'col.score': 'Score',
-  'list.maxShort': 'max {aed}',
 
   'sort.label': 'Sort',
   'sort.title': 'Sort the cars',
@@ -107,7 +96,7 @@ const en = {
   'watch.removed': 'Removed from your watchlist.',
 
   'car.back': 'Back to the sale',
-  'car.backShort': 'Thursday car sale',
+  'car.backShort': 'Online car sale',
   'car.lot': 'Lot {id}',
   'car.share': 'Share',
   'car.copied': 'Link copied.',
@@ -301,7 +290,7 @@ const en = {
   'ok.service': 'Full service history',
   'ok.owner': 'One owner',
   'ok.noDamage': 'No damage reported',
-  ...EN_P,
+  ...EN_S,
 } as const;
 
 export type Key = keyof typeof en;
@@ -313,21 +302,20 @@ const fr: Record<Key, string> = {
   'nav.watchlist': 'Suivis',
   'nav.alerts': 'Alertes',
   'nav.pricing': 'Tarifs',
-  'nav.account': 'Compte',
   'lang.label': 'Langue',
   'search.label': 'Rechercher dans la vente',
   'search.ph': 'Marque, modèle ou lot',
   'search.open': 'Rechercher',
   'search.close': 'Fermer la recherche',
   'plan.pro': 'Pro',
-  'plan.label': 'Votre compte, formule Pro',
-  soon: 'Cet écran arrive à la prochaine étape de la maquette.',
+  'plan.label': 'Votre compte, formule {plan}',
+  soon: "Pas encore dans cette maquette.",
   'foot.tag': 'Car auction insights',
   'foot.legal': 'Estimations indicatives. Service indépendant, non affilié aux maisons de vente.',
   'foot.proto': "Maquette avec des données d'exemple : aucune vraie voiture, aucun vrai prix, aucun paiement.",
 
-  'sale.crumb': 'Ventes',
-  'sale.name': 'Vente auto du jeudi',
+  'sale.crumb': 'Ventes à venir',
+  'sale.name': 'Vente de voitures en ligne',
   'sale.kicker': 'Emirates Auction · En ligne',
   'sale.meta': 'Emirates Auction · vente en ligne · les lots ferment un par un',
   'sale.live': 'En direct',
@@ -337,7 +325,6 @@ const fr: Record<Key, string> = {
   'stat.risky': 'Risquées',
   'stat.next': 'Prochaine clôture',
 
-  'list.label': 'Voitures de la vente',
   'list.count': '{n} voitures',
   'list.count1': '1 voiture',
   'list.of': '{n} sur {total}',
@@ -346,15 +333,6 @@ const fr: Record<Key, string> = {
   'list.bids': '{n} offres',
   'list.lot': 'Lot {id}',
   'list.closed': 'Terminée',
-  'list.end': 'Fin de la liste · {n} voitures',
-  'col.car': 'Voiture',
-  'col.carM': 'Voiture · enchère · fin',
-  'col.photo': 'Photo',
-  'col.bid': 'Enchère actuelle',
-  'col.time': 'Fin dans',
-  'col.max': 'Enchère max',
-  'col.score': 'Score',
-  'list.maxShort': 'max {aed}',
 
   'sort.label': 'Trier',
   'sort.title': 'Trier les voitures',
@@ -407,7 +385,7 @@ const fr: Record<Key, string> = {
   'watch.removed': 'Retirée de vos suivis.',
 
   'car.back': 'Retour à la vente',
-  'car.backShort': 'Vente auto du jeudi',
+  'car.backShort': 'Vente de voitures en ligne',
   'car.lot': 'Lot {id}',
   'car.share': 'Partager',
   'car.copied': 'Lien copié.',
@@ -601,7 +579,7 @@ const fr: Record<Key, string> = {
   'ok.service': "Carnet d'entretien complet",
   'ok.owner': 'Un seul propriétaire',
   'ok.noDamage': 'Aucun dommage signalé',
-  ...FR_P,
+  ...FR_S,
 };
 
 export type Vars = Record<string, string | number>;
@@ -632,6 +610,10 @@ export interface Fmt {
   date(iso: string): string;
   /** 20:41, in UAE time */
   time(ms: number): string;
+  /** Thu 17 Dec · jeu. 17 déc., in UAE time */
+  day(ms: number): string;
+  /** THU / 17 / DEC, for a date block */
+  dayParts(ms: number): { wd: string; d: string; m: string };
 }
 
 export function makeFmt(lang: Lang): Fmt {
@@ -642,6 +624,11 @@ export function makeFmt(lang: Lang): Fmt {
   const p1 = wide(new Intl.NumberFormat(LOCALE[lang], { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
   const df = new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const tf = new Intl.DateTimeFormat(LOCALE[lang], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Dubai' });
+  const dayf = new Intl.DateTimeFormat(LOCALE[lang], { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Dubai' });
+  const wdf = new Intl.DateTimeFormat(LOCALE[lang], { weekday: 'short', timeZone: 'Asia/Dubai' });
+  const dnf = new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', timeZone: 'Asia/Dubai' });
+  const mf = new Intl.DateTimeFormat(LOCALE[lang], { month: 'short', timeZone: 'Asia/Dubai' });
+  const noDot = (x: string) => x.replace(/\.$/, '');
   const signOf = (n: number, sign?: boolean) => (n < 0 ? '−' : sign && n > 0 ? '+' : '');
   const k = (n: number) => (lang === 'fr' ? `${n1.format(n / 1000)} k` : `${n1.format(n / 1000)}K`);
   return {
@@ -660,5 +647,7 @@ export function makeFmt(lang: Lang): Fmt {
     },
     date: (iso) => df.format(new Date(`${iso}T00:00:00Z`)),
     time: (ms) => tf.format(new Date(ms)),
+    day: (ms) => dayf.format(new Date(ms)).replace(/\./g, ''),
+    dayParts: (ms) => ({ wd: noDot(wdf.format(new Date(ms))), d: dnf.format(new Date(ms)), m: noDot(mf.format(new Date(ms))) }),
   };
 }

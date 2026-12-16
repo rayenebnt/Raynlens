@@ -90,6 +90,46 @@ const ICONS = {
       <circle cx="8.5" cy="8.5" r="1.3" />
     </>
   ),
+  lock: (
+    <>
+      <rect x="5" y="10.5" width="14" height="9.5" rx="1" />
+      <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+      <path d="M12 14.2v2.3" />
+    </>
+  ),
+  home: (
+    <>
+      <path d="M4 10.5L12 4l8 6.5" />
+      <path d="M6 9v11h12V9" />
+      <path d="M10 20v-5h4v5" />
+    </>
+  ),
+  gauge: (
+    <>
+      <path d="M4.5 17a8 8 0 1 1 15 0" />
+      <path d="M12 13l4-3.5" />
+      <circle cx="12" cy="13" r="1.2" />
+    </>
+  ),
+  card: (
+    <>
+      <rect x="3" y="6" width="18" height="13" rx="1.5" />
+      <path d="M3 10h18M7 15h4" />
+    </>
+  ),
+  phone: (
+    <>
+      <rect x="7" y="3" width="10" height="18" rx="1.5" />
+      <path d="M11 17.5h2" />
+    </>
+  ),
+  gavel: (
+    <>
+      <path d="M13.5 4.5l6 6M11 7l6 6M12.2 5.8l-3.4 3.4M18.2 11.8l-3.4 3.4" />
+      <path d="M10.5 12.5L4 19" />
+      <path d="M4 21h9" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof ICONS;
