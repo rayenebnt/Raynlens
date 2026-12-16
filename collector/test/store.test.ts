@@ -128,3 +128,28 @@ test('kept pages are read again by a better reader, without asking the site or w
   assert.equal(s.db.prepare('SELECT count(*) AS n FROM changes').get()?.n, 0);
   s.close();
 });
+
+test('resale listings: new ones, new prices, and those that leave the site', () => {
+  const s = openStore(':memory:');
+  const listing = (id: string, price: number) => ({
+    listing: {
+      source: 'cars24' as const, id, make: 'NISSAN', model: 'PATROL', year: 2019, variant: null, fuel: null, km: 90_000, price,
+      priceBefore: null, specs: 'gcc' as const, city: 'Dubai', siteStatus: 'AVAILABLE', url: `https://example.com/${id}`, image: null,
+    },
+    raw: { appointmentId: id },
+  });
+  let r = s.applyResale('cars24', [listing('a', 150_000), listing('b', 140_000), listing('c', 145_000)], T1);
+  assert.deepEqual(r, { total: 3, added: 3, repriced: 0, gone: 0 });
+  // b drops its price; c leaves the site.
+  r = s.applyResale('cars24', [listing('a', 150_000), listing('b', 135_000)], T2);
+  assert.deepEqual(r, { total: 2, added: 0, repriced: 1, gone: 1 });
+  assert.deepEqual(s.resaleListings().map((l) => [l.id, l.price]), [['a', 150_000], ['b', 135_000]]);
+  assert.deepEqual(s.resaleListings('gone').map((l) => l.id), ['c']);
+  const prices = s.db.prepare(`SELECT price FROM resale_prices WHERE id = 'b' ORDER BY at`).all().map((p) => p.price);
+  assert.deepEqual(prices, [140_000, 135_000]);
+  // A reading with less than half of what we follow (here, an empty one) takes nothing away.
+  r = s.applyResale('cars24', [], AFTER_END);
+  assert.equal(r.gone, 0);
+  assert.equal(s.resaleListings().length, 2);
+  s.close();
+});

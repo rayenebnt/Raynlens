@@ -1,2 +1,5 @@
 node_modules
 dist
+# Real data written by the collector (npm run snapshot): not versioned.
+public/data
+public/photos

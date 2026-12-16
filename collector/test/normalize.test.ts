@@ -134,7 +134,7 @@ test('a lot page', () => {
         { ViewTypeId: 7, TermsRefined: `<p>${TERMS}</p>` },
       ],
     },
-    DepositConfig: { Percentage: 20, Online_Percentage: 20 },
+    DepositConfig: { Percentage: 20, Online_Percentage: 20, Online_MinDeposit: 3000, Online_MaxDeposit: 200000 },
   };
   const d = fromDetail(raw);
   assert.equal(d.make, 'Example');
@@ -153,6 +153,8 @@ test('a lot page', () => {
   assert.deepEqual(d.otherSpecs, { Cylinders: '6' }, 'a specification the reader does not know is kept; the odometer comes from the list');
   assert.equal(d.vat, true);
   assert.equal(d.depositPercent, 20);
+  assert.equal(d.depositMin, 3000);
+  assert.equal(d.depositMax, 200000);
   assert.deepEqual(d.yard, { name: 'Yard A', lat: 25.169024, lon: 55.364689 });
   assert.deepEqual(d.photos, [{ title: 'Full Front View', url: 'https://cdn.example.com/1.jpg' }]);
   assert.equal(d.inspectionReport, 'https://cdn.example.com/report.pdf');

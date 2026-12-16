@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import type { ResaleListing } from './cars24.ts';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
 import type { RawDetail, RawListItem } from './types.ts';
 
@@ -63,6 +64,47 @@ CREATE TABLE IF NOT EXISTS bids (
 );
 CREATE INDEX IF NOT EXISTS bids_lot ON bids(lot_id, at);
 
+-- Used cars for sale on resale sites, as they stand now.
+CREATE TABLE IF NOT EXISTS resale (
+  source TEXT NOT NULL,                 -- cars24
+  id TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'listed', -- listed; gone: no longer on the site (sold or taken down)
+  make TEXT NOT NULL,
+  model TEXT NOT NULL,
+  year INTEGER,
+  variant TEXT,
+  fuel TEXT,
+  km INTEGER,
+  price INTEGER,                        -- asking price, AED
+  price_before INTEGER,                 -- crossed-out price, when the site shows a reduction
+  specs TEXT,
+  city TEXT,
+  site_status TEXT,
+  url TEXT NOT NULL,
+  image TEXT,
+  raw TEXT,                             -- the listing as the site sent it
+  first_seen_at TEXT NOT NULL,
+  last_seen_at TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  gone_at TEXT,
+  PRIMARY KEY (source, id)
+);
+
+-- Every price a resale listing showed: price cuts, and how long cars take to sell.
+CREATE TABLE IF NOT EXISTS resale_prices (source TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, price INTEGER);
+CREATE INDEX IF NOT EXISTS resale_prices_id ON resale_prices(source, id, at);
+
+-- Every reading of a resale site.
+CREATE TABLE IF NOT EXISTS resale_pulls (
+  source TEXT NOT NULL,
+  at TEXT NOT NULL,
+  total INTEGER NOT NULL,
+  added INTEGER NOT NULL,
+  repriced INTEGER NOT NULL,
+  gone INTEGER NOT NULL,
+  ms INTEGER NOT NULL
+);
+
 -- Every reading of the full list.
 CREATE TABLE IF NOT EXISTS pulls (
   at TEXT NOT NULL,
@@ -105,6 +147,35 @@ export interface LotRow {
   final_price: number | null;
 }
 
+export interface ResalePull {
+  total: number;
+  added: number;
+  /** Listings whose price changed. */
+  repriced: number;
+  /** Listings no longer on the site. */
+  gone: number;
+}
+
+interface ResaleRow {
+  source: string;
+  id: string;
+  status: string;
+  make: string;
+  model: string;
+  year: number | null;
+  variant: string | null;
+  fuel: string | null;
+  km: number | null;
+  price: number | null;
+  price_before: number | null;
+  specs: string | null;
+  city: string | null;
+  site_status: string | null;
+  url: string;
+  image: string | null;
+  changed_at: string;
+}
+
 export interface PullResult {
   total: number;
   /** New lots. */
@@ -134,7 +205,8 @@ const LIST_FIELDS: { col: keyof LotRow; get: (c: LotCore) => string | number | n
 /** Detail fields whose changes are written down (photos are compared by their number; terms through the fees read in them). */
 const DETAIL_FIELDS: (keyof LotDetail)[] = [
   'make', 'model', 'trim', 'vin', 'bodyType', 'fuel', 'transmission', 'exteriorColor', 'interiorColor', 'doors', 'seats', 'keys', 'origin',
-  'notes', 'options', 'defects', 'conditions', 'otherHighlights', 'otherSpecs', 'vat', 'depositPercent', 'yard', 'inspectionReport', 'fees',
+  'notes', 'options', 'defects', 'conditions', 'otherHighlights', 'otherSpecs', 'vat', 'depositPercent', 'depositMin', 'depositMax', 'yard',
+  'inspectionReport', 'fees',
 ];
 
 const text = (v: unknown): string | null => (v === null || v === undefined ? null : typeof v === 'string' ? v : JSON.stringify(v));
@@ -167,6 +239,16 @@ export function openStore(path: string) {
       approved = coalesce(?, approved), last_bid_at = ?, changed_at = ?,
       status = 'open', closed_at = NULL, final_price = NULL WHERE id = ?`),
     pull: db.prepare('INSERT INTO pulls (at, total, added, changed, moved, closed, withdrawn, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+    getResale: db.prepare('SELECT * FROM resale WHERE source = ? AND id = ?'),
+    insertResale: db.prepare(`INSERT INTO resale (source, id, status, make, model, year, variant, fuel, km, price, price_before, specs, city,
+      site_status, url, image, raw, first_seen_at, last_seen_at, changed_at) VALUES (?, ?, 'listed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    updateResale: db.prepare(`UPDATE resale SET status = 'listed', gone_at = NULL, make = ?, model = ?, year = ?, variant = ?, fuel = ?, km = ?,
+      price = ?, price_before = ?, specs = ?, city = ?, site_status = ?, url = ?, image = ?, raw = ?, last_seen_at = ?, changed_at = ?
+      WHERE source = ? AND id = ?`),
+    resalePrice: db.prepare('INSERT INTO resale_prices (source, id, at, price) VALUES (?, ?, ?, ?)'),
+    listedIds: db.prepare(`SELECT id FROM resale WHERE source = ? AND status = 'listed'`),
+    resaleGone: db.prepare(`UPDATE resale SET status = 'gone', gone_at = ?, changed_at = ? WHERE source = ? AND id = ?`),
+    resalePull: db.prepare('INSERT INTO resale_pulls (source, at, total, added, repriced, gone, ms) VALUES (?, ?, ?, ?, ?, ?, ?)'),
   };
 
   // Update statements differ by the fields that changed: keep each one once prepared.
@@ -343,6 +425,71 @@ export function openStore(path: string) {
       });
     },
 
+    /**
+     * Applies a full reading of a resale site: adds new listings, writes down price changes,
+     * and marks the listings that left the site as gone (sold or taken down).
+     */
+    applyResale(source: string, items: { listing: ResaleListing; raw: unknown }[], now: string): ResalePull {
+      return tx(() => {
+        const res: ResalePull = { total: items.length, added: 0, repriced: 0, gone: 0 };
+        const seen = new Set<string>();
+        for (const { listing: l, raw } of items) {
+          seen.add(l.id);
+          const old = q.getResale.get(source, l.id) as unknown as ResaleRow | undefined;
+          const fields = [l.make, l.model, l.year, l.variant, l.fuel, l.km, l.price, l.priceBefore, l.specs, l.city, l.siteStatus, l.url, l.image, JSON.stringify(raw)] as const;
+          if (!old) {
+            q.insertResale.run(source, l.id, ...fields, now, now, now);
+            q.resalePrice.run(source, l.id, now, l.price);
+            res.added += 1;
+            continue;
+          }
+          const repriced = old.price !== l.price;
+          const changed = repriced || old.status !== 'listed' || old.km !== l.km || old.site_status !== l.siteStatus;
+          q.updateResale.run(...fields, now, changed ? now : old.changed_at, source, l.id);
+          if (repriced) {
+            q.resalePrice.run(source, l.id, now, l.price);
+            res.repriced += 1;
+          }
+        }
+        const listed = q.listedIds.all(source) as unknown as { id: string }[];
+        // As for the auction list: a much shorter reading is more likely a hiccup than cars leaving.
+        if (items.length >= listed.length * 0.5) {
+          for (const { id } of listed) {
+            if (seen.has(id)) continue;
+            q.resaleGone.run(now, now, source, id);
+            res.gone += 1;
+          }
+        }
+        return res;
+      });
+    },
+
+    logResalePull(source: string, at: string, res: ResalePull, ms: number) {
+      q.resalePull.run(source, at, res.total, res.added, res.repriced, res.gone, ms);
+    },
+
+    /** Resale listings, as the collector keeps them. */
+    resaleListings(status = 'listed'): ResaleListing[] {
+      const rows = stmt('SELECT * FROM resale WHERE status = ? ORDER BY source, id').all(status) as unknown as ResaleRow[];
+      return rows.map((r) => ({
+        source: r.source as ResaleListing['source'],
+        id: r.id,
+        make: r.make,
+        model: r.model,
+        year: r.year,
+        variant: r.variant,
+        fuel: r.fuel,
+        km: r.km,
+        price: r.price,
+        priceBefore: r.price_before,
+        specs: r.specs as ResaleListing['specs'],
+        city: r.city,
+        siteStatus: r.site_status,
+        url: r.url,
+        image: r.image,
+      }));
+    },
+
     lots(status = 'open'): LotRow[] {
       return stmt('SELECT * FROM lots WHERE status = ? ORDER BY ends_at, id').all(status) as unknown as LotRow[];
     },
@@ -359,6 +506,8 @@ export function openStore(path: string) {
         bidsLastHour: one('SELECT count(*) FROM bids WHERE at >= ?', hourAgo),
         bidsTotal: one('SELECT count(*) FROM bids'),
         changesTotal: one('SELECT count(*) FROM changes'),
+        resaleListed: one(`SELECT count(*) FROM resale WHERE status = 'listed'`),
+        resaleGone: one(`SELECT count(*) FROM resale WHERE status = 'gone'`),
         lastPull: lastPull ?? null,
       };
     },

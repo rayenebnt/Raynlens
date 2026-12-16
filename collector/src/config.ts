@@ -18,6 +18,12 @@ export const config = {
   listEverySec: num('EA_LIST_EVERY_S', 300),
   /** EA_GAP_MS: smallest gap between two requests to the same host. */
   gapMs: num('EA_GAP_MS', 1000),
+  /** Smaller gaps for hosts made to serve many files: the site's photo server (EA_CDN_GAP_MS). */
+  gapByHost: { 'cdn.emiratesauction.com': num('EA_CDN_GAP_MS', 250) } as Record<string, number>,
+  /** PROTOTYPE_DIR: the prototype that `npm run snapshot` feeds with the collected data. */
+  prototypeDir: process.env.PROTOTYPE_DIR ?? fileURLToPath(new URL('../../prototype', import.meta.url)),
+  /** RESALE_EVERY_S: how often the resale sites are read again (prices there move slowly). */
+  resaleEverySec: num('RESALE_EVERY_S', 3600),
   /** EA_DETAIL_MAX_AGE_H: a lot's full details are read again after this many hours, even if nothing seems to change. */
   detailMaxAgeH: num('EA_DETAIL_MAX_AGE_H', 24),
   /** EA_DB: the SQLite database file. */

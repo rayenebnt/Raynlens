@@ -4,8 +4,10 @@
 //   npm run once                      read the list once and stop
 //   npm run once -- --details=all     … and the details of every lot that needs them
 //   npm run once -- --live=120        … and listen to live bids for 2 minutes
+//   npm run once -- --resale          … and read the resale sites
 import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
+import { fromCars24, readCars24 } from './cars24.ts';
 import { config } from './config.ts';
 import { createClient } from './ea.ts';
 import { Refused, sleep } from './http.ts';
@@ -19,6 +21,7 @@ const { values: args } = parseArgs({
     once: { type: 'boolean', default: false },
     details: { type: 'string' },
     live: { type: 'string' },
+    resale: { type: 'boolean', default: false },
   },
 });
 
@@ -71,6 +74,33 @@ async function pullList(): Promise<void> {
     );
   } catch (err) {
     failed(err, 'the list');
+  }
+}
+
+// Resale sites have their own pause after a refusal: a refusal there must not stop the auction data.
+let resalePausedUntil = 0;
+
+/** Reads every used car for sale on the resale sites (Cars24 for now). */
+async function pullResale(): Promise<void> {
+  if (Date.now() < resalePausedUntil) return;
+  const t0 = Date.now();
+  try {
+    const { cars, total } = await readCars24();
+    const items = cars.flatMap((raw) => {
+      const listing = fromCars24(raw);
+      return listing ? [{ listing, raw }] : [];
+    });
+    const at = nowIso();
+    const res = store.applyResale('cars24', items, at);
+    store.logResalePull('cars24', at, res, Date.now() - t0);
+    log(`resale: Cars24 ${res.total} cars of ${total ?? '?'} · ${res.added} new · ${res.repriced} new prices · ${res.gone} gone (${Date.now() - t0} ms)`);
+  } catch (err) {
+    if (err instanceof Refused) {
+      resalePausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
+      log(`REFUSED while reading Cars24: ${err.message}. Its reading waits 30 minutes. If it lasts, ask Cars24 to allow the collector.`);
+    } else {
+      log(`error while reading Cars24: ${(err as Error).message}`);
+    }
   }
 }
 
@@ -133,12 +163,13 @@ function status(live: Live | null) {
   const s = store.summary(nowIso());
   log(
     `status: ${s.open} open lots (${s.withDetails} with details) · ${s.closed} closed · ${s.withdrawn} withdrawn · ` +
-      `${s.bidsLastHour} bids in the last hour · live ${live ? live.state() : 'off'}`,
+      `${s.bidsLastHour} bids in the last hour · ${s.resaleListed} cars on resale sites · live ${live ? live.state() : 'off'}`,
   );
 }
 
 async function runOnce() {
   await pullList();
+  if (args.resale) await pullResale();
   const want = args.details === 'all' ? Number.POSITIVE_INFINITY : Number(args.details ?? 0);
   if (want > 0) {
     log(`details: reading ${Number.isFinite(want) ? want : 'every'} lot(s) that need them`);
@@ -157,10 +188,16 @@ async function runOnce() {
 }
 
 async function runForever() {
-  log(`collector started · list every ${config.listEverySec} s · details refreshed every ${config.detailMaxAgeH} h · database ${config.dbPath}`);
+  log(
+    `collector started · list every ${config.listEverySec} s · details refreshed every ${config.detailMaxAgeH} h · ` +
+      `resale sites every ${config.resaleEverySec} s · database ${config.dbPath}`,
+  );
   const live = startLiveBids();
   await pullList();
   const listTimer = setInterval(() => void pullList(), config.listEverySec * 1000);
+  // The resale sites are other hosts: their reading runs beside the auction's, with its own pace.
+  void pullResale();
+  const resaleTimer = setInterval(() => void pullResale(), config.resaleEverySec * 1000);
   const statusTimer = setInterval(() => status(live), 5 * 60_000);
 
   const shutdown = async (signal: string) => {
@@ -168,6 +205,7 @@ async function runForever() {
     stopping = true;
     log(`${signal}: stopping`);
     clearInterval(listTimer);
+    clearInterval(resaleTimer);
     clearInterval(statusTimer);
     if (extraPull) clearTimeout(extraPull);
     await live.stop();

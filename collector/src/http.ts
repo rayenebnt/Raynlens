@@ -12,7 +12,7 @@ const lastCall = new Map<string, number>();
 function paced<T>(host: string, task: () => Promise<T>): Promise<T> {
   const previous = queues.get(host) ?? Promise.resolve();
   const run = previous.then(async () => {
-    const wait = (lastCall.get(host) ?? 0) + config.gapMs - Date.now();
+    const wait = (lastCall.get(host) ?? 0) + (config.gapByHost[host] ?? config.gapMs) - Date.now();
     if (wait > 0) await sleep(wait);
     try {
       return await task();
@@ -84,3 +84,6 @@ export const getJson = <T>(url: string, opts: RequestOptions = {}) =>
   request<T>(url, { ...opts, headers: { Accept: 'application/json', ...opts.headers } }, (res) => res.json() as Promise<T>);
 
 export const getText = (url: string, opts: RequestOptions = {}) => request<string>(url, opts, (res) => res.text());
+
+export const getBytes = (url: string, opts: RequestOptions = {}) =>
+  request<Uint8Array>(url, opts, async (res) => new Uint8Array(await res.arrayBuffer()));

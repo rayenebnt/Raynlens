@@ -66,7 +66,10 @@ export interface LotDetail {
   /** Specifications this reader does not know yet, by their title (year and odometer come from the list). */
   otherSpecs: Record<string, string>;
   vat: boolean | null;
+  /** Deposit paid online: this share of the highest bid you want to place, within these bounds (AED). */
   depositPercent: number | null;
+  depositMin: number | null;
+  depositMax: number | null;
   yard: { name: string; lat: number | null; lon: number | null } | null;
   photos: { title: string; url: string }[];
   inspectionReport: string | null;
@@ -231,7 +234,7 @@ const HIGHLIGHT_FIELDS: Record<string, 'notes' | 'options' | 'defects' | 'condit
  * Raise it whenever fromDetail reads more, or reads differently: at start, the collector then reads
  * the pages it keeps again (without asking the site), so that every lot follows the same reading.
  */
-export const DETAIL_READER_VERSION = 2;
+export const DETAIL_READER_VERSION = 3;
 
 export function fromDetail(raw: RawDetail): LotDetail {
   const d = raw.Data;
@@ -291,6 +294,8 @@ export function fromDetail(raw: RawDetail): LotDetail {
     otherSpecs,
     vat: typeof d.ApplyVat === 'boolean' ? d.ApplyVat : null,
     depositPercent: typeof deposit === 'number' ? deposit : null,
+    depositMin: typeof raw.DepositConfig?.Online_MinDeposit === 'number' ? raw.DepositConfig.Online_MinDeposit : null,
+    depositMax: typeof raw.DepositConfig?.Online_MaxDeposit === 'number' ? raw.DepositConfig.Online_MaxDeposit : null,
     yard: d.Yard?.ParkingName
       ? { name: d.Yard.ParkingName, lat: Number.isFinite(lat) && lat !== 0 ? lat : null, lon: Number.isFinite(lon) && lon !== 0 ? lon : null }
       : null,

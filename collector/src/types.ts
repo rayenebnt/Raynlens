@@ -81,7 +81,13 @@ export interface RawDetail {
   Data: RawDetailData;
   ServerTime?: string;
   CanonicalUrl?: string;
-  DepositConfig?: { Percentage?: number; Online_Percentage?: number; Cheque_Percentage?: number };
+  DepositConfig?: {
+    Percentage?: number;
+    Online_Percentage?: number;
+    Online_MinDeposit?: number;
+    Online_MaxDeposit?: number;
+    Cheque_Percentage?: number;
+  };
 }
 
 /** A message of the live channel: a new bid on a lot. */

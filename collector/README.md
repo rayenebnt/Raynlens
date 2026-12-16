@@ -1,11 +1,13 @@
-# Collecteur Emirates Auction
+# Collecteur
 
 Il tient à jour une copie locale des véhicules en vente sur Emirates Auction. Cette copie comprend :
 - la liste des lots ;
 - la fiche de chaque voiture ;
 - les enchères en direct.
 
-Il lit le site comme ses propres pages le font. Cette collecte repose sur l'accord d'Emirates Auction : gardez-le par écrit, en précisant ce qu'il couvre (collecte, conservation, affichage, photos).
+Il lit aussi les annonces d'un site de revente, Cars24, pour estimer ce que chaque voiture vaut à la revente.
+
+Il lit chaque site comme ses propres pages le font. Cette collecte repose sur l'accord des sites : gardez-le par écrit, en précisant ce qu'il couvre (collecte, conservation, affichage, photos).
 
 ## Ce qu'il récupère
 
@@ -41,16 +43,41 @@ Il lit le site comme ses propres pages le font. Cette collecte repose sur l'acco
 
 Il note aussi, champ par champ, chaque modification faite par le site (table `changes`) et chaque enchère vue (table `bids`). Le site ne publie pas les prix d'adjudication passés des voitures : cet historique se construit à partir du jour où le collecteur tourne.
 
+## Les sites de revente
+
+| Site | Ce que fait le collecteur |
+| --- | --- |
+| Cars24 | Il lit toutes les annonces chaque heure : environ 1 300 voitures, en 70 requêtes et moins de 2 minutes |
+| dubizzle | Rien : le site bloque les robots par une protection technique (Imperva) |
+| YallaMotor | Rien : le site bloque les robots par une protection technique (Cloudflare) |
+
+Le collecteur ne contourne pas ces protections. Pour lire dubizzle et YallaMotor, il faut que ces sites lui ouvrent un accès : une API, ou l'autorisation de son adresse IP. Il faut alors le faire tourner sur un serveur à adresse fixe.
+
+Pour chaque annonce Cars24, il garde :
+- la marque, le modèle, l'année, la version et le carburant ;
+- le kilométrage et les spécifications ;
+- le prix demandé et le prix barré ;
+- la ville, le lien et la photo.
+
+Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaît du site est marquée `gone`.
+
+**L'estimation de la valeur de revente** (`src/compare.ts`). Les règles sont simples, pour qu'un acheteur puisse les vérifier à la main :
+- **Les annonces comparables :** même marque et même modèle, à un an près s'il y en a au moins 3, sinon à deux ans près.
+- **L'ajustement :** chaque prix est ramené à l'année et au kilométrage du lot : 7 % par année d'écart, 1,5 % par tranche de 10 000 km, 15 % au plus pour le kilométrage.
+- **La valeur :** c'est la médiane de ces prix, avec une fourchette qui va du quart le plus bas au quart le plus haut. Une voiture importée vaut 15 % de moins, car les annonces sont des voitures GCC.
+- **La confiance** (haute, moyenne ou faible) dépend du nombre d'annonces et de leur proximité. Elle baisse quand le kilométrage est inconnu, quand la voiture est importée ou quand elle a un antécédent (accident, compteur erroné, assurance annulée).
+- **Pas de valeur** pour une épave, une voiture sans papiers, sans moteur ou qui ne fonctionne pas : elle ne se compare pas à une voiture qui roule.
+
 ## Ce qu'il ne garde pas
 
 Le canal en direct indique aussi l'appareil et le pays de chaque enchérisseur. Le collecteur ne le garde jamais.
 
 ## Règles de politesse
 
-- **Une requête à la fois par site,** au moins une seconde d'écart. La liste complète arrive compressée (environ 200 Ko).
+- **Une requête à la fois par site,** au moins une seconde d'écart (un quart de seconde pour les photos, servies par un CDN). La liste complète arrive compressée (environ 200 Ko).
 - **Après une erreur,** il réessaie avec des délais croissants.
 - **S'il est refusé** (401 ou 403), il s'arrête 30 minutes et le signale dans son journal. Il ne cherche jamais à contourner un refus.
-- **Il se présente sous un nom générique.** Ce nom se règle (`EA_USER_AGENT`), si Emirates Auction veut reconnaître le collecteur.
+- **Il se présente sous un nom générique.** Ce nom se règle (`EA_USER_AGENT`), si un site veut reconnaître le collecteur.
 
 ## Lancer
 
@@ -66,10 +93,10 @@ Pour le faire tourner en continu :
 npm start
 ```
 
-Pour une passe complète (liste et toutes les fiches), puis arrêt :
+Pour une passe complète (liste, toutes les fiches et les sites de revente), puis arrêt :
 
 ```bash
-npm run once -- --details=all
+npm run once -- --details=all --resale
 ```
 
 Pour voir ce que contient la base :
@@ -83,6 +110,14 @@ Pour écrire les lots ouverts dans `data/lots.json` et `data/lots.csv` :
 ```bash
 npm run export
 ```
+
+Pour donner au prototype une image des données (lots ouverts, valeurs de revente et photos) :
+
+```bash
+npm run snapshot
+```
+
+Il écrit `prototype/public/data/lots.json` et les planches de photos dans `prototype/public/photos/`, 50 photos par planche. Il faut ImageMagick (`montage`). Chaque photo n'est téléchargée qu'une fois, puis gardée dans `data/photos/`. Pour mettre à jour les données seules : `npm run snapshot -- --no-photos`.
 
 Pour lancer les tests :
 
@@ -98,7 +133,10 @@ npm test
 | `EA_GAP_MS` | 1000 | Écart minimum entre deux requêtes au même site, en millisecondes |
 | `EA_DETAIL_MAX_AGE_H` | 24 | Âge maximum d'une fiche avant relecture, en heures |
 | `EA_DB` | `data/emirates-auction.db` | Fichier de la base |
-| `EA_USER_AGENT` | nom générique | Nom donné au site |
+| `EA_USER_AGENT` | nom générique | Nom donné aux sites |
+| `RESALE_EVERY_S` | 3600 | Intervalle entre deux lectures des sites de revente, en secondes |
+| `EA_CDN_GAP_MS` | 250 | Écart minimum entre deux téléchargements de photos, en millisecondes |
+| `PROTOTYPE_DIR` | `../prototype` | Dossier du prototype, où `npm run snapshot` écrit |
 
 ## La base (SQLite)
 
@@ -108,6 +146,9 @@ npm test
 | `changes` | Chaque modification faite par le site : quel champ, quand, avant et après |
 | `bids` | Chaque enchère vue en direct : lot, heure, prix, nombre d'enchères et fin |
 | `pulls` | Chaque relecture de la liste, avec ce qu'elle a trouvé |
+| `resale` | Une annonce de revente par ligne, avec son prix actuel : `listed` (en ligne) ou `gone` (retirée) |
+| `resale_prices` | Chaque prix vu pour une annonce |
+| `resale_pulls` | Chaque lecture d'un site de revente, avec ce qu'elle a trouvé |
 
 La réponse brute du site est gardée avec chaque lot. Si le site change sa façon d'écrire une donnée, on peut ainsi la relire sans tout recollecter. Quand la lecture des fiches s'améliore, le collecteur relit à son démarrage les fiches qu'il garde, sans rien redemander au site. Les données restent sur la machine qui fait tourner le collecteur : le dossier `data/` n'est pas versionné.
 
@@ -116,4 +157,6 @@ La réponse brute du site est gardée avec chaque lot. Si le site change sa faç
 - **Changement du site :** si le site change de structure, la lecture peut demander une adaptation. Les tests couvrent la lecture des données.
 - **Ce que le site laisse vide :** le VIN et la finition ne sont jamais remplis ; le kilométrage et le carburant manquent souvent (« N/A »). Le collecteur ne peut pas les inventer.
 - **Acceptation du prix final :** les conditions des lots indiquent souvent « Conditional on provider's approval » : la vente au dernier prix dépend alors de l'accord du vendeur, et le site ne dit pas s'il l'a donné. Le champ `approved` du canal en direct est gardé, mais son sens n'est pas documenté.
+- **Prix de revente :** Cars24 affiche des prix demandés au détail, avec garantie, et non des prix de vente conclus. La valeur estimée est donc haute : un particulier ou un marchand revend souvent moins cher.
+- **Couverture :** Cars24 vend surtout des voitures récentes (2018 à 2026), alors qu'Emirates Auction vend surtout des voitures de 2004 à 2016. Une partie des lots ne trouve donc aucune annonce comparable. dubizzle couvrirait les voitures plus anciennes.
 - **Fonctionnement en continu :** il faut une machine toujours allumée, par exemple un petit serveur.
