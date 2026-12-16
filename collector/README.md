@@ -19,9 +19,11 @@ Il lit le site comme ses propres pages le font. Cette collecte repose sur l'acco
 **La fiche de chaque voiture :**
 - **identité :** marque, modèle, finition et VIN ;
 - **description :** carrosserie, carburant, boîte, couleurs, portes, places, clés et pays d'origine ;
-- **conditions :** notes importantes, options, conditions de vente, TVA et dépôt de garantie ;
+- **état :** notes importantes (sans papiers, sans moteur, importée des États-Unis…), défauts signalés (« not working »…) et équipements (neuve, spécifications GCC…) ;
+- **conditions :** conditions de vente, TVA et dépôt de garantie ;
 - **pour voir la voiture :** le parc où elle se trouve, toutes les photos et le rapport d'inspection ;
-- **frais propres au lot,** lus dans ses conditions : frais administratifs par tranche de prix, chargement, mise en possession et pénalités de retard. Ils changent d'un vendeur à l'autre.
+- **frais propres au lot,** lus dans ses conditions : frais administratifs par tranche de prix, chargement, mise en possession et pénalités de retard. Ils changent d'un vendeur à l'autre ;
+- **tout le reste :** une rubrique ou une caractéristique que la fiche affiche et que le collecteur ne connaît pas encore est gardée telle quelle, sous son nom.
 
 **Les enchères en direct.** Chaque nouvelle enchère arrive en moins d'une seconde, avec :
 - le nouveau prix ;
@@ -107,10 +109,11 @@ npm test
 | `bids` | Chaque enchère vue en direct : lot, heure, prix, nombre d'enchères et fin |
 | `pulls` | Chaque relecture de la liste, avec ce qu'elle a trouvé |
 
-La réponse brute du site est gardée avec chaque lot. Si le site change sa façon d'écrire une donnée, on peut ainsi la relire sans tout recollecter. Les données restent sur la machine qui fait tourner le collecteur : le dossier `data/` n'est pas versionné.
+La réponse brute du site est gardée avec chaque lot. Si le site change sa façon d'écrire une donnée, on peut ainsi la relire sans tout recollecter. Quand la lecture des fiches s'améliore, le collecteur relit à son démarrage les fiches qu'il garde, sans rien redemander au site. Les données restent sur la machine qui fait tourner le collecteur : le dossier `data/` n'est pas versionné.
 
 ## Limites
 
 - **Changement du site :** si le site change de structure, la lecture peut demander une adaptation. Les tests couvrent la lecture des données.
-- **Acceptation du prix final :** on ne sait pas si le vendeur accepte le dernier prix. Le champ `approved` du canal en direct est gardé, mais son sens n'est pas documenté.
+- **Ce que le site laisse vide :** le VIN et la finition ne sont jamais remplis ; le kilométrage et le carburant manquent souvent (« N/A »). Le collecteur ne peut pas les inventer.
+- **Acceptation du prix final :** les conditions des lots indiquent souvent « Conditional on provider's approval » : la vente au dernier prix dépend alors de l'accord du vendeur, et le site ne dit pas s'il l'a donné. Le champ `approved` du canal en direct est gardé, mais son sens n'est pas documenté.
 - **Fonctionnement en continu :** il faut une machine toujours allumée, par exemple un petit serveur.

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
 import type { RawDetail, RawListItem } from './types.ts';
 
@@ -131,8 +131,11 @@ const LIST_FIELDS: { col: keyof LotRow; get: (c: LotCore) => string | number | n
   { col: 'bids', get: (c) => c.bids, describes: false, bid: true },
 ];
 
-/** Detail fields whose changes are written down. */
-const DETAIL_FIELDS: (keyof LotDetail)[] = ['make', 'model', 'trim', 'vin', 'origin', 'notes', 'options', 'conditions', 'vat', 'inspectionReport', 'fees'];
+/** Detail fields whose changes are written down (photos are compared by their number; terms through the fees read in them). */
+const DETAIL_FIELDS: (keyof LotDetail)[] = [
+  'make', 'model', 'trim', 'vin', 'bodyType', 'fuel', 'transmission', 'exteriorColor', 'interiorColor', 'doors', 'seats', 'keys', 'origin',
+  'notes', 'options', 'defects', 'conditions', 'otherHighlights', 'otherSpecs', 'vat', 'depositPercent', 'yard', 'inspectionReport', 'fees',
+];
 
 const text = (v: unknown): string | null => (v === null || v === undefined ? null : typeof v === 'string' ? v : JSON.stringify(v));
 
@@ -156,6 +159,8 @@ export function openStore(path: string) {
     due: db.prepare(`SELECT id FROM lots WHERE status = 'open' AND (detail_at IS NULL OR detail_at < ?)
       ORDER BY detail_at IS NOT NULL, ends_at LIMIT ?`),
     saveDetail: db.prepare(`UPDATE lots SET make = ?, model = ?, trim = ?, vin = ?, detail = ?, detail_raw = ?, detail_at = ? WHERE id = ?`),
+    keptPages: db.prepare('SELECT id, detail_raw FROM lots WHERE detail_raw IS NOT NULL'),
+    rereadDetail: db.prepare('UPDATE lots SET make = ?, model = ?, trim = ?, vin = ?, detail = ? WHERE id = ?'),
     detailSeen: db.prepare('UPDATE lots SET detail_at = ? WHERE id = ?'),
     bid: db.prepare('INSERT INTO bids (lot_id, at, price, bids, ends_at, approved) VALUES (?, ?, ?, ?, ?, ?)'),
     applyBid: db.prepare(`UPDATE lots SET price = coalesce(?, price), bids = coalesce(?, bids), ends_at = coalesce(?, ends_at),
@@ -302,6 +307,21 @@ export function openStore(path: string) {
         q.saveDetail.run(detail.make, detail.model, detail.trim, detail.vin, JSON.stringify(detail), gzipSync(JSON.stringify(rawLight)), now, id);
         if (changed.length) stmt('UPDATE lots SET changed_at = ? WHERE id = ?').run(now, id);
         return changed;
+      });
+    },
+
+    /**
+     * Reads the kept pages again with `read`, once the reader has learned to read more: the site is not asked again.
+     * Nothing is written down as a change, since the site changed nothing. Returns the number of pages read again.
+     */
+    rereadDetails(read: (raw: RawDetail) => LotDetail): number {
+      const pages = q.keptPages.all() as unknown as { id: number; detail_raw: Uint8Array }[];
+      return tx(() => {
+        for (const p of pages) {
+          const d = read(JSON.parse(gunzipSync(p.detail_raw).toString('utf8')) as RawDetail);
+          q.rereadDetail.run(d.make, d.model, d.trim, d.vin, JSON.stringify(d), p.id);
+        }
+        return pages.length;
       });
     },
 

@@ -109,6 +109,9 @@ test('a lot page', () => {
           OptionGroups: [
             { Title: 'Important Notes', Options: [{ Title: 'USA Imported' }] },
             { Title: 'Options', Options: [{ Title: 'Automatic Gear' }] },
+            { Title: 'Additional Features & Details', Options: [{ Title: 'Brand New' }] },
+            { Title: 'Defects', Options: [{ Title: 'not working' }] },
+            { Title: 'Service History', Options: [{ Title: 'Full dealer history' }] },
             { Title: 'Others', Options: [{ Title: 'To be Sold As Is Where Is' }] },
           ],
         },
@@ -120,7 +123,10 @@ test('a lot page', () => {
             { Title: 'Trim', Value: '' },
             { Title: 'Vin#', Value: '1C4PJMCB0JD000000' },
             { Title: 'Exterior', Value: 'White' },
-            { Title: 'Exterior', Value: 'Other' },
+            { Title: 'Exterior', Value: ' ' },
+            { Title: 'Fuel Type', Value: ' ' },
+            { Title: 'Odometer', Value: '22,499 Km' },
+            { Title: 'Cylinders', Value: '6' },
           ],
         },
         { ViewTypeId: 3, OptionGroups: [{ Title: 'Inspection Report', Link: 'https://cdn.example.com/report.pdf' }] },
@@ -138,9 +144,13 @@ test('a lot page', () => {
   assert.equal(d.exteriorColor, 'White');
   assert.equal(d.origin, 'United States');
   assert.equal(d.bodyType, 'Station Wagons');
+  assert.equal(d.fuel, null, 'a blank value is no value');
   assert.deepEqual(d.notes, ['USA Imported']);
-  assert.deepEqual(d.options, ['Automatic Gear']);
+  assert.deepEqual(d.options, ['Automatic Gear', 'Brand New']);
+  assert.deepEqual(d.defects, ['not working']);
   assert.deepEqual(d.conditions, ['To be Sold As Is Where Is']);
+  assert.deepEqual(d.otherHighlights, { 'Service History': ['Full dealer history'] }, 'a group the reader does not know is kept');
+  assert.deepEqual(d.otherSpecs, { Cylinders: '6' }, 'a specification the reader does not know is kept; the odometer comes from the list');
   assert.equal(d.vat, true);
   assert.equal(d.depositPercent, 20);
   assert.deepEqual(d.yard, { name: 'Yard A', lat: 25.169024, lon: 55.364689 });

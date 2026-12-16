@@ -53,9 +53,18 @@ export interface LotDetail {
   keys: string | null;
   /** "Manufactured in" or the country the car comes from. */
   origin: string | null;
+  /** "Important Notes": "Without Documents", "No Engine", "USA Imported"… */
   notes: string[];
+  /** "Options" and "Additional Features & Details": "Brand New", "GCC Specifications"… */
   options: string[];
+  /** "Defects": "not working"… */
+  defects: string[];
+  /** "Others": the sale's conditions ("To be Sold As Is Where Is", "Conditional on provider's approval"…). */
   conditions: string[];
+  /** Highlight groups this reader does not know yet, by their title: nothing the page shows is left out. */
+  otherHighlights: Record<string, string[]>;
+  /** Specifications this reader does not know yet, by their title (year and odometer come from the list). */
+  otherSpecs: Record<string, string>;
   vat: boolean | null;
   depositPercent: number | null;
   yard: { name: string; lat: number | null; lon: number | null } | null;
@@ -207,17 +216,48 @@ const SPEC_FIELDS: Record<string, keyof LotDetail> = {
   'Manufactured in': 'origin',
 };
 
+/** Specifications the list already gives. */
+const SPECS_FROM_LIST = new Set(['Year', 'Odometer']);
+
+const HIGHLIGHT_FIELDS: Record<string, 'notes' | 'options' | 'defects' | 'conditions'> = {
+  'Important Notes': 'notes',
+  Options: 'options',
+  'Additional Features & Details': 'options',
+  Defects: 'defects',
+  Others: 'conditions',
+};
+
+/**
+ * Raise it whenever fromDetail reads more, or reads differently: at start, the collector then reads
+ * the pages it keeps again (without asking the site), so that every lot follows the same reading.
+ */
+export const DETAIL_READER_VERSION = 2;
+
 export function fromDetail(raw: RawDetail): LotDetail {
   const d = raw.Data;
   const specs: Partial<Record<keyof LotDetail, string>> = {};
+  const otherSpecs: Record<string, string> = {};
   for (const g of groupsOf(raw, 2)) {
-    const field = SPEC_FIELDS[g.Title ?? ''];
+    const title = clean(g.Title);
     const value = clean(g.Value);
-    if (field && value && specs[field] === undefined) specs[field] = value;
+    if (!title || !value) continue;
+    const field = SPEC_FIELDS[title];
+    if (field) {
+      if (specs[field] === undefined) specs[field] = value;
+    } else if (!SPECS_FROM_LIST.has(title) && otherSpecs[title] === undefined) {
+      otherSpecs[title] = value;
+    }
   }
-  const highlights = groupsOf(raw, 1);
-  const titlesOf = (name: string) =>
-    highlights.filter((g) => g.Title === name).flatMap((g) => (g.Options ?? []).map((o) => clean(o.Title)).filter((x): x is string => !!x));
+  const lists = { notes: [] as string[], options: [] as string[], defects: [] as string[], conditions: [] as string[] };
+  const otherHighlights: Record<string, string[]> = {};
+  for (const g of groupsOf(raw, 1)) {
+    const title = clean(g.Title);
+    const items = (g.Options ?? []).map((o) => clean(o.Title)).filter((x): x is string => !!x);
+    if (!title || !items.length) continue;
+    const field = HIGHLIGHT_FIELDS[title];
+    if (field) lists[field].push(...items);
+    else (otherHighlights[title] ??= []).push(...items);
+  }
   const photos = groupsOf(raw, 5).flatMap((g) =>
     (g.Images ?? []).flatMap((img) => (img.ImageLink ? [{ title: clean(g.Title) ?? '', url: img.ImageLink }] : [])),
   );
@@ -243,9 +283,12 @@ export function fromDetail(raw: RawDetail): LotDetail {
     seats: specs.seats ?? null,
     keys: specs.keys ?? null,
     origin: specs.origin ?? clean(d.Country),
-    notes: titlesOf('Important Notes'),
-    options: titlesOf('Options'),
-    conditions: titlesOf('Others'),
+    notes: lists.notes,
+    options: lists.options,
+    defects: lists.defects,
+    conditions: lists.conditions,
+    otherHighlights,
+    otherSpecs,
     vat: typeof d.ApplyVat === 'boolean' ? d.ApplyVat : null,
     depositPercent: typeof deposit === 'number' ? deposit : null,
     yard: d.Yard?.ParkingName

@@ -27,6 +27,15 @@ const out = lots.map((l) => {
     specs: l.specs,
     flags: JSON.parse(l.flags) as string[],
     origin: d?.origin ?? null,
+    bodyType: d?.bodyType ?? null,
+    transmission: d?.transmission ?? null,
+    exteriorColor: d?.exteriorColor ?? null,
+    keys: d?.keys ?? null,
+    notes: d?.notes ?? [],
+    defects: d?.defects ?? [],
+    features: d?.options ?? [],
+    otherHighlights: d?.otherHighlights ?? {},
+    otherSpecs: d?.otherSpecs ?? {},
     price: l.price,
     bids: l.bids,
     minIncrement: l.min_increment,
@@ -36,7 +45,6 @@ const out = lots.map((l) => {
     vat: d?.vat ?? null,
     depositPercent: d?.depositPercent ?? null,
     yard: d?.yard?.name ?? null,
-    notes: d?.notes ?? [],
     photos: d?.photos.length ?? 0,
     image: l.image ? photoAt(l.image, 800, 600) : null,
     inspectionReport: d?.inspectionReport ?? null,
@@ -46,9 +54,12 @@ const out = lots.map((l) => {
 
 writeFileSync(join(dir, 'lots.json'), JSON.stringify(out, null, 1));
 
-const cols = ['id', 'title', 'make', 'model', 'year', 'odometerKm', 'specs', 'flags', 'origin', 'price', 'bids', 'endsDubai', 'adminFeeAtCurrentPrice', 'yard', 'photos', 'url'] as const;
+const cols = [
+  'id', 'title', 'make', 'model', 'year', 'odometerKm', 'specs', 'flags', 'origin', 'bodyType', 'transmission', 'exteriorColor', 'keys',
+  'notes', 'defects', 'features', 'price', 'bids', 'endsDubai', 'adminFeeAtCurrentPrice', 'yard', 'photos', 'url',
+] as const;
 const cell = (v: unknown) => {
-  const s = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(' ') : String(v);
+  const s = v === null || v === undefined ? '' : Array.isArray(v) ? v.join(' | ') : String(v);
   return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 writeFileSync(join(dir, 'lots.csv'), [cols.join(','), ...out.map((o) => cols.map((c) => cell(o[c])).join(','))].join('\n') + '\n');

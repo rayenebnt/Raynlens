@@ -11,7 +11,7 @@ import { createClient } from './ea.ts';
 import { Refused, sleep } from './http.ts';
 import { startLive } from './live.ts';
 import type { Live } from './live.ts';
-import { fromBid, fromDetail, fromListItem } from './normalize.ts';
+import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
 import { openStore } from './store.ts';
 
 const { values: args } = parseArgs({
@@ -32,6 +32,13 @@ if (!deviceId) {
   store.setMeta('device_id', deviceId);
 }
 const ea = createClient(deviceId);
+
+// The reader of lot pages learned more since these pages were kept: read them again here rather than on the site.
+if (store.meta('detail_reader') !== String(DETAIL_READER_VERSION)) {
+  const n = store.rereadDetails(fromDetail);
+  store.setMeta('detail_reader', String(DETAIL_READER_VERSION));
+  if (n) log(`details: ${n} kept lot pages read again with the new reader (nothing asked to the site)`);
+}
 
 // After a refusal (401/403), every request waits this long: we never try to get around it.
 const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fromListItem } from '../src/normalize.ts';
+import { fromDetail, fromListItem } from '../src/normalize.ts';
 import type { LotDetail } from '../src/normalize.ts';
 import { openStore } from '../src/store.ts';
-import type { RawListItem } from '../src/types.ts';
+import type { RawDetail, RawListItem } from '../src/types.ts';
 
 const item = (id: number, over: Partial<RawListItem> = {}): RawListItem => ({
   Id: id,
@@ -102,5 +102,29 @@ test('live bids update the lot and are kept, extensions too', () => {
   s.applyList(reading(item(1, { CurrentPriceStr: '11,500', Bids: 3, EndDate: '2026-12-20T18:06:00' })), '2026-12-17T08:07:00.000Z');
   assert.equal(s.getLot(1)?.price, 11500);
   assert.equal(s.getLot(1)?.ends_at, '2026-12-20T14:06:00.000Z');
+  s.close();
+});
+
+test('kept pages are read again by a better reader, without asking the site or writing changes', () => {
+  const s = openStore(':memory:');
+  s.applyList(reading(item(1)), T1);
+  const page: RawDetail = {
+    Data: {
+      Id: 1,
+      Sections: [
+        { ViewTypeId: 1, OptionGroups: [{ Title: 'Defects', Options: [{ Title: 'not working' }] }] },
+        { ViewTypeId: 2, OptionGroups: [{ Title: 'Make', Value: 'Example' }] },
+      ],
+    },
+  };
+  // What an older reader made of the page: it did not know the defects.
+  const older = { ...fromDetail(page), defects: [] };
+  s.saveDetail(1, older, page, T1);
+  assert.equal(s.rereadDetails(fromDetail), 1);
+  const lot = s.getLot(1);
+  assert.deepEqual((JSON.parse(lot?.detail ?? '{}') as LotDetail).defects, ['not working']);
+  assert.equal(lot?.make, 'Example');
+  assert.equal(lot?.detail_at, T1, 'still read at the same time');
+  assert.equal(s.db.prepare('SELECT count(*) AS n FROM changes').get()?.n, 0);
   s.close();
 });
