@@ -92,5 +92,15 @@ test('live bids update the lot and are kept, extensions too', () => {
   assert.equal((s.db.prepare('SELECT count(*) AS n FROM bids').get() as { n: number }).n, 1);
   const ext = s.db.prepare(`SELECT field FROM changes WHERE source = 'live'`).all() as { field: string }[];
   assert.deepEqual(ext.map((x) => x.field), ['ends_at']);
+
+  // A list read just before that bid must not bring the old price back.
+  const r = s.applyList(reading(item(1, { CurrentPriceStr: '10,000', Bids: 1 })), '2026-12-17T08:06:00.000Z');
+  assert.equal(r.moved, 0);
+  assert.equal(s.getLot(1)?.price, 11000);
+  assert.equal(s.getLot(1)?.ends_at, '2026-12-20T14:03:00.000Z');
+  // A newer list wins.
+  s.applyList(reading(item(1, { CurrentPriceStr: '11,500', Bids: 3, EndDate: '2026-12-20T18:06:00' })), '2026-12-17T08:07:00.000Z');
+  assert.equal(s.getLot(1)?.price, 11500);
+  assert.equal(s.getLot(1)?.ends_at, '2026-12-20T14:06:00.000Z');
   s.close();
 });

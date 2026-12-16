@@ -221,7 +221,10 @@ export function openStore(path: string) {
           const vals: (string | number | null)[] = [now, JSON.stringify(raw)];
           let described = false;
           let moved = false;
+          // Fewer bids than we know means the list is older than the live channel: keep the live price, bids and end.
+          const behindLive = core.bids < old.bids;
           for (const f of LIST_FIELDS) {
+            if (behindLive && (f.bid || f.col === 'ends_at')) continue;
             const next = f.get(core);
             const prev = old[f.col] as string | number | null;
             if (prev === next) continue;
