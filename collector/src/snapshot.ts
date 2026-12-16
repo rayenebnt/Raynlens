@@ -1,30 +1,28 @@
 // npm run snapshot: gives the prototype a picture of the collected data, as it stands now.
 //
-//   <prototype>/public/data/lots.json   the open lots, with their resale value and comparables
-//   <prototype>/public/photos/          the main photo of each lot, 50 to a sheet (needs ImageMagick's `montage`)
+//   <prototype>/public/data/lots.json   the cars of the open lots, with their resale value and comparables
+//   <prototype>/public/photos/s<n>.jpg  the main photo of each of them, six to a sheet (sheets.ts)
 //
-//   npm run snapshot -- --no-photos     the data only, with the photos of the last run
-import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+//   npm run snapshot -- --no-photos     with the photos already downloaded only
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { promisify } from 'node:util';
 import { parseArgs } from 'node:util';
 import { indexListings, resaleValue } from './compare.ts';
 import type { ResaleValue } from './compare.ts';
 import { config } from './config.ts';
 import { getBytes } from './http.ts';
-import { photoAt } from './normalize.ts';
-import type { Fees, LotDetail } from './normalize.ts';
+import { cityOf, isCar, photoAt, specsOf } from './normalize.ts';
+import type { City, Fees, LotDetail, Specs } from './normalize.ts';
+import { SHEETS, writeSheets } from './sheets.ts';
+import type { PhotoSheets, PhotoSpot } from './sheets.ts';
 import { openStore } from './store.ts';
 import type { LotRow } from './store.ts';
 
 const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', default: false } } });
 
-/** One photo per lot, at this size (the site keeps the photo's own shape inside it). */
+/** One photo per lot, asked at this size (the site keeps the photo's own shape inside it: 320 x 180). */
 const PHOTO_W = 320;
 const PHOTO_H = 240;
-const COLS = 5;
-const PER_SHEET = 50;
 
 export interface SnapshotLot {
   id: number;
@@ -33,7 +31,7 @@ export interface SnapshotLot {
   model: string | null;
   year: number | null;
   km: number | null;
-  specs: 'gcc' | 'imported' | null;
+  specs: Specs;
   flags: string[];
   body: string | null;
   fuel: string | null;
@@ -46,20 +44,23 @@ export interface SnapshotLot {
   notes: string[];
   defects: string[];
   features: string[];
+  /** The sale's conditions: "Conditional on provider's approval", "To be Sold As Is Where Is"… */
+  conditions: string[];
   /** Current bid, AED. */
   price: number | null;
   bids: number;
   step: number | null;
   /** UTC. */
   endsAt: string | null;
-  yard: LotDetail['yard'];
+  yard: string | null;
+  city: City | null;
   fees: Fees | null;
   vat: boolean | null;
   deposit: { percent: number; min: number | null; max: number | null } | null;
   /** Photos on the lot's page. */
   photos: number;
-  /** Where its main photo is in the sheets. */
-  photo: { sheet: number; cell: number } | null;
+  /** Its main photo, in one of the sheets. */
+  photo: PhotoSpot | null;
   url: string;
   report: string | null;
   detailsAt: string | null;
@@ -68,14 +69,17 @@ export interface SnapshotLot {
 
 export interface Snapshot {
   at: string;
-  auction: { name: 'Emirates Auction'; open: number; withDetails: number };
+  /** Open vehicle lots, cars among them (the others are motorbikes, buses, trucks, machines and boats). */
+  auction: { name: 'Emirates Auction'; open: number; cars: number; withDetails: number };
   resale: { name: string; listed: number }[];
-  sheets: { file: string; cols: number; rows: number; w: number; h: number }[];
+  photoSheets: PhotoSheets;
   lots: SnapshotLot[];
 }
 
 const store = openStore(config.dbPath);
-const rows = store.lots('open');
+const open = store.lots('open');
+const bodyOf = (l: LotRow) => (l.detail ? (JSON.parse(l.detail) as LotDetail).bodyType : null);
+const rows = open.filter((l) => isCar({ body: bodyOf(l), title: l.title, make: l.make, model: l.model }));
 const listings = store.resaleListings();
 const index = indexListings(listings);
 const out = join(config.prototypeDir, 'public');
@@ -86,6 +90,9 @@ function lotOf(l: LotRow): Omit<SnapshotLot, 'photo'> {
   const flags = JSON.parse(l.flags) as string[];
   const notes = d?.notes ?? [];
   const defects = d?.defects ?? [];
+  const features = d?.options ?? [];
+  const specs = specsOf(l.specs, notes, features);
+  const yard = d?.yard?.name ?? null;
   return {
     id: l.id,
     title: l.title,
@@ -93,7 +100,7 @@ function lotOf(l: LotRow): Omit<SnapshotLot, 'photo'> {
     model: l.model,
     year: l.year,
     km: l.odometer_km,
-    specs: l.specs as SnapshotLot['specs'],
+    specs,
     flags,
     body: d?.bodyType ?? null,
     fuel: d?.fuel ?? null,
@@ -105,12 +112,14 @@ function lotOf(l: LotRow): Omit<SnapshotLot, 'photo'> {
     origin: d?.origin ?? null,
     notes,
     defects,
-    features: d?.options ?? [],
+    features,
+    conditions: d?.conditions ?? [],
     price: l.price,
     bids: l.bids,
     step: l.min_increment,
     endsAt: l.ends_at,
-    yard: d?.yard ?? null,
+    yard,
+    city: cityOf(yard),
     fees: d?.fees ?? null,
     vat: d?.vat ?? null,
     deposit: d && d.depositPercent !== null ? { percent: d.depositPercent, min: d.depositMin ?? null, max: d.depositMax ?? null } : null,
@@ -119,21 +128,25 @@ function lotOf(l: LotRow): Omit<SnapshotLot, 'photo'> {
     report: d?.inspectionReport ?? null,
     detailsAt: l.detail_at,
     resale: resaleValue(
-      { make: l.make, model: l.model, year: l.year, km: l.odometer_km, specs: l.specs as SnapshotLot['specs'], title: l.title, flags, notes, defects },
+      { make: l.make, model: l.model, year: l.year, km: l.odometer_km, specs: specs === 'us' ? 'imported' : specs, title: l.title, flags, notes, defects },
       index,
     ),
   };
 }
 
-/** Downloads the main photo of each lot (once: they are kept in data/photos) and lays them out in sheets. */
-async function photoSheets(lots: LotRow[]): Promise<{ sheets: Snapshot['sheets']; cells: Map<number, { sheet: number; cell: number }> }> {
+/**
+ * Downloads the main photo of each lot (once: they are kept in data/photos) and puts them in sheets beside the prototype.
+ * The cars with a resale value come first, the ones the site shows most, then the others; each group by closing time,
+ * so that a page loads few sheets.
+ */
+async function photos(lots: LotRow[], valued: Set<number>): Promise<Map<number, PhotoSpot>> {
   const cache = join(dirname(config.dbPath), 'photos');
   mkdirSync(cache, { recursive: true });
-  const files: (string | null)[] = [];
+  const cached: { id: number; file: string }[] = [];
   let fetched = 0;
   for (const l of lots) {
     const file = join(cache, `${l.id}.jpg`);
-    if (!existsSync(file) && l.image) {
+    if (!args['no-photos'] && !existsSync(file) && l.image) {
       try {
         const { data } = await getBytes(photoAt(l.image, PHOTO_W, PHOTO_H));
         if (data?.length) {
@@ -145,47 +158,27 @@ async function photoSheets(lots: LotRow[]): Promise<{ sheets: Snapshot['sheets']
         console.log(`photo of lot ${l.id}: ${(err as Error).message}`);
       }
     }
-    files.push(existsSync(file) ? file : null);
+    if (existsSync(file)) cached.push({ id: l.id, file });
   }
+  const ends = new Map(lots.map((l) => [l.id, l.ends_at ?? '']));
+  cached.sort((a, b) => Number(valued.has(b.id)) - Number(valued.has(a.id)) || (ends.get(a.id) ?? '').localeCompare(ends.get(b.id) ?? '') || a.id - b.id);
   const dir = join(out, 'photos');
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
-  const run = promisify(execFile);
-  const sheets: Snapshot['sheets'] = [];
-  const cells = new Map<number, { sheet: number; cell: number }>();
-  for (let s = 0; s * PER_SHEET < lots.length; s += 1) {
-    const part = files.slice(s * PER_SHEET, (s + 1) * PER_SHEET);
-    const rowsInSheet = Math.ceil(part.length / COLS);
-    const name = `sheet-${String(s).padStart(2, '0')}.jpg`;
-    // A lot without a photo keeps its cell, left empty.
-    await run('montage', [
-      ...part.map((f) => f ?? 'xc:#1b1f24'),
-      '-tile', `${COLS}x${rowsInSheet}`,
-      '-geometry', `${PHOTO_W}x${Math.round((PHOTO_W * 9) / 16)}+0+0`,
-      '-background', '#1b1f24',
-      '-strip', '-interlace', 'Plane', '-quality', '68',
-      join(dir, name),
-    ]);
-    sheets.push({ file: `photos/${name}`, cols: COLS, rows: rowsInSheet, w: PHOTO_W, h: Math.round((PHOTO_W * 9) / 16) });
-    part.forEach((f, i) => {
-      const lot = lots[s * PER_SHEET + i];
-      if (f && lot) cells.set(lot.id, { sheet: s, cell: i });
-    });
-  }
-  console.log(`photos: ${fetched} downloaded, ${cells.size} of ${lots.length} lots with a photo, ${sheets.length} sheets`);
-  return { sheets, cells };
+  const spots = writeSheets(cached, dir);
+  console.log(`photos: ${fetched} downloaded, ${spots.size} of ${lots.length} cars with a photo, in ${Math.ceil(spots.size / 6)} sheets`);
+  return spots;
 }
 
-const { sheets, cells } = args['no-photos']
-  ? { sheets: [] as Snapshot['sheets'], cells: new Map<number, { sheet: number; cell: number }>() }
-  : await photoSheets(rows);
+const base = rows.map(lotOf);
+const spots = await photos(rows, new Set(base.filter((l) => l.resale.value !== null).map((l) => l.id)));
 
-const lots: SnapshotLot[] = rows.map((l) => ({ ...lotOf(l), photo: cells.get(l.id) ?? null }));
+const lots: SnapshotLot[] = base.map((l) => ({ ...l, photo: spots.get(l.id) ?? null }));
 const snapshot: Snapshot = {
   at,
-  auction: { name: 'Emirates Auction', open: rows.length, withDetails: rows.filter((r) => r.detail).length },
+  auction: { name: 'Emirates Auction', open: open.length, cars: rows.length, withDetails: rows.filter((r) => r.detail).length },
   resale: [{ name: 'Cars24', listed: listings.filter((l) => l.source === 'cars24').length }],
-  sheets,
+  photoSheets: SHEETS,
   lots,
 };
 mkdirSync(join(out, 'data'), { recursive: true });
@@ -199,6 +192,6 @@ console.log(
     `${valued.filter((l) => l.resale.conf === 'low').length} low) · no value: ${why('unknown_car')} car unknown, ` +
     `${why('not_comparable')} not comparable, ${why('no_comparables')} nothing to compare with`,
 );
-console.log(`written to ${join(out, 'data', 'lots.json')}${sheets.length ? ` and ${sheets.length} photo sheets` : ''}`);
-if (!args['no-photos'] && readdirSync(join(out, 'photos')).length !== sheets.length) console.log('photos: some sheets are missing');
+console.log(`${open.length - rows.length} other vehicles left out (motorbikes, buses, trucks, machines, boats)`);
+console.log(`written to ${join(out, 'data', 'lots.json')} and ${join(out, 'photos')}`);
 store.close();

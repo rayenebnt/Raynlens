@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CAR_BY_ID, type Car } from '../lib/data';
+import { CAR_BY_ID, isValued, type Car } from '../lib/data';
 import { cx, isPro, lotHref, messageHref, PRICING_HREF, useApp } from '../lib/app';
 import { BEFORE, CHANNELS, DEFAULT_ALERTS, feedOf, matchesOf, type AlertRule, type Channel, type FeedItem } from '../lib/alerts';
 import { foundersLeft, PRICE } from '../lib/plans';
@@ -118,16 +118,16 @@ const FEED_ICON: Record<FeedItem['kind'], IconName> = { close: 'clock', near: 'g
 function FeedRow({ item, now, isNew }: { item: FeedItem; now: number; isNew: boolean }) {
   const { t, f } = useApp();
   const c = item.car;
+  const v = isValued(c) ? c : null;
   const vars = {
     name: c.name,
     id: c.id,
-    year: c.year,
+    year: c.year ?? '',
     bid: f.aed(c.bid),
-    max: f.aed(c.maxBid),
-    pct: f.share(c.bid / c.maxBid),
+    max: v ? f.aed(v.maxBid) : '—',
+    pct: v ? f.share(c.bid / Math.max(1, v.maxBid)) : '—',
     band: t(`band.${c.band}`),
-    score: c.score,
-    likely: f.aed(c.likely),
+    score: c.score ?? '—',
     n: Math.round((c.endsAt - item.at) / 60_000),
     rule: item.rule ? ruleName(item.rule, t) : '',
   };
@@ -240,10 +240,13 @@ function MatchRow({ car }: { car: Car }) {
         {car.name} {car.year}
       </a>
       <span className="mrow__lot num">{t('list.lot', { id: car.id })}</span>
-      <span className="mrow__likely num">{f.aedK(car.likely)}</span>
+      <span className="mrow__likely num">
+        <span className="sr">{t('v.maxBid')}: </span>
+        {isValued(car) ? f.aedK(car.maxBid) : '—'}
+      </span>
       <span className={cx('mrow__score num', `is-${car.band}`)}>
         <BandIcon band={car.band} size={9} />
-        {car.score}
+        {car.score ?? '–'}
         <span className="sr">{t(`band.${car.band}`)}</span>
       </span>
     </li>
@@ -322,7 +325,7 @@ function CarAlertsCard() {
               <a className="calerts__name" href={lotHref(c.id)}>
                 {c.name}
               </a>
-              <span className="calerts__at num">{c.bid >= c.maxBid ? t('al.carFinal') : t('al.carAt', { aed: f.aedK(c.maxBid) })}</span>
+              <span className="calerts__at num">{!isValued(c) || c.bid >= c.maxBid ? t('al.carFinal') : t('al.carAt', { aed: f.aedK(c.maxBid) })}</span>
               <button type="button" className="ib" aria-label={t('al.carRemove', { name: c.name })} onClick={() => toggleCarAlert(c.id)}>
                 <Icon name="close" size={18} />
               </button>

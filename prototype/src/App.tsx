@@ -81,6 +81,12 @@ function Shell() {
     document.title = `${name} · Raynlens`;
   }, [route, t]);
 
+  // #sale-<day>, from the calendar: the cars closing that day.
+  const day = route.name === 'sale' ? route.day : undefined;
+  useEffect(() => {
+    if (day) setUi((u) => ({ ...u, filters: { ...u.filters, day } }));
+  }, [day]);
+
   const onQuery = (q: string) => {
     setUi({ ...ui, q });
     if (route.name !== 'sale') window.location.hash = SALE_HREF;

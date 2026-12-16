@@ -1,13 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { CAR_BY_ID, type Car, type Conf } from '../lib/data';
+import { RECORDING_SINCE, VALUED, type Conf, type Valued } from '../lib/data';
 import { cx, lotHref, SAMPLE_LOT, useApp } from '../lib/app';
 import { BUCKETS, BY_CONF, isWithin10, latestResults, MEDIAN_GAP, shareOf, TRACK_SINCE, TRACK_TOTAL, WITHIN_10, type Bucket } from '../lib/track';
 import type { Fmt, T } from '../lib/i18n';
 import { Icon, type IconName } from '../components/bits';
 import { Tpl } from '../components/lock';
 
-// Method and accuracy: what each number of an analysis means, how close our likely price comes
-// to the final hammer price (sample figures in this prototype), and where the data comes from.
+// Method and accuracy: what each number of an analysis means, on a real lot; how close our likely price will come
+// to the final hammer price (sample figures until the recorded results); and where the data comes from.
 
 type Def = 'resale' | 'likely' | 'costs' | 'profit' | 'max' | 'score' | 'conf';
 const DEFS: Def[] = ['resale', 'likely', 'costs', 'profit', 'max', 'score', 'conf'];
@@ -15,7 +15,7 @@ const BARS: Record<Conf, number> = { high: 3, medium: 2, low: 1 };
 
 export function MethodPage() {
   const { t } = useApp();
-  const car = CAR_BY_ID.get(SAMPLE_LOT)!;
+  const car = VALUED.find((c) => c.id === SAMPLE_LOT) ?? VALUED[0];
   return (
     <main id="main" className="mep">
       <section className="shead" aria-labelledby="page-title">
@@ -33,7 +33,7 @@ export function MethodPage() {
       </section>
       <div className="wrap albody mebody">
         <div className="almain">
-          <Numbers car={car} />
+          {car && <Numbers car={car} />}
           <Accuracy />
         </div>
         <aside className="alside">
@@ -46,13 +46,13 @@ export function MethodPage() {
 
 // ---------------------------------------------------------------- the numbers of an analysis
 
-function here(k: Def, car: Car, t: T, f: Fmt) {
+function here(k: Def, car: Valued, t: T, f: Fmt) {
   const v = (s: string) => <b className="num">{s}</b>;
   switch (k) {
     case 'resale':
       return <Tpl text={t('me.resale.s')} parts={{ n: f.num(car.compsTotal), aed: v(f.aed(car.resale)) }} />;
     case 'likely':
-      return <Tpl text={t('me.likely.s')} parts={{ n: f.num(car.salesTotal), aed: v(f.aed(car.likely)) }} />;
+      return t('me.likely.s');
     case 'costs':
       return <Tpl text={t('me.costs.s')} parts={{ aed: v(f.aed(car.costs)) }} />;
     case 'profit':
@@ -66,7 +66,7 @@ function here(k: Def, car: Car, t: T, f: Fmt) {
   }
 }
 
-function Numbers({ car }: { car: Car }) {
+function Numbers({ car }: { car: Valued }) {
   const { t, f } = useApp();
   return (
     <section className="alsec" aria-labelledby="me-num">
@@ -98,7 +98,7 @@ function Numbers({ car }: { car: Car }) {
               {t(`me.${k}.t`)}
             </h3>
             <div className="medef__b">
-              <p>{t(`me.${k}.d`)}</p>
+              <p>{t(`me.${k}.d`, { date: f.long(RECORDING_SINCE) })}</p>
               <p className="medef__here">{here(k, car, t, f)}</p>
             </div>
           </li>
@@ -127,7 +127,7 @@ function Accuracy() {
       </div>
       <p className="sample sample--info">
         <Icon name="info" size={18} />
-        <span>{t('me.sampleD')}</span>
+        <span>{t('me.sampleD', { date: f.long(RECORDING_SINCE) })}</span>
       </p>
       <dl className="mekpis">
         <div>
@@ -420,30 +420,30 @@ function Latest() {
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={`${r.sale.date}-${r.sale.lot}`}>
+            <tr key={`${r.date}-${r.lot}`}>
               <th scope="row" className="mtbl__car">
                 <b>
-                  {r.car.make} {r.car.model}
+                  {r.make} {r.model}
                 </b>
                 <small className="num">
-                  {r.sale.year} · {t('car.lot', { id: r.sale.lot })}
+                  {r.year} · {t('car.lot', { id: r.lot })}
                 </small>
               </th>
-              <td className="mtbl__date num">{f.date(r.sale.date)}</td>
+              <td className="mtbl__date num">{f.date(r.date)}</td>
               <td className="ta-e num mtbl__ours" data-l={t('me.c.ours')}>
                 {f.aed(r.ours)}
               </td>
               <td className="ta-e num mtbl__final" data-l={t('me.c.final')}>
-                {f.aed(r.sale.price)}
+                {f.aed(r.price)}
               </td>
               <td className={cx('ta-e num mtbl__gap', Math.abs(r.gap) > 0.1 && 'is-miss')}>{f.pct(r.gap)}</td>
               <td className="mtbl__conf">
-                <span className={cx('cbars', `c${BARS[r.car.conf]}`)} aria-hidden="true">
+                <span className={cx('cbars', `c${BARS[r.conf]}`)} aria-hidden="true">
                   <i />
                   <i />
                   <i />
                 </span>
-                {t(`conf.${r.car.conf}`)}
+                {t(`conf.${r.conf}`)}
               </td>
             </tr>
           ))}
@@ -456,7 +456,7 @@ function Latest() {
 // ---------------------------------------------------------------- sources
 
 function Sources() {
-  const { t } = useApp();
+  const { t, f } = useApp();
   const items: [IconName, 'me.src1t' | 'me.src2t' | 'me.src3t', 'me.src1d' | 'me.src2d' | 'me.src3d'][] = [
     ['gavel', 'me.src1t', 'me.src1d'],
     ['tag', 'me.src2t', 'me.src2d'],
@@ -476,7 +476,7 @@ function Sources() {
               </span>
               <span>
                 <b>{t(title)}</b>
-                <small>{t(d)}</small>
+                <small>{t(d, { date: f.long(RECORDING_SINCE) })}</small>
               </span>
             </li>
           ))}

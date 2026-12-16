@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { CAR_BY_ID, CARS, type Car } from '../lib/data';
+import { isValued, SAMPLE_LOT, VALUED, type Valued } from '../lib/data';
 import { DEFAULT_ALERTS, matchesOf } from '../lib/alerts';
-import { dayAt, dubaiMidnight, SALES } from '../lib/sales';
+import { dubaiMidnight, noonOf, openSales, SALES } from '../lib/sales';
 import { latestResults } from '../lib/track';
 import { cx, emailOf, useApp } from '../lib/app';
 import { PRICE } from '../lib/plans';
@@ -11,7 +11,7 @@ import { Tpl } from '../components/lock';
 import { ruleName } from './Alerts';
 
 // A prototype page, outside the product: what Raynlens sends, by app notification, WhatsApp and email.
-// Every example is built from the sample sale, so the figures match the rest of the prototype.
+// Every example is built from the collected lots, so the figures match the rest of the prototype; the final price is a sample.
 // #messages-wa opens a channel, #messages-invite one email.
 
 type Tab = 'app' | 'wa' | 'email';
@@ -29,16 +29,17 @@ function useSamples() {
   return useMemo(() => {
     const now = Date.now();
     const today = dubaiMidnight(now);
-    // The next sale whose catalogue is out today, else any with scores.
-    const sale = SALES.find((s) => !s.live && s.catalogue === 0) ?? SALES.find((s) => !s.live && s.good !== null) ?? SALES[0];
-    const saleAt = dayAt(today, sale.day);
+    // The next closing day with good deals, else the next one, else the last of the data.
+    const open = openSales(now);
+    const sale = open.find((s) => s.good > 0) ?? open[0] ?? SALES[SALES.length - 1];
+    const saleAt = noonOf(sale.id);
     const rule = DEFAULT_ALERTS.rules[0];
-    const matches = matchesOf(rule);
-    const best = [...CARS].sort((a, b) => b.score - a.score);
+    const matches = matchesOf(rule).filter(isValued);
+    const best = [...VALUED].sort((a, b) => b.score - a.score);
     const match = matches[0] ?? best[0];
-    const close = CAR_BY_ID.get('1042') ?? best[0];
-    const near = CARS.find((c) => c.bid >= c.maxBid * 0.9 && c.bid <= c.maxBid && c.id !== close.id && c.id !== match.id) ?? close;
-    const over = CARS.find((c) => c.bid > c.maxBid && c.id !== match.id) ?? close;
+    const close = VALUED.find((c) => c.id === SAMPLE_LOT) ?? best[0];
+    const near = VALUED.find((c) => c.bid >= c.maxBid * 0.9 && c.bid <= c.maxBid && c.id !== close.id && c.id !== match.id) ?? close;
+    const over = VALUED.find((c) => c.bid > c.maxBid && c.id !== match.id) ?? close;
     const result = latestResults()[0];
     return { now, today, sale, saleAt, rule, matches: matches.length ? matches : best.slice(0, 3), match, close, near, over, result };
   }, []);
@@ -46,16 +47,15 @@ function useSamples() {
 type Samples = ReturnType<typeof useSamples>;
 
 /** The words of a car in the alert texts (the same as in the alerts page). */
-const carVars = (c: Car, t: T, f: Fmt) => ({
+const carVars = (c: Valued, t: T, f: Fmt) => ({
   name: c.name,
   id: c.id,
-  year: c.year,
+  year: c.year ?? '',
   bid: f.aed(c.bid),
   max: f.aed(c.maxBid),
-  pct: f.share(c.bid / c.maxBid),
+  pct: f.share(c.bid / Math.max(1, c.maxBid)),
   band: t(`band.${c.band}`),
   score: c.score,
-  likely: f.aed(c.likely),
   n: 10,
 });
 
@@ -140,15 +140,15 @@ function AppPanel() {
     {
       k: 'final',
       mins: 38,
-      title: t('ms.n.final.t', { name: r.car.name }),
-      body: t('ms.n.final.d', { id: r.sale.lot, final: f.aed(r.sale.price), ours: f.aed(r.ours), gap: f.pct(r.gap) }),
+      title: t('ms.n.final.t', { name: `${r.make} ${r.model}` }),
+      body: t('ms.n.final.d', { id: r.lot, final: f.aed(r.price), ours: f.aed(r.ours), gap: f.pct(r.gap) }),
     },
     { k: 'match', mins: 72, title: t('fd.match.t', { rule: ruleName(s.rule, t) }), body: t('fd.match.d', carVars(s.match, t, f)) },
     {
       k: 'sale',
       mins: 125,
       title: t('ms.n.sale.t', { day: f.day(s.saleAt) }),
-      body: t('ms.n.sale.d', { kind: t(`kind.${s.sale.kind}`), city: t(`city.${s.sale.city}`), n: s.sale.cars, good: s.sale.good ?? 0 }),
+      body: t('ms.n.sale.d', { kind: t('kind.online'), n: s.sale.cars, good: s.sale.good }),
     },
   ];
   const ago = (m: number) => (m < 1 ? t('ago.now') : m < 60 ? t('ago.min', { n: m }) : t('ago.h', { n: Math.floor(m / 60) }));
@@ -221,12 +221,12 @@ function WaPanel() {
       k: 'match',
       name: 'raynlens_match',
       text: 'ms.wa.match',
-      vals: [ruleName(s.rule, t), s.match.name, s.match.id, String(s.match.score), f.aed(s.match.likely), t('ago.day', { day: f.day(s.match.endsAt), time: f.time(s.match.endsAt) })],
+      vals: [ruleName(s.rule, t), s.match.name, s.match.id, String(s.match.score), f.aed(s.match.maxBid), t('ago.day', { day: f.day(s.match.endsAt), time: f.time(s.match.endsAt) })],
       at: s.now - 72 * MIN,
     },
     { k: 'close', name: 'raynlens_closing', text: 'ms.wa.close', vals: [s.close.name, s.close.id, '10', f.aed(s.close.bid), f.aed(s.close.maxBid)], at: s.now - 20 * MIN },
     { k: 'over', name: 'raynlens_over_max', text: 'ms.wa.over', vals: [s.over.name, s.over.id, f.aed(s.over.bid), f.aed(s.over.maxBid)], at: s.now - 14 * MIN },
-    { k: 'final', name: 'raynlens_final_price', text: 'ms.wa.final', vals: [r.car.name, r.sale.lot, f.aed(r.sale.price), f.aed(r.ours)], at: s.now - 2 * MIN },
+    { k: 'final', name: 'raynlens_final_price', text: 'ms.wa.final', vals: [`${r.make} ${r.model}`, r.lot, f.aed(r.price), f.aed(r.ours)], at: s.now - 2 * MIN },
   ];
 
   return (
@@ -465,10 +465,10 @@ function mailOf(k: Mail, s: Samples, t: T, f: Fmt, owner: string): MailView {
                 <li key={c.id}>
                   <b>{c.name}</b>
                   <span className="num">
-                    {c.year} · {f.km(c.km)} · {t('car.lot', { id: c.id })}
+                    {[c.year, c.km !== null ? f.km(c.km) : null, t('car.lot', { id: c.id })].filter((x) => x !== null).join(' · ')}
                   </span>
                   <span className="num">
-                    {t('ms.e.score', { score: c.score })} · {t('ms.e.likely', { aed: f.aed(c.likely) })}
+                    {t('ms.e.score', { score: c.score })} · {t('ms.e.max', { aed: f.aed(c.maxBid) })}
                   </span>
                 </li>
               ))}
@@ -596,7 +596,7 @@ function mailOf(k: Mail, s: Samples, t: T, f: Fmt, owner: string): MailView {
         body: (
           <>
             <p className="em__h">{t('ms.e.export.h')}</p>
-            <p>{t('ms.e.export.d', { kind: t(`kind.${s.sale.kind}`), city: t(`city.${s.sale.city}`), day, n: s.sale.cars })}</p>
+            <p>{t('ms.e.export.d', { kind: t('kind.online'), day, n: s.sale.cars })}</p>
             <Attach name={`raynlens-${iso(s.saleAt)}.xlsx`} />
             <Cta>{t('ms.e.export.cta')}</Cta>
           </>

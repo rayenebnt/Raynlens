@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { CARS } from '../lib/data';
+import { CARS, VALUED } from '../lib/data';
 import { ACCOUNT_HREF, emailOf, isPaid, isPro, lotHref, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import { loadSaleNews, NEWS_CHANNELS, saveSaleNews, type SaleNews } from '../lib/news';
 import { Icon, ScoreBadge } from '../components/bits';
+import { CarMeta } from './list/model';
 
 // First steps, right after the sign-up: choose the free analysis among today's best deals,
 // and say how to hear about each new sale. Both can wait: the sale is one click away.
@@ -82,11 +83,11 @@ function StepHead({ n, id, title, sub }: { n: number; id: string; title: string;
 }
 
 function FreeStep() {
-  const { t, f, account, spendFree } = useApp();
+  const { t, account, spendFree } = useApp();
   // The three best scores still open, the free example aside (everyone can read it already).
   const picks = useMemo(() => {
     const now = Date.now();
-    return CARS.filter((c) => c.id !== SAMPLE_LOT && c.endsAt > now)
+    return VALUED.filter((c) => c.id !== SAMPLE_LOT && c.endsAt > now)
       .sort((a, b) => b.score - a.score)
       .slice(0, 3);
   }, []);
@@ -120,7 +121,7 @@ function FreeStep() {
                 <div className="wcpick__body">
                   <b>{c.name}</b>
                   <small className="num">
-                    <span>{c.year}</span> · <span>{f.km(c.km)}</span> · <span>{t('car.lot', { id: c.id })}</span>
+                    <CarMeta car={c} /> · <span>{t('car.lot', { id: c.id })}</span>
                   </small>
                 </div>
                 <button

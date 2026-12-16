@@ -1,18 +1,20 @@
-import { CAR_BY_ID } from '../lib/data';
+import { CAR_BY_ID, isValued } from '../lib/data';
 import { cx, isPaid, SAMPLE_LOT, useApp } from '../lib/app';
-import { Icon, SpecsTag } from '../components/bits';
+import { Icon } from '../components/bits';
 import { Locked } from '../components/lock';
-import { Actions, ActionBar, Breakdown, CarBars, Details, Gallery, LiveBox, Verdict, WatchOuts } from './car/parts';
-import { PriceHistory } from './car/History';
+import { CarMeta } from './list/model';
+import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, LiveBox, NoValue, Photo, Verdict, WatchOuts } from './car/parts';
 
-// Screen 4, the car analysis: photos on the left, verdict on the right, details below.
+// Screen 4, the car analysis: the photo on the left, the verdict on the right, details below.
 // Screen 5 is the same page for a visitor or a free account: the paid figures blur and the offers take the advice's place.
+// A car without a resale value has nothing to unlock: its page gives the lot's facts, fees and deposit to everyone.
 
 export function CarPage({ id }: { id: string }) {
   const car = CAR_BY_ID.get(id)!;
-  const { t, f, canSee, account } = useApp();
-  const locked = !canSee(id);
-  const sample = id === SAMPLE_LOT && !isPaid(account.plan) && account.freeCar !== id;
+  const { t, canSee, account } = useApp();
+  const valued = isValued(car);
+  const locked = valued && !canSee(id);
+  const sample = valued && id === SAMPLE_LOT && !isPaid(account.plan) && account.freeCar !== id;
 
   return (
     <Locked on={locked}>
@@ -21,7 +23,7 @@ export function CarPage({ id }: { id: string }) {
 
         <div className="wrap cgrid">
           <section className="cgal" aria-label={t('g.label')}>
-            <Gallery car={car} />
+            <Photo car={car} />
           </section>
 
           <aside className="cside">
@@ -30,11 +32,7 @@ export function CarPage({ id }: { id: string }) {
                 {car.name}
               </h1>
               <p className="ctitle__meta num">
-                <span>{car.year}</span>
-                <span aria-hidden="true">·</span>
-                <span>{f.km(car.km)}</span>
-                <span aria-hidden="true">·</span>
-                <SpecsTag specs={car.specs} />
+                <CarMeta car={car} />
                 <span aria-hidden="true">·</span>
                 <span>{t('car.lot', { id: car.id })}</span>
               </p>
@@ -48,15 +46,14 @@ export function CarPage({ id }: { id: string }) {
               </p>
             )}
             <LiveBox car={car} />
-            <Verdict car={car} />
+            {valued ? <Verdict car={car} /> : <NoValue car={car} />}
             <Actions car={car} />
           </aside>
 
           <div className="cmore">
             <WatchOuts car={car} />
             <Details car={car} />
-            <Breakdown car={car} />
-            <PriceHistory car={car} />
+            {valued ? <Breakdown car={car} /> : <Costs car={car} />}
           </div>
         </div>
 

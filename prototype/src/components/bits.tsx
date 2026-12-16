@@ -207,12 +207,13 @@ export function Icon({ name, size = 20, filled = false, className }: { name: Ico
   );
 }
 
-// ---------------------------------------------------------------- verdict shapes: ▲ good, ◆ fair, ▼ risky
+// ---------------------------------------------------------------- verdict shapes: ▲ good, ◆ fair, ▼ risky, – no value
 
 const BAND_PATH: Record<Band, string> = {
   good: 'M4 1L7.5 7H.5z',
   fair: 'M4 .5L7.5 4 4 7.5.5 4z',
   risky: 'M4 7L.5 1h7z',
+  none: 'M1 3.1h6v1.8H1z',
 };
 
 export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
@@ -223,12 +224,13 @@ export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
   );
 }
 
-/** The score box of the list. */
+/** The score box of the list; a dash when the car has no resale value. */
 export function ScoreBadge({ car }: { car: Car }) {
   const { t } = useApp();
+  const label = car.score === null ? t('score.none') : t('score.aria', { score: car.score, band: t(`band.${car.band}`) });
   return (
-    <div className={cx('sb', `is-${car.band}`)} role="img" aria-label={t('score.aria', { score: car.score, band: t(`band.${car.band}`) })}>
-      <span className="sb__n num">{car.score}</span>
+    <div className={cx('sb', `is-${car.band}`)} role="img" aria-label={label}>
+      <span className="sb__n num">{car.score ?? '–'}</span>
       <span className="sb__l num">
         <BandIcon band={car.band} />
         {t(`bandShort.${car.band}`)}
@@ -248,17 +250,21 @@ export function BandChip({ band }: { band: Band }) {
   );
 }
 
+/** GCC, US or import; nothing when the site does not say. */
 export function SpecsTag({ specs }: { specs: Specs }) {
   const { t } = useApp();
+  if (specs === 'NA') return null;
   if (specs === 'GCC') return <span className="spec">{t('specs.GCC')}</span>;
-  return <span className="spec spec--imp">{specs === 'US' ? t('specs.US') : t('specs.jpTag')}</span>;
+  return <span className="spec spec--imp">{t(`specs.${specs}`)}</span>;
 }
 
 export function Countdown({ endsAt, className }: { endsAt: number; className?: string }) {
   const now = useNow();
   const { t } = useApp();
   const left = endsAt - now;
-  const text = clock(left);
+  const hours = Math.floor(left / 3_600_000);
+  // Over a day: days and hours, the closing date and time say the rest.
+  const text = hours >= 24 ? t('cd.days', { d: Math.floor(hours / 24), h: hours % 24 }) : clock(left);
   if (!text) return <span className={cx('cd cd--closed', className)}>{t('list.closed')}</span>;
   const tone = left < 10 * 60_000 ? 'cd--urgent' : left < 60 * 60_000 ? 'cd--soon' : '';
   return (

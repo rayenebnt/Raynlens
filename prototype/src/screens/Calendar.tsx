@@ -1,33 +1,27 @@
-import { useState } from 'react';
-import { CARS, type City } from '../lib/data';
-import { cx, SALE_HREF, useApp } from '../lib/app';
-import { dayAt, dubaiMidnight, dubaiWeekday, SALES, type Sale } from '../lib/sales';
+import { DATA_AT } from '../lib/data';
+import { cx, saleDayHref, useApp } from '../lib/app';
+import { carsOfSale, dubaiMidnight, dubaiWeekday, noonOf, openSales, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandIcon, Countdown, Icon } from '../components/bits';
 
-// Screen 2: the upcoming sales, by week. Today's sale opens its cars; the others can be followed with a reminder.
+// Screen 2: the days lots close on Emirates Auction, by week, from the collected lots. Each day opens its cars.
 
-const CITIES: City[] = ['dubai', 'abudhabi', 'sharjah'];
 type Week = 'thisWeek' | 'nextWeek' | 'later';
-
-/** Reminders set while the prototype is open. */
-const reminders = new Set<string>();
+const DAY = 86_400_000;
 
 export function Calendar() {
   const { t, f } = useApp();
   const now = useEvery(60_000);
   const today = dubaiMidnight(now);
   const left = 6 - dubaiWeekday(now); // days left in this week, Monday to Sunday
-  const [city, setCity] = useState<City | null>(null);
-
-  const shown = SALES.filter((s) => !city || s.city === city);
-  const weekOf = (s: Sale): Week => (s.day <= left ? 'thisWeek' : s.day <= left + 7 ? 'nextWeek' : 'later');
+  const sales = openSales(now);
+  const dayOf = (s: Sale) => Math.round((s.at - today) / DAY);
+  const weekOf = (s: Sale): Week => (dayOf(s) <= left ? 'thisWeek' : dayOf(s) <= left + 7 ? 'nextWeek' : 'later');
   const weeks = (['thisWeek', 'nextWeek', 'later'] as Week[])
-    .map((w) => ({ w, sales: shown.filter((s) => weekOf(s) === w) }))
+    .map((w) => ({ w, sales: sales.filter((s) => weekOf(s) === w) }))
     .filter((g) => g.sales.length);
-  const cars = SALES.reduce((n, s) => n + s.cars, 0);
-  const good = SALES.reduce((n, s) => n + (s.good ?? 0), 0);
-  const byCity = (c: City) => SALES.filter((s) => s.city === c).length;
+  const cars = sales.reduce((n, s) => n + s.cars, 0);
+  const good = sales.reduce((n, s) => n + s.good, 0);
 
   return (
     <main id="main" className="cal">
@@ -45,7 +39,7 @@ export function Calendar() {
           <dl className="stats">
             <div>
               <dt className="lbl">{t('cal.sales')}</dt>
-              <dd className="num">{SALES.length}</dd>
+              <dd className="num">{sales.length}</dd>
             </div>
             <div>
               <dt className="lbl">{t('cal.cars')}</dt>
@@ -62,19 +56,6 @@ export function Calendar() {
       </section>
 
       <div className="wrap calbody">
-        <div className="chips calf" role="group" aria-label={t('cal.city')}>
-          <button type="button" className="chip" aria-pressed={!city} onClick={() => setCity(null)}>
-            {t('cal.allCities')}
-            <small className="num">{SALES.length}</small>
-          </button>
-          {CITIES.map((c) => (
-            <button key={c} type="button" className="chip" aria-pressed={city === c} onClick={() => setCity(city === c ? null : c)}>
-              {t(`city.${c}`)}
-              <small className="num">{byCity(c)}</small>
-            </button>
-          ))}
-        </div>
-
         {weeks.length ? (
           weeks.map(({ w, sales }) => (
             <section key={w} className="calg" aria-labelledby={`calg-${w}`}>
@@ -84,7 +65,7 @@ export function Calendar() {
               </h2>
               <ul className="sales">
                 {sales.map((s) => (
-                  <SaleItem key={s.id} sale={s} today={today} />
+                  <SaleItem key={s.id} sale={s} day={dayOf(s)} />
                 ))}
               </ul>
             </section>
@@ -92,28 +73,22 @@ export function Calendar() {
         ) : (
           <p className="pk__none">{t('cal.none')}</p>
         )}
-        <p className="calnote">{t('cal.note')}</p>
+        <p className="calnote">{t('cal.note', { date: f.long(DATA_AT) })}</p>
       </div>
     </main>
   );
 }
 
-function SaleItem({ sale, today }: { sale: Sale; today: number }) {
-  const { t, f, say } = useApp();
-  const [on, setOn] = useState(reminders.has(sale.id));
-  const at = dayAt(today, sale.day);
+function SaleItem({ sale, day }: { sale: Sale; day: number }) {
+  const { t, f } = useApp();
+  const at = noonOf(sale.id);
   const d = f.dayParts(at);
-  const when = sale.day === 0 ? t('cal.today') : sale.day === 1 ? t('cal.tomorrow') : null;
-
-  const toggle = () => {
-    if (on) reminders.delete(sale.id);
-    else reminders.add(sale.id);
-    setOn(!on);
-    say(on ? t('cal.remindOff') : t('cal.remindOn', { date: f.day(at) }));
-  };
+  const live = day === 0;
+  const when = live ? t('cal.today') : day === 1 ? t('cal.tomorrow') : null;
+  const where = sale.cities.slice(0, 3).map((c) => t(`city.${c}`));
 
   return (
-    <li className={cx('sl', sale.live && 'is-live')}>
+    <li className={cx('sl', live && 'is-live')}>
       <div className="sl__date" aria-hidden="true">
         <span className="sl__wd">{d.wd}</span>
         <span className="sl__d num">{d.d}</span>
@@ -121,65 +96,51 @@ function SaleItem({ sale, today }: { sale: Sale; today: number }) {
       </div>
       <div className="sl__main">
         <h3 className="sl__name">
-          {t(`kind.${sale.kind}`)}
-          {sale.live && <span className="live">{t('sale.live')}</span>}
+          {t('kind.online')}
+          {live && <span className="live">{t('sale.live')}</span>}
         </h3>
         <p className="sl__meta">
           <span className="sr">{f.day(at)} · </span>
           {when && <b>{when} · </b>}
           <span>{t('house')}</span>
-          <span aria-hidden="true"> · </span>
-          <span>{t('d.yard', { city: t(`city.${sale.city}`) })}</span>
+          {where.length > 0 && (
+            <>
+              <span aria-hidden="true"> · </span>
+              <span>{where.join(', ')}</span>
+            </>
+          )}
         </p>
       </div>
       <div className="sl__facts">
         <p className="sl__time num">
-          {sale.live ? (
+          {live ? (
             <>
               <span className="sl__k">{t('cal.closesIn')}</span>
-              <NextClose />
+              <NextClose sale={sale} />
             </>
           ) : (
-            t('cal.closesFrom', { time: sale.time })
+            t('cal.closesFrom', { time: f.time(sale.first) })
           )}
         </p>
         <p className="sl__cars num">{t('cal.carsN', { n: f.num(sale.cars) })}</p>
-        <p className={cx('sl__score num', sale.good != null && 'is-good')}>
-          {sale.good != null ? (
-            <>
-              <BandIcon band="good" />
-              {t('cal.goodN', { n: sale.good })}
-            </>
-          ) : (
-            t('cal.catalogue', { date: f.day(dayAt(today, sale.catalogue)) })
-          )}
+        <p className={cx('sl__score num', sale.good > 0 && 'is-good')}>
+          <BandIcon band="good" />
+          {t('cal.goodN', { n: sale.good })}
         </p>
       </div>
       <div className="sl__act">
-        {sale.live ? (
-          <a className="btn btn--pri btn--sm" href={SALE_HREF}>
-            {t('cal.see', { n: f.num(sale.cars) })}
-            <Icon name="right" size={16} />
-          </a>
-        ) : (
-          <button
-            type="button"
-            className={cx('btn btn--line btn--sm', on && 'is-on')}
-            aria-pressed={on}
-            aria-label={t('cal.remindAria', { date: f.day(at) })}
-            onClick={toggle}
-          >
-            <Icon name="bell" size={16} filled={on} />
-            {on ? t('cal.reminded') : t('cal.remind')}
-          </button>
-        )}
+        <a className={cx('btn btn--sm', live ? 'btn--pri' : 'btn--line')} href={saleDayHref(sale.id)}>
+          {t('cal.see', { n: f.num(sale.cars) })}
+          <Icon name="right" size={16} />
+        </a>
       </div>
     </li>
   );
 }
 
-function NextClose() {
+/** The next lot of the day to close. */
+function NextClose({ sale }: { sale: Sale }) {
   const now = useNow();
-  const next = CARS.reduce((m, c) => (c.endsAt > now && c.endsAt < m ? c.endsAt : m), Infinity);
+  const next = carsOfSale(sale).reduce((m, c) => (c.endsAt > now && c.endsAt < m ? c.endsAt : m), Infinity);
   return Number.isFinite(next) ? <Countdown endsAt={next} /> : <span className="cd cd--closed">—</span>;
 }

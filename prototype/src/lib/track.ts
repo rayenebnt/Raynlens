@@ -1,8 +1,7 @@
-import { CARS, type Car, type Conf, type PastSale } from './data';
-import { roundTo } from './rng';
+import type { Conf } from './data';
 
 // Our accuracy: the likely price shown before each sale, compared with the final hammer price.
-// SAMPLE figures for the prototype: the real ones come from the first months of the service.
+// SAMPLE figures for the prototype: the real ones will come from the hammer prices recorded since RECORDING_SINCE (data.ts).
 // The gap of a sale is (final price − our likely price) / our likely price.
 
 /** The first sale followed: 1 July 2026, noon in Dubai. */
@@ -40,36 +39,35 @@ export const BY_CONF: { conf: Conf; gap: number; n: number }[] = [
 ];
 
 export interface Result {
-  car: Car;
-  sale: PastSale;
+  make: string;
+  model: string;
+  year: number;
+  lot: string;
+  /** Day of the sale, yyyy-mm-dd. */
+  date: string;
+  /** Final hammer price. */
+  price: number;
+  /** Our likely price before the sale. */
   ours: number;
   gap: number;
+  conf: Conf;
 }
 
-/** The latest results: a recent sale of eight models, with the gap it had. The big miss is a low-confidence car. */
-const PLAN: [Conf, number][] = [
-  ['high', 0.021],
-  ['medium', -0.034],
-  ['high', 0.008],
-  ['medium', 0.062],
-  ['high', -0.012],
-  ['low', -0.118],
-  ['high', 0.027],
-  ['medium', 0.044],
+/** Sample results of eight models, with the gap each had. The big miss is a low-confidence car. */
+const SAMPLES: [string, string, number, string, string, number, Conf, number][] = [
+  ['Toyota', 'Land Cruiser', 2014, '0928', '2026-12-09', 98_000, 'high', 0.021],
+  ['Nissan', 'Patrol', 2012, '0871', '2026-12-09', 61_500, 'medium', -0.034],
+  ['Honda', 'Accord', 2016, '0904', '2026-12-08', 33_000, 'high', 0.008],
+  ['Lexus', 'LS 430', 2006, '0855', '2026-12-08', 19_500, 'medium', 0.062],
+  ['Nissan', 'Altima', 2015, '0832', '2026-12-04', 21_000, 'high', -0.012],
+  ['Range Rover', 'Sport', 2010, '0817', '2026-12-04', 27_500, 'low', -0.118],
+  ['Mitsubishi', 'Pajero', 2013, '0796', '2026-12-02', 26_000, 'high', 0.027],
+  ['Kia', 'Optima', 2015, '0788', '2026-12-02', 18_500, 'medium', 0.044],
 ];
 
-export function latestResults(): Result[] {
-  const used = new Set<string>();
-  const byId = [...CARS].sort((a, b) => a.id.localeCompare(b.id));
-  const out: Result[] = [];
-  const fits = (c: Car) => c.sales.length > 0 && c.sales[0].price >= 50_000 && !used.has(`${c.make} ${c.model}`);
-  for (const [conf, gap] of PLAN) {
-    const car = byId.find((c) => c.conf === conf && fits(c)) ?? byId.find(fits);
-    if (!car) continue;
-    used.add(`${car.make} ${car.model}`);
-    const sale = car.sales[0];
-    const ours = roundTo(sale.price / (1 + gap), 500);
-    out.push({ car, sale, ours, gap: (sale.price - ours) / ours });
-  }
-  return out.sort((a, b) => b.sale.date.localeCompare(a.sale.date) || a.sale.lot.localeCompare(b.sale.lot));
-}
+const LATEST: Result[] = SAMPLES.map(([make, model, year, lot, date, price, conf, gap]) => {
+  const ours = Math.round(price / (1 + gap) / 500) * 500;
+  return { make, model, year, lot, date, price, ours, gap: (price - ours) / ours, conf };
+});
+
+export const latestResults = (): Result[] => LATEST;

@@ -117,7 +117,7 @@ Pour donner au prototype une image des données (lots ouverts, valeurs de revent
 npm run snapshot
 ```
 
-Il écrit `prototype/public/data/lots.json` et les planches de photos dans `prototype/public/photos/`, 50 photos par planche. Il faut ImageMagick (`montage`). Chaque photo n'est téléchargée qu'une fois, puis gardée dans `data/photos/`. Pour mettre à jour les données seules : `npm run snapshot -- --no-photos`.
+Il écrit `prototype/public/data/lots.json` et les photos principales dans `prototype/public/photos/`, assemblées par planches de 6 : un artefact claude.ai ne peut pas contenir plus de 512 fichiers. Les voitures qui ont une valeur de revente viennent en premier, puis les autres, chaque groupe par heure de clôture, pour qu'une page charge peu de planches. Chaque photo n'est téléchargée qu'une fois, puis gardée dans `data/photos/`. Pour ne télécharger aucune photo et faire les planches avec celles déjà gardées : `npm run snapshot -- --no-photos`.
 
 Pour lancer les tests :
 

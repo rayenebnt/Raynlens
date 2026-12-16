@@ -1,10 +1,11 @@
-import { CARS, type Car } from '../lib/data';
+import { CARS, isValued, type Car } from '../lib/data';
 import { ALERTS_HREF, cx, isPro, lotHref, SALE_HREF, useApp } from '../lib/app';
 import { useEvery } from '../lib/time';
-import { BandIcon, Countdown, Icon, ScoreBadge, SpecsTag } from '../components/bits';
-import { CarArt } from '../components/CarArt';
+import { BandIcon, Countdown, Icon, ScoreBadge } from '../components/bits';
+import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, useLocked } from '../components/lock';
 import { RoomMeter } from './list/ListPicks';
+import { CarMeta } from './list/model';
 
 // The watchlist: every followed car with its bid, its max bid and the time left, closing first.
 // Max bids stay blurred for the cars whose analysis is not open, as everywhere else.
@@ -151,7 +152,7 @@ function Group({ id, title, cars }: { id: string; title: string; cars: Car[] }) 
 function Row({ car }: { car: Car }) {
   const { canSee } = useApp();
   return (
-    <Locked on={!canSee(car.id)}>
+    <Locked on={isValued(car) && !canSee(car.id)}>
       <RowBody car={car} />
     </Locked>
   );
@@ -164,7 +165,7 @@ function RowBody({ car }: { car: Car }) {
   return (
     <li className={cx('wrow', locked && 'is-locked')}>
       <div className="wrow__img">
-        <CarArt car={car} />
+        <CarPhoto car={car} />
       </div>
       <div className="wrow__main">
         <h3 className="wrow__name">
@@ -173,11 +174,11 @@ function RowBody({ car }: { car: Car }) {
           </a>
         </h3>
         <p className="wrow__meta num">
-          {car.year} · {f.km(car.km)} · <SpecsTag specs={car.specs} /> · {t('list.lot', { id: car.id })}
+          <CarMeta car={car} /> · {t('list.lot', { id: car.id })}
         </p>
       </div>
       <div className="wrow__room">
-        <RoomMeter car={car} />
+        {isValued(car) ? <RoomMeter car={car} /> : <p className="meter__t muted">{t('nv.title')}</p>}
       </div>
       <div className="wrow__score">
         <ScoreBadge car={car} />
@@ -193,9 +194,7 @@ function RowBody({ car }: { car: Car }) {
         <div>
           <dt className="lbl">{t('v.maxBid')}</dt>
           <dd className="num">
-            <b>
-              <Hide>{f.aed(car.maxBid)}</Hide>
-            </b>
+            <b>{isValued(car) ? <Hide>{f.aed(car.maxBid)}</Hide> : '—'}</b>
             {locked && <Icon name="lock" size={14} className="wrow__lock" />}
           </dd>
         </div>

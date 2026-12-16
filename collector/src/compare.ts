@@ -145,8 +145,9 @@ const lower = (c: Confidence): Confidence => LEVELS[Math.min(LEVELS.indexOf(c) +
 export function resaleValue(lot: LotToValue, index: Map<string, ResaleListing[]>): ResaleValue {
   const empty = (none: NoValue): ResaleValue => ({ value: null, low: null, high: null, count: 0, conf: null, none, notes: [], comps: [] });
   const k = carKey(lot.make, lot.model);
-  if (!k || lot.year === null) return empty('unknown_car');
+  // A wreck says so even when the site leaves out its make or year.
   if (notComparable(lot)) return empty('not_comparable');
+  if (!k || lot.year === null) return empty('unknown_car');
   const year = lot.year;
   const all = (index.get(k) ?? []).filter((l) => l.year !== null && Math.abs(l.year - year) <= 2);
   const near = all.filter((l) => Math.abs((l.year ?? 0) - year) <= 1);

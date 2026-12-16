@@ -8,10 +8,27 @@ import './styles/pro.css';
 import './styles/acct.css';
 import './styles/auth.css';
 import './styles/msg.css';
-import { App } from './App';
+import { loadSnapshot } from './lib/snapshot';
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const root = createRoot(document.getElementById('root')!);
+
+// The data come first: the app's modules read them as they load.
+loadSnapshot()
+  .then(() => import('./App'))
+  .then(({ App }) =>
+    root.render(
+      <StrictMode>
+        <App />
+      </StrictMode>,
+    ),
+  )
+  .catch((err: unknown) => {
+    console.error(err);
+    root.render(
+      <main className="nodata" lang="en" style={{ maxWidth: 560, margin: '15vh auto', padding: 24, font: '16px/1.5 system-ui, sans-serif', color: '#e8ecef' }}>
+        <h1>Raynlens</h1>
+        <p>The auction data could not be loaded. Reload the page to try again.</p>
+        <p lang="fr">Les données des enchères n'ont pas pu être chargées. Rechargez la page pour réessayer.</p>
+      </main>,
+    );
+  });

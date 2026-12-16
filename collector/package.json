@@ -17,7 +17,8 @@
     "snapshot": "node --disable-warning=ExperimentalWarning src/snapshot.ts"
   },
   "dependencies": {
-    "@microsoft/signalr": "^8.0.29"
+    "@microsoft/signalr": "^8.0.29",
+    "jpeg-js": "0.4.4"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

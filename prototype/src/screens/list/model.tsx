@@ -1,9 +1,10 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { Fmt, T } from '../../lib/i18n';
 import { CARS, specGroup, YEARS, type Band, type Car, type SpecGroup } from '../../lib/data';
 import { cx, lotHref, useApp } from '../../lib/app';
+import { dayIdOf, noonOf } from '../../lib/sales';
 import { BandIcon, Countdown, Icon, ScoreBadge, SpecsTag } from '../../components/bits';
-import { CarArt } from '../../components/CarArt';
+import { CarPhoto } from '../../components/CarPhoto';
 import { Sheet } from '../../components/chrome';
 import { Hide, useLocked } from '../../components/lock';
 
@@ -18,18 +19,20 @@ export interface Filters {
   kmMax: number | null;
   budgetMax: number | null;
   specs: SpecGroup[];
+  /** The day the cars close, yyyy-mm-dd in Dubai. */
+  day: string | null;
 }
 export interface ListUi { sort: Sort; filters: Filters; q: string }
 
-export const NO_FILTERS: Filters = { bands: [], makes: [], yearMin: null, yearMax: null, kmMax: null, budgetMax: null, specs: [] };
+export const NO_FILTERS: Filters = { bands: [], makes: [], yearMin: null, yearMax: null, kmMax: null, budgetMax: null, specs: [], day: null };
 export const START_UI: ListUi = { sort: 'deal', filters: NO_FILTERS, q: '' };
 
 const SORTS: Sort[] = ['deal', 'end', 'priceAsc', 'priceDesc'];
-export const BANDS: Band[] = ['good', 'fair', 'risky'];
-const SPEC_GROUPS: SpecGroup[] = ['GCC', 'US', 'OTHER'];
+export const BANDS: Band[] = ['good', 'fair', 'risky', 'none'];
+const SPEC_GROUPS: SpecGroup[] = ['GCC', 'US', 'IMPORT', 'NA'];
 const KM_STEPS = [50000, 100000, 150000, 200000];
-export const BUDGET_STEPS = [50000, 100000, 150000, 250000];
-const ALL_MAKES = [...new Set(CARS.map((c) => c.make))];
+export const BUDGET_STEPS = [10000, 20000, 30000, 50000, 100000];
+const ALL_MAKES = [...new Set(CARS.flatMap((c) => (c.make ? [c.make] : [])))];
 
 type Facet = 'bands' | 'makes' | 'specs';
 
@@ -39,18 +42,20 @@ export function matches(c: Car, f: Filters, q: string, skip?: Facet): boolean {
     (skip === 'bands' || !f.bands.length || f.bands.includes(c.band)) &&
     (skip === 'makes' || !f.makes.length || f.makes.includes(c.make)) &&
     (skip === 'specs' || !f.specs.length || f.specs.includes(specGroup(c.specs))) &&
-    (f.yearMin == null || c.year >= f.yearMin) &&
-    (f.yearMax == null || c.year <= f.yearMax) &&
-    (f.kmMax == null || c.km <= f.kmMax) &&
+    (f.yearMin == null || (c.year !== null && c.year >= f.yearMin)) &&
+    (f.yearMax == null || (c.year !== null && c.year <= f.yearMax)) &&
+    (f.kmMax == null || (c.km !== null && c.km <= f.kmMax)) &&
     (f.budgetMax == null || c.bid <= f.budgetMax) &&
-    (!query || `${c.name} ${c.id} lot ${c.id}`.toLowerCase().includes(query))
+    (f.day == null || dayIdOf(c.endsAt) === f.day) &&
+    (!query || `${c.title} ${c.id} lot ${c.id}`.toLowerCase().includes(query))
   );
 }
 
 export function sortCars(cars: Car[], sort: Sort, at: number): Car[] {
   const open = (c: Car) => (c.endsAt > at ? 0 : 1);
   const xs = cars.slice();
-  if (sort === 'deal') xs.sort((a, b) => open(a) - open(b) || b.score - a.score || a.endsAt - b.endsAt);
+  // Cars without a score come after the others.
+  if (sort === 'deal') xs.sort((a, b) => open(a) - open(b) || (b.score ?? -1) - (a.score ?? -1) || a.endsAt - b.endsAt);
   if (sort === 'end') xs.sort((a, b) => open(a) - open(b) || a.endsAt - b.endsAt);
   if (sort === 'priceAsc') xs.sort((a, b) => open(a) - open(b) || a.bid - b.bid);
   if (sort === 'priceDesc') xs.sort((a, b) => open(a) - open(b) || b.bid - a.bid);
@@ -139,6 +144,7 @@ function activeTags(fl: Filters, set: (f: Filters) => void, t: T, f: Fmt): Activ
   if (fl.budgetMax != null)
     out.push({ key: 'budget', label: t('tag.budget', { aed: f.aedK(fl.budgetMax) }), remove: () => set({ ...fl, budgetMax: null }) });
   for (const s of fl.specs) out.push({ key: `s-${s}`, label: t(`specs.${s}`), remove: () => set({ ...fl, specs: toggled(fl.specs, s) }) });
+  if (fl.day) out.push({ key: 'day', label: t('tag.day', { day: f.day(noonOf(fl.day)) }), remove: () => set({ ...fl, day: null }) });
   return out;
 }
 
@@ -528,7 +534,7 @@ export function CarRow({ car }: { car: Car }) {
   return (
     <li className="row">
       <div className="row__img">
-        <CarArt car={car} />
+        <CarPhoto car={car} />
       </div>
       <div className="row__main">
         <h3 className="row__name">
@@ -537,11 +543,7 @@ export function CarRow({ car }: { car: Car }) {
           </a>
         </h3>
         <p className="row__meta num">
-          <span>{car.year}</span>
-          <span aria-hidden="true">·</span>
-          <span>{f.km(car.km)}</span>
-          <span aria-hidden="true">·</span>
-          <SpecsTag specs={car.specs} />
+          <CarMeta car={car} />
           <span className="row__lot d-only" aria-hidden="true">
             ·
           </span>
@@ -559,8 +561,8 @@ export function CarRow({ car }: { car: Car }) {
       <div className="row__time d-only">
         <Countdown endsAt={car.endsAt} />
       </div>
-      <div className={cx('row__max d-only num', !locked && car.bid > car.maxBid && 'is-over')}>
-        {car.maxBid > 0 ? <Hide>{f.aed(car.maxBid)}</Hide> : '—'}
+      <div className={cx('row__max d-only num', !locked && car.maxBid !== null && car.bid > car.maxBid && 'is-over')}>
+        {car.maxBid ? <Hide>{f.aed(car.maxBid)}</Hide> : '—'}
       </div>
       <ScoreBadge car={car} />
       <button
@@ -573,5 +575,30 @@ export function CarRow({ car }: { car: Car }) {
         <Icon name="star" filled={on} size={18} />
       </button>
     </li>
+  );
+}
+
+/** Year · mileage · specs, leaving out what the site does not give. */
+export function CarMeta({ car }: { car: Pick<Car, 'year' | 'km' | 'specs'> }) {
+  const { t, f } = useApp();
+  const parts = [
+    car.year !== null && <span key="y">{car.year}</span>,
+    <span key="k">{car.km !== null ? f.km(car.km) : t('car.kmNA')}</span>,
+    car.specs !== 'NA' && <SpecsTag key="s" specs={car.specs} />,
+  ].filter(Boolean);
+  return (
+    <>
+      {parts.map((p, i) => (
+        <Fragment key={i}>
+          {i > 0 && (
+            <>
+              {' '}
+              <span aria-hidden="true">·</span>{' '}
+            </>
+          )}
+          {p}
+        </Fragment>
+      ))}
+    </>
   );
 }

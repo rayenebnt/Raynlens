@@ -1,16 +1,18 @@
-import { BAND_COUNT, CAR_BY_ID, CARS, type Car } from '../lib/data';
+import { VALUED, type Valued } from '../lib/data';
+import { dayIdOf, noonOf, openSales } from '../lib/sales';
 import { CALENDAR_HREF, cx, lotHref, METHOD_HREF, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
-import { BandChip, Icon, Logo, SpecsTag, type IconName } from '../components/bits';
-import { CarArt } from '../components/CarArt';
+import { BandChip, Icon, Logo, type IconName } from '../components/bits';
+import { CarPhoto } from '../components/CarPhoto';
 import { Inspect, PlanCards } from './plans';
 import { RoomMeter } from './list/ListPicks';
+import { CarMeta } from './list/model';
 
 // Screen 1: the promise, how it works, an example analysis, the plans, the questions, and the way in.
 
 export function Home() {
   const { t, account, open } = useApp();
-  const ex = CAR_BY_ID.get(SAMPLE_LOT)!;
+  const ex = VALUED.find((c) => c.id === SAMPLE_LOT) ?? VALUED[0];
   const visitor = account.plan === 'visitor';
   const signUp = () => open({ kind: 'signup' });
 
@@ -43,7 +45,7 @@ export function Home() {
                 <Icon name="right" size={18} />
               </a>
             </div>
-            <p className="hero__note">{visitor ? t('h.note') : t('h.today', { n: CARS.length, good: BAND_COUNT.good })}</p>
+            <p className="hero__note">{visitor ? t('h.note') : <SaleNote />}</p>
           </div>
           <ExampleCard car={ex} />
         </div>
@@ -155,7 +157,7 @@ export function Home() {
 }
 
 /** The verdict of the example car, as on its analysis page. */
-function ExampleCard({ car }: { car: Car }) {
+function ExampleCard({ car }: { car: Valued }) {
   const { t, f } = useApp();
   const bars = { high: 3, medium: 2, low: 1 }[car.conf];
   return (
@@ -168,14 +170,14 @@ function ExampleCard({ car }: { car: Car }) {
       </header>
       <div className="excard__car">
         <div className="excard__img">
-          <CarArt car={car} />
+          <CarPhoto car={car} />
         </div>
         <div className="excard__id">
           <p className="excard__name">{car.name}</p>
           <p className="excard__meta num">
-            {car.year} · {f.km(car.km)} · <SpecsTag specs={car.specs} />
+            <CarMeta car={car} />
           </p>
-          <p className="excard__meta num">{t('h.exLot', { id: car.id, city: t(`city.${car.city}`) })}</p>
+          <p className="excard__meta num">{t('h.exLot', { id: car.id, city: car.city ? t(`city.${car.city}`) : t('house') })}</p>
         </div>
       </div>
       <dl className="kpis">
@@ -189,7 +191,7 @@ function ExampleCard({ car }: { car: Car }) {
         <div className="kpi">
           <dt className="lbl">{t('v.profit')}</dt>
           <dd>
-            <b className="num is-pos">{f.aed(car.profit, true)}</b>
+            <b className={cx('num', car.profit >= 0 ? 'is-pos' : 'is-neg')}>{f.aed(car.profit, true)}</b>
             <small className="num">{f.pct(car.margin)}</small>
           </dd>
         </div>
@@ -224,10 +226,11 @@ function ExampleCard({ car }: { car: Car }) {
   );
 }
 
-/** Resale value = likely price + costs + profit, then the max bid that keeps the margin. */
-function ExampleMath({ car }: { car: Car }) {
+/** Resale value = current bid + costs + profit, then the max bid that keeps the margin. */
+function ExampleMath({ car }: { car: Valued }) {
   const { t, f } = useApp();
-  const part = (v: number) => `${(v / car.resale) * 100}%`;
+  const whole = Math.max(car.resale, car.bid + car.costs);
+  const part = (v: number) => `${(Math.max(0, v) / whole) * 100}%`;
   return (
     <section className="home__sec exm" aria-labelledby="exm-t">
       <div className="wrap">
@@ -242,9 +245,9 @@ function ExampleMath({ car }: { car: Car }) {
             <div
               className="split"
               role="img"
-              aria-label={t('ex.fig', { likely: f.aed(car.likely), costs: f.aed(car.costs), profit: f.aed(car.profit) })}
+              aria-label={t('ex.fig', { bid: f.aed(car.bid), costs: f.aed(car.costs), profit: f.aed(car.profit) })}
             >
-              <i className="split__likely" style={{ width: part(car.likely) }} />
+              <i className="split__likely" style={{ width: part(car.bid) }} />
               <i className="split__costs" style={{ width: part(car.costs) }} />
               <i className="split__profit" style={{ width: part(car.profit) }} />
             </div>
@@ -259,9 +262,9 @@ function ExampleMath({ car }: { car: Car }) {
               <div className="exm__row">
                 <dt>
                   <i className="sw sw--likely" aria-hidden="true" />− {t('ex.likely')}
-                  <small>{t('ex.likelyD', { n: car.salesTotal })}</small>
+                  <small>{t('ex.likelyD')}</small>
                 </dt>
-                <dd className="num">{f.aed(-car.likely)}</dd>
+                <dd className="num">{f.aed(-car.bid)}</dd>
               </div>
               <div className="exm__row">
                 <dt>
@@ -301,4 +304,14 @@ function ExampleMath({ car }: { car: Car }) {
       </div>
     </section>
   );
+}
+
+/** Signed in: today's sale, or the next one when no lot closes today any more. */
+function SaleNote() {
+  const { t, f } = useApp();
+  const now = Date.now();
+  const sale = openSales(now)[0];
+  if (!sale) return <>{t('h.note')}</>;
+  const vars = { n: sale.cars, good: sale.good, day: f.day(noonOf(sale.id)) };
+  return <>{sale.id === dayIdOf(now) ? t('h.today', vars) : t('h.nextSale', vars)}</>;
 }

@@ -1072,6 +1072,7 @@ svg {
 }
 .cd {
   color: var(--ink);
+  white-space: nowrap;
 }
 .cd--soon {
   color: var(--fair);
@@ -2241,3 +2242,173 @@ svg {
 [dir='rtl'] .flip {
   transform: scaleX(-1);
 }
+
+/* ---------------------------------------------------------------- the lot's photo */
+
+.cphoto {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 16 / 9; /* when the space gives it no height */
+  overflow: hidden;
+  background: var(--wall);
+  container-type: size;
+}
+/* the photo's frame, at the photo's shape (--ratio), as large as it takes to cover the space, centred */
+.cphoto__crop {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100cqw, 100cqh * var(--ratio));
+  height: max(100cqh, 100cqw / var(--ratio));
+  overflow: hidden;
+  transform: translate(-50%, -50%);
+}
+/* the sheet of photos, placed by CarPhoto so that only this one shows */
+.cphoto__crop img {
+  position: absolute;
+  max-width: none;
+  max-height: none;
+}
+.cphoto--none {
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+/* ---------------------------------------------------------------- no resale value: a neutral grey, never a verdict colour */
+
+.stats .is-none dd,
+.chip.is-none .bandicon,
+.tag__icon.is-none {
+  color: var(--ink-2);
+}
+.chip.is-none[aria-pressed='true'] {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+.sb.is-none,
+.bchip.is-none {
+  border-color: var(--line);
+  background: transparent;
+  color: var(--ink-2);
+}
+
+/* when the data were collected */
+.shead__data {
+  margin: 6px 0 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* real data: the car page */
+.gal__slide {
+  aspect-ratio: 16 / 9; /* the lot photos are 16:9 */
+}
+.gal__all {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 13px;
+}
+.lad--max .lad__v {
+  color: var(--ink);
+}
+.verdict__next {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.blk__src {
+  font-size: 12px;
+}
+.vnotes,
+.flist ul {
+  display: grid;
+  gap: 4px;
+}
+.vnotes li,
+.flist li {
+  position: relative;
+  padding-inline-start: 14px;
+  font-size: 13.5px;
+}
+.vnotes li {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.vnotes li::before,
+.flist li::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 2px;
+  top: 0.6em;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background: var(--ink-2);
+}
+.vnotes li::before {
+  background: var(--fair);
+}
+.flists {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin-top: 16px;
+}
+.flist {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+}
+.facts + .flists + .report,
+.facts + .report {
+  margin-top: 16px;
+}
+@media (max-width: 699px) {
+  .flists {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.c-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: inherit;
+  text-decoration: none;
+}
+.c-link:hover b,
+.c-link:focus-visible b {
+  text-decoration: underline;
+}
+.c-link .ic {
+  flex: none;
+  color: var(--ink-2);
+}
+.tbl--comps .c-price {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.c-adj {
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 1099px) {
+  .tbl--comps .c-adj {
+    grid-column: 4;
+    grid-row: 2;
+  }
+  .tbl--comps .c-price::before,
+  .tbl--comps .c-adj::before {
+    content: attr(data-label) ' ';
+    color: var(--ink-2);
+    font-size: 11px;
+    font-weight: 400;
+  }
+}
+

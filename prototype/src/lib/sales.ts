@@ -1,24 +1,22 @@
-import { BAND_COUNT, CARS, type City } from './data';
+import { CARS, type Car, type City } from './data';
 
-// The sale calendar: today's live sale (the 142 sample cars) and the next three weeks.
-// Dates follow the day the prototype is opened, so the calendar never looks stale. Sample data.
-
-export type SaleKind = 'online' | 'gov' | 'bank' | 'salvage' | 'premium';
+// The sale calendar: the days on which lots close on Emirates Auction, from the collected lots.
+// Each day groups its cars: how many, the good deals among them, where they are and when the first one closes.
 
 export interface Sale {
+  /** The day in Dubai, yyyy-mm-dd. */
   id: string;
-  /** Days from today. */
-  day: number;
-  kind: SaleKind;
-  city: City;
-  /** Lots start closing at this time, UAE. */
-  time: string;
+  /** Midnight of that day in Dubai. */
+  at: number;
+  /** When its first lot closes, and its last. */
+  first: number;
+  last: number;
   cars: number;
-  /** Good deals found, once the catalogue is out. */
-  good: number | null;
-  /** Days from today when the catalogue comes out (and the scores with it). */
-  catalogue: number;
-  live: boolean;
+  /** Cars with a resale value, and the good deals among them. */
+  valued: number;
+  good: number;
+  /** The emirates of its yards, most lots first (the site does not give every yard). */
+  cities: City[];
 }
 
 const DAY = 86_400_000;
@@ -29,34 +27,38 @@ export const dubaiMidnight = (ms: number) => Math.floor((ms + DUBAI) / DAY) * DA
 /** 0 for Monday … 6 for Sunday, in Dubai. */
 export const dubaiWeekday = (ms: number) => (new Date(ms + DUBAI).getUTCDay() + 6) % 7;
 export const dayAt = (today: number, day: number) => today + day * DAY + 12 * 3_600_000;
+/** The day in Dubai of a moment, yyyy-mm-dd. */
+export const dayIdOf = (ms: number) => new Date(ms + DUBAI).toISOString().slice(0, 10);
+/** Noon in Dubai on a day, to show its date. */
+export const noonOf = (id: string) => Date.parse(`${id}T12:00:00+04:00`);
 
-// day, kind, location, closing time, cars, good deals (null: catalogue not out yet)
-const NEXT: [number, SaleKind, City, string, number, number | null][] = [
-  [1, 'gov', 'abudhabi', '18:00', 64, 9],
-  [3, 'online', 'dubai', '19:00', 156, 41],
-  [5, 'salvage', 'sharjah', '17:00', 48, null],
-  [6, 'bank', 'dubai', '18:30', 73, null],
-  [8, 'online', 'dubai', '19:00', 138, null],
-  [10, 'premium', 'dubai', '20:00', 32, null],
-  [13, 'gov', 'sharjah', '18:00', 57, null],
-  [15, 'online', 'abudhabi', '19:00', 121, null],
-  [17, 'online', 'dubai', '19:00', 149, null],
-];
+function saleOf(id: string, cars: Car[]): Sale {
+  const byCity = new Map<City, number>();
+  for (const c of cars) if (c.city) byCity.set(c.city, (byCity.get(c.city) ?? 0) + 1);
+  const ends = cars.map((c) => c.endsAt);
+  return {
+    id,
+    at: dubaiMidnight(noonOf(id)),
+    first: Math.min(...ends),
+    last: Math.max(...ends),
+    cars: cars.length,
+    valued: cars.filter((c) => c.resale !== null).length,
+    good: cars.filter((c) => c.band === 'good').length,
+    cities: [...byCity].sort((a, b) => b[1] - a[1]).map(([c]) => c),
+  };
+}
 
-/** Catalogues come out three days before the sale. */
-const CATALOGUE_LEAD = 3;
+const byDay = new Map<string, Car[]>();
+for (const c of CARS) {
+  const id = dayIdOf(c.endsAt);
+  byDay.set(id, [...(byDay.get(id) ?? []), c]);
+}
 
-export const SALES: Sale[] = [
-  { id: 'live', day: 0, kind: 'online', city: 'dubai', time: '', cars: CARS.length, good: BAND_COUNT.good, catalogue: -3, live: true },
-  ...NEXT.map(([day, kind, city, time, cars, good]) => ({
-    id: `s${day}`,
-    day,
-    kind,
-    city,
-    time,
-    cars,
-    good: day - CATALOGUE_LEAD <= 0 ? good : null,
-    catalogue: day - CATALOGUE_LEAD,
-    live: false,
-  })),
-];
+/** Every closing day of the collected lots, first first. */
+export const SALES: Sale[] = [...byDay].map(([id, cars]) => saleOf(id, cars)).sort((a, b) => a.at - b.at);
+
+/** The cars closing on a day. */
+export const carsOfSale = (s: Sale) => byDay.get(s.id) ?? [];
+
+/** The days with a lot still to close, from a moment. */
+export const openSales = (now: number) => SALES.filter((s) => s.last > now);

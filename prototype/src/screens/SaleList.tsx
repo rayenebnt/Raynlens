@@ -1,4 +1,4 @@
-import { BAND_COUNT, CARS } from '../lib/data';
+import { BAND_COUNT, CARS, DATA_AT } from '../lib/data';
 import { CALENDAR_HREF, useApp } from '../lib/app';
 import { useNow } from '../lib/time';
 import { BandIcon, Countdown } from '../components/bits';
@@ -50,6 +50,10 @@ export function SaleHead() {
             {t('sale.meta')}
             <span className="live">{t('sale.live')}</span>
           </p>
+          <p className="shead__data">
+            <span>{t('data.at', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</span>{' '}
+            <span className="d-only">{t('data.still')}</span>
+          </p>
         </div>
         <dl className="stats">
           <div>
@@ -72,6 +76,12 @@ export function SaleHead() {
             <dt className="lbl">{t('stat.risky')}</dt>
             <dd className="num">
               <BandIcon band="risky" size={10} /> {BAND_COUNT.risky}
+            </dd>
+          </div>
+          <div className="is-none d-only">
+            <dt className="lbl">{t('stat.none')}</dt>
+            <dd className="num">
+              <BandIcon band="none" size={10} /> {f.num(BAND_COUNT.none)}
             </dd>
           </div>
           <div className="stats__next">

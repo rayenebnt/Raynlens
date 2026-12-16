@@ -308,3 +308,39 @@ export function fromDetail(raw: RawDetail): LotDetail {
 
 /** A photo address at a given size. */
 export const photoAt = (template: string, w: number, h: number) => template.replace('[w]', String(w)).replace('[h]', String(h));
+
+// ---------------------------------------------------------------- what the prototype needs to know about a lot
+
+/** Vehicles that are not cars: motorbikes, buses, trucks, machines and boats. Raynlens values cars only. */
+export const NOT_A_CAR =
+  /motor ?bike|motorcycle|\bbus\b|truck|trailer|buggy|generator|crane|golf cart|man lift|boat|compressor|loader|machinery|jet ?ski|forklift|tractor|excavator|scooter|tricycle|\batv\b|quad bike|food caravan|concrete|roller|sweeper|tanker|mixer|canter|\bfuso\b|\brosa\b|\bdyna\b|dutro|actros|\bn[kpq]r\b|\bhd ?\d{2,3}\b|daihatsu delta/i;
+/** Makes of trucks, buses, machines and motorbikes only. */
+const NOT_A_CAR_MAKE =
+  /^(man|scania|kenworth|caterpillar|dynapac|bomag|manitou|thwaites|golden dragon|hangcha|jcb|komatsu|fuso|polaris\b.*|can-am|ashok\b.*|howo|sinotruk|shacman|nissan diesel|ud trucks|hino|iveco|bedford|hamm|dulevo|arctic\b.*|cf ?moto|harley\b.*|victory|caravan)$/i;
+
+/** A car, by its body type once the lot page is read, and by its title, make and model before that. */
+export const isCar = (l: { body: string | null; title: string; make: string | null; model: string | null }) =>
+  ![l.body, l.title, l.model].some((x) => x && NOT_A_CAR.test(x)) && !(l.make && (NOT_A_CAR.test(l.make) || NOT_A_CAR_MAKE.test(l.make.trim())));
+
+/** The emirate of a yard, from its name. */
+export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' | 'rak' | 'fujairah';
+const CITIES: [RegExp, City][] = [
+  [/al ain/i, 'alain'],
+  [/mawaqif|khalifa|baniyas|\bauh\b|abu dhabi|mussafah|mafraq|ruwais|madinat zayed/i, 'abudhabi'],
+  [/awir|ras al khor|warsan|dubai|jebel ali|quoz|qusais|muhaisnah/i, 'dubai'],
+  [/sharjah|sajaa/i, 'sharjah'],
+  [/ajman/i, 'ajman'],
+  [/\buaq\b|umm al quwain|falaj al mualla/i, 'uaq'],
+  [/\brak\b|ras al khaimah/i, 'rak'],
+  [/fujairah/i, 'fujairah'],
+];
+export const cityOf = (yard: string | null): City | null => (yard ? (CITIES.find(([re]) => re.test(yard))?.[1] ?? null) : null);
+
+export type Specs = 'gcc' | 'us' | 'imported' | null;
+/** The list says GCC or imported for some lots; the lot page says more ("USA Imported", "GCC Specifications"). */
+export function specsOf(listed: string | null, notes: string[], features: string[]): Specs {
+  if (notes.some((n) => /\bUSA? imported\b/i.test(n))) return 'us';
+  if (listed === 'imported' || notes.some((n) => /\bimported\b/i.test(n))) return 'imported';
+  if (listed === 'gcc' || features.some((o) => /\bGCC spec/i.test(o))) return 'gcc';
+  return null;
+}

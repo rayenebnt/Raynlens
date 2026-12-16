@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adminFee, dubaiTime, fromBid, fromDetail, fromListItem, htmlText, parseAmount, parseFees } from '../src/normalize.ts';
+import { adminFee, cityOf, dubaiTime, fromBid, fromDetail, fromListItem, htmlText, isCar, NOT_A_CAR, parseAmount, parseFees, specsOf } from '../src/normalize.ts';
 import type { RawDetail } from '../src/types.ts';
 
 test('amounts as the site writes them', () => {
@@ -159,4 +159,59 @@ test('a lot page', () => {
   assert.deepEqual(d.photos, [{ title: 'Full Front View', url: 'https://cdn.example.com/1.jpg' }]);
   assert.equal(d.inspectionReport, 'https://cdn.example.com/report.pdf');
   assert.equal(d.fees.admin.length, 5);
+});
+
+test('the yard gives the emirate, the notes give the specs, and only cars are kept', () => {
+  assert.equal(cityOf('DOF Al Ain'), 'alain');
+  assert.equal(cityOf('ITC Al Ain Yard - Mawaqif'), 'alain');
+  assert.equal(cityOf('ITC Khalifa Yard- Mawaqif'), 'abudhabi');
+  assert.equal(cityOf('DOF Baniyas West AUH'), 'abudhabi');
+  assert.equal(cityOf('Emirates Parkings - Awir'), 'dubai');
+  assert.equal(cityOf('Emirates Auction - Ras Al Khor'), 'dubai');
+  assert.equal(cityOf('Municipality of Ajman'), 'ajman');
+  assert.equal(cityOf('UAQ Police - Falaj Al Mualla'), 'uaq');
+  assert.equal(cityOf('Somewhere else'), null);
+  assert.equal(cityOf(null), null);
+
+  assert.equal(specsOf(null, ['USA Imported'], []), 'us');
+  assert.equal(specsOf('gcc', ['Canada Imported'], []), 'imported');
+  assert.equal(specsOf('imported', [], []), 'imported');
+  assert.equal(specsOf(null, [], ['GCC Specifications']), 'gcc');
+  assert.equal(specsOf(null, ['Without Documents'], []), null);
+
+  for (const body of ['Saloon', 'Station Wagons', 'PICK-UP', 'Hatchback', 'VAN', 'Coupe', 'SUV', '']) assert.equal(NOT_A_CAR.test(body), false, body);
+  for (const body of ['Motorbike', 'Heavy Bus', 'Light bus', 'Heavy Truck', 'Flat bed Trailer', 'Generators', 'Boat', 'Jet Ski', 'Skid Steer Loader', 'Concrete Mixer', 'Concrete Pump', 'ROAD ROLLER', 'Walk Behind Roller', 'Sweeper', 'Tanker'])
+    assert.equal(NOT_A_CAR.test(body), true, body);
+  // before the lot page is read, the title and the make tell
+  const lot = (title: string, make: string | null = null, model: string | null = null) => ({ body: null, title, make, model });
+  for (const l of [
+    lot('2008 Toyota Land Cruiser', 'Toyota', 'Land Cruiser'),
+    lot('2015 Dodge Grand Caravan'),
+    lot('2012 Rolls Royce Ghost', 'Rolls Royce'),
+    lot('2009 Toyota Camry - Scrap no document'),
+    lot('2019 Mitsubishi Pajero', 'Mitsubishi', 'Pajero'),
+    lot('2016 Daihatsu Sirion', 'Daihatsu', 'Sirion'),
+    lot('2015 Isuzu D-Max', 'Isuzu', 'D-Max'),
+    lot('2018 Toyota Hiace', 'Toyota', 'Hiace'),
+    lot('2014 Nissan Urvan', 'Nissan', 'Urvan'),
+    lot('2019 Chevrolet Silverado 2500HD', 'Chevrolet', 'Silverado'),
+  ])
+    assert.equal(isCar(l), true, l.title);
+  for (const l of [
+    lot('Jet Ski + Trolley - Scrap no document'),
+    lot('2009 Honda Motorbike', 'Honda', 'Motorbike'),
+    lot('2007 ATV', 'ATV'),
+    lot('2016 Scania P 380', 'Scania'),
+    lot('Sea Scooter', 'Sea Scooter'),
+    lot('2015 Howo 371', 'Howo', '371'),
+    lot('2005 Mitsubishi Canter', 'Mitsubishi', 'Canter'),
+    lot('2010 Isuzu NPR', 'Isuzu', 'NPR'),
+    lot('2012 Hyundai HD 65', 'Hyundai', 'HD 65'),
+    lot('2002 Daihatsu Delta', 'Daihatsu', 'Delta'),
+    lot('1998 Nissan Diesel MK210', 'Nissan Diesel', 'MK210'),
+    lot('2014 Iveco Daily', 'Iveco', 'Daily'),
+    lot('Caravan - Scrap no document', 'Caravan'),
+    lot('2018 Harley Davidson', 'Harley Davidson'),
+  ])
+    assert.equal(isCar(l), false, l.title);
 });

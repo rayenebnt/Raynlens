@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CAR_BY_ID } from './data';
+import { CAR_BY_ID, isValued, SAMPLE_LOT, SAMPLE_WATCH } from './data';
 import { DEFAULT_ALERTS, type AlertRule, type AlertsState, type Reminders } from './alerts';
 import { isRtl, LANGS, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
 
@@ -65,7 +65,7 @@ export type DemoPlan = 'visitor' | 'free' | 'pro' | 'merchant';
 export const FOUNDERS = { max: 50, taken: 13 };
 
 /** The example analysis of the home page: open to everyone, so a visitor can read a whole analysis first. */
-export const SAMPLE_LOT = '1042';
+export { SAMPLE_LOT };
 
 /** Shown when the account has no address: made with the prototype switch, or with Apple hiding the address. */
 export const DEMO_EMAIL = 'you@example.com';
@@ -105,10 +105,7 @@ export type Dialog =
   | { kind: 'pro'; feature: ProFeature }
   | { kind: 'rule'; rule?: AlertRule };
 /** What a Pro upsell is about. */
-export type ProFeature = 'alerts' | 'history';
-
-/** A first visit starts with a few followed cars, so the watchlist shows what it does. */
-const SAMPLE_WATCH = ['1008', '1042', '0928', '1107', '1189'];
+export type ProFeature = 'alerts';
 
 function startAlerts(): AlertsState {
   const a = load<Partial<AlertsState>>('raynlens.alerts', {});
@@ -176,7 +173,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return LANGS.includes(l as Lang) ? (l as Lang) : 'en';
   });
   const [watched, setWatched] = useState<ReadonlySet<string>>(
-    () => new Set(load<string[]>('raynlens.watch', SAMPLE_WATCH).filter((id) => CAR_BY_ID.has(id))),
+    () => {
+      // Cars of an older sale are gone: a list left with none of its cars starts again from the sample.
+      const saved = load<string[]>('raynlens.watch', SAMPLE_WATCH);
+      const kept = saved.filter((id) => CAR_BY_ID.has(id));
+      return new Set(kept.length || !saved.length ? kept : SAMPLE_WATCH);
+    },
   );
   const [alerts, setAlertsState] = useState<AlertsState>(startAlerts);
   const [alertsSeen, setAlertsSeen] = useState(() => Date.now() - 2 * 3_600_000);
@@ -342,8 +344,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
           save('raynlens.watch', [...next]);
         }
         if (on) say(t('al.carOff'));
-        else if (car && car.bid >= car.maxBid) say(t('act.alertEndSet'));
-        else say(t('act.alertSet', { aed: car ? f.aed(car.maxBid) : '' }));
+        else if (car && isValued(car) && car.bid < car.maxBid) say(t('act.alertSet', { aed: f.aed(car.maxBid) }));
+        else say(t('act.alertEndSet'));
       },
       alertsSeen,
       markAlertsSeen: () => setAlertsSeen(Date.now()),
@@ -360,14 +362,15 @@ export function useApp(): AppValue {
 }
 
 // ---------------------------------------------------------------- routes
-// #home, #calendar, #sale, #lot-1042, #pricing, #watchlist, #alerts, #account, #merchant, #method, #welcome,
+// #home, #calendar, #sale, #sale-2026-12-18 (the cars closing that day), #lot-588657, #pricing, #watchlist, #alerts,
+// #account, #merchant, #method, #welcome,
 // #messages, and #messages-wa or #messages-invite to open one channel or one email.
 // Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
 
 export type Route =
   | { name: 'home' }
   | { name: 'calendar' }
-  | { name: 'sale' }
+  | { name: 'sale'; day?: string }
   | { name: 'pricing' }
   | { name: 'watchlist' }
   | { name: 'alerts' }
@@ -379,9 +382,11 @@ export type Route =
   | { name: 'lot'; id: string };
 
 function parse(hash: string): Route {
-  const lot = /^#?lot-(\d{4})(?:-[a-d])?$/.exec(hash);
+  const lot = /^#?lot-(\d+)(?:-[a-d])?$/.exec(hash);
   if (lot && CAR_BY_ID.has(lot[1])) return { name: 'lot', id: lot[1] };
   if (/^#?sale(?:-[a-d])?$/.test(hash)) return { name: 'sale' };
+  const day = /^#?sale-(\d{4}-\d{2}-\d{2})$/.exec(hash);
+  if (day) return { name: 'sale', day: day[1] };
   if (hash === '#calendar') return { name: 'calendar' };
   if (hash === '#pricing') return { name: 'pricing' };
   if (hash === '#watchlist') return { name: 'watchlist' };
@@ -409,6 +414,8 @@ export const lotHref = (id: string) => `#lot-${id}`;
 export const HOME_HREF = '#home';
 export const CALENDAR_HREF = '#calendar';
 export const SALE_HREF = '#sale';
+/** The sale list, with the cars closing on one day (yyyy-mm-dd in Dubai). */
+export const saleDayHref = (day: string) => `#sale-${day}`;
 export const PRICING_HREF = '#pricing';
 export const WATCHLIST_HREF = '#watchlist';
 export const ALERTS_HREF = '#alerts';

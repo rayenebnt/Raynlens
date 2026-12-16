@@ -442,3 +442,9 @@
   }
 }
 
+
+.grp__icon.is-none {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+  color: var(--ink-2);
+}

@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import type { Band, Car } from '../../lib/data';
+import { isValued, type Band, type Car, type Valued } from '../../lib/data';
 import { cx, isPaid, lotHref, PRICING_HREF, useApp } from '../../lib/app';
 import { useEvery } from '../../lib/time';
 import { BandIcon, Countdown, Icon, ScoreBadge } from '../../components/bits';
-import { CarArt } from '../../components/CarArt';
+import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Locked, Tpl, useLocked } from '../../components/lock';
-import { BANDS, CarRow, EmptyList, MobileControls, QuickBar, TagList, type ListModel } from './model';
+import { BANDS, CarMeta, CarRow, EmptyList, MobileControls, QuickBar, TagList, type ListModel } from './model';
 
 // Raynlens sorts the sale: the best deals, what closes within the hour, then every car by verdict.
 // Scores are free for everyone; max bids and profits stay blurred until the car's analysis is open.
@@ -16,11 +16,13 @@ export function ListPicks({ m }: { m: ListModel }) {
   const { t, f } = useApp();
   const now = useEvery(15_000);
   const open = m.shown.filter((c) => c.endsAt > now);
-  const top = open
+  const valued = open.filter(isValued);
+  // Without a likely hammer price yet, the best picks are the good deals closest to their close: their bid is nearest the final price.
+  const top = valued
     .filter((c) => c.band === 'good')
-    .sort((a, b) => b.score - a.score || a.endsAt - b.endsAt)
+    .sort((a, b) => a.endsAt - b.endsAt || b.score - a.score)
     .slice(0, 3);
-  const soon = open
+  const soon = valued
     .filter((c) => c.band !== 'risky' && c.endsAt - now <= HOUR)
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 6);
@@ -83,7 +85,11 @@ export function ListPicks({ m }: { m: ListModel }) {
               </h2>
             </header>
             {BANDS.map((b) => (
-              <Group key={b} band={b} cars={m.shown.filter((c) => c.band === b).sort((x, y) => y.score - x.score)} />
+              <Group
+                key={b}
+                band={b}
+                cars={m.shown.filter((c) => c.band === b).sort((x, y) => (y.score ?? 0) - (x.score ?? 0) || x.endsAt - y.endsAt)}
+              />
             ))}
           </section>
         </>
@@ -92,7 +98,7 @@ export function ListPicks({ m }: { m: ListModel }) {
   );
 }
 
-function PickCard({ car }: { car: Car }) {
+function PickCard({ car }: { car: Valued }) {
   const { canSee } = useApp();
   return (
     <Locked on={!canSee(car.id)}>
@@ -101,13 +107,13 @@ function PickCard({ car }: { car: Car }) {
   );
 }
 
-function PickBody({ car }: { car: Car }) {
+function PickBody({ car }: { car: Valued }) {
   const { t, f } = useApp();
   const locked = useLocked();
   return (
     <li className={cx('pick', locked && 'is-locked')}>
       <div className="pick__img">
-        <CarArt car={car} />
+        <CarPhoto car={car} />
       </div>
       <div className="pick__body">
         <div className="pick__head">
@@ -118,7 +124,7 @@ function PickBody({ car }: { car: Car }) {
               </a>
             </h3>
             <p className="pick__meta num">
-              {car.year} · {f.km(car.km)} · {t('list.lot', { id: car.id })}
+              <CarMeta car={car} /> · {t('list.lot', { id: car.id })}
             </p>
           </div>
           <ScoreBadge car={car} />
@@ -147,7 +153,7 @@ function PickBody({ car }: { car: Car }) {
   );
 }
 
-function SoonRow({ car }: { car: Car }) {
+function SoonRow({ car }: { car: Valued }) {
   const { t, f, canSee } = useApp();
   return (
     <li className="srow">
@@ -159,7 +165,7 @@ function SoonRow({ car }: { car: Car }) {
           </a>
         </h3>
         <p className="srow__meta num">
-          {car.year} · {f.km(car.km)} · {t('list.bids', { n: car.bids })} · {f.aed(car.bid)}
+          <CarMeta car={car} /> · {t('list.bids', { n: car.bids })} · {f.aed(car.bid)}
         </p>
         <Locked on={!canSee(car.id)}>
           <RoomMeter car={car} />
@@ -171,12 +177,15 @@ function SoonRow({ car }: { car: Car }) {
 }
 
 const FIRST = 6;
+/** More rows at a time: a group can hold a thousand cars. */
+const MORE = 30;
 
 function Group({ band, cars }: { band: Band; cars: Car[] }) {
   const { t } = useApp();
   const [open, setOpen] = useState(band !== 'risky');
-  const [all, setAll] = useState(false);
-  const rows = all ? cars : cars.slice(0, FIRST);
+  const [shown, setShown] = useState(FIRST);
+  const rows = cars.slice(0, shown);
+  const left = cars.length - rows.length;
   const id = `grp-${band}`;
   return (
     <section className={cx('grp', `is-${band}`)} aria-labelledby={`${id}-h`}>
@@ -204,9 +213,14 @@ function Group({ band, cars }: { band: Band; cars: Car[] }) {
           <p className="pk__none">{t('pk.groupNone')}</p>
         )}
         {cars.length > FIRST && (
-          <button type="button" className="btn btn--text btn--sm more" aria-expanded={all} onClick={() => setAll(!all)}>
-            {all ? t('b.less') : t('b.more', { n: cars.length - FIRST })}
-            <Icon name="down" size={16} className={cx(all && 'up')} />
+          <button
+            type="button"
+            className="btn btn--text btn--sm more"
+            aria-expanded={!left}
+            onClick={() => setShown(left ? shown + MORE : FIRST)}
+          >
+            {left ? t('b.more', { n: Math.min(MORE, left) }) : t('b.less')}
+            <Icon name="down" size={16} className={cx(!left && 'up')} />
           </button>
         )}
       </div>
@@ -224,7 +238,7 @@ function LockedRow({ car }: { car: Car }) {
 }
 
 /** How much of the max bid the current bid already uses. Locked: an empty bar and a hidden amount. */
-export function RoomMeter({ car }: { car: Car }) {
+export function RoomMeter({ car }: { car: Valued }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const used = car.bid / Math.max(1, car.maxBid);
