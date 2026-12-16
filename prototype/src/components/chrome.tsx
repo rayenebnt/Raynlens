@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { cx, FONTS_HREF, SALE_HREF, useApp } from '../lib/app';
-import { fontOf, FONTS } from '../lib/fonts';
+import { cx, SALE_HREF, useApp } from '../lib/app';
 import { Icon, LangToggle, Logo } from './bits';
 
 // ---------------------------------------------------------------- top bar
 
-export function TopBar({ page, query, onQuery }: { page: 'sale' | 'lot' | 'fonts'; query: string; onQuery(q: string): void }) {
+export function TopBar({ page, query, onQuery }: { page: 'sale' | 'lot'; query: string; onQuery(q: string): void }) {
   const { t, soon } = useApp();
   const [open, setOpen] = useState(false);
 
@@ -36,7 +35,7 @@ export function TopBar({ page, query, onQuery }: { page: 'sale' | 'lot' | 'fonts
           </span>
         </a>
         <nav className="top__nav" aria-label={t('nav.main')}>
-          <a href={SALE_HREF} className={page === 'fonts' ? undefined : 'is-on'} aria-current={page === 'sale' ? 'page' : undefined}>
+          <a href={SALE_HREF} className="is-on" aria-current={page === 'sale' ? 'page' : undefined}>
             {t('nav.sales')}
           </a>
           <button type="button" onClick={soon}>
@@ -74,87 +73,6 @@ export function TopBar({ page, query, onQuery }: { page: 'sale' | 'lot' | 'fonts
         </div>
       )}
     </header>
-  );
-}
-
-// ---------------------------------------------------------------- typeface picker (prototype review tool)
-
-export function FontPicker() {
-  const { t, font, setFont } = useApp();
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  const btn = useRef<HTMLButtonElement>(null);
-  const cur = fontOf(font);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      setOpen(false);
-      btn.current?.focus();
-    };
-    const onDown = (e: PointerEvent) => {
-      if (!box.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onDown);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onDown);
-    };
-  }, [open]);
-
-  return (
-    <div className="fpick" ref={box}>
-      {open && (
-        <div className="fpick__menu" id="fpick-menu" role="group" aria-labelledby="fpick-t">
-          <p className="lbl" id="fpick-t">
-            {t('fp.title')}
-          </p>
-          {FONTS.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              className="fpick__opt"
-              data-font={o.id}
-              aria-pressed={o.id === font}
-              onClick={() => setFont(o.id)}
-            >
-              <span className="fpick__l" aria-hidden="true">
-                {o.letter}
-              </span>
-              <span className="fpick__n">
-                <b>
-                  <span className="sr">{o.letter} · </span>
-                  {t(`fo.${o.id}.name`)}
-                </b>
-                <small>{[...new Set([o.title, o.text, o.num])].join(' · ')}</small>
-              </span>
-              {o.id === font && <Icon name="check" size={18} />}
-            </button>
-          ))}
-          <a className="fpick__all" href={FONTS_HREF} onClick={() => setOpen(false)}>
-            {t('fp.compare')}
-            <Icon name="right" size={18} className="flip" />
-          </a>
-        </div>
-      )}
-      <button
-        ref={btn}
-        type="button"
-        className="fpick__btn"
-        aria-expanded={open}
-        aria-controls={open ? 'fpick-menu' : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        <span className="fpick__aa" aria-hidden="true">
-          Aa
-        </span>
-        <span className="sr">{t('fp.title')}, </span>
-        <span>{cur.letter}</span>
-        <span className="sr"> · {t(`fo.${cur.id}.name`)}</span>
-      </button>
-    </div>
   );
 }
 

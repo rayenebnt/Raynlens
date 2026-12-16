@@ -1,5 +1,6 @@
-/* Raynlens prototype · direction "Terminal"
+/* Raynlens prototype · direction "Terminal", set in Rubik
    One dark palette (a named mood, kept in light and dark viewers alike).
+   Rubik for titles, text, labels and numbers; figures use tabular digits so they line up.
    Logical properties everywhere (inline-start/end) so Arabic can mirror the layout later. */
 
 :root {
@@ -26,64 +27,17 @@
   --risky-line: rgba(229, 72, 77, 0.6);
   --wall: #1b2533;
 
-  --f-title: 'Space Grotesk', system-ui, sans-serif;
-  --f-text: 'Inter', system-ui, sans-serif;
-  --f-num: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  --f-label: var(--f-num);
-  --f-ar: 'Raynlens AR Plex', 'Inter', system-ui, sans-serif;
-  --w-title: 600;
+  /* one family, four roles: kept apart so a role can change on its own */
+  --f-title: 'Rubik', system-ui, sans-serif;
+  --f-text: 'Rubik', system-ui, sans-serif;
+  --f-num: 'Rubik', system-ui, sans-serif;
+  --f-label: 'Rubik', system-ui, sans-serif;
+  --w-title: 500;
   --r: 4px;
   --r-chip: 2px;
   --top-h: 64px;
 
   color-scheme: dark;
-}
-
-/* Typeface pairings under review (prototype). Set on <html> for every screen,
-   and on each card of the comparison page. Each rule sets every role, so a card
-   never inherits a value resolved for another pairing. */
-[data-font='grotesk'] {
-  --f-title: 'Space Grotesk', system-ui, sans-serif;
-  --f-text: 'Inter', system-ui, sans-serif;
-  --f-num: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  --f-label: var(--f-num);
-  --f-ar: 'Raynlens AR Plex', 'Inter', system-ui, sans-serif;
-  --w-title: 600;
-}
-[data-font='plex'] {
-  --f-title: 'IBM Plex Sans', system-ui, sans-serif;
-  --f-text: 'IBM Plex Sans', system-ui, sans-serif;
-  --f-num: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  --f-label: var(--f-num);
-  --f-ar: 'Raynlens AR Plex', 'IBM Plex Sans', system-ui, sans-serif;
-  --w-title: 600;
-}
-[data-font='geist'] {
-  --f-title: 'Geist Sans', system-ui, sans-serif;
-  --f-text: 'Geist Sans', system-ui, sans-serif;
-  --f-num: 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
-  --f-label: var(--f-num);
-  --f-ar: 'Raynlens AR Kufi', 'Geist Sans', system-ui, sans-serif;
-  --w-title: 600;
-}
-[data-font='barlow'] {
-  --f-title: 'Barlow Semi Condensed', system-ui, sans-serif;
-  --f-text: 'Barlow', system-ui, sans-serif;
-  --f-num: 'Barlow Semi Condensed', system-ui, sans-serif;
-  --f-label: var(--f-num);
-  --f-ar: 'Raynlens AR Cairo', 'Barlow', system-ui, sans-serif;
-  --w-title: 600;
-}
-[data-font='rubik'] {
-  --f-title: 'Rubik', system-ui, sans-serif;
-  --f-text: 'Rubik', system-ui, sans-serif;
-  --f-num: 'Rubik', system-ui, sans-serif;
-  --f-label: var(--f-num);
-  --f-ar: 'Raynlens AR Rubik', 'Rubik', system-ui, sans-serif;
-  --w-title: 500;
-}
-[data-font] {
-  font-family: var(--f-text);
 }
 
 /* ---------------------------------------------------------------- base */
@@ -931,14 +885,14 @@ svg {
   align-items: center;
 }
 .results {
-  --cols: 112px minmax(0, 1fr) 124px 96px 116px 64px 40px;
+  --cols: 112px minmax(0, 1fr) 124px 96px 116px 68px 40px;
 }
 @media (min-width: 1100px) and (max-width: 1279px) {
   .row__lot {
     display: none;
   }
   .results {
-    --cols: 92px minmax(0, 1fr) 116px 88px 108px 64px 40px;
+    --cols: 92px minmax(0, 1fr) 116px 88px 108px 68px 40px;
   }
   .lhead,
   .row {
@@ -1073,7 +1027,7 @@ svg {
 
 @media (max-width: 1099px) {
   .results {
-    --cols: 72px minmax(0, 1fr) 64px;
+    --cols: 72px minmax(0, 1fr) 68px;
   }
   .lhead,
   .row {
@@ -1130,7 +1084,8 @@ svg {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  width: 64px;
+  /* wide enough for the longest band name, CORRECTE in French */
+  width: 68px;
   height: 52px;
   border: 1px solid;
   border-radius: var(--r);
@@ -1144,10 +1099,10 @@ svg {
   display: flex;
   align-items: center;
   gap: 3px;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 500;
   line-height: 1;
-  letter-spacing: 0.02em;
+  letter-spacing: 0;
   text-transform: uppercase;
 }
 .sb.is-good,
@@ -2347,478 +2302,6 @@ svg {
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--bg);
-}
-
-/* ---------------------------------------------------------------- typefaces: comparison page (prototype) */
-
-.fpage__intro {
-  max-width: 640px;
-  margin-top: 10px;
-  color: var(--ink-2);
-  font-size: 16px;
-}
-.fnow {
-  display: grid;
-  gap: 6px;
-  min-width: 264px;
-  padding: 14px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--bg);
-}
-.fnow__v {
-  font: var(--w-title) 20px/1.2 var(--f-title);
-}
-.fnow__see {
-  color: var(--ink-2);
-  font-size: 14px;
-}
-.fnow__see a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.fnow__see a:hover {
-  color: var(--accent-hover);
-}
-
-/* five cards whose rows line up, so each sample sits next to the same sample in the other pairings */
-.fcards {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  column-gap: 16px;
-  padding-block: 28px 40px;
-}
-.fcard {
-  /* keeps hidden screen-reader text inside the swipe row on phones */
-  position: relative;
-  display: grid;
-  grid-row: span 11;
-  grid-template-rows: subgrid;
-  row-gap: 0;
-  margin-bottom: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--panel);
-}
-.fcard.is-on {
-  border-color: var(--accent);
-}
-.fcard > * {
-  min-width: 0;
-  padding: 14px 16px;
-  border-top: 1px solid var(--line);
-}
-.fcard > :first-child {
-  border-top: 0;
-}
-.fc__head {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-content: start;
-  align-items: center;
-  gap: 8px 10px;
-}
-.fc__letter {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  font: 600 16px/1 var(--f-title);
-}
-.fcard.is-on .fc__letter {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.fc__name {
-  font: var(--w-title) 18px/1.2 var(--f-title);
-}
-.fc__tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  grid-column: 1 / -1;
-}
-.ftag {
-  padding: 4px 6px;
-  border: 1px solid rgba(79, 157, 255, 0.5);
-  border-radius: var(--r-chip);
-  color: var(--accent);
-  font: 600 10.5px/1 var(--f-label);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.fc__roles {
-  display: grid;
-  gap: 8px;
-}
-.fc__roles dt {
-  font-size: 10.5px;
-}
-.fc__roles dd {
-  font-size: 14px;
-  line-height: 1.3;
-}
-.fc__rt {
-  font-family: var(--f-title);
-  font-weight: var(--w-title);
-}
-.fc__brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.fc__brand p {
-  display: grid;
-  gap: 5px;
-}
-.fc__brand .lbl {
-  font-size: 10px;
-}
-.fc__word {
-  font: 700 16px/1 var(--f-title);
-  letter-spacing: 0.16em;
-}
-.fc__sale {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-}
-.fc__sale .lbl {
-  font-size: 10.5px;
-}
-.fc__h {
-  font: var(--w-title) 24px/1.15 var(--f-title);
-  letter-spacing: -0.01em;
-}
-.fc__car {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: start;
-  gap: 10px;
-}
-.fc__carname {
-  font: var(--w-title) 16px/1.3 var(--f-title);
-}
-.fc__car .row__meta {
-  margin-top: 4px;
-}
-.fc__tagline {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  margin-top: 8px;
-}
-.fc__tagline .lbl {
-  font-size: 10.5px;
-}
-.fc__kpis {
-  display: grid;
-  align-content: start;
-  gap: 12px;
-  container-type: inline-size;
-}
-.fc__kpis dt {
-  font-size: 10.5px;
-}
-.fc__kpis dd {
-  margin-top: 4px;
-  font-size: min(17px, 10.5cqi);
-  font-weight: 600;
-  line-height: 1.15;
-}
-.fc__kpis .is-max dd {
-  color: var(--accent);
-  font-size: min(26px, 14cqi);
-}
-.fc__kpis .is-good dd {
-  color: var(--good);
-}
-.fc__kpis small {
-  display: inline-block;
-  font-size: 12px;
-  font-weight: 500;
-}
-.fc__adv {
-  font-size: 14px;
-  line-height: 1.5;
-}
-.fc__gl {
-  display: grid;
-  gap: 6px;
-  container-type: inline-size;
-}
-.fc__gl .lbl {
-  font-size: 10.5px;
-}
-.fc__gl p:not(.lbl) {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-.fc__gl span {
-  /* the sample and its role tag always share one line */
-  font-size: min(19px, calc((100cqi - 62px) / 7.8));
-  letter-spacing: 0.04em;
-  white-space: nowrap;
-}
-.fc__gl small {
-  color: var(--ink-2);
-  font-size: 11px;
-}
-.fc__ar {
-  display: grid;
-  align-content: start;
-  gap: 6px;
-}
-.fc__ar .lbl {
-  font-size: 10.5px;
-}
-.fc__arbox {
-  font-family: var(--f-ar);
-  line-height: 1.6;
-}
-.fc__arh {
-  font-size: 21px;
-  font-weight: 600;
-}
-.fc__arbox p + p {
-  color: var(--ink-2);
-  font-size: 16px;
-}
-.fc__arname {
-  color: var(--ink-2);
-  font-size: 12px;
-}
-.fc__notes {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  font-size: 14px;
-  line-height: 1.45;
-}
-.fc__notes li {
-  position: relative;
-  padding-inline-start: 14px;
-}
-.fc__notes li::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  top: 0.68em;
-  width: 6px;
-  height: 1.5px;
-  background: var(--ink-2);
-}
-.fc__foot {
-  display: grid;
-  align-content: end;
-}
-.fc__use {
-  width: 100%;
-  padding-block: 10px;
-  white-space: normal;
-}
-@media (min-width: 1100px) and (max-width: 1279px) {
-  .fcards {
-    column-gap: 12px;
-  }
-  .fcard > * {
-    padding: 12px;
-  }
-  .fc__h {
-    font-size: 21px;
-  }
-}
-/* phones and tablets: one row of cards to swipe, so a sample stays in place while the pairing changes */
-.fjump {
-  display: none;
-}
-@media (max-width: 1099px) {
-  .fnow {
-    min-width: 0;
-  }
-  .fjump {
-    position: sticky;
-    top: var(--top-h);
-    z-index: 5;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    /* full width, so the swiping cards never show beside it */
-    margin-inline: -16px;
-    padding: 10px 16px;
-    border-bottom: 1px solid var(--line);
-    background: var(--bg);
-  }
-  .fjump__in {
-    display: flex;
-    gap: 6px;
-  }
-  .fjump button {
-    display: grid;
-    place-items: center;
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--line-2);
-    border-radius: var(--r);
-    background: var(--panel);
-    font: 600 16px/1 var(--f-title);
-  }
-  .fjump button[aria-current='true'] {
-    border-color: var(--accent);
-    background: var(--accent);
-    color: var(--on-accent);
-  }
-  .fjump p {
-    min-width: 0;
-    margin-inline-start: 6px;
-    color: var(--ink-2);
-    font-size: 12px;
-    line-height: 1.3;
-  }
-  .fcards {
-    grid-template-columns: none;
-    grid-auto-flow: column;
-    grid-auto-columns: min(86%, 340px);
-    column-gap: 12px;
-    margin-inline: -16px;
-    padding: 16px 16px 24px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scroll-snap-type: x mandatory;
-    scroll-padding-inline: 16px;
-    scrollbar-width: none;
-  }
-  .fcards::-webkit-scrollbar {
-    display: none;
-  }
-  .fcard {
-    margin-bottom: 0;
-    scroll-snap-align: start;
-  }
-}
-@media (max-width: 1099px) and (prefers-reduced-motion: no-preference) {
-  .fcards {
-    scroll-behavior: smooth;
-  }
-}
-
-/* ---------------------------------------------------------------- typefaces: picker (prototype review tool) */
-
-.fpick {
-  position: fixed;
-  inset-inline-start: 16px;
-  bottom: 16px;
-  z-index: 35;
-}
-.fpick__btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding-inline: 14px 16px;
-  border: 1px solid var(--line-2);
-  border-radius: 22px;
-  background: var(--panel-2);
-  color: var(--ink);
-  font: 600 14px/1 var(--f-label);
-}
-.fpick__btn:hover {
-  border-color: var(--ink-2);
-}
-.fpick__btn[aria-expanded='true'] {
-  border-color: var(--accent);
-}
-.fpick__aa {
-  color: var(--accent);
-  font: 600 17px/1 var(--f-title);
-}
-.fpick__menu {
-  position: absolute;
-  inset-inline-start: 0;
-  bottom: calc(100% + 8px);
-  width: 320px;
-  max-width: calc(100vw - 24px);
-  padding: 6px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: var(--panel-2);
-}
-.fpick__menu > .lbl {
-  padding: 8px 8px 6px;
-  font-size: 11px;
-}
-.fpick__opt {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 18px;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 52px;
-  padding: 6px 8px;
-  border-radius: var(--r);
-}
-.fpick__opt:hover {
-  background: var(--panel);
-}
-.fpick__opt[aria-pressed='true'] {
-  background: var(--accent-bg);
-}
-.fpick__l {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r-chip);
-  font: 600 14px/1 var(--f-title);
-}
-.fpick__opt[aria-pressed='true'] .fpick__l {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.fpick__n {
-  display: grid;
-  gap: 3px;
-}
-.fpick__n b {
-  font: var(--w-title) 15px/1.2 var(--f-title);
-}
-.fpick__n small {
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 1.3;
-}
-.fpick__opt svg {
-  color: var(--accent);
-}
-.fpick__all {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
-  margin-top: 6px;
-  padding-inline: 8px;
-  border-top: 1px solid var(--line);
-  color: var(--accent);
-  font-size: 14px;
-  font-weight: 600;
-}
-.fpick__all:hover {
-  color: var(--accent-hover);
-}
-@media (max-width: 1099px) {
-  .fpick {
-    inset-inline-start: 12px;
-    bottom: calc(80px + env(safe-area-inset-bottom, 0px));
-  }
 }
 
 /* ---------------------------------------------------------------- motion and direction */

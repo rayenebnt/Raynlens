@@ -174,10 +174,10 @@ export function CarArt({
         <Gauge cx={92} cy={80} r={44} needle={150} />
         <Gauge cx={268} cy={80} r={44} needle={160} />
         <rect x="138" y="50" width="84" height="56" rx="4" fill="#0A0F16" stroke="#263246" strokeWidth="1.5" />
-        <text x="180" y="82" textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="17" fontWeight="600" fill="#E6EDF7">
+        <text x="180" y="82" textAnchor="middle" style={{ fontFamily: 'var(--f-num)', fontVariantNumeric: 'tabular-nums' }} fontSize="17" fontWeight="600" fill="#E6EDF7">
           {String(car.km).padStart(6, '0')}
         </text>
-        <text x="180" y="98" textAnchor="middle" fontFamily="IBM Plex Mono, monospace" fontSize="10" letterSpacing="1.5" fill="#8E9BB0">
+        <text x="180" y="98" textAnchor="middle" style={{ fontFamily: 'var(--f-label)' }} fontSize="10" letterSpacing="1.5" fill="#8E9BB0">
           KM
         </text>
       </>
