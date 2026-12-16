@@ -309,7 +309,7 @@ export const FR_S: Record<SKey, string> = {
   'acc.b2': '1 analyse complète au choix, offerte',
   'acc.b3': 'Sans carte bancaire',
   'acc.email': 'E-mail',
-  'acc.emailPh': 'vous@exemple.com',
+  'acc.emailPh': 'vous@example.com',
   'acc.create': 'Créer mon compte gratuit',
   'acc.createCar': "Créer mon compte et l'ouvrir",
   'acc.have': 'Déjà un compte ?',

@@ -1,0 +1,216 @@
+/* Sign-up and log-in, the first steps, and how the account logs in. */
+
+/* ---------------------------------------------------------------- the log-in window */
+
+.auth__or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.auth__or::before,
+.auth__or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.auth__ids {
+  display: grid;
+  gap: 8px;
+}
+.auth__sent {
+  display: grid;
+  gap: 2px;
+  font-size: 15px;
+}
+.auth__mail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 12px;
+}
+.auth__mail b {
+  min-width: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.auth__mail .link {
+  min-height: 44px;
+  font-size: 14px;
+}
+/* One field for the whole code: the phone can fill it in, and a pasted code fits at once. */
+.field input.auth__code {
+  height: 60px;
+  padding-inline: 12px 0;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.45em;
+  text-align: center;
+  text-indent: 0.45em;
+}
+/* Digits only: the spacing stays in Arabic too, where letters otherwise lose theirs. */
+:lang(ar) .field input.auth__code {
+  letter-spacing: 0.45em !important;
+}
+.field input.auth__code::placeholder {
+  color: var(--line-2);
+}
+.auth__again {
+  min-height: 44px;
+}
+.field input[aria-invalid='true']:focus {
+  outline-color: var(--risky);
+}
+.auth__again:disabled {
+  color: var(--ink-2);
+  cursor: default;
+  text-decoration: none;
+}
+
+/* ---------------------------------------------------------------- first steps */
+
+.wcbody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding-block: 20px 48px;
+}
+@media (min-width: 1100px) {
+  .wcbody {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: start;
+    gap: 24px;
+    padding-block: 24px 56px;
+  }
+}
+.wcstep {
+  gap: 16px;
+}
+.wcstep__head {
+  display: grid;
+  gap: 2px;
+}
+.wcstep__n {
+  margin-bottom: 6px;
+  color: var(--accent);
+  font: 600 11.5px/1 var(--f-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.wcpicks {
+  display: grid;
+  border-bottom: 1px solid var(--line);
+}
+.wcpick {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding-block: 10px;
+  border-top: 1px solid var(--line);
+}
+.wcpick__body {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.wcpick__body b {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wcpick__body small {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.wcpick__body small span {
+  white-space: nowrap;
+}
+.wcall {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: 44px;
+  font-size: 14px;
+}
+.wcdone {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--good-line);
+  border-radius: var(--r);
+  background: var(--good-bg);
+  font-size: 15px;
+}
+.wcdone .ic {
+  flex: none;
+  margin-top: 1px;
+  color: var(--good);
+}
+.wcdone .link {
+  font-size: 15px;
+}
+.wcpro {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.wcpro .ic {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+.wcpro .link {
+  font-size: 13.5px;
+}
+.wcgo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.wcgo .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font-size: 14px;
+}
+@media (min-width: 1100px) {
+  .wcgo {
+    grid-column: 1 / -1;
+  }
+}
+@media (max-width: 1099px) {
+  .wcgo .btn {
+    width: 100%;
+  }
+  .wcgo .link {
+    margin-inline: auto;
+  }
+}
+
+/* ---------------------------------------------------------------- the account: how you log in */
+
+.achow {
+  display: grid;
+  gap: 6px;
+}
+.achow dd {
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+.achow dd small {
+  display: block;
+  margin-top: 4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}

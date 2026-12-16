@@ -2,12 +2,11 @@ import { useState, type FormEvent } from 'react';
 import { CAR_BY_ID, CARS, type Car } from '../lib/data';
 import { SALES, type Sale } from '../lib/sales';
 import { historyOf } from '../lib/history';
-import { ACCOUNT_HREF, cx, load, PRICING_HREF, save, useApp } from '../lib/app';
+import { ACCOUNT_HREF, cx, emailOf, load, messageHref, PRICING_HREF, save, useApp } from '../lib/app';
 import { PRICE } from '../lib/plans';
 import { useEvery } from '../lib/time';
 import type { Fmt, Key } from '../lib/i18n';
 import { Icon } from '../components/bits';
-import { DEMO_EMAIL } from './Account';
 
 // The Merchant space: a team of three accounts and the data export.
 // Other plans see what Merchant adds, with the first rows of an export as a preview.
@@ -295,7 +294,7 @@ function TeamCard({ team, setTeam }: { team: Member[]; setTeam(m: Member[]): voi
   const [email, setEmail] = useState('');
   const [error, setError] = useState<Key | null>(null);
   const used = 1 + team.length;
-  const own = (account.email || DEMO_EMAIL).toLowerCase();
+  const own = emailOf(account).toLowerCase();
 
   const invite = (e: FormEvent) => {
     e.preventDefault();
@@ -328,7 +327,7 @@ function TeamCard({ team, setTeam }: { team: Member[]; setTeam(m: Member[]): voi
           </span>
           <span className="team__who">
             <b>{t('mc.you')}</b>
-            <small>{account.email || DEMO_EMAIL}</small>
+            <small>{emailOf(account)}</small>
           </span>
           <span className="team__role">{t('mc.owner')}</span>
         </li>
@@ -394,6 +393,9 @@ function TeamCard({ team, setTeam }: { team: Member[]; setTeam(m: Member[]): voi
         <p className="alcard__none">{t('mc.full')}</p>
       )}
       <p className="dlg__note">{t('mc.teamNote')}</p>
+      <a className="link alcard__more" href={messageHref('invite')}>
+        {t('ms.seeMail')}
+      </a>
     </section>
   );
 }
@@ -464,6 +466,9 @@ function AutoCard() {
           </label>
         </li>
       </ul>
+      <a className="link alcard__more" href={messageHref('export')}>
+        {t('ms.seeMail')}
+      </a>
     </section>
   );
 }

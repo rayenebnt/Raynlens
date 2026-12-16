@@ -4,8 +4,8 @@ const NB = ' ';
 
 export const EN_A = {
   // ---------------------------------------------------------------- account
-  'ac.leadOut': 'Sign in to see your plan, your invoices and your preferences.',
-  'ac.outT': 'Sign in to see your account',
+  'ac.leadOut': 'Log in to see your plan, your invoices and your preferences.',
+  'ac.outT': 'Log in to see your account',
   'ac.outD': 'Your plan, your invoices and your preferences are here once you have an account. Creating one is free.',
   'ac.planT': 'Your plan',
   'ac.st.active': 'Active',
@@ -129,7 +129,7 @@ export const EN_A = {
   'mc.bad': 'Enter a valid email address.',
   'mc.dup': 'This address is already in the team.',
   'mc.full': 'All 3 accounts are in use. Remove a member to invite someone else.',
-  'mc.teamNote': 'Each member signs in with their own email, and keeps their own watchlist and alerts. Billing stays in your name.',
+  'mc.teamNote': 'Each member logs in with their own email, and keeps their own watchlist and alerts. Billing stays in your name.',
 
   'mc.xT': 'Export data',
   'mc.xSub': 'A CSV or Excel file, for your spreadsheet or your own tools.',

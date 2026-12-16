@@ -28,6 +28,8 @@ Les écrans :
 | 10. Mon compte : formule, renouvellement, changement de formule ou résiliation, factures, préférences | `#account` | `src/screens/Account.tsx` |
 | 11. Espace Marchand : équipe de 3 comptes, export des analyses en CSV ou Excel | `#merchant` | `src/screens/Merchant.tsx` |
 | 12. Méthode et précision : ce que veut dire chaque chiffre, et l'écart entre nos estimations et les prix finaux | `#method` | `src/screens/Method.tsx` |
+| 13. Premiers pas, juste après l'inscription : choisir son analyse gratuite, être prévenu des nouvelles ventes | `#welcome` en compte gratuit | `src/screens/Welcome.tsx` |
+| 14. Les messages envoyés (page de maquette, hors produit) : notifications de l'appli, WhatsApp, e-mails | `#messages` | `src/screens/Messages.tsx` |
 
 Le lot 1042 sert d'exemple : son analyse reste ouverte à tous, comme sur l'accueil.
 
@@ -40,10 +42,19 @@ Le lot 1042 sert d'exemple : son analyse reste ouverte à tous, comme sur l'accu
 - Paiement : sur le site, un bouton « payer par carte » ; dans l'appli (version mobile), l'achat intégré de l'App Store ou de Google Play. Aucun vrai paiement, aucun champ de carte : un clic active la formule.
 - Une bande « Maquette » en haut de l'écran (hors produit) montre le site en visiteur, en compte gratuit, en Pro ou en Marchand. Le compte est gardé dans le navigateur.
 
+### Inscription et connexion
+
+- **Pas de mot de passe.** « Sign up free » ou « Log in » ouvre une fenêtre : on saisit son e-mail, on reçoit un code à 6 chiffres, on le tape (le code se valide au 6e chiffre, et un nouveau code peut être demandé après 30 secondes). Ou bien « Continuer avec Apple » / « Continuer avec Google ».
+- **Dans la maquette** : aucun e-mail n'est envoyé, n'importe quels 6 chiffres conviennent et 000000 montre le message d'erreur. Apple et Google connectent directement. Le lien « See the email » de la fenêtre montre l'e-mail du code.
+- **« Log in » retrouve le dernier compte déconnecté dans ce navigateur** (même adresse, ou Apple ou Google). Une adresse inconnue crée un compte gratuit, et la fenêtre le dit.
+- **Un seul compte pour le site et l'appli.** La page Mon compte indique comment on se connecte (code par e-mail, Apple ou Google).
+- **Premiers pas** (`#welcome`), juste après l'inscription : choisir son analyse gratuite parmi les 3 meilleures affaires du jour (ou dans toute la vente), puis choisir d'être prévenu de chaque nouvelle vente, par l'appli ou par e-mail. Le même réglage se retrouve dans les préférences du compte.
+- Les vrais boutons Apple et Google devront suivre leurs règles de présentation (logo, libellé, couleurs) ; la maquette n'affiche que du texte.
+
 ### Compte, abonnement et espace Marchand
 
 - **Mon compte** (bouton du compte, en haut à droite) : la formule et son état (active, se termine le…, pass qui expire dans…), le prix et la date du prochain paiement, le prix fondateur garanti, puis les actions selon la formule : passer à l'annuel, passer à Marchand, revenir à Pro à la fin du mois payé, résilier (la formule reste active jusqu'à la fin de la période payée, et on peut revenir sur la résiliation).
-- **Factures** des paiements par carte, avec un bouton PDF (simulé). Préférences : langue et nouveautés par e-mail. Déconnexion et suppression du compte.
+- **Factures** des paiements par carte, avec un bouton PDF (simulé). Préférences : nouvelles ventes, langue et nouveautés par e-mail. Déconnexion et suppression du compte.
 - **Abonnement acheté dans l'appli** : il se gère chez Apple ou Google. La page le dit, n'offre ni résiliation ni changement de formule, et montre le chemin dans les réglages du téléphone ; les reçus viennent d'Apple ou de Google. Pour le voir : sur mobile, payer avec l'App Store ou Google Play.
 - **Espace Marchand** : le titulaire invite 2 collègues par e-mail (3 comptes en tout ; chacun garde ses voitures suivies et ses alertes), renvoie ou annule une invitation, retire un membre. Export des analyses d'une vente (dès que son catalogue sort), des voitures suivies ou de l'historique des prix, en CSV ou en Excel, avec un aperçu des premières lignes, les exports récents et un envoi automatique de chaque nouveau catalogue. Aucun fichier n'est vraiment téléchargé. Sans la formule Marchand, la page montre ce qu'elle apporte et un aperçu d'export.
 
@@ -61,6 +72,15 @@ Le lot 1042 sert d'exemple : son analyse reste ouverte à tous, comme sur l'accu
 - **Historique des prix** : médianes mensuelles sur 12 mois ; graphique au survol ou au clavier (flèches), ou tableau.
 - Sans Pro : la page Alertes montre ce que le Pro apporte et un exemple ; le bouton d'alerte et l'historique ouvrent l'offre Pro. L'historique reste visible sur la voiture d'exemple (lot 1042). Les pass débloquent les analyses, pas les alertes ni l'historique.
 - Les alertes reçues sont simulées à partir des voitures d'exemple ; aucun message n'est envoyé.
+
+### Messages envoyés
+
+La page `#messages` (hors produit) montre ce que Raynlens envoie, dans la langue du compte (anglais, français ou arabe), avec des exemples tirés de la vente du jour. On y arrive par la bande « Maquette » (sur ordinateur), le pied de page, les rappels de la page Alertes, la fenêtre du code et l'espace Marchand.
+
+- **Notifications de l'appli** : nouvelle vente (catalogue en ligne, trois jours avant ; tous les comptes qui l'ont demandé), puis pour le Pro : nouvelle voiture pour une recherche, clôture proche, enchère proche du max, enchère au-dessus du max, prix final. L'appli demande l'accord avant d'envoyer des notifications ; sans cet accord, les messages partent par e-mail.
+- **WhatsApp** : seulement pour les alertes Pro, quand la personne choisit WhatsApp dans ses alertes (ce choix vaut consentement). Chaque message suit un modèle validé à l'avance par WhatsApp, un par langue, dans la catégorie « utilitaire » (pas de promotion) ; seules les valeurs changent. Un bouton coupe aussitôt les alertes WhatsApp. La vue « Template to approve » montre les modèles à faire valider, avec leurs variables `{{1}}`, `{{2}}`…
+- **E-mails** : code de connexion, bienvenue, nouvelles voitures pour une recherche (un seul e-mail pour toutes), reçu d'un paiement par carte (facture PDF jointe), fin d'un pass 7 jours (la veille), rappel 7 jours avant le renouvellement annuel, invitation dans une équipe Marchand, export automatique d'un nouveau catalogue (fichier Excel joint). Les achats faits dans l'appli reçoivent leur reçu d'Apple ou de Google.
+- Aucun message n'est envoyé par la maquette. Avant le lancement, il faudra faire valider les modèles WhatsApp dans chaque langue et faire relire les textes arabes.
 
 ### Police
 
@@ -82,14 +102,14 @@ npm run dev
 - `src/lib/sales.ts` : calendrier d'exemple des ventes à venir.
 - `src/lib/plans.ts` : prix des formules, places de membres fondateurs, fin de période et paiements (factures) d'un compte.
 - `src/lib/track.ts` : chiffres de précision d'exemple (page Méthode).
-- `src/lib/i18n.ts`, `i18n-site.ts`, `i18n-pro.ts` et `i18n-acct.ts` : textes anglais et français, formats (AED, km, dates, heure des Émirats) et pluriels arabes ; `i18n-ar-core.ts`, `i18n-ar-site.ts`, `i18n-ar-pro.ts` et `i18n-ar-acct.ts` : les textes arabes.
-- `src/lib/alerts.ts` : recherches enregistrées, rappels et alertes reçues (simulées) ; `src/lib/history.ts` : historique des prix d'exemple ; `src/lib/unread.ts` : nombre d'alertes non lues.
-- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite), voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-1042`, `#pricing`, `#watchlist`, `#alerts`, `#account`, `#merchant`, `#method`).
-- `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `account.tsx` pour la bande « Maquette », l'inscription, le paiement simulé et l'offre Pro ; `RuleSheet.tsx` pour le formulaire d'alerte ; `lock.tsx` pour les chiffres floutés.
+- `src/lib/i18n.ts`, `i18n-site.ts`, `i18n-pro.ts`, `i18n-acct.ts` et `i18n-auth.ts` : textes anglais et français, formats (AED, km, dates, heure des Émirats) et pluriels arabes ; `i18n-ar-core.ts`, `i18n-ar-site.ts`, `i18n-ar-pro.ts`, `i18n-ar-acct.ts` et `i18n-ar-auth.ts` : les textes arabes.
+- `src/lib/alerts.ts` : recherches enregistrées, rappels et alertes reçues (simulées) ; `src/lib/history.ts` : historique des prix d'exemple ; `src/lib/unread.ts` : nombre d'alertes non lues ; `src/lib/news.ts` : le choix d'être prévenu des nouvelles ventes.
+- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite, façon de se connecter, dernier compte déconnecté), voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-1042`, `#pricing`, `#watchlist`, `#alerts`, `#account`, `#merchant`, `#method`, `#welcome`, `#messages`, `#messages-wa`, `#messages-receipt`…).
+- `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `account.tsx` pour la bande « Maquette », le paiement simulé et l'offre Pro ; `auth.tsx` pour l'inscription et la connexion (e-mail et code, Apple, Google) ; `RuleSheet.tsx` pour le formulaire d'alerte ; `lock.tsx` pour les chiffres floutés.
 - `src/screens/` : un fichier par écran ; `plans.tsx` regroupe les cartes de formules, le bandeau membres fondateurs et le comparatif, partagés par l'accueil et les tarifs.
 - `src/screens/list/` : la liste d'une vente (`ListPicks`) et ce qu'elle partage avec les filtres (`model.tsx`).
 - `src/screens/car/` : les blocs de l'analyse (`parts.tsx`), le déblocage (`Unlock.tsx`) et l'historique des prix (`History.tsx`).
-- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés ; `pro.css` : voitures suivies, alertes, historique des prix et réglages de l'arabe ; `acct.css` : compte, espace Marchand et méthode.
+- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés ; `pro.css` : voitures suivies, alertes, historique des prix et réglages de l'arabe ; `acct.css` : compte, espace Marchand et méthode ; `auth.css` : connexion et premiers pas ; `msg.css` : la page des messages.
 - `src/styles/fonts.ts` et `src/styles/fonts-ar.css` : chargement de Rubik (lettres latines, et arabes à la demande).
 
 ### Règles de calcul de la maquette

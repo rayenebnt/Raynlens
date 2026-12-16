@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CAR_BY_ID, type Car } from '../lib/data';
-import { cx, isPro, lotHref, PRICING_HREF, useApp } from '../lib/app';
+import { cx, isPro, lotHref, messageHref, PRICING_HREF, useApp } from '../lib/app';
 import { BEFORE, CHANNELS, DEFAULT_ALERTS, feedOf, matchesOf, type AlertRule, type Channel, type FeedItem } from '../lib/alerts';
 import { foundersLeft, PRICE } from '../lib/plans';
 import { useEvery } from '../lib/time';
@@ -300,6 +300,9 @@ function RemindersCard() {
           ))}
         </ul>
       </fieldset>
+      <a className="link alcard__more" href={messageHref('app')}>
+        {t('ms.seeLink')}
+      </a>
     </section>
   );
 }

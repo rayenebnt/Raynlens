@@ -3,6 +3,7 @@ import { CAR_BY_ID } from '../lib/data';
 import {
   ALERTS_HREF,
   cx,
+  emailOf,
   isPaid,
   isPro,
   load,
@@ -17,6 +18,7 @@ import {
   type Paid,
 } from '../lib/app';
 import { LANGS, type T } from '../lib/i18n';
+import { loadSaleNews, NEWS_CHANNELS, saveSaleNews } from '../lib/news';
 import { foundersLeft, paymentsOf, periodEnd, planPrice, PRICE, priceOf } from '../lib/plans';
 import { useEvery } from '../lib/time';
 import { Icon, LANG_NAME } from '../components/bits';
@@ -25,9 +27,6 @@ import { Sheet } from '../components/chrome';
 // The account: the plan and its renewal, the invoices, the preferences.
 // A subscription bought in the app is managed by Apple or Google: the page says so and shows the way,
 // it does not change it.
-
-/** Shown when the account was made without an address (the prototype switch). */
-export const DEMO_EMAIL = 'you@example.com';
 
 /** Pro · Monthly, Merchant, 24-hour pass… */
 export function planName(a: Account, t: T): string {
@@ -54,7 +53,7 @@ export function AccountPage() {
             <h1 id="page-title" tabIndex={-1}>
               {t('acc.sheet')}
             </h1>
-            <p className="cal__lead">{visitor ? t('ac.leadOut') : account.email || DEMO_EMAIL}</p>
+            <p className="cal__lead">{visitor ? t('ac.leadOut') : emailOf(account)}</p>
           </div>
         </div>
       </section>
@@ -64,7 +63,7 @@ export function AccountPage() {
 }
 
 function SignedOut() {
-  const { t, open, soon } = useApp();
+  const { t, open } = useApp();
   return (
     <div className="wrap albody albody--lock">
       <section className="prolock" aria-labelledby="ac-out">
@@ -80,7 +79,7 @@ function SignedOut() {
             <button type="button" className="btn btn--pri" onClick={() => open({ kind: 'signup' })}>
               {t('nav.signup')}
             </button>
-            <button type="button" className="btn btn--line" onClick={soon}>
+            <button type="button" className="btn btn--line" onClick={() => open({ kind: 'login' })}>
               {t('nav.login')}
             </button>
           </div>
@@ -469,6 +468,7 @@ function Invoices({ now }: { now: number }) {
 function Prefs() {
   const { t, lang, setLang, account, say } = useApp();
   const [news, setNews] = useState(() => load('raynlens.news', true));
+  const [sales, setSales] = useState(loadSaleNews);
   return (
     <section className="alcard" aria-labelledby="ac-prefs">
       <h2 className="alcard__t" id="ac-prefs">
@@ -487,6 +487,25 @@ function Prefs() {
         </div>
       </div>
       <ul className="switches">
+        <li>
+          <label className="switch switch--row">
+            <span className="switch__t">
+              {t('wc.newsSw')}
+              <small>{t('wc.newsD')}</small>
+            </span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={sales.on}
+              onChange={() => {
+                const next = { on: !sales.on, channels: sales.channels.length ? sales.channels : NEWS_CHANNELS };
+                setSales(next);
+                saveSaleNews(next);
+                say(t(sales.on ? 'wc.off' : 'wc.on'));
+              }}
+            />
+          </label>
+        </li>
         <li>
           <label className="switch switch--row">
             <span className="switch__t">
@@ -543,6 +562,8 @@ function MoreCard() {
   );
 }
 
+const AUTH_KEY = { email: 'au.byEmail', apple: 'au.byApple', google: 'au.byGoogle' } as const;
+
 function AccountCard() {
   const { t, account: a, logOut, deleteAccount } = useApp();
   const [asking, setAsking] = useState(false);
@@ -552,6 +573,13 @@ function AccountCard() {
       <h2 className="alcard__t" id="ac-acct">
         {t('ac.acctT')}
       </h2>
+      <dl className="achow">
+        <dt className="lbl">{t('au.howT')}</dt>
+        <dd>
+          {t(AUTH_KEY[a.auth], { email: emailOf(a) })}
+          <small>{t('au.same')}</small>
+        </dd>
+      </dl>
       <div className="acacts">
         <button type="button" className="btn btn--line" onClick={logOut}>
           <Icon name="out" size={18} />

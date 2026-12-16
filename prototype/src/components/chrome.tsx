@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ACCOUNT_HREF, ALERTS_HREF, CALENDAR_HREF, cx, HOME_HREF, isPaid, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
+import { ACCOUNT_HREF, ALERTS_HREF, CALENDAR_HREF, cx, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
 import { useUnread } from '../lib/unread';
 import { Icon, LangToggle, Logo } from './bits';
 
@@ -8,7 +8,7 @@ import { Icon, LangToggle, Logo } from './bits';
 const SALES_PAGES: Route['name'][] = ['calendar', 'sale', 'lot'];
 
 export function TopBar({ route, query, onQuery }: { route: Route; query: string; onQuery(q: string): void }) {
-  const { t, soon, account, open } = useApp();
+  const { t, account, open } = useApp();
   const unread = useUnread();
   const [searching, setSearching] = useState(false);
   const onSales = SALES_PAGES.includes(route.name);
@@ -92,7 +92,7 @@ export function TopBar({ route, query, onQuery }: { route: Route; query: string;
             </a>
           ) : (
             <>
-              <button type="button" className="btn btn--text btn--sm top__login d-only" onClick={soon}>
+              <button type="button" className="btn btn--text btn--sm top__login d-only" onClick={() => open({ kind: 'login' })}>
                 {t('nav.login')}
               </button>
               <button type="button" className="btn btn--pri btn--sm top__signup d-only" onClick={() => open({ kind: 'signup' })}>
@@ -175,7 +175,12 @@ export function Footer() {
           <a href={METHOD_HREF}>{t('me.link')}</a>
         </nav>
         <p>{t('foot.legal')}</p>
-        <p>{t('foot.proto')}</p>
+        <p>
+          {t('foot.proto')}{' '}
+          <a className="foot__a" href={MESSAGES_HREF}>
+            {t('ms.footLink')}
+          </a>
+        </p>
       </div>
     </footer>
   );

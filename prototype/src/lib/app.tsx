@@ -28,6 +28,8 @@ export type Paid = Exclude<Plan, 'visitor' | 'free'>;
 export type Billing = 'month' | 'year';
 /** Where a plan was bought: by card on the site, or in the app through Apple or Google. */
 export type Via = 'card' | 'apple' | 'google';
+/** How the person logs in: a code sent by e-mail, or their Apple or Google account. */
+export type Auth = 'email' | 'apple' | 'google';
 export interface Account {
   plan: Plan;
   billing: Billing;
@@ -44,11 +46,12 @@ export interface Account {
   toPro: boolean;
   /** The address given at signup, if any. */
   email: string;
+  auth: Auth;
 }
 /** What a checkout sells. */
 export interface Offer { plan: Paid; billing: Billing }
 
-const VISITOR: Account = { plan: 'visitor', billing: 'month', founder: false, freeCar: null, via: 'card', since: 0, ends: false, toPro: false, email: '' };
+const VISITOR: Account = { plan: 'visitor', billing: 'month', founder: false, freeCar: null, via: 'card', since: 0, ends: false, toPro: false, email: '', auth: 'email' };
 const DAY = 86_400_000;
 const PLANS: Plan[] = ['visitor', 'free', 'day', 'week', 'pro', 'merchant'];
 export const isPaid = (p: Plan): p is Paid => p !== 'visitor' && p !== 'free';
@@ -64,8 +67,12 @@ export const FOUNDERS = { max: 50, taken: 13 };
 /** The example analysis of the home page: open to everyone, so a visitor can read a whole analysis first. */
 export const SAMPLE_LOT = '1042';
 
-function startAccount(): Account {
-  const a = load<Partial<Account>>('raynlens.account', {});
+/** Shown when the account has no address: made with the prototype switch, or with Apple hiding the address. */
+export const DEMO_EMAIL = 'you@example.com';
+export const emailOf = (a: Account) => a.email || DEMO_EMAIL;
+
+/** A saved account, checked field by field (the browser may hold an older shape). */
+function parseAccount(a: Partial<Account>): Account {
   const plan = PLANS.includes(a.plan as Plan) ? (a.plan as Plan) : 'visitor';
   const freeCar = typeof a.freeCar === 'string' && CAR_BY_ID.has(a.freeCar) ? a.freeCar : null;
   return {
@@ -78,13 +85,22 @@ function startAccount(): Account {
     ends: a.ends === true,
     toPro: a.toPro === true,
     email: typeof a.email === 'string' ? a.email.slice(0, 120) : '',
+    auth: a.auth === 'apple' || a.auth === 'google' ? a.auth : 'email',
   };
+}
+const startAccount = () => parseAccount(load<Partial<Account>>('raynlens.account', {}));
+
+/** The account last logged out of, on this browser: logging in brings it back. */
+function startLast(): Account | null {
+  const a = parseAccount(load<Partial<Account> | null>('raynlens.last', null) ?? {});
+  return a.plan === 'visitor' ? null : a;
 }
 
 /** The dialogs any screen can open. */
 export type Dialog =
   | null
   | { kind: 'signup'; car?: string }
+  | { kind: 'login' }
   | { kind: 'checkout'; offer: Offer }
   | { kind: 'pro'; feature: ProFeature }
   | { kind: 'rule'; rule?: AlertRule };
@@ -121,8 +137,12 @@ interface AppValue {
   account: Account;
   /** Whether the full analysis of this car is open: a paid plan, the car of the free analysis, or the example. */
   canSee(id: string): boolean;
-  /** Creates the free account; with a car, opens its analysis with the free one. */
-  signUp(car?: string, email?: string): void;
+  /** Creates the free account, then shows the first steps; with a car, opens its analysis with the free one. */
+  signUp(car?: string, email?: string, auth?: Auth): void;
+  /** Logs in: back to the account last logged out of on this browser, or a new free account for a new address. */
+  logIn(email: string, auth: Auth): void;
+  /** The address of the account last logged out of, to fill in the log-in form. */
+  lastEmail: string;
   /** Spends the free analysis on this car (asks to sign up first). */
   spendFree(id: string): void;
   buy(offer: Offer, via?: Via): void;
@@ -162,12 +182,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [alertsSeen, setAlertsSeen] = useState(() => Date.now() - 2 * 3_600_000);
   const [toast, setToast] = useState<Toast | null>(null);
   const [account, setAccountState] = useState<Account>(startAccount);
+  const [last, setLastState] = useState<Account | null>(startLast);
   const [dialog, setDialog] = useState<Dialog>(null);
   const timer = useRef<number | undefined>(undefined);
 
   const setAccount = useCallback((a: Account) => {
     setAccountState(a);
     save('raynlens.account', a);
+  }, []);
+  const setLast = useCallback((a: Account | null) => {
+    setLastState(a);
+    save('raynlens.last', a);
   }, []);
   const setAlerts = useCallback((a: AlertsState) => {
     setAlertsState(a);
@@ -189,8 +214,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     timer.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
 
-  const value = useMemo<AppValue>(
-    () => ({
+  const value = useMemo<AppValue>(() => {
+    const signUp = (car?: string, email?: string, auth: Auth = 'email') => {
+      setAccount({
+        ...(account.plan === 'visitor' ? { ...VISITOR, since: Date.now() } : account),
+        plan: account.plan === 'visitor' ? 'free' : account.plan,
+        freeCar: car ?? (account.plan === 'visitor' ? null : account.freeCar),
+        email: email?.trim().slice(0, 120) || (account.plan === 'visitor' ? '' : account.email),
+        auth,
+      });
+      setDialog(null);
+      const name = car ? CAR_BY_ID.get(car)?.name : undefined;
+      if (name) return say(t('acc.welcomeCar', { name }));
+      // No car chosen yet: the first steps help pick the free analysis and the messages.
+      window.location.hash = WELCOME_HREF;
+      say(t('acc.welcome'));
+    };
+    return {
       lang,
       setLang: setLangState,
       t,
@@ -211,18 +251,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       soon: () => say(t('soon')),
       account,
       canSee: (id) => isPaid(account.plan) || account.freeCar === id || id === SAMPLE_LOT,
-      signUp: (car, email) => {
-        const next: Account = {
-          ...account,
-          plan: account.plan === 'visitor' ? 'free' : account.plan,
-          freeCar: car ?? account.freeCar,
-          email: email?.trim().slice(0, 120) || account.email,
-        };
-        setAccount(next);
-        setDialog(null);
-        const name = car ? CAR_BY_ID.get(car)?.name : undefined;
-        say(name ? t('acc.welcomeCar', { name }) : t('acc.welcome'));
+      signUp,
+      logIn: (email, auth) => {
+        const typed = email.trim().toLowerCase();
+        // The same account comes back when the address matches, or with Apple or Google (they say who you are).
+        if (last && (auth !== 'email' || !typed || typed === emailOf(last).toLowerCase())) {
+          setAccount({ ...last, auth });
+          setLast(null);
+          setDialog(null);
+          return say(t('au.back'));
+        }
+        // A new address: the code proved it is theirs, so the free account is made at once.
+        signUp(undefined, email, auth);
+        say(t('au.newAcc'));
       },
+      lastEmail: last ? emailOf(last) : '',
       spendFree: (id) => {
         if (account.plan === 'visitor') return setDialog({ kind: 'signup', car: id });
         if (account.freeCar || isPaid(account.plan)) return;
@@ -244,15 +287,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         say(t('pay.done', { plan: t(`plan.${offer.plan}`) }));
       },
       viewAs: (plan) => {
+        // Seeing the site as a visitor is logging out: logging in brings the account back.
+        if (plan === 'visitor' && account.plan !== 'visitor') setLast(account);
         // Paid plans start a few months back, so the account shows past invoices and a coming renewal.
         const since = Date.now() - (plan === 'merchant' ? 71 : 112) * DAY;
-        const base = { ...VISITOR, email: account.email, since };
+        const base = { ...VISITOR, email: account.email, auth: account.auth, since };
         if (plan === 'pro') setAccount({ ...base, plan, founder: true, freeCar: account.freeCar });
         else if (plan === 'merchant') setAccount({ ...base, plan });
         else setAccount({ ...base, plan });
         say(t('demo.now', { who: t(`demo.${plan}`) }));
       },
       logOut: () => {
+        setLast(account);
         setAccount(VISITOR);
         setDialog(null);
         say(t('acc.loggedOut'));
@@ -260,6 +306,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setEnds: (ends) => setAccount({ ...account, ends, toPro: false }),
       setToPro: (on) => setAccount({ ...account, toPro: on, ends: false }),
       deleteAccount: () => {
+        setLast(null);
         setAccount(VISITOR);
         setDialog(null);
         say(t('ac.deleted'));
@@ -300,9 +347,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       alertsSeen,
       markAlertsSeen: () => setAlertsSeen(Date.now()),
-    }),
-    [lang, t, f, watched, toast, say, account, setAccount, dialog, alerts, setAlerts, alertsSeen],
-  );
+    };
+  }, [lang, t, f, watched, toast, say, account, setAccount, last, setLast, dialog, alerts, setAlerts, alertsSeen]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -314,7 +360,8 @@ export function useApp(): AppValue {
 }
 
 // ---------------------------------------------------------------- routes
-// #home, #calendar, #sale, #lot-1042, #pricing, #watchlist, #alerts, #account, #merchant, #method.
+// #home, #calendar, #sale, #lot-1042, #pricing, #watchlist, #alerts, #account, #merchant, #method, #welcome,
+// #messages, and #messages-wa or #messages-invite to open one channel or one email.
 // Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
 
 export type Route =
@@ -327,6 +374,8 @@ export type Route =
   | { name: 'account' }
   | { name: 'merchant' }
   | { name: 'method' }
+  | { name: 'welcome' }
+  | { name: 'messages'; msg?: string }
   | { name: 'lot'; id: string };
 
 function parse(hash: string): Route {
@@ -340,6 +389,9 @@ function parse(hash: string): Route {
   if (hash === '#account') return { name: 'account' };
   if (hash === '#merchant') return { name: 'merchant' };
   if (hash === '#method') return { name: 'method' };
+  if (hash === '#welcome') return { name: 'welcome' };
+  const msg = /^#messages(?:-([a-z]+))?$/.exec(hash);
+  if (msg) return { name: 'messages', msg: msg[1] };
   return { name: 'home' };
 }
 
@@ -363,6 +415,9 @@ export const ALERTS_HREF = '#alerts';
 export const ACCOUNT_HREF = '#account';
 export const MERCHANT_HREF = '#merchant';
 export const METHOD_HREF = '#method';
+export const WELCOME_HREF = '#welcome';
+export const MESSAGES_HREF = '#messages';
+export const messageHref = (id: string) => `#messages-${id}`;
 
 export function cx(...names: (string | false | null | undefined)[]): string {
   return names.filter(Boolean).join(' ');

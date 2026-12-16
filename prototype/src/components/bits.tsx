@@ -171,6 +171,19 @@ const ICONS = {
     </>
   ),
   shield: <path d="M12 3.5l7 2.6v5.4c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6.1z" />,
+  chat: (
+    <>
+      <path d="M4.5 5.5h15v10.5h-8l-4.5 3.5V16H4.5z" />
+      <path d="M8.5 9.5h7M8.5 12.5h4.5" />
+    </>
+  ),
+  mail: (
+    <>
+      <rect x="3.5" y="5.5" width="17" height="13" rx="1" />
+      <path d="M4 6.5l8 6.2 8-6.2" />
+    </>
+  ),
+  clip: <path d="M15.5 7.5l-6 6a1.8 1.8 0 0 0 2.5 2.5l6.5-6.5a3.5 3.5 0 0 0-5-5L7 11a5.2 5.2 0 0 0 7.4 7.4l5.1-5.1" />,
 } as const;
 
 export type IconName = keyof typeof ICONS;

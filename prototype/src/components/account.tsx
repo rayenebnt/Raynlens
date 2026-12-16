@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { PRICING_HREF, useApp, type DemoPlan, type Offer, type ProFeature } from '../lib/app';
+import { MESSAGES_HREF, PRICING_HREF, useApp, type DemoPlan, type Offer, type ProFeature } from '../lib/app';
 import { foundersLeft, isFounderOffer, isPass, PRICE, priceOf } from '../lib/plans';
 import { RuleSheet } from './RuleSheet';
+import { AuthSheet } from './auth';
 import { Icon } from './bits';
 import { Sheet } from './chrome';
 
@@ -30,17 +30,22 @@ export function DemoBar() {
             </button>
           ))}
         </div>
+        <a className="demo__link d-only" href={MESSAGES_HREF}>
+          <Icon name="chat" size={16} />
+          {t('ms.demoLink')}
+        </a>
       </div>
     </aside>
   );
 }
 
-// ---------------------------------------------------------------- dialogs: sign up, checkout, account
+// ---------------------------------------------------------------- dialogs: sign up or log in, checkout, Pro, alerts
 
 export function Dialogs() {
   const { dialog } = useApp();
   if (!dialog) return null;
-  if (dialog.kind === 'signup') return <SignUp car={dialog.car} />;
+  if (dialog.kind === 'signup') return <AuthSheet start="signup" car={dialog.car} />;
+  if (dialog.kind === 'login') return <AuthSheet start="login" />;
   if (dialog.kind === 'checkout') return <Checkout offer={dialog.offer} />;
   if (dialog.kind === 'pro') return <ProSheet feature={dialog.feature} />;
   return <RuleSheet rule={dialog.rule} />;
@@ -71,53 +76,6 @@ function ProSheet({ feature }: { feature: ProFeature }) {
           {t('pro.plans')}
         </a>
       </div>
-    </Sheet>
-  );
-}
-
-function SignUp({ car }: { car?: string }) {
-  const { t, open, signUp, soon } = useApp();
-  const [email, setEmail] = useState('');
-  return (
-    <Sheet id="signup" kind="modal" title={t(car ? 'acc.titleCar' : 'acc.title')} onClose={() => open(null)}>
-      <form
-        className="dlg"
-        onSubmit={(e) => {
-          e.preventDefault();
-          signUp(car, email);
-        }}
-      >
-        <ul className="ticks">
-          {(['acc.b1', 'acc.b2', 'acc.b3'] as const).map((k) => (
-            <li key={k}>
-              <Icon name="check" size={18} />
-              {t(k)}
-            </li>
-          ))}
-        </ul>
-        <label className="field" htmlFor="su-email">
-          <span className="field__l">{t('acc.email')}</span>
-          <input
-            id="su-email"
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            placeholder={t('acc.emailPh')}
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
-        </label>
-        <button type="submit" className="btn btn--pri btn--block">
-          {t(car ? 'acc.createCar' : 'acc.create')}
-        </button>
-        <p className="dlg__alt">
-          {t('acc.have')}{' '}
-          <button type="button" className="link" onClick={soon}>
-            {t('nav.login')}
-          </button>
-        </p>
-        <p className="dlg__proto">{t('acc.proto')}</p>
-      </form>
     </Sheet>
   );
 }

@@ -13,6 +13,8 @@ import { Alerts } from './screens/Alerts';
 import { AccountPage } from './screens/Account';
 import { MerchantPage } from './screens/Merchant';
 import { MethodPage } from './screens/Method';
+import { WelcomePage } from './screens/Welcome';
+import { MessagesPage } from './screens/Messages';
 
 export function App() {
   return (
@@ -71,7 +73,11 @@ function Shell() {
                       ? t('mc.title')
                       : route.name === 'method'
                         ? t('me.link')
-                        : t('foot.tag');
+                        : route.name === 'welcome'
+                          ? t('wc.title')
+                          : route.name === 'messages'
+                            ? t('ms.title')
+                            : t('foot.tag');
     document.title = `${name} · Raynlens`;
   }, [route, t]);
 
@@ -104,6 +110,8 @@ function Shell() {
       {route.name === 'account' && <AccountPage />}
       {route.name === 'merchant' && <MerchantPage />}
       {route.name === 'method' && <MethodPage />}
+      {route.name === 'welcome' && <WelcomePage />}
+      {route.name === 'messages' && <MessagesPage key={route.msg ?? ''} msg={route.msg} />}
       <Footer />
       {route.name !== 'lot' && <BottomNav route={route} />}
       <Dialogs />
