@@ -2,6 +2,8 @@
 // Arabic comes later: add an `ar` dictionary and set dir="rtl". Rubik already covers Arabic (styles/fonts-ar.css).
 // The layout already uses logical CSS properties, so it mirrors without rewriting.
 
+import { EN_P, FR_P } from './i18n-proposals';
+
 export type Lang = 'en' | 'fr';
 
 const en = {
@@ -299,6 +301,7 @@ const en = {
   'ok.service': 'Full service history',
   'ok.owner': 'One owner',
   'ok.noDamage': 'No damage reported',
+  ...EN_P,
 } as const;
 
 export type Key = keyof typeof en;
@@ -598,6 +601,7 @@ const fr: Record<Key, string> = {
   'ok.service': "Carnet d'entretien complet",
   'ok.owner': 'Un seul propriétaire',
   'ok.noDamage': 'Aucun dommage signalé',
+  ...FR_P,
 };
 
 export type Vars = Record<string, string | number>;

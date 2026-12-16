@@ -20,6 +20,23 @@ function save(key: string, value: unknown) {
   }
 }
 
+// ---------------------------------------------------------------- layout proposals (A to D) for screens 3 and 4
+
+export type V = 'a' | 'b' | 'c' | 'd';
+export const VS: V[] = ['a', 'b', 'c', 'd'];
+export type Screen = 'list' | 'lot';
+type Vs = Record<Screen, V>;
+
+const isV = (x: unknown): x is V => typeof x === 'string' && (VS as string[]).includes(x);
+
+function startVs(): Vs {
+  const saved = load<Partial<Vs>>('raynlens.v', {});
+  const out: Vs = { list: isV(saved.list) ? saved.list : 'a', lot: isV(saved.lot) ? saved.lot : 'a' };
+  const r = parse(window.location.hash);
+  if (r.v) out[r.name === 'lot' ? 'lot' : 'list'] = r.v;
+  return out;
+}
+
 // ---------------------------------------------------------------- app state
 
 interface Toast { id: number; text: string }
@@ -35,6 +52,9 @@ interface AppValue {
   say(text: string): void;
   sayKey(key: Key, vars?: Vars): void;
   soon(): void;
+  /** The proposal shown for each screen. */
+  vs: Vs;
+  setV(screen: Screen, v: V): void;
 }
 
 const Ctx = createContext<AppValue | null>(null);
@@ -43,7 +63,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>(() => (load<string>('raynlens.lang', 'en') === 'fr' ? 'fr' : 'en'));
   const [watched, setWatched] = useState<ReadonlySet<string>>(() => new Set(load<string[]>('raynlens.watch', [])));
   const [toast, setToast] = useState<Toast | null>(null);
+  const [vs, setVs] = useState<Vs>(startVs);
   const timer = useRef<number | undefined>(undefined);
+
+  const setV = useCallback((screen: Screen, v: V) => {
+    setVs((old) => {
+      if (old[screen] === v) return old;
+      const next = { ...old, [screen]: v };
+      save('raynlens.v', next);
+      return next;
+    });
+  }, []);
 
   const t = useMemo(() => makeT(lang), [lang]);
   const f = useMemo(() => makeFmt(lang), [lang]);
@@ -80,8 +110,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       say,
       sayKey: (key, vars) => say(t(key, vars)),
       soon: () => say(t('soon')),
+      vs,
+      setV,
     }),
-    [lang, t, f, watched, toast, say],
+    [lang, t, f, watched, toast, say, vs, setV],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -94,13 +126,15 @@ export function useApp(): AppValue {
 }
 
 // ---------------------------------------------------------------- routes: #sale and #lot-1042
+// A letter at the end picks a layout proposal: #sale-b, #lot-1042-c.
 
-export type Route = { name: 'sale' } | { name: 'lot'; id: string };
+export type Route = { name: 'sale'; v?: V } | { name: 'lot'; id: string; v?: V };
 
 function parse(hash: string): Route {
-  const m = /^#?lot-(\d{4})$/.exec(hash);
-  if (m && CAR_BY_ID.has(m[1])) return { name: 'lot', id: m[1] };
-  return { name: 'sale' };
+  const lot = /^#?lot-(\d{4})(?:-([abcd]))?$/.exec(hash);
+  if (lot && CAR_BY_ID.has(lot[1])) return { name: 'lot', id: lot[1], v: lot[2] as V | undefined };
+  const sale = /^#?sale-([abcd])$/.exec(hash);
+  return { name: 'sale', v: sale?.[1] as V | undefined };
 }
 
 export function useRoute(): Route {
@@ -115,6 +149,8 @@ export function useRoute(): Route {
 
 export const lotHref = (id: string) => `#lot-${id}`;
 export const SALE_HREF = '#sale';
+/** The address of a screen with its proposal letter, to share or reload it as shown. */
+export const hrefWith = (route: Route, v: V) => (route.name === 'lot' ? `#lot-${route.id}-${v}` : `#sale-${v}`);
 
 export function cx(...names: (string | false | null | undefined)[]): string {
   return names.filter(Boolean).join(' ');

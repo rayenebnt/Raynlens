@@ -70,14 +70,35 @@ export const bandOf = (score: number): Band => (score >= 70 ? 'good' : score >= 
 export const specGroup = (s: Specs): SpecGroup => (s === 'GCC' ? 'GCC' : s === 'US' ? 'US' : 'OTHER');
 const scoreOf = (margin: number, conf: Conf) => clamp(Math.round(40 + 300 * margin + CONF_ADJ[conf]), 3, 97);
 
+// ---------------------------------------------------------------- the money at any purchase price
+
+type Money = Pick<Base, 'resale' | 'likely' | 'auctionFee' | 'transfer' | 'transport' | 'repairs'>;
+
+const repairsOf = (b: Pick<Base, 'repairs'>) => b.repairs.reduce((s, x) => s + x.amount, 0);
+/** Auction house fees grow with the price (about 3%). */
+export const feeAt = (b: Money, price: number) => roundTo((b.auctionFee * price) / b.likely, 50);
+export const costsAt = (b: Money, price: number) => feeAt(b, price) + repairsOf(b) + b.transfer + b.transport;
+export const profitAt = (b: Money, price: number) => b.resale - price - costsAt(b, price);
+export const marginAt = (b: Money, price: number) => profitAt(b, price) / (price + costsAt(b, price));
+
+/** Highest price, in steps of 500, that still leaves this margin after costs. */
+export function maxBidFor(b: Money, margin: number): number {
+  const guess = Math.floor((b.resale / (1 + margin) - b.likely * 0.03 - repairsOf(b) - b.transfer - b.transport) / 500) * 500;
+  let p = guess + 3000;
+  while (p > 500 && marginAt(b, p) < margin) p -= 500;
+  return p;
+}
+/** Highest price, in steps of 500, at which the car does not lose money. */
+export const breakEvenOf = (b: Money) => maxBidFor(b, 0);
+
 const NOW = Date.now();
 
 function derive(b: Base, comps: Comp[], sales: PastSale[]): Car {
-  const repairsTotal = b.repairs.reduce((s, x) => s + x.amount, 0);
+  const repairsTotal = repairsOf(b);
   const costs = b.auctionFee + repairsTotal + b.transfer + b.transport;
   const profit = b.resale - b.likely - costs;
   const margin = profit / (b.likely + costs);
-  const maxBid = Math.floor((b.resale / (1 + TARGET_MARGIN) - costs) / 500) * 500;
+  const maxBid = maxBidFor(b, TARGET_MARGIN);
   const conf = confOf(b.compsTotal, b.salesTotal);
   const score = scoreOf(margin, conf);
   return {

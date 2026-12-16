@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 // One clock for the whole page: every countdown reads it, so they all tick together.
 let now = Date.now();
@@ -27,6 +27,16 @@ export function useNow(): number {
 }
 
 export const nowMs = () => now;
+
+/** A slower clock, for things that change by the minute (what closes within the hour, the time axis). */
+export function useEvery(ms: number): number {
+  const [at, setAt] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setAt(Date.now()), ms);
+    return () => window.clearInterval(id);
+  }, [ms]);
+  return at;
+}
 
 /** 02:14:36, or null once the lot has closed. */
 export function clock(ms: number): string | null {

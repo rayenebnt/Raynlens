@@ -1,0 +1,574 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import type { Fmt, T } from '../../lib/i18n';
+import { CARS, specGroup, YEARS, type Band, type Car, type SpecGroup } from '../../lib/data';
+import { cx, lotHref, useApp } from '../../lib/app';
+import { BandIcon, Countdown, Icon, ScoreBadge, SpecsTag } from '../../components/bits';
+import { CarArt } from '../../components/CarArt';
+import { Sheet } from '../../components/chrome';
+
+// The list state, filters and controls shared by the four list proposals.
+
+export type Sort = 'deal' | 'end' | 'priceAsc' | 'priceDesc';
+export interface Filters {
+  bands: Band[];
+  makes: string[];
+  yearMin: number | null;
+  yearMax: number | null;
+  kmMax: number | null;
+  budgetMax: number | null;
+  specs: SpecGroup[];
+}
+export interface ListUi { sort: Sort; filters: Filters; q: string }
+
+export const NO_FILTERS: Filters = { bands: [], makes: [], yearMin: null, yearMax: null, kmMax: null, budgetMax: null, specs: [] };
+export const START_UI: ListUi = { sort: 'deal', filters: NO_FILTERS, q: '' };
+
+const SORTS: Sort[] = ['deal', 'end', 'priceAsc', 'priceDesc'];
+export const BANDS: Band[] = ['good', 'fair', 'risky'];
+const SPEC_GROUPS: SpecGroup[] = ['GCC', 'US', 'OTHER'];
+const KM_STEPS = [50000, 100000, 150000, 200000];
+export const BUDGET_STEPS = [50000, 100000, 150000, 250000];
+const ALL_MAKES = [...new Set(CARS.map((c) => c.make))];
+
+type Facet = 'bands' | 'makes' | 'specs';
+
+export function matches(c: Car, f: Filters, q: string, skip?: Facet): boolean {
+  const query = q.trim().toLowerCase();
+  return (
+    (skip === 'bands' || !f.bands.length || f.bands.includes(c.band)) &&
+    (skip === 'makes' || !f.makes.length || f.makes.includes(c.make)) &&
+    (skip === 'specs' || !f.specs.length || f.specs.includes(specGroup(c.specs))) &&
+    (f.yearMin == null || c.year >= f.yearMin) &&
+    (f.yearMax == null || c.year <= f.yearMax) &&
+    (f.kmMax == null || c.km <= f.kmMax) &&
+    (f.budgetMax == null || c.bid <= f.budgetMax) &&
+    (!query || `${c.name} ${c.id} lot ${c.id}`.toLowerCase().includes(query))
+  );
+}
+
+export function sortCars(cars: Car[], sort: Sort, at: number): Car[] {
+  const open = (c: Car) => (c.endsAt > at ? 0 : 1);
+  const xs = cars.slice();
+  if (sort === 'deal') xs.sort((a, b) => open(a) - open(b) || b.score - a.score || a.endsAt - b.endsAt);
+  if (sort === 'end') xs.sort((a, b) => open(a) - open(b) || a.endsAt - b.endsAt);
+  if (sort === 'priceAsc') xs.sort((a, b) => open(a) - open(b) || a.bid - b.bid);
+  if (sort === 'priceDesc') xs.sort((a, b) => open(a) - open(b) || b.bid - a.bid);
+  return xs;
+}
+
+export function countBy<K extends string>(cars: Car[], key: (c: Car) => K): Partial<Record<K, number>> {
+  const out: Partial<Record<K, number>> = {};
+  for (const c of cars) out[key(c)] = (out[key(c)] ?? 0) + 1;
+  return out;
+}
+
+export function toggled<V>(list: V[], v: V): V[] {
+  return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
+}
+
+// ---------------------------------------------------------------- the model each proposal reads
+
+type SheetName = null | 'filters' | 'sort';
+
+export interface ListModel {
+  ui: ListUi;
+  setUi(ui: ListUi): void;
+  /** Cars that pass the filters, in the chosen order. */
+  shown: Car[];
+  tags: ActiveTag[];
+  countText: string;
+  setFilters(f: Filters): void;
+  setSort(s: Sort): void;
+  sheet: SheetName;
+  setSheet(s: SheetName): void;
+  clearAll(): void;
+}
+
+export function useListModel(ui: ListUi, setUi: (ui: ListUi) => void): ListModel {
+  const { t, f } = useApp();
+  const [sheet, setSheet] = useState<SheetName>(null);
+  const [sortedAt, setSortedAt] = useState(() => Date.now());
+
+  const shown = useMemo(() => sortCars(CARS.filter((c) => matches(c, ui.filters, ui.q)), ui.sort, sortedAt), [ui, sortedAt]);
+  const setFilters = (filters: Filters) => setUi({ ...ui, filters });
+  const tags = activeTags(ui.filters, setFilters, t, f);
+  const countText =
+    shown.length !== CARS.length
+      ? t('list.of', { n: shown.length, total: CARS.length })
+      : shown.length === 1
+        ? t('list.count1')
+        : t('list.count', { n: shown.length });
+
+  return {
+    ui,
+    setUi,
+    shown,
+    tags,
+    countText,
+    setFilters,
+    setSort: (sort) => {
+      setSortedAt(Date.now());
+      setUi({ ...ui, sort });
+    },
+    sheet,
+    setSheet,
+    clearAll: () => setUi({ ...ui, filters: NO_FILTERS, q: '' }),
+  };
+}
+
+// ---------------------------------------------------------------- active filters, as removable tags
+
+export interface ActiveTag { key: string; label: string; icon?: ReactNode; remove(): void }
+
+function activeTags(fl: Filters, set: (f: Filters) => void, t: T, f: Fmt): ActiveTag[] {
+  const out: ActiveTag[] = [];
+  for (const b of fl.bands)
+    out.push({ key: `b-${b}`, label: t(`bandShort.${b}`), icon: <span className={`tag__icon is-${b}`}><BandIcon band={b} /></span>, remove: () => set({ ...fl, bands: toggled(fl.bands, b) }) });
+  for (const m of fl.makes) out.push({ key: `m-${m}`, label: m, remove: () => set({ ...fl, makes: toggled(fl.makes, m) }) });
+  if (fl.yearMin != null || fl.yearMax != null) {
+    const label =
+      fl.yearMin != null && fl.yearMax != null
+        ? t('tag.yearRange', { a: fl.yearMin, b: fl.yearMax })
+        : fl.yearMin != null
+          ? t('tag.yearFrom', { y: fl.yearMin })
+          : t('tag.yearTo', { y: fl.yearMax ?? '' });
+    out.push({ key: 'year', label, remove: () => set({ ...fl, yearMin: null, yearMax: null }) });
+  }
+  if (fl.kmMax != null) out.push({ key: 'km', label: t('tag.km', { km: f.km(fl.kmMax) }), remove: () => set({ ...fl, kmMax: null }) });
+  if (fl.budgetMax != null)
+    out.push({ key: 'budget', label: t('tag.budget', { aed: f.aedK(fl.budgetMax) }), remove: () => set({ ...fl, budgetMax: null }) });
+  for (const s of fl.specs) out.push({ key: `s-${s}`, label: t(`specs.${s}`), remove: () => set({ ...fl, specs: toggled(fl.specs, s) }) });
+  return out;
+}
+
+export function TagList({ m }: { m: ListModel }) {
+  const { t } = useApp();
+  if (!m.tags.length) return null;
+  return (
+    <ul className="tags">
+      {m.tags.map((x) => (
+        <li key={x.key} className="tag num">
+          {x.icon}
+          {x.label}
+          <button type="button" aria-label={t('f.remove', { label: x.label })} onClick={x.remove}>
+            <Icon name="close" size={14} />
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------------------------------------------------------------- controls
+
+export function SortSeg({ m }: { m: ListModel }) {
+  const { t } = useApp();
+  const s = m.ui.sort;
+  return (
+    <div className="seg" role="group" aria-label={t('sort.label')}>
+      <button type="button" aria-pressed={s === 'deal'} onClick={() => m.setSort('deal')}>
+        {t('sort.deal')}
+      </button>
+      <button type="button" aria-pressed={s === 'end'} onClick={() => m.setSort('end')}>
+        {t('sort.end')}
+      </button>
+      <button
+        type="button"
+        aria-pressed={s === 'priceAsc' || s === 'priceDesc'}
+        aria-label={t(s === 'priceAsc' ? 'sort.priceDesc' : 'sort.priceAsc')}
+        onClick={() => m.setSort(s === 'priceAsc' ? 'priceDesc' : 'priceAsc')}
+      >
+        {t('sort.price')}
+        <Icon name={s === 'priceDesc' ? 'arrowDown' : 'arrowUp'} size={14} />
+      </button>
+    </div>
+  );
+}
+
+/** Mobile: sort and filter buttons, then the active filters in one line. */
+export function MobileControls({ m, sort = true }: { m: ListModel; sort?: boolean }) {
+  const { t } = useApp();
+  return (
+    <>
+      <div className="mctl m-only">
+        {sort && (
+          <button type="button" className="mbtn mbtn--grow" onClick={() => m.setSheet('sort')} aria-haspopup="dialog">
+            <span className="mbtn__v">
+              <Icon name="sort" size={16} />
+              <span className="sr">{t('sort.label')}, </span>
+              <span className="v">{t(`sort.${m.ui.sort}`)}</span>
+            </span>
+            <Icon name="down" size={16} />
+          </button>
+        )}
+        <button type="button" className={cx('mbtn', !sort && 'mbtn--grow mbtn--start')} onClick={() => m.setSheet('filters')} aria-haspopup="dialog">
+          <Icon name="sliders" size={16} />
+          {t('f.title')}
+          {m.tags.length > 0 && <span className="badge">{m.tags.length}</span>}
+        </button>
+      </div>
+      <p className="fline m-only num" aria-live="polite">
+        {[...m.tags.map((x) => x.label), m.countText].join(' · ')}
+      </p>
+    </>
+  );
+}
+
+/** Desktop: verdict chips, budget, all filters, count and sort in one row (proposals B, C and D). */
+export function QuickBar({ m, sort = true, bands = true, children }: { m: ListModel; sort?: boolean; bands?: boolean; children?: ReactNode }) {
+  const { t, f } = useApp();
+  const fl = m.ui.filters;
+  const bandCounts = countBy(CARS.filter((c) => matches(c, fl, m.ui.q, 'bands')), (c) => c.band);
+  const others = m.tags.filter((x) => (bands ? !x.key.startsWith('b-') : true) && x.key !== 'budget').length;
+  return (
+    <div className="qbar d-only">
+      {bands && <div className="chips" role="group" aria-label={t('f.score')}>
+        {BANDS.map((b) => (
+          <button
+            key={b}
+            type="button"
+            className={cx('chip', `is-${b}`)}
+            aria-pressed={fl.bands.includes(b)}
+            onClick={() => m.setFilters({ ...fl, bands: toggled(fl.bands, b) })}
+          >
+            <BandIcon band={b} />
+            {t(`bandShort.${b}`)}
+            <small className="num">{bandCounts[b] ?? 0}</small>
+          </button>
+        ))}
+      </div>}
+      <label className="qsel" htmlFor="qb-budget">
+        <span className="lbl">{t('f.budgetShort')}</span>
+        <span className="sel">
+          <select
+            id="qb-budget"
+            value={fl.budgetMax ?? ''}
+            onChange={(e) => m.setFilters({ ...fl, budgetMax: e.target.value ? Number(e.target.value) : null })}
+          >
+            <option value="">{t('f.anyBudget')}</option>
+            {BUDGET_STEPS.map((o) => (
+              <option key={o} value={o}>
+                {t('f.budgetUpTo', { aed: f.aedK(o) })}
+              </option>
+            ))}
+          </select>
+          <Icon name="down" size={16} />
+        </span>
+      </label>
+      <button type="button" className="btn btn--line btn--sm" onClick={() => m.setSheet('filters')} aria-haspopup="dialog">
+        <Icon name="sliders" size={16} />
+        {t('f.all')}
+        {others > 0 && <span className="badge">{others}</span>}
+      </button>
+      {children}
+      <p className="qbar__count num" aria-live="polite">
+        {m.countText}
+      </p>
+      {sort && <SortSeg m={m} />}
+    </div>
+  );
+}
+
+export function EmptyList({ m }: { m: ListModel }) {
+  const { t } = useApp();
+  return (
+    <div className="empty">
+      <p>{t('list.empty')}</p>
+      <button type="button" className="btn btn--line" onClick={m.clearAll}>
+        {t('list.clear')}
+      </button>
+    </div>
+  );
+}
+
+/** The sort and filter dialogs: bottom sheets on a phone, a side panel on a computer. */
+export function ListSheets({ m }: { m: ListModel }) {
+  const { t } = useApp();
+  const n = m.shown.length;
+  return (
+    <>
+      {m.sheet === 'sort' && (
+        <Sheet id="sort" title={t('sort.title')} onClose={() => m.setSheet(null)}>
+          <div className="radios" role="group" aria-labelledby="sort-t">
+            {SORTS.map((s) => (
+              <button
+                key={s}
+                type="button"
+                aria-pressed={m.ui.sort === s}
+                className="radio"
+                onClick={() => {
+                  m.setSort(s);
+                  m.setSheet(null);
+                }}
+              >
+                {t(`sort.${s}`)}
+                <span className="radio__dot" aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+      {m.sheet === 'filters' && (
+        <Sheet
+          id="filters"
+          title={t('f.title')}
+          onClose={() => m.setSheet(null)}
+          footer={
+            <>
+              <button type="button" className="btn btn--line" onClick={() => m.setFilters(NO_FILTERS)}>
+                {t('f.reset')}
+              </button>
+              <button type="button" className="btn btn--pri" onClick={() => m.setSheet(null)}>
+                {n === 1 ? t('f.show1') : t('f.show', { n })}
+              </button>
+            </>
+          }
+        >
+          <FilterPanel idp="fp-m" filters={m.ui.filters} q={m.ui.q} setFilters={m.setFilters} />
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- the filter panel
+
+export function FilterPanel({ idp, filters, q, setFilters }: { idp: string; filters: Filters; q: string; setFilters(f: Filters): void }) {
+  const { t, f } = useApp();
+  const [allMakes, setAllMakes] = useState(false);
+
+  const bandCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'bands')), (c) => c.band);
+  const makeCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'makes')), (c) => c.make);
+  const specCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'specs')), (c) => specGroup(c.specs));
+  const makes = ALL_MAKES.slice().sort((a, b) => (makeCounts[b] ?? 0) - (makeCounts[a] ?? 0) || a.localeCompare(b));
+  const visibleMakes = allMakes ? makes : makes.filter((m, i) => i < 8 || filters.makes.includes(m));
+
+  return (
+    <div className="fp">
+      <section className="fg" aria-labelledby={`${idp}-score`}>
+        <h3 className="lbl" id={`${idp}-score`}>
+          {t('f.score')}
+        </h3>
+        <div className="chips">
+          {BANDS.map((b) => (
+            <button
+              key={b}
+              type="button"
+              className={cx('chip', `is-${b}`)}
+              aria-pressed={filters.bands.includes(b)}
+              onClick={() => setFilters({ ...filters, bands: toggled(filters.bands, b) })}
+            >
+              <BandIcon band={b} />
+              {t(`bandShort.${b}`)}
+              <small className="num">{bandCounts[b] ?? 0}</small>
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="fg" aria-labelledby={`${idp}-make`}>
+        <h3 className="lbl" id={`${idp}-make`}>
+          {t('f.make')}
+        </h3>
+        <ul className="checks">
+          {visibleMakes.map((m) => (
+            <li key={m}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={filters.makes.includes(m)}
+                  onChange={() => setFilters({ ...filters, makes: toggled(filters.makes, m) })}
+                />
+                <span>{m}</span>
+                <span className="cnt num">{makeCounts[m] ?? 0}</span>
+              </label>
+            </li>
+          ))}
+        </ul>
+        {makes.length > 8 && (
+          <button type="button" className="link num" aria-expanded={allMakes} onClick={() => setAllMakes(!allMakes)}>
+            {allMakes ? t('f.fewerMakes') : t('f.allMakes', { n: makes.length })}
+          </button>
+        )}
+      </section>
+
+      <section className="fg" aria-labelledby={`${idp}-year`}>
+        <h3 className="lbl" id={`${idp}-year`}>
+          {t('f.year')}
+        </h3>
+        <div className="row2">
+          <Select
+            id={`${idp}-ymin`}
+            label={t('f.from')}
+            value={filters.yearMin}
+            options={YEARS.filter((y) => filters.yearMax == null || y <= filters.yearMax)}
+            any={t('f.any')}
+            show={String}
+            onChange={(v) => setFilters({ ...filters, yearMin: v })}
+          />
+          <Select
+            id={`${idp}-ymax`}
+            label={t('f.to')}
+            value={filters.yearMax}
+            options={YEARS.filter((y) => filters.yearMin == null || y >= filters.yearMin)}
+            any={t('f.any')}
+            show={String}
+            onChange={(v) => setFilters({ ...filters, yearMax: v })}
+          />
+        </div>
+      </section>
+
+      <section className="fg" aria-labelledby={`${idp}-km`}>
+        <h3 className="lbl" id={`${idp}-km`}>
+          {t('f.km')}
+        </h3>
+        <Select
+          id={`${idp}-kms`}
+          labelledBy={`${idp}-km`}
+          value={filters.kmMax}
+          options={KM_STEPS}
+          any={t('f.any')}
+          show={(v) => t('f.kmUpTo', { km: f.km(v) })}
+          onChange={(v) => setFilters({ ...filters, kmMax: v })}
+        />
+      </section>
+
+      <section className="fg" aria-labelledby={`${idp}-budget`}>
+        <h3 className="lbl" id={`${idp}-budget`}>
+          {t('f.budget')}
+        </h3>
+        <Select
+          id={`${idp}-bud`}
+          labelledBy={`${idp}-budget`}
+          value={filters.budgetMax}
+          options={BUDGET_STEPS}
+          any={t('f.any')}
+          show={(v) => t('f.budgetUpTo', { aed: f.aedK(v) })}
+          onChange={(v) => setFilters({ ...filters, budgetMax: v })}
+        />
+      </section>
+
+      <section className="fg" aria-labelledby={`${idp}-specs`}>
+        <h3 className="lbl" id={`${idp}-specs`}>
+          {t('f.specs')}
+        </h3>
+        <div className="chips">
+          {SPEC_GROUPS.map((s) => (
+            <button
+              key={s}
+              type="button"
+              className="chip"
+              aria-pressed={filters.specs.includes(s)}
+              onClick={() => setFilters({ ...filters, specs: toggled(filters.specs, s) })}
+            >
+              {t(`specs.${s}`)}
+              <small className="num">{specCounts[s] ?? 0}</small>
+            </button>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export function Select({
+  id,
+  label,
+  labelledBy,
+  value,
+  options,
+  any,
+  show,
+  onChange,
+}: {
+  id: string;
+  label?: string;
+  labelledBy?: string;
+  value: number | null;
+  options: number[];
+  any: string;
+  show(v: number): string;
+  onChange(v: number | null): void;
+}) {
+  return (
+    <div className="fld">
+      {label && (
+        <label className="fld__l" htmlFor={id}>
+          {label}
+        </label>
+      )}
+      <span className="sel">
+        <select
+          id={id}
+          aria-labelledby={labelledBy}
+          value={value ?? ''}
+          onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}
+        >
+          <option value="">{any}</option>
+          {options.map((o) => (
+            <option key={o} value={o}>
+              {show(o)}
+            </option>
+          ))}
+        </select>
+        <Icon name="down" size={16} />
+      </span>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- one car
+
+export function CarRow({ car }: { car: Car }) {
+  const { t, f, watched, toggleWatch } = useApp();
+  const on = watched.has(car.id);
+  return (
+    <li className="row">
+      <div className="row__img">
+        <CarArt car={car} />
+      </div>
+      <div className="row__main">
+        <h3 className="row__name">
+          <a className="row__link" href={lotHref(car.id)}>
+            {car.name}
+          </a>
+        </h3>
+        <p className="row__meta num">
+          <span>{car.year}</span>
+          <span aria-hidden="true">·</span>
+          <span>{f.km(car.km)}</span>
+          <span aria-hidden="true">·</span>
+          <SpecsTag specs={car.specs} />
+          <span className="row__lot d-only" aria-hidden="true">
+            ·
+          </span>
+          <span className="row__lot d-only">{t('list.lot', { id: car.id })}</span>
+        </p>
+        <p className="row__live num m-only">
+          <b>{f.aed(car.bid)}</b>
+          <Countdown endsAt={car.endsAt} />
+        </p>
+      </div>
+      <div className="row__bid d-only num">
+        <b>{f.aed(car.bid)}</b>
+        <small>{t('list.bids', { n: car.bids })}</small>
+      </div>
+      <div className="row__time d-only">
+        <Countdown endsAt={car.endsAt} />
+      </div>
+      <div className={cx('row__max d-only num', car.bid > car.maxBid && 'is-over')}>
+        {car.maxBid > 0 ? f.aed(car.maxBid) : '—'}
+      </div>
+      <ScoreBadge car={car} />
+      <button
+        type="button"
+        className={cx('row__watch d-only', on && 'is-on')}
+        aria-pressed={on}
+        aria-label={t(on ? 'watch.off' : 'watch.on', { name: car.name })}
+        onClick={() => toggleWatch(car.id)}
+      >
+        <Icon name="star" filled={on} size={18} />
+      </button>
+    </li>
+  );
+}
