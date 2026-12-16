@@ -25,6 +25,9 @@ Les écrans :
 | 7. Voitures suivies : enchère actuelle, enchère max et temps restant, regroupées par heure de clôture | `#watchlist` | `src/screens/Watchlist.tsx` |
 | 8. Alertes (Pro) : dernières alertes, recherches enregistrées, rappels, alertes d'enchère par voiture | `#alerts` | `src/screens/Alerts.tsx` |
 | 9. Historique des prix (Pro), dans l'analyse : prix d'adjudication et valeur de revente sur 12 mois, en graphique ou en tableau | `#lot-1107` en Pro | `src/screens/car/History.tsx` |
+| 10. Mon compte : formule, renouvellement, changement de formule ou résiliation, factures, préférences | `#account` | `src/screens/Account.tsx` |
+| 11. Espace Marchand : équipe de 3 comptes, export des analyses en CSV ou Excel | `#merchant` | `src/screens/Merchant.tsx` |
+| 12. Méthode et précision : ce que veut dire chaque chiffre, et l'écart entre nos estimations et les prix finaux | `#method` | `src/screens/Method.tsx` |
 
 Le lot 1042 sert d'exemple : son analyse reste ouverte à tous, comme sur l'accueil.
 
@@ -35,7 +38,20 @@ Le lot 1042 sert d'exemple : son analyse reste ouverte à tous, comme sur l'accu
 - Pro : 199 AED par mois ou 1 990 AED par an (2 mois offerts). Les 50 premiers abonnés mensuels paient 149 AED par mois tant qu'ils restent abonnés (13 places sont déjà prises dans la maquette).
 - Marchand : 699 AED par mois, tout le Pro plus 3 comptes et l'export des données.
 - Paiement : sur le site, un bouton « payer par carte » ; dans l'appli (version mobile), l'achat intégré de l'App Store ou de Google Play. Aucun vrai paiement, aucun champ de carte : un clic active la formule.
-- Une bande « Maquette » en haut de l'écran (hors produit) montre le site en visiteur, en compte gratuit ou en formule payante. Le compte est gardé dans le navigateur.
+- Une bande « Maquette » en haut de l'écran (hors produit) montre le site en visiteur, en compte gratuit, en Pro ou en Marchand. Le compte est gardé dans le navigateur.
+
+### Compte, abonnement et espace Marchand
+
+- **Mon compte** (bouton du compte, en haut à droite) : la formule et son état (active, se termine le…, pass qui expire dans…), le prix et la date du prochain paiement, le prix fondateur garanti, puis les actions selon la formule : passer à l'annuel, passer à Marchand, revenir à Pro à la fin du mois payé, résilier (la formule reste active jusqu'à la fin de la période payée, et on peut revenir sur la résiliation).
+- **Factures** des paiements par carte, avec un bouton PDF (simulé). Préférences : langue et nouveautés par e-mail. Déconnexion et suppression du compte.
+- **Abonnement acheté dans l'appli** : il se gère chez Apple ou Google. La page le dit, n'offre ni résiliation ni changement de formule, et montre le chemin dans les réglages du téléphone ; les reçus viennent d'Apple ou de Google. Pour le voir : sur mobile, payer avec l'App Store ou Google Play.
+- **Espace Marchand** : le titulaire invite 2 collègues par e-mail (3 comptes en tout ; chacun garde ses voitures suivies et ses alertes), renvoie ou annule une invitation, retire un membre. Export des analyses d'une vente (dès que son catalogue sort), des voitures suivies ou de l'historique des prix, en CSV ou en Excel, avec un aperçu des premières lignes, les exports récents et un envoi automatique de chaque nouveau catalogue. Aucun fichier n'est vraiment téléchargé. Sans la formule Marchand, la page montre ce qu'elle apporte et un aperçu d'export.
+
+### Méthode et précision
+
+- La page explique les sept chiffres d'une analyse (valeur de revente, prix probable, frais, profit, enchère max, score, confiance) sur l'exemple du lot 1042, puis la précision : écart entre le prix probable affiché avant la vente et le prix final, en graphique (au survol, au toucher ou au clavier) ou en tableau, l'écart par niveau de confiance, les derniers résultats (erreurs comprises) et les cas où l'on se trompe le plus.
+- **Les chiffres de précision sont des données d'exemple**, signalées comme telles sur la page : les vrais viendront des premiers mois du service.
+- La page est liée depuis le pied de page, les questions fréquentes de l'accueil, l'analyse d'une voiture et le compte.
 
 ### Fonctions Pro
 
@@ -64,15 +80,16 @@ npm run dev
 
 - `src/lib/data.ts` : voitures d'exemple et règles de calcul.
 - `src/lib/sales.ts` : calendrier d'exemple des ventes à venir.
-- `src/lib/plans.ts` : prix des formules et places de membres fondateurs.
-- `src/lib/i18n.ts`, `i18n-site.ts` et `i18n-pro.ts` : textes anglais et français, formats (AED, km, dates, heure des Émirats) et pluriels arabes ; `i18n-ar-core.ts`, `i18n-ar-site.ts` et `i18n-ar-pro.ts` : les textes arabes.
+- `src/lib/plans.ts` : prix des formules, places de membres fondateurs, fin de période et paiements (factures) d'un compte.
+- `src/lib/track.ts` : chiffres de précision d'exemple (page Méthode).
+- `src/lib/i18n.ts`, `i18n-site.ts`, `i18n-pro.ts` et `i18n-acct.ts` : textes anglais et français, formats (AED, km, dates, heure des Émirats) et pluriels arabes ; `i18n-ar-core.ts`, `i18n-ar-site.ts`, `i18n-ar-pro.ts` et `i18n-ar-acct.ts` : les textes arabes.
 - `src/lib/alerts.ts` : recherches enregistrées, rappels et alertes reçues (simulées) ; `src/lib/history.ts` : historique des prix d'exemple ; `src/lib/unread.ts` : nombre d'alertes non lues.
-- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite), voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-1042`, `#pricing`, `#watchlist`, `#alerts`).
-- `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `account.tsx` pour la bande « Maquette », l'inscription, le paiement simulé, le compte et l'offre Pro ; `RuleSheet.tsx` pour le formulaire d'alerte ; `lock.tsx` pour les chiffres floutés.
+- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite), voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-1042`, `#pricing`, `#watchlist`, `#alerts`, `#account`, `#merchant`, `#method`).
+- `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `account.tsx` pour la bande « Maquette », l'inscription, le paiement simulé et l'offre Pro ; `RuleSheet.tsx` pour le formulaire d'alerte ; `lock.tsx` pour les chiffres floutés.
 - `src/screens/` : un fichier par écran ; `plans.tsx` regroupe les cartes de formules, le bandeau membres fondateurs et le comparatif, partagés par l'accueil et les tarifs.
 - `src/screens/list/` : la liste d'une vente (`ListPicks`) et ce qu'elle partage avec les filtres (`model.tsx`).
 - `src/screens/car/` : les blocs de l'analyse (`parts.tsx`), le déblocage (`Unlock.tsx`) et l'historique des prix (`History.tsx`).
-- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés ; `pro.css` : voitures suivies, alertes, historique des prix et réglages de l'arabe.
+- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés ; `pro.css` : voitures suivies, alertes, historique des prix et réglages de l'arabe ; `acct.css` : compte, espace Marchand et méthode.
 - `src/styles/fonts.ts` et `src/styles/fonts-ar.css` : chargement de Rubik (lettres latines, et arabes à la demande).
 
 ### Règles de calcul de la maquette

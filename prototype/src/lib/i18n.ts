@@ -4,9 +4,11 @@
 
 import { EN_S, FR_S } from './i18n-site';
 import { EN_P, FR_P } from './i18n-pro';
+import { EN_A, FR_A } from './i18n-acct';
 import { AR_CORE } from './i18n-ar-core';
 import { AR_S } from './i18n-ar-site';
 import { AR_P } from './i18n-ar-pro';
+import { AR_A } from './i18n-ar-acct';
 
 export type Lang = 'en' | 'fr' | 'ar';
 export const LANGS: Lang[] = ['en', 'fr', 'ar'];
@@ -299,6 +301,7 @@ const en = {
   'ok.noDamage': 'No damage reported',
   ...EN_S,
   ...EN_P,
+  ...EN_A,
 } as const;
 
 export type Key = keyof typeof en;
@@ -590,12 +593,16 @@ const fr: Record<Key, string> = {
   'ok.noDamage': 'Aucun dommage signalé',
   ...FR_S,
   ...FR_P,
+  ...FR_A,
 };
+
+// French: "e-mail" never breaks after its hyphen (a word joiner holds the two halves).
+const french = Object.fromEntries(Object.entries(fr).map(([k, v]) => [k, v.replace(/([Ee])-mail/g, '$1-\u2060mail')])) as Record<Key, string>;
 
 // Arabic: one file per English source (core, site, Pro). A percentage written in a sentence
 // ("10%") is isolated so it reads left to right, like the formatted ones (Fmt.pct).
 const arabic = Object.fromEntries(
-  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
+  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
 ) as Record<Key, string>;
 
 export type Vars = Record<string, string | number>;
@@ -605,7 +612,7 @@ export type T = (key: Key, vars?: Vars) => string;
 const PLURAL = /\{(\w+)\|([^{}]*)\}/g;
 
 export function makeT(lang: Lang): T {
-  const dict: Record<Key, string> = lang === 'fr' ? fr : lang === 'ar' ? arabic : en;
+  const dict: Record<Key, string> = lang === 'fr' ? french : lang === 'ar' ? arabic : en;
   const rules = new Intl.PluralRules(LOCALE[lang]);
   return (key, vars) => {
     const s = dict[key] ?? en[key];
@@ -651,6 +658,14 @@ export interface Fmt {
   month(ms: number): string;
   /** August 2026 · août 2026 */
   monthYear(ms: number): string;
+  /** 16 January 2027 · 16 janvier 2027, in UAE time */
+  long(ms: number): string;
+  /** An unsigned rate with one decimal: 4.1% · 4,1 % */
+  rate(x: number): string;
+  /** A signed whole percent, for the axis of a chart: −10% · −10 % */
+  spct(x: number): string;
+  /** A signed number without its unit, for a table: +2,500 · −3,400 */
+  signed(n: number): string;
 }
 
 export function makeFmt(lang: Lang): Fmt {
@@ -668,6 +683,7 @@ export function makeFmt(lang: Lang): Fmt {
   const mf = new Intl.DateTimeFormat(LOCALE[lang], { month: 'short', timeZone: 'Asia/Dubai' });
   const monf = new Intl.DateTimeFormat(LOCALE[lang], { month: 'short', timeZone: 'UTC' });
   const myf = new Intl.DateTimeFormat(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const longf = new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' });
   const noDot = (x: string) => x.replace(/\.$/, '');
   const signOf = (n: number, sign?: boolean) => (n < 0 ? '−' : sign && n > 0 ? '+' : '');
   // In Arabic, a signed number or a percentage stays left to right inside the sentence (an isolate),
@@ -699,5 +715,16 @@ export function makeFmt(lang: Lang): Fmt {
     dayParts: (ms) => ({ wd: noDot(wdf.format(new Date(ms))), d: dnf.format(new Date(ms)), m: noDot(mf.format(new Date(ms))) }),
     month: (ms) => noDot(monf.format(new Date(ms))),
     monthYear: (ms) => myf.format(new Date(ms)),
+    long: (ms) => longf.format(new Date(ms)),
+    rate: (x) => (lang === 'fr' ? `${p1.format(x * 100)} %` : iso(`${p1.format(x * 100)}%`)),
+    signed: (n) => {
+      const s = signOf(n, true) + nf.format(Math.abs(Math.round(n)));
+      return ar ? iso(s) : s;
+    },
+    spct: (x) => {
+      const v = Math.round(x * 100);
+      const s = signOf(v, true) + nf.format(Math.abs(v));
+      return lang === 'fr' ? `${s} %` : iso(`${s}%`);
+    },
   };
 }

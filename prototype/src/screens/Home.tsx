@@ -1,5 +1,5 @@
 import { BAND_COUNT, CAR_BY_ID, CARS, type Car } from '../lib/data';
-import { CALENDAR_HREF, cx, lotHref, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
+import { CALENDAR_HREF, cx, lotHref, METHOD_HREF, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
 import { BandChip, Icon, Logo, SpecsTag, type IconName } from '../components/bits';
 import { CarArt } from '../components/CarArt';
@@ -121,6 +121,12 @@ export function Home() {
                 <p>{t(`faq.${n}.a` as Key)}</p>
               </details>
             ))}
+            <p className="faq__more">
+              <a className="btn btn--text" href={METHOD_HREF}>
+                {t('me.faqLink')}
+                <Icon name="right" size={16} />
+              </a>
+            </p>
           </div>
         </div>
       </section>

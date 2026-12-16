@@ -2,8 +2,9 @@
 import type { Key } from './i18n';
 import type { SKey } from './i18n-site';
 import type { ProKey } from './i18n-pro';
+import type { AKey } from './i18n-acct';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey>, string> = {
+export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey>, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',

@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { CAR_BY_ID } from '../lib/data';
-import { cx, isPaid, PRICING_HREF, useApp, type Offer, type ProFeature } from '../lib/app';
+import { PRICING_HREF, useApp, type DemoPlan, type Offer, type ProFeature } from '../lib/app';
 import { foundersLeft, isFounderOffer, isPass, PRICE, priceOf } from '../lib/plans';
 import { RuleSheet } from './RuleSheet';
 import { Icon } from './bits';
@@ -8,9 +7,12 @@ import { Sheet } from './chrome';
 
 // ---------------------------------------------------------------- the prototype switch (not part of the product)
 
+const DEMO: DemoPlan[] = ['visitor', 'free', 'pro', 'merchant'];
+
 export function DemoBar() {
   const { t, account, viewAs } = useApp();
-  const now = account.plan === 'visitor' ? 'visitor' : account.plan === 'free' ? 'free' : 'pro';
+  // A pass is none of the four: no button is pressed then.
+  const now = account.plan;
   return (
     <aside className="demo" aria-labelledby="demo-k">
       <div className="wrap demo__in">
@@ -21,7 +23,7 @@ export function DemoBar() {
           {t('demo.as')}
         </span>
         <div className="demo__seg" role="group" aria-label={t('demo.as')}>
-          {(['visitor', 'free', 'pro'] as const).map((p) => (
+          {DEMO.map((p) => (
             <button key={p} type="button" aria-pressed={now === p} onClick={() => viewAs(p)}>
               <span aria-hidden="true">{t(`demo.${p}S`)}</span>
               <span className="sr">{t(`demo.${p}`)}</span>
@@ -41,8 +43,7 @@ export function Dialogs() {
   if (dialog.kind === 'signup') return <SignUp car={dialog.car} />;
   if (dialog.kind === 'checkout') return <Checkout offer={dialog.offer} />;
   if (dialog.kind === 'pro') return <ProSheet feature={dialog.feature} />;
-  if (dialog.kind === 'rule') return <RuleSheet rule={dialog.rule} />;
-  return <AccountSheet />;
+  return <RuleSheet rule={dialog.rule} />;
 }
 
 /** Alerts and price history come with Pro: what Pro adds, and the way to it. */
@@ -83,7 +84,7 @@ function SignUp({ car }: { car?: string }) {
         className="dlg"
         onSubmit={(e) => {
           e.preventDefault();
-          signUp(car);
+          signUp(car, email);
         }}
       >
         <ul className="ticks">
@@ -163,7 +164,7 @@ function Checkout({ offer }: { offer: Offer }) {
         </div>
 
         <div className="pay d-only">
-          <button type="button" className="btn btn--pri btn--block" onClick={() => buy(offer)}>
+          <button type="button" className="btn btn--pri btn--block" onClick={() => buy(offer, 'card')}>
             <Icon name="card" size={18} />
             {t('pay.card', { aed: f.aed(price) })}
           </button>
@@ -171,42 +172,15 @@ function Checkout({ offer }: { offer: Offer }) {
         </div>
         <div className="pay m-only">
           <p className="lbl">{t('pay.app')}</p>
-          <button type="button" className="btn btn--pri btn--block" onClick={() => buy(offer)}>
+          <button type="button" className="btn btn--pri btn--block" onClick={() => buy(offer, 'apple')}>
             {t('pay.apple')}
           </button>
-          <button type="button" className="btn btn--line btn--block" onClick={() => buy(offer)}>
+          <button type="button" className="btn btn--line btn--block" onClick={() => buy(offer, 'google')}>
             {t('pay.google')}
           </button>
           <p className="dlg__note">{t('pay.appNote')}</p>
         </div>
         <p className="dlg__proto">{t('pay.proto')}</p>
-      </div>
-    </Sheet>
-  );
-}
-
-function AccountSheet() {
-  const { t, f, account, open, logOut } = useApp();
-  const freeCar = account.freeCar ? CAR_BY_ID.get(account.freeCar) : undefined;
-  const paid = isPaid(account.plan);
-  const plan = t(`plan.${account.plan}`) + (account.plan === 'pro' && account.billing === 'year' ? ` · ${t('pl.yearly')}` : '');
-  return (
-    <Sheet id="acct" kind="modal" title={t('acc.sheet')} onClose={() => open(null)}>
-      <div className="dlg">
-        <dl className="acctbox">
-          <div>
-            <dt className="lbl">{t('acc.plan')}</dt>
-            <dd className={cx('acctbox__plan', paid && 'is-paid')}>{plan}</dd>
-          </div>
-        </dl>
-        <p className="dlg__line">{paid ? t('acc.allOpen') : freeCar ? t('acc.freeOn', { name: freeCar.name }) : t('acc.freeLeft')}</p>
-        {account.founder && <p className="dlg__line">{t('acc.founder', { aed: f.aed(PRICE.founder) })}</p>}
-        <a className="btn btn--line btn--block" href={PRICING_HREF} onClick={() => open(null)}>
-          {t('acc.seePlans')}
-        </a>
-        <button type="button" className="btn btn--text btn--block" onClick={logOut}>
-          {t('acc.logout')}
-        </button>
       </div>
     </Sheet>
   );

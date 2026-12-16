@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { adviceOf, checks, DAMAGE, topSale, watchOuts, type Car, type Comp, type PastSale, type Watch } from '../../lib/data';
-import { cx, isPro, SALE_HREF, useApp } from '../../lib/app';
+import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import type { Fmt, T } from '../../lib/i18n';
 import { BandChip, BandIcon, Countdown, Icon, SpecsTag } from '../../components/bits';
 import { CarArt, VIEWS } from '../../components/CarArt';
@@ -607,9 +607,15 @@ export function Breakdown({ car }: { car: Car }) {
   const locked = useLocked();
   return (
     <section className="sec" aria-labelledby="b-title">
-      <h2 className="sec__title" id="b-title">
-        {t('b.title')}
-      </h2>
+      <div className="sec__head">
+        <h2 className="sec__title" id="b-title">
+          {t('b.title')}
+        </h2>
+        <a className="link sec__link" href={METHOD_HREF}>
+          {t('me.carLink')}
+          <Icon name="right" size={14} />
+        </a>
+      </div>
 
       <div className="blk">
         <div className="blk__head">

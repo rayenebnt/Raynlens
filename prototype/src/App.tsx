@@ -10,6 +10,9 @@ import { CarPage } from './screens/CarPage';
 import { Pricing } from './screens/Pricing';
 import { Watchlist } from './screens/Watchlist';
 import { Alerts } from './screens/Alerts';
+import { AccountPage } from './screens/Account';
+import { MerchantPage } from './screens/Merchant';
+import { MethodPage } from './screens/Method';
 
 export function App() {
   return (
@@ -62,7 +65,13 @@ function Shell() {
                 ? t('wl.title')
                 : route.name === 'alerts'
                   ? t('al.title')
-                  : t('foot.tag');
+                  : route.name === 'account'
+                    ? t('acc.sheet')
+                    : route.name === 'merchant'
+                      ? t('mc.title')
+                      : route.name === 'method'
+                        ? t('me.link')
+                        : t('foot.tag');
     document.title = `${name} · Raynlens`;
   }, [route, t]);
 
@@ -92,6 +101,9 @@ function Shell() {
       {route.name === 'pricing' && <Pricing />}
       {route.name === 'watchlist' && <Watchlist />}
       {route.name === 'alerts' && <Alerts />}
+      {route.name === 'account' && <AccountPage />}
+      {route.name === 'merchant' && <MerchantPage />}
+      {route.name === 'method' && <MethodPage />}
       <Footer />
       {route.name !== 'lot' && <BottomNav route={route} />}
       <Dialogs />

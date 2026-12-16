@@ -5,7 +5,7 @@ import { isRtl, LANGS, makeFmt, makeT, type Fmt, type Key, type Lang, type T, ty
 
 // ---------------------------------------------------------------- saved preferences (may be unavailable)
 
-function load<V>(key: string, fallback: V): V {
+export function load<V>(key: string, fallback: V): V {
   try {
     const raw = localStorage.getItem(key);
     return raw ? (JSON.parse(raw) as V) : fallback;
@@ -13,7 +13,7 @@ function load<V>(key: string, fallback: V): V {
     return fallback;
   }
 }
-function save(key: string, value: unknown) {
+export function save(key: string, value: unknown) {
   try {
     localStorage.setItem(key, JSON.stringify(value));
   } catch {
@@ -26,6 +26,8 @@ function save(key: string, value: unknown) {
 export type Plan = 'visitor' | 'free' | 'day' | 'week' | 'pro' | 'merchant';
 export type Paid = Exclude<Plan, 'visitor' | 'free'>;
 export type Billing = 'month' | 'year';
+/** Where a plan was bought: by card on the site, or in the app through Apple or Google. */
+export type Via = 'card' | 'apple' | 'google';
 export interface Account {
   plan: Plan;
   billing: Billing;
@@ -33,15 +35,28 @@ export interface Account {
   founder: boolean;
   /** The car opened with the free analysis of the signup. */
   freeCar: string | null;
+  via: Via;
+  /** When the paid plan started: a pass runs from it, a subscription renews on its day. */
+  since: number;
+  /** Cancelled: the plan stays on until the end of the paid period. */
+  ends: boolean;
+  /** Merchant moving down to Pro at the end of the paid period. */
+  toPro: boolean;
+  /** The address given at signup, if any. */
+  email: string;
 }
 /** What a checkout sells. */
 export interface Offer { plan: Paid; billing: Billing }
 
-const VISITOR: Account = { plan: 'visitor', billing: 'month', founder: false, freeCar: null };
+const VISITOR: Account = { plan: 'visitor', billing: 'month', founder: false, freeCar: null, via: 'card', since: 0, ends: false, toPro: false, email: '' };
+const DAY = 86_400_000;
 const PLANS: Plan[] = ['visitor', 'free', 'day', 'week', 'pro', 'merchant'];
 export const isPaid = (p: Plan): p is Paid => p !== 'visitor' && p !== 'free';
 /** Alerts and price history come with Pro and Merchant only, not with the passes. */
 export const isPro = (p: Plan) => p === 'pro' || p === 'merchant';
+
+/** The plans of the prototype switch. */
+export type DemoPlan = 'visitor' | 'free' | 'pro' | 'merchant';
 
 /** Founding members: the first 50 Pro subscribers. Sample figure for the prototype. */
 export const FOUNDERS = { max: 50, taken: 13 };
@@ -53,7 +68,17 @@ function startAccount(): Account {
   const a = load<Partial<Account>>('raynlens.account', {});
   const plan = PLANS.includes(a.plan as Plan) ? (a.plan as Plan) : 'visitor';
   const freeCar = typeof a.freeCar === 'string' && CAR_BY_ID.has(a.freeCar) ? a.freeCar : null;
-  return { plan, billing: a.billing === 'year' ? 'year' : 'month', founder: a.founder === true, freeCar };
+  return {
+    plan,
+    billing: a.billing === 'year' ? 'year' : 'month',
+    founder: a.founder === true,
+    freeCar,
+    via: a.via === 'apple' || a.via === 'google' ? a.via : 'card',
+    since: typeof a.since === 'number' ? a.since : Date.now(),
+    ends: a.ends === true,
+    toPro: a.toPro === true,
+    email: typeof a.email === 'string' ? a.email.slice(0, 120) : '',
+  };
 }
 
 /** The dialogs any screen can open. */
@@ -61,7 +86,6 @@ export type Dialog =
   | null
   | { kind: 'signup'; car?: string }
   | { kind: 'checkout'; offer: Offer }
-  | { kind: 'account' }
   | { kind: 'pro'; feature: ProFeature }
   | { kind: 'rule'; rule?: AlertRule };
 /** What a Pro upsell is about. */
@@ -98,13 +122,18 @@ interface AppValue {
   /** Whether the full analysis of this car is open: a paid plan, the car of the free analysis, or the example. */
   canSee(id: string): boolean;
   /** Creates the free account; with a car, opens its analysis with the free one. */
-  signUp(car?: string): void;
+  signUp(car?: string, email?: string): void;
   /** Spends the free analysis on this car (asks to sign up first). */
   spendFree(id: string): void;
-  buy(offer: Offer): void;
-  /** The prototype switch: see the site as a visitor, a free account or a paid plan. */
-  viewAs(plan: 'visitor' | 'free' | 'pro'): void;
+  buy(offer: Offer, via?: Via): void;
+  /** The prototype switch: see the site as a visitor, a free account, Pro or Merchant. */
+  viewAs(plan: DemoPlan): void;
   logOut(): void;
+  /** Cancels the subscription at the end of the paid period, or takes the cancellation back. */
+  setEnds(ends: boolean): void;
+  /** Merchant: moves down to Pro at the end of the paid period, or keeps Merchant. */
+  setToPro(on: boolean): void;
+  deleteAccount(): void;
   dialog: Dialog;
   open(d: Dialog): void;
   alerts: AlertsState;
@@ -182,8 +211,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       soon: () => say(t('soon')),
       account,
       canSee: (id) => isPaid(account.plan) || account.freeCar === id || id === SAMPLE_LOT,
-      signUp: (car) => {
-        const next: Account = { ...account, plan: account.plan === 'visitor' ? 'free' : account.plan, freeCar: car ?? account.freeCar };
+      signUp: (car, email) => {
+        const next: Account = {
+          ...account,
+          plan: account.plan === 'visitor' ? 'free' : account.plan,
+          freeCar: car ?? account.freeCar,
+          email: email?.trim().slice(0, 120) || account.email,
+        };
         setAccount(next);
         setDialog(null);
         const name = car ? CAR_BY_ID.get(car)?.name : undefined;
@@ -195,19 +229,40 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setAccount({ ...account, freeCar: id });
         say(t('acc.freeUsed', { name: CAR_BY_ID.get(id)?.name ?? '' }));
       },
-      buy: (offer) => {
-        setAccount({ ...account, plan: offer.plan, billing: offer.billing, founder: offer.plan === 'pro' && offer.billing === 'month' });
+      buy: (offer, via = 'card') => {
+        setAccount({
+          ...account,
+          plan: offer.plan,
+          billing: offer.billing,
+          founder: offer.plan === 'pro' && offer.billing === 'month',
+          via,
+          since: Date.now(),
+          ends: false,
+          toPro: false,
+        });
         setDialog(null);
         say(t('pay.done', { plan: t(`plan.${offer.plan}`) }));
       },
       viewAs: (plan) => {
-        setAccount(plan === 'pro' ? { plan, billing: 'month', founder: true, freeCar: account.freeCar } : { ...VISITOR, plan });
+        // Paid plans start a few months back, so the account shows past invoices and a coming renewal.
+        const since = Date.now() - (plan === 'merchant' ? 71 : 112) * DAY;
+        const base = { ...VISITOR, email: account.email, since };
+        if (plan === 'pro') setAccount({ ...base, plan, founder: true, freeCar: account.freeCar });
+        else if (plan === 'merchant') setAccount({ ...base, plan });
+        else setAccount({ ...base, plan });
         say(t('demo.now', { who: t(`demo.${plan}`) }));
       },
       logOut: () => {
         setAccount(VISITOR);
         setDialog(null);
         say(t('acc.loggedOut'));
+      },
+      setEnds: (ends) => setAccount({ ...account, ends, toPro: false }),
+      setToPro: (on) => setAccount({ ...account, toPro: on, ends: false }),
+      deleteAccount: () => {
+        setAccount(VISITOR);
+        setDialog(null);
+        say(t('ac.deleted'));
       },
       dialog,
       open: setDialog,
@@ -259,7 +314,8 @@ export function useApp(): AppValue {
 }
 
 // ---------------------------------------------------------------- routes
-// #home, #calendar, #sale, #lot-1042, #pricing, #watchlist, #alerts. Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
+// #home, #calendar, #sale, #lot-1042, #pricing, #watchlist, #alerts, #account, #merchant, #method.
+// Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
 
 export type Route =
   | { name: 'home' }
@@ -268,6 +324,9 @@ export type Route =
   | { name: 'pricing' }
   | { name: 'watchlist' }
   | { name: 'alerts' }
+  | { name: 'account' }
+  | { name: 'merchant' }
+  | { name: 'method' }
   | { name: 'lot'; id: string };
 
 function parse(hash: string): Route {
@@ -278,6 +337,9 @@ function parse(hash: string): Route {
   if (hash === '#pricing') return { name: 'pricing' };
   if (hash === '#watchlist') return { name: 'watchlist' };
   if (hash === '#alerts') return { name: 'alerts' };
+  if (hash === '#account') return { name: 'account' };
+  if (hash === '#merchant') return { name: 'merchant' };
+  if (hash === '#method') return { name: 'method' };
   return { name: 'home' };
 }
 
@@ -298,6 +360,9 @@ export const SALE_HREF = '#sale';
 export const PRICING_HREF = '#pricing';
 export const WATCHLIST_HREF = '#watchlist';
 export const ALERTS_HREF = '#alerts';
+export const ACCOUNT_HREF = '#account';
+export const MERCHANT_HREF = '#merchant';
+export const METHOD_HREF = '#method';
 
 export function cx(...names: (string | false | null | undefined)[]): string {
   return names.filter(Boolean).join(' ');

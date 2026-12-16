@@ -4,7 +4,7 @@ import { cx, useApp } from '../lib/app';
 import { clock, useNow } from '../lib/time';
 import { LANGS, type Lang } from '../lib/i18n';
 
-const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
+export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
 
 // ---------------------------------------------------------------- logo: the gauge magnifier
 
@@ -133,6 +133,44 @@ const ICONS = {
       <path d="M4 21h9" />
     </>
   ),
+  users: (
+    <>
+      <circle cx="9" cy="8.5" r="3" />
+      <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+      <path d="M15.5 5.8a3 3 0 0 1 0 5.4M17 14a5.5 5.5 0 0 1 3.5 5" />
+    </>
+  ),
+  download: (
+    <>
+      <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5" />
+      <path d="M5 19.5h14" />
+    </>
+  ),
+  doc: (
+    <>
+      <path d="M7 3.5h7l4 4v13H7z" />
+      <path d="M14 3.5v4h4M10 12h5M10 15.5h5" />
+    </>
+  ),
+  out: (
+    <>
+      <path d="M14 4.5H6.5v15H14" />
+      <path d="M10.5 12H20M16.5 8.5L20 12l-3.5 3.5" />
+    </>
+  ),
+  chart: (
+    <>
+      <path d="M4 20h16" />
+      <path d="M7 16.5v-5M12 16.5V7M17 16.5v-8" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5.5M12 7.6v.4" />
+    </>
+  ),
+  shield: <path d="M12 3.5l7 2.6v5.4c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6.1z" />,
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -149,7 +187,7 @@ export function Icon({ name, size = 20, filled = false, className }: { name: Ico
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className={cx('ic', (name === 'left' || name === 'right') && 'flip', className)}
+      className={cx('ic', (name === 'left' || name === 'right' || name === 'out') && 'flip', className)}
     >
       {ICONS[name]}
     </svg>

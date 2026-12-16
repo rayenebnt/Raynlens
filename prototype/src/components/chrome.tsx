@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ALERTS_HREF, CALENDAR_HREF, cx, HOME_HREF, isPaid, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
+import { ACCOUNT_HREF, ALERTS_HREF, CALENDAR_HREF, cx, HOME_HREF, isPaid, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
 import { useUnread } from '../lib/unread';
 import { Icon, LangToggle, Logo } from './bits';
 
@@ -81,15 +81,15 @@ export function TopBar({ route, query, onQuery }: { route: Route; query: string;
             </button>
           )}
           {member ? (
-            <button
-              type="button"
-              className={cx('acct', isPaid(account.plan) && 'is-paid')}
-              onClick={() => open({ kind: 'account' })}
+            <a
+              className={cx('acct', isPaid(account.plan) && 'is-paid', route.name === 'account' && 'is-on')}
+              href={ACCOUNT_HREF}
+              aria-current={route.name === 'account' ? 'page' : undefined}
               aria-label={t('plan.label', { plan: planName })}
             >
               <Icon name="user" />
               <span className="plan num d-only">{planName}</span>
-            </button>
+            </a>
           ) : (
             <>
               <button type="button" className="btn btn--text btn--sm top__login d-only" onClick={soon}>
@@ -169,6 +169,11 @@ export function Footer() {
         <p className="foot__brand">
           <b lang="en">RAYNLENS</b> · {t('foot.tag')}
         </p>
+        <nav className="foot__nav" aria-label={t('foot.tag')}>
+          <a href={CALENDAR_HREF}>{t('cal.title')}</a>
+          <a href={PRICING_HREF}>{t('nav.pricing')}</a>
+          <a href={METHOD_HREF}>{t('me.link')}</a>
+        </nav>
         <p>{t('foot.legal')}</p>
         <p>{t('foot.proto')}</p>
       </div>
