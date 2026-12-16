@@ -36,7 +36,7 @@ export function SaleHead() {
               /
             </span>
             <span className="lbl" aria-current="page">
-              Emirates Auction
+              {t('house')}
             </span>
           </nav>
           <p className="kicker m-only">

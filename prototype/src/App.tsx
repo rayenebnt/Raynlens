@@ -8,6 +8,8 @@ import { Calendar } from './screens/Calendar';
 import { SaleList, START_UI, type ListUi } from './screens/SaleList';
 import { CarPage } from './screens/CarPage';
 import { Pricing } from './screens/Pricing';
+import { Watchlist } from './screens/Watchlist';
+import { Alerts } from './screens/Alerts';
 
 export function App() {
   return (
@@ -56,7 +58,11 @@ function Shell() {
             ? t('cal.title')
             : route.name === 'pricing'
               ? t('pr.title')
-              : t('foot.tag');
+              : route.name === 'watchlist'
+                ? t('wl.title')
+                : route.name === 'alerts'
+                  ? t('al.title')
+                  : t('foot.tag');
     document.title = `${name} · Raynlens`;
   }, [route, t]);
 
@@ -84,6 +90,8 @@ function Shell() {
       {route.name === 'sale' && <SaleList ui={ui} setUi={setUi} />}
       {route.name === 'lot' && <CarPage key={route.id} id={route.id} />}
       {route.name === 'pricing' && <Pricing />}
+      {route.name === 'watchlist' && <Watchlist />}
+      {route.name === 'alerts' && <Alerts />}
       <Footer />
       {route.name !== 'lot' && <BottomNav route={route} />}
       <Dialogs />

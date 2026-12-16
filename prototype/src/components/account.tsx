@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { CAR_BY_ID } from '../lib/data';
-import { cx, isPaid, PRICING_HREF, useApp, type Offer } from '../lib/app';
-import { isFounderOffer, isPass, PRICE, priceOf } from '../lib/plans';
+import { cx, isPaid, PRICING_HREF, useApp, type Offer, type ProFeature } from '../lib/app';
+import { foundersLeft, isFounderOffer, isPass, PRICE, priceOf } from '../lib/plans';
+import { RuleSheet } from './RuleSheet';
 import { Icon } from './bits';
 import { Sheet } from './chrome';
 
@@ -39,7 +40,38 @@ export function Dialogs() {
   if (!dialog) return null;
   if (dialog.kind === 'signup') return <SignUp car={dialog.car} />;
   if (dialog.kind === 'checkout') return <Checkout offer={dialog.offer} />;
+  if (dialog.kind === 'pro') return <ProSheet feature={dialog.feature} />;
+  if (dialog.kind === 'rule') return <RuleSheet rule={dialog.rule} />;
   return <AccountSheet />;
+}
+
+/** Alerts and price history come with Pro: what Pro adds, and the way to it. */
+function ProSheet({ feature }: { feature: ProFeature }) {
+  const { t, f, account, open } = useApp();
+  const founder = foundersLeft(account) > 0;
+  const pass = account.plan === 'day' || account.plan === 'week';
+  return (
+    <Sheet id="pro" kind="modal" title={t(`pro.${feature}.t`)} onClose={() => open(null)}>
+      <div className="dlg">
+        <p className="dlg__lead">{t(`pro.${feature}.d`)}</p>
+        <ul className="ticks">
+          {(['pl.pro.f1', 'pl.pro.f2', 'pl.pro.f3'] as const).map((k) => (
+            <li key={k}>
+              <Icon name="check" size={18} />
+              {t(k)}
+            </li>
+          ))}
+        </ul>
+        {pass && <p className="dlg__line">{t('pro.pass')}</p>}
+        <button type="button" className="btn btn--pri btn--block" onClick={() => open({ kind: 'checkout', offer: { plan: 'pro', billing: 'month' } })}>
+          {founder ? t('pro.founder', { aed: f.aed(PRICE.founder) }) : t('pro.choose', { aed: f.aed(PRICE.pro) })}
+        </button>
+        <a className="btn btn--text btn--block" href={PRICING_HREF} onClick={() => open(null)}>
+          {t('pro.plans')}
+        </a>
+      </div>
+    </Sheet>
+  );
 }
 
 function SignUp({ car }: { car?: string }) {

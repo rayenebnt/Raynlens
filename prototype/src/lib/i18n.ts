@@ -1,13 +1,20 @@
-// Interface text in English (default) and French.
-// Arabic comes later: add an `ar` dictionary and set dir="rtl". Rubik already covers Arabic (styles/fonts-ar.css).
-// The layout already uses logical CSS properties, so it mirrors without rewriting.
+// Interface text in English (default), French and Arabic (right to left).
+// Rubik covers Arabic (styles/fonts-ar.css); the layout uses logical CSS properties, so it mirrors without rewriting.
+// Arabic keeps Latin digits, as UAE apps do; counts take Arabic plural forms: {n|one:…|two:…|few:…|many:…|other:…}.
 
 import { EN_S, FR_S } from './i18n-site';
+import { EN_P, FR_P } from './i18n-pro';
+import { AR_CORE } from './i18n-ar-core';
+import { AR_S } from './i18n-ar-site';
+import { AR_P } from './i18n-ar-pro';
 
-export type Lang = 'en' | 'fr';
+export type Lang = 'en' | 'fr' | 'ar';
+export const LANGS: Lang[] = ['en', 'fr', 'ar'];
+export const isRtl = (lang: Lang) => lang === 'ar';
 
 const en = {
   skip: 'Skip to content',
+  house: 'Emirates Auction',
   'nav.main': 'Main',
   'nav.sales': 'Sales',
   'nav.watchlist': 'Watchlist',
@@ -169,8 +176,8 @@ const en = {
   'body.sedan': 'Sedan',
   'body.pickup': 'Pickup',
   'body.coupe': 'Coupe',
-  'd.seats': '{n} seats',
-  'd.hp': '{n} hp',
+  'd.seats': '{n} seats',
+  'd.hp': '{n} hp',
   'd.paint': 'Colour',
   'd.owners': 'Owners',
   'd.service': 'Service history',
@@ -291,12 +298,14 @@ const en = {
   'ok.owner': 'One owner',
   'ok.noDamage': 'No damage reported',
   ...EN_S,
+  ...EN_P,
 } as const;
 
 export type Key = keyof typeof en;
 
 const fr: Record<Key, string> = {
   skip: 'Aller au contenu',
+  house: 'Emirates Auction',
   'nav.main': 'Principal',
   'nav.sales': 'Ventes',
   'nav.watchlist': 'Suivis',
@@ -458,8 +467,8 @@ const fr: Record<Key, string> = {
   'body.sedan': 'Berline',
   'body.pickup': 'Pick-up',
   'body.coupe': 'Coupé',
-  'd.seats': '{n} places',
-  'd.hp': '{n} ch',
+  'd.seats': '{n} places',
+  'd.hp': '{n} ch',
   'd.paint': 'Couleur',
   'd.owners': 'Propriétaires',
   'd.service': "Carnet d'entretien",
@@ -580,22 +589,42 @@ const fr: Record<Key, string> = {
   'ok.owner': 'Un seul propriétaire',
   'ok.noDamage': 'Aucun dommage signalé',
   ...FR_S,
+  ...FR_P,
 };
+
+// Arabic: one file per English source (core, site, Pro). A percentage written in a sentence
+// ("10%") is isolated so it reads left to right, like the formatted ones (Fmt.pct).
+const arabic = Object.fromEntries(
+  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
+) as Record<Key, string>;
 
 export type Vars = Record<string, string | number>;
 export type T = (key: Key, vars?: Vars) => string;
 
+/** {n|one:…|two:…|few:…|many:…|other:…}: the form for the count n, # standing for n. */
+const PLURAL = /\{(\w+)\|([^{}]*)\}/g;
+
 export function makeT(lang: Lang): T {
-  const dict: Record<Key, string> = lang === 'fr' ? fr : en;
+  const dict: Record<Key, string> = lang === 'fr' ? fr : lang === 'ar' ? arabic : en;
+  const rules = new Intl.PluralRules(LOCALE[lang]);
   return (key, vars) => {
     const s = dict[key] ?? en[key];
-    return vars ? s.replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? '')) : s;
+    if (!vars) return s;
+    return s
+      .replace(PLURAL, (_, k: string, body: string) => {
+        const v = vars[k] ?? '';
+        const forms = new Map(body.split('|').map((p) => [p.slice(0, p.indexOf(':')), p.slice(p.indexOf(':') + 1)]));
+        const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.]/g, ''));
+        return (forms.get(rules.select(n)) ?? forms.get('other') ?? '').replace(/#/g, String(v));
+      })
+      .replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
   };
 }
 
 // ---------------------------------------------------------------- numbers and dates
 
-const LOCALE: Record<Lang, string> = { en: 'en-GB', fr: 'fr-FR' };
+// Arabic as written in the UAE, with Latin digits.
+const LOCALE: Record<Lang, string> = { en: 'en-GB', fr: 'fr-FR', ar: 'ar-AE-u-nu-latn' };
 
 export interface Fmt {
   num(n: number): string;
@@ -607,6 +636,10 @@ export interface Fmt {
   aedK(n: number): string;
   km(n: number): string;
   pct(x: number): string;
+  /** A plain share, unsigned and whole: 93% · 93 % */
+  share(x: number): string;
+  /** A value on the axis of a chart: 140K · 140 k · 140,000 */
+  tick(n: number): string;
   date(iso: string): string;
   /** 20:41, in UAE time */
   time(ms: number): string;
@@ -614,6 +647,10 @@ export interface Fmt {
   day(ms: number): string;
   /** THU / 17 / DEC, for a date block */
   dayParts(ms: number): { wd: string; d: string; m: string };
+  /** Aug · août (a month in UTC, for the price history) */
+  month(ms: number): string;
+  /** August 2026 · août 2026 */
+  monthYear(ms: number): string;
 }
 
 export function makeFmt(lang: Lang): Fmt {
@@ -622,32 +659,45 @@ export function makeFmt(lang: Lang): Fmt {
   const nf = wide(new Intl.NumberFormat(LOCALE[lang]));
   const n1 = wide(new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: 1 }));
   const p1 = wide(new Intl.NumberFormat(LOCALE[lang], { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+  const sh = wide(new Intl.NumberFormat(LOCALE[lang], { style: 'percent', maximumFractionDigits: 0 }));
   const df = new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const tf = new Intl.DateTimeFormat(LOCALE[lang], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Dubai' });
   const dayf = new Intl.DateTimeFormat(LOCALE[lang], { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Asia/Dubai' });
   const wdf = new Intl.DateTimeFormat(LOCALE[lang], { weekday: 'short', timeZone: 'Asia/Dubai' });
   const dnf = new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', timeZone: 'Asia/Dubai' });
   const mf = new Intl.DateTimeFormat(LOCALE[lang], { month: 'short', timeZone: 'Asia/Dubai' });
+  const monf = new Intl.DateTimeFormat(LOCALE[lang], { month: 'short', timeZone: 'UTC' });
+  const myf = new Intl.DateTimeFormat(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const noDot = (x: string) => x.replace(/\.$/, '');
   const signOf = (n: number, sign?: boolean) => (n < 0 ? '−' : sign && n > 0 ? '+' : '');
-  const k = (n: number) => (lang === 'fr' ? `${n1.format(n / 1000)} k` : `${n1.format(n / 1000)}K`);
+  // In Arabic, a signed number or a percentage stays left to right inside the sentence (an isolate),
+  // so that "+17,900" does not turn into "17,900+".
+  const ar = lang === 'ar';
+  const iso = (s: string) => (ar ? `\u2066${s.replace(/[\u200e\u200f\u061c]/g, '')}\u2069` : s);
+  const k = (n: number) =>
+    lang === 'fr' ? `${n1.format(n / 1000)} k` : ar ? `${n1.format(n / 1000)} ألف` : `${n1.format(n / 1000)}K`;
   return {
     num: (n) => nf.format(n),
     aed: (n, sign) => {
       const s = signOf(n, sign) + nf.format(Math.abs(Math.round(n)));
+      if (ar) return `${/^[−+]/.test(s) ? iso(s) : s} درهم`;
       return lang === 'fr' ? `${s} AED` : `${signOf(n, sign)}AED ${nf.format(Math.abs(Math.round(n)))}`;
     },
     k,
-    aedK: (n) => (lang === 'fr' ? `${k(n)} AED` : `AED ${k(n)}`),
-    km: (n) => `${nf.format(n)} km`,
+    aedK: (n) => (lang === 'fr' ? `${k(n)} AED` : ar ? `${k(n)} درهم` : `AED ${k(n)}`),
+    km: (n) => `${nf.format(n)} ${ar ? 'كم' : 'km'}`,
     pct: (x) => {
       const v = x * 100;
       const s = signOf(v, true) + p1.format(Math.abs(v));
-      return lang === 'fr' ? `${s} %` : `${s}%`;
+      return lang === 'fr' ? `${s} %` : iso(`${s}%`);
     },
+    tick: (n) => (ar ? nf.format(n) : k(n)),
+    share: (x) => iso(sh.format(x)),
     date: (iso) => df.format(new Date(`${iso}T00:00:00Z`)),
     time: (ms) => tf.format(new Date(ms)),
     day: (ms) => dayf.format(new Date(ms)).replace(/\./g, ''),
     dayParts: (ms) => ({ wd: noDot(wdf.format(new Date(ms))), d: dnf.format(new Date(ms)), m: noDot(mf.format(new Date(ms))) }),
+    month: (ms) => noDot(monf.format(new Date(ms))),
+    monthYear: (ms) => myf.format(new Date(ms)),
   };
 }

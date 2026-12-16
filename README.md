@@ -9,10 +9,10 @@ Raynlens aide à acheter des voitures aux enchères aux Émirats arabes unis, en
 Le dossier [`prototype/`](prototype) contient la maquette cliquable, dans la direction de design « Terminal ».
 
 - Pas de vraie base de données, pas de vrais paiements, pas de vraies données : les voitures et les prix sont des exemples générés.
-- Interface en anglais par défaut, avec un bouton pour passer en français. La mise en page utilise des propriétés CSS logiques pour accueillir l'arabe (lecture de droite à gauche) plus tard.
+- Interface en anglais par défaut, en français et en arabe (lecture de droite à gauche). En arabe : chiffres latins, comme dans les applis des Émirats, et montants en dirhams (« 125,000 درهم »). Cette première version arabe doit être relue par un locuteur natif.
 - Version ordinateur à partir de 1 100 px de large, version mobile en dessous.
 
-Les six écrans :
+Les écrans :
 
 | Écran | Adresse | Fichier |
 | --- | --- | --- |
@@ -22,6 +22,9 @@ Les six écrans :
 | 4. Analyse d'une voiture (mise en page équilibrée : photos à gauche, verdict à droite) | `#lot-1042` | `src/screens/CarPage.tsx` |
 | 5. La même analyse sans formule payante : chiffres floutés, analyse gratuite, offres pour débloquer | `#lot-1189` en visiteur | `src/screens/car/Unlock.tsx` |
 | 6. Tarifs : les 5 formules, Pro mis en avant, mensuel ou annuel, membres fondateurs, comparatif | `#pricing` | `src/screens/Pricing.tsx` |
+| 7. Voitures suivies : enchère actuelle, enchère max et temps restant, regroupées par heure de clôture | `#watchlist` | `src/screens/Watchlist.tsx` |
+| 8. Alertes (Pro) : dernières alertes, recherches enregistrées, rappels, alertes d'enchère par voiture | `#alerts` | `src/screens/Alerts.tsx` |
+| 9. Historique des prix (Pro), dans l'analyse : prix d'adjudication et valeur de revente sur 12 mois, en graphique ou en tableau | `#lot-1107` en Pro | `src/screens/car/History.tsx` |
 
 Le lot 1042 sert d'exemple : son analyse reste ouverte à tous, comme sur l'accueil.
 
@@ -33,6 +36,15 @@ Le lot 1042 sert d'exemple : son analyse reste ouverte à tous, comme sur l'accu
 - Marchand : 699 AED par mois, tout le Pro plus 3 comptes et l'export des données.
 - Paiement : sur le site, un bouton « payer par carte » ; dans l'appli (version mobile), l'achat intégré de l'App Store ou de Google Play. Aucun vrai paiement, aucun champ de carte : un clic active la formule.
 - Une bande « Maquette » en haut de l'écran (hors produit) montre le site en visiteur, en compte gratuit ou en formule payante. Le compte est gardé dans le navigateur.
+
+### Fonctions Pro
+
+- **Alertes** : une recherche enregistrée (marque, modèle, année, kilométrage, prix probable maximum, normes GCC, verdict minimum) envoie un message pour chaque nouvelle voiture qui correspond, par l'appli, l'e-mail ou WhatsApp. Le formulaire (`src/components/RuleSheet.tsx`) compte en direct les voitures de la vente du jour qui correspondent.
+- **Rappels** sur les voitures suivies : avant la clôture (10 min, 30 min ou 1 h), quand l'enchère atteint 90 % de l'enchère max, quand elle la dépasse, et le prix final.
+- **Alerte d'enchère sur une voiture**, depuis son analyse (bouton « Alert me near… »).
+- **Historique des prix** : médianes mensuelles sur 12 mois ; graphique au survol ou au clavier (flèches), ou tableau.
+- Sans Pro : la page Alertes montre ce que le Pro apporte et un exemple ; le bouton d'alerte et l'historique ouvrent l'offre Pro. L'historique reste visible sur la voiture d'exemple (lot 1042). Les pass débloquent les analyses, pas les alertes ni l'historique.
+- Les alertes reçues sont simulées à partir des voitures d'exemple ; aucun message n'est envoyé.
 
 ### Police
 
@@ -53,14 +65,15 @@ npm run dev
 - `src/lib/data.ts` : voitures d'exemple et règles de calcul.
 - `src/lib/sales.ts` : calendrier d'exemple des ventes à venir.
 - `src/lib/plans.ts` : prix des formules et places de membres fondateurs.
-- `src/lib/i18n.ts` et `src/lib/i18n-site.ts` : textes anglais et français, formats (AED, km, dates, heure des Émirats).
-- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite), voitures suivies, messages, fenêtres, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-1042`, `#pricing`).
-- `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `account.tsx` pour la bande « Maquette », l'inscription, le paiement simulé et le compte ; `lock.tsx` pour les chiffres floutés.
+- `src/lib/i18n.ts`, `i18n-site.ts` et `i18n-pro.ts` : textes anglais et français, formats (AED, km, dates, heure des Émirats) et pluriels arabes ; `i18n-ar-core.ts`, `i18n-ar-site.ts` et `i18n-ar-pro.ts` : les textes arabes.
+- `src/lib/alerts.ts` : recherches enregistrées, rappels et alertes reçues (simulées) ; `src/lib/history.ts` : historique des prix d'exemple ; `src/lib/unread.ts` : nombre d'alertes non lues.
+- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite), voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-1042`, `#pricing`, `#watchlist`, `#alerts`).
+- `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `account.tsx` pour la bande « Maquette », l'inscription, le paiement simulé, le compte et l'offre Pro ; `RuleSheet.tsx` pour le formulaire d'alerte ; `lock.tsx` pour les chiffres floutés.
 - `src/screens/` : un fichier par écran ; `plans.tsx` regroupe les cartes de formules, le bandeau membres fondateurs et le comparatif, partagés par l'accueil et les tarifs.
 - `src/screens/list/` : la liste d'une vente (`ListPicks`) et ce qu'elle partage avec les filtres (`model.tsx`).
-- `src/screens/car/` : les blocs de l'analyse (`parts.tsx`) et le déblocage (`Unlock.tsx`).
-- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés.
-- `src/styles/fonts.ts` et `src/styles/fonts-ar.css` : chargement de Rubik (lettres latines, et arabes pour plus tard).
+- `src/screens/car/` : les blocs de l'analyse (`parts.tsx`), le déblocage (`Unlock.tsx`) et l'historique des prix (`History.tsx`).
+- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés ; `pro.css` : voitures suivies, alertes, historique des prix et réglages de l'arabe.
+- `src/styles/fonts.ts` et `src/styles/fonts-ar.css` : chargement de Rubik (lettres latines, et arabes à la demande).
 
 ### Règles de calcul de la maquette
 
@@ -70,3 +83,5 @@ npm run dev
 - Confiance : élevée avec au moins 10 annonces comparables et 6 ventes passées, moyenne avec au moins 5 et 3, faible sinon.
 - Score de 3 à 97, selon la marge au prix probable, ajusté par la confiance : 70 et plus = bonne affaire, 45 à 69 = correcte, moins de 45 = risquée.
 - Dépôt pour enchérir : 5 000 AED sous 50 000 AED, 10 000 AED sous 150 000 AED, 20 000 AED au-delà.
+- Une voiture correspond à une recherche si elle remplit tous ses critères ; le prix maximum se compare au prix probable de la voiture.
+- Historique des prix d'exemple : 12 mois qui baissent doucement jusqu'aux valeurs d'aujourd'hui, avec un creux en juillet et en août, quand moins d'acheteurs restent aux Émirats.

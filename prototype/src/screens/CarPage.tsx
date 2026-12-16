@@ -3,6 +3,7 @@ import { cx, isPaid, SAMPLE_LOT, useApp } from '../lib/app';
 import { Icon, SpecsTag } from '../components/bits';
 import { Locked } from '../components/lock';
 import { Actions, ActionBar, Breakdown, CarBars, Details, Gallery, LiveBox, Verdict, WatchOuts } from './car/parts';
+import { PriceHistory } from './car/History';
 
 // Screen 4, the car analysis: photos on the left, verdict on the right, details below.
 // Screen 5 is the same page for a visitor or a free account: the paid figures blur and the offers take the advice's place.
@@ -55,6 +56,7 @@ export function CarPage({ id }: { id: string }) {
             <WatchOuts car={car} />
             <Details car={car} />
             <Breakdown car={car} />
+            <PriceHistory car={car} />
           </div>
         </div>
 

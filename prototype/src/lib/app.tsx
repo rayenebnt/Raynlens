@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CAR_BY_ID } from './data';
-import { makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
+import { DEFAULT_ALERTS, type AlertRule, type AlertsState, type Reminders } from './alerts';
+import { isRtl, LANGS, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
 
 // ---------------------------------------------------------------- saved preferences (may be unavailable)
 
@@ -39,6 +40,8 @@ export interface Offer { plan: Paid; billing: Billing }
 const VISITOR: Account = { plan: 'visitor', billing: 'month', founder: false, freeCar: null };
 const PLANS: Plan[] = ['visitor', 'free', 'day', 'week', 'pro', 'merchant'];
 export const isPaid = (p: Plan): p is Paid => p !== 'visitor' && p !== 'free';
+/** Alerts and price history come with Pro and Merchant only, not with the passes. */
+export const isPro = (p: Plan) => p === 'pro' || p === 'merchant';
 
 /** Founding members: the first 50 Pro subscribers. Sample figure for the prototype. */
 export const FOUNDERS = { max: 50, taken: 13 };
@@ -54,7 +57,27 @@ function startAccount(): Account {
 }
 
 /** The dialogs any screen can open. */
-export type Dialog = null | { kind: 'signup'; car?: string } | { kind: 'checkout'; offer: Offer } | { kind: 'account' };
+export type Dialog =
+  | null
+  | { kind: 'signup'; car?: string }
+  | { kind: 'checkout'; offer: Offer }
+  | { kind: 'account' }
+  | { kind: 'pro'; feature: ProFeature }
+  | { kind: 'rule'; rule?: AlertRule };
+/** What a Pro upsell is about. */
+export type ProFeature = 'alerts' | 'history';
+
+/** A first visit starts with a few followed cars, so the watchlist shows what it does. */
+const SAMPLE_WATCH = ['1008', '1042', '0928', '1107', '1189'];
+
+function startAlerts(): AlertsState {
+  const a = load<Partial<AlertsState>>('raynlens.alerts', {});
+  return {
+    rules: Array.isArray(a.rules) ? a.rules : DEFAULT_ALERTS.rules,
+    reminders: { ...DEFAULT_ALERTS.reminders, ...(a.reminders ?? {}) },
+    cars: Array.isArray(a.cars) ? a.cars.filter((id) => CAR_BY_ID.has(id)) : DEFAULT_ALERTS.cars,
+  };
+}
 
 // ---------------------------------------------------------------- app state
 
@@ -84,13 +107,30 @@ interface AppValue {
   logOut(): void;
   dialog: Dialog;
   open(d: Dialog): void;
+  alerts: AlertsState;
+  saveRule(rule: AlertRule): void;
+  deleteRule(id: string): void;
+  toggleRule(id: string): void;
+  setReminders(r: Reminders): void;
+  /** The bid alert of one car, from its analysis (Pro). */
+  toggleCarAlert(id: string): void;
+  /** When the alerts were last read: newer ones count as unread. */
+  alertsSeen: number;
+  markAlertsSeen(): void;
 }
 
 const Ctx = createContext<AppValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(() => (load<string>('raynlens.lang', 'en') === 'fr' ? 'fr' : 'en'));
-  const [watched, setWatched] = useState<ReadonlySet<string>>(() => new Set(load<string[]>('raynlens.watch', [])));
+  const [lang, setLangState] = useState<Lang>(() => {
+    const l = load<string>('raynlens.lang', 'en');
+    return LANGS.includes(l as Lang) ? (l as Lang) : 'en';
+  });
+  const [watched, setWatched] = useState<ReadonlySet<string>>(
+    () => new Set(load<string[]>('raynlens.watch', SAMPLE_WATCH).filter((id) => CAR_BY_ID.has(id))),
+  );
+  const [alerts, setAlertsState] = useState<AlertsState>(startAlerts);
+  const [alertsSeen, setAlertsSeen] = useState(() => Date.now() - 2 * 3_600_000);
   const [toast, setToast] = useState<Toast | null>(null);
   const [account, setAccountState] = useState<Account>(startAccount);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -100,13 +140,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setAccountState(a);
     save('raynlens.account', a);
   }, []);
+  const setAlerts = useCallback((a: AlertsState) => {
+    setAlertsState(a);
+    save('raynlens.alerts', a);
+  }, []);
 
   const t = useMemo(() => makeT(lang), [lang]);
   const f = useMemo(() => makeFmt(lang), [lang]);
 
   useEffect(() => {
     document.documentElement.lang = lang;
-    document.documentElement.dir = 'ltr';
+    document.documentElement.dir = isRtl(lang) ? 'rtl' : 'ltr';
     save('raynlens.lang', lang);
   }, [lang]);
 
@@ -167,8 +211,42 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       dialog,
       open: setDialog,
+      alerts,
+      saveRule: (rule) => {
+        const exists = alerts.rules.some((r) => r.id === rule.id);
+        setAlerts({ ...alerts, rules: exists ? alerts.rules.map((r) => (r.id === rule.id ? rule : r)) : [rule, ...alerts.rules] });
+        setDialog(null);
+        say(t(exists ? 'al.saved' : 'al.created'));
+      },
+      deleteRule: (id) => {
+        setAlerts({ ...alerts, rules: alerts.rules.filter((r) => r.id !== id) });
+        say(t('al.deleted'));
+      },
+      toggleRule: (id) => {
+        const rule = alerts.rules.find((r) => r.id === id);
+        if (!rule) return;
+        setAlerts({ ...alerts, rules: alerts.rules.map((r) => (r.id === id ? { ...r, on: !r.on } : r)) });
+        say(t(rule.on ? 'al.paused' : 'al.resumed'));
+      },
+      setReminders: (r) => setAlerts({ ...alerts, reminders: r }),
+      toggleCarAlert: (id) => {
+        if (!isPro(account.plan)) return setDialog({ kind: 'pro', feature: 'alerts' });
+        const car = CAR_BY_ID.get(id);
+        const on = alerts.cars.includes(id);
+        setAlerts({ ...alerts, cars: on ? alerts.cars.filter((c) => c !== id) : [...alerts.cars, id] });
+        if (!on && !watched.has(id)) {
+          const next = new Set(watched).add(id);
+          setWatched(next);
+          save('raynlens.watch', [...next]);
+        }
+        if (on) say(t('al.carOff'));
+        else if (car && car.bid >= car.maxBid) say(t('act.alertEndSet'));
+        else say(t('act.alertSet', { aed: car ? f.aed(car.maxBid) : '' }));
+      },
+      alertsSeen,
+      markAlertsSeen: () => setAlertsSeen(Date.now()),
     }),
-    [lang, t, f, watched, toast, say, account, setAccount, dialog],
+    [lang, t, f, watched, toast, say, account, setAccount, dialog, alerts, setAlerts, alertsSeen],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -181,9 +259,16 @@ export function useApp(): AppValue {
 }
 
 // ---------------------------------------------------------------- routes
-// #home, #calendar, #sale, #lot-1042, #pricing. Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
+// #home, #calendar, #sale, #lot-1042, #pricing, #watchlist, #alerts. Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
 
-export type Route = { name: 'home' } | { name: 'calendar' } | { name: 'sale' } | { name: 'pricing' } | { name: 'lot'; id: string };
+export type Route =
+  | { name: 'home' }
+  | { name: 'calendar' }
+  | { name: 'sale' }
+  | { name: 'pricing' }
+  | { name: 'watchlist' }
+  | { name: 'alerts' }
+  | { name: 'lot'; id: string };
 
 function parse(hash: string): Route {
   const lot = /^#?lot-(\d{4})(?:-[a-d])?$/.exec(hash);
@@ -191,6 +276,8 @@ function parse(hash: string): Route {
   if (/^#?sale(?:-[a-d])?$/.test(hash)) return { name: 'sale' };
   if (hash === '#calendar') return { name: 'calendar' };
   if (hash === '#pricing') return { name: 'pricing' };
+  if (hash === '#watchlist') return { name: 'watchlist' };
+  if (hash === '#alerts') return { name: 'alerts' };
   return { name: 'home' };
 }
 
@@ -209,6 +296,8 @@ export const HOME_HREF = '#home';
 export const CALENDAR_HREF = '#calendar';
 export const SALE_HREF = '#sale';
 export const PRICING_HREF = '#pricing';
+export const WATCHLIST_HREF = '#watchlist';
+export const ALERTS_HREF = '#alerts';
 
 export function cx(...names: (string | false | null | undefined)[]): string {
   return names.filter(Boolean).join(' ');

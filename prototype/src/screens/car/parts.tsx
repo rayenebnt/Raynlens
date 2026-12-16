@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { adviceOf, checks, DAMAGE, topSale, watchOuts, type Car, type Comp, type PastSale, type Watch } from '../../lib/data';
-import { cx, SALE_HREF, useApp } from '../../lib/app';
+import { cx, isPro, SALE_HREF, useApp } from '../../lib/app';
 import type { Fmt, T } from '../../lib/i18n';
 import { BandChip, BandIcon, Countdown, Icon, SpecsTag } from '../../components/bits';
 import { CarArt, VIEWS } from '../../components/CarArt';
@@ -326,19 +326,40 @@ export function Ladder({ car }: { car: Car }) {
 
 // ---------------------------------------------------------------- actions
 
-export function alertOf(car: Car, t: T, f: Fmt) {
+/** The bid alert of this car: Pro sets it here; other plans see that it comes with Pro. Short in the phone bar. */
+function AlertButton({ car, short = false }: { car: Car; short?: boolean }) {
+  const { t, f, account, alerts, toggleCarAlert } = useApp();
+  const pro = isPro(account.plan);
+  const on = pro && alerts.cars.includes(car.id);
+  // Once the bid has passed the max bid, the alert gives the final price instead.
   const ended = car.bid >= car.maxBid;
-  return {
-    label: ended ? t('act.alertEnd') : t('act.alert', { aed: f.aedK(car.maxBid) }),
-    done: ended ? t('act.alertEndSet') : t('act.alertSet', { aed: f.aed(car.maxBid) }),
-  };
+  const aed = f.aedK(car.maxBid);
+  const label = short
+    ? t(on ? 'act.alertOnShort' : 'act.alertShort')
+    : on
+      ? ended
+        ? t('act.alertEndOn')
+        : t('act.alertOn', { aed })
+      : ended
+        ? t('act.alertEnd')
+        : t('act.alert', { aed });
+  return (
+    <button
+      type="button"
+      className={cx('btn', on ? 'btn--line is-on' : 'btn--pri')}
+      aria-pressed={pro ? on : undefined}
+      onClick={() => toggleCarAlert(car.id)}
+    >
+      {pro ? <Icon name="bell" size={18} filled={on} /> : <span className="protag">{t('tag.pro')}</span>}
+      <span className="btn__t">{label}</span>
+    </button>
+  );
 }
 
 export function Actions({ car }: { car: Car }) {
-  const { t, f, say, watched, toggleWatch } = useApp();
+  const { t, say, watched, toggleWatch } = useApp();
   const locked = useLocked();
   const on = watched.has(car.id);
-  const alert = alertOf(car, t, f);
   return (
     <div className="acts">
       <div className={cx('acts__row d-only', locked && 'acts__row--one')}>
@@ -346,12 +367,7 @@ export function Actions({ car }: { car: Car }) {
           <Icon name="star" filled={on} size={18} />
           {on ? t('car.watching') : t('car.watch')}
         </button>
-        {!locked && (
-          <button type="button" className="btn btn--pri" onClick={() => say(alert.done)}>
-            <Icon name="bell" size={18} />
-            {alert.label}
-          </button>
-        )}
+        {!locked && <AlertButton car={car} />}
       </div>
       <button type="button" className="btn btn--text" onClick={() => say(t('act.openToast'))}>
         {t('act.open')}
@@ -363,10 +379,9 @@ export function Actions({ car }: { car: Car }) {
 }
 
 export function ActionBar({ car }: { car: Car }) {
-  const { t, f, say, watched, toggleWatch, account, spendFree } = useApp();
+  const { t, watched, toggleWatch, account, spendFree } = useApp();
   const locked = useLocked();
   const on = watched.has(car.id);
-  const alert = alertOf(car, t, f);
   const freeLeft = !account.freeCar;
   const toOffers = () => {
     const box = document.getElementById('unlock');
@@ -382,10 +397,7 @@ export function ActionBar({ car }: { car: Car }) {
           {on ? t('car.watching') : t('car.watch')}
         </button>
         {!locked ? (
-          <button type="button" className="btn btn--pri" onClick={() => say(alert.done)}>
-            <Icon name="bell" size={18} />
-            {alert.label}
-          </button>
+          <AlertButton car={car} short />
         ) : freeLeft ? (
           <button type="button" className="btn btn--pri" onClick={() => spendFree(car.id)}>
             {t('lock.free')}
@@ -530,10 +542,11 @@ export function Facts({ car }: { car: Car }) {
     [t('d.year'), car.year],
     [t('d.km'), f.km(car.km)],
     [t('d.specs'), t(`specs.${car.specs}`)],
-    [t('d.engine'), `${car.engine} · ${t('d.hp', { n: car.hp })}`],
+    // <bdi>: a Latin code ("V8 5.6L", "SUV") must not pull the number after it into its run in Arabic.
+    [t('d.engine'), <><bdi>{car.engine}</bdi> · {t('d.hp', { n: car.hp })}</>],
     [t('d.gearbox'), t('d.auto')],
     [t('d.drive'), t(`drive.${car.drive}`)],
-    [t('d.body'), `${t(`body.${car.body}`)} · ${t('d.seats', { n: car.seats })}`],
+    [t('d.body'), <><bdi>{t(`body.${car.body}`)}</bdi> · {t('d.seats', { n: car.seats })}</>],
     [t('d.paint'), t(`paint.${car.paint}`)],
     [t('d.owners'), car.owners],
     [t('d.service'), t(`service.${car.service}`)],

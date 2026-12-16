@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { CALENDAR_HREF, cx, HOME_HREF, isPaid, PRICING_HREF, useApp, type Route } from '../lib/app';
+import { ALERTS_HREF, CALENDAR_HREF, cx, HOME_HREF, isPaid, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
+import { useUnread } from '../lib/unread';
 import { Icon, LangToggle, Logo } from './bits';
 
 // ---------------------------------------------------------------- top bar
@@ -8,6 +9,7 @@ const SALES_PAGES: Route['name'][] = ['calendar', 'sale', 'lot'];
 
 export function TopBar({ route, query, onQuery }: { route: Route; query: string; onQuery(q: string): void }) {
   const { t, soon, account, open } = useApp();
+  const unread = useUnread();
   const [searching, setSearching] = useState(false);
   const onSales = SALES_PAGES.includes(route.name);
   const member = account.plan !== 'visitor';
@@ -36,7 +38,7 @@ export function TopBar({ route, query, onQuery }: { route: Route; query: string;
       <div className="wrap top__in">
         <a className="brand" href={HOME_HREF} aria-label={t('nav.home')}>
           <Logo size={28} />
-          <span className="brand__word" aria-hidden="true">
+          <span className="brand__word" aria-hidden="true" lang="en">
             RAYNLENS
           </span>
         </a>
@@ -44,12 +46,21 @@ export function TopBar({ route, query, onQuery }: { route: Route; query: string;
           <a href={CALENDAR_HREF} {...here(onSales)}>
             {t('nav.sales')}
           </a>
-          <button type="button" onClick={soon}>
+          <a href={WATCHLIST_HREF} {...here(route.name === 'watchlist')}>
             {t('nav.watchlist')}
-          </button>
-          <button type="button" onClick={soon}>
+          </a>
+          <a
+            href={ALERTS_HREF}
+            {...here(route.name === 'alerts')}
+            aria-label={unread ? t('nav.alertsNew', { n: unread }) : undefined}
+          >
             {t('nav.alerts')}
-          </button>
+            {unread > 0 && (
+              <span className="navbadge num" aria-hidden="true">
+                {unread}
+              </span>
+            )}
+          </a>
           <a href={PRICING_HREF} {...here(route.name === 'pricing')}>
             {t('nav.pricing')}
           </a>
@@ -106,7 +117,8 @@ export function TopBar({ route, query, onQuery }: { route: Route; query: string;
 // ---------------------------------------------------------------- mobile tab bar
 
 export function BottomNav({ route }: { route: Route }) {
-  const { t, soon } = useApp();
+  const { t } = useApp();
+  const unread = useUnread();
   const here = (on: boolean) => (on ? { className: 'is-on', 'aria-current': 'page' as const } : {});
   return (
     <nav className="bnav m-only" aria-label={t('nav.main')}>
@@ -119,10 +131,25 @@ export function BottomNav({ route }: { route: Route }) {
           <Icon name="calendar" size={22} />
           {t('nav.sales')}
         </a>
-        <button type="button" onClick={soon}>
+        <a href={WATCHLIST_HREF} {...here(route.name === 'watchlist')}>
           <Icon name="star" size={22} />
           {t('nav.watchlist')}
-        </button>
+        </a>
+        <a
+          href={ALERTS_HREF}
+          {...here(route.name === 'alerts')}
+          aria-label={unread ? t('nav.alertsNew', { n: unread }) : undefined}
+        >
+          <span className="bnav__ic">
+            <Icon name="bell" size={22} />
+            {unread > 0 && (
+              <span className="navbadge num" aria-hidden="true">
+                {unread}
+              </span>
+            )}
+          </span>
+          {t('nav.alerts')}
+        </a>
         <a href={PRICING_HREF} {...here(route.name === 'pricing')}>
           <Icon name="tag" size={22} />
           {t('nav.pricing')}
@@ -140,7 +167,7 @@ export function Footer() {
     <footer className="foot">
       <div className="wrap foot__in">
         <p className="foot__brand">
-          <b>RAYNLENS</b> · {t('foot.tag')}
+          <b lang="en">RAYNLENS</b> · {t('foot.tag')}
         </p>
         <p>{t('foot.legal')}</p>
         <p>{t('foot.proto')}</p>

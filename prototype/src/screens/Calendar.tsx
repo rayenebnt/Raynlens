@@ -35,7 +35,7 @@ export function Calendar() {
         <div className="wrap shead__in">
           <div className="shead__title">
             <p className="kicker">
-              <span className="lbl">Emirates Auction</span>
+              <span className="lbl">{t('house')}</span>
             </p>
             <h1 id="page-title" tabIndex={-1}>
               {t('cal.title')}
@@ -127,7 +127,7 @@ function SaleItem({ sale, today }: { sale: Sale; today: number }) {
         <p className="sl__meta">
           <span className="sr">{f.day(at)} · </span>
           {when && <b>{when} · </b>}
-          <span>Emirates Auction</span>
+          <span>{t('house')}</span>
           <span aria-hidden="true"> · </span>
           <span>{t('d.yard', { city: t(`city.${sale.city}`) })}</span>
         </p>

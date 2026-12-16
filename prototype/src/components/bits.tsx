@@ -2,6 +2,9 @@ import type { ReactNode } from 'react';
 import type { Band, Car, Specs } from '../lib/data';
 import { cx, useApp } from '../lib/app';
 import { clock, useNow } from '../lib/time';
+import { LANGS, type Lang } from '../lib/i18n';
+
+const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
 
 // ---------------------------------------------------------------- logo: the gauge magnifier
 
@@ -197,7 +200,7 @@ export function BandChip({ band }: { band: Band }) {
 export function SpecsTag({ specs }: { specs: Specs }) {
   const { t } = useApp();
   if (specs === 'GCC') return <span className="spec">{t('specs.GCC')}</span>;
-  return <span className="spec spec--imp">{specs === 'US' ? t('specs.US') : 'JP'}</span>;
+  return <span className="spec spec--imp">{specs === 'US' ? t('specs.US') : t('specs.jpTag')}</span>;
 }
 
 export function Countdown({ endsAt, className }: { endsAt: number; className?: string }) {
@@ -214,17 +217,33 @@ export function Countdown({ endsAt, className }: { endsAt: number; className?: s
   );
 }
 
+/** EN · FR · AR: three buttons on a computer, a compact list on a phone (the top bar has no room for three). */
 export function LangToggle() {
   const { lang, setLang, t } = useApp();
   return (
-    <div className="lang" role="group" aria-label={t('lang.label')}>
-      {(['en', 'fr'] as const).map((l) => (
-        <button key={l} type="button" aria-pressed={lang === l} lang={l} onClick={() => setLang(l)}>
-          <span>{l.toUpperCase()}</span>
-          <span className="sr">{l === 'en' ? 'English' : 'Français'}</span>
-        </button>
-      ))}
-    </div>
+    <>
+      <div className="lang d-only" role="group" aria-label={t('lang.label')}>
+        {LANGS.map((l) => (
+          <button key={l} type="button" aria-pressed={lang === l} lang={l} onClick={() => setLang(l)}>
+            <span aria-hidden="true">{l.toUpperCase()}</span>
+            <span className="sr">{LANG_NAME[l]}</span>
+          </button>
+        ))}
+      </div>
+      <label className="langsel m-only">
+        <span className="langsel__v" aria-hidden="true">
+          {lang.toUpperCase()}
+        </span>
+        <Icon name="down" size={14} />
+        <select value={lang} aria-label={t('lang.label')} onChange={(e) => setLang(e.target.value as Lang)}>
+          {LANGS.map((l) => (
+            <option key={l} value={l} lang={l}>
+              {LANG_NAME[l]}
+            </option>
+          ))}
+        </select>
+      </label>
+    </>
   );
 }
 
