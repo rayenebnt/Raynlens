@@ -18,8 +18,15 @@ Le dossier [`prototype/`](prototype) contient la maquette cliquable, dans la dir
 | --- | --- | --- |
 | 3. Liste des voitures d'une vente (filtres, tris, score visible par tous) | `#sale` | `src/screens/SaleList.tsx` |
 | 4. Page d'analyse d'une voiture (verdict, détail du calcul, points d'attention) | `#lot-1042` | `src/screens/CarPage.tsx` |
+| Comparaison des polices (outil de la maquette, en attente du choix) | `#fonts` | `src/screens/FontsPage.tsx` |
 
 Les écrans 1 (accueil), 2 (calendrier des ventes), 5 (visiteur sans formule payante) et 6 (tarifs) viendront à l'étape suivante.
+
+### Polices à l'essai
+
+Cinq associations de polices, toutes libres et hébergées avec le site, sont à l'essai : A Space Grotesk · Inter · IBM Plex Mono (actuelle), B IBM Plex Sans · IBM Plex Mono, C Geist · Geist Mono, D Barlow Semi Condensed · Barlow, E Rubik. Le bouton « Aa » en bas à gauche les applique à tous les écrans, et la page `#fonts` les compare côte à côte. Chaque association a sa police arabe prévue pour la future version de droite à gauche.
+
+Une fois le choix fait, on garde la règle `[data-font=…]` retenue dans `src/styles/app.css`, on retire les autres de `src/styles/fonts.ts`, et on supprime le sélecteur et la page de comparaison.
 
 ### Lancer la maquette
 
@@ -35,9 +42,11 @@ npm run dev
 
 - `src/lib/data.ts` : voitures d'exemple et règles de calcul.
 - `src/lib/i18n.ts` : textes anglais et français, formats (AED, km, dates, heure des Émirats).
-- `src/lib/app.tsx` : langue, voitures suivies, messages, navigation par adresse (`#sale`, `#lot-1042`).
+- `src/lib/app.tsx` : langue, police à l'essai, voitures suivies, messages, navigation par adresse (`#sale`, `#lot-1042`, `#fonts`).
+- `src/lib/fonts.ts` : les cinq associations de polices à comparer.
 - `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures.
-- `src/styles/app.css` : la direction « Terminal » (thème sombre, chiffres en police à chasse fixe).
+- `src/styles/app.css` : la direction « Terminal » (thème sombre), avec un jeu de variables par association de polices.
+- `src/styles/fonts.ts` et `src/styles/fonts-ar.css` : chargement des polices (latin, et arabe pour la comparaison).
 
 ### Règles de calcul de la maquette
 

@@ -170,7 +170,8 @@ export function SaleList({ ui, setUi }: { ui: ListUi; setUi(ui: ListUi): void })
                 aria-label={t(ui.sort === 'priceAsc' ? 'sort.priceDesc' : 'sort.priceAsc')}
                 onClick={() => setSort(ui.sort === 'priceAsc' ? 'priceDesc' : 'priceAsc')}
               >
-                {t(ui.sort === 'priceDesc' ? 'sort.priceDown' : 'sort.priceUp')}
+                {t('sort.price')}
+                <Icon name={ui.sort === 'priceDesc' ? 'arrowDown' : 'arrowUp'} size={14} />
               </button>
             </div>
           </div>

@@ -50,6 +50,8 @@ const ICONS = {
     </>
   ),
   down: <path d="M6 9l6 6 6-6" />,
+  arrowUp: <path d="M12 19V5M6.5 10.5L12 5l5.5 5.5" />,
+  arrowDown: <path d="M12 5v14M6.5 13.5L12 19l5.5-5.5" />,
   sort: <path d="M8 19V5M4.5 8.5L8 5l3.5 3.5M16 5v14M12.5 15.5L16 19l3.5-3.5" />,
   left: <path d="M15 5l-7 7 7 7" />,
   right: <path d="M9 5l7 7-7 7" />,

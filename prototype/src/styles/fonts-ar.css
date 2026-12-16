@@ -1,0 +1,50 @@
+/* Arabic companions of each pairing, under names of their own so they never mix with the Latin faces. */
+
+@font-face {
+  font-family: 'Raynlens AR Plex';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Raynlens AR Plex';
+  font-weight: 600;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/ibm-plex-sans-arabic/files/ibm-plex-sans-arabic-arabic-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Raynlens AR Kufi';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/noto-kufi-arabic/files/noto-kufi-arabic-arabic-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Raynlens AR Kufi';
+  font-weight: 600;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/noto-kufi-arabic/files/noto-kufi-arabic-arabic-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Raynlens AR Cairo';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/cairo/files/cairo-arabic-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Raynlens AR Cairo';
+  font-weight: 600;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/cairo/files/cairo-arabic-600-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Raynlens AR Rubik';
+  font-weight: 400;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/rubik/files/rubik-arabic-400-normal.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Raynlens AR Rubik';
+  font-weight: 600;
+  font-display: swap;
+  src: url('../../node_modules/@fontsource/rubik/files/rubik-arabic-600-normal.woff2') format('woff2');
+}
