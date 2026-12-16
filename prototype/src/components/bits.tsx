@@ -1,0 +1,188 @@
+import type { ReactNode } from 'react';
+import type { Band, Car, Specs } from '../lib/data';
+import { cx, useApp } from '../lib/app';
+import { clock, useNow } from '../lib/time';
+
+// ---------------------------------------------------------------- logo: the gauge magnifier
+
+export function Logo({ size = 28 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true" className="logo">
+      <circle cx="20" cy="20" r="13" stroke="#E6EDF7" strokeWidth="3.6" />
+      <path d="M30.47 30.47L41.2 41.2" stroke="#E6EDF7" strokeWidth="5.5" strokeLinecap="square" />
+      <path
+        d="M13.5 20H10.8M15.4 15.4L13.49 13.49M20 13.5V10.8M24.6 15.4L26.51 13.49M26.5 20H29.2"
+        stroke="#8E9BB0"
+        strokeWidth="1.8"
+      />
+      <path d="M20 20L28.27 14.75" stroke="#4F9DFF" strokeWidth="3" strokeLinecap="round" />
+      <circle cx="20" cy="20" r="2.6" fill="#4F9DFF" />
+    </svg>
+  );
+}
+
+// ---------------------------------------------------------------- line icons, 1.5 px
+
+const ICONS = {
+  search: (
+    <>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4 4" />
+    </>
+  ),
+  star: <path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" />,
+  bell: (
+    <>
+      <path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 2h-15z" />
+      <path d="M10 20.5a2 2 0 0 0 4 0" />
+    </>
+  ),
+  user: (
+    <>
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 20c1.2-3.5 3.8-5 7-5s5.8 1.5 7 5" />
+    </>
+  ),
+  calendar: (
+    <>
+      <rect x="3.5" y="5" width="17" height="15" rx="1" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+    </>
+  ),
+  down: <path d="M6 9l6 6 6-6" />,
+  sort: <path d="M8 19V5M4.5 8.5L8 5l3.5 3.5M16 5v14M12.5 15.5L16 19l3.5-3.5" />,
+  left: <path d="M15 5l-7 7 7 7" />,
+  right: <path d="M9 5l7 7-7 7" />,
+  share: (
+    <>
+      <path d="M12 4v11M7.5 8.5L12 4l4.5 4.5" />
+      <path d="M5 13v6h14v-6" />
+    </>
+  ),
+  sliders: (
+    <>
+      <path d="M4 7h10M18 7h2M4 17h4M12 17h8" />
+      <circle cx="16" cy="7" r="2" />
+      <circle cx="10" cy="17" r="2" />
+    </>
+  ),
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  ext: (
+    <>
+      <path d="M14 5h5v5M19 5l-8 8" />
+      <path d="M17 13v6H5V7h6" />
+    </>
+  ),
+  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
+  tag: (
+    <>
+      <path d="M4 4h7l9 9-7 7-9-9z" />
+      <circle cx="8.5" cy="8.5" r="1.3" />
+    </>
+  ),
+} as const;
+
+export type IconName = keyof typeof ICONS;
+
+export function Icon({ name, size = 20, filled = false, className }: { name: IconName; size?: number; filled?: boolean; className?: string }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill={filled ? 'currentColor' : 'none'}
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className={cx('ic', (name === 'left' || name === 'right') && 'flip', className)}
+    >
+      {ICONS[name]}
+    </svg>
+  );
+}
+
+// ---------------------------------------------------------------- verdict shapes: ▲ good, ◆ fair, ▼ risky
+
+const BAND_PATH: Record<Band, string> = {
+  good: 'M4 1L7.5 7H.5z',
+  fair: 'M4 .5L7.5 4 4 7.5.5 4z',
+  risky: 'M4 7L.5 1h7z',
+};
+
+export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 8 8" aria-hidden="true" className="bandicon">
+      <path d={BAND_PATH[band]} fill="currentColor" />
+    </svg>
+  );
+}
+
+/** The score box of the list. */
+export function ScoreBadge({ car }: { car: Car }) {
+  const { t } = useApp();
+  return (
+    <div className={cx('sb', `is-${car.band}`)} role="img" aria-label={t('score.aria', { score: car.score, band: t(`band.${car.band}`) })}>
+      <span className="sb__n num">{car.score}</span>
+      <span className="sb__l num">
+        <BandIcon band={car.band} />
+        {t(`bandShort.${car.band}`)}
+      </span>
+    </div>
+  );
+}
+
+/** "▲ Good deal" chip of the verdict. */
+export function BandChip({ band }: { band: Band }) {
+  const { t } = useApp();
+  return (
+    <span className={cx('bchip num', `is-${band}`)}>
+      <BandIcon band={band} />
+      {t(`band.${band}`)}
+    </span>
+  );
+}
+
+export function SpecsTag({ specs }: { specs: Specs }) {
+  const { t } = useApp();
+  if (specs === 'GCC') return <span className="spec">{t('specs.GCC')}</span>;
+  return <span className="spec spec--imp">{specs === 'US' ? t('specs.US') : 'JP'}</span>;
+}
+
+export function Countdown({ endsAt, className }: { endsAt: number; className?: string }) {
+  const now = useNow();
+  const { t } = useApp();
+  const left = endsAt - now;
+  const text = clock(left);
+  if (!text) return <span className={cx('cd cd--closed', className)}>{t('list.closed')}</span>;
+  const tone = left < 10 * 60_000 ? 'cd--urgent' : left < 60 * 60_000 ? 'cd--soon' : '';
+  return (
+    <time className={cx('cd num', tone, className)} dateTime={`PT${Math.floor(left / 1000)}S`}>
+      {text}
+    </time>
+  );
+}
+
+export function LangToggle() {
+  const { lang, setLang, t } = useApp();
+  return (
+    <div className="lang" role="group" aria-label={t('lang.label')}>
+      {(['en', 'fr'] as const).map((l) => (
+        <button key={l} type="button" aria-pressed={lang === l} lang={l} onClick={() => setLang(l)}>
+          <span>{l.toUpperCase()}</span>
+          <span className="sr">{l === 'en' ? 'English' : 'Français'}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Label in small capitals. */
+export function Lbl({ children, as: As = 'span', id }: { children: ReactNode; as?: 'span' | 'h2' | 'h3' | 'dt' | 'p'; id?: string }) {
+  return (
+    <As className="lbl" id={id}>
+      {children}
+    </As>
+  );
+}
