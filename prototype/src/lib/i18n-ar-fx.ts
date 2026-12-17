@@ -1,18 +1,12 @@
-// Arabic interface text: the reward effects (i18n-fx.ts).
+// Arabic interface text: the gain effects (i18n-fx.ts).
 import type { XKey } from './i18n-fx';
 
 export const AR_X: Record<XKey, string> = {
   'fx.label': 'المؤثرات',
   'fx.off': 'بدون',
-  'fx.terminal': 'تداول',
-  'fx.jackpot': 'جاكبوت',
+  'fx.on': 'خفيفة',
   'fx.now': 'المؤثرات: {level}.',
-  'fx.sound': 'صوت الربح',
-  'fx.scratch': 'امسح لترى الحكم',
-  'fx.reveal': 'اكشف',
   'fx.stop': 'توقف: المزايدة تجاوزت أقصى مزايدة لك البالغة {max}.',
-  'fx.dealT': 'صفقة جيدة',
-  'x.dealD': 'زايد حتى {max} لتحافظ على هامشك.',
 
   'gain.k': 'الربح المقدّر المتاح',
   'gain.sale': 'مزاد {day}',
@@ -20,13 +14,13 @@ export const AR_X: Record<XKey, string> = {
   'gain.n': '{n|one:صفقة جيدة واحدة ما زالت مفتوحة|two:صفقتان جيدتان ما زالتا مفتوحتين|few:# صفقات جيدة ما زالت مفتوحة|many:# صفقة جيدة ما زالت مفتوحة|other:# صفقة جيدة ما زالت مفتوحة}، كلٌّ منها بأقصى مزايدة',
   'gain.list': 'أفضل الصفقات، مع ربحها عند أقصى مزايدة',
   'gain.atMax': 'عند أقصى مزايدة',
-  'gain.pause': 'أوقف الشريط مؤقتًا',
   'gain.podium': 'منصة التتويج لمزاد {day}',
   'gain.podiumD': 'الصفقات الجيدة الثلاث الأعلى ربحًا عند أقصى مزايدة. تقديرات: كلما دفعت أقل ربحت أكثر.',
   'gain.unlock': 'سجّل لترى الأرقام',
   'gain.cta': 'اعرض الصفقات الجيدة ({n})',
   'gain.rank': 'المركز {n}',
   'gain.day': 'متاحة',
+  'gain.lockSr': 'مخفي: باقتك لا تعرض هذه الأرقام',
 
   'pf.t': 'محفظتك',
   'pf.play': 'الربح المطروح',

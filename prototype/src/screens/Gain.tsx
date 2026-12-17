@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { CARS, type Car } from '../lib/data';
 import { useLive } from '../lib/live';
 import { cx, lotHref, saleDayHref, useApp } from '../lib/app';
@@ -7,12 +6,13 @@ import { dealsOf, totalOf, type Deal } from '../lib/gain';
 import { useEvery } from '../lib/time';
 import { Countdown, Icon, ScoreBadge } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
-import { Hide, Locked, useLocked } from '../components/lock';
-import { Roll, RollHide, useFx } from '../components/fx';
+import { Hide, Locked, LockSr, useLocked } from '../components/lock';
+import { RollHide, useFx } from '../components/fx';
 
 // What the good deals still open leave, if each one goes at its max bid (lib/gain.ts): a tape under the top bar with the
-// total and the deals going by, and on the home page the podium of the next sale with three of them. Real figures
-// only: they move with the live bids and the closings. Without effects (the prototype switch), none of it shows.
+// total and the best deals side by side, and on the home page the podium of the next sale with three of them. Real
+// figures only: they change with the live bids and the closings. Without effects (the prototype switch), none of it
+// shows.
 
 /** The next sale that still has at least `min` good deals, and its deals. */
 function useNextDeals(min = 1): { sale: Sale | null; deals: Deal[] } {
@@ -32,12 +32,29 @@ function useAllDeals(cars: readonly Car[]): Deal[] {
   return dealsOf(cars, now);
 }
 
+/**
+ * A total of good deals as this person may see it. Exact, unless it would give away a figure their plan hides: with a
+ * single locked deal in it, the total less the deals they see is that deal's profit, so it shows hidden like that
+ * profit. `strict` hides it as soon as one deal is locked: the calendar's day totals, which the tape above adds up.
+ */
+export function TotalOf({ deals, format, strict = false }: { deals: readonly Deal[]; format: (n: number) => string; strict?: boolean }) {
+  const { canSee } = useApp();
+  const locked = deals.filter((d) => !canSee(d.car.id)).length;
+  return (
+    <LockSr.Provider value="gain.lockSr">
+      <Locked on={strict ? locked > 0 : locked === 1}>
+        <RollHide value={totalOf(deals)} format={format} />
+      </Locked>
+    </LockSr.Provider>
+  );
+}
+
 // ---------------------------------------------------------------- the tape
 
-/** The total up for grabs and the deals going by: the next sale on the home page, every open sale elsewhere. */
+/** The total up for grabs and the best deals: the next sale on the home page, every open sale elsewhere. */
 export function GainTape({ scope }: { scope: 'next' | 'all' }) {
-  const { level } = useFx();
-  if (level === 'off') return null;
+  const { on } = useFx();
+  if (!on) return null;
   return scope === 'next' ? <NextTape /> : <AllTape />;
 }
 
@@ -58,14 +75,11 @@ function AllTape() {
 function Tape({ deals, title, href }: { deals: Deal[]; title: string; href?: string }) {
   const { t, f } = useApp();
   const { state } = useLive();
-  const { moving, jackpot } = useFx();
-  const [paused, setPaused] = useState(false);
   const live = state === 'file' || state === 'live';
+  // The best deals stand still, side by side: the person scrolls them sideways, nothing runs by itself.
   const shown = deals.slice(0, 14);
-  // The tape goes round: a second copy follows the first, unseen by screen readers and out of the keyboard's way.
-  const go = moving && !paused;
   return (
-    <aside className={cx('tape', jackpot && 'is-jackpot')} aria-labelledby="tape-k">
+    <aside className="tape" aria-labelledby="tape-k">
       <div className="wrap tape__in">
         <div className="tape__sum">
           <p className="tape__k" id="tape-k">
@@ -74,7 +88,7 @@ function Tape({ deals, title, href }: { deals: Deal[]; title: string; href?: str
             <span className="sr">{title}</span>
           </p>
           <p className="tape__v num">
-            <Roll value={totalOf(deals)} format={(n) => f.aed(n)} />
+            <TotalOf deals={deals} format={(n) => f.aed(n)} />
           </p>
           <p className="tape__d">
             {href ? (
@@ -87,54 +101,33 @@ function Tape({ deals, title, href }: { deals: Deal[]; title: string; href?: str
             <span className="tape__n num">{t('gain.n', { n: deals.length })}</span>
           </p>
         </div>
-        <div className={cx('tape__run', go && 'is-moving')} style={{ ['--tape' as string]: `${shown.length * 5.5}s` }}>
-          <div className="tape__track">
-            <ul className="tape__list" aria-label={t('gain.list')}>
-              {shown.map((d) => (
-                <TapeItem key={d.car.id} deal={d} />
-              ))}
-            </ul>
-            {go && (
-              <ul className="tape__list" aria-hidden="true">
-                {shown.map((d) => (
-                  <TapeItem key={d.car.id} deal={d} copy />
-                ))}
-              </ul>
-            )}
-          </div>
+        <div className="tape__run">
+          <ul className="tape__list" aria-label={t('gain.list')}>
+            {shown.map((d) => (
+              <TapeItem key={d.car.id} deal={d} />
+            ))}
+          </ul>
         </div>
-        {moving && (
-          <button
-            type="button"
-            className="tape__pause"
-            aria-pressed={paused}
-            aria-label={t('gain.pause')}
-            title={t('gain.pause')}
-            onClick={() => setPaused(!paused)}
-          >
-            <Icon name={paused ? 'play' : 'pause'} size={16} />
-          </button>
-        )}
       </div>
     </aside>
   );
 }
 
-function TapeItem({ deal, copy }: { deal: Deal; copy?: boolean }) {
+function TapeItem({ deal }: { deal: Deal }) {
   const { canSee } = useApp();
   return (
     <Locked on={!canSee(deal.car.id)}>
-      <TapeBody deal={deal} copy={copy} />
+      <TapeBody deal={deal} />
     </Locked>
   );
 }
 
-function TapeBody({ deal, copy }: { deal: Deal; copy?: boolean }) {
+function TapeBody({ deal }: { deal: Deal }) {
   const { t, f } = useApp();
   const { car } = deal;
   return (
     <li className="tick">
-      <a className="tick__a" href={lotHref(car.id)} tabIndex={copy ? -1 : undefined}>
+      <a className="tick__a" href={lotHref(car.id)}>
         <span className="tick__sc num">{car.score}</span>
         <span className="tick__name">{car.name}</span>
         <span className="tick__p num">
@@ -154,12 +147,12 @@ function TapeBody({ deal, copy }: { deal: Deal; copy?: boolean }) {
 
 export function Podium() {
   const { t, f, account, open } = useApp();
-  const { level, jackpot } = useFx();
+  const { on } = useFx();
   const { sale, deals } = useNextDeals(3);
-  if (level === 'off' || !sale) return null;
+  if (!on || !sale) return null;
   const visitor = account.plan === 'visitor';
   return (
-    <section className={cx('podium', jackpot && 'is-jackpot')} aria-labelledby="pod-t">
+    <section className="podium" aria-labelledby="pod-t">
       <div className="wrap">
         <header className="podium__head">
           <div>

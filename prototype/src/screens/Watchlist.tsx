@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { basisOf, CARS, isValued, type Car, type Valued } from '../lib/data';
 import { marginAt, profitAt } from '../lib/money';
 import { dealsOf, profitAtMax, totalOf } from '../lib/gain';
@@ -7,7 +7,7 @@ import { useEvery } from '../lib/time';
 import { BandIcon, BidAmount, Countdown, Icon, ScoreBadge } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, useLocked } from '../components/lock';
-import { Roll, useCelebrate, useFx } from '../components/fx';
+import { Roll, useFx } from '../components/fx';
 import { RoomMeter } from './list/ListPicks';
 import { CarMeta } from './list/model';
 
@@ -132,8 +132,8 @@ function PlanNote() {
  */
 function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
   const { t, f, canSee, wins } = useApp();
-  const { level } = useFx();
-  if (level === 'off') return null;
+  const { on } = useFx();
+  if (!on) return null;
   const seen = cars.filter((c) => canSee(c.id));
   const deals = dealsOf(seen, now);
   const hidden = dealsOf(
@@ -192,13 +192,11 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
  */
 function RowFx({ car }: { car: Car }) {
   const { t, f, wins, setWin, say } = useApp();
-  const { level } = useFx();
+  const { on } = useFx();
   const locked = useLocked();
-  const celebrate = useCelebrate();
-  const box = useRef<HTMLDivElement>(null);
   const [form, setForm] = useState(false);
   const [price, setPrice] = useState('');
-  if (level === 'off' || locked || !isValued(car)) return null;
+  if (!on || locked || !isValued(car)) return null;
   const closed = car.endsAt <= Date.now();
   const won = wins[car.id];
 
@@ -210,10 +208,8 @@ function RowFx({ car }: { car: Car }) {
     setForm(false);
     const profit = profitAt(basisOf(car), car.resale, paid);
     // Won at or under the max bid: the discipline paid. Above it, the figures say so plainly.
-    if (paid <= car.maxBid && profit > 0) {
-      celebrate(box.current);
-      say(t('pf.wonUnder', { aed: f.aed(profit, true) }));
-    } else say(t('pf.wonOver', { pct: f.pct(marginAt(basisOf(car), car.resale, paid)) }));
+    if (paid <= car.maxBid && profit > 0) say(t('pf.wonUnder', { aed: f.aed(profit, true) }));
+    else say(t('pf.wonOver', { pct: f.pct(marginAt(basisOf(car), car.resale, paid)) }));
   };
 
   let line: ReactNode = null;
@@ -297,7 +293,7 @@ function RowFx({ car }: { car: Car }) {
   }
   if (!line) return null;
   return (
-    <div ref={box} className="wrow__fx">
+    <div className="wrow__fx">
       {line}
     </div>
   );

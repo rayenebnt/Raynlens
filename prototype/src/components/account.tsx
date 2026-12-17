@@ -3,7 +3,6 @@ import { foundersLeft, isFounderOffer, isPass, PRICE, priceOf } from '../lib/pla
 import { RuleSheet } from './RuleSheet';
 import { AuthSheet } from './auth';
 import { Icon } from './bits';
-import { chime } from '../lib/fx';
 import { Sheet } from './chrome';
 
 // ---------------------------------------------------------------- the prototype switch (not part of the product)
@@ -11,7 +10,7 @@ import { Sheet } from './chrome';
 const DEMO: DemoPlan[] = ['visitor', 'free', 'pro', 'merchant'];
 
 export function DemoBar() {
-  const { t, account, viewAs, fx, setFx, sound, setSound } = useApp();
+  const { t, account, viewAs, fx, setFx } = useApp();
   // A pass is none of the four: no button is pressed then.
   const now = account.plan;
   return (
@@ -31,7 +30,7 @@ export function DemoBar() {
             </button>
           ))}
         </div>
-        {/* The reward effects, to compare: none (the site before), Terminal (sober) and Jackpot (festive). */}
+        {/* The gain effects, to compare: none (the site before) or discreet. */}
         <div className="demo__fx">
           <span className="demo__as" id="demo-fx">
             {t('fx.label')}
@@ -43,23 +42,6 @@ export function DemoBar() {
               </button>
             ))}
           </div>
-          {fx === 'jackpot' && (
-            <button
-              type="button"
-              className="demo__sound"
-              aria-pressed={sound}
-              aria-label={t('fx.sound')}
-              title={t('fx.sound')}
-              onClick={() => {
-                // Turning the sound on plays it once: the person hears what they chose, and the browser, asked by a
-                // click, lets the page play it later.
-                if (!sound) chime();
-                setSound(!sound);
-              }}
-            >
-              <Icon name={sound ? 'sound' : 'mute'} size={18} />
-            </button>
-          )}
         </div>
         <a className="demo__link d-only" href={MESSAGES_HREF}>
           <Icon name="chat" size={16} />

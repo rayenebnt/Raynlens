@@ -189,19 +189,6 @@ const ICONS = {
   clip: <path d="M15.5 7.5l-6 6a1.8 1.8 0 0 0 2.5 2.5l6.5-6.5a3.5 3.5 0 0 0-5-5L7 11a5.2 5.2 0 0 0 7.4 7.4l5.1-5.1" />,
   /** A browser extension: a puzzle piece. */
   puzzle: <path d="M4.5 7.5h4a2.2 2.2 0 1 1 4 0h4v4a2.2 2.2 0 1 1 0 4v4h-12z" />,
-  /** The win sound, on and off. */
-  sound: (
-    <>
-      <path d="M4.5 9.5h3.5l4.5-4v13l-4.5-4H4.5z" />
-      <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4" />
-    </>
-  ),
-  mute: (
-    <>
-      <path d="M4.5 9.5h3.5l4.5-4v13l-4.5-4H4.5z" />
-      <path d="M16 9.5l5 5M21 9.5l-5 5" />
-    </>
-  ),
   /** A won deal: a trophy. */
   trophy: (
     <>
@@ -217,8 +204,6 @@ const ICONS = {
       <path d="M9 12l2.2 2.2L15.5 10" />
     </>
   ),
-  pause: <path d="M9 6.5v11M15 6.5v11" />,
-  play: <path d="M8.5 6l9 6-9 6z" />,
   /** Above the max bid: stop. */
   stop: (
     <>

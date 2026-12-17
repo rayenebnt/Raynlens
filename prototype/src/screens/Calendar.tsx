@@ -4,9 +4,9 @@ import { cx, saleDayHref, useApp } from '../lib/app';
 import { carsOfSale, dubaiMidnight, dubaiWeekday, noonOf, openSales, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandIcon, Countdown, Icon } from '../components/bits';
-import { dealsOf, totalOf } from '../lib/gain';
-import { Roll, useFx } from '../components/fx';
-import { GainTape } from './Gain';
+import { dealsOf } from '../lib/gain';
+import { useFx } from '../components/fx';
+import { GainTape, TotalOf } from './Gain';
 
 // Screen 2: the days lots close on Emirates Auction, by week, from the collected lots. Each day opens its cars.
 
@@ -148,13 +148,13 @@ function SaleItem({ sale, day }: { sale: Sale; day: number }) {
 /** What the day's good deals still open leave at their max bids (lib/gain.ts), with the effects on. */
 function DayGain({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
-  const { level } = useFx();
-  if (level === 'off') return null;
+  const { on } = useFx();
+  if (!on) return null;
   const deals = dealsOf(carsOfSale(sale), Date.now());
   if (!deals.length) return null;
   return (
     <p className="sl__gain num">
-      <Roll value={totalOf(deals)} format={(n) => f.aed(n, true)} />
+      <TotalOf deals={deals} format={(n) => f.aed(n, true)} strict />
       <span>{t('gain.day')}</span>
     </p>
   );

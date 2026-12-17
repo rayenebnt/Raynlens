@@ -10,14 +10,9 @@ export interface ExtState {
   plan: Plan;
   /** The car of the free analysis, whose figures a free account sees. */
   freeCar: string | null;
-  /** The reward effects (the prototype switch): none, sober or festive. */
+  /** The gain effects (the prototype switch): none, or discreet. */
   fx: Fx;
-  /** The win sound of the festive level, off until the person turns it on. */
-  sound: boolean;
 }
-
-/** As the site's FX_LEVELS (lib/app.tsx), which the content script cannot load. */
-const FX: Fx[] = ['off', 'terminal', 'jackpot'];
 
 export const STATE_KEY = 'rl.state';
 
@@ -43,8 +38,8 @@ export function parseState(s: Partial<ExtState>): ExtState {
     lang: LANGS.includes(s.lang as Lang) ? (s.lang as Lang) : browserLang(),
     plan: PLANS.includes(s.plan as Plan) ? (s.plan as Plan) : START_PLAN,
     freeCar: typeof s.freeCar === 'string' ? s.freeCar : null,
-    fx: FX.includes(s.fx as Fx) ? (s.fx as Fx) : 'terminal',
-    sound: s.sound === true,
+    // The levels of an earlier version, sober and festive, are the discreet effects now.
+    fx: s.fx === 'off' ? 'off' : 'on',
   };
 }
 

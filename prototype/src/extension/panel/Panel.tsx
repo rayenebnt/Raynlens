@@ -32,7 +32,7 @@ export function PanelApp() {
 }
 
 function Panel() {
-  const { t, f, lang, account, fx, sound } = useApp();
+  const { t, f, lang, account, fx } = useApp();
   const { state } = useLive();
   const here = usePage();
   const hereRef = useRef(here);
@@ -40,8 +40,8 @@ function Panel() {
 
   // The marks on Emirates Auction follow the panel's language, plan and effects.
   useEffect(() => {
-    void writeState({ lang, plan: account.plan, freeCar: account.freeCar, fx, sound });
-  }, [lang, account.plan, account.freeCar, fx, sound]);
+    void writeState({ lang, plan: account.plan, freeCar: account.freeCar, fx });
+  }, [lang, account.plan, account.freeCar, fx]);
 
   // The analysis links to the site's pages (#…): another car opens in the tab beside, the rest on the Raynlens site.
   useEffect(() => {

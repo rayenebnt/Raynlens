@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   adviceOf,
   basisOf,
@@ -24,7 +24,7 @@ import type { Fmt, Lang, T } from '../../lib/i18n';
 import { BandChip, BandIcon, BidAmount, Countdown, Icon, SpecsTag } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
-import { Roll, RollHide, useCelebrate, useFx } from '../../components/fx';
+import { Roll, RollHide, useFx } from '../../components/fx';
 import { Unlock } from './Unlock';
 
 // The pieces of the car analysis (screen 4), from the lot page on Emirates Auction and the cars for sale on Cars24.
@@ -140,36 +140,23 @@ export function Verdict({ car }: { car: Valued }) {
   const room = car.maxBid - car.bid;
   const lit = Math.max(1, Math.round(car.score / 10));
   const bars = { high: 3, medium: 2, low: 1 }[car.conf];
-  // The reveal: the figures roll up, the score fills, the verdict stamps in. A good deal on a value of some confidence
-  // is celebrated at the festive level; a value resting on few comparables shows at once, without any of it.
-  const { level, moving } = useFx();
+  // The discreet reveal: the profit and the score settle to their value, the score fills, and a good deal on a value of
+  // some confidence gets a green edge. A value resting on few comparables shows at once, without any of it.
+  const { on, moving } = useFx();
   const calm = car.conf === 'low';
   const win = car.band === 'good' && !calm && !isEarly(car);
   const from = (v: number) => (calm ? v : 0);
-  const profitEl = useRef<HTMLElement>(null);
-  const celebrate = useCelebrate();
-  const celebrated = useRef<string | null>(null);
-  useEffect(() => {
-    if (!win || locked || celebrated.current === car.id) return;
-    const id = window.setTimeout(() => {
-      celebrated.current = car.id;
-      celebrate(profitEl.current);
-    }, 950);
-    return () => window.clearTimeout(id);
-  }, [car.id, win, locked, celebrate]);
 
   return (
-    <section className={cx('verdict', `is-${car.band}`, moving && !calm && 'is-reveal', win && !locked && level !== 'off' && 'is-win')} aria-labelledby="v-title">
+    <section className={cx('verdict', `is-${car.band}`, moving && !calm && 'is-reveal', win && !locked && on && 'is-win')} aria-labelledby="v-title">
       <header className="verdict__head">
         <h2 className="lbl" id="v-title">
           {t('v.title')}
         </h2>
-        <span className={cx(moving && win && 'stamp')}>
-          <BandChip band={car.band} />
-        </span>
+        <BandChip band={car.band} />
       </header>
 
-      {!locked && car.bid > car.maxBid && level !== 'off' && (
+      {!locked && car.bid > car.maxBid && on && (
         <p className="stopline">
           <Icon name="stop" size={20} />
           <span>{t('fx.stop', { max: f.aed(car.maxBid) })}</span>
@@ -181,7 +168,7 @@ export function Verdict({ car }: { car: Valued }) {
           <dt className="lbl">{t('v.maxBid')}</dt>
           <dd>
             <b className="num">
-              <RollHide value={car.maxBid} format={(n) => f.aed(n)} from={from(car.maxBid)} />
+              <Hide>{f.aed(car.maxBid)}</Hide>
             </b>
             <small>{t('v.maxHint')}</small>
           </dd>
@@ -196,7 +183,7 @@ export function Verdict({ car }: { car: Valued }) {
             </dd>
           ) : (
             <dd>
-              <b ref={profitEl} className={cx('num', !locked && (car.profit >= 0 ? 'is-pos' : 'is-neg'))}>
+              <b className={cx('num', !locked && (car.profit >= 0 ? 'is-pos' : 'is-neg'))}>
                 <RollHide value={car.profit} format={(n) => f.aed(n, true)} from={from(car.profit)} />
               </b>
               <small className="num">

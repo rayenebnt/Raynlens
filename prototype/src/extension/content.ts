@@ -13,7 +13,7 @@ import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import type { Band } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
 import { EXTENSION_SERVER } from '../lib/snapshot';
-import { burst, chime, isStill } from '../lib/fx';
+import { isStill, ROLL_MS } from '../lib/fx';
 
 // ---------------------------------------------------------------- reading the page
 
@@ -208,9 +208,9 @@ function paint(host: Element, html: string): boolean {
   return true;
 }
 
-// ---------------------------------------------------------------- the reward effects (the panel's switch)
+// ---------------------------------------------------------------- the gain effects (the panel's switch)
 
-/** Effects on: the level is not off and the system allows motion. */
+/** Effects on: the switch is on and the system allows motion. */
 const fxOn = () => state.fx !== 'off' && !isStill();
 
 /** A figure of the box that rolls to its value after the paint (rollIn): its text is already the final value. */
@@ -219,7 +219,7 @@ const rollHtml = (key: string, fmt: 'aed' | 'signed' | 'int', value: number, tex
     ? `<span class="rl" data-roll="${key}" data-fmt="${fmt}" data-to="${value}" aria-hidden="true">${esc(text)}</span><span class="sr">${esc(text)}</span>`
     : esc(text);
 
-/** The last value each rolling figure showed, by lot: a change rolls from it, with a green or red flash. */
+/** The last value each rolling figure showed, by lot: a change rolls from it, with a short green or red tint. */
 const rolled = new Map<string, number>();
 
 function rollIn(root: ParentNode, id: string, first: boolean, calm: boolean) {
@@ -235,11 +235,10 @@ function rollIn(root: ParentNode, id: string, first: boolean, calm: boolean) {
     const final = el.textContent ?? '';
     el.style.minWidth = `${el.getBoundingClientRect().width}px`;
     if (had !== undefined) el.classList.add(to > from ? 'is-up' : 'is-down');
-    const dur = state.fx === 'jackpot' ? 1300 : 750;
     const t0 = performance.now();
     const tick = (now: number) => {
       if (!el.isConnected) return;
-      const p = Math.min(1, (now - t0) / dur);
+      const p = Math.min(1, (now - t0) / ROLL_MS);
       el.textContent = p >= 1 ? final : fmt(Math.round(from + (to - from) * (1 - (1 - p) ** 3)));
       if (p < 1) requestAnimationFrame(tick);
     };
@@ -250,12 +249,12 @@ function rollIn(root: ParentNode, id: string, first: boolean, calm: boolean) {
 /** The lot whose box showed last: a new one enters with the effects. */
 let entered = '';
 
-/** A good deal whose figures show, on a value of some confidence: the box glows, and its first showing is celebrated. */
+/** A good deal whose figures show, on a value of some confidence: the box gets a green edge. */
 const isWin = (id: string, m: Mark) =>
   m.band === 'good' && m.conf !== 'low' && !m.early && seesFigures(state, id, lite?.sample ?? '');
 
-/** After the box of a lot is painted: its figures roll, and the first time it shows, the score fills and a good deal is
- *  celebrated. A value of low confidence shows at once, without any of it. */
+/** After the box of a lot is painted: its figures roll, and the first time it shows, the score fills. A value of low
+ *  confidence shows at once, without any of it. */
 function afterBox(host: Element, id: string, m: Mark | null) {
   const root = host.shadowRoot;
   if (!root || !fxOn()) return;
@@ -264,41 +263,7 @@ function afterBox(host: Element, id: string, m: Mark | null) {
   if (!m || m.band === 'none') return;
   const calm = m.conf === 'low';
   rollIn(root, id, first, calm);
-  if (!first || calm) return;
-  root.querySelector('.box')?.classList.add('is-enter');
-  if (!isWin(id, m)) return;
-  toast(host, t('fx.dealT'), t('x.dealD', { max: f.aed(m.maxBid) }));
-  if (state.fx !== 'jackpot') return;
-  window.setTimeout(() => {
-    burst(root.querySelector('.kpis'), (c) => c.setAttribute(OWNER, token));
-    if (state.sound) chime();
-  }, 900);
-}
-
-const TOAST = 'raynlens-toast';
-let toastTimer = 0;
-
-/** A short note at a bottom corner of the window as a good deal shows, on the side away from the box so it never covers
- *  the box's button; it goes by itself. */
-function toast(box: Element, title: string, body: string) {
-  let host = document.querySelector<HTMLElement>(`${TOAST}[${OWNER}="${token}"]`);
-  if (!host) {
-    host = document.createElement(TOAST);
-    host.setAttribute(OWNER, token);
-    fixStyle(host, { display: 'block', position: 'fixed', bottom: '20px', 'z-index': '2147483001', margin: '0', padding: '0', border: '0' });
-    shadowOf(host);
-    document.body.append(host);
-  }
-  const r = box.getBoundingClientRect();
-  const boxRight = r.left + r.width / 2 > window.innerWidth / 2;
-  fixStyle(host, boxRight ? { left: '20px', right: 'auto' } : { right: '20px', left: 'auto' });
-  const html =
-    `<div class="toast is-${state.fx}" ${langAttrs()} role="status">${LOGO_SVG}` +
-    `<p><b>${esc(title)}</b><span class="num">${esc(body)}</span></p></div>`;
-  painted.delete(host);
-  paint(host, html);
-  window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => host?.remove(), 5500);
+  if (first && !calm) root.querySelector('.box')?.classList.add('is-enter');
 }
 
 // The badges
@@ -326,8 +291,8 @@ function badgeHtml(id: string, m: Mark): string {
   const label = [`Raynlens · ${t('score.aria', { score: m.score, band: t(`band.${m.band}`) })}`, max === null ? '' : `${t('v.maxBid')} ${f.aed(max)}`]
     .filter(Boolean)
     .join(' · ');
-  // A good deal glows with the effects on, and shines at the festive level.
-  const glow = state.fx !== 'off' && m.band === 'good' && m.conf !== 'low' ? (state.fx === 'jackpot' ? ' is-glow is-shine' : ' is-glow') : '';
+  // With the effects on, a good deal on a value of some confidence gets a green edge.
+  const glow = state.fx !== 'off' && m.band === 'good' && m.conf !== 'low' ? ' is-glow' : '';
   return (
     `<div class="pin"><div class="badge is-${m.band}${glow}" ${langAttrs()} role="img" aria-label="${esc(label)}">${LOGO_SVG}` +
     `<span class="badge__sc num">${bandSvg(m.band)}${m.score}</span><span class="badge__lb">${esc(t(`bandShort.${m.band}`))}</span>` +
@@ -450,7 +415,7 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
         unsure: () => t('adv.unsure', { max }),
         early: () => t('adv.early', { max }),
       }[m.advice]();
-  // Open figures roll with the effects on; locked ones stay blurred look-alikes.
+  // The profit rolls with the effects on (the max bid shows at once); locked figures stay blurred look-alikes.
   const roll = (key: string, fmt: 'aed' | 'signed' | 'int', value: number, text: string) => (locked ? hide(text) : rollHtml(key, fmt, value, text));
   const profit = m.early
     ? `<b>${esc(t('v.early'))}</b><small>${esc(t('v.earlyHint'))}</small>`
@@ -465,7 +430,7 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
     `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip num">${bandSvg(m.band)}${esc(t(`band.${m.band}`))}</span></header>` +
     stop +
     `<dl class="kpis">` +
-    kpi('kpi--max', t('v.maxBid'), `<b class="num">${roll('max', 'aed', m.maxBid, max)}</b><small>${esc(t('v.maxHint'))}</small>`) +
+    kpi('kpi--max', t('v.maxBid'), `<b class="num">${hide(max)}</b><small>${esc(t('v.maxHint'))}</small>`) +
     kpi('', t('v.profit'), profit) +
     kpi(
       '',
@@ -509,7 +474,7 @@ function boxHtml(id: string, read: LotRead): string {
       (hint ? `<p class="hint" role="status">${esc(t('x.panelHint'))}</p>` : '');
   }
   return (
-    `<section class="box is-${m?.band ?? 'none'} fx-${state.fx}${m && m.band !== 'none' && state.fx !== 'off' && isWin(id, m) ? ' is-glow' : ''}" ${langAttrs()} aria-label="${esc(t('x.boxLabel'))}">` +
+    `<section class="box is-${m?.band ?? 'none'}${m && m.band !== 'none' && state.fx !== 'off' && isWin(id, m) ? ' is-glow' : ''}" ${langAttrs()} aria-label="${esc(t('x.boxLabel'))}">` +
     `${top}${button}<p class="legal">${esc(t('x.legal'))}</p></section>`
   );
 }
@@ -598,7 +563,6 @@ function stop() {
   window.clearInterval(poll);
   window.clearInterval(fresh);
   window.clearTimeout(pending);
-  window.clearTimeout(toastTimer);
   for (const el of document.querySelectorAll(`[${OWNER}="${token}"]`)) el.remove();
   try {
     chrome.storage.onChanged.removeListener(onStorage);

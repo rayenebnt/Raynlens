@@ -1,18 +1,12 @@
-// Text of the reward effects: the prototype's switch, the tape and the podium of the good deals up for grabs, the
-// verdict's stop, the scratch card, the watchlist as a portfolio and the extension's note. Spread into i18n.ts.
+// Text of the gain effects: the prototype's switch, the tape and the podium of the good deals up for grabs, the
+// verdict's stop and the watchlist as a portfolio. Spread into i18n.ts.
 
 export const EN_X = {
   'fx.label': 'Effects',
   'fx.off': 'None',
-  'fx.terminal': 'Terminal',
-  'fx.jackpot': 'Jackpot',
+  'fx.on': 'Subtle',
   'fx.now': 'Effects: {level}.',
-  'fx.sound': 'Win sound',
-  'fx.scratch': 'Scratch to see the verdict',
-  'fx.reveal': 'Reveal',
   'fx.stop': 'Stop: the bid is above your max of {max}.',
-  'fx.dealT': 'Good deal spotted',
-  'x.dealD': 'Bid up to {max} to keep your margin.',
 
   'gain.k': 'Estimated profit up for grabs',
   'gain.sale': 'Sale of {day}',
@@ -20,13 +14,13 @@ export const EN_X = {
   'gain.n': '{n|one:# good deal|other:# good deals} still open, each at its max bid',
   'gain.list': 'The best deals, with their profit at the max bid',
   'gain.atMax': 'at the max bid',
-  'gain.pause': 'Pause the tape',
   'gain.podium': 'The podium of {day}',
   'gain.podiumD': 'The three good deals with the most profit at the max bid. Estimates: paying less leaves more.',
   'gain.unlock': 'Sign up to see the figures',
   'gain.cta': 'See the {n} good deals',
   'gain.rank': 'Rank {n}',
   'gain.day': 'up for grabs',
+  'gain.lockSr': 'hidden: your plan does not show these figures',
 
   'pf.t': 'Your portfolio',
   'pf.play': 'Profit in play',
@@ -61,15 +55,9 @@ export type XKey = keyof typeof EN_X;
 export const FR_X: Record<XKey, string> = {
   'fx.label': 'Effets',
   'fx.off': 'Aucun',
-  'fx.terminal': 'Terminal',
-  'fx.jackpot': 'Jackpot',
+  'fx.on': 'Discrets',
   'fx.now': 'Effets : {level}.',
-  'fx.sound': 'Son des gains',
-  'fx.scratch': 'Grattez pour voir le verdict',
-  'fx.reveal': 'Révéler',
   'fx.stop': "Stop : l'enchère dépasse votre maximum de {max}.",
-  'fx.dealT': 'Bonne affaire repérée',
-  'x.dealD': "Enchérissez jusqu'à {max} pour garder votre marge.",
 
   'gain.k': 'Profit estimé à saisir',
   'gain.sale': 'Vente du {day}',
@@ -77,13 +65,13 @@ export const FR_X: Record<XKey, string> = {
   'gain.n': '{n|one:# bonne affaire encore ouverte|other:# bonnes affaires encore ouvertes}, chacune à son enchère max',
   'gain.list': "Les meilleures affaires, avec leur profit à l'enchère max",
   'gain.atMax': "à l'enchère max",
-  'gain.pause': 'Mettre le bandeau en pause',
   'gain.podium': 'Le podium du {day}',
   'gain.podiumD': "Les trois bonnes affaires au plus gros profit à l'enchère max. Des estimations : payer moins laisse plus.",
   'gain.unlock': 'Inscrivez-vous pour voir les chiffres',
   'gain.cta': 'Voir les {n} bonnes affaires',
   'gain.rank': '{n|one:1re place|other:#e place}',
   'gain.day': 'à saisir',
+  'gain.lockSr': 'masqué : votre formule ne montre pas ces chiffres',
 
   'pf.t': 'Votre portefeuille',
   'pf.play': 'Profit en jeu',
