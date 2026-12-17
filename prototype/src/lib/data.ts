@@ -242,8 +242,14 @@ export const specGroup = (s: Specs): SpecGroup => s;
 
 const CONF_RANK: Record<Conf, number> = { high: 3, medium: 2, low: 1 };
 
-/** Bids rise most in the last hours: far below the max bid, the figures at the current bid are the best case. */
-export const isEarly = (c: Valued) => c.maxBid > 0 && c.bid < c.maxBid * 0.5;
+/**
+ * Bids rise most in the last hours: below half the max bid, the bid says little of the price the car will reach, and a
+ * profit at that bid would be the best case of an opening bid. The site then shows no profit for it, only the max bid.
+ */
+export const isEarly = (c: Car) => isValued(c) && c.maxBid > 0 && c.bid < c.maxBid * 0.5;
+
+/** Within one verdict, the cars whose bid has already climbed come first. */
+export const byEarly = (a: Car, b: Car) => Number(isEarly(a)) - Number(isEarly(b));
 
 /**
  * The car whose analysis everyone can open, as an example: a car with a photo and a read page,
@@ -254,7 +260,7 @@ export const SAMPLE_LOT: string =
   VALUED.filter((c) => c.photo && c.detailed && c.maxBid > 0)
     .sort(
       (a, b) =>
-        Number(isEarly(a)) - Number(isEarly(b)) ||
+        byEarly(a, b) ||
         CONF_RANK[b.conf] - CONF_RANK[a.conf] ||
         b.compsTotal - a.compsTotal ||
         b.endsAt - a.endsAt,
@@ -271,13 +277,14 @@ export const SAMPLE_WATCH: string[] = (() => {
 
 // ---------------------------------------------------------------- what the verdict says
 
-export type Advice = 'over' | 'loss' | 'good' | 'thin' | 'unsure';
+export type Advice = 'over' | 'loss' | 'good' | 'thin' | 'unsure' | 'early';
 export function adviceOf(c: Valued): Advice {
   if (c.maxBid <= 0) return 'loss';
   if (c.bid > c.maxBid) return 'over';
-  if (c.band === 'good') return 'good';
   // A wide margin on a few comparables: the value itself is the doubt.
-  return c.conf === 'low' && c.margin >= TARGET_MARGIN ? 'unsure' : 'thin';
+  if (c.band !== 'good' && c.conf === 'low' && c.margin >= TARGET_MARGIN) return 'unsure';
+  if (isEarly(c)) return 'early';
+  return c.band === 'good' ? 'good' : 'thin';
 }
 
 /** The attention points of a car, most serious first. */
@@ -322,7 +329,7 @@ export function watchOuts(c: Car): Watch[] {
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
   if (c.conditions.some((x) => /provider'?s approval/i.test(x))) out.push({ key: 'approval', level: 'fair' });
   if (c.conditions.some((x) => /company recovery/i.test(x))) out.push({ key: 'recovery', level: 'fair' });
-  if (isValued(c) && isEarly(c)) out.push({ key: 'early', level: 'fair' });
+  if (isEarly(c)) out.push({ key: 'early', level: 'fair' });
   if (c.conf === 'low') out.push({ key: 'conf', level: 'fair' });
   return out;
 }

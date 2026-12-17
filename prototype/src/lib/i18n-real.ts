@@ -87,8 +87,15 @@ export const EN_R = {
   'w.early.d': 'Bids rise most in the last hours. The score is worked out at the current bid and falls as the bid climbs: go by the max bid.',
   'ms.e.max': 'Max bid {aed}',
   'tag.day': 'Closing {day}',
-  'h.nextSale': 'Next sale, {day}: {n|one:# car|other:# cars}, {good|one:# good deal|other:# good deals}',
+  'h.nextSale': 'Next sale, {day}: {n|one:# car|other:# cars}, {good|zero:no good deals|one:# good deal|other:# good deals}',
   'cd.days': '{d}d {h}h',
+  'pk.early': 'Bid still far from the final price',
+  'v.early': 'Too early',
+  'v.earlyHint': 'the bid is still far from the final price',
+  'adv.early': 'Bid up to {max}. The current bid is still far from the final price: the profit will show as the close nears.',
+  'b.costsAtMax': 'At your max bid of {aed}: the current bid is still far from the final price.',
+  'm.maxBid': 'Max bid',
+  'm.profitMax': 'Profit at your max bid',
 } as const;
 
 export type RKey = keyof typeof EN_R;
@@ -179,6 +186,13 @@ export const FR_R: Record<RKey, string> = {
   'w.early.d': "Les enchères montent surtout dans les dernières heures. Le score est calculé à l'enchère actuelle et baisse quand elle monte : fiez-vous à l'enchère max.",
   'ms.e.max': 'Enchère max {aed}',
   'tag.day': 'Clôture le {day}',
-  'h.nextSale': 'Prochaine vente, {day} : {n|one:# voiture|other:# voitures}, {good|one:# bonne affaire|other:# bonnes affaires}',
+  'h.nextSale': 'Prochaine vente, {day} : {n|one:# voiture|other:# voitures}, {good|zero:aucune bonne affaire|one:# bonne affaire|other:# bonnes affaires}',
   'cd.days': '{d} j {h} h',
+  'pk.early': 'Enchère encore loin du prix final',
+  'v.early': 'Trop tôt',
+  'v.earlyHint': "l'enchère est encore loin du prix final",
+  'adv.early': "Enchérissez jusqu'à {max}. L'enchère actuelle est encore loin du prix final : le profit se précisera à l'approche de la clôture.",
+  'b.costsAtMax': "À votre enchère max de {aed} : l'enchère actuelle est encore loin du prix final.",
+  'm.maxBid': 'Enchère max',
+  'm.profitMax': 'Profit à votre enchère max',
 };

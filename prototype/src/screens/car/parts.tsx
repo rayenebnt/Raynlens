@@ -6,6 +6,7 @@ import {
   DATA_AT,
   depositAt,
   depositPrice,
+  isEarly,
   isValued,
   RECORDING_SINCE,
   watchOuts,
@@ -14,7 +15,7 @@ import {
   type Valued,
   type Watch,
 } from '../../lib/data';
-import { costLines, type CostKey } from '../../lib/money';
+import { costLines, costsAt, marginAt, profitAt, type CostKey } from '../../lib/money';
 import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import type { Fmt, Lang, T } from '../../lib/i18n';
@@ -128,6 +129,7 @@ export function Verdict({ car }: { car: Valued }) {
     loss: () => t('adv.loss'),
     over: () => t('adv.over', { max: f.aed(car.maxBid) }),
     unsure: () => t('adv.unsure', { max: f.aed(car.maxBid) }),
+    early: () => t('adv.early', { max: f.aed(car.maxBid) }),
   }[advice]();
   const room = car.maxBid - car.bid;
   const lit = Math.max(1, Math.round(car.score / 10));
@@ -154,14 +156,22 @@ export function Verdict({ car }: { car: Valued }) {
         </div>
         <div className="kpi">
           <dt className="lbl">{t('v.profit')}</dt>
-          <dd>
-            <b className={cx('num', !locked && (car.profit >= 0 ? 'is-pos' : 'is-neg'))}>
-              <Hide>{f.aed(car.profit, true)}</Hide>
-            </b>
-            <small className="num">
-              <Hide>{f.pct(car.margin)}</Hide> · {t('v.profitAt', { aed: f.aedK(car.bid) })}
-            </small>
-          </dd>
+          {isEarly(car) ? (
+            // An opening bid: a profit at that bid would be the best case, not a figure to bid on.
+            <dd>
+              <b>{t('v.early')}</b>
+              <small>{t('v.earlyHint')}</small>
+            </dd>
+          ) : (
+            <dd>
+              <b className={cx('num', !locked && (car.profit >= 0 ? 'is-pos' : 'is-neg'))}>
+                <Hide>{f.aed(car.profit, true)}</Hide>
+              </b>
+              <small className="num">
+                <Hide>{f.pct(car.margin)}</Hide> · {t('v.profitAt', { aed: f.aedK(car.bid) })}
+              </small>
+            </dd>
+          )}
         </div>
         <div className="kpi">
           <dt className="lbl">{t('v.score')}</dt>
@@ -640,6 +650,13 @@ export function MoreButton({ more, controls }: { more: ReturnType<typeof useMore
 export function Breakdown({ car }: { car: Valued }) {
   const { t, f } = useApp();
   const locked = useLocked();
+  // At an opening bid, the costs and the profit are worked out at the max bid: the price that keeps the target margin.
+  const early = isEarly(car);
+  const price = early ? car.maxBid : car.bid;
+  const basis = basisOf(car);
+  const costs = early ? costsAt(basis, price) : car.costs;
+  const profit = early ? profitAt(basis, car.resale, price) : car.profit;
+  const margin = early ? marginAt(basis, car.resale, price) : car.margin;
   return (
     <section className="sec" aria-labelledby="b-title">
       <div className="sec__head">
@@ -688,11 +705,17 @@ export function Breakdown({ car }: { car: Valued }) {
           <div className="blk__head">
             <h3 className="lbl">{t('b.costs')}</h3>
             <b className="blk__v num">
-              <Hide>{f.aed(car.costs)}</Hide>
+              <Hide>{f.aed(costs)}</Hide>
             </b>
           </div>
-          <p className="blk__how">{t('b.costsAt', { aed: f.aed(car.bid) })}</p>
-          <CostsList car={car} price={car.bid} />
+          <p className="blk__how">
+            {early ? (
+              <Tpl text={t('b.costsAtMax')} parts={{ aed: <Hide>{f.aed(price)}</Hide> }} />
+            ) : (
+              t('b.costsAt', { aed: f.aed(price) })
+            )}
+          </p>
+          <CostsList car={car} price={price} />
         </div>
 
         <div className="blk">
@@ -707,21 +730,21 @@ export function Breakdown({ car }: { car: Valued }) {
               </dd>
             </div>
             <div>
-              <dt>− {t('m.bid')}</dt>
-              <dd>{f.aed(-car.bid)}</dd>
+              <dt>− {t(early ? 'm.maxBid' : 'm.bid')}</dt>
+              <dd>{early ? <Hide>{f.aed(-price)}</Hide> : f.aed(-price)}</dd>
             </div>
             <div>
               <dt>− {t('m.costs')}</dt>
               <dd>
-                <Hide>{f.aed(-car.costs)}</Hide>
+                <Hide>{f.aed(-costs)}</Hide>
               </dd>
             </div>
-            <div className={cx('math__res', locked ? 'is-locked' : car.profit < 0 && 'is-neg')}>
-              <dt>= {t('m.profit')}</dt>
+            <div className={cx('math__res', locked ? 'is-locked' : profit < 0 && 'is-neg')}>
+              <dt>= {t(early ? 'm.profitMax' : 'm.profit')}</dt>
               <dd>
-                <Hide>{f.aed(car.profit, true)}</Hide>
+                <Hide>{f.aed(profit, true)}</Hide>
                 <small>
-                  <Hide>{f.pct(car.margin)}</Hide>
+                  <Hide>{f.pct(margin)}</Hide>
                 </small>
               </dd>
             </div>

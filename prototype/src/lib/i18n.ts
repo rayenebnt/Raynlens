@@ -441,7 +441,8 @@ const arabic = Object.fromEntries(
 export type Vars = Record<string, string | number>;
 export type T = (key: Key, vars?: Vars) => string;
 
-/** {n|one:…|two:…|few:…|many:…|other:…}: the form for the count n, # standing for n. */
+/** {n|one:…|two:…|few:…|many:…|other:…}: the form for the count n, # standing for n.
+ *  A zero form, where a string has one, is used for 0 in every language ("no good deals"). */
 const PLURAL = /\{(\w+)\|([^{}]*)\}/g;
 
 export function makeT(lang: Lang): T {
@@ -455,7 +456,8 @@ export function makeT(lang: Lang): T {
         const v = vars[k] ?? '';
         const forms = new Map(body.split('|').map((p) => [p.slice(0, p.indexOf(':')), p.slice(p.indexOf(':') + 1)]));
         const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.]/g, ''));
-        return (forms.get(rules.select(n)) ?? forms.get('other') ?? '').replace(/#/g, String(v));
+        const form = n === 0 && forms.has('zero') ? 'zero' : rules.select(n);
+        return (forms.get(form) ?? forms.get('other') ?? '').replace(/#/g, String(v));
       })
       .replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
   };

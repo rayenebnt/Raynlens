@@ -124,7 +124,7 @@ function SaleItem({ sale, day }: { sale: Sale; day: number }) {
         </p>
         <p className="sl__cars num">{t('cal.carsN', { n: f.num(sale.cars) })}</p>
         <p className={cx('sl__score num', sale.good > 0 && 'is-good')}>
-          <BandIcon band="good" />
+          {sale.good > 0 && <BandIcon band="good" />}
           {t('cal.goodN', { n: sale.good })}
         </p>
       </div>

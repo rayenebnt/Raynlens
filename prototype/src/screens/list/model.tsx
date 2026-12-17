@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { Fmt, T } from '../../lib/i18n';
-import { CARS, specGroup, YEARS, type Band, type Car, type SpecGroup } from '../../lib/data';
+import { byEarly, CARS, specGroup, YEARS, type Band, type Car, type SpecGroup } from '../../lib/data';
 import { cx, lotHref, useApp } from '../../lib/app';
 import { dayIdOf, noonOf } from '../../lib/sales';
 import { BandIcon, Countdown, Icon, ScoreBadge, SpecsTag } from '../../components/bits';
@@ -54,8 +54,10 @@ export function matches(c: Car, f: Filters, q: string, skip?: Facet): boolean {
 export function sortCars(cars: Car[], sort: Sort, at: number): Car[] {
   const open = (c: Car) => (c.endsAt > at ? 0 : 1);
   const xs = cars.slice();
-  // Cars without a score come after the others.
-  if (sort === 'deal') xs.sort((a, b) => open(a) - open(b) || (b.score ?? -1) - (a.score ?? -1) || a.endsAt - b.endsAt);
+  // Verdict first, cars without a score last; within a verdict, the cars whose bid has already climbed.
+  const band = (c: Car) => BANDS.indexOf(c.band);
+  if (sort === 'deal')
+    xs.sort((a, b) => open(a) - open(b) || band(a) - band(b) || byEarly(a, b) || (b.score ?? -1) - (a.score ?? -1) || a.endsAt - b.endsAt);
   if (sort === 'end') xs.sort((a, b) => open(a) - open(b) || a.endsAt - b.endsAt);
   if (sort === 'priceAsc') xs.sort((a, b) => open(a) - open(b) || a.bid - b.bid);
   if (sort === 'priceDesc') xs.sort((a, b) => open(a) - open(b) || b.bid - a.bid);

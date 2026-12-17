@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { isValued, type Band, type Car, type Valued } from '../../lib/data';
+import { byEarly, isEarly, isValued, type Band, type Car, type Valued } from '../../lib/data';
 import { cx, isPaid, lotHref, PRICING_HREF, useApp } from '../../lib/app';
 import { useEvery } from '../../lib/time';
 import { BandIcon, Countdown, Icon, ScoreBadge } from '../../components/bits';
@@ -17,10 +17,11 @@ export function ListPicks({ m }: { m: ListModel }) {
   const now = useEvery(15_000);
   const open = m.shown.filter((c) => c.endsAt > now);
   const valued = open.filter(isValued);
-  // Without a likely hammer price yet, the best picks are the good deals closest to their close: their bid is nearest the final price.
+  // Without a likely hammer price yet, the best picks are the good deals whose bid has already climbed, then those
+  // closest to their close: their bid is nearest the final price.
   const top = valued
     .filter((c) => c.band === 'good')
-    .sort((a, b) => a.endsAt - b.endsAt || b.score - a.score)
+    .sort((a, b) => byEarly(a, b) || a.endsAt - b.endsAt || b.score - a.score)
     .slice(0, 3);
   const soon = valued
     .filter((c) => c.band !== 'risky' && c.endsAt - now <= HOUR)
@@ -88,7 +89,7 @@ export function ListPicks({ m }: { m: ListModel }) {
               <Group
                 key={b}
                 band={b}
-                cars={m.shown.filter((c) => c.band === b).sort((x, y) => (y.score ?? 0) - (x.score ?? 0) || x.endsAt - y.endsAt)}
+                cars={m.shown.filter((c) => c.band === b).sort((x, y) => byEarly(x, y) || (y.score ?? 0) - (x.score ?? 0) || x.endsAt - y.endsAt)}
               />
             ))}
           </section>
@@ -133,12 +134,16 @@ function PickBody({ car }: { car: Valued }) {
           <Tpl text={t('pk.bidUpTo')} parts={{ aed: <Hide>{f.aed(car.maxBid)}</Hide> }} />
           {locked && <Icon name="lock" size={16} className="pick__lock" />}
         </p>
-        <p className="pick__profit num">
-          <Tpl
-            text={t('pk.profit')}
-            parts={{ aed: <Hide>{f.aed(car.profit)}</Hide>, pct: <Hide>{f.pct(car.margin).replace(/^\+/, '')}</Hide> }}
-          />
-        </p>
+        {isEarly(car) ? (
+          <p className="pick__profit is-early">{t('pk.early')}</p>
+        ) : (
+          <p className="pick__profit num">
+            <Tpl
+              text={t('pk.profit')}
+              parts={{ aed: <Hide>{f.aed(car.profit)}</Hide>, pct: <Hide>{f.pct(car.margin).replace(/^\+/, '')}</Hide> }}
+            />
+          </p>
+        )}
         <p className="pick__live num">
           <span>
             {t('car.currentBid')} <b>{f.aed(car.bid)}</b>

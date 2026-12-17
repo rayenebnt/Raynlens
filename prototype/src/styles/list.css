@@ -221,6 +221,10 @@
   color: var(--good);
   font-size: 13.5px;
 }
+/* an opening bid: no profit to promise yet */
+.pick__profit.is-early {
+  color: var(--ink-2);
+}
 .pick__live {
   display: flex;
   align-items: center;
