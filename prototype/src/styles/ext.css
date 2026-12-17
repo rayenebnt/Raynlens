@@ -172,6 +172,25 @@
   border-radius: 16px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
+/* the total cost in it, as the extension draws it: a darker block, like its figures, its total beside its title */
+.xsbox .tc {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 12px;
+  padding: 12px 12px 6px;
+  background: var(--bg);
+}
+.xsbox .tc > * {
+  grid-column: 1 / -1;
+}
+.xsbox .tc > .tc__head {
+  grid-column: 1;
+}
+.xsbox .tc > .tc__total {
+  grid-row: 1;
+  grid-column: 2;
+  font-size: 20px;
+}
 .xsbox__brand {
   display: flex;
   align-items: center;

@@ -7,6 +7,7 @@ import { foundersLeft, PRICE } from '../lib/plans';
 import { BandChip, BandIcon, Icon, Logo, ScoreBadge, type IconName } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked } from '../components/lock';
+import { TotalCost } from './car/parts';
 
 // The browser extension: what it shows on Emirates Auction, and the way to add it. It comes with the subscriptions
 // (Pro and Merchant): their accounts add it from here, the other plans see what it takes. Adding it is simulated: in the
@@ -169,12 +170,13 @@ function BoxShot({ car }: { car: Valued }) {
         </span>
         <BandChip band={car.band} />
       </header>
+      <TotalCost car={car} more={false} />
       <dl className="kpis">
         <div className="kpi kpi--max">
           <dt className="lbl">{t('v.maxBid')}</dt>
           <dd>
             <b className="num">{max}</b>
-            <small>{t('v.maxHint')}</small>
+            <small>{t(car.repairs ? 'v.maxHintRep' : 'v.maxHint')}</small>
           </dd>
         </div>
         <div className="kpi">

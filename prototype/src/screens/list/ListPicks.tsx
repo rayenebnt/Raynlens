@@ -5,7 +5,7 @@ import { useEvery } from '../../lib/time';
 import { BandIcon, BidAmount, Countdown, Icon, ScoreBadge } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Locked, Tpl, useLocked } from '../../components/lock';
-import { BANDS, CarMeta, CarRow, EmptyList, MobileControls, QuickBar, TagList, type ListModel } from './model';
+import { BANDS, CarMeta, CarRow, EmptyList, MobileControls, QuickBar, RepAmount, TagList, type ListModel } from './model';
 
 // Raynlens sorts the sale: the best deals, what closes within the hour, then every car by verdict.
 // Scores are free for everyone; max bids and profits stay blurred until the car's analysis is open.
@@ -144,6 +144,11 @@ function PickBody({ car }: { car: Valued }) {
             />
           </p>
         )}
+        {car.repairs && (
+          <p className="pick__rep num">
+            {t(car.repairs.basis === 'typical' ? 'rep.typical' : 'fee.repairs')} <RepAmount car={car} />
+          </p>
+        )}
         <p className="pick__live num">
           <span>
             {t('car.currentBid')} <BidAmount car={car} />
@@ -171,6 +176,14 @@ function SoonRow({ car }: { car: Valued }) {
         </h3>
         <p className="srow__meta num">
           <CarMeta car={car} /> · {t('list.bids', { n: car.bids })} · <BidAmount car={car} as="span" />
+          {car.repairs && (
+            <span className="srow__rep">
+              <span className="sr">{t('fee.repairs')}: </span>
+              <Locked on={!canSee(car.id)}>
+                <RepAmount car={car} />
+              </Locked>
+            </span>
+          )}
         </p>
         <Locked on={!canSee(car.id)}>
           <RoomMeter car={car} />

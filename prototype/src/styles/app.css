@@ -25,6 +25,9 @@
   --fair-line: rgba(240, 140, 43, 0.55);
   --risky-bg: rgba(229, 72, 77, 0.1);
   --risky-line: rgba(229, 72, 77, 0.6);
+  /* The repairs, wherever their amount shows: a hue no verdict uses. */
+  --rep: #9887ef;
+  --rep-bg: rgba(152, 135, 239, 0.08);
   --wall: #1b2533;
 
   /* one family, four roles: kept apart so a role can change on its own */
@@ -856,14 +859,14 @@ svg {
   align-items: center;
 }
 .results {
-  --cols: 112px minmax(0, 1fr) 124px 96px 116px 68px 40px;
+  --cols: 112px minmax(0, 1fr) 124px 96px 132px 116px 68px 40px;
 }
 @media (min-width: 1100px) and (max-width: 1279px) {
   .row__lot {
     display: none;
   }
   .results {
-    --cols: 92px minmax(0, 1fr) 116px 88px 108px 68px 40px;
+    --cols: 92px minmax(0, 1fr) 112px 84px 124px 108px 68px 40px;
   }
   .row {
     column-gap: 12px;
@@ -939,12 +942,39 @@ svg {
   text-align: end;
   font-size: 15px;
 }
-.row__max {
-  text-align: end;
-  font-size: 14px;
+.row__max,
+.row__rep {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
 }
-.row__max.is-over {
+.row__max b,
+.row__rep b {
+  font-size: 14px;
+  font-weight: 500;
+}
+.row__max small,
+.row__rep small {
+  color: var(--ink-2);
+  font-size: 12px;
+  text-align: end;
+}
+.row__max.is-over b {
   color: var(--risky-ink);
+}
+/* An amount of repairs, after the violet key of the total cost. */
+.rep-amt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.rkey {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--rep);
 }
 .row .sb {
   justify-self: center;
@@ -1014,6 +1044,19 @@ svg {
   }
   .row__live b {
     font-weight: 600;
+  }
+  /* The label and the amount each stay whole: on a narrow phone the amount goes under its label, never a word of it. */
+  .row__rep-m {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 6px;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+  .row__live .rep-amt {
+    color: var(--ink);
+    font-weight: 500;
   }
 }
 
@@ -1541,6 +1584,184 @@ svg {
   .livebox b,
   .livebox__cd {
     font-size: min(20px, 5.4vw);
+  }
+}
+
+/* total cost: what the buyer pays in all if they win the car, the repairs brought forward. In the bar, the repairs take
+   the one hue (violet, a step no verdict uses) and the price and the fees two grays; the list below names each part. */
+.tc {
+  --tc-price: #76839b;
+  --tc-fees: #434f66;
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.tc__head .lbl {
+  color: var(--ink);
+}
+.tc__total {
+  margin-top: -2px;
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.tc__at {
+  margin-top: -4px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.tc__fig {
+  position: relative;
+  margin-block: 2px;
+}
+.tc__bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 4px;
+}
+.tc__seg {
+  flex: 1 1 0;
+  min-width: 3px;
+  transition: opacity 0.15s;
+}
+.tc__seg.is-dim {
+  opacity: 0.35;
+}
+.tc__seg.is-price,
+.tc__key.is-price {
+  background: var(--tc-price);
+}
+.tc__seg.is-fees,
+.tc__key.is-fees {
+  background: var(--tc-fees);
+}
+.tc__seg.is-repairs,
+.tc__key.is-repairs {
+  background: var(--rep);
+}
+.tc__tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 2;
+  padding: 5px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--panel-2);
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+[dir='rtl'] .tc__tip {
+  transform: translateX(50%);
+}
+.tc__tip.is-start,
+.tc__tip.is-end {
+  transform: none;
+}
+.tc__tip.is-end {
+  inset-inline-end: 0;
+}
+.tc__parts {
+  display: grid;
+}
+.tc__part {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 10px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+  transition: background-color 0.15s;
+}
+.tc__part.is-hot {
+  background: var(--panel-2);
+}
+.tc__key {
+  align-self: start;
+  width: 10px;
+  height: 10px;
+  margin-top: 4px;
+  border-radius: 2px;
+}
+.tc__name {
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.tc__v {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* The detail of a part, under its name and amount. */
+.tc__sub {
+  grid-column: 2 / -1;
+  margin-top: 3px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.tc__pct {
+  display: inline-block;
+  margin-inline-start: 8px;
+  white-space: nowrap;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+/* The repairs: the part a buyer forgets, on a faint violet ground, its amount larger. */
+.tc__part--rep {
+  background: var(--rep-bg);
+}
+.tc__part--rep.is-hot {
+  background: rgba(152, 135, 239, 0.14);
+}
+.tc__part--rep .tc__name {
+  font-weight: 600;
+}
+.tc__part--rep .tc__v {
+  font-size: 18px;
+  line-height: 1.15;
+}
+.tc__sub .tc__more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 0;
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (max-width: 1099px) {
+  .tc {
+    padding: 12px 12px 6px;
+  }
+  .tc__total {
+    font-size: min(24px, 6.4vw);
+  }
+  .tc__part {
+    padding-inline: 6px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc__seg,
+  .tc__part {
+    transition: none;
+  }
+}
+@media (forced-colors: active) {
+  .tc__bar {
+    display: none;
+  }
+  .tc__key {
+    forced-color-adjust: none;
   }
 }
 

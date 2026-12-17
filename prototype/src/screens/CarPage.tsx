@@ -3,7 +3,7 @@ import { cx, isPaid, SAMPLE_LOT, useApp } from '../lib/app';
 import { Icon } from '../components/bits';
 import { Locked } from '../components/lock';
 import { CarMeta } from './list/model';
-import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, LiveBox, NoValue, Photo, Verdict, WatchOuts } from './car/parts';
+import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, LiveBox, NoValue, Photo, TotalCost, Verdict, WatchOuts } from './car/parts';
 
 // Screen 4, the car analysis: the photo on the left, the verdict on the right, details below.
 // Screen 5 is the same page for a visitor or a free account: the paid figures blur and the offers take the advice's place.
@@ -46,6 +46,7 @@ export function CarPage({ id }: { id: string }) {
               </p>
             )}
             <LiveBox car={car} />
+            <TotalCost car={car} />
             {valued ? <Verdict car={car} /> : <NoValue car={car} />}
             <Actions car={car} />
           </aside>

@@ -233,6 +233,17 @@ export const isEarly = (c: Car) => isValued(c) && isEarlyBid(c.bid, c.maxBid);
 /** Within one verdict, the cars whose bid has already climbed come first. */
 export const byEarly = (a: Car, b: Car) => Number(isEarly(a)) - Number(isEarly(b));
 
+/** The repairs a report is sure of: neither the diagnosis nor a point to check. */
+export const fixesOf = (r: Repairs) => r.lines.filter((l) => l.kind === 'fix' && l.op !== 'diagnosis').length;
+
+/** The sentence of the total cost that says where its repairs come from, on the site and in the extension. */
+export function repairsSay(from: Repairs['basis'], fixes: number, lines: number) {
+  if (from === 'typical') return 'tc.repTypical';
+  if (!lines) return 'tc.repNone';
+  if (!fixes) return 'tc.repCheck';
+  return fixes === 1 ? 'tc.repOne' : 'tc.rep';
+}
+
 const CONF_RANK: Record<Conf, number> = { high: 3, medium: 2, low: 1 };
 
 /**

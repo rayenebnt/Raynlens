@@ -1,7 +1,7 @@
 // The few figures the content script needs for each lot, to mark the cars of an Emirates Auction page at the bid the page
 // shows now. The worker makes them from the collected data with the site's own rules (lib/car.ts, lib/money.ts).
 
-import { adviceOf, carOf, isEarlyBid, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
+import { adviceOf, carOf, fixesOf, isEarlyBid, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
 import type { NoValue, Snapshot } from '../lib/snapshot';
 
@@ -26,6 +26,8 @@ export interface LiteLot {
   /** Repairs counted, AED: from its inspection report ('report') or typical of inspected cars like it ('typical'). */
   repairs: number | null;
   repairsFrom: 'report' | 'typical' | null;
+  /** Their range, AED, and for the total cost's sentence: the repairs the report is sure of, out of its lines. */
+  repairsRange: { low: number; high: number; fixes: number; lines: number } | null;
 }
 
 export interface Lite {
@@ -64,6 +66,7 @@ export function liteOf(snap: Snapshot): Lite {
       basis: i,
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
+      repairsRange: c.repairs ? { low: c.repairs.low, high: c.repairs.high, fixes: fixesOf(c.repairs), lines: c.repairs.lines.length } : null,
     };
   }
   return { at: snap.at, sample: sampleOf(cars), bases, lots };

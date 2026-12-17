@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { Fmt, T } from '../../lib/i18n';
-import { byEarly, CARS, specGroup, YEARS, type Band, type Car, type SpecGroup } from '../../lib/data';
+import { byEarly, CARS, isValued, specGroup, YEARS, type Band, type Car, type SpecGroup } from '../../lib/data';
 import { cx, lotHref, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import { dayIdOf, noonOf } from '../../lib/sales';
@@ -560,6 +560,12 @@ export function CarRow({ car }: { car: Car }) {
         <p className="row__live num m-only">
           <BidAmount car={car} />
           <Countdown endsAt={car.endsAt} />
+          {car.repairs && (
+            <span className="row__rep-m">
+              {t(car.repairs.basis === 'typical' ? 'rep.typical' : 'fee.repairs')}
+              <RepAmount car={car} />
+            </span>
+          )}
         </p>
       </div>
       <div className="row__bid d-only num">
@@ -569,8 +575,13 @@ export function CarRow({ car }: { car: Car }) {
       <div className="row__time d-only">
         <Countdown endsAt={car.endsAt} />
       </div>
+      <div className="row__rep d-only num">
+        <RepAmount car={car} />
+        <small>{t(car.repairs?.basis === 'typical' ? 'rep.typical' : 'fee.repairs')}</small>
+      </div>
       <div className={cx('row__max d-only num', !locked && car.maxBid !== null && car.bid > car.maxBid && 'is-over')}>
-        {car.maxBid ? <Hide>{f.aed(car.maxBid)}</Hide> : '—'}
+        <b>{car.maxBid ? <Hide>{f.aed(car.maxBid)}</Hide> : '—'}</b>
+        <small>{t('v.maxBid')}</small>
       </div>
       <ScoreBadge car={car} />
       <button
@@ -583,6 +594,22 @@ export function CarRow({ car }: { car: Car }) {
         <Icon name="star" filled={on} size={18} />
       </button>
     </li>
+  );
+}
+
+/**
+ * The repairs to plan for a car, after the violet key the total cost gives them: from its inspection report, or typical
+ * of inspected cars like it (≈). A paid figure when the car has an analysis to open; free when it has none.
+ */
+export function RepAmount({ car }: { car: Car }) {
+  const { f } = useApp();
+  const r = car.repairs;
+  const text = r ? (r.basis === 'typical' ? '≈\u00a0' : '') + f.aed(r.cost) : '—';
+  return (
+    <b className="rep-amt">
+      <i className="rkey" aria-hidden="true" />
+      {r && isValued(car) ? <Hide>{text}</Hide> : text}
+    </b>
   );
 }
 

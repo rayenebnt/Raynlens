@@ -21,6 +21,12 @@
   --good-bg: rgba(69, 224, 160, 0.08);
   --fair-bg: rgba(240, 140, 43, 0.08);
   --risky-bg: rgba(229, 72, 77, 0.1);
+  --panel-2: #18212f;
+  /* The repairs, everywhere in Raynlens; the price and the fees in grays beside them (as on the site). */
+  --rep: #9887ef;
+  --rep-bg: rgba(152, 135, 239, 0.08);
+  --tc-price: #76839b;
+  --tc-fees: #434f66;
   --font: 'Raynlens Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
@@ -282,20 +288,124 @@ svg {
 .advice {
   font-size: 14px;
 }
-.rep {
+/* What the car costs in all: the total, a thin bar of its parts, and the parts, the repairs brought forward. */
+.tc {
+  display: grid;
+  gap: 2px;
+  padding: 10px 12px 4px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+}
+.box .tc__hd {
   display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 12px;
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
+  gap: 4px 12px;
+}
+.tc__total {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.tc__at {
   color: var(--ink-2);
   font-size: 12.5px;
 }
-.rep b {
-  color: var(--ink);
+.tc__bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin: 8px 0 2px;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.tc__seg {
+  flex: 1 1 0;
+  min-width: 3px;
+  transition: opacity 0.15s;
+}
+.is-price > .tc__key,
+.tc__seg.is-price {
+  background: var(--tc-price);
+}
+.is-fees > .tc__key,
+.tc__seg.is-fees {
+  background: var(--tc-fees);
+}
+.is-repairs > .tc__key,
+.tc__seg.is-repairs {
+  background: var(--rep);
+}
+/* A part of the bar and its line light up together. */
+.tc__bar:hover .tc__seg:not(:hover),
+.tc:has(.tc__part.is-price:hover) .tc__seg:not(.is-price),
+.tc:has(.tc__part.is-fees:hover) .tc__seg:not(.is-fees),
+.tc:has(.tc__part.is-repairs:hover) .tc__seg:not(.is-repairs) {
+  opacity: 0.35;
+}
+.tc:has(.tc__seg.is-price:hover) .tc__part.is-price,
+.tc:has(.tc__seg.is-fees:hover) .tc__part.is-fees,
+.tc:has(.tc__seg.is-repairs:hover) .tc__part.is-repairs,
+.tc__part:hover {
+  background: var(--panel-2);
+}
+.tc__parts {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tc__part {
+  display: grid;
+  grid-template-columns: 8px minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 8px;
+  padding: 5px 6px;
+  border-top: 1px solid var(--line);
+  border-radius: 2px;
+}
+.tc__part:first-child {
+  border-top: 0;
+}
+.tc__key {
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.tc__name {
+  min-width: 0;
+}
+.tc__v {
   font-weight: 600;
   white-space: nowrap;
+}
+.tc__sub {
+  grid-column: 2 / -1;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.tc__sub:empty {
+  display: none;
+}
+.tc__pct {
+  display: inline-block;
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.tc__part.is-repairs {
+  background: var(--rep-bg);
+}
+.tc__part.is-repairs .tc__name {
+  font-weight: 600;
+}
+.tc__part.is-repairs .tc__v {
+  font-size: 16px;
 }
 .live {
   display: flex;
@@ -441,6 +551,15 @@ svg {
   font-size: 14px;
   font-weight: 600;
   line-height: 1.35;
+}
+@media (forced-colors: active) {
+  .tc__bar,
+  .tc__key {
+    display: none;
+  }
+  .tc__part {
+    grid-template-columns: 0 minmax(0, 1fr) auto;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *,

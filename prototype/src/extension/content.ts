@@ -10,8 +10,9 @@ import { markAt, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type Message, type PageInfo } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
-import type { Band } from '../lib/car';
+import { repairsSay, type Band } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
+import { outlayAt } from '../lib/money';
 import { EXTENSION_SERVER } from '../lib/snapshot';
 import { isStill, ROLL_MS } from '../lib/fx';
 
@@ -181,6 +182,18 @@ const bandSvg = (band: Band, size = 8) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 8 8" aria-hidden="true"><path d="${BAND_PATH[band]}" fill="currentColor"/></svg>`;
 /** Same length and shape, made-up digits: the real figure is never in the page (components/lock.tsx). */
 const lookAlike = (s: string) => s.replace(/\d/g, (_, i: number) => '86429753'[i % 8]);
+/** A figure as the buyer may see it, escaped: as it is, or locked, a blurred look-alike that says it is hidden. */
+const hider = (locked: boolean) => (s: string) =>
+  locked ? `<span class="hid" aria-hidden="true">${esc(lookAlike(s))}</span><span class="sr">${esc(t('x.lockSr'))}</span>` : esc(s);
+/** A sentence whose {holes} take markup, such as a figure from hider(); the rest of its text is escaped. */
+const fill = (text: string, holes: Record<string, string>) =>
+  text
+    .split(/(\{\w+\})/)
+    .map((s) => {
+      const k = /^\{(\w+)\}$/.exec(s)?.[1];
+      return k !== undefined && Object.prototype.hasOwnProperty.call(holes, k) ? holes[k] : esc(s);
+    })
+    .join('');
 
 function fixStyle(el: HTMLElement, styles: Record<string, string>) {
   for (const [name, value] of Object.entries(styles)) el.style.setProperty(name, value, 'important');
@@ -397,11 +410,67 @@ const STOP_SVG =
   '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">' +
   '<path d="M8.3 3.5h7.4l5.3 5.3v7.4l-5.3 5.3H8.3L3 16.2V8.8z"/><path d="M8.5 12h7"/></svg>';
 
+type Part = 'price' | 'fees' | 'repairs';
+const PARTS: Part[] = ['price', 'fees', 'repairs'];
+
+/**
+ * What the buyer pays in all if they win the lot, as on the site: its price, the fees, and the repairs, which come forward.
+ * At an opening bid, at the max bid. Locked, the figures are look-alikes and the bar, which would give their shares away, is
+ * not drawn. The widths of the bar are set after the paint (drawBox), as a page's rules may refuse styles written in markup.
+ */
+function costHtml(lot: LiteLot, m: Mark, locked: boolean): string {
+  const terms = lite?.bases[lot.basis];
+  if (!terms) return '';
+  const hide = hider(locked);
+  const early = m.band !== 'none' && m.early;
+  const price = m.band !== 'none' && m.early ? m.maxBid : m.bid;
+  const o = outlayAt({ ...terms, repairs: lot.repairs }, price);
+  // The repairs, with their range: from the inspection report, or typical of inspected cars like it.
+  const r = lot.repairs !== null && lot.repairsFrom && lot.repairsRange ? { from: lot.repairsFrom, ...lot.repairsRange } : null;
+  const typical = r?.from === 'typical';
+  const amount: Record<Part, number> = { price: o.price, fees: o.sale + o.road, repairs: o.repairs ?? 0 };
+  const total = Math.max(1, o.total);
+  const share = (p: Part) => f.share(amount[p] / total);
+  const aedOf = (p: Part) => (p === 'repairs' && typical ? '\u2248\u00a0' : '') + f.aed(amount[p]);
+  const priceText = early ? hide(f.aed(price)) : esc(f.aed(price));
+  const repHow = r
+    ? fill(t(repairsSay(r.from, r.fixes, r.lines), { n: r.fixes, low: '{low}', high: '{high}' }), { low: hide(f.aed(r.low)), high: hide(f.aed(r.high)) })
+    : esc(t('fee.repairsNA'));
+  const bar =
+    !locked && o.total > 0
+      ? `<div class="tc__bar" role="img" aria-label="${esc(
+          t('tc.barAria', {
+            price: `${f.aed(amount.price)} (${share('price')})`,
+            fees: `${f.aed(amount.fees)} (${share('fees')})`,
+            repairs: r ? `${aedOf('repairs')} (${share('repairs')})` : t('fee.repairsNA'),
+          }),
+        )}">${PARTS.filter((p) => amount[p] > 0)
+          .map((p) => `<i class="tc__seg is-${p}" data-grow="${amount[p]}"></i>`)
+          .join('')}</div>`
+      : '';
+  const row = (p: Part, name: string, value: string, sub: string) =>
+    `<li class="tc__part is-${p}"><i class="tc__key" aria-hidden="true"></i><span class="tc__name">${name}</span>` +
+    `<b class="tc__v num">${value}</b><small class="tc__sub">${sub}</small></li>`;
+  // Their share of the total, unless it rounds to nothing.
+  const pct = r && amount.repairs / total >= 0.005 ? ` <small class="tc__pct num">${fill(t('tc.share', { pct: '{pct}' }), { pct: hide(share('repairs')) })}</small>` : '';
+  return (
+    `<section class="tc" aria-label="${esc(t('tc.title'))}">` +
+    `<p class="tc__hd"><span class="lbl">${esc(t('tc.title'))}</span><b class="tc__total num">${hide((typical ? '\u2248\u00a0' : '') + f.aed(o.total))}</b></p>` +
+    `<p class="tc__at">${fill(t(early ? 'tc.atMax' : 'tc.at', { aed: '{aed}' }), { aed: priceText })}${r ? '' : ` ${esc(t('tc.noRep'))}`}</p>` +
+    bar +
+    `<ul class="tc__parts">` +
+    row('price', esc(t('tc.price')), priceText, '') +
+    row('fees', esc(t('tc.fees')), hide(f.aed(amount.fees)), fill(t('tc.feesD', { sale: '{sale}', road: '{road}' }), { sale: hide(f.aed(o.sale)), road: hide(f.aed(o.road)) })) +
+    row('repairs', esc(t('fee.repairs')) + pct, r ? hide(aedOf('repairs')) : '\u2014', repHow) +
+    `</ul></section>`
+  );
+}
+
 const kpi = (cls: string, label: string, body: string) => `<div class="kpi ${cls}"><dt class="lbl">${esc(label)}</dt><dd>${body}</dd></div>`;
 
 function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }>, read: boolean): string {
   const locked = !seesFigures(state, id, lite?.sample ?? '');
-  const hide = (s: string) => (locked ? `<span class="hid" aria-hidden="true">${esc(lookAlike(s))}</span><span class="sr">${esc(t('x.lockSr'))}</span>` : esc(s));
+  const hide = hider(locked);
   const lit = Math.max(1, Math.round(m.score / 10));
   const bars = { high: 3, medium: 2, low: 1 }[m.conf];
   const max = f.aed(m.maxBid);
@@ -429,6 +498,7 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
   return (
     `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip num">${bandSvg(m.band)}${esc(t(`band.${m.band}`))}</span></header>` +
     stop +
+    costHtml(lot, m, locked) +
     `<dl class="kpis">` +
     kpi('kpi--max', t('v.maxBid'), `<b class="num">${hide(max)}</b><small>${esc(t(lot.repairs !== null ? 'v.maxHintRep' : 'v.maxHint'))}</small>`) +
     kpi('', t('v.profit'), profit) +
@@ -445,10 +515,6 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
     ) +
     `</dl>` +
     `<p class="advice">${esc(advice)}</p>` +
-    // The repairs the max bid counts: from the lot's inspection report, or typical of inspected cars like it.
-    (lot.repairs !== null && lot.repairsFrom
-      ? `<p class="rep"><span>${esc(t(lot.repairsFrom === 'report' ? 'x.repReport' : 'x.repTypical'))}</span><b class="num">${hide(f.aed(lot.repairs))}</b></p>`
-      : '') +
     (read ? `<p class="live num"><i class="live__dot" aria-hidden="true"></i><span>${esc(t('x.live', { aed: f.aed(m.bid) }))}</span></p>` : '')
   );
 }
@@ -468,6 +534,7 @@ function boxHtml(id: string, read: LotRead): string {
     top =
       m.band === 'none'
         ? `<header class="box__hd">${brand}<span class="chip">${bandSvg('none')}${esc(t('band.none'))}</span></header>` +
+          costHtml(lot, m, false) +
           `<p class="advice">${esc(t(`nv.${lot.none ?? 'no_comparables'}`, { name: lot.name, year: lot.far?.[0] ?? '', nearest: lot.far?.[1] ?? '' }))}</p>`
         : verdictHtml(id, lot, m, read.bid !== null);
     const icon =
@@ -490,6 +557,7 @@ function drawBox(id: string | null, read: LotRead | null) {
   }
   const host = boxAfter(read.spot, read.narrow);
   if (!paint(host, boxHtml(id, read))) return;
+  for (const seg of host.shadowRoot?.querySelectorAll<HTMLElement>('[data-grow]') ?? []) seg.style.flexGrow = seg.dataset.grow ?? '1';
   const lot = lite?.lots[id];
   afterBox(host, id, lite && lot ? markAt(lite, lot, read.bid ?? lot.bid) : null);
 }

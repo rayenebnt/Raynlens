@@ -9,7 +9,7 @@ import { Hide, Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
 import { ToastView } from '../../components/chrome';
 import { CarMeta } from '../../screens/list/model';
-import { AlertButton, Breakdown, Costs, Details, NoValue, Verdict, WatchOuts } from '../../screens/car/parts';
+import { AlertButton, Breakdown, Costs, Details, NoValue, TotalCost, Verdict, WatchOuts } from '../../screens/car/parts';
 import { UnlockAs } from '../../screens/car/Unlock';
 import { EA_MOTORS, lotUrl } from '../ea';
 import { writeState } from '../state';
@@ -187,6 +187,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
           </p>
         </header>
         <LiveNow car={car} live={bid !== null} />
+        <TotalCost car={car} />
         {valued ? <Verdict car={car} /> : <NoValue car={car} />}
         <Alert car={car} />
         <WatchOuts car={car} />

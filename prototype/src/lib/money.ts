@@ -90,6 +90,29 @@ export function costLines(b: CostBasis, price: number): CostLine[] {
 }
 
 export const costsAt = (b: CostBasis, price: number) => costLines(b, price).reduce((s, x) => s + x.amount, 0);
+
+/** What a buyer pays in all at a price: the price, the lot's fees and VAT, transfer and transport, and the repairs. */
+export interface Outlay {
+  price: number;
+  /** The lot's own fees and VAT: administrative fee, VAT on the price, loading, possession. */
+  sale: number;
+  /** Transfer and transport: estimates. */
+  road: number;
+  /** Null: not known, and so not in the total. */
+  repairs: number | null;
+  total: number;
+}
+
+const SALE: ReadonlySet<CostKey> = new Set(['admin', 'vat', 'loading', 'possession']);
+const ROAD: ReadonlySet<CostKey> = new Set(['transfer', 'transport']);
+
+export function outlayAt(b: CostBasis, price: number): Outlay {
+  const lines = costLines(b, price);
+  const sum = (keys: ReadonlySet<CostKey>) => lines.reduce((s, x) => s + (keys.has(x.key) ? x.amount : 0), 0);
+  const sale = sum(SALE);
+  const road = sum(ROAD);
+  return { price, sale, road, repairs: b.repairs, total: price + sale + road + (b.repairs ?? 0) };
+}
 export const profitAt = (b: CostBasis, resale: number, price: number) => resale - price - costsAt(b, price);
 export const marginAt = (b: CostBasis, resale: number, price: number) => profitAt(b, resale, price) / (price + costsAt(b, price));
 

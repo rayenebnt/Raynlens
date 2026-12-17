@@ -6,17 +6,19 @@ import {
   DATA_AT,
   depositAt,
   depositPrice,
+  fixesOf,
   GONE,
   isEarly,
   isValued,
   RECORDING_SINCE,
+  repairsSay,
   watchOuts,
   type Car,
   type Comp,
   type Valued,
   type Watch,
 } from '../../lib/data';
-import { costLines, costsAt, marginAt, profitAt, type CostKey } from '../../lib/money';
+import { costLines, costsAt, marginAt, outlayAt, profitAt, type CostKey } from '../../lib/money';
 import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
@@ -120,6 +122,154 @@ export function LiveBox({ car }: { car: Car }) {
         </dd>
       </div>
     </dl>
+  );
+}
+
+// ---------------------------------------------------------------- what the car costs in all
+
+type Part = 'price' | 'fees' | 'repairs';
+const PARTS: Part[] = ['price', 'fees', 'repairs'];
+const PART_LABEL: Record<Part, 'tc.price' | 'tc.fees' | 'fee.repairs'> = { price: 'tc.price', fees: 'tc.fees', repairs: 'fee.repairs' };
+
+/** Brings the repairs detail of the analysis into view. */
+function toRepairs() {
+  const box = document.getElementById('repairs');
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  box?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+  document.getElementById('rp-title')?.focus({ preventScroll: true });
+}
+
+/**
+ * What the buyer pays in all if they win the car: its price, the fees, and the repairs, which the bar and the type bring
+ * forward. At an opening bid, at the max bid, as in the breakdown. Locked, the figures blur and the bar, which would give
+ * their shares away, is not drawn. Without `more`, as in the picture of the extension, no link to the repairs detail.
+ */
+export function TotalCost({ car, more = true }: { car: Car; more?: boolean }) {
+  const { t, f } = useApp();
+  const locked = useLocked();
+  const [hot, setHot] = useState<Part | null>(null);
+  const early = isEarly(car);
+  const price = early && isValued(car) ? car.maxBid : car.bid;
+  const o = outlayAt(basisOf(car), price);
+  const r = car.repairs;
+  const typical = r?.basis === 'typical';
+  const amount: Record<Part, number> = { price: o.price, fees: o.sale + o.road, repairs: o.repairs ?? 0 };
+  const total = Math.max(1, o.total);
+  const aedOf = (p: Part) => (p === 'repairs' && typical ? '≈\u00a0' : '') + f.aed(amount[p]);
+  // Where each part starts along the bar and how wide it is, as shares of the total: for the tip over the bar.
+  const spans = PARTS.reduce<Record<Part, [number, number]>>(
+    (acc, p, i) => {
+      const from = i ? acc[PARTS[i - 1]][0] + acc[PARTS[i - 1]][1] : 0;
+      acc[p] = [from, amount[p] / total];
+      return acc;
+    },
+    { price: [0, 0], fees: [0, 0], repairs: [0, 0] },
+  );
+  const tipAt = hot ? spans[hot][0] + spans[hot][1] / 2 : 0;
+  const shareOf = (p: Part) => f.share(amount[p] / total);
+
+  const priceText = early ? <Hide>{f.aed(price)}</Hide> : f.aed(price);
+  const at = GONE.has(car.id) ? 'tc.atLast' : early ? 'tc.atMax' : 'tc.at';
+  const n = r ? fixesOf(r) : 0;
+  const range = r ? { low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> } : {};
+  const repHow = r ? (
+    <Tpl text={t(repairsSay(r.basis, n, r.lines.length), { n, low: '{low}', high: '{high}' })} parts={range} />
+  ) : (
+    t('fee.repairsNA')
+  );
+  const hover = (p: Part) => ({ onMouseEnter: () => setHot(p), onMouseLeave: () => setHot(null) });
+
+  return (
+    <section className="tc" aria-labelledby="tc-title">
+      <header className="tc__head">
+        <h2 className="lbl" id="tc-title">
+          {t('tc.title')}
+        </h2>
+      </header>
+      <p className="tc__total num">
+        <Hide>{(typical ? '≈\u00a0' : '') + f.aed(o.total)}</Hide>
+      </p>
+      <p className="tc__at">
+        <Tpl text={t(at, { aed: '{aed}' })} parts={{ aed: priceText }} />
+        {!r && ` ${t('tc.noRep')}`}
+      </p>
+
+      {!locked && o.total > 0 && (
+        <div className="tc__fig">
+          <div
+            className="tc__bar"
+            role="img"
+            aria-label={t('tc.barAria', {
+              price: `${f.aed(amount.price)} (${shareOf('price')})`,
+              fees: `${f.aed(amount.fees)} (${shareOf('fees')})`,
+              repairs: r ? `${aedOf('repairs')} (${shareOf('repairs')})` : t('fee.repairsNA'),
+            })}
+          >
+            {PARTS.map(
+              (p) =>
+                amount[p] > 0 && (
+                  <i key={p} className={cx('tc__seg', `is-${p}`, hot && hot !== p && 'is-dim')} style={{ flexGrow: amount[p] }} {...hover(p)} />
+                ),
+            )}
+          </div>
+          {hot && (
+            // Over its part, but kept inside the card near either end.
+            <span
+              className={cx('tc__tip num', tipAt < 0.35 ? 'is-start' : tipAt > 0.65 && 'is-end')}
+              style={{ insetInlineStart: tipAt < 0.35 ? 0 : tipAt > 0.65 ? undefined : `${tipAt * 100}%` }}
+              aria-hidden="true"
+            >
+              {t('tc.tip', { name: t(PART_LABEL[hot]), aed: aedOf(hot), pct: shareOf(hot) })}
+            </span>
+          )}
+        </div>
+      )}
+
+      <ul className="tc__parts">
+        <li className={cx('tc__part', hot === 'price' && 'is-hot')} {...hover('price')}>
+          <i className="tc__key is-price" aria-hidden="true" />
+          <span className="tc__name">{t('tc.price')}</span>
+          <b className="tc__v num">{priceText}</b>
+        </li>
+        <li className={cx('tc__part', hot === 'fees' && 'is-hot')} {...hover('fees')}>
+          <i className="tc__key is-fees" aria-hidden="true" />
+          <span className="tc__name">{t('tc.fees')}</span>
+          <b className="tc__v num">
+            <Hide>{f.aed(amount.fees)}</Hide>
+          </b>
+          <small className="tc__sub">
+            <Tpl
+              text={t('tc.feesD', { sale: '{sale}', road: '{road}' })}
+              parts={{ sale: <Hide>{f.aed(o.sale)}</Hide>, road: <Hide>{f.aed(o.road)}</Hide> }}
+            />
+          </small>
+        </li>
+        <li className={cx('tc__part tc__part--rep', hot === 'repairs' && 'is-hot')} {...hover('repairs')}>
+          <i className="tc__key is-repairs" aria-hidden="true" />
+          <span className="tc__name">
+            {t('fee.repairs')}
+            {r && amount.repairs / total >= 0.005 && (
+              <small className="tc__pct num">
+                <Tpl text={t('tc.share', { pct: '{pct}' })} parts={{ pct: <Hide>{shareOf('repairs')}</Hide> }} />
+              </small>
+            )}
+          </span>
+          <b className="tc__v num">{r ? <Hide>{aedOf('repairs')}</Hide> : '—'}</b>
+          <small className="tc__sub">
+            {repHow}
+            {r && more && (
+              <>
+                {' '}
+                <button type="button" className="link tc__more" onClick={toRepairs}>
+                  {t(r.basis === 'report' && r.lines.length ? 'tc.seeRep' : 'tc.seeHow')}
+                  <Icon name="down" size={12} />
+                </button>
+              </>
+            )}
+          </small>
+        </li>
+      </ul>
+    </section>
   );
 }
 
@@ -876,7 +1026,9 @@ export function RepairsBlock({ car }: { car: Car }) {
   return (
     <div className="blk rep" id="repairs">
       <div className="blk__head">
-        <h3 className="lbl">{t('rp.title')}</h3>
+        <h3 className="lbl" id="rp-title" tabIndex={-1}>
+          {t('rp.title')}
+        </h3>
         <b className="blk__v num">{r ? <Hide>{(r.basis === 'typical' ? '≈ ' : '') + f.aed(r.cost)}</Hide> : '—'}</b>
       </div>
       <p className="blk__how">{how}</p>
