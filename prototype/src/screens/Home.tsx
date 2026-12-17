@@ -2,12 +2,15 @@ import { VALUED, type Valued } from '../lib/data';
 import { dayIdOf, noonOf, openSales } from '../lib/sales';
 import { CALENDAR_HREF, cx, lotHref, METHOD_HREF, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
+import { useRef } from 'react';
 import { BandChip, Icon, Logo, type IconName } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Inspect, PlanCards } from './plans';
 import { RoomMeter } from './list/ListPicks';
 import { CarMeta } from './list/model';
 import { ExtensionBand } from './Extension';
+import { GainTape, Podium } from './Gain';
+import { Roll, Scratch, useCelebrate } from '../components/fx';
 
 // Screen 1: the promise, how it works, an example analysis, the extension, the plans, the questions, and the way in.
 
@@ -19,6 +22,7 @@ export function Home() {
 
   return (
     <main id="main" className="home">
+      <GainTape scope="next" />
       <section className="hero" aria-labelledby="page-title">
         <div className="wrap hero__in">
           <div className="hero__text">
@@ -51,6 +55,8 @@ export function Home() {
           <ExampleCard car={ex} />
         </div>
       </section>
+
+      <Podium />
 
       <section className="how" aria-labelledby="how-t">
         <div className="wrap">
@@ -163,6 +169,10 @@ export function Home() {
 function ExampleCard({ car }: { car: Valued }) {
   const { t, f } = useApp();
   const bars = { high: 3, medium: 2, low: 1 }[car.conf];
+  const kpis = useRef<HTMLDListElement>(null);
+  const celebrate = useCelebrate();
+  // Only a good deal on a value of some confidence is celebrated.
+  const win = car.band === 'good' && car.conf !== 'low';
   return (
     <aside className="excard" aria-labelledby="ex-card-t">
       <header className="excard__head">
@@ -183,18 +193,23 @@ function ExampleCard({ car }: { car: Valued }) {
           <p className="excard__meta num">{t('h.exLot', { id: car.id, city: car.city ? t(`city.${car.city}`) : t('house') })}</p>
         </div>
       </div>
-      <dl className="kpis">
+      <Scratch id={`ex-${car.id}`} label={t('fx.scratch')} onReveal={() => win && celebrate(kpis.current)}>
+      <dl className="kpis" ref={kpis}>
         <div className="kpi kpi--max">
           <dt className="lbl">{t('v.maxBid')}</dt>
           <dd>
-            <b className="num">{f.aed(car.maxBid)}</b>
+            <b className="num">
+              <Roll value={car.maxBid} format={(n) => f.aed(n)} />
+            </b>
             <small>{t('v.maxHint')}</small>
           </dd>
         </div>
         <div className="kpi">
           <dt className="lbl">{t('v.profit')}</dt>
           <dd>
-            <b className={cx('num', car.profit >= 0 ? 'is-pos' : 'is-neg')}>{f.aed(car.profit, true)}</b>
+            <b className={cx('num', car.profit >= 0 ? 'is-pos' : 'is-neg')}>
+              <Roll value={car.profit} format={(n) => f.aed(n, true)} />
+            </b>
             <small className="num">{f.pct(car.margin)}</small>
           </dd>
         </div>
@@ -202,7 +217,7 @@ function ExampleCard({ car }: { car: Valued }) {
           <dt className="lbl">{t('v.score')}</dt>
           <dd>
             <b className="num">
-              {car.score}
+              <Roll value={car.score} format={String} />
               <span className="kpi__of">/100</span>
             </b>
           </dd>
@@ -221,6 +236,7 @@ function ExampleCard({ car }: { car: Valued }) {
           </dd>
         </div>
       </dl>
+      </Scratch>
       <a className="btn btn--text btn--sm excard__more" href={lotHref(car.id)}>
         {t('ex.open')}
         <Icon name="right" size={16} />

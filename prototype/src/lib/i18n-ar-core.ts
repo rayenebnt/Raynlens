@@ -5,8 +5,9 @@ import type { ProKey } from './i18n-pro';
 import type { AKey } from './i18n-acct';
 import type { UKey } from './i18n-auth';
 import type { RKey } from './i18n-real';
+import type { XKey } from './i18n-fx';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey>, string> = {
+export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey>, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',

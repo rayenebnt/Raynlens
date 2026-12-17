@@ -1,8 +1,9 @@
-import { MESSAGES_HREF, PRICING_HREF, useApp, type DemoPlan, type Offer, type ProFeature } from '../lib/app';
+import { FX_LEVELS, MESSAGES_HREF, PRICING_HREF, useApp, type DemoPlan, type Offer, type ProFeature } from '../lib/app';
 import { foundersLeft, isFounderOffer, isPass, PRICE, priceOf } from '../lib/plans';
 import { RuleSheet } from './RuleSheet';
 import { AuthSheet } from './auth';
 import { Icon } from './bits';
+import { chime } from '../lib/fx';
 import { Sheet } from './chrome';
 
 // ---------------------------------------------------------------- the prototype switch (not part of the product)
@@ -10,7 +11,7 @@ import { Sheet } from './chrome';
 const DEMO: DemoPlan[] = ['visitor', 'free', 'pro', 'merchant'];
 
 export function DemoBar() {
-  const { t, account, viewAs } = useApp();
+  const { t, account, viewAs, fx, setFx, sound, setSound } = useApp();
   // A pass is none of the four: no button is pressed then.
   const now = account.plan;
   return (
@@ -29,6 +30,36 @@ export function DemoBar() {
               <span className="sr">{t(`demo.${p}`)}</span>
             </button>
           ))}
+        </div>
+        {/* The reward effects, to compare: none (the site before), Terminal (sober) and Jackpot (festive). */}
+        <div className="demo__fx">
+          <span className="demo__as" id="demo-fx">
+            {t('fx.label')}
+          </span>
+          <div className="demo__seg" role="group" aria-labelledby="demo-fx">
+            {FX_LEVELS.map((l) => (
+              <button key={l} type="button" aria-pressed={fx === l} onClick={() => setFx(l)}>
+                {t(`fx.${l}`)}
+              </button>
+            ))}
+          </div>
+          {fx === 'jackpot' && (
+            <button
+              type="button"
+              className="demo__sound"
+              aria-pressed={sound}
+              aria-label={t('fx.sound')}
+              title={t('fx.sound')}
+              onClick={() => {
+                // Turning the sound on plays it once: the person hears what they chose, and the browser, asked by a
+                // click, lets the page play it later.
+                if (!sound) chime();
+                setSound(!sound);
+              }}
+            >
+              <Icon name={sound ? 'sound' : 'mute'} size={18} />
+            </button>
+          )}
         </div>
         <a className="demo__link d-only" href={MESSAGES_HREF}>
           <Icon name="chat" size={16} />

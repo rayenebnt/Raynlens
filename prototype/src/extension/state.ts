@@ -1,16 +1,23 @@
 /// <reference types="chrome" />
-// The reader's choices the content script needs: language and plan. The side panel owns them (it holds the account, as the
-// site does) and copies them here, in the extension's storage, so the marks on Emirates Auction follow at once.
+// The reader's choices the content script needs: language, plan and effects. The side panel owns them (it holds the
+// account, as the site does) and copies them here, in the extension's storage, so the marks on Emirates Auction follow at once.
 
 import { LANGS, type Lang } from '../lib/i18n';
-import type { Plan } from '../lib/app';
+import type { Fx, Plan } from '../lib/app';
 
 export interface ExtState {
   lang: Lang;
   plan: Plan;
   /** The car of the free analysis, whose figures a free account sees. */
   freeCar: string | null;
+  /** The reward effects (the prototype switch): none, sober or festive. */
+  fx: Fx;
+  /** The win sound of the festive level, off until the person turns it on. */
+  sound: boolean;
 }
+
+/** As the site's FX_LEVELS (lib/app.tsx), which the content script cannot load. */
+const FX: Fx[] = ['off', 'terminal', 'jackpot'];
 
 export const STATE_KEY = 'rl.state';
 
@@ -36,6 +43,8 @@ export function parseState(s: Partial<ExtState>): ExtState {
     lang: LANGS.includes(s.lang as Lang) ? (s.lang as Lang) : browserLang(),
     plan: PLANS.includes(s.plan as Plan) ? (s.plan as Plan) : START_PLAN,
     freeCar: typeof s.freeCar === 'string' ? s.freeCar : null,
+    fx: FX.includes(s.fx as Fx) ? (s.fx as Fx) : 'terminal',
+    sound: s.sound === true,
   };
 }
 

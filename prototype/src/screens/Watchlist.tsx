@@ -1,9 +1,13 @@
-import { CARS, isValued, type Car } from '../lib/data';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { basisOf, CARS, isValued, type Car, type Valued } from '../lib/data';
+import { marginAt, profitAt } from '../lib/money';
+import { dealsOf, profitAtMax, totalOf } from '../lib/gain';
 import { ALERTS_HREF, cx, isPro, lotHref, SALE_HREF, useApp } from '../lib/app';
 import { useEvery } from '../lib/time';
 import { BandIcon, BidAmount, Countdown, Icon, ScoreBadge } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, useLocked } from '../components/lock';
+import { Roll, useCelebrate, useFx } from '../components/fx';
 import { RoomMeter } from './list/ListPicks';
 import { CarMeta } from './list/model';
 
@@ -55,6 +59,7 @@ export function Watchlist() {
 
       <div className="wrap wlbody">
         <PlanNote />
+        {cars.length > 0 && <Portfolio cars={cars} now={now} />}
         {!cars.length ? (
           <div className="wlempty">
             <span className="wlempty__ic" aria-hidden="true">
@@ -114,6 +119,186 @@ function PlanNote() {
         {t('wl.edit')}
         <Icon name="right" size={16} />
       </a>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- the portfolio (with the effects on)
+
+/**
+ * The followed cars as a portfolio: the profit still in play at the max bids, the cars the person says they won, and
+ * what not chasing a car above its max kept. Real figures only: the max bids of the open analyses, the prices the person
+ * gives, the last bids of the closed lots. The cars whose analysis is locked stay out of the sums.
+ */
+function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
+  const { t, f, canSee, wins } = useApp();
+  const { level } = useFx();
+  if (level === 'off') return null;
+  const seen = cars.filter((c) => canSee(c.id));
+  const deals = dealsOf(seen, now);
+  const hidden = dealsOf(
+    cars.filter((c) => !canSee(c.id)),
+    now,
+  ).length;
+  const won = seen.filter((c): c is Valued => isValued(c) && wins[c.id] !== undefined);
+  const wonSum = won.reduce((s, c) => s + profitAt(basisOf(c), c.resale, wins[c.id]), 0);
+  const kept = seen.filter((c): c is Valued => isValued(c) && c.endsAt <= now && wins[c.id] === undefined && c.bid > c.maxBid);
+  const keptSum = kept.reduce((s, c) => s + (c.bid - c.maxBid), 0);
+  return (
+    <section className="pf" aria-labelledby="pf-t">
+      <h2 className="sr" id="pf-t">
+        {t('pf.t')}
+      </h2>
+      <dl className="pf__tiles">
+        <div className="pf__tile is-play">
+          <dt className="lbl">{t('pf.play')}</dt>
+          <dd>
+            <b className="num">
+              <Roll value={totalOf(deals)} format={(n) => f.aed(n, true)} />
+            </b>
+            <small>
+              {deals.length ? t('pf.playD', { n: deals.length }) : t('pf.playNone')}
+              {hidden > 0 && ` ${t('pf.hidden', { n: hidden })}`}
+            </small>
+          </dd>
+        </div>
+        <div className={cx('pf__tile is-won', wonSum < 0 && 'is-neg')}>
+          <dt className="lbl">{t('pf.won')}</dt>
+          <dd>
+            <b className="num">
+              <Roll value={wonSum} format={(n) => f.aed(n, true)} />
+            </b>
+            <small>{won.length ? t('pf.wonD', { n: won.length }) : t('pf.wonNone')}</small>
+          </dd>
+        </div>
+        <div className="pf__tile is-kept">
+          <dt className="lbl">{t('pf.kept')}</dt>
+          <dd>
+            <b className="num">
+              <Roll value={keptSum} format={(n) => f.aed(n)} />
+            </b>
+            <small>{kept.length ? t('pf.keptD', { n: kept.length }) : t('pf.keptNone')}</small>
+          </dd>
+        </div>
+      </dl>
+      <p className="pf__note">{t('pf.note')}</p>
+    </section>
+  );
+}
+
+/**
+ * The state of a followed car, under its row: still a deal, above the max (stop), and once closed the result: won at the
+ * price the person gives, or gone above the max. Nothing for a locked analysis.
+ */
+function RowFx({ car }: { car: Car }) {
+  const { t, f, wins, setWin, say } = useApp();
+  const { level } = useFx();
+  const locked = useLocked();
+  const celebrate = useCelebrate();
+  const box = useRef<HTMLDivElement>(null);
+  const [form, setForm] = useState(false);
+  const [price, setPrice] = useState('');
+  if (level === 'off' || locked || !isValued(car)) return null;
+  const closed = car.endsAt <= Date.now();
+  const won = wins[car.id];
+
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    const paid = Number(price.replace(/[^\d]/g, ''));
+    if (!paid || paid >= 100_000_000) return;
+    setWin(car.id, paid);
+    setForm(false);
+    const profit = profitAt(basisOf(car), car.resale, paid);
+    // Won at or under the max bid: the discipline paid. Above it, the figures say so plainly.
+    if (paid <= car.maxBid && profit > 0) {
+      celebrate(box.current);
+      say(t('pf.wonUnder', { aed: f.aed(profit, true) }));
+    } else say(t('pf.wonOver', { pct: f.pct(marginAt(basisOf(car), car.resale, paid)) }));
+  };
+
+  let line: ReactNode = null;
+  if (!closed) {
+    if (car.bid > car.maxBid)
+      line = (
+        <p className="wfx is-stop">
+          <Icon name="stop" size={16} />
+          <span>{t('pf.over', { aed: f.aed(car.bid - car.maxBid) })}</span>
+        </p>
+      );
+    else if (car.band === 'good' && car.conf !== 'low')
+      line = (
+        <p className="wfx is-deal">
+          <BandIcon band="good" />
+          <span>{t('pf.deal', { aed: f.aed(profitAtMax(car), true) })}</span>
+        </p>
+      );
+  } else if (won !== undefined) {
+    const profit = profitAt(basisOf(car), car.resale, won);
+    line = (
+      <div className={cx('wfx', won <= car.maxBid && profit > 0 ? 'is-won' : 'is-wonOver')}>
+        <Icon name="trophy" size={16} />
+        <span>
+          {t('pf.wonAt', { aed: f.aed(won) })}{' '}
+          <b className="num">
+            <Roll value={profit} format={(n) => f.aed(n, true)} />
+          </b>{' '}
+          {t('pf.est')}
+        </span>
+        <button type="button" className="btn btn--text btn--sm" onClick={() => setWin(car.id, null)}>
+          {t('pf.undo')}
+        </button>
+      </div>
+    );
+  } else if (form) {
+    line = (
+      <form className="wfx is-form" onSubmit={save}>
+        <label className="wfx__field">
+          <span>{t('pf.price')}</span>
+          <input
+            className="input num"
+            inputMode="numeric"
+            autoComplete="off"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            aria-describedby={`wfx-${car.id}`}
+            autoFocus
+          />
+        </label>
+        <span className="wfx__hint" id={`wfx-${car.id}`}>
+          {t('pf.priceHint', { max: f.aed(car.maxBid) })}
+        </span>
+        <button type="submit" className="btn btn--pri btn--sm">
+          {t('pf.save')}
+        </button>
+        <button type="button" className="btn btn--text btn--sm" onClick={() => setForm(false)}>
+          {t('pf.cancel')}
+        </button>
+      </form>
+    );
+  } else {
+    const over = car.bid > car.maxBid;
+    line = (
+      <div className={cx('wfx', over && 'is-kept')}>
+        {over && <Icon name="saved" size={16} />}
+        <span>{over ? t('pf.keptRow', { aed: f.aed(car.bid), over: f.aed(car.bid - car.maxBid) }) : t('pf.closedAt', { aed: f.aed(car.bid) })}</span>
+        <button
+          type="button"
+          className="btn btn--line btn--sm"
+          onClick={() => {
+            setPrice(String(car.bid));
+            setForm(true);
+          }}
+        >
+          <Icon name="trophy" size={16} />
+          {t('pf.iWon')}
+        </button>
+      </div>
+    );
+  }
+  if (!line) return null;
+  return (
+    <div ref={box} className="wrow__fx">
+      {line}
     </div>
   );
 }
@@ -219,6 +404,7 @@ function RowBody({ car }: { car: Car }) {
           <Icon name="star" filled size={20} />
         </button>
       </div>
+      <RowFx car={car} />
     </li>
   );
 }

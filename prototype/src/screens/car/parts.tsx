@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   adviceOf,
   basisOf,
@@ -24,6 +24,7 @@ import type { Fmt, Lang, T } from '../../lib/i18n';
 import { BandChip, BandIcon, BidAmount, Countdown, Icon, SpecsTag } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
+import { Roll, RollHide, useCelebrate, useFx } from '../../components/fx';
 import { Unlock } from './Unlock';
 
 // The pieces of the car analysis (screen 4), from the lot page on Emirates Auction and the cars for sale on Cars24.
@@ -139,22 +140,48 @@ export function Verdict({ car }: { car: Valued }) {
   const room = car.maxBid - car.bid;
   const lit = Math.max(1, Math.round(car.score / 10));
   const bars = { high: 3, medium: 2, low: 1 }[car.conf];
+  // The reveal: the figures roll up, the score fills, the verdict stamps in. A good deal on a value of some confidence
+  // is celebrated at the festive level; a value resting on few comparables shows at once, without any of it.
+  const { level, moving } = useFx();
+  const calm = car.conf === 'low';
+  const win = car.band === 'good' && !calm && !isEarly(car);
+  const from = (v: number) => (calm ? v : 0);
+  const profitEl = useRef<HTMLElement>(null);
+  const celebrate = useCelebrate();
+  const celebrated = useRef<string | null>(null);
+  useEffect(() => {
+    if (!win || locked || celebrated.current === car.id) return;
+    const id = window.setTimeout(() => {
+      celebrated.current = car.id;
+      celebrate(profitEl.current);
+    }, 950);
+    return () => window.clearTimeout(id);
+  }, [car.id, win, locked, celebrate]);
 
   return (
-    <section className={cx('verdict', `is-${car.band}`)} aria-labelledby="v-title">
+    <section className={cx('verdict', `is-${car.band}`, moving && !calm && 'is-reveal', win && !locked && level !== 'off' && 'is-win')} aria-labelledby="v-title">
       <header className="verdict__head">
         <h2 className="lbl" id="v-title">
           {t('v.title')}
         </h2>
-        <BandChip band={car.band} />
+        <span className={cx(moving && win && 'stamp')}>
+          <BandChip band={car.band} />
+        </span>
       </header>
+
+      {!locked && car.bid > car.maxBid && level !== 'off' && (
+        <p className="stopline">
+          <Icon name="stop" size={20} />
+          <span>{t('fx.stop', { max: f.aed(car.maxBid) })}</span>
+        </p>
+      )}
 
       <dl className="kpis">
         <div className="kpi kpi--max">
           <dt className="lbl">{t('v.maxBid')}</dt>
           <dd>
             <b className="num">
-              <Hide>{f.aed(car.maxBid)}</Hide>
+              <RollHide value={car.maxBid} format={(n) => f.aed(n)} from={from(car.maxBid)} />
             </b>
             <small>{t('v.maxHint')}</small>
           </dd>
@@ -169,8 +196,8 @@ export function Verdict({ car }: { car: Valued }) {
             </dd>
           ) : (
             <dd>
-              <b className={cx('num', !locked && (car.profit >= 0 ? 'is-pos' : 'is-neg'))}>
-                <Hide>{f.aed(car.profit, true)}</Hide>
+              <b ref={profitEl} className={cx('num', !locked && (car.profit >= 0 ? 'is-pos' : 'is-neg'))}>
+                <RollHide value={car.profit} format={(n) => f.aed(n, true)} from={from(car.profit)} />
               </b>
               <small className="num">
                 <Hide>{f.pct(car.margin)}</Hide> · {t('v.profitAt', { aed: f.aedK(car.bid) })}
@@ -182,12 +209,12 @@ export function Verdict({ car }: { car: Valued }) {
           <dt className="lbl">{t('v.score')}</dt>
           <dd>
             <b className="num">
-              {car.score}
+              <Roll value={car.score} format={String} from={from(car.score)} />
               <span className="kpi__of">/100</span>
             </b>
             <span className="segs" aria-hidden="true">
               {Array.from({ length: 10 }, (_, i) => (
-                <i key={i} className={cx(i < lit && 'on')} />
+                <i key={i} className={cx(i < lit && 'on')} style={{ ['--i' as string]: i }} />
               ))}
             </span>
           </dd>

@@ -12,6 +12,7 @@ import '../../styles/pro.css';
 import '../../styles/acct.css';
 import '../../styles/auth.css';
 import '../../styles/msg.css';
+import '../../styles/fx.css';
 import './panel.css';
 import { loadSnapshot } from '../../lib/snapshot';
 import { readState } from '../state';
@@ -23,6 +24,7 @@ async function seed() {
   const saved = await readState();
   try {
     if (localStorage.getItem('raynlens.lang') === null) localStorage.setItem('raynlens.lang', JSON.stringify(saved.lang));
+    if (localStorage.getItem('raynlens.fx') === null) localStorage.setItem('raynlens.fx', JSON.stringify(saved.fx));
   } catch {
     // Storage blocked: the panel starts as a visitor, in English.
   }

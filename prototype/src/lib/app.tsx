@@ -107,6 +107,25 @@ export type Dialog =
 /** What a Pro upsell is about. */
 export type ProFeature = 'alerts';
 
+// ---------------------------------------------------------------- the reward effects (the prototype compares levels)
+
+/** How the site marks a gain: not at all (the site before), sober like a trading screen, or festive. */
+export type Fx = 'off' | 'terminal' | 'jackpot';
+export const FX_LEVELS: Fx[] = ['off', 'terminal', 'jackpot'];
+function startFx(): Fx {
+  const v = load<string>('raynlens.fx', 'terminal');
+  return FX_LEVELS.includes(v as Fx) ? (v as Fx) : 'terminal';
+}
+
+/** The cars the person says they won, with the price they paid: the watchlist counts their estimated profit. */
+export type Wins = Readonly<Record<string, number>>;
+function startWins(): Wins {
+  const saved = load<Record<string, unknown> | null>('raynlens.wins', null) ?? {};
+  return Object.fromEntries(
+    Object.entries(saved).filter(([id, p]) => CAR_BY_ID.has(id) && typeof p === 'number' && p > 0 && p < 100_000_000),
+  ) as Wins;
+}
+
 function startAlerts(): AlertsState {
   const a = load<Partial<AlertsState>>('raynlens.alerts', {});
   return {
@@ -163,6 +182,15 @@ interface AppValue {
   /** When the alerts were last read: newer ones count as unread. */
   alertsSeen: number;
   markAlertsSeen(): void;
+  /** The reward effects shown (prototype switch). */
+  fx: Fx;
+  setFx(fx: Fx): void;
+  /** The win sound of the festive level: off until the person turns it on. */
+  sound: boolean;
+  setSound(on: boolean): void;
+  wins: Wins;
+  /** Records a car won at the price paid, or takes it back (null). */
+  setWin(id: string, price: number | null): void;
 }
 
 const Ctx = createContext<AppValue | null>(null);
@@ -186,6 +214,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [account, setAccountState] = useState<Account>(startAccount);
   const [last, setLastState] = useState<Account | null>(startLast);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const [fx, setFxState] = useState<Fx>(startFx);
+  const [sound, setSoundState] = useState(() => load<boolean>('raynlens.sound', false) === true);
+  const [wins, setWinsState] = useState<Wins>(startWins);
   const timer = useRef<number | undefined>(undefined);
 
   const setAccount = useCallback((a: Account) => {
@@ -209,6 +240,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     document.documentElement.dir = isRtl(lang) ? 'rtl' : 'ltr';
     save('raynlens.lang', lang);
   }, [lang]);
+
+  // The level of the effects, for the styles: glows, stamps and shines follow it.
+  useEffect(() => {
+    document.documentElement.dataset.fx = fx;
+    save('raynlens.fx', fx);
+  }, [fx]);
 
   const say = useCallback((text: string) => {
     window.clearTimeout(timer.current);
@@ -349,8 +386,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       alertsSeen,
       markAlertsSeen: () => setAlertsSeen(Date.now()),
+      fx,
+      setFx: (level) => {
+        setFxState(level);
+        say(t('fx.now', { level: t(`fx.${level}`) }));
+      },
+      sound,
+      setSound: (on) => {
+        setSoundState(on);
+        save('raynlens.sound', on);
+      },
+      wins,
+      setWin: (id, price) => {
+        const next: Record<string, number> = { ...wins };
+        if (price === null) delete next[id];
+        else next[id] = Math.round(price);
+        setWinsState(next);
+        save('raynlens.wins', next);
+      },
     };
-  }, [lang, t, f, watched, toast, say, account, setAccount, last, setLast, dialog, alerts, setAlerts, alertsSeen]);
+  }, [lang, t, f, watched, toast, say, account, setAccount, last, setLast, dialog, alerts, setAlerts, alertsSeen, fx, sound, wins]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

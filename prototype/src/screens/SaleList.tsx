@@ -5,6 +5,7 @@ import { useNow } from '../lib/time';
 import { BandIcon, Countdown } from '../components/bits';
 import { ListSheets, useListModel, type ListUi } from './list/model';
 import { ListPicks } from './list/ListPicks';
+import { GainTape } from './Gain';
 
 export { START_UI, type ListUi } from './list/model';
 
@@ -14,6 +15,7 @@ export function SaleList({ ui, setUi }: { ui: ListUi; setUi(ui: ListUi): void })
   const m = useListModel(ui, setUi);
   return (
     <main id="main" className="sale">
+      <GainTape scope="all" />
       <SaleHead />
       <ListPicks m={m} />
       <ListSheets m={m} />

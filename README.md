@@ -93,6 +93,20 @@ Une voiture de la vente sert d'exemple : son analyse reste ouverte à tous, comm
 - Sans Pro : la page Alertes montre ce que le Pro apporte et un exemple ; le bouton d'alerte ouvre l'offre Pro. Les pass débloquent les analyses, pas les alertes ni l'extension.
 - Les alertes reçues sont simulées à partir des voitures de la vente ; aucun message n'est envoyé.
 
+### Effets de gain
+
+La bande « Maquette » a un réglage « Effets » à trois niveaux, gardé dans le navigateur (`raynlens.fx`) : « Aucun » (le site sans ces effets), « Terminal » (vivant mais sobre, le niveau par défaut) et « Jackpot » (plus festif).
+
+- **Le bandeau du profit à saisir**, sous la barre du haut : le profit total des bonnes affaires encore ouvertes, si chacune part à son enchère max, puis ces voitures qui défilent avec leur profit et le temps restant (bouton pause). Sur l'accueil, la prochaine vente qui a de bonnes affaires ; sur le calendrier et la liste d'une vente, toutes les ventes ouvertes. Le total baisse quand une voiture ferme ou quand son enchère dépasse l'enchère max.
+- **Le podium**, sur l'accueil : les trois bonnes affaires au plus gros profit à l'enchère max, dans la prochaine vente qui en compte au moins trois.
+- **Le total à saisir de chaque jour**, dans le calendrier.
+- **Le verdict qui se dévoile** : les chiffres défilent jusqu'à leur valeur, la jauge du score se remplit, « Bonne affaire » s'affiche comme un tampon ; un chiffre qui change ensuite s'allume en vert ou en rouge. Quand l'enchère dépasse l'enchère max : « Stop » en rouge.
+- **Les voitures suivies comme un portefeuille** : le profit en jeu, les gains des voitures déclarées remportées (« Je l'ai remportée », avec le prix payé, gardé dans `raynlens.wins`) et le surpaiement évité (les voitures parties au-dessus du max).
+- **En Jackpot** : couleurs or, médailles sur le podium, carte à gratter sur l'exemple de l'accueil, confettis sur une bonne affaire et un son de gain, coupé par défaut (`raynlens.sound`).
+- **Dans l'extension** : les badges des bonnes affaires brillent, les chiffres défilent, « Stop » s'affiche au-dessus du max, et une bonne affaire ouverte montre une notification (avec les confettis en Jackpot). Le niveau se règle dans la bande « Maquette » du panneau.
+
+Garde-fous : seuls des chiffres réels s'animent, jamais d'activité inventée ; une valeur à confiance faible n'est jamais fêtée ; on fête une bonne affaire ou une voiture gagnée sous l'enchère max, jamais le fait d'enchérir ; « Stop » s'affiche en Terminal comme en Jackpot. Quand le système demande moins d'animations, rien ne bouge : les chiffres s'affichent directement, sans carte à gratter ni confettis.
+
 ### Messages envoyés
 
 La page `#messages` (hors produit) montre ce que Raynlens envoie, dans la langue du compte (anglais, français ou arabe), avec des exemples tirés de la vente du jour. On y arrive par la bande « Maquette » (sur ordinateur), le pied de page, les rappels de la page Alertes, la fenêtre du code et l'espace Marchand.
@@ -121,16 +135,17 @@ npm run dev
 - `src/lib/snapshot.ts` : les données des voitures, lues sur le serveur Raynlens quand il sert la page, sinon dans la copie des données collectées (`public/data/lots.json`) ; `src/lib/data.ts` : les voitures de la vente qui en sont tirées ; `src/lib/live.ts` : le suivi en direct (offres, lots ajoutés ou retirés, état de la connexion), affiché au plus une fois par seconde.
 - `src/lib/car.ts` : l'analyse d'un lot (frais, valeur de revente, enchère max, profit, score, verdict), partagée par le site et l'extension ; `src/lib/money.ts` : les règles de calcul ; `src/lib/glyphs.ts` : le logo et les formes des verdicts, partagés aussi.
 - `src/lib/sales.ts` : le calendrier des ventes, tiré des jours de clôture des lots.
+- `src/lib/gain.ts` : les bonnes affaires encore ouvertes et leur profit à l'enchère max ; `src/lib/fx.ts` : les confettis et le son, partagés par le site et l'extension ; `src/components/fx.tsx` : les chiffres qui défilent, la carte à gratter et la fête d'une bonne affaire ; `src/screens/Gain.tsx` : le bandeau du profit à saisir et le podium.
 - `src/lib/plans.ts` : prix des formules, places de membres fondateurs, fin de période et paiements (factures) d'un compte.
 - `src/lib/track.ts` : chiffres de précision d'exemple (page Méthode).
-- `src/lib/i18n.ts`, `i18n-site.ts`, `i18n-pro.ts`, `i18n-acct.ts`, `i18n-auth.ts` et `i18n-real.ts` (données réelles, extension et son accès) : textes anglais et français, formats (AED, km, dates, heure des Émirats) et pluriels arabes ; `i18n-ar-core.ts`, `i18n-ar-site.ts`, `i18n-ar-pro.ts`, `i18n-ar-acct.ts`, `i18n-ar-auth.ts` et `i18n-ar-real.ts` : les textes arabes.
+- `src/lib/i18n.ts`, `i18n-site.ts`, `i18n-pro.ts`, `i18n-acct.ts`, `i18n-auth.ts`, `i18n-real.ts` (données réelles, extension et son accès) et `i18n-fx.ts` (effets de gain) : textes anglais et français, formats (AED, km, dates, heure des Émirats) et pluriels arabes ; `i18n-ar-core.ts`, `i18n-ar-site.ts`, `i18n-ar-pro.ts`, `i18n-ar-acct.ts`, `i18n-ar-auth.ts`, `i18n-ar-real.ts` et `i18n-ar-fx.ts` : les textes arabes.
 - `src/lib/alerts.ts` : recherches enregistrées, rappels et alertes reçues (simulées) ; `src/lib/unread.ts` : nombre d'alertes non lues ; `src/lib/news.ts` : le choix d'être prévenu des nouvelles ventes.
-- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite, façon de se connecter, dernier compte déconnecté), voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-679820`, `#pricing`, `#watchlist`, `#alerts`, `#account`, `#merchant`, `#method`, `#welcome`, `#extension`, `#messages`, `#messages-wa`, `#messages-receipt`…).
+- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite, façon de se connecter, dernier compte déconnecté), niveau d'effets, son et voitures déclarées remportées, voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-679820`, `#pricing`, `#watchlist`, `#alerts`, `#account`, `#merchant`, `#method`, `#welcome`, `#extension`, `#messages`, `#messages-wa`, `#messages-receipt`…).
 - `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `account.tsx` pour la bande « Maquette », le paiement simulé et l'offre Pro ; `auth.tsx` pour l'inscription et la connexion (e-mail et code, Apple, Google) ; `RuleSheet.tsx` pour le formulaire d'alerte ; `lock.tsx` pour les chiffres floutés.
 - `src/screens/` : un fichier par écran ; `plans.tsx` regroupe les cartes de formules, le bandeau membres fondateurs et le comparatif, partagés par l'accueil et les tarifs.
 - `src/screens/list/` : la liste d'une vente (`ListPicks`) et ce qu'elle partage avec les filtres (`model.tsx`).
 - `src/screens/car/` : les blocs de l'analyse (`parts.tsx`) et le déblocage (`Unlock.tsx`).
-- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés ; `pro.css` : voitures suivies, alertes, historique des prix et réglages de l'arabe ; `acct.css` : compte, espace Marchand et méthode ; `auth.css` : connexion et premiers pas ; `msg.css` : la page des messages ; `ext.css` : la page de l'extension et son bandeau sur l'accueil.
+- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés ; `pro.css` : voitures suivies, alertes, historique des prix et réglages de l'arabe ; `acct.css` : compte, espace Marchand et méthode ; `auth.css` : connexion et premiers pas ; `msg.css` : la page des messages ; `ext.css` : la page de l'extension et son bandeau sur l'accueil ; `fx.css` : les effets de gain.
 - `src/styles/fonts.ts` et `src/styles/fonts-ar.css` : chargement de Rubik (lettres latines, et arabes à la demande).
 
 ### Règles de calcul

@@ -189,6 +189,43 @@ const ICONS = {
   clip: <path d="M15.5 7.5l-6 6a1.8 1.8 0 0 0 2.5 2.5l6.5-6.5a3.5 3.5 0 0 0-5-5L7 11a5.2 5.2 0 0 0 7.4 7.4l5.1-5.1" />,
   /** A browser extension: a puzzle piece. */
   puzzle: <path d="M4.5 7.5h4a2.2 2.2 0 1 1 4 0h4v4a2.2 2.2 0 1 1 0 4v4h-12z" />,
+  /** The win sound, on and off. */
+  sound: (
+    <>
+      <path d="M4.5 9.5h3.5l4.5-4v13l-4.5-4H4.5z" />
+      <path d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4" />
+    </>
+  ),
+  mute: (
+    <>
+      <path d="M4.5 9.5h3.5l4.5-4v13l-4.5-4H4.5z" />
+      <path d="M16 9.5l5 5M21 9.5l-5 5" />
+    </>
+  ),
+  /** A won deal: a trophy. */
+  trophy: (
+    <>
+      <path d="M8 4.5h8v5a4 4 0 0 1-8 0z" />
+      <path d="M8 6.5H5.5a2.5 2.5 0 0 0 2.6 3.4M16 6.5h2.5a2.5 2.5 0 0 1-2.6 3.4" />
+      <path d="M12 13.5v3.5M8.5 19.5h7l-.8-2.5H9.3z" />
+    </>
+  ),
+  /** Money kept by not paying too much. */
+  saved: (
+    <>
+      <path d="M12 3.5l7 2.6v5.4c0 4.3-2.9 7.6-7 9-4.1-1.4-7-4.7-7-9V6.1z" />
+      <path d="M9 12l2.2 2.2L15.5 10" />
+    </>
+  ),
+  pause: <path d="M9 6.5v11M15 6.5v11" />,
+  play: <path d="M8.5 6l9 6-9 6z" />,
+  /** Above the max bid: stop. */
+  stop: (
+    <>
+      <path d="M8.3 3.5h7.4l5.3 5.3v7.4l-5.3 5.3H8.3L3 16.2V8.8z" />
+      <path d="M8.5 12h7" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof ICONS;

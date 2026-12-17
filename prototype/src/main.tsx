@@ -9,6 +9,7 @@ import './styles/acct.css';
 import './styles/auth.css';
 import './styles/msg.css';
 import './styles/ext.css';
+import './styles/fx.css';
 import { loadSnapshot } from './lib/snapshot';
 
 const root = createRoot(document.getElementById('root')!);

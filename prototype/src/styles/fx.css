@@ -1,0 +1,838 @@
+/* Raynlens prototype · the reward effects: the tape and the podium of the good deals up for grabs, figures that roll,
+   the verdict's reveal, the watchlist as a portfolio and the festive level's scratch card. Same tokens as app.css.
+   The level sits on the root (data-fx: off, terminal or jackpot); with less motion asked, nothing moves (app.css). */
+
+:root {
+  --gold: #f2c94c;
+  --gold-line: rgba(242, 201, 76, 0.55);
+  --gold-bg: rgba(242, 201, 76, 0.1);
+  --silver: #c3ccd8;
+  --bronze: #d08a52;
+}
+
+/* ---------------------------------------------------------------- figures that roll (components/fx.tsx) */
+
+.roll {
+  display: inline-grid;
+}
+.roll > .roll__size,
+.roll > .roll__now {
+  grid-area: 1 / 1;
+}
+.roll__size {
+  visibility: hidden;
+}
+:root[data-fx='jackpot'] .roll.is-rolling .roll__now {
+  filter: blur(0.4px);
+}
+.roll.is-up .roll__now {
+  animation: flash-up 1.2s ease-out;
+}
+.roll.is-down .roll__now {
+  animation: flash-down 1.2s ease-out;
+}
+@keyframes flash-up {
+  0%,
+  35% {
+    color: var(--good);
+    text-shadow: 0 0 14px rgba(69, 224, 160, 0.75);
+  }
+}
+@keyframes flash-down {
+  0%,
+  35% {
+    color: var(--risky-ink);
+    text-shadow: 0 0 14px rgba(229, 72, 77, 0.75);
+  }
+}
+
+/* ---------------------------------------------------------------- good deals glow; the festive level shines */
+
+:root:not([data-fx='off']) .sb.is-good {
+  box-shadow:
+    0 0 0 1px var(--good-line),
+    0 0 18px -6px rgba(69, 224, 160, 0.8);
+}
+:root[data-fx='jackpot'] :is(.pick, .pod) .sb.is-good,
+:root[data-fx='jackpot'] .verdict.is-win .bchip {
+  position: relative;
+  overflow: hidden;
+  pointer-events: none;
+}
+:root[data-fx='jackpot'] :is(.pick, .pod) .sb.is-good::after,
+:root[data-fx='jackpot'] .verdict.is-win .bchip::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.5) 50%, transparent 70%);
+  transform: translateX(-130%);
+  animation: shine 3.6s ease-in-out infinite;
+}
+@keyframes shine {
+  0%,
+  55% {
+    transform: translateX(-130%);
+  }
+  100% {
+    transform: translateX(130%);
+  }
+}
+:root:not([data-fx='off']) .pick:has(.sb.is-good) {
+  border-color: var(--good-line);
+}
+:root[data-fx='jackpot'] .pick:has(.sb.is-good) {
+  box-shadow: 0 10px 34px -20px rgba(69, 224, 160, 0.7);
+}
+
+/* ---------------------------------------------------------------- the tape: up for grabs, and the deals going by */
+
+.tape {
+  border-bottom: 1px solid var(--line);
+  background:
+    linear-gradient(90deg, rgba(69, 224, 160, 0.09), transparent 45%),
+    #0c131c;
+}
+.tape.is-jackpot {
+  background:
+    linear-gradient(90deg, rgba(242, 201, 76, 0.13), rgba(69, 224, 160, 0.06) 35%, transparent 60%),
+    #0c131c;
+}
+.tape__in {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+}
+.tape__sum {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-areas:
+    'k v'
+    'd d';
+  align-items: center;
+  column-gap: 14px;
+  row-gap: 2px;
+  padding-block: 8px;
+  padding-inline-end: 20px;
+  border-inline-end: 1px solid var(--line);
+}
+.tape__k {
+  grid-area: k;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font: 600 11px/1.2 var(--f-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.tape__k .live {
+  gap: 0;
+}
+.tape__v {
+  grid-area: v;
+  color: var(--good);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.tape.is-jackpot .tape__v {
+  color: var(--gold);
+  text-shadow: 0 0 18px rgba(242, 201, 76, 0.35);
+}
+.tape__d {
+  grid-area: d;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.tape__link {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line-2);
+  text-underline-offset: 3px;
+}
+.tape__link:hover {
+  color: var(--accent);
+}
+.tape__run {
+  min-width: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(90deg, transparent, #000 28px, #000 calc(100% - 28px), transparent);
+}
+.tape__run:not(.is-moving) {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.tape__track {
+  display: flex;
+  width: max-content;
+}
+.tape__run.is-moving .tape__track {
+  animation: tape var(--tape, 60s) linear infinite;
+}
+.tape__run.is-moving:hover .tape__track,
+.tape__run.is-moving:focus-within .tape__track {
+  animation-play-state: paused;
+}
+[dir='rtl'] .tape__run.is-moving .tape__track {
+  animation-name: tape-rtl;
+}
+@keyframes tape {
+  to {
+    transform: translateX(-50%);
+  }
+}
+@keyframes tape-rtl {
+  to {
+    transform: translateX(50%);
+  }
+}
+.tape__list {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tick__a {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 58px;
+  padding-inline: 16px;
+  border-inline-end: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.tick__a:hover {
+  background: var(--panel-2);
+}
+.tick__a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.tick__sc {
+  min-width: 30px;
+  padding: 3px 6px;
+  border: 1px solid var(--good-line);
+  border-radius: var(--r-chip);
+  background: var(--good-bg);
+  color: var(--good);
+  font-weight: 600;
+  text-align: center;
+}
+.tick__name {
+  max-width: 24ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tick__p {
+  color: var(--good);
+  font-weight: 600;
+}
+.tick__cd {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.tape__pause {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-inline-start: 4px;
+  border-radius: var(--r-chip);
+  color: var(--ink-2);
+}
+.tape__pause:hover {
+  background: var(--panel-2);
+  color: var(--ink);
+}
+.tape__pause:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+@media (max-width: 719px) {
+  .tape__in {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tape__sum {
+    grid-column: 1 / -1;
+    padding-inline-end: 0;
+    border-inline-end: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .tape__v {
+    font-size: 21px;
+  }
+  .tick__a {
+    height: 46px;
+    padding-inline: 12px;
+  }
+}
+
+/* ---------------------------------------------------------------- the podium of the next sale (home page) */
+
+.podium {
+  padding-block: 44px;
+  border-bottom: 1px solid var(--line);
+  background: radial-gradient(70% 90% at 50% 0%, rgba(69, 224, 160, 0.07), transparent 70%);
+}
+.podium.is-jackpot {
+  background: radial-gradient(70% 90% at 50% 0%, rgba(242, 201, 76, 0.1), transparent 70%);
+}
+.podium__head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 22px;
+}
+.pods {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pod {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto 1fr;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.pod:hover {
+  border-color: var(--line-2);
+}
+.pod.is-1 {
+  border-color: var(--good-line);
+}
+.podium.is-jackpot .pod.is-1 {
+  border-color: var(--gold-line);
+  box-shadow: 0 14px 40px -22px rgba(242, 201, 76, 0.8);
+}
+.pod__rank {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 10px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 28px;
+  padding-inline: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-chip);
+  background: rgba(10, 15, 22, 0.86);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 14px;
+  pointer-events: none;
+}
+.pod__rank::before {
+  content: '#';
+  color: var(--ink-2);
+  font-weight: 500;
+}
+/* "#1" in Arabic too: the sign stays before the number */
+[dir='rtl'] .pod__rank {
+  flex-direction: row-reverse;
+}
+.pod.is-1 .pod__rank {
+  border-color: var(--good-line);
+  color: var(--good);
+}
+/* the festive level: medals */
+.podium.is-jackpot .pod__rank {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #1d1604;
+  font-size: 16px;
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.45),
+    inset 0 -2px 0 rgba(0, 0, 0, 0.18);
+}
+.podium.is-jackpot .pod__rank::before {
+  content: none;
+}
+.podium.is-jackpot .pod.is-1 .pod__rank {
+  background: linear-gradient(135deg, #fff1b8, var(--gold) 45%, #b8901f);
+}
+.podium.is-jackpot .pod.is-2 .pod__rank {
+  background: linear-gradient(135deg, #f6f8fb, var(--silver) 50%, #858fa0);
+}
+.podium.is-jackpot .pod.is-3 .pod__rank {
+  background: linear-gradient(135deg, #f3c9a4, var(--bronze) 50%, #86501f);
+}
+.pod__img {
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: var(--wall);
+}
+.pod__img .art {
+  width: 100%;
+  height: 100%;
+}
+.pod__body {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 14px;
+}
+.pod__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pod__name {
+  min-width: 0;
+  font: var(--w-title) 16px/1.3 var(--f-title);
+}
+.pod .sb {
+  flex: none;
+  pointer-events: none;
+}
+.pod__profit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--good);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.podium.is-jackpot .pod.is-1 .pod__profit {
+  color: var(--gold);
+}
+.pod.is-locked .pod__profit {
+  color: var(--ink);
+}
+.pod__lock {
+  color: var(--ink-2);
+}
+.pod__d {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+@media (max-width: 899px) {
+  .podium {
+    padding-block: 28px;
+  }
+  .pods {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .pod {
+    grid-template-columns: 112px minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .pod__img {
+    aspect-ratio: auto;
+    height: 100%;
+    min-height: 112px;
+  }
+  .pod__body {
+    padding: 12px;
+  }
+  .pod__profit {
+    font-size: 21px;
+  }
+  .podium__head .btn {
+    width: 100%;
+  }
+}
+
+/* ---------------------------------------------------------------- the calendar: what each day leaves */
+
+.sl__gain {
+  display: grid;
+  justify-items: start;
+  color: var(--good);
+  font-weight: 600;
+}
+.sl__gain > span:last-child {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+:root[data-fx='jackpot'] .sl.is-live .sl__gain {
+  color: var(--gold);
+}
+
+/* ---------------------------------------------------------------- the verdict: reveal, stamp, stop */
+
+.verdict.is-reveal .segs i.on {
+  animation: seg-in 0.32s ease-out both;
+  animation-delay: calc(var(--i, 0) * 70ms + 150ms);
+}
+@keyframes seg-in {
+  from {
+    opacity: 0.1;
+    transform: scaleY(0.3);
+  }
+}
+.stamp {
+  display: inline-flex;
+  animation: stamp 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) 0.45s both;
+}
+@keyframes stamp {
+  0% {
+    opacity: 0;
+    transform: scale(2.1) rotate(-12deg);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.verdict.is-win {
+  border-color: var(--good-line);
+  box-shadow:
+    0 0 0 1px var(--good-line),
+    0 12px 40px -22px rgba(69, 224, 160, 0.75);
+}
+:root[data-fx='jackpot'] .verdict.is-win {
+  background:
+    radial-gradient(110% 70% at 0% 0%, rgba(242, 201, 76, 0.09), transparent 60%),
+    var(--panel);
+}
+.stopline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--risky-line);
+  border-radius: var(--r);
+  background: var(--risky-bg);
+  color: var(--risky-ink);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.stopline svg {
+  flex: none;
+}
+
+/* ---------------------------------------------------------------- the scratch card (festive level) */
+
+.scratch {
+  position: relative;
+}
+.scratch__foil {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--r);
+  cursor: grab;
+  touch-action: none;
+  transition: opacity 0.35s;
+}
+.scratch__foil:active {
+  cursor: grabbing;
+}
+.scratch__say {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 12px;
+  color: #2a2108;
+  font-weight: 600;
+  text-align: center;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+.scratch__coin {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff6cf, #e3bb4a 55%, #9b7a1f);
+  color: #3b2c06;
+  font: 700 11px/1 var(--f-label);
+  letter-spacing: 0.06em;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+.scratch__btn {
+  position: absolute;
+  bottom: 8px;
+  inset-inline-end: 8px;
+  min-height: 34px;
+  padding-inline: 12px;
+  border-radius: var(--r-chip);
+  background: rgba(10, 15, 22, 0.82);
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: opacity 0.35s;
+}
+.scratch__btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.scratch.is-scratching .scratch__say {
+  opacity: 0;
+}
+.scratch.is-going :is(.scratch__foil, .scratch__btn, .scratch__say) {
+  opacity: 0;
+}
+
+/* ---------------------------------------------------------------- the watchlist as a portfolio */
+
+.pf {
+  display: grid;
+  gap: 8px;
+}
+.pf__tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.pf__tile {
+  display: grid;
+  gap: 6px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.pf__tile dd {
+  display: grid;
+  gap: 4px;
+}
+.pf__tile b {
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+.pf__tile small {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.pf__tile.is-play {
+  border-color: var(--good-line);
+}
+.pf__tile.is-play b,
+.pf__tile.is-won b {
+  color: var(--good);
+}
+.pf__tile.is-won.is-neg b {
+  color: var(--risky-ink);
+}
+.pf__tile.is-kept b {
+  color: var(--accent);
+}
+:root[data-fx='jackpot'] .pf__tile.is-won {
+  border-color: var(--gold-line);
+  background:
+    linear-gradient(135deg, var(--gold-bg), transparent 60%),
+    var(--panel);
+}
+:root[data-fx='jackpot'] .pf__tile.is-won:not(.is-neg) b {
+  color: var(--gold);
+}
+.pf__note {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+@media (max-width: 719px) {
+  .pf__tiles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .pf__tile {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'k v'
+      's s';
+    align-items: center;
+    padding: 12px;
+  }
+  .pf__tile dt {
+    grid-area: k;
+  }
+  .pf__tile dd {
+    display: contents;
+  }
+  .pf__tile b {
+    grid-area: v;
+    font-size: 20px;
+  }
+  .pf__tile small {
+    grid-area: s;
+  }
+}
+
+/* the state of each followed car, under its row */
+.wrow:has(> .wrow__fx) {
+  grid-template-areas:
+    'img main score nums acts'
+    'img room score nums acts'
+    '. fx fx fx fx';
+}
+.wrow__fx {
+  grid-area: fx;
+  position: relative;
+  z-index: 1;
+}
+.wfx {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.wfx > span {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.wfx svg {
+  flex: none;
+}
+.wfx.is-deal {
+  border-color: var(--good-line);
+  background: var(--good-bg);
+  color: var(--good);
+}
+.wfx.is-stop {
+  border-color: var(--risky-line);
+  background: var(--risky-bg);
+  color: var(--risky-ink);
+  font-weight: 600;
+}
+.wfx.is-won {
+  border-color: var(--good-line);
+  background: var(--good-bg);
+  color: var(--ink);
+}
+.wfx.is-won b,
+.wfx.is-won > svg {
+  color: var(--good);
+}
+:root[data-fx='jackpot'] .wfx.is-won {
+  border-color: var(--gold-line);
+  background: var(--gold-bg);
+}
+:root[data-fx='jackpot'] .wfx.is-won > svg {
+  color: var(--gold);
+}
+.wfx.is-wonOver {
+  border-color: var(--fair-line);
+  color: var(--ink);
+}
+.wfx.is-kept {
+  border-color: rgba(79, 157, 255, 0.45);
+  color: var(--ink);
+}
+.wfx.is-kept > svg {
+  color: var(--accent);
+}
+.wfx__field {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+.wfx__field input {
+  width: 140px;
+  height: 36px;
+  padding-inline: 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 15px;
+}
+.wfx__field input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.wfx__hint {
+  flex: 1 1 200px;
+  font-size: 12px;
+}
+@media (max-width: 1099px) {
+  .wrow:has(> .wrow__fx) {
+    grid-template-areas:
+      'img main score'
+      'nums nums nums'
+      'room room acts'
+      'fx fx fx';
+  }
+}
+
+/* ---------------------------------------------------------------- the prototype bar: the effects switch */
+
+.demo__in {
+  flex-wrap: wrap;
+}
+.demo__fx {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.demo__sound {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: var(--ink-2);
+}
+.demo__sound[aria-pressed='true'] {
+  border-color: var(--gold-line);
+  color: var(--gold);
+}
+.demo__sound:hover {
+  color: var(--ink);
+}
+@media (max-width: 1099px) {
+  .demo__in {
+    row-gap: 0;
+    padding-block: 4px;
+  }
+  .demo__fx {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    padding-bottom: 4px;
+  }
+  .demo__fx .demo__seg {
+    margin-inline-start: 0;
+  }
+  .demo__fx .demo__as {
+    display: inline;
+    margin-inline-end: auto;
+  }
+}

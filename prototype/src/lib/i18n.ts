@@ -7,12 +7,14 @@ import { EN_P, FR_P } from './i18n-pro';
 import { EN_A, FR_A } from './i18n-acct';
 import { EN_U, FR_U } from './i18n-auth';
 import { EN_R, FR_R } from './i18n-real';
+import { EN_X, FR_X } from './i18n-fx';
 import { AR_CORE } from './i18n-ar-core';
 import { AR_S } from './i18n-ar-site';
 import { AR_P } from './i18n-ar-pro';
 import { AR_A } from './i18n-ar-acct';
 import { AR_U } from './i18n-ar-auth';
 import { AR_R } from './i18n-ar-real';
+import { AR_X } from './i18n-ar-fx';
 
 export type Lang = 'en' | 'fr' | 'ar';
 export const LANGS: Lang[] = ['en', 'fr', 'ar'];
@@ -219,6 +221,7 @@ const en = {
   ...EN_A,
   ...EN_U,
   ...EN_R,
+  ...EN_X,
 } as const;
 
 export type Key = keyof typeof en;
@@ -424,6 +427,7 @@ const fr: Record<Key, string> = {
   ...FR_A,
   ...FR_U,
   ...FR_R,
+  ...FR_X,
 };
 
 // French: "e-mail" never breaks after its hyphen (a word joiner holds the two halves),
@@ -441,7 +445,7 @@ const french = Object.fromEntries(
 // Arabic: one file per English source (core, site, Pro). A percentage written in a sentence
 // ("10%") is isolated so it reads left to right, like the formatted ones (Fmt.pct).
 const arabic = Object.fromEntries(
-  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
+  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
 ) as Record<Key, string>;
 
 export type Vars = Record<string, string | number>;

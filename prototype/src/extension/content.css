@@ -369,3 +369,161 @@ svg {
     background: CanvasText;
   }
 }
+
+/* ---------------------------------------------------------------- the reward effects (the panel's switch)
+   A good deal's badge glows, and shines at the festive level; the box's figures roll, its score fills, its verdict stamps
+   in; above the max bid, a plain red stop; a short note at the corner as a good deal shows. Nothing moves for less motion. */
+
+.badge.is-glow {
+  box-shadow:
+    0 0 0 1px var(--good-line),
+    0 0 16px -2px rgba(69, 224, 160, 0.7),
+    0 2px 8px rgba(0, 0, 0, 0.35);
+}
+.badge.is-shine {
+  position: relative;
+  overflow: hidden;
+}
+.badge.is-shine::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 30%, rgba(255, 255, 255, 0.5) 50%, transparent 70%);
+  transform: translateX(-130%);
+  animation: shine 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes shine {
+  0%,
+  55% {
+    transform: translateX(-130%);
+  }
+  100% {
+    transform: translateX(130%);
+  }
+}
+.rl {
+  display: inline-block;
+}
+.rl.is-up {
+  animation: flash-up 1.2s ease-out;
+}
+.rl.is-down {
+  animation: flash-down 1.2s ease-out;
+}
+@keyframes flash-up {
+  0%,
+  35% {
+    color: var(--good);
+    text-shadow: 0 0 14px rgba(69, 224, 160, 0.75);
+  }
+}
+@keyframes flash-down {
+  0%,
+  35% {
+    color: var(--risky-ink);
+    text-shadow: 0 0 14px rgba(229, 72, 77, 0.75);
+  }
+}
+.box.is-glow {
+  border-color: var(--good-line);
+  box-shadow:
+    0 0 0 1px var(--good-line),
+    0 12px 36px -18px rgba(69, 224, 160, 0.7);
+}
+.box.fx-jackpot.is-glow {
+  background:
+    radial-gradient(110% 70% at 0% 0%, rgba(242, 201, 76, 0.1), transparent 60%),
+    var(--panel);
+}
+.box.is-enter .segs .on {
+  animation: seg-in 0.32s ease-out both;
+  animation-delay: calc(var(--i, 0) * 70ms + 150ms);
+}
+@keyframes seg-in {
+  from {
+    opacity: 0.1;
+    transform: scaleY(0.3);
+  }
+}
+.box.is-enter.is-glow .chip {
+  animation: stamp 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) 0.45s both;
+}
+@keyframes stamp {
+  0% {
+    opacity: 0;
+    transform: scale(2.1) rotate(-12deg);
+  }
+  60% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+.stop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--risky-line);
+  border-radius: 4px;
+  background: var(--risky-bg);
+  color: var(--risky-ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 360px;
+  padding: 12px 16px;
+  border: 1px solid var(--good-line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--ink);
+  font: 400 14px/1.35 var(--font);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+  animation: toast-in 0.35s ease-out;
+}
+.toast .logo,
+.toast > svg {
+  width: 28px;
+  height: 28px;
+}
+.toast p {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+.toast b {
+  color: var(--good);
+  font-weight: 600;
+}
+.toast.is-jackpot {
+  border-color: rgba(242, 201, 76, 0.6);
+  background:
+    linear-gradient(135deg, rgba(242, 201, 76, 0.14), transparent 60%),
+    var(--panel);
+}
+.toast.is-jackpot b {
+  color: #f2c94c;
+}
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
