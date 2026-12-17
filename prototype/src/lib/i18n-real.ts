@@ -4,7 +4,7 @@
 export const EN_R = {
   'band.none': 'No resale value',
   'bandShort.none': 'No value',
-  'stat.none': 'No value',
+  'stat.none': 'No score',
   'score.none': 'No score: no resale value',
   'pk.g.none': 'No comparable car for sale on Cars24, or a car that does not run: no max bid.',
   'specs.IMPORT': 'Import',
@@ -206,7 +206,7 @@ export type RKey = keyof typeof EN_R;
 export const FR_R: Record<RKey, string> = {
   'band.none': 'Pas de valeur de revente',
   'bandShort.none': 'Sans valeur',
-  'stat.none': 'Sans valeur',
+  'stat.none': 'Sans score',
   'score.none': 'Pas de score : pas de valeur de revente',
   'pk.g.none': "Aucune voiture comparable en vente sur Cars24, ou une voiture qui ne roule pas : pas d'enchère max.",
   'specs.IMPORT': 'Import',

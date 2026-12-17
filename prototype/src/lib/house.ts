@@ -11,6 +11,14 @@ export const houseName = (h: House, t: T) => t(h === 'mh' ? 'h.mh' : 'h.ea');
 /** The name as a filter or a tag gives it: "Marhaba". */
 export const houseShort = (h: House, t: T) => t(h === 'mh' ? 'h.mhShort' : 'h.ea');
 
+/** A band's name for one car: a car with a resale value but no price yet is "no price yet", not "no resale value". */
+export function bandName(c: Pick<Car, 'band' | 'none'>, t: T): string {
+  return c.band === 'none' && c.none === 'no_price' ? t('band.noPrice') : t(`band.${c.band}`);
+}
+
+/** A band's short name where cars are counted or filtered: "no score" holds the cars with no value and those with no price. */
+export const bandShortCount = (b: Car['band'], t: T) => (b === 'none' ? t('stat.none') : t(`bandShort.${b}`));
+
 /** What a car's price is: its current bid online; before a live sale, its starting price or a bid placed online. */
 export function priceKey(c: Pick<Car, 'hall' | 'bid'>): 'list.bids' | 'h.start' | 'h.prebid' | 'h.noStart' {
   if (!c.hall) return 'list.bids';

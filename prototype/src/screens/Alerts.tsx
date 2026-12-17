@@ -6,7 +6,7 @@ import { foundersLeft, PRICE } from '../lib/plans';
 import { useEvery } from '../lib/time';
 import type { Fmt, T } from '../lib/i18n';
 import { BandIcon, HouseMark, Icon, type IconName } from '../components/bits';
-import { lotText, priceKey } from '../lib/house';
+import { bandName, lotText, priceKey } from '../lib/house';
 
 // Alerts (Pro): the latest messages, the saved searches, and the reminders on followed cars.
 // Other plans see what Pro adds, with the sample searches of a Pro account as a preview.
@@ -129,7 +129,7 @@ function FeedRow({ item, now, isNew }: { item: FeedItem; now: number; isNew: boo
     bid: f.aed(c.bid),
     max: v ? f.aed(v.maxBid) : '—',
     pct: v ? f.share(c.bid / Math.max(1, v.maxBid)) : '—',
-    band: t(`band.${c.band}`),
+    band: bandName(c, t),
     score: c.score ?? '—',
     n: Math.round((c.endsAt - item.at) / 60_000),
     rule: item.rule ? ruleName(item.rule, t) : '',
@@ -253,7 +253,7 @@ function MatchRow({ car }: { car: Car }) {
       <span className={cx('mrow__score num', `is-${car.band}`)}>
         <BandIcon band={car.band} size={9} />
         {car.score ?? '–'}
-        <span className="sr">{t(`band.${car.band}`)}</span>
+        <span className="sr">{bandName(car, t)}</span>
       </span>
     </li>
   );

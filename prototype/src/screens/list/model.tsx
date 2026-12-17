@@ -4,7 +4,7 @@ import { byEarly, CARS, heavyOf, isOpen, isValued, specGroup, YEARS, type Band, 
 import { cx, lotHref, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import { dayIdOf, noonOf } from '../../lib/sales';
-import { HOUSE_MARK, HOUSES, houseShort, lotText, priceKey } from '../../lib/house';
+import { bandShortCount, HOUSE_MARK, HOUSES, houseShort, lotText, priceKey } from '../../lib/house';
 import { BandIcon, BidAmount, CarTime, HouseMark, Icon, SaleWay, ScoreBadge, SpecsTag } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Sheet } from '../../components/chrome';
@@ -143,7 +143,7 @@ function activeTags(fl: Filters, set: (f: Filters) => void, t: T, f: Fmt): Activ
   for (const h of fl.houses)
     out.push({ key: `h-${h}`, label: houseShort(h, t), icon: <HouseMark house={h} said={false} />, remove: () => set({ ...fl, houses: fl.houses.filter((x) => x !== h) }) });
   for (const b of fl.bands)
-    out.push({ key: `b-${b}`, label: t(`bandShort.${b}`), icon: <span className={`tag__icon is-${b}`}><BandIcon band={b} /></span>, remove: () => set({ ...fl, bands: toggled(fl.bands, b) }) });
+    out.push({ key: `b-${b}`, label: bandShortCount(b, t), icon: <span className={`tag__icon is-${b}`}><BandIcon band={b} /></span>, remove: () => set({ ...fl, bands: toggled(fl.bands, b) }) });
   for (const m of fl.makes) out.push({ key: `m-${m}`, label: m, remove: () => set({ ...fl, makes: toggled(fl.makes, m) }) });
   if (fl.yearMin != null || fl.yearMax != null) {
     const label =
@@ -287,7 +287,7 @@ export function QuickBar({ m, sort = true, bands = true, children }: { m: ListMo
             onClick={() => m.setFilters({ ...fl, bands: toggled(fl.bands, b) })}
           >
             <BandIcon band={b} />
-            {t(`bandShort.${b}`)}
+            {bandShortCount(b, t)}
             <small className="num">{bandCounts[b] ?? 0}</small>
           </button>
         ))}
@@ -437,7 +437,7 @@ export function FilterPanel({ idp, filters, q, setFilters }: { idp: string; filt
               onClick={() => setFilters({ ...filters, bands: toggled(filters.bands, b) })}
             >
               <BandIcon band={b} />
-              {t(`bandShort.${b}`)}
+              {bandShortCount(b, t)}
               <small className="num">{bandCounts[b] ?? 0}</small>
             </button>
           ))}
