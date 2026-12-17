@@ -132,7 +132,7 @@ export function Verdict({ car }: { car: Valued }) {
   const sentence = {
     good: () => t('adv.good', { max: f.aed(car.maxBid), profit: f.aed(car.profit) }),
     thin: () => t('adv.thin', { max: f.aed(car.maxBid), profit: f.aed(car.profit) }),
-    loss: () => t('adv.loss'),
+    loss: () => t(car.repairs?.basis === 'report' ? 'adv.lossRep' : car.repairs?.basis === 'typical' ? 'adv.lossTyp' : 'adv.loss'),
     over: () => t('adv.over', { max: f.aed(car.maxBid) }),
     unsure: () => t('adv.unsure', { max: f.aed(car.maxBid) }),
     early: () => t('adv.early', { max: f.aed(car.maxBid) }),
@@ -170,7 +170,7 @@ export function Verdict({ car }: { car: Valued }) {
             <b className="num">
               <Hide>{f.aed(car.maxBid)}</Hide>
             </b>
-            <small>{t('v.maxHint')}</small>
+            <small>{t(car.repairs ? 'v.maxHintRep' : 'v.maxHint')}</small>
           </dd>
         </div>
         <div className="kpi">
@@ -478,13 +478,17 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
       return t('w.km.d', { km: car.km !== null ? f.km(car.km) : '' });
     case 'conf':
       // What made the confidence low: few cars, cars years apart, other versions, or the car itself.
-      return car.valueNotes.includes('few')
+      return car.valueNotes.includes('flood') || car.valueNotes.includes('no_start')
+        ? t('w.conf.report')
+        : car.valueNotes.includes('few')
         ? t('w.conf.d', { c: car.compsTotal })
         : car.valueNotes.includes('far_years')
           ? t('w.conf.far')
           : car.valueNotes.includes('family')
             ? t('w.conf.family')
             : t('w.conf.other');
+    case 'noReport':
+      return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
     default:
       return t(`w.${w.key}.d`);
   }
@@ -719,6 +723,8 @@ export function Breakdown({ car }: { car: Valued }) {
         <p className="blk__src muted">{t('b.compsSrc')}</p>
       </div>
 
+      <RepairsBlock car={car} />
+
       <div className="blk">
         <div className="blk__head">
           <h3 className="lbl">{t('b.hammer')}</h3>
@@ -793,6 +799,7 @@ export function Costs({ car }: { car: Car }) {
       <h2 className="sec__title" id="b-title">
         {t('b.costs')}
       </h2>
+      <RepairsBlock car={car} />
       <div className="blk2">
         <div className="blk">
           <div className="blk__head">
@@ -807,6 +814,162 @@ export function Costs({ car }: { car: Car }) {
         </div>
       </div>
     </section>
+  );
+}
+
+// ---------------------------------------------------------------- repairs
+
+const qtyOf = ([lo, hi]: [number, number]) => (hi <= 1 ? '' : lo === hi ? `×${hi}` : `×${lo}–${hi}`);
+/** The worst case each repair to check stands for; the others depend on the cause. */
+const WORST: ReadonlySet<string> = new Set(['engine', 'gearbox', 'ac', 'cooling', 'head_gasket', 'brakes']);
+
+/** The inspector's words, in English as the report writes them, after the item they are about. */
+function Said({ item, words }: { item: string; words: string }) {
+  if (!words) return null;
+  return (
+    <span className="said" lang="en" dir="ltr">
+      {item && <b>{item}</b>} {words}
+    </span>
+  );
+}
+
+function SaidAll({ said }: { said: { code: string; item: string; words: string }[] }) {
+  return (
+    <>
+      {said.map((x) => (
+        <Said key={x.code} item={x.item} words={x.words} />
+      ))}
+    </>
+  );
+}
+
+/**
+ * What the car needs repaired: each repair of its inspection report with the inspector's words and its price for its class,
+ * then what is to check, and the remarks not counted. Without a report: the typical repairs of inspected cars like it.
+ */
+export function RepairsBlock({ car }: { car: Car }) {
+  const { t, f } = useApp();
+  const r = car.repairs;
+  const fixes = r?.lines.filter((l) => l.kind === 'fix') ?? [];
+  const toCheck = r?.lines.filter((l) => l.kind === 'check') ?? [];
+  const range = (low: number, high: number) => (
+    <>
+      <Hide>{f.aed(low)}</Hide> – <Hide>{f.aed(high)}</Hide>
+    </>
+  );
+  let how: ReactNode;
+  if (!r) how = t('rp.unknown');
+  else if (r.basis === 'typical')
+    how = <Tpl text={t('rp.typical', { n: r.of ?? 0, low: '{low}', high: '{high}' })} parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }} />;
+  else {
+    const date = r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—';
+    const n = fixes.filter((l) => l.op !== 'diagnosis').length;
+    how = !r.lines.length ? (
+      t('rp.howNone', { date })
+    ) : (
+      <Tpl
+        text={t(n === 1 ? 'rp.howOne' : 'rp.how', { date, n, low: '{low}', high: '{high}' })}
+        parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }}
+      />
+    );
+  }
+  return (
+    <div className="blk rep" id="repairs">
+      <div className="blk__head">
+        <h3 className="lbl">{t('rp.title')}</h3>
+        <b className="blk__v num">{r ? <Hide>{(r.basis === 'typical' ? '≈ ' : '') + f.aed(r.cost)}</Hide> : '—'}</b>
+      </div>
+      <p className="blk__how">{how}</p>
+      {r && r.risks.some((k) => k !== 'no_engine') && (
+        <ul className="vnotes">
+          {r.risks
+            .filter((k): k is 'flood' | 'no_start' => k !== 'no_engine')
+            .map((k) => (
+              <li key={k}>{t(`rp.risk.${k}`)}</li>
+            ))}
+        </ul>
+      )}
+      {fixes.length > 0 && (
+        <table className="tbl tbl--rep">
+          <caption className="sr">{t('rp.title')}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('rp.th.repair')}</th>
+              <th scope="col">{t('rp.th.report')}</th>
+              <th scope="col" className="ta-e">
+                {t('rp.th.range')}
+              </th>
+              <th scope="col" className="ta-e">
+                {t('rp.th.counted')}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {fixes.map((l) => (
+              <tr key={l.op}>
+                <td className="r-name">
+                  <b>{t(`rp.op.${l.op}`)}</b> {qtyOf(l.qty) && <span className="num muted">{qtyOf(l.qty)}</span>}
+                </td>
+                <td className="r-said">{l.op === 'diagnosis' ? <span className="muted">{t('rp.diagWhy')}</span> : <SaidAll said={l.said} />}</td>
+                <td className="r-range num ta-e" data-label={t('rp.th.range')}>
+                  {range(l.low, l.high)}
+                </td>
+                <td className="r-cost num ta-e">
+                  <Hide>{f.aed(l.cost)}</Hide>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {toCheck.length > 0 && (
+        <>
+          <h4 className="lbl rep__sub">{t('rp.check')}</h4>
+          <p className="blk__how">{t('rp.checkD')}</p>
+          <table className="tbl tbl--rep">
+            <caption className="sr">{t('rp.check')}</caption>
+            <tbody>
+              {toCheck.map((l) => (
+                <tr key={l.op}>
+                  <td className="r-name">
+                    <b>{t(`rp.op.${l.op}`)}</b>
+                    <small>{WORST.has(l.op) ? t(`rp.worst.${l.op as 'engine'}`) : t('rp.byCause')}</small>
+                  </td>
+                  <td className="r-said">
+                    <SaidAll said={l.said} />
+                  </td>
+                  <td className="r-range num ta-e" data-label={t('rp.th.range')}>
+                    {l.high > 0 ? <Tpl text={t('rp.upTo', { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(l.high)}</Hide> }} /> : t('rp.byCause')}
+                  </td>
+                  <td className="r-cost num ta-e muted">—</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      )}
+      {r && r.noted.length > 0 && (
+        <details className="rep__noted">
+          <summary>{r.noted.length === 1 ? t('rp.notedOne') : t('rp.noted', { n: r.noted.length })}</summary>
+          <ul>
+            {r.noted.map((n, i) => (
+              <li key={`${n.code}-${i}`}>
+                <Said item={n.item} words={n.words} /> <small className="muted">· {t(`rp.why.${n.why}`)}</small>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <p className="blk__src muted">
+        {r && `${t('rp.class', { class: t(`rp.class.${r.class}`) })} `}
+        {t('rp.src')}{' '}
+        {car.report && (
+          <Out className="link" href={car.report}>
+            {t('rp.pdf')}
+          </Out>
+        )}
+      </p>
+    </div>
   );
 }
 
@@ -873,16 +1036,17 @@ export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; 
   );
 }
 
-const COST_LABEL: Record<CostKey, 'fee.admin' | 'fee.vat' | 'fee.loading' | 'fee.possession' | 'fee.transfer' | 'fee.transport'> = {
+const COST_LABEL: Record<CostKey, 'fee.admin' | 'fee.vat' | 'fee.loading' | 'fee.possession' | 'fee.transfer' | 'fee.transport' | 'fee.repairs'> = {
   admin: 'fee.admin',
   vat: 'fee.vat',
   loading: 'fee.loading',
   possession: 'fee.possession',
   transfer: 'fee.transfer',
   transport: 'fee.transport',
+  repairs: 'fee.repairs',
 };
 
-/** Every cost on top of the price: the lot's own fees and VAT, then the estimates. Repairs wait for the inspection. */
+/** Every cost on top of the price: the lot's own fees and VAT, then the estimates, repairs last. */
 export function CostsList({ car, price }: { car: Car; price: number }) {
   const { t, f } = useApp();
   const lines = costLines(basisOf(car), price);
@@ -899,7 +1063,9 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
               : car.city === 'dubai'
                 ? t('fee.transportLocal')
                 : t('fee.transportHint', { city: t(`city.${car.city}`) })
-            : t('fee.termsHint');
+            : k === 'repairs'
+              ? t(car.repairs?.basis === 'report' ? 'fee.repairsReport' : 'fee.repairsTypical')
+              : t('fee.termsHint');
   return (
     <ul className="costs">
       {lines.map((x) => (
@@ -913,13 +1079,15 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
           </b>
         </li>
       ))}
-      <li>
-        <span>
-          {t('fee.repairs')}
-          <small>{t('fee.repairsInspect')}</small>
-        </span>
-        <b className="num muted">—</b>
-      </li>
+      {!car.repairs && (
+        <li>
+          <span>
+            {t('fee.repairs')}
+            <small>{t('fee.repairsNA')}</small>
+          </span>
+          <b className="num muted">—</b>
+        </li>
+      )}
       <li className="costs__total">
         <span>{t('fee.total')}</span>
         <b className="num">

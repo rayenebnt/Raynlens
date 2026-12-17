@@ -48,7 +48,6 @@ export const AR_R: Record<RKey, string> = {
   'fee.possession': 'رسوم الحيازة',
   'fee.termsHint': 'حسب شروط اللوت',
   'fee.transportNA': 'تقديري: الساحة غير محددة',
-  'fee.repairsInspect': 'تُقدّر عند المعاينة: غير مشمولة',
   'm.bid': 'المزايدة الحالية',
   'd.fuel': 'الوقود',
   'd.doors': 'الأبواب',

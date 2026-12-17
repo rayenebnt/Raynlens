@@ -27,6 +27,8 @@ Il lit chaque site comme ses propres pages le font. Cette collecte repose sur l'
 - **frais propres au lot,** lus dans ses conditions : frais administratifs par tranche de prix, chargement, mise en possession et pénalités de retard. Ils changent d'un vendeur à l'autre ;
 - **tout le reste :** une rubrique ou une caractéristique que la fiche affiche et que le collecteur ne connaît pas encore est gardée telle quelle, sous son nom.
 
+**Les rapports d'inspection.** La plupart des fiches renvoient au certificat Car Check de la voiture (un PDF). Le collecteur le lit une fois et en garde le tableau d'état : chaque élément contrôlé et la remarque de l'inspecteur. Il en tire les réparations et leur prix (voir [Réparations](#réparations)).
+
 **Les enchères en direct.** Chaque nouvelle enchère arrive en moins d'une seconde, avec :
 - le nouveau prix ;
 - le nombre d'enchères ;
@@ -40,6 +42,7 @@ Il lit chaque site comme ses propres pages le font. Cette collecte repose sur l'
 | Un nouveau lot, un lot modifié ou retiré | Il relit la liste complète | 5 minutes au plus (réglable) |
 | La fiche d'une voiture | Il la lit dès que le lot apparaît ou que sa description change, puis la relit chaque jour | De quelques secondes à 24 h |
 | Un lot terminé | Le lot quitte la liste après sa fin ; son dernier prix est gardé comme prix final | 5 minutes au plus |
+| Un rapport d'inspection | Il le lit quand la fiche en donne un, puis à nouveau si le lien change | Quelques minutes |
 
 Il note aussi, champ par champ, chaque modification faite par le site (table `changes`) et chaque enchère vue (table `bids`). Le site ne publie pas les prix d'adjudication passés des voitures : cet historique se construit à partir du jour où le collecteur tourne.
 
@@ -77,9 +80,34 @@ Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaî
 
 **La précision mesurée** (sur Cars24 lui-même, en estimant chaque annonce à partir des annonces plus récentes du même modèle, comme pour un lot d'enchère) : écart médian de 10 % à un an d'écart, 12 % à deux ans, 16 % à trois ans, 21 % à quatre ans. Au-delà, l'écart devient trop grand pour donner une valeur.
 
+## Réparations
+
+Le code est dans `src/report.ts` (lecture du certificat), `src/repairs.ts` (des remarques aux réparations) et `src/repair-prices.ts` (les prix).
+
+**Des remarques aux réparations.** Chaque remarque de l'inspecteur devient l'une de ces lignes :
+- **à réparer**, comptée au milieu de sa fourchette de prix : pare-chocs fissuré, amortisseur qui fuit, phares ternis, pneus à remplacer ;
+- **à vérifier**, quand l'élément n'a pas été contrôlé ou que la cause est inconnue (moteur qui n'a pas démarré, climatisation pas essayée). Un diagnostic en garage est compté ; la réparation n'entre que dans le haut de la fourchette, comme pire cas ;
+- **usure** (pommeau usé, disques de frein rouillés, craquelures sèches d'un caoutchouc) et **ancienne réparation** (repeint, remplacé) : montrées, pas comptées.
+
+Les pneus sont remplacés quand ils ont 5 ans ou plus à la date de l'inspection, ou quand ils sont fissurés, usés ou abîmés. Aux Émirats, un pneu de plus de 5 ans échoue au contrôle technique ([Dubai Media Office, octobre 2020](https://www.mediaoffice.ae/en/news/2020/october/06-10/rta-carries-field-inspection-of-vehicle-tyres-in-dubai)). Le contrôle sur route n'est jamais fait au parc : il est ignoré.
+
+**Ce qu'aucun prix ne couvre** abaisse la confiance au lieu d'être compté : des traces d'inondation, ou un moteur qui n'a pas démarré. La valeur reste affichée, mais l'affaire n'est jamais « bonne ». Une voiture sans moteur n'est pas comparable.
+
+**Les prix** viennent de pages publiques de garages indépendants, de vendeurs de pneus et de pièces, et d'articles de presse aux Émirats, lues en décembre 2026. Chaque prix garde ses sources (lien, date, phrase citée). Ce sont des fourchettes par réparation et par catégorie de voiture :
+- **A** : petites voitures (Sunny, Corolla, Elantra) ;
+- **B** : berlines et SUV moyens (Camry, Altima, X-Trail) ;
+- **C** : grands 4x4 et pick-up (Land Cruiser, Patrol, Hilux) ;
+- **D** : marques premium (BMW, Mercedes, Lexus, Range Rover).
+
+Le bas de la fourchette correspond à la réparation la plus simple ou aux pièces les moins chères. Le haut correspond au remplacement complet ou aux pièces d'origine. Les prix sont repris tels que publiés : certains garages incluent la TVA de 5 %, d'autres l'ajoutent.
+
+**Les lots sans rapport** reçoivent les réparations typiques des voitures inspectées de la même catégorie et de la même tranche d'âge : la médiane, avec la moitié centrale comme fourchette. S'il y a moins de 12 voitures dans la tranche, on prend toute la catégorie, puis toutes les voitures. L'analyse le dit, et conseille de voir la voiture.
+
 ## Ce qu'il ne garde pas
 
 Le canal en direct indique aussi l'appareil et le pays de chaque enchérisseur. Le collecteur ne le garde jamais.
+
+Certains rapports d'inspection ajoutent une page de contrôle d'immatriculation, avec le VIN complet, le numéro de moteur et le nom de l'inspecteur. Le collecteur ne la garde pas : il ne garde que le tableau d'état Car Check.
 
 ## Règles de politesse
 
@@ -108,6 +136,12 @@ Pour une passe complète (liste, toutes les fiches et les sites de revente), pui
 
 ```bash
 npm run once -- --details=all --resale
+```
+
+Pour lire tout de suite les rapports d'inspection des lots ouverts qui n'ont pas encore été lus (la collecte en continu le fait d'elle-même, quelques-uns à la fois) :
+
+```bash
+npm run reports
 ```
 
 Pour voir ce que contient la base :
@@ -160,6 +194,7 @@ npm test
 | `resale` | Une annonce de revente par ligne, avec son prix actuel : `listed` (en ligne) ou `gone` (retirée) |
 | `resale_prices` | Chaque prix vu pour une annonce |
 | `resale_pulls` | Chaque lecture d'un site de revente, avec ce qu'elle a trouvé |
+| `reports` | Le rapport d'inspection de chaque lot : lien, date de l'inspection, éléments et remarques lus (`read`), PDF illisible (`unknown`) ou absent (`missing`) |
 
 La réponse brute du site est gardée avec chaque lot. Si le site change sa façon d'écrire une donnée, on peut ainsi la relire sans tout recollecter. Quand la lecture des fiches s'améliore, le collecteur relit à son démarrage les fiches qu'il garde, sans rien redemander au site. Les données restent sur la machine qui fait tourner le collecteur : le dossier `data/` n'est pas versionné.
 

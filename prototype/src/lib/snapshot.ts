@@ -22,7 +22,7 @@ export interface Fees {
 
 export type Confidence = 'high' | 'medium' | 'low';
 export type NoValue = 'unknown_car' | 'not_comparable' | 'no_comparables' | 'too_far';
-export type ValueNote = 'km_unknown' | 'imported' | 'condition' | 'wide_years' | 'far_years' | 'family' | 'few';
+export type ValueNote = 'km_unknown' | 'imported' | 'condition' | 'wide_years' | 'far_years' | 'family' | 'few' | 'flood' | 'no_start';
 
 export interface Comparable {
   source: 'cars24';
@@ -52,6 +52,122 @@ export interface ResaleValue {
   comps: Comparable[];
   /** With `too_far`: the year of the closest car of this model for sale. */
   nearest?: number;
+}
+
+export type CarClass = 'A' | 'B' | 'C' | 'D';
+export type RepairOp =
+  | 'tyre'
+  | 'rim'
+  | 'faded_paint'
+  | 'panel_paint'
+  | 'bumper'
+  | 'bumper_new'
+  | 'bumper_refit'
+  | 'windshield'
+  | 'windshield_chip'
+  | 'headlight'
+  | 'headlight_restore'
+  | 'taillight'
+  | 'warning'
+  | 'engine'
+  | 'ignition'
+  | 'oil_leak'
+  | 'alternator'
+  | 'electrical'
+  | 'engine_mount'
+  | 'head_gasket'
+  | 'cooling'
+  | 'gearbox'
+  | 'gearbox_service'
+  | 'gearbox_leak'
+  | 'ac'
+  | 'ac_recharge'
+  | 'shocks'
+  | 'arm_bushes'
+  | 'ball_joint'
+  | 'link_rods'
+  | 'tie_rod_ends'
+  | 'rack_boots'
+  | 'cv_boot'
+  | 'steering_rack'
+  | 'brake_fluid'
+  | 'brakes'
+  | 'caliper'
+  | 'battery'
+  | 'exhaust'
+  | 'seat'
+  | 'headliner'
+  | 'window'
+  | 'fuel_tank'
+  | 'diagnosis';
+export type RepairRisk = 'flood' | 'no_start' | 'no_engine';
+
+/** One repair: from a remark of the inspection report, priced for the car's class (collector/src/repairs.ts). */
+export interface RepairLine {
+  op: RepairOp;
+  /** fix: counted at the middle of its range. check: not checked or cause unknown, only in the high end. */
+  kind: 'fix' | 'check';
+  /** Units: tyres, pairs, panels; a range when the report does not say how many. */
+  qty: [number, number];
+  /** AED, this car, all units. */
+  low: number;
+  high: number;
+  /** What is counted in the costs. */
+  cost: number;
+  /** The report's items it comes from; empty for the diagnosis. */
+  said: Said[];
+}
+
+/** An item of the inspection report and the inspector's words, in English as written. */
+export interface Said {
+  code: string;
+  item: string;
+  words: string;
+}
+
+export interface NotedLine extends Said {
+  /** wear: normal for a used car. past: an old repair. Neither is counted. */
+  why: 'wear' | 'past';
+}
+
+export interface Repairs {
+  /** report: from the lot's inspection report. typical: no report, the middle of inspected cars of its class and age. */
+  basis: 'report' | 'typical';
+  class: CarClass;
+  inspectedAt: string | null;
+  cost: number;
+  low: number;
+  high: number;
+  lines: RepairLine[];
+  noted: NotedLine[];
+  risks: RepairRisk[];
+  /** With basis typical: the inspected cars the figures come from. */
+  of?: number;
+}
+
+export interface PriceSource {
+  title: string;
+  url: string;
+  date: string;
+  quote: string;
+}
+
+export interface RepairPrice {
+  unit: 'tyre' | 'rim' | 'pair' | 'unit' | 'panel' | 'job' | 'seat' | 'side' | 'door';
+  A: [number, number];
+  B: [number, number];
+  C: [number, number];
+  D: [number, number];
+  /** The price of the worst case of a check, when it is not the high end of the range (another gearbox). */
+  worst?: { A: number; B: number; C: number; D: number };
+  sources: PriceSource[];
+}
+
+/** The price table the repairs come from, with its sources: the method page shows it. */
+export interface RepairPrices {
+  tyreLifeYears: number;
+  prices: Record<RepairOp, RepairPrice>;
+  inspected: number;
 }
 
 /** Where a lot's photo is: its sheet, a JPEG of several photos side by side, and the photo's top left corner in it (pixels). */
@@ -108,6 +224,8 @@ export interface SnapshotLot {
   report: string | null;
   detailsAt: string | null;
   resale: ResaleValue;
+  /** What the car needs repaired, priced: from its inspection report, else typical of inspected cars like it. */
+  repairs: Repairs | null;
   /** From the server: closed once the lot has ended, its price then being its last bid. Absent from the file. */
   status?: 'open' | 'closed';
 }
@@ -125,6 +243,7 @@ export interface Snapshot {
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];
+  repairPrices: RepairPrices;
   live?: LiveCursor;
 }
 

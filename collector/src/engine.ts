@@ -4,11 +4,12 @@ import { randomUUID } from 'node:crypto';
 import { fromCars24, readCars24 } from './cars24.ts';
 import { config } from './config.ts';
 import { createClient } from './ea.ts';
-import { Refused, sleep } from './http.ts';
+import { getBytes, Refused, sleep } from './http.ts';
 import { startLive } from './live.ts';
 import type { Live } from './live.ts';
 import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
 import type { BidUpdate } from './normalize.ts';
+import { readCells, readReport, REPORT_READER_VERSION } from './report.ts';
 import type { PullResult, ResalePull, Store } from './store.ts';
 
 /** What the engine tells its owner, once the store holds it. A hook that throws is written in the log and changes nothing. */
@@ -21,6 +22,8 @@ export interface Hooks {
   detail?: (id: number, changed: string[]) => void;
   /** A resale site was read. */
   resale?: (source: string, res: ResalePull) => void;
+  /** A lot's inspection report was read. */
+  report?: (id: number) => void;
 }
 
 export type Log = (msg: string) => void;
@@ -57,6 +60,12 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     store.setMeta('detail_reader', String(DETAIL_READER_VERSION));
     if (n) say(`details: ${n} kept lot pages read again with the new reader (nothing asked to the site)`);
   }
+  // Same for the inspection reports' tables.
+  if (store.meta('report_reader') !== String(REPORT_READER_VERSION)) {
+    const n = store.rereadReports(readCells, REPORT_READER_VERSION);
+    store.setMeta('report_reader', String(REPORT_READER_VERSION));
+    if (n) say(`reports: ${n} kept tables read again with the new reader (nothing asked to the site)`);
+  }
 
   let pausedUntil = 0;
   // Resale sites have their own pause after a refusal: a refusal there must not stop the auction data.
@@ -69,7 +78,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let lastResaleAt: string | null = store.lastResalePullAt();
   const timers: NodeJS.Timeout[] = [];
   let extraPull: NodeJS.Timeout | null = null;
-  const counters = { details: 0, bids: 0, unknownBids: 0 };
+  const counters = { details: 0, bids: 0, unknownBids: 0, reports: 0 };
 
   /** Calls a hook; its failure is the owner's, not the collection's. */
   function tell<A extends unknown[]>(hook: ((...a: A) => void) | undefined, ...args: A) {
@@ -158,6 +167,46 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     }
   }
 
+  /** Reads a lot's inspection report once: its condition table is kept, the PDF is not. */
+  async function readReportOf(id: number, url: string): Promise<void> {
+    const at = () => nowIso();
+    // The site writes "Upload Failed" in the link when the report never reached it.
+    if (/upload failed/i.test(url)) {
+      store.saveReport(id, url, null, 'missing', REPORT_READER_VERSION, at());
+      return;
+    }
+    try {
+      const { data } = await getBytes(url);
+      if (!data) {
+        store.saveReport(id, url, null, 'missing', REPORT_READER_VERSION, at());
+        return;
+      }
+      const read = await readReport(data).catch(() => null);
+      store.saveReport(id, url, read, read ? 'read' : 'unknown', REPORT_READER_VERSION, at());
+      counters.reports += 1;
+      tell(hooks.report, id);
+    } catch (err) {
+      failed(err, `the report of lot ${id}`);
+    }
+  }
+
+  /** Reads the reports of up to `limit` lots that have one not read yet; the first lots to close come first. */
+  async function readReports(limit: number): Promise<number> {
+    let done = 0;
+    while (done < limit && !stopping) {
+      if (Date.now() < pausedUntil) break;
+      const due = store.reportsDue(Math.min(25, limit - done));
+      if (!due.length) break;
+      for (const { id, url } of due) {
+        if (stopping || Date.now() < pausedUntil) break;
+        await readReportOf(id, url);
+        done += 1;
+        if (done % 100 === 0) say(`reports: ${done} read`);
+      }
+    }
+    return done;
+  }
+
   /** Reads the details of up to `limit` lots that need them; new lots come first. */
   async function readDetails(limit: number): Promise<number> {
     let done = 0;
@@ -215,10 +264,14 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     pullList,
     pullResale,
     readDetails,
+    readReports,
     listen,
     status,
 
-    /** Runs until stop(): live bids, the list every few minutes, the resale sites every hour, the lot pages as they are due. */
+    /**
+     * Runs until stop(): live bids, the list every few minutes, the resale sites every hour, the lot pages as they are due,
+     * and the inspection reports of the lots when no page is due.
+     */
     async run(): Promise<void> {
       say(
         `collector started · list every ${config.listEverySec} s · details refreshed every ${config.detailMaxAgeH} h · ` +
@@ -241,7 +294,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       );
       timers.push(setInterval(status, 5 * 60_000));
       while (!stopping) {
-        const n = await readDetails(25);
+        const n = (await readDetails(25)) || (await readReports(10));
         if (!n) await pause(Date.now() < pausedUntil ? 60_000 : 20_000);
       }
     },

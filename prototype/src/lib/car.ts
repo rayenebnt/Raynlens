@@ -16,7 +16,7 @@ import {
   type CostBasis,
   type DepositRule,
 } from './money';
-import type { City, Comparable, Confidence, Fees, NoValue, PhotoSheets, PhotoSpot, SnapshotLot, ValueNote } from './snapshot';
+import type { City, Comparable, Confidence, Fees, NoValue, PhotoSheets, PhotoSpot, Repairs, SnapshotLot, ValueNote } from './snapshot';
 
 export type Conf = Confidence;
 /** GCC, imported from the US, imported from elsewhere, or not said by the site. */
@@ -79,6 +79,8 @@ export interface Car {
   depositRule: DepositRule;
   /** The lot's page was read: its fees, VAT and deposit are its own, not the standard ones. */
   detailed: boolean;
+  /** What it needs repaired, priced: from its inspection report, else typical of inspected cars like it; null: not known. */
+  repairs: Repairs | null;
   resale: number | null;
   low: number | null;
   high: number | null;
@@ -117,7 +119,7 @@ export interface Valued extends Car {
 
 export const isValued = (c: Car): c is Valued => c.resale !== null;
 
-export const basisOf = (c: Car): CostBasis => ({ fees: c.fees, vat: c.vat, city: c.city });
+export const basisOf = (c: Car): CostBasis => ({ fees: c.fees, vat: c.vat, city: c.city, repairs: c.repairs?.cost ?? null });
 /** The deposit to bid up to this price. */
 export const depositAt = (c: Car, price: number) => depositFor(c.depositRule, price);
 /** The price the deposit is worked out for: the max bid, or the next bid when there is no max bid. */
@@ -138,7 +140,8 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     : STANDARD_DEPOSIT;
   const bid = l.price ?? 0;
   const step = l.step ?? 100;
-  const basis: CostBasis = { fees, vat, city: l.city };
+  const repairs = l.repairs ?? null;
+  const basis: CostBasis = { fees, vat, city: l.city, repairs: repairs?.cost ?? null };
   const r = l.resale;
   const name = [l.make, l.model].filter(Boolean).join(' ') || l.title.replace(/^\d{4}\s+/, '');
   const car: Car = {
@@ -177,6 +180,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     vat,
     depositRule,
     detailed: l.detailsAt !== null,
+    repairs,
     resale: null,
     low: null,
     high: null,
@@ -272,6 +276,8 @@ export type WatchKey =
   | 'scrap'
   | 'noDocs'
   | 'noEngine'
+  | 'noStart'
+  | 'flood'
   | 'notWorking'
   | 'insurance'
   | 'odometer'
@@ -279,6 +285,7 @@ export type WatchKey =
   | 'us'
   | 'import'
   | 'noKeys'
+  | 'noReport'
   | 'kmUnknown'
   | 'km'
   | 'approval'
@@ -296,7 +303,10 @@ export function watchOuts(c: Car): Watch[] {
   if (isValued(c) && c.bid > c.maxBid) out.push({ key: 'over', level: 'risky' });
   if (c.flags.includes('salvage') || said(/\bscrap\b|\bsalvage\b/i)) out.push({ key: 'scrap', level: 'risky' });
   if (said(/without (documents|papers)/i)) out.push({ key: 'noDocs', level: 'risky' });
-  if (said(/\bno engine\b/i)) out.push({ key: 'noEngine', level: 'risky' });
+  const risks = c.repairs?.risks ?? [];
+  if (said(/\bno engine\b/i) || risks.includes('no_engine')) out.push({ key: 'noEngine', level: 'risky' });
+  else if (risks.includes('no_start')) out.push({ key: 'noStart', level: 'risky' });
+  if (risks.includes('flood')) out.push({ key: 'flood', level: 'risky' });
   if (c.defects.some((d) => /not working/i.test(d))) out.push({ key: 'notWorking', level: 'risky' });
   if (c.flags.includes('insurance_cancelled')) out.push({ key: 'insurance', level: 'fair' });
   if (c.flags.includes('wrong_odometer')) out.push({ key: 'odometer', level: 'fair' });
@@ -304,6 +314,8 @@ export function watchOuts(c: Car): Watch[] {
   if (c.specs === 'US') out.push({ key: 'us', level: 'risky' });
   if (c.specs === 'IMPORT') out.push({ key: 'import', level: 'fair' });
   if (c.keys && /no keys/i.test(c.keys)) out.push({ key: 'noKeys', level: 'fair' });
+  // Without a report, the repairs are those of inspected cars like it: the car itself is to be seen before bidding.
+  if (c.repairs?.basis !== 'report') out.push({ key: 'noReport', level: 'fair' });
   if (c.km === null) out.push({ key: 'kmUnknown', level: 'fair' });
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
   if (c.conditions.some((x) => /provider'?s approval/i.test(x))) out.push({ key: 'approval', level: 'fair' });
@@ -320,7 +332,10 @@ export function checks(c: Car): CheckKey[] {
   if (c.specs === 'GCC') out.push('gcc');
   if (c.report) out.push('report');
   if (c.keys && Number(c.keys) > 0) out.push('keys');
-  // Many lots list nothing even when damaged: "nothing reported" only counts with an inspection report.
-  if (c.detailed && c.report && !c.flags.length && !c.notes.length && !c.defects.length) out.push('clean');
+  // Many lots list nothing even when damaged: "nothing reported" only counts with an inspection report that finds nothing
+  // to repair.
+  const r = c.repairs;
+  if (c.detailed && r?.basis === 'report' && !r.lines.length && !r.risks.length && !c.flags.length && !c.notes.length && !c.defects.length)
+    out.push('clean');
   return out;
 }

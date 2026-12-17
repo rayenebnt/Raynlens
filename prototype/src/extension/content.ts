@@ -410,7 +410,7 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
     : {
         good: () => t('adv.good', { max, profit: f.aed(m.profit) }),
         thin: () => t('adv.thin', { max, profit: f.aed(m.profit) }),
-        loss: () => t('adv.loss'),
+        loss: () => t(lot.repairsFrom === 'report' ? 'adv.lossRep' : lot.repairsFrom === 'typical' ? 'adv.lossTyp' : 'adv.loss'),
         over: () => t('adv.over', { max }),
         unsure: () => t('adv.unsure', { max }),
         early: () => t('adv.early', { max }),
@@ -430,7 +430,7 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
     `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip num">${bandSvg(m.band)}${esc(t(`band.${m.band}`))}</span></header>` +
     stop +
     `<dl class="kpis">` +
-    kpi('kpi--max', t('v.maxBid'), `<b class="num">${hide(max)}</b><small>${esc(t('v.maxHint'))}</small>`) +
+    kpi('kpi--max', t('v.maxBid'), `<b class="num">${hide(max)}</b><small>${esc(t(lot.repairs !== null ? 'v.maxHintRep' : 'v.maxHint'))}</small>`) +
     kpi('', t('v.profit'), profit) +
     kpi(
       '',
@@ -445,6 +445,10 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
     ) +
     `</dl>` +
     `<p class="advice">${esc(advice)}</p>` +
+    // The repairs the max bid counts: from the lot's inspection report, or typical of inspected cars like it.
+    (lot.repairs !== null && lot.repairsFrom
+      ? `<p class="rep"><span>${esc(t(lot.repairsFrom === 'report' ? 'x.repReport' : 'x.repTypical'))}</span><b class="num">${hide(f.aed(lot.repairs))}</b></p>`
+      : '') +
     (read ? `<p class="live num"><i class="live__dot" aria-hidden="true"></i><span>${esc(t('x.live', { aed: f.aed(m.bid) }))}</span></p>` : '')
   );
 }

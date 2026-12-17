@@ -23,6 +23,9 @@ export interface LiteLot {
   far?: [number, number];
   /** Its fees, VAT and yard: an index in Lite.bases (most lots share Emirates Auction's standard terms). */
   basis: number;
+  /** Repairs counted, AED: from its inspection report ('report') or typical of inspected cars like it ('typical'). */
+  repairs: number | null;
+  repairsFrom: 'report' | 'typical' | null;
 }
 
 export interface Lite {
@@ -30,17 +33,18 @@ export interface Lite {
   at: string;
   /** The example whose figures everyone sees. */
   sample: string;
-  bases: CostBasis[];
+  /** Without the repairs, which each lot has its own. */
+  bases: Omit<CostBasis, 'repairs'>[];
   lots: Record<string, LiteLot>;
 }
 
 export function liteOf(snap: Snapshot): Lite {
   const cars = snap.lots.map((l) => carOf(l, snap.photoSheets));
-  const bases: CostBasis[] = [];
+  const bases: Omit<CostBasis, 'repairs'>[] = [];
   const index = new Map<string, number>();
   const lots: Record<string, LiteLot> = {};
   for (const c of cars) {
-    const basis: CostBasis = { fees: c.fees, vat: c.vat, city: c.city };
+    const basis: Omit<CostBasis, 'repairs'> = { fees: c.fees, vat: c.vat, city: c.city };
     const key = JSON.stringify(basis);
     let i = index.get(key);
     if (i === undefined) {
@@ -58,6 +62,8 @@ export function liteOf(snap: Snapshot): Lite {
       none: c.none,
       ...(c.none === 'too_far' && c.year !== null && c.nearest !== null ? { far: [c.year, c.nearest] as [number, number] } : {}),
       basis: i,
+      repairs: c.repairs?.cost ?? null,
+      repairsFrom: c.repairs?.basis ?? null,
     };
   }
   return { at: snap.at, sample: sampleOf(cars), bases, lots };
@@ -81,8 +87,9 @@ export type Mark =
     };
 
 export function markAt(lite: Lite, lot: LiteLot, bid: number): Mark {
-  const basis = lite.bases[lot.basis];
-  if (lot.resale === null || lot.conf === null || lot.maxBid === null || !basis) return { band: 'none', bid };
+  const terms = lite.bases[lot.basis];
+  if (lot.resale === null || lot.conf === null || lot.maxBid === null || !terms) return { band: 'none', bid };
+  const basis: CostBasis = { ...terms, repairs: lot.repairs };
   const margin = marginAt(basis, lot.resale, bid);
   const score = scoreOf(margin, lot.conf);
   const band = bandOf(score);

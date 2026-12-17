@@ -155,7 +155,7 @@ function BoxShot({ car }: { car: Valued }) {
   const advice = {
     good: () => t('adv.good', { max, profit: f.aed(car.profit) }),
     thin: () => t('adv.thin', { max, profit: f.aed(car.profit) }),
-    loss: () => t('adv.loss'),
+    loss: () => t(car.repairs?.basis === 'report' ? 'adv.lossRep' : car.repairs?.basis === 'typical' ? 'adv.lossTyp' : 'adv.loss'),
     over: () => t('adv.over', { max }),
     unsure: () => t('adv.unsure', { max }),
     early: () => t('adv.early', { max }),

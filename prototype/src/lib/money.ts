@@ -1,5 +1,6 @@
 // What a car costs on top of its price, and how high to bid. The rules are simple on purpose, so a buyer can check them.
-// Fees, VAT and deposit come from the lot's own terms on Emirates Auction; transfer and transport are estimates.
+// Fees, VAT and deposit come from the lot's own terms on Emirates Auction; transfer and transport are estimates; repairs
+// come from the lot's inspection report, priced from published UAE prices (collector/src/repairs.ts).
 
 import type { City, Confidence, Fees } from './snapshot';
 
@@ -57,9 +58,11 @@ export interface CostBasis {
   /** 5% VAT on the final price, as most lot terms say. */
   vat: boolean;
   city: City | null;
+  /** Repairs counted, AED: from the inspection report, or typical of inspected cars like it. Null: not known. */
+  repairs: number | null;
 }
 
-export type CostKey = 'admin' | 'vat' | 'loading' | 'possession' | 'transfer' | 'transport';
+export type CostKey = 'admin' | 'vat' | 'loading' | 'possession' | 'transfer' | 'transport' | 'repairs';
 export interface CostLine {
   key: CostKey;
   amount: number;
@@ -82,6 +85,7 @@ export function costLines(b: CostBasis, price: number): CostLine[] {
   if (b.fees.possession) lines.push({ key: 'possession', amount: b.fees.possession, estimate: false });
   lines.push({ key: 'transfer', amount: TRANSFER, estimate: true });
   lines.push({ key: 'transport', amount: b.city ? TRANSPORT[b.city] : TRANSPORT_UNKNOWN, estimate: true });
+  if (b.repairs !== null) lines.push({ key: 'repairs', amount: b.repairs, estimate: true });
   return lines;
 }
 

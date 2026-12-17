@@ -1,0 +1,556 @@
+// What a car needs repaired before it sells at the price of the cars it is compared with, and what that costs in the
+// UAE. It reads the inspection report of the lot (report.ts), remark by remark, and prices each repair from a table of
+// published UAE prices (repair-prices.ts), by class of car.
+//
+// Each remark of the inspector becomes one of these:
+//   fix    something to repair: a cracked bumper, expired tyres, leaking shocks. Counted at the middle of its price range.
+//   check  something not checked or whose cause is unknown: an engine that did not start, an air conditioning not tried.
+//          A diagnosis is counted; the repair only in the high end of the range, as the worst case.
+//   wear   normal wear for a used car (a worn gear knob, rusty brake discs): shown, not counted.
+//   past   an old repair (repainted, refitted): shown, not counted.
+// Signs that no repair price covers (a flood, an engine that does not start) are risks: they lower the confidence of the
+// analysis instead.
+import type { Report, ReportItem } from './report.ts';
+import { PRICES } from './repair-prices.ts';
+import type { CarClass, RepairOp } from './repair-prices.ts';
+
+export type { CarClass, RepairOp } from './repair-prices.ts';
+
+export type RepairKind = 'fix' | 'check';
+export type NotedWhy = 'wear' | 'past';
+export type RepairRisk = 'flood' | 'no_start' | 'no_engine';
+
+export interface RepairLine {
+  op: RepairOp;
+  kind: RepairKind;
+  /** Units repaired: tyres, pairs of shocks, panels. A range when the report does not say how many. */
+  qty: [number, number];
+  /** AED for this car, all units. A check's low is 0: the repair may not be needed. */
+  low: number;
+  high: number;
+  /** What is counted: the middle of the range for a fix, nothing for a check (its diagnosis is a line of its own). */
+  cost: number;
+  /** The report's items it comes from, with the inspector's words as written. Empty for the diagnosis. */
+  said: Said[];
+}
+
+export interface Said {
+  code: string;
+  item: string;
+  words: string;
+}
+
+export interface NotedLine extends Said {
+  why: NotedWhy;
+}
+
+export interface Repairs {
+  /** 'report': from the lot's inspection report. 'typical': no report; the middle of inspected cars of the same class and age. */
+  basis: 'report' | 'typical';
+  class: CarClass;
+  inspectedAt: string | null;
+  /** AED: what is counted in the costs, then the range. */
+  cost: number;
+  low: number;
+  high: number;
+  lines: RepairLine[];
+  noted: NotedLine[];
+  risks: RepairRisk[];
+  /** With basis 'typical': the number of inspected cars the figures come from. */
+  of?: number;
+}
+
+// ---------------------------------------------------------------- the class of a car
+
+const PREMIUM =
+  /^(mercedes|mercedes-?benz|bmw|audi|lexus|range rover|land rover|porsche|jaguar|bentley|rolls[ -]?royce|ferrari|lamborghini|maserati|aston martin|mclaren|cadillac|lincoln|infiniti|volvo|tesla|genesis|alfa romeo|mini|hummer|maybach)$/i;
+/** Large four-wheel drives and pick-ups: big tyres, heavy parts. */
+const LARGE =
+  /^(land cruiser|land cruiser pickup|prado|sequoia|tundra|hilux|fortuner|fj ?cruiser|4 ?runner|patrol|patrol pickup|armada|titan|navara|pickup|pick up|2400|pathfinder|pajero|l ?200|montero|tahoe|suburban|silverado|yukon|sierra|escalade|expedition|f-?150|f-?250|ranger|raptor|ram|durango|wrangler|grand cherokee|gladiator|d-?max|mu-?x|h2|h3|colorado|canyon|everest|tacoma)$/i;
+/** Small cars: small tyres, cheap parts. */
+const SMALL =
+  /^(sunny|corolla|yaris|tiida|micra|versa|sentra|kicks|juke|lancer|attrage|mirage|asx|pajero mini|civic|city|jazz|fit|hr-?v|elantra|accent|i10|i20|i30|creta|venue|kona|veloster|cerato|rio|picanto|pegas|soul|seltos|stonic|cruze|aveo|sonic|spark|trax|focus|fiesta|figo|ecosport|ciaz|swift|dzire|baleno|celerio|ertiga|alto|vitara|jimny|sirion|terios|rush|mazda ?2|mazda ?3|2|3|cx-?3|polo|golf|jetta|duster|symbol|logan|sandero|captur|megane|301|208|2008|zs|mg ?3|mg ?5|5|gt|tiggo|arrizo|emgrand|coolray|qashqai|tivoli|note|almera|corolla cross|raize|vios|wigo|avanza|sail|spin|beat|cr-?z|aygo|clio|ibiza|leon|fabia|octavia|rapid|i40)$/i;
+
+/**
+ * The class a car's repair prices are read in: A small cars, B mid-size saloons and SUVs (and vans), C large four-wheel
+ * drives and pick-ups, D premium makes.
+ */
+export function classOf(car: { make: string | null; model: string | null; body: string | null }): CarClass {
+  const make = (car.make ?? '').trim();
+  const model = (car.model ?? '').trim().replace(/\s+/g, ' ');
+  if (PREMIUM.test(make)) return 'D';
+  if (LARGE.test(model) || /pick-?up/i.test(car.body ?? '')) return 'C';
+  if (SMALL.test(model) || /hatchback/i.test(car.body ?? '')) return 'A';
+  return 'B';
+}
+
+// ---------------------------------------------------------------- the remarks
+
+interface Found {
+  op: RepairOp;
+  kind: RepairKind;
+  qty: [number, number];
+}
+type Rule = (r: string, ctx: Ctx) => { found: Found[]; noted?: NotedWhy; risks?: RepairRisk[] };
+
+interface Ctx {
+  /** The year of the inspection, to tell a tyre's age. */
+  year: number | null;
+}
+
+const has = (r: string, re: RegExp) => re.test(r);
+const NOT_CHECKED = /\bNOT\s+CHE\w*|\bNOT\s+TEST\w*/;
+const PAST = /\bRE-?PAINT\w*|\bRE-?PAIRED\b|\bRE-?FITTED\b|\bREPLACED\b|\bCHANGED\b|\bRE-?WELDED\b|\bREWEDLED\b/;
+const CRACK = /\bCRACK\w*/;
+const DAMAGED = /\bDAMAGE\w*|\bBROKEN\b|\bTORN\b|\bHOLE\b/;
+const MISSING = /\bMISS\w*/;
+const NOT_WORKING = /\bNOT\s+WORK\w*|\bNOT\s+FUNCTION\w*|\bDEAD\b/;
+const LEAK = /\bLEAK\w*|\bOIL\s+WET\b|\bSIGN\s+OF\s+OIL\b/;
+const BOTH = /\bBOTH\b|\bALL\b/;
+const ONE_SIDE = /\b(LEFT|RIGHT)\b/;
+const FLOOD = /\bFLOOD\w*|\bOF\s+LOODED\b/;
+const ELECTRIC = /\bEL\w*TRIC\w*\s+(ISSUE|PROBLEM|FAULT)\b/;
+
+/** One unit, or two when the remark says both sides (or names neither, for parts replaced in pairs). */
+const sides = (r: string, pairs: boolean): [number, number] => {
+  if (BOTH.test(r)) return [2, 2];
+  if (ONE_SIDE.test(r)) return [1, 1];
+  return pairs ? [2, 2] : [1, 1];
+};
+const one: [number, number] = [1, 1];
+const fix = (op: RepairOp, qty: [number, number] = one): Found => ({ op, kind: 'fix', qty });
+const check = (op: RepairOp, qty: [number, number] = one): Found => ({ op, kind: 'check', qty });
+
+/**
+ * Tyres: replaced when made five years or more before the inspection, or cracked, expired, worn or damaged; two per axle
+ * unless one side is named. The dry cracks of a younger tyre are age.
+ */
+const tyres: Rule = (r, { year }) => {
+  const made = [...r.matchAll(/\b(19[89]\d|20[0-4]\d)\b/g)].map((m) => Number(m[1]));
+  const old = year === null ? [] : made.filter((y) => year - y >= TYRE_LIFE_YEARS);
+  const dry = has(r, /\bDRY\s+CRACK\w*/);
+  const bad =
+    (has(r, CRACK) && !dry) || has(r, DAMAGED) || has(r, MISSING) || has(r, /\bEXPIR\w*|\bWORN\b|\bBALD\b|\bPUNCTURE\w*|\bFLAT\b|\bBULGE\w*/);
+  if (!old.length && !bad) return dry ? { found: [], noted: 'wear' } : { found: [] };
+  // "LEFT SIDE 2019 & RIGHT SIDE 2023": a year for each side, and only the old one replaced.
+  if (made.length >= 2 && has(r, /\bLEFT\b/) && has(r, /\bRIGHT\b/))
+    return { found: [fix('tyre', bad ? [Math.max(1, old.length), 2] : [old.length, old.length])] };
+  return { found: [fix('tyre', sides(r, true))] };
+};
+/** The UAE standard for tyres: five years from the date of manufacture (repair-prices.ts, `tyre`). */
+export const TYRE_LIFE_YEARS = 5;
+
+const rims: Rule = (r) => {
+  if (has(r, /\bBEND\w*|\bBENT\b|\bCRACK\w*|\bBROKEN\b/)) return { found: [fix('rim', [1, 2])] };
+  if (has(r, /\bDENTS?\b/) && !has(r, /\bMINOR\b/)) return { found: [fix('rim', [1, 2])] };
+  if (has(r, /\bDENT|\bSCRATCH|\bRUST|\bCOVER\s+MISS|\bHUB/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+const paint: Rule = (r) => {
+  const found: Found[] = [];
+  if (has(r, /\bFADED?\b|\bFADING\b/)) found.push(fix('faded_paint'));
+  if (has(r, /\bRUST\w*/)) found.push(fix('panel_paint', [1, 2]));
+  else if (has(r, /\bDENTS?\b/) && !has(r, /\bMINOR\s+DENTS?\b/)) found.push(fix('panel_paint', [1, 2]));
+  if (found.length) return { found };
+  if (has(r, PAST)) return { found: [], noted: 'past' };
+  if (has(r, /\bSCRATCH|\bMINOR\s+DENT|\bSTICKER/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+/** Small parts on a bumper or a panel: a missing tow hook cover, badge or handle is not a bumper or a panel to repair. */
+const TRIM =
+  /\bC?HOOK\b|\bLOGO\b|\bEMBLEM\b|\bBADGE\b|\bWASHER\b|\bREFLECTOR\b|\bGRILL\w*|\bFOG\b|\bSENSOR\w*|\bMOU?LDING\b|\bHANDLE\b|\bLEVER\b|\bSPOILER\b|\bLOCK\b|\bHINGE\w*|\bSTRIP\b|\bCHROME\b/;
+/** A remark without the clauses about small parts. */
+const withoutTrim = (r: string) =>
+  r
+    .split(/[,.;&]/)
+    .filter((c) => !TRIM.test(c))
+    .join(',');
+/** A body panel (fender, door, bonnet, trunk): a dent to repair and paint, or an old repair. */
+const panel: Rule = (r) => {
+  const p = withoutTrim(r);
+  if (has(p, /\bDENTS?\b|\bBEND\w*/) && !has(p, /\bMINOR\b/)) return { found: [fix('panel_paint', sides(p, false))] };
+  if (has(p, /\bRUST\w*/)) return { found: [fix('panel_paint')] };
+  if (has(p, DAMAGED)) return { found: [fix('panel_paint', sides(p, false))] };
+  if (has(r, PAST)) return { found: [], noted: 'past' };
+  if (has(r, /\bNOT\s+OPEN\w*/)) return { found: [], noted: 'wear' };
+  if (has(r, /\bSCRATCH|\bMISALIGN|\bMINOR|\bFADED|\bLOOSE|\bSHOCK|\bNOT\s+(WORK|CLOS)|\bMISSING\b/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+/** "Portion" and its typing errors: part of the bumper. */
+const PORTION = /\bPORT(I?O?N|IO)\b/;
+
+/**
+ * A bumper: a damaged portion is repaired and painted; a missing or badly damaged bumper is replaced, painted and fitted;
+ * a misaligned one is refitted.
+ */
+const bumper: Rule = (r) => {
+  const n: [number, number] = has(r, /\bFRONT\b/) && has(r, /\bREAR\b/) ? [2, 2] : one;
+  const b = withoutTrim(r);
+  if ((has(b, MISSING) || has(b, /\bBADLY\b|\bHEAVILY\b|\bBROKEN\b|\bTORN\b/)) && !has(b, PORTION)) return { found: [fix('bumper_new', n)] };
+  if (has(b, CRACK) || has(b, DAMAGED) || has(b, MISSING)) return { found: [fix('bumper', n)] };
+  if (has(b, /\bMIS-?AL?IGN\w*|\bLOOSE\b/)) return { found: [fix('bumper_refit', n)] };
+  if (has(r, PAST)) return { found: [], noted: 'past' };
+  if (b.length < r.length || has(r, /\bSCRATCH|\bDENT|\bFADED/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+const windshield: Rule = (r) => {
+  if (has(r, /\bSPOT\b|\bCHIP\w*/)) return { found: [fix('windshield_chip')] };
+  if (has(r, CRACK) || has(r, DAMAGED)) return { found: [fix('windshield')] };
+  if (has(r, PAST)) return { found: [], noted: 'past' };
+  if (has(r, MISSING)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+/** A light's bracket or clip, not the light itself: a small repair, shown, not counted. */
+const FIXING = /\bBRACKET\w*|\bCLIPS?\b|\bTABS?\b|\bHOLDER\w*|\bMOUNT\w*|\bLOOSE\b/;
+
+const headlights: Rule = (r) => {
+  const found: Found[] = [];
+  const unit = has(r, CRACK) || has(r, /\bBROKEN\b|\bMISSING\b/) || (has(r, DAMAGED) && !has(r, FIXING));
+  if (unit) found.push(fix('headlight', sides(r, false)));
+  else if (has(r, /\bFADED?\b|\bYELLOW\w*|\bFOGG\w*|\bHAZ\w*/)) found.push(fix('headlight_restore'));
+  if (found.length) return { found };
+  if (has(r, DAMAGED) || has(r, FIXING)) return { found: [], noted: 'wear' };
+  return { found };
+};
+
+const taillights: Rule = (r) => {
+  if (has(r, CRACK) || has(r, /\bBROKEN\b|\bMISSING\b/) || (has(r, DAMAGED) && !has(r, FIXING))) return { found: [fix('taillight', sides(r, false))] };
+  if (has(r, /\bFADED|\bMISALIGN|\bNOT\s+WORK/) || has(r, DAMAGED) || has(r, FIXING)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+const warningLight: Rule = (r) => (has(r, /\bON\b|\bSHOW\w*|\bWARNING/) ? { found: [check('warning')] } : { found: [] });
+
+const engine: Rule = (r) => {
+  if (has(r, /^\W*(ENGINE\s+)?MISSING\b|\bNO\s+ENGINE\b|\bENGINE\s+MISSING\b|\bMAJOR\s+PARTS\s+MISSING\b/)) return { found: [], risks: ['no_engine'] };
+  const found: Found[] = [];
+  const risks: RepairRisk[] = [];
+  if (has(r, /\bNOT\s+START\w*|\bNO\s+START\w*|\bNOT\s+RUNNING\b|\bNOT\s+CRANK\w*/)) {
+    found.push(check('engine'));
+    risks.push('no_start');
+  } else if (has(r, /\bNOIS\w*|\bKNOCK\w*|\bSOUND\b/)) found.push(check('engine'));
+  if (has(r, /\bSHAK\w*|\bMISFIR\w*|\bVIBRAT\w*|\bROUGH\b/)) found.push(fix('ignition'));
+  if (has(r, LEAK)) found.push(fix('oil_leak'));
+  if (found.length || risks.length) return { found, risks };
+  if (has(r, PAST) || has(r, /\bRUST/)) return { found: [], noted: has(r, PAST) ? 'past' : 'wear' };
+  return { found: [] };
+};
+
+const engineOther: Rule = (r) => {
+  if (has(r, /\bALTERNATOR\b/) && has(r, /\bNOT\s+CHARG\w*|\bNOT\s+WORK\w*/)) return { found: [fix('alternator')] };
+  if (has(r, /\bBURN\w*|\bUNSAFE\b|\bACCELERATOR\b.*\bNOT\b/) || has(r, ELECTRIC)) return { found: [check('electrical')] };
+  if (has(r, /\bTANK\b/) && has(r, /\bEMP?TY\b/)) return { found: [check('cooling')] };
+  if (has(r, MISSING) || has(r, DAMAGED) || has(r, /\bMODIFIED\b|\bLOOSE\b/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+const mounts: Rule = (r) =>
+  has(r, /\bCRACK\w*|\bCUT\b|\bBROKEN\b|\bDAMAGE\w*|\bTORN\b|\bWORN/) ? { found: [fix('engine_mount', has(r, /\bUPPER\b|\bLOWER\b/) ? one : [1, 2])] } : { found: [] };
+
+const smoke: Rule = (r) => {
+  if (has(r, /\bWHITE\b/)) return { found: [check('head_gasket')] };
+  if (has(r, /\bBLACK\b|\bBLUE\b/)) return { found: [check('engine')] };
+  return { found: [] };
+};
+
+const coolant: Rule = (r) => {
+  if (has(r, /\bOIL\b.*\bWATER\b|\bWATER\b.*\bOIL\b|\bMIX\w*/)) return { found: [fix('head_gasket')] };
+  if (has(r, /\bEMP?TY\b|\bLOW\b|\bLEAK\w*/)) return { found: [check('cooling')] };
+  if (has(r, MISSING) || has(r, DAMAGED) || has(r, /\bLOOSE\b|\bWIRE\b/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+const gearbox: Rule = (r) => {
+  const found: Found[] = [];
+  // A minor jerk is often the oil; a jerk, a slip or a gearbox that does not shift needs a repair, or another gearbox.
+  if (has(r, /\bSLIP\w*|\bNOT\s+SHIFT\w*|\bNOT\s+WORK\w*|\bDELAY\w*/) || (has(r, /\bJERK\w*/) && !has(r, /\bMINOR\s+JERK\w*/))) found.push(fix('gearbox'));
+  else if (has(r, /\bMINOR\s+JERK\w*/)) found.push(fix('gearbox_service'));
+  else if (has(r, NOT_CHECKED)) found.push(check('gearbox'));
+  if (has(r, LEAK)) found.push(fix('gearbox_leak'));
+  if (found.length) return { found };
+  if (has(r, PAST) || has(r, /\bRUST/)) return { found: [], noted: has(r, PAST) ? 'past' : 'wear' };
+  return { found: [] };
+};
+
+const ac: Rule = (r) => {
+  if (has(r, /\bNOT\s+COOL\w*|\bNO\s+COOL\w*|\bNOT\s+WORK\w*|\bNOT\s+BLOW\w*|\bHOT\s+AIR\b/)) return { found: [fix('ac')] };
+  if (has(r, /\bLOW\s+COOL\w*|\bWEAK\b/)) return { found: [fix('ac_recharge')] };
+  if (has(r, NOT_CHECKED)) return { found: [check('ac')] };
+  if (has(r, DAMAGED) || has(r, MISSING)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+const shocks: Rule = (r) => {
+  const pairs: [number, number] = has(r, /\bFRONT\b/) && has(r, /\bREAR\b/) ? [2, 2] : has(r, /\bALL\b/) ? [2, 2] : one;
+  if (has(r, LEAK) || has(r, /\bWEAK\b|\bLEVEL\s+(VERY\s+)?LOW\b|\bDAMAGE\w*|\bBROKEN\b/)) return { found: [fix('shocks', pairs)] };
+  if (has(r, /\bMODIFIED\b/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+/**
+ * A rubber part: torn or cut, it is replaced; dry cracks on its surface are age. Garages price bushes and links by the
+ * pair of an axle (two pairs when front and rear are named), joints, tie rod ends and boots one by one (two when the
+ * remark says both sides).
+ */
+const rubber =
+  (op: RepairOp, by: 'pair' | 'side'): Rule =>
+  (r) => {
+    const qty: [number, number] = by === 'pair' ? (has(r, /\bFRONT\b/) && has(r, /\bREAR\b/) ? [2, 2] : one) : sides(r, false);
+    if (has(r, /\bCUT\b|\bTORN\b|\bBROKEN\b|\bDAMAGE\w*|\bGREASE\b|\bLEAK\w*|\bWORN\s+OUT\b|\bMISSING\b/)) return { found: [fix(op, qty)] };
+    if (has(r, /\bCRACK\w*/) && !has(r, /\bDRY\s+CRACK\w*/)) return { found: [fix(op, qty)] };
+    if (has(r, /\bDRY\s+CRACK\w*/)) return { found: [], noted: 'wear' };
+    if (has(r, PAST)) return { found: [], noted: 'past' };
+    return { found: [] };
+  };
+
+const steeringBox: Rule = (r) => (has(r, LEAK) || has(r, /\bHARD\b|\bNOIS\w*|\bPLAY\b/) ? { found: [fix('steering_rack')] } : { found: [] });
+
+const brakePedal: Rule = (r) => {
+  if (has(r, /\bNOT\s+WORK\w*|\bGONE\b|\bNO\s+BRAKE\w*|\bABS\b/)) return { found: [check('brakes')] };
+  if (has(r, /\bSPONG\w*|\bSOFT\b|\bWEAK\b|\bLOW\b/)) return { found: [fix('brake_fluid')] };
+  return { found: [] };
+};
+
+/** A caliper that leaks, is damaged or stuck is replaced, one per side named. */
+const caliper: Rule = (r) => (has(r, LEAK) || has(r, DAMAGED) || has(r, /\bSTUCK\b|\bJAM\w*/) ? { found: [fix('caliper', sides(r, false))] } : { found: [] });
+
+const discs: Rule = (r) => (has(r, /\bRUST\w*/) ? { found: [], noted: 'wear' } : { found: [] });
+
+const battery: Rule = (r) => (has(r, MISSING) || has(r, /\bWEAK\b|\bDEAD\b|\bLOW\b|\bNOT\s+WORK\w*|\bDAMAGE\w*/) ? { found: [fix('battery')] } : { found: [] });
+
+const exhaust: Rule = (r) => {
+  if (has(r, LEAK) || has(r, /\bHOLE\b|\bDAMAGE\w*|\bBROKEN\b|\bMISSING\b/)) return { found: [fix('exhaust')] };
+  if (has(r, PAST)) return { found: [], noted: 'past' };
+  if (has(r, /\bDENT|\bRUST|\bMODIFIED/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+const seats: Rule = (r) => {
+  if (has(r, /\bCUT\b|\bTORN\b|\bDAMAGE\w*|\bBROKEN\b|\bCRACK\w*/)) return { found: [fix('seat')] };
+  if (has(r, /\bWORN|\bDIRTY|\bLOOSE|\bCOVER/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+const ceiling: Rule = (r) => {
+  if (has(r, /\bLOOSE\b|\bSAG\w*|\bHANG\w*/) && !has(r, /\bHANDLE\b/)) return { found: [fix('headliner')] };
+  if (has(r, /\bWORN|\bDAMAGE|\bMISSING|\bCUT|\bDIRTY|\bMODIFIED/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+const windows: Rule = (r) => {
+  const n = (r.match(/\b(FRONT|REAR)\b/g) ?? []).length;
+  if (has(r, /\bGLASS\b.*\bNOT\s+WORK\w*|\bNOT\s+WORK\w*.*\bGLASS\b|\bWINDOW\b.*\bNOT\s+WORK\w*|\bNOT\s+(UP|DOWN|OPEN)\b/))
+    return { found: [fix('window', BOTH.test(r) ? [2, 2] : [1, Math.max(1, n)])] };
+  if (has(r, NOT_WORKING) || has(r, DAMAGED) || has(r, MISSING) || has(r, /\bSTUCK\b|\bLOOSE\b/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+const doorHandles: Rule = (r) => (has(r, DAMAGED) || has(r, /\bMISSING\b|\bNOT\s+OPEN\w*/) ? { found: [], noted: 'wear' } : { found: [] });
+
+const fuelTank: Rule = (r) => {
+  if (has(r, LEAK) || has(r, /\bFUEL\s+WET\b/)) return { found: [fix('fuel_tank')] };
+  if (has(r, /\bDENT|\bMISSING|\bMISALIGN|\bBEND|\bNOT\s+CLOSE/)) return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+/** Items whose remarks are history or wear only: accidents repaired, chassis, floor, interior trim. */
+const history: Rule = (r) => {
+  if (!r || /^\W*(OK|GOOD|NORMAL|VISUAL\s+OK)\W*$/.test(r)) return { found: [] };
+  if (has(r, ELECTRIC)) return { found: [check('electrical')] };
+  if (has(r, PAST)) return { found: [], noted: 'past' };
+  if (has(r, /\bDENT|\bRUST|\bWORN|\bLOOSE|\bFADED|\bCRACK|\bDAMAGE|\bMISSING|\bMISALIGN|\bBEND|\bKINK|\bDIRTY|\bMUDDY|\bCUT\b|\bHOLE\b|\bNOT\s+(WORK|CLOS)|\bDISCONNECT|\bMODIFIED|\bEXTRA\b/))
+    return { found: [], noted: 'wear' };
+  return { found: [] };
+};
+
+const interiorOther: Rule = (r) => ({ ...history(r, { year: null }), ...(FLOOD.test(r) ? { risks: ['flood' as const] } : {}) });
+
+/** The rule of each item of the report, by its name. Items not listed here are shown when they say something, not counted. */
+const RULES: [RegExp, Rule][] = [
+  [/^(front|rear|spare)\s+tyre|^tyres?$|^tires?$/i, tyres],
+  [/^rims?/i, rims],
+  [/^paint$/i, paint],
+  [/^bumper/i, bumper],
+  [/^(fenders?|doors?|bonnet|hood|trunk|tail\s*gate|roof|quarter\s+panels?)$/i, panel],
+  [/^wind\s*shield|^windscreen|^glass(es)?$/i, windshield],
+  [/^head\s*lights?/i, headlights],
+  [/^tail\s*lights?/i, taillights],
+  [/^warning\s+lights?/i, warningLight],
+  [/^engine\s+visual|^engine$/i, engine],
+  [/^mount/i, mounts],
+  [/^smoke/i, smoke],
+  [/^coolant|^radiator/i, coolant],
+  [/^gear\s*box\s+visual|^gear\s*box$|^transmission$/i, gearbox],
+  [/^ac\b|^a\/c\b|^air\s+condition/i, ac],
+  [/^shock\s+absorbers?/i, shocks],
+  [/^arms?$|^control\s+arms?/i, rubber('arm_bushes', 'pair')],
+  [/^ball\s+joints?/i, rubber('ball_joint', 'side')],
+  [/^stabili[sz]er/i, rubber('link_rods', 'pair')],
+  [/^tie\s+rod/i, rubber('tie_rod_ends', 'side')],
+  [/^steering\s+boot/i, rubber('rack_boots', 'side')],
+  [/^axle/i, rubber('cv_boot', 'side')],
+  [/^steering\s+(box|rack|oil)|^power\s+steering/i, steeringBox],
+  [/^brake\s+pedal/i, brakePedal],
+  [/^disc|^brake\s+disc/i, discs],
+  [/^cal+[ie]\w*|^brake\s+cal/i, caliper],
+  [/^battery/i, battery],
+  [/^seat/i, seats],
+  [/^roof\s+ceiling|^headliner|^roof\s+lining/i, ceiling],
+  [/^power\s+window/i, windows],
+  [/^door\s+handle/i, doorHandles],
+  [/^fuel\s+tank/i, fuelTank],
+];
+
+/** Items of a section: "Other" says something else in each section. */
+const SECTION_RULES: [RegExp, RegExp, Rule][] = [
+  [/^engine/i, /^other$/i, engineOther],
+  [/^exhaust/i, /^other$|^exhaust$|^muffler$/i, exhaust],
+  [/^interior/i, /^other$/i, interiorOther],
+  [/^suspension/i, /^other$/i, (r, c) => (has(r, /\bLEVEL\s+(VERY\s+)?LOW\b/) ? shocks(r, c) : rubber('arm_bushes', 'pair')(r, c))],
+];
+
+/** The road test is never done at the yard: it says nothing of the car. */
+const SKIP = /^road\s+test$|^vehicle\s+colou?r$|^odometer|^chassis\s+number/i;
+
+const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+/** The repairs and the rest a report says, before prices. */
+export function readFindings(report: Report): { found: (Found & { at: ReportItem })[]; noted: NotedLine[]; risks: RepairRisk[] } {
+  const year = report.inspectedAt ? Number(report.inspectedAt.slice(0, 4)) : null;
+  const found: (Found & { at: ReportItem })[] = [];
+  const noted: NotedLine[] = [];
+  const risks = new Set<RepairRisk>();
+  for (const at of report.items) {
+    const item = clean(at.item);
+    if (SKIP.test(item)) continue;
+    const words = clean(at.remark);
+    const r = words.toUpperCase();
+    if (FLOOD.test(r)) risks.add('flood');
+    const rule = SECTION_RULES.find(([s, i]) => s.test(at.section ?? '') && i.test(item))?.[2] ?? RULES.find(([re]) => re.test(item))?.[1] ?? history;
+    const out = rule(r, { year });
+    for (const f of out.found) found.push({ ...f, at });
+    for (const k of out.risks ?? []) risks.add(k);
+    if (!out.found.length && out.noted) noted.push({ why: out.noted, code: at.code, item, words });
+  }
+  return { found, noted, risks: [...risks] };
+}
+
+const round50 = (n: number) => Math.round(n / 50) * 50;
+/** The item of the report that sums up the whole body's paint. */
+const WHOLE_BODY = /^paint$/i;
+/** Repairs whose units add up when two items call for them: the front and rear tyres, two body panels, two bumpers. */
+const ADDS_UP: ReadonlySet<RepairOp> = new Set(['tyre', 'panel_paint', 'bumper', 'bumper_new', 'bumper_refit', 'rim']);
+
+/** The repairs of a car from its report, priced for its class. */
+export function repairsOf(report: Report, car: { make: string | null; model: string | null; body: string | null }): Repairs {
+  const cls = classOf(car);
+  const { found, noted, risks } = readFindings(report);
+  // One line per repair. Front and rear tyres, panels and bumpers of two items add up; any other repair seen on two items
+  // (an oil leak) is counted once. The Paint item speaks of the whole body, the fenders, doors and bonnet of their own:
+  // the same dents, so the larger of the two counts, not both.
+  type Merged = Found & { said: Said[]; whole: [number, number]; parts: [number, number] };
+  const byOp = new Map<string, Merged>();
+  const none: [number, number] = [0, 0];
+  for (const f of found) {
+    const k = `${f.op}:${f.kind}`;
+    const said = { code: f.at.code, item: clean(f.at.item), words: clean(f.at.remark) };
+    const seen: Merged = byOp.get(k) ?? { op: f.op, kind: f.kind, qty: none, said: [], whole: none, parts: none };
+    const add = (q: [number, number]): [number, number] =>
+      ADDS_UP.has(f.op) ? [q[0] + f.qty[0], q[1] + f.qty[1]] : [Math.max(q[0], f.qty[0]), Math.max(q[1], f.qty[1])];
+    if (WHOLE_BODY.test(said.item)) seen.whole = add(seen.whole);
+    else seen.parts = add(seen.parts);
+    seen.qty = [Math.max(seen.whole[0], seen.parts[0]), Math.max(seen.whole[1], seen.parts[1])];
+    if (!seen.said.some((x) => x.code === said.code)) seen.said.push(said);
+    byOp.set(k, seen);
+  }
+  // A check already covered by a fix of the same part is not a worst case of its own.
+  for (const [k, f] of byOp) if (f.kind === 'check' && byOp.has(`${f.op}:fix`)) byOp.delete(k);
+  const lines: RepairLine[] = [];
+  for (const f of byOp.values()) {
+    const p = PRICES[f.op];
+    const [lo, hi] = p[cls];
+    const low = f.kind === 'check' ? 0 : lo * f.qty[0];
+    const high = (f.kind === 'check' ? (p.worst?.[cls] ?? hi) : hi) * f.qty[1];
+    lines.push({
+      op: f.op,
+      kind: f.kind,
+      qty: f.qty,
+      low: round50(low),
+      high: round50(high),
+      cost: f.kind === 'check' ? 0 : round50((lo * f.qty[0] + hi * f.qty[1]) / 2),
+      said: f.said,
+    });
+  }
+  // Anything to check means a garage has to look first: one diagnosis, counted.
+  if (lines.some((l) => l.kind === 'check')) {
+    const [lo, hi] = PRICES.diagnosis[cls];
+    lines.push({ op: 'diagnosis', kind: 'fix', qty: one, low: lo, high: hi, cost: round50((lo + hi) / 2), said: [] });
+  }
+  lines.sort((a, b) => Number(a.kind === 'check') - Number(b.kind === 'check') || b.cost - a.cost || b.high - a.high);
+  const sum = (k: 'cost' | 'low' | 'high') => lines.reduce((s, l) => s + l[k], 0);
+  return { basis: 'report', class: cls, inspectedAt: report.inspectedAt, cost: sum('cost'), low: sum('low'), high: sum('high'), lines, noted, risks };
+}
+
+// ---------------------------------------------------------------- lots without a report
+
+/** An inspected car: its class, its age at the inspection and what its repairs come to. */
+export interface RepairSample {
+  cls: CarClass;
+  age: number | null;
+  cost: number;
+}
+
+/** Age bands, in years: up to 4, 5 to 9, 10 to 14, 15 and more. */
+const AGE_BANDS = [5, 10, 15];
+/** Fewer inspected cars than this in a class and age band: the class alone, then all cars. */
+export const TYPICAL_MIN = 12;
+
+const bandOf = (age: number | null) => (age === null ? null : AGE_BANDS.filter((b) => age >= b).length);
+
+function quantile(sorted: number[], q: number): number {
+  const pos = (sorted.length - 1) * q;
+  const a = sorted[Math.floor(pos)] ?? 0;
+  const b = sorted[Math.ceil(pos)] ?? a;
+  return a + (b - a) * (pos - Math.floor(pos));
+}
+
+export type TypicalRepairs = (cls: CarClass, age: number | null) => { cost: number; low: number; high: number; of: number } | null;
+
+/**
+ * What cars like a lot without a report need, from the inspected ones: the median of their repairs, and its middle half
+ * as the range. The same class and age band when there are enough of them, else the same class, else every inspected car.
+ */
+export function typicalRepairs(samples: RepairSample[]): TypicalRepairs {
+  const groups = new Map<string, number[]>();
+  const add = (k: string, cost: number) => {
+    const g = groups.get(k);
+    if (g) g.push(cost);
+    else groups.set(k, [cost]);
+  };
+  for (const s of samples) {
+    add('all', s.cost);
+    add(s.cls, s.cost);
+    const band = bandOf(s.age);
+    if (band !== null) add(`${s.cls}:${band}`, s.cost);
+  }
+  for (const g of groups.values()) g.sort((a, b) => a - b);
+  return (cls, age) => {
+    const band = bandOf(age);
+    const g = [band !== null ? groups.get(`${cls}:${band}`) : undefined, groups.get(cls), groups.get('all')].find((x) => x && x.length >= TYPICAL_MIN);
+    if (!g) return null;
+    return { cost: round50(quantile(g, 0.5)), low: round50(quantile(g, 0.25)), high: round50(quantile(g, 0.75)), of: g.length };
+  };
+}
+
+/** The repairs of a lot without a report: those of inspected cars like it, said as such. */
+export function typicalOf(typical: TypicalRepairs, car: { make: string | null; model: string | null; body: string | null; year: number | null }, year: number): Repairs | null {
+  const cls = classOf(car);
+  const t = typical(cls, car.year === null ? null : year - car.year);
+  if (!t) return null;
+  return { basis: 'typical', class: cls, inspectedAt: null, cost: t.cost, low: t.low, high: t.high, lines: [], noted: [], risks: [], of: t.of };
+}

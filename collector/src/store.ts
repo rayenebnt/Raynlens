@@ -5,6 +5,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import type { ResaleListing } from './cars24.ts';
 import { HISTORY_DAYS } from './compare.ts';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
+import type { Cell, Report } from './report.ts';
 import type { RawDetail, RawListItem } from './types.ts';
 
 const SCHEMA = `
@@ -104,6 +105,18 @@ CREATE TABLE IF NOT EXISTS resale_pulls (
   repriced INTEGER NOT NULL,
   gone INTEGER NOT NULL,
   ms INTEGER NOT NULL
+);
+
+-- The inspection report of a lot (report.ts): its condition table only, read once from the PDF its page links to.
+CREATE TABLE IF NOT EXISTS reports (
+  lot_id INTEGER PRIMARY KEY,
+  url TEXT NOT NULL,
+  status TEXT NOT NULL,                 -- read; unknown: not a certificate the reader knows; missing: the link leads nowhere
+  inspected_at TEXT,                    -- the day of the inspection
+  items TEXT,                           -- ReportItem[], JSON
+  cells BLOB,                           -- the table's cells, gzip: read again when the reader learns more
+  reader INTEGER NOT NULL,
+  read_at TEXT NOT NULL
 );
 
 -- Every reading of the full list.
@@ -277,6 +290,17 @@ export function openStore(path: string) {
     listedIds: db.prepare(`SELECT id FROM resale WHERE source = ? AND status = 'listed'`),
     resaleGone: db.prepare(`UPDATE resale SET status = 'gone', gone_at = ?, changed_at = ? WHERE source = ? AND id = ?`),
     resalePull: db.prepare('INSERT INTO resale_pulls (source, at, total, added, repriced, gone, ms) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    // Open lots whose page links to a report not read yet (or another one than the one read).
+    reportsDue: db.prepare(`SELECT l.id, json_extract(l.detail, '$.inspectionReport') AS url FROM lots l LEFT JOIN reports r ON r.lot_id = l.id
+      WHERE l.status = 'open' AND json_extract(l.detail, '$.inspectionReport') IS NOT NULL
+        AND (r.lot_id IS NULL OR r.url <> json_extract(l.detail, '$.inspectionReport'))
+      ORDER BY l.ends_at LIMIT ?`),
+    saveReport: db.prepare(`INSERT INTO reports (lot_id, url, status, inspected_at, items, cells, reader, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(lot_id) DO UPDATE SET url = excluded.url, status = excluded.status, inspected_at = excluded.inspected_at,
+        items = excluded.items, cells = excluded.cells, reader = excluded.reader, read_at = excluded.read_at`),
+    keptReports: db.prepare('SELECT lot_id, cells FROM reports WHERE cells IS NOT NULL AND reader < ?'),
+    rereadReport: db.prepare('UPDATE reports SET status = ?, inspected_at = ?, items = ?, reader = ? WHERE lot_id = ?'),
+    reports: db.prepare(`SELECT lot_id, inspected_at, items FROM reports WHERE status = 'read'`),
   };
 
   // Update statements differ by the fields that changed: keep each one once prepared.
@@ -435,6 +459,43 @@ export function openStore(path: string) {
       });
     },
 
+    /** Lots whose report is to be read: their id and the report's link. */
+    reportsDue(limit: number): { id: number; url: string }[] {
+      return q.reportsDue.all(limit) as unknown as { id: number; url: string }[];
+    },
+
+    /** Keeps what was read of a lot's report: its table, or why there is none (unknown format, missing file). */
+    saveReport(id: number, url: string, read: { report: Report; table: Cell[] } | null, status: 'read' | 'unknown' | 'missing', reader: number, now: string) {
+      q.saveReport.run(
+        id,
+        url,
+        status,
+        read?.report.inspectedAt ?? null,
+        read ? JSON.stringify(read.report.items) : null,
+        read ? gzipSync(JSON.stringify(read.table)) : null,
+        reader,
+        now,
+      );
+    },
+
+    /** Reads the kept report tables again with a newer reader, without asking the site. Returns how many. */
+    rereadReports(read: (cells: Cell[]) => { report: Report } | null, reader: number): number {
+      const kept = q.keptReports.all(reader) as unknown as { lot_id: number; cells: Uint8Array }[];
+      return tx(() => {
+        for (const k of kept) {
+          const r = read(JSON.parse(gunzipSync(k.cells).toString('utf8')) as Cell[]);
+          q.rereadReport.run(r ? 'read' : 'unknown', r?.report.inspectedAt ?? null, r ? JSON.stringify(r.report.items) : null, reader, k.lot_id);
+        }
+        return kept.length;
+      });
+    },
+
+    /** Every report read, by lot. */
+    reports(): Map<number, Report> {
+      const rows = q.reports.all() as unknown as { lot_id: number; inspected_at: string | null; items: string }[];
+      return new Map(rows.map((r) => [r.lot_id, { inspectedAt: r.inspected_at, items: JSON.parse(r.items) as Report['items'] }]));
+    },
+
     /** The page of the lot could not be read (gone): note the attempt so that it is not asked again at once. */
     detailMissing(id: number, now: string) {
       q.detailSeen.run(now, id);
@@ -526,6 +587,11 @@ export function openStore(path: string) {
     lastResalePullAt(): string | null {
       const row = stmt('SELECT max(at) AS at FROM resale_pulls').get() as { at: string | null } | undefined;
       return row?.at ?? null;
+    },
+
+    /** Every lot whose inspection report was read, open or not: what inspected cars need tells about those without a report. */
+    reportedLots(): LotRow[] {
+      return stmt(`SELECT ${LOT_COLUMNS} FROM lots WHERE id IN (SELECT lot_id FROM reports WHERE status = 'read') ORDER BY id`).all() as unknown as LotRow[];
     },
 
     lots(status = 'open'): LotRow[] {

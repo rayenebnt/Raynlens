@@ -1,13 +1,14 @@
 // The cars of the sale as the site reads them, kept current as the collector learns more. Each change gets a number, so
 // that a browser can follow them one by one, and catch up after losing its connection for a moment:
 //   bid    a new bid on a lot: its price, its number of bids and its end, which a late bid pushes back
-//   lots   lots that appeared or changed (a description, a resale value, a lot that closed), and lots to drop
+//   lots   lots that appeared or changed (a description, a resale value, an inspection report read, a lot that closed),
+//          and lots to drop
 //   reload too much changed at once: read all the lots again
 import { indexListings } from '../../collector/src/compare.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { LotRow, Store } from '../../collector/src/store.ts';
-import { lotView } from '../../collector/src/view.ts';
+import { lotView, repairBookOf, repairPricesOf } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 
 export type Change =
@@ -42,6 +43,10 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
   const run = Date.parse(since).toString(36);
   let seq = 0;
   let index = indexListings(store.valueListings());
+  // The inspection reports read, and what inspected cars need, for the lots without one.
+  const readBook = () => repairBookOf(store.reports(), store.reportedLots());
+  let book = readBook();
+  let bookStale = false;
   let counts = { open: 0, withDetails: 0 };
   const lots = new Map<number, SnapshotLot>();
   /** Each lot as JSON, to tell a real change from a new reading of the same facts. */
@@ -68,7 +73,7 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
   }
 
   function viewOf(row: LotRow): SnapshotLot | null {
-    const v = lotView(row, index);
+    const v = lotView(row, index, book);
     return v ? { ...v, photo: photoOf(row), status: row.status === 'closed' ? 'closed' : 'open' } : null;
   }
 
@@ -99,6 +104,8 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
     if (resale) {
       index = indexListings(store.valueListings());
     }
+    book = readBook();
+    bookStale = false;
     const changed: SnapshotLot[] = [];
     const seen = new Set<number>();
     for (const row of rows()) {
@@ -117,6 +124,10 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
 
   function flush(): void {
     timer = null;
+    if (bookStale) {
+      book = readBook();
+      bookStale = false;
+    }
     const ids = [...pending];
     pending = new Set();
     const changed: SnapshotLot[] = [];
@@ -131,6 +142,12 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
     if (changed.length || dropped.length) emit({ type: 'lots', lots: changed, drop: dropped });
   }
 
+  function touch(id: number): void {
+    if (stopped) return;
+    pending.add(id);
+    timer ??= setTimeout(flush, BATCH_MS);
+  }
+
   // The first reading: nobody follows yet, so it tells nothing.
   for (const row of rows()) {
     const v = viewOf(row);
@@ -143,10 +160,12 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
     refresh,
 
     /** A lot's page was read: its new view goes out with the others read meanwhile. */
-    touch(id: number): void {
-      if (stopped) return;
-      pending.add(id);
-      timer ??= setTimeout(flush, BATCH_MS);
+    touch,
+
+    /** A lot's inspection report was read: its repairs go out with the next lots read. */
+    report(id: number): void {
+      bookStale = true;
+      touch(id);
     },
 
     /** A bid from the live channel, already in the store. Lots the sale does not show (not cars, not known yet) are left. */
@@ -174,6 +193,7 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
         resale: [{ name: 'Cars24', listed: index.listed }],
         photoSheets: ALONE,
         lots: list,
+        repairPrices: repairPricesOf(book),
         live: { run, seq, since },
       };
     },

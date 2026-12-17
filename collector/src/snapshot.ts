@@ -15,7 +15,7 @@ import { SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
 import { openStore } from './store.ts';
 import type { LotRow } from './store.ts';
-import { lotView } from './view.ts';
+import { lotView, repairBookOf, repairPricesOf } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
 const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', default: false } } });
@@ -30,8 +30,9 @@ const store = openStore(config.dbPath);
 const open = store.lots('open');
 const listings = store.valueListings();
 const index = indexListings(listings);
+const book = repairBookOf(store.reports(), store.reportedLots());
 const viewed = open.flatMap((l) => {
-  const v = lotView(l, index);
+  const v = lotView(l, index, book);
   return v ? [{ row: l, view: v }] : [];
 });
 const rows = viewed.map((x) => x.row);
@@ -84,6 +85,7 @@ const snapshot: Snapshot = {
   resale: [{ name: 'Cars24', listed: index.listed }],
   photoSheets: SHEETS,
   lots,
+  repairPrices: repairPricesOf(book),
 };
 mkdirSync(join(out, 'data'), { recursive: true });
 writeFileSync(join(out, 'data', 'lots.json'), JSON.stringify(snapshot));
@@ -95,6 +97,11 @@ console.log(
     `(${valued.filter((l) => l.resale.conf === 'high').length} high, ${valued.filter((l) => l.resale.conf === 'medium').length} medium, ` +
     `${valued.filter((l) => l.resale.conf === 'low').length} low) · no value: ${why('unknown_car')} car unknown, ` +
     `${why('not_comparable')} not comparable, ${why('too_far')} only cars more than four years apart, ${why('no_comparables')} nothing to compare with`,
+);
+const fromReport = lots.filter((l) => l.repairs?.basis === 'report');
+console.log(
+  `repairs: ${fromReport.length} lots from their inspection report, ${lots.filter((l) => l.repairs?.basis === 'typical').length} typical of ` +
+    `${book.inspected} inspected cars, ${lots.filter((l) => !l.repairs).length} without`,
 );
 console.log(`${open.length - rows.length} other vehicles left out (motorbikes, buses, trucks, machines, boats)`);
 console.log(`written to ${join(out, 'data', 'lots.json')} and ${join(out, 'photos')}`);

@@ -25,6 +25,7 @@ const engine = config.collect
         },
         list: () => feed.refresh(),
         detail: (id) => feed.touch(id),
+        report: (id) => feed.report(id),
         resale: () => feed.refresh(true),
       },
       log,

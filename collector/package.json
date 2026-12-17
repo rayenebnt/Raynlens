@@ -14,11 +14,13 @@
     "export": "node --disable-warning=ExperimentalWarning src/export.ts",
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
     "typecheck": "tsc --noEmit -p .",
-    "snapshot": "node --disable-warning=ExperimentalWarning src/snapshot.ts"
+    "snapshot": "node --disable-warning=ExperimentalWarning src/snapshot.ts",
+    "reports": "node --disable-warning=ExperimentalWarning src/reports.ts"
   },
   "dependencies": {
     "@microsoft/signalr": "^8.0.29",
-    "jpeg-js": "0.4.4"
+    "jpeg-js": "0.4.4",
+    "unpdf": "^3.1.0"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

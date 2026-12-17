@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { RECORDING_SINCE, VALUED, type Conf, type Valued } from '../lib/data';
+import { RECORDING_SINCE, REPAIR_PRICES, VALUED, type Conf, type RepairOp, type Valued } from '../lib/data';
 import { cx, lotHref, SAMPLE_LOT, useApp } from '../lib/app';
 import { BUCKETS, BY_CONF, isWithin10, latestResults, MEDIAN_GAP, shareOf, TRACK_SINCE, TRACK_TOTAL, WITHIN_10, type Bucket } from '../lib/track';
 import type { Fmt, T } from '../lib/i18n';
@@ -34,6 +34,7 @@ export function MethodPage() {
       <div className="wrap albody mebody">
         <div className="almain">
           {car && <Numbers car={car} />}
+          <RepairPrices />
           <Accuracy />
         </div>
         <aside className="alside">
@@ -104,6 +105,102 @@ function Numbers({ car }: { car: Valued }) {
           </li>
         ))}
       </ol>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- repairs
+
+const CLASSES = ['A', 'B', 'C', 'D'] as const;
+/** Repairs that are only ever checked: their range is the repair a check may lead to, named under the repair. */
+/** A label whose hyphenated words do not break at the hyphen ("pick-up"). */
+const keepHyphens = (s: string) => s.split(/(\S*-\S*)/).map((part, i) => (i % 2 ? <span key={i} className="merep__nobr">{part}</span> : part));
+const CHECK_ONLY: ReadonlySet<RepairOp> = new Set<RepairOp>(['engine', 'cooling', 'brakes']);
+const host = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+};
+type Source = (typeof REPAIR_PRICES)['prices'][RepairOp]['sources'][number];
+/** The sources of a price by site: the site's name links its first page, numbers its other pages. */
+function bySite(sources: Source[]): [string, Source[]][] {
+  const sites = new Map<string, Source[]>();
+  for (const s of sources) sites.set(host(s.url), [...(sites.get(host(s.url)) ?? []), s]);
+  return [...sites];
+}
+
+/** How the repairs are read from the inspection reports, and the price of each repair by class of car, with its sources. */
+function RepairPrices() {
+  const { t, f } = useApp();
+  const rp = REPAIR_PRICES;
+  if (!rp) return null;
+  const ops = (Object.keys(rp.prices) as RepairOp[]).filter((op) => rp.prices[op].sources.length > 0);
+  return (
+    <section className="alsec" aria-labelledby="me-rep" id="repairs">
+      <div>
+        <h2 className="alsec__t" id="me-rep">
+          {t('me.rep.t')}
+        </h2>
+        <div className="merep__txt">
+          <p>{t('me.rep.d', { years: rp.tyreLifeYears })}</p>
+          <p>{t('me.rep.check')}</p>
+          <p>{t('me.rep.typ', { n: f.num(rp.inspected) })}</p>
+        </div>
+      </div>
+      <div className="merep__scroll">
+        <table className="tbl tbl--prices">
+          <caption className="merep__cap">{t('me.rep.table')}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('me.rep.th.op')}</th>
+              {CLASSES.map((c) => (
+                <th scope="col" className="ta-e" key={c}>
+                  {keepHyphens(t(`rp.class.${c}`))}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          {ops.map((op) => {
+            const p = rp.prices[op];
+            return (
+              <tbody key={op}>
+                <tr>
+                  <th scope="row">
+                    {t(`rp.op.${op}`)}
+                    <small>{t('me.rep.per', { unit: t(`rp.unit.${p.unit}`) })}</small>
+                    {CHECK_ONLY.has(op) && <small>{t(`rp.worst.${op as 'engine'}`)}</small>}
+                  </th>
+                  {CLASSES.map((c) => (
+                    <td className="num ta-e" key={c} data-label={t(`rp.class.${c}`)}>
+                      <span>{p[c][0] === p[c][1] ? f.num(p[c][0]) : `${f.num(p[c][0])}–${f.num(p[c][1])}`}</span>
+                      {p.worst && <small className="merep__worst">{t('me.rep.worst', { aed: f.num(p.worst[c]) })}</small>}
+                    </td>
+                  ))}
+                </tr>
+                <tr className="merep__srcrow">
+                  <td colSpan={CLASSES.length + 1}>
+                    <div className="merep__src">
+                      <span className="merep__srclbl">{t('me.rep.th.src')}</span>
+                      {bySite(p.sources).map(([site, pages]) => (
+                        <span key={site} className="merep__site">
+                          {pages.map((s, i) => (
+                            <a key={s.url} className="link" href={s.url} target="_blank" rel="noreferrer" title={s.quote}>
+                              {i === 0 ? site : i + 1}
+                            </a>
+                          ))}
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            );
+          })}
+        </table>
+      </div>
+      <p className="alsec__sub">{t('me.rep.note')}</p>
     </section>
   );
 }
@@ -457,10 +554,11 @@ function Latest() {
 
 function Sources() {
   const { t, f } = useApp();
-  const items: [IconName, 'me.src1t' | 'me.src2t' | 'me.src3t', 'me.src1d' | 'me.src2d' | 'me.src3d'][] = [
+  const items: [IconName, 'me.src1t' | 'me.src2t' | 'me.src3t' | 'me.src4t', 'me.src1d' | 'me.src2d' | 'me.src3d' | 'me.src4d'][] = [
     ['gavel', 'me.src1t', 'me.src1d'],
     ['tag', 'me.src2t', 'me.src2d'],
     ['doc', 'me.src3t', 'me.src3d'],
+    ['doc', 'me.src4t', 'me.src4d'],
   ];
   return (
     <>

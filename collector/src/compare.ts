@@ -1,4 +1,5 @@
 import type { ResaleListing } from './cars24.ts';
+import type { RepairRisk } from './repairs.ts';
 
 /**
  * Resale value of an auction lot, from comparable cars for sale on resale sites.
@@ -43,6 +44,8 @@ export interface LotToValue {
   flags: string[];
   notes: string[];
   defects: string[];
+  /** What the lot's inspection report says no repair price covers: a flood, an engine that did not start, no engine. */
+  risks?: RepairRisk[];
 }
 
 export interface Comparable {
@@ -84,7 +87,11 @@ export type ValueNote =
   | 'far_years'
   /** Other versions of the model ("S 550" for an S 500). */
   | 'family'
-  | 'few';
+  | 'few'
+  /** The inspection report shows signs of a flood: damage no repair price covers, and a car that sells for less. */
+  | 'flood'
+  /** The engine did not start at the inspection: what it needs is not known. */
+  | 'no_start';
 
 export interface ResaleValue {
   value: number | null;
@@ -222,6 +229,7 @@ export function notComparable(lot: LotToValue): boolean {
   return (
     lot.flags.includes('salvage') ||
     lot.defects.length > 0 ||
+    lot.risks?.includes('no_engine') === true ||
     NOT_RUNNING.test(lot.title) ||
     lot.notes.some((n) => NOT_RUNNING.test(n))
   );
@@ -343,6 +351,15 @@ export function resaleValue(lot: LotToValue, index: ListingIndex): ResaleValue {
   if (lot.flags.some((f) => f === 'accident' || f === 'wrong_odometer' || f === 'insurance_cancelled')) {
     notes.push('condition');
     conf = lower(conf);
+  }
+  // What the inspection found that no price covers: the value and the repairs are then too uncertain for a firm advice.
+  if (lot.risks?.includes('flood')) {
+    notes.push('flood');
+    conf = 'low';
+  }
+  if (lot.risks?.includes('no_start')) {
+    notes.push('no_start');
+    conf = 'low';
   }
   return { value, low, high, count: n, conf, none: null, notes, comps: comps.slice(0, KEEP) };
 }
