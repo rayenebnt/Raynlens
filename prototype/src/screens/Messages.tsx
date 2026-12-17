@@ -9,6 +9,7 @@ import type { Fmt, Key, T } from '../lib/i18n';
 import { Icon, Logo, type IconName } from '../components/bits';
 import { Tpl } from '../components/lock';
 import { ruleName } from './Alerts';
+import { lotText } from '../lib/house';
 
 // A prototype page, outside the product: what Raynlens sends, by app notification, WhatsApp and email.
 // Every example is built from the collected lots, so the figures match the rest of the prototype; the final price is a sample.
@@ -29,17 +30,20 @@ function useSamples() {
   return useMemo(() => {
     const now = Date.now();
     const today = dubaiMidnight(now);
-    // The next closing day with good deals, else the next one, else the last of the data.
-    const open = openSales(now);
-    const sale = open.find((s) => s.good > 0) ?? open[0] ?? SALES[SALES.length - 1];
+    // The next closing day online with good deals, else the next one, else the last of the data.
+    const open = openSales(now).filter((s) => s.house === 'ea');
+    const online = SALES.filter((s) => s.house === 'ea');
+    const sale = open.find((s) => s.good > 0) ?? open[0] ?? online[online.length - 1] ?? SALES[SALES.length - 1];
     const saleAt = noonOf(sale.id);
     const rule = DEFAULT_ALERTS.rules[0];
-    const matches = matchesOf(rule).filter(isValued);
-    const best = [...VALUED].sort((a, b) => b.score - a.score);
+    // The examples follow lots online, whose bids move and close: Emirates Auction's.
+    const valued = VALUED.filter((c) => c.house === 'ea');
+    const matches = matchesOf(rule).filter(isValued).filter((c) => c.house === 'ea');
+    const best = [...valued].sort((a, b) => b.score - a.score);
     const match = matches[0] ?? best[0];
-    const close = VALUED.find((c) => c.id === SAMPLE_LOT) ?? best[0];
-    const near = VALUED.find((c) => c.bid >= c.maxBid * 0.9 && c.bid <= c.maxBid && c.id !== close.id && c.id !== match.id) ?? close;
-    const over = VALUED.find((c) => c.bid > c.maxBid && c.id !== match.id) ?? close;
+    const close = valued.find((c) => c.id === SAMPLE_LOT) ?? best[0];
+    const near = valued.find((c) => c.bid >= c.maxBid * 0.9 && c.bid <= c.maxBid && c.id !== close.id && c.id !== match.id) ?? close;
+    const over = valued.find((c) => c.bid > c.maxBid && c.id !== match.id) ?? close;
     const result = latestResults()[0];
     return { now, today, sale, saleAt, rule, matches: matches.length ? matches : best.slice(0, 3), match, close, near, over, result };
   }, []);
@@ -49,7 +53,8 @@ type Samples = ReturnType<typeof useSamples>;
 /** The words of a car in the alert texts (the same as in the alerts page). */
 const carVars = (c: Valued, t: T, f: Fmt) => ({
   name: c.name,
-  id: c.id,
+  id: c.num,
+  lot: lotText(c, t),
   year: c.year ?? '',
   bid: f.aed(c.bid),
   max: f.aed(c.maxBid),
@@ -465,7 +470,7 @@ function mailOf(k: Mail, s: Samples, t: T, f: Fmt, owner: string): MailView {
                 <li key={c.id}>
                   <b>{c.name}</b>
                   <span className="num">
-                    {[c.year, c.km !== null ? f.km(c.km) : null, t('car.lot', { id: c.id })].filter((x) => x !== null).join(' · ')}
+                    {[c.year, c.km !== null ? f.km(c.km) : null, lotText(c, t)].filter((x) => x !== null).join(' · ')}
                   </span>
                   <span className="num">
                     {t('ms.e.score', { score: c.score })} · {t('ms.e.max', { aed: f.aed(c.maxBid) })}

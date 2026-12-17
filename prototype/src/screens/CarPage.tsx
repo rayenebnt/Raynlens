@@ -3,7 +3,8 @@ import { cx, isPaid, SAMPLE_LOT, useApp } from '../lib/app';
 import { Icon } from '../components/bits';
 import { Locked } from '../components/lock';
 import { CarMeta } from './list/model';
-import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, LiveBox, NoValue, Photo, TotalCost, Verdict, WatchOuts } from './car/parts';
+import { lotText } from '../lib/house';
+import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoValue, Photo, TotalCost, Verdict, WatchOuts } from './car/parts';
 
 // Screen 4, the car analysis: the photo on the left, the verdict on the right, details below.
 // Screen 5 is the same page for a visitor or a free account: the paid figures blur and the offers take the advice's place.
@@ -34,8 +35,9 @@ export function CarPage({ id }: { id: string }) {
               <p className="ctitle__meta num">
                 <CarMeta car={car} />
                 <span aria-hidden="true">·</span>
-                <span>{t('car.lot', { id: car.id })}</span>
+                <span>{lotText(car, t)}</span>
               </p>
+              <HouseStrip car={car} />
             </header>
             {sample && (
               <p className="sample">

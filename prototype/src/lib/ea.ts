@@ -1,5 +1,5 @@
-// The words Emirates Auction writes on its lot pages (in English), in French and Arabic.
-// A value that is not here is shown as the site writes it.
+// The words the auction houses write on their car pages (in English), in French and Arabic: Emirates Auction's, then
+// Marhaba's (its body styles, colours, declared damage and state). A value that is not here is shown as the site writes it.
 
 import type { Lang } from './i18n';
 
@@ -40,6 +40,7 @@ const WORDS: Record<string, Words> = {
   unknown: { fr: 'Inconnue', ar: 'غير معروف' },
   // keys
   'no keys': { fr: 'Aucune', ar: 'لا يوجد' },
+  yes: { fr: 'Oui', ar: 'نعم' },
   // countries
   japan: { fr: 'Japon', ar: 'اليابان' },
   'united states': { fr: 'États-Unis', ar: 'الولايات المتحدة' },
@@ -87,9 +88,51 @@ const WORDS: Record<string, Words> = {
   'brand new': { fr: 'Neuve', ar: 'جديدة' },
   'classic car': { fr: 'Voiture de collection', ar: 'سيارة كلاسيكية' },
   'not working': { fr: 'Ne fonctionne pas', ar: 'لا تعمل' },
+  // Marhaba: body, fuel and colours
+  sedan: { fr: 'Berline', ar: 'سيدان' },
+  minivan: { fr: 'Monospace', ar: 'ميني فان' },
+  pickup: { fr: 'Pick-up', ar: 'بيك أب' },
+  wagon: { fr: 'Break', ar: 'ستيشن واجن' },
+  truck: { fr: 'Camion', ar: 'شاحنة' },
+  convertible: { fr: 'Cabriolet', ar: 'مكشوفة' },
+  'hybrid e/p': { fr: 'Hybride', ar: 'هايبرد' },
+  gray: { fr: 'Gris', ar: 'رمادي' },
+  'dark green': { fr: 'Vert foncé', ar: 'أخضر داكن' },
+  golden: { fr: 'Doré', ar: 'ذهبي' },
+  purple: { fr: 'Violet', ar: 'بنفسجي' },
+  charcoal: { fr: 'Anthracite', ar: 'فحمي' },
+  'light blue': { fr: 'Bleu clair', ar: 'أزرق فاتح' },
+  usa: { fr: 'États-Unis', ar: 'الولايات المتحدة' },
+  korea: { fr: 'Corée', ar: 'كوريا' },
+  europe: { fr: 'Europe', ar: 'أوروبا' },
+  china: { fr: 'Chine', ar: 'الصين' },
+  // Marhaba: the damage and the state it declares
+  'front end': { fr: 'Avant', ar: 'الواجهة الأمامية' },
+  'rear end': { fr: 'Arrière', ar: 'الواجهة الخلفية' },
+  rear: { fr: 'Arrière', ar: 'الخلف' },
+  'front & rear': { fr: 'Avant et arrière', ar: 'الأمام والخلف' },
+  side: { fr: 'Côté', ar: 'الجانب' },
+  'left side': { fr: 'Côté gauche', ar: 'الجانب الأيسر' },
+  'right side': { fr: 'Côté droit', ar: 'الجانب الأيمن' },
+  'left & right side': { fr: 'Côtés gauche et droit', ar: 'الجانبان الأيسر والأيمن' },
+  'left front': { fr: 'Avant gauche', ar: 'الأمام الأيسر' },
+  'right front': { fr: 'Avant droit', ar: 'الأمام الأيمن' },
+  'minor dent/scratches': { fr: 'Petites bosses, rayures', ar: 'انبعاجات وخدوش بسيطة' },
+  'minor dent': { fr: 'Petite bosse', ar: 'انبعاج بسيط' },
+  'minor scratches': { fr: 'Petites rayures', ar: 'خدوش بسيطة' },
+  'normal ware': { fr: 'Usure normale', ar: 'استهلاك عادي' },
+  'normal wear': { fr: 'Usure normale', ar: 'استهلاك عادي' },
+  'water/flood': { fr: 'Eau, inondation', ar: 'مياه، غرق' },
+  undercarriage: { fr: 'Dessous de caisse', ar: 'الهيكل السفلي' },
+  'all over': { fr: 'Partout', ar: 'في كل أنحاء السيارة' },
+  'run & drive': { fr: 'Démarre et roule', ar: 'تعمل وتسير' },
+  'no start': { fr: 'Ne démarre pas', ar: 'لا تشتغل' },
+  ready: { fr: 'Prête', ar: 'جاهزة' },
+  others: { fr: 'Autres', ar: 'أخرى' },
   // the sale's conditions
   "conditional on provider's approval": { fr: "Soumise à l'accord du vendeur", ar: 'خاضع لموافقة المزوّد' },
   'to be sold as is where is': { fr: "Vendue en l'état, là où elle se trouve", ar: 'تباع بحالتها الراهنة وفي موقعها' },
+  'buyer fee applies (amount not published)': { fr: 'Frais acheteur (montant non publié)', ar: 'تُطبَّق رسوم المشتري (القيمة غير منشورة)' },
   '5% vat will be applied to final auction price': { fr: 'TVA de 5\u00a0% sur le prix final', ar: 'تطبق ضريبة القيمة المضافة \u20665%\u2069 على السعر النهائي' },
   'the vehicle will be delivered by the company recovery only according to the set prices.': {
     fr: 'Livrée uniquement par le dépanneur de la société, à ses tarifs',

@@ -1,9 +1,11 @@
-import { BAND_COUNT, CARS, DATA_AT } from '../lib/data';
+import { BAND_COUNT, CARS, DATA_AT, type Car, type House } from '../lib/data';
 import { useLive } from '../lib/live';
 import { CALENDAR_HREF, cx, useApp } from '../lib/app';
+import type { Key } from '../lib/i18n';
+import { houseName } from '../lib/house';
 import { useNow } from '../lib/time';
-import { BandIcon, Countdown } from '../components/bits';
-import { ListSheets, useListModel, type ListUi } from './list/model';
+import { BandIcon, Countdown, HallTime } from '../components/bits';
+import { countBy, ListSheets, useListModel, type ListUi } from './list/model';
 import { ListPicks } from './list/ListPicks';
 import { GainTape } from './Gain';
 
@@ -16,7 +18,7 @@ export function SaleList({ ui, setUi }: { ui: ListUi; setUi(ui: ListUi): void })
   return (
     <main id="main" className="sale">
       <GainTape scope="all" />
-      <SaleHead />
+      <SaleHead houses={ui.filters.houses} />
       <ListPicks m={m} />
       <ListSheets m={m} />
     </main>
@@ -25,13 +27,18 @@ export function SaleList({ ui, setUi }: { ui: ListUi; setUi(ui: ListUi): void })
 
 // ---------------------------------------------------------------- sale header
 
-export function SaleHead() {
+/** The sale's head: every house's cars, or one house's when the filter keeps one. */
+export function SaleHead({ houses }: { houses: House[] }) {
   const { t, f } = useApp();
   const { state } = useLive();
-  // Live: the sale on Emirates Auction, and the page with it. With the server, only while the page follows the sale.
-  // The pill keeps its room when it hides, and the data line the room of its longest texts (LiveRoom): the head does not
-  // move when the connection state changes.
-  const live = state === 'file' || state === 'live';
+  const one = houses.length === 1 ? houses[0] : null;
+  const cars = one ? CARS.filter((c) => c.house === one) : CARS;
+  const bands = one ? countBy(cars, (c) => c.band) : BAND_COUNT;
+  const say = (all: Key, ea: Key, mh: Key) => t(one === 'mh' ? mh : one === 'ea' ? ea : all);
+  // Live: the bids on Emirates Auction, and the page with them. With the server, only while the page follows the sale.
+  // Marhaba's bids are called in the hall, which Raynlens does not follow. The pill keeps its room when it hides, and
+  // the data line the room of its longest texts (LiveRoom): the head does not move when the connection state changes.
+  const live = (state === 'file' || state === 'live') && one !== 'mh';
   return (
     <section className="shead" aria-labelledby="page-title">
       <div className="wrap shead__in">
@@ -44,18 +51,18 @@ export function SaleHead() {
               /
             </span>
             <span className="lbl" aria-current="page">
-              {t('house')}
+              {one ? houseName(one, t) : t('h.allHouses')}
             </span>
           </nav>
           <p className="kicker m-only">
-            <span className="lbl">{t('sale.kicker')}</span>
+            <span className="lbl">{say('sale.kickerAll', 'sale.kicker', 'sale.kickerMh')}</span>
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           <h1 id="page-title" tabIndex={-1}>
-            {t('sale.name')}
+            {say('sale.nameAll', 'sale.name', 'sale.nameMh')}
           </h1>
           <p className="shead__meta d-only">
-            {t('sale.meta')}
+            {say('sale.metaAll', 'sale.meta', 'sale.metaMh')}
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           <p className={cx('shead__data', state === 'lost' && 'is-lost')}>
@@ -68,37 +75,35 @@ export function SaleHead() {
         <dl className="stats">
           <div>
             <dt className="lbl">{t('stat.cars')}</dt>
-            <dd className="num">{f.num(CARS.length)}</dd>
+            <dd className="num">{f.num(cars.length)}</dd>
           </div>
           <div className="is-good">
             <dt className="lbl">{t('stat.good')}</dt>
             <dd className="num">
-              <BandIcon band="good" size={10} /> {BAND_COUNT.good}
+              <BandIcon band="good" size={10} /> {f.num(bands.good ?? 0)}
             </dd>
           </div>
           <div className="is-fair d-only">
             <dt className="lbl">{t('stat.fair')}</dt>
             <dd className="num">
-              <BandIcon band="fair" size={10} /> {BAND_COUNT.fair}
+              <BandIcon band="fair" size={10} /> {f.num(bands.fair ?? 0)}
             </dd>
           </div>
           <div className="is-risky d-only">
             <dt className="lbl">{t('stat.risky')}</dt>
             <dd className="num">
-              <BandIcon band="risky" size={10} /> {BAND_COUNT.risky}
+              <BandIcon band="risky" size={10} /> {f.num(bands.risky ?? 0)}
             </dd>
           </div>
           <div className="is-none d-only">
             <dt className="lbl">{t('stat.none')}</dt>
             <dd className="num">
-              <BandIcon band="none" size={10} /> {f.num(BAND_COUNT.none)}
+              <BandIcon band="none" size={10} /> {f.num(bands.none ?? 0)}
             </dd>
           </div>
           <div className="stats__next">
-            <dt className="lbl">{t('stat.next')}</dt>
-            <dd>
-              <NextClose />
-            </dd>
+            <dt className="lbl">{t(one === 'mh' ? 'stat.nextSale' : 'stat.next')}</dt>
+            <dd>{one === 'mh' ? <NextSale cars={cars} /> : <NextClose />}</dd>
           </div>
         </dl>
       </div>
@@ -144,8 +149,16 @@ function LiveRoom() {
   );
 }
 
+/** The next lot to close online. A live sale's cars do not close one by one on a clock: they are left out. */
 function NextClose() {
   const now = useNow();
-  const next = CARS.reduce((m, c) => (c.endsAt > now && c.endsAt < m ? c.endsAt : m), Infinity);
+  const next = CARS.reduce((m, c) => (!c.hall && c.endsAt > now && c.endsAt < m ? c.endsAt : m), Infinity);
   return Number.isFinite(next) ? <Countdown endsAt={next} /> : <span className="cd cd--closed">—</span>;
+}
+
+/** The live sale under way, or the next one to start. */
+function NextSale({ cars }: { cars: Car[] }) {
+  const now = useNow();
+  const hall = cars.reduce<Car['hall']>((m, c) => (c.hall && c.hall.endsAt > now && (!m || c.hall.at < m.at) ? c.hall : m), null);
+  return hall ? <HallTime hall={hall} /> : <span className="cd cd--closed">—</span>;
 }

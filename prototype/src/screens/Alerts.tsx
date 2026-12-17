@@ -5,7 +5,8 @@ import { BEFORE, CHANNELS, DEFAULT_ALERTS, feedOf, matchesOf, type AlertRule, ty
 import { foundersLeft, PRICE } from '../lib/plans';
 import { useEvery } from '../lib/time';
 import type { Fmt, T } from '../lib/i18n';
-import { BandIcon, Icon, type IconName } from '../components/bits';
+import { BandIcon, HouseMark, Icon, type IconName } from '../components/bits';
+import { lotText, priceKey } from '../lib/house';
 
 // Alerts (Pro): the latest messages, the saved searches, and the reminders on followed cars.
 // Other plans see what Pro adds, with the sample searches of a Pro account as a preview.
@@ -121,7 +122,9 @@ function FeedRow({ item, now, isNew }: { item: FeedItem; now: number; isNew: boo
   const v = isValued(c) ? c : null;
   const vars = {
     name: c.name,
-    id: c.id,
+    id: c.num,
+    lot: lotText(c, t),
+    price: c.hall ? t(priceKey(c)) : '',
     year: c.year ?? '',
     bid: f.aed(c.bid),
     max: v ? f.aed(v.maxBid) : '—',
@@ -131,6 +134,8 @@ function FeedRow({ item, now, isNew }: { item: FeedItem; now: number; isNew: boo
     n: Math.round((c.endsAt - item.at) / 60_000),
     rule: item.rule ? ruleName(item.rule, t) : '',
   };
+  // A car of a live sale does not close: the reminder is for the start of its sale.
+  const kind = item.kind === 'close' && c.hall ? 'hall' : item.kind;
   return (
     <li className={cx('feed__i', `is-${item.kind}`, isNew && 'is-new')}>
       <span className="feed__ic" aria-hidden="true">
@@ -139,11 +144,11 @@ function FeedRow({ item, now, isNew }: { item: FeedItem; now: number; isNew: boo
       <div className="feed__body">
         <p className="feed__t">
           <a className="stretch" href={lotHref(c.id)}>
-            {t(`fd.${item.kind}.t`, vars)}
+            {t(`fd.${kind}.t`, vars)}
           </a>
           {isNew && <span className="feed__new">{t('al.new')}</span>}
         </p>
-        <p className="feed__d">{t(`fd.${item.kind}.d`, vars)}</p>
+        <p className="feed__d">{t(`fd.${kind}.d`, vars)}</p>
       </div>
       <time className="feed__at num" dateTime={new Date(item.at).toISOString()}>
         {ago(item.at, now, t, f)}
@@ -237,9 +242,10 @@ function MatchRow({ car }: { car: Car }) {
   return (
     <li className="mrow">
       <a className="mrow__name" href={lotHref(car.id)}>
+        <HouseMark house={car.house} />
         {car.name} {car.year}
       </a>
-      <span className="mrow__lot num">{t('list.lot', { id: car.id })}</span>
+      <span className="mrow__lot num">{lotText(car, t)}</span>
       <span className="mrow__likely num">
         <span className="sr">{t('v.maxBid')}: </span>
         {isValued(car) ? f.aedK(car.maxBid) : '—'}

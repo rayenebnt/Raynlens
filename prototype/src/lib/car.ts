@@ -16,7 +16,9 @@ import {
   type CostBasis,
   type DepositRule,
 } from './money';
-import type { City, Comparable, Confidence, Fees, NoValue, PhotoSheets, PhotoSpot, Repairs, SnapshotLot, ValueNote } from './snapshot';
+import type { City, Comparable, Confidence, Fees, House, NoValue, PhotoSheets, PhotoSpot, Repairs, SnapshotLot, ValueNote } from './snapshot';
+
+export type { House } from './snapshot';
 
 export type Conf = Confidence;
 /** GCC, imported from the US, imported from elsewhere, or not said by the site. */
@@ -37,8 +39,39 @@ export interface Photo {
   height: number;
 }
 
+/**
+ * A live sale at the auction house, in the hall and online at the same time (Marhaba): the cars come up one after
+ * another, in their run order, from its start. Times in ms.
+ */
+export interface Hall {
+  id: number;
+  at: number;
+  /** When the sale ends: as its page says, else HALL_HOURS after its start. */
+  endsAt: number;
+  /** "Sharjah Al Sajaa Branch", when the sale page says. */
+  branch: string | null;
+  /** The car's place in the run order, when the sale page shows it. */
+  run: number | null;
+  /** Cars in the sale. */
+  cars: number | null;
+  /** The starting price the house sets, and the highest bid placed online before the sale (AED). */
+  start: number | null;
+  prebid: number | null;
+}
+
+/** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight. */
+export const HALL_HOURS = 8;
+
 export interface Car {
+  /** Unique across the houses: the lot number for Emirates Auction, mh-<number> for Marhaba. */
   id: string;
+  house: House;
+  /** The car's number at its house. */
+  num: string;
+  /** Its live sale (Marhaba); null for an online lot, which closes on its own (Emirates Auction). */
+  hall: Hall | null;
+  /** The damage and the state the house declares, as written (Marhaba). */
+  declared: { damage: string[]; state: string[] } | null;
   /** Make and model: "Toyota Land Cruiser". */
   name: string;
   /** As the site writes it: "2008 Toyota Land Cruiser". */
@@ -62,9 +95,13 @@ export interface Car {
   defects: string[];
   features: string[];
   conditions: string[];
+  /** Current bid; for a car of a live sale, its price before the sale (starting price or online pre-bid). */
   bid: number;
   bids: number;
   step: number;
+  /** The house gives the step (else 100 AED is assumed, for the max bid). */
+  stepKnown: boolean;
+  /** When the lot closes; for a car of a live sale, when its sale starts. */
   endsAt: number;
   /** Its main photo, beside the page. */
   photo: Photo | null;
@@ -119,6 +156,30 @@ export interface Valued extends Car {
 
 export const isValued = (c: Car): c is Valued => c.resale !== null;
 
+/** The key of a lot across the houses: two houses can use the same number. */
+export const keyOf = (l: Pick<SnapshotLot, 'id' | 'house'>) => (l.house === 'mh' ? `mh-${l.id}` : String(l.id));
+/** Until when the car can still be bought: its lot's close, or the end of its live sale. */
+export const openUntil = (c: Pick<Car, 'hall' | 'endsAt'>) => (c.hall ? c.hall.endsAt : c.endsAt);
+export const isOpen = (c: Pick<Car, 'hall' | 'endsAt'>, now: number) => openUntil(c) > now;
+/** A car of a live sale whose sale has started: it comes up at some point of the sale. */
+export const isSelling = (c: Pick<Car, 'hall'>, now: number) => !!c.hall && c.hall.at <= now && now < c.hall.endsAt;
+
+const HOUR = 3_600_000;
+function hallOf(l: SnapshotLot): Hall | null {
+  const s = l.sale;
+  if (!s) return null;
+  const at = Date.parse(s.at);
+  return {
+    id: s.id,
+    at,
+    endsAt: s.endsAt ? Date.parse(s.endsAt) : at + HALL_HOURS * HOUR,
+    branch: s.branch,
+    run: s.run,
+    cars: s.cars,
+    start: s.start ?? null,
+    prebid: s.prebid ?? null,
+  };
+}
 export const basisOf = (c: Car): CostBasis => ({ fees: c.fees, vat: c.vat, city: c.city, repairs: c.repairs?.cost ?? null });
 /** The deposit to bid up to this price. */
 export const depositAt = (c: Car, price: number) => depositFor(c.depositRule, price);
@@ -144,8 +205,15 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
   const basis: CostBasis = { fees, vat, city: l.city, repairs: repairs?.cost ?? null };
   const r = l.resale;
   const name = [l.make, l.model].filter(Boolean).join(' ') || l.title.replace(/^\d{4}\s+/, '');
+  const hall = hallOf(l);
+  // A car of a live sale with no price yet: a score at a price of nothing would say nothing.
+  const unpriced = hall !== null && l.price === null;
   const car: Car = {
-    id: String(l.id),
+    id: keyOf(l),
+    house: l.house ?? 'ea',
+    num: String(l.id),
+    hall,
+    declared: l.declared ?? null,
     name,
     title: l.title,
     make: l.make ?? '',
@@ -169,6 +237,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     bid,
     bids: l.bids,
     step,
+    stepKnown: l.step !== null && l.step !== undefined,
     endsAt: l.endsAt ? Date.parse(l.endsAt) : 0,
     photo: l.photo ? photoOf(l.photo, sheets) : null,
     photos: l.photos,
@@ -188,7 +257,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     compsTotal: r.count,
     conf: null,
     valueNotes: r.notes,
-    none: r.none ?? 'no_comparables',
+    none: unpriced && r.value !== null ? 'no_price' : (r.none ?? 'no_comparables'),
     nearest: r.nearest ?? null,
     costs: 0,
     profit: null,
@@ -197,7 +266,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     score: null,
     band: 'none',
   };
-  if (r.value === null || r.conf === null) return priced(car, bid, l.bids);
+  if (r.value === null || r.conf === null || unpriced) return priced(car, bid, l.bids);
   const valued: Car = {
     ...car,
     resale: r.value,
@@ -236,9 +305,13 @@ export const byEarly = (a: Car, b: Car) => Number(isEarly(a)) - Number(isEarly(b
 /** The repairs a report is sure of: neither the diagnosis nor a point to check. */
 export const fixesOf = (r: Repairs) => r.lines.filter((l) => l.kind === 'fix' && l.op !== 'diagnosis').length;
 
+/** Marhaba: the damage it declares that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
+export const heavyOf = (c: Pick<Car, 'house' | 'defects'>) => (c.house === 'mh' ? c.defects : []);
+
 /** The sentence of the total cost that says where its repairs come from, on the site and in the extension. */
 export function repairsSay(from: Repairs['basis'], fixes: number, lines: number) {
   if (from === 'typical') return 'tc.repTypical';
+  if (from === 'damage') return !lines ? 'tc.repDamageNone' : !fixes ? 'tc.repDamageCheck' : fixes === 1 ? 'tc.repDamageOne' : 'tc.repDamage';
   if (!lines) return 'tc.repNone';
   if (!fixes) return 'tc.repCheck';
   return fixes === 1 ? 'tc.repOne' : 'tc.rep';
@@ -255,7 +328,7 @@ export function sampleOf(cars: Car[]): string {
   return (
     cars
       .filter(isValued)
-      .filter((c) => c.photo && c.detailed && c.maxBid > 0)
+      .filter((c) => c.house === 'ea' && c.photo && c.detailed && c.maxBid > 0)
       .sort(
         (a, b) =>
           byEarly(a, b) ||
@@ -301,6 +374,8 @@ export type WatchKey =
   | 'km'
   | 'approval'
   | 'recovery'
+  | 'abroad'
+  | 'buyerFee'
   | 'early'
   | 'conf';
 export interface Watch {
@@ -331,18 +406,23 @@ export function watchOuts(c: Car): Watch[] {
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
   if (c.conditions.some((x) => /provider'?s approval/i.test(x))) out.push({ key: 'approval', level: 'fair' });
   if (c.conditions.some((x) => /company recovery/i.test(x))) out.push({ key: 'recovery', level: 'fair' });
+  // A car of a live sale waiting in a yard abroad: its transport home and its customs are not counted.
+  if (c.hall && c.yard && /\boman\b/i.test(c.yard)) out.push({ key: 'abroad', level: 'fair' });
+  if (c.conditions.some((x) => /buyer fee applies/i.test(x))) out.push({ key: 'buyerFee', level: 'fair' });
   if (isEarly(c)) out.push({ key: 'early', level: 'fair' });
   if (c.conf === 'low') out.push({ key: 'conf', level: 'fair' });
   return out;
 }
 
 /** What is in the car's favour, to balance the attention points. */
-export type CheckKey = 'gcc' | 'report' | 'keys' | 'clean';
+export type CheckKey = 'gcc' | 'report' | 'keys' | 'runs' | 'clean';
 export function checks(c: Car): CheckKey[] {
   const out: CheckKey[] = [];
   if (c.specs === 'GCC') out.push('gcc');
   if (c.report) out.push('report');
-  if (c.keys && Number(c.keys) > 0) out.push('keys');
+  if (c.keys && (Number(c.keys) > 0 || /^yes$/i.test(c.keys))) out.push('keys');
+  // The house's own word, not an inspection: it says the car starts and drives.
+  if (c.declared?.state.some((x) => /run\s*&\s*drive/i.test(x)) && !c.declared.state.some((x) => /no start/i.test(x))) out.push('runs');
   // Many lots list nothing even when damaged: "nothing reported" only counts with an inspection report that finds nothing
   // to repair.
   const r = c.repairs;

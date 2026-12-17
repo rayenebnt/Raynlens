@@ -1,21 +1,22 @@
 // npm run snapshot: gives the prototype a picture of the collected data, as it stands now.
 //
-//   <prototype>/public/data/lots.json   the cars of the open lots, with their resale value and comparables
-//   <prototype>/public/photos/s<n>.jpg  the main photo of each of them, six to a sheet (sheets.ts)
+//   <prototype>/public/data/lots.json   the cars of the open lots of Emirates Auction and of Marhaba's sales to come, with
+//                                       their resale value and comparables
+//   <prototype>/public/photos/s<n>-<hash>.jpg  the main photo of each of them, six to a sheet (sheets.ts)
 //
 //   npm run snapshot -- --no-photos     with the photos already downloaded only
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { indexListings } from './compare.ts';
 import { config } from './config.ts';
 import { getBytes } from './http.ts';
+import { dubaiDay } from './marhaba.ts';
 import { photoAt } from './normalize.ts';
-import { SHEETS, writeSheets } from './sheets.ts';
+import { fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
 import { openStore } from './store.ts';
-import type { LotRow } from './store.ts';
-import { lotView, repairBookOf, repairPricesOf } from './view.ts';
+import { hallSalesOf, lotView, mhLotView, repairBookOf, repairPricesOf } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
 const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', default: false } } });
@@ -36,52 +37,109 @@ const viewed = open.flatMap((l) => {
   return v ? [{ row: l, view: v }] : [];
 });
 const rows = viewed.map((x) => x.row);
+
+// Marhaba: the cars of its sales to come, from today on (Dubai time).
+const today = dubaiDay(new Date());
+const mhSales = store.mhSales();
+const saleById = new Map(mhSales.map((s) => [s.id, s]));
+const mhCars = store.mhCars(today);
+const mhViewed = mhCars.flatMap((c) => {
+  const v = mhLotView(c, c.saleId === null ? null : (saleById.get(c.saleId) ?? null), index);
+  return v ? [{ car: c, view: v }] : [];
+});
+
 const out = join(config.prototypeDir, 'public');
 const at = new Date().toISOString();
+/** A lot's key: its house and its number (two houses can use the same number). */
+const keyOf = (l: Pick<SnapshotLot, 'house' | 'id'>) => (l.house === 'mh' ? `mh-${l.id}` : String(l.id));
+
+interface PhotoJob {
+  key: string;
+  /** The file kept in data/photos. */
+  file: string;
+  /** Where to download it from, when it is not kept yet. */
+  url: string | null;
+  /** Marhaba's photos come at any size: they are cut to the site's shape before they are kept. */
+  fit: boolean;
+  endsAt: string;
+  valued: boolean;
+}
 
 /**
  * Downloads the main photo of each lot (once: they are kept in data/photos) and puts them in sheets beside the prototype.
  * The cars with a resale value come first, the ones the site shows most, then the others; each group by closing time,
  * so that a page loads few sheets.
  */
-async function photos(lots: LotRow[], valued: Set<number>): Promise<Map<number, PhotoSpot>> {
-  const cache = join(dirname(config.dbPath), 'photos');
-  mkdirSync(cache, { recursive: true });
-  const cached: { id: number; file: string }[] = [];
+async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>; soon: Set<string> }> {
+  const cached: { id: string; file: string }[] = [];
+  /** The Marhaba cars whose photo is still the red "Coming Soon" card: no photo of the car. */
+  const soon = new Set<string>();
   let fetched = 0;
-  for (const l of lots) {
-    const file = join(cache, `${l.id}.jpg`);
-    if (!args['no-photos'] && !existsSync(file) && l.image) {
+  for (const j of jobs) {
+    if (!args['no-photos'] && !existsSync(j.file) && j.url) {
       try {
-        const { data } = await getBytes(photoAt(l.image, PHOTO_W, PHOTO_H));
+        const { data } = await getBytes(j.url);
         if (data?.length) {
-          writeFileSync(file, data);
+          writeFileSync(j.file, j.fit ? fitJpeg(data) : data);
           fetched += 1;
           if (fetched % 200 === 0) console.log(`photos: ${fetched} downloaded`);
         }
       } catch (err) {
-        console.log(`photo of lot ${l.id}: ${(err as Error).message}`);
+        console.log(`photo of lot ${j.key}: ${(err as Error).message}`);
       }
     }
-    if (existsSync(file)) cached.push({ id: l.id, file });
+    if (!existsSync(j.file)) continue;
+    if (j.fit && isComingSoon(readFileSync(j.file))) soon.add(j.key);
+    else cached.push({ id: j.key, file: j.file });
   }
-  const ends = new Map(lots.map((l) => [l.id, l.ends_at ?? '']));
-  cached.sort((a, b) => Number(valued.has(b.id)) - Number(valued.has(a.id)) || (ends.get(a.id) ?? '').localeCompare(ends.get(b.id) ?? '') || a.id - b.id);
+  const order = new Map(jobs.map((j) => [j.key, j]));
+  cached.sort((a, b) => {
+    const x = order.get(a.id);
+    const y = order.get(b.id);
+    return Number(y?.valued) - Number(x?.valued) || (x?.endsAt ?? '').localeCompare(y?.endsAt ?? '') || a.id.localeCompare(b.id);
+  });
   const dir = join(out, 'photos');
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const spots = writeSheets(cached, dir);
-  console.log(`photos: ${fetched} downloaded, ${spots.size} of ${lots.length} cars with a photo, in ${Math.ceil(spots.size / 6)} sheets`);
-  return spots;
+  console.log(
+    `photos: ${fetched} downloaded, ${spots.size} of ${jobs.length} cars with a photo, in ${Math.ceil(spots.size / 6)} sheets` +
+      ` (${soon.size} Marhaba "Coming Soon" cards left out)`,
+  );
+  return { spots, soon };
 }
 
-const base = viewed.map((x) => x.view);
-const spots = await photos(rows, new Set(base.filter((l) => l.resale.value !== null).map((l) => l.id)));
+const base: Omit<SnapshotLot, 'photo'>[] = [...viewed.map((x) => x.view), ...mhViewed.map((x) => x.view)];
+const cache = join(dirname(config.dbPath), 'photos');
+mkdirSync(cache, { recursive: true });
+const jobs: PhotoJob[] = [
+  ...viewed.map(({ row, view }) => ({
+    key: keyOf(view),
+    file: join(cache, `${row.id}.jpg`),
+    url: row.image ? photoAt(row.image, PHOTO_W, PHOTO_H) : null,
+    fit: false,
+    endsAt: view.endsAt ?? '',
+    valued: view.resale.value !== null,
+  })),
+  ...mhViewed.flatMap(({ car, view }) => {
+    const url = car.photos[0];
+    return url
+      ? [{ key: keyOf(view), file: join(cache, mhPhotoName(car.id, url)), url, fit: true, endsAt: view.endsAt ?? '', valued: view.resale.value !== null }]
+      : [];
+  }),
+];
+const { spots, soon } = await photos(jobs);
 
-const lots: SnapshotLot[] = base.map((l) => ({ ...l, photo: spots.get(l.id) ?? null }));
+const lots: SnapshotLot[] = base.map((l) => {
+  const k = keyOf(l);
+  // The "Coming Soon" card is no photo of the car: it is not counted among the car's photos either.
+  return { ...l, photos: soon.has(k) ? Math.max(0, l.photos - 1) : l.photos, photo: spots.get(k) ?? null };
+});
+const mhLots = lots.filter((l) => l.house === 'mh');
 const snapshot: Snapshot = {
   at,
   auction: { name: 'Emirates Auction', open: open.length, cars: rows.length, withDetails: rows.filter((r) => r.detail).length },
+  marhaba: hallSalesOf(mhSales, mhLots, store.lastMhPullAt(), today),
   resale: [{ name: 'Cars24', listed: index.listed }],
   photoSheets: SHEETS,
   lots,
@@ -90,19 +148,24 @@ const snapshot: Snapshot = {
 mkdirSync(join(out, 'data'), { recursive: true });
 writeFileSync(join(out, 'data', 'lots.json'), JSON.stringify(snapshot));
 
-const valued = lots.filter((l) => l.resale.value !== null);
-const why = (k: string) => lots.filter((l) => l.resale.none === k).length;
-console.log(
-  `snapshot: ${lots.length} lots · ${valued.length} with a resale value ` +
-    `(${valued.filter((l) => l.resale.conf === 'high').length} high, ${valued.filter((l) => l.resale.conf === 'medium').length} medium, ` +
-    `${valued.filter((l) => l.resale.conf === 'low').length} low) · no value: ${why('unknown_car')} car unknown, ` +
-    `${why('not_comparable')} not comparable, ${why('too_far')} only cars more than four years apart, ${why('no_comparables')} nothing to compare with`,
-);
+for (const [house, list] of [
+  ['Emirates Auction', lots.filter((l) => l.house === 'ea')],
+  ['Marhaba', mhLots],
+] as const) {
+  const valued = list.filter((l) => l.resale.value !== null);
+  const why = (k: string) => list.filter((l) => l.resale.none === k).length;
+  console.log(
+    `snapshot: ${house} ${list.length} lots · ${valued.length} with a resale value ` +
+      `(${valued.filter((l) => l.resale.conf === 'high').length} high, ${valued.filter((l) => l.resale.conf === 'medium').length} medium, ` +
+      `${valued.filter((l) => l.resale.conf === 'low').length} low) · no value: ${why('unknown_car')} car unknown, ` +
+      `${why('not_comparable')} not comparable, ${why('too_far')} only cars more than four years apart, ${why('no_comparables')} nothing to compare with`,
+  );
+}
 const fromReport = lots.filter((l) => l.repairs?.basis === 'report');
 console.log(
   `repairs: ${fromReport.length} lots from their inspection report, ${lots.filter((l) => l.repairs?.basis === 'typical').length} typical of ` +
-    `${book.inspected} inspected cars, ${lots.filter((l) => !l.repairs).length} without`,
+    `${book.inspected} inspected cars, ${lots.filter((l) => l.repairs?.basis === 'damage').length} from declared damage, ${lots.filter((l) => !l.repairs).length} without`,
 );
-console.log(`${open.length - rows.length} other vehicles left out (motorbikes, buses, trucks, machines, boats)`);
+console.log(`${open.length - rows.length} other vehicles left out (motorbikes, buses, trucks, machines, boats); Marhaba: ${mhCars.length - mhLots.length} left out`);
 console.log(`written to ${join(out, 'data', 'lots.json')} and ${join(out, 'photos')}`);
 store.close();

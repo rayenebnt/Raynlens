@@ -243,8 +243,10 @@ const RANK: Record<Band, number> = { good: 0, fair: 1, risky: 2, none: 3 };
 function PanelShot() {
   const { t, f, canSee } = useApp();
   // A list as Emirates Auction shows it: the cars of the first day of the sale.
-  const first = dayIdOf(Math.min(...CARS.map((c) => c.endsAt)));
-  const page = CARS.filter((c) => dayIdOf(c.endsAt) === first);
+  // A page of Emirates Auction: the extension marks its lots only.
+  const ea = CARS.filter((c) => c.house === 'ea');
+  const first = dayIdOf(Math.min(...ea.map((c) => c.endsAt)));
+  const page = ea.filter((c) => dayIdOf(c.endsAt) === first);
   const good = page.filter((c) => c.band === 'good').length;
   const top = page
     .filter(isValued)

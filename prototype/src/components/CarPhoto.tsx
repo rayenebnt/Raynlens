@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { Car } from '../lib/data';
 import { cx, useApp } from '../lib/app';
@@ -7,12 +8,14 @@ const pct = (n: number) => `${+(n * 100).toFixed(4)}%`;
 /**
  * The lot's main photo, from the auction house; a plain frame that says so when there is none.
  * The photo is one of six in a sheet (lib/snapshot.ts): a frame at the photo's shape covers the space, centred, like
- * object-fit: cover, and shows the sheet moved so that only this photo is in it.
+ * object-fit: cover, and shows the sheet moved so that only this photo is in it. A photo the server cannot give
+ * (not downloaded yet, or Marhaba's "Coming Soon" card) shows the plain frame too.
  */
 export function CarPhoto({ car, label, hero = false }: { car: Pick<Car, 'photo'>; label?: string; hero?: boolean }) {
   const { t } = useApp();
   const p = car.photo;
-  if (!p)
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!p || failed === p.sheet)
     return (
       <span className="art cphoto cphoto--none" {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
         {t('car.noPhoto')}
@@ -36,6 +39,7 @@ export function CarPhoto({ car, label, hero = false }: { car: Pick<Car, 'photo'>
           style={sheet}
           loading={hero ? 'eager' : 'lazy'}
           decoding="async"
+          onError={() => setFailed(p.sheet)}
         />
       </span>
     </span>

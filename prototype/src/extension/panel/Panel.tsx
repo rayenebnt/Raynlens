@@ -286,7 +286,7 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
 function BestView({ here }: { here: Here }) {
   const { t } = useApp();
   const now = useNow();
-  const best = VALUED.filter((c) => c.band === 'good' && !isEarly(c) && c.endsAt > now)
+  const best = VALUED.filter((c) => c.house === 'ea' && c.band === 'good' && !isEarly(c) && c.endsAt > now)
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 12);
   return (

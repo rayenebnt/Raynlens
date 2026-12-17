@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
-import { CAR_BY_ID, CARS, isValued, VALUED, type Valued } from '../lib/data';
+import { CAR_BY_ID, CARS, isOpen, isValued, VALUED, type Valued } from '../lib/data';
+import { lotText } from '../lib/house';
 import { ACCOUNT_HREF, emailOf, isPaid, isPro, lotHref, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import { loadSaleNews, NEWS_CHANNELS, saveSaleNews, type SaleNews } from '../lib/news';
-import { Icon, ScoreBadge } from '../components/bits';
+import { HouseMark, Icon, ScoreBadge } from '../components/bits';
 import { CarMeta } from './list/model';
 
 // First steps, right after the sign-up: choose the free analysis among today's best deals,
@@ -88,7 +89,7 @@ function FreeStep() {
   // whole visit, with their figures of the moment.
   const ids = useMemo(() => {
     const now = Date.now();
-    return VALUED.filter((c) => c.id !== SAMPLE_LOT && c.endsAt > now)
+    return VALUED.filter((c) => c.id !== SAMPLE_LOT && isOpen(c, now))
       .sort((a, b) => b.score - a.score)
       .slice(0, 3)
       .map((c) => c.id);
@@ -122,9 +123,12 @@ function FreeStep() {
               <li key={c.id} className="wcpick">
                 <ScoreBadge car={c} />
                 <div className="wcpick__body">
-                  <b>{c.name}</b>
+                  <b>
+                    <HouseMark house={c.house} />
+                    {c.name}
+                  </b>
                   <small className="num">
-                    <CarMeta car={c} /> · <span>{t('car.lot', { id: c.id })}</span>
+                    <CarMeta car={c} /> · <span>{lotText(c, t)}</span>
                   </small>
                 </div>
                 <button

@@ -7,8 +7,9 @@ import type { UKey } from './i18n-auth';
 import type { RKey } from './i18n-real';
 import type { XKey } from './i18n-fx';
 import type { RpKey } from './i18n-rep';
+import type { HKey } from './i18n-house';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey>, string> = {
+export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey>, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',
@@ -26,7 +27,7 @@ export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | X
   soon: 'غير متوفر في هذا النموذج الأولي بعد.',
   'foot.tag': 'Car auction insights',
   'foot.legal': 'تقديرات استرشادية. خدمة مستقلة غير تابعة لشركات المزادات.',
-  'foot.proto': 'نموذج أولي ببيانات حقيقية من الإمارات للمزادات وCars24، جُمعت في {date}. لا تُحصَّل أي مدفوعات.',
+  'foot.proto': 'نموذج أولي ببيانات حقيقية من الإمارات للمزادات ومرحبا للمزادات وCars24، جُمعت في {date}. لا تُحصَّل أي مدفوعات.',
 
   'sale.crumb': 'المزادات القادمة',
   'sale.name': 'مزاد سيارات إلكتروني',
@@ -138,7 +139,7 @@ export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | X
   'act.alertSet': 'تم تفعيل التنبيه: سنُعلمك عندما تقترب المزايدة من {aed}.',
   'act.alertEnd': 'أخبرني بالسعر النهائي',
   'act.alertEndSet': 'تم تفعيل التنبيه: سنُعلمك بالسعر النهائي لهذا اللوت.',
-  'act.open': 'افتح اللوت على موقع الإمارات للمزادات',
+  'act.open': 'اعرض الإعلان على موقع {house}',
 
   'd.title': 'تفاصيل السيارة',
   'd.year': 'سنة الصنع',

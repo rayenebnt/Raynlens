@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import jpeg from 'jpeg-js';
-import { fitPhoto, SHEETS, writeSheets } from '../src/sheets.ts';
+import { COMING_SOON, fitPhoto, GRID_H, GRID_W, isComingSoon, mhPhotoName, SHEETS, writeSheets } from '../src/sheets.ts';
+import { carLike, painted } from './pictures.ts';
 
 /** A photo of one colour, as a JPEG file. */
 function solid(dir: string, name: string, w: number, h: number, rgb: [number, number, number]): string {
@@ -36,15 +37,25 @@ test('photos six to a sheet, each with its place', () => {
     mkdirSync(out);
     const spots = writeSheets(photos, out);
 
-    assert.deepEqual(readdirSync(out).sort(), ['s000.jpg', 's001.jpg']);
+    const names = readdirSync(out).sort();
+    assert.equal(names.length, 2);
+    assert.match(names[0]!, /^s000-[0-9a-f]{8}\.jpg$/);
+    assert.match(names[1]!, /^s001-[0-9a-f]{8}\.jpg$/);
+    const [first, second] = names.map((n) => `photos/${n}`);
     assert.equal(spots.size, 7);
     assert.equal(spots.has(99), false, 'a photo that does not decode is left out');
-    assert.deepEqual(spots.get(1), { sheet: 'photos/s000.jpg', x: 8, y: 6 });
-    assert.deepEqual(spots.get(3), { sheet: 'photos/s000.jpg', x: 2 * 336 + 8, y: 6 });
-    assert.deepEqual(spots.get(4), { sheet: 'photos/s000.jpg', x: 8, y: 192 + 6 });
-    assert.deepEqual(spots.get(7), { sheet: 'photos/s001.jpg', x: 8, y: 6 });
+    assert.deepEqual(spots.get(1), { sheet: first, x: 8, y: 6 });
+    assert.deepEqual(spots.get(3), { sheet: first, x: 2 * 336 + 8, y: 6 });
+    assert.deepEqual(spots.get(4), { sheet: first, x: 8, y: 192 + 6 });
+    assert.deepEqual(spots.get(7), { sheet: second, x: 8, y: 6 });
 
-    const sheet = jpeg.decode(readFileSync(join(out, 's000.jpg')), { useTArray: true });
+    // Other photos make another sheet, under another name.
+    const again = join(dir, 'again');
+    mkdirSync(again);
+    writeSheets(photos.slice().reverse(), again);
+    assert.notEqual(readdirSync(again).sort()[0], names[0]);
+
+    const sheet = jpeg.decode(readFileSync(join(out, names[0]!)), { useTArray: true });
     assert.equal(sheet.width, SHEETS.width);
     assert.equal(sheet.height, SHEETS.height);
     const px = (x: number, y: number) => [...sheet.data.subarray((y * sheet.width + x) * 4, (y * sheet.width + x) * 4 + 3)];
@@ -79,4 +90,19 @@ test('a photo of another shape covers the cell, centred', () => {
   assert.deepEqual(at(150, 0), [255, 0, 0]);
   assert.deepEqual(at(170, 179), [0, 0, 255]);
   assert.deepEqual(at(310, 90), [0, 0, 255]);
+});
+
+test('Marhaba\'s "Coming Soon" card is told from a photo of a car', () => {
+  assert.equal(isComingSoon(painted(COMING_SOON)), true);
+  assert.equal(isComingSoon(painted(COMING_SOON, 8)), true, 'a copy a little lighter');
+  assert.equal(isComingSoon(painted(carLike(GRID_W * GRID_H))), false);
+  assert.equal(isComingSoon(painted(new Uint8Array(COMING_SOON.length).fill(128))), false, 'a grey picture');
+  assert.equal(isComingSoon(new Uint8Array([1, 2, 3])), false, 'not a JPEG');
+});
+
+test('a Marhaba photo is kept under a name that changes with its address', () => {
+  const a = mhPhotoName(7, 'https://api.marhabaauctions.com/a.jpeg');
+  assert.match(a, /^mh-7-[0-9a-f]{10}\.jpg$/);
+  assert.equal(mhPhotoName(7, 'https://api.marhabaauctions.com/a.jpeg'), a);
+  assert.notEqual(mhPhotoName(7, 'https://api.marhabaauctions.com/b.jpeg'), a);
 });

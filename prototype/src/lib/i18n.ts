@@ -9,6 +9,7 @@ import { EN_U, FR_U } from './i18n-auth';
 import { EN_R, FR_R } from './i18n-real';
 import { EN_X, FR_X } from './i18n-fx';
 import { EN_REP, FR_REP } from './i18n-rep';
+import { EN_H, FR_H } from './i18n-house';
 import { AR_CORE } from './i18n-ar-core';
 import { AR_S } from './i18n-ar-site';
 import { AR_P } from './i18n-ar-pro';
@@ -17,6 +18,7 @@ import { AR_U } from './i18n-ar-auth';
 import { AR_R } from './i18n-ar-real';
 import { AR_X } from './i18n-ar-fx';
 import { AR_REP } from './i18n-ar-rep';
+import { AR_H } from './i18n-ar-house';
 
 export type Lang = 'en' | 'fr' | 'ar';
 export const LANGS: Lang[] = ['en', 'fr', 'ar'];
@@ -40,7 +42,7 @@ const en = {
   soon: 'Not in this prototype yet.',
   'foot.tag': 'Car auction insights',
   'foot.legal': 'Indicative estimates. Independent service, not affiliated with auction houses.',
-  'foot.proto': 'Prototype with real data from Emirates Auction and Cars24, collected on {date}. No payment is taken.',
+  'foot.proto': 'Prototype with real data from Emirates Auction, Marhaba and Cars24, collected on {date}. No payment is taken.',
 
   'sale.crumb': 'Upcoming sales',
   'sale.name': 'Online car sale',
@@ -152,7 +154,7 @@ const en = {
   'act.alertSet': 'Alert set: we will tell you when the bid nears {aed}.',
   'act.alertEnd': 'Tell me the final price',
   'act.alertEndSet': 'Alert set: we will tell you the final price of this lot.',
-  'act.open': 'Open the lot on Emirates Auction',
+  'act.open': 'See the listing on {house}',
 
   'd.title': 'Car details',
   'd.year': 'Year',
@@ -225,6 +227,7 @@ const en = {
   ...EN_R,
   ...EN_X,
   ...EN_REP,
+  ...EN_H,
 } as const;
 
 export type Key = keyof typeof en;
@@ -247,7 +250,7 @@ const fr: Record<Key, string> = {
   soon: "Pas encore dans cette maquette.",
   'foot.tag': 'Car auction insights',
   'foot.legal': 'Estimations indicatives. Service indépendant, non affilié aux maisons de vente.',
-  'foot.proto': "Maquette avec les vraies données d'Emirates Auction et de Cars24, relevées le {date}. Aucun paiement n'est encaissé.",
+  'foot.proto': "Maquette avec les vraies données d'Emirates Auction, de Marhaba et de Cars24, relevées le {date}. Aucun paiement n'est encaissé.",
 
   'sale.crumb': 'Ventes à venir',
   'sale.name': 'Vente de voitures en ligne',
@@ -359,7 +362,7 @@ const fr: Record<Key, string> = {
   'act.alertSet': "Alerte créée : on vous prévient quand l'enchère approche {aed}.",
   'act.alertEnd': 'Me dire le prix final',
   'act.alertEndSet': 'Alerte créée : on vous dira le prix final de ce lot.',
-  'act.open': 'Voir le lot sur Emirates Auction',
+  'act.open': "Voir l'annonce sur {house}",
 
   'd.title': 'Fiche du véhicule',
   'd.year': 'Année',
@@ -432,6 +435,7 @@ const fr: Record<Key, string> = {
   ...FR_R,
   ...FR_X,
   ...FR_REP,
+  ...FR_H,
 };
 
 // French: "e-mail" never breaks after its hyphen (a word joiner holds the two halves),
@@ -449,7 +453,7 @@ const french = Object.fromEntries(
 // Arabic: one file per English source (core, site, Pro). A percentage written in a sentence
 // ("10%") is isolated so it reads left to right, like the formatted ones (Fmt.pct).
 const arabic = Object.fromEntries(
-  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
+  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP, ...AR_H }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
 ) as Record<Key, string>;
 
 export type Vars = Record<string, string | number>;
@@ -501,6 +505,8 @@ export interface Fmt {
   time(ms: number): string;
   /** Thu 17 Dec · jeu. 17 déc., in UAE time */
   day(ms: number): string;
+  /** Fri 18:45 · ven 18:45, in UAE time: when a live sale starts, within the week */
+  wdTime(ms: number): string;
   /** THU / 17 / DEC, for a date block */
   dayParts(ms: number): { wd: string; d: string; m: string };
   /** Aug · août (a month in UTC, for the price history) */
@@ -561,6 +567,7 @@ export function makeFmt(lang: Lang): Fmt {
     date: (iso) => df.format(new Date(`${iso}T00:00:00Z`)),
     time: (ms) => tf.format(new Date(ms)),
     day: (ms) => dayf.format(new Date(ms)).replace(/\./g, ''),
+    wdTime: (ms) => `${noDot(wdf.format(new Date(ms)))} ${tf.format(new Date(ms))}`,
     dayParts: (ms) => ({ wd: noDot(wdf.format(new Date(ms))), d: dnf.format(new Date(ms)), m: noDot(mf.format(new Date(ms))) }),
     month: (ms) => noDot(monf.format(new Date(ms))),
     monthYear: (ms) => myf.format(new Date(ms)),

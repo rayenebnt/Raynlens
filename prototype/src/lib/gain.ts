@@ -1,4 +1,4 @@
-import { basisOf, GONE, isValued, type Car, type Valued } from './data';
+import { basisOf, GONE, isOpen, isValued, type Car, type Valued } from './data';
 import { profitAt } from './money';
 
 // What the good deals still open leave if each one goes at its max bid: the figure of the site's "up for grabs" counters.
@@ -19,7 +19,7 @@ export function dealsOf(cars: readonly Car[], now: number): Deal[] {
   return cars
     .filter(
       (c): c is Valued =>
-        isValued(c) && c.band === 'good' && c.conf !== 'low' && c.maxBid > 0 && c.bid <= c.maxBid && c.endsAt > now && !GONE.has(c.id),
+        isValued(c) && c.band === 'good' && c.conf !== 'low' && c.maxBid > 0 && c.bid <= c.maxBid && isOpen(c, now) && !GONE.has(c.id),
     )
     .map((car) => ({ car, profit: profitAtMax(car) }))
     .filter((d) => d.profit > 0)

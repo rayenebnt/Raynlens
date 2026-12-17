@@ -1,16 +1,22 @@
-import { afterChange, CARS, type Car, type City } from './data';
+import { afterChange, CARS, type Car, type City, type Hall, type House } from './data';
 
-// The sale calendar: the days on which lots close on Emirates Auction, from the collected lots (again after each change).
-// Each day groups its cars: how many, the good deals among them, where they are and when the first one closes.
+// The sale calendar, from the collected lots (again after each change): each house's days apart. On Emirates Auction,
+// the days lots close online; on Marhaba, the days of a live sale in the hall. Each groups its cars: how many, the good
+// deals among them, where they are and when the first one closes or the sale starts.
 
 export interface Sale {
+  /** The house and the day: one sale. */
+  key: string;
+  house: House;
   /** The day in Dubai, yyyy-mm-dd. */
   id: string;
   /** Midnight of that day in Dubai. */
   at: number;
-  /** When its first lot closes, and its last. */
+  /** When its first lot closes, and its last. A live sale: when it starts, and when it ends. */
   first: number;
   last: number;
+  /** A live sale in the hall: the first of the day, with its place. Null for lots that close online. */
+  hall: Hall | null;
   cars: number;
   /** Cars with a resale value, and the good deals among them. */
   valued: number;
@@ -32,15 +38,21 @@ export const dayIdOf = (ms: number) => new Date(ms + DUBAI).toISOString().slice(
 /** Noon in Dubai on a day, to show its date. */
 export const noonOf = (id: string) => Date.parse(`${id}T12:00:00+04:00`);
 
-function saleOf(id: string, cars: Car[]): Sale {
+function saleOf(key: string, cars: Car[]): Sale {
   const byCity = new Map<City, number>();
   for (const c of cars) if (c.city) byCity.set(c.city, (byCity.get(c.city) ?? 0) + 1);
+  const id = dayIdOf(cars[0].endsAt);
+  const halls = cars.flatMap((c) => (c.hall ? [c.hall] : []));
+  const hall = halls.reduce<Hall | null>((m, h) => (!m || h.at < m.at ? h : m), null);
   const ends = cars.map((c) => c.endsAt);
   return {
+    key,
+    house: cars[0].house,
     id,
     at: dubaiMidnight(noonOf(id)),
-    first: Math.min(...ends),
-    last: Math.max(...ends),
+    first: hall ? hall.at : Math.min(...ends),
+    last: hall ? Math.max(...halls.map((h) => h.endsAt)) : Math.max(...ends),
+    hall,
     cars: cars.length,
     valued: cars.filter((c) => c.resale !== null).length,
     good: cars.filter((c) => c.band === 'good').length,
@@ -48,25 +60,34 @@ function saleOf(id: string, cars: Car[]): Sale {
   };
 }
 
-const byDay = new Map<string, Car[]>();
-/** Every closing day of the collected lots, first first. */
+const byKey = new Map<string, Car[]>();
+/** Every sale of the collected lots, first first: by day, then by first close or start. */
 export const SALES: Sale[] = [];
 
 function group(): void {
-  byDay.clear();
+  byKey.clear();
   for (const c of CARS) {
-    const id = dayIdOf(c.endsAt);
-    const day = byDay.get(id);
-    if (day) day.push(c);
-    else byDay.set(id, [c]);
+    // A live sale's cars carry its start as their end: they are sold that day, one by one.
+    const key = `${c.house}-${dayIdOf(c.endsAt)}`;
+    const sale = byKey.get(key);
+    if (sale) sale.push(c);
+    else byKey.set(key, [c]);
   }
-  SALES.splice(0, SALES.length, ...[...byDay].map(([id, cars]) => saleOf(id, cars)).sort((a, b) => a.at - b.at));
+  SALES.splice(0, SALES.length, ...[...byKey].map(([key, cars]) => saleOf(key, cars)).sort((a, b) => a.at - b.at || a.first - b.first));
 }
 group();
 afterChange(group);
 
-/** The cars closing on a day. */
-export const carsOfSale = (s: Sale) => byDay.get(s.id) ?? [];
+/** The cars of a sale. */
+export const carsOfSale = (s: Sale) => byKey.get(s.key) ?? [];
 
-/** The days with a lot still to close, from a moment. */
+/** The sales with a lot still to close, or a live sale not over, from a moment. */
 export const openSales = (now: number) => SALES.filter((s) => s.last > now);
+
+/** The open sales of the first day that has one, every house's: what "today's sale" or "the next sale" counts. */
+export function firstDay(now: number): { id: string; cars: number; good: number } | null {
+  const open = openSales(now);
+  if (!open.length) return null;
+  const day = open.filter((s) => s.id === open[0].id);
+  return { id: open[0].id, cars: day.reduce((n, s) => n + s.cars, 0), good: day.reduce((n, s) => n + s.good, 0) };
+}

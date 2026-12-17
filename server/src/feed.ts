@@ -5,16 +5,21 @@
 //          and lots to drop
 //   reload too much changed at once: read all the lots again
 import { indexListings } from '../../collector/src/compare.ts';
+import { dubaiDay } from '../../collector/src/marhaba.ts';
+import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { LotRow, Store } from '../../collector/src/store.ts';
-import { lotView, repairBookOf, repairPricesOf } from '../../collector/src/view.ts';
+import { hallSalesOf, lotView, mhLotView, repairBookOf, repairPricesOf } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 
 export type Change =
   | { type: 'bid'; id: number; price: number | null; bids: number; endsAt: string | null }
-  /** `drop`: lots withdrawn before their end, or closed long enough ago to leave the sale. */
-  | { type: 'lots'; lots: SnapshotLot[]; drop: number[] }
+  /**
+   * `drop`: lots withdrawn before their end, or closed long enough ago to leave the sale; Emirates Auction's by their
+   * number, Marhaba's as "mh-<number>" (sold, gone from its site, or their sale passed).
+   */
+  | { type: 'lots'; lots: SnapshotLot[]; drop: (number | string)[] }
   | { type: 'reload' };
 
 export interface FeedEvent {
@@ -37,7 +42,17 @@ const KEPT = 5_000;
 /** The lot pages arrive one by one: their changes go out together, this long after the first. */
 const BATCH_MS = 1_500;
 
-export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | null, now = () => new Date().toISOString()) {
+/** A lot's key in the sale: its house and its number (two houses can use the same number). */
+export const keyOf = (l: Pick<SnapshotLot, 'house' | 'id'>) => (l.house === 'mh' ? `mh-${l.id}` : String(l.id));
+/** How a dropped lot is named to the browsers: Emirates Auction's lots by their number, Marhaba's by their key. */
+const dropName = (key: string): number | string => (key.startsWith('mh-') ? key : Number(key));
+
+export function createFeed(
+  store: Store,
+  photoOf: (row: LotRow) => PhotoSpot | null,
+  now = () => new Date().toISOString(),
+  mhPhotoOf: (car: MhCar) => PhotoSpot | null = () => null,
+) {
   const since = now();
   // An id for this run of the server: a browser that followed another run reads all the lots again.
   const run = Date.parse(since).toString(36);
@@ -48,9 +63,9 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
   let book = readBook();
   let bookStale = false;
   let counts = { open: 0, withDetails: 0 };
-  const lots = new Map<number, SnapshotLot>();
+  const lots = new Map<string, SnapshotLot>();
   /** Each lot as JSON, to tell a real change from a new reading of the same facts. */
-  const json = new Map<number, string>();
+  const json = new Map<string, string>();
   const kept: FeedEvent[] = [];
   const listeners = new Set<(e: FeedEvent) => void>();
   let pending = new Set<number>();
@@ -77,18 +92,28 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
     return v ? { ...v, photo: photoOf(row), status: row.status === 'closed' ? 'closed' : 'open' } : null;
   }
 
+  /** Marhaba's cars of the sales to come, from today on (Dubai time): its reading every half hour refreshes them. */
+  function mhViews(): SnapshotLot[] {
+    const sales = new Map(store.mhSales().map((s) => [s.id, s]));
+    return store.mhCars(dubaiDay(new Date(now()))).flatMap((c) => {
+      const v = mhLotView(c, c.saleId === null ? null : (sales.get(c.saleId) ?? null), index);
+      return v ? [{ ...v, photo: mhPhotoOf(c), status: 'open' as const }] : [];
+    });
+  }
+
   /** Puts a lot's new view in place; true when it changed. */
   function put(v: SnapshotLot): boolean {
+    const k = keyOf(v);
     const s = JSON.stringify(v);
-    if (json.get(v.id) === s) return false;
-    lots.set(v.id, v);
-    json.set(v.id, s);
+    if (json.get(k) === s) return false;
+    lots.set(k, v);
+    json.set(k, s);
     return true;
   }
 
-  function drop(id: number): boolean {
-    json.delete(id);
-    return lots.delete(id);
+  function drop(key: string): boolean {
+    json.delete(key);
+    return lots.delete(key);
   }
 
   /** The rows the sale shows: the open lots, and those closed in the last two days. */
@@ -107,19 +132,23 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
     book = readBook();
     bookStale = false;
     const changed: SnapshotLot[] = [];
-    const seen = new Set<number>();
+    const seen = new Set<string>();
     for (const row of rows()) {
       const v = viewOf(row);
       if (!v) continue;
-      seen.add(v.id);
+      seen.add(keyOf(v));
       if (row.status === 'open' && row.detail) counts.withDetails += 1;
       if (put(v)) changed.push(v);
     }
-    const dropped = [...lots.keys()].filter((id) => !seen.has(id));
-    for (const id of dropped) drop(id);
+    for (const v of mhViews()) {
+      seen.add(keyOf(v));
+      if (put(v)) changed.push(v);
+    }
+    const dropped = [...lots.keys()].filter((k) => !seen.has(k));
+    for (const k of dropped) drop(k);
     if (!changed.length && !dropped.length) return;
     if (changed.length + dropped.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
-    else emit({ type: 'lots', lots: changed, drop: dropped });
+    else emit({ type: 'lots', lots: changed, drop: dropped.map(dropName) });
   }
 
   function flush(): void {
@@ -137,7 +166,7 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
       const v = row && (row.status === 'open' || row.status === 'closed') ? viewOf(row) : null;
       if (v) {
         if (put(v)) changed.push(v);
-      } else if (drop(id)) dropped.push(id);
+      } else if (drop(String(id))) dropped.push(id);
     }
     if (changed.length || dropped.length) emit({ type: 'lots', lots: changed, drop: dropped });
   }
@@ -155,6 +184,7 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
     if (row.status === 'open' && row.detail) counts.withDetails += 1;
     put(v);
   }
+  for (const v of mhViews()) put(v);
 
   return {
     refresh,
@@ -170,7 +200,7 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
 
     /** A bid from the live channel, already in the store. Lots the sale does not show (not cars, not known yet) are left. */
     bid(b: BidUpdate): void {
-      const lot = lots.get(b.id);
+      const lot = lots.get(String(b.id));
       if (!lot) return;
       const price = b.price ?? lot.price;
       const bids = b.bids ?? lot.bids;
@@ -187,9 +217,12 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
      */
     snapshot(): Snapshot {
       const list = [...lots.values()].sort((a, b) => (a.endsAt ?? '').localeCompare(b.endsAt ?? '') || a.id - b.id);
+      const ea = list.filter((l) => l.house === 'ea');
+      const mh = list.filter((l) => l.house === 'mh');
       return {
         at: store.lastPullAt() ?? now(),
-        auction: { name: 'Emirates Auction', open: counts.open, cars: list.filter((l) => l.status !== 'closed').length, withDetails: counts.withDetails },
+        auction: { name: 'Emirates Auction', open: counts.open, cars: ea.filter((l) => l.status !== 'closed').length, withDetails: counts.withDetails },
+        marhaba: hallSalesOf(store.mhSales(), mh, store.lastMhPullAt(), dubaiDay(new Date(now()))),
         resale: [{ name: 'Cars24', listed: index.listed }],
         photoSheets: ALONE,
         lots: list,

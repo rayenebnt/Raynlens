@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppProvider, SALE_HREF, useApp, useRoute } from './lib/app';
 import { CAR_BY_ID } from './lib/data';
+import { lotText } from './lib/house';
 import { startLive, useLive } from './lib/live';
 import { BottomNav, Footer, TopBar, ToastView } from './components/chrome';
 import { DemoBar, Dialogs } from './components/account';
@@ -33,6 +34,10 @@ function Shell() {
   useLive();
   const route = useRoute();
   const { t, open } = useApp();
+  const lotOf = (id: string) => {
+    const car = CAR_BY_ID.get(id);
+    return car ? lotText(car, t) : '';
+  };
   const [ui, setUi] = useState<ListUi>(START_UI);
   const listY = useRef(0);
   const first = useRef(true);
@@ -62,9 +67,9 @@ function Shell() {
   useEffect(() => {
     const name =
       route.name === 'lot'
-        ? `${CAR_BY_ID.get(route.id)?.name} · ${t('car.lot', { id: route.id })}`
+        ? `${CAR_BY_ID.get(route.id)?.name} · ${lotOf(route.id)}`
         : route.name === 'sale'
-          ? t('sale.name')
+          ? t(route.house === 'mh' ? 'sale.nameMh' : route.house === 'ea' ? 'sale.name' : 'sale.nameAll')
           : route.name === 'calendar'
             ? t('cal.title')
             : route.name === 'pricing'
@@ -89,11 +94,12 @@ function Shell() {
     document.title = `${name} · Raynlens`;
   }, [route, t]);
 
-  // #sale-<day>, from the calendar: the cars closing that day.
+  // #sale-<day>, or #sale-<house>-<day>, from the calendar: the cars closing that day, of one house.
   const day = route.name === 'sale' ? route.day : undefined;
+  const house = route.name === 'sale' ? route.house : undefined;
   useEffect(() => {
-    if (day) setUi((u) => ({ ...u, filters: { ...u.filters, day } }));
-  }, [day]);
+    if (day) setUi((u) => ({ ...u, filters: { ...u.filters, day, houses: house ? [house] : u.filters.houses } }));
+  }, [day, house]);
 
   const onQuery = (q: string) => {
     setUi({ ...ui, q });

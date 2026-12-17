@@ -5,6 +5,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import type { ResaleListing } from './cars24.ts';
 import { HISTORY_DAYS } from './compare.ts';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
+import type { MhCar, MhPull, MhSale } from './marhaba.ts';
 import type { Cell, Report } from './report.ts';
 import type { RawDetail, RawListItem } from './types.ts';
 
@@ -130,6 +131,42 @@ CREATE TABLE IF NOT EXISTS pulls (
   withdrawn INTEGER NOT NULL,
   ms INTEGER NOT NULL
 );
+
+-- Marhaba Auctions (marhaba.ts): its live sales, and its cars, their own facts only (no VIN, nothing about anyone).
+CREATE TABLE IF NOT EXISTS mh_sales (
+  id INTEGER PRIMARY KEY,
+  starts_at TEXT,                       -- UTC
+  ends_at TEXT,
+  branch TEXT,
+  total INTEGER,                        -- cars the sale page counts
+  runs TEXT NOT NULL DEFAULT '{}',      -- JSON: run order and yard of the first cars, by car
+  first_seen_at TEXT NOT NULL,
+  read_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS mh_cars (
+  id INTEGER PRIMARY KEY,
+  sale_id INTEGER,
+  sale_day TEXT,                        -- Dubai day of its sale
+  sold INTEGER NOT NULL DEFAULT 0,
+  car TEXT NOT NULL,                    -- MhCar, JSON
+  lastmod TEXT,                         -- the sitemap's date of the page when it was read
+  first_seen_at TEXT NOT NULL,
+  read_at TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  gone_at TEXT                          -- no longer on the site
+);
+CREATE INDEX IF NOT EXISTS mh_cars_day ON mh_cars(sale_day);
+CREATE TABLE IF NOT EXISTS mh_pulls (
+  at TEXT NOT NULL,
+  sales INTEGER NOT NULL,
+  listed INTEGER NOT NULL,
+  read INTEGER NOT NULL,
+  added INTEGER NOT NULL,
+  changed INTEGER NOT NULL,
+  gone INTEGER NOT NULL,
+  upcoming INTEGER NOT NULL,
+  ms INTEGER NOT NULL
+);
 `;
 
 export interface LotRow {
@@ -252,6 +289,15 @@ const LOT_COLUMNS = `id, status, title, year, make, model, trim, vin, odometer_k
 
 const text = (v: unknown): string | null => (v === null || v === undefined ? null : typeof v === 'string' ? v : JSON.stringify(v));
 
+/** What the store knows of a Marhaba car, to tell which pages to read again. */
+export interface MhKnown {
+  lastmod: string | null;
+  readAt: string;
+  saleDay: string | null;
+  sold: boolean;
+  gone: boolean;
+}
+
 export type Store = ReturnType<typeof openStore>;
 
 export function openStore(path: string) {
@@ -301,6 +347,19 @@ export function openStore(path: string) {
     keptReports: db.prepare('SELECT lot_id, cells FROM reports WHERE cells IS NOT NULL AND reader < ?'),
     rereadReport: db.prepare('UPDATE reports SET status = ?, inspected_at = ?, items = ?, reader = ? WHERE lot_id = ?'),
     reports: db.prepare(`SELECT lot_id, inspected_at, items FROM reports WHERE status = 'read'`),
+    saveMhSale: db.prepare(`INSERT INTO mh_sales (id, starts_at, ends_at, branch, total, runs, first_seen_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET starts_at = excluded.starts_at, ends_at = excluded.ends_at, branch = excluded.branch, total = excluded.total,
+        runs = excluded.runs, read_at = excluded.read_at`),
+    mhSales: db.prepare('SELECT id, starts_at, ends_at, branch, total, runs, read_at FROM mh_sales ORDER BY starts_at, id'),
+    mhKnown: db.prepare('SELECT id, lastmod, read_at, sale_day, sold, gone_at FROM mh_cars'),
+    getMhCar: db.prepare('SELECT car, changed_at FROM mh_cars WHERE id = ?'),
+    insertMhCar: db.prepare(`INSERT INTO mh_cars (id, sale_id, sale_day, sold, car, lastmod, first_seen_at, read_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    updateMhCar: db.prepare(`UPDATE mh_cars SET sale_id = ?, sale_day = ?, sold = ?, car = ?, lastmod = ?, read_at = ?, changed_at = ?, gone_at = NULL WHERE id = ?`),
+    mhCarGone: db.prepare('UPDATE mh_cars SET gone_at = ?, changed_at = ? WHERE id = ? AND gone_at IS NULL'),
+    mhCars: db.prepare(`SELECT car, read_at FROM mh_cars WHERE gone_at IS NULL AND sold = 0 AND sale_day >= ? ORDER BY sale_day, id`),
+    mhPull: db.prepare('INSERT INTO mh_pulls (at, sales, listed, read, added, changed, gone, upcoming, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    lastMhPull: db.prepare('SELECT at FROM mh_pulls ORDER BY at DESC LIMIT 1'),
+    mhPhoto: db.prepare(`SELECT json_extract(car, '$.photos[0]') AS photo FROM mh_cars WHERE id = ?`),
   };
 
   // Update statements differ by the fields that changed: keep each one once prepared.
@@ -614,6 +673,59 @@ export function openStore(path: string) {
         resaleGone: one(`SELECT count(*) FROM resale WHERE status = 'gone'`),
         lastPull: lastPull ?? null,
       };
+    },
+
+    // ---------------------------------------------------------------- Marhaba Auctions
+
+    saveMhSale(s: MhSale, now: string): void {
+      q.saveMhSale.run(s.id, s.startsAt, s.endsAt, s.branch, s.total, JSON.stringify(s.runs), now, now);
+    },
+
+    /** Every sale read, the soonest first. */
+    mhSales(): (MhSale & { readAt: string })[] {
+      return (q.mhSales.all() as { id: number; starts_at: string | null; ends_at: string | null; branch: string | null; total: number | null; runs: string; read_at: string }[]).map(
+        (r) => ({ id: r.id, startsAt: r.starts_at, endsAt: r.ends_at, branch: r.branch, total: r.total, runs: JSON.parse(r.runs) as MhSale['runs'], readAt: r.read_at }),
+      );
+    },
+
+    mhKnown(): Map<number, MhKnown> {
+      const rows = q.mhKnown.all() as { id: number; lastmod: string | null; read_at: string; sale_day: string | null; sold: number; gone_at: string | null }[];
+      return new Map(rows.map((r) => [r.id, { lastmod: r.lastmod, readAt: r.read_at, saleDay: r.sale_day, sold: r.sold === 1, gone: r.gone_at !== null }]));
+    },
+
+    /** Keeps a car as its page gives it now: 'added', 'changed', or 'same' when nothing changed. */
+    saveMhCar(c: MhCar, lastmod: string | null, now: string): 'added' | 'changed' | 'same' {
+      const json = JSON.stringify(c);
+      const row = q.getMhCar.get(c.id) as { car: string; changed_at: string } | undefined;
+      if (!row) {
+        q.insertMhCar.run(c.id, c.saleId, c.saleDay, c.sold ? 1 : 0, json, lastmod, now, now, now);
+        return 'added';
+      }
+      const changed = row.car !== json;
+      q.updateMhCar.run(c.saleId, c.saleDay, c.sold ? 1 : 0, json, lastmod, now, changed ? now : row.changed_at, c.id);
+      return changed ? 'changed' : 'same';
+    },
+
+    mhCarGone(id: number, now: string): void {
+      q.mhCarGone.run(now, now, id);
+    },
+
+    /** The cars to be sold on this Dubai day or later, not sold and still on the site, with when their page was read. */
+    mhCars(fromDay: string): (MhCar & { readAt: string })[] {
+      return (q.mhCars.all(fromDay) as { car: string; read_at: string }[]).map((r) => ({ ...(JSON.parse(r.car) as MhCar), readAt: r.read_at }));
+    },
+
+    logMhPull(at: string, r: MhPull, ms: number): void {
+      q.mhPull.run(at, r.sales, r.listed, r.read, r.added, r.changed, r.gone, r.upcoming, ms);
+    },
+
+    /** The address of a Marhaba car's main photo. */
+    mhPhotoOf(id: number): string | null {
+      return (q.mhPhoto.get(id) as { photo: string | null } | undefined)?.photo ?? null;
+    },
+
+    lastMhPullAt(): string | null {
+      return (q.lastMhPull.get() as { at: string } | undefined)?.at ?? null;
     },
 
     close() {

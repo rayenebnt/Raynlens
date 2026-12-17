@@ -2928,3 +2928,192 @@ svg {
 .r-said .said {
   display: block;
 }
+
+/* ---------------------------------------------------------------- auction houses: the mark, the filter, the car page strip */
+
+/* Two letters on a neutral chip, the same for every house: never a house colour or logo. */
+.hs {
+  display: inline-grid;
+  place-items: center;
+  min-width: 24px;
+  height: 18px;
+  padding: 0 4px;
+  margin-inline-end: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-chip);
+  background: var(--panel-2);
+  color: var(--ink);
+  font: 600 10px/1 var(--f-label);
+  letter-spacing: 0.06em;
+  vertical-align: 3px;
+}
+/* on a photo; clicks go through to the card's link */
+.hs--over {
+  position: absolute;
+  inset-inline-start: 8px;
+  top: 8px;
+  z-index: 2;
+  height: 20px;
+  margin: 0;
+  border-color: rgba(230, 237, 247, 0.4);
+  background: rgba(10, 15, 22, 0.85);
+  font-size: 11px;
+  pointer-events: none;
+}
+.hs--lg {
+  flex: none;
+  min-width: 38px;
+  height: 30px;
+  margin: 0;
+  font-size: 12px;
+  vertical-align: 0;
+}
+.pick__img {
+  position: relative;
+}
+.chip .hs,
+.tag .hs {
+  margin: 0;
+  vertical-align: 0;
+}
+
+/* the filter: all houses, or one */
+.hfilter {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.qbar .hfilter {
+  margin-inline-end: auto;
+}
+.hfilter .lbl {
+  margin-inline-end: 4px;
+}
+.hchip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: none;
+  color: var(--ink);
+  font: 500 13px/1 var(--f-text);
+  white-space: nowrap;
+}
+.qbar .hchip {
+  height: 36px;
+}
+.hchip:hover {
+  border-color: var(--ink-2);
+}
+.hchip .hs {
+  margin: 0;
+  vertical-align: 0;
+}
+.hchip .n {
+  color: var(--ink-2);
+}
+.hchip[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  font-weight: 600;
+}
+/* on a phone, one row that scrolls sideways */
+.hfilter--m {
+  overflow-x: auto;
+  padding-block: 2px 10px;
+  scrollbar-width: none;
+}
+.hfilter--m::-webkit-scrollbar {
+  display: none;
+}
+
+/* a live sale: the day and time it starts, then "on now", then over */
+.cd--now {
+  color: var(--ink);
+  font-weight: 600;
+}
+.cd--now::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: 6px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 1px;
+}
+.row__time small {
+  display: block;
+  margin-top: 3px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.3;
+}
+.row__when small {
+  color: var(--ink-2);
+  font-size: inherit;
+}
+
+/* the car page: where the car is sold, and a link to its page there */
+.hstrip {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 760px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.hstrip__t {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.hstrip__t b {
+  font-size: 15px;
+  font-weight: 600;
+}
+.hstrip__t span {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.hstrip__a {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: auto;
+  color: var(--accent);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.hstrip__a:hover {
+  text-decoration: underline;
+}
+@media (max-width: 1099px) {
+  .hstrip {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+  .hstrip__t {
+    flex: 1 1 200px;
+  }
+}
+.sl__name .hs {
+  margin-inline-end: -4px;
+  vertical-align: 0;
+}
+
+/* A car with no price yet: the total of what does not depend on it, then the bid to add, smaller. */
+.tc__plus {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-2);
+}

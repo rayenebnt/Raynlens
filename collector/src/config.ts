@@ -19,13 +19,24 @@ export const config = {
   /** EA_GAP_MS: smallest gap between two requests to the same host. */
   gapMs: num('EA_GAP_MS', 1000),
   /** Smaller gaps for hosts made to serve many files: the site's photo server (EA_CDN_GAP_MS). */
-  gapByHost: { 'cdn.emiratesauction.com': num('EA_CDN_GAP_MS', 250) } as Record<string, number>,
+  /** Marhaba's pages, two seconds apart (MH_GAP_MS), and its photo server (MH_PHOTO_GAP_MS). */
+  gapByHost: {
+    'cdn.emiratesauction.com': num('EA_CDN_GAP_MS', 250),
+    'marhabaauctions.com': num('MH_GAP_MS', 2000),
+    'api.marhabaauctions.com': num('MH_PHOTO_GAP_MS', 500),
+  } as Record<string, number>,
   /** PROTOTYPE_DIR: the prototype that `npm run snapshot` feeds with the collected data. */
   prototypeDir: process.env.PROTOTYPE_DIR ?? fileURLToPath(new URL('../../prototype', import.meta.url)),
   /** RESALE_EVERY_S: how often the resale sites are read again (prices there move slowly). */
   resaleEverySec: num('RESALE_EVERY_S', 3600),
   /** EA_DETAIL_MAX_AGE_H: a lot's full details are read again after this many hours, even if nothing seems to change. */
   detailMaxAgeH: num('EA_DETAIL_MAX_AGE_H', 24),
+  /** MH_EVERY_S: how often Marhaba's sales, and its new or changed car pages, are read. */
+  mhEverySec: num('MH_EVERY_S', 1800),
+  /** MH_RECENT_DAYS: a Marhaba car page met for the first time is read when it changed this many days ago at most. */
+  mhRecentDays: num('MH_RECENT_DAYS', 30),
+  /** MH_MAX_AGE_H: the page of a Marhaba car still to be sold is read again after this many hours. */
+  mhMaxAgeH: num('MH_MAX_AGE_H', 6),
   /** EA_DB: the SQLite database file. */
   dbPath: process.env.EA_DB ?? fileURLToPath(new URL('../data/emirates-auction.db', import.meta.url)),
   /** EA_USER_AGENT: how the collector introduces itself to the site. */

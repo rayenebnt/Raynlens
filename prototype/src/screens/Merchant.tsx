@@ -2,9 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { CAR_BY_ID, isValued, type Car } from '../lib/data';
 import { carsOfSale, dayIdOf, noonOf, openSales, SALES, type Sale } from '../lib/sales';
 import { ACCOUNT_HREF, cx, emailOf, load, messageHref, PRICING_HREF, save, useApp } from '../lib/app';
+import { houseName, lotText } from '../lib/house';
 import { PRICE } from '../lib/plans';
 import { useEvery } from '../lib/time';
-import type { Fmt, Key } from '../lib/i18n';
+import type { Fmt, Key, T } from '../lib/i18n';
 import { Icon } from '../components/bits';
 
 // The Merchant space: a team of three accounts and the data export.
@@ -140,9 +141,9 @@ function Exporter({ onDone }: { onDone(d: Done): void }) {
   const { t, f, watched, say } = useApp();
   const [what, setWhat] = useState<What>('sale');
   const sales = exportable();
-  const [saleId, setSaleId] = useState(sales[0].id);
+  const [saleId, setSaleId] = useState(sales[0].key);
   const [format, setFormat] = useState<Format>('xlsx');
-  const sale = sales.find((s) => s.id === saleId) ?? sales[0];
+  const sale = sales.find((s) => s.key === saleId) ?? sales[0];
   const rows = rowsOf(what, sale, watched);
 
   const go = () => {
@@ -179,10 +180,10 @@ function Exporter({ onDone }: { onDone(d: Done): void }) {
                 {t('mc.sale')}
               </label>
               <span className="sel">
-                <select id="xp-sale" value={sale.id} onChange={(e) => setSaleId(e.target.value)}>
+                <select id="xp-sale" value={sale.key} onChange={(e) => setSaleId(e.target.value)}>
                   {sales.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {t('mc.saleOpt', { day: s.id === dayIdOf(Date.now()) ? t('cal.today') : saleDay(s, f), kind: t('kind.online'), n: f.num(s.cars) })}
+                    <option key={s.key} value={s.key}>
+                      {t('mc.saleOpt', { day: s.id === dayIdOf(Date.now()) ? t('cal.today') : saleDay(s, f), kind: houseName(s.house, t), n: f.num(s.cars) })}
                     </option>
                   ))}
                 </select>
@@ -224,12 +225,15 @@ function saleDay(s: Sale, f: Fmt): string {
   return f.day(noonOf(s.id));
 }
 
+/** The lot column: Emirates Auction's lot number; on Marhaba, the car's run in the sale or its listing reference. */
+const lotCell = (c: Car, t: T) => (c.house === 'ea' ? c.num : lotText(c, t));
+
 function Preview({ what, sale, rows }: { what: What; sale: Sale; rows: number }) {
   const { t, f, watched } = useApp();
   const cols = COLS[what].slice(0, SHOWN[what]);
   let body: string[][] = [];
   if (what === 'sale') {
-    body = saleRows(sale).map((c) => [c.id, c.name, c.year === null ? '—' : String(c.year), f.num(c.bid), f.num(c.maxBid), f.signed(c.profit), String(c.score)]);
+    body = saleRows(sale).map((c) => [lotCell(c, t), c.name, c.year === null ? '—' : String(c.year), f.num(c.bid), f.num(c.maxBid), f.signed(c.profit), String(c.score)]);
   } else {
     const cars = [...watched]
       .map((id) => CAR_BY_ID.get(id))
@@ -237,7 +241,7 @@ function Preview({ what, sale, rows }: { what: What; sale: Sale; rows: number })
       .sort((a, b) => a.endsAt - b.endsAt);
     body = cars
       .slice(0, 3)
-      .map((c) => [c.id, c.name, f.num(c.bid), isValued(c) ? f.num(c.maxBid) : '—', isValued(c) ? f.signed(c.maxBid - c.bid) : '—', f.time(c.endsAt)]);
+      .map((c) => [lotCell(c, t), c.name, f.num(c.bid), isValued(c) ? f.num(c.maxBid) : '—', isValued(c) ? f.signed(c.maxBid - c.bid) : '—', f.time(c.endsAt)]);
   }
   const numeric = (k: Key) => !['col.lot', 'col.car', 'col.model', 'col.month'].includes(k);
   const all = COLS[what].map((k) => t(k)).join(t('ch.sep'));

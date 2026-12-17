@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react';
-import type { Band, Car, Specs } from '../lib/data';
+import type { Band, Car, Hall, House, Specs } from '../lib/data';
 import { cx, useApp } from '../lib/app';
 import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
 import { LANGS, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
+import { HOUSE_MARK, houseName } from '../lib/house';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
 
@@ -247,25 +248,28 @@ export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
 /** The score box of the list; a dash when the car has no resale value. */
 export function ScoreBadge({ car }: { car: Car }) {
   const { t } = useApp();
-  const label = car.score === null ? t('score.none') : t('score.aria', { score: car.score, band: t(`band.${car.band}`) });
+  // A car of a live sale with no price yet has a value but no score: it says so, not "no value".
+  const noPrice = car.none === 'no_price';
+  const label =
+    car.score === null ? t(noPrice ? 'score.noPrice' : 'score.none') : t('score.aria', { score: car.score, band: t(`band.${car.band}`) });
   return (
     <div className={cx('sb', `is-${car.band}`)} role="img" aria-label={label}>
       <span className="sb__n num">{car.score ?? '–'}</span>
       <span className="sb__l num">
         <BandIcon band={car.band} />
-        {t(`bandShort.${car.band}`)}
+        {noPrice ? t('bandShort.noPrice') : t(`bandShort.${car.band}`)}
       </span>
     </div>
   );
 }
 
-/** "▲ Good deal" chip of the verdict. */
-export function BandChip({ band }: { band: Band }) {
+/** "▲ Good deal" chip of the verdict; `label` in place of the band's name. */
+export function BandChip({ band, label }: { band: Band; label?: string }) {
   const { t } = useApp();
   return (
     <span className={cx('bchip num', `is-${band}`)}>
       <BandIcon band={band} />
-      {t(`band.${band}`)}
+      {label ?? t(`band.${band}`)}
     </span>
   );
 }
@@ -291,6 +295,49 @@ export function Countdown({ endsAt, className }: { endsAt: number; className?: s
     <time className={cx('cd num', tone, className)} dateTime={`PT${Math.floor(left / 1000)}S`}>
       {text}
     </time>
+  );
+}
+
+/**
+ * When a car can be bought: the time left before its lot closes (online); for a car of a live sale, the day and time
+ * the sale starts, then "selling now" while it runs (the cars come up one by one), then "sale over".
+ */
+export function CarTime({ car, className }: { car: Pick<Car, 'hall' | 'endsAt'>; className?: string }) {
+  return car.hall ? <HallTime hall={car.hall} className={className} /> : <Countdown endsAt={car.endsAt} className={className} />;
+}
+
+export function HallTime({ hall, className }: { hall: Hall; className?: string }) {
+  const now = useNow();
+  const { t, f } = useApp();
+  if (now >= hall.endsAt) return <span className={cx('cd cd--closed', className)}>{t('h.over')}</span>;
+  if (now >= hall.at) return <span className={cx('cd cd--now', className)}>{t('h.now')}</span>;
+  const tone = hall.at - now < 60 * 60_000 ? 'cd--soon' : '';
+  return (
+    <time className={cx('cd num', tone, className)} dateTime={new Date(hall.at).toISOString()}>
+      {f.wdTime(hall.at)}
+    </time>
+  );
+}
+
+/** How the car's house sells it: online, or in the hall and online at once (`short`: for a narrow column). */
+export function SaleWay({ car, short = false }: { car: Pick<Car, 'hall'>; short?: boolean }) {
+  const { t } = useApp();
+  return <>{t(car.hall ? (short ? 'h.hallShort' : 'h.hall') : 'h.online')}</>;
+}
+
+/**
+ * The house's marker: two neutral letters, the same in every language. Screen readers hear the house's name instead
+ * (`said`), or nothing when the name is written beside it.
+ */
+export function HouseMark({ house, said = true, className }: { house: House; said?: boolean; className?: string }) {
+  const { t } = useApp();
+  return (
+    <>
+      <span className={cx('hs', className)} aria-hidden="true" translate="no">
+        {HOUSE_MARK[house]}
+      </span>
+      {said && <span className="sr">{houseName(house, t)}, </span>}
+    </>
   );
 }
 

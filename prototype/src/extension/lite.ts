@@ -3,7 +3,7 @@
 
 import { adviceOf, carOf, fixesOf, isEarlyBid, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
-import type { NoValue, Snapshot } from '../lib/snapshot';
+import type { NoValue, Repairs, Snapshot } from '../lib/snapshot';
 
 export interface LiteLot {
   /** Make and model. */
@@ -25,7 +25,7 @@ export interface LiteLot {
   basis: number;
   /** Repairs counted, AED: from its inspection report ('report') or typical of inspected cars like it ('typical'). */
   repairs: number | null;
-  repairsFrom: 'report' | 'typical' | null;
+  repairsFrom: Repairs['basis'] | null;
   /** Their range, AED, and for the total cost's sentence: the repairs the report is sure of, out of its lines. */
   repairsRange: { low: number; high: number; fixes: number; lines: number } | null;
 }
@@ -41,7 +41,8 @@ export interface Lite {
 }
 
 export function liteOf(snap: Snapshot): Lite {
-  const cars = snap.lots.map((l) => carOf(l, snap.photoSheets));
+  // The extension marks Emirates Auction's pages: Marhaba's cars have no place in it.
+  const cars = snap.lots.filter((l) => (l.house ?? 'ea') === 'ea').map((l) => carOf(l, snap.photoSheets));
   const bases: Omit<CostBasis, 'repairs'>[] = [];
   const index = new Map<string, number>();
   const lots: Record<string, LiteLot> = {};

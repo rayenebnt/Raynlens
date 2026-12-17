@@ -1,5 +1,5 @@
 import { VALUED, type Valued } from '../lib/data';
-import { dayIdOf, noonOf, openSales } from '../lib/sales';
+import { dayIdOf, firstDay, noonOf } from '../lib/sales';
 import { CALENDAR_HREF, cx, lotHref, METHOD_HREF, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
 import { BandChip, Icon, Logo, type IconName } from '../components/bits';
@@ -316,11 +316,11 @@ function ExampleMath({ car }: { car: Valued }) {
   );
 }
 
-/** Signed in: today's sale, or the next one when no lot closes today any more. */
+/** Signed in: today's sales, every house's, or the next day's when nothing is left today. */
 function SaleNote() {
   const { t, f } = useApp();
   const now = Date.now();
-  const sale = openSales(now)[0];
+  const sale = firstDay(now);
   if (!sale) return <>{t('h.note')}</>;
   const vars = { n: sale.cars, good: sale.good, day: f.day(noonOf(sale.id)) };
   return <>{sale.id === dayIdOf(now) ? t('h.today', vars) : t('h.nextSale', vars)}</>;

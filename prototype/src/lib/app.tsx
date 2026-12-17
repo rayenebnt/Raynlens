@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CAR_BY_ID, isValued, SAMPLE_LOT, SAMPLE_WATCH } from './data';
+import { CAR_BY_ID, isValued, SAMPLE_LOT, SAMPLE_WATCH, type House } from './data';
 import { DEFAULT_ALERTS, type AlertRule, type AlertsState, type Reminders } from './alerts';
 import { isRtl, LANGS, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
 
@@ -408,7 +408,8 @@ export function useApp(): AppValue {
 }
 
 // ---------------------------------------------------------------- routes
-// #home, #calendar, #sale, #sale-2026-12-18 (the cars closing that day), #lot-588657, #pricing, #watchlist, #alerts,
+// #home, #calendar, #sale, #sale-2026-12-18 (the cars closing that day), #sale-mh-2026-12-18 (one house's cars that day),
+// #lot-588657 (Emirates Auction), #lot-mh-4327 (Marhaba), #pricing, #watchlist, #alerts,
 // #account, #merchant, #method, #welcome, #extension,
 // #messages, and #messages-wa or #messages-invite to open one channel or one email.
 // Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
@@ -416,7 +417,7 @@ export function useApp(): AppValue {
 export type Route =
   | { name: 'home' }
   | { name: 'calendar' }
-  | { name: 'sale'; day?: string }
+  | { name: 'sale'; day?: string; house?: House }
   | { name: 'pricing' }
   | { name: 'watchlist' }
   | { name: 'alerts' }
@@ -429,11 +430,11 @@ export type Route =
   | { name: 'lot'; id: string };
 
 function parse(hash: string): Route {
-  const lot = /^#?lot-(\d+)(?:-[a-d])?$/.exec(hash);
+  const lot = /^#?lot-((?:mh-)?\d+)(?:-[a-d])?$/.exec(hash);
   if (lot && CAR_BY_ID.has(lot[1])) return { name: 'lot', id: lot[1] };
   if (/^#?sale(?:-[a-d])?$/.test(hash)) return { name: 'sale' };
-  const day = /^#?sale-(\d{4}-\d{2}-\d{2})$/.exec(hash);
-  if (day) return { name: 'sale', day: day[1] };
+  const day = /^#?sale-(?:(ea|mh)-)?(\d{4}-\d{2}-\d{2})$/.exec(hash);
+  if (day) return { name: 'sale', day: day[2], house: day[1] as House | undefined };
   if (hash === '#calendar') return { name: 'calendar' };
   if (hash === '#pricing') return { name: 'pricing' };
   if (hash === '#watchlist') return { name: 'watchlist' };
@@ -462,8 +463,8 @@ export const lotHref = (id: string) => `#lot-${id}`;
 export const HOME_HREF = '#home';
 export const CALENDAR_HREF = '#calendar';
 export const SALE_HREF = '#sale';
-/** The sale list, with the cars closing on one day (yyyy-mm-dd in Dubai). */
-export const saleDayHref = (day: string) => `#sale-${day}`;
+/** The sale list, with the cars closing on one day (yyyy-mm-dd in Dubai), of one house or of all. */
+export const saleDayHref = (day: string, house?: House) => (house ? `#sale-${house}-${day}` : `#sale-${day}`);
 export const PRICING_HREF = '#pricing';
 export const WATCHLIST_HREF = '#watchlist';
 export const ALERTS_HREF = '#alerts';

@@ -1,10 +1,10 @@
-// The cars of the sale, from the collected data (lib/snapshot.ts): the open lots of Emirates Auction, with their resale
-// value from the cars for sale on Cars24. From the file beside the page, prices, bids and end times are those of the
+// The cars of the sale, from the collected data (lib/snapshot.ts): the open lots of Emirates Auction and the cars of
+// Marhaba's live sales to come, with their resale value from the cars for sale on Cars24. From the file beside the page, prices, bids and end times are those of the
 // moment the data were collected. From the Raynlens server, lib/live.ts keeps them current: it changes the lists below
 // in place, then the page draws them again (useData).
 
 import { snapshot, type Snapshot, type SnapshotLot } from './snapshot';
-import { carAt, carOf, isValued, sampleOf, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
+import { carAt, carOf, isValued, keyOf, sampleOf, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
 
 export type { City, NoValue, RepairOp, RepairPrices, ValueNote } from './snapshot';
 export * from './car';
@@ -13,7 +13,7 @@ const SNAP = snapshot();
 
 /** When the data were collected. From the server: when it last read the sale (its bids come in between). */
 export let DATA_AT = Date.parse(SNAP.at);
-export let SOURCES = { auction: SNAP.auction, resale: SNAP.resale };
+export let SOURCES = { auction: SNAP.auction, marhaba: SNAP.marhaba ?? null, resale: SNAP.resale };
 /** The repair prices the repairs come from, with their sources (the method page). */
 export let REPAIR_PRICES = SNAP.repairPrices;
 /** The year the data were first read, to tell a car's age. */
@@ -43,7 +43,7 @@ export function afterChange(fn: () => void): void {
 
 /** Puts the changed cars in the lists the page reads. */
 export function publish(): void {
-  const cars = [...next.values()].sort((a, b) => a.endsAt - b.endsAt || Number(a.id) - Number(b.id));
+  const cars = [...next.values()].sort((a, b) => a.endsAt - b.endsAt || a.id.localeCompare(b.id, 'en', { numeric: true }));
   CARS.length = 0;
   VALUED.length = 0;
   for (const band of Object.keys(BAND_COUNT) as Band[]) BAND_COUNT[band] = 0;
@@ -63,19 +63,25 @@ export function publish(): void {
 export function takeAll(s: Snapshot): void {
   sheets = s.photoSheets;
   next.clear();
-  for (const l of s.lots) next.set(String(l.id), carOf(l, sheets));
+  for (const l of s.lots) next.set(keyOf(l), carOf(l, sheets));
   DATA_AT = Date.parse(s.at);
-  SOURCES = { auction: s.auction, resale: s.resale };
+  SOURCES = { auction: s.auction, marhaba: s.marhaba ?? null, resale: s.resale };
   REPAIR_PRICES = s.repairPrices;
 }
 
-/** Lots that appeared or changed (a description, a resale value, a close), and lots that left the sale. */
-export function takeLots(lots: SnapshotLot[], drop: number[]): void {
-  for (const l of lots) next.set(String(l.id), carOf(l, sheets));
+/**
+ * Lots that appeared or changed (a description, a resale value, a close), and lots that left the sale: Emirates Auction's
+ * by their number, Marhaba's by their key (mh-<number>).
+ */
+export function takeLots(lots: SnapshotLot[], drop: (number | string)[]): void {
+  for (const l of lots) next.set(keyOf(l), carOf(l, sheets));
   for (const id of drop) next.delete(String(id));
 }
 
-/** A new bid: the car's figures at its price, and its end, which a late bid pushes back. True when its price moved. */
+/**
+ * A new bid on an Emirates Auction lot: the car's figures at its price, and its end, which a late bid pushes back. True
+ * when its price moved.
+ */
 export function takeBid(id: number, price: number | null, bids: number, endsAt: string | null): boolean {
   const c = next.get(String(id));
   if (!c) return false;

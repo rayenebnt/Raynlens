@@ -180,7 +180,7 @@ export function startLive(): () => void {
       });
     });
     es.addEventListener('lots', (e) => {
-      const d = JSON.parse(e.data) as { lots: SnapshotLot[]; drop: number[] };
+      const d = JSON.parse(e.data) as { lots: SnapshotLot[]; drop: (number | string)[] };
       take(e.lastEventId, () => takeLots(d.lots, d.drop));
     });
     es.addEventListener('reload', () => readAgain());

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PRICES } from '../src/repair-prices.ts';
 import type { RepairOp } from '../src/repair-prices.ts';
-import { classOf, repairsOf, typicalOf, typicalRepairs, TYPICAL_MIN } from '../src/repairs.ts';
+import { classOf, damageRepairs, repairsOf, typicalOf, typicalRepairs, TYPICAL_MIN } from '../src/repairs.ts';
 import type { RepairSample } from '../src/repairs.ts';
 import type { Report } from '../src/report.ts';
 
@@ -165,4 +165,25 @@ test('lots without a report get the median of inspected cars like them', () => {
   // Too few cars of class D anywhere: every inspected car.
   assert.equal(typicalOf(typical, { make: 'BMW', model: 'X5', body: 'SUV', year: 2014 }, 2026)?.of, TYPICAL_MIN + 3);
   assert.equal(typicalRepairs([])('A', 3), null);
+});
+
+test('declared damage: each place a phrase names counts, both sides take two panels, heavy damage has no price', () => {
+  const car = { make: 'Nissan', model: 'Rogue', body: 'SUV' };
+  const qty = (damage: string[]) => Object.fromEntries(damageRepairs(damage, ['RUN & DRIVE'], car).repairs.lines.map((l) => [l.op, l.qty]));
+  // Front and rear: both bumpers, the lights at both ends.
+  const both = qty(['FRONT & REAR']);
+  assert.deepEqual(both.bumper_new, [2, 2]);
+  assert.deepEqual(both.panel_paint, [2, 4]);
+  assert.ok(both.headlight && both.taillight);
+  assert.deepEqual(qty(['FRONT & REAR']), qty(['Front End', 'Rear End']));
+  // One side, then both.
+  assert.deepEqual(qty(['Left Side']).panel_paint, [1, 3]);
+  assert.deepEqual(qty(['Left & Right Side']).panel_paint, [2, 4]);
+  // Normal wear: nothing to repair. Damage all over: no price covers it.
+  assert.deepEqual(qty(['NORMAL WARE']), {});
+  const all = damageRepairs(['All Over'], [], car);
+  assert.deepEqual(all.heavy, ['All Over']);
+  assert.equal(all.repairs.cost, 0);
+  // A flood is a risk, and an engine that does not start too.
+  assert.deepEqual(damageRepairs(['Water/Flood'], ['NO START'], car).repairs.risks.sort(), ['flood', 'no_start']);
 });

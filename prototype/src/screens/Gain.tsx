@@ -4,7 +4,7 @@ import { cx, lotHref, saleDayHref, useApp } from '../lib/app';
 import { carsOfSale, noonOf, openSales, type Sale } from '../lib/sales';
 import { dealsOf, totalOf, type Deal } from '../lib/gain';
 import { useEvery } from '../lib/time';
-import { Countdown, Icon, ScoreBadge } from '../components/bits';
+import { CarTime, HouseMark, Icon, ScoreBadge } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, LockSr, useLocked } from '../components/lock';
 import { RollHide, useFx } from '../components/fx';
@@ -62,7 +62,7 @@ function NextTape() {
   const { t, f } = useApp();
   const { sale, deals } = useNextDeals();
   if (!sale) return null;
-  return <Tape deals={deals} title={t('gain.sale', { day: f.day(noonOf(sale.id)) })} href={saleDayHref(sale.id)} />;
+  return <Tape deals={deals} title={t('gain.sale', { day: f.day(noonOf(sale.id)) })} href={saleDayHref(sale.id, sale.house)} />;
 }
 
 function AllTape() {
@@ -129,12 +129,15 @@ function TapeBody({ deal }: { deal: Deal }) {
     <li className="tick">
       <a className="tick__a" href={lotHref(car.id)}>
         <span className="tick__sc num">{car.score}</span>
-        <span className="tick__name">{car.name}</span>
+        <span className="tick__name">
+          <HouseMark house={car.house} />
+          {car.name}
+        </span>
         <span className="tick__p num">
           <Hide>{f.aed(deal.profit, true)}</Hide>
           <span className="sr">{t('gain.atMax')}</span>
         </span>
-        <Countdown endsAt={car.endsAt} className="tick__cd" />
+        <CarTime car={car} className="tick__cd" />
       </a>
     </li>
   );
@@ -166,7 +169,7 @@ export function Podium() {
               {t('gain.unlock')}
             </button>
           ) : (
-            <a className="btn btn--line" href={saleDayHref(sale.id)}>
+            <a className="btn btn--line" href={saleDayHref(sale.id, sale.house)}>
               {t('gain.cta', { n: deals.length })}
               <Icon name="right" size={16} />
             </a>
@@ -207,6 +210,7 @@ function PodBody({ deal, rank }: { deal: Deal; rank: number }) {
       <div className="pod__body">
         <div className="pod__head">
           <h3 className="pod__name">
+            <HouseMark house={car.house} />
             <a className="stretch" href={lotHref(car.id)}>
               {car.name}
             </a>
@@ -219,7 +223,7 @@ function PodBody({ deal, rank }: { deal: Deal; rank: number }) {
         </p>
         <p className="pod__d">
           <span>{t('gain.atMax')}</span>
-          <Countdown endsAt={car.endsAt} />
+          <CarTime car={car} />
         </p>
       </div>
     </li>

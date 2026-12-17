@@ -1,15 +1,16 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { basisOf, CARS, isValued, type Car, type Valued } from '../lib/data';
+import { basisOf, CARS, isOpen, isValued, openUntil, type Car, type Valued } from '../lib/data';
 import { marginAt, profitAt } from '../lib/money';
 import { dealsOf, profitAtMax, totalOf } from '../lib/gain';
 import { ALERTS_HREF, cx, isPro, lotHref, SALE_HREF, useApp } from '../lib/app';
 import { useEvery } from '../lib/time';
-import { BandIcon, BidAmount, Countdown, Icon, ScoreBadge } from '../components/bits';
+import { BandIcon, CarTime, HouseMark, Icon, ScoreBadge } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, useLocked } from '../components/lock';
 import { Roll, useFx } from '../components/fx';
 import { RoomMeter } from './list/ListPicks';
-import { CarMeta } from './list/model';
+import { CarMeta, PriceAmount } from './list/model';
+import { lotText, priceKey } from '../lib/house';
 
 // The watchlist: every followed car with its bid, its max bid and the time left, closing first.
 // Max bids stay blurred for the cars whose analysis is not open, as everywhere else.
@@ -21,9 +22,11 @@ export function Watchlist() {
   const { t, watched } = useApp();
   const now = useEvery(15_000);
   const cars = CARS.filter((c) => watched.has(c.id));
-  const soon = cars.filter((c) => c.endsAt > now && c.endsAt - now <= HOUR).sort(byEnd);
-  const later = cars.filter((c) => c.endsAt - now > HOUR).sort(byEnd);
-  const closed = cars.filter((c) => c.endsAt <= now).sort((a, b) => b.endsAt - a.endsAt);
+  // A live sale's car is soon from an hour before the sale starts until it ends; its end time is the start.
+  const open = cars.filter((c) => isOpen(c, now));
+  const soon = open.filter((c) => c.endsAt - now <= HOUR).sort(byEnd);
+  const later = open.filter((c) => c.endsAt - now > HOUR).sort(byEnd);
+  const closed = cars.filter((c) => !isOpen(c, now)).sort((a, b) => openUntil(b) - openUntil(a));
   const good = cars.filter((c) => c.band === 'good').length;
 
   return (
@@ -142,7 +145,8 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
   ).length;
   const won = seen.filter((c): c is Valued => isValued(c) && wins[c.id] !== undefined);
   const wonSum = won.reduce((s, c) => s + profitAt(basisOf(c), c.resale, wins[c.id]), 0);
-  const kept = seen.filter((c): c is Valued => isValued(c) && c.endsAt <= now && wins[c.id] === undefined && c.bid > c.maxBid);
+  // Kept: the last bid seen went above the max. A live sale's final price is called in the hall: Raynlens does not see it.
+  const kept = seen.filter((c): c is Valued => isValued(c) && !c.hall && !isOpen(c, now) && wins[c.id] === undefined && c.bid > c.maxBid);
   const keptSum = kept.reduce((s, c) => s + (c.bid - c.maxBid), 0);
   return (
     <section className="pf" aria-labelledby="pf-t">
@@ -197,7 +201,7 @@ function RowFx({ car }: { car: Car }) {
   const [form, setForm] = useState(false);
   const [price, setPrice] = useState('');
   if (!on || locked || !isValued(car)) return null;
-  const closed = car.endsAt <= Date.now();
+  const closed = !isOpen(car, Date.now());
   const won = wins[car.id];
 
   const save = (e: FormEvent) => {
@@ -272,16 +276,19 @@ function RowFx({ car }: { car: Car }) {
       </form>
     );
   } else {
-    const over = car.bid > car.maxBid;
+    // A live sale over: its last price is not known here, only that the sale ended.
+    const over = !car.hall && car.bid > car.maxBid;
     line = (
       <div className={cx('wfx', over && 'is-kept')}>
         {over && <Icon name="saved" size={16} />}
-        <span>{over ? t('pf.keptRow', { aed: f.aed(car.bid), over: f.aed(car.bid - car.maxBid) }) : t('pf.closedAt', { aed: f.aed(car.bid) })}</span>
+        <span>
+          {car.hall ? t('h.saleOver') : over ? t('pf.keptRow', { aed: f.aed(car.bid), over: f.aed(car.bid - car.maxBid) }) : t('pf.closedAt', { aed: f.aed(car.bid) })}
+        </span>
         <button
           type="button"
           className="btn btn--line btn--sm"
           onClick={() => {
-            setPrice(String(car.bid));
+            setPrice(car.hall ? '' : String(car.bid));
             setForm(true);
           }}
         >
@@ -350,12 +357,13 @@ function RowBody({ car }: { car: Car }) {
       </div>
       <div className="wrow__main">
         <h3 className="wrow__name">
+          <HouseMark house={car.house} />
           <a className="stretch" href={lotHref(car.id)}>
             {car.name}
           </a>
         </h3>
         <p className="wrow__meta num">
-          <CarMeta car={car} /> · {t('list.lot', { id: car.id })}
+          <CarMeta car={car} /> · {lotText(car, t)}
         </p>
       </div>
       <div className="wrow__room">
@@ -366,10 +374,10 @@ function RowBody({ car }: { car: Car }) {
       </div>
       <dl className="wrow__nums">
         <div>
-          <dt className="lbl">{t('car.currentBid')}</dt>
+          <dt className="lbl">{car.hall ? t(priceKey(car)) : t('car.currentBid')}</dt>
           <dd className="num">
-            <BidAmount car={car} />
-            <small>{t('list.bids', { n: car.bids })}</small>
+            <PriceAmount car={car} />
+            {!car.hall && <small>{t('list.bids', { n: car.bids })}</small>}
           </dd>
         </div>
         <div>
@@ -380,9 +388,9 @@ function RowBody({ car }: { car: Car }) {
           </dd>
         </div>
         <div>
-          <dt className="lbl">{t('car.endsIn')}</dt>
+          <dt className="lbl">{t(car.hall ? 'h.saleLbl' : 'car.endsIn')}</dt>
           <dd>
-            <Countdown endsAt={car.endsAt} />
+            <CarTime car={car} />
           </dd>
         </div>
       </dl>

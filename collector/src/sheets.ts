@@ -1,5 +1,6 @@
 // Contact sheets: the lots' main photos side by side, six to a JPEG file.
 // A claude.ai artifact holds at most 512 files in a version, so the prototype cannot carry 1,800 photos one by one.
+import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import jpeg from 'jpeg-js';
@@ -93,20 +94,25 @@ export function drawCell(photo: Rgba, sheet: Rgba, cellX: number, cellY: number)
 }
 
 /**
- * Puts the photos six to a sheet, in the order given, and writes the sheets in dir as s000.jpg, s001.jpg…
- * A photo that does not decode is left out: its lot shows no photo.
+ * Puts the photos six to a sheet, in the order given, and writes the sheets in dir as s000-<hash>.jpg, s001-<hash>.jpg…
+ * The hash is the sheet's own: a sheet that holds other photos in a new snapshot has a new name, so that a browser
+ * never shows a sheet it kept from before. A photo that does not decode is left out: its lot shows no photo.
  */
-export function writeSheets(photos: { id: number; file: string }[], dir: string, served = 'photos/'): Map<number, PhotoSpot> {
-  const spots = new Map<number, PhotoSpot>();
+export function writeSheets<K extends string | number>(photos: { id: K; file: string }[], dir: string, served = 'photos/'): Map<K, PhotoSpot> {
+  const spots = new Map<K, PhotoSpot>();
   let sheet: Rgba | null = null;
-  let inSheet = 0;
+  /** The photos of the sheet being drawn, and where each is in it. */
+  let inSheet: { id: K; x: number; y: number }[] = [];
   let sheets = 0;
-  const name = () => `s${String(sheets).padStart(3, '0')}.jpg`;
   const flush = () => {
-    if (sheet) writeFileSync(join(dir, name()), jpeg.encode(sheet, QUALITY).data);
-    if (sheet) sheets += 1;
+    if (!sheet) return;
+    const data = jpeg.encode(sheet, QUALITY).data;
+    const name = `s${String(sheets).padStart(3, '0')}-${createHash('sha256').update(data).digest('hex').slice(0, 8)}.jpg`;
+    writeFileSync(join(dir, name), data);
+    for (const p of inSheet) spots.set(p.id, { sheet: served + name, x: p.x, y: p.y });
+    sheets += 1;
     sheet = null;
-    inSheet = 0;
+    inSheet = [];
   };
   for (const p of photos) {
     let photo: Rgba;
@@ -121,13 +127,74 @@ export function writeSheets(photos: { id: number; file: string }[], dir: string,
       // An unused cell, in the last sheet, stays black.
       for (let i = 3; i < sheet.data.length; i += 4) sheet.data[i] = 255;
     }
-    const cellX = (inSheet % COLS) * CELL_W;
-    const cellY = Math.floor(inSheet / COLS) * CELL_H;
+    const cellX = (inSheet.length % COLS) * CELL_W;
+    const cellY = Math.floor(inSheet.length / COLS) * CELL_H;
     drawCell(photo, sheet, cellX, cellY);
-    spots.set(p.id, { sheet: served + name(), x: cellX + PAD_X, y: cellY + PAD_Y });
-    inSheet += 1;
-    if (inSheet === COLS * ROWS) flush();
+    inSheet.push({ id: p.id, x: cellX + PAD_X, y: cellY + PAD_Y });
+    if (inSheet.length === COLS * ROWS) flush();
   }
   flush();
   return spots;
+}
+
+// ---------------------------------------------------------------- Marhaba's "Coming Soon" card
+
+export const GRID_W = 8;
+export const GRID_H = 4;
+
+/** A photo in 8 x 4 cells, each its mean colour (red, green, blue): enough to tell one picture from another. */
+export function colourGrid(bytes: Uint8Array): Uint8Array {
+  const img = jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: 20 });
+  const out = new Uint8Array(GRID_W * GRID_H * 3);
+  for (let gy = 0; gy < GRID_H; gy++) {
+    for (let gx = 0; gx < GRID_W; gx++) {
+      const x0 = Math.floor((gx * img.width) / GRID_W);
+      const x1 = Math.max(x0 + 1, Math.floor(((gx + 1) * img.width) / GRID_W));
+      const y0 = Math.floor((gy * img.height) / GRID_H);
+      const y1 = Math.max(y0 + 1, Math.floor(((gy + 1) * img.height) / GRID_H));
+      const sum = [0, 0, 0] as [number, number, number];
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const o = (y * img.width + x) * 4;
+          sum[0] += img.data[o] ?? 0;
+          sum[1] += img.data[o + 1] ?? 0;
+          sum[2] += img.data[o + 2] ?? 0;
+        }
+      }
+      const n = (x1 - x0) * (y1 - y0);
+      out.set(sum.map((v) => Math.round(v / n)), (gy * GRID_W + gx) * 3);
+    }
+  }
+  return out;
+}
+
+/** Marhaba's red "Coming Soon" card, shown until a car's photos come, fitted to the site's shape (fitJpeg). */
+export const COMING_SOON = Uint8Array.from(
+  Buffer.from(
+    'e15b64dd444edb7b7fda7e82db7b80e0858ade4954e4727ae15b64d41e29d76b6fdf9699e0989adc666dd81c29e4727ae05b64cd212ac9232bc9232b' +
+      'c9232bcf202ad51d29e4727afbf4f5fcf6f6fcf6f7efd7d8f0dbdcfcf6f6fcf6f6fbf5f5',
+    'hex',
+  ),
+);
+/** Copies of the card differ from it by under 2 per colour, on average; of 2,469 photos of cars, the nearest by 60. */
+const SAME_PICTURE = 12;
+
+/** Whether a photo, fitted to the site's shape, is Marhaba's "Coming Soon" card rather than a photo of the car. */
+export function isComingSoon(fitted: Uint8Array): boolean {
+  try {
+    const grid = colourGrid(fitted);
+    let diff = 0;
+    grid.forEach((v, i) => (diff += Math.abs(v - (COMING_SOON[i] ?? 0))));
+    return diff / grid.length <= SAME_PICTURE;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The name a Marhaba car's photo is kept under, from the address Marhaba gives it: when the car's photos come in place
+ * of the "Coming Soon" card, the address changes, and so does the name, so the new photo is downloaded.
+ */
+export function mhPhotoName(id: number, url: string): string {
+  return `mh-${id}-${createHash('sha256').update(url).digest('hex').slice(0, 10)}.jpg`;
 }

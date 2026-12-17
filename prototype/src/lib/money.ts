@@ -79,7 +79,10 @@ export function adminFee(fees: Fees, price: number): number {
 }
 
 export function costLines(b: CostBasis, price: number): CostLine[] {
-  const lines: CostLine[] = [{ key: 'admin', amount: Math.round(adminFee(b.fees, price) * (1 + VAT_RATE)), estimate: false }];
+  // A house that publishes no buyer's fee (Marhaba) has no line for it: the page says so beside the costs.
+  const lines: CostLine[] = b.fees.admin.length
+    ? [{ key: 'admin', amount: Math.round(adminFee(b.fees, price) * (1 + VAT_RATE)), estimate: false }]
+    : [];
   if (b.vat) lines.push({ key: 'vat', amount: Math.round(price * VAT_RATE), estimate: false });
   if (b.fees.loading) lines.push({ key: 'loading', amount: b.fees.loading, estimate: false });
   if (b.fees.possession) lines.push({ key: 'possession', amount: b.fees.possession, estimate: false });

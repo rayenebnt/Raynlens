@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fromListItem } from '../../collector/src/normalize.ts';
+import type { MhCar } from '../../collector/src/marhaba.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { RawListItem } from '../../collector/src/types.ts';
 import { createFeed } from '../src/feed.ts';
@@ -165,4 +166,93 @@ test('too many lots at once: followers read everything again', () => {
   feed.refresh();
   assert.deepEqual(events.map((e) => e.change.type), ['reload']);
   assert.equal(feed.snapshot().lots.length, 226);
+});
+
+test('Marhaba cars are in the sale beside the lots, with their live sale, and leave it once sold', () => {
+  const store = openStore(':memory:');
+  store.applyList(reading(item(1)), T1);
+  store.saveMhSale(
+    { id: 1874, startsAt: '2026-12-18T14:45:00.000Z', endsAt: null, branch: 'Sharjah Al Sajaa Branch', total: 154, runs: { '1': { run: 3, yard: 'Saja auction yard' } } },
+    T1,
+  );
+  const car: MhCar = {
+    id: 1,
+    permalink: '2016-nissan-rogue-1',
+    url: 'https://marhabaauctions.com/vehicles/2016-nissan-rogue-1',
+    lot: '98884605',
+    saleId: 1874,
+    saleDay: '2026-12-18',
+    saleTime: '18:45',
+    year: 2016,
+    make: 'NISSAN',
+    model: 'ROGUE',
+    engine: '2.5L',
+    gearbox: 'Automatic',
+    fuel: 'PETROL',
+    drive: 'AWD',
+    body: 'SUV',
+    cylinders: '4',
+    color: 'WHITE',
+    interior: 'BLACK',
+    odometer: 50_000,
+    unit: 'mi',
+    spec: 'AMERICAN',
+    damage: ['Front End'],
+    tags: ['RUN & DRIVE'],
+    keys: true,
+    testDrive: false,
+    warranty: false,
+    startBid: 12_000,
+    step: 50,
+    prebid: 0,
+    buyerFee: false,
+    status: 'Listed-Ready',
+    sold: false,
+    type: 1,
+    photos: ['https://api.marhabaauctions.com/a.jpg'],
+  };
+  store.saveMhCar(car, null, T1);
+  let at = T1;
+  const feed = createFeed(store, () => null, () => at, (c) => ({ sheet: `photos/lot/mh-${c.id}.jpg`, x: 0, y: 0 }));
+  const events: FeedEvent[] = [];
+  feed.subscribe((e) => events.push(e));
+
+  const snap = feed.snapshot();
+  assert.deepEqual(
+    snap.lots.map((l) => [l.house, l.id]),
+    [
+      ['mh', 1],
+      ['ea', 1],
+    ],
+    'the same number at two houses: two cars, the sooner sale first',
+  );
+  const mh = snap.lots[0];
+  assert.equal(mh?.title, '2016 Nissan Rogue');
+  assert.equal(mh?.endsAt, '2026-12-18T14:45:00.000Z');
+  assert.equal(mh?.km, 80_467, 'miles in kilometres');
+  assert.equal(mh?.specs, 'us');
+  assert.deepEqual(mh?.sale, { id: 1874, at: '2026-12-18T14:45:00.000Z', endsAt: null, branch: 'Sharjah Al Sajaa Branch', run: 3, cars: 154, start: 12_000, prebid: null });
+  assert.equal(mh?.repairs?.basis, 'damage');
+  assert.equal(mh?.photo?.sheet, 'photos/lot/mh-1.jpg');
+  assert.equal(snap.marhaba?.cars, 1);
+  assert.deepEqual(snap.marhaba?.sales.map((s) => [s.id, s.cars, s.shown]), [[1874, 154, 1]]);
+
+  // A bid on Emirates Auction's lot 1 moves that lot only.
+  const bid = { id: 1, price: 11_500, bids: 3, endsAt: null, approved: null };
+  store.applyBid(bid, T1);
+  feed.bid(bid);
+  assert.equal(feed.snapshot().lots.find((l) => l.house === 'mh')?.price, 12_000);
+
+  // Sold: the car leaves the sale.
+  store.saveMhCar({ ...car, sold: true }, null, '2026-12-18T20:00:00.000Z');
+  at = '2026-12-18T20:00:00.000Z';
+  feed.refresh();
+  const change = events.at(-1)?.change;
+  assert.equal(change?.type, 'lots');
+  if (change?.type === 'lots') assert.deepEqual(change.drop, ['mh-1']);
+  assert.deepEqual(
+    feed.snapshot().lots.map((l) => l.house),
+    ['ea'],
+  );
+  store.close();
 });

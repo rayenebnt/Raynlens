@@ -8,6 +8,7 @@ import {
   depositPrice,
   fixesOf,
   GONE,
+  heavyOf,
   isEarly,
   isValued,
   RECORDING_SINCE,
@@ -18,16 +19,19 @@ import {
   type Valued,
   type Watch,
 } from '../../lib/data';
-import { costLines, costsAt, marginAt, outlayAt, profitAt, type CostKey } from '../../lib/money';
+import { costLines, costsAt, marginAt, outlayAt, profitAt, VAT_RATE, type CostKey } from '../../lib/money';
 import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import type { Fmt, Lang, T } from '../../lib/i18n';
-import { BandChip, BandIcon, BidAmount, Countdown, Icon, SpecsTag } from '../../components/bits';
+import { BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, SpecsTag } from '../../components/bits';
+import { PriceAmount } from '../list/model';
+import { useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { Roll, RollHide, useFx } from '../../components/fx';
 import { Unlock } from './Unlock';
+import { branchText, houseName, lotText, priceKey } from '../../lib/house';
 
 // The pieces of the car analysis (screen 4), from the lot page on Emirates Auction and the cars for sale on Cars24.
 // Inside <Locked on>, the paid figures blur and the advice gives way to the free analysis and the offers (screen 5).
@@ -42,7 +46,7 @@ export function CarBars({ car }: { car: Car }) {
         <a className="ib" href={SALE_HREF} aria-label={t('car.back')}>
           <Icon name="left" />
         </a>
-        <span className="dhead__lot lbl num">{t('car.lot', { id: car.id })}</span>
+        <span className="dhead__lot lbl num">{lotText(car, t)}</span>
         <ShareButton iconOnly />
       </div>
       <div className="subbar d-only">
@@ -50,13 +54,45 @@ export function CarBars({ car }: { car: Car }) {
           <a className="back" href={SALE_HREF}>
             <Icon name="left" size={16} />
             <span className="sr">{t('car.back')}: </span>
-            {t('car.backShort')}
+            {t('sale.nameAll')}
           </a>
-          <span className="lbl num">{t('car.lot', { id: car.id })}</span>
+          <span className="lbl num">{lotText(car, t)}</span>
           <ShareButton />
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * Where the car is sold, under its name: the house's marker and name, how it sells (online, lot by lot; or a live sale,
+ * in the hall and online), when and where, and the listing on the house's own site.
+ */
+export function HouseStrip({ car }: { car: Car }) {
+  const { t, f } = useApp();
+  const h = car.hall;
+  const parts: string[] = [];
+  if (h) {
+    parts.push(t('h.mhWhat'), t('h.dayTime', { day: f.day(h.at), time: f.time(h.at) }));
+    const where = car.yard && /\boman\b/i.test(car.yard) ? t('h.oman') : branchText(h.branch, t);
+    if (where) parts.push(where);
+    if (h.run) parts.push(t('h.run', { n: h.run }));
+  } else {
+    parts.push(t('h.eaWhat'));
+    if (car.city) parts.push(t(`city.${car.city}`));
+  }
+  return (
+    <div className="hstrip">
+      <HouseMark house={car.house} said={false} className="hs--lg" />
+      <p className="hstrip__t">
+        <b>{houseName(car.house, t)}</b>
+        <span>{parts.join(' · ')}</span>
+      </p>
+      <a className="hstrip__a" href={car.url} target="_blank" rel="noopener noreferrer" aria-label={t('h.seeOn', { house: houseName(car.house, t) })}>
+        {t('h.see')}
+        <Icon name="ext" size={14} />
+      </a>
+    </div>
   );
 }
 
@@ -89,7 +125,7 @@ export function Photo({ car }: { car: Car }) {
       </div>
       {car.photos > 0 && (
         <Out className="link gal__all" href={car.url}>
-          {t('car.allPhotos', { n: car.photos })}
+          {t('car.allPhotos', { n: car.photos, house: houseName(car.house, t) })}
         </Out>
       )}
     </div>
@@ -98,10 +134,14 @@ export function Photo({ car }: { car: Car }) {
 
 // ---------------------------------------------------------------- bid and countdown
 
+/** "At the current bid of …", or for a live sale at the price Marhaba gives: its starting price or an online pre-bid. */
+const costsAtKey = (car: Car) => (!car.hall ? 'b.costsAt' : priceKey(car) === 'h.prebid' ? 'b.costsAtPrebid' : 'b.costsAtStart');
+
 export function LiveBox({ car }: { car: Car }) {
   const { t, f } = useApp();
   const { state } = useLive();
   const gone = GONE.has(car.id);
+  if (car.hall) return <HallBox car={car} />;
   return (
     <dl className="livebox">
       <div>
@@ -118,7 +158,47 @@ export function LiveBox({ car }: { car: Car }) {
         <dt className="lbl">{t('car.endsIn')}</dt>
         <dd>
           {gone ? <span className="cd cd--closed livebox__cd">—</span> : <Countdown endsAt={car.endsAt} className="livebox__cd" />}
-          <small className="num">{gone ? t('car.gone') : t('car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
+          <small className="num">{gone ? t('car.gone', { house: houseName(car.house, t) }) : t('car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+/**
+ * A car of a live sale: its price before the sale (the starting price, or a bid placed online), and when the sale starts.
+ * In the hall the bids are not followed: the car comes up at its turn, the cars one after another.
+ */
+function HallBox({ car }: { car: Car }) {
+  const { t, f } = useApp();
+  const now = useNow();
+  const h = car.hall!;
+  const key = priceKey(car);
+  const note = key === 'h.prebid' ? 'h.prebidNote' : key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote';
+  const when =
+    now >= h.endsAt ? t('h.saleOver') : now >= h.at ? t('h.saleNow') : t('h.saleAt', { day: f.day(h.at), time: f.time(h.at) });
+  // A countdown only in the last day before the sale; before that, the day and time.
+  const soon = now < h.at && h.at - now < 86_400_000;
+  return (
+    <dl className="livebox">
+      <div>
+        <dt className="lbl">{t(key)}</dt>
+        <dd>
+          <PriceAmount car={car} />
+          <small>
+            {t(note)}
+            {car.bid > 0 && car.stepKnown && <span className="num"> · {t('h.step', { aed: f.aed(car.step) })}</span>}
+          </small>
+        </dd>
+      </div>
+      <div>
+        <dt className="lbl">{soon ? t('h.startsIn') : t('h.saleLbl')}</dt>
+        <dd>
+          {soon ? <Countdown endsAt={h.at} className="livebox__cd" /> : <CarTime car={car} className="livebox__cd" />}
+          <small className="num">
+            {when}
+            {h.run && now < h.endsAt ? ` · ${t('h.runOf', { n: h.run })}` : ''}
+          </small>
         </dd>
       </div>
     </dl>
@@ -144,14 +224,24 @@ function toRepairs() {
  * forward. At an opening bid, at the max bid, as in the breakdown. Locked, the figures blur and the bar, which would give
  * their shares away, is not drawn. Without `more`, as in the picture of the extension, no link to the repairs detail.
  */
+/** The heavy damage a house declares, in the reader's language: "All Over, Burn". */
+const heavyWords = (car: Car, lang: Lang) =>
+  heavyOf(car)
+    .map((w) => siteWord(lang, w))
+    .join(', ');
+
 export function TotalCost({ car, more = true }: { car: Car; more?: boolean }) {
-  const { t, f } = useApp();
+  const { t, f, lang } = useApp();
   const locked = useLocked();
   const [hot, setHot] = useState<Part | null>(null);
   const early = isEarly(car);
+  // A car of a live sale with no price yet (Marhaba): the costs that do not depend on the price, and the bid to add.
+  const noPrice = !!car.hall && !car.bid;
   const price = early && isValued(car) ? car.maxBid : car.bid;
   const o = outlayAt(basisOf(car), price);
-  const r = car.repairs;
+  // Heavy damage declared (Marhaba): no repair price covers it, so the total leaves the repairs out and says why.
+  const heavy = heavyOf(car).length > 0;
+  const r = heavy ? null : car.repairs;
   const typical = r?.basis === 'typical';
   const amount: Record<Part, number> = { price: o.price, fees: o.sale + o.road, repairs: o.repairs ?? 0 };
   const total = Math.max(1, o.total);
@@ -168,11 +258,21 @@ export function TotalCost({ car, more = true }: { car: Car; more?: boolean }) {
   const tipAt = hot ? spans[hot][0] + spans[hot][1] / 2 : 0;
   const shareOf = (p: Part) => f.share(amount[p] / total);
 
-  const priceText = early ? <Hide>{f.aed(price)}</Hide> : f.aed(price);
-  const at = GONE.has(car.id) ? 'tc.atLast' : early ? 'tc.atMax' : 'tc.at';
+  const priceText = noPrice ? t('tc.toAdd') : early ? <Hide>{f.aed(price)}</Hide> : f.aed(price);
+  const at = GONE.has(car.id)
+    ? 'tc.atLast'
+    : early
+      ? 'tc.atMax'
+      : car.hall
+        ? priceKey(car) === 'h.prebid'
+          ? 'tc.atPrebid'
+          : 'tc.atStart'
+        : 'tc.at';
   const n = r ? fixesOf(r) : 0;
   const range = r ? { low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> } : {};
-  const repHow = r ? (
+  const repHow = heavy ? (
+    t('tc.repDamageHeavy', { words: heavyWords(car, lang) })
+  ) : r ? (
     <Tpl text={t(repairsSay(r.basis, n, r.lines.length), { n, low: '{low}', high: '{high}' })} parts={range} />
   ) : (
     t('fee.repairsNA')
@@ -188,13 +288,14 @@ export function TotalCost({ car, more = true }: { car: Car; more?: boolean }) {
       </header>
       <p className="tc__total num">
         <Hide>{(typical ? '≈\u00a0' : '') + f.aed(o.total)}</Hide>
+        {noPrice && <span className="tc__plus"> {t('tc.plusPrice')}</span>}
       </p>
       <p className="tc__at">
-        <Tpl text={t(at, { aed: '{aed}' })} parts={{ aed: priceText }} />
+        {noPrice ? t('tc.atNoPrice') : <Tpl text={t(at, { aed: '{aed}' })} parts={{ aed: priceText }} />}
         {!r && ` ${t('tc.noRep')}`}
       </p>
 
-      {!locked && o.total > 0 && (
+      {!locked && o.total > 0 && !noPrice && (
         <div className="tc__fig">
           <div
             className="tc__bar"
@@ -239,7 +340,11 @@ export function TotalCost({ car, more = true }: { car: Car; more?: boolean }) {
           </b>
           <small className="tc__sub">
             <Tpl
-              text={t('tc.feesD', { sale: '{sale}', road: '{road}' })}
+              text={
+                noPrice && car.vat
+                  ? t('tc.feesDNoPrice', { rate: f.share(VAT_RATE), road: '{road}' })
+                  : t('tc.feesD', { sale: '{sale}', road: '{road}' })
+              }
               parts={{ sale: <Hide>{f.aed(o.sale)}</Hide>, road: <Hide>{f.aed(o.road)}</Hide> }}
             />
           </small>
@@ -248,7 +353,7 @@ export function TotalCost({ car, more = true }: { car: Car; more?: boolean }) {
           <i className="tc__key is-repairs" aria-hidden="true" />
           <span className="tc__name">
             {t('fee.repairs')}
-            {r && amount.repairs / total >= 0.005 && (
+            {r && !noPrice && amount.repairs / total >= 0.005 && (
               <small className="tc__pct num">
                 <Tpl text={t('tc.share', { pct: '{pct}' })} parts={{ pct: <Hide>{shareOf('repairs')}</Hide> }} />
               </small>
@@ -261,7 +366,7 @@ export function TotalCost({ car, more = true }: { car: Car; more?: boolean }) {
               <>
                 {' '}
                 <button type="button" className="link tc__more" onClick={toRepairs}>
-                  {t(r.basis === 'report' && r.lines.length ? 'tc.seeRep' : 'tc.seeHow')}
+                  {t(r.basis !== 'typical' && r.lines.length ? 'tc.seeRep' : 'tc.seeHow')}
                   <Icon name="down" size={12} />
                 </button>
               </>
@@ -279,13 +384,15 @@ export function Verdict({ car }: { car: Valued }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const advice = adviceOf(car);
+  // A car of a live sale is judged at its starting price: the bidding is still to come, at the sale.
+  const hall = !!car.hall;
   const sentence = {
-    good: () => t('adv.good', { max: f.aed(car.maxBid), profit: f.aed(car.profit) }),
-    thin: () => t('adv.thin', { max: f.aed(car.maxBid), profit: f.aed(car.profit) }),
+    good: () => t(hall ? 'adv.goodHall' : 'adv.good', { max: f.aed(car.maxBid), profit: f.aed(car.profit) }),
+    thin: () => t(hall ? 'adv.thinHall' : 'adv.thin', { max: f.aed(car.maxBid), profit: f.aed(car.profit) }),
     loss: () => t(car.repairs?.basis === 'report' ? 'adv.lossRep' : car.repairs?.basis === 'typical' ? 'adv.lossTyp' : 'adv.loss'),
-    over: () => t('adv.over', { max: f.aed(car.maxBid) }),
+    over: () => t(hall ? 'adv.overHall' : 'adv.over', { max: f.aed(car.maxBid) }),
     unsure: () => t('adv.unsure', { max: f.aed(car.maxBid) }),
-    early: () => t('adv.early', { max: f.aed(car.maxBid) }),
+    early: () => t(hall ? 'adv.earlyHall' : 'adv.early', { max: f.aed(car.maxBid) }),
   }[advice]();
   const room = car.maxBid - car.bid;
   const lit = Math.max(1, Math.round(car.score / 10));
@@ -329,7 +436,7 @@ export function Verdict({ car }: { car: Valued }) {
             // An opening bid: a profit at that bid would be the best case, not a figure to bid on.
             <dd>
               <b>{t('v.early')}</b>
-              <small>{t('v.earlyHint')}</small>
+              <small>{t(car.hall ? 'v.earlyHintHall' : 'v.earlyHint')}</small>
             </dd>
           ) : (
             <dd>
@@ -389,17 +496,22 @@ export function Verdict({ car }: { car: Valued }) {
 
 /** In place of the verdict, for a car without a resale value: why, and what the page still gives. */
 export function NoValue({ car }: { car: Car }) {
-  const { t } = useApp();
+  const { t, lang } = useApp();
+  const heavy = car.none === 'not_comparable' && heavyOf(car).length > 0;
   return (
     <section className="verdict is-none" aria-labelledby="v-title">
       <header className="verdict__head">
         <h2 className="lbl" id="v-title">
           {t('v.title')}
         </h2>
-        <BandChip band="none" />
+        <BandChip band="none" label={car.none === 'no_price' ? t('band.noPrice') : undefined} />
       </header>
-      <p className="advice">{t(`nv.${car.none ?? 'no_comparables'}`, { name: car.name, year: car.year ?? '', nearest: car.nearest ?? '' })}</p>
-      <p className="verdict__next">{t('nv.next')}</p>
+      <p className="advice">
+        {heavy
+          ? t('nv.heavyMh', { words: heavyWords(car, lang) })
+          : t(`nv.${car.none ?? 'no_comparables'}`, { name: car.name, year: car.year ?? '', nearest: car.nearest ?? '' })}
+      </p>
+      <p className="verdict__next">{t(car.hall && !car.bid ? 'nv.nextHall' : 'nv.next')}</p>
     </section>
   );
 }
@@ -549,7 +661,7 @@ export function Actions({ car }: { car: Car }) {
         {alert && <AlertButton car={car} />}
       </div>
       <Out className="btn btn--text" href={car.url}>
-        {t('act.open')}
+        {t('act.open', { house: houseName(car.house, t) })}
       </Out>
       <p className="acts__note">{t('foot.legal')}</p>
     </div>
@@ -576,7 +688,7 @@ export function ActionBar({ car }: { car: Car }) {
         </button>
         {!isValued(car) ? (
           <Out className="btn btn--pri" href={car.url}>
-            {t('house')}
+            {houseName(car.house, t)}
           </Out>
         ) : !locked ? (
           <AlertButton car={car} short />
@@ -629,7 +741,7 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'conf':
       // What made the confidence low: few cars, cars years apart, other versions, or the car itself.
       return car.valueNotes.includes('flood') || car.valueNotes.includes('no_start')
-        ? t('w.conf.report')
+        ? t(car.house === 'mh' ? 'w.conf.declared' : 'w.conf.report')
         : car.valueNotes.includes('few')
         ? t('w.conf.d', { c: car.compsTotal })
         : car.valueNotes.includes('far_years')
@@ -638,7 +750,12 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
             ? t('w.conf.family')
             : t('w.conf.other');
     case 'noReport':
+      if (car.repairs?.basis === 'damage') return t('w.noReport.damage');
       return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
+    case 'early':
+      return t(car.hall ? 'w.early.hall' : 'w.early.d');
+    case 'over':
+      return t(car.hall ? 'w.over.hall' : 'w.over.d');
     default:
       return t(`w.${w.key}.d`);
   }
@@ -753,6 +870,8 @@ export function Facts({ car }: { car: Car }) {
     ),
   ]);
   const lists: [string, string[]][] = [
+    [t('d.declaredDamage'), car.declared?.damage ?? []],
+    [t('d.declaredState'), car.declared?.state ?? []],
     [t('d.notes'), car.notes],
     [t('d.defects'), car.defects],
     [t('d.features'), car.features],
@@ -797,9 +916,9 @@ export function Facts({ car }: { car: Car }) {
             </Out>
           </p>
         ) : (
-          <p>{t('d.reportNone')}</p>
+          <p>{t(car.house === 'mh' ? 'd.reportNoneMh' : 'd.reportNone')}</p>
         )}
-        <p className="muted">{car.detailed ? t('d.reportSrc') : t('d.notRead')}</p>
+        <p className="muted">{car.detailed ? t(car.house === 'mh' ? 'd.reportSrcMh' : 'd.reportSrc') : t('d.notRead')}</p>
       </div>
     </>
   );
@@ -865,7 +984,8 @@ export function Breakdown({ car }: { car: Valued }) {
         {car.valueNotes.length > 0 && (
           <ul className="vnotes">
             {car.valueNotes.map((n) => (
-              <li key={n}>{t(`vn.${n}`)}</li>
+              // Marhaba declares a flood or an engine that does not start: no inspection saw it.
+              <li key={n}>{t(car.house === 'mh' && (n === 'flood' || n === 'no_start') ? `vn.${n}.mh` : `vn.${n}`)}</li>
             ))}
           </ul>
         )}
@@ -879,7 +999,7 @@ export function Breakdown({ car }: { car: Valued }) {
         <div className="blk__head">
           <h3 className="lbl">{t('b.hammer')}</h3>
         </div>
-        <p className="blk__how">{t('b.hammerHow', { date: f.long(RECORDING_SINCE) })}</p>
+        <p className="blk__how">{car.house === 'mh' ? t('b.hammerHowMh') : t('b.hammerHow', { date: f.long(RECORDING_SINCE) })}</p>
       </div>
 
       <div className="blk2">
@@ -894,7 +1014,7 @@ export function Breakdown({ car }: { car: Valued }) {
             {early ? (
               <Tpl text={t('b.costsAtMax')} parts={{ aed: <Hide>{f.aed(price)}</Hide> }} />
             ) : (
-              t('b.costsAt', { aed: f.aed(price) })
+              t(costsAtKey(car), { aed: f.aed(price) })
             )}
           </p>
           <CostsList car={car} price={price} />
@@ -912,7 +1032,7 @@ export function Breakdown({ car }: { car: Valued }) {
               </dd>
             </div>
             <div>
-              <dt>− {t(early ? 'm.maxBid' : 'm.bid')}</dt>
+              <dt>− {t(early ? 'm.maxBid' : car.hall ? priceKey(car) : 'm.bid')}</dt>
               <dd>{early ? <Hide>{f.aed(-price)}</Hide> : f.aed(-price)}</dd>
             </div>
             <div>
@@ -956,7 +1076,7 @@ export function Costs({ car }: { car: Car }) {
             <h3 className="lbl">{t('fee.total')}</h3>
             <b className="blk__v num">{f.aed(car.costs)}</b>
           </div>
-          <p className="blk__how">{t('b.costsAt', { aed: f.aed(car.bid) })}</p>
+          <p className="blk__how">{car.hall && !car.bid ? t('b.costsNoPrice') : t(costsAtKey(car), { aed: f.aed(car.bid) })}</p>
           <CostsList car={car} price={car.bid} />
         </div>
         <div className="blk">
@@ -974,8 +1094,16 @@ const qtyOf = ([lo, hi]: [number, number]) => (hi <= 1 ? '' : lo === hi ? `×${h
 const WORST: ReadonlySet<string> = new Set(['engine', 'gearbox', 'ac', 'cooling', 'head_gasket', 'brakes']);
 
 /** The inspector's words, in English as the report writes them, after the item they are about. */
-function Said({ item, words }: { item: string; words: string }) {
+function Said({ code, item, words }: { code?: string; item: string; words: string }) {
+  const { t, lang } = useApp();
   if (!words) return null;
+  // What the house declares (Marhaba): our label in the reader's language, the house's words translated when known.
+  if (code === 'damage' || code === 'state')
+    return (
+      <span className="said">
+        <b>{t(code === 'damage' ? 'rp.said.damage' : 'rp.said.state')}</b> <SiteWord lang={lang} value={words} />
+      </span>
+    );
   return (
     <span className="said" lang="en" dir="ltr">
       {item && <b>{item}</b>} {words}
@@ -986,8 +1114,8 @@ function Said({ item, words }: { item: string; words: string }) {
 function SaidAll({ said }: { said: { code: string; item: string; words: string }[] }) {
   return (
     <>
-      {said.map((x) => (
-        <Said key={x.code} item={x.item} words={x.words} />
+      {said.map((x, i) => (
+        <Said key={`${x.code}-${i}`} code={x.code} item={x.item} words={x.words} />
       ))}
     </>
   );
@@ -998,7 +1126,7 @@ function SaidAll({ said }: { said: { code: string; item: string; words: string }
  * then what is to check, and the remarks not counted. Without a report: the typical repairs of inspected cars like it.
  */
 export function RepairsBlock({ car }: { car: Car }) {
-  const { t, f } = useApp();
+  const { t, f, lang } = useApp();
   const r = car.repairs;
   const fixes = r?.lines.filter((l) => l.kind === 'fix') ?? [];
   const toCheck = r?.lines.filter((l) => l.kind === 'check') ?? [];
@@ -1009,7 +1137,19 @@ export function RepairsBlock({ car }: { car: Car }) {
   );
   let how: ReactNode;
   if (!r) how = t('rp.unknown');
-  else if (r.basis === 'typical')
+  else if (r.basis === 'damage') {
+    const n = fixes.filter((l) => l.op !== 'diagnosis').length;
+    how = heavyOf(car).length ? (
+      t('rp.damageHeavy', { words: heavyWords(car, lang) })
+    ) : !r.lines.length ? (
+      t('rp.damageNone')
+    ) : (
+      <Tpl
+        text={t(n === 1 ? 'rp.damageOne' : 'rp.damage', { n, low: '{low}', high: '{high}' })}
+        parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }}
+      />
+    );
+  } else if (r.basis === 'typical')
     how = <Tpl text={t('rp.typical', { n: r.of ?? 0, low: '{low}', high: '{high}' })} parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }} />;
   else {
     const date = r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—';
@@ -1106,7 +1246,7 @@ export function RepairsBlock({ car }: { car: Car }) {
           <ul>
             {r.noted.map((n, i) => (
               <li key={`${n.code}-${i}`}>
-                <Said item={n.item} words={n.words} /> <small className="muted">· {t(`rp.why.${n.why}`)}</small>
+                <Said code={n.code} item={n.item} words={n.words} /> <small className="muted">· {t(`rp.why.${n.why}`)}</small>
               </li>
             ))}
           </ul>
@@ -1137,12 +1277,19 @@ export function Deposit({ car }: { car: Car }) {
           <Hide>{f.aed(depositAt(car, price))}</Hide>
         </b>
       </div>
-      <p className="blk__how">
-        <Tpl
-          text={t('b.depositHow', { pct: f.share(r.percent / 100), min: f.aed(r.min), max: f.aed(r.max), aed: '{aed}' })}
-          parts={{ aed: <Hide>{f.aed(price)}</Hide> }}
-        />
-      </p>
+      {car.house === 'mh' ? (
+        <>
+          <p className="blk__how">{t('b.depositMh', { aed: f.aed(r.min) })}</p>
+          <p className="blk__how">{t('b.payMh')}</p>
+        </>
+      ) : (
+        <p className="blk__how">
+          <Tpl
+            text={t('b.depositHow', { pct: f.share(r.percent / 100), min: f.aed(r.min), max: f.aed(r.max), aed: '{aed}' })}
+            parts={{ aed: <Hide>{f.aed(price)}</Hide> }}
+          />
+        </p>
+      )}
     </div>
   );
 }
@@ -1216,7 +1363,7 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
                 ? t('fee.transportLocal')
                 : t('fee.transportHint', { city: t(`city.${car.city}`) })
             : k === 'repairs'
-              ? t(car.repairs?.basis === 'report' ? 'fee.repairsReport' : 'fee.repairsTypical')
+              ? t(car.repairs?.basis === 'report' ? 'fee.repairsReport' : car.repairs?.basis === 'damage' ? 'fee.repairsDamage' : 'fee.repairsTypical')
               : t('fee.termsHint');
   return (
     <ul className="costs">
@@ -1236,6 +1383,24 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
           <span>
             {t('fee.repairs')}
             <small>{t('fee.repairsNA')}</small>
+          </span>
+          <b className="num muted">—</b>
+        </li>
+      )}
+      {car.house === 'mh' && (
+        <li>
+          <span>
+            {t('fee.commission')}
+            <small>{t('fee.commissionNA')}</small>
+          </span>
+          <b className="num muted">—</b>
+        </li>
+      )}
+      {car.conditions.some((x) => /buyer fee applies/i.test(x)) && (
+        <li>
+          <span>
+            {t('fee.buyerFee')}
+            <small>{t('fee.buyerFeeNA')}</small>
           </span>
           <b className="num muted">—</b>
         </li>

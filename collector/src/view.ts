@@ -1,18 +1,42 @@
 // A lot as the site and the extension read it: its facts, its terms and its resale value, from the store's row.
 // `npm run snapshot` writes these for the prototype; the Raynlens server (../server) serves them live.
-import { notComparable, resaleValue } from './compare.ts';
+import { carKey, notComparable, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
+import { dubaiAt, MH_NAME } from './marhaba.ts';
+import type { MhCar, MhSale } from './marhaba.ts';
 import { cityOf, isCar, specsOf } from './normalize.ts';
 import type { City, Fees, LotDetail, Specs } from './normalize.ts';
 import { PRICES, type RepairPrice } from './repair-prices.ts';
-import { classOf, repairsOf, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
+import { classOf, COLLISION, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
 import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
 import type { Report } from './report.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
 import type { LotRow } from './store.ts';
 
-export interface SnapshotLot {
+/** The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and online). */
+export type House = 'ea' | 'mh';
+
+/** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
+export interface HallSale {
   id: number;
+  /** UTC: when the sale starts. */
+  at: string;
+  endsAt: string | null;
+  /** "Sharjah Al Sajaa Branch", when the sale page says. */
+  branch: string | null;
+  /** The car's place in the run order, when the sale page shows it (its first twelve cars). */
+  run: number | null;
+  /** Cars in the sale. */
+  cars: number | null;
+  /** AED: the starting price Marhaba sets, and the highest bid placed online before the sale; null when none. */
+  start: number | null;
+  prebid: number | null;
+}
+
+export interface SnapshotLot {
+  /** The lot's number at its house: two houses can use the same number. */
+  id: number;
+  house: House;
   title: string;
   make: string | null;
   model: string | null;
@@ -56,12 +80,29 @@ export interface SnapshotLot {
   repairs: Repairs | null;
   /** Closed: the lot has ended and its price is its last bid. Absent from the snapshot, whose lots are all open. */
   status?: 'open' | 'closed';
+  /** Marhaba: the live sale the car goes to. Its `endsAt` is the sale's start. */
+  sale?: HallSale;
+  /** Marhaba: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
+  declared?: { damage: string[]; state: string[] };
+}
+
+/** Marhaba's sales to come, with the cars each has. */
+export interface HallSales {
+  name: string;
+  /** When Marhaba was last read. */
+  at: string | null;
+  /** Its cars on the site, still to be sold. */
+  cars: number;
+  /** `cars`: in the sale, as its page says; `shown`: those Raynlens shows (cars, with a known sale). */
+  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number }[];
 }
 
 export interface Snapshot {
   at: string;
   /** Open vehicle lots, cars among them (the others are motorbikes, buses, trucks, machines and boats). */
   auction: { name: 'Emirates Auction'; open: number; cars: number; withDetails: number };
+  /** Marhaba Auctions, when it was read. */
+  marhaba?: HallSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];
@@ -127,6 +168,7 @@ export function lotView(l: LotRow, index: ListingIndex, book: RepairBook = NO_BO
   const yard = d?.yard?.name ?? null;
   return {
     id: l.id,
+    house: 'ea',
     title: l.title,
     make: l.make,
     model: l.model,
@@ -175,5 +217,155 @@ export function lotView(l: LotRow, index: ListingIndex, book: RepairBook = NO_BO
       index,
     ),
     repairs,
+  };
+}
+
+// ---------------------------------------------------------------- Marhaba
+
+/** Marhaba's terms (its site): no buyer's commission published, 5 % VAT on the price; storage from the 11th day, 25 AED a day. */
+export const MH_FEES: Fees = { admin: [], loading: null, possession: null, latePerDay: 25 };
+/** A refundable deposit of 4,000 AED (the red paddle) to bid on up to four cars, or up to 100,000 AED in all. */
+export const MH_DEPOSIT = { percent: 0, min: 4000, max: 4000 };
+/** "To be Sold As Is Where Is", as Emirates Auction words the same condition (Marhaba's terms say "as is, where is"). */
+const AS_IS = 'To be Sold As Is Where Is';
+/** The car's page says a buyer's fee applies; Marhaba does not publish its amount. */
+export const BUYER_FEE = 'Buyer fee applies (amount not published)';
+const KM_PER_MILE = 1.609344;
+const positive = (n: number | null) => (n !== null && n > 0 ? n : null);
+
+/** Words that are words, not codes, among those of three letters or less. */
+const SHORT_WORDS = new Set(['KIA', 'FIT', 'VAN', 'CAB', 'BUS', 'ONE', 'NEW', 'FE', 'DE', 'LA', 'ST', 'OF', 'AND', 'GAS', 'RED', 'TAN']);
+/** Makes written their own way. */
+const MAKES: Record<string, string> = { 'MERCEDES-BENZ': 'Mercedes-Benz', MERCEDES: 'Mercedes-Benz', 'ROLLS ROYCE': 'Rolls-Royce', 'ROLLS-ROYCE': 'Rolls-Royce', MINI: 'Mini', RAM: 'Ram' };
+
+/**
+ * Words as people write them: "LAND CRUISER" → "Land Cruiser". Codes keep their capitals: words with a digit, of two
+ * letters, or of three that are not words ("RX 450H", "GMC", "GLE"); "GT-LINE" → "GT-Line".
+ */
+export function nameCase(s: string | null): string | null {
+  if (!s) return null;
+  const upper = s.trim().toUpperCase();
+  if (MAKES[upper]) return MAKES[upper] ?? null;
+  const part = (w: string) => {
+    if (!w) return w;
+    if (/\d/.test(w) || (w.length <= 3 && !SHORT_WORDS.has(w))) return w;
+    return w[0] + w.slice(1).toLowerCase();
+  };
+  return upper
+    .split(/(\s+|-|\/)/)
+    .map((w) => (/^(\s+|-|\/)$/.test(w) ? w : part(w)))
+    .join('');
+}
+
+/** GCC, US, or another import, from the specs Marhaba writes (AMERICAN, CANADIAN, GCC…). */
+export function mhSpecs(spec: string | null): Specs {
+  if (!spec) return null;
+  if (/\bgcc\b/i.test(spec)) return 'gcc';
+  if (/americ|\busa?\b|united states/i.test(spec)) return 'us';
+  return 'imported';
+}
+
+const ORIGINS: [RegExp, string][] = [
+  [/americ|\busa?\b/i, 'USA'],
+  [/canad/i, 'Canada'],
+  [/japan/i, 'Japan'],
+  [/korea/i, 'Korea'],
+  [/europ/i, 'Europe'],
+  [/chin/i, 'China'],
+];
+const originOf = (spec: string | null) => (!spec || /\bgcc\b/i.test(spec) ? null : (ORIGINS.find(([re]) => re.test(spec))?.[1] ?? nameCase(spec)));
+
+/** The model resale sites know: a "K5 GT-Line" is valued as a K5 when only K5s are for sale. */
+export function modelFor(index: ListingIndex, make: string | null, model: string | null): string | null {
+  if (!make || !model) return model;
+  const words = model.split(/\s+/);
+  for (let n = words.length; n >= 1; n--) {
+    const m = words.slice(0, n).join(' ');
+    const k = carKey(make, m);
+    if (k && index.exact.has(k)) return m;
+  }
+  return model;
+}
+
+/**
+ * A Marhaba car as the site reads it, without its photo; null when it is not a car, or its sale is not known. Its price
+ * is its starting bid, or the highest bid placed online before the sale; its end is the start of its sale. Its repairs
+ * come from the damage Marhaba declares; damage no price covers makes it not comparable with running cars.
+ */
+export function mhLotView(c: MhCar & { readAt?: string }, sale: MhSale | null, index: ListingIndex): Omit<SnapshotLot, 'photo'> | null {
+  const make = nameCase(c.make);
+  const model = nameCase(c.model);
+  const body = nameCase(c.body);
+  const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
+  if (c.type !== null && c.type !== 1) return null;
+  if (!isCar({ body, title, make, model })) return null;
+  // A car Marhaba has not placed in a sale yet has no time to show: it comes once it is in one.
+  if (!sale) return null;
+  const at = sale.startsAt ?? (c.saleTime ? dubaiAt(c.saleDay, c.saleTime) : null);
+  if (!at) return null;
+  const run = sale.runs[String(c.id)];
+  const yard = nameCase(run?.yard ?? null);
+  const specs = mhSpecs(c.spec);
+  const km = c.odometer && c.odometer > 0 && c.unit ? Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer) : null;
+  const { repairs, heavy } = damageRepairs(c.damage, c.tags, { make, model, body });
+  const flags = c.damage.some((d) => COLLISION.test(d)) ? ['accident'] : [];
+  const price = Math.max(c.startBid ?? 0, c.prebid ?? 0);
+  return {
+    id: c.id,
+    house: 'mh',
+    title,
+    make,
+    model,
+    year: c.year,
+    km,
+    specs,
+    flags,
+    body,
+    fuel: nameCase(c.fuel),
+    gearbox: nameCase(c.gearbox),
+    color: nameCase(c.color),
+    keys: c.keys === true ? 'Yes' : c.keys === false ? 'No Keys' : null,
+    doors: null,
+    seats: null,
+    origin: originOf(c.spec),
+    notes: [],
+    defects: heavy,
+    features: [],
+    conditions: c.buyerFee ? [AS_IS, BUYER_FEE] : [AS_IS],
+    price: price > 0 ? price : null,
+    bids: 0,
+    step: c.step && c.step > 0 ? c.step : null,
+    endsAt: at,
+    yard,
+    // The cars wait in the yard of the sale, at Al Sajaa, unless its page names another (a yard in Oman).
+    city: yard && /\boman\b/i.test(yard) ? null : 'sharjah',
+    fees: MH_FEES,
+    vat: true,
+    deposit: MH_DEPOSIT,
+    photos: c.photos.length,
+    url: c.url,
+    report: null,
+    detailsAt: c.readAt ?? null,
+    resale: resaleValue(
+      { make, model: modelFor(index, make, model), year: c.year, km, specs: specs === 'us' ? 'imported' : specs, title, flags, notes: [], defects: heavy, risks: repairs.risks },
+      index,
+    ),
+    repairs,
+    sale: { id: sale.id, at, endsAt: sale.endsAt, branch: sale.branch, run: run?.run ?? null, cars: sale.total, start: positive(c.startBid), prebid: positive(c.prebid) },
+    declared: { damage: c.damage, state: c.tags },
+  };
+}
+
+/** Marhaba's sales to come for the site, with the number of their cars it shows. */
+export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], at: string | null, fromDay: string): HallSales {
+  const shown = new Map<number, number>();
+  for (const l of lots) if (l.sale) shown.set(l.sale.id, (shown.get(l.sale.id) ?? 0) + 1);
+  return {
+    name: MH_NAME,
+    at,
+    cars: lots.length,
+    sales: sales
+      .filter((s) => s.startsAt && dubaiAt(fromDay, '00:00')! <= s.startsAt)
+      .map((s) => ({ id: s.id, at: s.startsAt as string, endsAt: s.endsAt, branch: s.branch, cars: s.total, shown: shown.get(s.id) ?? 0 })),
   };
 }

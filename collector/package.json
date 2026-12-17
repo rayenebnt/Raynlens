@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Keeps a local copy of the vehicles listed on Emirates Auction: lots, details and live bids.",
+  "description": "Keeps a local copy of the vehicles listed on Emirates Auction (lots, details and live bids) and Marhaba Auctions (sales and cars).",
   "engines": {
     "node": ">=22.18"
   },
@@ -15,7 +15,8 @@
     "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
     "typecheck": "tsc --noEmit -p .",
     "snapshot": "node --disable-warning=ExperimentalWarning src/snapshot.ts",
-    "reports": "node --disable-warning=ExperimentalWarning src/reports.ts"
+    "reports": "node --disable-warning=ExperimentalWarning src/reports.ts",
+    "marhaba": "node --disable-warning=ExperimentalWarning src/main.ts --once --skip-list --marhaba"
   },
   "dependencies": {
     "@microsoft/signalr": "^8.0.29",

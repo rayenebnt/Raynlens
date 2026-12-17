@@ -1,10 +1,11 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { Fmt, T } from '../../lib/i18n';
-import { byEarly, CARS, isValued, specGroup, YEARS, type Band, type Car, type SpecGroup } from '../../lib/data';
+import { byEarly, CARS, heavyOf, isOpen, isValued, specGroup, YEARS, type Band, type Car, type House, type SpecGroup } from '../../lib/data';
 import { cx, lotHref, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import { dayIdOf, noonOf } from '../../lib/sales';
-import { BandIcon, BidAmount, Countdown, Icon, ScoreBadge, SpecsTag } from '../../components/bits';
+import { HOUSE_MARK, HOUSES, houseShort, lotText, priceKey } from '../../lib/house';
+import { BandIcon, BidAmount, CarTime, HouseMark, Icon, SaleWay, ScoreBadge, SpecsTag } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Sheet } from '../../components/chrome';
 import { Hide, useLocked } from '../../components/lock';
@@ -13,6 +14,8 @@ import { Hide, useLocked } from '../../components/lock';
 
 export type Sort = 'deal' | 'end' | 'priceAsc' | 'priceDesc';
 export interface Filters {
+  /** The auction houses to show; none: all of them. */
+  houses: House[];
   bands: Band[];
   makes: string[];
   yearMin: number | null;
@@ -25,7 +28,7 @@ export interface Filters {
 }
 export interface ListUi { sort: Sort; filters: Filters; q: string }
 
-export const NO_FILTERS: Filters = { bands: [], makes: [], yearMin: null, yearMax: null, kmMax: null, budgetMax: null, specs: [], day: null };
+export const NO_FILTERS: Filters = { houses: [], bands: [], makes: [], yearMin: null, yearMax: null, kmMax: null, budgetMax: null, specs: [], day: null };
 export const START_UI: ListUi = { sort: 'deal', filters: NO_FILTERS, q: '' };
 
 const SORTS: Sort[] = ['deal', 'end', 'priceAsc', 'priceDesc'];
@@ -35,11 +38,12 @@ const KM_STEPS = [50000, 100000, 150000, 200000];
 export const BUDGET_STEPS = [10000, 20000, 30000, 50000, 100000];
 const ALL_MAKES = [...new Set(CARS.flatMap((c) => (c.make ? [c.make] : [])))];
 
-type Facet = 'bands' | 'makes' | 'specs';
+type Facet = 'houses' | 'bands' | 'makes' | 'specs';
 
 export function matches(c: Car, f: Filters, q: string, skip?: Facet): boolean {
   const query = q.trim().toLowerCase();
   return (
+    (skip === 'houses' || !f.houses.length || f.houses.includes(c.house)) &&
     (skip === 'bands' || !f.bands.length || f.bands.includes(c.band)) &&
     (skip === 'makes' || !f.makes.length || f.makes.includes(c.make)) &&
     (skip === 'specs' || !f.specs.length || f.specs.includes(specGroup(c.specs))) &&
@@ -48,12 +52,12 @@ export function matches(c: Car, f: Filters, q: string, skip?: Facet): boolean {
     (f.kmMax == null || (c.km !== null && c.km <= f.kmMax)) &&
     (f.budgetMax == null || c.bid <= f.budgetMax) &&
     (f.day == null || dayIdOf(c.endsAt) === f.day) &&
-    (!query || `${c.title} ${c.id} lot ${c.id}`.toLowerCase().includes(query))
+    (!query || `${c.title} ${c.num} lot ${c.num} ${HOUSE_MARK[c.house]}`.toLowerCase().includes(query))
   );
 }
 
 export function sortCars(cars: Car[], sort: Sort, at: number): Car[] {
-  const open = (c: Car) => (c.endsAt > at ? 0 : 1);
+  const open = (c: Car) => (isOpen(c, at) ? 0 : 1);
   const xs = cars.slice();
   // Verdict first, cars without a score last; within a verdict, the cars whose bid has already climbed.
   const band = (c: Car) => BANDS.indexOf(c.band);
@@ -136,6 +140,8 @@ export interface ActiveTag { key: string; label: string; icon?: ReactNode; remov
 
 function activeTags(fl: Filters, set: (f: Filters) => void, t: T, f: Fmt): ActiveTag[] {
   const out: ActiveTag[] = [];
+  for (const h of fl.houses)
+    out.push({ key: `h-${h}`, label: houseShort(h, t), icon: <HouseMark house={h} said={false} />, remove: () => set({ ...fl, houses: fl.houses.filter((x) => x !== h) }) });
   for (const b of fl.bands)
     out.push({ key: `b-${b}`, label: t(`bandShort.${b}`), icon: <span className={`tag__icon is-${b}`}><BandIcon band={b} /></span>, remove: () => set({ ...fl, bands: toggled(fl.bands, b) }) });
   for (const m of fl.makes) out.push({ key: `m-${m}`, label: m, remove: () => set({ ...fl, makes: toggled(fl.makes, m) }) });
@@ -222,10 +228,43 @@ export function MobileControls({ m, sort = true }: { m: ListModel; sort?: boolea
           {m.tags.length > 0 && <span className="badge">{m.tags.length}</span>}
         </button>
       </div>
+      <HouseFilter m={m} className="hfilter--m m-only" />
       <p className="fline m-only num" aria-live="polite">
         {[...m.tags.map((x) => x.label), m.countText].join(' · ')}
       </p>
     </>
+  );
+}
+
+/**
+ * The auction house: all of them, or one, with the cars each has under the other filters. First in the bar, so a
+ * visitor sees at once where the cars come from; a row that scrolls on a phone.
+ */
+export function HouseFilter({ m, className }: { m: ListModel; className?: string }) {
+  const { t, f } = useApp();
+  const fl = m.ui.filters;
+  const counts = countBy(CARS.filter((c) => matches(c, fl, m.ui.q, 'houses')), (c) => c.house);
+  const all = HOUSES.reduce((n, h) => n + (counts[h] ?? 0), 0);
+  return (
+    <div className={cx('hfilter', className)} role="group" aria-label={t('h.label')}>
+      <span className="lbl" aria-hidden="true">
+        {t('h.lbl')}
+      </span>
+      <button type="button" className="hchip" aria-pressed={!fl.houses.length} onClick={() => m.setFilters({ ...fl, houses: [] })}>
+        {t('h.all')}
+        <span className="n num">{f.num(all)}</span>
+      </button>
+      {HOUSES.map((h) => {
+        const on = fl.houses.length === 1 && fl.houses[0] === h;
+        return (
+          <button key={h} type="button" className="hchip" aria-pressed={on} onClick={() => m.setFilters({ ...fl, houses: on ? [] : [h] })}>
+            <HouseMark house={h} said={false} />
+            {houseShort(h, t)}
+            <span className="n num">{f.num(counts[h] ?? 0)}</span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -234,9 +273,10 @@ export function QuickBar({ m, sort = true, bands = true, children }: { m: ListMo
   const { t, f } = useApp();
   const fl = m.ui.filters;
   const bandCounts = countBy(CARS.filter((c) => matches(c, fl, m.ui.q, 'bands')), (c) => c.band);
-  const others = m.tags.filter((x) => (bands ? !x.key.startsWith('b-') : true) && x.key !== 'budget').length;
+  const others = m.tags.filter((x) => (bands ? !x.key.startsWith('b-') : true) && x.key !== 'budget' && !x.key.startsWith('h-')).length;
   return (
     <div className="qbar d-only">
+      <HouseFilter m={m} />
       {bands && <div className="chips" role="group" aria-label={t('f.score')}>
         {BANDS.map((b) => (
           <button
@@ -353,6 +393,7 @@ export function FilterPanel({ idp, filters, q, setFilters }: { idp: string; filt
   const { t, f } = useApp();
   const [allMakes, setAllMakes] = useState(false);
 
+  const houseCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'houses')), (c) => c.house);
   const bandCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'bands')), (c) => c.band);
   const makeCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'makes')), (c) => c.make);
   const specCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'specs')), (c) => specGroup(c.specs));
@@ -361,6 +402,27 @@ export function FilterPanel({ idp, filters, q, setFilters }: { idp: string; filt
 
   return (
     <div className="fp">
+      <section className="fg" aria-labelledby={`${idp}-house`}>
+        <h3 className="lbl" id={`${idp}-house`}>
+          {t('h.label')}
+        </h3>
+        <div className="chips">
+          {HOUSES.map((h) => (
+            <button
+              key={h}
+              type="button"
+              className="chip chip--house"
+              aria-pressed={filters.houses.includes(h)}
+              onClick={() => setFilters({ ...filters, houses: toggled(filters.houses, h) })}
+            >
+              <HouseMark house={h} said={false} />
+              {houseShort(h, t)}
+              <small className="num">{houseCounts[h] ?? 0}</small>
+            </button>
+          ))}
+        </div>
+      </section>
+
       <section className="fg" aria-labelledby={`${idp}-score`}>
         <h3 className="lbl" id={`${idp}-score`}>
           {t('f.score')}
@@ -546,6 +608,7 @@ export function CarRow({ car }: { car: Car }) {
       </div>
       <div className="row__main">
         <h3 className="row__name">
+          <HouseMark house={car.house} />
           <a className="row__link" href={lotHref(car.id)}>
             {car.name}
           </a>
@@ -555,11 +618,14 @@ export function CarRow({ car }: { car: Car }) {
           <span className="row__lot d-only" aria-hidden="true">
             ·
           </span>
-          <span className="row__lot d-only">{t('list.lot', { id: car.id })}</span>
+          <span className="row__lot d-only">{lotText(car, t)}</span>
         </p>
         <p className="row__live num m-only">
-          <BidAmount car={car} />
-          <Countdown endsAt={car.endsAt} />
+          <PriceAmount car={car} />
+          <span className="row__when">
+            <CarTime car={car} />
+            {car.hall && <small> · {t('h.hallShort')}</small>}
+          </span>
           {car.repairs && (
             <span className="row__rep-m">
               {t(car.repairs.basis === 'typical' ? 'rep.typical' : 'fee.repairs')}
@@ -569,11 +635,14 @@ export function CarRow({ car }: { car: Car }) {
         </p>
       </div>
       <div className="row__bid d-only num">
-        <BidAmount car={car} />
-        <small>{t('list.bids', { n: car.bids })}</small>
+        <PriceAmount car={car} />
+        <small>{t(priceKey(car), { n: car.bids })}</small>
       </div>
       <div className="row__time d-only">
-        <Countdown endsAt={car.endsAt} />
+        <CarTime car={car} />
+        <small>
+          <SaleWay car={car} short />
+        </small>
       </div>
       <div className="row__rep d-only num">
         <RepAmount car={car} />
@@ -597,13 +666,23 @@ export function CarRow({ car }: { car: Car }) {
   );
 }
 
+/** A car's price: its current bid, or a dash for a car of a live sale with no price yet. */
+export function PriceAmount({ car, as }: { car: Car; as?: 'b' | 'span' }) {
+  if (car.hall && !car.bid) {
+    const As = as ?? 'b';
+    return <As className="muted">—</As>;
+  }
+  return <BidAmount car={car} as={as} />;
+}
+
 /**
  * The repairs to plan for a car, after the violet key the total cost gives them: from its inspection report, or typical
  * of inspected cars like it (≈). A paid figure when the car has an analysis to open; free when it has none.
  */
 export function RepAmount({ car }: { car: Car }) {
   const { f } = useApp();
-  const r = car.repairs;
+  // Heavy damage declared (Marhaba): no price covers it, so no amount.
+  const r = heavyOf(car).length ? null : car.repairs;
   const text = r ? (r.basis === 'typical' ? '≈\u00a0' : '') + f.aed(r.cost) : '—';
   return (
     <b className="rep-amt">

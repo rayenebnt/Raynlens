@@ -7,6 +7,8 @@ import { createClient } from './ea.ts';
 import { getBytes, Refused, sleep } from './http.ts';
 import { startLive } from './live.ts';
 import type { Live } from './live.ts';
+import { dubaiDay, pullMarhaba as readMarhaba } from './marhaba.ts';
+import type { MhPull } from './marhaba.ts';
 import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
 import type { BidUpdate } from './normalize.ts';
 import { readCells, readReport, REPORT_READER_VERSION } from './report.ts';
@@ -24,6 +26,8 @@ export interface Hooks {
   resale?: (source: string, res: ResalePull) => void;
   /** A lot's inspection report was read. */
   report?: (id: number) => void;
+  /** Marhaba's sales and car pages were read. */
+  marhaba?: (res: MhPull) => void;
 }
 
 export type Log = (msg: string) => void;
@@ -39,6 +43,8 @@ export interface EngineState {
   /** Until when the site's refusal pauses the reading, or null. */
   pausedUntil: string | null;
   resalePausedUntil: string | null;
+  lastMarhabaAt: string | null;
+  marhabaPausedUntil: string | null;
 }
 
 // After a refusal (401/403), every request waits this long: we never try to get around it.
@@ -76,6 +82,10 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let live: Live | null = null;
   let lastListAt: string | null = null;
   let lastResaleAt: string | null = store.lastResalePullAt();
+  // Marhaba is another site, with its own pause after a refusal; one reading at a time, which can take minutes.
+  let mhPausedUntil = 0;
+  let mhTask: Promise<MhPull | null> | null = null;
+  let lastMhAt: string | null = store.lastMhPullAt();
   const timers: NodeJS.Timeout[] = [];
   let extraPull: NodeJS.Timeout | null = null;
   const counters = { details: 0, bids: 0, unknownBids: 0, reports: 0 };
@@ -148,6 +158,37 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       }
       return null;
     }
+  }
+
+  /** Reads Marhaba's sales, and the pages of its cars that are new, changed or due (marhaba.ts). */
+  function pullMarhaba(limit?: number): Promise<MhPull | null> {
+    if (Date.now() < mhPausedUntil) return Promise.resolve(null);
+    mhTask ??= (async () => {
+      const t0 = Date.now();
+      try {
+        const res = await readMarhaba(store, { say, limit, stopping: () => stopping });
+        const at = nowIso();
+        store.logMhPull(at, res, Date.now() - t0);
+        lastMhAt = at;
+        say(
+          `marhaba: ${res.sales} sales · ${res.listed} car pages listed · ${res.read} read · ${res.added} new · ${res.changed} changed · ` +
+            `${res.gone} gone · ${res.upcoming} cars to come${res.left ? ` · ${res.left} pages left for later` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`,
+        );
+        tell(hooks.marhaba, res);
+        return res;
+      } catch (err) {
+        if (err instanceof Refused) {
+          mhPausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
+          say(`REFUSED while reading Marhaba: ${err.message}. Its reading waits 30 minutes. If it lasts, ask Marhaba to allow the collector.`);
+        } else {
+          say(`error while reading Marhaba: ${(err as Error).message}`);
+        }
+        return null;
+      } finally {
+        mhTask = null;
+      }
+    })();
+    return mhTask;
   }
 
   async function readDetail(id: number): Promise<void> {
@@ -252,7 +293,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     const s = store.summary(nowIso());
     say(
       `status: ${s.open} open lots (${s.withDetails} with details) · ${s.closed} closed · ${s.withdrawn} withdrawn · ` +
-        `${s.bidsLastHour} bids in the last hour · ${s.resaleListed} cars on resale sites · live ${live ? live.state() : 'off'}`,
+        `${s.bidsLastHour} bids in the last hour · ${s.resaleListed} cars on resale sites · ` +
+        `${store.mhCars(dubaiDay(new Date())).length} Marhaba cars to come · live ${live ? live.state() : 'off'}`,
     );
   }
 
@@ -263,6 +305,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     counters,
     pullList,
     pullResale,
+    pullMarhaba,
     readDetails,
     readReports,
     listen,
@@ -275,7 +318,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     async run(): Promise<void> {
       say(
         `collector started · list every ${config.listEverySec} s · details refreshed every ${config.detailMaxAgeH} h · ` +
-          `resale sites every ${config.resaleEverySec} s · database ${config.dbPath}`,
+          `resale sites every ${config.resaleEverySec} s · Marhaba every ${config.mhEverySec} s · database ${config.dbPath}`,
       );
       listen();
       await pullList();
@@ -292,11 +335,23 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
           timers.push(setInterval(() => void pullResale(), config.resaleEverySec * 1000));
         }, resaleIn),
       );
+      // Marhaba too, on its own schedule and at its own pace.
+      const lastMh = Date.parse(store.lastMhPullAt() ?? '') || 0;
+      const mhIn = Math.max(0, lastMh + config.mhEverySec * 1000 - Date.now());
+      timers.push(
+        setTimeout(() => {
+          if (stopping) return;
+          void pullMarhaba();
+          timers.push(setInterval(() => void pullMarhaba(), config.mhEverySec * 1000));
+        }, mhIn),
+      );
       timers.push(setInterval(status, 5 * 60_000));
       while (!stopping) {
         const n = (await readDetails(25)) || (await readReports(10));
         if (!n) await pause(Date.now() < pausedUntil ? 60_000 : 20_000);
       }
+      // A Marhaba reading under way ends at its next page: the store must stay open until then.
+      await mhTask;
     },
 
     async stop(): Promise<void> {
@@ -317,6 +372,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         lastResaleAt,
         pausedUntil: iso(pausedUntil),
         resalePausedUntil: iso(resalePausedUntil),
+        lastMarhabaAt: lastMhAt,
+        marhabaPausedUntil: iso(mhPausedUntil),
       };
     },
   };

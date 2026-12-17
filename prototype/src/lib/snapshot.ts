@@ -4,6 +4,36 @@
 
 export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' | 'rak' | 'fujairah';
 
+/** The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and online). */
+export type House = 'ea' | 'mh';
+
+/** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
+export interface HallSale {
+  id: number;
+  /** UTC: when the sale starts. */
+  at: string;
+  endsAt: string | null;
+  /** "Sharjah Al Sajaa Branch", when the sale page says. */
+  branch: string | null;
+  /** The car's place in the run order, when the sale page shows it (its first twelve cars). */
+  run: number | null;
+  /** Cars in the sale. */
+  cars: number | null;
+  /** AED: the starting price the house sets, and the highest bid placed online before the sale; null when none. */
+  start: number | null;
+  prebid: number | null;
+}
+
+/** Marhaba's sales to come. `cars`: in the sale, as its page says; `shown`: those Raynlens shows. */
+export interface HallSales {
+  name: string;
+  /** When Marhaba was last read. */
+  at: string | null;
+  /** Its cars on the site, still to be sold. */
+  cars: number;
+  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number }[];
+}
+
 export interface FeeTier {
   /** Sale prices from min to max (AED, both included); max null means "and above". */
   min: number;
@@ -21,7 +51,8 @@ export interface Fees {
 }
 
 export type Confidence = 'high' | 'medium' | 'low';
-export type NoValue = 'unknown_car' | 'not_comparable' | 'no_comparables' | 'too_far';
+/** no_price: the site's own reason, for a car of a live sale with no price yet (no starting price, no bid). */
+export type NoValue = 'unknown_car' | 'not_comparable' | 'no_comparables' | 'too_far' | 'no_price';
 export type ValueNote = 'km_unknown' | 'imported' | 'condition' | 'wide_years' | 'far_years' | 'family' | 'few' | 'flood' | 'no_start';
 
 export interface Comparable {
@@ -131,8 +162,11 @@ export interface NotedLine extends Said {
 }
 
 export interface Repairs {
-  /** report: from the lot's inspection report. typical: no report, the middle of inspected cars of its class and age. */
-  basis: 'report' | 'typical';
+  /**
+   * report: from the lot's inspection report. typical: no report, the middle of inspected cars of its class and age.
+   * damage: from the damage the auction house declares (Marhaba).
+   */
+  basis: 'report' | 'typical' | 'damage';
   class: CarClass;
   inspectedAt: string | null;
   cost: number;
@@ -186,7 +220,10 @@ export interface PhotoSheets {
 }
 
 export interface SnapshotLot {
+  /** The lot's number at its house: two houses can use the same number. */
   id: number;
+  /** Absent from files written before Marhaba: Emirates Auction. */
+  house?: House;
   title: string;
   make: string | null;
   model: string | null;
@@ -228,6 +265,10 @@ export interface SnapshotLot {
   repairs: Repairs | null;
   /** From the server: closed once the lot has ended, its price then being its last bid. Absent from the file. */
   status?: 'open' | 'closed';
+  /** Marhaba: the live sale the car goes to. Its `endsAt` is the sale's start. */
+  sale?: HallSale;
+  /** Marhaba: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
+  declared?: { damage: string[]; state: string[] };
 }
 
 /** From the server: the number of the last change the lots include, to follow the next ones (lib/live.ts). */
@@ -240,6 +281,8 @@ export interface LiveCursor {
 export interface Snapshot {
   at: string;
   auction: { name: 'Emirates Auction'; open: number; cars: number; withDetails: number };
+  /** Marhaba Auctions, when it was read. */
+  marhaba?: HallSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];

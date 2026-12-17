@@ -1,13 +1,15 @@
 import { useState } from 'react';
-import { byEarly, isEarly, isValued, type Band, type Car, type Valued } from '../../lib/data';
+import { byEarly, isEarly, isOpen, isValued, type Band, type Car, type Valued } from '../../lib/data';
 import { cx, isPaid, lotHref, PRICING_HREF, useApp } from '../../lib/app';
 import { useEvery } from '../../lib/time';
-import { BandIcon, BidAmount, Countdown, Icon, ScoreBadge } from '../../components/bits';
+import { houseName, lotText, priceKey } from '../../lib/house';
+import { BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, ScoreBadge } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Locked, Tpl, useLocked } from '../../components/lock';
-import { BANDS, CarMeta, CarRow, EmptyList, MobileControls, QuickBar, RepAmount, TagList, type ListModel } from './model';
+import { BANDS, CarMeta, CarRow, EmptyList, MobileControls, PriceAmount, QuickBar, RepAmount, TagList, type ListModel } from './model';
 
-// Raynlens sorts the sale: the best deals, what closes within the hour, then every car by verdict.
+// Raynlens sorts the sale: the best deals, what closes within the hour (online lots: a car of a live sale does not close,
+// it comes up during its sale), then every car by verdict.
 // Scores are free for everyone; max bids and profits stay blurred until the car's analysis is open.
 
 const HOUR = 3600_000;
@@ -15,7 +17,8 @@ const HOUR = 3600_000;
 export function ListPicks({ m }: { m: ListModel }) {
   const { t, f } = useApp();
   const now = useEvery(15_000);
-  const open = m.shown.filter((c) => c.endsAt > now);
+  const open = m.shown.filter((c) => isOpen(c, now));
+  const online = open.filter((c) => !c.hall);
   const valued = open.filter(isValued);
   // Without a likely hammer price yet, the best picks are the good deals whose bid has already climbed, then those
   // closest to their close: their bid is nearest the final price.
@@ -24,10 +27,10 @@ export function ListPicks({ m }: { m: ListModel }) {
     .sort((a, b) => byEarly(a, b) || a.endsAt - b.endsAt || b.score - a.score)
     .slice(0, 3);
   const soon = valued
-    .filter((c) => c.band !== 'risky' && c.endsAt - now <= HOUR)
+    .filter((c) => !c.hall && c.band !== 'risky' && c.endsAt - now <= HOUR)
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 6);
-  const next = open.reduce((min, c) => Math.min(min, c.endsAt), Infinity);
+  const next = online.reduce((min, c) => Math.min(min, c.endsAt), Infinity);
 
   return (
     <div className="wrap lpicks">
@@ -47,7 +50,7 @@ export function ListPicks({ m }: { m: ListModel }) {
               <h2 className="pk__t" id="pk-top">
                 {t('pk.top')}
               </h2>
-              <p className="pk__sub">{t('pk.topSub')}</p>
+              <p className="pk__sub">{t(`pk.topSub${wayOf(open)}`)}</p>
             </header>
             {top.length ? (
               <ul className="picks">
@@ -115,17 +118,19 @@ function PickBody({ car }: { car: Valued }) {
     <li className={cx('pick', locked && 'is-locked')}>
       <div className="pick__img">
         <CarPhoto car={car} />
+        <HouseMark house={car.house} said={false} className="hs--over" />
       </div>
       <div className="pick__body">
         <div className="pick__head">
           <div className="pick__title">
             <h3 className="pick__name">
+              <span className="sr">{houseName(car.house, t)}, </span>
               <a className="stretch" href={lotHref(car.id)}>
                 {car.name}
               </a>
             </h3>
             <p className="pick__meta num">
-              <CarMeta car={car} /> · {t('list.lot', { id: car.id })}
+              <CarMeta car={car} /> · {lotText(car, t)}
             </p>
           </div>
           <ScoreBadge car={car} />
@@ -135,11 +140,11 @@ function PickBody({ car }: { car: Valued }) {
           {locked && <Icon name="lock" size={16} className="pick__lock" />}
         </p>
         {isEarly(car) ? (
-          <p className="pick__profit is-early">{t('pk.early')}</p>
+          <p className="pick__profit is-early">{t(car.hall ? 'pk.earlyHall' : 'pk.early')}</p>
         ) : (
           <p className="pick__profit num">
             <Tpl
-              text={t('pk.profit')}
+              text={t(car.hall ? 'pk.profitHall' : 'pk.profit')}
               parts={{ aed: <Hide>{f.aed(car.profit)}</Hide>, pct: <Hide>{f.pct(car.margin).replace(/^\+/, '')}</Hide> }}
             />
           </p>
@@ -151,11 +156,11 @@ function PickBody({ car }: { car: Valued }) {
         )}
         <p className="pick__live num">
           <span>
-            {t('car.currentBid')} <BidAmount car={car} />
+            {car.hall ? t(priceKey(car)) : t('car.currentBid')} <PriceAmount car={car} />
           </span>
           <span className="pick__cd">
             <Icon name="clock" size={14} />
-            <Countdown endsAt={car.endsAt} />
+            <CarTime car={car} />
           </span>
         </p>
       </div>
@@ -194,6 +199,17 @@ function SoonRow({ car }: { car: Valued }) {
   );
 }
 
+/** How the cars shown are sold, for the texts that name their price: online (current bid), in the hall (starting price), or both. */
+const wayOf = (cars: Car[]): '' | 'Hall' | 'Both' =>
+  cars.some((c) => c.hall) ? (cars.some((c) => !c.hall) ? 'Both' : 'Hall') : '';
+
+/** What a group's band means, said for the cars in it. */
+function groupText(band: Band, cars: Car[], t: ReturnType<typeof useApp>['t']): string {
+  if (band === 'good') return t(`pk.g.good${wayOf(cars)}`);
+  if (band === 'none' && cars.some((c) => c.none === 'no_price')) return t('pk.g.noneNoPrice');
+  return t(`pk.g.${band}`);
+}
+
 const FIRST = 6;
 /** More rows at a time: a group can hold a thousand cars. */
 const MORE = 30;
@@ -214,7 +230,7 @@ function Group({ band, cars }: { band: Band; cars: Car[] }) {
           </span>
           <span className="grp__t">{t(`stat.${band}`)}</span>
           <span className="sec__n num">{cars.length}</span>
-          <span className="grp__d">{t(`pk.g.${band}`)}</span>
+          <span className="grp__d">{groupText(band, cars, t)}</span>
           <Icon name="down" size={18} className={cx('grp__chev', open && 'up')} />
         </button>
       </h3>

@@ -45,8 +45,11 @@ export interface NotedLine extends Said {
 }
 
 export interface Repairs {
-  /** 'report': from the lot's inspection report. 'typical': no report; the middle of inspected cars of the same class and age. */
-  basis: 'report' | 'typical';
+  /**
+   * 'report': from the lot's inspection report. 'typical': no report; the middle of inspected cars of the same class and
+   * age. 'damage': no report; from the damage its auction house declares ("Front End"), priced as such damage usually is.
+   */
+  basis: 'report' | 'typical' | 'damage';
   class: CarClass;
   inspectedAt: string | null;
   /** AED: what is counted in the costs, then the range. */
@@ -553,4 +556,126 @@ export function typicalOf(typical: TypicalRepairs, car: { make: string | null; m
   const t = typical(cls, car.year === null ? null : year - car.year);
   if (!t) return null;
   return { basis: 'typical', class: cls, inspectedAt: null, cost: t.cost, low: t.low, high: t.high, lines: [], noted: [], risks: [], of: t.of };
+}
+
+// ---------------------------------------------------------------- cars with declared damage, without a report (Marhaba)
+
+/**
+ * The damage a house declares, worded as the US auctions word it ("Front End", "Minor Dent/Scratches"), and what such
+ * damage usually takes: the parts at that end of the car, as a range of units since its extent is not known. Damage no
+ * price covers (a fire, a frame, a rollover, damage all over, a VIN altered or missing) is heavy: the car is then not
+ * compared with running cars.
+ */
+const DAMAGE: { re: RegExp; found?: Found[]; risks?: RepairRisk[]; noted?: NotedWhy; heavy?: true; place?: true }[] = [
+  { re: /\bnormal\s+w[ea]+re?\b|\bwear\b/i, noted: 'wear' },
+  { re: /\bburn|\bfire\b/i, heavy: true },
+  { re: /\bbio-?hazard|\bchemical/i, heavy: true },
+  { re: /\bstripped\b/i, heavy: true },
+  { re: /\bvin\b/i, heavy: true },
+  { re: /\bframe\b/i, heavy: true },
+  { re: /\broll-?\s?over/i, heavy: true },
+  { re: /\ball\s+over\b/i, heavy: true },
+  { re: /\bwater|\bflood/i, found: [check('electrical')], risks: ['flood'] },
+  // Both sides: two panels at least.
+  { re: /\b(left|right)\b.*\b(left|right)\b.*\bsides?\b|\bboth\s+sides\b/i, found: [fix('panel_paint', [2, 4])] },
+  // A place on the car. One phrase can name two ("FRONT & REAR"): each counts.
+  { re: /\bfront/i, found: [fix('bumper_new'), fix('panel_paint', [1, 2]), fix('headlight', [0, 2]), check('cooling')], place: true },
+  { re: /\brear\b|\bback\b/i, found: [fix('bumper_new'), fix('panel_paint', [1, 2]), fix('taillight', [0, 2])], place: true },
+  { re: /\bside\b|\bdoors?\b/i, found: [fix('panel_paint', [1, 3])], place: true },
+  { re: /\broof\b|\btop\b/i, found: [fix('panel_paint', [1, 2]), check('windshield')], place: true },
+  { re: /\bhail\b/i, found: [fix('panel_paint', [3, 6])] },
+  { re: /\bminor\b|\bdents?\b|\bscratch/i, found: [fix('panel_paint', [1, 2])] },
+  { re: /\bunder\s*(carriage|body)/i, found: [check('exhaust'), check('fuel_tank'), check('arm_bushes')] },
+  { re: /\btransmission|\bgear\s*box/i, found: [check('gearbox')] },
+  { re: /\bmechanical|\bengine/i, found: [check('engine'), check('gearbox')] },
+  { re: /\belectric/i, found: [check('electrical')] },
+  { re: /\bsuspension/i, found: [check('shocks'), check('arm_bushes')] },
+  { re: /\bvandal/i, found: [fix('panel_paint', [1, 2]), check('window')] },
+  { re: /\btheft|\bstolen|\brecovered/i, found: [check('ignition')] },
+  { re: /\brepair|\bhistory/i, noted: 'past' },
+];
+
+/** The state a house declares ("RUN & DRIVE", "NO START"): an engine that does not start is a risk, as in a report. */
+const STATE: { re: RegExp; found: Found[]; risks: RepairRisk[] }[] = [
+  { re: /\bno\s+start|\bnot\s+start|\bdoes\s*n[o']?t\s+start|\bnon[-\s]?run|\bnot\s+running/i, found: [check('engine')], risks: ['no_start'] },
+];
+
+/** Damage that hit the body: the car had an accident. */
+export const COLLISION = /\bfront|\brear\b|\bback\b|\bside\b|\bdoors?\b|\broof\b|\btop\b|\ball\s+over\b|\broll-?\s?over|\bunder\s*(carriage|body)|\bframe\b/i;
+
+/**
+ * The repairs of a car without a report, from the damage and the state its house declares, priced for its class; and the
+ * damage no price covers (`heavy`). Declared damage that no rule knows is left out of the figures: the site shows it as
+ * declared all the same.
+ */
+export function damageRepairs(
+  damage: string[],
+  state: string[],
+  car: { make: string | null; model: string | null; body: string | null },
+): { repairs: Repairs; heavy: string[]; unknown: string[] } {
+  const cls = classOf(car);
+  const heavy: string[] = [];
+  const unknown: string[] = [];
+  const noted: NotedLine[] = [];
+  const risks = new Set<RepairRisk>();
+  type Merged = Found & { said: Said[] };
+  const byOp = new Map<string, Merged>();
+  const add = (f: Found, said: Said) => {
+    const k = `${f.op}:${f.kind}`;
+    const seen = byOp.get(k);
+    if (!seen) {
+      byOp.set(k, { ...f, said: [said] });
+      return;
+    }
+    seen.qty = ADDS_UP.has(f.op) ? [seen.qty[0] + f.qty[0], seen.qty[1] + f.qty[1]] : [Math.max(seen.qty[0], f.qty[0]), Math.max(seen.qty[1], f.qty[1])];
+    if (!seen.said.some((x) => x.words === said.words)) seen.said.push(said);
+  };
+  for (const d of damage) {
+    const said = { code: 'damage', item: 'Declared damage', words: d };
+    const first = DAMAGE.find((r) => r.re.test(d));
+    if (!first) {
+      unknown.push(d);
+      continue;
+    }
+    // The first rule that knows the words; when they name a place, the other places they name too.
+    const rules = first.place ? DAMAGE.filter((r) => r.place && r.re.test(d)) : [first];
+    for (const rule of rules) {
+      if (rule.heavy) heavy.push(d);
+      if (rule.noted) noted.push({ ...said, why: rule.noted });
+      for (const f of rule.found ?? []) add(f, said);
+      for (const r of rule.risks ?? []) risks.add(r);
+    }
+  }
+  for (const t of state) {
+    const rule = STATE.find((r) => r.re.test(t));
+    if (!rule) continue;
+    const said = { code: 'state', item: 'Declared state', words: t };
+    for (const f of rule.found) add(f, said);
+    for (const r of rule.risks) risks.add(r);
+  }
+  for (const [k, f] of byOp) if (f.kind === 'check' && byOp.has(`${f.op}:fix`)) byOp.delete(k);
+  const lines: RepairLine[] = [...byOp.values()].map((f) => {
+    const p = PRICES[f.op];
+    const [lo, hi] = p[cls];
+    return {
+      op: f.op,
+      kind: f.kind,
+      qty: f.qty,
+      low: round50(f.kind === 'check' ? 0 : lo * f.qty[0]),
+      high: round50((f.kind === 'check' ? (p.worst?.[cls] ?? hi) : hi) * f.qty[1]),
+      cost: f.kind === 'check' ? 0 : round50((lo * f.qty[0] + hi * f.qty[1]) / 2),
+      said: f.said,
+    };
+  });
+  if (lines.some((l) => l.kind === 'check')) {
+    const [lo, hi] = PRICES.diagnosis[cls];
+    lines.push({ op: 'diagnosis', kind: 'fix', qty: one, low: lo, high: hi, cost: round50((lo + hi) / 2), said: [] });
+  }
+  lines.sort((a, b) => Number(a.kind === 'check') - Number(b.kind === 'check') || b.cost - a.cost || b.high - a.high);
+  const sum = (k: 'cost' | 'low' | 'high') => lines.reduce((s, l) => s + l[k], 0);
+  return {
+    repairs: { basis: 'damage', class: cls, inspectedAt: null, cost: sum('cost'), low: sum('low'), high: sum('high'), lines, noted, risks: [...risks] },
+    heavy,
+    unknown,
+  };
 }
