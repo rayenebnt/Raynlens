@@ -12,7 +12,7 @@ const FEATURES: Record<Shown, Key[]> = {
   free: ['pl.free.f1', 'pl.free.f2'],
   day: ['pl.day.f1', 'pl.day.f2'],
   week: ['pl.week.f1', 'pl.week.f2'],
-  pro: ['pl.pro.f1', 'pl.pro.f2', 'pl.pro.f3'],
+  pro: ['pl.pro.f1', 'pl.pro.f2', 'pl.pro.f3', 'xs.name'],
   merchant: ['pl.merchant.f1', 'pl.merchant.f2', 'pl.merchant.f3'],
 };
 
@@ -232,6 +232,7 @@ export function CompareTable() {
     ['cmp.detail', [t('cmp.firstOnly'), yes, yes, yes, yes]],
     ['cmp.alerts', [no, no, no, yes, yes]],
     ['cmp.history', [no, no, no, yes, yes]],
+    ['xs.name', [no, no, no, yes, yes]],
     ['cmp.accounts', ['1', '1', '1', '1', '3']],
     ['cmp.export', [no, no, no, no, yes]],
   ];

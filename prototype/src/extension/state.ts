@@ -22,8 +22,9 @@ export function browserLang(): Lang {
   return LANGS.includes(l as Lang) ? (l as Lang) : 'en';
 }
 
-/** The prototype opens as Pro: the extension is for buyers who already use Raynlens. The panel's switch shows the other plans. */
-export const START_PLAN: Plan = 'pro';
+/** The extension comes with the subscriptions, added from the site: it opens signed out until the person connects their
+ *  account. The panel's switch shows the plans. */
+export const START_PLAN: Plan = 'visitor';
 
 export async function readState(): Promise<ExtState> {
   const saved = ((await chrome.storage.local.get(STATE_KEY)) as Record<string, Partial<ExtState> | undefined>)[STATE_KEY] ?? {};
@@ -40,8 +41,9 @@ export function parseState(s: Partial<ExtState>): ExtState {
 
 export const writeState = (s: ExtState) => chrome.storage.local.set({ [STATE_KEY]: s });
 
-/** As the site's isPaid (lib/app.tsx), which the content script cannot load: it reads the collected data as it loads. */
-const isPaid = (p: Plan) => p !== 'visitor' && p !== 'free';
+/** As the site's isPro (lib/app.tsx), which the content script cannot load: it reads the collected data as it loads. */
+export const subscribed = (p: Plan) => p === 'pro' || p === 'merchant';
 
-/** Whether the paid figures of this lot show: a paid plan, the example, or the car of the free analysis. */
-export const seesFigures = (s: ExtState, id: string, sample: string) => isPaid(s.plan) || id === sample || id === s.freeCar;
+/** Whether the figures of this lot show in the extension: a subscription (Pro or Merchant), the example, or the car of the
+ *  free analysis. The passes open the analyses on the site, not in the extension. */
+export const seesFigures = (s: ExtState, id: string, sample: string) => subscribed(s.plan) || id === sample || id === s.freeCar;

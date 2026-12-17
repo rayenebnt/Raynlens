@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ACCOUNT_HREF, ALERTS_HREF, CALENDAR_HREF, cx, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
+import { ACCOUNT_HREF, ALERTS_HREF, CALENDAR_HREF, cx, EXTENSION_HREF, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
 import { DATA_AT } from '../lib/data';
 import { useUnread } from '../lib/unread';
 import { Icon, LangToggle, Logo } from './bits';
@@ -174,6 +174,7 @@ export function Footer() {
           <a href={CALENDAR_HREF}>{t('cal.title')}</a>
           <a href={PRICING_HREF}>{t('nav.pricing')}</a>
           <a href={METHOD_HREF}>{t('me.link')}</a>
+          <a href={EXTENSION_HREF}>{t('xs.link')}</a>
         </nav>
         <p>{t('foot.legal')}</p>
         <p>

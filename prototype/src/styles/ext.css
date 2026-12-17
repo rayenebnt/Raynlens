@@ -1,0 +1,502 @@
+/* The browser extension's page (#extension) and its band on the home page: what it shows on Emirates Auction, drawn with
+   the extension's own marks, and the way to add it. */
+
+/* ---------------------------------------------------------------- header */
+
+.xsmeta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.xsmeta li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.xsmeta .ic {
+  color: var(--accent);
+}
+.xsbody .almain {
+  gap: 44px;
+}
+
+/* ---------------------------------------------------------------- a feature: its picture beside its words */
+
+.xsf {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 28px;
+}
+/* the second one the other way round, its picture in the wider column */
+.xsf:nth-child(2) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+}
+.xsf:nth-child(2) .xsf__vis {
+  order: 2;
+}
+/* a drawing board: the panel's colour under a faint grid of dots */
+.xsf__vis,
+.xsband {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background-color: var(--panel);
+  background-image: radial-gradient(rgba(142, 155, 176, 0.14) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+.xsf__vis {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 24px 20px;
+}
+.xsf__txt {
+  display: grid;
+  gap: 8px;
+}
+.xsf__txt .lbl {
+  color: var(--accent);
+}
+.xsf__t {
+  font: var(--w-title) 22px/1.25 var(--f-title);
+}
+.xsf__d {
+  color: var(--ink-2);
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+/* a car's photo with the extension's mark */
+.xshot {
+  position: relative;
+  width: 100%;
+  max-width: 420px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.xshot__pin {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 10px;
+}
+.xshot__cap {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.xshot__cap b {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xshot__cap span {
+  flex: none;
+  color: var(--ink-2);
+}
+[dir='rtl'] .xshot__cap b {
+  direction: ltr;
+}
+
+/* the mark, as content.css draws it on Emirates Auction */
+.xsb {
+  --band: var(--ink-2);
+  --band-line: var(--line-2);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding-inline: 6px 8px;
+  border: 1px solid var(--band-line);
+  border-radius: 4px;
+  background: rgba(10, 15, 22, 0.92);
+  color: var(--ink);
+  font: 500 12px/1 var(--f-text);
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+.xsb.is-good {
+  --band: var(--good);
+  --band-line: var(--good-line);
+}
+.xsb.is-fair {
+  --band: var(--fair);
+  --band-line: var(--fair-line);
+}
+.xsb.is-risky {
+  --band: var(--risky-ink);
+  --band-line: var(--risky-line);
+}
+.xsb__sc {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--band);
+  font-size: 13px;
+  font-weight: 600;
+}
+.xsb__lb {
+  color: var(--band);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.xsb__mx {
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--line-2);
+}
+.xsb__mx small {
+  color: var(--ink-2);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* the box under the bid of a lot's page: the verdict of the analysis, with the extension's rounder corners */
+.verdict.xsbox {
+  width: 100%;
+  max-width: 420px;
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.xsbox__brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 16px/1 var(--f-title);
+}
+.xsbox__live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.xsdot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 0 3px rgba(69, 224, 160, 0.18);
+}
+
+/* the browser, with the side panel open beside a list */
+.xsweb {
+  width: 100%;
+  max-width: 460px;
+  overflow: hidden;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.xsweb__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 38px;
+  padding-inline: 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+}
+.xsweb__dots {
+  display: flex;
+  gap: 6px;
+}
+.xsweb__dots i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--line-2);
+}
+.xsweb__url {
+  flex: 1;
+  height: 20px;
+  border-radius: 10px;
+  background: var(--bg);
+}
+.xsweb__ext {
+  color: var(--ink-2);
+}
+/* the extension's button, with its count of good deals as Chrome draws it */
+.xsweb__me {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--accent-bg);
+  box-shadow: inset 0 0 0 1px rgba(79, 157, 255, 0.45);
+}
+.xsweb__me b {
+  position: absolute;
+  bottom: -5px;
+  inset-inline-end: -7px;
+  min-width: 16px;
+  height: 15px;
+  padding-inline: 3px;
+  border-radius: 3px;
+  background: var(--good);
+  color: var(--on-accent);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+}
+.xsweb__body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.4fr);
+}
+.xsweb__page {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-content: start;
+  gap: 10px 8px;
+  padding: 12px;
+}
+.xsweb__card {
+  display: grid;
+  gap: 5px;
+}
+.xsweb__card i:first-child {
+  aspect-ratio: 4 / 3;
+  border-radius: 3px;
+  background: var(--panel-2);
+}
+.xsweb__card i:last-child {
+  width: 70%;
+  height: 5px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.xsweb__side {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px;
+  border-inline-start: 1px solid var(--line);
+  background: var(--panel);
+}
+.xsweb__brand {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+  font: 600 11px/1 var(--f-title);
+  letter-spacing: 0.14em;
+}
+.xsweb__h {
+  font: var(--w-title) 15px/1.2 var(--f-title);
+}
+.xsweb__sub {
+  color: var(--ink-2);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+.xsweb__rows {
+  display: grid;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.xsweb__rows li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 8px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+}
+.xsweb__rows .sb {
+  grid-row: span 2;
+  width: 56px;
+  height: 42px;
+}
+.xsweb__rows .sb__n {
+  font-size: 16px;
+}
+.xsweb__rows .sb__l {
+  font-size: 8px;
+}
+.xsweb__name {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[dir='rtl'] .xsweb__name {
+  direction: ltr;
+  text-align: right;
+}
+.xsweb__max {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.xsweb__max small {
+  color: var(--ink-2);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------------- how to get it, questions */
+
+.xshow .steps {
+  margin-top: 16px;
+}
+.xsfaq {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+/* ---------------------------------------------------------------- the way to add it */
+
+.xsacc {
+  min-width: 0;
+  gap: 16px;
+  padding: 20px;
+}
+/* the founding members' offer is long: on two lines rather than out of the card */
+.xsacc .btn {
+  padding-block: 10px;
+  white-space: normal;
+  text-wrap: balance;
+}
+.xsacc__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.xsacc__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding-inline: 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-chip);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.xsacc__chip .ic {
+  color: var(--good);
+}
+.xsacc__chip.is-on {
+  border-color: var(--good-line);
+  background: var(--good-bg);
+  color: var(--good);
+}
+.xsacc.is-on {
+  border-color: var(--good-line);
+}
+.xsacc.is-lock {
+  border-color: var(--accent);
+  background: linear-gradient(180deg, var(--accent-bg), transparent 55%), var(--panel);
+}
+.xsacc .prolock__ic {
+  width: 44px;
+  height: 44px;
+}
+.xsacc .alcard__sub {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.xsacc .ticks {
+  gap: 8px;
+}
+.xsacc__do {
+  display: grid;
+  gap: 8px;
+}
+.xsacc__small {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  text-align: center;
+}
+.xsacc .dlg__proto {
+  text-align: start;
+}
+
+/* ---------------------------------------------------------------- the band of the home page */
+
+.xsband {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 420px);
+  align-items: center;
+  gap: 40px;
+  padding: 32px;
+}
+.xsband__txt {
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+}
+.xsband__k {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--accent);
+}
+.xsband .btn {
+  margin-top: 4px;
+}
+
+@media (min-width: 1100px) {
+  .xsside {
+    position: sticky;
+    top: calc(var(--top-h) + 16px);
+  }
+}
+@media (max-width: 1099px) {
+  /* the way to add it first, under the header */
+  .xsside {
+    order: -1;
+  }
+  .xsbody .almain {
+    gap: 36px;
+  }
+  .xsf,
+  .xsf:nth-child(2) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .xsf:nth-child(2) .xsf__vis {
+    order: 0;
+  }
+  .xsf__vis {
+    padding: 20px 16px;
+  }
+  .xsf__t {
+    font-size: 20px;
+  }
+  .xsband {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
+    padding: 20px;
+  }
+}

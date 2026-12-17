@@ -1,3 +1,4 @@
+import { createContext, useContext, type ReactNode } from 'react';
 import { CAR_BY_ID, type Car } from '../../lib/data';
 import { lotHref, PRICING_HREF, useApp, type Paid } from '../../lib/app';
 import { priceOf } from '../../lib/plans';
@@ -5,7 +6,15 @@ import { Icon } from '../../components/bits';
 
 // Screen 5: what a visitor or a free account sees in place of the advice. The free analysis first, then the offers.
 
+/** Elsewhere than on the site (the extension's panel), what shows in place of the offers. */
+export const UnlockAs = createContext<((car: Car) => ReactNode) | null>(null);
+
 export function Unlock({ car }: { car: Car }) {
+  const other = useContext(UnlockAs);
+  return other ? <>{other(car)}</> : <Offers car={car} />;
+}
+
+function Offers({ car }: { car: Car }) {
   const { t, account, spendFree } = useApp();
   const usedOn = account.freeCar && account.freeCar !== car.id ? CAR_BY_ID.get(account.freeCar) : undefined;
   const visitor = account.plan === 'visitor';

@@ -1,6 +1,8 @@
 // Arabic interface text: the Pro features (i18n-pro.ts).
 import type { ProKey } from './i18n-pro';
 
+const NB = ' ';
+
 export const AR_P: Record<ProKey, string> = {
   'nav.alertsNew': 'التنبيهات، {n|one:تنبيه جديد|two:تنبيهان جديدان|few:# تنبيهات جديدة|many:# تنبيهاً جديداً|other:# تنبيه جديد}',
   'tag.pro': 'Pro',
@@ -128,9 +130,9 @@ export const AR_P: Record<ProKey, string> = {
 
   'pro.alerts.t': 'التنبيهات متاحة مع Pro',
   'pro.alerts.d': 'احصل على رسالة عند إدراج سيارة تريدها، وعندما تقترب المزايدة من أقصى مزايدة لك أو تتجاوزها.',
-  'pro.pass': 'التصاريح تفتح التحليلات فقط، دون التنبيهات أو سجل الأسعار.',
-  'pro.founder': 'كن عضواً مؤسساً · {aed} شهرياً',
-  'pro.choose': 'اختر Pro · {aed} شهرياً',
+  'pro.pass': 'التصاريح تفتح التحليلات فقط، دون التنبيهات أو سجل الأسعار أو الإضافة.',
+  'pro.founder': `كن عضواً مؤسساً${NB}· {aed} شهرياً`,
+  'pro.choose': `اختر Pro${NB}· {aed} شهرياً`,
   'pro.plans': 'اعرض الباقات',
 
   'act.alertOn': 'التنبيه مفعّل قرب {aed}',

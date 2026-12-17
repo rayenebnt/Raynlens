@@ -186,6 +186,8 @@ const ICONS = {
     </>
   ),
   clip: <path d="M15.5 7.5l-6 6a1.8 1.8 0 0 0 2.5 2.5l6.5-6.5a3.5 3.5 0 0 0-5-5L7 11a5.2 5.2 0 0 0 7.4 7.4l5.1-5.1" />,
+  /** A browser extension: a puzzle piece. */
+  puzzle: <path d="M4.5 7.5h4a2.2 2.2 0 1 1 4 0h4v4a2.2 2.2 0 1 1 0 4v4h-12z" />,
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -15,6 +15,7 @@ import { MerchantPage } from './screens/Merchant';
 import { MethodPage } from './screens/Method';
 import { WelcomePage } from './screens/Welcome';
 import { MessagesPage } from './screens/Messages';
+import { ExtensionPage } from './screens/Extension';
 
 export function App() {
   return (
@@ -77,7 +78,9 @@ function Shell() {
                           ? t('wc.title')
                           : route.name === 'messages'
                             ? t('ms.title')
-                            : t('foot.tag');
+                            : route.name === 'extension'
+                              ? t('xs.link')
+                              : t('foot.tag');
     document.title = `${name} · Raynlens`;
   }, [route, t]);
 
@@ -118,6 +121,7 @@ function Shell() {
       {route.name === 'method' && <MethodPage />}
       {route.name === 'welcome' && <WelcomePage />}
       {route.name === 'messages' && <MessagesPage key={route.msg ?? ''} msg={route.msg} />}
+      {route.name === 'extension' && <ExtensionPage />}
       <Footer />
       {route.name !== 'lot' && <BottomNav route={route} />}
       <Dialogs />

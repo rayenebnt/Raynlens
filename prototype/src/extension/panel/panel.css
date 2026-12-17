@@ -78,6 +78,45 @@
   color: var(--ink-2);
 }
 
+/* without a subscription: what the figures take (Pro or Merchant, through the site) */
+.xp-acc {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r);
+  background: linear-gradient(180deg, var(--accent-bg), transparent 75%), var(--panel);
+}
+.xp-acc__ic {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.xp-acc__body {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+.xp-acc__t {
+  font: var(--w-title) 16px/1.25 var(--f-title);
+}
+.xp-acc__d {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.xp-acc__do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 2px;
+}
+
 /* a car of a list: score, name, bid and max bid; it opens the car's page on Emirates Auction */
 .xrows {
   display: grid;

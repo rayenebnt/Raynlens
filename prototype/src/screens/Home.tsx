@@ -7,8 +7,9 @@ import { CarPhoto } from '../components/CarPhoto';
 import { Inspect, PlanCards } from './plans';
 import { RoomMeter } from './list/ListPicks';
 import { CarMeta } from './list/model';
+import { ExtensionBand } from './Extension';
 
-// Screen 1: the promise, how it works, an example analysis, the plans, the questions, and the way in.
+// Screen 1: the promise, how it works, an example analysis, the extension, the plans, the questions, and the way in.
 
 export function Home() {
   const { t, account, open } = useApp();
@@ -77,6 +78,8 @@ export function Home() {
       </section>
 
       <ExampleMath car={ex} />
+
+      <ExtensionBand />
 
       <section className="home__sec" aria-label={t('ins.t')}>
         <div className="wrap">

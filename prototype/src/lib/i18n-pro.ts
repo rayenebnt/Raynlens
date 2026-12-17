@@ -129,9 +129,9 @@ export const EN_P = {
 
   'pro.alerts.t': 'Alerts come with Pro',
   'pro.alerts.d': 'Get a message when a car you want is listed, and when the bid nears or passes your max bid.',
-  'pro.pass': 'Passes open the analyses, not the alerts or the price history.',
-  'pro.founder': 'Become a founding member · {aed} a month',
-  'pro.choose': 'Choose Pro · {aed} a month',
+  'pro.pass': 'Passes open the analyses, not the alerts, the price history or the extension.',
+  'pro.founder': `Become a founding member${NB}· {aed} a month`,
+  'pro.choose': `Choose Pro${NB}· {aed} a month`,
   'pro.plans': 'See the plans',
 
   'act.alertOn': 'Alert on near {aed}',
@@ -273,9 +273,9 @@ export const FR_P: Record<ProKey, string> = {
 
   'pro.alerts.t': 'Les alertes viennent avec le Pro',
   'pro.alerts.d': "Recevez un message quand une voiture qui vous intéresse est mise en vente, et quand l'enchère approche ou dépasse votre enchère max.",
-  'pro.pass': "Les pass ouvrent les analyses, pas les alertes ni l'historique des prix.",
-  'pro.founder': 'Devenir membre fondateur · {aed} par mois',
-  'pro.choose': 'Choisir le Pro · {aed} par mois',
+  'pro.pass': "Les pass ouvrent les analyses, pas les alertes, l'historique des prix ni l'extension.",
+  'pro.founder': `Devenir membre fondateur${NB}· {aed} par mois`,
+  'pro.choose': `Choisir le Pro${NB}· {aed} par mois`,
   'pro.plans': 'Voir les formules',
 
   'act.alertOn': 'Alerte active vers {aed}',

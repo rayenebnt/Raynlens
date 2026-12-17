@@ -4,6 +4,7 @@ import {
   ALERTS_HREF,
   cx,
   emailOf,
+  EXTENSION_HREF,
   isPaid,
   isPro,
   load,
@@ -23,6 +24,7 @@ import { foundersLeft, paymentsOf, periodEnd, planPrice, PRICE, priceOf } from '
 import { useEvery } from '../lib/time';
 import { Icon, LANG_NAME } from '../components/bits';
 import { Sheet } from '../components/chrome';
+import { useExtension } from './Extension';
 
 // The account: the plan and its renewal, the invoices, the preferences.
 // A subscription bought in the app is managed by Apple or Google: the page says so and shows the way,
@@ -539,9 +541,18 @@ function Prefs() {
 /** Merchant and the method: where to go next from the account. */
 function MoreCard() {
   const { t, account } = useApp();
+  const ext = useExtension();
   const merchant = account.plan === 'merchant';
   return (
-    <section className="alcard" aria-label={`${t('plan.merchant')} · ${t('ac.methodT')}`}>
+    <section className="alcard" aria-label={`${t('xs.link')} · ${t('plan.merchant')} · ${t('ac.methodT')}`}>
+      <a className="arow arow--big" href={EXTENSION_HREF}>
+        <Icon name="puzzle" size={20} />
+        <span>
+          <b>{t('xs.link')}</b>
+          <small>{ext.on ? t('xs.rowOn') : isPro(account.plan) ? t('xs.rowIn') : t('xs.rowLock')}</small>
+        </span>
+        <Icon name="right" size={16} />
+      </a>
       <a className="arow arow--big" href={MERCHANT_HREF}>
         <Icon name="users" size={20} />
         <span>

@@ -1,14 +1,15 @@
 /// <reference types="chrome" />
 import { useEffect, useRef } from 'react';
-import { AppProvider, cx, useApp } from '../../lib/app';
+import { AppProvider, cx, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
 import { byEarly, CAR_BY_ID, carAt, DATA_AT, isEarly, isValued, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
-import { Countdown, LangToggle, Logo, ScoreBadge } from '../../components/bits';
-import { Hide, Locked, useLocked } from '../../components/lock';
+import { Countdown, Icon, LangToggle, Logo, ScoreBadge } from '../../components/bits';
+import { Hide, Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
 import { ToastView } from '../../components/chrome';
 import { CarMeta } from '../../screens/list/model';
 import { AlertButton, Breakdown, Costs, Details, NoValue, Verdict, WatchOuts } from '../../screens/car/parts';
+import { UnlockAs } from '../../screens/car/Unlock';
 import { EA_MOTORS, lotUrl } from '../ea';
 import { writeState } from '../state';
 import { usePage, type Here } from './usePage';
@@ -72,7 +73,12 @@ function Panel() {
       </header>
       <DemoBar />
       <main id="main" className="xp-main">
-        <View here={here} />
+        <Access />
+        <UnlockAs.Provider value={lockNote}>
+          <LockSr.Provider value="x.lockSr">
+            <View here={here} />
+          </LockSr.Provider>
+        </UnlockAs.Provider>
       </main>
       <footer className="xp-foot">
         <p className="num">{t('x.dataAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</p>
@@ -83,6 +89,58 @@ function Panel() {
     </div>
   );
 }
+
+// ---------------------------------------------------------------- what the plan opens
+
+/** The figures show in the extension with a subscription (Pro or Merchant), and for the example and the free analysis's car.
+ *  The passes open the analyses on the site, not here. */
+function useSees() {
+  const { account } = useApp();
+  return (id: string) => isPro(account.plan) || id === SAMPLE_LOT || id === account.freeCar;
+}
+
+/** Without a subscription: the scores and verdicts show; the figures come with Pro and Merchant, through the site. */
+function Access() {
+  const { t, account, open } = useApp();
+  if (isPro(account.plan)) return null;
+  const visitor = account.plan === 'visitor';
+  return (
+    <section className="xp-acc" aria-labelledby="xp-acc-t">
+      <span className="xp-acc__ic">
+        <Icon name="lock" size={18} />
+      </span>
+      <div className="xp-acc__body">
+        <h2 className="xp-acc__t" id="xp-acc-t">
+          {t(visitor ? 'x.connT' : 'x.subT')}
+        </h2>
+        <p className="xp-acc__d">{t(visitor ? 'x.connD' : account.plan === 'free' ? 'x.subFree' : 'x.subPass')}</p>
+        <div className="xp-acc__do">
+          {visitor ? (
+            <>
+              <button type="button" className="btn btn--pri btn--sm" onClick={() => open({ kind: 'login' })}>
+                {t('nav.login')}
+              </button>
+              <a className="btn btn--line btn--sm" href="#pricing">
+                {t('pro.plans')}
+              </a>
+            </>
+          ) : (
+            <a className="btn btn--pri btn--sm" href="#pricing">
+              {t('x.subBtn')}
+            </a>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** In a closed analysis, in place of the site's offers: what opens it (the card above says how). */
+function LockNote() {
+  const { t } = useApp();
+  return <p className="advice">{t('x.lockLead')}</p>;
+}
+const lockNote = () => <LockNote />;
 
 function View({ here }: { here: Here }) {
   const { t } = useApp();
@@ -97,7 +155,8 @@ function View({ here }: { here: Here }) {
 // ---------------------------------------------------------------- a lot's page
 
 function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number | null; bids: number | null }) {
-  const { t, canSee } = useApp();
+  const { t } = useApp();
+  const sees = useSees();
   const base = CAR_BY_ID.get(id);
   if (!base) {
     return (
@@ -109,7 +168,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   }
   const car = carAt(base, bid ?? base.bid, bids ?? base.bids);
   const valued = isValued(car);
-  const locked = valued && !canSee(id);
+  const locked = valued && !sees(id);
   return (
     <Locked on={locked}>
       <article className={cx('car xp-car', locked && 'car--locked')} aria-labelledby="page-title">
@@ -243,10 +302,11 @@ function Rows({ here, cars }: { here: Here; cars: Car[] }) {
 }
 
 function Row({ car, onOpen }: { car: Car; onOpen(): void }) {
-  const { t, f, canSee } = useApp();
+  const { t, f } = useApp();
+  const sees = useSees();
   return (
     <li>
-      <Locked on={isValued(car) && !canSee(car.id)}>
+      <Locked on={isValued(car) && !sees(car.id)}>
         <button type="button" className="xrow" onClick={onOpen}>
           <ScoreBadge car={car} />
           <span className="xrow__main">

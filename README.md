@@ -41,6 +41,7 @@ Les écrans :
 | 12. Méthode et précision : ce que veut dire chaque chiffre, et l'écart entre nos estimations et les prix finaux | `#method` | `src/screens/Method.tsx` |
 | 13. Premiers pas, juste après l'inscription : choisir son analyse gratuite, être prévenu des nouvelles ventes | `#welcome` en compte gratuit | `src/screens/Welcome.tsx` |
 | 14. Les messages envoyés (page de maquette, hors produit) : notifications de l'appli, WhatsApp, e-mails | `#messages` | `src/screens/Messages.tsx` |
+| 15. L'extension Chrome : ce qu'elle montre sur Emirates Auction, et le bouton pour l'ajouter (Pro et Marchand) | `#extension` | `src/screens/Extension.tsx` |
 
 Une voiture de la vente sert d'exemple : son analyse reste ouverte à tous, comme sur l'accueil (`sampleOf`, dans `src/lib/car.ts`).
 
@@ -50,6 +51,7 @@ Une voiture de la vente sert d'exemple : son analyse reste ouverte à tous, comm
 - Pass 24 h (19 AED) et Pass 7 jours (69 AED) : toutes les analyses pendant la durée du pass, paiement unique.
 - Pro : 199 AED par mois ou 1 990 AED par an (2 mois offerts). Les 50 premiers abonnés mensuels paient 149 AED par mois tant qu'ils restent abonnés (13 places sont déjà prises dans la maquette).
 - Marchand : 699 AED par mois, tout le Pro plus 3 comptes et l'export des données.
+- L'extension Chrome vient avec les abonnements, Pro et Marchand (membres fondateurs compris) ; les pass et le compte gratuit ne l'incluent pas.
 - Paiement : sur le site, un bouton « payer par carte » ; dans l'appli (version mobile), l'achat intégré de l'App Store ou de Google Play. Aucun vrai paiement, aucun champ de carte : un clic active la formule.
 - Une bande « Maquette » en haut de l'écran (hors produit) montre le site en visiteur, en compte gratuit, en Pro ou en Marchand. Le compte est gardé dans le navigateur.
 
@@ -81,7 +83,8 @@ Une voiture de la vente sert d'exemple : son analyse reste ouverte à tous, comm
 - **Rappels** sur les voitures suivies : avant la clôture (10 min, 30 min ou 1 h), quand l'enchère atteint 90 % de l'enchère max, quand elle la dépasse, et le prix final.
 - **Alerte d'enchère sur une voiture**, depuis son analyse (bouton « Alert me near… »).
 - **Historique des prix** : retiré avec le passage aux données réelles ; il reviendra avec les prix finaux que le collecteur enregistre depuis le 16 décembre 2026.
-- Sans Pro : la page Alertes montre ce que le Pro apporte et un exemple ; le bouton d'alerte ouvre l'offre Pro. Les pass débloquent les analyses, pas les alertes.
+- **Extension Chrome** pour Emirates Auction, ajoutée depuis la page `#extension` (voir plus bas).
+- Sans Pro : la page Alertes montre ce que le Pro apporte et un exemple ; le bouton d'alerte ouvre l'offre Pro. Les pass débloquent les analyses, pas les alertes ni l'extension.
 - Les alertes reçues sont simulées à partir des voitures de la vente ; aucun message n'est envoyé.
 
 ### Messages envoyés
@@ -114,14 +117,14 @@ npm run dev
 - `src/lib/sales.ts` : le calendrier des ventes, tiré des jours de clôture des lots.
 - `src/lib/plans.ts` : prix des formules, places de membres fondateurs, fin de période et paiements (factures) d'un compte.
 - `src/lib/track.ts` : chiffres de précision d'exemple (page Méthode).
-- `src/lib/i18n.ts`, `i18n-site.ts`, `i18n-pro.ts`, `i18n-acct.ts` et `i18n-auth.ts` : textes anglais et français, formats (AED, km, dates, heure des Émirats) et pluriels arabes ; `i18n-ar-core.ts`, `i18n-ar-site.ts`, `i18n-ar-pro.ts`, `i18n-ar-acct.ts` et `i18n-ar-auth.ts` : les textes arabes.
+- `src/lib/i18n.ts`, `i18n-site.ts`, `i18n-pro.ts`, `i18n-acct.ts`, `i18n-auth.ts` et `i18n-real.ts` (données réelles, extension et son accès) : textes anglais et français, formats (AED, km, dates, heure des Émirats) et pluriels arabes ; `i18n-ar-core.ts`, `i18n-ar-site.ts`, `i18n-ar-pro.ts`, `i18n-ar-acct.ts`, `i18n-ar-auth.ts` et `i18n-ar-real.ts` : les textes arabes.
 - `src/lib/alerts.ts` : recherches enregistrées, rappels et alertes reçues (simulées) ; `src/lib/unread.ts` : nombre d'alertes non lues ; `src/lib/news.ts` : le choix d'être prévenu des nouvelles ventes.
-- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite, façon de se connecter, dernier compte déconnecté), voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-679820`, `#pricing`, `#watchlist`, `#alerts`, `#account`, `#merchant`, `#method`, `#welcome`, `#messages`, `#messages-wa`, `#messages-receipt`…).
+- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite, façon de se connecter, dernier compte déconnecté), voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-679820`, `#pricing`, `#watchlist`, `#alerts`, `#account`, `#merchant`, `#method`, `#welcome`, `#extension`, `#messages`, `#messages-wa`, `#messages-receipt`…).
 - `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `account.tsx` pour la bande « Maquette », le paiement simulé et l'offre Pro ; `auth.tsx` pour l'inscription et la connexion (e-mail et code, Apple, Google) ; `RuleSheet.tsx` pour le formulaire d'alerte ; `lock.tsx` pour les chiffres floutés.
 - `src/screens/` : un fichier par écran ; `plans.tsx` regroupe les cartes de formules, le bandeau membres fondateurs et le comparatif, partagés par l'accueil et les tarifs.
 - `src/screens/list/` : la liste d'une vente (`ListPicks`) et ce qu'elle partage avec les filtres (`model.tsx`).
 - `src/screens/car/` : les blocs de l'analyse (`parts.tsx`) et le déblocage (`Unlock.tsx`).
-- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés ; `pro.css` : voitures suivies, alertes, historique des prix et réglages de l'arabe ; `acct.css` : compte, espace Marchand et méthode ; `auth.css` : connexion et premiers pas ; `msg.css` : la page des messages.
+- `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés ; `pro.css` : voitures suivies, alertes, historique des prix et réglages de l'arabe ; `acct.css` : compte, espace Marchand et méthode ; `auth.css` : connexion et premiers pas ; `msg.css` : la page des messages ; `ext.css` : la page de l'extension et son bandeau sur l'accueil.
 - `src/styles/fonts.ts` et `src/styles/fonts-ar.css` : chargement de Rubik (lettres latines, et arabes à la demande).
 
 ### Règles de calcul
@@ -139,7 +142,7 @@ Elles sont dans `src/lib/money.ts` et `src/lib/car.ts` (prototype), et dans `src
 
 ## Extension pour navigateur : Raynlens sur Emirates Auction
 
-Le dossier [`prototype/src/extension/`](prototype/src/extension) contient une extension pour Chrome, qui marche aussi dans Edge, Brave et Opera. Sur emiratesauction.com, elle ajoute :
+Le dossier [`prototype/src/extension/`](prototype/src/extension) contient une extension pour Chrome sur ordinateur (elle n'a pas été essayée dans les autres navigateurs). Sur emiratesauction.com, elle ajoute :
 
 - **sur la photo de chaque voiture** (liste des lots, ventes, voitures similaires) : le score, le verdict et l'enchère max ;
 - **sous l'enchère d'une voiture** : l'enchère max, le profit estimé à l'enchère affichée, le score, la confiance et le conseil, recalculés dès que l'enchère change sur la page ;
@@ -149,10 +152,17 @@ Le dossier [`prototype/src/extension/`](prototype/src/extension) contient une ex
 Fonctionnement :
 
 - Les chiffres viennent de la copie des données faite par `npm run snapshot`, rangée dans l'extension, et des enchères lues sur la page. Les calculs sont ceux du site (`src/lib/car.ts`). L'extension n'envoie rien nulle part et ne lit que les pages d'Emirates Auction.
-- Le panneau reprend le site en version mobile, en anglais, français ou arabe. La formule (bande « Maquette ») et la langue choisies dans le panneau valent aussi pour ce qui est ajouté sur la page : en visiteur, les chiffres payants sont floutés.
+- Le panneau reprend le site en version mobile, en anglais, français ou arabe. La formule (bande « Maquette ») et la langue choisies dans le panneau valent aussi pour ce qui est ajouté sur la page.
 - Le panneau ouvert rétrécit la page : sous 1 100 px de large environ, Emirates Auction passe à sa mise en page étroite, et l'encadré Raynlens se place sous les photos.
 - Tout ce qui est ajouté porte la marque Raynlens, dans ses couleurs, et la mention « Service indépendant, non affilié à Emirates Auction ».
 - Les repères lus sur les pages d'Emirates Auction sont en tête de `content.ts` : c'est là qu'il faut regarder si le site change.
+
+Accès, réservé aux abonnements :
+
+- **Sur le site**, la page `#extension` présente l'extension et sert de seule porte d'entrée. Avec Pro ou Marchand : « Ajouter à Chrome », puis l'état « connectée » avec l'adresse du compte, « Ouvrir Emirates Auction » et « Déconnecter » (sur téléphone : « M'envoyer le lien par e-mail »). Sinon : « Réservée aux abonnés Pro et Marchand », avec l'offre Pro, les formules et, pour un visiteur, « Se connecter ». Liens depuis l'accueil, le compte, les tarifs (carte Pro et comparatif) et le pied de page.
+- **Dans la maquette**, l'ajout est simulé : le bouton ne fait que passer la page à l'état « connectée », gardé dans le navigateur (`raynlens.ext`). Sur téléphone, aucun e-mail n'est envoyé ; une note le dit sous le bouton.
+- **Dans l'extension**, personne n'est connecté au premier lancement. Sans abonnement, les badges et l'encadré gardent le score et le verdict ; l'enchère max et le profit restent floutés, et le panneau dit comment se connecter (visiteur) ou passer au Pro sur le site (compte gratuit, pass). La bande « Maquette » du panneau montre les autres formules.
+- **En version réelle** : publier l'extension sur le Chrome Web Store en « non répertoriée », pour qu'on n'y arrive que par le lien du site ; elle se connecte au compte Raynlens et vérifie l'abonnement. Dans la maquette, les données sont rangées dans l'extension et le flou n'est qu'un affichage : en vrai, l'enchère max et le profit doivent venir du serveur de Raynlens, et seulement pour un abonnement actif.
 
 Construire et installer :
 
@@ -168,6 +178,6 @@ Le code :
 - `content.ts` et `content.css` : ce qui est ajouté sur les pages, dans des « shadow roots » pour que les styles du site et ceux de Raynlens ne se mélangent pas.
 - `background.ts` : charge les données, met le score sur l'icône, ouvre le panneau.
 - `panel/` et `sidepanel.html` : le panneau latéral.
-- `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées ; `ea.ts` : les adresses d'Emirates Auction ; `messages.ts` : les messages entre la page, le panneau et l'extension.
+- `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts` : les adresses d'Emirates Auction ; `messages.ts` : les messages entre la page, le panneau et l'extension.
 - `static/` : le manifeste, les icônes (refaites par `node scripts/extension-icons.mjs` si le logo change) et les noms de l'extension dans les trois langues.
 - `prototype/scripts/build-extension.mjs` : la construction.

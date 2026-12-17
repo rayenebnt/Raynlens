@@ -334,12 +334,12 @@ const kpi = (cls: string, label: string, body: string) => `<div class="kpi ${cls
 
 function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }>, read: boolean): string {
   const locked = !seesFigures(state, id, lite?.sample ?? '');
-  const hide = (s: string) => (locked ? `<span class="hid" aria-hidden="true">${esc(lookAlike(s))}</span><span class="sr">${esc(t('lock.sr'))}</span>` : esc(s));
+  const hide = (s: string) => (locked ? `<span class="hid" aria-hidden="true">${esc(lookAlike(s))}</span><span class="sr">${esc(t('x.lockSr'))}</span>` : esc(s));
   const lit = Math.max(1, Math.round(m.score / 10));
   const bars = { high: 3, medium: 2, low: 1 }[m.conf];
   const max = f.aed(m.maxBid);
   const advice = locked
-    ? t('lock.lead')
+    ? t('x.lockLead')
     : {
         good: () => t('adv.good', { max, profit: f.aed(m.profit) }),
         thin: () => t('adv.thin', { max, profit: f.aed(m.profit) }),

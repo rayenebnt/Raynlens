@@ -363,7 +363,7 @@ export function useApp(): AppValue {
 
 // ---------------------------------------------------------------- routes
 // #home, #calendar, #sale, #sale-2026-12-18 (the cars closing that day), #lot-588657, #pricing, #watchlist, #alerts,
-// #account, #merchant, #method, #welcome,
+// #account, #merchant, #method, #welcome, #extension,
 // #messages, and #messages-wa or #messages-invite to open one channel or one email.
 // Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
 
@@ -378,6 +378,7 @@ export type Route =
   | { name: 'merchant' }
   | { name: 'method' }
   | { name: 'welcome' }
+  | { name: 'extension' }
   | { name: 'messages'; msg?: string }
   | { name: 'lot'; id: string };
 
@@ -395,6 +396,7 @@ function parse(hash: string): Route {
   if (hash === '#merchant') return { name: 'merchant' };
   if (hash === '#method') return { name: 'method' };
   if (hash === '#welcome') return { name: 'welcome' };
+  if (hash === '#extension') return { name: 'extension' };
   const msg = /^#messages(?:-([a-z]+))?$/.exec(hash);
   if (msg) return { name: 'messages', msg: msg[1] };
   return { name: 'home' };
@@ -423,6 +425,7 @@ export const ACCOUNT_HREF = '#account';
 export const MERCHANT_HREF = '#merchant';
 export const METHOD_HREF = '#method';
 export const WELCOME_HREF = '#welcome';
+export const EXTENSION_HREF = '#extension';
 export const MESSAGES_HREF = '#messages';
 export const messageHref = (id: string) => `#messages-${id}`;
 

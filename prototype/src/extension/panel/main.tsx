@@ -14,18 +14,14 @@ import '../../styles/auth.css';
 import '../../styles/msg.css';
 import './panel.css';
 import { loadSnapshot } from '../../lib/snapshot';
-import { readState, START_PLAN } from '../state';
+import { readState } from '../state';
 
-const DAY = 86_400_000;
 const root = createRoot(document.getElementById('root')!);
 
-/** The panel keeps the account as the site does, in its own storage. The first time: Pro, in the browser's language. */
+/** The panel keeps the account as the site does, in its own storage. The first time: signed out, in the browser's language. */
 async function seed() {
   const saved = await readState();
   try {
-    if (localStorage.getItem('raynlens.account') === null) {
-      localStorage.setItem('raynlens.account', JSON.stringify({ plan: START_PLAN, founder: true, since: Date.now() - 112 * DAY }));
-    }
     if (localStorage.getItem('raynlens.lang') === null) localStorage.setItem('raynlens.lang', JSON.stringify(saved.lang));
   } catch {
     // Storage blocked: the panel starts as a visitor, in English.
