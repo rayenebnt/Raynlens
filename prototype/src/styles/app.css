@@ -491,6 +491,10 @@ svg {
     opacity: 0.35;
   }
 }
+/* Not following the sale for now: hidden, its room kept. */
+.live.is-off {
+  visibility: hidden;
+}
 /* A bid that a live bid just moved: its amount lights up a moment (BidAmount, lib/live.ts). */
 .fresh {
   border-radius: 2px;
@@ -2323,10 +2327,20 @@ svg {
 
 /* when the data were collected */
 .shead__data {
+  /* Its length does not widen the title column, and with the server it keeps the room of its longest texts, held
+     unseen under it (LiveRoom): the head stays put when the connection state changes the line. */
+  contain: inline-size;
+  display: grid;
   margin: 6px 0 0;
   color: var(--ink-2);
   font-size: 12px;
   line-height: 1.4;
+}
+.shead__data > span {
+  grid-area: 1 / 1;
+}
+.shead__room {
+  visibility: hidden;
 }
 .shead__data.is-lost {
   color: var(--fair);

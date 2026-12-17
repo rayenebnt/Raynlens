@@ -27,6 +27,8 @@ export function SaleHead() {
   const { t, f } = useApp();
   const { state } = useLive();
   // Live: the sale on Emirates Auction, and the page with it. With the server, only while the page follows the sale.
+  // The pill keeps its room when it hides, and the data line the room of its longest texts (LiveRoom): the head does not
+  // move when the connection state changes.
   const live = state === 'file' || state === 'live';
   return (
     <section className="shead" aria-labelledby="page-title">
@@ -45,17 +47,20 @@ export function SaleHead() {
           </nav>
           <p className="kicker m-only">
             <span className="lbl">{t('sale.kicker')}</span>
-            {live && <span className="live">{t('sale.live')}</span>}
+            <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           <h1 id="page-title" tabIndex={-1}>
             {t('sale.name')}
           </h1>
           <p className="shead__meta d-only">
             {t('sale.meta')}
-            {live && <span className="live">{t('sale.live')}</span>}
+            <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           <p className={cx('shead__data', state === 'lost' && 'is-lost')}>
-            <DataLine />
+            <span>
+              <DataLine />
+            </span>
+            {state !== 'file' && <LiveRoom />}
           </p>
         </div>
         <dl className="stats">
@@ -119,6 +124,22 @@ function DataLine() {
   if (state === 'connecting') return <span>{t('data.connecting')}</span>;
   if (state === 'paused') return <span>{t('data.paused', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</span>;
   return <span>{t('data.lost', { time: f.time(Math.max(DATA_AT, lastBidAt ?? 0)) })}</span>;
+}
+
+// Unseen, under the data line: its longest texts (live on a computer, paused on a phone) hold their room in every state.
+function LiveRoom() {
+  const { t, f } = useApp();
+  const time = f.time(DATA_AT);
+  return (
+    <>
+      <span className="shead__room" aria-hidden="true">
+        <span>{t('data.live', { time })}</span> <span className="d-only">{t('data.liveNote')}</span>
+      </span>
+      <span className="shead__room" aria-hidden="true">
+        {t('data.paused', { date: f.day(DATA_AT), time })}
+      </span>
+    </>
+  );
 }
 
 function NextClose() {
