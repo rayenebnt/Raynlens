@@ -1,5 +1,8 @@
 node_modules
 dist
+# The browser extension, built by npm run build:ext.
+dist-extension
+dist-extension.zip
 # Real data written by the collector (npm run snapshot): not versioned.
 public/data
 public/photos

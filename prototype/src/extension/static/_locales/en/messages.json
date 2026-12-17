@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Raynlens · Car auction insights",
+    "description": "The extension name: Raynlens and its tagline, kept in English."
+  },
+  "description": {
+    "message": "Max bid, profit and score of each car on Emirates Auction, at the live bid. Independent, not affiliated with Emirates Auction.",
+    "description": "Store description, 132 characters at most."
+  },
+  "action": {
+    "message": "Raynlens: open the analysis",
+    "description": "Tooltip of the toolbar button, which opens the side panel."
+  }
+}

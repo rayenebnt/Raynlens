@@ -1,0 +1,14 @@
+{
+  "name": {
+    "message": "Raynlens · Car auction insights",
+    "description": "The extension name: Raynlens and its tagline, kept in English."
+  },
+  "description": {
+    "message": "أقصى مزايدة والربح والتقييم لكل سيارة على موقع الإمارات للمزادات، مباشرة. خدمة مستقلة غير تابعة لموقع الإمارات للمزادات.",
+    "description": "Store description, 132 characters at most."
+  },
+  "action": {
+    "message": "Raynlens: افتح التحليل",
+    "description": "Tooltip of the toolbar button, which opens the side panel."
+  }
+}

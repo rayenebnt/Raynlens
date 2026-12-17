@@ -1,0 +1,97 @@
+/// <reference types="chrome" />
+// Which page the panel is beside, and what it shows: the active tab of the panel's window (or ?tab=<id>, for a test), as
+// its content script reads it, kept current as the reader changes tab, follows a link or the bid moves.
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { isArabicPage, isEaUrl, lotIdOf } from '../ea';
+import { isMessage, type Message, type PageInfo } from '../messages';
+
+export interface Here {
+  /** null until the panel knows. */
+  page: PageInfo | null;
+  /** The page is on Emirates Auction. */
+  onEa: boolean;
+  /** The site is read in Arabic: links open its Arabic pages. */
+  arabic: boolean;
+  /** Opens an address in the tab beside the panel. */
+  go(url: string): void;
+  /** Opens an address in a new tab, leaving the reader's page alone. */
+  open(url: string): void;
+}
+
+const forced = Number(new URLSearchParams(location.search).get('tab')) || null;
+
+/** Without an answer from the page (it is still loading), what its address says. */
+function fromUrl(url: string): PageInfo {
+  const id = lotIdOf(url);
+  return id ? { kind: 'lot', url, id, bid: null, bids: null } : { kind: 'other', url };
+}
+
+export function usePage(): Here {
+  const [tab, setTab] = useState<{ id: number; url: string } | null>(null);
+  const [page, setPage] = useState<PageInfo | null>(null);
+  const tabRef = useRef<number | null>(null);
+
+  const look = useCallback(async () => {
+    let found: chrome.tabs.Tab | undefined;
+    try {
+      found = forced ? await chrome.tabs.get(forced) : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+    } catch {
+      found = undefined;
+    }
+    const id = found?.id ?? null;
+    // Without access to a page (not Emirates Auction), the browser does not give its address.
+    const url = found?.url ?? '';
+    tabRef.current = id;
+    setTab(id === null ? null : { id, url });
+    if (id === null || !isEaUrl(url)) return setPage({ kind: 'other', url });
+    const ask: Message = { type: 'rl:page' };
+    try {
+      const answer: unknown = await chrome.tabs.sendMessage(id, ask);
+      setPage(answer && typeof answer === 'object' && 'kind' in answer ? (answer as PageInfo) : fromUrl(url));
+    } catch {
+      setPage(fromUrl(url));
+    }
+  }, []);
+
+  useEffect(() => {
+    void look();
+    const onActivated = () => {
+      if (!forced) void look();
+    };
+    const onUpdated = (id: number, change: chrome.tabs.OnUpdatedInfo) => {
+      if (id === tabRef.current && (change.url || change.status === 'complete')) void look();
+    };
+    // The page's own news: a new bid, another lot opened without reloading.
+    const onMessage = (msg: unknown, sender: chrome.runtime.MessageSender) => {
+      if (isMessage(msg) && msg.type === 'rl:page' && msg.page && sender.tab?.id === tabRef.current) {
+        const news = msg.page;
+        setPage(news);
+        setTab((t) => (t ? { ...t, url: news.url } : t));
+      }
+    };
+    chrome.tabs.onActivated.addListener(onActivated);
+    chrome.tabs.onUpdated.addListener(onUpdated);
+    chrome.runtime.onMessage.addListener(onMessage);
+    return () => {
+      chrome.tabs.onActivated.removeListener(onActivated);
+      chrome.tabs.onUpdated.removeListener(onUpdated);
+      chrome.runtime.onMessage.removeListener(onMessage);
+    };
+  }, [look]);
+
+  const go = useCallback(async (url: string) => {
+    const id = tabRef.current;
+    if (id === null) await chrome.tabs.create({ url });
+    else await chrome.tabs.update(id, { url });
+  }, []);
+
+  const url = tab?.url ?? '';
+  return {
+    page,
+    onEa: isEaUrl(url),
+    arabic: isArabicPage(url),
+    go: (u) => void go(u),
+    open: (u) => void chrome.tabs.create({ url: u }),
+  };
+}

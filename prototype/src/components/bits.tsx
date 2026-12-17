@@ -3,11 +3,13 @@ import type { Band, Car, Specs } from '../lib/data';
 import { cx, useApp } from '../lib/app';
 import { clock, useNow } from '../lib/time';
 import { LANGS, type Lang } from '../lib/i18n';
+import { BAND_PATH } from '../lib/glyphs';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
 
 // ---------------------------------------------------------------- logo: the gauge magnifier
 
+/** The logo; lib/glyphs.ts has the same drawing as markup, for the extension. */
 export function Logo({ size = 28 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true" className="logo">
@@ -208,13 +210,6 @@ export function Icon({ name, size = 20, filled = false, className }: { name: Ico
 }
 
 // ---------------------------------------------------------------- verdict shapes: ▲ good, ◆ fair, ▼ risky, – no value
-
-const BAND_PATH: Record<Band, string> = {
-  good: 'M4 1L7.5 7H.5z',
-  fair: 'M4 .5L7.5 4 4 7.5.5 4z',
-  risky: 'M4 7L.5 1h7z',
-  none: 'M1 3.1h6v1.8H1z',
-};
 
 export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
   return (

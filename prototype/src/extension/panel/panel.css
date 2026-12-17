@@ -1,0 +1,179 @@
+/* The side panel: the site's phone layout (app.css and the others), in a column of 320 to 600 px beside the page. */
+
+.xp {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.xp-top {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  height: 56px;
+  padding-inline: 16px;
+  border-bottom: 1px solid var(--line);
+  background: rgba(10, 15, 22, 0.97);
+}
+.xp-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 14px/1 var(--f-title);
+  letter-spacing: 0.14em;
+}
+.xp-main {
+  display: grid;
+  flex: 1;
+  align-content: start;
+  gap: 24px;
+  padding: 16px;
+}
+.xp-car {
+  display: grid;
+  gap: 16px;
+}
+.xp .ctitle h1 {
+  font-size: 24px;
+}
+.xp-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--good);
+}
+.xp-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--good);
+  box-shadow: 0 0 0 3px rgba(69, 224, 160, 0.18);
+}
+.xp-acts {
+  display: grid;
+}
+.xp-wait {
+  color: var(--ink-2);
+}
+.xp-h {
+  font: var(--w-title) 20px/1.25 var(--f-title);
+}
+.xp-sub {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.xp-note {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.xp-note p {
+  color: var(--ink-2);
+}
+
+/* a car of a list: score, name, bid and max bid; it opens the car's page on Emirates Auction */
+.xrows {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 0;
+  list-style: none;
+}
+.xrow {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.xrow:hover {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+.xrow:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.xrow__main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.xrow__name {
+  overflow: hidden;
+  font-weight: 500;
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.xrow__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 4px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.xrow__fig {
+  display: grid;
+  gap: 4px;
+  text-align: end;
+}
+.xrow__fig b {
+  font-weight: 600;
+  font-size: 14px;
+}
+.xrow__fig small {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+/* on another site */
+.xp-off {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 40px 8px;
+  text-align: center;
+}
+.xp-off p {
+  max-width: 34ch;
+  color: var(--ink-2);
+}
+.xp-off .btn {
+  margin-top: 8px;
+}
+
+.xp-foot {
+  display: grid;
+  gap: 4px;
+  padding: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.xp .toasts {
+  bottom: 16px;
+}
+.xp-fail {
+  max-width: 560px;
+  margin: 15vh auto;
+  padding: 24px;
+  font: 16px/1.5 system-ui, sans-serif;
+  color: #e6edf7;
+}

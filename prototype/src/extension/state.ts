@@ -1,0 +1,47 @@
+/// <reference types="chrome" />
+// The reader's choices the content script needs: language and plan. The side panel owns them (it holds the account, as the
+// site does) and copies them here, in the extension's storage, so the marks on Emirates Auction follow at once.
+
+import { LANGS, type Lang } from '../lib/i18n';
+import type { Plan } from '../lib/app';
+
+export interface ExtState {
+  lang: Lang;
+  plan: Plan;
+  /** The car of the free analysis, whose figures a free account sees. */
+  freeCar: string | null;
+}
+
+export const STATE_KEY = 'rl.state';
+
+const PLANS: Plan[] = ['visitor', 'free', 'day', 'week', 'pro', 'merchant'];
+
+/** The browser's language when it is one of Raynlens's, else English. */
+export function browserLang(): Lang {
+  const l = (navigator.language || 'en').slice(0, 2).toLowerCase();
+  return LANGS.includes(l as Lang) ? (l as Lang) : 'en';
+}
+
+/** The prototype opens as Pro: the extension is for buyers who already use Raynlens. The panel's switch shows the other plans. */
+export const START_PLAN: Plan = 'pro';
+
+export async function readState(): Promise<ExtState> {
+  const saved = ((await chrome.storage.local.get(STATE_KEY)) as Record<string, Partial<ExtState> | undefined>)[STATE_KEY] ?? {};
+  return parseState(saved);
+}
+
+export function parseState(s: Partial<ExtState>): ExtState {
+  return {
+    lang: LANGS.includes(s.lang as Lang) ? (s.lang as Lang) : browserLang(),
+    plan: PLANS.includes(s.plan as Plan) ? (s.plan as Plan) : START_PLAN,
+    freeCar: typeof s.freeCar === 'string' ? s.freeCar : null,
+  };
+}
+
+export const writeState = (s: ExtState) => chrome.storage.local.set({ [STATE_KEY]: s });
+
+/** As the site's isPaid (lib/app.tsx), which the content script cannot load: it reads the collected data as it loads. */
+const isPaid = (p: Plan) => p !== 'visitor' && p !== 'free';
+
+/** Whether the paid figures of this lot show: a paid plan, the example, or the car of the free analysis. */
+export const seesFigures = (s: ExtState, id: string, sample: string) => isPaid(s.plan) || id === sample || id === s.freeCar;

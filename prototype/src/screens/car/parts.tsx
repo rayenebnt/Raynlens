@@ -336,7 +336,7 @@ export function Ladder({ car }: { car: Valued }) {
 // ---------------------------------------------------------------- actions
 
 /** The bid alert of this car: Pro sets it here; other plans see that it comes with Pro. Short in the phone bar. */
-function AlertButton({ car, short = false }: { car: Valued; short?: boolean }) {
+export function AlertButton({ car, short = false }: { car: Valued; short?: boolean }) {
   const { t, f, account, alerts, toggleCarAlert } = useApp();
   const pro = isPro(account.plan);
   const on = pro && alerts.cars.includes(car.id);

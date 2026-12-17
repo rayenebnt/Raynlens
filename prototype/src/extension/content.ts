@@ -1,0 +1,537 @@
+/// <reference types="chrome" />
+// What Raynlens adds to Emirates Auction's pages: on the photo of each car of a list, its verdict; under the bid of a lot's
+// page, its max bid, profit and score at the bid the page shows now, with a button to the full analysis in the side panel.
+// Both are drawn in shadow roots, so the site's styles and Raynlens's never meet, and the badges let every click through
+// to the site. Nothing is sent anywhere: the figures come from the data inside the extension.
+
+import css from './content.css?inline';
+import { lotIdOf } from './ea';
+import { markAt, type Lite, type LiteLot, type Mark } from './lite';
+import { isMessage, type Message, type PageInfo } from './messages';
+import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
+import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
+import type { Band } from '../lib/car';
+import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
+
+// ---------------------------------------------------------------- reading the page
+
+/** The site's box of the bid on a lot's page: current price, minimum step, number of bids. */
+const BID_BOX = '[data-onboarding="motorsdetails.bidding.info"]';
+/** The same on a narrower window (below about 1,100 px, as with the side panel open on a laptop): a sheet held at the
+ *  bottom of the window, with the current price, the number of bids and the time left. */
+const BID_SHEET = '[data-onboarding="motorsdetails.bidding.info.mobile"]';
+/** The lot's photos: on a narrower window, the box goes right under them. */
+const PHOTOS = '[data-onboarding="motorsdetails.images.images"]';
+const LOT_LINK = 'a[href*="/auctions/vehicles/"]';
+/** A car's photo, from the site's image server (the icons of a card are not). */
+const PHOTO = 'img[src*="/media/"]';
+
+/** "42,400" → 42400; null when it is not an amount. Arabic-Indic digits too, should the site use them. */
+function amount(text: string | null | undefined): number | null {
+  const digits = (text ?? '').replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[,\s\u00a0\u202f\u066c]/g, '');
+  return /^\d+$/.test(digits) ? Number(digits) : null;
+}
+
+/** The first amount of an element: the site writes a hidden "AED" before each one. */
+function priceIn(root: ParentNode): number | null {
+  for (const label of root.querySelectorAll('.sr-only')) {
+    const n = amount(label.nextElementSibling?.textContent);
+    if (n !== null) return n;
+  }
+  return null;
+}
+
+/** The number of bids: beside its icon in the box, the one figure of its own in the sheet. */
+function bidsIn(info: Element): number | null {
+  const counts = info.querySelector('img[src*="/details/options/bid"]')?.parentElement?.querySelectorAll('p');
+  if (counts?.length) return amount(counts[counts.length - 1].textContent);
+  if (!info.matches(BID_SHEET)) return null;
+  for (const p of info.querySelectorAll('p')) {
+    const n = amount(p.textContent);
+    if (n !== null) return n;
+  }
+  return null;
+}
+
+/** Laid out, not hidden by the site's styles at this width of window. */
+const shown = (e: Element | null): e is Element => !!e && e.getClientRects().length > 0;
+
+interface LotRead {
+  bid: number | null;
+  bids: number | null;
+  /** The box goes right after it: the site's white card around the bid or, on a narrower window, the photos. */
+  spot: Element | null;
+  /** The page is in its narrower layout. */
+  narrow: boolean;
+}
+
+function readLot(): LotRead {
+  const box = document.querySelector(BID_BOX);
+  const sheet = document.querySelector(BID_SHEET);
+  const photos = document.querySelector(PHOTOS);
+  // The page holds both the box and the sheet, and shows one of them as the window is wide or narrow.
+  const narrow = !shown(box) && shown(photos);
+  const infos = (narrow ? [sheet, box] : [box, sheet]).filter((e): e is Element => !!e);
+  const first = (read: (e: Element) => number | null) => infos.reduce<number | null>((n, e) => n ?? read(e), null);
+  const spot = shown(box) ? cardAround(box) : narrow ? photos : null;
+  return { bid: first(priceIn), bids: first(bidsIn), spot, narrow };
+}
+
+const isCard = (e: Element) => {
+  const s = getComputedStyle(e);
+  return s.backgroundColor !== 'rgba(0, 0, 0, 0)' && s.backgroundColor !== 'transparent' && parseFloat(s.borderTopLeftRadius) > 0;
+};
+const sameBox = (a: DOMRect, b: DOMRect) => Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.width - b.width) < 1 && Math.abs(a.height - b.height) < 1;
+
+/** The first box around the bid with a background and round corners, and the wrappers of exactly its size. */
+function cardAround(info: Element): Element | null {
+  let card: Element | null = info;
+  while (card && card !== document.body && !isCard(card)) card = card.parentElement;
+  if (!card || card === document.body) return null;
+  const r = card.getBoundingClientRect();
+  if (r.width === 0) return card;
+  for (let up = card.parentElement; up && up !== document.body && sameBox(up.getBoundingClientRect(), r); up = up.parentElement) card = up;
+  return card;
+}
+
+interface CardRead {
+  id: string;
+  bid: number | null;
+  /** The link around the car's photo: the badge goes just before it. */
+  photo: Element;
+}
+
+/** The cars a page shows with their photo: a list, the lots of a sale, the similar lots under a lot. */
+function readCards(current: string | null): CardRead[] {
+  const cards = new Map<string, CardRead>();
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(LOT_LINK)) {
+    const id = lotIdOf(link.href);
+    if (!id || id === current || cards.has(id) || !link.querySelector(PHOTO)) continue;
+    const card = cardOf(link, id);
+    cards.set(id, { id, bid: card ? priceIn(card) : null, photo: link });
+  }
+  return [...cards.values()];
+}
+
+/** A list's card has the lot's id; elsewhere, the largest box around the link that shows this lot only. */
+function cardOf(link: Element, id: string): Element | null {
+  const byId = document.getElementById(`CARD_PRICE_${id}`);
+  if (byId?.contains(link)) return byId;
+  let card: Element = link;
+  for (let i = 0; i < 8 && card.parentElement && card.parentElement !== document.body; i++) {
+    const up: Element = card.parentElement;
+    if ([...up.querySelectorAll<HTMLAnchorElement>(LOT_LINK)].some((a) => lotIdOf(a.href) !== id)) break;
+    card = up;
+  }
+  return card === link ? null : card;
+}
+
+/** What the page shows, for the side panel and the toolbar button. */
+function pageNow(): PageInfo {
+  const url = location.href;
+  const id = lotIdOf(url);
+  if (id) {
+    const { bid, bids } = readLot();
+    return { kind: 'lot', url, id, bid, bids };
+  }
+  const cards = readCards(null);
+  return cards.length ? { kind: 'list', url, lots: cards.map(({ id, bid }) => ({ id, bid })) } : { kind: 'other', url };
+}
+
+// ---------------------------------------------------------------- this copy of the script
+
+/** Every element this script adds carries it, with the copy's own token. */
+const OWNER = 'data-raynlens';
+const token = Math.random().toString(36).slice(2);
+const BADGE = 'raynlens-badge';
+const BOX = 'raynlens-box';
+
+/** After the extension is reloaded or updated, the copy already in the page can no longer reach it. */
+const alive = () => {
+  try {
+    return !!chrome.runtime?.id;
+  } catch {
+    return false;
+  }
+};
+
+let lite: Lite | null = null;
+let state: ExtState = parseState({});
+let t: T = makeT(state.lang);
+let f: Fmt = makeFmt(state.lang);
+let page: PageInfo | null = null;
+let sent = '';
+/** The box's button could not open the panel: say where it is. */
+let hint = false;
+const painted = new WeakMap<Element, string>();
+
+function setState(s: ExtState) {
+  state = s;
+  t = makeT(s.lang);
+  f = makeFmt(s.lang);
+}
+
+// ---------------------------------------------------------------- drawing
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const langAttrs = () => `lang="${state.lang}" dir="${isRtl(state.lang) ? 'rtl' : 'ltr'}"`;
+const bandSvg = (band: Band, size = 8) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 8 8" aria-hidden="true"><path d="${BAND_PATH[band]}" fill="currentColor"/></svg>`;
+/** Same length and shape, made-up digits: the real figure is never in the page (components/lock.tsx). */
+const lookAlike = (s: string) => s.replace(/\d/g, (_, i: number) => '86429753'[i % 8]);
+
+function fixStyle(el: HTMLElement, styles: Record<string, string>) {
+  for (const [name, value] of Object.entries(styles)) el.style.setProperty(name, value, 'important');
+}
+
+function shadowOf(host: HTMLElement): ShadowRoot {
+  const root = host.attachShadow({ mode: 'open' });
+  try {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css);
+    root.adoptedStyleSheets = [sheet];
+  } catch {
+    root.append(Object.assign(document.createElement('style'), { textContent: css }));
+  }
+  root.append(document.createElement('div'));
+  return root;
+}
+
+/** Writes a mark's markup, only when it changed. */
+function paint(host: Element, html: string) {
+  if (painted.get(host) === html) return;
+  painted.set(host, html);
+  const root = host.shadowRoot?.lastElementChild;
+  if (root) root.innerHTML = html;
+}
+
+// The badges
+
+function badgeBefore(photo: Element): HTMLElement {
+  const prev = photo.previousElementSibling;
+  if (prev instanceof HTMLElement && prev.localName === BADGE) return prev;
+  const host = document.createElement(BADGE);
+  host.setAttribute(OWNER, token);
+  // An empty box at the photo's top corner: the badge hangs from it, over the photo, without moving anything.
+  fixStyle(host, { display: 'block', position: 'relative', width: '0', height: '0', margin: '0', padding: '0', border: '0', 'z-index': '5', 'pointer-events': 'none' });
+  shadowOf(host);
+  photo.before(host);
+  return host;
+}
+
+function badgeHtml(id: string, m: Mark): string {
+  if (m.band === 'none') {
+    return (
+      `<div class="pin"><div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t('score.none')}`)}">` +
+      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t('bandShort.none'))}</span></div></div>`
+    );
+  }
+  const max = seesFigures(state, id, lite?.sample ?? '') && m.maxBid > 0 ? m.maxBid : null;
+  const label = [`Raynlens · ${t('score.aria', { score: m.score, band: t(`band.${m.band}`) })}`, max === null ? '' : `${t('v.maxBid')} ${f.aed(max)}`]
+    .filter(Boolean)
+    .join(' · ');
+  return (
+    `<div class="pin"><div class="badge is-${m.band}" ${langAttrs()} role="img" aria-label="${esc(label)}">${LOGO_SVG}` +
+    `<span class="badge__sc num">${bandSvg(m.band)}${m.score}</span><span class="badge__lb">${esc(t(`bandShort.${m.band}`))}</span>` +
+    (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.k(max))}</span>`) +
+    `</div></div>`
+  );
+}
+
+function drawBadges(cards: CardRead[]) {
+  const keep = new Set<Element>();
+  const drawn: [Element, Element][] = [];
+  if (lite) {
+    for (const card of cards) {
+      const lot = lite.lots[card.id];
+      if (!lot) continue;
+      const host = badgeBefore(card.photo);
+      keep.add(host);
+      paint(host, badgeHtml(card.id, markAt(lite, lot, card.bid ?? lot.bid)));
+      drawn.push([host, card.photo]);
+    }
+  }
+  // The badges of cars no longer on the page: another page of the list, a filter.
+  for (const host of document.querySelectorAll(`${BADGE}[${OWNER}="${token}"]`)) if (!keep.has(host)) host.remove();
+  fitBadges(drawn);
+}
+
+/** What a badge leaves free on its photo: its own inset, and the site's buttons at the other end with a gap. */
+const BESIDE = 48;
+const GAP = 6;
+
+/** On a narrow photo (four cars a row beside the side panel), a badge drops its word, then its max bid, so it never runs
+ *  under the site's buttons. A part dropped keeps its width, so the badge can be measured whole at any time. */
+function fitBadges(drawn: [Element, Element][]) {
+  // All the reading, then all the writing: one layout for the whole page.
+  const plans = drawn.map(([host, photo]) => {
+    const badge = host.shadowRoot?.querySelector('.badge');
+    if (!badge) return null;
+    const width = (part: string) => badge.querySelector(part)?.getBoundingClientRect().width ?? 0;
+    const label = width('.badge__lb');
+    const max = width('.badge__mx');
+    const whole =
+      badge.getBoundingClientRect().width +
+      (badge.classList.contains('no-lb') ? label + GAP : 0) +
+      (badge.classList.contains('no-mx') && max ? max + GAP : 0);
+    const room = photo.getBoundingClientRect().width - BESIDE;
+    const drop = room <= 0 || whole <= room ? 0 : whole - label - GAP <= room ? 1 : 2;
+    return { badge, drop, size: Math.round(room) };
+  });
+  // Photos of one size show their badges alike: a word dropped on one of a row is dropped on all of them.
+  const most = new Map<number, number>();
+  for (const plan of plans) if (plan) most.set(plan.size, Math.max(most.get(plan.size) ?? 0, plan.drop));
+  for (const plan of plans) {
+    if (!plan) continue;
+    const drop = most.get(plan.size) ?? plan.drop;
+    plan.badge.classList.toggle('no-lb', drop >= 1);
+    plan.badge.classList.toggle('no-mx', drop >= 2);
+  }
+}
+
+// The box on a lot's page
+
+/** Spaced like the site's own cards: under the photos, set in like them; in the column of the bid, by the column's gap or
+ *  else by a margin. */
+function marginAfter(spot: Element, narrow: boolean): string {
+  if (narrow) return '16px 16px 0';
+  const column = spot.parentElement ? getComputedStyle(spot.parentElement) : null;
+  return column && /flex|grid/.test(column.display) && parseFloat(column.rowGap) > 0 ? '0' : '16px 0 0';
+}
+
+function boxAfter(spot: Element, narrow: boolean): HTMLElement {
+  const old = document.querySelector<HTMLElement>(`${BOX}[${OWNER}="${token}"]`);
+  if (old && old.previousElementSibling === spot) return old;
+  old?.remove();
+  const host = document.createElement(BOX);
+  host.setAttribute(OWNER, token);
+  fixStyle(host, { display: 'block', margin: marginAfter(spot, narrow), padding: '0', border: '0' });
+  const root = shadowOf(host);
+  root.addEventListener('click', (e) => {
+    if ((e.target as Element).closest?.('.open')) openPanel();
+  });
+  spot.after(host);
+  return host;
+}
+
+function openPanel() {
+  if (!alive()) return;
+  const ask: Message = { type: 'rl:open-panel' };
+  chrome.runtime.sendMessage(ask).then(
+    (opened: unknown) => {
+      if (opened !== true) showHint();
+    },
+    () => showHint(),
+  );
+}
+
+function showHint() {
+  hint = true;
+  scan();
+}
+
+const kpi = (cls: string, label: string, body: string) => `<div class="kpi ${cls}"><dt class="lbl">${esc(label)}</dt><dd>${body}</dd></div>`;
+
+function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }>, read: boolean): string {
+  const locked = !seesFigures(state, id, lite?.sample ?? '');
+  const hide = (s: string) => (locked ? `<span class="hid" aria-hidden="true">${esc(lookAlike(s))}</span><span class="sr">${esc(t('lock.sr'))}</span>` : esc(s));
+  const lit = Math.max(1, Math.round(m.score / 10));
+  const bars = { high: 3, medium: 2, low: 1 }[m.conf];
+  const max = f.aed(m.maxBid);
+  const advice = locked
+    ? t('lock.lead')
+    : {
+        good: () => t('adv.good', { max, profit: f.aed(m.profit) }),
+        thin: () => t('adv.thin', { max, profit: f.aed(m.profit) }),
+        loss: () => t('adv.loss'),
+        over: () => t('adv.over', { max }),
+        unsure: () => t('adv.unsure', { max }),
+        early: () => t('adv.early', { max }),
+      }[m.advice]();
+  const profit = m.early
+    ? `<b>${esc(t('v.early'))}</b><small>${esc(t('v.earlyHint'))}</small>`
+    : `<b class="num ${locked ? '' : m.profit >= 0 ? 'is-pos' : 'is-neg'}">${hide(f.aed(m.profit, true))}</b>` +
+      `<small class="num">${hide(f.pct(m.margin))} · ${esc(t('v.profitAt', { aed: f.aedK(m.bid) }))}</small>`;
+  return (
+    `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip num">${bandSvg(m.band)}${esc(t(`band.${m.band}`))}</span></header>` +
+    `<dl class="kpis">` +
+    kpi('kpi--max', t('v.maxBid'), `<b class="num">${hide(max)}</b><small>${esc(t('v.maxHint'))}</small>`) +
+    kpi('', t('v.profit'), profit) +
+    kpi(
+      '',
+      t('v.score'),
+      `<b class="num">${m.score}<span class="kpi__of">/100</span></b><span class="segs" aria-hidden="true">${Array.from({ length: 10 }, (_, i) => `<i${i < lit ? ' class="on"' : ''}></i>`).join('')}</span>`,
+    ) +
+    kpi(
+      '',
+      t('v.conf'),
+      `<b class="kpi__conf">${esc(t(`conf.${m.conf}`))}<span class="cbars c${bars}" aria-hidden="true"><i></i><i></i><i></i></span></b>` +
+        `<small class="num">${esc(t('v.confHint', { n: lot.comps }))}</small>`,
+    ) +
+    `</dl>` +
+    `<p class="advice">${esc(advice)}</p>` +
+    (read ? `<p class="live num"><i class="live__dot" aria-hidden="true"></i><span>${esc(t('x.live', { aed: f.aed(m.bid) }))}</span></p>` : '')
+  );
+}
+
+function boxHtml(id: string, read: LotRead): string {
+  const lot = lite?.lots[id];
+  const m = lite && lot ? markAt(lite, lot, read.bid ?? lot.bid) : null;
+  const brand = `<span class="brand">${LOGO_SVG}Raynlens</span>`;
+  let top: string;
+  let button = '';
+  if (!lot || !m) {
+    // A lot that came on sale after the data were collected.
+    const at = lite ? Date.parse(lite.at) : Date.now();
+    top = `<header class="box__hd">${brand}</header><p class="advice">${esc(t('x.unknown', { date: f.day(at), time: f.time(at) }))}</p>`;
+  } else {
+    const locked = m.band !== 'none' && !seesFigures(state, id, lite?.sample ?? '');
+    top =
+      m.band === 'none'
+        ? `<header class="box__hd">${brand}<span class="chip">${bandSvg('none')}${esc(t('band.none'))}</span></header>` +
+          `<p class="advice">${esc(t(`nv.${lot.none ?? 'no_comparables'}`, { name: lot.name }))}</p>`
+        : verdictHtml(id, lot, m, read.bid !== null);
+    const icon =
+      '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' +
+      '<rect x="3.5" y="4.5" width="17" height="15" rx="1"/><path d="M14.5 4.5v15"/></svg>';
+    button =
+      `<button class="open" type="button">${esc(locked ? t('lock.bar') : t('x.open'))}${icon}</button>` +
+      (hint ? `<p class="hint" role="status">${esc(t('x.panelHint'))}</p>` : '');
+  }
+  return (
+    `<section class="box is-${m?.band ?? 'none'}" ${langAttrs()} aria-label="${esc(t('x.boxLabel'))}">` +
+    `${top}${button}<p class="legal">${esc(t('x.legal'))}</p></section>`
+  );
+}
+
+function drawBox(id: string | null, read: LotRead | null) {
+  if (!id || !read?.spot) {
+    document.querySelector(`${BOX}[${OWNER}="${token}"]`)?.remove();
+    return;
+  }
+  paint(boxAfter(read.spot, read.narrow), boxHtml(id, read));
+}
+
+// ---------------------------------------------------------------- following the page
+
+let url = '';
+let pending = 0;
+
+function scan() {
+  if (!alive()) return stop();
+  if (location.href !== url) {
+    url = location.href;
+    hint = false;
+  }
+  const id = lotIdOf(url);
+  const read = id ? readLot() : null;
+  const cards = readCards(id);
+  drawBadges(cards);
+  drawBox(id, read);
+  page =
+    id && read
+      ? { kind: 'lot', url, id, bid: read.bid, bids: read.bids }
+      : cards.length
+        ? { kind: 'list', url, lots: cards.map(({ id, bid }) => ({ id, bid })) }
+        : { kind: 'other', url };
+  const now = JSON.stringify(page);
+  if (now !== sent) {
+    sent = now;
+    const news: Message = { type: 'rl:page', page };
+    try {
+      chrome.runtime.sendMessage(news).catch(() => {});
+    } catch {
+      // The extension went away between two looks: the next one stops.
+    }
+  }
+}
+
+const schedule = () => {
+  if (!pending) {
+    pending = window.setTimeout(() => {
+      pending = 0;
+      scan();
+    }, 250);
+  }
+};
+
+const ours = (n: Node) => n instanceof Element && n.hasAttribute(OWNER);
+/** The site changes its prices and pages in place: look again after each change, except our own marks coming and going. */
+const observer = new MutationObserver((records) => {
+  if (records.every((r) => r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every(ours))) return;
+  schedule();
+});
+let poll = 0;
+
+function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: string) {
+  if (area !== 'local' || !(STATE_KEY in changes)) return;
+  setState(parseState((changes[STATE_KEY].newValue ?? {}) as Partial<ExtState>));
+  scan();
+}
+
+function onMessage(msg: unknown, _sender: chrome.runtime.MessageSender, reply: (r: unknown) => void) {
+  // The side panel asks what the page shows.
+  if (isMessage(msg) && msg.type === 'rl:page' && !msg.page) {
+    reply(page ?? pageNow());
+    return false;
+  }
+  return false;
+}
+
+function stop() {
+  observer.disconnect();
+  window.removeEventListener('resize', schedule);
+  window.clearInterval(poll);
+  window.clearTimeout(pending);
+  for (const el of document.querySelectorAll(`[${OWNER}="${token}"]`)) el.remove();
+  try {
+    chrome.storage.onChanged.removeListener(onStorage);
+    chrome.runtime.onMessage.removeListener(onMessage);
+  } catch {
+    // The extension is gone: nothing to remove.
+  }
+}
+
+// ---------------------------------------------------------------- fonts
+
+const FONT = 'Raynlens Rubik';
+const ARABIC = 'U+0600-06FF,U+0750-077F,U+0870-088E,U+0890-0891,U+0897-08E1,U+08E3-08FF,U+200C-200E,U+2010-2011,U+204F,U+2E41,U+FB50-FDFF,U+FE70-FE74,U+FE76-FEFC';
+
+/** Rubik, from the extension, under a name of its own so the site's fonts are left alone. */
+function addFonts() {
+  if (document.querySelector(`style[${OWNER}]`)) return;
+  const face = (subset: string, weight: number, range?: string) =>
+    `@font-face{font-family:'${FONT}';font-style:normal;font-weight:${weight};font-display:swap;` +
+    `src:url('${chrome.runtime.getURL(`fonts/rubik-${subset}-${weight}-normal.woff2`)}') format('woff2')${range ? `;unicode-range:${range}` : ''}}`;
+  const style = document.createElement('style');
+  style.setAttribute(OWNER, token);
+  // Latin first: for a letter both cover, the face declared last is tried first, and it only covers Arabic.
+  style.textContent = [400, 500, 600].map((w) => face('latin', w)).join('') + [400, 500, 600].map((w) => face('arabic', w, ARABIC)).join('');
+  (document.head ?? document.documentElement).append(style);
+}
+
+// ---------------------------------------------------------------- start
+
+async function start() {
+  // A copy left by an earlier version of the extension steps aside: its marks go.
+  for (const el of document.querySelectorAll(`[${OWNER}]`)) if (el.getAttribute(OWNER) !== token) el.remove();
+  addFonts();
+  const ask: Message = { type: 'rl:lite' };
+  const [data, saved] = await Promise.all([chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Lite | null>, readState()]);
+  if (!alive()) return;
+  lite = data;
+  setState(saved);
+  chrome.storage.onChanged.addListener(onStorage);
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  // A window made narrower or wider, as when the side panel opens or closes: the site shows its other layout.
+  window.addEventListener('resize', schedule);
+  // Pages that change without touching the page's content, and a last look in case a change was missed.
+  poll = window.setInterval(() => (location.href !== url ? scan() : undefined), 700);
+  scan();
+}
+
+chrome.runtime.onMessage.addListener(onMessage);
+// The site builds its pages in the browser: wait until it has, so the marks never upset the page while it starts.
+const later = () => window.setTimeout(() => void start(), 800);
+if (document.readyState === 'complete') later();
+else window.addEventListener('load', later, { once: true });

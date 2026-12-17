@@ -13,13 +13,13 @@ Le dossier [`collector/`](collector) contient le collecteur. Il tient à jour un
 
 Les nouvelles enchères arrivent en moins d'une seconde. Les lots ajoutés, modifiés ou terminés sont repérés en 5 minutes au plus.
 
-Le mode d'emploi est dans [`collector/README.md`](collector/README.md). La maquette ci-dessous utilise encore des données d'exemple.
+Le mode d'emploi est dans [`collector/README.md`](collector/README.md). `npm run snapshot` en tire une copie pour la maquette et pour l'extension.
 
 ## Prototype
 
 Le dossier [`prototype/`](prototype) contient la maquette cliquable, dans la direction de design « Terminal ».
 
-- Pas de vraie base de données, pas de vrais paiements, pas de vraies données : les voitures et les prix sont des exemples générés.
+- Les voitures, leurs enchères, leurs frais et leurs valeurs de revente viennent d'une copie des données collectées (`npm run snapshot`), figée au moment de la copie. Pas de vraie base de données ni de vrais paiements ; les chiffres de précision de la page Méthode restent des exemples.
 - Interface en anglais par défaut, en français et en arabe (lecture de droite à gauche). En arabe : chiffres latins, comme dans les applis des Émirats, et montants en dirhams (« 125,000 درهم »). Cette première version arabe doit être relue par un locuteur natif.
 - Version ordinateur à partir de 1 100 px de large, version mobile en dessous.
 
@@ -30,19 +30,19 @@ Les écrans :
 | 1. Accueil : promesse, fonctionnement en 3 étapes, exemple d'analyse, formules, questions fréquentes | `#home` | `src/screens/Home.tsx` |
 | 2. Calendrier des ventes à venir : date, maison de vente, nombre de voitures, filtre par ville, rappels | `#calendar` | `src/screens/Calendar.tsx` |
 | 3. Liste des voitures d'une vente (sélection : meilleures affaires, ce qui ferme bientôt, puis le reste par verdict ; filtres, tris, score visible par tous) | `#sale` | `src/screens/SaleList.tsx` |
-| 4. Analyse d'une voiture (mise en page équilibrée : photos à gauche, verdict à droite) | `#lot-1042` | `src/screens/CarPage.tsx` |
-| 5. La même analyse sans formule payante : chiffres floutés, analyse gratuite, offres pour débloquer | `#lot-1189` en visiteur | `src/screens/car/Unlock.tsx` |
+| 4. Analyse d'une voiture (mise en page équilibrée : photos à gauche, verdict à droite) | `#lot-` puis le numéro du lot | `src/screens/CarPage.tsx` |
+| 5. La même analyse sans formule payante : chiffres floutés, analyse gratuite, offres pour débloquer | une analyse, en visiteur | `src/screens/car/Unlock.tsx` |
 | 6. Tarifs : les 5 formules, Pro mis en avant, mensuel ou annuel, membres fondateurs, comparatif | `#pricing` | `src/screens/Pricing.tsx` |
 | 7. Voitures suivies : enchère actuelle, enchère max et temps restant, regroupées par heure de clôture | `#watchlist` | `src/screens/Watchlist.tsx` |
 | 8. Alertes (Pro) : dernières alertes, recherches enregistrées, rappels, alertes d'enchère par voiture | `#alerts` | `src/screens/Alerts.tsx` |
-| 9. Historique des prix (Pro), dans l'analyse : prix d'adjudication et valeur de revente sur 12 mois, en graphique ou en tableau | `#lot-1107` en Pro | `src/screens/car/History.tsx` |
+| 9. Annonces comparables, dans l'analyse : les annonces Cars24 qui donnent la valeur de revente | une analyse, en Pro | `src/screens/car/parts.tsx` |
 | 10. Mon compte : formule, renouvellement, changement de formule ou résiliation, factures, préférences | `#account` | `src/screens/Account.tsx` |
 | 11. Espace Marchand : équipe de 3 comptes, export des analyses en CSV ou Excel | `#merchant` | `src/screens/Merchant.tsx` |
 | 12. Méthode et précision : ce que veut dire chaque chiffre, et l'écart entre nos estimations et les prix finaux | `#method` | `src/screens/Method.tsx` |
 | 13. Premiers pas, juste après l'inscription : choisir son analyse gratuite, être prévenu des nouvelles ventes | `#welcome` en compte gratuit | `src/screens/Welcome.tsx` |
 | 14. Les messages envoyés (page de maquette, hors produit) : notifications de l'appli, WhatsApp, e-mails | `#messages` | `src/screens/Messages.tsx` |
 
-Le lot 1042 sert d'exemple : son analyse reste ouverte à tous, comme sur l'accueil.
+Une voiture de la vente sert d'exemple : son analyse reste ouverte à tous, comme sur l'accueil (`sampleOf`, dans `src/lib/car.ts`).
 
 ### Formules et comptes simulés
 
@@ -71,18 +71,18 @@ Le lot 1042 sert d'exemple : son analyse reste ouverte à tous, comme sur l'accu
 
 ### Méthode et précision
 
-- La page explique les sept chiffres d'une analyse (valeur de revente, prix probable, frais, profit, enchère max, score, confiance) sur l'exemple du lot 1042, puis la précision : écart entre le prix probable affiché avant la vente et le prix final, en graphique (au survol, au toucher ou au clavier) ou en tableau, l'écart par niveau de confiance, les derniers résultats (erreurs comprises) et les cas où l'on se trompe le plus.
+- La page explique les sept chiffres d'une analyse (valeur de revente, prix probable, frais, profit, enchère max, score, confiance) sur la voiture d'exemple, puis la précision : écart entre le prix probable affiché avant la vente et le prix final, en graphique (au survol, au toucher ou au clavier) ou en tableau, l'écart par niveau de confiance, les derniers résultats (erreurs comprises) et les cas où l'on se trompe le plus.
 - **Les chiffres de précision sont des données d'exemple**, signalées comme telles sur la page : les vrais viendront des premiers mois du service.
 - La page est liée depuis le pied de page, les questions fréquentes de l'accueil, l'analyse d'une voiture et le compte.
 
 ### Fonctions Pro
 
-- **Alertes** : une recherche enregistrée (marque, modèle, année, kilométrage, prix probable maximum, normes GCC, verdict minimum) envoie un message pour chaque nouvelle voiture qui correspond, par l'appli, l'e-mail ou WhatsApp. Le formulaire (`src/components/RuleSheet.tsx`) compte en direct les voitures de la vente du jour qui correspondent.
+- **Alertes** : une recherche enregistrée (marque, modèle, année, kilométrage, enchère max jusqu'à un montant, normes GCC, verdict minimum) envoie un message pour chaque nouvelle voiture qui correspond, par l'appli, l'e-mail ou WhatsApp. Le formulaire (`src/components/RuleSheet.tsx`) compte en direct les voitures de la vente du jour qui correspondent.
 - **Rappels** sur les voitures suivies : avant la clôture (10 min, 30 min ou 1 h), quand l'enchère atteint 90 % de l'enchère max, quand elle la dépasse, et le prix final.
 - **Alerte d'enchère sur une voiture**, depuis son analyse (bouton « Alert me near… »).
-- **Historique des prix** : médianes mensuelles sur 12 mois ; graphique au survol ou au clavier (flèches), ou tableau.
-- Sans Pro : la page Alertes montre ce que le Pro apporte et un exemple ; le bouton d'alerte et l'historique ouvrent l'offre Pro. L'historique reste visible sur la voiture d'exemple (lot 1042). Les pass débloquent les analyses, pas les alertes ni l'historique.
-- Les alertes reçues sont simulées à partir des voitures d'exemple ; aucun message n'est envoyé.
+- **Historique des prix** : retiré avec le passage aux données réelles ; il reviendra avec les prix finaux que le collecteur enregistre depuis le 16 décembre 2026.
+- Sans Pro : la page Alertes montre ce que le Pro apporte et un exemple ; le bouton d'alerte ouvre l'offre Pro. Les pass débloquent les analyses, pas les alertes.
+- Les alertes reçues sont simulées à partir des voitures de la vente ; aucun message n'est envoyé.
 
 ### Messages envoyés
 
@@ -109,27 +109,65 @@ npm run dev
 
 ### Organisation du code
 
-- `src/lib/data.ts` : voitures d'exemple et règles de calcul.
-- `src/lib/sales.ts` : calendrier d'exemple des ventes à venir.
+- `src/lib/snapshot.ts` : la copie des données collectées (`public/data/lots.json`) ; `src/lib/data.ts` : les voitures de la vente qui en sont tirées.
+- `src/lib/car.ts` : l'analyse d'un lot (frais, valeur de revente, enchère max, profit, score, verdict), partagée par le site et l'extension ; `src/lib/money.ts` : les règles de calcul ; `src/lib/glyphs.ts` : le logo et les formes des verdicts, partagés aussi.
+- `src/lib/sales.ts` : le calendrier des ventes, tiré des jours de clôture des lots.
 - `src/lib/plans.ts` : prix des formules, places de membres fondateurs, fin de période et paiements (factures) d'un compte.
 - `src/lib/track.ts` : chiffres de précision d'exemple (page Méthode).
 - `src/lib/i18n.ts`, `i18n-site.ts`, `i18n-pro.ts`, `i18n-acct.ts` et `i18n-auth.ts` : textes anglais et français, formats (AED, km, dates, heure des Émirats) et pluriels arabes ; `i18n-ar-core.ts`, `i18n-ar-site.ts`, `i18n-ar-pro.ts`, `i18n-ar-acct.ts` et `i18n-ar-auth.ts` : les textes arabes.
-- `src/lib/alerts.ts` : recherches enregistrées, rappels et alertes reçues (simulées) ; `src/lib/history.ts` : historique des prix d'exemple ; `src/lib/unread.ts` : nombre d'alertes non lues ; `src/lib/news.ts` : le choix d'être prévenu des nouvelles ventes.
-- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite, façon de se connecter, dernier compte déconnecté), voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-1042`, `#pricing`, `#watchlist`, `#alerts`, `#account`, `#merchant`, `#method`, `#welcome`, `#messages`, `#messages-wa`, `#messages-receipt`…).
+- `src/lib/alerts.ts` : recherches enregistrées, rappels et alertes reçues (simulées) ; `src/lib/unread.ts` : nombre d'alertes non lues ; `src/lib/news.ts` : le choix d'être prévenu des nouvelles ventes.
+- `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite, façon de se connecter, dernier compte déconnecté), voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-679820`, `#pricing`, `#watchlist`, `#alerts`, `#account`, `#merchant`, `#method`, `#welcome`, `#messages`, `#messages-wa`, `#messages-receipt`…).
 - `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `account.tsx` pour la bande « Maquette », le paiement simulé et l'offre Pro ; `auth.tsx` pour l'inscription et la connexion (e-mail et code, Apple, Google) ; `RuleSheet.tsx` pour le formulaire d'alerte ; `lock.tsx` pour les chiffres floutés.
 - `src/screens/` : un fichier par écran ; `plans.tsx` regroupe les cartes de formules, le bandeau membres fondateurs et le comparatif, partagés par l'accueil et les tarifs.
 - `src/screens/list/` : la liste d'une vente (`ListPicks`) et ce qu'elle partage avec les filtres (`model.tsx`).
-- `src/screens/car/` : les blocs de l'analyse (`parts.tsx`), le déblocage (`Unlock.tsx`) et l'historique des prix (`History.tsx`).
+- `src/screens/car/` : les blocs de l'analyse (`parts.tsx`) et le déblocage (`Unlock.tsx`).
 - `src/styles/app.css` : la direction « Terminal » (thème sombre), en Rubik ; `list.css` : la liste d'une vente ; `site.css` : accueil, calendrier, tarifs, fenêtres et chiffres floutés ; `pro.css` : voitures suivies, alertes, historique des prix et réglages de l'arabe ; `acct.css` : compte, espace Marchand et méthode ; `auth.css` : connexion et premiers pas ; `msg.css` : la page des messages.
 - `src/styles/fonts.ts` et `src/styles/fonts-ar.css` : chargement de Rubik (lettres latines, et arabes à la demande).
 
-### Règles de calcul de la maquette
+### Règles de calcul
 
-- Frais = frais de la maison de vente + réparations estimées + transfert de propriété + transport.
-- Profit estimé = valeur de revente − prix probable − frais.
-- Enchère max = le prix le plus haut, par paliers de 500 AED, qui laisse encore 10 % de marge après frais. Les frais de la maison de vente (environ 3 %) sont recalculés à ce prix.
-- Confiance : élevée avec au moins 10 annonces comparables et 6 ventes passées, moyenne avec au moins 5 et 3, faible sinon.
-- Score de 3 à 97, selon la marge au prix probable, ajusté par la confiance : 70 et plus = bonne affaire, 45 à 69 = correcte, moins de 45 = risquée.
-- Dépôt pour enchérir : 5 000 AED sous 50 000 AED, 10 000 AED sous 150 000 AED, 20 000 AED au-delà.
-- Une voiture correspond à une recherche si elle remplit tous ses critères ; le prix maximum se compare au prix probable de la voiture.
-- Historique des prix d'exemple : 12 mois qui baissent doucement jusqu'aux valeurs d'aujourd'hui, avec un creux en juillet et en août, quand moins d'acheteurs restent aux Émirats.
+Elles sont dans `src/lib/money.ts` et `src/lib/car.ts` (prototype), et dans `src/compare.ts` (collecteur) pour la valeur de revente.
+
+- Frais = frais administratifs du lot selon la tranche de prix (TVA comprise) + TVA de 5 % sur le prix quand les conditions du lot la prévoient + frais de chargement du lot (et de mise en possession, s'il y en a) + transfert de propriété (850 AED, estimation) + transport du parc jusqu'à Dubaï (450 à 1 000 AED selon la ville, estimation).
+- Valeur de revente = la médiane des annonces Cars24 du même modèle, d'années proches, ajustées à l'année et au kilométrage du lot, arrondie à 500 AED.
+- Confiance : élevée avec au moins 6 annonces d'années proches, moyenne avec au moins 3, faible sinon ; un cran de moins quand le kilométrage manque, pour une voiture importée, ou après un accident ou un compteur faussé.
+- Profit estimé = valeur de revente − enchère actuelle − frais. Tant que l'enchère reste sous la moitié de l'enchère max, le profit n'est pas affiché (« Trop tôt »).
+- Enchère max = le prix le plus haut, par paliers d'enchère du lot, qui laisse encore 10 % de marge après frais.
+- Score de 3 à 97 : 40 points, plus 3 par point de marge à l'enchère actuelle, moins 3 si la confiance est moyenne et 8 si elle est faible ; jamais plus de 69 avec une confiance faible. 70 et plus = bonne affaire, 45 à 69 = correcte, moins de 45 = risquée.
+- Dépôt pour enchérir : 20 % de l'enchère la plus haute que l'on veut placer, entre 3 000 et 200 000 AED, selon les conditions du lot.
+- Une voiture correspond à une recherche si elle remplit tous ses critères ; le montant choisi pour l'enchère max se compare à l'enchère max de la voiture.
+
+## Extension pour navigateur : Raynlens sur Emirates Auction
+
+Le dossier [`prototype/src/extension/`](prototype/src/extension) contient une extension pour Chrome, qui marche aussi dans Edge, Brave et Opera. Sur emiratesauction.com, elle ajoute :
+
+- **sur la photo de chaque voiture** (liste des lots, ventes, voitures similaires) : le score, le verdict et l'enchère max ;
+- **sous l'enchère d'une voiture** : l'enchère max, le profit estimé à l'enchère affichée, le score, la confiance et le conseil, recalculés dès que l'enchère change sur la page ;
+- **sur l'icône de l'extension** : le score de la voiture ouverte, ou le nombre de bonnes affaires de la page ;
+- **un panneau latéral**, ouvert par l'icône ou par « Voir l'analyse complète » : l'analyse complète de la voiture ouverte, les voitures de la page triées par verdict, ou ailleurs les meilleures affaires de la vente.
+
+Fonctionnement :
+
+- Les chiffres viennent de la copie des données faite par `npm run snapshot`, rangée dans l'extension, et des enchères lues sur la page. Les calculs sont ceux du site (`src/lib/car.ts`). L'extension n'envoie rien nulle part et ne lit que les pages d'Emirates Auction.
+- Le panneau reprend le site en version mobile, en anglais, français ou arabe. La formule (bande « Maquette ») et la langue choisies dans le panneau valent aussi pour ce qui est ajouté sur la page : en visiteur, les chiffres payants sont floutés.
+- Le panneau ouvert rétrécit la page : sous 1 100 px de large environ, Emirates Auction passe à sa mise en page étroite, et l'encadré Raynlens se place sous les photos.
+- Tout ce qui est ajouté porte la marque Raynlens, dans ses couleurs, et la mention « Service indépendant, non affilié à Emirates Auction ».
+- Les repères lus sur les pages d'Emirates Auction sont en tête de `content.ts` : c'est là qu'il faut regarder si le site change.
+
+Construire et installer :
+
+```bash
+cd prototype
+npm run build:ext
+```
+
+Le résultat est le dossier `prototype/dist-extension/` et son archive `prototype/dist-extension.zip`. Pour l'installer : ouvrir `chrome://extensions`, activer le mode développeur, cliquer « Charger l'extension non empaquetée » et choisir ce dossier (ou celui tiré de l'archive). Après un nouveau `npm run snapshot`, refaire `npm run build:ext` puis recharger l'extension.
+
+Le code :
+
+- `content.ts` et `content.css` : ce qui est ajouté sur les pages, dans des « shadow roots » pour que les styles du site et ceux de Raynlens ne se mélangent pas.
+- `background.ts` : charge les données, met le score sur l'icône, ouvre le panneau.
+- `panel/` et `sidepanel.html` : le panneau latéral.
+- `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées ; `ea.ts` : les adresses d'Emirates Auction ; `messages.ts` : les messages entre la page, le panneau et l'extension.
+- `static/` : le manifeste, les icônes (refaites par `node scripts/extension-icons.mjs` si le logo change) et les noms de l'extension dans les trois langues.
+- `prototype/scripts/build-extension.mjs` : la construction.
