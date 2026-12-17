@@ -1,8 +1,7 @@
 // A lot as the site and the extension read it: its facts, its terms and its resale value, from the store's row.
 // `npm run snapshot` writes these for the prototype; the Raynlens server (../server) serves them live.
 import { resaleValue } from './compare.ts';
-import type { ResaleValue } from './compare.ts';
-import type { ResaleListing } from './cars24.ts';
+import type { ListingIndex, ResaleValue } from './compare.ts';
 import { cityOf, isCar, specsOf } from './normalize.ts';
 import type { City, Fees, LotDetail, Specs } from './normalize.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
@@ -67,7 +66,7 @@ export interface Snapshot {
 export const detailOf = (l: LotRow): LotDetail | null => (l.detail ? (JSON.parse(l.detail) as LotDetail) : null);
 
 /** The lot as the site reads it, without its photo; null when it is not a car (motorbikes, buses, trucks, machines, boats). */
-export function lotView(l: LotRow, index: Map<string, ResaleListing[]>): Omit<SnapshotLot, 'photo'> | null {
+export function lotView(l: LotRow, index: ListingIndex): Omit<SnapshotLot, 'photo'> | null {
   const d = detailOf(l);
   if (!isCar({ body: d?.bodyType ?? null, title: l.title, make: l.make, model: l.model })) return null;
   const flags = JSON.parse(l.flags) as string[];

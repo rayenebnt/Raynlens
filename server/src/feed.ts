@@ -41,8 +41,7 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
   // An id for this run of the server: a browser that followed another run reads all the lots again.
   const run = Date.parse(since).toString(36);
   let seq = 0;
-  let index = indexListings(store.resaleListings());
-  let resaleListed = [...index.values()].reduce((n, l) => n + l.length, 0);
+  let index = indexListings(store.valueListings());
   let counts = { open: 0, withDetails: 0 };
   const lots = new Map<number, SnapshotLot>();
   /** Each lot as JSON, to tell a real change from a new reading of the same facts. */
@@ -98,8 +97,7 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
   /** Reads every lot again and tells what changed. `resale`: the resale sites were read, their listings change the values. */
   function refresh(resale = false): void {
     if (resale) {
-      index = indexListings(store.resaleListings());
-      resaleListed = [...index.values()].reduce((n, l) => n + l.length, 0);
+      index = indexListings(store.valueListings());
     }
     const changed: SnapshotLot[] = [];
     const seen = new Set<number>();
@@ -173,7 +171,7 @@ export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | n
       return {
         at: store.lastPullAt() ?? now(),
         auction: { name: 'Emirates Auction', open: counts.open, cars: list.filter((l) => l.status !== 'closed').length, withDetails: counts.withDetails },
-        resale: [{ name: 'Cars24', listed: resaleListed }],
+        resale: [{ name: 'Cars24', listed: index.listed }],
         photoSheets: ALONE,
         lots: list,
         live: { run, seq, since },

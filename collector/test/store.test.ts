@@ -145,6 +145,9 @@ test('resale listings: new ones, new prices, and those that leave the site', () 
   assert.deepEqual(r, { total: 2, added: 0, repriced: 1, gone: 1 });
   assert.deepEqual(s.resaleListings().map((l) => [l.id, l.price]), [['a', 150_000], ['b', 135_000]]);
   assert.deepEqual(s.resaleListings('gone').map((l) => l.id), ['c']);
+  // Values compare with the listings on the site and with those that left it in the last 180 days.
+  assert.deepEqual(s.valueListings(180, new Date(T2)).map((l) => [l.id, l.goneAt ?? null]), [['a', null], ['b', null], ['c', T2]]);
+  assert.deepEqual(s.valueListings(180, new Date('2027-07-01T00:00:00Z')).map((l) => l.id), ['a', 'b'], 'gone too long ago');
   const prices = s.db.prepare(`SELECT price FROM resale_prices WHERE id = 'b' ORDER BY at`).all().map((p) => p.price);
   assert.deepEqual(prices, [140_000, 135_000]);
   // A reading with less than half of what we follow (here, an empty one) takes nothing away.

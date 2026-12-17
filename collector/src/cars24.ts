@@ -54,6 +54,8 @@ export interface ResaleListing {
   siteStatus: string | null;
   url: string;
   image: string | null;
+  /** When it left the site (sold or taken down); absent while it is listed. */
+  goneAt?: string | null;
 }
 
 /** The cars of a listing page, wherever the page puts them. */

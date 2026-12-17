@@ -19,6 +19,8 @@ export interface LiteLot {
   maxBid: number | null;
   /** Why there is no resale value. */
   none: NoValue | null;
+  /** With none 'too_far': the car's year, and the year of the closest car of this model for sale. */
+  far?: [number, number];
   /** Its fees, VAT and yard: an index in Lite.bases (most lots share Emirates Auction's standard terms). */
   basis: number;
 }
@@ -54,6 +56,7 @@ export function liteOf(snap: Snapshot): Lite {
       comps: c.compsTotal,
       maxBid: c.maxBid,
       none: c.none,
+      ...(c.none === 'too_far' && c.year !== null && c.nearest !== null ? { far: [c.year, c.nearest] as [number, number] } : {}),
       basis: i,
     };
   }

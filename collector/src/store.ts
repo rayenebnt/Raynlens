@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { ResaleListing } from './cars24.ts';
+import { HISTORY_DAYS } from './compare.ts';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
 import type { RawDetail, RawListItem } from './types.ts';
 
@@ -174,6 +175,29 @@ interface ResaleRow {
   url: string;
   image: string | null;
   changed_at: string;
+  gone_at: string | null;
+}
+
+/** Resale rows as the rest of the collector reads them; a listing that left the site carries the moment it left. */
+function toListings(rows: ResaleRow[]): ResaleListing[] {
+  return rows.map((r) => ({
+    source: r.source as ResaleListing['source'],
+    id: r.id,
+    make: r.make,
+    model: r.model,
+    year: r.year,
+    variant: r.variant,
+    fuel: r.fuel,
+    km: r.km,
+    price: r.price,
+    priceBefore: r.price_before,
+    specs: r.specs as ResaleListing['specs'],
+    city: r.city,
+    siteStatus: r.site_status,
+    url: r.url,
+    image: r.image,
+    ...(r.status === 'gone' ? { goneAt: r.gone_at } : {}),
+  }));
 }
 
 export interface PullResult {
@@ -474,24 +498,17 @@ export function openStore(path: string) {
 
     /** Resale listings, as the collector keeps them. */
     resaleListings(status = 'listed'): ResaleListing[] {
-      const rows = stmt('SELECT * FROM resale WHERE status = ? ORDER BY source, id').all(status) as unknown as ResaleRow[];
-      return rows.map((r) => ({
-        source: r.source as ResaleListing['source'],
-        id: r.id,
-        make: r.make,
-        model: r.model,
-        year: r.year,
-        variant: r.variant,
-        fuel: r.fuel,
-        km: r.km,
-        price: r.price,
-        priceBefore: r.price_before,
-        specs: r.specs as ResaleListing['specs'],
-        city: r.city,
-        siteStatus: r.site_status,
-        url: r.url,
-        image: r.image,
-      }));
+      return toListings(stmt('SELECT * FROM resale WHERE status = ? ORDER BY source, id').all(status) as unknown as ResaleRow[]);
+    },
+
+    /**
+     * The listings a resale value compares with: those on the sites, and those that left them in the last days (sold or
+     * taken down): their asking price was real, and the history makes the values firmer with time.
+     */
+    valueListings(days = HISTORY_DAYS, now = new Date()): ResaleListing[] {
+      const since = new Date(now.getTime() - days * 86_400_000).toISOString();
+      const rows = stmt(`SELECT * FROM resale WHERE status = 'listed' OR (status = 'gone' AND gone_at >= ?) ORDER BY source, id`).all(since);
+      return toListings(rows as unknown as ResaleRow[]);
     },
 
     /** Lots closed since a moment, the last closed first. */

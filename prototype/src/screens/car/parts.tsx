@@ -234,7 +234,7 @@ export function NoValue({ car }: { car: Car }) {
         </h2>
         <BandChip band="none" />
       </header>
-      <p className="advice">{t(`nv.${car.none ?? 'no_comparables'}`, { name: car.name })}</p>
+      <p className="advice">{t(`nv.${car.none ?? 'no_comparables'}`, { name: car.name, year: car.year ?? '', nearest: car.nearest ?? '' })}</p>
       <p className="verdict__next">{t('nv.next')}</p>
     </section>
   );
@@ -463,7 +463,14 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'km':
       return t('w.km.d', { km: car.km !== null ? f.km(car.km) : '' });
     case 'conf':
-      return t('w.conf.d', { c: car.compsTotal });
+      // What made the confidence low: few cars, cars years apart, other versions, or the car itself.
+      return car.valueNotes.includes('few')
+        ? t('w.conf.d', { c: car.compsTotal })
+        : car.valueNotes.includes('far_years')
+          ? t('w.conf.far')
+          : car.valueNotes.includes('family')
+            ? t('w.conf.family')
+            : t('w.conf.other');
     default:
       return t(`w.${w.key}.d`);
   }
@@ -911,13 +918,16 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
 
 export function CompRow({ c }: { c: Comp }) {
   const { t, f } = useApp();
+  // Another version of the model says which; a listing that left the site says so.
+  const name = c.model ? [c.model, c.variant].filter(Boolean).join(' · ') : (c.variant ?? 'Cars24');
+  const where = [c.city, c.gone ? t('b.compGone') : null].filter(Boolean).join(' · ');
   return (
-    <tr>
+    <tr className={cx(c.gone && 'is-gone')}>
       <td className="c-name">
         <Out className="c-link" href={c.url}>
-          <b>{c.variant ?? 'Cars24'}</b>
+          <b>{name}</b>
         </Out>
-        {c.city && <small>{c.city}</small>}
+        {where && <small>{where}</small>}
       </td>
       <td className="c-year num">{c.year}</td>
       <td className="c-km num">{c.km !== null ? f.km(c.km) : '—'}</td>

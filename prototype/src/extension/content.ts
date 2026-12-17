@@ -390,7 +390,7 @@ function boxHtml(id: string, read: LotRead): string {
     top =
       m.band === 'none'
         ? `<header class="box__hd">${brand}<span class="chip">${bandSvg('none')}${esc(t('band.none'))}</span></header>` +
-          `<p class="advice">${esc(t(`nv.${lot.none ?? 'no_comparables'}`, { name: lot.name }))}</p>`
+          `<p class="advice">${esc(t(`nv.${lot.none ?? 'no_comparables'}`, { name: lot.name, year: lot.far?.[0] ?? '', nearest: lot.far?.[1] ?? '' }))}</p>`
         : verdictHtml(id, lot, m, read.bid !== null);
     const icon =
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' +

@@ -59,14 +59,23 @@ Pour chaque annonce Cars24, il garde :
 - le prix demandé et le prix barré ;
 - la ville, le lien et la photo.
 
-Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaît du site est marquée `gone`.
+Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaît du site est marquée `gone`, avec la date de son départ (`gone_at`).
 
 **L'estimation de la valeur de revente** (`src/compare.ts`). Les règles sont simples, pour qu'un acheteur puisse les vérifier à la main :
-- **Les annonces comparables :** même marque et même modèle, à un an près s'il y en a au moins 3, sinon à deux ans près.
-- **L'ajustement :** chaque prix est ramené à l'année et au kilométrage du lot : 7 % par année d'écart, 1,5 % par tranche de 10 000 km, 15 % au plus pour le kilométrage.
-- **La valeur :** c'est la médiane de ces prix, avec une fourchette qui va du quart le plus bas au quart le plus haut. Une voiture importée vaut 15 % de moins, car les annonces sont des voitures GCC.
-- **La confiance** (haute, moyenne ou faible) dépend du nombre d'annonces et de leur proximité. Elle baisse quand le kilométrage est inconnu, quand la voiture est importée ou quand elle a un antécédent (accident, compteur erroné, assurance annulée).
+- **Le même modèle, quelle que soit l'écriture :** « Range Rover Vogue HSE » et « Range Rover », « Patrol Platinum LE » et « Patrol », « Land Cruiser Prado » et « Prado », « C 63 AMG » et « C 63 », « 740i » et « 740 » sont le même modèle. Les mots qui ne nomment qu'une version (Platinum, Hybrid, GXR, LTZ…) sont laissés de côté.
+- **Les annonces comparables, de la plus proche à la plus large :**
+  1. le même modèle à un an près, s'il y en a au moins 3 ;
+  2. sinon le même modèle à deux ans près ;
+  3. sinon les autres versions du modèle à deux ans près : les classes Mercedes (une S 500 avec les S 450 et S 560, les AMG à part et par moteur : une C 63 n'est pas une C 43), les séries BMW (une 528i avec les 520i et 530i), les lignes Lexus (LS 430, LS 460) ;
+  4. sinon jusqu'à quatre ans d'écart ;
+  5. au-delà, pas de valeur (« trop loin ») : la page dit l'année de la voiture la plus proche en vente.
+- **L'historique :** les annonces parties du site depuis moins de 180 jours comptent encore : leur prix demandé était réel. Elles passent après les annonces en ligne, et la page les marque « Plus en vente ».
+- **L'ajustement :** chaque prix est ramené à l'année et au kilométrage du lot : 12 % par année d'écart, 1,5 % par tranche de 10 000 km, 15 % au plus pour le kilométrage. Les 12 % sont mesurés sur Cars24 (le même modèle d'une année à l'autre perd 12,7 % par an en moyenne) ; à 7 %, la valeur d'un lot plus ancien que ses comparables sortait 4 à 11 % trop haute.
+- **La valeur :** c'est la médiane de ces prix, avec une fourchette qui va du quart le plus bas au quart le plus haut, et au moins ±20 % pour des voitures à trois ou quatre ans d'écart. Une voiture importée vaut 15 % de moins, car les annonces sont des voitures GCC.
+- **La confiance** (haute, moyenne ou faible) : haute avec au moins 6 annonces à un an près, moyenne avec au moins 3, faible en dessous ou à trois ou quatre ans d'écart. Elle baisse d'un niveau quand on compare avec d'autres versions, quand le kilométrage est inconnu, quand la voiture est importée ou quand elle a un antécédent (accident, compteur erroné, assurance annulée). Avec une confiance faible, le score reste sous 70 : jamais « bonne affaire ».
 - **Pas de valeur** pour une épave, une voiture sans papiers, sans moteur ou qui ne fonctionne pas : elle ne se compare pas à une voiture qui roule.
+
+**La précision mesurée** (sur Cars24 lui-même, en estimant chaque annonce à partir des annonces plus récentes du même modèle, comme pour un lot d'enchère) : écart médian de 10 % à un an d'écart, 12 % à deux ans, 16 % à trois ans, 21 % à quatre ans. Au-delà, l'écart devient trop grand pour donner une valeur.
 
 ## Ce qu'il ne garde pas
 
@@ -160,5 +169,5 @@ La réponse brute du site est gardée avec chaque lot. Si le site change sa faç
 - **Ce que le site laisse vide :** le VIN et la finition ne sont jamais remplis ; le kilométrage et le carburant manquent souvent (« N/A »). Le collecteur ne peut pas les inventer.
 - **Acceptation du prix final :** les conditions des lots indiquent souvent « Conditional on provider's approval » : la vente au dernier prix dépend alors de l'accord du vendeur, et le site ne dit pas s'il l'a donné. Le champ `approved` du canal en direct est gardé, mais son sens n'est pas documenté.
 - **Prix de revente :** Cars24 affiche des prix demandés au détail, avec garantie, et non des prix de vente conclus. La valeur estimée est donc haute : un particulier ou un marchand revend souvent moins cher.
-- **Couverture :** Cars24 vend surtout des voitures récentes (2018 à 2026), alors qu'Emirates Auction vend surtout des voitures de 2004 à 2016. Une partie des lots ne trouve donc aucune annonce comparable. dubizzle couvrirait les voitures plus anciennes.
+- **Couverture :** Cars24 vend surtout des voitures récentes (2018 à 2026), alors qu'Emirates Auction vend surtout des voitures de 2004 à 2016. Le 17 décembre 2026, 636 voitures sur 2 084 avaient une valeur (409 avec les anciennes règles) ; 585 sont des épaves ou sans papiers, environ 430 n'ont pas d'annonce à moins de quatre ans, et environ 420 sont des modèles absents de Cars24 (Nissan Tiida, Mitsubishi Lancer, Toyota Hilux…). Pour les voitures plus anciennes, il faudrait une autre source : dubizzle (fermé aux robots) ou une API de cotes sous licence, comme celle de GCC Car Deals.
 - **Fonctionnement en continu :** il faut une machine toujours allumée, par exemple un petit serveur. Le serveur Raynlens (`server/`) y fait tourner la collecte.

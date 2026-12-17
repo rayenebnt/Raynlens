@@ -21,12 +21,14 @@ export interface Fees {
 }
 
 export type Confidence = 'high' | 'medium' | 'low';
-export type NoValue = 'unknown_car' | 'not_comparable' | 'no_comparables';
-export type ValueNote = 'km_unknown' | 'imported' | 'condition' | 'wide_years' | 'few';
+export type NoValue = 'unknown_car' | 'not_comparable' | 'no_comparables' | 'too_far';
+export type ValueNote = 'km_unknown' | 'imported' | 'condition' | 'wide_years' | 'far_years' | 'family' | 'few';
 
 export interface Comparable {
   source: 'cars24';
   id: string;
+  /** As the site writes it, when it is another version of the lot's model ("S 560" for an S 500). */
+  model?: string;
   year: number;
   km: number | null;
   variant: string | null;
@@ -35,6 +37,8 @@ export interface Comparable {
   /** The price brought to the lot's year and mileage. */
   adjusted: number;
   url: string;
+  /** No longer on the site: sold, or taken down. */
+  gone?: true;
 }
 
 export interface ResaleValue {
@@ -46,6 +50,8 @@ export interface ResaleValue {
   none: NoValue | null;
   notes: ValueNote[];
   comps: Comparable[];
+  /** With `too_far`: the year of the closest car of this model for sale. */
+  nearest?: number;
 }
 
 /** Where a lot's photo is: its sheet, a JPEG of several photos side by side, and the photo's top left corner in it (pixels). */

@@ -28,7 +28,7 @@ export type { Snapshot, SnapshotLot } from './view.ts';
 
 const store = openStore(config.dbPath);
 const open = store.lots('open');
-const listings = store.resaleListings();
+const listings = store.valueListings();
 const index = indexListings(listings);
 const viewed = open.flatMap((l) => {
   const v = lotView(l, index);
@@ -81,7 +81,7 @@ const lots: SnapshotLot[] = base.map((l) => ({ ...l, photo: spots.get(l.id) ?? n
 const snapshot: Snapshot = {
   at,
   auction: { name: 'Emirates Auction', open: open.length, cars: rows.length, withDetails: rows.filter((r) => r.detail).length },
-  resale: [{ name: 'Cars24', listed: listings.filter((l) => l.source === 'cars24').length }],
+  resale: [{ name: 'Cars24', listed: index.listed }],
   photoSheets: SHEETS,
   lots,
 };
@@ -94,7 +94,7 @@ console.log(
   `snapshot: ${lots.length} lots · ${valued.length} with a resale value ` +
     `(${valued.filter((l) => l.resale.conf === 'high').length} high, ${valued.filter((l) => l.resale.conf === 'medium').length} medium, ` +
     `${valued.filter((l) => l.resale.conf === 'low').length} low) · no value: ${why('unknown_car')} car unknown, ` +
-    `${why('not_comparable')} not comparable, ${why('no_comparables')} nothing to compare with`,
+    `${why('not_comparable')} not comparable, ${why('too_far')} only cars more than four years apart, ${why('no_comparables')} nothing to compare with`,
 );
 console.log(`${open.length - rows.length} other vehicles left out (motorbikes, buses, trucks, machines, boats)`);
 console.log(`written to ${join(out, 'data', 'lots.json')} and ${join(out, 'photos')}`);
