@@ -6,6 +6,7 @@ import {
   DATA_AT,
   depositAt,
   depositPrice,
+  GONE,
   isEarly,
   isValued,
   RECORDING_SINCE,
@@ -18,8 +19,9 @@ import {
 import { costLines, costsAt, marginAt, profitAt, type CostKey } from '../../lib/money';
 import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
+import { useLive } from '../../lib/live';
 import type { Fmt, Lang, T } from '../../lib/i18n';
-import { BandChip, BandIcon, Countdown, Icon, SpecsTag } from '../../components/bits';
+import { BandChip, BandIcon, BidAmount, Countdown, Icon, SpecsTag } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { Unlock } from './Unlock';
@@ -95,22 +97,25 @@ export function Photo({ car }: { car: Car }) {
 
 export function LiveBox({ car }: { car: Car }) {
   const { t, f } = useApp();
+  const { state } = useLive();
+  const gone = GONE.has(car.id);
   return (
     <dl className="livebox">
       <div>
         <dt className="lbl">{t('car.currentBid')}</dt>
         <dd>
-          <b className="num">{f.aed(car.bid)}</b>
+          <BidAmount car={car} className="num" />
           <small className="num">
-            {t('car.bidSteps', { n: car.bids, aed: f.aed(car.step) })} · {t('car.seenAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}
+            {t('car.bidSteps', { n: car.bids, aed: f.aed(car.step) })} ·{' '}
+            {state === 'live' ? t('car.seenLive') : t('car.seenAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}
           </small>
         </dd>
       </div>
       <div>
         <dt className="lbl">{t('car.endsIn')}</dt>
         <dd>
-          <Countdown endsAt={car.endsAt} className="livebox__cd" />
-          <small className="num">{t('car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
+          {gone ? <span className="cd cd--closed livebox__cd">—</span> : <Countdown endsAt={car.endsAt} className="livebox__cd" />}
+          <small className="num">{gone ? t('car.gone') : t('car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
         </dd>
       </div>
     </dl>

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Band, Car, Specs } from '../lib/data';
 import { cx, useApp } from '../lib/app';
 import { clock, useNow } from '../lib/time';
+import { freshBid } from '../lib/live';
 import { LANGS, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
 
@@ -268,6 +269,17 @@ export function Countdown({ endsAt, className }: { endsAt: number; className?: s
     <time className={cx('cd num', tone, className)} dateTime={`PT${Math.floor(left / 1000)}S`}>
       {text}
     </time>
+  );
+}
+
+/** A car's current bid. When a live bid moves it, the new amount lights up a moment (lib/live.ts). */
+export function BidAmount({ car, as: As = 'b', className }: { car: Car; as?: 'b' | 'span'; className?: string }) {
+  const { f } = useApp();
+  // A new element at each new price, so that the light starts again.
+  return (
+    <As key={car.bid} className={cx(className, freshBid(car.id) && 'fresh')}>
+      {f.aed(car.bid)}
+    </As>
   );
 }
 

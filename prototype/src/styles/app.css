@@ -491,6 +491,22 @@ svg {
     opacity: 0.35;
   }
 }
+/* A bid that a live bid just moved: its amount lights up a moment (BidAmount, lib/live.ts). */
+.fresh {
+  border-radius: 2px;
+  animation: fresh 2.4s ease-out;
+}
+@keyframes fresh {
+  0%,
+  35% {
+    background: rgba(79, 157, 255, 0.3);
+    box-shadow: 0 0 0 3px rgba(79, 157, 255, 0.3);
+  }
+  100% {
+    background: transparent;
+    box-shadow: 0 0 0 3px transparent;
+  }
+}
 .stats {
   display: flex;
   border: 1px solid var(--line);
@@ -1503,6 +1519,10 @@ svg {
 .livebox__cd {
   font: 600 22px/1.15 var(--f-num);
 }
+/* The amount keeps its own width, so that a new bid lights up the amount alone. */
+.livebox b {
+  justify-self: start;
+}
 .livebox small {
   color: var(--ink-2);
   font-size: 11.5px;
@@ -2238,6 +2258,10 @@ svg {
     transition: none !important;
     scroll-behavior: auto !important;
   }
+  /* Without the fade: the new bid stays lit, then goes out at once. */
+  .fresh {
+    animation: fresh 2.4s steps(1, end) !important;
+  }
 }
 [dir='rtl'] .flip {
   transform: scaleX(-1);
@@ -2303,6 +2327,9 @@ svg {
   color: var(--ink-2);
   font-size: 12px;
   line-height: 1.4;
+}
+.shead__data.is-lost {
+  color: var(--fair);
 }
 
 /* real data: the car page */

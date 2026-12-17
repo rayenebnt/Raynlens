@@ -1,12 +1,14 @@
 /// <reference types="chrome" />
 // The extension's service worker. It opens the side panel from the toolbar button, hands the content script the compact
-// data of the lots, and writes the open lot's score on the toolbar button. Nothing leaves the browser.
+// data of the lots, and writes the open lot's score on the toolbar button. The data come from the Raynlens server when
+// the extension was built for one (RAYNLENS_SERVER), else from those it carries. Nothing about the reader leaves the
+// browser: the server is only asked for the lots of the sale.
 
 import { EA_PAGES } from './ea';
 import { liteOf, markAt, type Lite } from './lite';
 import { isMessage, type PageInfo } from './messages';
 import type { Band } from '../lib/car';
-import type { Snapshot } from '../lib/snapshot';
+import { EXTENSION_SERVER, type Snapshot } from '../lib/snapshot';
 
 // The toolbar button opens the panel beside the page.
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -20,17 +22,36 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 });
 
-let lite: Promise<Lite> | null = null;
-/** The data ship with the extension for now; they will come from the Raynlens server once it runs. */
+/** The server's lots are read again at most this often; the bids of an open page come from the page itself. */
+const FRESH_MS = 60_000;
+
+async function readLots(): Promise<Snapshot> {
+  if (EXTENSION_SERVER) {
+    try {
+      // The server says when its lots have not changed (ETag): the browser then keeps its copy.
+      const res = await fetch(`${EXTENSION_SERVER}api/lots`, { cache: 'no-cache', credentials: 'omit' });
+      if (res.ok) return (await res.json()) as Snapshot;
+    } catch {
+      // The server does not answer: the data the extension carries, for now.
+    }
+  }
+  const res = await fetch(chrome.runtime.getURL('data/lots.json'));
+  return (await res.json()) as Snapshot;
+}
+
+let lite: { at: number; data: Promise<Lite> } | null = null;
+/** The compact data of the lots: from the server when there is one, read again after a minute; else those carried. */
 function getLite(): Promise<Lite> {
-  lite ??= fetch(chrome.runtime.getURL('data/lots.json'))
-    .then((r) => r.json() as Promise<Snapshot>)
-    .then(liteOf)
-    .catch((err: unknown) => {
-      lite = null;
-      throw err;
-    });
-  return lite;
+  const kept = lite;
+  if (kept && (!EXTENSION_SERVER || Date.now() - kept.at < FRESH_MS)) return kept.data;
+  const read = readLots().then(liteOf);
+  // Nothing read: the last data stay, if any, and the next question tries again.
+  const data = kept ? read.catch(() => kept.data) : read;
+  lite = { at: Date.now(), data };
+  read.catch(() => {
+    if (lite?.data === data) lite = kept ? { at: 0, data: kept.data } : null;
+  });
+  return data;
 }
 
 chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {

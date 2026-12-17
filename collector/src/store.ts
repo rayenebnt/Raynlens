@@ -209,6 +209,10 @@ const DETAIL_FIELDS: (keyof LotDetail)[] = [
   'inspectionReport', 'fees',
 ];
 
+/** A lot's columns, without what the site sent as it was (list_raw, detail_raw): those are read only to read them again. */
+const LOT_COLUMNS = `id, status, title, year, make, model, trim, vin, odometer_km, specs, flags, price, bids, min_increment, ends_at, approved,
+  url, image, detail, first_seen_at, last_seen_at, changed_at, detail_at, last_bid_at, closed_at, final_price`;
+
 const text = (v: unknown): string | null => (v === null || v === undefined ? null : typeof v === 'string' ? v : JSON.stringify(v));
 
 export type Store = ReturnType<typeof openStore>;
@@ -222,7 +226,7 @@ export function openStore(path: string) {
   const q = {
     getMeta: db.prepare('SELECT value FROM meta WHERE key = ?'),
     setMeta: db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
-    getLot: db.prepare('SELECT * FROM lots WHERE id = ?'),
+    getLot: db.prepare(`SELECT ${LOT_COLUMNS} FROM lots WHERE id = ?`),
     insertLot: db.prepare(`INSERT INTO lots (id, status, title, year, odometer_km, specs, flags, price, bids, min_increment, ends_at, url, image,
       list_raw, first_seen_at, last_seen_at, changed_at) VALUES (?, 'open', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     change: db.prepare('INSERT INTO changes (lot_id, at, source, field, old, new) VALUES (?, ?, ?, ?, ?, ?)'),
@@ -490,8 +494,25 @@ export function openStore(path: string) {
       }));
     },
 
+    /** Lots closed since a moment, the last closed first. */
+    closedSince(at: string): LotRow[] {
+      return stmt(`SELECT ${LOT_COLUMNS} FROM lots WHERE status = 'closed' AND closed_at >= ? ORDER BY ends_at, id`).all(at) as unknown as LotRow[];
+    },
+
+    /** When the list was last read in full, or null before the first reading. */
+    lastPullAt(): string | null {
+      const row = stmt('SELECT max(at) AS at FROM pulls').get() as { at: string | null } | undefined;
+      return row?.at ?? null;
+    },
+
+    /** When a resale site was last read in full, or null before the first reading. */
+    lastResalePullAt(): string | null {
+      const row = stmt('SELECT max(at) AS at FROM resale_pulls').get() as { at: string | null } | undefined;
+      return row?.at ?? null;
+    },
+
     lots(status = 'open'): LotRow[] {
-      return stmt('SELECT * FROM lots WHERE status = ? ORDER BY ends_at, id').all(status) as unknown as LotRow[];
+      return stmt(`SELECT ${LOT_COLUMNS} FROM lots WHERE status = ? ORDER BY ends_at, id`).all(status) as unknown as LotRow[];
     },
 
     summary(now: string) {

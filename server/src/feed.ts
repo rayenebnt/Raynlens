@@ -1,0 +1,220 @@
+// The cars of the sale as the site reads them, kept current as the collector learns more. Each change gets a number, so
+// that a browser can follow them one by one, and catch up after losing its connection for a moment:
+//   bid    a new bid on a lot: its price, its number of bids and its end, which a late bid pushes back
+//   lots   lots that appeared or changed (a description, a resale value, a lot that closed), and lots to drop
+//   reload too much changed at once: read all the lots again
+import { indexListings } from '../../collector/src/compare.ts';
+import type { BidUpdate } from '../../collector/src/normalize.ts';
+import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
+import type { LotRow, Store } from '../../collector/src/store.ts';
+import { lotView } from '../../collector/src/view.ts';
+import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
+
+export type Change =
+  | { type: 'bid'; id: number; price: number | null; bids: number; endsAt: string | null }
+  /** `drop`: lots withdrawn before their end, or closed long enough ago to leave the sale. */
+  | { type: 'lots'; lots: SnapshotLot[]; drop: number[] }
+  | { type: 'reload' };
+
+export interface FeedEvent {
+  /** `run.seq`: the server's run, then the change's number in it. */
+  id: string;
+  seq: number;
+  at: string;
+  change: Change;
+}
+
+/** On the server each photo stands alone: a "sheet" of one photo, which the site draws the same way. */
+export const ALONE: PhotoSheets = { width: 320, height: 180, photoWidth: 320, photoHeight: 180 };
+
+/** Closed lots stay this long in the sale, so that a follower sees how a car ended. */
+export const CLOSED_KEPT_MS = 48 * 3_600_000;
+/** Past this many lots changed at once (the hourly resale reading can move many values), browsers read all the lots again. */
+const MAX_LOTS_IN_EVENT = 200;
+/** Changes kept to replay to a browser that lost its connection for a moment. */
+const KEPT = 5_000;
+/** The lot pages arrive one by one: their changes go out together, this long after the first. */
+const BATCH_MS = 1_500;
+
+export function createFeed(store: Store, photoOf: (row: LotRow) => PhotoSpot | null, now = () => new Date().toISOString()) {
+  const since = now();
+  // An id for this run of the server: a browser that followed another run reads all the lots again.
+  const run = Date.parse(since).toString(36);
+  let seq = 0;
+  let index = indexListings(store.resaleListings());
+  let resaleListed = [...index.values()].reduce((n, l) => n + l.length, 0);
+  let counts = { open: 0, withDetails: 0 };
+  const lots = new Map<number, SnapshotLot>();
+  /** Each lot as JSON, to tell a real change from a new reading of the same facts. */
+  const json = new Map<number, string>();
+  const kept: FeedEvent[] = [];
+  const listeners = new Set<(e: FeedEvent) => void>();
+  let pending = new Set<number>();
+  let timer: NodeJS.Timeout | null = null;
+  /** Once stopped (the server shuts down, then closes the store), the lot pages still being read change nothing. */
+  let stopped = false;
+
+  function emit(change: Change) {
+    seq += 1;
+    const e: FeedEvent = { id: `${run}.${seq}`, seq, at: now(), change };
+    kept.push(e);
+    if (kept.length > KEPT) kept.splice(0, kept.length - KEPT);
+    for (const l of listeners) {
+      try {
+        l(e);
+      } catch {
+        // A follower that fails is the web server's to drop; the others still hear the change.
+      }
+    }
+  }
+
+  function viewOf(row: LotRow): SnapshotLot | null {
+    const v = lotView(row, index);
+    return v ? { ...v, photo: photoOf(row), status: row.status === 'closed' ? 'closed' : 'open' } : null;
+  }
+
+  /** Puts a lot's new view in place; true when it changed. */
+  function put(v: SnapshotLot): boolean {
+    const s = JSON.stringify(v);
+    if (json.get(v.id) === s) return false;
+    lots.set(v.id, v);
+    json.set(v.id, s);
+    return true;
+  }
+
+  function drop(id: number): boolean {
+    json.delete(id);
+    return lots.delete(id);
+  }
+
+  /** The rows the sale shows: the open lots, and those closed in the last two days. */
+  function rows(): LotRow[] {
+    const open = store.lots('open');
+    counts = { open: open.length, withDetails: 0 };
+    const closed = store.closedSince(new Date(Date.parse(now()) - CLOSED_KEPT_MS).toISOString());
+    return [...open, ...closed];
+  }
+
+  /** Reads every lot again and tells what changed. `resale`: the resale sites were read, their listings change the values. */
+  function refresh(resale = false): void {
+    if (resale) {
+      index = indexListings(store.resaleListings());
+      resaleListed = [...index.values()].reduce((n, l) => n + l.length, 0);
+    }
+    const changed: SnapshotLot[] = [];
+    const seen = new Set<number>();
+    for (const row of rows()) {
+      const v = viewOf(row);
+      if (!v) continue;
+      seen.add(v.id);
+      if (row.status === 'open' && row.detail) counts.withDetails += 1;
+      if (put(v)) changed.push(v);
+    }
+    const dropped = [...lots.keys()].filter((id) => !seen.has(id));
+    for (const id of dropped) drop(id);
+    if (!changed.length && !dropped.length) return;
+    if (changed.length + dropped.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
+    else emit({ type: 'lots', lots: changed, drop: dropped });
+  }
+
+  function flush(): void {
+    timer = null;
+    const ids = [...pending];
+    pending = new Set();
+    const changed: SnapshotLot[] = [];
+    const dropped: number[] = [];
+    for (const id of ids) {
+      const row = store.getLot(id);
+      const v = row && (row.status === 'open' || row.status === 'closed') ? viewOf(row) : null;
+      if (v) {
+        if (put(v)) changed.push(v);
+      } else if (drop(id)) dropped.push(id);
+    }
+    if (changed.length || dropped.length) emit({ type: 'lots', lots: changed, drop: dropped });
+  }
+
+  // The first reading: nobody follows yet, so it tells nothing.
+  for (const row of rows()) {
+    const v = viewOf(row);
+    if (!v) continue;
+    if (row.status === 'open' && row.detail) counts.withDetails += 1;
+    put(v);
+  }
+
+  return {
+    refresh,
+
+    /** A lot's page was read: its new view goes out with the others read meanwhile. */
+    touch(id: number): void {
+      if (stopped) return;
+      pending.add(id);
+      timer ??= setTimeout(flush, BATCH_MS);
+    },
+
+    /** A bid from the live channel, already in the store. Lots the sale does not show (not cars, not known yet) are left. */
+    bid(b: BidUpdate): void {
+      const lot = lots.get(b.id);
+      if (!lot) return;
+      const price = b.price ?? lot.price;
+      const bids = b.bids ?? lot.bids;
+      const endsAt = b.endsAt ?? lot.endsAt;
+      // A bid on a closed lot opens it again, as the store does.
+      if (price === lot.price && bids === lot.bids && endsAt === lot.endsAt && lot.status !== 'closed') return;
+      put({ ...lot, price, bids, endsAt, status: 'open' });
+      emit({ type: 'bid', id: b.id, price, bids, endsAt });
+    },
+
+    /**
+     * Every lot of the sale now, the soonest to close first, with the number of the last change they include. Their
+     * date is that of the last full reading of the sale: the bids that came since are in them too.
+     */
+    snapshot(): Snapshot {
+      const list = [...lots.values()].sort((a, b) => (a.endsAt ?? '').localeCompare(b.endsAt ?? '') || a.id - b.id);
+      return {
+        at: store.lastPullAt() ?? now(),
+        auction: { name: 'Emirates Auction', open: counts.open, cars: list.filter((l) => l.status !== 'closed').length, withDetails: counts.withDetails },
+        resale: [{ name: 'Cars24', listed: resaleListed }],
+        photoSheets: ALONE,
+        lots: list,
+        live: { run, seq, since },
+      };
+    },
+
+    /**
+     * The changes after `cursor` (`run.seq`, as an event's id), to catch up; null when they cannot be replayed
+     * (another run of the server, or too long ago): the follower must read all the lots again.
+     */
+    after(cursor: string): FeedEvent[] | null {
+      const m = /^([0-9a-z]+)\.(\d+)$/.exec(cursor);
+      if (!m || m[1] !== run) return null;
+      const from = Number(m[2]);
+      if (from > seq) return null;
+      if (from === seq) return [];
+      const first = kept[0]?.seq ?? seq + 1;
+      if (from < first - 1) return null;
+      return kept.filter((e) => e.seq > from);
+    },
+
+    subscribe(listener: (e: FeedEvent) => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    get cursor(): string {
+      return `${run}.${seq}`;
+    },
+
+    state() {
+      return { run, seq, since, lots: lots.size };
+    },
+
+    stop(): void {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      timer = null;
+      pending.clear();
+    },
+  };
+}
+
+export type Feed = ReturnType<typeof createFeed>;

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { byEarly, isEarly, isValued, type Band, type Car, type Valued } from '../../lib/data';
 import { cx, isPaid, lotHref, PRICING_HREF, useApp } from '../../lib/app';
 import { useEvery } from '../../lib/time';
-import { BandIcon, Countdown, Icon, ScoreBadge } from '../../components/bits';
+import { BandIcon, BidAmount, Countdown, Icon, ScoreBadge } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Locked, Tpl, useLocked } from '../../components/lock';
 import { BANDS, CarMeta, CarRow, EmptyList, MobileControls, QuickBar, TagList, type ListModel } from './model';
@@ -146,7 +146,7 @@ function PickBody({ car }: { car: Valued }) {
         )}
         <p className="pick__live num">
           <span>
-            {t('car.currentBid')} <b>{f.aed(car.bid)}</b>
+            {t('car.currentBid')} <BidAmount car={car} />
           </span>
           <span className="pick__cd">
             <Icon name="clock" size={14} />
@@ -159,7 +159,7 @@ function PickBody({ car }: { car: Valued }) {
 }
 
 function SoonRow({ car }: { car: Valued }) {
-  const { t, f, canSee } = useApp();
+  const { t, canSee } = useApp();
   return (
     <li className="srow">
       <Countdown endsAt={car.endsAt} className="srow__cd" />
@@ -170,7 +170,7 @@ function SoonRow({ car }: { car: Valued }) {
           </a>
         </h3>
         <p className="srow__meta num">
-          <CarMeta car={car} /> · {t('list.bids', { n: car.bids })} · {f.aed(car.bid)}
+          <CarMeta car={car} /> · {t('list.bids', { n: car.bids })} · <BidAmount car={car} as="span" />
         </p>
         <Locked on={!canSee(car.id)}>
           <RoomMeter car={car} />

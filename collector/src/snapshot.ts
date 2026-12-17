@@ -7,16 +7,16 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { indexListings, resaleValue } from './compare.ts';
-import type { ResaleValue } from './compare.ts';
+import { indexListings } from './compare.ts';
 import { config } from './config.ts';
 import { getBytes } from './http.ts';
-import { cityOf, isCar, photoAt, specsOf } from './normalize.ts';
-import type { City, Fees, LotDetail, Specs } from './normalize.ts';
+import { photoAt } from './normalize.ts';
 import { SHEETS, writeSheets } from './sheets.ts';
-import type { PhotoSheets, PhotoSpot } from './sheets.ts';
+import type { PhotoSpot } from './sheets.ts';
 import { openStore } from './store.ts';
 import type { LotRow } from './store.ts';
+import { lotView } from './view.ts';
+import type { Snapshot, SnapshotLot } from './view.ts';
 
 const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', default: false } } });
 
@@ -24,115 +24,19 @@ const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', 
 const PHOTO_W = 320;
 const PHOTO_H = 240;
 
-export interface SnapshotLot {
-  id: number;
-  title: string;
-  make: string | null;
-  model: string | null;
-  year: number | null;
-  km: number | null;
-  specs: Specs;
-  flags: string[];
-  body: string | null;
-  fuel: string | null;
-  gearbox: string | null;
-  color: string | null;
-  keys: string | null;
-  doors: string | null;
-  seats: string | null;
-  origin: string | null;
-  notes: string[];
-  defects: string[];
-  features: string[];
-  /** The sale's conditions: "Conditional on provider's approval", "To be Sold As Is Where Is"… */
-  conditions: string[];
-  /** Current bid, AED. */
-  price: number | null;
-  bids: number;
-  step: number | null;
-  /** UTC. */
-  endsAt: string | null;
-  yard: string | null;
-  city: City | null;
-  fees: Fees | null;
-  vat: boolean | null;
-  deposit: { percent: number; min: number | null; max: number | null } | null;
-  /** Photos on the lot's page. */
-  photos: number;
-  /** Its main photo, in one of the sheets. */
-  photo: PhotoSpot | null;
-  url: string;
-  report: string | null;
-  detailsAt: string | null;
-  resale: ResaleValue;
-}
-
-export interface Snapshot {
-  at: string;
-  /** Open vehicle lots, cars among them (the others are motorbikes, buses, trucks, machines and boats). */
-  auction: { name: 'Emirates Auction'; open: number; cars: number; withDetails: number };
-  resale: { name: string; listed: number }[];
-  photoSheets: PhotoSheets;
-  lots: SnapshotLot[];
-}
+export type { Snapshot, SnapshotLot } from './view.ts';
 
 const store = openStore(config.dbPath);
 const open = store.lots('open');
-const bodyOf = (l: LotRow) => (l.detail ? (JSON.parse(l.detail) as LotDetail).bodyType : null);
-const rows = open.filter((l) => isCar({ body: bodyOf(l), title: l.title, make: l.make, model: l.model }));
 const listings = store.resaleListings();
 const index = indexListings(listings);
+const viewed = open.flatMap((l) => {
+  const v = lotView(l, index);
+  return v ? [{ row: l, view: v }] : [];
+});
+const rows = viewed.map((x) => x.row);
 const out = join(config.prototypeDir, 'public');
 const at = new Date().toISOString();
-
-function lotOf(l: LotRow): Omit<SnapshotLot, 'photo'> {
-  const d = l.detail ? (JSON.parse(l.detail) as LotDetail) : null;
-  const flags = JSON.parse(l.flags) as string[];
-  const notes = d?.notes ?? [];
-  const defects = d?.defects ?? [];
-  const features = d?.options ?? [];
-  const specs = specsOf(l.specs, notes, features);
-  const yard = d?.yard?.name ?? null;
-  return {
-    id: l.id,
-    title: l.title,
-    make: l.make,
-    model: l.model,
-    year: l.year,
-    km: l.odometer_km,
-    specs,
-    flags,
-    body: d?.bodyType ?? null,
-    fuel: d?.fuel ?? null,
-    gearbox: d?.transmission ?? null,
-    color: d?.exteriorColor ?? null,
-    keys: d?.keys ?? null,
-    doors: d?.doors ?? null,
-    seats: d?.seats ?? null,
-    origin: d?.origin ?? null,
-    notes,
-    defects,
-    features,
-    conditions: d?.conditions ?? [],
-    price: l.price,
-    bids: l.bids,
-    step: l.min_increment,
-    endsAt: l.ends_at,
-    yard,
-    city: cityOf(yard),
-    fees: d?.fees ?? null,
-    vat: d?.vat ?? null,
-    deposit: d && d.depositPercent !== null ? { percent: d.depositPercent, min: d.depositMin ?? null, max: d.depositMax ?? null } : null,
-    photos: d?.photos.length ?? 0,
-    url: l.url,
-    report: d?.inspectionReport ?? null,
-    detailsAt: l.detail_at,
-    resale: resaleValue(
-      { make: l.make, model: l.model, year: l.year, km: l.odometer_km, specs: specs === 'us' ? 'imported' : specs, title: l.title, flags, notes, defects },
-      index,
-    ),
-  };
-}
 
 /**
  * Downloads the main photo of each lot (once: they are kept in data/photos) and puts them in sheets beside the prototype.
@@ -170,7 +74,7 @@ async function photos(lots: LotRow[], valued: Set<number>): Promise<Map<number, 
   return spots;
 }
 
-const base = rows.map(lotOf);
+const base = viewed.map((x) => x.view);
 const spots = await photos(rows, new Set(base.filter((l) => l.resale.value !== null).map((l) => l.id)));
 
 const lots: SnapshotLot[] = base.map((l) => ({ ...l, photo: spots.get(l.id) ?? null }));

@@ -1,5 +1,6 @@
 import { BAND_COUNT, CARS, DATA_AT } from '../lib/data';
-import { CALENDAR_HREF, useApp } from '../lib/app';
+import { useLive } from '../lib/live';
+import { CALENDAR_HREF, cx, useApp } from '../lib/app';
 import { useNow } from '../lib/time';
 import { BandIcon, Countdown } from '../components/bits';
 import { ListSheets, useListModel, type ListUi } from './list/model';
@@ -24,6 +25,9 @@ export function SaleList({ ui, setUi }: { ui: ListUi; setUi(ui: ListUi): void })
 
 export function SaleHead() {
   const { t, f } = useApp();
+  const { state } = useLive();
+  // Live: the sale on Emirates Auction, and the page with it. With the server, only while the page follows the sale.
+  const live = state === 'file' || state === 'live';
   return (
     <section className="shead" aria-labelledby="page-title">
       <div className="wrap shead__in">
@@ -41,18 +45,17 @@ export function SaleHead() {
           </nav>
           <p className="kicker m-only">
             <span className="lbl">{t('sale.kicker')}</span>
-            <span className="live">{t('sale.live')}</span>
+            {live && <span className="live">{t('sale.live')}</span>}
           </p>
           <h1 id="page-title" tabIndex={-1}>
             {t('sale.name')}
           </h1>
           <p className="shead__meta d-only">
             {t('sale.meta')}
-            <span className="live">{t('sale.live')}</span>
+            {live && <span className="live">{t('sale.live')}</span>}
           </p>
-          <p className="shead__data">
-            <span>{t('data.at', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</span>{' '}
-            <span className="d-only">{t('data.still')}</span>
+          <p className={cx('shead__data', state === 'lost' && 'is-lost')}>
+            <DataLine />
           </p>
         </div>
         <dl className="stats">
@@ -94,6 +97,28 @@ export function SaleHead() {
       </div>
     </section>
   );
+}
+
+/** How fresh the figures are: the moment of the file, or the page live with the server (lib/live.ts). */
+function DataLine() {
+  const { t, f } = useApp();
+  const { state, lastBidAt } = useLive();
+  if (state === 'file')
+    return (
+      <>
+        <span>{t('data.at', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</span> <span className="d-only">{t('data.still')}</span>
+      </>
+    );
+  if (state === 'live')
+    return (
+      <>
+        <span>{lastBidAt ? t('data.live', { time: f.time(lastBidAt) }) : t('data.liveWait')}</span>{' '}
+        <span className="d-only">{t('data.liveNote')}</span>
+      </>
+    );
+  if (state === 'connecting') return <span>{t('data.connecting')}</span>;
+  if (state === 'paused') return <span>{t('data.paused', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</span>;
+  return <span>{t('data.lost', { time: f.time(Math.max(DATA_AT, lastBidAt ?? 0)) })}</span>;
 }
 
 function NextClose() {

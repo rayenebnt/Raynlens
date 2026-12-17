@@ -1,35 +1,98 @@
 // The cars of the sale, from the collected data (lib/snapshot.ts): the open lots of Emirates Auction, with their resale
-// value from the cars for sale on Cars24. Prices, bids and end times are those of the moment the data were collected.
+// value from the cars for sale on Cars24. From the file beside the page, prices, bids and end times are those of the
+// moment the data were collected. From the Raynlens server, lib/live.ts keeps them current: it changes the lists below
+// in place, then the page draws them again (useData).
 
-import { snapshot } from './snapshot';
-import { carOf, isValued, sampleOf, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
+import { snapshot, type Snapshot, type SnapshotLot } from './snapshot';
+import { carAt, carOf, isValued, sampleOf, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
 
 export type { City, NoValue, ValueNote } from './snapshot';
 export * from './car';
 
 const SNAP = snapshot();
 
-/** When the data were collected. */
-export const DATA_AT = Date.parse(SNAP.at);
-export const SOURCES = { auction: SNAP.auction, resale: SNAP.resale };
-/** The year the data were collected, to tell a car's age. */
+/** When the data were collected. From the server: when it last read the sale (its bids come in between). */
+export let DATA_AT = Date.parse(SNAP.at);
+export let SOURCES = { auction: SNAP.auction, resale: SNAP.resale };
+/** The year the data were first read, to tell a car's age. */
 export const DATA_YEAR = new Date(DATA_AT).getUTCFullYear();
 /** The collector has recorded the closing prices since this day: the likely price will come from them. */
 export const RECORDING_SINCE = Date.parse('2026-12-16T00:00:00+04:00');
 
-export const CARS: Car[] = SNAP.lots.map((l) => carOf(l, SNAP.photoSheets));
-export const CAR_BY_ID: ReadonlyMap<string, Car> = new Map(CARS.map((c) => [c.id, c]));
-export const VALUED: Valued[] = CARS.filter(isValued);
+/** The cars of the sale, the soonest to close first. */
+export const CARS: Car[] = [];
+/** Every car of the visit by lot: those that left the sale since the page opened stay, so their pages still read. */
+export const CAR_BY_ID = new Map<string, Car>();
+export const VALUED: Valued[] = [];
+/** The lots that left the sale during the visit (withdrawn, or closed two days ago): no longer in CARS. */
+export const GONE = new Set<string>();
+export const BAND_COUNT: Record<Band, number> = { good: 0, fair: 0, risky: 0, none: 0 };
+export const YEARS: number[] = [];
 
-export const BAND_COUNT: Record<Band, number> = CARS.reduce(
-  (acc, c) => ({ ...acc, [c.band]: acc[c.band] + 1 }),
-  { good: 0, fair: 0, risky: 0, none: 0 } as Record<Band, number>,
-);
+// The cars as the changes leave them, until the next drawing of the page puts them in the lists above.
+const next = new Map<string, Car>();
+let sheets = SNAP.photoSheets;
+const redraws: (() => void)[] = [];
 
-export const YEARS = [...new Set(CARS.flatMap((c) => (c.year === null ? [] : [c.year])))].sort((a, b) => a - b);
+/** Runs after each change of the lists (lib/sales.ts groups the cars by day again). */
+export function afterChange(fn: () => void): void {
+  redraws.push(fn);
+}
+
+/** Puts the changed cars in the lists the page reads. */
+export function publish(): void {
+  const cars = [...next.values()].sort((a, b) => a.endsAt - b.endsAt || Number(a.id) - Number(b.id));
+  CARS.length = 0;
+  VALUED.length = 0;
+  for (const band of Object.keys(BAND_COUNT) as Band[]) BAND_COUNT[band] = 0;
+  for (const c of cars) {
+    CARS.push(c);
+    if (isValued(c)) VALUED.push(c);
+    BAND_COUNT[c.band] += 1;
+    CAR_BY_ID.set(c.id, c);
+    GONE.delete(c.id);
+  }
+  for (const id of CAR_BY_ID.keys()) if (!next.has(id)) GONE.add(id);
+  YEARS.splice(0, YEARS.length, ...[...new Set(cars.flatMap((c) => (c.year === null ? [] : [c.year])))].sort((a, b) => a - b));
+  for (const fn of redraws) fn();
+}
+
+/** Every lot again: the server's lots after it restarted, or after too many changes at once. */
+export function takeAll(s: Snapshot): void {
+  sheets = s.photoSheets;
+  next.clear();
+  for (const l of s.lots) next.set(String(l.id), carOf(l, sheets));
+  DATA_AT = Date.parse(s.at);
+  SOURCES = { auction: s.auction, resale: s.resale };
+}
+
+/** Lots that appeared or changed (a description, a resale value, a close), and lots that left the sale. */
+export function takeLots(lots: SnapshotLot[], drop: number[]): void {
+  for (const l of lots) next.set(String(l.id), carOf(l, sheets));
+  for (const id of drop) next.delete(String(id));
+}
+
+/** A new bid: the car's figures at its price, and its end, which a late bid pushes back. True when its price moved. */
+export function takeBid(id: number, price: number | null, bids: number, endsAt: string | null): boolean {
+  const c = next.get(String(id));
+  if (!c) return false;
+  const moved = carAt(c, price ?? c.bid, bids);
+  const ends = endsAt ? Date.parse(endsAt) : c.endsAt;
+  next.set(c.id, ends === moved.endsAt ? moved : { ...moved, endsAt: ends });
+  return price !== null && price !== c.bid;
+}
+
+/** When the server last read the sale. */
+export function takeDataAt(at: number): void {
+  if (at > DATA_AT) DATA_AT = at;
+}
+
+takeAll(SNAP);
+publish();
+
 export const specGroup = (s: Specs): SpecGroup => s;
 
-/** The car whose analysis everyone can open, as an example (lib/car.ts). */
+/** The car whose analysis everyone can open, as an example (lib/car.ts). It stays the same for the whole visit. */
 export const SAMPLE_LOT: string = sampleOf(CARS);
 
 /** The cars a first visit already follows, so the watchlist shows what it does: one of each band, open as long as possible. */
@@ -38,4 +101,3 @@ export const SAMPLE_WATCH: string[] = (() => {
     CARS.filter((c) => c.band === band && c.photo && c.id !== SAMPLE_LOT).sort((a, b) => b.endsAt - a.endsAt)[0]?.id;
   return [SAMPLE_LOT, pick('good'), pick('fair'), pick('risky'), pick('none')].filter((id): id is string => !!id);
 })();
-

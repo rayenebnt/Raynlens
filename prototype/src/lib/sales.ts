@@ -1,6 +1,6 @@
-import { CARS, type Car, type City } from './data';
+import { afterChange, CARS, type Car, type City } from './data';
 
-// The sale calendar: the days on which lots close on Emirates Auction, from the collected lots.
+// The sale calendar: the days on which lots close on Emirates Auction, from the collected lots (again after each change).
 // Each day groups its cars: how many, the good deals among them, where they are and when the first one closes.
 
 export interface Sale {
@@ -49,13 +49,21 @@ function saleOf(id: string, cars: Car[]): Sale {
 }
 
 const byDay = new Map<string, Car[]>();
-for (const c of CARS) {
-  const id = dayIdOf(c.endsAt);
-  byDay.set(id, [...(byDay.get(id) ?? []), c]);
-}
-
 /** Every closing day of the collected lots, first first. */
-export const SALES: Sale[] = [...byDay].map(([id, cars]) => saleOf(id, cars)).sort((a, b) => a.at - b.at);
+export const SALES: Sale[] = [];
+
+function group(): void {
+  byDay.clear();
+  for (const c of CARS) {
+    const id = dayIdOf(c.endsAt);
+    const day = byDay.get(id);
+    if (day) day.push(c);
+    else byDay.set(id, [c]);
+  }
+  SALES.splice(0, SALES.length, ...[...byDay].map(([id, cars]) => saleOf(id, cars)).sort((a, b) => a.at - b.at));
+}
+group();
+afterChange(group);
 
 /** The cars closing on a day. */
 export const carsOfSale = (s: Sale) => byDay.get(s.id) ?? [];

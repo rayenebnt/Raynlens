@@ -93,6 +93,8 @@ Pour le faire tourner en continu :
 npm start
 ```
 
+Le serveur Raynlens ([`server/`](../server)) fait tourner la même collecte (`src/engine.ts`) et sert en plus le site et l'extension en direct. Lancez l'un ou l'autre, pas les deux : ils liraient les sites deux fois et écriraient dans la même base.
+
 Pour une passe complète (liste, toutes les fiches et les sites de revente), puis arrêt :
 
 ```bash
@@ -159,4 +161,4 @@ La réponse brute du site est gardée avec chaque lot. Si le site change sa faç
 - **Acceptation du prix final :** les conditions des lots indiquent souvent « Conditional on provider's approval » : la vente au dernier prix dépend alors de l'accord du vendeur, et le site ne dit pas s'il l'a donné. Le champ `approved` du canal en direct est gardé, mais son sens n'est pas documenté.
 - **Prix de revente :** Cars24 affiche des prix demandés au détail, avec garantie, et non des prix de vente conclus. La valeur estimée est donc haute : un particulier ou un marchand revend souvent moins cher.
 - **Couverture :** Cars24 vend surtout des voitures récentes (2018 à 2026), alors qu'Emirates Auction vend surtout des voitures de 2004 à 2016. Une partie des lots ne trouve donc aucune annonce comparable. dubizzle couvrirait les voitures plus anciennes.
-- **Fonctionnement en continu :** il faut une machine toujours allumée, par exemple un petit serveur.
+- **Fonctionnement en continu :** il faut une machine toujours allumée, par exemple un petit serveur. Le serveur Raynlens (`server/`) y fait tourner la collecte.

@@ -1,0 +1,19 @@
+{
+  "name": "raynlens-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Runs the collector for good and serves the Raynlens site, its data and the live bids.",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/main.ts",
+    "test": "node --disable-warning=ExperimentalWarning --test test/*.test.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^7.0.2"
+  }
+}

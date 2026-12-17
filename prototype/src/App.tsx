@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppProvider, SALE_HREF, useApp, useRoute } from './lib/app';
 import { CAR_BY_ID } from './lib/data';
+import { startLive, useLive } from './lib/live';
 import { BottomNav, Footer, TopBar, ToastView } from './components/chrome';
 import { DemoBar, Dialogs } from './components/account';
 import { Home } from './screens/Home';
@@ -18,6 +19,8 @@ import { MessagesPage } from './screens/Messages';
 import { ExtensionPage } from './screens/Extension';
 
 export function App() {
+  // With the Raynlens server, the bids and the lots follow the sale (lib/live.ts).
+  useEffect(() => startLive(), []);
   return (
     <AppProvider>
       <Shell />
@@ -26,6 +29,8 @@ export function App() {
 }
 
 function Shell() {
+  // The whole page draws again when new data come: every screen reads them as it draws.
+  useLive();
   const route = useRoute();
   const { t, open } = useApp();
   const [ui, setUi] = useState<ListUi>(START_UI);

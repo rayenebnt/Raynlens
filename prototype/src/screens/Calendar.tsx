@@ -1,4 +1,5 @@
 import { DATA_AT } from '../lib/data';
+import { useLive } from '../lib/live';
 import { cx, saleDayHref, useApp } from '../lib/app';
 import { carsOfSale, dubaiMidnight, dubaiWeekday, noonOf, openSales, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
@@ -11,6 +12,7 @@ const DAY = 86_400_000;
 
 export function Calendar() {
   const { t, f } = useApp();
+  const live = useLive();
   const now = useEvery(60_000);
   const today = dubaiMidnight(now);
   const left = 6 - dubaiWeekday(now); // days left in this week, Monday to Sunday
@@ -73,7 +75,7 @@ export function Calendar() {
         ) : (
           <p className="pk__none">{t('cal.none')}</p>
         )}
-        <p className="calnote">{t('cal.note', { date: f.long(DATA_AT) })}</p>
+        <p className="calnote">{live.state === 'file' ? t('cal.note', { date: f.long(DATA_AT) }) : t('cal.live')}</p>
       </div>
     </main>
   );

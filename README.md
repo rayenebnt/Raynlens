@@ -15,11 +15,17 @@ Les nouvelles enchères arrivent en moins d'une seconde. Les lots ajoutés, modi
 
 Le mode d'emploi est dans [`collector/README.md`](collector/README.md). `npm run snapshot` en tire une copie pour la maquette et pour l'extension.
 
+## Données en direct : le serveur Raynlens
+
+Le dossier [`server/`](server) contient le serveur. Il fait tourner la collecte sans arrêt et sert le site, les voitures de la vente et chaque changement dès qu'il arrive : nouvelle offre, lot ajouté, modifié, terminé ou retiré. Le site qu'il sert et l'extension construite pour lui suivent ainsi la vente en direct. Il garde tout l'historique dans la base (offres, modifications, annonces Cars24, derniers prix des lots terminés), pour rendre les valeurs plus fiables avec le temps.
+
+Le mode d'emploi est dans [`server/README.md`](server/README.md). Pour l'instant, il tourne sur une machine de développement ; l'hébergement viendra à la mise en ligne.
+
 ## Prototype
 
 Le dossier [`prototype/`](prototype) contient la maquette cliquable, dans la direction de design « Terminal ».
 
-- Les voitures, leurs enchères, leurs frais et leurs valeurs de revente viennent d'une copie des données collectées (`npm run snapshot`), figée au moment de la copie. Pas de vraie base de données ni de vrais paiements ; les chiffres de précision de la page Méthode restent des exemples.
+- Les voitures, leurs enchères, leurs frais et leurs valeurs de revente viennent du serveur Raynlens quand il sert la page : elles suivent alors la vente en direct. Seule (par exemple la maquette sur claude.ai), la page lit une copie des données collectées (`npm run snapshot`), figée au moment de la copie. Pas de vrais comptes ni de vrais paiements ; les chiffres de précision de la page Méthode restent des exemples.
 - Interface en anglais par défaut, en français et en arabe (lecture de droite à gauche). En arabe : chiffres latins, comme dans les applis des Émirats, et montants en dirhams (« 125,000 درهم »). Cette première version arabe doit être relue par un locuteur natif.
 - Version ordinateur à partir de 1 100 px de large, version mobile en dessous.
 
@@ -108,11 +114,11 @@ npm install
 npm run dev
 ```
 
-`npm run build` vérifie les types et produit le site statique dans `prototype/dist/`.
+`npm run build` vérifie les types et produit le site statique dans `prototype/dist/`. Pour le voir en direct, servi par le serveur Raynlens : voir [`server/README.md`](server/README.md).
 
 ### Organisation du code
 
-- `src/lib/snapshot.ts` : la copie des données collectées (`public/data/lots.json`) ; `src/lib/data.ts` : les voitures de la vente qui en sont tirées.
+- `src/lib/snapshot.ts` : les données des voitures, lues sur le serveur Raynlens quand il sert la page, sinon dans la copie des données collectées (`public/data/lots.json`) ; `src/lib/data.ts` : les voitures de la vente qui en sont tirées ; `src/lib/live.ts` : le suivi en direct (offres, lots ajoutés ou retirés, état de la connexion), affiché au plus une fois par seconde.
 - `src/lib/car.ts` : l'analyse d'un lot (frais, valeur de revente, enchère max, profit, score, verdict), partagée par le site et l'extension ; `src/lib/money.ts` : les règles de calcul ; `src/lib/glyphs.ts` : le logo et les formes des verdicts, partagés aussi.
 - `src/lib/sales.ts` : le calendrier des ventes, tiré des jours de clôture des lots.
 - `src/lib/plans.ts` : prix des formules, places de membres fondateurs, fin de période et paiements (factures) d'un compte.
@@ -173,10 +179,12 @@ npm run build:ext
 
 Le résultat est le dossier `prototype/dist-extension/` et son archive `prototype/dist-extension.zip`. Pour l'installer : ouvrir `chrome://extensions`, activer le mode développeur, cliquer « Charger l'extension non empaquetée » et choisir ce dossier (ou celui tiré de l'archive). Après un nouveau `npm run snapshot`, refaire `npm run build:ext` puis recharger l'extension.
 
+Avec le serveur Raynlens, `RAYNLENS_SERVER=https://… npm run build:ext` construit une extension qui lit ses données sur le serveur : les badges relisent les voitures au plus une fois par minute, le panneau suit la vente en direct, et l'extension garde ses propres données si le serveur ne répond pas (voir [`server/README.md`](server/README.md)).
+
 Le code :
 
 - `content.ts` et `content.css` : ce qui est ajouté sur les pages, dans des « shadow roots » pour que les styles du site et ceux de Raynlens ne se mélangent pas.
-- `background.ts` : charge les données, met le score sur l'icône, ouvre le panneau.
+- `background.ts` : charge les données (du serveur, ou celles de l'extension), met le score sur l'icône, ouvre le panneau.
 - `panel/` et `sidepanel.html` : le panneau latéral.
 - `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts` : les adresses d'Emirates Auction ; `messages.ts` : les messages entre la page, le panneau et l'extension.
 - `static/` : le manifeste, les icônes (refaites par `node scripts/extension-icons.mjs` si le logo change) et les noms de l'extension dans les trois langues.

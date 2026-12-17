@@ -28,8 +28,11 @@ const COLS: Record<What, Key[]> = {
 };
 const SHOWN: Record<What, number> = { sale: 7, watch: 6 };
 
-/** The days with lots still to close: those can be exported. */
-const OPEN_SALES = openSales(Date.now()).length ? openSales(Date.now()) : SALES;
+/** The days with lots still to close: those can be exported. As the page draws, since the lots change. */
+const exportable = () => {
+  const open = openSales(Date.now());
+  return open.length ? open : SALES;
+};
 
 /** The first cars of a day's file: the best scores first. */
 function saleRows(sale: Sale) {
@@ -136,9 +139,10 @@ function rowsOf(what: What, sale: Sale, watched: ReadonlySet<string>): number {
 function Exporter({ onDone }: { onDone(d: Done): void }) {
   const { t, f, watched, say } = useApp();
   const [what, setWhat] = useState<What>('sale');
-  const [saleId, setSaleId] = useState(OPEN_SALES[0].id);
+  const sales = exportable();
+  const [saleId, setSaleId] = useState(sales[0].id);
   const [format, setFormat] = useState<Format>('xlsx');
-  const sale = OPEN_SALES.find((s) => s.id === saleId) ?? OPEN_SALES[0];
+  const sale = sales.find((s) => s.id === saleId) ?? sales[0];
   const rows = rowsOf(what, sale, watched);
 
   const go = () => {
@@ -176,7 +180,7 @@ function Exporter({ onDone }: { onDone(d: Done): void }) {
               </label>
               <span className="sel">
                 <select id="xp-sale" value={sale.id} onChange={(e) => setSaleId(e.target.value)}>
-                  {OPEN_SALES.map((s) => (
+                  {sales.map((s) => (
                     <option key={s.id} value={s.id}>
                       {t('mc.saleOpt', { day: s.id === dayIdOf(Date.now()) ? t('cal.today') : saleDay(s, f), kind: t('kind.online'), n: f.num(s.cars) })}
                     </option>
@@ -467,6 +471,7 @@ function AutoCard() {
 
 function LockedMerchant() {
   const { t, f, open } = useApp();
+  const first = exportable()[0];
   return (
     <div className="wrap albody albody--lock">
       <section className="prolock" aria-labelledby="mc-lock">
@@ -504,7 +509,7 @@ function LockedMerchant() {
           <p className="alsec__sub">{t('mc.previewD')}</p>
         </div>
         <div className="acard" inert>
-          <Preview what="sale" sale={OPEN_SALES[0]} rows={OPEN_SALES[0].cars} />
+          <Preview what="sale" sale={first} rows={first.cars} />
         </div>
       </section>
     </div>

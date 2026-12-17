@@ -12,6 +12,7 @@ import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import type { Band } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
+import { EXTENSION_SERVER } from '../lib/snapshot';
 
 // ---------------------------------------------------------------- reading the page
 
@@ -462,6 +463,7 @@ const observer = new MutationObserver((records) => {
   schedule();
 });
 let poll = 0;
+let fresh = 0;
 
 function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: string) {
   if (area !== 'local' || !(STATE_KEY in changes)) return;
@@ -482,6 +484,7 @@ function stop() {
   observer.disconnect();
   window.removeEventListener('resize', schedule);
   window.clearInterval(poll);
+  window.clearInterval(fresh);
   window.clearTimeout(pending);
   for (const el of document.querySelectorAll(`[${OWNER}="${token}"]`)) el.remove();
   try {
@@ -527,6 +530,15 @@ async function start() {
   window.addEventListener('resize', schedule);
   // Pages that change without touching the page's content, and a last look in case a change was missed.
   poll = window.setInterval(() => (location.href !== url ? scan() : undefined), 700);
+  // With the Raynlens server, the data again every few minutes: new lots, new values.
+  if (EXTENSION_SERVER)
+    fresh = window.setInterval(() => {
+      void (chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Lite | null>).then((d) => {
+        if (!alive() || !d) return;
+        lite = d;
+        schedule();
+      });
+    }, 3 * 60_000);
   scan();
 }
 

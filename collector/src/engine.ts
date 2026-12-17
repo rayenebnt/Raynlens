@@ -1,0 +1,272 @@
+// The collector's work, shared by the command line (main.ts) and the Raynlens server (../server): it reads the list of
+// lots, the lot pages, the live bids and the resale sites, keeps them in the store, and says what changed through hooks.
+import { randomUUID } from 'node:crypto';
+import { fromCars24, readCars24 } from './cars24.ts';
+import { config } from './config.ts';
+import { createClient } from './ea.ts';
+import { Refused, sleep } from './http.ts';
+import { startLive } from './live.ts';
+import type { Live } from './live.ts';
+import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
+import type { BidUpdate } from './normalize.ts';
+import type { PullResult, ResalePull, Store } from './store.ts';
+
+/** What the engine tells its owner, once the store holds it. A hook that throws is written in the log and changes nothing. */
+export interface Hooks {
+  /** A bid from the live channel. `known` is false when the lot is not in the store yet (the bid was not saved). */
+  bid?: (b: BidUpdate, known: boolean) => void;
+  /** A full reading of the list was applied: new, changed, closed and withdrawn lots. */
+  list?: (res: PullResult) => void;
+  /** A lot's page was read; `changed` names the parts of its description that changed (empty for a first reading). */
+  detail?: (id: number, changed: string[]) => void;
+  /** A resale site was read. */
+  resale?: (source: string, res: ResalePull) => void;
+}
+
+export type Log = (msg: string) => void;
+export const log: Log = (msg) => console.log(`${new Date().toISOString()}  ${msg}`);
+
+/** Where the collection stands, for a status page. */
+export interface EngineState {
+  /** The live channel: Connected, Connecting, Reconnecting, Disconnected, or off. */
+  live: string;
+  lastBidAt: string | null;
+  lastListAt: string | null;
+  lastResaleAt: string | null;
+  /** Until when the site's refusal pauses the reading, or null. */
+  pausedUntil: string | null;
+  resalePausedUntil: string | null;
+}
+
+// After a refusal (401/403), every request waits this long: we never try to get around it.
+const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
+
+const nowIso = () => new Date().toISOString();
+
+export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
+  let deviceId = store.meta('device_id');
+  if (!deviceId) {
+    deviceId = randomUUID();
+    store.setMeta('device_id', deviceId);
+  }
+  const ea = createClient(deviceId);
+
+  // The reader of lot pages learned more since these pages were kept: read them again here rather than on the site.
+  if (store.meta('detail_reader') !== String(DETAIL_READER_VERSION)) {
+    const n = store.rereadDetails(fromDetail);
+    store.setMeta('detail_reader', String(DETAIL_READER_VERSION));
+    if (n) say(`details: ${n} kept lot pages read again with the new reader (nothing asked to the site)`);
+  }
+
+  let pausedUntil = 0;
+  // Resale sites have their own pause after a refusal: a refusal there must not stop the auction data.
+  let resalePausedUntil = 0;
+  let stopping = false;
+  let wake: (() => void) | null = null;
+  const stopped = new Promise<void>((resolve) => (wake = resolve));
+  let live: Live | null = null;
+  let lastListAt: string | null = null;
+  let lastResaleAt: string | null = store.lastResalePullAt();
+  const timers: NodeJS.Timeout[] = [];
+  let extraPull: NodeJS.Timeout | null = null;
+  const counters = { details: 0, bids: 0, unknownBids: 0 };
+
+  /** Calls a hook; its failure is the owner's, not the collection's. */
+  function tell<A extends unknown[]>(hook: ((...a: A) => void) | undefined, ...args: A) {
+    if (!hook) return;
+    try {
+      hook(...args);
+    } catch (err) {
+      say(`a hook failed: ${(err as Error).message}`);
+    }
+  }
+
+  function failed(err: unknown, what: string) {
+    if (err instanceof Refused) {
+      pausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
+      say(`REFUSED while reading ${what}: ${err.message}. Everything waits 30 minutes. If it lasts, ask Emirates Auction to allow the collector.`);
+    } else {
+      say(`error while reading ${what}: ${(err as Error).message}`);
+    }
+  }
+
+  async function pullList(): Promise<PullResult | null> {
+    if (Date.now() < pausedUntil) return null;
+    const t0 = Date.now();
+    try {
+      const list = await ea.list();
+      const at = nowIso();
+      const res = store.applyList(
+        list.Data.map((raw) => ({ core: fromListItem(raw), raw })),
+        at,
+      );
+      store.logPull(at, res, Date.now() - t0);
+      lastListAt = at;
+      say(
+        `list: ${res.total} lots · ${res.added} new · ${res.changed} changed · ${res.moved} with new bids · ${res.closed} closed · ${res.withdrawn} withdrawn (${Date.now() - t0} ms)`,
+      );
+      tell(hooks.list, res);
+      return res;
+    } catch (err) {
+      failed(err, 'the list');
+      return null;
+    }
+  }
+
+  /** Reads every used car for sale on the resale sites (Cars24 for now). */
+  async function pullResale(): Promise<ResalePull | null> {
+    if (Date.now() < resalePausedUntil) return null;
+    const t0 = Date.now();
+    try {
+      const { cars, total } = await readCars24();
+      const items = cars.flatMap((raw) => {
+        const listing = fromCars24(raw);
+        return listing ? [{ listing, raw }] : [];
+      });
+      const at = nowIso();
+      const res = store.applyResale('cars24', items, at);
+      store.logResalePull('cars24', at, res, Date.now() - t0);
+      lastResaleAt = at;
+      say(`resale: Cars24 ${res.total} cars of ${total ?? '?'} · ${res.added} new · ${res.repriced} new prices · ${res.gone} gone (${Date.now() - t0} ms)`);
+      tell(hooks.resale, 'cars24', res);
+      return res;
+    } catch (err) {
+      if (err instanceof Refused) {
+        resalePausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
+        say(`REFUSED while reading Cars24: ${err.message}. Its reading waits 30 minutes. If it lasts, ask Cars24 to allow the collector.`);
+      } else {
+        say(`error while reading Cars24: ${(err as Error).message}`);
+      }
+      return null;
+    }
+  }
+
+  async function readDetail(id: number): Promise<void> {
+    try {
+      const raw = await ea.detail(id);
+      const at = nowIso();
+      if (!raw) {
+        store.detailMissing(id, at);
+        return;
+      }
+      const changed = store.saveDetail(id, fromDetail(raw), raw, at);
+      counters.details += 1;
+      if (changed.length) say(`lot ${id}: its description changed (${changed.join(', ')})`);
+      tell(hooks.detail, id, changed);
+    } catch (err) {
+      failed(err, `the page of lot ${id}`);
+    }
+  }
+
+  /** Reads the details of up to `limit` lots that need them; new lots come first. */
+  async function readDetails(limit: number): Promise<number> {
+    let done = 0;
+    while (done < limit && !stopping) {
+      if (Date.now() < pausedUntil) break;
+      const ids = store.detailsDue(nowIso(), config.detailMaxAgeH, Math.min(25, limit - done));
+      if (!ids.length) break;
+      for (const id of ids) {
+        if (stopping || Date.now() < pausedUntil) break;
+        await readDetail(id);
+        done += 1;
+        if (done % 100 === 0) say(`details: ${done} lots read`);
+      }
+    }
+    return done;
+  }
+
+  // A bid on a lot we do not know means a new lot: read the list again, at most once a minute.
+  function pullSoon() {
+    if (extraPull || stopping) return;
+    extraPull = setTimeout(() => {
+      extraPull = null;
+      void pullList();
+    }, 60_000);
+  }
+
+  function listen(): Live {
+    live ??= startLive((msg) => {
+      const b = fromBid(msg);
+      if (!b) return;
+      const known = store.applyBid(b, nowIso());
+      if (known) counters.bids += 1;
+      else {
+        counters.unknownBids += 1;
+        pullSoon();
+      }
+      tell(hooks.bid, b, known);
+    }, say);
+    return live;
+  }
+
+  function status() {
+    const s = store.summary(nowIso());
+    say(
+      `status: ${s.open} open lots (${s.withDetails} with details) · ${s.closed} closed · ${s.withdrawn} withdrawn · ` +
+        `${s.bidsLastHour} bids in the last hour · ${s.resaleListed} cars on resale sites · live ${live ? live.state() : 'off'}`,
+    );
+  }
+
+  /** Waits, unless the engine stops first. */
+  const pause = (ms: number) => Promise.race([sleep(ms), stopped]);
+
+  return {
+    counters,
+    pullList,
+    pullResale,
+    readDetails,
+    listen,
+    status,
+
+    /** Runs until stop(): live bids, the list every few minutes, the resale sites every hour, the lot pages as they are due. */
+    async run(): Promise<void> {
+      say(
+        `collector started · list every ${config.listEverySec} s · details refreshed every ${config.detailMaxAgeH} h · ` +
+          `resale sites every ${config.resaleEverySec} s · database ${config.dbPath}`,
+      );
+      listen();
+      await pullList();
+      if (stopping) return;
+      timers.push(setInterval(() => void pullList(), config.listEverySec * 1000));
+      // The resale sites are other hosts: their reading runs beside the auction's, with its own pace. After a restart,
+      // a reading made a moment ago counts: the next one waits for its turn.
+      const lastResale = Date.parse(store.lastResalePullAt() ?? '') || 0;
+      const resaleIn = Math.max(0, lastResale + config.resaleEverySec * 1000 - Date.now());
+      timers.push(
+        setTimeout(() => {
+          if (stopping) return;
+          void pullResale();
+          timers.push(setInterval(() => void pullResale(), config.resaleEverySec * 1000));
+        }, resaleIn),
+      );
+      timers.push(setInterval(status, 5 * 60_000));
+      while (!stopping) {
+        const n = await readDetails(25);
+        if (!n) await pause(Date.now() < pausedUntil ? 60_000 : 20_000);
+      }
+    },
+
+    async stop(): Promise<void> {
+      if (stopping) return;
+      stopping = true;
+      wake?.();
+      for (const t of timers) clearInterval(t);
+      if (extraPull) clearTimeout(extraPull);
+      await live?.stop();
+    },
+
+    state(): EngineState {
+      const iso = (ms: number) => (ms > Date.now() ? new Date(ms).toISOString() : null);
+      return {
+        live: live ? live.state() : 'off',
+        lastBidAt: live?.lastBidAt()?.toISOString() ?? null,
+        lastListAt,
+        lastResaleAt,
+        pausedUntil: iso(pausedUntil),
+        resalePausedUntil: iso(resalePausedUntil),
+      };
+    },
+  };
+}
+
+export type Engine = ReturnType<typeof createEngine>;

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CARS, VALUED } from '../lib/data';
+import { CAR_BY_ID, CARS, isValued, VALUED, type Valued } from '../lib/data';
 import { ACCOUNT_HREF, emailOf, isPaid, isPro, lotHref, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import { loadSaleNews, NEWS_CHANNELS, saveSaleNews, type SaleNews } from '../lib/news';
 import { Icon, ScoreBadge } from '../components/bits';
@@ -84,13 +84,16 @@ function StepHead({ n, id, title, sub }: { n: number; id: string; title: string;
 
 function FreeStep() {
   const { t, account, spendFree } = useApp();
-  // The three best scores still open, the free example aside (everyone can read it already).
-  const picks = useMemo(() => {
+  // The three best scores still open, the free example aside (everyone can read it already). The same three for the
+  // whole visit, with their figures of the moment.
+  const ids = useMemo(() => {
     const now = Date.now();
     return VALUED.filter((c) => c.id !== SAMPLE_LOT && c.endsAt > now)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 3);
+      .slice(0, 3)
+      .map((c) => c.id);
   }, []);
+  const picks = ids.map((id) => CAR_BY_ID.get(id)).filter((c): c is Valued => !!c && isValued(c));
   const chosen = account.freeCar ? CARS.find((c) => c.id === account.freeCar) : undefined;
 
   return (

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ACCOUNT_HREF, ALERTS_HREF, CALENDAR_HREF, cx, EXTENSION_HREF, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
 import { DATA_AT } from '../lib/data';
+import { useLive } from '../lib/live';
 import { useUnread } from '../lib/unread';
 import { Icon, LangToggle, Logo } from './bits';
 
@@ -164,6 +165,7 @@ export function BottomNav({ route }: { route: Route }) {
 
 export function Footer() {
   const { t, f } = useApp();
+  const { state } = useLive();
   return (
     <footer className="foot">
       <div className="wrap foot__in">
@@ -178,7 +180,7 @@ export function Footer() {
         </nav>
         <p>{t('foot.legal')}</p>
         <p>
-          {t('foot.proto', { date: f.long(DATA_AT) })}{' '}
+          {state === 'file' ? t('foot.proto', { date: f.long(DATA_AT) }) : t('foot.live')}{' '}
           <a className="foot__a" href={MESSAGES_HREF}>
             {t('ms.footLink')}
           </a>

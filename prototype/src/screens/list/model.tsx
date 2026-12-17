@@ -2,8 +2,9 @@ import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { Fmt, T } from '../../lib/i18n';
 import { byEarly, CARS, specGroup, YEARS, type Band, type Car, type SpecGroup } from '../../lib/data';
 import { cx, lotHref, useApp } from '../../lib/app';
+import { useLive } from '../../lib/live';
 import { dayIdOf, noonOf } from '../../lib/sales';
-import { BandIcon, Countdown, Icon, ScoreBadge, SpecsTag } from '../../components/bits';
+import { BandIcon, BidAmount, Countdown, Icon, ScoreBadge, SpecsTag } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Sheet } from '../../components/chrome';
 import { Hide, useLocked } from '../../components/lock';
@@ -97,7 +98,12 @@ export function useListModel(ui: ListUi, setUi: (ui: ListUi) => void): ListModel
   const [sheet, setSheet] = useState<SheetName>(null);
   const [sortedAt, setSortedAt] = useState(() => Date.now());
 
-  const shown = useMemo(() => sortCars(CARS.filter((c) => matches(c, ui.filters, ui.q)), ui.sort, sortedAt), [ui, sortedAt]);
+  const { version } = useLive();
+  // Again with new data: a bid moves a car's verdict, a lot appears or leaves the sale.
+  const shown = useMemo(
+    () => sortCars(CARS.filter((c) => matches(c, ui.filters, ui.q)), ui.sort, sortedAt),
+    [ui, sortedAt, version], // eslint-disable-line react-hooks/exhaustive-deps
+  );
   const setFilters = (filters: Filters) => setUi({ ...ui, filters });
   const tags = activeTags(ui.filters, setFilters, t, f);
   const countText =
@@ -552,12 +558,12 @@ export function CarRow({ car }: { car: Car }) {
           <span className="row__lot d-only">{t('list.lot', { id: car.id })}</span>
         </p>
         <p className="row__live num m-only">
-          <b>{f.aed(car.bid)}</b>
+          <BidAmount car={car} />
           <Countdown endsAt={car.endsAt} />
         </p>
       </div>
       <div className="row__bid d-only num">
-        <b>{f.aed(car.bid)}</b>
+        <BidAmount car={car} />
         <small>{t('list.bids', { n: car.bids })}</small>
       </div>
       <div className="row__time d-only">

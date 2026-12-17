@@ -1,0 +1,205 @@
+// Follows the Raynlens server, when it serves the page: each new bid, the lots that appear or change, and where its
+// collection stands. The lots come first with the number of their last change (lib/snapshot.ts); the page then asks for
+// the changes after it, as server-sent events, and puts them in the lists of lib/data.ts. It draws them at most once a
+// second, all together, so that the figures of one drawing always agree.
+//
+// Without the server (the page alone, or the server not answering), the page keeps the data of its own file.
+
+import { useSyncExternalStore } from 'react';
+import { publish, takeAll, takeBid, takeDataAt, takeLots } from './data';
+import { apiBase, readLive, snapshot, type SnapshotLot } from './snapshot';
+
+/**
+ * file        the page reads its own file: the data of one moment
+ * connecting  the page asks the server for the changes
+ * live        the server follows the sale, and the page follows the server
+ * paused      the server does not read the sale for now (Emirates Auction asked it to wait, or it only serves its data)
+ * lost        the page lost the server: it tries again by itself, and catches up on what it missed
+ */
+export type LiveState = 'file' | 'connecting' | 'live' | 'paused' | 'lost';
+
+export interface Live {
+  state: LiveState;
+  /** When the server last received a bid from Emirates Auction (ms), or null. */
+  lastBidAt: number | null;
+  /** Goes up at each drawing of new data. */
+  version: number;
+}
+
+/** The status the server sends every half minute (server/src/main.ts): only what the page reads of it. */
+interface Status {
+  collecting?: boolean;
+  collector?: { live?: string; lastBidAt?: string | null; lastListAt?: string | null; pausedUntil?: string | null } | null;
+}
+
+/** At most one drawing a second: near the closes, bids come several a second. */
+const DRAW_EVERY_MS = 1_000;
+/** How long a bid that just moved stays lit. */
+const FRESH_MS = 2_500;
+/** If the server cannot give the lots again, the page tries again this long after. */
+const RETRY_MS = 5_000;
+/** The changes kept while the lots are read again: the older ones are in the next reading anyway. */
+const WAITING_MAX = 5_000;
+
+let live: Live = { state: apiBase() && snapshot().live ? 'connecting' : 'file', lastBidAt: null, version: 0 };
+const listeners = new Set<() => void>();
+
+function set(change: Partial<Live>) {
+  live = { ...live, ...change };
+  for (const l of listeners) l();
+}
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}
+
+/** Where the page stands with the server; the page draws again when it changes, and at each drawing of new data. */
+export function useLive(): Live {
+  return useSyncExternalStore(subscribe, () => live);
+}
+
+export const liveNow = () => live;
+
+// ---------------------------------------------------------------- drawing the changes
+
+/** The cars whose bid moved since the last drawing, then when each was drawn. */
+const moved = new Set<string>();
+const movedAt = new Map<string, number>();
+let drawTimer: number | undefined;
+let drawnAt = 0;
+
+function draw() {
+  drawTimer = undefined;
+  drawnAt = Date.now();
+  publish();
+  for (const id of moved) movedAt.set(id, drawnAt);
+  moved.clear();
+  set({ version: live.version + 1 });
+}
+
+/** Draws the changes, at most once a second. */
+function changed() {
+  if (drawTimer !== undefined) return;
+  drawTimer = window.setTimeout(draw, Math.max(0, drawnAt + DRAW_EVERY_MS - Date.now()));
+}
+
+/** True for a moment after a live bid moved the car's price: its amount then lights up (components/bits.tsx). */
+export function freshBid(id: string): boolean {
+  const at = movedAt.get(id);
+  return at !== undefined && Date.now() - at < FRESH_MS;
+}
+
+// ---------------------------------------------------------------- the connection
+
+interface Cursor {
+  run: string;
+  seq: number;
+}
+
+const cursorOf = (id: string): Cursor | null => {
+  const m = /^([0-9a-z]+)\.(\d+)$/.exec(id);
+  return m ? { run: m[1], seq: Number(m[2]) } : null;
+};
+
+/** Starts following the server, if it serves the page. Returns how to stop. */
+export function startLive(): () => void {
+  const api = apiBase();
+  const first = snapshot().live;
+  if (!api || !first) return () => {};
+
+  let at: Cursor = { run: first.run, seq: first.seq };
+  let source: EventSource | null = null;
+  let stopped = false;
+  /** While the lots are read again, the changes wait, then those after the new reading go in. */
+  let reloading: Promise<void> | null = null;
+  let waiting: { cursor: Cursor; take(): void }[] = [];
+  let retry: number | undefined;
+
+  /** A change in order: in this run of the server, after the last one taken. */
+  function take(id: string, apply: () => void) {
+    const c = cursorOf(id);
+    if (!c) return;
+    if (reloading) {
+      waiting.push({ cursor: c, take: apply });
+      if (waiting.length > WAITING_MAX) waiting.splice(0, waiting.length - WAITING_MAX);
+      return;
+    }
+    if (c.run !== at.run || c.seq <= at.seq) return;
+    at = c;
+    apply();
+    changed();
+  }
+
+  async function reload(): Promise<void> {
+    try {
+      const s = await readLive(api!);
+      if (stopped) return;
+      takeAll(s);
+      if (s.live) at = { run: s.live.run, seq: s.live.seq };
+      const after = waiting.filter((w) => w.cursor.run === at.run && w.cursor.seq > at.seq).sort((a, b) => a.cursor.seq - b.cursor.seq);
+      for (const w of after) {
+        at = w.cursor;
+        w.take();
+      }
+      waiting = [];
+      reloading = null;
+      changed();
+    } catch {
+      if (stopped) return;
+      retry = window.setTimeout(() => void reload(), RETRY_MS);
+    }
+  }
+
+  function readAgain() {
+    if (reloading) return;
+    reloading = reload();
+  }
+
+  function onStatus(text: string) {
+    let s: Status;
+    try {
+      s = JSON.parse(text) as Status;
+    } catch {
+      return;
+    }
+    const c = s.collector;
+    if (c?.lastListAt) takeDataAt(Date.parse(c.lastListAt));
+    const following = s.collecting === true && !!c && c.live === 'Connected' && !c.pausedUntil;
+    set({ state: following ? 'live' : 'paused', lastBidAt: c?.lastBidAt ? Date.parse(c.lastBidAt) : live.lastBidAt });
+  }
+
+  function open() {
+    // After this, the browser itself comes back after a cut, giving the last change it saw (Last-Event-ID).
+    const es = new EventSource(`${api}live?since=${encodeURIComponent(`${at.run}.${at.seq}`)}`);
+    source = es;
+    es.addEventListener('bid', (e) => {
+      const d = JSON.parse(e.data) as { id: number; price: number | null; bids: number; endsAt: string | null };
+      take(e.lastEventId, () => {
+        if (takeBid(d.id, d.price, d.bids, d.endsAt)) moved.add(String(d.id));
+      });
+    });
+    es.addEventListener('lots', (e) => {
+      const d = JSON.parse(e.data) as { lots: SnapshotLot[]; drop: number[] };
+      take(e.lastEventId, () => takeLots(d.lots, d.drop));
+    });
+    es.addEventListener('reload', () => readAgain());
+    es.addEventListener('status', (e) => onStatus(e.data));
+    es.onerror = () => {
+      if (stopped) return;
+      set({ state: 'lost' });
+      // Closed for good (the server answered with an error): open again a little later, from the last change taken.
+      if (es.readyState === EventSource.CLOSED) {
+        source = null;
+        retry = window.setTimeout(open, RETRY_MS);
+      }
+    };
+  }
+
+  open();
+  return () => {
+    stopped = true;
+    source?.close();
+    window.clearTimeout(retry);
+  };
+}

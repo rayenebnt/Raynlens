@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { AppProvider, cx, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
 import { byEarly, CAR_BY_ID, carAt, DATA_AT, isEarly, isValued, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
+import { startLive, useLive } from '../../lib/live';
 import { Countdown, Icon, LangToggle, Logo, ScoreBadge } from '../../components/bits';
 import { Hide, Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
@@ -21,6 +22,8 @@ import { usePage, type Here } from './usePage';
 const SITE_URL = 'https://claude.ai/artifact/WWgLXVmk4C91HT4uNRfqnr';
 
 export function PanelApp() {
+  // With a Raynlens server, the panel's lots follow the sale as the site's do (lib/live.ts).
+  useEffect(() => startLive(), []);
   return (
     <AppProvider>
       <Panel />
@@ -30,6 +33,7 @@ export function PanelApp() {
 
 function Panel() {
   const { t, f, lang, account } = useApp();
+  const { state } = useLive();
   const here = usePage();
   const hereRef = useRef(here);
   hereRef.current = here;
@@ -81,7 +85,7 @@ function Panel() {
         </UnlockAs.Provider>
       </main>
       <footer className="xp-foot">
-        <p className="num">{t('x.dataAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</p>
+        <p className="num">{state === 'live' ? t('x.dataLive') : t('x.dataAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</p>
         <p>{t('x.legal')}</p>
       </footer>
       <Dialogs />
@@ -196,6 +200,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
 /** The bid as the page shows it now, and the time left. */
 function LiveNow({ car, live }: { car: Car; live: boolean }) {
   const { t, f } = useApp();
+  const { state } = useLive();
   return (
     <dl className="livebox">
       <div>
@@ -208,6 +213,8 @@ function LiveNow({ car, live }: { car: Car; live: boolean }) {
                 <i className="xp-dot" aria-hidden="true" />
                 {t('x.livePage')}
               </span>
+            ) : state === 'live' ? (
+              t('car.seenLive')
             ) : (
               t('car.seenAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })
             )}
@@ -239,10 +246,11 @@ function Alert({ car }: { car: Car }) {
 
 function Unknown() {
   const { t, f } = useApp();
+  const { state } = useLive();
   return (
     <section className="xp-note">
       <h1 className="xp-h">{t('x.unknownTitle')}</h1>
-      <p>{t('x.unknown', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</p>
+      <p>{state === 'file' ? t('x.unknown', { date: f.day(DATA_AT), time: f.time(DATA_AT) }) : t('x.unknownLive')}</p>
     </section>
   );
 }

@@ -1,0 +1,180 @@
+import assert from 'node:assert/strict';
+import { request } from 'node:http';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { gunzipSync } from 'node:zlib';
+import { fromListItem } from '../../collector/src/normalize.ts';
+import { openStore } from '../../collector/src/store.ts';
+import type { RawListItem } from '../../collector/src/types.ts';
+import { createFeed } from '../src/feed.ts';
+import { createPhotos } from '../src/photos.ts';
+import { createWeb } from '../src/web.ts';
+
+// A small photo (16 x 12), as the photo server would send it.
+const JPEG = Buffer.from(
+  '/9j/4AAQSkZJRgABAQAAAQABAAD/2wCEAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSgBBwcHCggKEwoKEygaFhooKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKP/AABEIAAwAEAMBEQACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/ALNfBH2wUAFABQB//9k=',
+  'base64',
+);
+
+const item = (id: number, over: Partial<RawListItem> = {}): RawListItem => ({
+  Id: id,
+  Title: `2020 Example Car ${id}`,
+  Year: 2020,
+  Odometer: 50000,
+  Tags: [],
+  CurrentPriceStr: '10,000',
+  Bids: 1,
+  EndDate: '2026-12-20T18:00:00',
+  MinIncrement: 100,
+  MainImage: `https://cdn.example/${id}/[w]x[h].jpg`,
+  ...over,
+});
+
+const store = openStore(':memory:');
+store.applyList([item(1), item(2)].map((raw) => ({ core: fromListItem(raw), raw })), '2026-12-17T08:00:00.000Z');
+const root = mkdtempSync(join(tmpdir(), 'raynlens-web-'));
+const site = join(root, 'site');
+mkdirSync(join(site, 'assets'), { recursive: true });
+writeFileSync(join(site, 'index.html'), '<!DOCTYPE html><html><head><title>Raynlens</title></head><body></body></html>');
+writeFileSync(join(site, 'assets', 'app-abc.js'), `console.log(${JSON.stringify('x'.repeat(4000))});`);
+writeFileSync(join(site, '.secret'), 'no');
+writeFileSync(join(root, 'outside.txt'), 'no');
+const asked: string[] = [];
+const photos = createPhotos(
+  join(root, 'photos'),
+  (id) => store.getLot(id)?.image ?? null,
+  () => {},
+  async (url) => {
+    asked.push(url);
+    return { status: 200, data: new Uint8Array(JPEG) };
+  },
+);
+const feed = createFeed(store, photos.spotOf);
+const web = createWeb({ feed, photos, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+let base = '';
+
+before(async () => {
+  const at = await web.listen(0, '127.0.0.1');
+  base = `http://127.0.0.1:${at.port}`;
+});
+after(async () => {
+  await web.close();
+  store.close();
+});
+
+/** A request with the path sent exactly as written (fetch would tidy up "..", as browsers do). */
+function raw(path: string, method = 'GET', headers: Record<string, string> = {}) {
+  return new Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: Buffer }>((ok, fail) => {
+    const req = request(`${base}${path}`, { method, headers }, (res) => {
+      const chunks: Buffer[] = [];
+      res.on('data', (c: Buffer) => chunks.push(c));
+      res.on('end', () => ok({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }));
+    });
+    req.on('error', fail);
+    req.end();
+  });
+}
+
+/** Reads a stream of server-sent events until `until` holds, then closes it. */
+async function events(path: string, until: (text: string) => boolean, headers: Record<string, string> = {}, then?: () => void) {
+  const ctl = new AbortController();
+  const res = await fetch(`${base}${path}`, { headers, signal: ctl.signal });
+  assert.equal(res.headers.get('content-type'), 'text/event-stream; charset=utf-8');
+  const reader = res.body!.getReader();
+  const dec = new TextDecoder();
+  let text = '';
+  let fired = false;
+  while (!until(text)) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    text += dec.decode(value);
+    if (!fired && then && text.includes('event: status')) {
+      fired = true;
+      then();
+    }
+  }
+  ctl.abort();
+  return text;
+}
+
+test('the site, told that its data are live', async () => {
+  const res = await fetch(`${base}/`);
+  assert.equal(res.status, 200);
+  const html = await res.text();
+  assert.match(html, /<meta name="raynlens:api" content="api\/">\n<\/head>/);
+  assert.equal(res.headers.get('cache-control'), 'no-cache');
+  assert.match(res.headers.get('content-security-policy') ?? '', /default-src 'self'/);
+  assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+});
+
+test('its scripts, compressed and kept for good', async () => {
+  const res = await raw('/assets/app-abc.js', 'GET', { 'Accept-Encoding': 'gzip' });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers['content-encoding'], 'gzip');
+  assert.equal(res.headers['cache-control'], 'public, max-age=31536000, immutable');
+  assert.match(gunzipSync(res.body).toString(), /^console\.log/);
+});
+
+test('nothing outside the site, nothing hidden, nothing but reading', async () => {
+  for (const path of ['/../outside.txt', '/%2e%2e/outside.txt', '/assets/..%2f..%2foutside.txt', '/.secret', '/missing.js']) {
+    assert.equal((await raw(path)).status, 404, path);
+  }
+  assert.equal((await raw('/%00')).status, 400);
+  const post = await raw('/api/lots', 'POST');
+  assert.equal(post.status, 405);
+  assert.equal(post.headers.allow, 'GET, HEAD');
+});
+
+test('the lots, with the cursor to follow them, and not sent again when unchanged', async () => {
+  const res = await fetch(`${base}/api/lots`);
+  assert.equal(res.status, 200);
+  const snap = (await res.json()) as ReturnType<typeof feed.snapshot>;
+  assert.equal(snap.lots.length, 2);
+  assert.equal(snap.live?.seq, 0);
+  assert.match(snap.lots[0]?.photo?.sheet ?? '', /^photos\/lot\/1-[0-9a-f]{10}\.jpg$/);
+  const etag = res.headers.get('etag')!;
+  assert.equal((await raw('/api/lots', 'GET', { 'If-None-Match': etag })).status, 304);
+  assert.equal((await fetch(`${base}/api/status`).then((r) => r.json()) as { ok: boolean }).ok, true);
+});
+
+test('the extension may read the data; other sites may not', async () => {
+  const ext = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
+  assert.equal((await raw('/api/lots', 'GET', { Origin: ext })).headers['access-control-allow-origin'], ext);
+  assert.equal((await raw('/api/lots', 'GET', { Origin: 'https://elsewhere.example' })).headers['access-control-allow-origin'], undefined);
+});
+
+test('the live changes: a bid as it comes, a replay from a cursor, a reload when the cursor is lost', async () => {
+  const cursor = feed.cursor;
+  const bid = { id: 1, price: 12_000, bids: 4, endsAt: '2026-12-20T14:03:00.000Z', approved: null };
+  const live = await events(`/api/live?since=${cursor}`, (t) => t.includes('event: bid'), {}, () => {
+    store.applyBid(bid, '2026-12-17T08:01:00.000Z');
+    feed.bid(bid);
+  });
+  assert.match(live, /^retry: 3000/);
+  assert.match(live, /event: status\ndata: \{"ok":true\}/);
+  assert.match(live, /id: [0-9a-z]+\.1\nevent: bid\ndata: \{"id":1,"price":12000,"bids":4,"endsAt":"2026-12-20T14:03:00.000Z"\}/);
+
+  // Back after losing the connection: the browser gives the last event it saw, and gets what it missed.
+  const replay = await events('/api/live', (t) => t.includes('event: status'), { 'Last-Event-ID': cursor });
+  assert.match(replay, /event: bid/);
+  assert.doesNotMatch(replay, /event: reload/);
+
+  const lost = await events('/api/live?since=old.3', (t) => t.includes('event: status'));
+  assert.match(lost, /event: reload/);
+});
+
+test('the photos: downloaded once, at the site shape, under an address that changes with the photo', async () => {
+  // Lot 1 by its id: the bid above moved its end, so it is no longer first in the list.
+  const name = feed.snapshot().lots.find((l) => l.id === 1)!.photo!.sheet.slice('photos/lot/'.length);
+  const first = await raw(`/photos/lot/${name}`);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers['content-type'], 'image/jpeg');
+  assert.equal(first.headers['cache-control'], 'public, max-age=31536000, immutable');
+  assert.deepEqual(asked, ['https://cdn.example/1/320x240.jpg']);
+  assert.equal((await raw(`/photos/lot/${name}`)).status, 200);
+  assert.equal(asked.length, 1, 'kept after the first time');
+  assert.equal((await raw('/photos/lot/1-0000000000.jpg')).status, 404, 'not the photo the lot has now');
+  assert.equal((await raw('/photos/lot/..%2f..%2foutside.txt')).status, 404);
+});

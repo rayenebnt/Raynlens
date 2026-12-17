@@ -1,7 +1,7 @@
 import { CARS, isValued, type Car } from '../lib/data';
 import { ALERTS_HREF, cx, isPro, lotHref, SALE_HREF, useApp } from '../lib/app';
 import { useEvery } from '../lib/time';
-import { BandIcon, Countdown, Icon, ScoreBadge } from '../components/bits';
+import { BandIcon, BidAmount, Countdown, Icon, ScoreBadge } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, useLocked } from '../components/lock';
 import { RoomMeter } from './list/ListPicks';
@@ -187,7 +187,7 @@ function RowBody({ car }: { car: Car }) {
         <div>
           <dt className="lbl">{t('car.currentBid')}</dt>
           <dd className="num">
-            <b>{f.aed(car.bid)}</b>
+            <BidAmount car={car} />
             <small>{t('list.bids', { n: car.bids })}</small>
           </dd>
         </div>

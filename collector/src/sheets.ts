@@ -74,6 +74,12 @@ export function fitPhoto(src: Rgba): Rgba {
   return out;
 }
 
+/** One photo alone at the site's shape, as the Raynlens server serves it. Throws when the photo does not decode. */
+export function fitJpeg(bytes: Uint8Array): Uint8Array {
+  const photo = fitPhoto(jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: 20 }));
+  return new Uint8Array(jpeg.encode(photo, QUALITY).data);
+}
+
 /** Draws a photo in its cell of the sheet, the cell's margin filled with the photo's edge pixels. */
 export function drawCell(photo: Rgba, sheet: Rgba, cellX: number, cellY: number): void {
   for (let y = 0; y < CELL_H; y++) {

@@ -1,10 +1,12 @@
 // Builds the browser extension (Chrome, Edge, Brave, Opera) into dist-extension/, and packs it as dist-extension.zip:
-//   npm run build:ext
+//   npm run build:ext                                        the extension reads the data it carries
+//   RAYNLENS_SERVER=https://… npm run build:ext              it reads the Raynlens server's, live (../server)
 // Three builds share the site's code: the side panel (a React page), the content script (one classic script, its
-// styles inside) and the service worker. The collected data and Rubik come along; nothing is fetched from elsewhere.
+// styles inside) and the service worker. The collected data and Rubik come along: without a server, or when it does not
+// answer, the extension reads those.
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
-import { cp, mkdir, readFile, rm, stat } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -22,13 +24,32 @@ try {
   process.exit(1);
 }
 
+/** The server's address, as the code reads it (src/env.d.ts): https, or http on this computer for a trial. */
+function serverOf(raw) {
+  if (!raw) return '';
+  let url;
+  try {
+    url = new URL(raw);
+  } catch {
+    console.error(`RAYNLENS_SERVER is not an address: ${raw}`);
+    process.exit(1);
+  }
+  const here = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (!(url.protocol === 'https:' || (url.protocol === 'http:' && here)) || url.username || url.password || url.search || url.hash) {
+    console.error('RAYNLENS_SERVER must be an https address (http only on this computer), without a query or credentials.');
+    process.exit(1);
+  }
+  return url.origin + url.pathname.replace(/\/?$/, '/');
+}
+const server = serverOf(process.env.RAYNLENS_SERVER);
+
 await rm(out, { recursive: true, force: true });
 await rm(zip, { force: true });
 
 const shared = {
   configFile: false,
   logLevel: 'warn',
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', __RAYNLENS_SERVER__: JSON.stringify(server) },
 };
 
 // The side panel, with the manifest, the store texts and the icons (static/).
@@ -81,8 +102,12 @@ for (const subset of ['latin', 'arabic']) {
   }
 }
 
-// What the manifest names must be there.
+// What the manifest names must be there. With a server, the extension may read it (its lots and their changes only).
 const manifest = JSON.parse(await readFile(path.join(out, 'manifest.json'), 'utf8'));
+if (server) {
+  manifest.host_permissions.push(`${new URL(server).origin}/*`);
+  await writeFile(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+}
 const named = [
   manifest.background.service_worker,
   manifest.side_panel.default_path,
@@ -94,4 +119,7 @@ for (const file of named) await stat(path.join(out, file));
 
 execFileSync('zip', ['-q', '-r', '-X', zip, '.'], { cwd: out });
 const { size } = await stat(zip);
-console.log(`dist-extension/ and dist-extension.zip (${(size / 1e6).toFixed(1)} MB), version ${manifest.version}`);
+console.log(
+  `dist-extension/ and dist-extension.zip (${(size / 1e6).toFixed(1)} MB), version ${manifest.version}, ` +
+    (server ? `reads ${server}` : 'reads the data it carries'),
+);
