@@ -1,5 +1,4 @@
 import { VALUED, type Valued } from '../lib/data';
-import { discountOf, NEGOTIATION } from '../lib/money';
 import { dayIdOf, firstDay, noonOf } from '../lib/sales';
 import { CALENDAR_HREF, cx, lotHref, METHOD_HREF, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
@@ -237,11 +236,10 @@ function ExampleCard({ car }: { car: Valued }) {
   );
 }
 
-/** Resale value = buyer's discount + current bid + costs + profit, then the max bid that keeps the margin. */
+/** Resale value = current bid + costs + profit, then the max bid that keeps the margin. */
 function ExampleMath({ car }: { car: Valued }) {
   const { t, f } = useApp();
-  const discount = discountOf(car.resale);
-  const whole = Math.max(car.resale, discount + car.bid + car.costs);
+  const whole = Math.max(car.resale, car.bid + car.costs);
   const part = (v: number) => `${(Math.max(0, v) / whole) * 100}%`;
   return (
     <section className="home__sec exm" aria-labelledby="exm-t">
@@ -257,9 +255,8 @@ function ExampleMath({ car }: { car: Valued }) {
             <div
               className="split"
               role="img"
-              aria-label={t('ex.fig', { bid: f.aed(car.bid), neg: f.aed(discount), costs: f.aed(car.costs), profit: f.aed(car.profit) })}
+              aria-label={t('ex.fig', { bid: f.aed(car.bid), costs: f.aed(car.costs), profit: f.aed(car.profit) })}
             >
-              <i className="split__neg" style={{ width: part(discount) }} />
               <i className="split__likely" style={{ width: part(car.bid) }} />
               <i className="split__costs" style={{ width: part(car.costs) }} />
               <i className="split__profit" style={{ width: part(car.profit) }} />
@@ -271,13 +268,6 @@ function ExampleMath({ car }: { car: Valued }) {
                   <small>{t('ex.resaleD', { n: car.compsTotal })}</small>
                 </dt>
                 <dd className="num">{f.aed(car.resale)}</dd>
-              </div>
-              <div className="exm__row">
-                <dt>
-                  <i className="sw sw--neg" aria-hidden="true" />− {t('ex.neg')}
-                  <small>{t('ex.negD', { pct: f.share(NEGOTIATION) })}</small>
-                </dt>
-                <dd className="num">{f.aed(-discount)}</dd>
               </div>
               <div className="exm__row">
                 <dt>

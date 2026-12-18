@@ -2,7 +2,7 @@
 // price the page shows now. The worker makes them from the collected data with the site's own rules (lib/car.ts,
 // lib/money.ts).
 
-import { adviceOf, basisOf, carOf, fixesOf, isEarlyBid, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
+import { adviceOf, carOf, fixesOf, isEarlyBid, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
 import type { NoValue, RepairOp, Repairs, Snapshot } from '../lib/snapshot';
 
@@ -43,7 +43,7 @@ export interface Lite {
   at: string;
   /** The example whose figures everyone sees. */
   sample: string;
-  /** Without the repairs, which each lot has its own: fees, VAT, yard and the size of the car. */
+  /** Without the repairs, which each lot has its own. */
   bases: Omit<CostBasis, 'repairs'>[];
   lots: Record<string, LiteLot>;
 }
@@ -54,7 +54,7 @@ export function liteOf(snap: Snapshot): Lite {
   const index = new Map<string, number>();
   const lots: Record<string, LiteLot> = {};
   for (const c of cars) {
-    const { repairs: _, ...basis } = basisOf(c);
+    const basis: Omit<CostBasis, 'repairs'> = { fees: c.fees, vat: c.vat, city: c.city };
     const key = JSON.stringify(basis);
     let i = index.get(key);
     if (i === undefined) {

@@ -8,7 +8,6 @@ import {
   DATA_AT,
   depositAt,
   depositPrice,
-  FEE_SHORT,
   fixesOf,
   GONE,
   heavyOf,
@@ -22,7 +21,7 @@ import {
   type Valued,
   type Watch,
 } from '../../lib/data';
-import { COST_GROUPS, costLines, costsAt, discountOf, isLarge, marginAt, NEGOTIATION, outlayAt, profitAt, VAT_RATE, type CostKey } from '../../lib/money';
+import { costLines, costsAt, marginAt, outlayAt, profitAt, VAT_RATE, type CostKey } from '../../lib/money';
 import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
@@ -278,14 +277,9 @@ function HallPasses({ car }: { car: Car }) {
 
 // ---------------------------------------------------------------- what the car costs in all
 
-type Part = 'price' | 'fees' | 'repairs' | 'selling';
-const PARTS: Part[] = ['price', 'fees', 'repairs', 'selling'];
-const PART_LABEL: Record<Part, 'tc.price' | 'tc.fees' | 'fee.repairs' | 'fee.selling'> = {
-  price: 'tc.price',
-  fees: 'tc.fees',
-  repairs: 'fee.repairs',
-  selling: 'fee.selling',
-};
+type Part = 'price' | 'fees' | 'repairs';
+const PARTS: Part[] = ['price', 'fees', 'repairs'];
+const PART_LABEL: Record<Part, 'tc.price' | 'tc.fees' | 'fee.repairs'> = { price: 'tc.price', fees: 'tc.fees', repairs: 'fee.repairs' };
 
 /** Brings the repairs detail of the analysis into view. */
 function toRepairs() {
@@ -302,9 +296,9 @@ const heavyWords = (car: Car, lang: Lang) =>
     .join(', ');
 
 /**
- * What the buyer pays in all if they win the car, until it is sold again: its price, the fees, the repairs, which the bar
- * and the type bring forward, and the costs of selling it. At an opening bid, at the max bid, as in the breakdown. Locked,
- * the figures blur and the bar, which would give their shares away, is not drawn.
+ * What the buyer pays in all if they win the car: its price, the fees, and the repairs, which the bar and the type bring
+ * forward. At an opening bid, at the max bid, as in the breakdown. Locked, the figures blur and the bar, which would give
+ * their shares away, is not drawn.
  */
 export function TotalCost({ car }: { car: Car }) {
   const { t, f, lang } = useApp();
@@ -314,20 +308,14 @@ export function TotalCost({ car }: { car: Car }) {
   // A car of a live sale with no price yet (Marhaba): the costs that do not depend on the price, and the bid to add.
   const noPrice = !!car.hall && !car.bid;
   const price = early && isValued(car) ? car.maxBid : car.bid;
-  const basis = basisOf(car);
-  const o = outlayAt(basis, price);
+  const o = outlayAt(basisOf(car), price);
   // Heavy damage declared (Marhaba): no repair price covers it, so the total leaves the repairs out and says why.
   const heavy = heavyOf(car).length > 0;
   const r = heavy ? null : car.repairs;
   const typical = r?.basis === 'typical';
-  const amount: Record<Part, number> = { price: o.price, fees: o.sale + o.road, repairs: o.repairs ?? 0, selling: o.selling };
+  const amount: Record<Part, number> = { price: o.price, fees: o.sale + o.road, repairs: o.repairs ?? 0 };
   const total = Math.max(1, o.total);
-  const aedOf = (p: Part) => ((p === 'repairs' && typical) || p === 'selling' ? '≈\u00a0' : '') + f.aed(amount[p]);
-  // The costs of selling it, one by one: estimates.
-  const selling = costLines(basis, price)
-    .filter((x) => (COST_GROUPS.selling as readonly CostKey[]).includes(x.key))
-    .map((x) => `${t(FEE_SHORT[x.key])} ≈\u00a0${f.num(x.amount)}`)
-    .join(' · ');
+  const aedOf = (p: Part) => (p === 'repairs' && typical ? '≈\u00a0' : '') + f.aed(amount[p]);
   // Where each part starts along the bar and how wide it is, as shares of the total: for the tip over the bar.
   const spans = PARTS.reduce<Record<Part, [number, number]>>(
     (acc, p, i) => {
@@ -335,7 +323,7 @@ export function TotalCost({ car }: { car: Car }) {
       acc[p] = [from, amount[p] / total];
       return acc;
     },
-    { price: [0, 0], fees: [0, 0], repairs: [0, 0], selling: [0, 0] },
+    { price: [0, 0], fees: [0, 0], repairs: [0, 0] },
   );
   const tipAt = hot ? spans[hot][0] + spans[hot][1] / 2 : 0;
   const shareOf = (p: Part) => f.share(amount[p] / total);
@@ -386,7 +374,6 @@ export function TotalCost({ car }: { car: Car }) {
               price: `${f.aed(amount.price)} (${shareOf('price')})`,
               fees: `${f.aed(amount.fees)} (${shareOf('fees')})`,
               repairs: r ? `${aedOf('repairs')} (${shareOf('repairs')})` : t('fee.repairsNA'),
-              selling: `${aedOf('selling')} (${shareOf('selling')})`,
             })}
           >
             {PARTS.map(
@@ -454,16 +441,6 @@ export function TotalCost({ car }: { car: Car }) {
                 </button>
               </>
             )}
-          </small>
-        </li>
-        <li className={cx('tc__part', hot === 'selling' && 'is-hot')} {...hover('selling')}>
-          <i className="tc__key is-selling" aria-hidden="true" />
-          <span className="tc__name">{t('fee.selling')}</span>
-          <b className="tc__v num">
-            <Hide>{aedOf('selling')}</Hide>
-          </b>
-          <small className="tc__sub num">
-            <Hide>{selling}</Hide>
           </small>
         </li>
       </ul>
@@ -1052,7 +1029,6 @@ export function Breakdown({ car }: { car: Valued }) {
   const costs = early ? costsAt(basis, price) : car.costs;
   const profit = early ? profitAt(basis, car.resale, price) : car.profit;
   const margin = early ? marginAt(basis, car.resale, price) : car.margin;
-  const discount = discountOf(car.resale);
   return (
     <section className="sec" aria-labelledby="b-title">
       <div className="sec__head">
@@ -1076,12 +1052,6 @@ export function Breakdown({ car }: { car: Valued }) {
           <Tpl
             text={t('b.resaleHow', { n: car.compsTotal, low: '{low}', high: '{high}' })}
             parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
-          />
-        </p>
-        <p className="blk__how">
-          <Tpl
-            text={t('b.resaleNeg', { pct: '{pct}', aed: '{aed}' })}
-            parts={{ pct: f.share(NEGOTIATION), aed: <Hide>{f.aed(car.resale - discount)}</Hide> }}
           />
         </p>
         {car.valueNotes.length > 0 && (
@@ -1132,12 +1102,6 @@ export function Breakdown({ car }: { car: Valued }) {
               <dt>{t('m.resale')}</dt>
               <dd>
                 <Hide>{f.aed(car.resale)}</Hide>
-              </dd>
-            </div>
-            <div>
-              <dt>− {t('m.neg', { pct: f.share(NEGOTIATION) })}</dt>
-              <dd>
-                <Hide>{f.aed(-discount)}</Hide>
               </dd>
             </div>
             <div>
@@ -1444,70 +1408,49 @@ export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; 
   );
 }
 
-const COST_LABEL = {
+const COST_LABEL: Record<CostKey, 'fee.admin' | 'fee.vat' | 'fee.loading' | 'fee.possession' | 'fee.transfer' | 'fee.transport' | 'fee.repairs'> = {
   admin: 'fee.admin',
   vat: 'fee.vat',
   loading: 'fee.loading',
   possession: 'fee.possession',
   transfer: 'fee.transfer',
-  insurance: 'fee.insurance',
   transport: 'fee.transport',
   repairs: 'fee.repairs',
-  prep: 'fee.prep',
-  listing: 'fee.listing',
-  test: 'fee.test',
-  seller: 'fee.seller',
-} as const satisfies Record<CostKey, string>;
+};
 
-/** Every cost on top of the price: the lot's own fees and VAT, then the estimates, repairs, and selling the car again last. */
+/** Every cost on top of the price: the lot's own fees and VAT, then the estimates, repairs last. */
 export function CostsList({ car, price }: { car: Car; price: number }) {
   const { t, f } = useApp();
   const lines = costLines(basisOf(car), price);
-  const selling = (k: CostKey) => (COST_GROUPS.selling as readonly CostKey[]).includes(k);
-  const hint = (k: CostKey) => {
-    switch (k) {
-      case 'admin':
-        return t('fee.adminHint');
-      case 'vat':
-        return t('fee.vatHint');
-      case 'transfer':
-        return t('fee.transferHint');
-      case 'insurance':
-        return t('fee.insuranceHint');
-      case 'transport':
-        return car.city === null
-          ? t('fee.transportNA')
-          : car.city === 'dubai'
-            ? t('fee.transportLocal')
-            : t('fee.transportHint', { city: t(`city.${car.city}`) });
-      case 'repairs':
-        return t(car.repairs?.basis === 'report' ? 'fee.repairsReport' : car.repairs?.basis === 'damage' ? 'fee.repairsDamage' : 'fee.repairsTypical');
-      case 'prep':
-        return t(isLarge(car.body) ? 'fee.prepLarge' : 'fee.prepCar');
-      case 'listing':
-        return t('fee.listingHint');
-      case 'test':
-        return t('fee.testHint');
-      case 'seller':
-        return t('fee.sellerHint');
-      default:
-        return t('fee.termsHint');
-    }
-  };
-  const item = (x: (typeof lines)[number]) => (
-    <li key={x.key}>
-      <span>
-        {t(COST_LABEL[x.key])}
-        <small>{hint(x.key)}</small>
-      </span>
-      <b className="num">
-        <Hide>{f.aed(x.amount)}</Hide>
-      </b>
-    </li>
-  );
+  const hint = (k: CostKey) =>
+    k === 'admin'
+      ? t('fee.adminHint')
+      : k === 'vat'
+        ? t('fee.vatHint')
+        : k === 'transfer'
+          ? t('fee.transferHint')
+          : k === 'transport'
+            ? car.city === null
+              ? t('fee.transportNA')
+              : car.city === 'dubai'
+                ? t('fee.transportLocal')
+                : t('fee.transportHint', { city: t(`city.${car.city}`) })
+            : k === 'repairs'
+              ? t(car.repairs?.basis === 'report' ? 'fee.repairsReport' : car.repairs?.basis === 'damage' ? 'fee.repairsDamage' : 'fee.repairsTypical')
+              : t('fee.termsHint');
   return (
     <ul className="costs">
-      {lines.filter((x) => !selling(x.key)).map(item)}
+      {lines.map((x) => (
+        <li key={x.key}>
+          <span>
+            {t(COST_LABEL[x.key])}
+            <small>{hint(x.key)}</small>
+          </span>
+          <b className="num">
+            <Hide>{f.aed(x.amount)}</Hide>
+          </b>
+        </li>
+      ))}
       {!car.repairs && (
         <li>
           <span>
@@ -1535,8 +1478,6 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
           <b className="num muted">—</b>
         </li>
       )}
-      <li className="costs__hd lbl">{t('fee.sellingHd')}</li>
-      {lines.filter((x) => selling(x.key)).map(item)}
       <li className="costs__total">
         <span>{t('fee.total')}</span>
         <b className="num">

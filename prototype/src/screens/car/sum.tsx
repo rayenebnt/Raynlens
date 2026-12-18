@@ -1,15 +1,28 @@
-// The sum of a valued car, line by line as on a receipt: its resale value, less the buyer's discount, the price, the
-// auction's fees and VAT, transfer, insurance and transport, the repairs one by one and the costs of selling it again,
-// gives the profit. While the bid is far below the max bid, the sum is made at the max bid, and the profit is what the max
-// bid keeps. The same sum as the extension's box (content.ts), in its side panel and in the site's picture of the box.
+// The sum of a valued car, line by line as on a receipt: its resale value, less the price, the auction's fees and VAT,
+// transfer and transport, and the repairs one by one, gives the profit. While the bid is far below the max bid, the sum is
+// made at the max bid, and the profit is what the max bid keeps. The same sum as the extension's box (content.ts), in its
+// side panel and in the site's picture of the box.
 
 import { cx, useApp } from '../../lib/app';
-import { basisOf, FEE_SHORT, fixesOf, GONE, heavyOf, isEarly, repairsSay, type Valued } from '../../lib/data';
+import { basisOf, fixesOf, GONE, heavyOf, isEarly, repairsSay, type Valued } from '../../lib/data';
 import { priceKey } from '../../lib/house';
-import { COST_GROUPS, costLines, discountOf, NEGOTIATION, outlayAt, type CostKey, type CostLine } from '../../lib/money';
+import { costLines, outlayAt, type CostKey, type CostLine } from '../../lib/money';
 import type { RepairLine } from '../../lib/snapshot';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide } from '../../components/fx';
+
+/** The short name of each cost, for the details under its line. */
+const FEE_SHORT = {
+  admin: 'cx.admin',
+  vat: 'cx.vat',
+  loading: 'fee.loading',
+  possession: 'fee.possession',
+  transfer: 'cx.transfer',
+  transport: 'fee.transport',
+  repairs: 'fee.repairs',
+} as const;
+const SALE: CostKey[] = ['admin', 'vat', 'loading', 'possession'];
+const ROAD: CostKey[] = ['transfer', 'transport'];
 
 /** A repair's units: ×4, ×1–2; nothing for one. */
 const unitsOf = ([lo, hi]: [number, number]) => (hi <= 1 ? '' : lo === hi ? `×${hi}` : `×${lo}–${hi}`);
@@ -35,8 +48,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
   const basis = basisOf(car);
   const lines = costLines(basis, price);
   const o = outlayAt(basis, price);
-  const discount = discountOf(car.resale);
-  const profit = car.resale - discount - o.total;
+  const profit = car.resale - o.total;
   const rate = profit / Math.max(1, o.total);
   const r = car.repairs;
   const typical = r?.basis === 'typical';
@@ -51,7 +63,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
         : 'tc.at';
   const priceText = early ? <Hide>{f.aed(price)}</Hide> : f.aed(price);
   const n = r ? fixesOf(r) : 0;
-  const parts = (keys: readonly CostKey[]) => {
+  const parts = (keys: CostKey[]) => {
     const shown = lines.filter((x) => keys.includes(x.key));
     return shown.map((x: CostLine, i) => (
       <span key={x.key}>
@@ -101,21 +113,6 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
           <i className="sum__op" aria-hidden="true">
             −
           </i>
-          <span className="sum__name">{t('cx.neg')}</span>
-          <b className="sum__v num">
-            ≈&nbsp;<Hide>{f.aed(discount)}</Hide>
-          </b>
-          <small className="sum__sub">
-            <Tpl
-              text={t('cx.negD', { pct: '{pct}', aed: '{aed}' })}
-              parts={{ pct: f.share(NEGOTIATION), aed: <Hide>{f.aed(car.resale - discount)}</Hide> }}
-            />
-          </small>
-        </li>
-        <li className="sum__row">
-          <i className="sum__op" aria-hidden="true">
-            −
-          </i>
           <span className="sum__name">{t('tc.price')}</span>
           <b className="sum__v num">{priceText}</b>
         </li>
@@ -128,7 +125,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
             <b className="sum__v num">
               <Hide>{f.aed(o.sale)}</Hide>
             </b>
-            <small className="sum__sub num">{parts(COST_GROUPS.sale)}</small>
+            <small className="sum__sub num">{parts(SALE)}</small>
           </li>
         )}
         <li className="sum__row">
@@ -139,7 +136,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
           <b className="sum__v num">
             ≈&nbsp;<Hide>{f.aed(o.road)}</Hide>
           </b>
-          <small className="sum__sub num">{parts(COST_GROUPS.road)}</small>
+          <small className="sum__sub num">{parts(ROAD)}</small>
         </li>
         <li className="sum__row sum__row--rep">
           <i className="sum__op" aria-hidden="true">
@@ -185,16 +182,6 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
               </ul>
             </>
           )}
-        </li>
-        <li className="sum__row">
-          <i className="sum__op" aria-hidden="true">
-            −
-          </i>
-          <span className="sum__name">{t('fee.selling')}</span>
-          <b className="sum__v num">
-            ≈&nbsp;<Hide>{f.aed(o.selling)}</Hide>
-          </b>
-          <small className="sum__sub num">{parts(COST_GROUPS.selling)}</small>
         </li>
         <li className="sum__row sum__row--profit">
           <i className="sum__op" aria-hidden="true">

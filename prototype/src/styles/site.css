@@ -694,11 +694,6 @@
   height: 100%;
   border-radius: 2px;
 }
-/* The buyer's discount: money the resale value does not bring in, in a hatch. */
-.split__neg,
-.sw--neg {
-  background: repeating-linear-gradient(135deg, var(--ink-2) 0 1.5px, transparent 1.5px 4px);
-}
 .split__likely,
 .sw--likely {
   background: var(--line-2);
