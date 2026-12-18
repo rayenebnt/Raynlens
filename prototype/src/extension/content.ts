@@ -9,13 +9,13 @@
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
-import { atPrebid, markAt, priceOn, type Lite, type LiteLot, type Mark } from './lite';
+import { atPrebid, markAt, priceOn, type Lite, type LiteLot, type LiteRepair, type Mark } from './lite';
 import { isMessage, type Message, type PageInfo, type Room } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import { repairsSay, type Band } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
-import { outlayAt } from '../lib/money';
+import { costLines, outlayAt, type CostBasis, type CostKey, type CostLine } from '../lib/money';
 import { EXTENSION_SERVER } from '../lib/snapshot';
 import { isStill, ROLL_MS } from '../lib/fx';
 
@@ -657,6 +657,161 @@ function costHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | null)
   );
 }
 
+// ---------------------------------------------------------------- the sum (two proposals, until one is chosen)
+
+/** The proposal this build shows: a, the sum line by line; b, the result first, then the repairs and the fees. */
+const SUM: 'a' | 'b' = typeof __SUM_PROPOSAL__ === 'string' && __SUM_PROPOSAL__ === 'b' ? 'b' : 'a';
+
+type Verdict = Exclude<Mark, { band: 'none' }>;
+
+/** A repair's units, as the site writes them: ×4, ×1–2; nothing for one. */
+const unitsOf = (lo: number, hi: number) => (hi <= 1 ? '' : lo === hi ? `×${hi}` : `×${lo}–${hi}`);
+/** The box lists every repair up to this many; past it, the first six, and the others are in the full analysis. */
+const REPAIRS_ALL = 8;
+const REPAIRS_FIRST = 6;
+
+const FEE_LABEL = {
+  admin: 'fee.admin',
+  vat: 'fee.vat',
+  loading: 'fee.loading',
+  possession: 'fee.possession',
+  transfer: 'fee.transfer',
+  transport: 'fee.transport',
+  repairs: 'fee.repairs',
+} as const;
+const FEE_SHORT = {
+  admin: 'cx.admin',
+  vat: 'cx.vat',
+  loading: 'fee.loading',
+  possession: 'fee.possession',
+  transfer: 'cx.transfer',
+  transport: 'fee.transport',
+  repairs: 'fee.repairs',
+} as const;
+
+/**
+ * What the sum rests on, at the price it is made at: the max bid while the bid is still far below it (the profit there
+ * is what the max bid keeps), else the bid.
+ */
+function sumOf(lot: LiteLot, m: Verdict, locked: boolean, onPage: number | null) {
+  const terms = lite?.bases[lot.basis];
+  if (!terms) return null;
+  const hide = hider(locked);
+  const price = m.early ? m.maxBid : m.bid;
+  const basis: CostBasis = { ...terms, repairs: lot.repairs };
+  const lines = costLines(basis, price);
+  const o = outlayAt(basis, price);
+  const profit = m.resale - o.total;
+  const r = lot.repairs !== null && lot.repairsFrom && lot.repairsRange ? { from: lot.repairsFrom, ...lot.repairsRange } : null;
+  const priceText = m.early ? hide(f.aed(price)) : esc(f.aed(price));
+  const at = fill(t(m.early ? 'tc.atMax' : !lot.hall ? 'tc.at' : atPrebid(lot, onPage) ? 'tc.atPrebid' : 'tc.atStart', { aed: '{aed}' }), {
+    aed: priceText,
+  });
+  const repHow = r
+    ? fill(t(repairsSay(r.from, r.fixes, r.lines), { n: r.fixes, low: '{low}', high: '{high}' }), { low: hide(f.aed(r.low)), high: hide(f.aed(r.high)) })
+    : esc(t('fee.repairsNA'));
+  const repairs = r ? hide((r.from === 'typical' ? '\u2248\u00a0' : '') + f.aed(o.repairs ?? 0)) : '\u2014';
+  const profitHtml = locked
+    ? hide(f.aed(profit, true))
+    : `<span class="${profit >= 0 ? 'is-pos' : 'is-neg'}">${rollHtml('profit', 'signed', profit, f.aed(profit, true))}</span>`;
+  // The margin whole: unsigned when it is a gain, signed when it is a loss.
+  const rate = profit / Math.max(1, o.total);
+  const margin = fill(t('cx.margin', { pct: '{pct}', aed: '{aed}' }), { pct: hide(rate >= 0 ? f.share(rate) : f.spct(rate)), aed: hide(f.aed(o.total)) });
+  return { hide, lines, o, priceText, at, repHow, repairs, profitHtml, margin, typical: r?.from === 'typical' };
+}
+
+/** The repairs one by one: the first counted ones with what each adds, then what is to check, which is not counted. */
+function repairsListHtml(lot: LiteLot, hide: (s: string) => string, cls: string): string {
+  const all = lot.repairLines ?? [];
+  const fixes = all.filter((x) => x[1] === 'fix');
+  const checks = all.filter((x) => x[1] === 'check');
+  const shown = fixes.length > REPAIRS_ALL ? REPAIRS_FIRST : fixes.length;
+  const more = fixes.length - shown;
+  const name = ([op, , lo, hi]: LiteRepair) => {
+    const units = unitsOf(lo, hi);
+    // The units read left to right in Arabic too (an isolate): ×1–2, not 2–1×.
+    return `<span>${esc(t(`rp.op.${op}`))}${units ? ` <small class="num" dir="ltr">${units}</small>` : ''}</span>`;
+  };
+  const fixLi = (x: LiteRepair) => `<li>${name(x)}<b class="num">${hide(f.num(x[6]))}</b></li>`;
+  const checkLi = (x: LiteRepair) =>
+    `<li>${name(x)}<small class="num">${x[5] > 0 ? fill(t('rp.upTo', { aed: '{aed}' }), { aed: hide(f.num(x[5])) }) : esc(t('rp.byCause'))}</small></li>`;
+  return (
+    (fixes.length
+      ? `<ul class="${cls}">${fixes.slice(0, shown).map(fixLi).join('')}` +
+        `${more > 0 ? `<li class="is-more">${esc(t('cx.more', { n: more }))}</li>` : ''}</ul>`
+      : '') +
+    (checks.length ? `<p class="lbl reps__chk">${esc(t('cx.check'))}</p><ul class="${cls} is-check">${checks.map(checkLi).join('')}</ul>` : '')
+  );
+}
+
+/** Proposal A: the sum line by line, as on a receipt: the resale value, less the price, the fees and the repairs, gives the profit. */
+function sumHtmlA(lot: LiteLot, m: Verdict, locked: boolean, onPage: number | null): string {
+  const s = sumOf(lot, m, locked, onPage);
+  if (!s) return '';
+  const { hide, o } = s;
+  const parts = (keys: CostKey[]) =>
+    s.lines
+      .filter((x) => keys.includes(x.key))
+      .map((x) => `${esc(t(FEE_SHORT[x.key]))} ${x.estimate ? '\u2248\u00a0' : ''}${hide(f.num(x.amount))}`)
+      .join(' · ');
+  const row = (op: string, cls: string, name: string, value: string, sub: string, more = '') =>
+    `<li class="cx__row ${cls}"><i class="cx__op" aria-hidden="true">${op}</i><span class="cx__name">${name}</span>` +
+    `<b class="cx__v num">${value}</b>${sub ? `<small class="cx__sub">${sub}</small>` : ''}${more}</li>`;
+  return (
+    `<section class="cx" aria-label="${esc(t('cx.title'))}">` +
+    `<p class="lbl">${esc(t('cx.title'))}</p><p class="tc__at">${s.at}</p>` +
+    `<ul class="cx__rows">` +
+    row('', 'is-resale', esc(t('b.resale')), hide(f.aed(m.resale)), esc(t('v.confHint', { n: lot.comps }))) +
+    row('\u2212', 'is-price', esc(t('tc.price')), s.priceText, '') +
+    (o.sale > 0
+      ? row('\u2212', 'is-fees', esc(t(s.lines.some((x) => x.key === 'vat') ? 'cx.sale' : 'cx.saleOnly')), hide(f.aed(o.sale)), parts(['admin', 'vat', 'loading', 'possession']))
+      : '') +
+    row('\u2212', 'is-fees', esc(t('cx.road')), `\u2248\u00a0${hide(f.aed(o.road))}`, parts(['transfer', 'transport'])) +
+    row('\u2212', 'is-repairs', esc(t('fee.repairs')), s.repairs, s.repHow, repairsListHtml(lot, hide, 'reps')) +
+    row('=', 'is-profit', esc(t('v.profit')), s.profitHtml, s.margin) +
+    `</ul></section>`
+  );
+}
+
+/** Proposal B: the result first (the resale value less the total cost gives the profit), then the repairs and the fees, each in its block. */
+function sumHtmlB(lot: LiteLot, m: Verdict, locked: boolean, onPage: number | null): string {
+  const s = sumOf(lot, m, locked, onPage);
+  if (!s) return '';
+  const { hide, o } = s;
+  const fees = o.sale + o.road;
+  const amount: Record<Part, number> = { price: o.price, fees, repairs: o.repairs ?? 0 };
+  const total = Math.max(1, o.total);
+  const term = (label: string, value: string) => `<div class="eq__t"><span class="lbl">${esc(label)}</span><b class="num">${value}</b></div>`;
+  const name = (p: Part) => t(p === 'price' ? 'tc.price' : p === 'fees' ? 'tc.fees' : 'fee.repairs');
+  const shown = PARTS.filter((p) => amount[p] > 0);
+  const bar =
+    !locked && o.total > 0
+      ? `<div class="tc__bar" aria-hidden="true">${shown.map((p) => `<i class="tc__seg is-${p}" data-grow="${amount[p]}"></i>`).join('')}</div>` +
+        `<ul class="lg">${shown.map((p) => `<li class="is-${p}"><i class="tc__key" aria-hidden="true"></i>${esc(name(p))} <span class="num">${esc(f.share(amount[p] / total))}</span></li>`).join('')}</ul>`
+      : '';
+  const feeLi = (x: CostLine) =>
+    `<li><span>${esc(t(FEE_LABEL[x.key]))}</span><b class="num">${x.estimate ? '\u2248\u00a0' : ''}${hide(f.num(x.amount))}</b></li>`;
+  return (
+    `<section class="cx cx--b" aria-label="${esc(t('cx.title'))}">` +
+    `<p class="tc__at">${s.at}</p>` +
+    `<div class="eq">${term(t('b.resale'), hide(f.aed(m.resale)))}<i class="eq__op" aria-hidden="true">\u2212</i>` +
+    `${term(t('cx.cost'), hide((s.typical ? '\u2248\u00a0' : '') + f.aed(o.total)))}<i class="eq__op" aria-hidden="true">=</i>` +
+    `${term(t('v.profit'), s.profitHtml)}</div>` +
+    `<p class="eq__note">${s.margin}</p>` +
+    bar +
+    `</section>` +
+    `<section class="bk is-repairs" aria-label="${esc(t('fee.repairs'))}">` +
+    `<p class="bk__hd"><span class="bk__name"><i class="tc__key" aria-hidden="true"></i>${esc(t('fee.repairs'))}</span><b class="num">${s.repairs}</b></p>` +
+    `<p class="bk__how">${s.repHow}</p>` +
+    repairsListHtml(lot, hide, 'bk__list') +
+    `</section>` +
+    `<section class="bk is-fees" aria-label="${esc(t('tc.fees'))}">` +
+    `<p class="bk__hd"><span class="bk__name"><i class="tc__key" aria-hidden="true"></i>${esc(t('tc.fees'))}</span><b class="num">${hide(f.aed(fees))}</b></p>` +
+    `<ul class="bk__list">${s.lines.filter((x) => x.key !== 'repairs').map(feeLi).join('')}</ul>` +
+    `</section>`
+  );
+}
+
 const kpi = (cls: string, label: string, body: string) => `<div class="kpi ${cls}"><dt class="lbl">${esc(label)}</dt><dd>${body}</dd></div>`;
 
 function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }>, onPage: number | null): string {
@@ -677,12 +832,6 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
         unsure: () => t('adv.unsure', { max }),
         early: () => t(hall ? 'adv.earlyHall' : 'adv.early', { max }),
       }[m.advice]();
-  // The profit rolls with the effects on (the max bid shows at once); locked figures stay blurred look-alikes.
-  const roll = (key: string, fmt: 'aed' | 'signed' | 'int', value: number, text: string) => (locked ? hide(text) : rollHtml(key, fmt, value, text));
-  const profit = m.early
-    ? `<b>${esc(t('v.early'))}</b><small>${esc(t('v.earlyHint'))}</small>`
-    : `<b class="num ${locked ? '' : m.profit >= 0 ? 'is-pos' : 'is-neg'}">${roll('profit', 'signed', m.profit, f.aed(m.profit, true))}</b>` +
-      `<small class="num">${hide(f.pct(m.margin))} · ${esc(t('v.profitAt', { aed: f.aedK(m.bid) }))}</small>`;
   // Above the max bid, with the effects on: a plain red stop at the top.
   const stop =
     !locked && m.advice === 'over' && state.fx !== 'off'
@@ -691,10 +840,9 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
   return (
     `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip num">${bandSvg(m.band)}${esc(t(`band.${m.band}`))}</span></header>` +
     stop +
-    costHtml(lot, m, locked, onPage) +
-    `<dl class="kpis">` +
+    (SUM === 'b' ? sumHtmlB(lot, m, locked, onPage) : sumHtmlA(lot, m, locked, onPage)) +
+    `<dl class="kpis kpis--3">` +
     kpi('kpi--max', t('v.maxBid'), `<b class="num">${hide(max)}</b><small>${esc(t(lot.repairs !== null ? 'v.maxHintRep' : 'v.maxHint'))}</small>`) +
-    kpi('', t('v.profit'), profit) +
     kpi(
       '',
       t('v.score'),

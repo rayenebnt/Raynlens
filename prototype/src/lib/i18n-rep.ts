@@ -149,6 +149,18 @@ export const EN_REP = {
     'AED, parts and labour, at independent garages (not dealers). Low end: the simpler repair or cheaper parts; high end: the full replacement or genuine parts. Prices as published: some garages include the 5% VAT, others add it.',
   'me.src4t': 'Inspections and repairs',
   'me.src4d': 'The Car Check inspection report each lot page links, read once; the repair prices that UAE garages, tyre and parts sellers publish.',
+  // The sum in the extension's box: the resale value, less the price, the fees and the repairs, gives the profit.
+  'cx.title': 'The sum',
+  'cx.sale': 'Auction fees and VAT',
+  'cx.saleOnly': 'Auction fees',
+  'cx.road': 'Transfer and transport',
+  'cx.cost': 'Total cost',
+  'cx.margin': '{pct} margin on the {aed} you pay',
+  'cx.more': '{n|one:# more repair|other:# more repairs} in the full analysis',
+  'cx.check': 'To check, not counted',
+  'cx.admin': 'Admin fee',
+  'cx.vat': 'VAT',
+  'cx.transfer': 'Transfer',
 } as const;
 
 export type RpKey = keyof typeof EN_REP;
@@ -301,4 +313,15 @@ export const FR_REP: Record<RpKey, string> = {
     "AED, pièces et main-d'œuvre, en garage indépendant (pas en concession). Bas de la fourchette : la réparation la plus simple ou les pièces les moins chères ; haut : le remplacement complet ou les pièces d'origine. Prix tels que publiés : certains garages incluent la TVA de 5 %, d'autres l'ajoutent.",
   'me.src4t': 'Inspections et réparations',
   'me.src4d': "Le rapport d'inspection Car Check auquel renvoie chaque page de lot, lu une fois ; les prix de réparation que publient des garages et des vendeurs de pneus et de pièces aux Émirats.",
+  'cx.title': 'Le calcul',
+  'cx.sale': "Frais de l'enchère et TVA",
+  'cx.saleOnly': "Frais de l'enchère",
+  'cx.road': 'Transfert et transport',
+  'cx.cost': 'Coût total',
+  'cx.margin': '{pct} de marge sur les {aed} payés',
+  'cx.more': "{n|one:# autre réparation|other:# autres réparations} dans l'analyse complète",
+  'cx.check': 'À vérifier, non comptés',
+  'cx.admin': 'Frais admin',
+  'cx.vat': 'TVA',
+  'cx.transfer': 'Transfert',
 };

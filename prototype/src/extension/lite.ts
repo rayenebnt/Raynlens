@@ -4,7 +4,10 @@
 
 import { adviceOf, carOf, fixesOf, isEarlyBid, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
-import type { NoValue, Repairs, Snapshot } from '../lib/snapshot';
+import type { NoValue, RepairOp, Repairs, Snapshot } from '../lib/snapshot';
+
+/** One repair, for the box: what, counted or to check, how many (fewest, most), its range and what is counted, AED. */
+export type LiteRepair = [op: RepairOp, kind: 'fix' | 'check', fewest: number, most: number, low: number, high: number, counted: number];
 
 export interface LiteLot {
   /** Make and model. */
@@ -29,6 +32,8 @@ export interface LiteLot {
   repairsFrom: Repairs['basis'] | null;
   /** Their range, AED, and for the total cost's sentence: the repairs the report is sure of, out of its lines. */
   repairsRange: { low: number; high: number; fixes: number; lines: number } | null;
+  /** Each repair counted or to check, as the report gives them: the dearest first. */
+  repairLines?: LiteRepair[];
   /** Marhaba: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
   hall?: { start: number | null; prebid: number | null };
 }
@@ -70,6 +75,9 @@ export function liteOf(snap: Snapshot): Lite {
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
       repairsRange: c.repairs ? { low: c.repairs.low, high: c.repairs.high, fixes: fixesOf(c.repairs), lines: c.repairs.lines.length } : null,
+      ...(c.repairs?.lines.length
+        ? { repairLines: c.repairs.lines.map((l): LiteRepair => [l.op, l.kind, l.qty[0], l.qty[1], l.low, l.high, l.cost]) }
+        : {}),
       ...(c.hall ? { hall: { start: c.hall.start, prebid: c.hall.prebid } } : {}),
     };
   }

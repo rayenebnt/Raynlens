@@ -49,7 +49,12 @@ await rm(zip, { force: true });
 const shared = {
   configFile: false,
   logLevel: 'warn',
-  define: { 'process.env.NODE_ENV': '"production"', __RAYNLENS_SERVER__: JSON.stringify(server) },
+  define: {
+    'process.env.NODE_ENV': '"production"',
+    __RAYNLENS_SERVER__: JSON.stringify(server),
+    // The proposal of the box's sum to build (a or b), until one is chosen.
+    __SUM_PROPOSAL__: JSON.stringify(process.env.RAYNLENS_SUM === 'b' ? 'b' : 'a'),
+  },
 };
 
 // The side panel, with the manifest, the store texts and the icons (static/).
