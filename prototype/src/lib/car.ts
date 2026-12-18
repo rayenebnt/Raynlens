@@ -163,15 +163,26 @@ export interface Valued extends Car {
 
 export const isValued = (c: Car): c is Valued => c.resale !== null;
 
+const HOUR = 3_600_000;
+/**
+ * How long a live sale may run past the end its page announces: the cars come up at the auctioneer's pace, and an
+ * evening sale of 150 cars can end later than planned. Until then the site and the extension keep it under way and say
+ * that it may run on: Marhaba does not say when a sale ended.
+ */
+export const HALL_OVERRUN_MS = 2 * HOUR;
+/** When a live sale is surely over: its announced end, and the time it may run past it. */
+export const hallOver = (h: Pick<Hall, 'endsAt'>) => h.endsAt + HALL_OVERRUN_MS;
+/** A live sale past its announced end, which may still be running. */
+export const runsOn = (h: Pick<Hall, 'endsAt'>, now: number) => now >= h.endsAt && now < hallOver(h);
+
 /** The key of a lot across the houses: two houses can use the same number. */
 export const keyOf = (l: Pick<SnapshotLot, 'id' | 'house'>) => (l.house === 'mh' ? `mh-${l.id}` : String(l.id));
-/** Until when the car can still be bought: its lot's close, or the end of its live sale. */
-export const openUntil = (c: Pick<Car, 'hall' | 'endsAt'>) => (c.hall ? c.hall.endsAt : c.endsAt);
+/** Until when the car can still be bought: its lot's close, or the end of its live sale, which may run on. */
+export const openUntil = (c: Pick<Car, 'hall' | 'endsAt'>) => (c.hall ? hallOver(c.hall) : c.endsAt);
 export const isOpen = (c: Pick<Car, 'hall' | 'endsAt'>, now: number) => openUntil(c) > now;
-/** A car of a live sale whose sale has started: it comes up at some point of the sale. */
-export const isSelling = (c: Pick<Car, 'hall'>, now: number) => !!c.hall && c.hall.at <= now && now < c.hall.endsAt;
+/** A car of a live sale whose sale has started and is not surely over: it comes up at some point of the sale. */
+export const isSelling = (c: Pick<Car, 'hall'>, now: number) => !!c.hall && c.hall.at <= now && now < hallOver(c.hall);
 
-const HOUR = 3_600_000;
 /**
  * How long a lot or a live sale's car stays in the sale's lists once over: Emirates Auction's closed lots with their
  * last bid, Marhaba's cars with their sale over. The server keeps Emirates Auction's closed lots as long; it keeps
@@ -180,8 +191,11 @@ const HOUR = 3_600_000;
 export const CLOSED_LISTED_MS = 48 * HOUR;
 /** In the sale's lists at that moment: open, or over for less than two days. */
 export const isListed = (c: Pick<Car, 'hall' | 'endsAt'>, at: number) => openUntil(c) + CLOSED_LISTED_MS > at;
-/** A car of a live sale once its sale is over: its result still to come, or it left Marhaba's lists. Null before the end. */
-export const afterSale = (h: Hall, now: number): 'pending' | 'left' | null => (now < h.endsAt ? null : h.left !== null ? 'left' : 'pending');
+/**
+ * A car of a live sale once its sale is surely over: its result still to come, or it left Marhaba's lists. Null before,
+ * the time the sale may run past its announced end included.
+ */
+export const afterSale = (h: Hall, now: number): 'pending' | 'left' | null => (now < hallOver(h) ? null : h.left !== null ? 'left' : 'pending');
 
 function hallOf(l: SnapshotLot): Hall | null {
   const s = l.sale;

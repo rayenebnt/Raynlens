@@ -5,7 +5,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
-import { ALL_CARS, basisOf, carAt, isValued, type Car, type Hall } from '../../lib/data';
+import { ALL_CARS, basisOf, carAt, hallOver, isValued, type Car, type Hall } from '../../lib/data';
 import { outlayAt, profitAt } from '../../lib/money';
 import { useEvery } from '../../lib/time';
 import { Icon, ScoreBadge } from '../../components/bits';
@@ -34,13 +34,13 @@ interface Around {
   cars: number;
 }
 
-/** The Marhaba sales under way at `now` or starting within `within` ms, soonest first: number, start, end, and cars (as
- *  the sale's page counts them, else those Raynlens has). */
+/** The Marhaba sales under way at `now` (past their announced end too, while they may run on) or starting within
+ *  `within` ms, soonest first: number, start, end, and cars (as the sale's page counts them, else those Raynlens has). */
 function salesAround(now: number, within: number): Around[] {
   const sales = new Map<number, Around & { had: number }>();
   for (const c of ALL_CARS) {
     const h = c.hall;
-    if (!h || h.endsAt <= now || h.at > now + within) continue;
+    if (!h || hallOver(h) <= now || h.at > now + within) continue;
     const s = sales.get(h.id) ?? { id: h.id, at: h.at, endsAt: h.endsAt, cars: h.cars ?? 0, had: 0 };
     s.had += 1;
     sales.set(h.id, s);
@@ -55,7 +55,7 @@ const SOON_MS = 6 * 3_600_000;
 
 const FOLLOW_KEY = 'raynlens.follow';
 
-/** The sale followed in the panel, kept across openings of the panel, and dropped once the sale is over. */
+/** The sale followed in the panel, kept across openings of the panel, and dropped once the sale is surely over. */
 export function useFollowed(): [number | null, (sale: number | null) => void] {
   const now = useEvery(60_000);
   const [sale, setSale] = useState<number | null>(() => {
@@ -72,7 +72,7 @@ export function useFollowed(): [number | null, (sale: number | null) => void] {
     }
   };
   const hall = sale === null ? undefined : ALL_CARS.find((c) => c.hall?.id === sale)?.hall;
-  const over = sale !== null && (!hall || hall.endsAt <= now);
+  const over = sale !== null && (!hall || hallOver(hall) <= now);
   useEffect(() => {
     if (over) set(null);
   }, [over]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -156,7 +156,7 @@ export function SaleView({ sale, block, sees, onClose }: { sale: number; block: 
     );
   }
 
-  const state = now < hall.at ? 'soon' : now < hall.endsAt ? 'live' : 'over';
+  const state = now < hall.at ? 'soon' : now < hallOver(hall) ? 'live' : 'over';
   const good = cars.filter((c) => c.band === 'good');
   const mine = cars.filter((c) => watched.has(c.id));
   const rows = show === 'good' ? good : show === 'mine' ? mine : cars;
@@ -170,11 +170,14 @@ export function SaleView({ sale, block, sees, onClose }: { sale: number; block: 
             {t('x.sTitle')}
           </h1>
           <p className="xp-sub num">
-            {state === 'live' ? (
+            {state === 'live' && now < hall.endsAt ? (
               <span className="xp-live">
                 <i className="xp-dot" aria-hidden="true" />
                 {t('x.sLive', { start: f.time(hall.at), end: f.time(hall.endsAt) })}
               </span>
+            ) : state === 'live' ? (
+              // Past its announced end: it may still be running, or be over. No live mark.
+              t('h.saleRunsOn', { time: f.time(hall.endsAt) })
             ) : state === 'soon' ? (
               t('x.sSoon', { day: f.day(hall.at), time: f.time(hall.at) })
             ) : (
@@ -532,11 +535,13 @@ export function SaleEntry({ hall }: { hall?: Hall }) {
   return (
     <section className="xs-go" aria-labelledby="xs-go-t">
       <h2 className="xs-go__t" id="xs-go-t">
-        {live ? (
+        {live && now < sale.endsAt ? (
           <span className="xp-live">
             <i className="xp-dot" aria-hidden="true" />
             {t('x.sGoLive')}
           </span>
+        ) : live ? (
+          t('h.saleRunsOn', { time: f.time(sale.endsAt) })
         ) : (
           t('x.sGoSoon', { time: f.time(sale.at) })
         )}

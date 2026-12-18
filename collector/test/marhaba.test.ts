@@ -576,17 +576,19 @@ test('a car stays on the site through its sale, then 30 days with its sale over,
 
     assert.deepEqual(shown('2026-12-18T13:00:00.000Z'), [[12345, null]], 'before the sale');
     assert.deepEqual(shown('2026-12-18T20:30:00.000Z'), [[12345, null]], 'half past midnight in Dubai: the sale goes on, the car stays');
-    assert.deepEqual(shown('2026-12-19T10:00:00.000Z'), [[12345, null]], 'the sale is over: the car stays, its result not known');
-    // A full reading of the lists no longer shows the Rogue: it left them, sold or withdrawn.
-    store.saveMhList([], '2026-12-19T12:00:00.000Z', true);
-    assert.deepEqual(shown('2026-12-19T13:00:00.000Z'), [[12345, '2026-12-19T12:00:00.000Z']], 'left the lists after its sale');
-    assert.deepEqual(shown('2027-01-17T21:00:00.000Z'), [[12345, '2026-12-19T12:00:00.000Z']], 'still kept 30 days after its sale');
-    assert.deepEqual(shown('2027-01-17T23:00:00.000Z'), [], 'and no longer after');
+    store.saveMhList([], '2026-12-18T22:15:00.000Z', true);
+    assert.deepEqual(shown('2026-12-18T22:30:00.000Z'), [[12345, null]], 'past the announced end the sale may run on: its cars still selling');
+    // A full reading of the lists, while the sale may run on, no longer shows the Rogue: it left them, sold or withdrawn.
+    assert.deepEqual(shown('2026-12-19T00:30:00.000Z'), [[12345, '2026-12-18T22:15:00.000Z']], 'the sale surely over: it left the lists');
+    assert.deepEqual(shown('2027-01-17T23:00:00.000Z'), [[12345, '2026-12-18T22:15:00.000Z']], 'still kept 30 days after its sale');
+    assert.deepEqual(shown('2027-01-18T01:00:00.000Z'), [], 'and no longer after');
 
     // The sales the site lists: those to come and under way, whatever the day in Dubai.
     const lots = mhShownLots(store, index, at('2026-12-18T20:30:00.000Z')).map(({ view }) => view);
     const during = hallSalesOf(store.mhSales(), lots, null, at('2026-12-18T20:30:00.000Z'));
     assert.deepEqual([during.sales.map((s) => s.id), during.cars], [[1874], 1]);
+    const late = hallSalesOf(store.mhSales(), mhShownLots(store, index, at('2026-12-18T23:30:00.000Z')).map(({ view }) => view), null, at('2026-12-18T23:30:00.000Z'));
+    assert.deepEqual([late.sales.map((s) => s.id), late.cars], [[1874], 1], 'past its announced end, while it may run on');
     const after = hallSalesOf(store.mhSales(), mhShownLots(store, index, at('2026-12-19T10:00:00.000Z')).map(({ view }) => view), null, at('2026-12-19T10:00:00.000Z'));
     assert.deepEqual([after.sales.map((s) => s.id), after.cars], [[], 0], 'a sale over is not listed, nor its cars counted');
   } finally {

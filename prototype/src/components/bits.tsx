@@ -5,6 +5,7 @@ import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
 import { LANGS, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
+import { hallOver } from '../lib/car';
 import { HOUSE_MARK, houseName } from '../lib/house';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
@@ -300,7 +301,8 @@ export function Countdown({ endsAt, className }: { endsAt: number; className?: s
 
 /**
  * When a car can be bought: the time left before its lot closes (online); for a car of a live sale, the day and time
- * the sale starts, then "selling now" while it runs (the cars come up one by one), then "sale over".
+ * the sale starts, then "selling now" while it runs (the cars come up one by one), "past its planned end" while it may
+ * run on, then "sale over".
  */
 export function CarTime({ car, className }: { car: Pick<Car, 'hall' | 'endsAt'>; className?: string }) {
   return car.hall ? <HallTime hall={car.hall} className={className} /> : <Countdown endsAt={car.endsAt} className={className} />;
@@ -309,7 +311,13 @@ export function CarTime({ car, className }: { car: Pick<Car, 'hall' | 'endsAt'>;
 export function HallTime({ hall, className }: { hall: Hall; className?: string }) {
   const now = useNow();
   const { t, f } = useApp();
-  if (now >= hall.endsAt) return <span className={cx('cd cd--closed', className)}>{t(hall.left !== null ? 'h.leftShort' : 'h.over')}</span>;
+  if (now >= hallOver(hall)) return <span className={cx('cd cd--closed', className)}>{t(hall.left !== null ? 'h.leftShort' : 'h.over')}</span>;
+  if (now >= hall.endsAt)
+    return (
+      <span className={cx('cd cd--soon', className)} title={t('h.saleRunsOn', { time: f.time(hall.endsAt) })}>
+        {t('h.runsOn')}
+      </span>
+    );
   if (now >= hall.at) return <span className={cx('cd cd--now', className)}>{t('h.now')}</span>;
   const tone = hall.at - now < 60 * 60_000 ? 'cd--soon' : '';
   return (

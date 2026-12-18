@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   adviceOf,
   afterSale,
+  hallOver,
   basisOf,
   checks,
   DATA_AT,
@@ -184,8 +185,14 @@ function HallBox({ car }: { car: Car }) {
   const h = car.hall!;
   const key = priceKey(car);
   const note = key === 'h.prebid' ? 'h.prebidNote' : key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote';
-  // Once the sale is over, when it was: the box below says what became of the car.
-  const when = now >= h.at && now < h.endsAt ? t('h.saleNow') : t('h.saleAt', { day: f.day(h.at), time: f.time(h.at) });
+  // Under way, and past its announced end while it may run on. Once it is over, when it was: the box below says what
+  // became of the car.
+  const when =
+    now < h.at || now >= hallOver(h)
+      ? t('h.saleAt', { day: f.day(h.at), time: f.time(h.at) })
+      : now < h.endsAt
+        ? t('h.saleNow')
+        : t('h.saleRunsOn', { time: f.time(h.endsAt) });
   // A countdown only in the last day before the sale; before that, the day and time.
   const soon = now < h.at && h.at - now < 86_400_000;
   return (
@@ -206,7 +213,7 @@ function HallBox({ car }: { car: Car }) {
           {soon ? <Countdown endsAt={h.at} className="livebox__cd" /> : <CarTime car={car} className="livebox__cd" />}
           <small className="num">
             {when}
-            {h.run && now < h.endsAt ? ` · ${t('h.runOf', { n: h.run })}` : ''}
+            {h.run && now < hallOver(h) ? ` · ${t('h.runOf', { n: h.run })}` : ''}
           </small>
         </dd>
       </div>

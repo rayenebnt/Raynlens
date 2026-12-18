@@ -42,6 +42,7 @@ export const EN_H = {
   // a car of a live sale
   'h.now': 'Selling now',
   'h.over': 'Sale over',
+  'h.runsOn': 'Past its planned end',
   'h.run': `Run no.${NB}{n}`,
   'h.ref': `Ref.${NB}{id}`,
   'h.start': 'Starting price',
@@ -53,6 +54,7 @@ export const EN_H = {
   'h.saleLbl': 'Live sale',
   'h.saleAt': '{day} at {time}, UAE time',
   'h.saleNow': 'Under way: the cars come up one by one',
+  'h.saleRunsOn': 'Due to end at {time}, the sale may run on',
   'h.pending': 'Sale over · result to come',
   'h.pendingNote':
     'The sale of {day} is over. Marhaba does not publish its results: if the car comes back in a later sale, Raynlens shows it here with its new date.',
@@ -177,6 +179,7 @@ export const FR_H: Record<HKey, string> = {
   'h.seeOn': "Voir l'annonce sur {house}",
   'h.now': 'En cours',
   'h.over': 'Vente terminée',
+  'h.runsOn': 'Fin prévue passée',
   'h.run': `Passage n°${NB}{n}`,
   'h.ref': `Réf.${NB}{id}`,
   'h.start': 'Mise à prix',
@@ -188,6 +191,7 @@ export const FR_H: Record<HKey, string> = {
   'h.saleLbl': 'Vente en direct',
   'h.saleAt': 'Le {day} à {time}, heure des Émirats',
   'h.saleNow': 'En cours : les voitures passent une par une',
+  'h.saleRunsOn': "Prévue jusqu'à {time}, la vente peut se prolonger",
   'h.pending': 'Vente terminée · résultat en attente',
   'h.pendingNote':
     "La vente du {day} est terminée. Marhaba ne publie pas ses résultats : si la voiture revient dans une vente suivante, Raynlens l'affiche ici avec sa nouvelle date.",

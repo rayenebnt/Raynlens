@@ -9,7 +9,7 @@ import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { LotRow, Store } from '../../collector/src/store.ts';
-import { hallSalesOf, lotView, mhSaleEnd, mhShownLots, repairBookOf, repairPricesOf } from '../../collector/src/view.ts';
+import { hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 
 export type Change =
@@ -100,7 +100,7 @@ export function createFeed(
     return mhShownLots(store, index, at).map(({ car, view }) => ({
       ...view,
       photo: mhPhotoOf(car),
-      status: view.sale && Date.parse(mhSaleEnd(view.sale, view.sale.at)) <= at ? ('closed' as const) : ('open' as const),
+      status: view.sale && mhSaleOver(view.sale, view.sale.at) <= at ? ('closed' as const) : ('open' as const),
     }));
   }
 

@@ -409,10 +409,19 @@ const DAY_MS = 86_400_000;
 /** UTC: when a sale ends, as its page says, else MH_SALE_HOURS after its start. */
 export const mhSaleEnd = (sale: Pick<MhSale, 'endsAt'> | null, at: string): string =>
   sale?.endsAt ?? new Date(Date.parse(at) + MH_SALE_HOURS * 3_600_000).toISOString();
+/**
+ * How long a sale may run past the end its page announces (the site's HALL_OVERRUN_MS): the cars come up at the
+ * auctioneer's pace, and an evening sale of 150 cars can end later than planned. Marhaba does not say when it ended.
+ */
+export const MH_OVERRUN_HOURS = 2;
+/** UTC ms: when a sale is surely over: its end (mhSaleEnd), and the time it may run past it. */
+export const mhSaleOver = (sale: Pick<MhSale, 'endsAt'> | null, at: string): number =>
+  Date.parse(mhSaleEnd(sale, at)) + MH_OVERRUN_HOURS * 3_600_000;
 
 /**
- * Marhaba's cars the site shows at `now`, as lots without their photo. A car stays until the end of its sale, the cars
- * coming up one after another until then, and MH_AFTER_DAYS more when nothing says it was sold: the site then shows its
+ * Marhaba's cars the site shows at `now`, as lots without their photo. A car stays until its sale is surely over (past
+ * its announced end while it may run on: mhSaleOver), the cars coming up one after another until then, and MH_AFTER_DAYS
+ * more when nothing says it was sold: the site then shows its
  * sale as over and the result as not known, or that it left Marhaba's site or lists (sold or withdrawn). A car put in a
  * later sale is shown in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is not shown.
  */
@@ -437,7 +446,7 @@ export function mhShownLots(
     // As mhLotView counts it: the sale's start, else the car's own day and time.
     const at = sale ? (sale.startsAt ?? (c.saleTime ? dubaiAt(c.saleDay, c.saleTime) : null)) : null;
     if (!at) return [];
-    const end = Date.parse(mhSaleEnd(sale, at));
+    const end = mhSaleOver(sale, at);
     let left: string | null = null;
     if (now < end) {
       if (c.goneAt) return [];
@@ -452,7 +461,7 @@ export function mhShownLots(
 
 /** Marhaba's sales to come and under way at `now`, with the number of their cars the site shows. */
 export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number): HallSales {
-  const notOver = (s: { at: string; endsAt: string | null }) => Date.parse(mhSaleEnd(s, s.at)) > now;
+  const notOver = (s: { at: string; endsAt: string | null }) => mhSaleOver(s, s.at) > now;
   const shown = new Map<number, number>();
   for (const l of lots) if (l.sale) shown.set(l.sale.id, (shown.get(l.sale.id) ?? 0) + 1);
   const today = dubaiAt(dubaiDay(new Date(now)), '00:00') as string;

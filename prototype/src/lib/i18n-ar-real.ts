@@ -121,7 +121,7 @@ export const AR_R: Record<RKey, string> = {
   'x.sClose': 'إيقاف متابعة المزاد',
   'x.sLive': 'جارٍ · من {start} إلى {end}',
   'x.sSoon': 'يبدأ {day} الساعة {time}',
-  'x.sOver': 'انتهى منذ {day}، {time}',
+  'x.sOver': 'انتهى · كان مقررًا أن ينتهي {day}، {time}',
   'x.sMeta': '{n|one:سيارة واحدة|two:سيارتان|few:# سيارات|many:# سيارة|other:# سيارة}',
   'x.sPick': 'اضغط على السيارة المعروضة الآن في ترتيب العرض أدناه، أو ابدأ بالأولى.',
   'x.sStart': 'ابدأ بالرقم {n}',

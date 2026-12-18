@@ -15,7 +15,7 @@ import { photoAt } from './normalize.ts';
 import { fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
 import { openStore } from './store.ts';
-import { hallSalesOf, lotView, mhSaleEnd, mhShownLots, repairBookOf, repairPricesOf } from './view.ts';
+import { hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
 const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', default: false } } });
@@ -160,7 +160,7 @@ console.log(
   `repairs: ${fromReport.length} lots from their inspection report, ${lots.filter((l) => l.repairs?.basis === 'typical').length} typical of ` +
     `${book.inspected} inspected cars, ${lots.filter((l) => l.repairs?.basis === 'damage').length} from declared damage, ${lots.filter((l) => !l.repairs).length} without`,
 );
-const mhOver = mhLots.filter((l) => l.sale && Date.parse(mhSaleEnd(l.sale, l.sale.at)) <= now).length;
+const mhOver = mhLots.filter((l) => l.sale && mhSaleOver(l.sale, l.sale.at) <= now).length;
 console.log(
   `${open.length - rows.length} other vehicles left out (motorbikes, buses, trucks, machines, boats); ` +
     `Marhaba: ${mhLots.length - mhOver} to come or selling, ${mhOver} after their sale`,

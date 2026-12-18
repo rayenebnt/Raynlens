@@ -1,4 +1,4 @@
-import { afterChange, CARS, type Car, type City, type Hall, type House } from './data';
+import { afterChange, CARS, hallOver, type Car, type City, type Hall, type House } from './data';
 
 // The sale calendar, from the collected lots (again after each change): each house's days apart. On Emirates Auction,
 // the days lots close online; on Marhaba, the days of a live sale in the hall. Each groups its cars: how many, the good
@@ -12,7 +12,7 @@ export interface Sale {
   id: string;
   /** Midnight of that day in Dubai. */
   at: number;
-  /** When its first lot closes, and its last. A live sale: when it starts, and when it ends. */
+  /** When its first lot closes, and its last. A live sale: when it starts, and when it is surely over (hallOver). */
   first: number;
   last: number;
   /** A live sale in the hall: the first of the day, with its place. Null for lots that close online. */
@@ -51,7 +51,7 @@ function saleOf(key: string, cars: Car[]): Sale {
     id,
     at: dubaiMidnight(noonOf(id)),
     first: hall ? hall.at : Math.min(...ends),
-    last: hall ? Math.max(...halls.map((h) => h.endsAt)) : Math.max(...ends),
+    last: hall ? Math.max(...halls.map(hallOver)) : Math.max(...ends),
     hall,
     cars: cars.length,
     valued: cars.filter((c) => c.resale !== null).length,

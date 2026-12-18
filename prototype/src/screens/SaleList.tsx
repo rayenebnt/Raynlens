@@ -1,4 +1,4 @@
-import { CARS, DATA_AT, isOpen, type Car, type House } from '../lib/data';
+import { CARS, DATA_AT, hallOver, isOpen, type Car, type House } from '../lib/data';
 import { useLive } from '../lib/live';
 import { CALENDAR_HREF, cx, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
@@ -161,6 +161,6 @@ function NextClose() {
 /** The live sale under way, or the next one to start. */
 function NextSale({ cars }: { cars: Car[] }) {
   const now = useNow();
-  const hall = cars.reduce<Car['hall']>((m, c) => (c.hall && c.hall.endsAt > now && (!m || c.hall.at < m.at) ? c.hall : m), null);
+  const hall = cars.reduce<Car['hall']>((m, c) => (c.hall && hallOver(c.hall) > now && (!m || c.hall.at < m.at) ? c.hall : m), null);
   return hall ? <HallTime hall={hall} /> : <span className="cd cd--closed">—</span>;
 }
