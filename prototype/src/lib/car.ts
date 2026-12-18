@@ -57,6 +57,8 @@ export interface Hall {
   /** The starting price the house sets, and the highest bid placed online before the sale (AED). */
   start: number | null;
   prebid: number | null;
+  /** The earlier sales the car was in and came back from, not sold, the earliest first: when each began, its starting price. */
+  passes: { at: number; start: number | null }[];
 }
 
 /** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight. */
@@ -178,6 +180,7 @@ function hallOf(l: SnapshotLot): Hall | null {
     cars: s.cars,
     start: s.start ?? null,
     prebid: s.prebid ?? null,
+    passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start })),
   };
 }
 export const basisOf = (c: Car): CostBasis => ({ fees: c.fees, vat: c.vat, city: c.city, repairs: c.repairs?.cost ?? null });

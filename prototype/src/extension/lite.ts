@@ -1,5 +1,6 @@
-// The few figures the content script needs for each lot, to mark the cars of an Emirates Auction page at the bid the page
-// shows now. The worker makes them from the collected data with the site's own rules (lib/car.ts, lib/money.ts).
+// The few figures the content script needs for each lot, to mark the cars of an Emirates Auction or a Marhaba page at the
+// price the page shows now. The worker makes them from the collected data with the site's own rules (lib/car.ts,
+// lib/money.ts).
 
 import { adviceOf, carOf, fixesOf, isEarlyBid, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
@@ -28,6 +29,8 @@ export interface LiteLot {
   repairsFrom: Repairs['basis'] | null;
   /** Their range, AED, and for the total cost's sentence: the repairs the report is sure of, out of its lines. */
   repairsRange: { low: number; high: number; fixes: number; lines: number } | null;
+  /** Marhaba: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
+  hall?: { start: number | null; prebid: number | null };
 }
 
 export interface Lite {
@@ -41,8 +44,7 @@ export interface Lite {
 }
 
 export function liteOf(snap: Snapshot): Lite {
-  // The extension marks Emirates Auction's pages: Marhaba's cars have no place in it.
-  const cars = snap.lots.filter((l) => (l.house ?? 'ea') === 'ea').map((l) => carOf(l, snap.photoSheets));
+  const cars = snap.lots.map((l) => carOf(l, snap.photoSheets));
   const bases: Omit<CostBasis, 'repairs'>[] = [];
   const index = new Map<string, number>();
   const lots: Record<string, LiteLot> = {};
@@ -68,6 +70,7 @@ export function liteOf(snap: Snapshot): Lite {
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
       repairsRange: c.repairs ? { low: c.repairs.low, high: c.repairs.high, fixes: fixesOf(c.repairs), lines: c.repairs.lines.length } : null,
+      ...(c.hall ? { hall: { start: c.hall.start, prebid: c.hall.prebid } } : {}),
     };
   }
   return { at: snap.at, sample: sampleOf(cars), bases, lots };
@@ -90,9 +93,23 @@ export type Mark =
       early: boolean;
     };
 
+/**
+ * The price of a car of a live sale, before it: the starting price the page shows (else the one collected), or the
+ * highest bid placed online when it is higher. 0 when there is none yet.
+ */
+export const hallPrice = (lot: LiteLot, start: number | null) => Math.max(start ?? lot.hall?.start ?? 0, lot.hall?.prebid ?? 0);
+
+/** That price is the online pre-bid, not the starting price. */
+export const atPrebid = (lot: LiteLot, start: number | null) => (lot.hall?.prebid ?? 0) > 0 && (lot.hall?.prebid ?? 0) >= (start ?? lot.hall?.start ?? 0);
+
+/** The price to mark a car at: the bid its page shows (else the one collected); for a live sale, its price before it. */
+export const priceOn = (lot: LiteLot, onPage: number | null) => (lot.hall ? hallPrice(lot, onPage) : (onPage ?? lot.bid));
+
 export function markAt(lite: Lite, lot: LiteLot, bid: number): Mark {
   const terms = lite.bases[lot.basis];
   if (lot.resale === null || lot.conf === null || lot.maxBid === null || !terms) return { band: 'none', bid };
+  // A car of a live sale without a price yet: no verdict until it has one.
+  if (lot.hall && bid <= 0) return { band: 'none', bid };
   const basis: CostBasis = { ...terms, repairs: lot.repairs };
   const margin = marginAt(basis, lot.resale, bid);
   const score = scoreOf(margin, lot.conf);

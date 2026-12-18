@@ -160,7 +160,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     }
   }
 
-  /** Reads Marhaba's sales, and the pages of its cars that are new, changed or due (marhaba.ts). */
+  /** Reads Marhaba's sales, its car lists when due, and the pages of its cars to come that are new, changed or due (marhaba.ts). */
   function pullMarhaba(limit?: number): Promise<MhPull | null> {
     if (Date.now() < mhPausedUntil) return Promise.resolve(null);
     mhTask ??= (async () => {
@@ -172,7 +172,12 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         lastMhAt = at;
         say(
           `marhaba: ${res.sales} sales · ${res.listed} car pages listed · ${res.read} read · ${res.added} new · ${res.changed} changed · ` +
-            `${res.gone} gone · ${res.upcoming} cars to come${res.left ? ` · ${res.left} pages left for later` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`,
+            `${res.gone} gone · ${res.upcoming} cars to come` +
+            (res.listPages ? ` · lists: ${res.listPages} pages, ${res.listCars} cars, ${res.listLeft} left them` : '') +
+            (res.rerun ? ` · ${res.rerun} back in a later sale` : '') +
+            ` · ${res.held} changed pages left alone, their sale begun or the car sold` +
+            (res.late ? ` · WARNING ${res.late} pages turned out to be of a sale begun` : '') +
+            `${res.left ? ` · ${res.left} pages left for later` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`,
         );
         tell(hooks.marhaba, res);
         return res;

@@ -31,10 +31,12 @@ export const config = {
   resaleEverySec: num('RESALE_EVERY_S', 3600),
   /** EA_DETAIL_MAX_AGE_H: a lot's full details are read again after this many hours, even if nothing seems to change. */
   detailMaxAgeH: num('EA_DETAIL_MAX_AGE_H', 24),
-  /** MH_EVERY_S: how often Marhaba's sales, and its new or changed car pages, are read. */
+  /** MH_EVERY_S: how often Marhaba's sales, and the pages of its cars to come that are new or changed, are read. */
   mhEverySec: num('MH_EVERY_S', 1800),
-  /** MH_RECENT_DAYS: a Marhaba car page met for the first time is read when it changed this many days ago at most. */
-  mhRecentDays: num('MH_RECENT_DAYS', 30),
+  /** MH_LIST_EVERY_H: how often Marhaba's car lists (/vehicles, about 70 pages) are read: the cars on offer, and their sale day. */
+  mhListEveryH: num('MH_LIST_EVERY_H', 2),
+  /** MH_LIST_MAX_PAGES: list pages read at most in one reading. */
+  mhListMaxPages: num('MH_LIST_MAX_PAGES', 150),
   /** MH_MAX_AGE_H: the page of a Marhaba car still to be sold is read again after this many hours. */
   mhMaxAgeH: num('MH_MAX_AGE_H', 6),
   /** EA_DB: the SQLite database file. */

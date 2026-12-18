@@ -11,7 +11,7 @@ import { classOf, COLLISION, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalO
 import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
 import type { Report } from './report.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
-import type { LotRow } from './store.ts';
+import type { LotRow, MhRun } from './store.ts';
 
 /** The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and online). */
 export type House = 'ea' | 'mh';
@@ -31,6 +31,11 @@ export interface HallSale {
   /** AED: the starting price Marhaba sets, and the highest bid placed online before the sale; null when none. */
   start: number | null;
   prebid: number | null;
+  /**
+   * The earlier sales the car was in, and came back from not sold, the earliest first: when the sale began (UTC; noon in
+   * Dubai on its day when its time is not known) and the car's starting price in it. Absent when there was none.
+   */
+  passes?: { at: string; start: number | null }[];
 }
 
 export interface SnapshotLot {
@@ -292,7 +297,12 @@ export function modelFor(index: ListingIndex, make: string | null, model: string
  * is its starting bid, or the highest bid placed online before the sale; its end is the start of its sale. Its repairs
  * come from the damage Marhaba declares; damage no price covers makes it not comparable with running cars.
  */
-export function mhLotView(c: MhCar & { readAt?: string }, sale: MhSale | null, index: ListingIndex): Omit<SnapshotLot, 'photo'> | null {
+export function mhLotView(
+  c: MhCar & { readAt?: string },
+  sale: MhSale | null,
+  index: ListingIndex,
+  passes: NonNullable<HallSale['passes']> = [],
+): Omit<SnapshotLot, 'photo'> | null {
   const make = nameCase(c.make);
   const model = nameCase(c.model);
   const body = nameCase(c.body);
@@ -351,9 +361,32 @@ export function mhLotView(c: MhCar & { readAt?: string }, sale: MhSale | null, i
       index,
     ),
     repairs,
-    sale: { id: sale.id, at, endsAt: sale.endsAt, branch: sale.branch, run: run?.run ?? null, cars: sale.total, start: positive(c.startBid), prebid: positive(c.prebid) },
+    sale: {
+      id: sale.id,
+      at,
+      endsAt: sale.endsAt,
+      branch: sale.branch,
+      run: run?.run ?? null,
+      cars: sale.total,
+      start: positive(c.startBid),
+      prebid: positive(c.prebid),
+      ...(passes.length ? { passes } : {}),
+    },
     declared: { damage: c.damage, state: c.tags },
   };
+}
+
+/**
+ * The earlier sales a Marhaba car was in and came back from, not sold, the earliest first: when each began (its sale's
+ * start, else noon in Dubai on its day) and the car's starting price in it.
+ */
+export function mhPassesOf(c: Pick<MhCar, 'id' | 'saleDay'>, runs: Map<number, MhRun[]>, sales: Map<number, MhSale>): NonNullable<HallSale['passes']> {
+  return (runs.get(c.id) ?? [])
+    .filter((r) => c.saleDay !== null && r.saleDay < c.saleDay)
+    .map((r) => ({
+      at: (r.saleId !== null ? sales.get(r.saleId)?.startsAt : null) ?? (dubaiAt(r.saleDay, '12:00') as string),
+      start: positive(r.startBid),
+    }));
 }
 
 /** Marhaba's sales to come for the site, with the number of their cars it shows. */

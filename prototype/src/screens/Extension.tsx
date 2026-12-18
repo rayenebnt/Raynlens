@@ -16,6 +16,7 @@ import { TotalCost } from './car/parts';
 
 /** Emirates Auction's cars, for the button of a connected extension. */
 const EA_MOTORS = 'https://www.emiratesauction.com/motors';
+const MH_CARS = 'https://marhabaauctions.com/vehicles';
 
 const EXT_KEY = 'raynlens.ext';
 
@@ -387,6 +388,10 @@ function Included() {
         </div>
         <a className="btn btn--pri btn--block" href={EA_MOTORS} target="_blank" rel="noopener noreferrer">
           {t('xs.openEa')}
+          <Icon name="ext" size={18} />
+        </a>
+        <a className="btn btn--block" href={MH_CARS} target="_blank" rel="noopener noreferrer">
+          {t('xs.openMh')}
           <Icon name="ext" size={18} />
         </a>
         <button

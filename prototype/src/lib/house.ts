@@ -36,6 +36,9 @@ export function lotText(c: Pick<Car, 'house' | 'num' | 'hall'>, t: T): string {
 }
 
 /** Where a live sale takes place: in the reader's language for a branch Raynlens knows, else as the house writes it. */
+/** "2nd time in a sale": a car offered for the nth time, back after earlier sales that did not sell it. */
+export const againText = (n: number, t: T) => (n === 2 ? t('h.again2') : n === 3 ? t('h.again3') : t('h.againN', { n }));
+
 export function branchText(branch: string | null, t: T): string | null {
   if (!branch) return null;
   if (/saj+a'?a/i.test(branch)) return t('h.sajaa');

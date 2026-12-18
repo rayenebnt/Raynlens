@@ -22,6 +22,8 @@ export interface HallSale {
   /** AED: the starting price the house sets, and the highest bid placed online before the sale; null when none. */
   start: number | null;
   prebid: number | null;
+  /** The earlier sales the car was in and came back from, not sold, the earliest first: when each began, and its starting price. */
+  passes?: { at: string; start: number | null }[];
 }
 
 /** Marhaba's sales to come. `cars`: in the sale, as its page says; `shown`: those Raynlens shows. */

@@ -31,7 +31,7 @@ import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { Roll, RollHide, useFx } from '../../components/fx';
 import { Unlock } from './Unlock';
-import { branchText, houseName, lotText, priceKey } from '../../lib/house';
+import { againText, branchText, houseName, lotText, priceKey } from '../../lib/house';
 
 // The pieces of the car analysis (screen 4), from the lot page on Emirates Auction and the cars for sale on Cars24.
 // Inside <Locked on>, the paid figures blur and the advice gives way to the free analysis and the offers (screen 5).
@@ -77,6 +77,7 @@ export function HouseStrip({ car }: { car: Car }) {
     const where = car.yard && /\boman\b/i.test(car.yard) ? t('h.oman') : branchText(h.branch, t);
     if (where) parts.push(where);
     if (h.run) parts.push(t('h.run', { n: h.run }));
+    if (h.passes.length) parts.push(againText(h.passes.length + 1, t));
   } else {
     parts.push(t('h.eaWhat'));
     if (car.city) parts.push(t(`city.${car.city}`));
@@ -141,7 +142,13 @@ export function LiveBox({ car }: { car: Car }) {
   const { t, f } = useApp();
   const { state } = useLive();
   const gone = GONE.has(car.id);
-  if (car.hall) return <HallBox car={car} />;
+  if (car.hall)
+    return (
+      <>
+        <HallBox car={car} />
+        <HallPasses car={car} />
+      </>
+    );
   return (
     <dl className="livebox">
       <div>
@@ -202,6 +209,37 @@ function HallBox({ car }: { car: Car }) {
         </dd>
       </div>
     </dl>
+  );
+}
+
+/**
+ * A car back in a sale after an earlier one: when it was offered and not sold, at what starting price, and how its
+ * starting price moved since. Its final bids are not known: Marhaba does not publish them.
+ */
+function HallPasses({ car }: { car: Car }) {
+  const { t, f } = useApp();
+  const h = car.hall!;
+  const last = h.passes[h.passes.length - 1];
+  if (!last) return null;
+  const moved = last.start !== null && h.start !== null ? h.start - last.start : null;
+  return (
+    <section className="hpass" aria-label={againText(h.passes.length + 1, t)}>
+      <p className="hpass__t">
+        <Icon name="gavel" size={16} />
+        <b>{againText(h.passes.length + 1, t)}</b>
+      </p>
+      <ul className="hpass__l num">
+        {h.passes.map((p) => (
+          <li key={p.at}>{p.start !== null ? t('h.unsoldAt', { day: f.day(p.at), aed: f.aed(p.start) }) : t('h.unsoldOn', { day: f.day(p.at) })}</li>
+        ))}
+      </ul>
+      {moved !== null && (
+        <p className="hpass__m num">
+          {moved < 0 ? t('h.startDown', { aed: f.aed(-moved) }) : moved > 0 ? t('h.startUp', { aed: f.aed(moved) }) : t('h.startSame')}
+        </p>
+      )}
+      <small>{t('h.beforeNote')}</small>
+    </section>
   );
 }
 

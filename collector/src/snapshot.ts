@@ -16,7 +16,7 @@ import { photoAt } from './normalize.ts';
 import { fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
 import { openStore } from './store.ts';
-import { hallSalesOf, lotView, mhLotView, repairBookOf, repairPricesOf } from './view.ts';
+import { hallSalesOf, lotView, mhLotView, mhPassesOf, repairBookOf, repairPricesOf } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
 const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', default: false } } });
@@ -43,8 +43,9 @@ const today = dubaiDay(new Date());
 const mhSales = store.mhSales();
 const saleById = new Map(mhSales.map((s) => [s.id, s]));
 const mhCars = store.mhCars(today);
+const mhRuns = store.mhRuns();
 const mhViewed = mhCars.flatMap((c) => {
-  const v = mhLotView(c, c.saleId === null ? null : (saleById.get(c.saleId) ?? null), index);
+  const v = mhLotView(c, c.saleId === null ? null : (saleById.get(c.saleId) ?? null), index, mhPassesOf(c, mhRuns, saleById));
   return v ? [{ car: c, view: v }] : [];
 });
 

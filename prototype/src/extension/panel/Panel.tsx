@@ -9,14 +9,18 @@ import { Hide, Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
 import { ToastView } from '../../components/chrome';
 import { CarMeta } from '../../screens/list/model';
-import { AlertButton, Breakdown, Costs, Details, NoValue, TotalCost, Verdict, WatchOuts } from '../../screens/car/parts';
+import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, TotalCost, Verdict, WatchOuts } from '../../screens/car/parts';
 import { UnlockAs } from '../../screens/car/Unlock';
+import { houseName, lotText } from '../../lib/house';
 import { EA_MOTORS, lotUrl } from '../ea';
+import { MH_CARS } from '../mh';
+import { carPageOf } from '../site';
 import { writeState } from '../state';
 import { usePage, type Here } from './usePage';
 
-// The side panel beside Emirates Auction: on a lot's page, the full analysis at the bid the page shows now; on a list, its
-// cars by verdict; elsewhere on the site, the best deals of the sale; on another site, the way to Emirates Auction.
+// The side panel beside Emirates Auction or Marhaba Auctions: on a car's page, the full analysis at the price the page
+// shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on another site, the
+// way to both.
 
 /** The Raynlens site, for what the panel does not show (plans, method): the prototype's address for now. */
 const SITE_URL = 'https://claude.ai/artifact/WWgLXVmk4C91HT4uNRfqnr';
@@ -38,7 +42,7 @@ function Panel() {
   const hereRef = useRef(here);
   hereRef.current = here;
 
-  // The marks on Emirates Auction follow the panel's language, plan and effects.
+  // The marks on the auction houses' pages follow the panel's language, plan and effects.
   useEffect(() => {
     void writeState({ lang, plan: account.plan, freeCar: account.freeCar, fx });
   }, [lang, account.plan, account.freeCar, fx]);
@@ -50,8 +54,10 @@ function Panel() {
       if (!link) return;
       e.preventDefault();
       const href = link.getAttribute('href') ?? '#';
-      const lot = /^#lot-(\d+)$/.exec(href)?.[1];
-      if (lot) hereRef.current.go(lotUrl(lot, hereRef.current.arabic));
+      const key = /^#lot-((?:mh-)?\d+)$/.exec(href)?.[1];
+      const car = key ? CAR_BY_ID.get(key) : undefined;
+      if (car) hereRef.current.go(carPageOf(car, hereRef.current.arabic));
+      else if (key && /^\d+$/.test(key)) hereRef.current.go(lotUrl(key, hereRef.current.arabic));
       else hereRef.current.open(href.length > 1 ? `${SITE_URL}${href}` : SITE_URL);
     };
     // A page set by the app itself (the first steps after signing up): the panel stays on the car.
@@ -150,7 +156,7 @@ function View({ here }: { here: Here }) {
   const { t } = useApp();
   const p = here.page;
   if (!p) return <p className="xp-wait">{t('x.wait')}</p>;
-  if (!here.onEa) return <OffSite here={here} />;
+  if (!here.house) return <OffSite here={here} />;
   if (p.kind === 'lot') return <LotView here={here} id={p.id} bid={p.bid} bids={p.bids} />;
   if (p.kind === 'list') return <ListView here={here} lots={p.lots} />;
   return <BestView here={here} />;
@@ -170,7 +176,9 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
       </>
     );
   }
-  const car = carAt(base, bid ?? base.bid, bids ?? base.bids);
+  // A car of a live sale (Marhaba): its price before the sale, the starting price on its page or the online pre-bid.
+  const price = base.hall ? Math.max(bid ?? base.hall.start ?? 0, base.hall.prebid ?? 0) : (bid ?? base.bid);
+  const car = carAt(base, price, bids ?? base.bids);
   const valued = isValued(car);
   const locked = valued && !sees(id);
   return (
@@ -183,10 +191,10 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
           <p className="ctitle__meta num">
             <CarMeta car={car} />
             <span aria-hidden="true">·</span>
-            <span>{t('car.lot', { id: car.id })}</span>
+            <span>{lotText(car, t)}</span>
           </p>
         </header>
-        <LiveNow car={car} live={bid !== null} />
+        {car.hall ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
         <TotalCost car={car} />
         {valued ? <Verdict car={car} /> : <NoValue car={car} />}
         <Alert car={car} />
@@ -282,11 +290,12 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
   );
 }
 
-/** Elsewhere on Emirates Auction: the good deals of the sale still open, soonest first. */
+/** Elsewhere on a house's site: its good deals still to be had, soonest first. */
 function BestView({ here }: { here: Here }) {
   const { t } = useApp();
   const now = useNow();
-  const best = VALUED.filter((c) => c.house === 'ea' && c.band === 'good' && !isEarly(c) && c.endsAt > now)
+  const house = here.house ?? 'ea';
+  const best = VALUED.filter((c) => c.house === house && c.band === 'good' && !isEarly(c) && c.endsAt > now)
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 12);
   return (
@@ -294,7 +303,7 @@ function BestView({ here }: { here: Here }) {
       <h2 className="xp-h" id="best-title">
         {t('pk.top')}
       </h2>
-      <p className="xp-sub">{best.length ? t('x.bestSub') : t('pk.topNone')}</p>
+      <p className="xp-sub">{best.length ? t('x.bestSub', { house: houseName(house, t) }) : t('pk.topNone')}</p>
       {best.length > 0 && <Rows here={here} cars={best} />}
     </section>
   );
@@ -304,7 +313,7 @@ function Rows({ here, cars }: { here: Here; cars: Car[] }) {
   return (
     <ul className="xrows">
       {cars.map((c) => (
-        <Row key={c.id} car={c} onOpen={() => here.go(lotUrl(c.id, here.arabic))} />
+        <Row key={c.id} car={c} onOpen={() => here.go(carPageOf(c, here.arabic))} />
       ))}
     </ul>
   );
@@ -355,6 +364,9 @@ function OffSite({ here }: { here: Here }) {
       <p>{t('x.offText')}</p>
       <button type="button" className="btn btn--pri" onClick={() => here.open(EA_MOTORS)}>
         {t('x.offGo')}
+      </button>
+      <button type="button" className="btn" onClick={() => here.open(MH_CARS)}>
+        {t('x.offGoMh')}
       </button>
     </section>
   );

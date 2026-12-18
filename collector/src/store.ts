@@ -167,6 +167,34 @@ CREATE TABLE IF NOT EXISTS mh_pulls (
   upcoming INTEGER NOT NULL,
   ms INTEGER NOT NULL
 );
+-- The cars Marhaba's lists show (/vehicles, about 70 pages): the cars on offer, and the day of their sale. Nothing else
+-- of the lists is kept.
+CREATE TABLE IF NOT EXISTS mh_list (
+  id INTEGER PRIMARY KEY,
+  permalink TEXT NOT NULL,
+  sale_day TEXT,                        -- Dubai day of its sale, as the list gives it
+  first_seen_at TEXT NOT NULL,
+  seen_at TEXT NOT NULL,                -- the last reading of the lists that showed it
+  left_at TEXT                          -- the first full reading that no longer showed it
+);
+CREATE TABLE IF NOT EXISTS mh_list_reads (
+  at TEXT NOT NULL,
+  pages INTEGER NOT NULL,
+  cars INTEGER NOT NULL,
+  complete INTEGER NOT NULL,            -- 1 when every page was read
+  ms INTEGER NOT NULL
+);
+-- Each sale a car was put in, by day, with its starting bid and pre-bid as last read before that sale.
+CREATE TABLE IF NOT EXISTS mh_runs (
+  car_id INTEGER NOT NULL,
+  sale_day TEXT NOT NULL,
+  sale_id INTEGER,
+  start_bid REAL,
+  prebid REAL,
+  first_seen_at TEXT NOT NULL,
+  read_at TEXT NOT NULL,
+  PRIMARY KEY (car_id, sale_day)
+);
 `;
 
 export interface LotRow {
@@ -293,9 +321,26 @@ const text = (v: unknown): string | null => (v === null || v === undefined ? nul
 export interface MhKnown {
   lastmod: string | null;
   readAt: string;
+  saleId: number | null;
   saleDay: string | null;
+  saleTime: string | null;
   sold: boolean;
   gone: boolean;
+}
+
+/** A car as Marhaba's lists showed it at their last reading. */
+export interface MhOnList {
+  permalink: string;
+  saleDay: string | null;
+  seenAt: string;
+}
+
+/** A sale a Marhaba car was put in. */
+export interface MhRun {
+  saleDay: string;
+  saleId: number | null;
+  startBid: number | null;
+  prebid: number | null;
 }
 
 export type Store = ReturnType<typeof openStore>;
@@ -305,6 +350,17 @@ export function openStore(path: string) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;');
   db.exec(SCHEMA);
+  // Columns added to a table after its first version.
+  const addColumn = (table: string, column: string, type: string) => {
+    const has = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).some((c) => c.name === column);
+    if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  };
+  addColumn('mh_pulls', 'held', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('mh_pulls', 'rerun', 'INTEGER NOT NULL DEFAULT 0');
+  // Each Marhaba car's sale as its page gave it last, for the cars read before their passes were kept.
+  db.exec(`INSERT OR IGNORE INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at)
+    SELECT id, sale_day, sale_id, json_extract(car, '$.startBid'), json_extract(car, '$.prebid'), first_seen_at, read_at
+    FROM mh_cars WHERE sale_day IS NOT NULL`);
 
   const q = {
     getMeta: db.prepare('SELECT value FROM meta WHERE key = ?'),
@@ -351,13 +407,24 @@ export function openStore(path: string) {
       ON CONFLICT(id) DO UPDATE SET starts_at = excluded.starts_at, ends_at = excluded.ends_at, branch = excluded.branch, total = excluded.total,
         runs = excluded.runs, read_at = excluded.read_at`),
     mhSales: db.prepare('SELECT id, starts_at, ends_at, branch, total, runs, read_at FROM mh_sales ORDER BY starts_at, id'),
-    mhKnown: db.prepare('SELECT id, lastmod, read_at, sale_day, sold, gone_at FROM mh_cars'),
+    mhKnown: db.prepare(`SELECT id, lastmod, read_at, sale_id, sale_day, json_extract(car, '$.saleTime') AS sale_time, sold, gone_at FROM mh_cars`),
     getMhCar: db.prepare('SELECT car, changed_at FROM mh_cars WHERE id = ?'),
     insertMhCar: db.prepare(`INSERT INTO mh_cars (id, sale_id, sale_day, sold, car, lastmod, first_seen_at, read_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     updateMhCar: db.prepare(`UPDATE mh_cars SET sale_id = ?, sale_day = ?, sold = ?, car = ?, lastmod = ?, read_at = ?, changed_at = ?, gone_at = NULL WHERE id = ?`),
     mhCarGone: db.prepare('UPDATE mh_cars SET gone_at = ?, changed_at = ? WHERE id = ? AND gone_at IS NULL'),
     mhCars: db.prepare(`SELECT car, read_at FROM mh_cars WHERE gone_at IS NULL AND sold = 0 AND sale_day >= ? ORDER BY sale_day, id`),
-    mhPull: db.prepare('INSERT INTO mh_pulls (at, sales, listed, read, added, changed, gone, upcoming, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    mhPull: db.prepare('INSERT INTO mh_pulls (at, sales, listed, read, added, changed, gone, upcoming, held, rerun, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    mhList: db.prepare('SELECT id, permalink, sale_day, seen_at FROM mh_list WHERE left_at IS NULL'),
+    mhListOne: db.prepare('SELECT sale_day, left_at FROM mh_list WHERE id = ?'),
+    insertMhList: db.prepare('INSERT INTO mh_list (id, permalink, sale_day, first_seen_at, seen_at) VALUES (?, ?, ?, ?, ?)'),
+    updateMhList: db.prepare('UPDATE mh_list SET permalink = ?, sale_day = ?, seen_at = ?, left_at = NULL WHERE id = ?'),
+    mhListLeft: db.prepare('UPDATE mh_list SET left_at = ? WHERE left_at IS NULL AND seen_at < ?'),
+    mhListRead: db.prepare('INSERT INTO mh_list_reads (at, pages, cars, complete, ms) VALUES (?, ?, ?, ?, ?)'),
+    lastMhListRead: db.prepare('SELECT at FROM mh_list_reads ORDER BY at DESC LIMIT 1'),
+    saveMhRun: db.prepare(`INSERT INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(car_id, sale_day) DO UPDATE SET sale_id = excluded.sale_id, start_bid = excluded.start_bid, prebid = excluded.prebid, read_at = excluded.read_at`),
+    dropMhRun: db.prepare('DELETE FROM mh_runs WHERE car_id = ? AND sale_day = ?'),
+    mhRuns: db.prepare('SELECT car_id, sale_day, sale_id, start_bid, prebid FROM mh_runs ORDER BY car_id, sale_day'),
     lastMhPull: db.prepare('SELECT at FROM mh_pulls ORDER BY at DESC LIMIT 1'),
     mhPhoto: db.prepare(`SELECT json_extract(car, '$.photos[0]') AS photo FROM mh_cars WHERE id = ?`),
   };
@@ -689,14 +756,29 @@ export function openStore(path: string) {
     },
 
     mhKnown(): Map<number, MhKnown> {
-      const rows = q.mhKnown.all() as { id: number; lastmod: string | null; read_at: string; sale_day: string | null; sold: number; gone_at: string | null }[];
-      return new Map(rows.map((r) => [r.id, { lastmod: r.lastmod, readAt: r.read_at, saleDay: r.sale_day, sold: r.sold === 1, gone: r.gone_at !== null }]));
+      const rows = q.mhKnown.all() as {
+        id: number;
+        lastmod: string | null;
+        read_at: string;
+        sale_id: number | null;
+        sale_day: string | null;
+        sale_time: string | null;
+        sold: number;
+        gone_at: string | null;
+      }[];
+      return new Map(
+        rows.map((r) => [
+          r.id,
+          { lastmod: r.lastmod, readAt: r.read_at, saleId: r.sale_id, saleDay: r.sale_day, saleTime: r.sale_time, sold: r.sold === 1, gone: r.gone_at !== null },
+        ]),
+      );
     },
 
-    /** Keeps a car as its page gives it now: 'added', 'changed', or 'same' when nothing changed. */
+    /** Keeps a car as its page gives it now, and its sale among its passes: 'added', 'changed', or 'same' when nothing changed. */
     saveMhCar(c: MhCar, lastmod: string | null, now: string): 'added' | 'changed' | 'same' {
       const json = JSON.stringify(c);
       const row = q.getMhCar.get(c.id) as { car: string; changed_at: string } | undefined;
+      if (c.saleDay) q.saveMhRun.run(c.id, c.saleDay, c.saleId, c.startBid, c.prebid, now, now);
       if (!row) {
         q.insertMhCar.run(c.id, c.saleId, c.saleDay, c.sold ? 1 : 0, json, lastmod, now, now, now);
         return 'added';
@@ -704,6 +786,61 @@ export function openStore(path: string) {
       const changed = row.car !== json;
       q.updateMhCar.run(c.saleId, c.saleDay, c.sold ? 1 : 0, json, lastmod, now, changed ? now : row.changed_at, c.id);
       return changed ? 'changed' : 'same';
+    },
+
+    /** Forgets a sale a car was put in and taken out of before it began: it was not a pass. */
+    dropMhRun(id: number, saleDay: string): void {
+      q.dropMhRun.run(id, saleDay);
+    },
+
+    /** Every car's sales, the earliest first. */
+    mhRuns(): Map<number, MhRun[]> {
+      const out = new Map<number, MhRun[]>();
+      for (const r of q.mhRuns.all() as { car_id: number; sale_day: string; sale_id: number | null; start_bid: number | null; prebid: number | null }[]) {
+        const runs = out.get(r.car_id) ?? [];
+        runs.push({ saleDay: r.sale_day, saleId: r.sale_id, startBid: r.start_bid, prebid: r.prebid });
+        out.set(r.car_id, runs);
+      }
+      return out;
+    },
+
+    /** The cars Marhaba's lists showed at their last reading. */
+    mhList(): Map<number, MhOnList> {
+      const rows = q.mhList.all() as { id: number; permalink: string; sale_day: string | null; seen_at: string }[];
+      return new Map(rows.map((r) => [r.id, { permalink: r.permalink, saleDay: r.sale_day, seenAt: r.seen_at }]));
+    },
+
+    /**
+     * Keeps a reading of Marhaba's lists. When it is complete, the cars it no longer shows are marked as having left them.
+     * Gives the cars new to the lists, those whose day changed, and those that left.
+     */
+    saveMhList(cars: { id: number; permalink: string; saleDay: string | null }[], at: string, complete: boolean): { added: number; moved: number; left: number } {
+      let added = 0;
+      let moved = 0;
+      let left = 0;
+      tx(() => {
+        for (const c of cars) {
+          const row = q.mhListOne.get(c.id) as { sale_day: string | null; left_at: string | null } | undefined;
+          if (!row) {
+            q.insertMhList.run(c.id, c.permalink, c.saleDay, at, at);
+            added += 1;
+            continue;
+          }
+          if (row.left_at !== null) added += 1;
+          else if (row.sale_day !== c.saleDay) moved += 1;
+          q.updateMhList.run(c.permalink, c.saleDay, at, c.id);
+        }
+        if (complete) left = Number(q.mhListLeft.run(at, at).changes);
+      });
+      return { added, moved, left };
+    },
+
+    logMhListRead(at: string, pages: number, cars: number, complete: boolean, ms: number): void {
+      q.mhListRead.run(at, pages, cars, complete ? 1 : 0, ms);
+    },
+
+    lastMhListReadAt(): string | null {
+      return (q.lastMhListRead.get() as { at: string } | undefined)?.at ?? null;
     },
 
     mhCarGone(id: number, now: string): void {
@@ -716,7 +853,7 @@ export function openStore(path: string) {
     },
 
     logMhPull(at: string, r: MhPull, ms: number): void {
-      q.mhPull.run(at, r.sales, r.listed, r.read, r.added, r.changed, r.gone, r.upcoming, ms);
+      q.mhPull.run(at, r.sales, r.listed, r.read, r.added, r.changed, r.gone, r.upcoming, r.held, r.rerun, ms);
     },
 
     /** The address of a Marhaba car's main photo. */

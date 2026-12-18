@@ -4,7 +4,7 @@ import { test } from 'node:test';
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.MH_GAP_MS = '1';
 process.env.MH_PHOTO_GAP_MS = '1';
-const { dubaiDay, idOf, pullMarhaba, readCar, readSale, readSitemap } = await import('../src/marhaba.ts');
+const { dubaiDay, idOf, pullMarhaba, readCar, readList, readSale, readSitemap } = await import('../src/marhaba.ts');
 const { openStore } = await import('../src/store.ts');
 
 /** The page data as Next.js sends it: pieces of text pushed one by one. */
@@ -71,7 +71,8 @@ const carObject = (over: Record<string, unknown> = {}) => ({
 });
 
 const carPage = (over: Record<string, unknown> = {}) => {
-  const data = `4:["$","div",null,{"vehicle":${JSON.stringify(carObject(over))},"related":[{"_id":"b2","permalink":"2015-nissan-rogue-99999","year":2015}],"auctionDetails":{"auction_date":"2026-12-18","auction_time":"18:45","_id":"x","finalP":"SECRET-FINAL"}}]`;
+  const car = carObject(over);
+  const data = `4:["$","div",null,{"vehicle":${JSON.stringify(car)},"related":[{"_id":"b2","permalink":"2015-nissan-rogue-99999","year":2015}],"auctionDetails":{"auction_date":${JSON.stringify(car.auction_date)},"auction_time":"18:45","_id":"x","finalP":"SECRET-FINAL"}}]`;
   // The data arrive in two pieces, cut in the middle of the car.
   const cut = Math.floor(data.length / 2);
   return `<html><body><h1>2016 Nissan Rogue</h1>${pushed(data.slice(0, cut), data.slice(cut))}</body></html>`;
@@ -168,31 +169,79 @@ test('sitemaps and car numbers', () => {
   assert.equal(dubaiDay(new Date('2026-12-17T21:00:00Z')), '2026-12-18', 'Dubai is four hours ahead');
 });
 
-// ---------------------------------------------------------------- a whole reading, against a stand-in of the site
+/** A page of the car lists: its cars, with everything else a list holds besides the address and the sale day. */
+const listPage = (items: { permalink: string; day: string | null }[], last: number) => {
+  const cars = items.map((x, i) => ({
+    _id: `l${i}`,
+    permalink: x.permalink,
+    auction_date: x.day ?? '',
+    vin: 'SECRET-VIN',
+    vin_asterisk: 'SECRET-VIN-2',
+    reserve_price: 'SECRET-RESERVE',
+    latest_prebid: 1500,
+    v_status: 'Listed-Ready',
+  }));
+  const links = Array.from({ length: last - 1 }, (_, k) => `<a href="/vehicles/page/${k + 2}">${k + 2}</a>`).join('');
+  return `<html><body><h1>Vehicles</h1>${links}${pushed(`5:["$","div",null,{"vehicles":${JSON.stringify(cars)},"total":${items.length}}]`)}</body></html>`;
+};
+
+test('a page of the car lists gives each car’s address and sale day, nothing else', () => {
+  const page = listPage(
+    [
+      { permalink: '2016-nissan-rogue-12345', day: '2026-12-18' },
+      { permalink: '2015-kia-optima-22222', day: null },
+      { permalink: '2016-nissan-rogue-12345', day: '2026-12-18' },
+    ],
+    69,
+  );
+  const list = readList(page);
+  assert.deepEqual(list.cars, [
+    { id: 12345, permalink: '2016-nissan-rogue-12345', saleDay: '2026-12-18' },
+    { id: 22222, permalink: '2015-kia-optima-22222', saleDay: null },
+  ]);
+  assert.equal(list.lastPage, 69);
+  assert.doesNotMatch(JSON.stringify(list), /SECRET/);
+  assert.deepEqual(readList('<html>Not found</html>'), { cars: [], lastPage: 1 });
+  assert.deepEqual(readList(listPage([{ permalink: 'kia-sorento-68075', day: '2026-12-20T00:00:00.000Z' }], 1)).cars, [
+    { id: 68075, permalink: 'kia-sorento-68075', saleDay: '2026-12-20' },
+  ]);
+});
+
+// ---------------------------------------------------------------- whole readings, against a stand-in of the site
 
 const B = 'https://marhabaauctions.com';
-const lastmods: Record<string, string> = {
-  '2016-nissan-rogue-12345': '2026-12-17T00:00:00.000Z',
-  '2015-kia-optima-22222': '2026-12-16T00:00:00.000Z',
-  '2009-toyota-camry-33333': '2026-03-02T00:00:00.000Z',
-  '2012-lexus-is-250-44444': '2026-02-01T00:00:00.000Z',
+const SALES = {
+  1874: salePage('<span>Fri, 18 Dec 2026</span><span>06:45 PM - 02:00 AM (UAE)</span>', '{"totalCount":3,"initialData":[]}'),
+  1870: salePage('<span>Fri, 11 Dec 2026</span><span>06:45 PM (UAE)</span>', '{"totalCount":200,"initialData":[]}'),
+  1875: salePage('<span>Sun, 20 Dec 2026</span><span>05:00 PM (UAE)</span>', '{"totalCount":80,"initialData":[]}'),
 };
-/** The newest pages have no date in the sitemap yet. */
-const NEW = '2025-kia-k5-55555';
-function site(cars: Record<string, string>) {
+interface Site {
+  /** Car pages by address, with the day each last changed (none: the newest pages). */
+  cars: Record<string, { html: string; lastmod?: string }>;
+  /** What the car lists show, two cars a page. */
+  list: { permalink: string; day: string | null }[];
+  /** The sale pages, by sale. */
+  sales: Record<number, string>;
+  /** Sale pages the sitemap does not name yet. */
+  unlisted?: Record<number, string>;
+}
+function site(s: Site) {
   const seen: string[] = [];
+  const per = 2;
+  const last = Math.max(1, Math.ceil(s.list.length / per));
+  const lists: Record<string, string> = {};
+  for (let n = 1; n <= last; n++) lists[n === 1 ? `${B}/vehicles` : `${B}/vehicles/page/${n}`] = listPage(s.list.slice((n - 1) * per, n * per), last);
   const pages: Record<string, string> = {
     [`${B}/sitemap.xml`]: `<sitemapindex><sitemap><loc>${B}/sitemap-auctions.xml</loc></sitemap><sitemap><loc>${B}/sitemap-vehicles-1.xml</loc></sitemap><sitemap><loc>${B}/sitemap-sold.xml</loc></sitemap></sitemapindex>`,
-    [`${B}/sitemap-auctions.xml`]: `<urlset><url><loc>${B}/auctions/live/1874</loc></url><url><loc>${B}/auctions/live/1870</loc></url></urlset>`,
-    [`${B}/sitemap-vehicles-1.xml`]: `<urlset>${Object.keys(cars)
-      .map((p) => `<url><loc>${B}/vehicles/${p}</loc>${lastmods[p] ? `<lastmod>${lastmods[p]}</lastmod>` : ''}</url>`)
+    [`${B}/sitemap-auctions.xml`]: `<urlset>${Object.keys(s.sales)
+      .map((id) => `<url><loc>${B}/auctions/live/${id}</loc></url>`)
       .join('')}</urlset>`,
-    [`${B}/auctions/live/1874`]: salePage(
-      '<span>Fri, 18 Dec 2026</span><span>06:45 PM (UAE)</span>',
-      `{"totalCount":3,"initialData":[{"_id":"a","permalink":"2012-lexus-is-250-44444","orderNo":1,"warehouse_name":"Saja auction yard"}]}`,
-    ),
-    [`${B}/auctions/live/1870`]: salePage('<span>Fri, 11 Dec 2026</span><span>06:45 PM (UAE)</span>', '{"totalCount":200,"initialData":[]}'),
-    ...Object.fromEntries(Object.entries(cars).map(([p, html]) => [`${B}/vehicles/${p}`, html])),
+    [`${B}/sitemap-vehicles-1.xml`]: `<urlset>${Object.entries(s.cars)
+      .map(([p, c]) => `<url><loc>${B}/vehicles/${p}</loc>${c.lastmod ? `<lastmod>${c.lastmod}</lastmod>` : ''}</url>`)
+      .join('')}</urlset>`,
+    ...Object.fromEntries(Object.entries({ ...s.sales, ...s.unlisted }).map(([id, html]) => [`${B}/auctions/live/${id}`, html])),
+    ...lists,
+    ...Object.fromEntries(Object.entries(s.cars).map(([p, c]) => [`${B}/vehicles/${p}`, c.html])),
   };
   const fetchStub = (async (input: string | URL | Request) => {
     const url = String(input);
@@ -200,70 +249,252 @@ function site(cars: Record<string, string>) {
     const body = pages[url];
     return body === undefined ? new Response('not found', { status: 404 }) : new Response(body, { status: 200 });
   }) as typeof fetch;
-  return { seen, fetchStub };
+  const carPagesRead = () => seen.filter((u) => /\/vehicles\/[a-z0-9-]+-\d+$/.test(u)).map((u) => u.slice(`${B}/vehicles/`.length));
+  return { seen, fetchStub, carPagesRead };
 }
 
-test('a reading takes the sales, then the new car pages, recent or first in a sale, and notices cars that left', async () => {
-  const store = openStore(':memory:');
-  const page = (permalink: string, over: Record<string, unknown> = {}) => carPage({ permalink, ...over });
-  const cars = {
-    '2016-nissan-rogue-12345': page('2016-nissan-rogue-12345'),
-    '2015-kia-optima-22222': page('2015-kia-optima-22222', { sold: [{ payment_name: 'SECRET' }] }),
-    '2009-toyota-camry-33333': page('2009-toyota-camry-33333'),
-    '2012-lexus-is-250-44444': page('2012-lexus-is-250-44444'),
-    [NEW]: page(NEW),
-  };
+/** Reads the stand-in site at a moment. */
+async function readAt(store: ReturnType<typeof openStore>, s: Site, when: string, more: { maxAgeH?: number } = {}) {
   const real = globalThis.fetch;
-  const now = () => new Date('2026-12-17T22:30:00Z');
+  const one = site(s);
+  globalThis.fetch = one.fetchStub;
   try {
-    const one = site(cars);
-    globalThis.fetch = one.fetchStub;
-    const res = await pullMarhaba(store, { now, recentDays: 30 });
-    assert.equal(res.sales, 2);
-    assert.equal(res.listed, 5);
-    assert.equal(res.read, 4, 'the old page is read only when a sale shows it first');
-    assert.ok(!one.seen.includes(`${B}/vehicles/2009-toyota-camry-33333`));
-    const at = (p: string) => one.seen.indexOf(`${B}/vehicles/${p}`);
-    assert.ok(at('2012-lexus-is-250-44444') < at(NEW) && at(NEW) < at('2016-nissan-rogue-12345'), 'cars a sale shows first, then the newest pages');
+    const res = await pullMarhaba(store, { now: () => new Date(when), ...more });
+    return { res, ...one };
+  } finally {
+    globalThis.fetch = real;
+  }
+}
+
+const page = (permalink: string, over: Record<string, unknown> = {}) => carPage({ permalink, ...over });
+const NEW = '2025-kia-k5-55555';
+
+test('a reading opens the pages of the cars whose sale has not begun, and never another', async () => {
+  const store = openStore(':memory:');
+  const cars: Site['cars'] = {
+    '2016-nissan-rogue-12345': { html: page('2016-nissan-rogue-12345'), lastmod: '2026-12-17T00:00:00.000Z' },
+    // Sold: the lists no longer show it. Its page holds its buyer.
+    '2015-kia-optima-22222': { html: page('2015-kia-optima-22222', { sold: [{ payment_name: 'SECRET' }], auction_date: '2026-12-16' }), lastmod: '2026-12-16T00:00:00.000Z' },
+    // Offered in March, not sold, in no sale since.
+    '2009-toyota-camry-33333': { html: page('2009-toyota-camry-33333', { auction_date: '2026-03-05' }), lastmod: '2026-03-02T00:00:00.000Z' },
+    '2012-lexus-is-250-44444': { html: page('2012-lexus-is-250-44444'), lastmod: '2026-02-01T00:00:00.000Z' },
+    // The newest pages have no date in the sitemap yet.
+    [NEW]: { html: page(NEW) },
+    // In the sale of the day before: changed recently, but its sale is over.
+    '2018-honda-accord-66666': { html: page('2018-honda-accord-66666', { auction_date: '2026-12-17' }), lastmod: '2026-12-17T00:00:00.000Z' },
+  };
+  const list: Site['list'] = [
+    { permalink: '2016-nissan-rogue-12345', day: '2026-12-18' },
+    { permalink: '2009-toyota-camry-33333', day: '2026-03-05' },
+    { permalink: '2012-lexus-is-250-44444', day: '2026-12-18' },
+    { permalink: NEW, day: '2026-12-18' },
+    { permalink: '2018-honda-accord-66666', day: '2026-12-17' },
+  ];
+  // The sale of the 18th shows the Lexus first.
+  const sales = {
+    ...SALES,
+    1874: salePage(
+      '<span>Fri, 18 Dec 2026</span><span>06:45 PM - 02:00 AM (UAE)</span>',
+      '{"totalCount":3,"initialData":[{"_id":"a","permalink":"2012-lexus-is-250-44444","orderNo":1,"warehouse_name":"Saja auction yard"}]}',
+    ),
+  };
+  try {
+    // At 02:30 on the 18th in Dubai: tonight's sale begins at 18:45.
+    const one = await readAt(store, { cars, list, sales }, '2026-12-17T22:30:00Z');
+    assert.equal(one.res.sales, 3);
+    assert.equal(one.res.listPages, 3, 'the lists, page after page, to the last');
+    assert.equal(one.res.listCars, 5);
+    assert.ok(one.seen.indexOf(`${B}/vehicles`) < one.seen.indexOf(`${B}/vehicles/page/2`));
+    assert.equal(one.res.listed, 6);
+    assert.deepEqual(one.carPagesRead(), ['2012-lexus-is-250-44444', NEW, '2016-nissan-rogue-12345'], 'the first of a sale, then the newest pages');
     assert.ok(!one.seen.some((u) => /sitemap-sold|\/api\//.test(u)), 'no sold-car sitemap, no API');
-    assert.equal(res.added, 4);
-    assert.equal(res.upcoming, 3, 'the sold car is not to come');
+    assert.equal(one.res.added, 3);
+    assert.equal(one.res.late, 0);
+    assert.equal(one.res.upcoming, 3);
     assert.deepEqual(
       store.mhCars('2026-12-18').map((c) => c.id),
       [12345, 44444, 55555],
     );
-    const sales = store.mhSales();
     assert.deepEqual(
-      sales.map((s) => [s.id, s.startsAt]),
+      store.mhSales().map((s) => [s.id, s.startsAt]),
       [
         [1870, '2026-12-11T14:45:00.000Z'],
         [1874, '2026-12-18T14:45:00.000Z'],
+        [1875, '2026-12-20T13:00:00.000Z'],
       ],
     );
 
-    // Read again an hour later: nothing changed on the site, nothing to read; then a car leaves the site.
-    const two = site(cars);
-    globalThis.fetch = two.fetchStub;
-    const again = await pullMarhaba(store, { now: () => new Date('2026-12-17T23:30:00Z'), recentDays: 30 });
-    assert.equal(again.read, 0, 'nothing changed: nothing to read');
-    const { ['2016-nissan-rogue-12345']: _left, ...rest } = cars;
-    globalThis.fetch = site(rest).fetchStub;
-    const third = await pullMarhaba(store, { now: () => new Date('2026-12-17T23:45:00Z'), recentDays: 30 });
-    assert.equal(third.gone, 1);
+    // An hour later: nothing changed, nothing to read, the lists not read again yet; then a car leaves the site.
+    const two = await readAt(store, { cars, list, sales }, '2026-12-17T23:30:00Z');
+    assert.equal(two.res.read, 0, 'nothing changed: nothing to read');
+    assert.equal(two.res.listPages, 0, 'the lists, every two hours');
+    assert.ok(!two.seen.includes(`${B}/auctions/live/1870`), 'a sale over for a day is not read again');
+    const { ['2016-nissan-rogue-12345']: _gone, ...rest } = cars;
+    const three = await readAt(store, { cars: rest, list, sales }, '2026-12-17T23:45:00Z');
+    assert.equal(three.res.gone, 1);
     assert.deepEqual(
       store.mhCars('2026-12-18').map((c) => c.id),
       [44444, 55555],
     );
+
     // Hours later, the cars still to be sold are read again (the sitemaps give the day of a change, not its hour).
-    const later = site(rest);
-    globalThis.fetch = later.fetchStub;
-    const fourth = await pullMarhaba(store, { now: () => new Date('2026-12-18T06:00:00Z'), recentDays: 30, maxAgeH: 6 });
-    assert.equal(fourth.read, 2);
-    assert.ok(later.seen.includes(`${B}/vehicles/2012-lexus-is-250-44444`));
-    const raw = JSON.stringify(store.db.prepare('SELECT * FROM mh_cars').all()) + JSON.stringify(store.db.prepare('SELECT * FROM mh_sales').all());
+    const four = await readAt(store, { cars: rest, list, sales }, '2026-12-18T06:00:00Z', { maxAgeH: 6 });
+    assert.deepEqual(four.carPagesRead().sort(), ['2012-lexus-is-250-44444', NEW].sort());
+    assert.equal(four.res.listPages, 3, 'the lists again, two hours on');
+
+    // The sale has begun: the Lexus is sold, the Kia is not. Their pages changed; neither is opened, nor ever again.
+    const sold = {
+      ...rest,
+      '2012-lexus-is-250-44444': { html: page('2012-lexus-is-250-44444', { sold: [{ payment_name: 'SECRET' }] }), lastmod: '2026-12-18T15:00:00.000Z' },
+      [NEW]: { html: page(NEW), lastmod: '2026-12-18T15:00:00.000Z' },
+    };
+    const during = list.filter((x) => x.permalink !== '2012-lexus-is-250-44444' && x.permalink !== '2016-nissan-rogue-12345');
+    const five = await readAt(store, { cars: sold, list: during, sales }, '2026-12-18T15:00:00Z');
+    assert.deepEqual(five.carPagesRead(), [], 'no page of a car whose sale has begun');
+    assert.equal(five.res.held, 2);
+    assert.equal(five.res.listLeft, 2, 'the sold car and the one gone from the site left the lists');
+    const after = await readAt(store, { cars: sold, list: during, sales }, '2026-12-19T09:00:00Z', { maxAgeH: 6 });
+    assert.deepEqual(after.carPagesRead(), [], 'nor once it is over');
+
+    const raw = ['mh_cars', 'mh_sales', 'mh_list', 'mh_runs'].map((t) => JSON.stringify(store.db.prepare(`SELECT * FROM ${t}`).all())).join('');
     assert.doesNotMatch(raw, /SECRET/, 'the store holds nothing but the cars');
   } finally {
-    globalThis.fetch = real;
     store.close();
   }
+});
+
+test('a car back in a later sale is read before it, and keeps the earlier one as a pass; a car moved before its sale keeps none', async () => {
+  const store = openStore(':memory:');
+  const rogue = '2016-nissan-rogue-12345';
+  const optima = '2015-kia-optima-22222';
+  try {
+    // The morning of the 18th: the Nissan goes tonight, the Kia on the 20th.
+    await readAt(
+      store,
+      {
+        cars: {
+          [rogue]: { html: page(rogue, { bid_starting: 1200 }), lastmod: '2026-12-17T00:00:00.000Z' },
+          [optima]: { html: page(optima, { auction_index: 1875, auction_date: '2026-12-20', bid_starting: 3000 }), lastmod: '2026-12-17T00:00:00.000Z' },
+        },
+        list: [
+          { permalink: rogue, day: '2026-12-18' },
+          { permalink: optima, day: '2026-12-20' },
+        ],
+        sales: SALES,
+      },
+      '2026-12-18T06:00:00Z',
+    );
+    // The next morning: the Nissan, not sold, is in the sale of the 20th at a lower start; the Kia moved to the 22nd.
+    const next = await readAt(
+      store,
+      {
+        cars: {
+          [rogue]: { html: page(rogue, { auction_index: 1875, auction_date: '2026-12-20', bid_starting: 900 }), lastmod: '2026-12-19T00:00:00.000Z' },
+          [optima]: { html: page(optima, { auction_index: 1877, auction_date: '2026-12-22', bid_starting: 3000 }), lastmod: '2026-12-19T00:00:00.000Z' },
+        },
+        list: [
+          { permalink: rogue, day: '2026-12-20' },
+          { permalink: optima, day: '2026-12-22' },
+        ],
+        sales: SALES,
+      },
+      '2026-12-19T06:00:00Z',
+    );
+    assert.deepEqual(next.carPagesRead().sort(), [optima, rogue].sort());
+    assert.equal(next.res.rerun, 1);
+    const runs = store.mhRuns();
+    assert.deepEqual(runs.get(12345), [
+      { saleDay: '2026-12-18', saleId: 1874, startBid: 1200, prebid: 1500 },
+      { saleDay: '2026-12-20', saleId: 1875, startBid: 900, prebid: 1500 },
+    ]);
+    assert.deepEqual(runs.get(22222), [{ saleDay: '2026-12-22', saleId: 1877, startBid: 3000, prebid: 1500 }], 'moved before its sale: not a pass');
+  } finally {
+    store.close();
+  }
+});
+
+test('a sale the cars name before the sitemap does is read, from today on', async () => {
+  const store = openStore(':memory:');
+  const rogue = '2016-nissan-rogue-12345';
+  const optima = '2015-kia-optima-22222';
+  const sorento = '2019-kia-sorento-33333';
+  try {
+    const s: Site = {
+      cars: {
+        [rogue]: { html: page(rogue, { auction_index: 1877, auction_date: '2026-12-19', bid_starting: 900 }) },
+        [optima]: { html: page(optima, { auction_index: 1878, auction_date: '2026-12-21', bid_starting: 3000 }) },
+        // A car of a sale over: its page is not opened, and nothing names its sale.
+        [sorento]: { html: page(sorento, { auction_index: 1869, auction_date: '2026-12-10' }) },
+      },
+      list: [
+        { permalink: rogue, day: '2026-12-19' },
+        { permalink: optima, day: '2026-12-21' },
+        { permalink: sorento, day: '2026-12-10' },
+      ],
+      sales: SALES,
+      unlisted: {
+        1877: salePage('<span>Sat, 19 Dec 2026</span><span>05:00 PM - 11:45 PM (UAE)</span>', '{"totalCount":115,"initialData":[{"permalink":"2016-nissan-rogue-12345","orderNo":1}]}'),
+        1869: salePage('<span>Thu, 10 Dec 2026</span><span>05:00 PM (UAE)</span>', '{"totalCount":90,"initialData":[]}'),
+      },
+    };
+    // The first reading finds the cars, and the sales their pages name (1878 has no page yet).
+    s.cars['2017-honda-accord-44444'] = { html: page('2017-honda-accord-44444') }; // in tonight's sale, which the sitemap names
+    s.list.push({ permalink: '2017-honda-accord-44444', day: '2026-12-18' });
+    const one = await readAt(store, s, '2026-12-18T06:00:00Z');
+    const once = (seen: string[]) => {
+      const asked = seen.filter((u) => u.includes('/auctions/live/'));
+      assert.equal(new Set(asked).size, asked.length, `a sale page asked once: ${asked.join(' ')}`);
+    };
+    once(one.seen);
+    assert.deepEqual(one.carPagesRead().sort(), ['2017-honda-accord-44444', optima, rogue].sort());
+    assert.ok(one.seen.includes(`${B}/auctions/live/1877`) && one.seen.includes(`${B}/auctions/live/1878`));
+    assert.ok(!one.seen.includes(`${B}/auctions/live/1869`), 'a sale of a day gone by is not looked for');
+    const sales = new Map(store.mhSales().map((x) => [x.id, x]));
+    assert.equal(sales.get(1877)?.startsAt, '2026-12-19T13:00:00.000Z');
+    assert.equal(sales.get(1877)?.total, 115);
+    assert.equal(sales.has(1878), false);
+    // The next reading asks for it first, with the sitemap's sales, and knows its first rows.
+    const two = await readAt(store, s, '2026-12-18T09:00:00Z');
+    once(two.seen);
+    const asked = two.seen.filter((u) => u.includes('/auctions/live/'));
+    assert.deepEqual(asked.slice(-2), [`${B}/auctions/live/1877`, `${B}/auctions/live/1878`]);
+    assert.ok(two.seen.indexOf(`${B}/auctions/live/1877`) < two.seen.indexOf(`${B}/vehicles`), 'before the lists');
+    assert.deepEqual(two.carPagesRead(), []);
+  } finally {
+    store.close();
+  }
+});
+
+test('the store keeps as a pass the sale of each car read before passes were kept', () => {
+  const store = openStore(':memory:');
+  try {
+    const car = readCar(carPage({ bid_starting: 45500 }), '2016-nissan-rogue-12345');
+    assert.ok(car);
+    store.saveMhCar(car, null, '2026-12-17T10:00:00.000Z');
+    store.db.exec('DELETE FROM mh_runs');
+    assert.equal(store.mhRuns().size, 0);
+    // What opening the store does at each start.
+    store.db.exec(`INSERT OR IGNORE INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at)
+      SELECT id, sale_day, sale_id, json_extract(car, '$.startBid'), json_extract(car, '$.prebid'), first_seen_at, read_at FROM mh_cars WHERE sale_day IS NOT NULL`);
+    assert.deepEqual(store.mhRuns().get(12345), [{ saleDay: '2026-12-18', saleId: 1874, startBid: 45500, prebid: 1500 }]);
+  } finally {
+    store.close();
+  }
+});
+
+test('a car back in a sale shows its earlier sales, not the one it is in', async () => {
+  const { mhPassesOf } = await import('../src/view.ts');
+  const runs = new Map([
+    [
+      12345,
+      [
+        { saleDay: '2026-12-18', saleId: 1874, startBid: 45500, prebid: null },
+        { saleDay: '2026-12-20', saleId: 1875, startBid: 41000, prebid: null },
+      ],
+    ],
+  ]);
+  const sales = new Map([[1874, { id: 1874, startsAt: '2026-12-18T14:45:00.000Z', endsAt: null, branch: null, total: 154, runs: {} }]]);
+  assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-20' }, runs, sales), [{ at: '2026-12-18T14:45:00.000Z', start: 45500 }]);
+  assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-20' }, runs, new Map()), [{ at: '2026-12-18T08:00:00.000Z', start: 45500 }], 'its sale not read: noon in Dubai');
+  assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-18' }, runs, sales), [], 'in its first sale: none');
 });

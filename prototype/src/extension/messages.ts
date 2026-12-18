@@ -1,6 +1,8 @@
-// What the parts of the extension tell each other: the content script (on Emirates Auction), the service worker and the side panel.
+// What the parts of the extension tell each other: the content script (on Emirates Auction and Marhaba), the service
+// worker and the side panel.
 
-/** What the open Emirates Auction page shows, as the content script reads it. Bids are in AED; null when not read. */
+/** What the open page shows, as the content script reads it. Bids are in AED (on Marhaba, the starting price); null when
+ *  not read. A Marhaba car's id is mh-<number>, as in the Raynlens data. */
 export type PageInfo =
   | { kind: 'lot'; url: string; id: string; bid: number | null; bids: number | null }
   | { kind: 'list'; url: string; lots: { id: string; bid: number | null }[] }

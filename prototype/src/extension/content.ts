@@ -1,12 +1,14 @@
 /// <reference types="chrome" />
-// What Raynlens adds to Emirates Auction's pages: on the photo of each car of a list, its verdict; under the bid of a lot's
-// page, its max bid, profit and score at the bid the page shows now, with a button to the full analysis in the side panel.
-// Both are drawn in shadow roots, so the site's styles and Raynlens's never meet, and the badges let every click through
-// to the site. Nothing is sent anywhere: the figures come from the data inside the extension.
+// What Raynlens adds to the pages of Emirates Auction and of Marhaba Auctions: on the photo of each car of a list, its
+// verdict; under the bid of a lot's page (on Marhaba, its starting price), its max bid, profit and score at the price the
+// page shows now, with a button to the full analysis in the side panel. Both are drawn in shadow roots, so the site's
+// styles and Raynlens's never meet, and the badges let every click through to the site. Nothing is sent anywhere: the
+// figures come from the data inside the extension. On Marhaba, the page's address and starting price are all it reads.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
-import { markAt, type Lite, type LiteLot, type Mark } from './lite';
+import { isMhUrl, mhLotIdOf } from './mh';
+import { atPrebid, markAt, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type Message, type PageInfo } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
@@ -17,6 +19,11 @@ import { EXTENSION_SERVER } from '../lib/snapshot';
 import { isStill, ROLL_MS } from '../lib/fx';
 
 // ---------------------------------------------------------------- reading the page
+
+/** The page is Marhaba's: its cars are read their own way (readMhLot, readMhCards). */
+const ON_MH = isMhUrl(location.href);
+/** The car an address opens, as the Raynlens data name it. */
+const carIdOf = (u: string) => (ON_MH ? mhLotIdOf(u) : lotIdOf(u));
 
 /** The site's box of the bid on a lot's page: current price, minimum step, number of bids. */
 const BID_BOX = '[data-onboarding="motorsdetails.bidding.info"]';
@@ -69,6 +76,10 @@ interface LotRead {
 }
 
 function readLot(): LotRead {
+  return ON_MH ? readMhLot() : readEaLot();
+}
+
+function readEaLot(): LotRead {
   const box = document.querySelector(BID_BOX);
   const sheet = document.querySelector(BID_SHEET);
   const photos = document.querySelector(PHOTOS);
@@ -106,6 +117,10 @@ interface CardRead {
 
 /** The cars a page shows with their photo: a list, the lots of a sale, the similar lots under a lot. */
 function readCards(current: string | null): CardRead[] {
+  return ON_MH ? readMhCards(current) : readEaCards(current);
+}
+
+function readEaCards(current: string | null): CardRead[] {
   const cards = new Map<string, CardRead>();
   for (const link of document.querySelectorAll<HTMLAnchorElement>(LOT_LINK)) {
     const id = lotIdOf(link.href);
@@ -129,10 +144,93 @@ function cardOf(link: Element, id: string): Element | null {
   return card === link ? null : card;
 }
 
+// Marhaba
+
+/** An amount in dirhams as Marhaba writes it: "AED 45,500", or the figure first; the dirham's sign (U+20C3) as well. */
+const MH_AED = /^(?:AED|د\.?\s?إ\.?|درهم|\u20c3)\s*([\d,\u0660-\u0669\u066c]+)$|^([\d,\u0660-\u0669\u066c]+)\s*(?:AED|د\.?\s?إ\.?|درهم|\u20c3)$/i;
+const MH_LINK = 'a[href*="/vehicles/"]';
+/** The starting price on a list's card: "Starting Bid 6,950", a sign of the dirham between them or not. */
+const MH_CARD_START = /Starting Bid\D{0,4}?([\d,\u0660-\u0669\u066c]+)/i;
+
+/** The lowest amount the bid box of the page has shown since it was opened: the visitor's own steps up do not count. */
+let mhLow: { url: string; bid: number } | null = null;
+
+/** The amounts in dirhams the page shows, in its order: the element that holds each, and the figure. */
+function mhAmounts(): { el: Element; bid: number | null }[] {
+  const out: { el: Element; bid: number | null }[] = [];
+  const seen = new Set<Element>();
+  const words = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+    acceptNode: (n) => (/[\d\u0660-\u0669]/.test(n.nodeValue ?? '') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP),
+  });
+  for (let n = words.nextNode(); n; n = words.nextNode()) {
+    // "AED" and the figure can be two pieces of text: up to the small element that holds both.
+    let el = n.parentElement;
+    for (let i = 0; el && i < 3; i++, el = el.parentElement) {
+      const text = (el.textContent ?? '').replace(/\s+/g, ' ').trim();
+      if (text.length > 32) break;
+      const m = MH_AED.exec(text);
+      if (!m) continue;
+      if (!seen.has(el) && shown(el)) {
+        seen.add(el);
+        out.push({ el, bid: amount(m[1] ?? m[2]) });
+      }
+      break;
+    }
+  }
+  return out;
+}
+
+/** The amount sits in a small box with two buttons beside it, to step it down and up (a few levels up at most). */
+function isStepper(el: Element): boolean {
+  let e: Element | null = el.parentElement;
+  for (let i = 0; e && i < 3; i++, e = e.parentElement) {
+    if (e.querySelectorAll('button').length < 2) continue;
+    return (e.textContent ?? '').replace(/\s+/g, ' ').trim().length <= 40;
+  }
+  return false;
+}
+
+/** The first block around the bid that also holds the car's photos. */
+function mhBlock(el: Element): Element | null {
+  for (let e = el.parentElement; e && e !== document.body; e = e.parentElement)
+    for (const img of e.querySelectorAll('img')) if (img.getBoundingClientRect().width >= 300) return e;
+  return null;
+}
+
+/**
+ * A Marhaba car's page: the amount of its bid box, between the buttons that step it down and up (its starting price until
+ * the visitor steps it up), and the block of the photos and the bid card, the box going right after it: below the
+ * promotions Marhaba lays over the card. No bid box, no box: no other amount of the page is taken for the price.
+ */
+function readMhLot(): LotRead {
+  const pick = mhAmounts().find((a) => isStepper(a.el));
+  if (!pick) return { bid: null, bids: null, spot: null, narrow: false };
+  let bid = pick.bid;
+  if (bid !== null) {
+    if (mhLow?.url === location.href) bid = Math.min(mhLow.bid, bid);
+    mhLow = { url: location.href, bid };
+  }
+  return { bid, bids: null, spot: mhBlock(pick.el) ?? cardAround(pick.el) ?? pick.el, narrow: false };
+}
+
+/** The cars a Marhaba page shows with their photo: its lists, a sale's cars, the similar cars under a car. */
+function readMhCards(current: string | null): CardRead[] {
+  const cards = new Map<string, CardRead>();
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(MH_LINK)) {
+    const id = mhLotIdOf(link.href);
+    const img = link.querySelector('img');
+    if (!id || id === current || cards.has(id) || !img || !shown(img)) continue;
+    // The starting price its card shows, when it says one; else the one collected.
+    const m = MH_CARD_START.exec((link.textContent ?? '').replace(/\s+/g, ' '));
+    cards.set(id, { id, bid: m ? amount(m[1]) : null, photo: img });
+  }
+  return [...cards.values()];
+}
+
 /** What the page shows, for the side panel and the toolbar button. */
 function pageNow(): PageInfo {
   const url = location.href;
-  const id = lotIdOf(url);
+  const id = carIdOf(url);
   if (id) {
     const { bid, bids } = readLot();
     return { kind: 'lot', url, id, bid, bids };
@@ -323,7 +421,7 @@ function drawBadges(cards: CardRead[]) {
       if (!lot) continue;
       const host = badgeBefore(card.photo);
       keep.add(host);
-      paint(host, badgeHtml(card.id, markAt(lite, lot, card.bid ?? lot.bid)));
+      paint(host, badgeHtml(card.id, markAt(lite, lot, priceOn(lot, card.bid))));
       drawn.push([host, card.photo]);
     }
   }
@@ -418,7 +516,7 @@ const PARTS: Part[] = ['price', 'fees', 'repairs'];
  * At an opening bid, at the max bid. Locked, the figures are look-alikes and the bar, which would give their shares away, is
  * not drawn. The widths of the bar are set after the paint (drawBox), as a page's rules may refuse styles written in markup.
  */
-function costHtml(lot: LiteLot, m: Mark, locked: boolean): string {
+function costHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | null): string {
   const terms = lite?.bases[lot.basis];
   if (!terms) return '';
   const hide = hider(locked);
@@ -456,7 +554,7 @@ function costHtml(lot: LiteLot, m: Mark, locked: boolean): string {
   return (
     `<section class="tc" aria-label="${esc(t('tc.title'))}">` +
     `<p class="tc__hd"><span class="lbl">${esc(t('tc.title'))}</span><b class="tc__total num">${hide((typical ? '\u2248\u00a0' : '') + f.aed(o.total))}</b></p>` +
-    `<p class="tc__at">${fill(t(early ? 'tc.atMax' : 'tc.at', { aed: '{aed}' }), { aed: priceText })}${r ? '' : ` ${esc(t('tc.noRep'))}`}</p>` +
+    `<p class="tc__at">${fill(t(early ? 'tc.atMax' : !lot.hall ? 'tc.at' : atPrebid(lot, onPage) ? 'tc.atPrebid' : 'tc.atStart', { aed: '{aed}' }), { aed: priceText })}${r ? '' : ` ${esc(t('tc.noRep'))}`}</p>` +
     bar +
     `<ul class="tc__parts">` +
     row('price', esc(t('tc.price')), priceText, '') +
@@ -468,8 +566,10 @@ function costHtml(lot: LiteLot, m: Mark, locked: boolean): string {
 
 const kpi = (cls: string, label: string, body: string) => `<div class="kpi ${cls}"><dt class="lbl">${esc(label)}</dt><dd>${body}</dd></div>`;
 
-function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }>, read: boolean): string {
+function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }>, onPage: number | null): string {
   const locked = !seesFigures(state, id, lite?.sample ?? '');
+  // A car of a live sale (Marhaba): at its starting price, the bidding in the hall decides the rest.
+  const hall = !!lot.hall;
   const hide = hider(locked);
   const lit = Math.max(1, Math.round(m.score / 10));
   const bars = { high: 3, medium: 2, low: 1 }[m.conf];
@@ -477,12 +577,12 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
   const advice = locked
     ? t('x.lockLead')
     : {
-        good: () => t('adv.good', { max, profit: f.aed(m.profit) }),
-        thin: () => t('adv.thin', { max, profit: f.aed(m.profit) }),
+        good: () => t(hall ? 'adv.goodHall' : 'adv.good', { max, profit: f.aed(m.profit) }),
+        thin: () => t(hall ? 'adv.thinHall' : 'adv.thin', { max, profit: f.aed(m.profit) }),
         loss: () => t(lot.repairsFrom === 'report' ? 'adv.lossRep' : lot.repairsFrom === 'typical' ? 'adv.lossTyp' : 'adv.loss'),
-        over: () => t('adv.over', { max }),
+        over: () => t(hall ? 'adv.overHall' : 'adv.over', { max }),
         unsure: () => t('adv.unsure', { max }),
-        early: () => t('adv.early', { max }),
+        early: () => t(hall ? 'adv.earlyHall' : 'adv.early', { max }),
       }[m.advice]();
   // The profit rolls with the effects on (the max bid shows at once); locked figures stay blurred look-alikes.
   const roll = (key: string, fmt: 'aed' | 'signed' | 'int', value: number, text: string) => (locked ? hide(text) : rollHtml(key, fmt, value, text));
@@ -498,7 +598,7 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
   return (
     `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip num">${bandSvg(m.band)}${esc(t(`band.${m.band}`))}</span></header>` +
     stop +
-    costHtml(lot, m, locked) +
+    costHtml(lot, m, locked, onPage) +
     `<dl class="kpis">` +
     kpi('kpi--max', t('v.maxBid'), `<b class="num">${hide(max)}</b><small>${esc(t(lot.repairs !== null ? 'v.maxHintRep' : 'v.maxHint'))}</small>`) +
     kpi('', t('v.profit'), profit) +
@@ -515,13 +615,15 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
     ) +
     `</dl>` +
     `<p class="advice">${esc(advice)}</p>` +
-    (read ? `<p class="live num"><i class="live__dot" aria-hidden="true"></i><span>${esc(t('x.live', { aed: f.aed(m.bid) }))}</span></p>` : '')
+    (onPage !== null
+      ? `<p class="live num"><i class="live__dot" aria-hidden="true"></i><span>${esc(t(hall ? 'x.liveStart' : 'x.live', { aed: f.aed(hall ? onPage : m.bid) }))}</span></p>`
+      : '')
   );
 }
 
 function boxHtml(id: string, read: LotRead): string {
   const lot = lite?.lots[id];
-  const m = lite && lot ? markAt(lite, lot, read.bid ?? lot.bid) : null;
+  const m = lite && lot ? markAt(lite, lot, priceOn(lot, read.bid)) : null;
   const brand = `<span class="brand">${LOGO_SVG}Raynlens</span>`;
   let top: string;
   let button = '';
@@ -534,9 +636,9 @@ function boxHtml(id: string, read: LotRead): string {
     top =
       m.band === 'none'
         ? `<header class="box__hd">${brand}<span class="chip">${bandSvg('none')}${esc(t('band.none'))}</span></header>` +
-          costHtml(lot, m, false) +
+          costHtml(lot, m, false, read.bid) +
           `<p class="advice">${esc(t(`nv.${lot.none ?? 'no_comparables'}`, { name: lot.name, year: lot.far?.[0] ?? '', nearest: lot.far?.[1] ?? '' }))}</p>`
-        : verdictHtml(id, lot, m, read.bid !== null);
+        : verdictHtml(id, lot, m, read.bid);
     const icon =
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' +
       '<rect x="3.5" y="4.5" width="17" height="15" rx="1"/><path d="M14.5 4.5v15"/></svg>';
@@ -559,7 +661,7 @@ function drawBox(id: string | null, read: LotRead | null) {
   if (!paint(host, boxHtml(id, read))) return;
   for (const seg of host.shadowRoot?.querySelectorAll<HTMLElement>('[data-grow]') ?? []) seg.style.flexGrow = seg.dataset.grow ?? '1';
   const lot = lite?.lots[id];
-  afterBox(host, id, lite && lot ? markAt(lite, lot, read.bid ?? lot.bid) : null);
+  afterBox(host, id, lite && lot ? markAt(lite, lot, priceOn(lot, read.bid)) : null);
 }
 
 // ---------------------------------------------------------------- following the page
@@ -573,7 +675,7 @@ function scan() {
     url = location.href;
     hint = false;
   }
-  const id = lotIdOf(url);
+  const id = carIdOf(url);
   const read = id ? readLot() : null;
   const cards = readCards(id);
   drawBadges(cards);

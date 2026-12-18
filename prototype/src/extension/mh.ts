@@ -1,0 +1,25 @@
+// Marhaba Auctions as the extension sees it: its address, and how a car's page is named. The extension reads there the
+// address of the page and the starting price it shows, nothing else; it never shows Marhaba's lot number.
+
+export const MH_ORIGIN = 'https://marhabaauctions.com';
+const ORIGINS = [MH_ORIGIN, 'https://www.marhabaauctions.com'];
+/** The pages the extension works on (manifest.json says the same). */
+export const MH_PAGES = ORIGINS.map((o) => `${o}/*`);
+/** Where to start on the site: its cars on offer. */
+export const MH_CARS = `${MH_ORIGIN}/vehicles`;
+
+export const isMhUrl = (url: string | null | undefined): url is string => !!url && ORIGINS.some((o) => url === o || url.startsWith(`${o}/`));
+
+/** A car's page: /vehicles/<its name>-<its number>, as "/vehicles/2020-mitsubishi-pajero-67777". */
+const CAR_PATH = /^\/vehicles\/([a-z0-9-]*?-(\d+))\/?$/i;
+
+/** The key of the car a Marhaba address opens (mh-<its number>, as on the Raynlens site), or null. */
+export function mhLotIdOf(url: string | null | undefined): string | null {
+  if (!isMhUrl(url)) return null;
+  try {
+    const n = CAR_PATH.exec(new URL(url).pathname)?.[2];
+    return n ? `mh-${n}` : null;
+  } catch {
+    return null;
+  }
+}

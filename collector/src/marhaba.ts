@@ -1,17 +1,26 @@
 // Marhaba Auctions (marhabaauctions.com): live car sales, in the hall at Al Sajaa (Sharjah) and online at the same time,
 // read with Marhaba's written agreement.
 //
-//   its sitemaps      the sales to come, and the page of every car with the day it last changed
-//   a sale's page     its day and time, its branch when it says, how many cars it has, the run order of the first ones
+//   its sitemaps      the sales, and the page of every car with the day it last changed
+//   a sale's page     its day and time, its branch when it says, how many cars it has, the run order of the first ones:
+//                     the sales the sitemap names, and those of today or later the cars' pages name before it does
+//   its car lists     /vehicles, about 70 pages, every two hours: the cars on offer, and the day of their sale
 //   a car's page      the car: make, model, year, mileage, specs, declared damage, starting bid, photos, and its sale
 //
 // Only the cars' own facts are read. A car's page also holds its VIN and, once the car is sold, the buyer's and the
-// seller's data: none of it is read, kept, written in the log or shown. Each car is copied field by field from the list
-// below (readCar); the pages themselves are never kept. The site's /api/ is not used (its robots.txt keeps robots out
-// of it), nor the pages of sold cars. Requests go one at a time, two seconds apart (config.ts).
+// seller's data: none of it is read, kept, written in the log or shown. Each car is copied field by field (readCar),
+// and of the lists only each car's address and sale day (readList); the pages themselves are never kept.
+//
+// A car's page is opened only while its sale has not begun, by what is known freshest of it (its page as last read,
+// the lists, the first rows of its sale): never once its sale has begun or is over, sold or not. A car that comes back
+// in a later sale is read again once the lists show it there, before that sale begins; its earlier sale is kept as a
+// pass. A car put back on sale may still carry an earlier sale's records on its page (1 page of 283 on 18 December
+// 2026): nothing can tell before the page is opened, they are not read, and a page found sold is never opened again.
+// The site's /api/ is not used (its robots.txt keeps robots out of it). Requests go one at a time, two seconds apart
+// (config.ts).
 import { config } from './config.ts';
 import { getText } from './http.ts';
-import type { Store } from './store.ts';
+import type { MhKnown, Store } from './store.ts';
 
 export const MH_BASE = 'https://marhabaauctions.com';
 export const MH_NAME = 'Marhaba Auctions';
@@ -292,6 +301,30 @@ export function readCar(html: string, permalink: string): MhCar | null {
   };
 }
 
+/** A car of Marhaba's lists: its number, its address, and the day of its sale. Nothing else of the lists is read. */
+export interface MhListed {
+  id: number;
+  permalink: string;
+  /** Dubai day of its sale, as the list gives it; null when the car is in no sale yet. */
+  saleDay: string | null;
+}
+
+/** A page of Marhaba's car lists (/vehicles): its cars, and the number of the last page. */
+export function readList(html: string): { cars: MhListed[]; lastPage: number } {
+  const data = dataOf(html);
+  const cars = new Map<number, MhListed>();
+  for (const m of data.matchAll(/\{"_id":"/g)) {
+    const o = jsonAt(data, m.index);
+    if (!isObj(o) || typeof o.permalink !== 'string' || !/^[a-z0-9-]+$/i.test(o.permalink)) continue;
+    const id = idOf(o.permalink);
+    if (id === null || cars.has(id)) continue;
+    const day = typeof o.auction_date === 'string' && /^\d{4}-\d\d-\d\d/.test(o.auction_date) ? o.auction_date.slice(0, 10) : null;
+    cars.set(id, { id, permalink: o.permalink, saleDay: day });
+  }
+  const pages = [...html.matchAll(/href="\/vehicles\/page\/(\d+)"/g)].map((m) => Number(m[1]));
+  return { cars: [...cars.values()], lastPage: Math.max(1, ...pages) };
+}
+
 /** The addresses of a sitemap, with the day each page last changed. */
 export function readSitemap(xml: string): { url: string; lastmod: string | null }[] {
   return [...xml.matchAll(/<(?:url|sitemap)>([\s\S]*?)<\/(?:url|sitemap)>/g)].flatMap((m) => {
@@ -319,14 +352,26 @@ export interface MhPull {
   upcoming: number;
   /** Pages left for the next reading (a limit, or the end of the collection). */
   left: number;
+  /** Pages of the car lists read (none when they were read less than two hours ago). */
+  listPages: number;
+  /** Cars the lists show, when they were read. */
+  listCars: number;
+  /** Cars that left the lists since their last full reading. */
+  listLeft: number;
+  /** Car pages changed since they were read, left alone: the car's sale has begun or is over, or the car is sold. */
+  held: number;
+  /** Cars read again in a later sale after an earlier one: the earlier one is kept as a pass. */
+  rerun: number;
+  /** Car pages that turned out, once read, to be of a sale already begun: none, unless the site moved a car to a sale under way. */
+  late: number;
 }
 
 export interface MhOptions {
   now?: () => Date;
-  /** A car met for the first time is read when its page changed this many days ago at most. */
-  recentDays?: number;
   /** The page of a car still to be sold is read again after this many hours. */
   maxAgeH?: number;
+  /** The car lists are read again after this many hours. */
+  listEveryH?: number;
   /** Car pages read at most. */
   limit?: number;
   say?: (msg: string) => void;
@@ -336,19 +381,53 @@ export interface MhOptions {
 /** Today in Dubai: "2026-12-18". */
 export const dubaiDay = (d: Date) => new Date(d.getTime() + 4 * 3_600_000).toISOString().slice(0, 10);
 
+/** Reads Marhaba's car lists, page after page, until the last one: the cars on offer, and the day of their sale. */
+async function readLists(maxPages: number, stopping: () => boolean): Promise<{ cars: MhListed[]; pages: number; complete: boolean }> {
+  const cars = new Map<number, MhListed>();
+  let last = 1;
+  let pages = 0;
+  for (let n = 1; n <= Math.min(last, maxPages); n++) {
+    if (stopping()) return { cars: [...cars.values()], pages, complete: false };
+    const page = await getText(n === 1 ? `${MH_BASE}/vehicles` : `${MH_BASE}/vehicles/page/${n}`);
+    pages += 1;
+    if (!page.data) return { cars: [...cars.values()], pages, complete: false };
+    const list = readList(page.data);
+    // An empty page past the first: the lists grew shorter while they were read.
+    if (!list.cars.length) return { cars: [...cars.values()], pages, complete: n > 1 };
+    last = Math.max(last, list.lastPage);
+    for (const c of list.cars) cars.set(c.id, c);
+  }
+  return { cars: [...cars.values()], pages, complete: last <= maxPages };
+}
+
 /**
- * Reads Marhaba once: its sales to come, then the pages of the cars that are new or changed, and of those to be sold
- * that were read some hours ago (the sitemaps give the day of a change, not the hour). Cars of the sales' first rows
- * come first, then the newest pages (the sitemaps give them no date yet), then those changed most recently.
+ * Reads Marhaba once: its sales, its car lists when they are due, then the pages of the cars whose sale has not begun
+ * and that are new, changed, moved to another day, or read some hours ago (the sitemaps give the day of a change, not
+ * its hour). Cars of the sales' first rows come first, then the newest pages, then those changed most recently.
  */
 export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPull> {
   const now = o.now ?? (() => new Date());
   const say = o.say ?? (() => undefined);
   const stopping = o.stopping ?? (() => false);
-  const recentDays = o.recentDays ?? config.mhRecentDays;
   const maxAgeMs = (o.maxAgeH ?? config.mhMaxAgeH) * 3_600_000;
+  const listEveryMs = (o.listEveryH ?? config.mhListEveryH) * 3_600_000;
   const iso = () => now().toISOString();
-  const res: MhPull = { sales: 0, listed: 0, read: 0, added: 0, changed: 0, gone: 0, upcoming: 0, left: 0 };
+  const res: MhPull = {
+    sales: 0,
+    listed: 0,
+    read: 0,
+    added: 0,
+    changed: 0,
+    gone: 0,
+    upcoming: 0,
+    left: 0,
+    listPages: 0,
+    listCars: 0,
+    listLeft: 0,
+    held: 0,
+    rerun: 0,
+    late: 0,
+  };
 
   const index = await getText(`${MH_BASE}/sitemap.xml`);
   const maps = readSitemap(index.data ?? '').map((x) => x.url);
@@ -356,22 +435,60 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
   const carMaps = maps.filter((u) => /\/sitemap-vehicles-\d+\.xml$/.test(u));
   if (!saleMap || !carMaps.length) throw new Error('the sitemap index names no sale or car sitemap');
 
-  // The sales, and the first cars of each in their run order.
-  const first = new Set<number>();
+  // The sales, and the first cars of those not begun, with when each begins. A sale over for a day is not read again.
+  const firstRows = new Map<number, number>();
   const saleIds = readSitemap((await getText(saleMap)).data ?? '').flatMap((x) => {
     const m = /\/auctions\/live\/(\d+)$/.exec(x.url);
     return m ? [Number(m[1])] : [];
   });
-  const today = dubaiDay(now());
-  for (const id of saleIds) {
-    if (stopping()) return res;
+  const readBefore = new Map(store.mhSales().map((s) => [s.id, s]));
+  const salesRead = new Set<number>();
+  const readSalePage = async (id: number) => {
+    salesRead.add(id);
+    const before = readBefore.get(id)?.startsAt;
+    if (before && Date.parse(before) < now().getTime() - 86_400_000) return;
     const page = await getText(`${MH_BASE}/auctions/live/${id}`);
-    if (!page.data) continue;
+    if (!page.data) return;
     const sale = readSale(id, page.data);
     store.saveMhSale(sale, iso());
     res.sales += 1;
-    if (!sale.startsAt || dubaiDay(new Date(sale.startsAt)) >= today) for (const car of Object.keys(sale.runs)) first.add(Number(car));
+    const begins = sale.startsAt ? Date.parse(sale.startsAt) : null;
+    if (begins !== null && begins > now().getTime()) for (const car of Object.keys(sale.runs)) firstRows.set(Number(car), begins);
+  };
+  /** The sales of today or later that the cars' pages name and this reading has not read: the sitemap can name a sale a
+   * day after its cars do. */
+  const namedSales = () => {
+    const today = dubaiDay(now());
+    const ids = new Set<number>();
+    for (const k of store.mhKnown().values()) if (!k.gone && k.saleId && k.saleDay && k.saleDay >= today && !salesRead.has(k.saleId)) ids.add(k.saleId);
+    return [...ids].sort((a, b) => a - b);
+  };
+  for (const id of saleIds) {
+    if (stopping()) return res;
+    await readSalePage(id);
   }
+  for (const id of namedSales()) {
+    if (stopping()) return res;
+    await readSalePage(id);
+  }
+
+  // The car lists, every two hours: the cars on offer, and the day of their sale.
+  const lastList = store.lastMhListReadAt();
+  if (!lastList || now().getTime() - Date.parse(lastList) >= listEveryMs) {
+    const t0 = Date.now();
+    const at = iso();
+    const got = await readLists(config.mhListMaxPages, stopping);
+    if (got.cars.length) {
+      const saved = store.saveMhList(got.cars, at, got.complete);
+      res.listLeft = saved.left;
+    }
+    store.logMhListRead(at, got.pages, got.cars.length, got.complete, Date.now() - t0);
+    res.listPages = got.pages;
+    res.listCars = got.cars.length;
+    say(`marhaba: car lists read, ${got.pages} pages, ${got.cars.length} cars${got.complete ? '' : ' (not to the end)'}`);
+  }
+  if (stopping()) return res;
+  const onList = store.mhList();
 
   // The car pages, with the day each last changed.
   const listed = new Map<number, { url: string; permalink: string; lastmod: string | null }>();
@@ -393,26 +510,62 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
       res.gone += 1;
     }
   }
-  const since = dubaiDay(new Date(now().getTime() - recentDays * 86_400_000));
+
+  // When a car's sale begins, by what is known freshest of it.
+  const sales = store.mhSales();
+  const saleStart = new Map(sales.flatMap((s) => (s.startsAt ? [[s.id, Date.parse(s.startsAt)] as const] : [])));
+  /** When a day's first sale begins; for a day without a sale read, midnight in Dubai, so that it counts as begun all day. */
+  const dayStart = (day: string): number => {
+    const starts = sales.flatMap((s) => (s.startsAt && dubaiDay(new Date(s.startsAt)) === day ? [Date.parse(s.startsAt)] : []));
+    return starts.length ? Math.min(...starts) : Date.parse(dubaiAt(day, '00:00') ?? '');
+  };
+  /** When the sale its page gave, as last read, begins. */
+  const pageStart = (k: Pick<MhKnown, 'saleId' | 'saleDay' | 'saleTime'>): number | null => {
+    const s = k.saleId !== null ? saleStart.get(k.saleId) : undefined;
+    if (s !== undefined) return s;
+    const t = dubaiAt(k.saleDay, k.saleTime);
+    return t ? Date.parse(t) : null;
+  };
+  const startOf = (id: number): number | null => {
+    const first = firstRows.get(id);
+    if (first !== undefined) return first;
+    const k = known.get(id);
+    const l = onList.get(id);
+    if (k && (!l || Date.parse(k.readAt) >= Date.parse(l.seenAt))) return pageStart(k);
+    return l?.saleDay ? dayStart(l.saleDay) : null;
+  };
+  /** Its sale has not begun: its page may be read. Never a sold car. */
+  const open = (id: number) => {
+    if (known.get(id)?.sold) return false;
+    const s = startOf(id);
+    return s !== null && !Number.isNaN(s) && s > now().getTime();
+  };
+
   const due = [...listed.entries()]
     .filter(([id, x]) => {
       const k = known.get(id);
-      const changed = (x.lastmod ?? '').slice(0, 10);
-      // The newest pages have no date in the sitemap yet: they are read too.
-      if (!k) return first.has(id) || x.lastmod === null || changed >= since;
-      if (x.lastmod && x.lastmod !== k.lastmod) return true;
-      const toSell = !k.sold && !k.gone && (k.saleDay === null || k.saleDay >= today);
-      return toSell && now().getTime() - Date.parse(k.readAt) > maxAgeMs;
+      const changed = k !== undefined && x.lastmod !== null && x.lastmod !== k.lastmod;
+      if (!open(id)) {
+        if (changed) res.held += 1;
+        return false;
+      }
+      if (!k || changed) return true;
+      const l = onList.get(id);
+      if (l && l.saleDay !== k.saleDay && Date.parse(l.seenAt) > Date.parse(k.readAt)) return true;
+      return now().getTime() - Date.parse(k.readAt) > maxAgeMs;
     })
-    .sort(([a, x], [b, y]) => Number(first.has(b)) - Number(first.has(a)) || (y.lastmod ?? '9').localeCompare(x.lastmod ?? '9') || b - a);
+    .sort(([a, x], [b, y]) => Number(firstRows.has(b)) - Number(firstRows.has(a)) || (y.lastmod ?? '9').localeCompare(x.lastmod ?? '9') || b - a);
 
   const limit = o.limit ?? Number.POSITIVE_INFINITY;
   for (const [id, x] of due) {
     if (stopping() || res.read >= limit) break;
+    // Its sale may have begun while the others were read.
+    if (!open(id)) continue;
     const page = await getText(x.url);
     res.read += 1;
+    const before = known.get(id);
     if (!page.data) {
-      if (known.has(id) && !known.get(id)?.gone) {
+      if (before && !before.gone) {
         store.mhCarGone(id, iso());
         res.gone += 1;
       }
@@ -420,12 +573,28 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     }
     const car = readCar(page.data, x.permalink);
     if (!car) continue;
+    const own = pageStart(car);
+    if (own !== null && own <= now().getTime()) {
+      res.late += 1;
+      say(`marhaba: car ${id} turned out to be in a sale already begun (${car.saleDay ?? '?'}); its page is not read again`);
+    }
+    // Moved to another day: a pass when the earlier sale had begun, else a change of plan.
+    if (before?.saleDay && car.saleDay && before.saleDay !== car.saleDay) {
+      const was = pageStart(before);
+      if (was !== null && was <= now().getTime()) res.rerun += 1;
+      else store.dropMhRun(id, before.saleDay);
+    }
     const saved = store.saveMhCar(car, x.lastmod, iso());
     if (saved === 'added') res.added += 1;
     else if (saved === 'changed') res.changed += 1;
     if (res.read % 100 === 0) say(`marhaba: ${res.read} of ${due.length} car pages read`);
   }
   res.left = Math.max(0, due.length - res.read);
-  res.upcoming = store.mhCars(today).length;
+  // The sales the pages just read name for the first time.
+  for (const id of namedSales()) {
+    if (stopping()) break;
+    await readSalePage(id);
+  }
+  res.upcoming = store.mhCars(dubaiDay(now())).length;
   return res;
 }

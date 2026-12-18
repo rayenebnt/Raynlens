@@ -3,14 +3,15 @@
 // its content script reads it, kept current as the reader changes tab, follows a link or the bid moves.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isArabicPage, isEaUrl, lotIdOf } from '../ea';
+import { carKeyOf, houseOfUrl, isArabicPage } from '../site';
 import { isMessage, type Message, type PageInfo } from '../messages';
+import type { House } from '../../lib/snapshot';
 
 export interface Here {
   /** null until the panel knows. */
   page: PageInfo | null;
-  /** The page is on Emirates Auction. */
-  onEa: boolean;
+  /** The auction house whose site the page is on (Emirates Auction or Marhaba), else null. */
+  house: House | null;
   /** The site is read in Arabic: links open its Arabic pages. */
   arabic: boolean;
   /** Opens an address in the tab beside the panel. */
@@ -23,7 +24,7 @@ const forced = Number(new URLSearchParams(location.search).get('tab')) || null;
 
 /** Without an answer from the page (it is still loading), what its address says. */
 function fromUrl(url: string): PageInfo {
-  const id = lotIdOf(url);
+  const id = carKeyOf(url);
   return id ? { kind: 'lot', url, id, bid: null, bids: null } : { kind: 'other', url };
 }
 
@@ -40,11 +41,11 @@ export function usePage(): Here {
       found = undefined;
     }
     const id = found?.id ?? null;
-    // Without access to a page (not Emirates Auction), the browser does not give its address.
+    // Without access to a page (not an auction house's site), the browser does not give its address.
     const url = found?.url ?? '';
     tabRef.current = id;
     setTab(id === null ? null : { id, url });
-    if (id === null || !isEaUrl(url)) return setPage({ kind: 'other', url });
+    if (id === null || !houseOfUrl(url)) return setPage({ kind: 'other', url });
     const ask: Message = { type: 'rl:page' };
     try {
       const answer: unknown = await chrome.tabs.sendMessage(id, ask);
@@ -89,7 +90,7 @@ export function usePage(): Here {
   const url = tab?.url ?? '';
   return {
     page,
-    onEa: isEaUrl(url),
+    house: houseOfUrl(url),
     arabic: isArabicPage(url),
     go: (u) => void go(u),
     open: (u) => void chrome.tabs.create({ url: u }),

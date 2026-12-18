@@ -28,17 +28,37 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://www.emiratesauction.com/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://www.emiratesauction.com/*",
+        "https://marhabaauctions.com/*",
+        "https://www.marhabaauctions.com/*"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle"
     }
   ],
-  "permissions": ["sidePanel", "storage", "scripting"],
-  "host_permissions": ["https://www.emiratesauction.com/*"],
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://www.emiratesauction.com/*",
+    "https://marhabaauctions.com/*",
+    "https://www.marhabaauctions.com/*"
+  ],
   "web_accessible_resources": [
     {
-      "resources": ["fonts/*.woff2"],
-      "matches": ["https://www.emiratesauction.com/*"]
+      "resources": [
+        "fonts/*.woff2"
+      ],
+      "matches": [
+        "https://www.emiratesauction.com/*",
+        "https://marhabaauctions.com/*",
+        "https://www.marhabaauctions.com/*"
+      ]
     }
   ]
 }

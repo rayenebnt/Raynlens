@@ -10,7 +10,7 @@ import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { LotRow, Store } from '../../collector/src/store.ts';
-import { hallSalesOf, lotView, mhLotView, repairBookOf, repairPricesOf } from '../../collector/src/view.ts';
+import { hallSalesOf, lotView, mhLotView, mhPassesOf, repairBookOf, repairPricesOf } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 
 export type Change =
@@ -95,8 +95,9 @@ export function createFeed(
   /** Marhaba's cars of the sales to come, from today on (Dubai time): its reading every half hour refreshes them. */
   function mhViews(): SnapshotLot[] {
     const sales = new Map(store.mhSales().map((s) => [s.id, s]));
+    const runs = store.mhRuns();
     return store.mhCars(dubaiDay(new Date(now()))).flatMap((c) => {
-      const v = mhLotView(c, c.saleId === null ? null : (sales.get(c.saleId) ?? null), index);
+      const v = mhLotView(c, c.saleId === null ? null : (sales.get(c.saleId) ?? null), index, mhPassesOf(c, runs, sales));
       return v ? [{ ...v, photo: mhPhotoOf(c), status: 'open' as const }] : [];
     });
   }

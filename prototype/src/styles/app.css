@@ -1587,6 +1587,45 @@ svg {
   }
 }
 
+/* a car back in a sale: its earlier sales, not sold, and how its starting price moved since. */
+.hpass {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.hpass__t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+}
+.hpass__t b {
+  font-weight: 600;
+}
+.hpass__t svg {
+  flex: none;
+  color: var(--ink-2);
+}
+.hpass__l {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.hpass__m {
+  font-size: 13px;
+  font-weight: 600;
+}
+.hpass small {
+  color: var(--ink-2);
+  font-size: 11.5px;
+}
+
 /* total cost: what the buyer pays in all if they win the car, the repairs brought forward. In the bar, the repairs take
    the one hue (violet, a step no verdict uses) and the price and the fees two grays; the list below names each part. */
 .tc {
