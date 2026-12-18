@@ -6,6 +6,7 @@ import {
   bandOf,
   costsAt,
   depositFor,
+  isLarge,
   marginAt,
   maxBidFor,
   profitAt,
@@ -14,6 +15,7 @@ import {
   STANDARD_FEES,
   TARGET_MARGIN,
   type CostBasis,
+  type CostKey,
   type DepositRule,
 } from './money';
 import type { City, Comparable, Confidence, Fees, House, NoValue, PhotoSheets, PhotoSpot, Repairs, SnapshotLot, ValueNote } from './snapshot';
@@ -222,7 +224,7 @@ function hallOf(l: SnapshotLot): Hall | null {
     left: s.left ? Date.parse(s.left) : null,
   };
 }
-export const basisOf = (c: Car): CostBasis => ({ fees: c.fees, vat: c.vat, city: c.city, repairs: c.repairs?.cost ?? null });
+export const basisOf = (c: Car): CostBasis => ({ fees: c.fees, vat: c.vat, city: c.city, repairs: c.repairs?.cost ?? null, large: isLarge(c.body) });
 /** The deposit to bid up to this price. */
 export const depositAt = (c: Car, price: number) => depositFor(c.depositRule, price);
 /** The price the deposit is worked out for: the max bid, or the next bid when there is no max bid. */
@@ -244,7 +246,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
   const bid = l.price ?? 0;
   const step = l.step ?? 100;
   const repairs = l.repairs ?? null;
-  const basis: CostBasis = { fees, vat, city: l.city, repairs: repairs?.cost ?? null };
+  const basis: CostBasis = { fees, vat, city: l.city, repairs: repairs?.cost ?? null, large: isLarge(l.body) };
   const r = l.resale;
   const name = [l.make, l.model].filter(Boolean).join(' ') || l.title.replace(/^\d{4}\s+/, '');
   const hall = hallOf(l);
@@ -361,6 +363,22 @@ export const fixesOf = (r: Repairs) => r.lines.filter((l) => l.kind === 'fix' &&
 
 /** Marhaba: the damage it declares that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
 export const heavyOf = (c: Pick<Car, 'house' | 'defects'>) => (c.house === 'mh' ? c.defects : []);
+
+/** The short name of each cost, for the details under its line: on the site and in the extension's box. */
+export const FEE_SHORT = {
+  admin: 'cx.admin',
+  vat: 'cx.vat',
+  loading: 'fee.loading',
+  possession: 'fee.possession',
+  transfer: 'cx.transfer',
+  insurance: 'cx.insurance',
+  transport: 'fee.transport',
+  repairs: 'fee.repairs',
+  prep: 'cx.prep',
+  listing: 'cx.listing',
+  test: 'cx.test',
+  seller: 'cx.seller',
+} as const satisfies Record<CostKey, string>;
 
 /** The sentence of the total cost that says where its repairs come from, on the site and in the extension. */
 export function repairsSay(from: Repairs['basis'], fixes: number, lines: number) {

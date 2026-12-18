@@ -13,9 +13,9 @@ import { atPrebid, markAt, priceOn, type Lite, type LiteLot, type LiteRepair, ty
 import { isMessage, type Message, type PageInfo, type Room } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
-import { repairsSay, type Band } from '../lib/car';
+import { FEE_SHORT, repairsSay, type Band } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
-import { costLines, outlayAt, type CostBasis, type CostKey } from '../lib/money';
+import { COST_GROUPS, costLines, discountOf, NEGOTIATION, outlayAt, type CostBasis, type CostKey } from '../lib/money';
 import { EXTENSION_SERVER } from '../lib/snapshot';
 import { isStill, ROLL_MS } from '../lib/fx';
 
@@ -602,11 +602,19 @@ const STOP_SVG =
   '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">' +
   '<path d="M8.3 3.5h7.4l5.3 5.3v7.4l-5.3 5.3H8.3L3 16.2V8.8z"/><path d="M8.5 12h7"/></svg>';
 
-type Part = 'price' | 'fees' | 'repairs';
-const PARTS: Part[] = ['price', 'fees', 'repairs'];
+type Part = 'price' | 'fees' | 'repairs' | 'selling';
+const PARTS: Part[] = ['price', 'fees', 'repairs', 'selling'];
+
+/** The costs of selling the car again, one by one, for the details under their line: estimates. */
+const sellingParts = (basis: CostBasis, price: number, hide: (s: string) => string) =>
+  costLines(basis, price)
+    .filter((x) => (COST_GROUPS.selling as readonly CostKey[]).includes(x.key))
+    .map((x) => `${esc(t(FEE_SHORT[x.key]))} \u2248\u00a0${hide(f.num(x.amount))}`)
+    .join(' · ');
 
 /**
- * What the buyer pays in all if they win the lot, as on the site: its price, the fees, and the repairs, which come forward.
+ * What the buyer pays in all if they win the lot, until it is sold again, as on the site: its price, the fees, the
+ * repairs, which come forward, and the costs of selling it.
  * At an opening bid, at the max bid. Locked, the figures are look-alikes and the bar, which would give their shares away, is
  * not drawn. The widths of the bar are set after the paint (drawBox), as a page's rules may refuse styles written in markup.
  */
@@ -616,14 +624,15 @@ function costHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | null)
   const hide = hider(locked);
   const early = m.band !== 'none' && m.early;
   const price = m.band !== 'none' && m.early ? m.maxBid : m.bid;
-  const o = outlayAt({ ...terms, repairs: lot.repairs }, price);
+  const basis: CostBasis = { ...terms, repairs: lot.repairs };
+  const o = outlayAt(basis, price);
   // The repairs, with their range: from the inspection report, or typical of inspected cars like it.
   const r = lot.repairs !== null && lot.repairsFrom && lot.repairsRange ? { from: lot.repairsFrom, ...lot.repairsRange } : null;
   const typical = r?.from === 'typical';
-  const amount: Record<Part, number> = { price: o.price, fees: o.sale + o.road, repairs: o.repairs ?? 0 };
+  const amount: Record<Part, number> = { price: o.price, fees: o.sale + o.road, repairs: o.repairs ?? 0, selling: o.selling };
   const total = Math.max(1, o.total);
   const share = (p: Part) => f.share(amount[p] / total);
-  const aedOf = (p: Part) => (p === 'repairs' && typical ? '\u2248\u00a0' : '') + f.aed(amount[p]);
+  const aedOf = (p: Part) => ((p === 'repairs' && typical) || p === 'selling' ? '\u2248\u00a0' : '') + f.aed(amount[p]);
   const priceText = early ? hide(f.aed(price)) : esc(f.aed(price));
   const repHow = r
     ? fill(t(repairsSay(r.from, r.fixes, r.lines), { n: r.fixes, low: '{low}', high: '{high}' }), { low: hide(f.aed(r.low)), high: hide(f.aed(r.high)) })
@@ -635,6 +644,7 @@ function costHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | null)
             price: `${f.aed(amount.price)} (${share('price')})`,
             fees: `${f.aed(amount.fees)} (${share('fees')})`,
             repairs: r ? `${aedOf('repairs')} (${share('repairs')})` : t('fee.repairsNA'),
+            selling: `${aedOf('selling')} (${share('selling')})`,
           }),
         )}">${PARTS.filter((p) => amount[p] > 0)
           .map((p) => `<i class="tc__seg is-${p}" data-grow="${amount[p]}"></i>`)
@@ -654,6 +664,7 @@ function costHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | null)
     row('price', esc(t('tc.price')), priceText, '') +
     row('fees', esc(t('tc.fees')), hide(f.aed(amount.fees)), fill(t('tc.feesD', { sale: '{sale}', road: '{road}' }), { sale: hide(f.aed(o.sale)), road: hide(f.aed(o.road)) })) +
     row('repairs', esc(t('fee.repairs')) + pct, r ? hide(aedOf('repairs')) : '\u2014', repHow) +
+    row('selling', esc(t('fee.selling')), hide(aedOf('selling')), sellingParts(basis, price, hide)) +
     `</ul></section>`
   );
 }
@@ -668,17 +679,6 @@ const unitsOf = (lo: number, hi: number) => (hi <= 1 ? '' : lo === hi ? `×${hi}
 const REPAIRS_ALL = 8;
 const REPAIRS_FIRST = 6;
 
-/** The short name of each cost, for the details under its line. */
-const FEE_SHORT = {
-  admin: 'cx.admin',
-  vat: 'cx.vat',
-  loading: 'fee.loading',
-  possession: 'fee.possession',
-  transfer: 'cx.transfer',
-  transport: 'fee.transport',
-  repairs: 'fee.repairs',
-} as const;
-
 /**
  * What the sum rests on, at the price it is made at: the max bid while the bid is still far below it (the profit there
  * is what the max bid keeps), else the bid.
@@ -691,7 +691,8 @@ function sumOf(lot: LiteLot, m: Verdict, locked: boolean, onPage: number | null)
   const basis: CostBasis = { ...terms, repairs: lot.repairs };
   const lines = costLines(basis, price);
   const o = outlayAt(basis, price);
-  const profit = m.resale - o.total;
+  const discount = discountOf(m.resale);
+  const profit = m.resale - discount - o.total;
   const r = lot.repairs !== null && lot.repairsFrom && lot.repairsRange ? { from: lot.repairsFrom, ...lot.repairsRange } : null;
   const priceText = m.early ? hide(f.aed(price)) : esc(f.aed(price));
   const at = fill(t(m.early ? 'tc.atMax' : !lot.hall ? 'tc.at' : atPrebid(lot, onPage) ? 'tc.atPrebid' : 'tc.atStart', { aed: '{aed}' }), {
@@ -707,7 +708,7 @@ function sumOf(lot: LiteLot, m: Verdict, locked: boolean, onPage: number | null)
   // The margin whole: unsigned when it is a gain, signed when it is a loss.
   const rate = profit / Math.max(1, o.total);
   const margin = fill(t('cx.margin', { pct: '{pct}', aed: '{aed}' }), { pct: hide(rate >= 0 ? f.share(rate) : f.spct(rate)), aed: hide(f.aed(o.total)) });
-  return { hide, lines, o, priceText, at, repHow, repairs, profitHtml, margin };
+  return { hide, lines, o, discount, priceText, at, repHow, repairs, profitHtml, margin };
 }
 
 /** The repairs one by one: the first counted ones with what each adds, then what is to check, which is not counted. */
@@ -735,14 +736,14 @@ function repairsListHtml(lot: LiteLot, hide: (s: string) => string): string {
 }
 
 /**
- * The sum line by line, as on a receipt: the resale value, less the price, the auction's fees and VAT, transfer and
- * transport, and the repairs one by one, gives the profit.
+ * The sum line by line, as on a receipt: the resale value, less the buyer's discount, the price, the auction's fees and
+ * VAT, transfer, insurance and transport, the repairs one by one and the costs of selling it again, gives the profit.
  */
 function sumHtml(lot: LiteLot, m: Verdict, locked: boolean, onPage: number | null): string {
   const s = sumOf(lot, m, locked, onPage);
   if (!s) return '';
   const { hide, o } = s;
-  const parts = (keys: CostKey[]) =>
+  const parts = (keys: readonly CostKey[]) =>
     s.lines
       .filter((x) => keys.includes(x.key))
       .map((x) => `${esc(t(FEE_SHORT[x.key]))} ${x.estimate ? '\u2248\u00a0' : ''}${hide(f.num(x.amount))}`)
@@ -755,12 +756,20 @@ function sumHtml(lot: LiteLot, m: Verdict, locked: boolean, onPage: number | nul
     `<p class="lbl">${esc(t('cx.title'))}</p><p class="tc__at">${s.at}</p>` +
     `<ul class="cx__rows">` +
     row('', 'is-resale', esc(t('b.resale')), hide(f.aed(m.resale)), esc(t('v.confHint', { n: lot.comps }))) +
+    row(
+      '\u2212',
+      'is-discount',
+      esc(t('cx.neg')),
+      `\u2248\u00a0${hide(f.aed(s.discount))}`,
+      fill(t('cx.negD', { pct: '{pct}', aed: '{aed}' }), { pct: esc(f.share(NEGOTIATION)), aed: hide(f.aed(m.resale - s.discount)) }),
+    ) +
     row('\u2212', 'is-price', esc(t('tc.price')), s.priceText, '') +
     (o.sale > 0
-      ? row('\u2212', 'is-fees', esc(t(s.lines.some((x) => x.key === 'vat') ? 'cx.sale' : 'cx.saleOnly')), hide(f.aed(o.sale)), parts(['admin', 'vat', 'loading', 'possession']))
+      ? row('\u2212', 'is-fees', esc(t(s.lines.some((x) => x.key === 'vat') ? 'cx.sale' : 'cx.saleOnly')), hide(f.aed(o.sale)), parts(COST_GROUPS.sale))
       : '') +
-    row('\u2212', 'is-fees', esc(t('cx.road')), `\u2248\u00a0${hide(f.aed(o.road))}`, parts(['transfer', 'transport'])) +
+    row('\u2212', 'is-fees', esc(t('cx.road')), `\u2248\u00a0${hide(f.aed(o.road))}`, parts(COST_GROUPS.road)) +
     row('\u2212', 'is-repairs', esc(t('fee.repairs')), s.repairs, s.repHow, repairsListHtml(lot, hide)) +
+    row('\u2212', 'is-selling', esc(t('fee.selling')), `\u2248\u00a0${hide(f.aed(o.selling))}`, parts(COST_GROUPS.selling)) +
     row('=', 'is-profit', esc(t('v.profit')), s.profitHtml, s.margin) +
     `</ul></section>`
   );

@@ -694,6 +694,11 @@
   height: 100%;
   border-radius: 2px;
 }
+/* The buyer's discount: money the resale value does not bring in, in a hatch. */
+.split__neg,
+.sw--neg {
+  background: repeating-linear-gradient(135deg, var(--ink-2) 0 1.5px, transparent 1.5px 4px);
+}
 .split__likely,
 .sw--likely {
   background: var(--line-2);
@@ -749,6 +754,13 @@
 }
 .exm__row.is-profit dd {
   color: var(--good);
+}
+/* a loss, when the bid has passed the max bid: red, not the green of a profit */
+.exm__row.is-loss dd {
+  color: var(--risky-ink);
+}
+.exm__row.is-loss .sw--profit {
+  background: var(--risky-ink);
 }
 .exm__row.is-profit dd small {
   margin-inline-start: 8px;

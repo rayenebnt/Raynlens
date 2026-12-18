@@ -22,11 +22,13 @@
   --fair-bg: rgba(240, 140, 43, 0.08);
   --risky-bg: rgba(229, 72, 77, 0.1);
   --panel-2: #18212f;
-  /* The repairs, everywhere in Raynlens; the price and the fees in grays beside them (as on the site). */
+  /* The repairs, everywhere in Raynlens; the price and the fees in grays beside them, and the costs of selling the car
+     again, paid later, in a gray hatch (as on the site). */
   --rep: #9887ef;
   --rep-bg: rgba(152, 135, 239, 0.08);
   --tc-price: #76839b;
   --tc-fees: #434f66;
+  --tc-sell: repeating-linear-gradient(135deg, #8e9bb0 0 1.5px, #2a3445 1.5px 4px);
   --font: 'Raynlens Rubik', system-ui, -apple-system, 'Segoe UI', sans-serif;
 }
 
@@ -339,16 +341,22 @@ svg {
 .tc__seg.is-repairs {
   background: var(--rep);
 }
+.is-selling > .tc__key,
+.tc__seg.is-selling {
+  background: var(--tc-sell);
+}
 /* A part of the bar and its line light up together. */
 .tc__bar:hover .tc__seg:not(:hover),
 .tc:has(.tc__part.is-price:hover) .tc__seg:not(.is-price),
 .tc:has(.tc__part.is-fees:hover) .tc__seg:not(.is-fees),
-.tc:has(.tc__part.is-repairs:hover) .tc__seg:not(.is-repairs) {
+.tc:has(.tc__part.is-repairs:hover) .tc__seg:not(.is-repairs),
+.tc:has(.tc__part.is-selling:hover) .tc__seg:not(.is-selling) {
   opacity: 0.35;
 }
 .tc:has(.tc__seg.is-price:hover) .tc__part.is-price,
 .tc:has(.tc__seg.is-fees:hover) .tc__part.is-fees,
 .tc:has(.tc__seg.is-repairs:hover) .tc__part.is-repairs,
+.tc:has(.tc__seg.is-selling:hover) .tc__part.is-selling,
 .tc__part:hover {
   background: var(--panel-2);
 }

@@ -1632,10 +1632,12 @@ svg {
 }
 
 /* total cost: what the buyer pays in all if they win the car, the repairs brought forward. In the bar, the repairs take
-   the one hue (violet, a step no verdict uses) and the price and the fees two grays; the list below names each part. */
+   the one hue (violet, a step no verdict uses), the price and the fees two grays, and the costs of selling it again, paid
+   later, a gray hatch; the list below names each part. */
 .tc {
   --tc-price: #76839b;
   --tc-fees: #434f66;
+  --tc-sell: repeating-linear-gradient(135deg, #8e9bb0 0 1.5px, #2a3445 1.5px 4px);
   display: grid;
   gap: 10px;
   padding: 14px 16px 8px;
@@ -1688,6 +1690,10 @@ svg {
 .tc__seg.is-repairs,
 .tc__key.is-repairs {
   background: var(--rep);
+}
+.tc__seg.is-selling,
+.tc__key.is-selling {
+  background: var(--tc-sell);
 }
 .tc__tip {
   position: absolute;
@@ -2585,6 +2591,9 @@ svg {
   color: var(--ink-2);
   font-size: 12px;
 }
+.costs > .costs__hd {
+  padding-block: 16px 6px;
+}
 .costs > .costs__total {
   border-bottom: 0;
   font-weight: 600;
@@ -3103,6 +3112,31 @@ svg {
   .tbl--prices .merep__srcrow td {
     display: block;
     padding: 0 !important;
+  }
+}
+/* Selling the car again (method page): two columns, the amount beside its item, on a phone too. */
+.tbl--sell {
+  min-width: 0;
+}
+.mesell__not {
+  display: grid;
+  gap: 6px;
+}
+.mesell__not .alsec__sub {
+  margin-top: 0;
+}
+@media (max-width: 699px) {
+  .tbl--sell tr {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .tbl--sell tbody th[scope='row'] {
+    grid-column: 1;
+  }
+  .tbl--sell tbody td.num {
+    text-align: end;
+  }
+  .tbl--sell td.num::before {
+    content: none;
   }
 }
 .r-said .said {

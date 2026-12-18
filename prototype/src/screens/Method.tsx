@@ -1,13 +1,15 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { RECORDING_SINCE, REPAIR_PRICES, VALUED, type Conf, type RepairOp, type Valued } from '../lib/data';
+import { INSURANCE, NEGOTIATION, SELLING } from '../lib/money';
 import { cx, lotHref, SAMPLE_LOT, useApp } from '../lib/app';
 import { BUCKETS, BY_CONF, isWithin10, latestResults, MEDIAN_GAP, shareOf, TRACK_SINCE, TRACK_TOTAL, WITHIN_10, type Bucket } from '../lib/track';
 import type { Fmt, T } from '../lib/i18n';
 import { Icon, type IconName } from '../components/bits';
 import { Tpl } from '../components/lock';
 
-// Method and accuracy: what each number of an analysis means, on a real lot; how close our likely price will come
-// to the final hammer price (sample figures until the recorded results); and where the data comes from.
+// Method and accuracy: what each number of an analysis means, on a real lot; the price of repairs and the costs of
+// selling the car again, each with its sources; how close our likely price will come to the final hammer price
+// (sample figures until the recorded results); and where the data comes from.
 
 type Def = 'resale' | 'likely' | 'costs' | 'profit' | 'max' | 'score' | 'conf';
 const DEFS: Def[] = ['resale', 'likely', 'costs', 'profit', 'max', 'score', 'conf'];
@@ -35,6 +37,7 @@ export function MethodPage() {
         <div className="almain">
           {car && <Numbers car={car} />}
           <RepairPrices />
+          <ResaleCosts />
           <Accuracy />
         </div>
         <aside className="alside">
@@ -123,12 +126,35 @@ const host = (url: string) => {
     return url;
   }
 };
-type Source = (typeof REPAIR_PRICES)['prices'][RepairOp]['sources'][number];
+/** A page a figure comes from, and what it says, shown on hover. */
+interface Cite {
+  url: string;
+  quote?: string;
+}
 /** The sources of a price by site: the site's name links its first page, numbers its other pages. */
-function bySite(sources: Source[]): [string, Source[]][] {
-  const sites = new Map<string, Source[]>();
+function bySite(sources: readonly Cite[]): [string, Cite[]][] {
+  const sites = new Map<string, Cite[]>();
   for (const s of sources) sites.set(host(s.url), [...(sites.get(host(s.url)) ?? []), s]);
   return [...sites];
+}
+
+/** The sources of a figure, by site, after the word "Sources". */
+function Sourced({ sources }: { sources: readonly Cite[] }) {
+  const { t } = useApp();
+  return (
+    <div className="merep__src">
+      <span className="merep__srclbl">{t('me.rep.th.src')}</span>
+      {bySite(sources).map(([site, pages]) => (
+        <span key={site} className="merep__site">
+          {pages.map((s, i) => (
+            <a key={s.url} className="link" href={s.url} target="_blank" rel="noreferrer" title={s.quote}>
+              {i === 0 ? site : i + 1}
+            </a>
+          ))}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 /** How the repairs are read from the inspection reports, and the price of each repair by class of car, with its sources. */
@@ -181,18 +207,7 @@ function RepairPrices() {
                 </tr>
                 <tr className="merep__srcrow">
                   <td colSpan={CLASSES.length + 1}>
-                    <div className="merep__src">
-                      <span className="merep__srclbl">{t('me.rep.th.src')}</span>
-                      {bySite(p.sources).map(([site, pages]) => (
-                        <span key={site} className="merep__site">
-                          {pages.map((s, i) => (
-                            <a key={s.url} className="link" href={s.url} target="_blank" rel="noreferrer" title={s.quote}>
-                              {i === 0 ? site : i + 1}
-                            </a>
-                          ))}
-                        </span>
-                      ))}
-                    </div>
+                    <Sourced sources={p.sources} />
                   </td>
                 </tr>
               </tbody>
@@ -201,6 +216,108 @@ function RepairPrices() {
         </table>
       </div>
       <p className="alsec__sub">{t('me.rep.note')}</p>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- selling the car again
+
+type SellItem = 'neg' | 'prep' | 'listing' | 'test' | 'seller' | 'insurance';
+const CARSWITCH_TRANSFER = 'https://carswitch.com/newsroom/transferring-a-used-car-in-dubai-fees-and-steps';
+const YALLA_COSTS = 'https://www.yallamotor.com/news/used-car-costs-uae-2026-56003';
+/**
+ * The pages behind each estimate of lib/money.ts (NEGOTIATION, SELLING, INSURANCE), read in December 2026. A quote
+ * is the page's own words, where the page itself was read; the insurance figures come from search results.
+ */
+const SELL_SOURCES: Record<SellItem, readonly Cite[]> = {
+  neg: [
+    {
+      url: 'https://carswitch.com/newsroom/how-to-negotiate-a-used-car-deal-in-dubai/',
+      quote: 'the typical buyer gets about 8% off asking. The sharpest negotiators land closer to 13%.',
+    },
+  ],
+  prep: [
+    {
+      url: 'https://www.toyota.ae/en/owners/service-plan-and-products/detailing-and-polishing',
+      quote: 'Interior Cleaning & Exterior Polishing– 529 AED (Inc. VAT) · Interior Cleaning & Exterior Polishing– 599 AED (Inc. VAT)',
+    },
+  ],
+  listing: [
+    {
+      url: 'https://www.dubizzle.com/blog/cars/sell-your-car-dubizzle/',
+      quote: 'The normal ad posting fee is AED 599 for 30 days without using managed services by dubizzle Cars.',
+    },
+  ],
+  test: [{ url: CARSWITCH_TRANSFER, quote: 'The test fee is AED 200 at most RTA-authorised centres.' }, { url: YALLA_COSTS }],
+  seller: [{ url: YALLA_COSTS, quote: 'The seller pays about AED 50 plus Knowledge and Innovation fees.' }, { url: CARSWITCH_TRANSFER }],
+  insurance: [{ url: 'https://www.policybazaar.ae/car-insurance/' }, { url: 'https://insurancemarket.ae/car-insurance/car-insurance-costs/' }],
+};
+/** What a dealer offers, below a private sale: guides disagree, from 10 to 30%. */
+const DEALER_SOURCES: readonly Cite[] = [
+  { url: 'https://www.zigwheels.ae/car-news/trading-in-vs-private-sale-where-uae-sellers-lose-the-most-money' },
+  { url: 'https://www.uaeexperthub.com/how-to-sell-car-uae-private-vs-dealer/' },
+  { url: 'https://www.yallamotor.com/news/trade-in-car-uae-ksa-what-dealers-pay-vs-private-sale-55561' },
+];
+
+/** The buyer's discount, the costs of selling the car again and its insurance: each amount, how it is set, and its sources. */
+function ResaleCosts() {
+  const { t, f } = useApp();
+  // Two amounts with one unit: AED 529 / 599 · 529 / 599 AED.
+  const two = (a: number, b: number) => f.aed(b).replace(f.num(b), `${f.num(a)} / ${f.num(b)}`);
+  const { car, large } = SELLING.prep;
+  const items: [SellItem, string, string, string][] = [
+    ['neg', t('cx.neg'), t('me.sell.negV', { pct: f.share(NEGOTIATION) }), t('me.sell.negD')],
+    ['prep', t('fee.prep'), two(car, large), t('me.sell.prepD', { car: f.num(car), large: f.num(large) })],
+    ['listing', t('fee.listing'), f.aed(SELLING.listing), t('me.sell.listD')],
+    ['test', t('fee.test'), f.aed(SELLING.test), t('me.sell.testD')],
+    ['seller', t('fee.seller'), f.aed(SELLING.seller), t('me.sell.sellerD')],
+    ['insurance', t('fee.insurance'), f.aed(INSURANCE), t('me.sell.insD')],
+  ];
+  return (
+    <section className="alsec" aria-labelledby="me-sell" id="resale">
+      <div>
+        <h2 className="alsec__t" id="me-sell">
+          {t('me.sell.t')}
+        </h2>
+        <div className="merep__txt">
+          <p>{t('me.sell.d')}</p>
+        </div>
+      </div>
+      <div className="merep__scroll">
+        <table className="tbl tbl--prices tbl--sell">
+          <caption className="merep__cap">{t('me.sell.table')}</caption>
+          <thead>
+            <tr>
+              <th scope="col">{t('me.sell.th.item')}</th>
+              <th scope="col" className="ta-e">
+                {t('me.sell.th.amount')}
+              </th>
+            </tr>
+          </thead>
+          {items.map(([k, name, amount, how]) => (
+            <tbody key={k}>
+              <tr>
+                <th scope="row">
+                  {name}
+                  <small>{how}</small>
+                </th>
+                <td className="num ta-e" data-label={t('me.sell.th.amount')}>
+                  <span>{amount}</span>
+                </td>
+              </tr>
+              <tr className="merep__srcrow">
+                <td colSpan={2}>
+                  <Sourced sources={SELL_SOURCES[k]} />
+                </td>
+              </tr>
+            </tbody>
+          ))}
+        </table>
+      </div>
+      <div className="mesell__not">
+        <p className="alsec__sub">{t('me.sell.not')}</p>
+        <Sourced sources={DEALER_SOURCES} />
+      </div>
     </section>
   );
 }

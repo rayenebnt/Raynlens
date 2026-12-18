@@ -18,7 +18,7 @@ export const AR_H: Record<HKey, string> = {
   'tc.plusPrice': '+ مزايدتك الفائزة',
   'tc.atNoPrice': 'لم يحدد مرحبا للمزادات سعر بداية: تتوقف التكلفة على مزايدتك الفائزة.',
   'tc.toAdd': 'يُضاف',
-  'tc.feesDNoPrice': 'الضريبة: {rate} من السعر · نقل الملكية والنقل ≈ {road}',
+  'tc.feesDNoPrice': 'الضريبة: {rate} من السعر · نقل الملكية وتأمين السيارة والنقل ≈ {road}',
   'band.noPrice': 'لا سعر بعد',
   'bandShort.noPrice': 'بلا سعر',
   'score.noPrice': 'لا يوجد تقييم: لا سعر بعد',

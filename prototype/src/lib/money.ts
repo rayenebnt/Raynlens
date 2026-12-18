@@ -1,6 +1,8 @@
 // What a car costs on top of its price, and how high to bid. The rules are simple on purpose, so a buyer can check them.
-// Fees, VAT and deposit come from the lot's own terms on Emirates Auction; transfer and transport are estimates; repairs
-// come from the lot's inspection report, priced from published UAE prices (collector/src/repairs.ts).
+// Fees, VAT and deposit come from the lot's own terms on Emirates Auction; transfer, insurance and transport are
+// estimates; repairs come from the lot's inspection report, priced from published UAE prices (collector/src/repairs.ts).
+// Selling the car again costs too, and a buyer pays less than the asking price: both are estimates from published UAE
+// prices, with their sources on the method page (screens/Method.tsx).
 
 import type { City, Confidence, Fees } from './snapshot';
 
@@ -9,6 +11,8 @@ export const TARGET_MARGIN = 0.1;
 export const VAT_RATE = 0.05;
 /** Ownership transfer in the buyer's name, which the lot terms leave to the buyer: registration, test and plates. An estimate. */
 export const TRANSFER = 850;
+/** Third-party insurance for a year, the least the car needs to be registered in the buyer's name. An estimate. */
+export const INSURANCE = 630;
 /** Bringing the car from its yard to Dubai with a recovery truck. Estimates. */
 export const TRANSPORT: Record<City, number> = {
   dubai: 450,
@@ -22,6 +26,32 @@ export const TRANSPORT: Record<City, number> = {
 };
 /** When the lot page does not name the yard. */
 export const TRANSPORT_UNKNOWN = 700;
+
+/**
+ * What a buyer of a used car gets off its asking price: about 8%, from the listings of a UAE used-car site. The resale
+ * value is a median of asking prices, so the car is expected to sell for this much less.
+ */
+export const NEGOTIATION = 0.08;
+/** The buyer's discount on a resale value, AED. */
+export const discountOf = (resale: number) => Math.round(resale * NEGOTIATION);
+
+/** Selling the car again to a private buyer: estimates. */
+export const SELLING = {
+  /** Interior cleaning and polishing, VAT included: a saloon or a smaller car, a larger one (SUV, pick-up, van). */
+  prep: { car: 529, large: 599 },
+  /** An ad on dubizzle, for 30 days. */
+  listing: 599,
+  /** The RTA test the car passes before its transfer to its next owner. */
+  test: 200,
+  /** The seller's share of that transfer: about 50 AED, and the Knowledge and Innovation fees. The buyer pays the rest. */
+  seller: 70,
+} as const;
+
+/**
+ * A larger car, whose preparation costs more: an SUV, a pick-up, a van. Emirates Auction calls its SUVs station wagons
+ * (a Patrol, a Land Cruiser), as UAE registrations do.
+ */
+export const isLarge = (body: string | null) => !!body && /suv|4x4|cross|pick|van|bus|truck|station|wagon/i.test(body);
 
 /** Emirates Auction's standard terms, for a lot whose page is not read yet: every lot read so far uses them. */
 export const STANDARD_FEES: Fees = {
@@ -60,9 +90,23 @@ export interface CostBasis {
   city: City | null;
   /** Repairs counted, AED: from the inspection report, or typical of inspected cars like it. Null: not known. */
   repairs: number | null;
+  /** A larger car (isLarge): its preparation for resale costs more. */
+  large: boolean;
 }
 
-export type CostKey = 'admin' | 'vat' | 'loading' | 'possession' | 'transfer' | 'transport' | 'repairs';
+export type CostKey =
+  | 'admin'
+  | 'vat'
+  | 'loading'
+  | 'possession'
+  | 'transfer'
+  | 'insurance'
+  | 'transport'
+  | 'repairs'
+  | 'prep'
+  | 'listing'
+  | 'test'
+  | 'seller';
 export interface CostLine {
   key: CostKey;
   amount: number;
@@ -87,36 +131,54 @@ export function costLines(b: CostBasis, price: number): CostLine[] {
   if (b.fees.loading) lines.push({ key: 'loading', amount: b.fees.loading, estimate: false });
   if (b.fees.possession) lines.push({ key: 'possession', amount: b.fees.possession, estimate: false });
   lines.push({ key: 'transfer', amount: TRANSFER, estimate: true });
+  lines.push({ key: 'insurance', amount: INSURANCE, estimate: true });
   lines.push({ key: 'transport', amount: b.city ? TRANSPORT[b.city] : TRANSPORT_UNKNOWN, estimate: true });
   if (b.repairs !== null) lines.push({ key: 'repairs', amount: b.repairs, estimate: true });
+  // Then selling it again.
+  lines.push({ key: 'prep', amount: b.large ? SELLING.prep.large : SELLING.prep.car, estimate: true });
+  lines.push({ key: 'listing', amount: SELLING.listing, estimate: true });
+  lines.push({ key: 'test', amount: SELLING.test, estimate: true });
+  lines.push({ key: 'seller', amount: SELLING.seller, estimate: true });
   return lines;
 }
 
 export const costsAt = (b: CostBasis, price: number) => costLines(b, price).reduce((s, x) => s + x.amount, 0);
 
-/** What a buyer pays in all at a price: the price, the lot's fees and VAT, transfer and transport, and the repairs. */
+/**
+ * What a buyer pays in all at a price, until the car is sold again: the price, the lot's fees and VAT, transfer,
+ * insurance and transport, the repairs, and the costs of selling it.
+ */
 export interface Outlay {
   price: number;
   /** The lot's own fees and VAT: administrative fee, VAT on the price, loading, possession. */
   sale: number;
-  /** Transfer and transport: estimates. */
+  /** Transfer, insurance and transport: estimates. */
   road: number;
   /** Null: not known, and so not in the total. */
   repairs: number | null;
+  /** Selling it again: preparation, the ad, the RTA test and the seller's fees. Estimates. */
+  selling: number;
   total: number;
 }
 
-const SALE: ReadonlySet<CostKey> = new Set(['admin', 'vat', 'loading', 'possession']);
-const ROAD: ReadonlySet<CostKey> = new Set(['transfer', 'transport']);
+/** The costs of each part of the outlay, in the order of the lines. */
+export const COST_GROUPS = {
+  sale: ['admin', 'vat', 'loading', 'possession'],
+  road: ['transfer', 'insurance', 'transport'],
+  selling: ['prep', 'listing', 'test', 'seller'],
+} as const satisfies Record<string, readonly CostKey[]>;
 
 export function outlayAt(b: CostBasis, price: number): Outlay {
   const lines = costLines(b, price);
-  const sum = (keys: ReadonlySet<CostKey>) => lines.reduce((s, x) => s + (keys.has(x.key) ? x.amount : 0), 0);
-  const sale = sum(SALE);
-  const road = sum(ROAD);
-  return { price, sale, road, repairs: b.repairs, total: price + sale + road + (b.repairs ?? 0) };
+  const sum = (keys: readonly CostKey[]) => lines.reduce((s, x) => s + (keys.includes(x.key) ? x.amount : 0), 0);
+  const sale = sum(COST_GROUPS.sale);
+  const road = sum(COST_GROUPS.road);
+  const selling = sum(COST_GROUPS.selling);
+  return { price, sale, road, repairs: b.repairs, selling, total: price + sale + road + (b.repairs ?? 0) + selling };
 }
-export const profitAt = (b: CostBasis, resale: number, price: number) => resale - price - costsAt(b, price);
+/** What the car is sold for, less everything paid for it: its resale value less the buyer's discount, the price and the costs. */
+export const profitAt = (b: CostBasis, resale: number, price: number) => resale - discountOf(resale) - price - costsAt(b, price);
+/** The profit, as a share of everything paid. */
 export const marginAt = (b: CostBasis, resale: number, price: number) => profitAt(b, resale, price) / (price + costsAt(b, price));
 
 /**
