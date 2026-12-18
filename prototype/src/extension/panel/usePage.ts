@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { carKeyOf, houseOfUrl, isArabicPage } from '../site';
+import { mhSaleIdOf } from '../mh';
 import { isMessage, type Message, type PageInfo } from '../messages';
 import type { House } from '../../lib/snapshot';
 
@@ -25,7 +26,9 @@ const forced = Number(new URLSearchParams(location.search).get('tab')) || null;
 /** Without an answer from the page (it is still loading), what its address says. */
 function fromUrl(url: string): PageInfo {
   const id = carKeyOf(url);
-  return id ? { kind: 'lot', url, id, bid: null, bids: null } : { kind: 'other', url };
+  if (id) return { kind: 'lot', url, id, bid: null, bids: null };
+  const sale = mhSaleIdOf(url);
+  return sale !== null ? { kind: 'sale', url, sale, lots: [], block: null } : { kind: 'other', url };
 }
 
 export function usePage(): Here {

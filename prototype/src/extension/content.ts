@@ -7,7 +7,7 @@
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
-import { isMhUrl, mhLotIdOf } from './mh';
+import { isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
 import { atPrebid, markAt, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type Message, type PageInfo } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
@@ -227,6 +227,14 @@ function readMhCards(current: string | null): CardRead[] {
   return [...cards.values()];
 }
 
+/** What a page with cars and no car of its own shows: a Marhaba sale's page, a list, or nothing of Raynlens's. */
+function listed(url: string, cards: CardRead[]): PageInfo {
+  const lots = cards.map(({ id, bid }) => ({ id, bid }));
+  const sale = ON_MH ? mhSaleIdOf(url) : null;
+  if (sale !== null) return { kind: 'sale', url, sale, lots, block: null };
+  return lots.length ? { kind: 'list', url, lots } : { kind: 'other', url };
+}
+
 /** What the page shows, for the side panel and the toolbar button. */
 function pageNow(): PageInfo {
   const url = location.href;
@@ -235,8 +243,7 @@ function pageNow(): PageInfo {
     const { bid, bids } = readLot();
     return { kind: 'lot', url, id, bid, bids };
   }
-  const cards = readCards(null);
-  return cards.length ? { kind: 'list', url, lots: cards.map(({ id, bid }) => ({ id, bid })) } : { kind: 'other', url };
+  return listed(url, readCards(null));
 }
 
 // ---------------------------------------------------------------- this copy of the script
@@ -680,12 +687,7 @@ function scan() {
   const cards = readCards(id);
   drawBadges(cards);
   drawBox(id, read);
-  page =
-    id && read
-      ? { kind: 'lot', url, id, bid: read.bid, bids: read.bids }
-      : cards.length
-        ? { kind: 'list', url, lots: cards.map(({ id, bid }) => ({ id, bid })) }
-        : { kind: 'other', url };
+  page = id && read ? { kind: 'lot', url, id, bid: read.bid, bids: read.bids } : listed(url, cards);
   const now = JSON.stringify(page);
   if (now !== sent) {
     sent = now;

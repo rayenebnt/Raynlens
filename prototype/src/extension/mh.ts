@@ -23,3 +23,17 @@ export function mhLotIdOf(url: string | null | undefined): string | null {
     return null;
   }
 }
+
+/** A sale's page: /auctions/live/<its number>, in English or Arabic. */
+const SALE_PATH = /^(?:\/ar)?\/auctions\/live\/(\d+)\/?$/i;
+
+/** The number of the sale a Marhaba address opens, or null. */
+export function mhSaleIdOf(url: string | null | undefined): number | null {
+  if (!isMhUrl(url)) return null;
+  try {
+    const n = SALE_PATH.exec(new URL(url).pathname)?.[1];
+    return n ? Number(n) : null;
+  } catch {
+    return null;
+  }
+}

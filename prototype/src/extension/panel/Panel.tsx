@@ -17,6 +17,7 @@ import { MH_CARS } from '../mh';
 import { carPageOf } from '../site';
 import { writeState } from '../state';
 import { usePage, type Here } from './usePage';
+import { FollowSale, SaleEntry, SaleView, useFollowed, type Sees } from './SaleView';
 
 // The side panel beside Emirates Auction or Marhaba Auctions: on a car's page, the full analysis at the price the page
 // shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on another site, the
@@ -41,6 +42,8 @@ function Panel() {
   const here = usePage();
   const hereRef = useRef(here);
   hereRef.current = here;
+  // A live sale followed from any page of the house: it stays in the panel until it is closed or the sale is over.
+  const [followed, follow] = useFollowed();
 
   // The marks on the auction houses' pages follow the panel's language, plan and effects.
   useEffect(() => {
@@ -86,7 +89,9 @@ function Panel() {
         <Access />
         <UnlockAs.Provider value={lockNote}>
           <LockSr.Provider value="x.lockSr">
-            <View here={here} />
+            <FollowSale.Provider value={follow}>
+              <View here={here} followed={followed} onUnfollow={() => follow(null)} />
+            </FollowSale.Provider>
           </LockSr.Provider>
         </UnlockAs.Provider>
       </main>
@@ -104,7 +109,7 @@ function Panel() {
 
 /** The figures show in the extension with a subscription (Pro or Merchant), and for the example and the free analysis's car.
  *  The passes open the analyses on the site, not here. */
-function useSees() {
+function useSees(): Sees {
   const { account } = useApp();
   return (id: string) => isPro(account.plan) || id === SAMPLE_LOT || id === account.freeCar;
 }
@@ -152,11 +157,16 @@ function LockNote() {
 }
 const lockNote = () => <LockNote />;
 
-function View({ here }: { here: Here }) {
+function View({ here, followed, onUnfollow }: { here: Here; followed: number | null; onUnfollow(): void }) {
   const { t } = useApp();
+  const sees = useSees();
   const p = here.page;
+  // A sale's page, or a sale followed from another page: the sale in its run order, the car selling marked.
+  const block = p?.kind === 'sale' && p.sale === followed ? p.block : null;
+  if (followed !== null) return <SaleView sale={followed} block={block} sees={sees} onClose={onUnfollow} />;
   if (!p) return <p className="xp-wait">{t('x.wait')}</p>;
   if (!here.house) return <OffSite here={here} />;
+  if (p.kind === 'sale') return <SaleView sale={p.sale} block={p.block} sees={sees} />;
   if (p.kind === 'lot') return <LotView here={here} id={p.id} bid={p.bid} bids={p.bids} />;
   if (p.kind === 'list') return <ListView here={here} lots={p.lots} />;
   return <BestView here={here} />;
@@ -182,27 +192,30 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   const valued = isValued(car);
   const locked = valued && !sees(id);
   return (
-    <Locked on={locked}>
-      <article className={cx('car xp-car', locked && 'car--locked')} aria-labelledby="page-title">
-        <header className="ctitle">
-          <h1 id="page-title" tabIndex={-1}>
-            {car.name}
-          </h1>
-          <p className="ctitle__meta num">
-            <CarMeta car={car} />
-            <span aria-hidden="true">·</span>
-            <span>{lotText(car, t)}</span>
-          </p>
-        </header>
-        {car.hall ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
-        <TotalCost car={car} />
-        {valued ? <Verdict car={car} /> : <NoValue car={car} />}
-        <Alert car={car} />
-        <WatchOuts car={car} />
-        {valued ? <Breakdown car={car} /> : <Costs car={car} />}
-        <Details car={car} />
-      </article>
-    </Locked>
+    <>
+      {car.hall && <SaleEntry hall={car.hall} />}
+      <Locked on={locked}>
+        <article className={cx('car xp-car', locked && 'car--locked')} aria-labelledby="page-title">
+          <header className="ctitle">
+            <h1 id="page-title" tabIndex={-1}>
+              {car.name}
+            </h1>
+            <p className="ctitle__meta num">
+              <CarMeta car={car} />
+              <span aria-hidden="true">·</span>
+              <span>{lotText(car, t)}</span>
+            </p>
+          </header>
+          {car.hall ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
+          <TotalCost car={car} />
+          {valued ? <Verdict car={car} /> : <NoValue car={car} />}
+          <Alert car={car} />
+          <WatchOuts car={car} />
+          {valued ? <Breakdown car={car} /> : <Costs car={car} />}
+          <Details car={car} />
+        </article>
+      </Locked>
+    </>
   );
 }
 
@@ -280,13 +293,16 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
     .sort(byVerdict);
   const good = cars.filter((c) => c.band === 'good').length;
   return (
-    <section className="xp-sec" aria-labelledby="page-title">
-      <h1 className="xp-h" id="page-title" tabIndex={-1}>
-        {t('x.listTitle')}
-      </h1>
-      <p className="xp-sub">{cars.length ? t('x.listSub', { n: cars.length, good }) : t('x.listNone')}</p>
-      {cars.length > 0 && <Rows here={here} cars={cars} />}
-    </section>
+    <>
+      {here.house === 'mh' && <SaleEntry />}
+      <section className="xp-sec" aria-labelledby="page-title">
+        <h1 className="xp-h" id="page-title" tabIndex={-1}>
+          {t('x.listTitle')}
+        </h1>
+        <p className="xp-sub">{cars.length ? t('x.listSub', { n: cars.length, good }) : t('x.listNone')}</p>
+        {cars.length > 0 && <Rows here={here} cars={cars} />}
+      </section>
+    </>
   );
 }
 
@@ -299,13 +315,16 @@ function BestView({ here }: { here: Here }) {
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 12);
   return (
-    <section className="xp-sec" aria-labelledby="best-title">
-      <h2 className="xp-h" id="best-title">
-        {t('pk.top')}
-      </h2>
-      <p className="xp-sub">{best.length ? t('x.bestSub', { house: houseName(house, t) }) : t('pk.topNone')}</p>
-      {best.length > 0 && <Rows here={here} cars={best} />}
-    </section>
+    <>
+      {house === 'mh' && <SaleEntry />}
+      <section className="xp-sec" aria-labelledby="best-title">
+        <h2 className="xp-h" id="best-title">
+          {t('pk.top')}
+        </h2>
+        <p className="xp-sub">{best.length ? t('x.bestSub', { house: houseName(house, t) }) : t('pk.topNone')}</p>
+        {best.length > 0 && <Rows here={here} cars={best} />}
+      </section>
+    </>
   );
 }
 

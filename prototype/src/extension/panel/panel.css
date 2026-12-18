@@ -216,3 +216,442 @@
   font: 16px/1.5 system-ui, sans-serif;
   color: #e6edf7;
 }
+
+/* ---------------------------------------------------------------- a live sale of Marhaba (SaleView.tsx) */
+
+.xs {
+  display: grid;
+  gap: 14px;
+}
+.xs-hd {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+.xs-hd__t {
+  min-width: 0;
+}
+.xs-close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--ink-2);
+}
+.xs-close:hover {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+.xs-close:focus-visible,
+.xs-row__pick:focus-visible,
+.xs-row__star:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+[dir='rtl'] .xs-flip {
+  transform: scaleX(-1);
+}
+
+/* the reader's next car, counted from the car selling */
+.xs-mine {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.xs-mine.is-on {
+  border: 1px solid var(--accent);
+  background: var(--accent-bg);
+  color: var(--ink);
+}
+.xs-mine svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent);
+}
+.xs-mine small {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+/* before a car is marked */
+.xs-pick {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 14px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+
+/* the car selling now */
+.xs-sell {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.xs-sell.is-over {
+  border-color: var(--risky-line);
+}
+.xs-sell__hd {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+}
+.xs-sell__run {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  padding-inline: 6px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--panel-2);
+  font-weight: 600;
+  font-size: 18px;
+}
+.xs-sell__name {
+  min-width: 0;
+}
+.xs-sell__name h2 {
+  font: var(--w-title) 17px/1.25 var(--f-title);
+  overflow-wrap: anywhere;
+}
+.xs-sell__name p {
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.xs-sell__none {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.xs-now,
+.xs-max {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 1px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--line);
+}
+.xs-now > div:last-child:nth-child(odd),
+.xs-max > div:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+.xs-now > div,
+.xs-max > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  padding: 10px 12px;
+  background: var(--panel);
+}
+.xs-now dd,
+.xs-max dd {
+  font-weight: 600;
+  font-size: 17px;
+}
+.xs-now {
+  border-color: var(--line-2);
+}
+.xs-now > div {
+  background: var(--panel-2);
+}
+
+/* what it costs in all if the car is won at each price up to the max bid */
+.xs-lad {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.xs-lad caption {
+  margin-bottom: 6px;
+  text-align: start;
+}
+.xs-lad th,
+.xs-lad td {
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: end;
+}
+.xs-lad th:first-child {
+  text-align: start;
+}
+.xs-lad thead th {
+  color: var(--ink-2);
+  font-weight: 500;
+  font-size: 12px;
+}
+.xs-lad tbody th {
+  font-weight: 500;
+}
+.xs-lad tr.is-max th,
+.xs-lad tr.is-max td {
+  background: var(--panel-2);
+  font-weight: 600;
+}
+.xs-lad tr.is-reached th:first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+[dir='rtl'] .xs-lad tr.is-reached th:first-child {
+  box-shadow: inset -3px 0 0 var(--accent);
+}
+.xs-stopat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--risky-line);
+  border-radius: var(--r);
+  font-weight: 600;
+  font-size: 14px;
+}
+.xs-stopat svg {
+  flex: none;
+  color: var(--risky-ink);
+}
+
+/* moving the mark by hand */
+.xs-nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr);
+  gap: 8px;
+}
+.xs-nav .btn {
+  justify-content: center;
+}
+.xs-how {
+  margin-top: -6px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+/* the run order */
+.xs-order {
+  display: grid;
+  gap: 10px;
+  margin-top: 6px;
+}
+.xs-h {
+  font: var(--w-title) 16px/1.25 var(--f-title);
+}
+.xs-seg {
+  margin-inline-start: 0;
+}
+.xs-seg button {
+  flex: 1;
+  justify-content: center;
+  height: 32px;
+  padding-inline: 8px;
+}
+.xs-rows {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  max-height: min(620px, 72vh);
+  /* room for the focus ring inside its own scroll */
+  padding: 3px;
+  margin: -3px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.xs-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 40px;
+  gap: 6px;
+}
+.xs-row__pick {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.xs-row__pick:hover {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+.xs-row.is-cur .xs-row__pick {
+  border-color: var(--accent);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+[dir='rtl'] .xs-row.is-cur .xs-row__pick {
+  box-shadow: inset -3px 0 0 var(--accent);
+}
+.xs-row.is-past .xs-row__pick {
+  opacity: 0.55;
+}
+.xs-row__run {
+  color: var(--ink-2);
+  font-weight: 600;
+  font-size: 14px;
+  text-align: center;
+}
+.xs-row.is-cur .xs-row__run {
+  color: var(--ink);
+}
+.xs-row__main {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.xs-row__main b {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: 500;
+  font-size: 13.5px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.xs-row__main small {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.xs-row__max {
+  display: grid;
+  min-width: 56px;
+  font-weight: 600;
+  font-size: 13px;
+  text-align: end;
+}
+.xs-row__max small {
+  color: var(--ink-2);
+  font-weight: 400;
+  font-size: 11px;
+}
+.xs-row__star {
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--ink-2);
+}
+.xs-row__star:hover {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+.xs-row__star.is-on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* on a page of Marhaba, while a sale is under way or soon */
+.xs-go {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.xs-go__t {
+  font: var(--w-title) 15px/1.3 var(--f-title);
+}
+.xs-go p {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+
+/* the bid as the reader hears or sees it, when the page does not say */
+.xs-amt {
+  display: grid;
+  gap: 6px;
+}
+.xs-amt__row {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 40px auto;
+  align-items: center;
+  gap: 6px;
+}
+.xs-amt__row .btn {
+  justify-content: center;
+  height: 40px;
+  padding: 0;
+}
+.xs-amt__box {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--bg);
+}
+.xs-amt__box:focus-within {
+  border-color: var(--accent);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.xs-amt__in {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding-inline: 10px;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 17px;
+  text-align: end;
+  outline: none;
+}
+.xs-amt__in::placeholder {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.xs-amt__unit {
+  padding-inline-end: 10px;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.xs-amt__x {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 40px;
+  border-radius: var(--r);
+  color: var(--ink-2);
+}
+.xs-amt__x:hover {
+  color: var(--ink);
+}
+.xs-amt__x:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.xs-amt__d {
+  color: var(--ink-2);
+  font-size: 12px;
+}

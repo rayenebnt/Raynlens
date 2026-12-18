@@ -88,7 +88,7 @@ async function showOnButton(tabId: number, page: PageInfo) {
       text = mark.band === 'none' ? '–' : String(mark.score);
       band = mark.band;
     }
-  } else if (data && page.kind === 'list') {
+  } else if (data && (page.kind === 'list' || page.kind === 'sale')) {
     const good = page.lots.filter(({ id, bid }) => {
       const lot = data.lots[id];
       return lot && markAt(data, lot, priceOn(lot, bid)).band === 'good';
