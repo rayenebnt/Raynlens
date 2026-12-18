@@ -289,18 +289,18 @@ function toRepairs() {
   document.getElementById('rp-title')?.focus({ preventScroll: true });
 }
 
-/**
- * What the buyer pays in all if they win the car: its price, the fees, and the repairs, which the bar and the type bring
- * forward. At an opening bid, at the max bid, as in the breakdown. Locked, the figures blur and the bar, which would give
- * their shares away, is not drawn. Without `more`, as in the picture of the extension, no link to the repairs detail.
- */
 /** The heavy damage a house declares, in the reader's language: "All Over, Burn". */
 const heavyWords = (car: Car, lang: Lang) =>
   heavyOf(car)
     .map((w) => siteWord(lang, w))
     .join(', ');
 
-export function TotalCost({ car, more = true }: { car: Car; more?: boolean }) {
+/**
+ * What the buyer pays in all if they win the car: its price, the fees, and the repairs, which the bar and the type bring
+ * forward. At an opening bid, at the max bid, as in the breakdown. Locked, the figures blur and the bar, which would give
+ * their shares away, is not drawn.
+ */
+export function TotalCost({ car }: { car: Car }) {
   const { t, f, lang } = useApp();
   const locked = useLocked();
   const [hot, setHot] = useState<Part | null>(null);
@@ -432,7 +432,7 @@ export function TotalCost({ car, more = true }: { car: Car; more?: boolean }) {
           <b className="tc__v num">{r ? <Hide>{aedOf('repairs')}</Hide> : '—'}</b>
           <small className="tc__sub">
             {repHow}
-            {r && more && (
+            {r && (
               <>
                 {' '}
                 <button type="button" className="link tc__more" onClick={toRepairs}>
@@ -450,7 +450,8 @@ export function TotalCost({ car, more = true }: { car: Car; more?: boolean }) {
 
 // ---------------------------------------------------------------- the verdict
 
-export function Verdict({ car }: { car: Valued }) {
+/** The verdict. Without `profit`, where the sum above it already ends on the profit (the extension's side panel). */
+export function Verdict({ car, profit = true }: { car: Valued; profit?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const advice = adviceOf(car);
@@ -490,7 +491,7 @@ export function Verdict({ car }: { car: Valued }) {
         </p>
       )}
 
-      <dl className="kpis">
+      <dl className={cx('kpis', !profit && 'kpis--3')}>
         <div className="kpi kpi--max">
           <dt className="lbl">{t('v.maxBid')}</dt>
           <dd>
@@ -500,25 +501,27 @@ export function Verdict({ car }: { car: Valued }) {
             <small>{t(car.repairs ? 'v.maxHintRep' : 'v.maxHint')}</small>
           </dd>
         </div>
-        <div className="kpi">
-          <dt className="lbl">{t('v.profit')}</dt>
-          {isEarly(car) ? (
-            // An opening bid: a profit at that bid would be the best case, not a figure to bid on.
-            <dd>
-              <b>{t('v.early')}</b>
-              <small>{t(car.hall ? 'v.earlyHintHall' : 'v.earlyHint')}</small>
-            </dd>
-          ) : (
-            <dd>
-              <b className={cx('num', !locked && (car.profit >= 0 ? 'is-pos' : 'is-neg'))}>
-                <RollHide value={car.profit} format={(n) => f.aed(n, true)} from={from(car.profit)} />
-              </b>
-              <small className="num">
-                <Hide>{f.pct(car.margin)}</Hide> · {t('v.profitAt', { aed: f.aedK(car.bid) })}
-              </small>
-            </dd>
-          )}
-        </div>
+        {profit && (
+          <div className="kpi">
+            <dt className="lbl">{t('v.profit')}</dt>
+            {isEarly(car) ? (
+              // An opening bid: a profit at that bid would be the best case, not a figure to bid on.
+              <dd>
+                <b>{t('v.early')}</b>
+                <small>{t(car.hall ? 'v.earlyHintHall' : 'v.earlyHint')}</small>
+              </dd>
+            ) : (
+              <dd>
+                <b className={cx('num', !locked && (car.profit >= 0 ? 'is-pos' : 'is-neg'))}>
+                  <RollHide value={car.profit} format={(n) => f.aed(n, true)} from={from(car.profit)} />
+                </b>
+                <small className="num">
+                  <Hide>{f.pct(car.margin)}</Hide> · {t('v.profitAt', { aed: f.aedK(car.bid) })}
+                </small>
+              </dd>
+            )}
+          </div>
+        )}
         <div className="kpi">
           <dt className="lbl">{t('v.score')}</dt>
           <dd>

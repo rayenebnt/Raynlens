@@ -1809,6 +1809,131 @@ svg {
   }
 }
 
+/* The sum, from the resale value to the profit, line by line as on a receipt: the repairs on a faint violet ground with a
+   violet edge, each repair under them; the profit under a heavier rule. The same sum as the extension's box. */
+.sum {
+  display: grid;
+  gap: 4px;
+  padding: 14px 16px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.sum > .lbl {
+  color: var(--ink);
+}
+.sum__at {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.sum__rows {
+  display: grid;
+  margin-top: 6px;
+}
+.sum__row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 10px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+}
+.sum__row:first-child {
+  border-top: 0;
+}
+.sum__op {
+  color: var(--ink-2);
+  font-style: normal;
+  font-weight: 600;
+  text-align: center;
+}
+.sum__name {
+  min-width: 0;
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.sum__v {
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.sum__sub,
+.sum__reps,
+.sum__chk {
+  grid-column: 2 / -1;
+}
+.sum__sub {
+  margin-top: 3px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.sum__row--rep {
+  padding-inline-start: 5px;
+  border-inline-start: 3px solid var(--rep);
+  border-radius: 2px;
+  background: var(--rep-bg);
+}
+.sum__row--rep .sum__name {
+  font-weight: 600;
+}
+.sum__row--rep > .sum__v {
+  font-size: 18px;
+  line-height: 1.15;
+}
+.sum__reps {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+.sum__reps li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.sum__reps b {
+  font-weight: 500;
+  white-space: nowrap;
+}
+.sum__reps small {
+  color: var(--ink-2);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.sum__reps .is-more {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.sum__chk {
+  margin-top: 10px;
+}
+.sum__row--profit {
+  margin-top: 4px;
+  padding-top: 12px;
+  border-top: 2px solid var(--line-2);
+}
+.sum__row--profit .sum__name {
+  font-weight: 600;
+}
+.sum__row--profit > .sum__v {
+  font-size: 22px;
+  line-height: 1.1;
+}
+@media (max-width: 1099px) {
+  .sum {
+    padding: 12px 12px 6px;
+  }
+  .sum__row {
+    padding-inline: 6px;
+  }
+  .sum__row--rep {
+    padding-inline-start: 3px;
+  }
+}
+
 /* verdict */
 .verdict {
   display: grid;
@@ -1852,6 +1977,17 @@ svg {
 }
 .kpi:nth-child(n + 3) {
   border-top: 1px solid var(--line);
+}
+/* The max bid across, the score and the confidence under it, where the sum above already ends on the profit. */
+.kpis--3 .kpi--max {
+  grid-column: 1 / -1;
+}
+.kpis--3 .kpi:nth-child(2) {
+  border-top: 1px solid var(--line);
+  border-inline-start: 0;
+}
+.kpis--3 .kpi:nth-child(3) {
+  border-inline-start: 1px solid var(--line);
 }
 .kpi dd {
   display: grid;

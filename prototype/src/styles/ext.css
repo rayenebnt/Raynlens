@@ -172,23 +172,25 @@
   border-radius: 16px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
-/* the total cost in it, as the extension draws it: a darker block, like its figures, its total beside its title */
-.xsbox .tc {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  column-gap: 12px;
-  padding: 12px 12px 6px;
+/* the sum in it, as the extension draws it: a darker block, like its figures, its lines a little tighter */
+.xsbox .sum {
+  padding: 10px 12px 6px;
   background: var(--bg);
 }
-.xsbox .tc > * {
-  grid-column: 1 / -1;
+.xsbox .sum__row {
+  column-gap: 8px;
+  padding: 6px;
 }
-.xsbox .tc > .tc__head {
-  grid-column: 1;
+.xsbox .sum__row--rep {
+  padding-inline-start: 3px;
 }
-.xsbox .tc > .tc__total {
-  grid-row: 1;
-  grid-column: 2;
+.xsbox .sum__row--rep > .sum__v {
+  font-size: 16px;
+}
+.xsbox .sum__row--profit {
+  padding-top: 10px;
+}
+.xsbox .sum__row--profit > .sum__v {
   font-size: 20px;
 }
 .xsbox__brand {

@@ -153,7 +153,6 @@ export const AR_REP: Record<RpKey, string> = {
   'cx.sale': 'رسوم المزاد والضريبة',
   'cx.saleOnly': 'رسوم المزاد',
   'cx.road': 'نقل الملكية والنقل',
-  'cx.cost': 'التكلفة الإجمالية',
   'cx.margin': 'هامش {pct} على ما تدفعه: {aed}',
   'cx.more': '{n|one:إصلاح آخر|two:إصلاحان آخران|few:# إصلاحات أخرى|many:# إصلاحاً آخر|other:# إصلاح آخر} في التحليل الكامل',
   'cx.check': 'للفحص، غير محتسبة',

@@ -407,9 +407,9 @@ svg {
 .tc__part.is-repairs .tc__v {
   font-size: 16px;
 }
-/* ---------------------------------------------------------------- the sum (two proposals, until one is chosen) */
+/* ---------------------------------------------------------------- the sum: from the resale value to the profit */
 
-/* A: the sum line by line, as on a receipt; the repairs in violet, with each repair under them. */
+/* Line by line, as on a receipt; the repairs in violet, each repair under them. */
 .cx {
   display: grid;
   gap: 2px;
@@ -480,139 +480,35 @@ svg {
 .cx__row.is-profit .cx__v {
   font-size: 20px;
 }
-.reps,
-.bk__list {
+.reps {
   display: grid;
   gap: 4px;
-  margin: 0;
+  margin: 8px 0 2px;
   padding: 0;
   list-style: none;
   font-size: 13px;
 }
-.reps {
-  margin: 8px 0 2px;
-}
-.reps li,
-.bk__list li {
+.reps li {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
 }
-.reps b,
-.bk__list b {
+.reps b {
   font-weight: 500;
   white-space: nowrap;
 }
-.reps small,
-.bk__list small {
+.reps small {
   color: var(--ink-2);
   font-size: 12px;
   white-space: nowrap;
 }
-.reps .is-more,
-.bk__list .is-more {
+.reps .is-more {
   color: var(--ink-2);
   font-size: 12px;
 }
 .box .reps__chk {
   margin-top: 8px;
-}
-
-/* B: the result first, then the repairs and the fees, each in its block. */
-.eq {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: end;
-  gap: 8px;
-  margin-top: 8px;
-  container-type: inline-size;
-}
-.eq__t {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-.eq__t .lbl {
-  font-size: 10.5px;
-  letter-spacing: 0.06em;
-}
-.eq__t b {
-  font-size: min(18px, 5.4cqi);
-  font-weight: 600;
-  line-height: 1.15;
-  white-space: nowrap;
-}
-.eq__op {
-  color: var(--ink-2);
-  font-size: 16px;
-  font-style: normal;
-  font-weight: 600;
-  line-height: 1.15;
-}
-.box .eq__note {
-  margin-top: 4px;
-  color: var(--ink-2);
-  font-size: 12px;
-}
-.lg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-  margin: 2px 0 6px;
-  padding: 0;
-  list-style: none;
-  color: var(--ink-2);
-  font-size: 12px;
-}
-.lg li {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.lg .tc__key,
-.bk__name .tc__key {
-  display: inline-block;
-}
-.bk {
-  display: grid;
-  gap: 6px;
-  padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: 4px;
-  background: var(--bg);
-}
-.bk.is-repairs {
-  border-color: rgba(152, 135, 239, 0.45);
-  background: var(--rep-bg);
-}
-.bk.is-repairs .tc__key {
-  background: var(--rep);
-}
-.bk.is-fees .tc__key {
-  background: var(--tc-fees);
-}
-.box .bk__hd {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-}
-.bk__name {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-}
-.bk__hd b {
-  font-size: 16px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.bk__how {
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 1.35;
 }
 
 /* The max bid across, the score and the confidence under it: the profit is in the sum. */

@@ -10,6 +10,7 @@ import { DemoBar, Dialogs } from '../../components/account';
 import { ToastView } from '../../components/chrome';
 import { CarMeta } from '../../screens/list/model';
 import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, TotalCost, Verdict, WatchOuts } from '../../screens/car/parts';
+import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
 import { houseName, lotText } from '../../lib/house';
 import { EA_MOTORS, lotUrl } from '../ea';
@@ -211,6 +212,9 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   const car = carAt(base, price, bids ?? base.bids);
   const valued = isValued(car);
   const locked = valued && !sees(id);
+  // The sum, line by line, from the resale value to the profit, as in the box on the page; the total cost where there is no
+  // sum to make (no resale value, or a car of a live sale with no price yet).
+  const summed = valued && hasSum(car);
   return (
     <>
       {car.hall && <SaleEntry hall={car.hall} />}
@@ -227,8 +231,8 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
             </p>
           </header>
           {car.hall ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
-          <TotalCost car={car} />
-          {valued ? <Verdict car={car} /> : <NoValue car={car} />}
+          {summed ? <Sum car={car} /> : <TotalCost car={car} />}
+          {valued ? <Verdict car={car} profit={!summed} /> : <NoValue car={car} />}
           <Alert car={car} />
           <WatchOuts car={car} />
           {valued ? <Breakdown car={car} /> : <Costs car={car} />}

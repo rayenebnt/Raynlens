@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { adviceOf, byEarly, CARS, isEarly, isValued, VALUED, type Band, type Valued } from '../lib/data';
+import { adviceOf, byEarly, CARS, isValued, VALUED, type Band, type Valued } from '../lib/data';
 import { cx, emailOf, EXTENSION_HREF, isPro, load, lotHref, PRICING_HREF, save, SAMPLE_LOT, useApp } from '../lib/app';
 import { dayIdOf } from '../lib/sales';
 import type { Key } from '../lib/i18n';
@@ -7,7 +7,7 @@ import { foundersLeft, PRICE } from '../lib/plans';
 import { BandChip, BandIcon, Icon, Logo, ScoreBadge, type IconName } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked } from '../components/lock';
-import { TotalCost } from './car/parts';
+import { Sum } from './car/sum';
 
 // The browser extension: what it shows on Emirates Auction, and the way to add it. It comes with the subscriptions
 // (Pro and Merchant): their accounts add it from here, the other plans see what it takes. Adding it is simulated: in the
@@ -171,30 +171,14 @@ function BoxShot({ car }: { car: Valued }) {
         </span>
         <BandChip band={car.band} />
       </header>
-      <TotalCost car={car} more={false} />
-      <dl className="kpis">
+      <Sum car={car} box />
+      <dl className="kpis kpis--3">
         <div className="kpi kpi--max">
           <dt className="lbl">{t('v.maxBid')}</dt>
           <dd>
             <b className="num">{max}</b>
             <small>{t(car.repairs ? 'v.maxHintRep' : 'v.maxHint')}</small>
           </dd>
-        </div>
-        <div className="kpi">
-          <dt className="lbl">{t('v.profit')}</dt>
-          {isEarly(car) ? (
-            <dd>
-              <b>{t('v.early')}</b>
-              <small>{t('v.earlyHint')}</small>
-            </dd>
-          ) : (
-            <dd>
-              <b className={cx('num', car.profit >= 0 ? 'is-pos' : 'is-neg')}>{f.aed(car.profit, true)}</b>
-              <small className="num">
-                {f.pct(car.margin)} · {t('v.profitAt', { aed: f.aedK(car.bid) })}
-              </small>
-            </dd>
-          )}
         </div>
         <div className="kpi">
           <dt className="lbl">{t('v.score')}</dt>

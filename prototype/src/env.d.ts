@@ -4,5 +4,3 @@
  * built without one: it then reads the data it carries.
  */
 declare const __RAYNLENS_SERVER__: string | undefined;
-/** The proposal of the extension box's sum to build, until one is chosen. */
-declare const __SUM_PROPOSAL__: string | undefined;
