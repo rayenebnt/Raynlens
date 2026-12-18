@@ -4,6 +4,7 @@ import { carKey, notComparable, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
 import { dubaiAt, dubaiDay, MH_NAME } from './marhaba.ts';
 import type { MhCar, MhSale } from './marhaba.ts';
+import { runsOf } from './mhrun.ts';
 import { cityOf, isCar, specsOf } from './normalize.ts';
 import type { City, Fees, LotDetail, Specs } from './normalize.ts';
 import { PRICES, type RepairPrice } from './repair-prices.ts';
@@ -24,7 +25,7 @@ export interface HallSale {
   endsAt: string | null;
   /** "Sharjah Al Sajaa Branch", when the sale page says. */
   branch: string | null;
-  /** The car's place in the run order, when the sale page shows it (its first twelve cars). */
+  /** The car's place in the run order: from the sale page (its first twelve cars), else from the sale's run list. */
   run: number | null;
   /** Cars in the sale. */
   cars: number | null;
@@ -420,9 +421,18 @@ export function mhShownLots(
   index: ListingIndex,
   now: number,
 ): { car: MhShownCar; view: Omit<SnapshotLot, 'photo'> }[] {
-  const sales = new Map(store.mhSales().map((s) => [s.id, s]));
+  const cars = store.mhShownCars(dubaiDay(new Date(now - (MH_AFTER_DAYS + 1) * DAY_MS)));
+  // Each sale's run numbers: its page's first ones, and the rest from its run list, matched with the cars of that sale.
+  const sales = new Map<number, MhSale>(
+    store.mhSales().map((s) => {
+      if (!s.runRows.length) return [s.id, s];
+      const listed = runsOf(s.runRows, cars.filter((c) => c.saleId === s.id));
+      const fromList = Object.fromEntries([...listed].map(([id, run]) => [String(id), { run, yard: null }]));
+      return [s.id, { ...s, runs: { ...fromList, ...s.runs } }];
+    }),
+  );
   const runs = store.mhRuns();
-  return store.mhShownCars(dubaiDay(new Date(now - (MH_AFTER_DAYS + 1) * DAY_MS))).flatMap((c) => {
+  return cars.flatMap((c) => {
     const sale = c.saleId === null ? null : (sales.get(c.saleId) ?? null);
     // As mhLotView counts it: the sale's start, else the car's own day and time.
     const at = sale ? (sale.startsAt ?? (c.saleTime ? dubaiAt(c.saleDay, c.saleTime) : null)) : null;

@@ -15,7 +15,7 @@ export interface HallSale {
   endsAt: string | null;
   /** "Sharjah Al Sajaa Branch", when the sale page says. */
   branch: string | null;
-  /** The car's place in the run order, when the sale page shows it (its first twelve cars). */
+  /** The car's place in the run order: from the sale page (its first twelve cars), else from the sale's run list. */
   run: number | null;
   /** Cars in the sale. */
   cars: number | null;

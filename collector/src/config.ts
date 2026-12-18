@@ -19,10 +19,11 @@ export const config = {
   /** EA_GAP_MS: smallest gap between two requests to the same host. */
   gapMs: num('EA_GAP_MS', 1000),
   /** Smaller gaps for hosts made to serve many files: the site's photo server (EA_CDN_GAP_MS). */
-  /** Marhaba's pages, two seconds apart (MH_GAP_MS), and its photo server (MH_PHOTO_GAP_MS). */
+  /** Marhaba's pages and its sales' run lists, two seconds apart (MH_GAP_MS), and its photo server (MH_PHOTO_GAP_MS). */
   gapByHost: {
     'cdn.emiratesauction.com': num('EA_CDN_GAP_MS', 250),
     'marhabaauctions.com': num('MH_GAP_MS', 2000),
+    'cdn.marhabaauctions.com': num('MH_GAP_MS', 2000),
     'api.marhabaauctions.com': num('MH_PHOTO_GAP_MS', 500),
   } as Record<string, number>,
   /** PROTOTYPE_DIR: the prototype that `npm run snapshot` feeds with the collected data. */

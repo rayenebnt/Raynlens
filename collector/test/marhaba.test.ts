@@ -224,6 +224,8 @@ interface Site {
   sales: Record<number, string>;
   /** Sale pages the sitemap does not name yet. */
   unlisted?: Record<number, string>;
+  /** Other addresses: the join page, run lists. */
+  files?: Record<string, string | Uint8Array>;
 }
 function site(s: Site) {
   const seen: string[] = [];
@@ -231,7 +233,7 @@ function site(s: Site) {
   const last = Math.max(1, Math.ceil(s.list.length / per));
   const lists: Record<string, string> = {};
   for (let n = 1; n <= last; n++) lists[n === 1 ? `${B}/vehicles` : `${B}/vehicles/page/${n}`] = listPage(s.list.slice((n - 1) * per, n * per), last);
-  const pages: Record<string, string> = {
+  const pages: Record<string, string | Uint8Array> = {
     [`${B}/sitemap.xml`]: `<sitemapindex><sitemap><loc>${B}/sitemap-auctions.xml</loc></sitemap><sitemap><loc>${B}/sitemap-vehicles-1.xml</loc></sitemap><sitemap><loc>${B}/sitemap-sold.xml</loc></sitemap></sitemapindex>`,
     [`${B}/sitemap-auctions.xml`]: `<urlset>${Object.keys(s.sales)
       .map((id) => `<url><loc>${B}/auctions/live/${id}</loc></url>`)
@@ -242,6 +244,7 @@ function site(s: Site) {
     ...Object.fromEntries(Object.entries({ ...s.sales, ...s.unlisted }).map(([id, html]) => [`${B}/auctions/live/${id}`, html])),
     ...lists,
     ...Object.fromEntries(Object.entries(s.cars).map(([p, c]) => [`${B}/vehicles/${p}`, c.html])),
+    ...s.files,
   };
   const fetchStub = (async (input: string | URL | Request) => {
     const url = String(input);
@@ -456,7 +459,7 @@ test('a sale the cars name before the sitemap does is read, from today on', asyn
     // The next reading asks for it first, with the sitemap's sales, and knows its first rows.
     const two = await readAt(store, s, '2026-12-18T09:00:00Z');
     once(two.seen);
-    const asked = two.seen.filter((u) => u.includes('/auctions/live/'));
+    const asked = two.seen.filter((u) => /\/auctions\/live\/\d+$/.test(u));
     assert.deepEqual(asked.slice(-2), [`${B}/auctions/live/1877`, `${B}/auctions/live/1878`]);
     assert.ok(two.seen.indexOf(`${B}/auctions/live/1877`) < two.seen.indexOf(`${B}/vehicles`), 'before the lists');
     assert.deepEqual(two.carPagesRead(), []);
@@ -533,6 +536,62 @@ test('a car stays on the site through its sale, then 30 days with its sale over,
     assert.deepEqual([during.sales.map((s) => s.id), during.cars], [[1874], 1]);
     const after = hallSalesOf(store.mhSales(), mhShownLots(store, index, at('2026-12-19T10:00:00.000Z')).map(({ view }) => view), null, at('2026-12-19T10:00:00.000Z'));
     assert.deepEqual([after.sales.map((s) => s.id), after.cars], [[], 0], 'a sale over is not listed, nor its cars counted');
+  } finally {
+    store.close();
+  }
+});
+
+test('a sale’s run list, linked from the join page, gives its cars their run numbers; it is read again only when its link changes', async () => {
+  const { mhShownLots } = await import('../src/view.ts');
+  const { indexListings } = await import('../src/compare.ts');
+  const { runListPdf } = await import('./pdfs.ts');
+  const store = openStore(':memory:');
+  const camry = '2014-toyota-camry-23456';
+  const cars: Site['cars'] = {
+    '2016-nissan-rogue-12345': { html: page('2016-nissan-rogue-12345'), lastmod: '2026-12-17T00:00:00.000Z' },
+    [camry]: { html: page(camry, { year: 2014, make_title: 'TOYOTA', model_title: 'CAMRY', exterior_color: 'BLACK', bid_starting: 14500 }), lastmod: '2026-12-17T00:00:00.000Z' },
+  };
+  const list: Site['list'] = [
+    { permalink: '2016-nissan-rogue-12345', day: '2026-12-18' },
+    { permalink: camry, day: '2026-12-18' },
+  ];
+  const join = (file: string) =>
+    `<html><body><a href="/auctions/live/1874">View Vehicles</a><a href="/auctions/view-run-list?file=uploads%2Fauction%2F${file}&amp;title=Latest%20Run%20List">Run List</a></body></html>`;
+  const tonight = runListPdf('Auction List Friday December 18th - 7:00 PM', [
+    [1, 2014, 'TOYOTA', 'CAMRY', 'BLACK', '000001', 'AED 14500'],
+    [2, 2016, 'NISSAN', 'ROGUE', 'WHITE', '000002', 'AED 0'],
+    // A car Raynlens does not have.
+    [3, 2019, 'KIA', 'K5', 'RED', '000003', 'AED 9000'],
+  ]);
+  const files = (file: string, pdf: Uint8Array) => ({ [`${B}/auctions/live/join`]: join(file), [`https://cdn.marhabaauctions.com/uploads/auction/${file}`]: pdf });
+  const index = indexListings([]);
+  const runs = () => mhShownLots(store, index, Date.parse('2026-12-18T10:00:00.000Z')).map(({ view }) => [view.id, view.sale?.run ?? null]);
+  try {
+    const first = await readAt(store, { cars, list, sales: SALES, files: files('Run1874.pdf', tonight) }, '2026-12-18T09:00:00.000Z');
+    assert.equal(first.res.runLists, 1);
+    const sale = store.mhSales().find((s) => s.id === 1874);
+    assert.equal(sale?.runList, 'uploads/auction/Run1874.pdf');
+    assert.equal(sale?.runRows.length, 3);
+    assert.doesNotMatch(JSON.stringify(store.mhSales()), /000001|000002|000003/, 'no VIN end is kept');
+    assert.deepEqual(runs(), [
+      [12345, 2],
+      [23456, 1],
+    ]);
+
+    // The same link: the list is not read again.
+    const again = await readAt(store, { cars, list, sales: SALES, files: files('Run1874.pdf', tonight) }, '2026-12-18T09:40:00.000Z');
+    assert.equal(again.res.runLists, 0);
+    assert.ok(!again.seen.some((u) => u.includes('cdn.marhabaauctions.com')));
+
+    // A new link to a list of another day: kept without its rows, and the cars lose the numbers it would have given.
+    const other = runListPdf('Auction List Saturday December 19th - 5:00 PM', [[1, 2016, 'NISSAN', 'ROGUE', 'WHITE', '000002', 'AED 0']]);
+    const third = await readAt(store, { cars, list, sales: SALES, files: files('Run1874_b.pdf', other) }, '2026-12-18T10:20:00.000Z');
+    assert.equal(third.res.runLists, 1);
+    assert.deepEqual(store.mhSales().find((s) => s.id === 1874)?.runRows, []);
+    assert.deepEqual(runs(), [
+      [12345, null],
+      [23456, null],
+    ]);
   } finally {
     store.close();
   }

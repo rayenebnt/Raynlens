@@ -175,6 +175,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
             `${res.gone} gone · ${res.upcoming} cars to come` +
             (res.listPages ? ` · lists: ${res.listPages} pages, ${res.listCars} cars, ${res.listLeft} left them` : '') +
             (res.rerun ? ` · ${res.rerun} back in a later sale` : '') +
+            ` · run lists: ${res.runListsLinked} linked, ${res.runLists} read` +
             ` · ${res.held} changed pages left alone, their sale begun or the car sold` +
             (res.late ? ` · WARNING ${res.late} pages turned out to be of a sale begun` : '') +
             `${res.left ? ` · ${res.left} pages left for later` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`,

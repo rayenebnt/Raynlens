@@ -6,6 +6,7 @@ import type { ResaleListing } from './cars24.ts';
 import { HISTORY_DAYS } from './compare.ts';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
 import type { MhCar, MhPull, MhSale } from './marhaba.ts';
+import type { MhRunRow } from './mhrun.ts';
 import type { Cell, Report } from './report.ts';
 import type { RawDetail, RawListItem } from './types.ts';
 
@@ -345,6 +346,8 @@ export interface MhRun {
 
 /** A Marhaba car as the site may show it: when its page was read, left the site, and when it left Marhaba's lists. */
 export type MhShownCar = MhCar & { readAt: string; goneAt: string | null; leftAt: string | null };
+/** A sale as kept: as its page gave it last, and its run list's path and rows when one was read. */
+export type MhSaleKept = MhSale & { readAt: string; runList: string | null; runRows: MhRunRow[] };
 
 export type Store = ReturnType<typeof openStore>;
 
@@ -360,6 +363,11 @@ export function openStore(path: string) {
   };
   addColumn('mh_pulls', 'held', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('mh_pulls', 'rerun', 'INTEGER NOT NULL DEFAULT 0');
+  // A sale's run list (mhrun.ts): the PDF's path on Marhaba's file server, its rows (run number and the car's facts, no
+  // VIN) as JSON, and when it was read.
+  addColumn('mh_sales', 'run_list', 'TEXT');
+  addColumn('mh_sales', 'run_rows', "TEXT NOT NULL DEFAULT '[]'");
+  addColumn('mh_sales', 'run_list_at', 'TEXT');
   // Each Marhaba car's sale as its page gave it last, for the cars read before their passes were kept.
   db.exec(`INSERT OR IGNORE INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at)
     SELECT id, sale_day, sale_id, json_extract(car, '$.startBid'), json_extract(car, '$.prebid'), first_seen_at, read_at
@@ -409,7 +417,8 @@ export function openStore(path: string) {
     saveMhSale: db.prepare(`INSERT INTO mh_sales (id, starts_at, ends_at, branch, total, runs, first_seen_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET starts_at = excluded.starts_at, ends_at = excluded.ends_at, branch = excluded.branch, total = excluded.total,
         runs = excluded.runs, read_at = excluded.read_at`),
-    mhSales: db.prepare('SELECT id, starts_at, ends_at, branch, total, runs, read_at FROM mh_sales ORDER BY starts_at, id'),
+    mhSales: db.prepare('SELECT id, starts_at, ends_at, branch, total, runs, read_at, run_list, run_rows FROM mh_sales ORDER BY starts_at, id'),
+    saveMhRunList: db.prepare('UPDATE mh_sales SET run_list = ?, run_rows = ?, run_list_at = ? WHERE id = ?'),
     mhKnown: db.prepare(`SELECT id, lastmod, read_at, sale_id, sale_day, json_extract(car, '$.saleTime') AS sale_time, sold, gone_at FROM mh_cars`),
     getMhCar: db.prepare('SELECT car, changed_at FROM mh_cars WHERE id = ?'),
     insertMhCar: db.prepare(`INSERT INTO mh_cars (id, sale_id, sale_day, sold, car, lastmod, first_seen_at, read_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
@@ -754,11 +763,25 @@ export function openStore(path: string) {
       q.saveMhSale.run(s.id, s.startsAt, s.endsAt, s.branch, s.total, JSON.stringify(s.runs), now, now);
     },
 
-    /** Every sale read, the soonest first. */
-    mhSales(): (MhSale & { readAt: string })[] {
-      return (q.mhSales.all() as { id: number; starts_at: string | null; ends_at: string | null; branch: string | null; total: number | null; runs: string; read_at: string }[]).map(
-        (r) => ({ id: r.id, startsAt: r.starts_at, endsAt: r.ends_at, branch: r.branch, total: r.total, runs: JSON.parse(r.runs) as MhSale['runs'], readAt: r.read_at }),
-      );
+    /** Every sale read, the soonest first, with its run list when one was read. */
+    mhSales(): MhSaleKept[] {
+      type Row = { id: number; starts_at: string | null; ends_at: string | null; branch: string | null; total: number | null; runs: string; read_at: string; run_list: string | null; run_rows: string };
+      return (q.mhSales.all() as Row[]).map((r) => ({
+        id: r.id,
+        startsAt: r.starts_at,
+        endsAt: r.ends_at,
+        branch: r.branch,
+        total: r.total,
+        runs: JSON.parse(r.runs) as MhSale['runs'],
+        readAt: r.read_at,
+        runList: r.run_list,
+        runRows: JSON.parse(r.run_rows) as MhRunRow[],
+      }));
+    },
+
+    /** Keeps a sale's run list: where it is, and its rows (none when it was not the sale's). */
+    saveMhRunList(saleId: number, path: string, rows: MhRunRow[], at: string): void {
+      q.saveMhRunList.run(path, JSON.stringify(rows), at, saleId);
     },
 
     mhKnown(): Map<number, MhKnown> {

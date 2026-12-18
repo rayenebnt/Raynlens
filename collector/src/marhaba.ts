@@ -4,6 +4,8 @@
 //   its sitemaps      the sales, and the page of every car with the day it last changed
 //   a sale's page     its day and time, its branch when it says, how many cars it has, the run order of the first ones:
 //                     the sales the sitemap names, and those of today or later the cars' pages name before it does
+//   its join page     the run list of each sale of today or later, a PDF on its file server: the order all its cars
+//                     come up in (mhrun.ts), read again when the link changes
 //   its car lists     /vehicles, about 70 pages, every two hours: the cars on offer, and the day of their sale
 //   a car's page      the car: make, model, year, mileage, specs, declared damage, starting bid, photos, and its sale
 //
@@ -19,7 +21,8 @@
 // The site's /api/ is not used (its robots.txt keeps robots out of it). Requests go one at a time, two seconds apart
 // (config.ts).
 import { config } from './config.ts';
-import { getText } from './http.ts';
+import { getBytes, getText } from './http.ts';
+import { readJoin, readRunList, runListUrl } from './mhrun.ts';
 import type { MhKnown, Store } from './store.ts';
 
 export const MH_BASE = 'https://marhabaauctions.com';
@@ -364,6 +367,9 @@ export interface MhPull {
   rerun: number;
   /** Car pages that turned out, once read, to be of a sale already begun: none, unless the site moved a car to a sale under way. */
   late: number;
+  /** Run lists the join page links, and those read (new, or their link changed). */
+  runListsLinked: number;
+  runLists: number;
 }
 
 export interface MhOptions {
@@ -427,6 +433,8 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     held: 0,
     rerun: 0,
     late: 0,
+    runListsLinked: 0,
+    runLists: 0,
   };
 
   const index = await getText(`${MH_BASE}/sitemap.xml`);
@@ -470,6 +478,26 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
   for (const id of namedSales()) {
     if (stopping()) return res;
     await readSalePage(id);
+  }
+
+  // The run lists the join page links, for the sales read: each read once, and again when its link changes. A list whose
+  // title names another day than its sale's is kept without its rows, so that it is not read again.
+  const runLists = readJoin((await getText(`${MH_BASE}/auctions/live/join`)).data ?? '');
+  res.runListsLinked = runLists.size;
+  const kept = new Map(store.mhSales().map((s) => [s.id, s]));
+  for (const [saleId, path] of runLists) {
+    if (stopping()) return res;
+    const sale = kept.get(saleId);
+    if (!sale?.startsAt || sale.runList === path) continue;
+    const pdf = await getBytes(runListUrl(path));
+    if (!pdf.data) continue;
+    // A file that does not read as a run list gives no rows.
+    const list = await readRunList(pdf.data).catch(() => ({ day: null, rows: [] }));
+    const [, month, day] = dubaiDay(new Date(sale.startsAt)).split('-').map(Number);
+    const sameDay = !list.day || (list.day.month === month && list.day.day === day);
+    store.saveMhRunList(saleId, path, sameDay ? list.rows : [], iso());
+    res.runLists += 1;
+    say(`marhaba: run list of sale ${saleId}, ${sameDay ? `${list.rows.length} cars` : 'of another day, left aside'}`);
   }
 
   // The car lists, every two hours: the cars on offer, and the day of their sale.
