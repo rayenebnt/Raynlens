@@ -75,15 +75,17 @@ const ROOM_EARLY_MS = 3_600_000;
 
 /**
  * The sale a room is selling, and the car on its block when Raynlens has it: among Marhaba's sales under way, the one
- * whose car at the room's run number is the car the room names. For a car Raynlens does not have, the one sale under way
- * of the room's branch (or of a branch not known): only if there is one. Never a room in another currency than the
+ * with the car the room names, at the room's run number, else the only car of the sale of that name and year (a sale
+ * whose run list Raynlens has not read yet, or whose order changed). For a car Raynlens does not have, the one sale under
+ * way of the room's branch (or of a branch not known): only if there is one. Never a room in another currency than the
  * dirham. A translated page's names are not the room's: its branch is not compared.
  */
 export function saleOfRoom(room: Room, now: number, translated = false): { sale: number; car: Car | null } | null {
   if (room.aed === false || room.run === null) return null;
   const sales = salesAround(now, ROOM_EARLY_MS);
   const named = sales.flatMap((s) => {
-    const car = carsOfSale(s.id).find((c) => runOf(c) === room.run && isRoomCar(c, room.name, room.year));
+    const alike = carsOfSale(s.id).filter((c) => isRoomCar(c, room.name, room.year));
+    const car = alike.find((c) => runOf(c) === room.run) ?? (alike.length === 1 ? alike[0] : undefined);
     return car ? [{ sale: s.id, car }] : [];
   });
   if (named.length) return named.length === 1 ? named[0]! : null;
@@ -216,7 +218,8 @@ export function SaleView({
   // A car the room shows that Raynlens does not have: its run number marks the order, without figures.
   const other = !auto && block?.name && block.run !== null ? block : null;
   const current = auto ?? (other ? null : (cars.find((c) => c.id === manual) ?? null));
-  const nowRun = current ? runOf(current) : (other?.run ?? null);
+  // The room's run number first: the page says where the sale is, whatever the run list read before it.
+  const nowRun = auto ? (block?.run ?? runOf(auto)) : current ? runOf(current) : (other?.run ?? null);
   const at = current ? cars.indexOf(current) : -1;
   const move = (id: string | null) => {
     setManual(id);
@@ -305,6 +308,7 @@ export function SaleView({
       ) : current ? (
         <Selling
           car={current}
+          run={auto ? (block?.run ?? null) : null}
           amount={auto ? (block?.amount ?? null) : typed?.id === current.id ? typed.amount : null}
           onType={auto ? undefined : (amount) => setTyped(amount === null ? null : { id: current.id, amount })}
           sees={sees}
@@ -418,7 +422,22 @@ function ladderOf(before: number, max: number): number[] {
 
 /** The car selling now: its max bid, what it costs in all at it, where to stop; at the amount bid, as the page says it or
  *  as the reader types it (`onType`, when the page does not say). */
-function Selling({ car, amount, onType, sees, auto }: { car: Car; amount: number | null; onType?: (amount: number | null) => void; sees: Sees; auto: boolean }) {
+function Selling({
+  car,
+  run: shownRun,
+  amount,
+  onType,
+  sees,
+  auto,
+}: {
+  car: Car;
+  /** The run number the room shows, when it does. */
+  run?: number | null;
+  amount: number | null;
+  onType?: (amount: number | null) => void;
+  sees: Sees;
+  auto: boolean;
+}) {
   const { t, f } = useApp();
   const valued = isValued(car);
   const locked = valued && !sees(car.id);
@@ -430,7 +449,7 @@ function Selling({ car, amount, onType, sees, auto }: { car: Car; amount: number
     const profit = car.resale === null ? 0 : profitAt(basis, car.resale, price);
     return locked ? f.aed(Math.abs(profit)) : f.aed(profit, true);
   };
-  const run = runOf(car);
+  const run = shownRun ?? runOf(car);
   // Above the max bid: a plain red stop, unless the figures are locked (it would give the max away).
   const over = valued && !locked && amount !== null && amount > car.maxBid;
   return (
