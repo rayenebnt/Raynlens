@@ -1,10 +1,11 @@
 // The cars of the sale, from the collected data (lib/snapshot.ts): the open lots of Emirates Auction and the cars of
-// Marhaba's live sales to come, with their resale value from the cars for sale on Cars24. From the file beside the page, prices, bids and end times are those of the
+// Marhaba's live sales, to come, under way, and up to 30 days after, with their resale value from the cars for sale on
+// Cars24. From the file beside the page, prices, bids and end times are those of the
 // moment the data were collected. From the Raynlens server, lib/live.ts keeps them current: it changes the lists below
 // in place, then the page draws them again (useData).
 
 import { snapshot, type Snapshot, type SnapshotLot } from './snapshot';
-import { carAt, carOf, isValued, keyOf, sampleOf, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
+import { carAt, carOf, isListed, isValued, keyOf, sampleOf, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
 
 export type { City, NoValue, RepairOp, RepairPrices, ValueNote } from './snapshot';
 export * from './car';
@@ -21,14 +22,18 @@ export const DATA_YEAR = new Date(DATA_AT).getUTCFullYear();
 /** The collector has recorded the closing prices since this day: the likely price will come from them. */
 export const RECORDING_SINCE = Date.parse('2026-12-16T00:00:00+04:00');
 
-/** The cars of the sale, the soonest to close first. */
+/** The cars of the sale, the soonest to close first: open, or over for less than two days before the data (car.ts isListed). */
 export const CARS: Car[] = [];
+/**
+ * Every car of the data: the sale's, and Marhaba's cars kept after their sale, up to 30 days, until they come back in a
+ * sale or leave Marhaba's lists. The watchlist follows them.
+ */
+export const ALL_CARS: Car[] = [];
 /** Every car of the visit by lot: those that left the sale since the page opened stay, so their pages still read. */
 export const CAR_BY_ID = new Map<string, Car>();
 export const VALUED: Valued[] = [];
-/** The lots that left the sale during the visit (withdrawn, or closed two days ago): no longer in CARS. */
+/** The lots that left the data during the visit (withdrawn, closed two days ago, or a month after a live sale). */
 export const GONE = new Set<string>();
-export const BAND_COUNT: Record<Band, number> = { good: 0, fair: 0, risky: 0, none: 0 };
 export const YEARS: number[] = [];
 
 // The cars as the changes leave them, until the next drawing of the page puts them in the lists above.
@@ -45,17 +50,18 @@ export function afterChange(fn: () => void): void {
 export function publish(): void {
   const cars = [...next.values()].sort((a, b) => a.endsAt - b.endsAt || a.id.localeCompare(b.id, 'en', { numeric: true }));
   CARS.length = 0;
+  ALL_CARS.length = 0;
   VALUED.length = 0;
-  for (const band of Object.keys(BAND_COUNT) as Band[]) BAND_COUNT[band] = 0;
   for (const c of cars) {
-    CARS.push(c);
-    if (isValued(c)) VALUED.push(c);
-    BAND_COUNT[c.band] += 1;
+    ALL_CARS.push(c);
     CAR_BY_ID.set(c.id, c);
     GONE.delete(c.id);
+    if (!isListed(c, DATA_AT)) continue;
+    CARS.push(c);
+    if (isValued(c)) VALUED.push(c);
   }
   for (const id of CAR_BY_ID.keys()) if (!next.has(id)) GONE.add(id);
-  YEARS.splice(0, YEARS.length, ...[...new Set(cars.flatMap((c) => (c.year === null ? [] : [c.year])))].sort((a, b) => a - b));
+  YEARS.splice(0, YEARS.length, ...[...new Set(CARS.flatMap((c) => (c.year === null ? [] : [c.year])))].sort((a, b) => a - b));
   for (const fn of redraws) fn();
 }
 

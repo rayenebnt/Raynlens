@@ -309,7 +309,7 @@ export function CarTime({ car, className }: { car: Pick<Car, 'hall' | 'endsAt'>;
 export function HallTime({ hall, className }: { hall: Hall; className?: string }) {
   const now = useNow();
   const { t, f } = useApp();
-  if (now >= hall.endsAt) return <span className={cx('cd cd--closed', className)}>{t('h.over')}</span>;
+  if (now >= hall.endsAt) return <span className={cx('cd cd--closed', className)}>{t(hall.left !== null ? 'h.leftShort' : 'h.over')}</span>;
   if (now >= hall.at) return <span className={cx('cd cd--now', className)}>{t('h.now')}</span>;
   const tone = hall.at - now < 60 * 60_000 ? 'cd--soon' : '';
   return (

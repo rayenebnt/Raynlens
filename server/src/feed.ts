@@ -5,12 +5,11 @@
 //          and lots to drop
 //   reload too much changed at once: read all the lots again
 import { indexListings } from '../../collector/src/compare.ts';
-import { dubaiDay } from '../../collector/src/marhaba.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { LotRow, Store } from '../../collector/src/store.ts';
-import { hallSalesOf, lotView, mhLotView, mhPassesOf, repairBookOf, repairPricesOf } from '../../collector/src/view.ts';
+import { hallSalesOf, lotView, mhSaleEnd, mhShownLots, repairBookOf, repairPricesOf } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 
 export type Change =
@@ -92,14 +91,17 @@ export function createFeed(
     return v ? { ...v, photo: photoOf(row), status: row.status === 'closed' ? 'closed' : 'open' } : null;
   }
 
-  /** Marhaba's cars of the sales to come, from today on (Dubai time): its reading every half hour refreshes them. */
+  /**
+   * Marhaba's cars: those of the sales to come and under way, and for a while those whose sale is over (mhShownLots).
+   * Its reading every half hour refreshes them; a car whose sale is over is closed, its result not known.
+   */
   function mhViews(): SnapshotLot[] {
-    const sales = new Map(store.mhSales().map((s) => [s.id, s]));
-    const runs = store.mhRuns();
-    return store.mhCars(dubaiDay(new Date(now()))).flatMap((c) => {
-      const v = mhLotView(c, c.saleId === null ? null : (sales.get(c.saleId) ?? null), index, mhPassesOf(c, runs, sales));
-      return v ? [{ ...v, photo: mhPhotoOf(c), status: 'open' as const }] : [];
-    });
+    const at = Date.parse(now());
+    return mhShownLots(store, index, at).map(({ car, view }) => ({
+      ...view,
+      photo: mhPhotoOf(car),
+      status: view.sale && Date.parse(mhSaleEnd(view.sale, view.sale.at)) <= at ? ('closed' as const) : ('open' as const),
+    }));
   }
 
   /** Puts a lot's new view in place; true when it changed. */
@@ -223,7 +225,7 @@ export function createFeed(
       return {
         at: store.lastPullAt() ?? now(),
         auction: { name: 'Emirates Auction', open: counts.open, cars: ea.filter((l) => l.status !== 'closed').length, withDetails: counts.withDetails },
-        marhaba: hallSalesOf(store.mhSales(), mh, store.lastMhPullAt(), dubaiDay(new Date(now()))),
+        marhaba: hallSalesOf(store.mhSales(), mh, store.lastMhPullAt(), Date.parse(now())),
         resale: [{ name: 'Cars24', listed: index.listed }],
         photoSheets: ALONE,
         lots: list,

@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { basisOf, CARS, isOpen, isValued, openUntil, type Car, type Valued } from '../lib/data';
+import { afterSale, ALL_CARS, basisOf, isOpen, isValued, openUntil, type Car, type Valued } from '../lib/data';
 import { marginAt, profitAt } from '../lib/money';
 import { dealsOf, profitAtMax, totalOf } from '../lib/gain';
 import { ALERTS_HREF, cx, isPro, lotHref, SALE_HREF, useApp } from '../lib/app';
@@ -21,7 +21,8 @@ const byEnd = (a: Car, b: Car) => a.endsAt - b.endsAt;
 export function Watchlist() {
   const { t, watched } = useApp();
   const now = useEvery(15_000);
-  const cars = CARS.filter((c) => watched.has(c.id));
+  // Marhaba's cars stay after their sale, up to 30 days, with what became of them (car.ts afterSale).
+  const cars = ALL_CARS.filter((c) => watched.has(c.id));
   // A live sale's car is soon from an hour before the sale starts until it ends; its end time is the start.
   const open = cars.filter((c) => isOpen(c, now));
   const soon = open.filter((c) => c.endsAt - now <= HOUR).sort(byEnd);
@@ -276,13 +277,19 @@ function RowFx({ car }: { car: Car }) {
       </form>
     );
   } else {
-    // A live sale over: its last price is not known here, only that the sale ended.
+    // A live sale over: its last price is not known here, only that the sale ended, and whether the car left Marhaba's lists.
     const over = !car.hall && car.bid > car.maxBid;
     line = (
       <div className={cx('wfx', over && 'is-kept')}>
         {over && <Icon name="saved" size={16} />}
         <span>
-          {car.hall ? t('h.saleOver') : over ? t('pf.keptRow', { aed: f.aed(car.bid), over: f.aed(car.bid - car.maxBid) }) : t('pf.closedAt', { aed: f.aed(car.bid) })}
+          {car.hall
+            ? afterSale(car.hall, Date.now()) === 'left'
+              ? t('h.leftOn', { day: f.day(car.hall.left!) })
+              : t('h.pending')
+            : over
+              ? t('pf.keptRow', { aed: f.aed(car.bid), over: f.aed(car.bid - car.maxBid) })
+              : t('pf.closedAt', { aed: f.aed(car.bid) })}
         </span>
         <button
           type="button"

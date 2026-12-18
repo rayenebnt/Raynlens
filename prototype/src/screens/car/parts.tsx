@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   adviceOf,
+  afterSale,
   basisOf,
   checks,
   DATA_AT,
@@ -146,6 +147,7 @@ export function LiveBox({ car }: { car: Car }) {
     return (
       <>
         <HallBox car={car} />
+        <HallAfter car={car} />
         <HallPasses car={car} />
       </>
     );
@@ -182,8 +184,8 @@ function HallBox({ car }: { car: Car }) {
   const h = car.hall!;
   const key = priceKey(car);
   const note = key === 'h.prebid' ? 'h.prebidNote' : key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote';
-  const when =
-    now >= h.endsAt ? t('h.saleOver') : now >= h.at ? t('h.saleNow') : t('h.saleAt', { day: f.day(h.at), time: f.time(h.at) });
+  // Once the sale is over, when it was: the box below says what became of the car.
+  const when = now >= h.at && now < h.endsAt ? t('h.saleNow') : t('h.saleAt', { day: f.day(h.at), time: f.time(h.at) });
   // A countdown only in the last day before the sale; before that, the day and time.
   const soon = now < h.at && h.at - now < 86_400_000;
   return (
@@ -209,6 +211,29 @@ function HallBox({ car }: { car: Car }) {
         </dd>
       </div>
     </dl>
+  );
+}
+
+/**
+ * A car whose live sale is over. Marhaba publishes no result: while the car stays on its lists, its result is still to
+ * come (back in a later sale, it shows again here with its new date); once it leaves them, it was sold or withdrawn.
+ */
+function HallAfter({ car }: { car: Car }) {
+  const { t, f } = useApp();
+  const now = useNow();
+  const h = car.hall!;
+  const after = afterSale(h, now);
+  if (!after) return null;
+  const title = t(after === 'left' ? 'h.left' : 'h.pending');
+  return (
+    <section className="hpass" aria-label={title}>
+      <p className="hpass__t">
+        <Icon name={after === 'left' ? 'gavel' : 'clock'} size={16} />
+        <b>{title}</b>
+      </p>
+      <p className="hpass__d">{after === 'left' ? t('h.leftNote', { day: f.day(h.left!) }) : t('h.pendingNote', { day: f.day(h.at) })}</p>
+      <small>{t('h.keptNote')}</small>
+    </section>
   );
 }
 

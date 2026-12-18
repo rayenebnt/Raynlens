@@ -146,7 +146,7 @@ function FreeStep() {
             ))}
           </ul>
           <a className="link wcall" href={SALE_HREF}>
-            {t('wc.all', { n: CARS.length })}
+            {t('wc.all', { n: CARS.filter((c) => isOpen(c, Date.now())).length })}
           </a>
         </>
       )}

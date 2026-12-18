@@ -2,7 +2,7 @@
 // `npm run snapshot` writes these for the prototype; the Raynlens server (../server) serves them live.
 import { carKey, notComparable, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
-import { dubaiAt, MH_NAME } from './marhaba.ts';
+import { dubaiAt, dubaiDay, MH_NAME } from './marhaba.ts';
 import type { MhCar, MhSale } from './marhaba.ts';
 import { cityOf, isCar, specsOf } from './normalize.ts';
 import type { City, Fees, LotDetail, Specs } from './normalize.ts';
@@ -11,7 +11,7 @@ import { classOf, COLLISION, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalO
 import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
 import type { Report } from './report.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
-import type { LotRow, MhRun } from './store.ts';
+import type { LotRow, MhRun, MhShownCar, Store } from './store.ts';
 
 /** The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and online). */
 export type House = 'ea' | 'mh';
@@ -36,6 +36,11 @@ export interface HallSale {
    * Dubai on its day when its time is not known) and the car's starting price in it. Absent when there was none.
    */
   passes?: { at: string; start: number | null }[];
+  /**
+   * UTC: when the car left Marhaba's site or its lists, for a car whose sale is over: sold or withdrawn, Marhaba does
+   * not say. Absent while its sale is to come or under way, and when it is still listed.
+   */
+  left?: string;
 }
 
 export interface SnapshotLot {
@@ -83,7 +88,10 @@ export interface SnapshotLot {
   resale: ResaleValue;
   /** What the car needs repaired and what it costs: from its inspection report, else typical of inspected cars like it. */
   repairs: Repairs | null;
-  /** Closed: the lot has ended and its price is its last bid. Absent from the snapshot, whose lots are all open. */
+  /**
+   * Closed: the lot has ended and its price is its last bid; for a Marhaba car, its sale is over and its result not known.
+   * Absent from the snapshot.
+   */
   status?: 'open' | 'closed';
   /** Marhaba: the live sale the car goes to. Its `endsAt` is the sale's start. */
   sale?: HallSale;
@@ -96,9 +104,9 @@ export interface HallSales {
   name: string;
   /** When Marhaba was last read. */
   at: string | null;
-  /** Its cars on the site, still to be sold. */
+  /** Its cars on the site whose sale is not over. */
   cars: number;
-  /** `cars`: in the sale, as its page says; `shown`: those Raynlens shows (cars, with a known sale). */
+  /** The sales to come and under way. `cars`: in the sale, as its page says; `shown`: those Raynlens shows (cars, with a known sale). */
   sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number }[];
 }
 
@@ -302,6 +310,7 @@ export function mhLotView(
   sale: MhSale | null,
   index: ListingIndex,
   passes: NonNullable<HallSale['passes']> = [],
+  left: string | null = null,
 ): Omit<SnapshotLot, 'photo'> | null {
   const make = nameCase(c.make);
   const model = nameCase(c.model);
@@ -371,6 +380,7 @@ export function mhLotView(
       start: positive(c.startBid),
       prebid: positive(c.prebid),
       ...(passes.length ? { passes } : {}),
+      ...(left ? { left } : {}),
     },
     declared: { damage: c.damage, state: c.tags },
   };
@@ -389,16 +399,59 @@ export function mhPassesOf(c: Pick<MhCar, 'id' | 'saleDay'>, runs: Map<number, M
     }));
 }
 
-/** Marhaba's sales to come for the site, with the number of their cars it shows. */
-export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], at: string | null, fromDay: string): HallSales {
+/** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight (the site's HALL_HOURS). */
+export const MH_SALE_HOURS = 8;
+/** How long a car stays on the site after its sale when nothing says what became of it. */
+export const MH_AFTER_DAYS = 30;
+const DAY_MS = 86_400_000;
+
+/** UTC: when a sale ends, as its page says, else MH_SALE_HOURS after its start. */
+export const mhSaleEnd = (sale: Pick<MhSale, 'endsAt'> | null, at: string): string =>
+  sale?.endsAt ?? new Date(Date.parse(at) + MH_SALE_HOURS * 3_600_000).toISOString();
+
+/**
+ * Marhaba's cars the site shows at `now`, as lots without their photo. A car stays until the end of its sale, the cars
+ * coming up one after another until then, and MH_AFTER_DAYS more when nothing says it was sold: the site then shows its
+ * sale as over and the result as not known, or that it left Marhaba's site or lists (sold or withdrawn). A car put in a
+ * later sale is shown in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is not shown.
+ */
+export function mhShownLots(
+  store: Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns'>,
+  index: ListingIndex,
+  now: number,
+): { car: MhShownCar; view: Omit<SnapshotLot, 'photo'> }[] {
+  const sales = new Map(store.mhSales().map((s) => [s.id, s]));
+  const runs = store.mhRuns();
+  return store.mhShownCars(dubaiDay(new Date(now - (MH_AFTER_DAYS + 1) * DAY_MS))).flatMap((c) => {
+    const sale = c.saleId === null ? null : (sales.get(c.saleId) ?? null);
+    // As mhLotView counts it: the sale's start, else the car's own day and time.
+    const at = sale ? (sale.startsAt ?? (c.saleTime ? dubaiAt(c.saleDay, c.saleTime) : null)) : null;
+    if (!at) return [];
+    const end = Date.parse(mhSaleEnd(sale, at));
+    let left: string | null = null;
+    if (now < end) {
+      if (c.goneAt) return [];
+    } else {
+      if (now - end > MH_AFTER_DAYS * DAY_MS || (c.goneAt && c.goneAt < at)) return [];
+      left = [c.goneAt, c.leftAt].filter((x): x is string => x !== null).sort()[0] ?? null;
+    }
+    const view = mhLotView(c, sale, index, mhPassesOf(c, runs, sales), left);
+    return view ? [{ car: c, view }] : [];
+  });
+}
+
+/** Marhaba's sales to come and under way at `now`, with the number of their cars the site shows. */
+export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number): HallSales {
+  const notOver = (s: { at: string; endsAt: string | null }) => Date.parse(mhSaleEnd(s, s.at)) > now;
   const shown = new Map<number, number>();
   for (const l of lots) if (l.sale) shown.set(l.sale.id, (shown.get(l.sale.id) ?? 0) + 1);
+  const today = dubaiAt(dubaiDay(new Date(now)), '00:00') as string;
   return {
     name: MH_NAME,
     at,
-    cars: lots.length,
+    cars: lots.filter((l) => l.sale && notOver(l.sale)).length,
     sales: sales
-      .filter((s) => s.startsAt && dubaiAt(fromDay, '00:00')! <= s.startsAt)
+      .filter((s) => s.startsAt && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt })))
       .map((s) => ({ id: s.id, at: s.startsAt as string, endsAt: s.endsAt, branch: s.branch, cars: s.total, shown: shown.get(s.id) ?? 0 })),
   };
 }

@@ -343,6 +343,9 @@ export interface MhRun {
   prebid: number | null;
 }
 
+/** A Marhaba car as the site may show it: when its page was read, left the site, and when it left Marhaba's lists. */
+export type MhShownCar = MhCar & { readAt: string; goneAt: string | null; leftAt: string | null };
+
 export type Store = ReturnType<typeof openStore>;
 
 export function openStore(path: string) {
@@ -413,6 +416,9 @@ export function openStore(path: string) {
     updateMhCar: db.prepare(`UPDATE mh_cars SET sale_id = ?, sale_day = ?, sold = ?, car = ?, lastmod = ?, read_at = ?, changed_at = ?, gone_at = NULL WHERE id = ?`),
     mhCarGone: db.prepare('UPDATE mh_cars SET gone_at = ?, changed_at = ? WHERE id = ? AND gone_at IS NULL'),
     mhCars: db.prepare(`SELECT car, read_at FROM mh_cars WHERE gone_at IS NULL AND sold = 0 AND sale_day >= ? ORDER BY sale_day, id`),
+    mhShownCars: db.prepare(
+      `SELECT c.car, c.read_at, c.gone_at, l.left_at FROM mh_cars c LEFT JOIN mh_list l ON l.id = c.id WHERE c.sold = 0 AND c.sale_day >= ? ORDER BY c.sale_day, c.id`,
+    ),
     mhPull: db.prepare('INSERT INTO mh_pulls (at, sales, listed, read, added, changed, gone, upcoming, held, rerun, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     mhList: db.prepare('SELECT id, permalink, sale_day, seen_at FROM mh_list WHERE left_at IS NULL'),
     mhListOne: db.prepare('SELECT sale_day, left_at FROM mh_list WHERE id = ?'),
@@ -850,6 +856,19 @@ export function openStore(path: string) {
     /** The cars to be sold on this Dubai day or later, not sold and still on the site, with when their page was read. */
     mhCars(fromDay: string): (MhCar & { readAt: string })[] {
       return (q.mhCars.all(fromDay) as { car: string; read_at: string }[]).map((r) => ({ ...(JSON.parse(r.car) as MhCar), readAt: r.read_at }));
+    },
+
+    /**
+     * The cars of sales on this Dubai day or later, not known as sold, gone from the site or not: with when their page
+     * was read, when it left the site, and when the car left Marhaba's lists. The site's choice among them is mhShown's.
+     */
+    mhShownCars(fromDay: string): MhShownCar[] {
+      return (q.mhShownCars.all(fromDay) as { car: string; read_at: string; gone_at: string | null; left_at: string | null }[]).map((r) => ({
+        ...(JSON.parse(r.car) as MhCar),
+        readAt: r.read_at,
+        goneAt: r.gone_at,
+        leftAt: r.left_at,
+      }));
     },
 
     logMhPull(at: string, r: MhPull, ms: number): void {

@@ -1621,6 +1621,11 @@ svg {
   font-size: 13px;
   font-weight: 600;
 }
+/* a car whose live sale is over: its result still to come, or gone from Marhaba's lists */
+.hpass__d {
+  margin: 0;
+  font-size: 13px;
+}
 .hpass small {
   color: var(--ink-2);
   font-size: 11.5px;

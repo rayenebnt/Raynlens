@@ -24,14 +24,19 @@ export interface HallSale {
   prebid: number | null;
   /** The earlier sales the car was in and came back from, not sold, the earliest first: when each began, and its starting price. */
   passes?: { at: string; start: number | null }[];
+  /**
+   * UTC: when the car left Marhaba's site or its lists, for a car whose sale is over: sold or withdrawn, Marhaba does not
+   * say. Absent while its sale is to come or under way, and when it is still listed.
+   */
+  left?: string;
 }
 
-/** Marhaba's sales to come. `cars`: in the sale, as its page says; `shown`: those Raynlens shows. */
+/** Marhaba's sales to come and under way. `cars`: in the sale, as its page says; `shown`: those Raynlens shows. */
 export interface HallSales {
   name: string;
   /** When Marhaba was last read. */
   at: string | null;
-  /** Its cars on the site, still to be sold. */
+  /** Its cars on the site whose sale is not over. */
   cars: number;
   sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number }[];
 }
@@ -265,7 +270,10 @@ export interface SnapshotLot {
   resale: ResaleValue;
   /** What the car needs repaired, priced: from its inspection report, else typical of inspected cars like it. */
   repairs: Repairs | null;
-  /** From the server: closed once the lot has ended, its price then being its last bid. Absent from the file. */
+  /**
+   * From the server: closed once the lot has ended, its price then being its last bid; for a Marhaba car, once its sale
+   * is over, its result not known. Absent from the file.
+   */
   status?: 'open' | 'closed';
   /** Marhaba: the live sale the car goes to. Its `endsAt` is the sale's start. */
   sale?: HallSale;

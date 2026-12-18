@@ -59,6 +59,11 @@ export interface Hall {
   prebid: number | null;
   /** The earlier sales the car was in and came back from, not sold, the earliest first: when each began, its starting price. */
   passes: { at: number; start: number | null }[];
+  /**
+   * Once its sale is over: when the car left Marhaba's site or its lists, sold or withdrawn (Marhaba does not say which).
+   * Null while it is still listed: its result is not known yet.
+   */
+  left: number | null;
 }
 
 /** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight. */
@@ -167,6 +172,17 @@ export const isOpen = (c: Pick<Car, 'hall' | 'endsAt'>, now: number) => openUnti
 export const isSelling = (c: Pick<Car, 'hall'>, now: number) => !!c.hall && c.hall.at <= now && now < c.hall.endsAt;
 
 const HOUR = 3_600_000;
+/**
+ * How long a lot or a live sale's car stays in the sale's lists once over: Emirates Auction's closed lots with their
+ * last bid, Marhaba's cars with their sale over. The server keeps Emirates Auction's closed lots as long; it keeps
+ * Marhaba's cars up to 30 days after their sale, for the watchlist and their pages.
+ */
+export const CLOSED_LISTED_MS = 48 * HOUR;
+/** In the sale's lists at that moment: open, or over for less than two days. */
+export const isListed = (c: Pick<Car, 'hall' | 'endsAt'>, at: number) => openUntil(c) + CLOSED_LISTED_MS > at;
+/** A car of a live sale once its sale is over: its result still to come, or it left Marhaba's lists. Null before the end. */
+export const afterSale = (h: Hall, now: number): 'pending' | 'left' | null => (now < h.endsAt ? null : h.left !== null ? 'left' : 'pending');
+
 function hallOf(l: SnapshotLot): Hall | null {
   const s = l.sale;
   if (!s) return null;
@@ -181,6 +197,7 @@ function hallOf(l: SnapshotLot): Hall | null {
     start: s.start ?? null,
     prebid: s.prebid ?? null,
     passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start })),
+    left: s.left ? Date.parse(s.left) : null,
   };
 }
 export const basisOf = (c: Car): CostBasis => ({ fees: c.fees, vat: c.vat, city: c.city, repairs: c.repairs?.cost ?? null });

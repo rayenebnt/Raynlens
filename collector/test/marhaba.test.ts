@@ -498,3 +498,42 @@ test('a car back in a sale shows its earlier sales, not the one it is in', async
   assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-20' }, runs, new Map()), [{ at: '2026-12-18T08:00:00.000Z', start: 45500 }], 'its sale not read: noon in Dubai');
   assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-18' }, runs, sales), [], 'in its first sale: none');
 });
+
+test('a car stays on the site through its sale, then 30 days with its sale over, unless it was withdrawn before', async () => {
+  const { hallSalesOf, mhShownLots } = await import('../src/view.ts');
+  const { indexListings } = await import('../src/compare.ts');
+  const store = openStore(':memory:');
+  const index = indexListings([]);
+  const at = (iso: string) => Date.parse(iso);
+  try {
+    // Tonight's sale: 18:45 to 02:00 in Dubai, past midnight.
+    store.saveMhSale({ id: 1874, startsAt: '2026-12-18T14:45:00.000Z', endsAt: '2026-12-18T22:00:00.000Z', branch: null, total: 154, runs: {} }, '2026-12-18T10:00:00.000Z');
+    const rogue = readCar(carPage(), '2016-nissan-rogue-12345');
+    const camry = readCar(carPage({ permalink: '2014-toyota-camry-23456', make_title: 'TOYOTA', model_title: 'CAMRY' }), '2014-toyota-camry-23456');
+    assert.ok(rogue && camry);
+    store.saveMhCar(rogue, null, '2026-12-18T10:00:00.000Z');
+    store.saveMhCar(camry, null, '2026-12-18T10:00:00.000Z');
+    store.saveMhList([{ id: 12345, permalink: rogue.permalink, saleDay: '2026-12-18' }, { id: 23456, permalink: camry.permalink, saleDay: '2026-12-18' }], '2026-12-18T10:00:00.000Z', true);
+    // The Camry is withdrawn before its sale: its page is gone.
+    store.mhCarGone(23456, '2026-12-18T12:00:00.000Z');
+    const shown = (iso: string) => mhShownLots(store, index, at(iso)).map(({ view }) => [view.id, view.sale?.left ?? null]);
+
+    assert.deepEqual(shown('2026-12-18T13:00:00.000Z'), [[12345, null]], 'before the sale');
+    assert.deepEqual(shown('2026-12-18T20:30:00.000Z'), [[12345, null]], 'half past midnight in Dubai: the sale goes on, the car stays');
+    assert.deepEqual(shown('2026-12-19T10:00:00.000Z'), [[12345, null]], 'the sale is over: the car stays, its result not known');
+    // A full reading of the lists no longer shows the Rogue: it left them, sold or withdrawn.
+    store.saveMhList([], '2026-12-19T12:00:00.000Z', true);
+    assert.deepEqual(shown('2026-12-19T13:00:00.000Z'), [[12345, '2026-12-19T12:00:00.000Z']], 'left the lists after its sale');
+    assert.deepEqual(shown('2027-01-17T21:00:00.000Z'), [[12345, '2026-12-19T12:00:00.000Z']], 'still kept 30 days after its sale');
+    assert.deepEqual(shown('2027-01-17T23:00:00.000Z'), [], 'and no longer after');
+
+    // The sales the site lists: those to come and under way, whatever the day in Dubai.
+    const lots = mhShownLots(store, index, at('2026-12-18T20:30:00.000Z')).map(({ view }) => view);
+    const during = hallSalesOf(store.mhSales(), lots, null, at('2026-12-18T20:30:00.000Z'));
+    assert.deepEqual([during.sales.map((s) => s.id), during.cars], [[1874], 1]);
+    const after = hallSalesOf(store.mhSales(), mhShownLots(store, index, at('2026-12-19T10:00:00.000Z')).map(({ view }) => view), null, at('2026-12-19T10:00:00.000Z'));
+    assert.deepEqual([after.sales.map((s) => s.id), after.cars], [[], 0], 'a sale over is not listed, nor its cars counted');
+  } finally {
+    store.close();
+  }
+});

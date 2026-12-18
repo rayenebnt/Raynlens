@@ -222,6 +222,10 @@
   color: var(--ink-2);
   font-size: 12px;
 }
+/* a live sale over, or a car gone from the house's lists: its words wrap in the narrow time column */
+.wrow__nums .cd--closed {
+  white-space: normal;
+}
 .wrow__lock {
   align-self: center;
   color: var(--ink-2);

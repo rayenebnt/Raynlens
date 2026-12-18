@@ -1,9 +1,9 @@
-import { BAND_COUNT, CARS, DATA_AT, type Car, type House } from '../lib/data';
+import { CARS, DATA_AT, isOpen, type Car, type House } from '../lib/data';
 import { useLive } from '../lib/live';
 import { CALENDAR_HREF, cx, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
 import { houseName } from '../lib/house';
-import { useNow } from '../lib/time';
+import { useEvery, useNow } from '../lib/time';
 import { BandIcon, Countdown, HallTime } from '../components/bits';
 import { countBy, ListSheets, useListModel, type ListUi } from './list/model';
 import { ListPicks } from './list/ListPicks';
@@ -32,8 +32,10 @@ export function SaleHead({ houses }: { houses: House[] }) {
   const { t, f } = useApp();
   const { state } = useLive();
   const one = houses.length === 1 ? houses[0] : null;
-  const cars = one ? CARS.filter((c) => c.house === one) : CARS;
-  const bands = one ? countBy(cars, (c) => c.band) : BAND_COUNT;
+  // What can still be bought: the lots that closed and the live sales that are over stay in the list a while, not here.
+  const now = useEvery(60_000);
+  const cars = CARS.filter((c) => (!one || c.house === one) && isOpen(c, now));
+  const bands = countBy(cars, (c) => c.band);
   const say = (all: Key, ea: Key, mh: Key) => t(one === 'mh' ? mh : one === 'ea' ? ea : all);
   // Live: the bids on Emirates Auction, and the page with them. With the server, only while the page follows the sale.
   // Marhaba's bids are called in the hall, which Raynlens does not follow. The pill keeps its room when it hides, and

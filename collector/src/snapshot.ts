@@ -11,12 +11,11 @@ import { parseArgs } from 'node:util';
 import { indexListings } from './compare.ts';
 import { config } from './config.ts';
 import { getBytes } from './http.ts';
-import { dubaiDay } from './marhaba.ts';
 import { photoAt } from './normalize.ts';
 import { fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
 import { openStore } from './store.ts';
-import { hallSalesOf, lotView, mhLotView, mhPassesOf, repairBookOf, repairPricesOf } from './view.ts';
+import { hallSalesOf, lotView, mhSaleEnd, mhShownLots, repairBookOf, repairPricesOf } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
 const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', default: false } } });
@@ -38,16 +37,10 @@ const viewed = open.flatMap((l) => {
 });
 const rows = viewed.map((x) => x.row);
 
-// Marhaba: the cars of its sales to come, from today on (Dubai time).
-const today = dubaiDay(new Date());
+// Marhaba: the cars of its sales to come and under way, and for a while those whose sale is over (mhShownLots).
+const now = Date.now();
 const mhSales = store.mhSales();
-const saleById = new Map(mhSales.map((s) => [s.id, s]));
-const mhCars = store.mhCars(today);
-const mhRuns = store.mhRuns();
-const mhViewed = mhCars.flatMap((c) => {
-  const v = mhLotView(c, c.saleId === null ? null : (saleById.get(c.saleId) ?? null), index, mhPassesOf(c, mhRuns, saleById));
-  return v ? [{ car: c, view: v }] : [];
-});
+const mhViewed = mhShownLots(store, index, now);
 
 const out = join(config.prototypeDir, 'public');
 const at = new Date().toISOString();
@@ -140,7 +133,7 @@ const mhLots = lots.filter((l) => l.house === 'mh');
 const snapshot: Snapshot = {
   at,
   auction: { name: 'Emirates Auction', open: open.length, cars: rows.length, withDetails: rows.filter((r) => r.detail).length },
-  marhaba: hallSalesOf(mhSales, mhLots, store.lastMhPullAt(), today),
+  marhaba: hallSalesOf(mhSales, mhLots, store.lastMhPullAt(), now),
   resale: [{ name: 'Cars24', listed: index.listed }],
   photoSheets: SHEETS,
   lots,
@@ -167,6 +160,10 @@ console.log(
   `repairs: ${fromReport.length} lots from their inspection report, ${lots.filter((l) => l.repairs?.basis === 'typical').length} typical of ` +
     `${book.inspected} inspected cars, ${lots.filter((l) => l.repairs?.basis === 'damage').length} from declared damage, ${lots.filter((l) => !l.repairs).length} without`,
 );
-console.log(`${open.length - rows.length} other vehicles left out (motorbikes, buses, trucks, machines, boats); Marhaba: ${mhCars.length - mhLots.length} left out`);
+const mhOver = mhLots.filter((l) => l.sale && Date.parse(mhSaleEnd(l.sale, l.sale.at)) <= now).length;
+console.log(
+  `${open.length - rows.length} other vehicles left out (motorbikes, buses, trucks, machines, boats); ` +
+    `Marhaba: ${mhLots.length - mhOver} to come or selling, ${mhOver} after their sale`,
+);
 console.log(`written to ${join(out, 'data', 'lots.json')} and ${join(out, 'photos')}`);
 store.close();
