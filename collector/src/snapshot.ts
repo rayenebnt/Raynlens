@@ -12,10 +12,10 @@ import { indexListings } from './compare.ts';
 import { config } from './config.ts';
 import { getBytes } from './http.ts';
 import { photoAt } from './normalize.ts';
-import { fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
+import { eaPhotos, fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
 import { openStore } from './store.ts';
-import { hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf } from './view.ts';
+import { detailOf, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
 const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', default: false } } });
@@ -23,6 +23,8 @@ const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', 
 /** One photo per lot, asked at this size (the site keeps the photo's own shape inside it: 320 x 180). */
 const PHOTO_W = 320;
 const PHOTO_H = 240;
+/** Beside a photo's file, the mark that the auction's site no longer has it. */
+const GONE = '.gone';
 
 export type { Snapshot, SnapshotLot } from './view.ts';
 
@@ -49,10 +51,11 @@ const keyOf = (l: Pick<SnapshotLot, 'house' | 'id'>) => (l.house === 'mh' ? `mh-
 
 interface PhotoJob {
   key: string;
-  /** The file kept in data/photos. */
-  file: string;
-  /** Where to download it from, when it is not kept yet. */
-  url: string | null;
+  /**
+   * The photos the lot may show, best first: each one's file kept in data/photos, and where to download it from when it
+   * is not kept yet. The next one stands in only for one the auction's site no longer has.
+   */
+  choices: { file: string; url: string }[];
   /** Marhaba's photos come at any size: they are cut to the site's shape before they are kept. */
   fit: boolean;
   endsAt: string;
@@ -69,22 +72,47 @@ async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>
   /** The Marhaba cars whose photo is still the red "Coming Soon" card: no photo of the car. */
   const soon = new Set<string>();
   let fetched = 0;
-  for (const j of jobs) {
-    if (!args['no-photos'] && !existsSync(j.file) && j.url) {
+  /** The lots shown with a later choice of photo, the better one gone from the auction's site. */
+  let standIns = 0;
+
+  /**
+   * The first of a lot's photos that is kept or downloaded. One the site answers it no longer has (404) is marked so, and
+   * not asked again; the next one stands in for it. Any other failure, or with --no-photos one not downloaded yet: no
+   * photo this time, rather than a lesser one.
+   */
+  async function photoOf(j: PhotoJob): Promise<string | null> {
+    for (const [i, c] of j.choices.entries()) {
+      if (existsSync(c.file)) {
+        if (i > 0) standIns += 1;
+        return c.file;
+      }
+      if (existsSync(c.file + GONE)) continue;
+      if (args['no-photos']) return null;
       try {
-        const { data } = await getBytes(j.url);
-        if (data?.length) {
-          writeFileSync(j.file, j.fit ? fitJpeg(data) : data);
-          fetched += 1;
-          if (fetched % 200 === 0) console.log(`photos: ${fetched} downloaded`);
+        const { status, data } = await getBytes(c.url);
+        if (status === 404) {
+          writeFileSync(c.file + GONE, '');
+          continue;
         }
+        if (!data?.length) return null;
+        writeFileSync(c.file, j.fit ? fitJpeg(data) : data);
+        fetched += 1;
+        if (fetched % 200 === 0) console.log(`photos: ${fetched} downloaded`);
+        if (i > 0) standIns += 1;
+        return c.file;
       } catch (err) {
         console.log(`photo of lot ${j.key}: ${(err as Error).message}`);
+        return null;
       }
     }
-    if (!existsSync(j.file)) continue;
-    if (j.fit && isComingSoon(readFileSync(j.file))) soon.add(j.key);
-    else cached.push({ id: j.key, file: j.file });
+    return null;
+  }
+
+  for (const j of jobs) {
+    const file = await photoOf(j);
+    if (!file) continue;
+    if (j.fit && isComingSoon(readFileSync(file))) soon.add(j.key);
+    else cached.push({ id: j.key, file });
   }
   const order = new Map(jobs.map((j) => [j.key, j]));
   cached.sort((a, b) => {
@@ -98,7 +126,7 @@ async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>
   const spots = writeSheets(cached, dir);
   console.log(
     `photos: ${fetched} downloaded, ${spots.size} of ${jobs.length} cars with a photo, in ${Math.ceil(spots.size / 6)} sheets` +
-      ` (${soon.size} Marhaba "Coming Soon" cards left out)`,
+      ` (${soon.size} Marhaba "Coming Soon" cards left out; ${standIns} lots with their list photo, their front view gone)`,
   );
   return { spots, soon };
 }
@@ -107,18 +135,24 @@ const base: Omit<SnapshotLot, 'photo'>[] = [...viewed.map((x) => x.view), ...mhV
 const cache = join(dirname(config.dbPath), 'photos');
 mkdirSync(cache, { recursive: true });
 const jobs: PhotoJob[] = [
-  ...viewed.map(({ row, view }) => ({
-    key: keyOf(view),
-    file: join(cache, `${row.id}.jpg`),
-    url: row.image ? photoAt(row.image, PHOTO_W, PHOTO_H) : null,
-    fit: false,
-    endsAt: view.endsAt ?? '',
-    valued: view.resale.value !== null,
-  })),
+  ...viewed.flatMap(({ row, view }) => {
+    // Its first front view, never a photo of its VIN (eaPhotos).
+    const choices = eaPhotos(row.id, row.image, detailOf(row)?.photos ?? []).map((p) => ({
+      file: join(cache, p.name),
+      url: photoAt(p.url, PHOTO_W, PHOTO_H),
+    }));
+    return choices.length ? [{ key: keyOf(view), choices, fit: false, endsAt: view.endsAt ?? '', valued: view.resale.value !== null }] : [];
+  }),
   ...mhViewed.flatMap(({ car, view }) => {
     const url = car.photos[0];
     return url
-      ? [{ key: keyOf(view), file: join(cache, mhPhotoName(car.id, url)), url, fit: true, endsAt: view.endsAt ?? '', valued: view.resale.value !== null }]
+      ? [{
+          key: keyOf(view),
+          choices: [{ file: join(cache, mhPhotoName(car.id, url)), url }],
+          fit: true,
+          endsAt: view.endsAt ?? '',
+          valued: view.resale.value !== null,
+        }]
       : [];
   }),
 ];

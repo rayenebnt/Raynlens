@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import jpeg from 'jpeg-js';
-import { COMING_SOON, fitPhoto, GRID_H, GRID_W, isComingSoon, mhPhotoName, SHEETS, writeSheets } from '../src/sheets.ts';
+import { COMING_SOON, eaPhotos, fitPhoto, GRID_H, GRID_W, isComingSoon, mhPhotoName, SHEETS, writeSheets } from '../src/sheets.ts';
 import { carLike, painted } from './pictures.ts';
 
 /** A photo of one colour, as a JPEG file. */
@@ -105,4 +105,36 @@ test('a Marhaba photo is kept under a name that changes with its address', () =>
   assert.match(a, /^mh-7-[0-9a-f]{10}\.jpg$/);
   assert.equal(mhPhotoName(7, 'https://api.marhabaauctions.com/a.jpeg'), a);
   assert.notEqual(mhPhotoName(7, 'https://api.marhabaauctions.com/b.jpeg'), a);
+});
+
+test('an Emirates Auction lot shows its first front view, never a photo of its VIN', () => {
+  const at = (m: string) => `https://cdn.emiratesauction.com/media/${m}/t_,w_[w],h_[h]/images.jpg`;
+  const gallery = [
+    { title: 'Full Front View', url: at('front1') },
+    { title: 'Full Front View', url: at('sticker') },
+    { title: 'VIN on Frame', url: at('plate') },
+    { title: 'Keys', url: at('keys') },
+    { title: 'Odometer Reading', url: at('dial') },
+  ];
+  const names = (listed: string | null, photos = gallery) => eaPhotos(7, listed, photos).map((p) => p.name);
+  // The list's photo is the first front view: that one only, kept under the lot's number, as before.
+  assert.deepEqual(eaPhotos(7, at('front1'), gallery), [{ url: at('front1'), name: '7.jpg' }]);
+  // Another list photo: the first front view, named after its picture; then the list's photo, for when the front view
+  // is gone from the auction's site, unless the page titles it as one that shows the VIN.
+  const front = eaPhotos(7, at('sticker'), gallery)[0];
+  assert.equal(front?.url, at('front1'));
+  assert.match(front?.name ?? '', /^7-[0-9a-f]{10}\.jpg$/);
+  assert.deepEqual(names(at('sticker')), [front?.name, '7.jpg']);
+  assert.deepEqual(names(at('dial')), [front?.name, '7.jpg']);
+  assert.deepEqual(names(at('not-in-gallery')), [front?.name, '7.jpg']);
+  assert.deepEqual(names(at('plate')), [front?.name]);
+  assert.deepEqual(names(at('keys')), [front?.name]);
+  // No front view on the page.
+  const noFront = gallery.slice(2);
+  assert.deepEqual(names(at('plate'), noFront), []);
+  assert.deepEqual(names(at('keys'), noFront), []);
+  assert.deepEqual(eaPhotos(7, at('dial'), noFront), [{ url: at('dial'), name: '7.jpg' }]);
+  // The page is not read yet: the list's photo.
+  assert.deepEqual(eaPhotos(7, at('x'), []), [{ url: at('x'), name: '7.jpg' }]);
+  assert.deepEqual(eaPhotos(7, null, []), []);
 });

@@ -198,3 +198,31 @@ export function isComingSoon(fitted: Uint8Array): boolean {
 export function mhPhotoName(id: number, url: string): string {
   return `mh-${id}-${createHash('sha256').update(url).digest('hex').slice(0, 10)}.jpg`;
 }
+
+/** Emirates Auction's titles of the photos that show a car's chassis number (VIN): its plate, and the keys' tag. */
+const SHOWS_VIN = new Set(['VIN on Frame', 'Keys']);
+/** The picture an Emirates Auction photo address names, whatever its size. */
+const mediaOf = (url: string) => /\/media\/([a-z0-9]+)\//i.exec(url)?.[1] ?? url;
+
+/**
+ * The photos the site may show for an Emirates Auction lot, best first, and the names they are kept under. First the
+ * first front view of the lot's page: the list's own photo is most often that one; but on some lots it is the sale
+ * sticker on the windscreen, which Emirates Auction titles a front view too, or the keys' tag, both printed with the VIN,
+ * or the VIN plate itself, and Raynlens never shows a VIN. Then, for when that front view is gone from the auction's site
+ * or the page is not read yet, the list's photo, unless the page titles it as one that shows the VIN. The list's photo
+ * keeps the lot's number as its name; another one is named after its picture too.
+ */
+export function eaPhotos(
+  id: number,
+  listed: string | null,
+  photos: readonly { title: string; url: string }[],
+): { url: string; name: string }[] {
+  const named = (url: string) =>
+    listed && mediaOf(url) === mediaOf(listed)
+      ? { url: listed, name: `${id}.jpg` }
+      : { url, name: `${id}-${createHash('sha256').update(mediaOf(url)).digest('hex').slice(0, 10)}.jpg` };
+  const front = photos.find((p) => p.title === 'Full Front View')?.url;
+  const listedTitle = listed ? photos.find((p) => mediaOf(p.url) === mediaOf(listed))?.title : undefined;
+  const choices = [front, listed && !SHOWS_VIN.has(listedTitle ?? '') ? listed : null].flatMap((u) => (u ? [named(u)] : []));
+  return choices.filter((c, i) => choices.findIndex((d) => d.name === c.name) === i);
+}
