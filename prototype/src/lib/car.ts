@@ -145,7 +145,15 @@ export interface Car {
   maxBid: number | null;
   score: number | null;
   band: Band;
+  /**
+   * A car of a live sale with no price yet (none 'no_price'): its value, kept for its first price, on its page or in the
+   * sale room, which gives it its verdict (carAt). Null for any other car.
+   */
+  later: Later | null;
 }
+
+/** The value of a car of a live sale that waits for a price. */
+export type Later = Pick<Valued, 'resale' | 'low' | 'high' | 'conf' | 'maxBid'>;
 
 /** A car with a resale value, and so a max bid and a score. */
 export interface Valued extends Car {
@@ -299,18 +307,19 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     maxBid: null,
     score: null,
     band: 'none',
+    later: null,
   };
-  if (r.value === null || r.conf === null || unpriced) return priced(car, bid, l.bids);
-  const valued: Car = {
-    ...car,
+  if (r.value === null || r.conf === null) return priced(car, bid, l.bids);
+  const value: Later = {
     resale: r.value,
     low: r.low ?? r.value,
     high: r.high ?? r.value,
     conf: r.conf,
-    none: null,
     maxBid: maxBidFor(basis, r.value, step),
   };
-  return priced(valued, bid, l.bids);
+  // A car of a live sale with no price yet keeps its value for its first price.
+  if (unpriced) return priced({ ...car, later: value }, bid, l.bids);
+  return priced({ ...car, ...value, none: null }, bid, l.bids);
 }
 
 /** The figures that move with the bid: costs, and for a car with a resale value its profit, margin, score and band. */
@@ -323,8 +332,19 @@ function priced(c: Car, bid: number, bids: number): Car {
   return { ...out, profit: profitAt(basis, c.resale, bid), margin, score, band: bandOf(score) };
 }
 
-/** The same car at another bid: the live bid of its page on Emirates Auction. Its max bid does not move with the bid. */
-export const carAt = (c: Car, bid: number, bids = c.bids): Car => (bid === c.bid && bids === c.bids ? c : priced(c, bid, bids));
+/**
+ * The same car at another bid: the live bid of its page on Emirates Auction. Its max bid does not move with the bid. A
+ * car of a live sale with no price yet gets its value and its verdict at its first price: the starting price its page
+ * shows, or the amount bid in the sale room.
+ */
+export const carAt = (c: Car, bid: number, bids = c.bids): Car => (bid === c.bid && bids === c.bids ? c : priced(atPrice(c, bid), bid, bids));
+
+/** A car of a live sale whose value waits for a price: valued at one, without a verdict again at none. */
+function atPrice(c: Car, bid: number): Car {
+  if (!c.later) return c;
+  if (bid > 0) return { ...c, ...c.later, none: null };
+  return { ...c, resale: null, low: null, high: null, conf: null, maxBid: null, none: 'no_price', profit: null, margin: null, score: null, band: 'none' };
+}
 
 /**
  * Bids rise most in the last hours: below half the max bid, the bid says little of the price the car will reach, and a

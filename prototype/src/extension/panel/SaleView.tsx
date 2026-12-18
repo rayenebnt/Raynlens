@@ -439,19 +439,22 @@ function Selling({
   auto: boolean;
 }) {
   const { t, f } = useApp();
-  const valued = isValued(car);
+  // Its value at the amount bid: a car with no price before the sale gets it at the first amount (carAt). The ladder
+  // still starts at its price before the sale, else at half its max bid.
+  const v = amount !== null && amount > 0 ? carAt(car, amount) : car;
+  const valued = isValued(v);
   const locked = valued && !sees(car.id);
   const basis = basisOf(car);
   const approx = car.repairs?.basis === 'typical' ? '\u2248\u00a0' : '';
   const total = (price: number) => approx + f.aed(outlayAt(basis, price).total);
   // Locked, a profit shows without its sign: typed amounts would otherwise find the max bid where the sign turns.
   const gain = (price: number) => {
-    const profit = car.resale === null ? 0 : profitAt(basis, car.resale, price);
+    const profit = v.resale === null ? 0 : profitAt(basis, v.resale, price);
     return locked ? f.aed(Math.abs(profit)) : f.aed(profit, true);
   };
   const run = shownRun ?? runOf(car);
   // Above the max bid: a plain red stop, unless the figures are locked (it would give the max away).
-  const over = valued && !locked && amount !== null && amount > car.maxBid;
+  const over = valued && !locked && amount !== null && amount > v.maxBid;
   return (
     <Locked on={locked}>
       <article className={cx('xs-sell', over && 'is-over')} aria-labelledby="xs-sell-t" aria-live={auto ? 'polite' : undefined}>
@@ -469,7 +472,7 @@ function Selling({
         {over && (
           <p className="stopline" role="alert">
             <Icon name="stop" size={20} />
-            <span>{t('fx.stop', { max: f.aed(car.maxBid) })}</span>
+            <span>{t('fx.stop', { max: f.aed(v.maxBid) })}</span>
           </p>
         )}
         {amount !== null && (
@@ -487,7 +490,7 @@ function Selling({
             {valued && (
               <div>
                 <dt className="lbl">{t('v.profit')}</dt>
-                <dd className={cx('num', !locked && (profitAt(basis, car.resale, amount) >= 0 ? 'is-pos' : 'is-neg'))}>
+                <dd className={cx('num', !locked && (profitAt(basis, v.resale, amount) >= 0 ? 'is-pos' : 'is-neg'))}>
                   <Hide>{gain(amount)}</Hide>
                 </dd>
               </div>
@@ -500,13 +503,13 @@ function Selling({
               <div>
                 <dt className="lbl">{t('v.maxBid')}</dt>
                 <dd className="num">
-                  <Hide>{f.aed(car.maxBid)}</Hide>
+                  <Hide>{f.aed(v.maxBid)}</Hide>
                 </dd>
               </div>
               <div>
                 <dt className="lbl">{t('x.sTotal')}</dt>
                 <dd className="num">
-                  <Hide>{total(car.maxBid)}</Hide>
+                  <Hide>{total(v.maxBid)}</Hide>
                 </dd>
               </div>
             </dl>
@@ -520,10 +523,10 @@ function Selling({
                 </tr>
               </thead>
               <tbody>
-                {ladderOf(car.bid, car.maxBid).map((price) => {
-                  const profit = profitAt(basis, car.resale, price);
+                {ladderOf(car.bid, v.maxBid).map((price) => {
+                  const profit = profitAt(basis, v.resale, price);
                   return (
-                    <tr key={price} className={cx(price === car.maxBid && 'is-max', !locked && amount !== null && amount >= price && 'is-reached')}>
+                    <tr key={price} className={cx(price === v.maxBid && 'is-max', !locked && amount !== null && amount >= price && 'is-reached')}>
                       <th scope="row" className="num">
                         <Hide>{f.aed(price)}</Hide>
                       </th>
@@ -541,12 +544,13 @@ function Selling({
             <p className="xs-stopat">
               <Icon name="stop" size={16} />
               <span>
-                <Tpl text={t('x.sStop', { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(car.maxBid)}</Hide> }} />
+                <Tpl text={t('x.sStop', { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(v.maxBid)}</Hide> }} />
               </span>
             </p>
           </>
         ) : (
-          <p className="xs-sell__none">{t('x.sNoMax')}</p>
+          // A car waiting for its first price has a value: it is not "no value".
+          <p className="xs-sell__none">{t(car.later ? 'x.sNoPrice' : 'x.sNoMax')}</p>
         )}
       </article>
     </Locked>

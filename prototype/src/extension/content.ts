@@ -484,11 +484,12 @@ function badgeBefore(photo: Element): HTMLElement {
   return host;
 }
 
-function badgeHtml(id: string, m: Mark): string {
+/** A lot's badge on a list; `unpriced`: a car of a live sale with no price yet, which has a value and waits for a price. */
+function badgeHtml(id: string, m: Mark, unpriced = false): string {
   if (m.band === 'none') {
     return (
-      `<div class="pin"><div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t('score.none')}`)}">` +
-      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t('bandShort.none'))}</span></div></div>`
+      `<div class="pin"><div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t(unpriced ? 'score.noPrice' : 'score.none')}`)}">` +
+      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(unpriced ? 'bandShort.noPrice' : 'bandShort.none'))}</span></div></div>`
     );
   }
   const max = seesFigures(state, id, lite?.sample ?? '') && m.maxBid > 0 ? m.maxBid : null;
@@ -514,7 +515,7 @@ function drawBadges(cards: CardRead[]) {
       if (!lot) continue;
       const host = badgeBefore(card.photo);
       keep.add(host);
-      paint(host, badgeHtml(card.id, markAt(lite, lot, priceOn(lot, card.bid))));
+      paint(host, badgeHtml(card.id, markAt(lite, lot, priceOn(lot, card.bid)), lot.none === 'no_price'));
       drawn.push([host, card.photo]);
     }
   }
@@ -829,7 +830,7 @@ function boxHtml(id: string, read: LotRead): string {
     const locked = m.band !== 'none' && !seesFigures(state, id, lite?.sample ?? '');
     top =
       m.band === 'none'
-        ? `<header class="box__hd">${brand}<span class="chip">${bandSvg('none')}${esc(t('band.none'))}</span></header>` +
+        ? `<header class="box__hd">${brand}<span class="chip">${bandSvg('none')}${esc(t(lot.none === 'no_price' ? 'band.noPrice' : 'band.none'))}</span></header>` +
           costHtml(lot, m, false, read.bid) +
           `<p class="advice">${esc(t(`nv.${lot.none ?? 'no_comparables'}`, { name: lot.name, year: lot.far?.[0] ?? '', nearest: lot.far?.[1] ?? '' }))}</p>`
         : verdictHtml(id, lot, m, read.bid);

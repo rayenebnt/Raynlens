@@ -65,10 +65,12 @@ export function liteOf(snap: Snapshot): Lite {
       name: c.name,
       bid: c.bid,
       bids: c.bids,
-      resale: c.resale,
-      conf: c.conf,
+      // A car of a live sale with no price yet carries the value kept for its first price: markAt rates it at the
+      // starting price its page shows.
+      resale: c.resale ?? c.later?.resale ?? null,
+      conf: c.conf ?? c.later?.conf ?? null,
       comps: c.compsTotal,
-      maxBid: c.maxBid,
+      maxBid: c.maxBid ?? c.later?.maxBid ?? null,
       none: c.none,
       ...(c.none === 'too_far' && c.year !== null && c.nearest !== null ? { far: [c.year, c.nearest] as [number, number] } : {}),
       basis: i,

@@ -157,6 +157,7 @@ export const AR_R: Record<RKey, string> = {
   'x.sAllIn': 'التكلفة الإجمالية',
   'x.sStop': 'توقّف فوق {aed}',
   'x.sNoMax': 'لا توجد أقصى مزايدة: ليس لدى Raynlens قيمة لهذه السيارة. يشرح تحليلها السبب.',
+  'x.sNoPrice': 'لا سعر بعد: يعرض Raynlens أقصى مزايدة والربح حالما يكون هناك مبلغ.',
   'x.sPast': 'عُرضت',
   'x.sStar': 'تابِع {name}',
   'x.sUnstar': 'أوقف متابعة {name}',
