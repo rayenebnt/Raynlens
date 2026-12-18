@@ -37,3 +37,16 @@ export function mhSaleIdOf(url: string | null | undefined): number | null {
     return null;
   }
 }
+
+/** Marhaba's live room: /auctions/live/join, and the room it leads to, /auctions/live/join/<the room's own id>, in
+ *  English or Arabic. Its page shows each sale under way: the car on the block and the highest bid. */
+const ROOM_PATH = /^(?:\/ar)?\/auctions\/live\/join(?:\/[0-9a-f]{8,40})?\/?$/i;
+
+export function isMhRoom(url: string | null | undefined): boolean {
+  if (!isMhUrl(url)) return false;
+  try {
+    return ROOM_PATH.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}

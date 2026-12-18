@@ -3,13 +3,14 @@
 // verdict; under the bid of a lot's page (on Marhaba, its starting price), its max bid, profit and score at the price the
 // page shows now, with a button to the full analysis in the side panel. Both are drawn in shadow roots, so the site's
 // styles and Raynlens's never meet, and the badges let every click through to the site. Nothing is sent anywhere: the
-// figures come from the data inside the extension. On Marhaba, the page's address and starting price are all it reads.
+// figures come from the data inside the extension. On Marhaba, the page's address and starting price are all it reads;
+// in its live room, the car on the block (its run number, name and year) and the highest bid, never who bids.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
-import { isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
+import { isMhRoom, isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
 import { atPrebid, markAt, priceOn, type Lite, type LiteLot, type Mark } from './lite';
-import { isMessage, type Message, type PageInfo } from './messages';
+import { isMessage, type Message, type PageInfo, type Room } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import { repairsSay, type Band } from '../lib/car';
@@ -227,9 +228,94 @@ function readMhCards(current: string | null): CardRead[] {
   return [...cards.values()];
 }
 
-/** What a page with cars and no car of its own shows: a Marhaba sale's page, a list, or nothing of Raynlens's. */
+// Marhaba's live room
+
+/** Arabic-Indic and Persian digits as Latin ones. */
+const latinDigits = (text: string) =>
+  text.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
+
+/** The one whole number of a text: "Run# 76", "Course n° 76" once the browser translates it. Null with none or several. */
+function wholeIn(text: string): number | null {
+  const groups = latinDigits(text).match(/\d+/g);
+  return groups?.length === 1 && groups[0].length <= 4 ? Number(groups[0]) : null;
+}
+
+/** An amount as the room writes it, in the visitor's own way of writing numbers (the site uses the browser's):
+ *  "36,000", "36 000", "36.000", "36’000", "٣٦٬٠٠٠", "9500". Null for anything else, a decimal part included. */
+function roomAmount(text: string): number | null {
+  const t = latinDigits(text).trim();
+  if (!/^(?:\d{1,3}(?:[\s\u00a0\u202f,.'\u2019\u066c]\d{2,3})+|\d+)$/.test(t)) return null;
+  return Number(t.replace(/\D/g, ''));
+}
+
+const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+
+/** The title of the car on a room's block: a heading whose first piece is the button with its run number, then the
+ *  car's name and year. Known by its shape, not by its words, which the browser may translate. */
+function blockHeads(): HTMLHeadingElement[] {
+  return [...document.querySelectorAll<HTMLHeadingElement>('h3')].filter((h) => {
+    const run = h.firstElementChild;
+    return run?.localName === 'button' && wholeIn(run.textContent ?? '') !== null && shown(h);
+  });
+}
+
+/** A room's highest bid: the figure right after the currency's sign, outside any button (the "Bid" button shows the
+ *  next bid, the amount the visitor would offer). */
+const BID_FIGURE = 'span[class*="Poppins"]';
+function bidFigures(root: Element): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>(BID_FIGURE)].filter((el) => {
+    const sign = el.previousElementSibling?.localName;
+    return (sign === 'svg' || sign === 'img') && !el.closest('button') && roomAmount(el.textContent ?? '') !== null;
+  });
+}
+
+/** The header of a room: the branch's name, beside its auction and run lists. */
+const ROOM_HEAD = 'h2 a[href*="/auctions/view-run-list"], h2 a[href*="/auctions/view-auction-list"]';
+
+/**
+ * Each sale the live room shows: the car on the block (run number, name, year) and its highest bid, in dirhams only (the
+ * dirham's sign is drawn; another currency's is a picture, as Oman's rial). Up from the car's title, the room's bid,
+ * then its header: never past a box that holds another sale's title.
+ */
+function readRooms(): Room[] {
+  const heads = blockHeads();
+  return heads.map((h) => {
+    const runText = h.firstElementChild?.textContent ?? '';
+    const title = tidy((h.textContent ?? '').replace(runText, ' '));
+    const named = /^(.*?)\s*\b((?:19|20)\d\d)$/.exec(latinDigits(title));
+    let figures: HTMLElement[] = [];
+    let branch: string | null = null;
+    for (let up = h.parentElement; up && up !== document.body; up = up.parentElement) {
+      if (heads.some((other) => other !== h && up.contains(other))) break;
+      if (!figures.length) figures = bidFigures(up);
+      const head = up.querySelector(ROOM_HEAD)?.closest('h2');
+      if (head) {
+        branch = tidy(head.querySelector('button')?.textContent) || null;
+        break;
+      }
+    }
+    const figure = figures.length === 1 ? figures[0] : null;
+    const aed = figure ? figure.previousElementSibling?.localName === 'svg' : null;
+    return {
+      branch,
+      run: wholeIn(runText),
+      name: (named ? named[1] : title) || null,
+      year: named ? Number(named[2]) : null,
+      amount: figure && aed ? roomAmount(figure.textContent ?? '') : null,
+      aed,
+    };
+  });
+}
+
+/** The browser translates the page: it then swaps the site's words for its own, and the site's later changes to them can
+ *  go unseen. */
+const translated = () => /\btranslated-(?:ltr|rtl)\b/.test(document.documentElement.className) || !!document.querySelector('h3 > button font, h3 > font');
+
+/** What a page with cars and no car of its own shows: a Marhaba sale's page or live room, a list, or nothing of
+ *  Raynlens's. */
 function listed(url: string, cards: CardRead[]): PageInfo {
   const lots = cards.map(({ id, bid }) => ({ id, bid }));
+  if (ON_MH && isMhRoom(url)) return { kind: 'room', url, rooms: readRooms(), translated: translated(), lots };
   const sale = ON_MH ? mhSaleIdOf(url) : null;
   if (sale !== null) return { kind: 'sale', url, sale, lots, block: null };
   return lots.length ? { kind: 'list', url, lots } : { kind: 'other', url };

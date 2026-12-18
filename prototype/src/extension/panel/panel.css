@@ -445,6 +445,17 @@
   color: var(--ink-2);
   font-size: 12px;
 }
+/* the browser translates Marhaba's page: the room's text may stop following the sale */
+.xs-how.is-warn {
+  margin-top: 0;
+  line-height: 1.45;
+  padding: 9px 11px;
+  border: 1px solid var(--fair-line);
+  border-radius: var(--r);
+  background: var(--fair-bg);
+  color: var(--ink);
+  font-size: 12.5px;
+}
 
 /* the run order */
 .xs-order {

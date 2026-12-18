@@ -76,7 +76,8 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
 
 const COLOR: Record<Band, string> = { good: '#45e0a0', fair: '#f08c2b', risky: '#e5484d', none: '#8e9bb0' };
 
-/** On a lot's page, its score on the toolbar button; on a list, how many good deals it shows. */
+/** On a lot's page, its score on the toolbar button; on a list, a sale's page or its live room, how many good deals it
+ *  shows. */
 async function showOnButton(tabId: number, page: PageInfo) {
   const data = await getLite().catch(() => null);
   let text = '';
@@ -88,7 +89,7 @@ async function showOnButton(tabId: number, page: PageInfo) {
       text = mark.band === 'none' ? '–' : String(mark.score);
       band = mark.band;
     }
-  } else if (data && (page.kind === 'list' || page.kind === 'sale')) {
+  } else if (data && (page.kind === 'list' || page.kind === 'sale' || page.kind === 'room')) {
     const good = page.lots.filter(({ id, bid }) => {
       const lot = data.lots[id];
       return lot && markAt(data, lot, priceOn(lot, bid)).band === 'good';

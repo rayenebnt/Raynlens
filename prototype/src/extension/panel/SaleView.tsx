@@ -1,7 +1,8 @@
 // A live sale of Marhaba, followed in the side panel: its cars in their run order, each with its max bid and what it
-// costs in all; the car selling now marked; the reader's own cars counted down. The mark follows the page when the page
-// says which car is selling (Block); else the reader moves it, a tap on the car selling or a car at a time. It is kept
-// per sale, so that the panel can be closed and opened again.
+// costs in all; the car selling now marked; the reader's own cars counted down. With Marhaba's live room open, the mark
+// and the amount follow the room on their own (Block): the room's run number and the car it names, matched to the sale
+// and to the car Raynlens has at that number. Else the reader moves the mark, a tap on the car selling or a car at a
+// time. It is kept per sale, so that the panel can be closed and opened again.
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
@@ -10,7 +11,7 @@ import { outlayAt, profitAt } from '../../lib/money';
 import { useEvery } from '../../lib/time';
 import { Icon, ScoreBadge } from '../../components/bits';
 import { Hide, Locked, Tpl } from '../../components/lock';
-import type { Block } from '../messages';
+import type { Block, Room } from '../messages';
 
 /** Whether the figures of a car show to the reader (their plan, the example, the free analysis's car). */
 export type Sees = (id: string) => boolean;
@@ -50,6 +51,79 @@ function salesAround(now: number, within: number): Around[] {
 
 /** How far ahead the panel offers to follow a sale. */
 const SOON_MS = 6 * 3_600_000;
+
+// ---------------------------------------------------------------- Marhaba's live room
+
+/** Letters and digits only, in capitals: "Mercedes-Benz" and "MERCEDES BENZ" alike. */
+const bare = (s: string | null | undefined) =>
+  (s ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+
+/** The car a room names is this one: the same year, and its make and model in the room's name. */
+export function isRoomCar(c: Car, name: string | null, year: number | null): boolean {
+  const n = bare(name);
+  const make = bare(c.make);
+  const model = bare(c.model);
+  return !!n && year !== null && c.year === year && !!make && n.includes(make) && (!model || n.includes(model));
+}
+
+/** How long before its announced start a sale's room may open. */
+const ROOM_EARLY_MS = 3_600_000;
+
+/**
+ * The sale a room is selling, and the car on its block when Raynlens has it: among Marhaba's sales under way, the one
+ * whose car at the room's run number is the car the room names. For a car Raynlens does not have, the one sale under way
+ * of the room's branch (or of a branch not known): only if there is one. Never a room in another currency than the
+ * dirham. A translated page's names are not the room's: its branch is not compared.
+ */
+export function saleOfRoom(room: Room, now: number, translated = false): { sale: number; car: Car | null } | null {
+  if (room.aed === false || room.run === null) return null;
+  const sales = salesAround(now, ROOM_EARLY_MS);
+  const named = sales.flatMap((s) => {
+    const car = carsOfSale(s.id).find((c) => runOf(c) === room.run && isRoomCar(c, room.name, room.year));
+    return car ? [{ sale: s.id, car }] : [];
+  });
+  if (named.length) return named.length === 1 ? named[0]! : null;
+  const branch = translated ? '' : bare(room.branch);
+  const here = sales.filter((s) => {
+    const b = bare(carsOfSale(s.id)[0]?.hall?.branch);
+    return !branch || !b || b === branch;
+  });
+  return here.length === 1 ? { sale: here[0]!.id, car: null } : null;
+}
+
+/** What the live room open beside the panel says of a sale: the car on its block and the amount ('on'); nothing to trust
+ *  while the browser translates the page ('translated'); no car on its block ('empty'). */
+export type RoomState = 'on' | 'translated' | 'empty';
+export interface RoomView {
+  sale: number;
+  block: Block | null;
+  state: RoomState;
+}
+
+/** Each sale of the live room open beside the panel, as Raynlens follows it. */
+export function roomViews(page: { rooms: Room[]; translated: boolean }, now: number): RoomView[] {
+  const out: RoomView[] = [];
+  for (const room of page.rooms) {
+    const hit = saleOfRoom(room, now, page.translated);
+    if (!hit || out.some((v) => v.sale === hit.sale)) continue;
+    const block: Block = { id: hit.car?.id ?? null, run: room.run, amount: room.amount, name: hit.car ? null : room.name, year: room.year };
+    out.push(page.translated ? { sale: hit.sale, block: null, state: 'translated' } : { sale: hit.sale, block, state: 'on' });
+  }
+  // No car on any block: the room between two cars, or before its first; the one sale under way, if only one.
+  if (!page.rooms.length) {
+    const live = salesAround(now, ROOM_EARLY_MS);
+    if (live.length === 1) out.push({ sale: live[0]!.id, block: null, state: page.translated ? 'translated' : 'empty' });
+  }
+  return out;
+}
+
+/** A name as the room writes it, in capitals, made easier to read: "SUZUKI SWIFT" → "Suzuki Swift"; short words and
+ *  those with digits stay as written ("BMW", "CLA 250"). */
+const readable = (name: string) => name.replace(/\p{L}{4,}/gu, (w) => (w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w));
 
 // ---------------------------------------------------------------- the sale followed, kept until it is over
 
@@ -103,17 +177,33 @@ function writeMark(sale: number, id: string | null) {
   }
 }
 
-/** The car the page says is selling, by its id or its run number. */
+/** The car the page says is selling: by its id; else by its run number, unless the page names a car Raynlens does not
+ *  have (then none: never another car of the same number). */
 function carOfBlock(cars: Car[], block: Block | null): Car | null {
   if (!block) return null;
-  return (block.id ? cars.find((c) => c.id === block.id) : undefined) ?? (block.run !== null ? cars.find((c) => runOf(c) === block.run) : undefined) ?? null;
+  if (block.id) return cars.find((c) => c.id === block.id) ?? null;
+  if (block.name) return null;
+  return block.run !== null ? (cars.find((c) => runOf(c) === block.run) ?? null) : null;
 }
 
 // ---------------------------------------------------------------- the view
 
 type Show = 'all' | 'good' | 'mine';
 
-export function SaleView({ sale, block, sees, onClose }: { sale: number; block: Block | null; sees: Sees; onClose?: () => void }) {
+export function SaleView({
+  sale,
+  block,
+  room,
+  sees,
+  onClose,
+}: {
+  sale: number;
+  block: Block | null;
+  /** The live room open beside the panel, for this sale. */
+  room?: RoomState;
+  sees: Sees;
+  onClose?: () => void;
+}) {
   const { t, f, watched } = useApp();
   const now = useEvery(30_000);
   const cars = carsOfSale(sale);
@@ -123,21 +213,29 @@ export function SaleView({ sale, block, sees, onClose }: { sale: number; block: 
   useEffect(() => setManual(readMarks()[sale] ?? null), [sale]);
 
   const auto = carOfBlock(cars, block);
-  const current = auto ?? cars.find((c) => c.id === manual) ?? null;
+  // A car the room shows that Raynlens does not have: its run number marks the order, without figures.
+  const other = !auto && block?.name && block.run !== null ? block : null;
+  const current = auto ?? (other ? null : (cars.find((c) => c.id === manual) ?? null));
+  const nowRun = current ? runOf(current) : (other?.run ?? null);
   const at = current ? cars.indexOf(current) : -1;
   const move = (id: string | null) => {
     setManual(id);
     writeMark(sale, id);
   };
+  // The room's car is kept as the mark: should the room close, the reader goes on from it.
+  useEffect(() => {
+    if (auto) move(auto.id);
+  }, [auto?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The run order scrolls on its own, the car selling near its top (the one before it in sight): the panel itself stays
   // on the car selling.
   const listRef = useRef<HTMLOListElement>(null);
+  const anchor = current ?? (nowRun !== null ? cars.find((c) => (runOf(c) ?? 0) > nowRun) : undefined);
   useEffect(() => {
     const list = listRef.current;
-    const row = current ? list?.querySelector<HTMLElement>(`#xs-${CSS.escape(current.id)}`) : null;
+    const row = anchor ? list?.querySelector<HTMLElement>(`#xs-${CSS.escape(anchor.id)}`) : null;
     if (list && row) list.scrollTop = Math.max(0, row.offsetTop - 56);
-  }, [current?.id, show]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [anchor?.id, show]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hall = cars[0]?.hall;
   if (!hall) {
@@ -194,9 +292,17 @@ export function SaleView({ sale, block, sees, onClose }: { sale: number; block: 
         )}
       </header>
 
-      <Mine cars={cars} current={current} />
+      {/* The page may no longer follow the sale: said first, before anything read from it. */}
+      {room === 'translated' && (
+        <p className="xs-how is-warn" role="note">
+          {t('x.sTranslated')}
+        </p>
+      )}
+      <Mine cars={cars} current={current} nowRun={nowRun} />
 
-      {current ? (
+      {other ? (
+        <Elsewhere block={other} />
+      ) : current ? (
         <Selling
           car={current}
           amount={auto ? (block?.amount ?? null) : typed?.id === current.id ? typed.amount : null}
@@ -226,7 +332,7 @@ export function SaleView({ sale, block, sees, onClose }: { sale: number; block: 
           </button>
         </div>
       )}
-      <p className="xs-how">{t(auto ? 'x.sAuto' : 'x.sManual')}</p>
+      {room !== 'translated' && <p className="xs-how">{t(auto || other ? 'x.sAuto' : room === 'empty' ? 'x.sRoomWait' : 'x.sManual')}</p>}
 
       <section className="xs-order" aria-labelledby="xs-order-t">
         <h2 className="xs-h" id="xs-order-t">
@@ -248,7 +354,7 @@ export function SaleView({ sale, block, sees, onClose }: { sale: number; block: 
         {rows.length ? (
           <ol className="xs-rows" ref={listRef}>
             {rows.map((c) => (
-              <Row key={c.id} car={c} current={c.id === current?.id} past={isPast(c, current)} sees={sees} onPick={() => move(c.id)} />
+              <Row key={c.id} car={c} current={c.id === current?.id} past={isPast(c, nowRun)} sees={sees} onPick={() => move(c.id)} />
             ))}
           </ol>
         ) : (
@@ -260,18 +366,18 @@ export function SaleView({ sale, block, sees, onClose }: { sale: number; block: 
   );
 }
 
-/** Come up before the car selling now. */
-const isPast = (c: Car, current: Car | null) => {
+/** Come up before the car selling now (`now`, its run number). */
+const isPast = (c: Car, now: number | null) => {
   const run = runOf(c);
-  const now = current ? runOf(current) : null;
   return run !== null && now !== null && run < now;
 };
 
-/** The reader's own cars of the sale: the next one, counted from the car selling now. */
-function Mine({ cars, current }: { cars: Car[]; current: Car | null }) {
+/** The reader's own cars of the sale: the next one, counted from the car selling now (`nowRun`, its run number, whether
+ *  Raynlens has the car or not). */
+function Mine({ cars, current, nowRun }: { cars: Car[]; current: Car | null; nowRun: number | null }) {
   const { t, watched } = useApp();
   const mine = cars.filter((c) => watched.has(c.id));
-  const now = current ? runOf(current) : null;
+  const now = nowRun;
   if (!mine.length) return <p className="xs-mine">{t('x.sMineNone')}</p>;
   const selling = current && watched.has(current.id) ? current : null;
   const ahead = mine.filter((c) => {
@@ -425,6 +531,33 @@ function Selling({ car, amount, onType, sees, auto }: { car: Car; amount: number
         )}
       </article>
     </Locked>
+  );
+}
+
+/** On the room's block, a car Raynlens does not have: its run number, its name and year as the room writes them, the
+ *  amount bid; no max bid, no total cost, no stop. */
+function Elsewhere({ block }: { block: Block }) {
+  const { t, f } = useApp();
+  return (
+    <article className="xs-sell" aria-labelledby="xs-sell-t" aria-live="polite">
+      <p className="xs-sell__k lbl">{t('x.sBlock')}</p>
+      <header className="xs-sell__hd">
+        <span className="xs-sell__run num">{block.run ?? '–'}</span>
+        <div className="xs-sell__name">
+          <h2 id="xs-sell-t">{readable(block.name ?? '')}</h2>
+          {block.year != null && <p className="num">{block.year}</p>}
+        </div>
+      </header>
+      {block.amount !== null && (
+        <dl className="xs-now">
+          <div>
+            <dt className="lbl">{t('x.sNow')}</dt>
+            <dd className="num">{f.aed(block.amount)}</dd>
+          </div>
+        </dl>
+      )}
+      <p className="xs-sell__none">{t('x.sGhost')}</p>
+    </article>
   );
 }
 

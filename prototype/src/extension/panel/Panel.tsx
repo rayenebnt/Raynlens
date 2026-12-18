@@ -17,7 +17,7 @@ import { MH_CARS } from '../mh';
 import { carPageOf } from '../site';
 import { writeState } from '../state';
 import { usePage, type Here } from './usePage';
-import { FollowSale, SaleEntry, SaleView, useFollowed, type Sees } from './SaleView';
+import { FollowSale, roomViews, SaleEntry, SaleView, useFollowed, type Sees } from './SaleView';
 
 // The side panel beside Emirates Auction or Marhaba Auctions: on a car's page, the full analysis at the price the page
 // shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on another site, the
@@ -44,6 +44,16 @@ function Panel() {
   hereRef.current = here;
   // A live sale followed from any page of the house: it stays in the panel until it is closed or the sale is over.
   const [followed, follow] = useFollowed();
+  // Marhaba's live room open beside the panel: its sale is followed on its own, unless the reader closed it.
+  const closed = useRef<number | null>(null);
+  const roomSale = here.page?.kind === 'room' ? (roomViews(here.page, Date.now())[0]?.sale ?? null) : null;
+  useEffect(() => {
+    if (followed === null && roomSale !== null && closed.current !== roomSale) follow(roomSale);
+  }, [roomSale, followed]); // eslint-disable-line react-hooks/exhaustive-deps
+  const unfollow = () => {
+    closed.current = followed;
+    follow(null);
+  };
 
   // The marks on the auction houses' pages follow the panel's language, plan and effects.
   useEffect(() => {
@@ -90,7 +100,7 @@ function Panel() {
         <UnlockAs.Provider value={lockNote}>
           <LockSr.Provider value="x.lockSr">
             <FollowSale.Provider value={follow}>
-              <View here={here} followed={followed} onUnfollow={() => follow(null)} />
+              <View here={here} followed={followed} onUnfollow={unfollow} />
             </FollowSale.Provider>
           </LockSr.Provider>
         </UnlockAs.Provider>
@@ -161,12 +171,22 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   const { t } = useApp();
   const sees = useSees();
   const p = here.page;
-  // A sale's page, or a sale followed from another page: the sale in its run order, the car selling marked.
-  const block = p?.kind === 'sale' && p.sale === followed ? p.block : null;
-  if (followed !== null) return <SaleView sale={followed} block={block} sees={sees} onClose={onUnfollow} />;
+  // Marhaba's live room: each sale it shows, the car on its block and the amount bid.
+  const rooms = p?.kind === 'room' ? roomViews(p, Date.now()) : [];
+  // A sale's page or its live room, or a sale followed from another page: the sale in its run order, the car selling
+  // marked.
+  if (followed !== null) {
+    const room = rooms.find((r) => r.sale === followed);
+    const block = p?.kind === 'sale' && p.sale === followed ? p.block : (room?.block ?? null);
+    return <SaleView sale={followed} block={block} room={room?.state} sees={sees} onClose={onUnfollow} />;
+  }
   if (!p) return <p className="xp-wait">{t('x.wait')}</p>;
   if (!here.house) return <OffSite here={here} />;
   if (p.kind === 'sale') return <SaleView sale={p.sale} block={p.block} sees={sees} />;
+  if (p.kind === 'room') {
+    const room = rooms[0];
+    return room ? <SaleView sale={room.sale} block={room.block} room={room.state} sees={sees} /> : <ListView here={here} lots={p.lots} />;
+  }
   if (p.kind === 'lot') return <LotView here={here} id={p.id} bid={p.bid} bids={p.bids} />;
   if (p.kind === 'list') return <ListView here={here} lots={p.lots} />;
   return <BestView here={here} />;
