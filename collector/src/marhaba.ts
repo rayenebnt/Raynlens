@@ -201,8 +201,9 @@ export function dubaiAt(day: string | null, time: string | null): string | null 
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-/** A sale's page: when it is, where, how many cars, and the order of the first ones. */
-export function readSale(id: number, html: string): MhSale {
+/** A sale's page: when it is, where, how many cars, and the order of the first ones; and whether its live room is open
+ *  (`live`: a car it shows is in the live auction), when the page shows the room's state rather than the sale's. */
+export function readSale(id: number, html: string): MhSale & { live: boolean } {
   const w = WHEN.exec(wordsOf(html));
   let startsAt: string | null = null;
   let endsAt: string | null = null;
@@ -221,15 +222,40 @@ export function readSale(id: number, html: string): MhSale {
   const data = dataOf(html);
   const total = /"totalCount":(\d+)/.exec(data);
   const runs: MhSale['runs'] = {};
+  let live = false;
   const items = valueOf(data, 'initialData');
   if (Array.isArray(items)) {
     for (const it of items) {
       if (!isObj(it)) continue;
       const car = idOf(it.permalink);
       if (car !== null) runs[String(car)] = { run: num(it.orderNo), yard: str(it.warehouse_name) };
+      if (String(it.is_in_live) === '1') live = true;
     }
   }
-  return { id, startsAt, endsAt, branch, total: total ? Number(total[1]) : null, runs };
+  return { id, startsAt, endsAt, branch, total: total ? Number(total[1]) : null, runs, live };
+}
+
+/**
+ * What a sale's page read at `at` leaves of the sale, given what was read before. Once the sale has begun, or its live
+ * room is open, the page shows the room's state, not the sale's: no cars or a few, the time the room opened, no end. So
+ * the time, the count and the run order read before stay; the page's are taken only before then, or when it puts the
+ * sale back to later (postponed).
+ */
+export function keptSale(read: MhSale & { live?: boolean }, before: MhSale | undefined, at: number): MhSale {
+  const { live, ...sale } = read;
+  if (!before) return sale;
+  const begun = before.startsAt !== null && Date.parse(before.startsAt) <= at;
+  const open = !!live || (sale.total === 0 && !!before.total);
+  const postponed = !open && sale.startsAt !== null && Date.parse(sale.startsAt) > at;
+  if (!(begun || open) || postponed) return sale;
+  return {
+    ...sale,
+    startsAt: before.startsAt ?? sale.startsAt,
+    endsAt: before.endsAt ?? sale.endsAt,
+    branch: sale.branch ?? before.branch,
+    total: before.total ?? sale.total,
+    runs: Object.keys(before.runs).length ? before.runs : sale.runs,
+  };
 }
 
 /** The titles of a list of tags ([{ title: "RUN & DRIVE" }]). */
@@ -453,11 +479,11 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
   const salesRead = new Set<number>();
   const readSalePage = async (id: number) => {
     salesRead.add(id);
-    const before = readBefore.get(id)?.startsAt;
-    if (before && Date.parse(before) < now().getTime() - 86_400_000) return;
+    const kept = readBefore.get(id);
+    if (kept?.startsAt && Date.parse(kept.startsAt) < now().getTime() - 86_400_000) return;
     const page = await getText(`${MH_BASE}/auctions/live/${id}`);
     if (!page.data) return;
-    const sale = readSale(id, page.data);
+    const sale = keptSale(readSale(id, page.data), kept, now().getTime());
     store.saveMhSale(sale, iso());
     res.sales += 1;
     const begins = sale.startsAt ? Date.parse(sale.startsAt) : null;

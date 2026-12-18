@@ -4,7 +4,7 @@ import { test } from 'node:test';
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.MH_GAP_MS = '1';
 process.env.MH_PHOTO_GAP_MS = '1';
-const { dubaiDay, idOf, pullMarhaba, readCar, readList, readSale, readSitemap } = await import('../src/marhaba.ts');
+const { dubaiDay, idOf, keptSale, pullMarhaba, readCar, readList, readSale, readSitemap } = await import('../src/marhaba.ts');
 const { openStore } = await import('../src/store.ts');
 
 /** The page data as Next.js sends it: pieces of text pushed one by one. */
@@ -154,6 +154,59 @@ test('a sale page without its end or its branch', () => {
   assert.equal(sale.total, 0);
   assert.deepEqual(sale.runs, {});
   assert.equal(readSale(1, '<html>Coming soon</html>').startsAt, null);
+});
+
+test('once a sale has begun or its live room is open, its page leaves the time, the count and the run order read before', () => {
+  const before = {
+    id: 1874,
+    startsAt: '2026-12-18T15:15:00.000Z',
+    endsAt: '2026-12-18T22:00:00.000Z',
+    branch: 'Sharjah Al Sajaa Branch',
+    total: 154,
+    runs: { '66695': { run: 1, yard: null }, '91750': { run: 2, yard: null } },
+  };
+  const rows = (live: string) =>
+    `[{"_id":"a","permalink":"2018-kia-rio-66695","orderNo":1,"is_in_live":"0"},{"_id":"b","permalink":"2017-nissan-altima-91750","orderNo":2,"is_in_live":"${live}"}]`;
+  // The room open, a quarter of an hour before the sale: the page gives the room's time and no end.
+  const open = readSale(1874, salePage('<span>Fri, 18 Dec 2026</span><span>07:00 PM (UAE)</span>', `{"totalCount":154,"initialData":${rows('1')}}`));
+  assert.equal(open.live, true);
+  assert.deepEqual(keptSale(open, before, Date.parse('2026-12-18T15:05:00.000Z')), before);
+  // Under way: the page shows no car.
+  const empty = readSale(1874, salePage('<span>Fri, 18 Dec 2026</span><span>07:00 PM (UAE)</span>', '{"totalCount":0,"initialData":[]}'));
+  assert.equal(empty.live, false);
+  assert.deepEqual(keptSale(empty, before, Date.parse('2026-12-18T15:20:00.000Z')), before);
+  // Before the sale, its page is taken as it is: a later time, a new count.
+  const moved = readSale(1874, salePage('<span>Fri, 18 Dec 2026</span><span>07:30 PM - 02:00 AM (UAE)</span>', `{"totalCount":150,"initialData":${rows('0')}}`));
+  const early = keptSale(moved, before, Date.parse('2026-12-18T12:00:00.000Z'));
+  assert.equal(early.startsAt, '2026-12-18T15:30:00.000Z');
+  assert.equal(early.total, 150);
+  assert.ok(!('live' in early), 'what the page says of its room is not kept');
+  // Put back to another day after its time had come: taken.
+  const later = readSale(1874, salePage('<span>Sat, 19 Dec 2026</span><span>07:15 PM (UAE)</span>', `{"totalCount":154,"initialData":${rows('0')}}`));
+  assert.equal(keptSale(later, before, Date.parse('2026-12-18T15:20:00.000Z')).startsAt, '2026-12-19T15:15:00.000Z');
+  // A sale read for the first time: as its page says.
+  assert.equal(keptSale(open, undefined, Date.parse('2026-12-18T15:05:00.000Z')).startsAt, '2026-12-18T15:00:00.000Z');
+});
+
+test('a reading during a sale does not change the sale', async () => {
+  const store = openStore(':memory:');
+  const cars: Site['cars'] = { '2016-nissan-rogue-12345': { html: page('2016-nissan-rogue-12345'), lastmod: '2026-12-17T00:00:00.000Z' } };
+  const list: Site['list'] = [{ permalink: '2016-nissan-rogue-12345', day: '2026-12-18' }];
+  try {
+    await readAt(store, { cars, list, sales: SALES }, '2026-12-18T09:00:00.000Z');
+    const kept = store.mhSales().find((s) => s.id === 1874);
+    assert.equal(kept?.total, 3);
+    const during = { ...SALES, 1874: salePage('<span>Fri, 18 Dec 2026</span><span>06:30 PM (UAE)</span>', '{"totalCount":0,"initialData":[]}') };
+    const res = await readAt(store, { cars, list, sales: during }, '2026-12-18T15:30:00.000Z');
+    assert.ok(res.seen.includes(`${B}/auctions/live/1874`));
+    const after = store.mhSales().find((s) => s.id === 1874);
+    assert.deepEqual(
+      { startsAt: after?.startsAt, endsAt: after?.endsAt, total: after?.total, runs: after?.runs },
+      { startsAt: kept?.startsAt, endsAt: kept?.endsAt, total: 3, runs: kept?.runs },
+    );
+  } finally {
+    store.close();
+  }
 });
 
 test('sitemaps and car numbers', () => {
