@@ -18,7 +18,7 @@ import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import { repairsSay, type Band } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
 import { costLines, outlayAt, type CostBasis, type CostKey } from '../lib/money';
-import { EXTENSION_SERVER } from '../lib/snapshot';
+import { EXTENSION_SERVER, identicalTo } from '../lib/snapshot';
 import { isStill, ROLL_MS } from '../lib/fx';
 
 // ---------------------------------------------------------------- reading the page
@@ -923,6 +923,15 @@ function offerHtml(id: string, lot: LiteLot, m: Verdict): string {
   );
 }
 
+/** Why a lot has no resale value; for too few identical cars, which ones were looked for. */
+function noValueText(lot: LiteLot): string {
+  if (lot.none === 'not_enough' && lot.same) {
+    const { y1, y2, k1, k2 } = identicalTo(...lot.same);
+    return t('nv.not_enough', { name: lot.name, y1, y2, k1: f.num(k1), k2: f.num(k2), n: lot.comps });
+  }
+  return t(`nv.${lot.none === 'not_enough' || lot.none === null ? 'no_km' : lot.none}`);
+}
+
 function boxHtml(id: string, read: LotRead): string {
   const lot = lite?.lots[id];
   const m = lite && lot ? markAt(lite, lot, priceOn(lot, read.bid)) : null;
@@ -939,7 +948,7 @@ function boxHtml(id: string, read: LotRead): string {
       m.band === 'none'
         ? `<header class="box__hd">${brand}<span class="chip">${bandSvg('none')}${esc(t(lot.none === 'no_price' ? 'band.noPrice' : 'band.none'))}</span></header>` +
           costHtml(lot, m, false, read.bid) +
-          `<p class="advice">${esc(t(`nv.${lot.none ?? 'no_comparables'}`, { name: lot.name, year: lot.far?.[0] ?? '', nearest: lot.far?.[1] ?? '' }))}</p>`
+          `<p class="advice">${esc(noValueText(lot))}</p>`
         : m.sealed
           ? offerHtml(id, lot, m)
           : verdictHtml(id, lot, m, read.bid);

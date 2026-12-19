@@ -195,8 +195,9 @@ export const EN_A = {
   'me.numT': 'The numbers of an analysis',
   'me.numSub': 'Example: lot {id}, {name}.',
   'me.resale.t': 'Resale value',
-  'me.resale.d': "What the car should sell for once bought: the median asking price of the same model on Cars24, brought to the lot's year and mileage (12% a year, 1.5% per 10,000 km). Cars within a year are compared when there are enough, else within two years, else the model's other versions (an S 500 with the S 450 and S 560), else cars up to four years apart. Listings sold in the last six months still count. Imported cars count 15% less.",
-  'me.resale.s': 'Here, from {n} listings: {aed}.',
+  'me.resale.d':
+    "What the car should sell for once bought: the median asking price of identical cars for sale on Cars24 and CarSwitch, brought to the lot's year and mileage (12% a year, 1.5% per 10,000 km). Identical means the same make and model, built at most a year apart, with a mileage in the same band of 50,000 km (0 to 50,000, 50,000 to 100,000, and so on). A car sold under another name in another market is the same model: an American Nissan Rogue is the X-Trail sold here, a Kia Sedona the Carnival. At least two are needed: with fewer, or without a mileage to trust, there is no price and no max bid; Raynlens does not guess. Listings sold in the last six months still count. Imported cars count 15% less.",
+  'me.resale.s': 'Here, from {n|one:# identical car|other:# identical cars}: {aed}.',
   'me.likely.t': 'Likely hammer price',
   'me.likely.d': 'What the car should sell for at this auction. Emirates Auction does not publish its past hammer prices: Raynlens records them from {date}, and the likely price will come with the first months of results.',
   'me.likely.s': 'Here: not yet. The first hammer prices are being recorded.',
@@ -213,7 +214,8 @@ export const EN_A = {
   'me.score.d': 'From 0 to 100. It follows the margin at the current bid, and drops when our confidence is lower; with low confidence it stays under 70. 70 and more: good deal. 45 to 69: fair. Under 45: risky. Without a resale value, there is no score.',
   'me.score.s': 'Here: {score}, {band}.',
   'me.conf.t': 'Confidence',
-  'me.conf.d': 'What the resale value rests on. High: at least 6 listings within a year of the car. Medium: at least 3. Low: fewer, or cars three or four years apart (the range is then ±20% at least). One level less when other versions are compared, the mileage is unknown, the car is imported, or the lot reports an accident, a wrong odometer or a cancelled insurance.',
+  'me.conf.d':
+    'What the resale value rests on. High: at least 6 identical cars for sale. Medium: 3 to 5. Low: 2. One level less when the car is imported, or the lot reports an accident or a cancelled insurance; low after a flood or with an engine that does not start.',
   'me.conf.s': 'Here: {conf}.',
 
   'me.trackT': 'Our accuracy',
@@ -248,7 +250,7 @@ export const EN_A = {
   'me.c.final': 'Final price',
   'me.c.gap': 'Gap',
   'me.missT': 'Where we miss most',
-  'me.miss1': 'Rare or modified cars: few similar cars to compare with. The confidence level says so.',
+  'me.miss1': 'Rare or modified cars: few identical cars to compare with, often none. Raynlens then gives no price.',
   'me.miss2': 'Damage the condition report does not show.',
   'me.miss3': 'Bidding wars in the last minutes of a sale.',
   'me.miss4': 'Summer: fewer buyers stay in the UAE, and prices dip.',
@@ -257,7 +259,8 @@ export const EN_A = {
   'me.src1t': 'Auction houses',
   'me.src1d': 'Emirates Auction: every open lot, its bids, its page and its terms, read as they change; hammer prices are recorded from {date}. Marhaba and Al Wataneya: their sales, their cars and their terms, read every 30 minutes.',
   'me.src2t': 'Cars for sale',
-  'me.src2d': 'The used cars for sale on Cars24 in the UAE, with their asking price, read every hour; those sold in the last six months still count. More sites will follow.',
+  'me.src2d':
+    'The used cars for sale on Cars24 and CarSwitch in the UAE, with their asking price and mileage, read every hour; those sold in the last six months still count. More sites will follow.',
   'me.src3t': 'Terms and costs',
   'me.src3d': 'The fees, VAT, deposit and conditions of each lot, from its page. Transfer and transport are our estimates.',
   'me.indep': 'Raynlens is independent: no auction house pays us, and we sell no cars. Our numbers are estimates to help you decide. They do not replace an inspection of the car.',
@@ -455,8 +458,9 @@ export const FR_A: Record<AKey, string> = {
   'me.numT': "Les chiffres d'une analyse",
   'me.numSub': 'Exemple : lot {id}, {name}.',
   'me.resale.t': 'Valeur de revente',
-  'me.resale.d': "Le prix auquel la voiture devrait se revendre : la médiane des prix demandés pour le même modèle sur Cars24, ramenés à l'année et au kilométrage du lot (12 % par an, 1,5 % par 10 000 km). On compare à un an près quand les annonces suffisent, sinon à deux ans, sinon avec les autres versions du modèle (une S 500 avec les S 450 et S 560), sinon jusqu'à quatre ans d'écart. Les annonces vendues depuis moins de six mois comptent encore. Les voitures importées comptent 15 % de moins.",
-  'me.resale.s': 'Ici, à partir de {n} annonces : {aed}.',
+  'me.resale.d':
+    "Le prix auquel la voiture devrait se revendre : la médiane des prix demandés pour les voitures identiques en vente sur Cars24 et CarSwitch, ramenés à l'année et au kilométrage du lot (12 % par an, 1,5 % par 10 000 km). Identique veut dire même marque et même modèle, à un an près, avec un kilométrage dans la même tranche de 50 000 km (0 à 50 000, 50 000 à 100 000, etc.). Une voiture vendue sous un autre nom dans un autre pays est le même modèle : un Nissan Rogue américain est le X-Trail vendu ici, un Kia Sedona le Carnival. Il en faut au moins deux : s'il y en a moins, ou sans kilométrage fiable, pas de prix ni d'enchère max ; Raynlens ne devine pas. Les annonces vendues depuis moins de six mois comptent encore. Les voitures importées comptent 15 % de moins.",
+  'me.resale.s': 'Ici, à partir de {n|one:# voiture identique|other:# voitures identiques} : {aed}.',
   'me.likely.t': "Prix d'adjudication probable",
   'me.likely.d': "Le prix auquel la voiture devrait partir à cette vente. Emirates Auction ne publie pas ses prix d'adjudication passés : Raynlens les relève depuis le {date}, et le prix probable viendra avec les premiers mois de résultats.",
   'me.likely.s': "Ici : pas encore. Les premiers prix d'adjudication sont en cours de relevé.",
@@ -473,7 +477,8 @@ export const FR_A: Record<AKey, string> = {
   'me.score.d': "De 0 à 100. Il suit la marge à l'enchère actuelle, et baisse quand notre confiance est plus faible ; avec une confiance faible, il reste sous 70. 70 et plus : bonne affaire. De 45 à 69 : correcte. Moins de 45 : risquée. Sans valeur de revente, pas de score.",
   'me.score.s': 'Ici : {score}, {band}.',
   'me.conf.t': 'Niveau de confiance',
-  'me.conf.d': "Ce sur quoi repose la valeur de revente. Élevée : au moins 6 annonces à un an près. Moyenne : au moins 3. Faible : moins, ou des voitures à trois ou quatre ans d'écart (la fourchette fait alors au moins ±20 %). Un niveau de moins quand on compare avec d'autres versions, que le kilométrage est inconnu, que la voiture est importée, ou que le lot signale un accident, un compteur faux ou une assurance annulée.",
+  'me.conf.d':
+    'Ce sur quoi repose la valeur de revente. Élevée : au moins 6 voitures identiques en vente. Moyenne : 3 à 5. Faible : 2. Un niveau de moins quand la voiture est importée, ou que le lot signale un accident ou une assurance annulée ; faible après une inondation ou avec un moteur qui ne démarre pas.',
   'me.conf.s': 'Ici : {conf}.',
 
   'me.trackT': 'Notre précision',
@@ -508,7 +513,7 @@ export const FR_A: Record<AKey, string> = {
   'me.c.final': 'Prix final',
   'me.c.gap': 'Écart',
   'me.missT': 'Là où nous nous trompons le plus',
-  'me.miss1': 'Les voitures rares ou modifiées : peu de voitures comparables. Le niveau de confiance le signale.',
+  'me.miss1': 'Les voitures rares ou modifiées : peu de voitures identiques à comparer, souvent aucune. Raynlens ne donne alors pas de prix.',
   'me.miss2': "Les dommages que le rapport d'état ne montre pas.",
   'me.miss3': 'Les surenchères des dernières minutes.',
   'me.miss4': "L'été : moins d'acheteurs restent aux Émirats, et les prix baissent.",
@@ -517,7 +522,8 @@ export const FR_A: Record<AKey, string> = {
   'me.src1t': 'Maisons de vente',
   'me.src1d': "Emirates Auction : chaque lot ouvert, ses enchères, sa page et ses conditions, relevés à chaque changement ; les prix d'adjudication sont relevés depuis le {date}. Marhaba et Al Wataneya : leurs ventes, leurs voitures et leurs conditions, relevées toutes les 30 minutes.",
   'me.src2t': 'Voitures en vente',
-  'me.src2d': "Les voitures d'occasion en vente sur Cars24 aux Émirats, avec leur prix demandé, relevées toutes les heures ; celles vendues depuis moins de six mois comptent encore. D'autres sites suivront.",
+  'me.src2d':
+    "Les voitures d'occasion en vente sur Cars24 et CarSwitch aux Émirats, avec leur prix demandé et leur kilométrage, relevées toutes les heures ; celles vendues depuis moins de six mois comptent encore. D'autres sites suivront.",
   'me.src3t': 'Conditions et frais',
   'me.src3d': "Les frais, la TVA, le dépôt et les conditions de chaque lot, d'après sa page. Le transfert et le transport sont nos estimations.",
   'me.indep': "Raynlens est indépendant : aucune maison de ventes ne nous paie, et nous ne vendons aucune voiture. Nos chiffres sont des estimations pour vous aider à décider. Ils ne remplacent pas l'inspection de la voiture.",

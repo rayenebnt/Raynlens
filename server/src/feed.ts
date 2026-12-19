@@ -4,7 +4,7 @@
 //   lots   lots that appeared or changed (a description, a resale value, an inspection report read, a lot that closed),
 //          and lots to drop
 //   reload too much changed at once: read all the lots again
-import { HISTORY_DAYS, indexListings } from '../../collector/src/compare.ts';
+import { HISTORY_DAYS, indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
 import { indexRecent, withRecent } from '../../collector/src/recent.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
@@ -250,7 +250,7 @@ export function createFeed(
         auction: { name: 'Emirates Auction', open: counts.open, cars: ea.filter((l) => l.status !== 'closed').length, withDetails: counts.withDetails },
         marhaba: hallSalesOf(store.mhSales(), mh, store.lastMhPullAt(), Date.parse(at)),
         wataneya: tenderSalesOf(aw, store.awOpenCount(at), store.lastAwPullAt(), Date.parse(at)),
-        resale: [{ name: 'Cars24', listed: index.listed }],
+        resale: resaleSourcesOf(index),
         photoSheets: ALONE,
         lots: list,
         repairPrices: repairPricesOf(book),

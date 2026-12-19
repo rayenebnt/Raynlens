@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import type { ResaleListing } from './cars24.ts';
+import { soldOnSite, type ResaleListing } from './resale.ts';
 import { HISTORY_DAYS } from './compare.ts';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
 import type { AwReport } from './awreport.ts';
@@ -113,7 +113,8 @@ CREATE TABLE IF NOT EXISTS resale_pulls (
   added INTEGER NOT NULL,
   repriced INTEGER NOT NULL,
   gone INTEGER NOT NULL,
-  ms INTEGER NOT NULL
+  ms INTEGER NOT NULL,
+  complete INTEGER NOT NULL DEFAULT 1   -- 0: the reading stopped early, and marked no listing gone
 );
 
 -- The inspection report of a lot (report.ts): its condition table only, read once from the PDF its page links to.
@@ -277,6 +278,8 @@ export interface ResalePull {
   repriced: number;
   /** Listings no longer on the site. */
   gone: number;
+  /** False when the reading stopped early: it marked no listing gone. */
+  complete: boolean;
 }
 
 interface ResaleRow {
@@ -430,6 +433,7 @@ export function openStore(path: string) {
     if (!has) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
   };
   addColumn('mh_pulls', 'held', 'INTEGER NOT NULL DEFAULT 0');
+  addColumn('resale_pulls', 'complete', 'INTEGER NOT NULL DEFAULT 1');
   addColumn('mh_pulls', 'rerun', 'INTEGER NOT NULL DEFAULT 0');
   // A sale's run list (mhrun.ts): the PDF's path on Marhaba's file server, its rows (run number and the car's facts, no
   // VIN) as JSON, and when it was read.
@@ -474,9 +478,11 @@ export function openStore(path: string) {
       WHERE source = ? AND id = ?`),
     resalePrice: db.prepare('INSERT INTO resale_prices (source, id, at, price) VALUES (?, ?, ?, ?)'),
     resaleStatus: db.prepare('INSERT INTO resale_statuses (source, id, at, status) VALUES (?, ?, ?, ?)'),
-    listedIds: db.prepare(`SELECT id FROM resale WHERE source = ? AND status = 'listed'`),
+    listedIds: db.prepare(`SELECT id, last_seen_at FROM resale WHERE source = ? AND status = 'listed'`),
+    lastResalePullOf: db.prepare('SELECT max(at) AS at FROM resale_pulls WHERE source = ? AND complete = 1'),
     resaleGone: db.prepare(`UPDATE resale SET status = 'gone', gone_at = ?, changed_at = ? WHERE source = ? AND id = ?`),
-    resalePull: db.prepare('INSERT INTO resale_pulls (source, at, total, added, repriced, gone, ms) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    resaleSold: db.prepare(`UPDATE resale SET status = 'gone', gone_at = ?, changed_at = ?, site_status = ? WHERE source = ? AND id = ?`),
+    resalePull: db.prepare('INSERT INTO resale_pulls (source, at, total, added, repriced, gone, ms, complete) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
     // Open lots whose page links to a report not read yet (or another one than the one read).
     reportsDue: db.prepare(`SELECT l.id, json_extract(l.detail, '$.inspectionReport') AS url FROM lots l LEFT JOIN reports r ON r.lot_id = l.id
       WHERE l.status = 'open' AND json_extract(l.detail, '$.inspectionReport') IS NOT NULL
@@ -750,26 +756,40 @@ export function openStore(path: string) {
     },
 
     /**
-     * Applies a full reading of a resale site: adds new listings, writes down price changes,
-     * and marks the listings that left the site as gone (sold or taken down).
+     * Applies a reading of a resale site: adds new listings, writes down price changes, and marks the listings that left
+     * the market as gone: marked sold by the site (soldOnSite), or missing from this reading, or from this one and the one
+     * before (`missesToGo` 2) on a site whose pages move while they are read. A reading that is not `complete` (it
+     * stopped early) marks none gone for being missing, and the next reading does not count it.
      */
-    applyResale(source: string, items: { listing: ResaleListing; raw: unknown }[], now: string): ResalePull {
+    applyResale(source: string, items: { listing: ResaleListing; raw: unknown }[], now: string, missesToGo = 1, complete = true): ResalePull {
       return tx(() => {
-        const res: ResalePull = { total: items.length, added: 0, repriced: 0, gone: 0 };
+        const res: ResalePull = { total: items.length, added: 0, repriced: 0, gone: 0, complete };
         const seen = new Set<string>();
         for (const { listing: l, raw } of items) {
           seen.add(l.id);
           const old = q.getResale.get(source, l.id) as unknown as ResaleRow | undefined;
           const fields = [l.make, l.model, l.year, l.variant, l.fuel, l.km, l.price, l.priceBefore, l.specs, l.city, l.siteStatus, l.url, l.image, JSON.stringify(raw)] as const;
+          // Still in the site's search, but marked sold (soldOnSite): gone from the market, from the first reading that showed it so.
+          const sold = soldOnSite(l);
           if (!old) {
             q.insertResale.run(source, l.id, ...fields, now, now, now);
             q.resalePrice.run(source, l.id, now, l.price);
             q.resaleStatus.run(source, l.id, now, l.siteStatus);
             res.added += 1;
+            if (sold) q.resaleGone.run(now, now, source, l.id);
             continue;
           }
           const repriced = old.price !== l.price;
           const changed = repriced || old.status !== 'listed' || old.km !== l.km || old.site_status !== l.siteStatus;
+          if (sold) {
+            // It left the market at this reading, last seen for sale at the one before: its fields stay as they were then.
+            if (old.status !== 'gone') {
+              q.resaleSold.run(now, now, l.siteStatus, source, l.id);
+              res.gone += 1;
+            }
+            if (old.site_status !== l.siteStatus) q.resaleStatus.run(source, l.id, now, l.siteStatus);
+            continue;
+          }
           q.updateResale.run(...fields, now, changed ? now : old.changed_at, source, l.id);
           if (repriced) {
             q.resalePrice.run(source, l.id, now, l.price);
@@ -777,11 +797,14 @@ export function openStore(path: string) {
           }
           if (old.site_status !== l.siteStatus) q.resaleStatus.run(source, l.id, now, l.siteStatus);
         }
-        const listed = q.listedIds.all(source) as unknown as { id: string }[];
+        const listed = q.listedIds.all(source) as unknown as { id: string; last_seen_at: string }[];
+        const before = (q.lastResalePullOf.get(source) as { at: string | null } | undefined)?.at ?? null;
         // As for the auction list: a much shorter reading is more likely a hiccup than cars leaving.
-        if (items.length >= listed.length * 0.5) {
-          for (const { id } of listed) {
+        if (complete && items.length >= listed.length * 0.5) {
+          for (const { id, last_seen_at: seenAt } of listed) {
             if (seen.has(id)) continue;
+            // Seen in the reading before: it may only have moved between two pages.
+            if (missesToGo > 1 && (before === null || seenAt >= before)) continue;
             q.resaleGone.run(now, now, source, id);
             res.gone += 1;
           }
@@ -791,7 +814,7 @@ export function openStore(path: string) {
     },
 
     logResalePull(source: string, at: string, res: ResalePull, ms: number) {
-      q.resalePull.run(source, at, res.total, res.added, res.repriced, res.gone, ms);
+      q.resalePull.run(source, at, res.total, res.added, res.repriced, res.gone, ms, res.complete ? 1 : 0);
     },
 
     /** Resale listings, as the collector keeps them. */

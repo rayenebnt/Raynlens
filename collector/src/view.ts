@@ -345,15 +345,21 @@ const PICKUPS = /^(hilux|navara|ranger|d-?max|l200|triton|tacoma|tundra|frontier
 
 /**
  * The model resale sites know: a "K5 GT-Line" is valued as a K5 when only K5s are for sale. A word that names another
- * vehicle is kept (a "Patrol Pickup" is not valued as a Patrol), unless the model is a pickup by itself.
+ * vehicle is kept (a "Patrol Pickup" is not valued as a Patrol), unless the model is a pickup by itself. The year tells
+ * a car known under another name from a given year (compare.ts carKey: a Rogue from 2014 is an X-Trail).
  */
-export function modelFor(index: { exact: { has(key: string): boolean } }, make: string | null, model: string | null): string | null {
+export function modelFor(
+  index: { exact: { has(key: string): boolean } },
+  make: string | null,
+  model: string | null,
+  year: number | null = null,
+): string | null {
   if (!make || !model) return model;
   const words = model.split(/\s+/);
   for (let n = words.length; n >= 1; n--) {
     const m = words.slice(0, n).join(' ');
     if (words.slice(n).some((w) => BODY_WORDS.test(w)) && !PICKUPS.test(m)) break;
-    const k = carKey(make, m);
+    const k = carKey(make, m, year);
     if (k && index.exact.has(k)) return m;
   }
   return model;
@@ -425,7 +431,7 @@ export function mhLotView(
     report: null,
     detailsAt: c.readAt ?? null,
     resale: resaleValue(
-      { make, model: modelFor(index, make, model), year: c.year, km, specs: specs === 'us' ? 'imported' : specs, title, flags, notes: [], defects: heavy, risks: repairs.risks },
+      { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: specs === 'us' ? 'imported' : specs, title, flags, notes: [], defects: heavy, risks: repairs.risks },
       index,
     ),
     repairs,
@@ -621,7 +627,7 @@ export function awLotView(c: AwShownCar, index: ListingIndex, book: RepairBook =
     report: report && d?.report ? d.report : null,
     detailsAt: c.dataAt,
     resale: resaleValue(
-      { make, model: modelFor(index, make, model), year: l.year, km, specs, title, flags: [], notes: [], defects: [], risks: repairs?.risks ?? [] },
+      { make, model: modelFor(index, make, model, l.year), year: l.year, km, specs, title, flags: [], notes: [], defects: [], risks: repairs?.risks ?? [] },
       index,
     ),
     repairs,

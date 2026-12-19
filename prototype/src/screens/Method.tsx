@@ -51,7 +51,7 @@ function here(k: Def, car: Valued, t: T, f: Fmt) {
   const v = (s: string) => <b className="num">{s}</b>;
   switch (k) {
     case 'resale':
-      return <Tpl text={t('me.resale.s')} parts={{ n: f.num(car.compsTotal), aed: v(f.aed(car.resale)) }} />;
+      return <Tpl text={t('me.resale.s', { n: car.compsTotal, aed: '{aed}' })} parts={{ aed: v(f.aed(car.resale)) }} />;
     case 'likely':
       return t('me.likely.s');
     case 'recent':

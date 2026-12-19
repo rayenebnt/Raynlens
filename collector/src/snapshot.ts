@@ -8,7 +8,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { HISTORY_DAYS, indexListings } from './compare.ts';
+import { HISTORY_DAYS, indexListings, resaleSourcesOf } from './compare.ts';
 import { config } from './config.ts';
 import { getBytes } from './http.ts';
 import { photoAt } from './normalize.ts';
@@ -134,7 +134,7 @@ async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>
   return { spots, soon };
 }
 
-// How cars like each lot sold lately: Emirates Auction lots followed to their end, Cars24 listings that left the site.
+// How cars identical to each lot sold lately: Emirates Auction lots followed to their end, resale listings that left their site.
 const recentIndex = indexRecent(store.closedSince(new Date(now - HISTORY_DAYS * 86_400_000).toISOString()), listings, new Date(now));
 const base: Omit<SnapshotLot, 'photo'>[] = [...viewed.map((x) => x.view), ...mhViewed.map((x) => x.view), ...awViewed.map((x) => x.view)].map(
   (v) => withRecent(v, recentIndex),
@@ -190,7 +190,7 @@ const snapshot: Snapshot = {
   auction: { name: 'Emirates Auction', open: open.length, cars: rows.length, withDetails: rows.filter((r) => r.detail).length },
   marhaba: hallSalesOf(mhSales, mhLots, store.lastMhPullAt(), now),
   wataneya: tenderSalesOf(awLots, store.awOpenCount(at), store.lastAwPullAt(), now),
-  resale: [{ name: 'Cars24', listed: index.listed }],
+  resale: resaleSourcesOf(index),
   photoSheets: SHEETS,
   lots,
   repairPrices: repairPricesOf(book),
@@ -210,13 +210,13 @@ for (const [house, list] of [
     `snapshot: ${house} ${list.length} lots · ${valued.length} with a resale value ` +
       `(${valued.filter((l) => l.resale.conf === 'high').length} high, ${valued.filter((l) => l.resale.conf === 'medium').length} medium, ` +
       `${valued.filter((l) => l.resale.conf === 'low').length} low) · no value: ${why('unknown_car')} car unknown, ` +
-      `${why('not_comparable')} not comparable, ${why('too_far')} only cars more than four years apart, ${why('no_comparables')} nothing to compare with`,
+      `${why('not_comparable')} not comparable, ${why('no_km')} mileage unknown, ${why('not_enough')} fewer than two identical cars`,
   );
 }
 const { totals } = recentIndex;
 console.log(
-  `recent sales: ${totals.results} Emirates Auction lots followed to their end, ${totals.departures} Cars24 listings gone ` +
-    `(${totals.reserved} reserved before) · ${lots.filter((l) => l.recent?.resultsAll).length} lots with auction results, ` +
+  `recent sales: ${totals.results} Emirates Auction lots followed to their end, ${totals.departures} resale listings gone ` +
+    `(${totals.reserved} reserved before, ${totals.sold} marked sold) · ${lots.filter((l) => l.recent?.resultsAll).length} lots with auction results, ` +
     `${lots.filter((l) => l.recent?.departuresAll).length} with resale departures`,
 );
 const fromReport = lots.filter((l) => l.repairs?.basis === 'report');

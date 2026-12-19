@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { ResaleListing } from '../src/cars24.ts';
+import type { ResaleListing } from '../src/resale.ts';
 import { pdfOf } from './pdfs.ts';
 
 // Pages read without waiting between requests: the site is a stand-in here.

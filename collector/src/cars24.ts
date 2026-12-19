@@ -1,4 +1,5 @@
 import { getJson } from './http.ts';
+import type { ResaleListing } from './resale.ts';
 
 /**
  * Reads the used cars for sale on Cars24 (UAE) the way its own listing pages do: the site's listing service
@@ -30,34 +31,6 @@ export interface RawCars24Car {
 
 interface RawPage {
   meta?: { page?: { hasMore?: boolean; searchAfter?: unknown; totalElements?: number } };
-}
-
-/** A used car for sale on a resale site, as the collector keeps it. */
-export interface ResaleListing {
-  source: 'cars24';
-  id: string;
-  /** As the site writes them ("MERCEDES-BENZ", "LAND CRUISER"). */
-  make: string;
-  model: string;
-  year: number | null;
-  /** Trim, engine and grade ("Basic • 1.5 L • GL"). */
-  variant: string | null;
-  fuel: string | null;
-  km: number | null;
-  /** Asking price now, AED. */
-  price: number | null;
-  /** The crossed-out price, when the site shows a reduction. */
-  priceBefore: number | null;
-  specs: 'gcc' | 'imported' | null;
-  city: string | null;
-  /** AVAILABLE, RESERVED (a buyer paid a refundable deposit), COMING_SOON… as the site says; for one gone, its last. */
-  siteStatus: string | null;
-  url: string;
-  image: string | null;
-  /** When it was found gone from the site (sold or taken down); absent while it is listed. */
-  goneAt?: string | null;
-  /** For one gone: the last time it was still on the site. It left between then and `goneAt`. */
-  seenAt?: string;
 }
 
 /** The cars of a listing page, wherever the page puts them. */

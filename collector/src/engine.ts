@@ -2,6 +2,9 @@
 // lots, the lot pages, the live bids and the resale sites, keeps them in the store, and says what changed through hooks.
 import { randomUUID } from 'node:crypto';
 import { fromCars24, readCars24 } from './cars24.ts';
+import { fromCarSwitch, readCarSwitch } from './carswitch.ts';
+import { RESALE_NAMES } from './resale.ts';
+import type { ResaleListing, ResaleSource } from './resale.ts';
 import { config } from './config.ts';
 import { createClient } from './ea.ts';
 import { getBytes, Refused, sleep } from './http.ts';
@@ -80,8 +83,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   }
 
   let pausedUntil = 0;
-  // Resale sites have their own pause after a refusal: a refusal there must not stop the auction data.
-  let resalePausedUntil = 0;
+  // Each resale site has its own pause after a refusal: a refusal there must stop neither the auction data nor the other site.
+  const resalePausedUntil = new Map<ResaleSource, number>();
   let stopping = false;
   let wake: (() => void) | null = null;
   const stopped = new Promise<void>((resolve) => (wake = resolve));
@@ -142,32 +145,73 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     }
   }
 
-  /** Reads every used car for sale on the resale sites (Cars24 for now). */
+  /**
+   * The resale sites, read one after the other. CarSwitch's pages move while they are read (new cars come first): a car
+   * missing from one reading may only have moved, so it counts as gone once two readings in a row miss it.
+   */
+  const items = <R>(cars: R[], from: (raw: R) => ResaleListing | null) =>
+    cars.flatMap((raw) => {
+      const listing = from(raw);
+      return listing ? [{ listing, raw }] : [];
+    });
+  const RESALE_SITES: {
+    source: ResaleSource;
+    missesToGo: number;
+    /** `read`: how many cars the site gave, before the collector set aside those it does not keep. */
+    read: () => Promise<{ items: { listing: ResaleListing; raw: unknown }[]; total: number | null; read: number; note?: string }>;
+  }[] = [
+    {
+      source: 'cars24',
+      missesToGo: 1,
+      read: async () => {
+        const { cars, total } = await readCars24();
+        return { total, read: cars.length, items: items(cars, fromCars24) };
+      },
+    },
+    {
+      source: 'carswitch',
+      missesToGo: 2,
+      read: async () => {
+        const { cars, total, pages, stoppedAt } = await readCarSwitch();
+        return { total, read: cars.length, items: items(cars, fromCarSwitch), note: stoppedAt ? `stopped at page ${stoppedAt} of ${pages}` : undefined };
+      },
+    },
+  ];
+  /** Cars move while a site is read: a full reading finds nearly all the cars its search counts, not always each one. */
+  const FULL_READING = 0.9;
+
+  /** Reads every used car for sale on the resale sites; the last site's reading, or null when none was read. */
   async function pullResale(): Promise<ResalePull | null> {
-    if (Date.now() < resalePausedUntil) return null;
-    const t0 = Date.now();
-    try {
-      const { cars, total } = await readCars24();
-      const items = cars.flatMap((raw) => {
-        const listing = fromCars24(raw);
-        return listing ? [{ listing, raw }] : [];
-      });
-      const at = nowIso();
-      const res = store.applyResale('cars24', items, at);
-      store.logResalePull('cars24', at, res, Date.now() - t0);
-      lastResaleAt = at;
-      say(`resale: Cars24 ${res.total} cars of ${total ?? '?'} · ${res.added} new · ${res.repriced} new prices · ${res.gone} gone (${Date.now() - t0} ms)`);
-      tell(hooks.resale, 'cars24', res);
-      return res;
-    } catch (err) {
-      if (err instanceof Refused) {
-        resalePausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
-        say(`REFUSED while reading Cars24: ${err.message}. Its reading waits 30 minutes. If it lasts, ask Cars24 to allow the collector.`);
-      } else {
-        say(`error while reading Cars24: ${(err as Error).message}`);
+    let last: ResalePull | null = null;
+    for (const site of RESALE_SITES) {
+      if (Date.now() < (resalePausedUntil.get(site.source) ?? 0)) continue;
+      const name = RESALE_NAMES[site.source];
+      const t0 = Date.now();
+      try {
+        const { items, total, read, note } = await site.read();
+        const at = nowIso();
+        const complete = total === null || read >= total * FULL_READING;
+        const res = store.applyResale(site.source, items, at, site.missesToGo, complete);
+        store.logResalePull(site.source, at, res, Date.now() - t0);
+        lastResaleAt = at;
+        say(
+          `resale: ${name} ${res.total} cars of ${total ?? '?'} · ${res.added} new · ${res.repriced} new prices · ${res.gone} gone` +
+            (complete ? '' : ' · incomplete reading: none marked gone') +
+            (note ? ` · ${note}` : '') +
+            ` (${Date.now() - t0} ms)`,
+        );
+        tell(hooks.resale, site.source, res);
+        last = res;
+      } catch (err) {
+        if (err instanceof Refused) {
+          resalePausedUntil.set(site.source, Date.now() + PAUSE_AFTER_REFUSAL_MS);
+          say(`REFUSED while reading ${name}: ${err.message}. Its reading waits 30 minutes. If it lasts, ask ${name} to allow the collector.`);
+        } else {
+          say(`error while reading ${name}: ${(err as Error).message}`);
+        }
       }
-      return null;
     }
+    return last;
   }
 
   /** Reads Marhaba's sales, its car lists when due, and the pages of its cars to come that are new, changed or due (marhaba.ts). */
@@ -433,7 +477,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         lastListAt,
         lastResaleAt,
         pausedUntil: iso(pausedUntil),
-        resalePausedUntil: iso(resalePausedUntil),
+        resalePausedUntil: iso(Math.max(0, ...resalePausedUntil.values())),
         lastMarhabaAt: lastMhAt,
         marhabaPausedUntil: iso(mhPausedUntil),
         lastWataneyaAt: lastAwAt,

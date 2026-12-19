@@ -35,8 +35,10 @@ import { Hide, Tpl, useLocked } from '../../components/lock';
 import { Roll, RollHide, useFx } from '../../components/fx';
 import { Unlock } from './Unlock';
 import { againText, branchText, houseName, lotText, priceKey } from '../../lib/house';
+import { identicalTo, RESALE_NAMES } from '../../lib/snapshot';
 
-// The pieces of the car analysis (screen 4), from the lot page on Emirates Auction and the cars for sale on Cars24.
+// The pieces of the car analysis (screen 4), from the lot page at its auction house and the identical cars for sale on the
+// resale sites (Cars24, CarSwitch).
 // Inside <Locked on>, the paid figures blur and the advice gives way to the free analysis and the offers (screen 5).
 // A car without a resale value has no analysis to lock: its page shows the lot's facts, fees and deposit.
 
@@ -710,10 +712,17 @@ export function OfferVerdict({ car }: { car: Valued }) {
   );
 }
 
-/** In place of the verdict, for a car without a resale value: why, and what the page still gives. */
+/** The reason a car has no resale value, in a sentence: for too few identical cars, which ones were looked for. */
+export function noValueText(car: Car, t: T, f: Fmt, lang: Lang): string {
+  if (car.none === 'not_comparable' && heavyOf(car).length > 0) return t('nv.heavyMh', { words: heavyWords(car, lang) });
+  if (car.none === 'not_enough') return t('nv.not_enough', { ...sameAs(car, f), n: car.compsTotal });
+  return t(`nv.${car.none ?? 'no_km'}`);
+}
+
+/** In place of the verdict, for a car without a resale value: why, the one identical car for sale if there is one, and what the page still gives. */
 export function NoValue({ car }: { car: Car }) {
-  const { t, lang } = useApp();
-  const heavy = car.none === 'not_comparable' && heavyOf(car).length > 0;
+  const { t, f, lang } = useApp();
+  const alone = car.none === 'not_enough' ? car.comps : [];
   return (
     <section className="verdict is-none" aria-labelledby="v-title">
       <header className="verdict__head">
@@ -722,11 +731,22 @@ export function NoValue({ car }: { car: Car }) {
         </h2>
         <BandChip band="none" label={car.none === 'no_price' ? t('band.noPrice') : undefined} />
       </header>
-      <p className="advice">
-        {heavy
-          ? t('nv.heavyMh', { words: heavyWords(car, lang) })
-          : t(`nv.${car.none ?? 'no_comparables'}`, { name: car.name, year: car.year ?? '', nearest: car.nearest ?? '' })}
-      </p>
+      <p className="advice">{noValueText(car, t, f, lang)}</p>
+      {alone.length > 0 && (
+        <ul className="nv-comps" aria-label={t('nv.aloneCap')}>
+          {alone.map((c) => (
+            <li key={`${c.source}-${c.id}`}>
+              <Out className="c-link" href={c.url}>
+                <b>{[c.model, c.year, f.km(c.km)].filter(Boolean).join(' · ')}</b>
+              </Out>
+              <span className="num">
+                <Hide>{f.aed(c.price)}</Hide>
+              </span>
+              <small>{[RESALE_NAMES[c.source], c.city, goneText(c, t)].filter(Boolean).join(' · ')}</small>
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="verdict__next">{t(car.hall && !car.bid ? 'nv.nextHall' : 'nv.next')}</p>
     </section>
   );
@@ -955,16 +975,12 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'km':
       return t('w.km.d', { km: car.km !== null ? f.km(car.km) : '' });
     case 'conf':
-      // What made the confidence low: few cars, cars years apart, other versions, or the car itself.
+      // What made the confidence low: two identical cars only, or the car itself.
       return car.valueNotes.includes('flood') || car.valueNotes.includes('no_start')
         ? t(car.house === 'mh' ? 'w.conf.declared' : 'w.conf.report')
         : car.valueNotes.includes('few')
-        ? t('w.conf.d', { c: car.compsTotal })
-        : car.valueNotes.includes('far_years')
-          ? t('w.conf.far')
-          : car.valueNotes.includes('family')
-            ? t('w.conf.family')
-            : t('w.conf.other');
+          ? t('w.conf.d', { c: car.compsTotal })
+          : t('w.conf.other');
     case 'noReport':
       if (car.repairs?.basis === 'damage') return t('w.noReport.damage');
       return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
@@ -1199,7 +1215,7 @@ export function Breakdown({ car, offer = false }: { car: Valued; offer?: boolean
         </div>
         <p className="blk__how">
           <Tpl
-            text={t('b.resaleHow', { n: car.compsTotal, low: '{low}', high: '{high}' })}
+            text={t('b.resaleHow', { n: car.compsTotal, ...sameAs(car, f), low: '{low}', high: '{high}' })}
             parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
           />
         </p>
@@ -1524,7 +1540,14 @@ export function Deposit({ car }: { car: Car }) {
   );
 }
 
-/** The cars for sale on Cars24 this value comes from, closest first; each opens its listing. */
+/** What "identical" meant for this car, for a sentence: its name, the years and the band of mileage compared. */
+export function sameAs(car: Pick<Car, 'name' | 'year' | 'km'>, f: Fmt) {
+  if (car.year === null || car.km === null) return { name: car.name, y1: '', y2: '', k1: '', k2: '' };
+  const { y1, y2, k1, k2 } = identicalTo(car.year, car.km);
+  return { name: car.name, y1, y2, k1: f.num(k1), k2: f.num(k2) };
+}
+
+/** The identical cars for sale (Cars24, CarSwitch) this value comes from, closest first; each opens its listing. */
 export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; id?: string; all?: boolean }) {
   const { t } = useApp();
   const locked = useLocked();
@@ -1645,11 +1668,15 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
   );
 }
 
+/** An identical car no longer for sale: marked sold by its site, or gone from it. */
+const goneText = (c: Comp, t: T) => (c.sold ? t('b.compSold') : c.gone ? t('b.compGone') : null);
+
 export function CompRow({ c }: { c: Comp }) {
   const { t, f } = useApp();
-  // Another version of the model says which; a listing that left the site says so.
-  const name = c.model ? [c.model, c.variant].filter(Boolean).join(' · ') : (c.variant ?? 'Cars24');
-  const where = [c.city, c.gone ? t('b.compGone') : null].filter(Boolean).join(' · ');
+  // Its site and city; a listing that left the site says so. The same car under another name says that name first.
+  const site = RESALE_NAMES[c.source];
+  const name = [c.model, c.variant].filter(Boolean).join(' · ') || site;
+  const where = [site, c.city, goneText(c, t)].filter(Boolean).join(' · ');
   return (
     <tr className={cx(c.gone && 'is-gone')}>
       <td className="c-name">
@@ -1659,7 +1686,7 @@ export function CompRow({ c }: { c: Comp }) {
         {where && <small>{where}</small>}
       </td>
       <td className="c-year num">{c.year}</td>
-      <td className="c-km num">{c.km !== null ? f.km(c.km) : '—'}</td>
+      <td className="c-km num">{f.km(c.km)}</td>
       <td className="c-price num ta-e" data-label={t('th.price')}>
         <Hide>{f.aed(c.price)}</Hide>
       </td>

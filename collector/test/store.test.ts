@@ -142,10 +142,10 @@ test('resale listings: new ones, new prices, and those that leave the site', () 
     raw: { appointmentId: id },
   });
   let r = s.applyResale('cars24', [listing('a', 150_000), listing('b', 140_000), listing('c', 145_000)], T1);
-  assert.deepEqual(r, { total: 3, added: 3, repriced: 0, gone: 0 });
+  assert.deepEqual(r, { total: 3, added: 3, repriced: 0, gone: 0, complete: true });
   // b drops its price; c leaves the site.
   r = s.applyResale('cars24', [listing('a', 150_000), listing('b', 135_000)], T2);
-  assert.deepEqual(r, { total: 2, added: 0, repriced: 1, gone: 1 });
+  assert.deepEqual(r, { total: 2, added: 0, repriced: 1, gone: 1, complete: true });
   assert.deepEqual(s.resaleListings().map((l) => [l.id, l.price]), [['a', 150_000], ['b', 135_000]]);
   assert.deepEqual(s.resaleListings('gone').map((l) => l.id), ['c']);
   // Values compare with the listings on the site and with those that left it in the last 180 days.
@@ -157,6 +157,93 @@ test('resale listings: new ones, new prices, and those that leave the site', () 
   r = s.applyResale('cars24', [], AFTER_END);
   assert.equal(r.gone, 0);
   assert.equal(s.resaleListings().length, 2);
+  s.close();
+});
+
+test('resale listings on a site whose pages move: gone once two readings in a row miss them', () => {
+  const s = openStore(':memory:');
+  const listing = (id: string) => ({
+    listing: {
+      source: 'carswitch' as const, id, make: 'NISSAN', model: 'PATROL', year: 2019, variant: null, fuel: null, km: 90_000, price: 150_000,
+      priceBefore: null, specs: 'gcc' as const, city: 'Dubai', siteStatus: 'published', url: `https://example.com/${id}`, image: null,
+    },
+    raw: { id },
+  });
+  const T3 = '2026-12-17T09:00:00.000Z';
+  const T4 = '2026-12-17T10:00:00.000Z';
+  const read = (ids: string[], at: string, complete = true) => {
+    const r = s.applyResale('carswitch', ids.map(listing), at, 2, complete);
+    s.logResalePull('carswitch', at, r, 1);
+    return r;
+  };
+  read(['a', 'b', 'c'], T1);
+  // b is missed once (it moved between two pages while they were read): still listed.
+  assert.equal(read(['a', 'c'], T2).gone, 0);
+  assert.equal(read(['a', 'b', 'c'], T3).gone, 0);
+  // c is missed twice in a row: it left the site, after it was last seen at T3.
+  assert.equal(read(['a', 'b'], T4).gone, 0);
+  // A reading that stopped early marks none gone, and does not count: c's second miss comes with the next full reading.
+  const r = read(['a', 'b'], '2026-12-17T10:30:00.000Z', false);
+  assert.deepEqual([r.gone, r.complete], [0, false]);
+  assert.equal(s.db.prepare(`SELECT complete FROM resale_pulls WHERE at = '2026-12-17T10:30:00.000Z'`).get()?.complete, 0);
+  assert.equal(read(['a', 'b'], '2026-12-17T11:00:00.000Z').gone, 1);
+  assert.deepEqual(s.resaleListings('gone').map((l) => [l.id, l.seenAt]), [['c', T3]]);
+  s.close();
+});
+
+test('resale listings: a reading that stopped early leaves every listing on the site', () => {
+  const s = openStore(':memory:');
+  const listing = (id: string) => ({
+    listing: {
+      source: 'carswitch' as const, id, make: 'NISSAN', model: 'PATROL', year: 2019, variant: null, fuel: null, km: 90_000, price: 150_000,
+      priceBefore: null, specs: 'gcc' as const, city: 'Dubai', siteStatus: 'published', url: `https://example.com/${id}`, image: null,
+    },
+    raw: { id },
+  });
+  const ids = ['a', 'b', 'c', 'd'];
+  const read = (seen: string[], at: string, complete: boolean) => {
+    const r = s.applyResale('carswitch', seen.map(listing), at, 2, complete);
+    s.logResalePull('carswitch', at, r, 1);
+    return r;
+  };
+  read(ids, T1, true);
+  // Two readings in a row stop at the same page: c and d were not reached, not gone.
+  assert.equal(read(['a', 'b', 'c'], T2, false).gone, 0);
+  assert.equal(read(['a', 'b', 'c'], '2026-12-17T09:00:00.000Z', false).gone, 0);
+  assert.equal(s.resaleListings().length, 4);
+  // The next full reading misses d once: still listed, since the last full reading saw it.
+  assert.equal(read(['a', 'b', 'c'], '2026-12-17T10:00:00.000Z', true).gone, 0);
+  assert.equal(read(['a', 'b', 'c'], '2026-12-17T11:00:00.000Z', true).gone, 1);
+  s.close();
+});
+
+test('resale listings the site marks sold (CarSwitch "delisted") leave the market at once', () => {
+  const s = openStore(':memory:');
+  const listing = (id: string, siteStatus: string, price = 150_000) => ({
+    listing: {
+      source: 'carswitch' as const, id, make: 'NISSAN', model: 'PATROL', year: 2019, variant: null, fuel: null, km: 90_000, price,
+      priceBefore: null, specs: 'gcc' as const, city: 'Dubai', siteStatus, url: `https://example.com/${id}`, image: null,
+    },
+    raw: { id },
+  });
+  const T3 = '2026-12-17T09:00:00.000Z';
+  const read = (items: ReturnType<typeof listing>[], at: string) => {
+    const r = s.applyResale('carswitch', items, at, 2);
+    s.logResalePull('carswitch', at, r, 1);
+    return r;
+  };
+  read([listing('a', 'published'), listing('b', 'published')], T1);
+  // a is marked sold (at a lower price, which is not kept); c comes already sold.
+  const r = read([listing('a', 'delisted', 140_000), listing('b', 'published'), listing('c', 'delisted')], T2);
+  assert.deepEqual([r.added, r.gone], [1, 1]);
+  assert.deepEqual(
+    s.resaleListings('gone').map((l) => [l.id, l.siteStatus, l.price, l.seenAt, l.goneAt]),
+    [['a', 'delisted', 150_000, T1, T2], ['c', 'delisted', 150_000, T2, T2]],
+  );
+  assert.deepEqual(s.resaleListings().map((l) => l.id), ['b']);
+  // Still shown sold at the next reading: gone as it was.
+  assert.equal(read([listing('a', 'delisted'), listing('b', 'published'), listing('c', 'delisted')], T3).gone, 0);
+  assert.deepEqual(s.resaleListings('gone').map((l) => [l.id, l.goneAt]), [['a', T2], ['c', T2]]);
   s.close();
 });
 

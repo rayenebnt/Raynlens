@@ -3,11 +3,14 @@ import { useApp } from '../../lib/app';
 import type { Fmt, Lang } from '../../lib/i18n';
 import { dayIdOf } from '../../lib/sales';
 import { Hide, Tpl } from '../../components/lock';
+import { RESALE_NAMES } from '../../lib/snapshot';
+import { sameAs } from './parts';
 
-// How cars like this one sold lately (collector/src/recent.ts), in the words each source allows: an Emirates Auction lot
-// followed to its end gives its last bid, not a confirmed sale (the seller still has to approve it); a Cars24 listing
-// that left the site was sold or taken down, most likely sold when a buyer had reserved it. Everyone sees them, the
-// visitor included: only the car's own max bid stays for the paid analysis.
+// How cars identical to this one sold lately (collector/src/recent.ts): the same model, built at most a year apart, in
+// the same band of 50,000 km. In the words each source allows: an Emirates Auction lot followed to its end gives its last
+// bid, not a confirmed sale (the seller still has to approve it); a listing that left a resale site (Cars24, CarSwitch)
+// was sold or taken down, most likely sold when a buyer had reserved it. Everyone sees them, the visitor included: only the
+// car's own max bid stays for the paid analysis.
 
 /** The Dubai day of a moment, as a short date: "19 Dec". */
 const dayOf = (iso: string, f: Fmt) => f.date(dayIdOf(Date.parse(iso)));
@@ -20,8 +23,8 @@ const aedRange = (low: number, high: number, f: Fmt, lang: Lang) => {
 
 export function RecentSales({ car }: { car: Car }) {
   const { t, f, lang } = useApp();
-  // A car with no make, model or year, or one that does not run, has nothing to compare with.
-  if (car.none === 'unknown_car' || car.none === 'not_comparable') return null;
+  // A car with no make, model or year, one that does not run, or one without a mileage to trust has no identical car.
+  if (car.none === 'unknown_car' || car.none === 'not_comparable' || car.none === 'no_km') return null;
   const r = car.recent;
   const max = isValued(car) ? car.maxBid : isSealed(car) ? car.later.maxBid : null;
   const nResults = r?.resultsAll ?? 0;
@@ -34,7 +37,7 @@ export function RecentSales({ car }: { car: Car }) {
           {t('rs.title')}
         </h2>
       </div>
-      <p className="rsales__sub">{t('rs.sub', { n: r?.years ?? 2 })}</p>
+      <p className="rsales__sub">{t('rs.sub', sameAs(car, f))}</p>
 
       <div className="blk">
         <div className="blk__head">
@@ -64,6 +67,7 @@ export function RecentSales({ car }: { car: Car }) {
         <p className="blk__how">
           {nGone === 0 ? t('rs.resaleNone') : t('rs.goneSum', { n: nGone })}
           {r && r.reservedAll > 0 && ` ${t('rs.reservedSum', { r: r.reservedAll })}`}
+          {r && (r.soldAll ?? 0) > 0 && ` ${t('rs.soldSum', { s: r.soldAll ?? 0 })}`}
         </p>
         {r && r.departures.length > 0 && <DeparturesTable rows={r.departures} />}
         <p className="blk__src muted">{t('rs.resaleHow')}</p>
@@ -94,6 +98,7 @@ function ResultsTable({ rows }: { rows: AuctionResult[] }) {
             <td className="c-date num">{dayOf(x.at, f)}</td>
             <td className="c-year num">
               {x.year}
+              {x.model && <small className="rsales__tag">{x.model}</small>}
               {(x.specs === 'us' || x.specs === 'imported') && <small className="rsales__tag">{t('rs.import')}</small>}
               {x.accident && <small className="rsales__tag">{t('rs.accident')}</small>}
             </td>
@@ -129,12 +134,18 @@ function DeparturesTable({ rows }: { rows: Departure[] }) {
           const seen = dayOf(x.seen, f);
           const gone = dayOf(x.gone, f);
           return (
-            <tr key={x.id}>
+            <tr key={`${x.source}-${x.id}`}>
               <td className="c-date num">{seen === gone ? gone : `${seen} – ${gone}`}</td>
-              <td className="c-year num">{x.year}</td>
+              <td className="c-year num">
+                {x.year}
+                {x.model && <small className="rsales__tag">{x.model}</small>}
+              </td>
               <td className="c-km num">{x.km !== null ? f.km(x.km) : '—'}</td>
               <td className="c-days">
-                <span className={x.reserved ? 'rsales__st is-reserved' : 'rsales__st'}>{t(x.reserved ? 'rs.reserved' : 'rs.gone')}</span>
+                <span className={x.reserved || x.sold ? 'rsales__st is-reserved' : 'rsales__st'}>
+                  {t(x.sold ? 'rs.sold' : x.reserved ? 'rs.reserved' : 'rs.gone')}
+                </span>
+                <small className="rsales__site">{RESALE_NAMES[x.source]}</small>
               </td>
               <td className="c-price num ta-e">{f.aed(x.price)}</td>
             </tr>

@@ -19,13 +19,13 @@ export interface LiteLot {
   /** Resale value, AED; null when Raynlens has none for this car. */
   resale: number | null;
   conf: Conf | null;
-  /** How many cars for sale the value rests on. */
+  /** How many identical cars for sale the value rests on (with none 'not_enough': the one there is, or none). */
   comps: number;
   maxBid: number | null;
   /** Why there is no resale value. */
   none: NoValue | null;
-  /** With none 'too_far': the car's year, and the year of the closest car of this model for sale. */
-  far?: [number, number];
+  /** With none 'not_enough': the car's year and mileage, which name the identical cars looked for. */
+  same?: [number, number];
   /** Its fees, VAT and yard: an index in Lite.bases (most lots share Emirates Auction's standard terms). */
   basis: number;
   /** Repairs counted, AED: from its inspection report ('report') or typical of inspected cars like it ('typical'). */
@@ -82,7 +82,7 @@ export function liteOf(snap: Snapshot): Lite {
       comps: c.compsTotal,
       maxBid: c.maxBid ?? c.later?.maxBid ?? null,
       none: c.none,
-      ...(c.none === 'too_far' && c.year !== null && c.nearest !== null ? { far: [c.year, c.nearest] as [number, number] } : {}),
+      ...(c.none === 'not_enough' && c.year !== null && c.km !== null ? { same: [c.year, c.km] as [number, number] } : {}),
       basis: i,
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,

@@ -94,27 +94,43 @@ export interface Fees {
 
 export type Confidence = 'high' | 'medium' | 'low';
 /**
- * no_price: the site's own reason, for a car of a live sale with no price yet (no starting price, no bid); sealed: a car
- * sold by sealed offers, which has no price to judge (Al Wataneya): its value gives the highest offer to make.
+ * A value compares a car with identical cars for sale only: the same make and model, built at most a year apart
+ * (IDENTICAL_YEARS), in the same band of 50,000 km (KM_BAND). no_km: the auction gives no mileage to trust, so no band;
+ * not_enough: fewer than two identical cars for sale (`count` and `comps` hold the one there is). no_price: the site's own
+ * reason, for a car of a live sale with no price yet (no starting price, no bid); sealed: a car sold by sealed offers, which
+ * has no price to judge (Al Wataneya): its value gives the highest offer to make.
  */
-export type NoValue = 'unknown_car' | 'not_comparable' | 'no_comparables' | 'too_far' | 'no_price' | 'sealed';
-export type ValueNote = 'km_unknown' | 'imported' | 'condition' | 'wide_years' | 'far_years' | 'family' | 'few' | 'flood' | 'no_start';
+export type NoValue = 'unknown_car' | 'not_comparable' | 'no_km' | 'not_enough' | 'no_price' | 'sealed';
+export type ValueNote = 'imported' | 'condition' | 'few' | 'flood' | 'no_start';
+
+export const KM_BAND = 50_000;
+export const IDENTICAL_YEARS = 1;
+/** The cars identical to one built in `year` with `km` on the clock: their years and their band of mileage. */
+export function identicalTo(year: number, km: number) {
+  const k1 = Math.floor(km / KM_BAND) * KM_BAND;
+  return { y1: year - IDENTICAL_YEARS, y2: year + IDENTICAL_YEARS, k1, k2: k1 + KM_BAND };
+}
+
+/** The used-car sites whose asking prices the values compare with. */
+export type ResaleSource = 'cars24' | 'carswitch';
+export const RESALE_NAMES: Record<ResaleSource, string> = { cars24: 'Cars24', carswitch: 'CarSwitch' };
 
 export interface Comparable {
-  source: 'cars24';
+  source: ResaleSource;
   id: string;
-  /** As the site writes it, when it is another version of the lot's model ("S 560" for an S 500). */
-  model?: string;
   year: number;
-  km: number | null;
+  km: number;
   variant: string | null;
   city: string | null;
   price: number;
   /** The price brought to the lot's year and mileage. */
   adjusted: number;
   url: string;
-  /** No longer on the site: sold, or taken down. */
+  /** No longer on the site: sold, or taken down; `sold` when the site marked it sold (CarSwitch). */
   gone?: true;
+  sold?: true;
+  /** The same car under another name (an X-Trail beside a Rogue): the name the site gives it. */
+  model?: string;
 }
 
 export interface ResaleValue {
@@ -126,8 +142,6 @@ export interface ResaleValue {
   none: NoValue | null;
   notes: ValueNote[];
   comps: Comparable[];
-  /** With `too_far`: the year of the closest car of this model for sale. */
-  nearest?: number;
 }
 
 /**
@@ -145,11 +159,13 @@ export interface AuctionResult {
   bids: number;
   /** UTC: when it closed. */
   at: string;
+  /** The same car under another name (an X-Trail beside a Rogue): the name the lot had. */
+  model?: string;
 }
 
 /** A resale listing like the car that left the site: sold, or taken down; most likely sold when a buyer had reserved it. */
 export interface Departure {
-  source: 'cars24';
+  source: ResaleSource;
   id: string;
   year: number;
   km: number | null;
@@ -157,9 +173,13 @@ export interface Departure {
   /** AED: its last asking price. */
   price: number;
   reserved?: true;
+  /** The site marked it sold (CarSwitch). */
+  sold?: true;
   /** UTC: the last time it was on the site, and when it was found gone. */
   seen: string;
   gone: string;
+  /** The same car under another name (an X-Trail beside a Rogue): the name the site gave it. */
+  model?: string;
 }
 
 /** How cars like a lot sold lately: the closest of each kind (four at most), how many in all, the range of the results. */
@@ -171,8 +191,7 @@ export interface RecentSales {
   departures: Departure[];
   departuresAll: number;
   reservedAll: number;
-  /** Built within this many years of the car: one or two. */
-  years: number;
+  soldAll?: number;
 }
 
 export type CarClass = 'A' | 'B' | 'C' | 'D';
@@ -397,7 +416,7 @@ export interface Snapshot {
   lots: SnapshotLot[];
   repairPrices: RepairPrices;
   /** The recent sales the lots are compared with, in all: auction results, and listings gone (some reserved before). */
-  recentTotals?: { results: number; departures: number; reserved: number };
+  recentTotals?: { results: number; departures: number; reserved: number; sold?: number };
   live?: LiveCursor;
 }
 

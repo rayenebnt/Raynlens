@@ -31,7 +31,7 @@ export const EN_H = {
     'Good deals at the current bid or the starting price: those whose bid has already risen first, then by closing or sale time.',
   'pk.g.goodHall': 'A margin of about 10% or more at the starting price.',
   'pk.g.goodBoth': 'A margin of about 10% or more at the current bid or the starting price.',
-  'pk.g.noneNoPrice': 'No comparable car for sale on Cars24, a car that does not run, or no price yet: no max bid.',
+  'pk.g.noneNoPrice': 'Fewer than two identical cars for sale, no mileage to trust, a car that does not run, or no price yet: no max bid.',
   'h.eaWhat': 'Lots close one by one',
   // How bids are made, online or in person in the hall (WayTags), and the two parts of the sales page.
   'way.online': 'Online',
@@ -153,14 +153,14 @@ export const EN_H = {
   'b.depositMh':
     'Marhaba asks a refundable deposit of {aed} to bid in the hall (the red paddle): up to 4 cars, or 100,000 AED in all. Online, 5,000 AED lets you bid up to 70,000 AED on a car.',
   'b.payMh': 'Pay in full within 7 days of the sale. From the 11th day, storage costs 25 AED a day.',
-  // Recent sales of cars like this one (screens/car/recent.tsx)
+  // Recent sales of cars identical to this one (screens/car/recent.tsx)
   'rs.title': 'Recent sales',
-  'rs.sub': 'Cars like this one: the same model, built within {n|one:a year|other:# years} of it.',
+  'rs.sub': 'Cars identical to this one: {name} from {y1} to {y2}, with {k1} to {k2} km.',
   'rs.auction': 'At auction',
-  'rs.auctionCap': 'Auction results of cars like this one',
-  'rs.auctionNone': 'No car like this one has closed at auction yet.',
-  'rs.auctionOne': 'A car like this one closed at this price.',
-  'rs.auctionSum': '{n|one:# car like this one|other:# cars like this one} closed in this range.',
+  'rs.auctionCap': 'Auction results of identical cars',
+  'rs.auctionNone': 'No identical car has closed at auction yet.',
+  'rs.auctionOne': 'An identical car closed at this price.',
+  'rs.auctionSum': '{n|one:# identical car|other:# identical cars} closed in this range.',
   'rs.yourMax': 'Your recommended max bid: {aed}.',
   'rs.yourOffer': 'Your recommended max offer: {aed}.',
   'rs.auctionHow':
@@ -173,23 +173,26 @@ export const EN_H = {
   'rs.bids': '{n|one:# bid|other:# bids}',
   'rs.import': 'Imported',
   'rs.accident': 'Accident',
-  'rs.resale': 'Resale · Cars24',
-  'rs.resaleCap': 'Cars24 listings like this one that left the site',
-  'rs.resaleNone': 'No car like this one has left Cars24 yet.',
-  'rs.goneSum': '{n|one:# car like this one left Cars24.|other:# cars like this one left Cars24.}',
-  'rs.reservedSum': '{r|one:# was reserved by a buyer just before: most likely sold.|other:# were reserved by a buyer just before: most likely sold.}',
+  'rs.resale': 'Resale sites',
+  'rs.resaleCap': 'Listings of identical cars that left Cars24 or CarSwitch',
+  'rs.resaleNone': 'No identical car has left Cars24 or CarSwitch yet.',
+  'rs.goneSum': '{n|one:# identical car left Cars24 or CarSwitch.|other:# identical cars left Cars24 or CarSwitch.}',
+  'rs.reservedSum':
+    '{r|one:# was reserved by a buyer just before: most likely sold.|other:# were reserved by a buyer just before: most likely sold.}',
+  'rs.soldSum': '{s|one:# was marked sold by its site.|other:# were marked sold by their site.}',
   'rs.thStatus': 'Status',
   'rs.thPrice': 'Last price',
   'rs.reserved': 'Reserved, then gone',
   'rs.gone': 'Gone',
+  'rs.sold': 'Sold',
   'rs.resaleHow':
-    'The last asking price on Cars24, which sells at the price it shows, warranty included. Reserved: a buyer had paid a refundable deposit, so the car was most likely sold. Gone: sold, or taken down by the seller.',
+    'The last asking price on Cars24 or CarSwitch. Sold: the site marked it sold (CarSwitch). Reserved: a buyer had paid a refundable deposit (Cars24), so the car was most likely sold. Gone: sold, or taken down by the seller.',
   // The method page: recent sales (screens/Method.tsx)
   'me.recent.t': 'Recent sales',
   'me.recent.d':
-    "Cars like this one (the same model, built within a year of it, or two when there are too few) and what became of them. At auction: the Emirates Auction lots Raynlens followed to their close, with their last bid; the seller still has to approve the sale, and Marhaba and Al Wataneya publish no prices. On Cars24: the listings that left the site, with their last asking price; one a buyer had reserved just before was most likely sold. They are there to compare with: they change no number of the analysis.",
+    'Cars identical to this one (the same model, built at most a year apart, in the same band of 50,000 km) and what became of them. At auction: the Emirates Auction lots Raynlens followed to their close, with their last bid; the seller still has to approve the sale, and Marhaba and Al Wataneya publish no prices. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with: they change no number of the analysis.',
   'me.recent.s':
-    'Here: {r|zero:no auction result yet|one:# auction result|other:# auction results} and {d|zero:no Cars24 listing gone yet|one:# Cars24 listing gone|other:# Cars24 listings gone}.',
+    'Here: {r|zero:no auction result yet|one:# auction result|other:# auction results} and {d|zero:no resale listing gone yet|one:# resale listing gone|other:# resale listings gone}.',
 } as const;
 
 export type HKey = keyof typeof EN_H;
@@ -221,7 +224,7 @@ export const FR_H: Record<HKey, string> = {
   'pk.g.goodHall': "Une marge d'environ 10 % ou plus à la mise à prix.",
   'pk.g.goodBoth': "Une marge d'environ 10 % ou plus à l'enchère actuelle ou à la mise à prix.",
   'pk.g.noneNoPrice':
-    "Aucune voiture comparable en vente sur Cars24, une voiture qui ne roule pas, ou pas encore de prix : pas d'enchère max.",
+    "Moins de deux voitures identiques en vente, pas de kilométrage fiable, une voiture qui ne roule pas, ou pas encore de prix : pas d'enchère max.",
   'h.eaWhat': 'Les lots ferment un par un',
   'way.online': 'En ligne',
   'way.hall': 'En présentiel',
@@ -341,14 +344,14 @@ export const FR_H: Record<HKey, string> = {
   'b.depositMh':
     "Marhaba demande une caution remboursable de {aed} pour enchérir en salle (le carton rouge) : jusqu'à 4 voitures, ou 100 000 AED en tout. En ligne, 5 000 AED permettent d'enchérir jusqu'à 70 000 AED par voiture.",
   'b.payMh': 'Paiement complet sous 7 jours après la vente. À partir du 11e jour, le gardiennage coûte 25 AED par jour.',
-  // Ventes récentes de voitures comme celle-ci (screens/car/recent.tsx)
+  // Ventes récentes de voitures identiques à celle-ci (screens/car/recent.tsx)
   'rs.title': 'Ventes récentes',
-  'rs.sub': 'Des voitures comme celle-ci : même modèle, à {n|one:un an|other:# ans} près.',
+  'rs.sub': 'Des voitures identiques à celle-ci : {name} de {y1} à {y2}, entre {k1} et {k2} km.',
   'rs.auction': 'Aux enchères',
-  'rs.auctionCap': "Résultats d'enchères de voitures comme celle-ci",
-  'rs.auctionNone': "Aucune voiture comme celle-ci ne s'est encore arrêtée aux enchères.",
-  'rs.auctionOne': "Une voiture comme celle-ci s'est arrêtée à ce prix.",
-  'rs.auctionSum': '{n|one:# voiture comme celle-ci s’est arrêtée|other:# voitures comme celle-ci se sont arrêtées} dans cette fourchette.',
+  'rs.auctionCap': "Résultats d'enchères de voitures identiques",
+  'rs.auctionNone': "Aucune voiture identique ne s'est encore arrêtée aux enchères.",
+  'rs.auctionOne': "Une voiture identique s'est arrêtée à ce prix.",
+  'rs.auctionSum': '{n|one:# voiture identique s’est arrêtée|other:# voitures identiques se sont arrêtées} dans cette fourchette.',
   'rs.yourMax': 'Votre enchère max conseillée : {aed}.',
   'rs.yourOffer': 'Votre offre max conseillée : {aed}.',
   'rs.auctionHow':
@@ -361,22 +364,24 @@ export const FR_H: Record<HKey, string> = {
   'rs.bids': '{n|one:# offre|other:# offres}',
   'rs.import': 'Importée',
   'rs.accident': 'Accidentée',
-  'rs.resale': 'En revente · Cars24',
-  'rs.resaleCap': 'Annonces Cars24 de voitures comme celle-ci, parties du site',
-  'rs.resaleNone': "Aucune voiture comme celle-ci n'a encore quitté Cars24.",
-  'rs.goneSum': '{n|one:# voiture comme celle-ci a quitté Cars24.|other:# voitures comme celle-ci ont quitté Cars24.}',
+  'rs.resale': 'Sites de revente',
+  'rs.resaleCap': 'Annonces de voitures identiques parties de Cars24 ou de CarSwitch',
+  'rs.resaleNone': "Aucune voiture identique n'a encore quitté Cars24 ou CarSwitch.",
+  'rs.goneSum': '{n|one:# voiture identique a quitté Cars24 ou CarSwitch.|other:# voitures identiques ont quitté Cars24 ou CarSwitch.}',
   'rs.reservedSum':
     '{r|one:# était réservée par un acheteur juste avant : très probablement vendue.|other:# étaient réservées par un acheteur juste avant : très probablement vendues.}',
+  'rs.soldSum': '{s|one:# a été marquée vendue par son site.|other:# ont été marquées vendues par leur site.}',
   'rs.thStatus': 'Statut',
   'rs.thPrice': 'Dernier prix',
   'rs.reserved': 'Réservée puis partie',
   'rs.gone': 'Partie',
+  'rs.sold': 'Vendue',
   'rs.resaleHow':
-    'Le dernier prix affiché sur Cars24, qui vend au prix affiché, garantie comprise. Réservée : un acheteur avait versé un acompte remboursable, la voiture est très probablement vendue. Partie : vendue, ou retirée par le vendeur.',
+    'Le dernier prix affiché sur Cars24 ou CarSwitch. Vendue : le site l’a marquée vendue (CarSwitch). Réservée : un acheteur avait versé un acompte remboursable (Cars24), la voiture est très probablement vendue. Partie : vendue, ou retirée par le vendeur.',
   // La page Méthode : ventes récentes (screens/Method.tsx)
   'me.recent.t': 'Ventes récentes',
   'me.recent.d':
-    "Des voitures comme celle-ci (même modèle, à un an près, ou deux quand elles sont trop peu nombreuses) et ce qu'elles sont devenues. Aux enchères : les lots d'Emirates Auction que Raynlens a suivis jusqu'à leur clôture, avec leur dernière enchère ; la vente reste soumise à l'accord du vendeur, et Marhaba et Al Wataneya ne publient aucun prix. Sur Cars24 : les annonces parties du site, avec leur dernier prix ; celle qu'un acheteur avait réservée juste avant est très probablement vendue. Elles servent à comparer : elles ne changent aucun chiffre de l'analyse.",
+    "Des voitures identiques à celle-ci (même modèle, à un an près, dans la même tranche de 50 000 km) et ce qu'elles sont devenues. Aux enchères : les lots d'Emirates Auction que Raynlens a suivis jusqu'à leur clôture, avec leur dernière enchère ; la vente reste soumise à l'accord du vendeur, et Marhaba et Al Wataneya ne publient aucun prix. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer : elles ne changent aucun chiffre de l'analyse.",
   'me.recent.s':
-    "Ici : {r|zero:aucun résultat d'enchères pour l'instant|one:# résultat d'enchères|other:# résultats d'enchères} et {d|zero:aucune annonce Cars24 partie|one:# annonce Cars24 partie|other:# annonces Cars24 parties}.",
+    "Ici : {r|zero:aucun résultat d'enchères pour l'instant|one:# résultat d'enchères|other:# résultats d'enchères} et {d|zero:aucune annonce de revente partie|one:# annonce de revente partie|other:# annonces de revente parties}.",
 };

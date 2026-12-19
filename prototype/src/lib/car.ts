@@ -158,8 +158,6 @@ export interface Car {
   conf: Conf | null;
   valueNotes: ValueNote[];
   none: NoValue | null;
-  /** With none 'too_far': the year of the closest car of this model for sale. */
-  nearest: number | null;
   /** Costs on top of the current bid. */
   costs: number;
   /** At the current bid. */
@@ -349,8 +347,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     compsTotal: r.count,
     conf: null,
     valueNotes: r.notes,
-    none: unpriced && r.value !== null ? (sealed ? 'sealed' : 'no_price') : (r.none ?? 'no_comparables'),
-    nearest: r.nearest ?? null,
+    none: unpriced && r.value !== null ? (sealed ? 'sealed' : 'no_price') : (r.none ?? 'not_enough'),
     costs: 0,
     profit: null,
     margin: null,
