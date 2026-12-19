@@ -199,6 +199,11 @@ export function mhPhotoName(id: number, url: string): string {
   return `mh-${id}-${createHash('sha256').update(url).digest('hex').slice(0, 10)}.jpg`;
 }
 
+/** The name an Al Wataneya vehicle's photo is kept under, from its address: a new photo gets a new name. */
+export function awPhotoName(lot: number, url: string): string {
+  return `aw-${lot}-${createHash('sha256').update(url).digest('hex').slice(0, 10)}.jpg`;
+}
+
 /** Emirates Auction's titles of the photos that show a car's chassis number (VIN): its plate, and the keys' tag. */
 const SHOWS_VIN = new Set(['VIN on Frame', 'Keys']);
 /** The picture an Emirates Auction photo address names, whatever its size. */

@@ -1,20 +1,23 @@
-import { CAR_BY_ID, isValued } from '../lib/data';
+import { atOffer, CAR_BY_ID, hasAnalysis, isSealed, isValued } from '../lib/data';
 import { cx, isPaid, SAMPLE_LOT, useApp } from '../lib/app';
 import { Icon } from '../components/bits';
 import { Locked } from '../components/lock';
 import { CarMeta } from './list/model';
 import { lotText } from '../lib/house';
-import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoValue, Photo, TotalCost, Verdict, WatchOuts } from './car/parts';
+import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoValue, OfferVerdict, Photo, TotalCost, Verdict, WatchOuts } from './car/parts';
 
 // Screen 4, the car analysis: the photo on the left, the verdict on the right, details below.
 // Screen 5 is the same page for a visitor or a free account: the paid figures blur and the offers take the advice's place.
 // A car without a resale value has nothing to unlock: its page gives the lot's facts, fees and deposit to everyone.
+// A car sold by sealed offers (Al Wataneya) has no price to judge: its verdict is the highest offer to make, and its costs
+// are counted at that offer; it unlocks as a valued car does.
 
 export function CarPage({ id }: { id: string }) {
   const car = CAR_BY_ID.get(id)!;
   const { t, canSee, account } = useApp();
   const valued = isValued(car);
-  const locked = valued && !canSee(id);
+  const offer = isSealed(car) ? atOffer(car) : null;
+  const locked = hasAnalysis(car) && !canSee(id);
   const sample = valued && id === SAMPLE_LOT && !isPaid(account.plan) && account.freeCar !== id;
 
   return (
@@ -49,14 +52,14 @@ export function CarPage({ id }: { id: string }) {
             )}
             <LiveBox car={car} />
             <TotalCost car={car} />
-            {valued ? <Verdict car={car} /> : <NoValue car={car} />}
+            {valued ? <Verdict car={car} /> : offer ? <OfferVerdict car={offer} /> : <NoValue car={car} />}
             <Actions car={car} />
           </aside>
 
           <div className="cmore">
             <WatchOuts car={car} />
             <Details car={car} />
-            {valued ? <Breakdown car={car} /> : <Costs car={car} />}
+            {valued ? <Breakdown car={car} /> : offer ? <Breakdown car={offer} offer /> : <Costs car={car} />}
           </div>
         </div>
 

@@ -8,8 +8,9 @@ import type { RKey } from './i18n-real';
 import type { XKey } from './i18n-fx';
 import type { RpKey } from './i18n-rep';
 import type { HKey } from './i18n-house';
+import type { TKey } from './i18n-tender';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey>, string> = {
+export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey>, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',
@@ -27,7 +28,7 @@ export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | X
   soon: 'غير متوفر في هذا النموذج الأولي بعد.',
   'foot.tag': 'Car auction insights',
   'foot.legal': 'تقديرات استرشادية. خدمة مستقلة غير تابعة لشركات المزادات.',
-  'foot.proto': 'نموذج أولي ببيانات حقيقية من الإمارات للمزادات ومرحبا للمزادات وCars24، جُمعت في {date}. لا تُحصَّل أي مدفوعات.',
+  'foot.proto': 'نموذج أولي ببيانات حقيقية من الإمارات للمزادات ومرحبا للمزادات والوطنية للمزادات وCars24، جُمعت في {date}. لا تُحصَّل أي مدفوعات.',
 
   'sale.crumb': 'المزادات القادمة',
   'sale.name': 'مزاد سيارات إلكتروني',

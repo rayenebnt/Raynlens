@@ -32,6 +32,8 @@ export interface RequestOptions {
   headers?: Record<string, string>;
   /** Sent as JSON. */
   body?: unknown;
+  /** Sent as a form (application/x-www-form-urlencoded), as written: "page=1&pageSize=100". */
+  form?: string;
 }
 
 export interface Answer<T> {
@@ -53,10 +55,14 @@ async function request<T>(url: string, opts: RequestOptions, read: (res: Respons
           method: opts.method ?? 'GET',
           headers: {
             'User-Agent': config.userAgent,
-            ...(opts.body === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...(opts.form !== undefined
+              ? { 'Content-Type': 'application/x-www-form-urlencoded' }
+              : opts.body === undefined
+                ? {}
+                : { 'Content-Type': 'application/json' }),
             ...opts.headers,
           },
-          body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
+          body: opts.form ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)),
           signal: AbortSignal.timeout(30_000),
         }),
       );

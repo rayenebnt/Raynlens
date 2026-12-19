@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { Fmt, T } from '../../lib/i18n';
-import { byEarly, CARS, heavyOf, isOpen, isValued, specGroup, YEARS, type Band, type Car, type House, type SpecGroup } from '../../lib/data';
+import { byEarly, CARS, hasAnalysis, heavyOf, isOpen, isSealed, specGroup, YEARS, type Band, type Car, type House, type SpecGroup } from '../../lib/data';
 import { cx, lotHref, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import { dayIdOf, noonOf } from '../../lib/sales';
@@ -648,10 +648,18 @@ export function CarRow({ car }: { car: Car }) {
         <RepAmount car={car} />
         <small>{t(car.repairs?.basis === 'typical' ? 'rep.typical' : 'fee.repairs')}</small>
       </div>
-      <div className={cx('row__max d-only num', !locked && car.maxBid !== null && car.bid > car.maxBid && 'is-over')}>
-        <b>{car.maxBid ? <Hide>{f.aed(car.maxBid)}</Hide> : '—'}</b>
-        <small>{t('v.maxBid')}</small>
-      </div>
+      {isSealed(car) ? (
+        // Sealed offers: the highest offer to make, in place of the max bid.
+        <div className="row__max d-only num">
+          <b>{car.later.maxBid > 0 ? <Hide>{f.aed(car.later.maxBid)}</Hide> : '—'}</b>
+          <small>{t('t.maxOffer')}</small>
+        </div>
+      ) : (
+        <div className={cx('row__max d-only num', !locked && car.maxBid !== null && car.bid > car.maxBid && 'is-over')}>
+          <b>{car.maxBid ? <Hide>{f.aed(car.maxBid)}</Hide> : '—'}</b>
+          <small>{t('v.maxBid')}</small>
+        </div>
+      )}
       <ScoreBadge car={car} />
       <button
         type="button"
@@ -666,9 +674,9 @@ export function CarRow({ car }: { car: Car }) {
   );
 }
 
-/** A car's price: its current bid, or a dash for a car of a live sale with no price yet. */
+/** A car's price: its current bid, or a dash for a car of a live sale with no price yet, and for sealed offers. */
 export function PriceAmount({ car, as }: { car: Car; as?: 'b' | 'span' }) {
-  if (car.hall && !car.bid) {
+  if ((car.hall || car.tender?.sealed) && !car.bid) {
     const As = as ?? 'b';
     return <As className="muted">—</As>;
   }
@@ -687,7 +695,7 @@ export function RepAmount({ car }: { car: Car }) {
   return (
     <b className="rep-amt">
       <i className="rkey" aria-hidden="true" />
-      {r && isValued(car) ? <Hide>{text}</Hide> : text}
+      {r && hasAnalysis(car) ? <Hide>{text}</Hide> : text}
     </b>
   );
 }

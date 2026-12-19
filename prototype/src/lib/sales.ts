@@ -1,8 +1,9 @@
-import { afterChange, CARS, hallOver, type Car, type City, type Hall, type House } from './data';
+import { afterChange, CARS, hallOver, isSealed, type Car, type City, type Hall, type House } from './data';
 
 // The sale calendar, from the collected lots (again after each change): each house's days apart. On Emirates Auction,
-// the days lots close online; on Marhaba, the days of a live sale in the hall. Each groups its cars: how many, the good
-// deals among them, where they are and when the first one closes or the sale starts.
+// the days lots close online; on Marhaba, the days of a live sale in the hall; on Al Wataneya, the days sealed offers
+// close. Each groups its cars: how many, the good deals among them (sealed offers: the cars worth an offer), where they
+// are and when the first one closes or the sale starts.
 
 export interface Sale {
   /** The house and the day: one sale. */
@@ -17,6 +18,9 @@ export interface Sale {
   last: number;
   /** A live sale in the hall: the first of the day, with its place. Null for lots that close online. */
   hall: Hall | null;
+  /** Sealed offers (Al Wataneya): no bid to follow, no deal to rate; `offers` counts the cars worth an offer. */
+  tender: boolean;
+  offers: number;
   cars: number;
   /** Cars with a resale value, and the good deals among them. */
   valued: number;
@@ -53,6 +57,8 @@ function saleOf(key: string, cars: Car[]): Sale {
     first: hall ? hall.at : Math.min(...ends),
     last: hall ? Math.max(...halls.map(hallOver)) : Math.max(...ends),
     hall,
+    tender: cars.some((c) => c.tender?.sealed),
+    offers: cars.filter((c) => isSealed(c) && c.later.maxBid > 0).length,
     cars: cars.length,
     valued: cars.filter((c) => c.resale !== null).length,
     good: cars.filter((c) => c.band === 'good').length,

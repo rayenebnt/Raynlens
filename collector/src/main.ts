@@ -6,7 +6,9 @@
 //   npm run once -- --live=120        … and listen to live bids for 2 minutes
 //   npm run once -- --resale          … and read the resale sites
 //   npm run once -- --marhaba         … and read Marhaba's sales and car pages
+//   npm run once -- --wataneya        … and read Al Wataneya's lists and vehicles
 //   npm run marhaba                   read Marhaba alone (its sales, and the car pages new, changed or due)
+//   npm run wataneya                  read Al Wataneya alone (its lists, and the vehicles new, changed or due)
 //
 // The Raynlens server (../server) runs the same engine, and serves what it collects to the site and the extension.
 import { parseArgs } from 'node:util';
@@ -22,6 +24,7 @@ const { values: args } = parseArgs({
     live: { type: 'string' },
     resale: { type: 'boolean', default: false },
     marhaba: { type: 'boolean', default: false },
+    wataneya: { type: 'boolean', default: false },
     /** With --once: leave Emirates Auction's list out. */
     'skip-list': { type: 'boolean', default: false },
   },
@@ -34,6 +37,7 @@ async function runOnce() {
   if (!args['skip-list']) await engine.pullList();
   if (args.resale) await engine.pullResale();
   if (args.marhaba) await engine.pullMarhaba();
+  if (args.wataneya) await engine.pullWataneya();
   const want = args.details === 'all' ? Number.POSITIVE_INFINITY : Number(args.details ?? 0);
   if (want > 0) {
     log(`details: reading ${Number.isFinite(want) ? want : 'every'} lot(s) that need them`);

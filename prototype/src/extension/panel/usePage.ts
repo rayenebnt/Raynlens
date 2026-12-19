@@ -5,13 +5,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { carKeyOf, houseOfUrl, isArabicPage } from '../site';
 import { mhSaleIdOf } from '../mh';
+import { awObjOf } from '../aw';
+import { CARS } from '../../lib/data';
 import { isMessage, type Message, type PageInfo } from '../messages';
 import type { House } from '../../lib/snapshot';
 
 export interface Here {
   /** null until the panel knows. */
   page: PageInfo | null;
-  /** The auction house whose site the page is on (Emirates Auction or Marhaba), else null. */
+  /** The auction house whose site the page is on (Emirates Auction, Marhaba or Al Wataneya), else null. */
   house: House | null;
   /** The site is read in Arabic: links open its Arabic pages. */
   arabic: boolean;
@@ -23,9 +25,19 @@ export interface Here {
 
 const forced = Number(new URLSearchParams(location.search).get('tab')) || null;
 
+/** Al Wataneya's id of each of its vehicles in the data (its pages' ?obj=…): the car's key. */
+const awKeys = () => {
+  const keys: Record<string, string> = {};
+  for (const c of CARS) {
+    const obj = c.house === 'aw' ? awObjOf(c.url) : null;
+    if (obj) keys[obj] = c.id;
+  }
+  return keys;
+};
+
 /** Without an answer from the page (it is still loading), what its address says. */
 function fromUrl(url: string): PageInfo {
-  const id = carKeyOf(url);
+  const id = carKeyOf(url, awObjOf(url) ? awKeys() : {});
   if (id) return { kind: 'lot', url, id, bid: null, bids: null };
   const sale = mhSaleIdOf(url);
   return sale !== null ? { kind: 'sale', url, sale, lots: [], block: null } : { kind: 'other', url };

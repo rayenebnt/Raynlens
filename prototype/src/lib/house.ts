@@ -1,15 +1,16 @@
-// The auction houses a car comes from: Emirates Auction, whose lots close online one by one, and Marhaba, whose cars
-// come up one after another in a live sale, in the hall at Al Sajaa (Sharjah) and online at the same time.
+// The auction houses a car comes from: Emirates Auction, whose lots close online one by one; Marhaba, whose cars come up
+// one after another in a live sale, in the hall at Al Sajaa (Sharjah) and online at the same time; and Al Wataneya,
+// whose vehicles take sealed offers, hidden until they close together.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
 import type { Car, House } from './car';
 import type { T } from './i18n';
 
-export const HOUSES: House[] = ['ea', 'mh'];
-export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH' };
-export const houseName = (h: House, t: T) => t(h === 'mh' ? 'h.mh' : 'h.ea');
+export const HOUSES: House[] = ['ea', 'mh', 'aw'];
+export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW' };
+export const houseName = (h: House, t: T) => t(h === 'mh' ? 'h.mh' : h === 'aw' ? 'h.aw' : 'h.ea');
 /** The name as a filter or a tag gives it: "Marhaba". */
-export const houseShort = (h: House, t: T) => t(h === 'mh' ? 'h.mhShort' : 'h.ea');
+export const houseShort = (h: House, t: T) => t(h === 'mh' ? 'h.mhShort' : h === 'aw' ? 'h.awShort' : 'h.ea');
 
 /** A band's name for one car: a car with a resale value but no price yet is "no price yet", not "no resale value". */
 export function bandName(c: Pick<Car, 'band' | 'none'>, t: T): string {
@@ -19,19 +20,23 @@ export function bandName(c: Pick<Car, 'band' | 'none'>, t: T): string {
 /** A band's short name where cars are counted or filtered: "no score" holds the cars with no value and those with no price. */
 export const bandShortCount = (b: Car['band'], t: T) => (b === 'none' ? t('stat.none') : t(`bandShort.${b}`));
 
-/** What a car's price is: its current bid online; before a live sale, its starting price or a bid placed online. */
-export function priceKey(c: Pick<Car, 'hall' | 'bid'>): 'list.bids' | 'h.start' | 'h.prebid' | 'h.noStart' {
+/**
+ * What a car's price is: its current bid online; before a live sale, its starting price or a bid placed online; none for
+ * sealed offers, which stay hidden.
+ */
+export function priceKey(c: Pick<Car, 'hall' | 'bid' | 'tender'>): 'list.bids' | 'h.start' | 'h.prebid' | 'h.noStart' | 't.hidden' {
+  if (c.tender?.sealed) return 't.hidden';
   if (!c.hall) return 'list.bids';
   if (!c.bid) return 'h.noStart';
   return c.hall.prebid !== null && c.hall.prebid >= (c.hall.start ?? 0) ? 'h.prebid' : 'h.start';
 }
 
 /**
- * The car's number as a buyer finds it at its house: the lot number on Emirates Auction; on Marhaba, its place in the
- * run order when the sale page gives it, else the number of its listing.
+ * The car's number as a buyer finds it at its house: the lot number on Emirates Auction and Al Wataneya; on Marhaba, its
+ * place in the run order when the sale page gives it, else the number of its listing.
  */
 export function lotText(c: Pick<Car, 'house' | 'num' | 'hall'>, t: T): string {
-  if (c.house === 'ea') return t('list.lot', { id: c.num });
+  if (c.house !== 'mh') return t('list.lot', { id: c.num });
   return c.hall?.run ? t('h.run', { n: c.hall.run }) : t('h.ref', { id: c.num });
 }
 

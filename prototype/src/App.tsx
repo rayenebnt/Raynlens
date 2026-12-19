@@ -69,7 +69,7 @@ function Shell() {
       route.name === 'lot'
         ? `${CAR_BY_ID.get(route.id)?.name} · ${lotOf(route.id)}`
         : route.name === 'sale'
-          ? t(route.house === 'mh' ? 'sale.nameMh' : route.house === 'ea' ? 'sale.name' : 'sale.nameAll')
+          ? t(route.house === 'mh' ? 'sale.nameMh' : route.house === 'aw' ? 'sale.nameAw' : route.house === 'ea' ? 'sale.name' : 'sale.nameAll')
           : route.name === 'calendar'
             ? t('cal.title')
             : route.name === 'pricing'

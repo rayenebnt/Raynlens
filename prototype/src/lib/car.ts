@@ -69,14 +69,35 @@ export interface Hall {
 /** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight. */
 export const HALL_HOURS = 8;
 
+/**
+ * An Al Wataneya sale: sealed offers, hidden until the close, raised but never lowered, the vehicle going to the highest
+ * once Al Wataneya approves it (in 4 to 21 working days), the results sent to the bidders only; or an online auction with
+ * visible bids. Times in ms.
+ */
+export interface Tender {
+  sealed: boolean;
+  opens: number | null;
+  /** Offers are not open yet. */
+  upcoming: boolean;
+  /** The lowest offer the sale accepts, when it sets one (AED). */
+  min: number | null;
+  government: boolean;
+  /** Once its offers closed: when the vehicle left Al Wataneya's lists. Null while it is listed. */
+  left: number | null;
+}
+/** How long Al Wataneya takes to approve the highest offer, in working days. */
+export const TENDER_DAYS = { min: 4, max: 21 };
+
 export interface Car {
-  /** Unique across the houses: the lot number for Emirates Auction, mh-<number> for Marhaba. */
+  /** Unique across the houses: the lot number for Emirates Auction, mh-<number> for Marhaba, aw-<lot> for Al Wataneya. */
   id: string;
   house: House;
   /** The car's number at its house. */
   num: string;
   /** Its live sale (Marhaba); null for an online lot, which closes on its own (Emirates Auction). */
   hall: Hall | null;
+  /** Its Al Wataneya sale: sealed offers, most often. Null for any other house. */
+  tender: Tender | null;
   /** The damage and the state the house declares, as written (Marhaba). */
   declared: { damage: string[]; state: string[] } | null;
   /** Make and model: "Toyota Land Cruiser". */
@@ -147,12 +168,13 @@ export interface Car {
   band: Band;
   /**
    * A car of a live sale with no price yet (none 'no_price'): its value, kept for its first price, on its page or in the
-   * sale room, which gives it its verdict (carAt). Null for any other car.
+   * sale room, which gives it its verdict (carAt). A car sold by sealed offers (none 'sealed'): its value, and the highest
+   * offer to make. Null for any other car.
    */
   later: Later | null;
 }
 
-/** The value of a car of a live sale that waits for a price. */
+/** The value of a car of a live sale that waits for a price, or of a car sold by sealed offers. */
 export type Later = Pick<Valued, 'resale' | 'low' | 'high' | 'conf' | 'maxBid'>;
 
 /** A car with a resale value, and so a max bid and a score. */
@@ -184,7 +206,11 @@ export const hallOver = (h: Pick<Hall, 'endsAt'>) => h.endsAt + HALL_OVERRUN_MS;
 export const runsOn = (h: Pick<Hall, 'endsAt'>, now: number) => now >= h.endsAt && now < hallOver(h);
 
 /** The key of a lot across the houses: two houses can use the same number. */
-export const keyOf = (l: Pick<SnapshotLot, 'id' | 'house'>) => (l.house === 'mh' ? `mh-${l.id}` : String(l.id));
+export const keyOf = (l: Pick<SnapshotLot, 'id' | 'house'>) => (!l.house || l.house === 'ea' ? String(l.id) : `${l.house}-${l.id}`);
+/** A car sold by sealed offers, its value known: the highest offer to make, rather than a verdict on a price. */
+export const isSealed = (c: Pick<Car, 'none' | 'later'>): c is Car & { none: 'sealed'; later: Later } => c.none === 'sealed' && c.later !== null;
+/** The car has a paid analysis to open: a verdict at its price, or the highest offer to make (sealed offers). */
+export const hasAnalysis = (c: Car) => isValued(c) || isSealed(c);
 /** Until when the car can still be bought: its lot's close, or the end of its live sale, which may run on. */
 export const openUntil = (c: Pick<Car, 'hall' | 'endsAt'>) => (c.hall ? hallOver(c.hall) : c.endsAt);
 export const isOpen = (c: Pick<Car, 'hall' | 'endsAt'>, now: number) => openUntil(c) > now;
@@ -222,6 +248,18 @@ function hallOf(l: SnapshotLot): Hall | null {
     left: s.left ? Date.parse(s.left) : null,
   };
 }
+function tenderOf(l: SnapshotLot): Tender | null {
+  const s = l.tender;
+  if (!s) return null;
+  return {
+    sealed: s.sealed,
+    opens: s.opens ? Date.parse(s.opens) : null,
+    upcoming: s.upcoming,
+    min: s.min,
+    government: s.government,
+    left: s.left ? Date.parse(s.left) : null,
+  };
+}
 export const basisOf = (c: Car): CostBasis => ({ fees: c.fees, vat: c.vat, city: c.city, repairs: c.repairs?.cost ?? null });
 /** The deposit to bid up to this price. */
 export const depositAt = (c: Car, price: number) => depositFor(c.depositRule, price);
@@ -239,7 +277,12 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
   const fees = l.fees ?? STANDARD_FEES;
   const vat = l.vat ?? true;
   const depositRule: DepositRule = l.deposit
-    ? { percent: l.deposit.percent, min: l.deposit.min ?? STANDARD_DEPOSIT.min, max: l.deposit.max ?? STANDARD_DEPOSIT.max }
+    ? {
+        percent: l.deposit.percent,
+        min: l.deposit.min ?? STANDARD_DEPOSIT.min,
+        max: l.deposit.max ?? STANDARD_DEPOSIT.max,
+        ...(l.deposit.tiers?.length ? { tiers: l.deposit.tiers } : {}),
+      }
     : STANDARD_DEPOSIT;
   const bid = l.price ?? 0;
   const step = l.step ?? 100;
@@ -248,13 +291,17 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
   const r = l.resale;
   const name = [l.make, l.model].filter(Boolean).join(' ') || l.title.replace(/^\d{4}\s+/, '');
   const hall = hallOf(l);
-  // A car of a live sale with no price yet: a score at a price of nothing would say nothing.
-  const unpriced = hall !== null && l.price === null;
+  const tender = tenderOf(l);
+  // A car of a live sale with no price yet: a score at a price of nothing would say nothing. Nor for sealed offers, which
+  // stay hidden: the value then gives the highest offer to make.
+  const sealed = tender?.sealed === true;
+  const unpriced = (hall !== null || sealed) && l.price === null;
   const car: Car = {
     id: keyOf(l),
     house: l.house ?? 'ea',
     num: String(l.id),
     hall,
+    tender,
     declared: l.declared ?? null,
     name,
     title: l.title,
@@ -299,7 +346,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     compsTotal: r.count,
     conf: null,
     valueNotes: r.notes,
-    none: unpriced && r.value !== null ? 'no_price' : (r.none ?? 'no_comparables'),
+    none: unpriced && r.value !== null ? (sealed ? 'sealed' : 'no_price') : (r.none ?? 'no_comparables'),
     nearest: r.nearest ?? null,
     costs: 0,
     profit: null,
@@ -317,7 +364,8 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     conf: r.conf,
     maxBid: maxBidFor(basis, r.value, step),
   };
-  // A car of a live sale with no price yet keeps its value for its first price.
+  // A car of a live sale with no price yet keeps its value for its first price; a car sold by sealed offers, for the
+  // highest offer to make.
   if (unpriced) return priced({ ...car, later: value }, bid, l.bids);
   return priced({ ...car, ...value, none: null }, bid, l.bids);
 }
@@ -339,9 +387,16 @@ function priced(c: Car, bid: number, bids: number): Car {
  */
 export const carAt = (c: Car, bid: number, bids = c.bids): Car => (bid === c.bid && bids === c.bids ? c : priced(atPrice(c, bid), bid, bids));
 
+/**
+ * A car sold by sealed offers, analysed at the highest offer to make (none worth making: at no price): its costs, and the
+ * profit that offer leaves. Its verdict is that offer, not a score: the offers of the others stay hidden.
+ */
+export const atOffer = (c: Car & { later: Later }): Valued => priced({ ...c, ...c.later, none: null }, Math.max(0, c.later.maxBid), c.bids) as Valued;
+
 /** A car of a live sale whose value waits for a price: valued at one, without a verdict again at none. */
 function atPrice(c: Car, bid: number): Car {
-  if (!c.later) return c;
+  // Sealed offers have no price to judge, whatever is shown.
+  if (!c.later || c.none === 'sealed') return c;
   if (bid > 0) return { ...c, ...c.later, none: null };
   return { ...c, resale: null, low: null, high: null, conf: null, maxBid: null, none: 'no_price', profit: null, margin: null, score: null, band: 'none' };
 }

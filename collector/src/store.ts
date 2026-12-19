@@ -5,10 +5,12 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import type { ResaleListing } from './cars24.ts';
 import { HISTORY_DAYS } from './compare.ts';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
+import type { AwReport } from './awreport.ts';
 import type { MhCar, MhPull, MhSale } from './marhaba.ts';
 import type { MhRunRow } from './mhrun.ts';
 import type { Cell, Report } from './report.ts';
 import type { RawDetail, RawListItem } from './types.ts';
+import type { AwData, AwListed, AwPull } from './wataneya.ts';
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -185,6 +187,42 @@ CREATE TABLE IF NOT EXISTS mh_list_reads (
   complete INTEGER NOT NULL,            -- 1 when every page was read
   ms INTEGER NOT NULL
 );
+-- Al Wataneya Auctions (wataneya.ts): its vehicles, their own facts only (no chassis number, nothing about anyone).
+CREATE TABLE IF NOT EXISTS aw_cars (
+  lot INTEGER PRIMARY KEY,
+  status TEXT NOT NULL DEFAULT 'open',  -- open; closed: gone from the lists after its close; withdrawn: gone before it
+  ends_at TEXT,                         -- UTC: when offers close
+  listed TEXT NOT NULL,                 -- AwListed, JSON: as the lists show it
+  data TEXT,                            -- AwData, JSON: its own data
+  first_seen_at TEXT NOT NULL,
+  seen_at TEXT NOT NULL,                -- the last reading of the lists that showed it
+  changed_at TEXT NOT NULL,
+  data_at TEXT,                         -- null: its data to read (new, or the lists show a change)
+  closed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS aw_cars_status ON aw_cars(status, ends_at);
+-- A vehicle's report (awreport.ts): the condition table of a Tasjeel report, read once; or what the link held instead.
+CREATE TABLE IF NOT EXISTS aw_reports (
+  lot INTEGER PRIMARY KEY,
+  url TEXT NOT NULL,
+  status TEXT NOT NULL,                 -- read; generic: a generic certificate (not read); none: no condition table; missing
+  report TEXT,                          -- AwReport, JSON
+  reader INTEGER NOT NULL,
+  read_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS aw_pulls (
+  at TEXT NOT NULL,
+  pages INTEGER NOT NULL,
+  listed INTEGER NOT NULL,
+  added INTEGER NOT NULL,
+  changed INTEGER NOT NULL,
+  closed INTEGER NOT NULL,
+  withdrawn INTEGER NOT NULL,
+  read INTEGER NOT NULL,
+  reports INTEGER NOT NULL,
+  complete INTEGER NOT NULL,
+  ms INTEGER NOT NULL
+);
 -- Each sale a car was put in, by day, with its starting bid and pre-bid as last read before that sale.
 CREATE TABLE IF NOT EXISTS mh_runs (
   car_id INTEGER NOT NULL,
@@ -349,6 +387,27 @@ export type MhShownCar = MhCar & { readAt: string; goneAt: string | null; leftAt
 /** A sale as kept: as its page gave it last, and its run list's path and rows when one was read. */
 export type MhSaleKept = MhSale & { readAt: string; runList: string | null; runRows: MhRunRow[] };
 
+/** An Al Wataneya vehicle on offer, to tell whether its data are due. */
+export interface AwDue {
+  lot: number;
+  objectId: string;
+  auctionId: string;
+  endsAt: string | null;
+  dataAt: string | null;
+}
+
+/** An Al Wataneya vehicle as the site may show it: as listed, its data and report, and whether its offers closed. */
+export interface AwShownCar {
+  listed: AwListed;
+  data: AwData | null;
+  report: AwReport | null;
+  status: 'open' | 'closed';
+  /** When its data were read. */
+  dataAt: string | null;
+  /** When it left the lists after its close. */
+  closedAt: string | null;
+}
+
 export type Store = ReturnType<typeof openStore>;
 
 export function openStore(path: string) {
@@ -442,6 +501,26 @@ export function openStore(path: string) {
     mhRuns: db.prepare('SELECT car_id, sale_day, sale_id, start_bid, prebid FROM mh_runs ORDER BY car_id, sale_day'),
     lastMhPull: db.prepare('SELECT at FROM mh_pulls ORDER BY at DESC LIMIT 1'),
     mhPhoto: db.prepare(`SELECT json_extract(car, '$.photos[0]') AS photo FROM mh_cars WHERE id = ?`),
+    getAwCar: db.prepare('SELECT listed, status, changed_at FROM aw_cars WHERE lot = ?'),
+    insertAwCar: db.prepare(`INSERT INTO aw_cars (lot, status, ends_at, listed, first_seen_at, seen_at, changed_at) VALUES (?, 'open', ?, ?, ?, ?, ?)`),
+    updateAwCar: db.prepare(`UPDATE aw_cars SET status = 'open', ends_at = ?, listed = ?, seen_at = ?, changed_at = ?, closed_at = NULL,
+      data_at = CASE WHEN ? THEN NULL ELSE data_at END WHERE lot = ?`),
+    awLeft: db.prepare(`SELECT lot, ends_at FROM aw_cars WHERE status = 'open' AND seen_at < ?`),
+    awClose: db.prepare('UPDATE aw_cars SET status = ?, closed_at = ?, changed_at = ? WHERE lot = ?'),
+    awDue: db.prepare(`SELECT lot, json_extract(listed, '$.objectId') AS object_id, json_extract(listed, '$.auctionId') AS auction_id, ends_at, data_at
+      FROM aw_cars WHERE status = 'open'`),
+    saveAwData: db.prepare('UPDATE aw_cars SET data = ?, data_at = ? WHERE lot = ?'),
+    awReportOf: db.prepare('SELECT url, status, reader FROM aw_reports WHERE lot = ?'),
+    saveAwReport: db.prepare(`INSERT INTO aw_reports (lot, url, status, report, reader, read_at) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(lot) DO UPDATE SET url = excluded.url, status = excluded.status, report = excluded.report, reader = excluded.reader,
+        read_at = excluded.read_at`),
+    awOpen: db.prepare(`SELECT count(*) AS n FROM aw_cars WHERE status = 'open' AND ends_at > ?`),
+    awShown: db.prepare(`SELECT c.listed, c.data, c.status, c.data_at, c.closed_at, r.report FROM aw_cars c
+      LEFT JOIN aw_reports r ON r.lot = c.lot AND r.status = 'read' WHERE c.status <> 'withdrawn' AND c.ends_at >= ? ORDER BY c.ends_at, c.lot`),
+    awPull: db.prepare(`INSERT INTO aw_pulls (at, pages, listed, added, changed, closed, withdrawn, read, reports, complete, ms)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+    lastAwPull: db.prepare('SELECT at FROM aw_pulls ORDER BY at DESC LIMIT 1'),
+    awPhoto: db.prepare(`SELECT coalesce(json_extract(listed, '$.photo'), json_extract(data, '$.photos[0]')) AS photo FROM aw_cars WHERE lot = ?`),
   };
 
   // Update statements differ by the fields that changed: keep each one once prepared.
@@ -905,6 +984,103 @@ export function openStore(path: string) {
 
     lastMhPullAt(): string | null {
       return (q.lastMhPull.get() as { at: string } | undefined)?.at ?? null;
+    },
+
+    // ---------------------------------------------------------------- Al Wataneya Auctions
+
+    /**
+     * Keeps a reading of Al Wataneya's lists. A vehicle whose description changed (not its bids) has its data read again.
+     * When every page was read, the vehicles the lists no longer show are closed (their close is past) or withdrawn.
+     */
+    saveAwList(cars: AwListed[], at: string, complete: boolean): { added: number; changed: number; closed: number; withdrawn: number } {
+      let added = 0;
+      let changed = 0;
+      let closed = 0;
+      let withdrawn = 0;
+      /** What, when it changes, sends a vehicle back for its data. */
+      const describes = (c: AwListed) =>
+        JSON.stringify([c.auctionId, c.objectId, c.title, c.make, c.model, c.year, c.km, c.yard, c.endsAt, c.photo, c.sealed, c.upcoming]);
+      tx(() => {
+        for (const c of cars) {
+          const json = JSON.stringify(c);
+          const row = q.getAwCar.get(c.lot) as { listed: string; status: string; changed_at: string } | undefined;
+          if (!row) {
+            q.insertAwCar.run(c.lot, c.endsAt, json, at, at, at);
+            added += 1;
+            continue;
+          }
+          const before = JSON.parse(row.listed) as AwListed;
+          const described = describes(before) !== describes(c) || row.status !== 'open';
+          if (described) changed += 1;
+          q.updateAwCar.run(c.endsAt, json, at, json !== row.listed || row.status !== 'open' ? at : row.changed_at, described ? 1 : 0, c.lot);
+        }
+        if (complete) {
+          for (const r of q.awLeft.all(at) as { lot: number; ends_at: string | null }[]) {
+            const over = r.ends_at !== null && r.ends_at <= at;
+            q.awClose.run(over ? 'closed' : 'withdrawn', at, at, r.lot);
+            if (over) closed += 1;
+            else withdrawn += 1;
+          }
+        }
+      });
+      return { added, changed, closed, withdrawn };
+    },
+
+    /** The vehicles on offer, with when their data were read. */
+    awDue(): AwDue[] {
+      return (q.awDue.all() as { lot: number; object_id: string; auction_id: string; ends_at: string | null; data_at: string | null }[]).map((r) => ({
+        lot: r.lot,
+        objectId: r.object_id,
+        auctionId: r.auction_id,
+        endsAt: r.ends_at,
+        dataAt: r.data_at,
+      }));
+    },
+
+    saveAwData(lot: number, data: AwData, at: string): void {
+      q.saveAwData.run(JSON.stringify(data), at, lot);
+    },
+
+    awReportOf(lot: number): { url: string; status: string; reader: number } | null {
+      return (q.awReportOf.get(lot) as { url: string; status: string; reader: number } | undefined) ?? null;
+    },
+
+    saveAwReport(lot: number, url: string, report: AwReport | null, status: 'read' | 'generic' | 'none' | 'missing', reader: number, at: string): void {
+      q.saveAwReport.run(lot, url, status, report ? JSON.stringify(report) : null, reader, at);
+    },
+
+    /** Vehicles whose offers are still open at this moment. */
+    awOpenCount(at: string): number {
+      return (q.awOpen.get(at) as { n: number }).n;
+    },
+
+    /**
+     * The vehicles whose offers close at this moment or later, or closed then: on offer, or closed and not withdrawn,
+     * with their data and report. The site's choice among them is awShownLots'.
+     */
+    awShownCars(from: string): AwShownCar[] {
+      type Row = { listed: string; data: string | null; status: string; data_at: string | null; closed_at: string | null; report: string | null };
+      return (q.awShown.all(from) as Row[]).map((r) => ({
+        listed: JSON.parse(r.listed) as AwListed,
+        data: r.data ? (JSON.parse(r.data) as AwData) : null,
+        report: r.report ? (JSON.parse(r.report) as AwReport) : null,
+        status: r.status === 'closed' ? 'closed' : 'open',
+        dataAt: r.data_at,
+        closedAt: r.closed_at,
+      }));
+    },
+
+    logAwPull(at: string, r: AwPull, ms: number): void {
+      q.awPull.run(at, r.pages, r.listed, r.added, r.changed, r.closed, r.withdrawn, r.read, r.reports, r.complete ? 1 : 0, ms);
+    },
+
+    lastAwPullAt(): string | null {
+      return (q.lastAwPull.get() as { at: string } | undefined)?.at ?? null;
+    },
+
+    /** The address of an Al Wataneya vehicle's main photo. */
+    awPhotoOf(lot: number): string | null {
+      return (q.awPhoto.get(lot) as { photo: string | null } | undefined)?.photo ?? null;
     },
 
     close() {

@@ -4,11 +4,13 @@
 // page shows now, with a button to the full analysis in the side panel. Both are drawn in shadow roots, so the site's
 // styles and Raynlens's never meet, and the badges let every click through to the site. Nothing is sent anywhere: the
 // figures come from the data inside the extension. On Marhaba, the page's address and starting price are all it reads;
-// in its live room, the car on the block (its run number, name and year) and the highest bid, never who bids.
+// in its live room, the car on the block (its run number, name and year) and the highest bid, never who bids. On Al
+// Wataneya, whose offers are sealed, the page's address only: the box gives the highest offer to make.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
+import { awObjOf, isAwUrl } from './aw';
 import { atPrebid, markAt, priceOn, type Lite, type LiteLot, type LiteRepair, type Mark } from './lite';
 import { isMessage, type Message, type PageInfo, type Room } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
@@ -23,8 +25,16 @@ import { isStill, ROLL_MS } from '../lib/fx';
 
 /** The page is Marhaba's: its cars are read their own way (readMhLot, readMhCards). */
 const ON_MH = isMhUrl(location.href);
+/** The page is Al Wataneya's (readAwLot, readAwCards). */
+const ON_AW = isAwUrl(location.href);
+/** An Al Wataneya vehicle by its page's address: the data say which car its id is; a vehicle they do not hold (not a car,
+ *  or listed since) gets nothing. */
+const awKeyOf = (u: string) => {
+  const obj = awObjOf(u);
+  return obj ? (lite?.aw?.[obj] ?? null) : null;
+};
 /** The car an address opens, as the Raynlens data name it. */
-const carIdOf = (u: string) => (ON_MH ? mhLotIdOf(u) : lotIdOf(u));
+const carIdOf = (u: string) => (ON_MH ? mhLotIdOf(u) : ON_AW ? awKeyOf(u) : lotIdOf(u));
 
 /** The site's box of the bid on a lot's page: current price, minimum step, number of bids. */
 const BID_BOX = '[data-onboarding="motorsdetails.bidding.info"]';
@@ -77,7 +87,7 @@ interface LotRead {
 }
 
 function readLot(): LotRead {
-  return ON_MH ? readMhLot() : readEaLot();
+  return ON_MH ? readMhLot() : ON_AW ? readAwLot() : readEaLot();
 }
 
 function readEaLot(): LotRead {
@@ -118,7 +128,7 @@ interface CardRead {
 
 /** The cars a page shows with their photo: a list, the lots of a sale, the similar lots under a lot. */
 function readCards(current: string | null): CardRead[] {
-  return ON_MH ? readMhCards(current) : readEaCards(current);
+  return ON_MH ? readMhCards(current) : ON_AW ? readAwCards(current) : readEaCards(current);
 }
 
 function readEaCards(current: string | null): CardRead[] {
@@ -224,6 +234,61 @@ function readMhCards(current: string | null): CardRead[] {
     // The starting price its card shows, when it says one; else the one collected.
     const m = MH_CARD_START.exec((link.textContent ?? '').replace(/\s+/g, ' '));
     cards.set(id, { id, bid: m ? amount(m[1]) : null, photo: img });
+  }
+  return [...cards.values()];
+}
+
+// Al Wataneya
+
+/** A link to a vehicle's page, as Al Wataneya's lists write it (vehicle-view-details) or not (awObjOf). */
+const AW_LINK = 'a[href*="vehicle-view-details"], a[href*="vehicle-details"]';
+
+/** The vehicle's largest photo shown: its gallery's main picture. */
+function awMainPhoto(): HTMLImageElement | null {
+  let best: HTMLImageElement | null = null;
+  let area = 0;
+  for (const img of document.querySelectorAll('img')) {
+    const r = img.getBoundingClientRect();
+    if (r.width < 240 || r.height < 120 || r.width * r.height <= area) continue;
+    best = img;
+    area = r.width * r.height;
+  }
+  return best;
+}
+
+/**
+ * An Al Wataneya vehicle's page: no price to read (the offers are sealed). The box goes right under the block of the
+ * main photo: the gallery, up to the largest box about its size. Not after the column around it, which also holds the
+ * vehicle's description: the page orders its columns on screen, and the box would come first, above them all.
+ */
+function readAwLot(): LotRead {
+  const photo = awMainPhoto();
+  if (!photo) return { bid: null, bids: null, spot: null, narrow: false };
+  const { width, height } = photo.getBoundingClientRect();
+  let spot: Element = photo;
+  for (let up = photo.parentElement; up && up !== document.body; up = up.parentElement) {
+    const r = up.getBoundingClientRect();
+    // Past the gallery (its photos and their thumbnails): the column, or the page.
+    if (r.width > width * 1.35 || r.height > height * 1.6) break;
+    spot = up;
+  }
+  return { bid: null, bids: null, spot, narrow: false };
+}
+
+/** The vehicles an Al Wataneya page shows with their photo: its lists. */
+function readAwCards(current: string | null): CardRead[] {
+  const cards = new Map<string, CardRead>();
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(AW_LINK)) {
+    const id = awKeyOf(link.href);
+    if (!id || id === current || cards.has(id)) continue;
+    // The photo is inside the link, or in the card around it.
+    let img = link.querySelector('img');
+    for (let up: Element | null = link.parentElement, i = 0; !img && up && i < 4; up = up.parentElement, i++) {
+      if ([...up.querySelectorAll<HTMLAnchorElement>(AW_LINK)].some((a) => awKeyOf(a.href) !== id)) break;
+      img = up.querySelector('img');
+    }
+    if (!img || !shown(img)) continue;
+    cards.set(id, { id, bid: null, photo: img });
   }
   return [...cards.values()];
 }
@@ -455,7 +520,7 @@ let entered = '';
 
 /** A good deal whose figures show, on a value of some confidence: the box gets a green edge. */
 const isWin = (id: string, m: Mark) =>
-  m.band === 'good' && m.conf !== 'low' && !m.early && seesFigures(state, id, lite?.sample ?? '');
+  m.band === 'good' && !m.sealed && m.conf !== 'low' && !m.early && seesFigures(state, id, lite?.sample ?? '');
 
 /** After the box of a lot is painted: its figures roll, and the first time it shows, the score fills. A value of low
  *  confidence shows at once, without any of it. */
@@ -493,6 +558,16 @@ function badgeHtml(id: string, m: Mark, unpriced = false): string {
     );
   }
   const max = seesFigures(state, id, lite?.sample ?? '') && m.maxBid > 0 ? m.maxBid : null;
+  // Sealed offers (Al Wataneya): no score, the max offer to make.
+  if (m.sealed) {
+    const said = [`Raynlens · ${t('band.sealed')}`, max === null ? '' : `${t('t.maxOffer')} ${f.aed(max)}`].filter(Boolean).join(' · ');
+    return (
+      `<div class="pin"><div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
+      `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t('bandShort.sealed'))}</span>` +
+      (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.k(max))}</span>`) +
+      `</div></div>`
+    );
+  }
   const label = [`Raynlens · ${t('score.aria', { score: m.score, band: t(`band.${m.band}`) })}`, max === null ? '' : `${t('v.maxBid')} ${f.aed(max)}`]
     .filter(Boolean)
     .join(' · ');
@@ -616,6 +691,8 @@ function costHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | null)
   const hide = hider(locked);
   const early = m.band !== 'none' && m.early;
   const price = m.band !== 'none' && m.early ? m.maxBid : m.bid;
+  // Sealed offers with no offer to advise: the costs that do not depend on the price.
+  const noOffer = !!lot.sealed && m.band === 'none';
   const o = outlayAt({ ...terms, repairs: lot.repairs }, price);
   // The repairs, with their range: from the inspection report, or typical of inspected cars like it.
   const r = lot.repairs !== null && lot.repairsFrom && lot.repairsRange ? { from: lot.repairsFrom, ...lot.repairsRange } : null;
@@ -624,7 +701,7 @@ function costHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | null)
   const total = Math.max(1, o.total);
   const share = (p: Part) => f.share(amount[p] / total);
   const aedOf = (p: Part) => (p === 'repairs' && typical ? '\u2248\u00a0' : '') + f.aed(amount[p]);
-  const priceText = early ? hide(f.aed(price)) : esc(f.aed(price));
+  const priceText = noOffer ? '\u2014' : early ? hide(f.aed(price)) : esc(f.aed(price));
   const repHow = r
     ? fill(t(repairsSay(r.from, r.fixes, r.lines), { n: r.fixes, low: '{low}', high: '{high}' }), { low: hide(f.aed(r.low)), high: hide(f.aed(r.high)) })
     : esc(t('fee.repairsNA'));
@@ -648,7 +725,7 @@ function costHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | null)
   return (
     `<section class="tc" aria-label="${esc(t('tc.title'))}">` +
     `<p class="tc__hd"><span class="lbl">${esc(t('tc.title'))}</span><b class="tc__total num">${hide((typical ? '\u2248\u00a0' : '') + f.aed(o.total))}</b></p>` +
-    `<p class="tc__at">${fill(t(early ? 'tc.atMax' : !lot.hall ? 'tc.at' : atPrebid(lot, onPage) ? 'tc.atPrebid' : 'tc.atStart', { aed: '{aed}' }), { aed: priceText })}${r ? '' : ` ${esc(t('tc.noRep'))}`}</p>` +
+    `<p class="tc__at">${noOffer ? esc(t('t.tcNoOffer')) : fill(t(early ? 'tc.atMax' : !lot.hall ? 'tc.at' : atPrebid(lot, onPage) ? 'tc.atPrebid' : 'tc.atStart', { aed: '{aed}' }), { aed: priceText })}${r ? '' : ` ${esc(t('tc.noRep'))}`}</p>` +
     bar +
     `<ul class="tc__parts">` +
     row('price', esc(t('tc.price')), priceText, '') +
@@ -693,8 +770,10 @@ function sumOf(lot: LiteLot, m: Verdict, locked: boolean, onPage: number | null)
   const o = outlayAt(basis, price);
   const profit = m.resale - o.total;
   const r = lot.repairs !== null && lot.repairsFrom && lot.repairsRange ? { from: lot.repairsFrom, ...lot.repairsRange } : null;
-  const priceText = m.early ? hide(f.aed(price)) : esc(f.aed(price));
-  const at = fill(t(m.early ? 'tc.atMax' : !lot.hall ? 'tc.at' : atPrebid(lot, onPage) ? 'tc.atPrebid' : 'tc.atStart', { aed: '{aed}' }), {
+  // At the max bid, or the max offer of sealed offers, the price is a figure of the analysis.
+  const priceText = m.early || m.sealed ? hide(f.aed(price)) : esc(f.aed(price));
+  const atKey = m.sealed ? 't.tcAtOffer' : m.early ? 'tc.atMax' : !lot.hall ? 'tc.at' : atPrebid(lot, onPage) ? 'tc.atPrebid' : 'tc.atStart';
+  const at = fill(t(atKey, { aed: '{aed}' }), {
     aed: priceText,
   });
   const repHow = r
@@ -755,7 +834,7 @@ function sumHtml(lot: LiteLot, m: Verdict, locked: boolean, onPage: number | nul
     `<p class="lbl">${esc(t('cx.title'))}</p><p class="tc__at">${s.at}</p>` +
     `<ul class="cx__rows">` +
     row('', 'is-resale', esc(t('b.resale')), hide(f.aed(m.resale)), esc(t('v.confHint', { n: lot.comps }))) +
-    row('\u2212', 'is-price', esc(t('tc.price')), s.priceText, '') +
+    row('\u2212', 'is-price', esc(t(m.sealed ? 't.maxOffer' : 'tc.price')), s.priceText, '') +
     (o.sale > 0
       ? row('\u2212', 'is-fees', esc(t(s.lines.some((x) => x.key === 'vat') ? 'cx.sale' : 'cx.saleOnly')), hide(f.aed(o.sale)), parts(['admin', 'vat', 'loading', 'possession']))
       : '') +
@@ -816,6 +895,34 @@ function verdictHtml(id: string, lot: LiteLot, m: Exclude<Mark, { band: 'none' }
   );
 }
 
+/** Sealed offers (Al Wataneya): the sum at the highest offer to make, that offer, the profit it leaves, the confidence. */
+function offerHtml(id: string, lot: LiteLot, m: Verdict): string {
+  const locked = !seesFigures(state, id, lite?.sample ?? '');
+  const hide = hider(locked);
+  const bars = { high: 3, medium: 2, low: 1 }[m.conf];
+  const none = m.maxBid <= 0;
+  const max = f.aed(m.maxBid);
+  const profit = locked
+    ? hide(f.aed(m.profit, true))
+    : `<span class="${m.profit >= 0 ? 'is-pos' : 'is-neg'}">${rollHtml('profit', 'signed', m.profit, f.aed(m.profit, true))}</span>`;
+  const advice = locked ? t('x.lockLead') : none ? t('t.advNone') : t('t.adv', { max });
+  return (
+    `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip">${bandSvg('none')}${esc(t('band.sealed'))}</span></header>` +
+    sumHtml(lot, m, locked, null) +
+    `<dl class="kpis kpis--3">` +
+    kpi('kpi--max', t('t.maxOffer'), `<b class="num">${none ? '\u2014' : hide(max)}</b><small>${esc(t(lot.repairs !== null ? 'v.maxHintRep' : 'v.maxHint'))}</small>`) +
+    kpi('', t('t.profitLbl'), `<b class="num">${profit}</b><small>${esc(t(none ? 't.profitAtZero' : 't.profitAtMax'))}</small>`) +
+    kpi(
+      '',
+      t('v.conf'),
+      `<b class="kpi__conf">${esc(t(`conf.${m.conf}`))}<span class="cbars c${bars}" aria-hidden="true"><i></i><i></i><i></i></span></b>` +
+        `<small class="num">${esc(t('v.confHint', { n: lot.comps }))}</small>`,
+    ) +
+    `</dl>` +
+    `<p class="advice">${esc(advice)}</p>`
+  );
+}
+
 function boxHtml(id: string, read: LotRead): string {
   const lot = lite?.lots[id];
   const m = lite && lot ? markAt(lite, lot, priceOn(lot, read.bid)) : null;
@@ -833,7 +940,9 @@ function boxHtml(id: string, read: LotRead): string {
         ? `<header class="box__hd">${brand}<span class="chip">${bandSvg('none')}${esc(t(lot.none === 'no_price' ? 'band.noPrice' : 'band.none'))}</span></header>` +
           costHtml(lot, m, false, read.bid) +
           `<p class="advice">${esc(t(`nv.${lot.none ?? 'no_comparables'}`, { name: lot.name, year: lot.far?.[0] ?? '', nearest: lot.far?.[1] ?? '' }))}</p>`
-        : verdictHtml(id, lot, m, read.bid);
+        : m.sealed
+          ? offerHtml(id, lot, m)
+          : verdictHtml(id, lot, m, read.bid);
     const icon =
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' +
       '<rect x="3.5" y="4.5" width="17" height="15" rx="1"/><path d="M14.5 4.5v15"/></svg>';
@@ -842,7 +951,7 @@ function boxHtml(id: string, read: LotRead): string {
       (hint ? `<p class="hint" role="status">${esc(t('x.panelHint'))}</p>` : '');
   }
   return (
-    `<section class="box is-${m?.band ?? 'none'}${m && m.band !== 'none' && state.fx !== 'off' && isWin(id, m) ? ' is-glow' : ''}" ${langAttrs()} aria-label="${esc(t('x.boxLabel'))}">` +
+    `<section class="box is-${!m || m.sealed ? 'none' : m.band}${m && m.band !== 'none' && state.fx !== 'off' && isWin(id, m) ? ' is-glow' : ''}" ${langAttrs()} aria-label="${esc(t('x.boxLabel'))}">` +
     `${top}${button}<p class="legal">${esc(t('x.legal'))}</p></section>`
   );
 }

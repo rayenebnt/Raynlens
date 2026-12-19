@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { afterSale, ALL_CARS, basisOf, isOpen, isValued, openUntil, type Car, type Valued } from '../lib/data';
+import { afterSale, ALL_CARS, basisOf, hasAnalysis, isOpen, isSealed, isValued, openUntil, type Car, type Valued } from '../lib/data';
 import { marginAt, profitAt } from '../lib/money';
 import { dealsOf, profitAtMax, totalOf } from '../lib/gain';
 import { ALERTS_HREF, cx, isPro, lotHref, SALE_HREF, useApp } from '../lib/app';
@@ -347,7 +347,7 @@ function Group({ id, title, cars }: { id: string; title: string; cars: Car[] }) 
 function Row({ car }: { car: Car }) {
   const { canSee } = useApp();
   return (
-    <Locked on={isValued(car) && !canSee(car.id)}>
+    <Locked on={hasAnalysis(car) && !canSee(car.id)}>
       <RowBody car={car} />
     </Locked>
   );
@@ -374,23 +374,31 @@ function RowBody({ car }: { car: Car }) {
         </p>
       </div>
       <div className="wrow__room">
-        {isValued(car) ? <RoomMeter car={car} /> : <p className="meter__t muted">{t('nv.title')}</p>}
+        {isValued(car) ? <RoomMeter car={car} /> : <p className="meter__t muted">{t(isSealed(car) ? 't.way' : 'nv.title')}</p>}
       </div>
       <div className="wrow__score">
         <ScoreBadge car={car} />
       </div>
       <dl className="wrow__nums">
         <div>
-          <dt className="lbl">{car.hall ? t(priceKey(car)) : t('car.currentBid')}</dt>
+          <dt className="lbl">{car.hall || car.tender ? t(priceKey(car)) : t('car.currentBid')}</dt>
           <dd className="num">
             <PriceAmount car={car} />
-            {!car.hall && <small>{t('list.bids', { n: car.bids })}</small>}
+            {!car.hall && !car.tender && <small>{t('list.bids', { n: car.bids })}</small>}
           </dd>
         </div>
         <div>
-          <dt className="lbl">{t('v.maxBid')}</dt>
+          <dt className="lbl">{t(isSealed(car) ? 't.maxOffer' : 'v.maxBid')}</dt>
           <dd className="num">
-            <b>{isValued(car) ? <Hide>{f.aed(car.maxBid)}</Hide> : '—'}</b>
+            <b>
+              {isValued(car) ? (
+                <Hide>{f.aed(car.maxBid)}</Hide>
+              ) : isSealed(car) && car.later.maxBid > 0 ? (
+                <Hide>{f.aed(car.later.maxBid)}</Hide>
+              ) : (
+                '—'
+              )}
+            </b>
             {locked && <Icon name="lock" size={14} className="wrow__lock" />}
           </dd>
         </div>

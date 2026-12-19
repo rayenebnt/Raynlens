@@ -2,15 +2,16 @@
 // (320 x 180). A photo's address holds a short hash of the address the house gives it: when the house changes a lot's
 // photo, the address changes too, so a browser may keep a photo for good. Marhaba's photos are named mh-<car>-<hash>.jpg;
 // until a car's photos come, Marhaba shows a red "Coming Soon" card, which is no photo of the car: it is not served, and
-// a file <name>.soon says so, so that it is not downloaded again.
+// a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg; one that
+// is not a JPEG photo is not served either, and a file <name>.none says so.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getBytes, Refused } from '../../collector/src/http.ts';
 import { photoAt } from '../../collector/src/normalize.ts';
-import { fitJpeg, isComingSoon, mhPhotoName } from '../../collector/src/sheets.ts';
+import { awPhotoName, fitJpeg, isComingSoon, mhPhotoName } from '../../collector/src/sheets.ts';
 import type { PhotoSpot } from '../../collector/src/sheets.ts';
-import type { LotRow } from '../../collector/src/store.ts';
+import type { AwShownCar, LotRow } from '../../collector/src/store.ts';
 
 /** The size asked to the photo server: it keeps the photo's own shape inside (320 x 180), which fitJpeg cuts out. */
 const ASK_W = 320;
@@ -20,11 +21,12 @@ const RETRY_AFTER_MS = 10 * 60_000;
 /** After a refusal (401/403), no photo is asked for this long: we never try to get around it. */
 const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
 
-const NAME = /^(mh-)?(\d+)-([0-9a-f]{10})\.jpg$/;
+const NAME = /^(mh-|aw-)?(\d+)-([0-9a-f]{10})\.jpg$/;
 
 /**
  * `imageOf`: the photo address of an Emirates Auction lot, with [w] and [h] to fill in. `mhImageOf`: the address of a
- * Marhaba car's main photo, at the size Marhaba keeps it.
+ * Marhaba car's main photo, at the size Marhaba keeps it. `awImageOf`: the address of an Al Wataneya vehicle's main
+ * photo, at its full size.
  */
 export function createPhotos(
   dir: string,
@@ -32,12 +34,15 @@ export function createPhotos(
   say: (msg: string) => void,
   download = getBytes,
   mhImageOf: (id: number) => string | null = () => null,
+  awImageOf: (lot: number) => string | null = () => null,
 ) {
   mkdirSync(dir, { recursive: true });
   const hashOf = (image: string) => createHash('sha256').update(image).digest('hex').slice(0, 10);
   const nameOf = (id: number, image: string) => `${id}-${hashOf(image)}.jpg`;
   /** The Marhaba photos found to be the "Coming Soon" card. */
   const soon = new Set(readdirSync(dir).flatMap((f) => (f.endsWith('.jpg.soon') ? [f.slice(0, -'.soon'.length)] : [])));
+  /** The Al Wataneya photos that are no JPEG photo: their vehicle shows none. */
+  const none = new Set(readdirSync(dir).flatMap((f) => (f.endsWith('.jpg.none') ? [f.slice(0, -'.none'.length)] : [])));
   const loading = new Map<string, Promise<Uint8Array | null>>();
   const failedAt = new Map<string, number>();
   let pausedUntil = 0;
@@ -45,14 +50,24 @@ export function createPhotos(
   let queue: string[] = [];
   let queued = new Set<string>();
   let working = false;
-  const counts = { downloaded: 0, failed: 0, soon: 0 };
+  const counts = { downloaded: 0, failed: 0, soon: 0, none: 0 };
 
   async function fetchOne(name: string, url: string): Promise<Uint8Array | null> {
     try {
       const { data } = await download(url);
       if (!data?.length) throw new Error('no photo at that address');
-      const fit = fitJpeg(data);
       const file = join(dir, name);
+      let fit: Uint8Array;
+      try {
+        fit = fitJpeg(data);
+      } catch (err) {
+        // Not a JPEG photo (another format, or a document): it would fail again.
+        if (!name.startsWith('aw-')) throw err;
+        writeFileSync(`${file}.none`, '');
+        none.add(name);
+        counts.none += 1;
+        return null;
+      }
       if (name.startsWith('mh-') && isComingSoon(fit)) {
         writeFileSync(`${file}.soon`, '');
         soon.add(name);
@@ -102,6 +117,13 @@ export function createPhotos(
       return name && !soon.has(name) ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
     },
 
+    /** Where the site finds an Al Wataneya vehicle's photo: the one its lists show, else the first of its page. */
+    spotOfAw(car: AwShownCar): PhotoSpot | null {
+      const image = car.listed.photo ?? car.data?.photos[0] ?? null;
+      const name = image ? awPhotoName(car.listed.lot, image) : null;
+      return name && !none.has(name) ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
+    },
+
     /**
      * The photo at an address the site was given (`<lot>-<hash>.jpg`), downloaded first when it is not kept yet.
      * Null when the name is not a lot's photo now, or when it cannot be had.
@@ -111,14 +133,14 @@ export function createPhotos(
       if (!m) return null;
       const file = join(dir, name);
       if (existsSync(file)) return readFileSync(file);
-      if (soon.has(name)) return null;
-      const mh = m[1] === 'mh-';
-      const image = mh ? mhImageOf(Number(m[2])) : imageOf(Number(m[2]));
+      if (soon.has(name) || none.has(name)) return null;
+      const house = m[1] === 'mh-' ? 'mh' : m[1] === 'aw-' ? 'aw' : 'ea';
+      const image = house === 'mh' ? mhImageOf(Number(m[2])) : house === 'aw' ? awImageOf(Number(m[2])) : imageOf(Number(m[2]));
       if (!image || hashOf(image) !== m[3]) return null;
       if (Date.now() < pausedUntil || Date.now() - (failedAt.get(name) ?? 0) < RETRY_AFTER_MS) return null;
       let p = loading.get(name);
       if (!p) {
-        p = fetchOne(name, mh ? image : photoAt(image, ASK_W, ASK_H)).finally(() => loading.delete(name));
+        p = fetchOne(name, house === 'ea' ? photoAt(image, ASK_W, ASK_H) : image).finally(() => loading.delete(name));
         loading.set(name, p);
       }
       return p;
@@ -128,7 +150,7 @@ export function createPhotos(
     prefetch(addresses: string[]): void {
       for (const a of addresses) {
         const name = a.slice(a.lastIndexOf('/') + 1);
-        if (!NAME.test(name) || queued.has(name) || soon.has(name) || existsSync(join(dir, name))) continue;
+        if (!NAME.test(name) || queued.has(name) || soon.has(name) || none.has(name) || existsSync(join(dir, name))) continue;
         queued.add(name);
         queue.push(name);
       }

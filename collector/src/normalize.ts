@@ -313,7 +313,7 @@ export const photoAt = (template: string, w: number, h: number) => template.repl
 
 /** Vehicles that are not cars: motorbikes, buses, trucks, machines and boats. Raynlens values cars only. */
 export const NOT_A_CAR =
-  /motor ?bike|motorcycle|\bbus\b|truck|trailer|buggy|generator|crane|golf cart|man lift|boat|compressor|loader|machinery|jet ?ski|forklift|tractor|excavator|scooter|tricycle|\batv\b|quad bike|food caravan|concrete|roller|sweeper|tanker|mixer|canter|\bfuso\b|\brosa\b|\bdyna\b|dutro|actros|\bn[kpq]r\b|\bhd ?\d{2,3}\b|daihatsu delta/i;
+  /motor ?(?:bike|cycle)|\bbus\b|coaster|aero ?city|\bcivilian\b|\bunicorn\b|\bfuzo\b|truck|trailer|buggy|generator|crane|golf cart|man lift|boat|compressor|loader|machinery|jet ?ski|forklift|tractor|excavator|scooter|tricycle|\batv\b|quad bike|food caravan|concrete|roller|sweeper|tanker|mixer|canter|\bfuso\b|\brosa\b|\bdyna\b|dutro|actros|\bn[kpq]r\b|\bhd ?\d{2,3}\b|daihatsu delta/i;
 /** Makes of trucks, buses, machines and motorbikes only. */
 const NOT_A_CAR_MAKE =
   /^(man|scania|kenworth|caterpillar|dynapac|bomag|manitou|thwaites|golden dragon|hangcha|jcb|komatsu|fuso|polaris\b.*|can-am|ashok\b.*|howo|sinotruk|shacman|nissan diesel|ud trucks|hino|iveco|bedford|hamm|dulevo|arctic\b.*|cf ?moto|harley\b.*|victory|caravan)$/i;
@@ -325,10 +325,10 @@ export const isCar = (l: { body: string | null; title: string; make: string | nu
 /** The emirate of a yard, from its name. */
 export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' | 'rak' | 'fujairah';
 const CITIES: [RegExp, City][] = [
-  [/al ain/i, 'alain'],
-  [/mawaqif|khalifa|baniyas|\bauh\b|abu dhabi|mussafah|mafraq|ruwais|madinat zayed/i, 'abudhabi'],
+  [/al ain|hiyar|foah/i, 'alain'],
+  [/mawaqif|khalifa|baniyas|\bauh\b|abu dhabi|mus+af+ah|mafraq|ruwais|madinat zayed|western region|ghayathi|dhafra/i, 'abudhabi'],
   [/awir|ras al khor|warsan|dubai|jebel ali|quoz|qusais|muhaisnah/i, 'dubai'],
-  [/sharjah|sajaa/i, 'sharjah'],
+  [/sharjah|sajaa|juwai?za/i, 'sharjah'],
   [/ajman/i, 'ajman'],
   [/\buaq\b|umm al quwain|falaj al mualla/i, 'uaq'],
   [/\brak\b|ras al khaimah/i, 'rak'],

@@ -13,8 +13,15 @@ import { createPhotos } from './photos.ts';
 import { createWeb } from './web.ts';
 
 const store = openStore(collector.dbPath);
-const photos = createPhotos(config.photoDir, (id) => store.getLot(id)?.image ?? null, log, undefined, (id) => store.mhPhotoOf(id));
-const feed = createFeed(store, photos.spotOf, undefined, photos.spotOfMh);
+const photos = createPhotos(
+  config.photoDir,
+  (id) => store.getLot(id)?.image ?? null,
+  log,
+  undefined,
+  (id) => store.mhPhotoOf(id),
+  (lot) => store.awPhotoOf(lot),
+);
+const feed = createFeed(store, photos.spotOf, undefined, photos.spotOfMh, photos.spotOfAw);
 
 const engine = config.collect
   ? createEngine(
@@ -28,6 +35,7 @@ const engine = config.collect
         report: (id) => feed.report(id),
         resale: () => feed.refresh(true),
         marhaba: () => feed.refresh(),
+        wataneya: () => feed.refresh(),
       },
       log,
     )

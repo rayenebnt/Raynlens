@@ -249,16 +249,20 @@ export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
 /** The score box of the list; a dash when the car has no resale value. */
 export function ScoreBadge({ car }: { car: Car }) {
   const { t } = useApp();
-  // A car of a live sale with no price yet has a value but no score: it says so, not "no value".
+  // A car of a live sale with no price yet has a value but no score: it says so, not "no value". Nor sealed offers,
+  // which have no price to score.
   const noPrice = car.none === 'no_price';
+  const sealed = car.none === 'sealed';
   const label =
-    car.score === null ? t(noPrice ? 'score.noPrice' : 'score.none') : t('score.aria', { score: car.score, band: t(`band.${car.band}`) });
+    car.score === null
+      ? t(noPrice ? 'score.noPrice' : sealed ? 'score.sealed' : 'score.none')
+      : t('score.aria', { score: car.score, band: t(`band.${car.band}`) });
   return (
     <div className={cx('sb', `is-${car.band}`)} role="img" aria-label={label}>
       <span className="sb__n num">{car.score ?? '–'}</span>
       <span className="sb__l num">
         <BandIcon band={car.band} />
-        {noPrice ? t('bandShort.noPrice') : t(`bandShort.${car.band}`)}
+        {noPrice ? t('bandShort.noPrice') : sealed ? t('bandShort.sealed') : t(`bandShort.${car.band}`)}
       </span>
     </div>
   );
@@ -304,8 +308,17 @@ export function Countdown({ endsAt, className }: { endsAt: number; className?: s
  * the sale starts, then "selling now" while it runs (the cars come up one by one), "past its planned end" while it may
  * run on, then "sale over".
  */
-export function CarTime({ car, className }: { car: Pick<Car, 'hall' | 'endsAt'>; className?: string }) {
-  return car.hall ? <HallTime hall={car.hall} className={className} /> : <Countdown endsAt={car.endsAt} className={className} />;
+export function CarTime({ car, className }: { car: Pick<Car, 'hall' | 'endsAt' | 'tender'>; className?: string }) {
+  if (car.hall) return <HallTime hall={car.hall} className={className} />;
+  return car.tender ? <TenderTime endsAt={car.endsAt} className={className} /> : <Countdown endsAt={car.endsAt} className={className} />;
+}
+
+/** Al Wataneya: the time left before the offers close, then "offers closed". */
+function TenderTime({ endsAt, className }: { endsAt: number; className?: string }) {
+  const now = useNow();
+  const { t } = useApp();
+  if (now >= endsAt) return <span className={cx('cd cd--closed', className)}>{t('t.closedShort')}</span>;
+  return <Countdown endsAt={endsAt} className={className} />;
 }
 
 export function HallTime({ hall, className }: { hall: Hall; className?: string }) {
@@ -327,9 +340,13 @@ export function HallTime({ hall, className }: { hall: Hall; className?: string }
   );
 }
 
-/** How the car's house sells it: online, or in the hall and online at once (`short`: for a narrow column). */
-export function SaleWay({ car, short = false }: { car: Pick<Car, 'hall'>; short?: boolean }) {
+/**
+ * How the car's house sells it: online, in the hall and online at once, or by sealed offers (`short`: for a narrow
+ * column).
+ */
+export function SaleWay({ car, short = false }: { car: Pick<Car, 'hall' | 'tender'>; short?: boolean }) {
   const { t } = useApp();
+  if (car.tender?.sealed) return <>{t(short ? 't.wayShort' : 't.way')}</>;
   return <>{t(car.hall ? (short ? 'h.hallShort' : 'h.hall') : 'h.online')}</>;
 }
 

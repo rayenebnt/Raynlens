@@ -11,11 +11,15 @@ import { PRICES, type RepairPrice } from './repair-prices.ts';
 import { classOf, COLLISION, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
 import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
 import type { Report } from './report.ts';
+import { AW_NAME, awPageOf } from './wataneya.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
-import type { LotRow, MhRun, MhShownCar, Store } from './store.ts';
+import type { AwShownCar, LotRow, MhRun, MhShownCar, Store } from './store.ts';
 
-/** The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and online). */
-export type House = 'ea' | 'mh';
+/**
+ * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and
+ * online), Al Wataneya (sealed bids, closing together on a day).
+ */
+export type House = 'ea' | 'mh' | 'aw';
 
 /** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
 export interface HallSale {
@@ -41,6 +45,25 @@ export interface HallSale {
    * UTC: when the car left Marhaba's site or its lists, for a car whose sale is over: sold or withdrawn, Marhaba does
    * not say. Absent while its sale is to come or under way, and when it is still listed.
    */
+  left?: string;
+}
+
+/**
+ * An Al Wataneya sale. Most are sealed bids ("silent auctions"): each buyer's offer stays hidden until the close, and can
+ * be raised, never lowered; the vehicle goes to the highest offer once Al Wataneya approves it (in 4 to 21 working days),
+ * and the results go to the bidders only. Others are online auctions with visible bids.
+ */
+export interface Tender {
+  sealed: boolean;
+  /** UTC: when offers opened, or open. */
+  opens: string | null;
+  /** Offers are not open yet. */
+  upcoming: boolean;
+  /** AED: the lowest offer the sale accepts, when it sets one. */
+  min: number | null;
+  /** A government vehicle. */
+  government: boolean;
+  /** UTC: when the vehicle left Al Wataneya's lists after its close. Absent while it is listed. */
   left?: string;
 }
 
@@ -78,7 +101,11 @@ export interface SnapshotLot {
   city: City | null;
   fees: Fees | null;
   vat: boolean | null;
-  deposit: { percent: number; min: number | null; max: number | null } | null;
+  /**
+   * The deposit to bid: this share of the highest bid you want to place, within these bounds; or, with `tiers`, the
+   * deposit of the first tier the bid fits in (`upTo` null: any bid).
+   */
+  deposit: { percent: number; min: number | null; max: number | null; tiers?: { upTo: number | null; deposit: number }[] } | null;
   /** Photos on the lot's page. */
   photos: number;
   /** Its main photo: in one of the sheets of the snapshot, or alone (a "sheet" of one photo) on the server. */
@@ -98,6 +125,8 @@ export interface SnapshotLot {
   sale?: HallSale;
   /** Marhaba: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
+  /** Al Wataneya: its sale. Its `endsAt` is when offers close; a sealed one has no price: the offers are hidden. */
+  tender?: Tender;
 }
 
 /** Marhaba's sales to come, with the cars each has. */
@@ -111,12 +140,27 @@ export interface HallSales {
   sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number }[];
 }
 
+/** Al Wataneya's sales: its vehicles on offer, and when their offers close. */
+export interface TenderSales {
+  name: string;
+  /** When Al Wataneya was last read. */
+  at: string | null;
+  /** Vehicles on offer, of every kind (cars, motorbikes, buses, trucks). */
+  open: number;
+  /** The cars on offer the site shows. */
+  cars: number;
+  /** The closing times to come, with the cars shown closing then. */
+  closes: { at: string; cars: number }[];
+}
+
 export interface Snapshot {
   at: string;
   /** Open vehicle lots, cars among them (the others are motorbikes, buses, trucks, machines and boats). */
   auction: { name: 'Emirates Auction'; open: number; cars: number; withDetails: number };
   /** Marhaba Auctions, when it was read. */
   marhaba?: HallSales;
+  /** Al Wataneya Auctions, when it was read. */
+  wataneya?: TenderSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];
@@ -289,12 +333,21 @@ const ORIGINS: [RegExp, string][] = [
 ];
 const originOf = (spec: string | null) => (!spec || /\bgcc\b/i.test(spec) ? null : (ORIGINS.find(([re]) => re.test(spec))?.[1] ?? nameCase(spec)));
 
-/** The model resale sites know: a "K5 GT-Line" is valued as a K5 when only K5s are for sale. */
+/** Words that make a model another vehicle: a "Patrol Pickup" is no Patrol (an SUV), a "Hiace Cargo" no Hiace bus. */
+const BODY_WORDS = /^(pick-?up|pick|up|cab|chassis|van|cargo|bus|truck)$/i;
+/** Models that are pickups whatever follows: a "Navara Pickup" is a Navara. */
+const PICKUPS = /^(hilux|navara|ranger|d-?max|l200|triton|tacoma|tundra|frontier|wingle|silverado|sierra|f-?150|amarok|bt-?50|colorado|canyon|gladiator|ram)$/i;
+
+/**
+ * The model resale sites know: a "K5 GT-Line" is valued as a K5 when only K5s are for sale. A word that names another
+ * vehicle is kept (a "Patrol Pickup" is not valued as a Patrol), unless the model is a pickup by itself.
+ */
 export function modelFor(index: ListingIndex, make: string | null, model: string | null): string | null {
   if (!make || !model) return model;
   const words = model.split(/\s+/);
   for (let n = words.length; n >= 1; n--) {
     const m = words.slice(0, n).join(' ');
+    if (words.slice(n).some((w) => BODY_WORDS.test(w)) && !PICKUPS.test(m)) break;
     const k = carKey(make, m);
     if (k && index.exact.has(k)) return m;
   }
@@ -472,5 +525,141 @@ export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], 
     sales: sales
       .filter((s) => s.startsAt && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt })))
       .map((s) => ({ id: s.id, at: s.startsAt as string, endsAt: s.endsAt, branch: s.branch, cars: s.total, shown: shown.get(s.id) ?? 0 })),
+  };
+}
+
+// ---------------------------------------------------------------- Al Wataneya
+
+/**
+ * Al Wataneya's terms (its site): an administrative fee on top of the price, before 5 % VAT (200 AED a motorbike, 750 a
+ * light vehicle, 1,000 a heavy one or a bus), 5 % VAT on the price unless the vehicle's page says "No tax", and 100 AED a
+ * day paid late (the price is due within 48 hours).
+ */
+export const AW_LIGHT_FEE = 750;
+export const awFees = (buyerFee: number | null): Fees => ({
+  admin: [{ min: 0, max: null, fee: buyerFee ?? AW_LIGHT_FEE, percent: null }],
+  loading: null,
+  possession: null,
+  latePerDay: 100,
+});
+/** The deposit to bid: 5,000 AED up to 100,000; 7,500 up to 150,000; 10,000 up to 200,000; 50,000 above. */
+export const AW_DEPOSIT = {
+  percent: 0,
+  min: 5000,
+  max: 50_000,
+  tiers: [
+    { upTo: 100_000, deposit: 5000 },
+    { upTo: 150_000, deposit: 7500 },
+    { upTo: 200_000, deposit: 10_000 },
+    { upTo: null, deposit: 50_000 },
+  ],
+};
+/** Every award waits for Al Wataneya's approval, as Emirates Auction words that condition. */
+const APPROVAL = "Conditional on provider's approval";
+/** The fee says the kind of vehicle: a light one pays more than a motorbike's and less than a bus's. */
+const lightFee = (fee: number | null) => fee === null || (fee > 200 && fee < 1000);
+/** "Light" is Al Wataneya's class of the vehicle (light, heavy), not its body. */
+const bodyOf = (body: string | null) => (body && !/^light$/i.test(body) ? body : null);
+
+/**
+ * An Al Wataneya vehicle as the site reads it, without its photo; null when it is not a car (motorbikes, buses, trucks,
+ * tankers, by their names, body or fee). A sealed offer has no price; an online auction's is its highest bid, else its
+ * minimum. Its repairs come from its Tasjeel report when Al Wataneya published one, else typical of inspected cars like it.
+ */
+export function awLotView(c: AwShownCar, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date()): Omit<SnapshotLot, 'photo'> | null {
+  const { listed: l, data: d, report } = c;
+  const make = nameCase(l.make);
+  const model = nameCase(l.model);
+  const body = bodyOf(nameCase(d?.body ?? null));
+  const title = [l.year, make, model].filter((x) => x !== null && x !== '').join(' ');
+  if (!isCar({ body, title, make, model }) || !lightFee(d?.buyerFee ?? null)) return null;
+  const car = { make, model, body, year: l.year };
+  const repairs = report ? repairsOf(report, car) : typicalOf(book.typical, car, now.getUTCFullYear());
+  // GCC or imported, when its report says; Al Wataneya's own field is most often empty.
+  const specs: Specs = report?.gcc === true || /\bgcc\b/i.test(d?.spec ?? '') ? 'gcc' : report?.gcc === false ? 'imported' : null;
+  const km = d?.km ?? l.km ?? report?.km ?? null;
+  const yard = l.yard;
+  const closed = c.status === 'closed' || (l.endsAt !== null && Date.parse(l.endsAt) <= now.getTime());
+  return {
+    id: l.lot,
+    house: 'aw',
+    title,
+    make,
+    model,
+    year: l.year,
+    km,
+    specs,
+    flags: [],
+    body,
+    fuel: nameCase(d?.fuel ?? null),
+    gearbox: nameCase(d?.gearbox ?? null),
+    color: nameCase(d?.color ?? null),
+    keys: null,
+    doors: d?.doors ? String(d.doors) : null,
+    seats: null,
+    origin: null,
+    notes: [],
+    defects: [],
+    features: [],
+    conditions: [AS_IS, APPROVAL],
+    price: l.sealed ? null : (l.highBid ?? l.minBid),
+    bids: l.bids,
+    step: null,
+    endsAt: l.endsAt,
+    yard,
+    city: cityOf(yard),
+    fees: awFees(d?.buyerFee ?? null),
+    vat: d?.vat ?? true,
+    deposit: AW_DEPOSIT,
+    photos: d?.photos.length ?? (l.photo ? 1 : 0),
+    url: awPageOf(l),
+    report: report && d?.report ? d.report : null,
+    detailsAt: c.dataAt,
+    resale: resaleValue(
+      { make, model: modelFor(index, make, model), year: l.year, km, specs, title, flags: [], notes: [], defects: [], risks: repairs?.risks ?? [] },
+      index,
+    ),
+    repairs,
+    ...(closed ? { status: 'closed' as const } : {}),
+    tender: {
+      sealed: l.sealed,
+      opens: l.startsAt,
+      upcoming: l.upcoming,
+      min: l.minBid,
+      government: d?.government ?? false,
+      ...(c.status === 'closed' && c.closedAt ? { left: c.closedAt } : {}),
+    },
+  };
+}
+
+/** How long a vehicle stays on the site after its offers closed: Al Wataneya approves the highest offer in 4 to 21 working days. */
+export const AW_AFTER_DAYS = 30;
+
+/**
+ * Al Wataneya's cars the site shows at `now`, as lots without their photo: those on offer, and for AW_AFTER_DAYS after
+ * their close those that were not withdrawn before it.
+ */
+export function awShownLots(
+  store: Pick<Store, 'awShownCars'>,
+  index: ListingIndex,
+  book: RepairBook,
+  now: number,
+): { car: AwShownCar; view: Omit<SnapshotLot, 'photo'> }[] {
+  return store.awShownCars(new Date(now - AW_AFTER_DAYS * DAY_MS).toISOString()).flatMap((c) => {
+    const view = awLotView(c, index, book, new Date(now));
+    return view ? [{ car: c, view }] : [];
+  });
+}
+
+/** Al Wataneya's sales at `now`: its vehicles on offer, and the closing times to come with the cars shown. */
+export function tenderSalesOf(lots: Pick<SnapshotLot, 'endsAt' | 'status'>[], open: number, at: string | null, now: number): TenderSales {
+  const closes = new Map<string, number>();
+  for (const l of lots) if (l.endsAt && Date.parse(l.endsAt) > now) closes.set(l.endsAt, (closes.get(l.endsAt) ?? 0) + 1);
+  return {
+    name: AW_NAME,
+    at,
+    open,
+    cars: lots.filter((l) => l.endsAt && Date.parse(l.endsAt) > now).length,
+    closes: [...closes].sort(([a], [b]) => a.localeCompare(b)).map(([at, cars]) => ({ at, cars })),
   };
 }

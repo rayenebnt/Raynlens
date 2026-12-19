@@ -1,6 +1,6 @@
-// The cars of the sale, from the collected data (lib/snapshot.ts): the open lots of Emirates Auction and the cars of
-// Marhaba's live sales, to come, under way, and up to 30 days after, with their resale value from the cars for sale on
-// Cars24. From the file beside the page, prices, bids and end times are those of the
+// The cars of the sale, from the collected data (lib/snapshot.ts): the open lots of Emirates Auction, the cars of
+// Marhaba's live sales, to come, under way, and up to 30 days after, and Al Wataneya's vehicles on offer, with their
+// resale value from the cars for sale on Cars24. From the file beside the page, prices, bids and end times are those of the
 // moment the data were collected. From the Raynlens server, lib/live.ts keeps them current: it changes the lists below
 // in place, then the page draws them again (useData).
 
@@ -14,7 +14,7 @@ const SNAP = snapshot();
 
 /** When the data were collected. From the server: when it last read the sale (its bids come in between). */
 export let DATA_AT = Date.parse(SNAP.at);
-export let SOURCES = { auction: SNAP.auction, marhaba: SNAP.marhaba ?? null, resale: SNAP.resale };
+export let SOURCES = { auction: SNAP.auction, marhaba: SNAP.marhaba ?? null, wataneya: SNAP.wataneya ?? null, resale: SNAP.resale };
 /** The repair prices the repairs come from, with their sources (the method page). */
 export let REPAIR_PRICES = SNAP.repairPrices;
 /** The year the data were first read, to tell a car's age. */
@@ -71,13 +71,13 @@ export function takeAll(s: Snapshot): void {
   next.clear();
   for (const l of s.lots) next.set(keyOf(l), carOf(l, sheets));
   DATA_AT = Date.parse(s.at);
-  SOURCES = { auction: s.auction, marhaba: s.marhaba ?? null, resale: s.resale };
+  SOURCES = { auction: s.auction, marhaba: s.marhaba ?? null, wataneya: s.wataneya ?? null, resale: s.resale };
   REPAIR_PRICES = s.repairPrices;
 }
 
 /**
  * Lots that appeared or changed (a description, a resale value, a close), and lots that left the sale: Emirates Auction's
- * by their number, Marhaba's by their key (mh-<number>).
+ * by their number, Marhaba's and Al Wataneya's by their key (mh-<number>, aw-<lot>).
  */
 export function takeLots(lots: SnapshotLot[], drop: (number | string)[]): void {
   for (const l of lots) next.set(keyOf(l), carOf(l, sheets));

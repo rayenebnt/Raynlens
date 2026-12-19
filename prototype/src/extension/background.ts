@@ -1,11 +1,12 @@
 /// <reference types="chrome" />
 // The extension's service worker. It opens the side panel from the toolbar button, hands the content script the compact
-// data of the lots (Emirates Auction's and Marhaba's), and writes the open lot's score on the toolbar button. The data come from the Raynlens server when
+// data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and writes the open lot's score on the toolbar button. The data come from the Raynlens server when
 // the extension was built for one (RAYNLENS_SERVER), else from those it carries. Nothing about the reader leaves the
 // browser: the server is only asked for the lots of the sale.
 
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
+import { AW_PAGES } from './aw';
 import { liteOf, markAt, priceOn, type Lite } from './lite';
 import { isMessage, type PageInfo } from './messages';
 import type { Band } from '../lib/car';
@@ -16,7 +17,7 @@ void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 
 chrome.runtime.onInstalled.addListener(() => {
   // The auction houses' pages already open get the marks now, without a reload.
-  void chrome.tabs.query({ url: [EA_PAGES, ...MH_PAGES] }).then((tabs) => {
+  void chrome.tabs.query({ url: [EA_PAGES, ...MH_PAGES, ...AW_PAGES] }).then((tabs) => {
     for (const tab of tabs) {
       if (tab.id !== undefined) void chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
     }
@@ -86,13 +87,15 @@ async function showOnButton(tabId: number, page: PageInfo) {
     const lot = data.lots[page.id];
     if (lot) {
       const mark = markAt(data, lot, priceOn(lot, page.bid));
-      text = mark.band === 'none' ? '–' : String(mark.score);
-      band = mark.band;
+      // Sealed offers have no score: the max offer is the verdict.
+      text = mark.band === 'none' || mark.sealed ? '–' : String(mark.score);
+      band = mark.sealed ? 'none' : mark.band;
     }
   } else if (data && (page.kind === 'list' || page.kind === 'sale' || page.kind === 'room')) {
     const good = page.lots.filter(({ id, bid }) => {
       const lot = data.lots[id];
-      return lot && markAt(data, lot, priceOn(lot, bid)).band === 'good';
+      const mark = lot ? markAt(data, lot, priceOn(lot, bid)) : null;
+      return mark !== null && mark.band === 'good' && !mark.sealed;
     }).length;
     if (good) {
       text = String(good);

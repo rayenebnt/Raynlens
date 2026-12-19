@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fromListItem } from '../../collector/src/normalize.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
+import type { AwListed } from '../../collector/src/wataneya.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { RawListItem } from '../../collector/src/types.ts';
 import { createFeed } from '../src/feed.ts';
@@ -254,5 +255,64 @@ test('Marhaba cars are in the sale beside the lots, with their live sale, and le
     feed.snapshot().lots.map((l) => l.house),
     ['ea'],
   );
+  store.close();
+});
+
+test('Al Wataneya vehicles are in the sale by sealed offers, as aw-<lot>, closed after their close, then dropped', () => {
+  const store = openStore(':memory:');
+  const listed: AwListed = {
+    lot: 111559,
+    objectId: '1b4e28ba-2fa1-41d2-883f-0016d3cca427',
+    auctionId: '6fa459ea-ee8a-4ca4-894e-db77e160355e',
+    sealed: true,
+    upcoming: false,
+    title: '2017 Toyota Corolla',
+    make: 'Toyota',
+    model: 'Corolla',
+    year: 2017,
+    km: 142_718,
+    yard: 'Mussafah Yard',
+    endsAt: '2026-12-21T13:00:00.000Z',
+    startsAt: '2026-12-16T01:41:47.000Z',
+    minBid: null,
+    highBid: null,
+    bids: 0,
+    photo: 'https://prod-hcltx.et.ae/dx/api/dam/v1/collections/1/items/2/renditions/3?binary=true',
+  };
+  store.saveAwList([listed], T1, true);
+  let at = T1;
+  const feed = createFeed(store, () => null, () => at, undefined, (c) => ({ sheet: `photos/lot/aw-${c.listed.lot}.jpg`, x: 0, y: 0 }));
+  const events: FeedEvent[] = [];
+  feed.subscribe((e) => events.push(e));
+
+  const snap = feed.snapshot();
+  const aw = snap.lots.find((l) => l.house === 'aw');
+  assert.equal(aw?.id, 111559);
+  assert.equal(aw?.price, null, 'the offers are hidden');
+  assert.equal(aw?.tender?.sealed, true);
+  assert.equal(aw?.status, 'open');
+  assert.equal(aw?.city, 'abudhabi');
+  assert.equal(aw?.photo?.sheet, 'photos/lot/aw-111559.jpg');
+  assert.deepEqual(snap.wataneya?.closes, [{ at: '2026-12-21T13:00:00.000Z', cars: 1 }]);
+  assert.equal(snap.wataneya?.open, 1);
+
+  // Its offers closed, and the next complete reading no longer lists it: closed, with the day it left.
+  store.saveAwList([], '2026-12-21T15:00:00.000Z', true);
+  at = '2026-12-21T15:00:00.000Z';
+  feed.refresh();
+  const closed = events.at(-1)?.change;
+  assert.equal(closed?.type, 'lots');
+  if (closed?.type === 'lots') {
+    assert.equal(closed.lots[0]?.status, 'closed');
+    assert.equal(closed.lots[0]?.tender?.left, '2026-12-21T15:00:00.000Z');
+  }
+  assert.deepEqual(feed.snapshot().wataneya?.closes, []);
+
+  // A month after its close it leaves the sale, by its key.
+  at = '2027-01-21T15:00:00.000Z';
+  feed.refresh();
+  const gone = events.at(-1)?.change;
+  assert.equal(gone?.type, 'lots');
+  if (gone?.type === 'lots') assert.deepEqual(gone.drop, ['aw-111559']);
   store.close();
 });

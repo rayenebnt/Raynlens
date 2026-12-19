@@ -20,11 +20,14 @@ export const config = {
   gapMs: num('EA_GAP_MS', 1000),
   /** Smaller gaps for hosts made to serve many files: the site's photo server (EA_CDN_GAP_MS). */
   /** Marhaba's pages and its sales' run lists, two seconds apart (MH_GAP_MS), and its photo server (MH_PHOTO_GAP_MS). */
+  /** Al Wataneya's pages and lists, and its file server (photos and reports), two seconds apart (AW_GAP_MS). */
   gapByHost: {
     'cdn.emiratesauction.com': num('EA_CDN_GAP_MS', 250),
     'marhabaauctions.com': num('MH_GAP_MS', 2000),
     'cdn.marhabaauctions.com': num('MH_GAP_MS', 2000),
     'api.marhabaauctions.com': num('MH_PHOTO_GAP_MS', 500),
+    'alwataneya.ae': num('AW_GAP_MS', 2000),
+    'prod-hcltx.et.ae': num('AW_GAP_MS', 2000),
   } as Record<string, number>,
   /** PROTOTYPE_DIR: the prototype that `npm run snapshot` feeds with the collected data. */
   prototypeDir: process.env.PROTOTYPE_DIR ?? fileURLToPath(new URL('../../prototype', import.meta.url)),
@@ -40,6 +43,10 @@ export const config = {
   mhListMaxPages: num('MH_LIST_MAX_PAGES', 150),
   /** MH_MAX_AGE_H: the page of a Marhaba car still to be sold is read again after this many hours. */
   mhMaxAgeH: num('MH_MAX_AGE_H', 6),
+  /** AW_EVERY_S: how often Al Wataneya's lists, and the data of its vehicles new, changed or due, are read. */
+  awEverySec: num('AW_EVERY_S', 1800),
+  /** AW_MAX_AGE_H: the data of a vehicle still on offer are read again after this many hours (new photos, a report). */
+  awMaxAgeH: num('AW_MAX_AGE_H', 24),
   /** EA_DB: the SQLite database file. */
   dbPath: process.env.EA_DB ?? fileURLToPath(new URL('../data/emirates-auction.db', import.meta.url)),
   /** EA_USER_AGENT: how the collector introduces itself to the site. */

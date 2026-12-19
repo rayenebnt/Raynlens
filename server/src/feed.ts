@@ -8,15 +8,16 @@ import { indexListings } from '../../collector/src/compare.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
-import type { LotRow, Store } from '../../collector/src/store.ts';
-import { hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf } from '../../collector/src/view.ts';
+import type { AwShownCar, LotRow, Store } from '../../collector/src/store.ts';
+import { awShownLots, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf, tenderSalesOf } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 
 export type Change =
   | { type: 'bid'; id: number; price: number | null; bids: number; endsAt: string | null }
   /**
    * `drop`: lots withdrawn before their end, or closed long enough ago to leave the sale; Emirates Auction's by their
-   * number, Marhaba's as "mh-<number>" (sold, gone from its site, or their sale passed).
+   * number, Marhaba's as "mh-<number>" (sold, gone from its site, or their sale passed), Al Wataneya's as "aw-<lot>"
+   * (their offers closed a month ago).
    */
   | { type: 'lots'; lots: SnapshotLot[]; drop: (number | string)[] }
   | { type: 'reload' };
@@ -42,15 +43,16 @@ const KEPT = 5_000;
 const BATCH_MS = 1_500;
 
 /** A lot's key in the sale: its house and its number (two houses can use the same number). */
-export const keyOf = (l: Pick<SnapshotLot, 'house' | 'id'>) => (l.house === 'mh' ? `mh-${l.id}` : String(l.id));
-/** How a dropped lot is named to the browsers: Emirates Auction's lots by their number, Marhaba's by their key. */
-const dropName = (key: string): number | string => (key.startsWith('mh-') ? key : Number(key));
+export const keyOf = (l: Pick<SnapshotLot, 'house' | 'id'>) => (!l.house || l.house === 'ea' ? String(l.id) : `${l.house}-${l.id}`);
+/** How a dropped lot is named to the browsers: Emirates Auction's lots by their number, the other houses' by their key. */
+const dropName = (key: string): number | string => (/^\d+$/.test(key) ? Number(key) : key);
 
 export function createFeed(
   store: Store,
   photoOf: (row: LotRow) => PhotoSpot | null,
   now = () => new Date().toISOString(),
   mhPhotoOf: (car: MhCar) => PhotoSpot | null = () => null,
+  awPhotoOf: (car: AwShownCar) => PhotoSpot | null = () => null,
 ) {
   const since = now();
   // An id for this run of the server: a browser that followed another run reads all the lots again.
@@ -104,6 +106,18 @@ export function createFeed(
     }));
   }
 
+  /**
+   * Al Wataneya's vehicles: those on offer, and for a month those whose offers closed (awShownLots). Its reading every
+   * few hours refreshes them; nothing moves between two readings but the time, which closes their offers.
+   */
+  function awViews(): SnapshotLot[] {
+    return awShownLots(store, index, book, Date.parse(now())).map(({ car, view }) => ({
+      ...view,
+      photo: awPhotoOf(car),
+      status: view.status === 'closed' ? ('closed' as const) : ('open' as const),
+    }));
+  }
+
   /** Puts a lot's new view in place; true when it changed. */
   function put(v: SnapshotLot): boolean {
     const k = keyOf(v);
@@ -143,7 +157,7 @@ export function createFeed(
       if (row.status === 'open' && row.detail) counts.withDetails += 1;
       if (put(v)) changed.push(v);
     }
-    for (const v of mhViews()) {
+    for (const v of [...mhViews(), ...awViews()]) {
       seen.add(keyOf(v));
       if (put(v)) changed.push(v);
     }
@@ -187,7 +201,7 @@ export function createFeed(
     if (row.status === 'open' && row.detail) counts.withDetails += 1;
     put(v);
   }
-  for (const v of mhViews()) put(v);
+  for (const v of [...mhViews(), ...awViews()]) put(v);
 
   return {
     refresh,
@@ -222,10 +236,13 @@ export function createFeed(
       const list = [...lots.values()].sort((a, b) => (a.endsAt ?? '').localeCompare(b.endsAt ?? '') || a.id - b.id);
       const ea = list.filter((l) => l.house === 'ea');
       const mh = list.filter((l) => l.house === 'mh');
+      const aw = list.filter((l) => l.house === 'aw');
+      const at = now();
       return {
         at: store.lastPullAt() ?? now(),
         auction: { name: 'Emirates Auction', open: counts.open, cars: ea.filter((l) => l.status !== 'closed').length, withDetails: counts.withDetails },
-        marhaba: hallSalesOf(store.mhSales(), mh, store.lastMhPullAt(), Date.parse(now())),
+        marhaba: hallSalesOf(store.mhSales(), mh, store.lastMhPullAt(), Date.parse(at)),
+        wataneya: tenderSalesOf(aw, store.awOpenCount(at), store.lastAwPullAt(), Date.parse(at)),
         resale: [{ name: 'Cars24', listed: index.listed }],
         photoSheets: ALONE,
         lots: list,

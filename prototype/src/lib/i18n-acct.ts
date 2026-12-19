@@ -254,8 +254,8 @@ export const EN_A = {
   'me.miss4': 'Summer: fewer buyers stay in the UAE, and prices dip.',
 
   'me.srcT': 'Sources and independence',
-  'me.src1t': 'Emirates Auction',
-  'me.src1d': 'Every open lot, its bids, its page and its terms, read as they change. Hammer prices are recorded from {date}.',
+  'me.src1t': 'Auction houses',
+  'me.src1d': 'Emirates Auction: every open lot, its bids, its page and its terms, read as they change; hammer prices are recorded from {date}. Marhaba and Al Wataneya: their sales, their cars and their terms, read every 30 minutes.',
   'me.src2t': 'Cars for sale',
   'me.src2d': 'The used cars for sale on Cars24 in the UAE, with their asking price, read every hour; those sold in the last six months still count. More sites will follow.',
   'me.src3t': 'Terms and costs',
@@ -514,8 +514,8 @@ export const FR_A: Record<AKey, string> = {
   'me.miss4': "L'été : moins d'acheteurs restent aux Émirats, et les prix baissent.",
 
   'me.srcT': 'Sources et indépendance',
-  'me.src1t': 'Emirates Auction',
-  'me.src1d': "Chaque lot ouvert, ses enchères, sa page et ses conditions, relevés à chaque changement. Les prix d'adjudication sont relevés depuis le {date}.",
+  'me.src1t': 'Maisons de vente',
+  'me.src1d': "Emirates Auction : chaque lot ouvert, ses enchères, sa page et ses conditions, relevés à chaque changement ; les prix d'adjudication sont relevés depuis le {date}. Marhaba et Al Wataneya : leurs ventes, leurs voitures et leurs conditions, relevées toutes les 30 minutes.",
   'me.src2t': 'Voitures en vente',
   'me.src2d': "Les voitures d'occasion en vente sur Cars24 aux Émirats, avec leur prix demandé, relevées toutes les heures ; celles vendues depuis moins de six mois comptent encore. D'autres sites suivront.",
   'me.src3t': 'Conditions et frais',

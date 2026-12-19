@@ -8,13 +8,14 @@ import { BandChip, BandIcon, Icon, Logo, ScoreBadge, type IconName } from '../co
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked } from '../components/lock';
 import { Sum } from './car/sum';
+import { AW_CARS } from '../extension/aw';
 
-// The browser extension: what it shows on Emirates Auction, and the way to add it. It comes with the subscriptions
+// The browser extension: what it shows on the auction houses' sites, and the way to add it. It comes with the subscriptions
 // (Pro and Merchant): their accounts add it from here, the other plans see what it takes. Adding it is simulated: in the
 // real product the button opens its page on the Chrome Web Store, where it is unlisted (reached only by this page's link),
 // and it connects to the account the person is signed in with.
 
-/** Emirates Auction's cars, for the button of a connected extension. */
+/** The houses' cars, for the buttons of a connected extension. */
 const EA_MOTORS = 'https://www.emiratesauction.com/motors';
 const MH_CARS = 'https://marhabaauctions.com/vehicles';
 
@@ -376,6 +377,10 @@ function Included() {
         </a>
         <a className="btn btn--block" href={MH_CARS} target="_blank" rel="noopener noreferrer">
           {t('xs.openMh')}
+          <Icon name="ext" size={18} />
+        </a>
+        <a className="btn btn--block" href={AW_CARS} target="_blank" rel="noopener noreferrer">
+          {t('t.offGoAw')}
           <Icon name="ext" size={18} />
         </a>
         <button

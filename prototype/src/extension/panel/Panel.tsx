@@ -1,7 +1,7 @@
 /// <reference types="chrome" />
 import { useEffect, useRef } from 'react';
 import { AppProvider, cx, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
-import { byEarly, CAR_BY_ID, carAt, DATA_AT, isEarly, isValued, VALUED, type Band, type Car } from '../../lib/data';
+import { atOffer, byEarly, CAR_BY_ID, carAt, DATA_AT, hasAnalysis, isEarly, isSealed, isValued, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
 import { Countdown, Icon, LangToggle, Logo, ScoreBadge } from '../../components/bits';
@@ -9,12 +9,13 @@ import { Hide, Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
 import { ToastView } from '../../components/chrome';
 import { CarMeta } from '../../screens/list/model';
-import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, TotalCost, Verdict, WatchOuts } from '../../screens/car/parts';
+import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, OfferVerdict, TotalCost, Verdict, WatchOuts } from '../../screens/car/parts';
 import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
 import { houseName, lotText } from '../../lib/house';
 import { EA_MOTORS, lotUrl } from '../ea';
 import { MH_CARS } from '../mh';
+import { AW_CARS } from '../aw';
 import { carPageOf } from '../site';
 import { writeState } from '../state';
 import { usePage, type Here } from './usePage';
@@ -68,7 +69,7 @@ function Panel() {
       if (!link) return;
       e.preventDefault();
       const href = link.getAttribute('href') ?? '#';
-      const key = /^#lot-((?:mh-)?\d+)$/.exec(href)?.[1];
+      const key = /^#lot-((?:mh-|aw-)?\d+)$/.exec(href)?.[1];
       const car = key ? CAR_BY_ID.get(key) : undefined;
       if (car) hereRef.current.go(carPageOf(car, hereRef.current.arabic));
       else if (key && /^\d+$/.test(key)) hereRef.current.go(lotUrl(key, hereRef.current.arabic));
@@ -211,7 +212,9 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   const price = base.hall ? Math.max(bid ?? base.hall.start ?? 0, base.hall.prebid ?? 0) : (bid ?? base.bid);
   const car = carAt(base, price, bids ?? base.bids);
   const valued = isValued(car);
-  const locked = valued && !sees(id);
+  // Sealed offers (Al Wataneya): the verdict is the highest offer to make, and the costs are counted at it.
+  const offer = isSealed(car) ? atOffer(car) : null;
+  const locked = hasAnalysis(car) && !sees(id);
   // The sum, line by line, from the resale value to the profit, as in the box on the page; the total cost where there is no
   // sum to make (no resale value, or a car of a live sale with no price yet).
   const summed = valued && hasSum(car);
@@ -230,12 +233,12 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
               <span>{lotText(car, t)}</span>
             </p>
           </header>
-          {car.hall ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
+          {car.hall || car.tender ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
           {summed ? <Sum car={car} /> : <TotalCost car={car} />}
-          {valued ? <Verdict car={car} profit={!summed} /> : <NoValue car={car} />}
+          {valued ? <Verdict car={car} profit={!summed} /> : offer ? <OfferVerdict car={offer} /> : <NoValue car={car} />}
           <Alert car={car} />
           <WatchOuts car={car} />
-          {valued ? <Breakdown car={car} /> : <Costs car={car} />}
+          {valued ? <Breakdown car={car} /> : offer ? <Breakdown car={offer} offer /> : <Costs car={car} />}
           <Details car={car} />
         </article>
       </Locked>
@@ -367,7 +370,7 @@ function Row({ car, onOpen }: { car: Car; onOpen(): void }) {
   const sees = useSees();
   return (
     <li>
-      <Locked on={isValued(car) && !sees(car.id)}>
+      <Locked on={hasAnalysis(car) && !sees(car.id)}>
         <button type="button" className="xrow" onClick={onOpen}>
           <ScoreBadge car={car} />
           <span className="xrow__main">
@@ -377,9 +380,13 @@ function Row({ car, onOpen }: { car: Car; onOpen(): void }) {
             </span>
           </span>
           <span className="xrow__fig num">
-            <b>{f.aed(car.bid)}</b>
+            <b>{car.tender?.sealed ? '—' : f.aed(car.bid)}</b>
             <small>
-              {car.maxBid ? (
+              {isSealed(car) && car.later.maxBid > 0 ? (
+                <>
+                  {t('x.max')} <Hide>{f.aedK(car.later.maxBid)}</Hide>
+                </>
+              ) : car.maxBid ? (
                 <>
                   {t('x.max')} <Hide>{f.aedK(car.maxBid)}</Hide>
                 </>
@@ -410,6 +417,9 @@ function OffSite({ here }: { here: Here }) {
       </button>
       <button type="button" className="btn" onClick={() => here.open(MH_CARS)}>
         {t('x.offGoMh')}
+      </button>
+      <button type="button" className="btn" onClick={() => here.open(AW_CARS)}>
+        {t('t.offGoAw')}
       </button>
     </section>
   );

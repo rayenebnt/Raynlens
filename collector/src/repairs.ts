@@ -154,10 +154,11 @@ const paint: Rule = (r) => {
   const found: Found[] = [];
   if (has(r, /\bFADED?\b|\bFADING\b/)) found.push(fix('faded_paint'));
   if (has(r, /\bRUST\w*/)) found.push(fix('panel_paint', [1, 2]));
-  else if (has(r, /\bDENTS?\b/) && !has(r, /\bMINOR\s+DENTS?\b/)) found.push(fix('panel_paint', [1, 2]));
+  // "MINOR DENTS", and as Tasjeel words it, "MINOR BODY DENTS".
+  else if (has(r, /\bDENTS?\b/) && !has(r, /\bMINOR\s+(BODY\s+)?DENTS?\b/)) found.push(fix('panel_paint', [1, 2]));
   if (found.length) return { found };
   if (has(r, PAST)) return { found: [], noted: 'past' };
-  if (has(r, /\bSCRATCH|\bMINOR\s+DENT|\bSTICKER/)) return { found: [], noted: 'wear' };
+  if (has(r, /\bSCRATCH|\bMINOR\s+(BODY\s+)?DENT|\bSTICKER/)) return { found: [], noted: 'wear' };
   return { found: [] };
 };
 
@@ -373,6 +374,40 @@ const history: Rule = (r) => {
 
 const interiorOther: Rule = (r) => ({ ...history(r, { year: null }), ...(FLOOD.test(r) ? { risks: ['flood' as const] } : {}) });
 
+/** The parts a remark in free text may name, and the rule of each. */
+const PARTS: [RegExp, Rule][] = [
+  [/\bSEATS?\b/, (r, c) => seats(r, c)],
+  [/\bWIND\s*SHIELD\b|\bWINDSCREEN\b/, (r, c) => windshield(r, c)],
+  [/\bBUMPERS?\b/, (r, c) => bumper(r, c)],
+  [/\bHEAD\s*(LIGHT|LAMP)S?\b/, (r, c) => headlights(r, c)],
+  [/\bTAIL\s*(LIGHT|LAMP)S?\b/, (r, c) => taillights(r, c)],
+  [/\bTYRES?\b|\bTIRES?\b/, (r, c) => tyres(r, c)],
+  [/\bA\/?C\b|\bAIR\s+CONDITION\w*/, (r, c) => ac(r, c)],
+  [/\bBATTERY\b/, (r, c) => battery(r, c)],
+  [/\bEXHAUST\b|\bSILENCER\b|\bMUFFLER\b/, (r, c) => exhaust(r, c)],
+  [/\bSHOCK\s*ABSORBERS?\b/, (r, c) => shocks(r, c)],
+];
+
+/**
+ * Remarks in free text (Tasjeel's "Others"): each sentence goes to the rule of every part it names ("THE FRONT LEFT SEAT
+ * IS DAMAGED": a seat); a sentence that names none is read as history.
+ */
+const freeText: Rule = (r, ctx) => {
+  const found: Found[] = [];
+  const risks: RepairRisk[] = [];
+  let noted: NotedWhy | undefined;
+  for (const sentence of r.split(/[.;]\s*/).filter((x) => x.trim())) {
+    const rules = PARTS.filter(([re]) => re.test(sentence)).map(([, rule]) => rule);
+    for (const rule of rules.length ? rules : [history]) {
+      const out = rule(sentence, ctx);
+      found.push(...out.found);
+      risks.push(...(out.risks ?? []));
+      if (!out.found.length && out.noted) noted ??= out.noted;
+    }
+  }
+  return { found, ...(found.length ? {} : noted ? { noted } : {}), ...(risks.length ? { risks } : {}) };
+};
+
 /** The rule of each item of the report, by its name. Items not listed here are shown when they say something, not counted. */
 const RULES: [RegExp, Rule][] = [
   [/^(front|rear|spare)\s+tyre|^tyres?$|^tires?$/i, tyres],
@@ -407,6 +442,7 @@ const RULES: [RegExp, Rule][] = [
   [/^power\s+window/i, windows],
   [/^door\s+handle/i, doorHandles],
   [/^fuel\s+tank/i, fuelTank],
+  [/^exhaust/i, exhaust],
 ];
 
 /** Items of a section: "Other" says something else in each section. */
@@ -415,6 +451,8 @@ const SECTION_RULES: [RegExp, RegExp, Rule][] = [
   [/^exhaust/i, /^other$|^exhaust$|^muffler$/i, exhaust],
   [/^interior/i, /^other$/i, interiorOther],
   [/^suspension/i, /^other$/i, (r, c) => (has(r, /\bLEVEL\s+(VERY\s+)?LOW\b/) ? shocks(r, c) : rubber('arm_bushes', 'pair')(r, c))],
+  // Tasjeel's reports (Al Wataneya): the inspector's own words, under "Remarks".
+  [/^remarks$/i, /^others?$/i, freeText],
 ];
 
 /** The road test is never done at the yard: it says nothing of the car. */

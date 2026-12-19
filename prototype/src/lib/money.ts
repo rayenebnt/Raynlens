@@ -2,7 +2,7 @@
 // Fees, VAT and deposit come from the lot's own terms on Emirates Auction; transfer and transport are estimates; repairs
 // come from the lot's inspection report, priced from published UAE prices (collector/src/repairs.ts).
 
-import type { City, Confidence, Fees } from './snapshot';
+import type { City, Confidence, DepositTier, Fees } from './snapshot';
 
 /** Margin kept when the max bid is computed: profit / (price + costs). */
 export const TARGET_MARGIN = 0.1;
@@ -42,15 +42,22 @@ export const STANDARD_FEES: Fees = {
   latePerDay: null,
 };
 
-/** Deposit paid online: this share of the highest bid you want to place, within these bounds. */
+/**
+ * Deposit paid online: this share of the highest bid you want to place, within these bounds; or, with `tiers` (Al
+ * Wataneya), the deposit of the first tier the bid fits in.
+ */
 export interface DepositRule {
   percent: number;
   min: number;
   max: number;
+  tiers?: DepositTier[];
 }
 export const STANDARD_DEPOSIT: DepositRule = { percent: 20, min: 3000, max: 200000 };
 
-export const depositFor = (r: DepositRule, price: number) => Math.min(r.max, Math.max(r.min, Math.round((r.percent / 100) * price)));
+export function depositFor(r: DepositRule, price: number): number {
+  if (r.tiers?.length) return (r.tiers.find((x) => x.upTo === null || price <= x.upTo) ?? r.tiers[r.tiers.length - 1]).deposit;
+  return Math.min(r.max, Math.max(r.min, Math.round((r.percent / 100) * price)));
+}
 
 /** What the costs depend on. */
 export interface CostBasis {

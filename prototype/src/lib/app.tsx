@@ -409,7 +409,7 @@ export function useApp(): AppValue {
 
 // ---------------------------------------------------------------- routes
 // #home, #calendar, #sale, #sale-2026-12-18 (the cars closing that day), #sale-mh-2026-12-18 (one house's cars that day),
-// #lot-588657 (Emirates Auction), #lot-mh-4327 (Marhaba), #pricing, #watchlist, #alerts,
+// #lot-588657 (Emirates Auction), #lot-mh-4327 (Marhaba), #lot-aw-111559 (Al Wataneya), #pricing, #watchlist, #alerts,
 // #account, #merchant, #method, #welcome, #extension,
 // #messages, and #messages-wa or #messages-invite to open one channel or one email.
 // Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
@@ -430,10 +430,10 @@ export type Route =
   | { name: 'lot'; id: string };
 
 function parse(hash: string): Route {
-  const lot = /^#?lot-((?:mh-)?\d+)(?:-[a-d])?$/.exec(hash);
+  const lot = /^#?lot-((?:mh-|aw-)?\d+)(?:-[a-d])?$/.exec(hash);
   if (lot && CAR_BY_ID.has(lot[1])) return { name: 'lot', id: lot[1] };
   if (/^#?sale(?:-[a-d])?$/.test(hash)) return { name: 'sale' };
-  const day = /^#?sale-(?:(ea|mh)-)?(\d{4}-\d{2}-\d{2})$/.exec(hash);
+  const day = /^#?sale-(?:(ea|mh|aw)-)?(\d{4}-\d{2}-\d{2})$/.exec(hash);
   if (day) return { name: 'sale', day: day[2], house: day[1] as House | undefined };
   if (hash === '#calendar') return { name: 'calendar' };
   if (hash === '#pricing') return { name: 'pricing' };

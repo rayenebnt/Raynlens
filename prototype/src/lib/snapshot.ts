@@ -4,8 +4,11 @@
 
 export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' | 'rak' | 'fujairah';
 
-/** The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and online). */
-export type House = 'ea' | 'mh';
+/**
+ * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and
+ * online), Al Wataneya (sealed offers, closing together on a day).
+ */
+export type House = 'ea' | 'mh' | 'aw';
 
 /** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
 export interface HallSale {
@@ -29,6 +32,38 @@ export interface HallSale {
    * say. Absent while its sale is to come or under way, and when it is still listed.
    */
   left?: string;
+}
+
+/**
+ * An Al Wataneya sale. Most take sealed offers ("silent auctions"): each buyer's offer stays hidden until the close, and
+ * can be raised, never lowered; the vehicle goes to the highest offer once Al Wataneya approves it (in 4 to 21 working
+ * days), and the results go to the bidders only. Others are online auctions with visible bids.
+ */
+export interface Tender {
+  sealed: boolean;
+  /** UTC: when offers opened, or open. */
+  opens: string | null;
+  /** Offers are not open yet. */
+  upcoming: boolean;
+  /** AED: the lowest offer the sale accepts, when it sets one. */
+  min: number | null;
+  /** A government vehicle. */
+  government: boolean;
+  /** UTC: when the vehicle left Al Wataneya's lists after its close. Absent while it is listed. */
+  left?: string;
+}
+
+/** Al Wataneya's sales: its vehicles on offer, and when their offers close. */
+export interface TenderSales {
+  name: string;
+  /** When Al Wataneya was last read. */
+  at: string | null;
+  /** Vehicles on offer, of every kind (cars, motorbikes, buses, trucks). */
+  open: number;
+  /** The cars on offer the site shows. */
+  cars: number;
+  /** The closing times to come, with the cars shown closing then. */
+  closes: { at: string; cars: number }[];
 }
 
 /** Marhaba's sales to come and under way. `cars`: in the sale, as its page says; `shown`: those Raynlens shows. */
@@ -58,8 +93,11 @@ export interface Fees {
 }
 
 export type Confidence = 'high' | 'medium' | 'low';
-/** no_price: the site's own reason, for a car of a live sale with no price yet (no starting price, no bid). */
-export type NoValue = 'unknown_car' | 'not_comparable' | 'no_comparables' | 'too_far' | 'no_price';
+/**
+ * no_price: the site's own reason, for a car of a live sale with no price yet (no starting price, no bid); sealed: a car
+ * sold by sealed offers, which has no price to judge (Al Wataneya): its value gives the highest offer to make.
+ */
+export type NoValue = 'unknown_car' | 'not_comparable' | 'no_comparables' | 'too_far' | 'no_price' | 'sealed';
 export type ValueNote = 'km_unknown' | 'imported' | 'condition' | 'wide_years' | 'far_years' | 'family' | 'few' | 'flood' | 'no_start';
 
 export interface Comparable {
@@ -260,7 +298,11 @@ export interface SnapshotLot {
   city: City | null;
   fees: Fees | null;
   vat: boolean | null;
-  deposit: { percent: number; min: number | null; max: number | null } | null;
+  /**
+   * The deposit to bid: this share of the highest bid you want to place, within these bounds; or, with `tiers`, the
+   * deposit of the first tier the bid fits in (`upTo` null: any bid).
+   */
+  deposit: { percent: number; min: number | null; max: number | null; tiers?: DepositTier[] } | null;
   photos: number;
   /** Its main photo, in one of the sheets. */
   photo: PhotoSpot | null;
@@ -279,6 +321,14 @@ export interface SnapshotLot {
   sale?: HallSale;
   /** Marhaba: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
+  /** Al Wataneya: its sale. Its `endsAt` is when offers close; a sealed one has no price: the offers are hidden. */
+  tender?: Tender;
+}
+
+/** A deposit by the highest bid it allows: Al Wataneya's 5,000 AED to bid up to 100,000, and so on. */
+export interface DepositTier {
+  upTo: number | null;
+  deposit: number;
 }
 
 /** From the server: the number of the last change the lots include, to follow the next ones (lib/live.ts). */
@@ -293,6 +343,8 @@ export interface Snapshot {
   auction: { name: 'Emirates Auction'; open: number; cars: number; withDetails: number };
   /** Marhaba Auctions, when it was read. */
   marhaba?: HallSales;
+  /** Al Wataneya Auctions, when it was read. */
+  wataneya?: TenderSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];

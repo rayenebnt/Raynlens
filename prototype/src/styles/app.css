@@ -574,6 +574,10 @@ svg {
   .stats dd {
     font-size: 18px;
   }
+  /* a close days away is long in Arabic ("two days and 11 hours"): it may take two lines, never leave its box */
+  .stats .cd {
+    white-space: normal;
+  }
 }
 @media (max-width: 374px) {
   .stats dd {

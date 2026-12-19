@@ -1,7 +1,7 @@
 // npm run snapshot: gives the prototype a picture of the collected data, as it stands now.
 //
-//   <prototype>/public/data/lots.json   the cars of the open lots of Emirates Auction and of Marhaba's sales to come, with
-//                                       their resale value and comparables
+//   <prototype>/public/data/lots.json   the cars of the open lots of Emirates Auction, of Marhaba's sales to come and of
+//                                       Al Wataneya's, with their resale value and comparables
 //   <prototype>/public/photos/s<n>-<hash>.jpg  the main photo of each of them, six to a sheet (sheets.ts)
 //
 //   npm run snapshot -- --no-photos     with the photos already downloaded only
@@ -12,10 +12,10 @@ import { indexListings } from './compare.ts';
 import { config } from './config.ts';
 import { getBytes } from './http.ts';
 import { photoAt } from './normalize.ts';
-import { eaPhotos, fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
+import { awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
 import { openStore } from './store.ts';
-import { detailOf, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf } from './view.ts';
+import { awShownLots, detailOf, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf, tenderSalesOf } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
 const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', default: false } } });
@@ -43,11 +43,13 @@ const rows = viewed.map((x) => x.row);
 const now = Date.now();
 const mhSales = store.mhSales();
 const mhViewed = mhShownLots(store, index, now);
+// Al Wataneya: the cars on offer, and for a while those whose offers closed (awShownLots).
+const awViewed = awShownLots(store, index, book, now);
 
 const out = join(config.prototypeDir, 'public');
 const at = new Date().toISOString();
 /** A lot's key: its house and its number (two houses can use the same number). */
-const keyOf = (l: Pick<SnapshotLot, 'house' | 'id'>) => (l.house === 'mh' ? `mh-${l.id}` : String(l.id));
+const keyOf = (l: Pick<SnapshotLot, 'house' | 'id'>) => (l.house === 'ea' ? String(l.id) : `${l.house}-${l.id}`);
 
 interface PhotoJob {
   key: string;
@@ -56,7 +58,7 @@ interface PhotoJob {
    * is not kept yet. The next one stands in only for one the auction's site no longer has.
    */
   choices: { file: string; url: string }[];
-  /** Marhaba's photos come at any size: they are cut to the site's shape before they are kept. */
+  /** Marhaba's and Al Wataneya's photos come at any size: they are cut to the site's shape before they are kept. */
   fit: boolean;
   endsAt: string;
   valued: boolean;
@@ -111,7 +113,7 @@ async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>
   for (const j of jobs) {
     const file = await photoOf(j);
     if (!file) continue;
-    if (j.fit && isComingSoon(readFileSync(file))) soon.add(j.key);
+    if (j.key.startsWith('mh-') && isComingSoon(readFileSync(file))) soon.add(j.key);
     else cached.push({ id: j.key, file });
   }
   const order = new Map(jobs.map((j) => [j.key, j]));
@@ -131,7 +133,7 @@ async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>
   return { spots, soon };
 }
 
-const base: Omit<SnapshotLot, 'photo'>[] = [...viewed.map((x) => x.view), ...mhViewed.map((x) => x.view)];
+const base: Omit<SnapshotLot, 'photo'>[] = [...viewed.map((x) => x.view), ...mhViewed.map((x) => x.view), ...awViewed.map((x) => x.view)];
 const cache = join(dirname(config.dbPath), 'photos');
 mkdirSync(cache, { recursive: true });
 const jobs: PhotoJob[] = [
@@ -155,6 +157,19 @@ const jobs: PhotoJob[] = [
         }]
       : [];
   }),
+  ...awViewed.flatMap(({ car, view }) => {
+    // The photo the lists show, else the first of its page.
+    const urls = [...new Set([car.listed.photo, car.data?.photos[0]].filter((u): u is string => !!u))];
+    return urls.length
+      ? [{
+          key: keyOf(view),
+          choices: urls.map((url) => ({ file: join(cache, awPhotoName(car.listed.lot, url)), url })),
+          fit: true,
+          endsAt: view.endsAt ?? '',
+          valued: view.resale.value !== null,
+        }]
+      : [];
+  }),
 ];
 const { spots, soon } = await photos(jobs);
 
@@ -164,10 +179,12 @@ const lots: SnapshotLot[] = base.map((l) => {
   return { ...l, photos: soon.has(k) ? Math.max(0, l.photos - 1) : l.photos, photo: spots.get(k) ?? null };
 });
 const mhLots = lots.filter((l) => l.house === 'mh');
+const awLots = lots.filter((l) => l.house === 'aw');
 const snapshot: Snapshot = {
   at,
   auction: { name: 'Emirates Auction', open: open.length, cars: rows.length, withDetails: rows.filter((r) => r.detail).length },
   marhaba: hallSalesOf(mhSales, mhLots, store.lastMhPullAt(), now),
+  wataneya: tenderSalesOf(awLots, store.awOpenCount(at), store.lastAwPullAt(), now),
   resale: [{ name: 'Cars24', listed: index.listed }],
   photoSheets: SHEETS,
   lots,
@@ -179,6 +196,7 @@ writeFileSync(join(out, 'data', 'lots.json'), JSON.stringify(snapshot));
 for (const [house, list] of [
   ['Emirates Auction', lots.filter((l) => l.house === 'ea')],
   ['Marhaba', mhLots],
+  ['Al Wataneya', awLots],
 ] as const) {
   const valued = list.filter((l) => l.resale.value !== null);
   const why = (k: string) => list.filter((l) => l.resale.none === k).length;
@@ -197,7 +215,8 @@ console.log(
 const mhOver = mhLots.filter((l) => l.sale && mhSaleOver(l.sale, l.sale.at) <= now).length;
 console.log(
   `${open.length - rows.length} other vehicles left out (motorbikes, buses, trucks, machines, boats); ` +
-    `Marhaba: ${mhLots.length - mhOver} to come or selling, ${mhOver} after their sale`,
+    `Marhaba: ${mhLots.length - mhOver} to come or selling, ${mhOver} after their sale; ` +
+    `Al Wataneya: ${awLots.filter((l) => l.status !== 'closed').length} on offer, ${awLots.filter((l) => l.status === 'closed').length} closed`,
 );
 console.log(`written to ${join(out, 'data', 'lots.json')} and ${join(out, 'photos')}`);
 store.close();

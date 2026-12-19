@@ -13,6 +13,8 @@ import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './norm
 import type { BidUpdate } from './normalize.ts';
 import { readCells, readReport, REPORT_READER_VERSION } from './report.ts';
 import type { PullResult, ResalePull, Store } from './store.ts';
+import { pullWataneya as readWataneya } from './wataneya.ts';
+import type { AwPull } from './wataneya.ts';
 
 /** What the engine tells its owner, once the store holds it. A hook that throws is written in the log and changes nothing. */
 export interface Hooks {
@@ -28,6 +30,8 @@ export interface Hooks {
   report?: (id: number) => void;
   /** Marhaba's sales and car pages were read. */
   marhaba?: (res: MhPull) => void;
+  /** Al Wataneya's lists and vehicles were read. */
+  wataneya?: (res: AwPull) => void;
 }
 
 export type Log = (msg: string) => void;
@@ -45,6 +49,8 @@ export interface EngineState {
   resalePausedUntil: string | null;
   lastMarhabaAt: string | null;
   marhabaPausedUntil: string | null;
+  lastWataneyaAt: string | null;
+  wataneyaPausedUntil: string | null;
 }
 
 // After a refusal (401/403), every request waits this long: we never try to get around it.
@@ -86,6 +92,10 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let mhPausedUntil = 0;
   let mhTask: Promise<MhPull | null> | null = null;
   let lastMhAt: string | null = store.lastMhPullAt();
+  // Al Wataneya too: its own pause after a refusal, one reading at a time.
+  let awPausedUntil = 0;
+  let awTask: Promise<AwPull | null> | null = null;
+  let lastAwAt: string | null = store.lastAwPullAt();
   const timers: NodeJS.Timeout[] = [];
   let extraPull: NodeJS.Timeout | null = null;
   const counters = { details: 0, bids: 0, unknownBids: 0, reports: 0 };
@@ -197,6 +207,38 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     return mhTask;
   }
 
+  /** Reads Al Wataneya's lists, and the data and reports of its vehicles that are new, changed or due (wataneya.ts). */
+  function pullWataneya(limit?: number): Promise<AwPull | null> {
+    if (Date.now() < awPausedUntil) return Promise.resolve(null);
+    awTask ??= (async () => {
+      const t0 = Date.now();
+      try {
+        const res = await readWataneya(store, { say, limit, stopping: () => stopping });
+        const at = nowIso();
+        store.logAwPull(at, res, Date.now() - t0);
+        lastAwAt = at;
+        say(
+          `wataneya: ${res.listed} vehicles listed (${res.pages} pages${res.complete ? '' : ', not every list answered'}) · ${res.added} new · ` +
+            `${res.changed} changed · ${res.closed} closed · ${res.withdrawn} withdrawn · ${res.read} read · ${res.reports} reports · ` +
+            `${res.open} on offer${res.left ? ` · ${res.left} left for later` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`,
+        );
+        tell(hooks.wataneya, res);
+        return res;
+      } catch (err) {
+        if (err instanceof Refused) {
+          awPausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
+          say(`REFUSED while reading Al Wataneya: ${err.message}. Its reading waits 30 minutes. If it lasts, ask Al Wataneya to allow the collector.`);
+        } else {
+          say(`error while reading Al Wataneya: ${(err as Error).message}`);
+        }
+        return null;
+      } finally {
+        awTask = null;
+      }
+    })();
+    return awTask;
+  }
+
   async function readDetail(id: number): Promise<void> {
     try {
       const raw = await ea.detail(id);
@@ -300,7 +342,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     say(
       `status: ${s.open} open lots (${s.withDetails} with details) · ${s.closed} closed · ${s.withdrawn} withdrawn · ` +
         `${s.bidsLastHour} bids in the last hour · ${s.resaleListed} cars on resale sites · ` +
-        `${store.mhCars(dubaiDay(new Date())).length} Marhaba cars to come · live ${live ? live.state() : 'off'}`,
+        `${store.mhCars(dubaiDay(new Date())).length} Marhaba cars to come · ${store.awOpenCount(nowIso())} Al Wataneya vehicles on offer · ` +
+        `live ${live ? live.state() : 'off'}`,
     );
   }
 
@@ -312,6 +355,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     pullList,
     pullResale,
     pullMarhaba,
+    pullWataneya,
     readDetails,
     readReports,
     listen,
@@ -324,7 +368,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     async run(): Promise<void> {
       say(
         `collector started · list every ${config.listEverySec} s · details refreshed every ${config.detailMaxAgeH} h · ` +
-          `resale sites every ${config.resaleEverySec} s · Marhaba every ${config.mhEverySec} s · database ${config.dbPath}`,
+          `resale sites every ${config.resaleEverySec} s · Marhaba every ${config.mhEverySec} s · Al Wataneya every ${config.awEverySec} s · ` +
+          `database ${config.dbPath}`,
       );
       listen();
       await pullList();
@@ -351,13 +396,24 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
           timers.push(setInterval(() => void pullMarhaba(), config.mhEverySec * 1000));
         }, mhIn),
       );
+      // Al Wataneya, the same way.
+      const lastAw = Date.parse(store.lastAwPullAt() ?? '') || 0;
+      const awIn = Math.max(0, lastAw + config.awEverySec * 1000 - Date.now());
+      timers.push(
+        setTimeout(() => {
+          if (stopping) return;
+          void pullWataneya();
+          timers.push(setInterval(() => void pullWataneya(), config.awEverySec * 1000));
+        }, awIn),
+      );
       timers.push(setInterval(status, 5 * 60_000));
       while (!stopping) {
         const n = (await readDetails(25)) || (await readReports(10));
         if (!n) await pause(Date.now() < pausedUntil ? 60_000 : 20_000);
       }
-      // A Marhaba reading under way ends at its next page: the store must stay open until then.
+      // A Marhaba or Al Wataneya reading under way ends at its next page: the store must stay open until then.
       await mhTask;
+      await awTask;
     },
 
     async stop(): Promise<void> {
@@ -380,6 +436,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         resalePausedUntil: iso(resalePausedUntil),
         lastMarhabaAt: lastMhAt,
         marhabaPausedUntil: iso(mhPausedUntil),
+        lastWataneyaAt: lastAwAt,
+        wataneyaPausedUntil: iso(awPausedUntil),
       };
     },
   };
