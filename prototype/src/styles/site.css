@@ -1008,18 +1008,91 @@
 }
 .calbody {
   display: grid;
-  gap: 24px;
-  padding-block: 20px 56px;
+  gap: 32px;
+  padding-block: 24px 56px;
+}
+/* The two parts: the sales being played now, then those to come. */
+.calsec {
+  display: grid;
+  gap: 14px;
+}
+.calsec + .calsec {
+  padding-top: 28px;
+  border-top: 1px solid var(--line);
+}
+.calsec__head {
+  display: grid;
+  gap: 4px;
+}
+.calsec__t {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: var(--w-title) 22px/1.2 var(--f-title);
+}
+.calsec__d {
+  max-width: 72ch;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.calsec__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--line-2);
+}
+.calsec__dot.is-on {
+  background: var(--good);
+  box-shadow: 0 0 0 4px rgba(69, 224, 160, 0.18);
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.calsec__none {
+  padding: 16px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r);
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.calsec--live .sales {
+  border-color: var(--good-line);
 }
 .calg {
   display: grid;
   gap: 10px;
 }
+.calg + .calg {
+  margin-top: 10px;
+}
 .calg__t {
   display: flex;
   align-items: center;
   gap: 10px;
-  font: var(--w-title) 18px/1.2 var(--f-title);
+  font: var(--w-title) 16px/1.2 var(--f-title);
+}
+/* What "online" and "in person" mean, once, under the page's lead. */
+.waykey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin-top: 14px;
+}
+.waykey > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.waykey dd {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.stats__live.is-on dd {
+  color: var(--good);
+}
+.sl__ways {
+  margin-top: 6px;
+}
+.shead__ways {
+  margin-top: 10px;
 }
 .sales {
   border: 1px solid var(--line);
@@ -1072,10 +1145,11 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 12px;
+  margin: 0;
   font: var(--w-title) 16px/1.3 var(--f-title);
 }
 .sl__meta {
-  margin-top: 3px;
+  margin-top: 6px;
   color: var(--ink-2);
   font-size: 13px;
 }

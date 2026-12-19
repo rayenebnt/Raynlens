@@ -28,7 +28,7 @@ import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import type { Fmt, Lang, T } from '../../lib/i18n';
-import { BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, SpecsTag } from '../../components/bits';
+import { BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, SpecsTag, WayTags } from '../../components/bits';
 import { PriceAmount } from '../list/model';
 import { useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
@@ -69,34 +69,36 @@ export function CarBars({ car }: { car: Car }) {
 }
 
 /**
- * Where the car is sold, under its name: the house's marker and name, how it sells (online, lot by lot; or a live sale,
- * in the hall and online), when and where, and the listing on the house's own site.
+ * Where the car is sold, under its name: the house's marker and name, how bids are made (online; or in person in the
+ * hall, and online), when and where, and the listing on the house's own site.
  */
 export function HouseStrip({ car }: { car: Car }) {
   const { t, f } = useApp();
   const h = car.hall;
   const parts: string[] = [];
   if (h) {
-    parts.push(t('h.mhWhat'), t('h.dayTime', { day: f.day(h.at), time: f.time(h.at) }));
     const where = car.yard && /\boman\b/i.test(car.yard) ? t('h.oman') : branchText(h.branch, t);
     if (where) parts.push(where);
+    parts.push(t('h.dayTime', { day: f.day(h.at), time: f.time(h.at) }));
     if (h.run) parts.push(t('h.run', { n: h.run }));
     if (h.passes.length) parts.push(againText(h.passes.length + 1, t));
   } else if (car.tender) {
-    // Al Wataneya: sealed offers, closing together on a day, or an online auction.
-    parts.push(t(car.tender.sealed ? 't.what' : 't.whatOnline'), t('t.closesOn', { day: f.day(car.endsAt), time: f.time(car.endsAt) }));
+    // Al Wataneya: sealed offers, closing together on a day, or an online auction (the tags say which).
+    parts.push(t('t.closesOn', { day: f.day(car.endsAt), time: f.time(car.endsAt) }));
     if (car.city) parts.push(t(`city.${car.city}`));
     if (car.tender.government) parts.push(t('t.gov'));
   } else {
     parts.push(t('h.eaWhat'));
     if (car.city) parts.push(t(`city.${car.city}`));
   }
+  const said = parts.join(' · ');
   return (
     <div className="hstrip">
       <HouseMark house={car.house} said={false} className="hs--lg" />
       <p className="hstrip__t">
         <b>{houseName(car.house, t)}</b>
-        <span>{parts.join(' · ')}</span>
+        <WayTags hall={!!h} sealed={!!car.tender?.sealed} />
+        <span className="hstrip__d">{said.charAt(0).toLocaleUpperCase() + said.slice(1)}</span>
       </p>
       <a className="hstrip__a" href={car.url} target="_blank" rel="noopener noreferrer" aria-label={t('h.seeOn', { house: houseName(car.house, t) })}>
         {t('h.see')}

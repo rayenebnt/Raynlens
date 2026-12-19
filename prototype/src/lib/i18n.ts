@@ -46,7 +46,7 @@ const en = {
   'foot.legal': 'Indicative estimates. Independent service, not affiliated with auction houses.',
   'foot.proto': 'Prototype with real data from Emirates Auction, Marhaba, Al Wataneya and Cars24, collected on {date}. No payment is taken.',
 
-  'sale.crumb': 'Upcoming sales',
+  'sale.crumb': 'Auction sales',
   'sale.name': 'Online car sale',
   'sale.kicker': 'Emirates Auction · Online',
   'sale.meta': 'Emirates Auction · online sale · lots close one by one',
@@ -255,7 +255,7 @@ const fr: Record<Key, string> = {
   'foot.legal': 'Estimations indicatives. Service indépendant, non affilié aux maisons de vente.',
   'foot.proto': "Maquette avec les vraies données d'Emirates Auction, de Marhaba, d'Al Wataneya et de Cars24, relevées le {date}. Aucun paiement n'est encaissé.",
 
-  'sale.crumb': 'Ventes à venir',
+  'sale.crumb': 'Ventes aux enchères',
   'sale.name': 'Vente de voitures en ligne',
   'sale.kicker': 'Emirates Auction · En ligne',
   'sale.meta': 'Emirates Auction · vente en ligne · les lots ferment un par un',

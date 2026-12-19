@@ -90,6 +90,12 @@ export const carsOfSale = (s: Sale) => byKey.get(s.key) ?? [];
 /** The sales with a lot still to close, or a live sale not over, from a moment. */
 export const openSales = (now: number) => SALES.filter((s) => s.last > now);
 
+/**
+ * A sale being played now: a sale in the hall from its start until it is surely over; lots, or sealed offers, that close
+ * today, until the last one closes. Every other open sale is still to come.
+ */
+export const isLiveSale = (s: Sale, now: number) => s.last > now && (s.hall ? now >= s.first : s.id === dayIdOf(now));
+
 /** The open sales of the first day that has one, every house's: what "today's sale" or "the next sale" counts. */
 export function firstDay(now: number): { id: string; cars: number; good: number } | null {
   const open = openSales(now);

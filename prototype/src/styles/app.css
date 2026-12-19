@@ -498,6 +498,43 @@ svg {
 .live.is-off {
   visibility: hidden;
 }
+/* How bids are made, in words with an icon, never by colour alone: online in blue, in person (in the hall) in white.
+   Neither uses a verdict's colour. */
+.ways {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.way {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 2px 9px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--ink);
+  font: 600 12.5px/1.2 var(--f-label);
+  white-space: nowrap;
+}
+.way .ic {
+  flex: none;
+}
+.way--online {
+  border-color: rgba(79, 157, 255, 0.5);
+  background: var(--accent-bg);
+  color: #a6cdff;
+}
+.way--hall {
+  border-color: rgba(230, 237, 247, 0.6);
+  background: rgba(230, 237, 247, 0.08);
+  color: var(--ink);
+}
+.way--plain {
+  color: var(--ink-2);
+  font-weight: 500;
+}
 /* A bid that a live bid just moved: its amount lights up a moment (BidAmount, lib/live.ts). */
 .fresh {
   border-radius: 2px;
@@ -3264,7 +3301,10 @@ svg {
   font-size: 15px;
   font-weight: 600;
 }
-.hstrip__t span {
+.hstrip__t .ways {
+  margin-block: 3px 1px;
+}
+.hstrip__d {
   color: var(--ink-2);
   font-size: 13px;
 }

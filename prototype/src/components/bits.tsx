@@ -131,6 +131,19 @@ const ICONS = {
       <path d="M11 17.5h2" />
     </>
   ),
+  // Bids made online, from a screen; and in person, at a place.
+  online: (
+    <>
+      <rect x="3" y="4.5" width="18" height="12" rx="1" />
+      <path d="M12 16.5v4M8.5 20.5h7" />
+    </>
+  ),
+  pin: (
+    <>
+      <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z" />
+      <circle cx="12" cy="10" r="2.3" />
+    </>
+  ),
   gavel: (
     <>
       <path d="M13.5 4.5l6 6M11 7l6 6M12.2 5.8l-3.4 3.4M18.2 11.8l-3.4 3.4" />
@@ -348,6 +361,29 @@ export function SaleWay({ car, short = false }: { car: Pick<Car, 'hall' | 'tende
   const { t } = useApp();
   if (car.tender?.sealed) return <>{t(short ? 't.wayShort' : 't.way')}</>;
   return <>{t(car.hall ? (short ? 'h.hallShort' : 'h.hall') : 'h.online')}</>;
+}
+
+/**
+ * How bids are made, said plainly, with a word and an icon: online, from a phone or a computer (Emirates Auction, and
+ * Al Wataneya, whose offers are sealed); or in person, in the hall, where Marhaba also takes bids online.
+ */
+export function WayTags({ hall, sealed = false, className }: { hall: boolean; sealed?: boolean; className?: string }) {
+  const { t } = useApp();
+  return (
+    <span className={cx('ways', className)}>
+      {hall && (
+        <span className="way way--hall">
+          <Icon name="pin" size={14} />
+          {t('way.hall')}
+        </span>
+      )}
+      <span className="way way--online">
+        <Icon name="online" size={14} />
+        {t(hall ? 'way.alsoOnline' : 'way.online')}
+      </span>
+      {sealed && <span className="way way--plain">{t('t.way')}</span>}
+    </span>
+  );
 }
 
 /**

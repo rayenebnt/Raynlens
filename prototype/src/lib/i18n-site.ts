@@ -240,10 +240,9 @@ export const EN_S = {
   'end.d': 'Create an account in a few seconds, then pick the car you want to check.',
 
   // calendar
-  'cal.crumb': 'Upcoming sales',
-  'cal.title': 'Upcoming sales',
-  'cal.lead': "The days lots close on Emirates Auction, Marhaba's live sales and the close of Al Wataneya's sealed offers, from the cars listed now. Open one to see its cars and their analysis.",
-  'cal.sales': 'Sale days',
+  'cal.crumb': 'Auction sales',
+  'cal.title': 'Auction sales',
+  'cal.lead': 'Every sale of Emirates Auction, Marhaba and Al Wataneya, from the cars listed now: those live right now, then those to come. Each one says whether you bid online or in person, in the hall. Open one to see its cars and their analysis.',
   'cal.cars': 'Cars',
   'cal.thisWeek': 'This week',
   'cal.nextWeek': 'Next week',
@@ -255,7 +254,7 @@ export const EN_S = {
   'cal.goodN': '{n|zero:No good deals|one:# good deal|other:# good deals}',
   'cal.see': 'See the {n} cars',
   'cal.closesIn': 'Next lot closes in',
-  'cal.none': 'No lot left to close in these data.',
+  'cal.none': 'No sale to come in these data.',
   'cal.note': 'From the cars listed on Emirates Auction, Marhaba and Al Wataneya on {date}. New cars come in every day.',
   'kind.online': 'Online car sale',
 } as const;
@@ -488,10 +487,9 @@ export const FR_S: Record<SKey, string> = {
   'end.t': 'Votre première analyse est offerte.',
   'end.d': 'Créez un compte en quelques secondes, puis choisissez la voiture à vérifier.',
 
-  'cal.crumb': 'Ventes à venir',
-  'cal.title': 'Ventes à venir',
-  'cal.lead': "Les jours où les lots ferment sur Emirates Auction, les ventes en direct de Marhaba et la clôture des offres cachetées d'Al Wataneya, d'après les voitures en vente. Ouvrez-en une pour voir ses voitures et leur analyse.",
-  'cal.sales': 'Jours de vente',
+  'cal.crumb': 'Ventes aux enchères',
+  'cal.title': 'Ventes aux enchères',
+  'cal.lead': "Toutes les ventes d'Emirates Auction, de Marhaba et d'Al Wataneya, d'après les voitures en vente : celles en direct en ce moment, puis celles à venir. Chacune dit si l'on enchérit en ligne ou en présentiel, dans la salle. Ouvrez-en une pour voir ses voitures et leur analyse.",
   'cal.cars': 'Voitures',
   'cal.thisWeek': 'Cette semaine',
   'cal.nextWeek': 'La semaine prochaine',
@@ -503,7 +501,7 @@ export const FR_S: Record<SKey, string> = {
   'cal.goodN': '{n|zero:Aucune bonne affaire|one:# bonne affaire|other:# bonnes affaires}',
   'cal.see': 'Voir les {n} voitures',
   'cal.closesIn': 'Prochain lot dans',
-  'cal.none': 'Plus aucun lot à clôturer dans ces données.',
+  'cal.none': 'Aucune vente à venir dans ces données.',
   'cal.note': "D'après les voitures en vente sur Emirates Auction, Marhaba et Al Wataneya le {date}. De nouvelles voitures arrivent chaque jour.",
   'kind.online': 'Vente de voitures en ligne',
 };

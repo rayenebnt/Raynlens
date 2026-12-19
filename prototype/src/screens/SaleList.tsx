@@ -4,7 +4,7 @@ import { CALENDAR_HREF, cx, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
 import { houseName } from '../lib/house';
 import { useEvery, useNow } from '../lib/time';
-import { BandIcon, Countdown, HallTime } from '../components/bits';
+import { BandIcon, Countdown, HallTime, WayTags } from '../components/bits';
 import { countBy, ListSheets, useListModel, type ListUi } from './list/model';
 import { ListPicks } from './list/ListPicks';
 import { GainTape } from './Gain';
@@ -69,6 +69,8 @@ export function SaleHead({ houses }: { houses: House[] }) {
           <h1 id="page-title" tabIndex={-1}>
             {say('sale.nameAll', 'sale.name', 'sale.nameMh', 'sale.nameAw')}
           </h1>
+          {/* One house: how its bids are made, plainly (online; or in person in the hall, and online). */}
+          {one && <WayTags hall={one === 'mh'} sealed={one === 'aw' && cars.some(isSealed)} className="shead__ways" />}
           <p className="shead__meta d-only">
             {say('sale.metaAll', 'sale.meta', 'sale.metaMh', 'sale.metaAw')}
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
