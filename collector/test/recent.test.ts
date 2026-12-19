@@ -62,6 +62,7 @@ const listing = (id: string, o: Partial<ResaleListing> = {}): ResaleListing => (
 });
 
 const patrol = (o: Partial<LotToMatch> = {}): LotToMatch => ({
+  id: 999,
   house: 'ea',
   make: 'NISSAN',
   model: 'PATROL',
@@ -156,7 +157,7 @@ test('no recent sales for a wreck, an unknown car, or a model none sold', () => 
   assert.equal(recentSales(patrol({ comparable: false }), index), null);
   assert.equal(recentSales(patrol({ year: null }), index), null);
   assert.equal(recentSales(patrol({ model: 'X-TRAIL' }), index), null);
-  const view = { house: 'ea' as const, make: 'NISSAN', model: 'X-TRAIL', year: 2019, km: null, specs: null, resale: { none: null } };
+  const view = { id: 999, house: 'ea' as const, make: 'NISSAN', model: 'X-TRAIL', year: 2019, km: null, specs: null, resale: { none: null } };
   assert.equal('recent' in withRecent(view as Parameters<typeof withRecent>[0], index), false, 'nothing added when none sold');
 });
 
@@ -165,4 +166,11 @@ test('a Marhaba car is matched under the model the other sites know', () => {
   assert.equal(recentSales(patrol({ house: 'mh', make: 'Kia', model: 'K5 GT-Line' }), index)?.resultsAll, 1);
   // Emirates Auction's own lots keep their model: a K5 GT-Line there is not a K5.
   assert.equal(recentSales(patrol({ house: 'ea', make: 'KIA', model: 'K5 GT-LINE' }), index), null);
+});
+
+test('a closed Emirates Auction lot is not one of its own recent sales', () => {
+  const index = indexRecent([lot(1), lot(2)], [], NOW);
+  assert.deepEqual(recentSales(patrol({ id: 1 }), index)?.results.map((x) => x.id), [2]);
+  // Another house's number can be the same: its car is another one.
+  assert.equal(recentSales(patrol({ id: 1, house: 'mh' }), index)?.resultsAll, 2);
 });

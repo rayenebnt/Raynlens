@@ -192,6 +192,8 @@ function like<T extends { year: number; km: number | null; specs?: Specs }>(
 
 /** The car of a lot, as recent sales are looked up. */
 export interface LotToMatch {
+  /** Its number at its house: an Emirates Auction lot that closed is not one of its own recent sales. */
+  id: number;
   house: House;
   make: string | null;
   model: string | null;
@@ -213,7 +215,9 @@ export function recentSales(lot: LotToMatch, index: RecentIndex): RecentSales | 
     carKey(lot.make, lot.house === 'ea' ? lot.model : modelFor({ exact: map }, lot.make, lot.model));
   const rk = keyIn(index.results);
   const dk = keyIn(index.departures);
-  const r = like(rk ? (index.results.get(rk) ?? []) : [], lot.year, lot.km, lot.specs, (x) => x.at);
+  // The server shows a closed lot for two days: its own result is not a car like it.
+  const results = (rk ? (index.results.get(rk) ?? []) : []).filter((x) => !(lot.house === 'ea' && x.id === lot.id));
+  const r = like(results, lot.year, lot.km, lot.specs, (x) => x.at);
   const d = like(dk ? (index.departures.get(dk) ?? []) : [], lot.year, lot.km, lot.specs, (x) => x.gone);
   if (!r.list.length && !d.list.length) return null;
   const prices = r.list.map((x) => x.price);
@@ -230,7 +234,7 @@ export function recentSales(lot: LotToMatch, index: RecentIndex): RecentSales | 
 }
 
 /** The lot's view with its recent sales, when there are any (snapshot.ts, and the server's feed). */
-export function withRecent<T extends Pick<SnapshotLot, 'house' | 'make' | 'model' | 'year' | 'km' | 'specs' | 'resale'>>(
+export function withRecent<T extends Pick<SnapshotLot, 'id' | 'house' | 'make' | 'model' | 'year' | 'km' | 'specs' | 'resale'>>(
   view: T,
   index: RecentIndex,
 ): T {
