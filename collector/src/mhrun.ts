@@ -53,11 +53,15 @@ const AED = /^AED\s*([\d,]+)$/i;
 const VIN_END = /^(?=[A-Z0-9]*\d)[A-Z0-9]{5,8}$/i;
 /** A whole VIN, wherever it would be: never kept. */
 const VIN = /^[A-HJ-NPR-Z0-9]{17}$/i;
+/** The end of a VIN printed as digits only: no make, model or colour is such a number, so it is never kept either. */
+const DIGITS = /^\d{5,8}$/;
+const YEAR = /^(?:19|20)\d\d$/;
 
 /**
- * The rows of a run list from its lines, each the texts of its cells from left to right: the run number, the year, the
- * make, model and colour, the end of the VIN (left out), the starting price. Other lines (the title, the header) give
- * nothing.
+ * The rows of a run list from its lines, each the texts of its cells from left to right. Marhaba writes its lists in two
+ * orders: the run number, the year, the make, model and colour, the end of the VIN, the starting price; or the run
+ * number, the make and model, the end of the VIN, the year, the colour, the starting price. The end of the VIN is left
+ * out either way. Other lines (the title, the header) give nothing.
  */
 export function rowsOfLines(lines: string[][]): MhRunRow[] {
   const rows: MhRunRow[] = [];
@@ -65,19 +69,32 @@ export function rowsOfLines(lines: string[][]): MhRunRow[] {
     // "AED" and the amount as two cells.
     if (cells.length > 1 && /^[\d,]+$/.test(cells.at(-1) ?? '') && /^AED$/i.test(cells.at(-2) ?? '')) cells = [...cells.slice(0, -2), `AED ${cells.at(-1)}`];
     if (cells.length < 4) continue;
-    const [first, second] = cells;
+    const first = cells[0];
     const price = AED.exec(cells.at(-1) ?? '');
-    if (!/^\d{1,4}$/.test(first ?? '') || !/^(?:19|20)\d\d$/.test(second ?? '') || !price) continue;
-    let middle = cells.slice(2, -1);
-    if (middle.length && VIN_END.test(middle.at(-1) ?? '')) middle = middle.slice(0, -1);
-    const car = middle
-      .filter((c) => !VIN.test(c))
+    if (!/^\d{1,4}$/.test(first ?? '') || !price) continue;
+    const middle = cells.slice(1, -1);
+    let year: string;
+    let facts: string[];
+    if (YEAR.test(middle[0] ?? '')) {
+      // The year first, then the make, model and colour, then the end of the VIN.
+      year = middle[0] ?? '';
+      facts = middle.slice(1);
+      if (facts.length && VIN_END.test(facts.at(-1) ?? '')) facts = facts.slice(0, -1);
+    } else if (middle.length >= 3 && YEAR.test(middle.at(-2) ?? '')) {
+      // The make and model, the end of the VIN, then the year and the colour.
+      year = middle.at(-2) ?? '';
+      let before = middle.slice(0, -2);
+      if (before.length && VIN_END.test(before.at(-1) ?? '')) before = before.slice(0, -1);
+      facts = [...before, middle.at(-1) ?? ''];
+    } else continue;
+    const car = facts
+      .filter((c) => !VIN.test(c) && !DIGITS.test(c))
       .join(' ')
       .replace(/\s+/g, ' ')
       .trim();
     if (!car) continue;
     const start = Number((price[1] ?? '').replace(/,/g, ''));
-    rows.push({ run: Number(first), year: Number(second), car, start: start > 0 ? start : null });
+    rows.push({ run: Number(first), year: Number(year), car, start: start > 0 ? start : null });
   }
   return rows;
 }

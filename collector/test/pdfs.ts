@@ -37,3 +37,17 @@ export function runListPdf(title: string, rows: [run: number, year: number, make
   });
   return pdfOf(cells);
 }
+
+/** A run list in Marhaba's other order: the make and model, the VIN's end, then the year and the colour. */
+export function runListPdfMakeFirst(title: string, rows: [run: number, make: string, model: string, vinEnd: string, year: number, colour: string, start: string][]): Uint8Array {
+  const cells = [
+    { x: 150, y: 800, text: title },
+    { x: 200, y: 786, text: 'Sharjah, UAE' },
+    ...['LOT', 'MAKE', 'MODEL', 'VIN', 'YEAR', 'COLOUR', 'STARTING', 'BID'].map((text, i) => ({ x: [40, 62, 140, 292, 340, 378, 464, 518][i] ?? 0, y: 760, text })),
+  ];
+  rows.forEach((r, i) => {
+    const y = 745 - i * 14;
+    r.forEach((text, k) => cells.push({ x: [46, 61, 140, 286, 343, 378, 464][k] ?? 0, y, text: String(text) }));
+  });
+  return pdfOf(cells);
+}

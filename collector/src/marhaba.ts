@@ -506,15 +506,16 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     await readSalePage(id);
   }
 
-  // The run lists the join page links, for the sales read: each read once, and again when its link changes. A list whose
-  // title names another day than its sale's is kept without its rows, so that it is not read again.
+  // The run lists the join page links, for the sales read: each read once, and again when its link changes or when it
+  // gave no rows (a list not filled yet, or one of another day). A list whose title names another day than its sale's
+  // is kept without its rows.
   const runLists = readJoin((await getText(`${MH_BASE}/auctions/live/join`)).data ?? '');
   res.runListsLinked = runLists.size;
   const kept = new Map(store.mhSales().map((s) => [s.id, s]));
   for (const [saleId, path] of runLists) {
     if (stopping()) return res;
     const sale = kept.get(saleId);
-    if (!sale?.startsAt || sale.runList === path) continue;
+    if (!sale?.startsAt || (sale.runList === path && sale.runRows.length > 0)) continue;
     const pdf = await getBytes(runListUrl(path));
     if (!pdf.data) continue;
     // A file that does not read as a run list gives no rows.

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dayOfTitle, readJoin, readRunList, rowsOfLines, runsOf, type RunCar } from '../src/mhrun.ts';
-import { runListPdf } from './pdfs.ts';
+import { runListPdf, runListPdfMakeFirst } from './pdfs.ts';
 
 test('the join page gives each sale its run list, from Marhaba’s sale files only', () => {
   const html = `<html><body>
@@ -42,6 +42,28 @@ test('a run list gives each row’s run number, year, car and starting price, ne
   assert.doesNotMatch(JSON.stringify(rows), /111111|B22222|333333|444444|ABCDEFGH123456789/);
 });
 
+test('a run list in the other order, the year after the VIN, reads the same, never its VIN', () => {
+  const rows = rowsOfLines([
+    ['Saturday Auction List, December 19th 6:00 pm'],
+    ['LOT', 'MAKE', 'MODEL', 'VIN', 'YEAR', 'COLOUR', 'STARTING', 'BID'],
+    ['1', 'HYUNDAI', 'SONATA', '000011', '2011', 'BLACK', 'AED 5500'],
+    ['8', 'MERCEDES BENZ', 'C300', 'B00012', '2011', 'WHITE', 'AED 6500'],
+    ['9', 'PEUGEOT', '2008', '000013', '2021', 'WHITE', 'AED', '19,500'],
+    // Without its VIN.
+    ['10', 'LEXUS', 'IS 250', '2007', 'SILVER', 'AED 7500'],
+    // The VIN's end alone before the year: no car to keep but the colour.
+    ['11', '000014', '2016', 'RED', 'AED 0'],
+  ]);
+  assert.deepEqual(rows, [
+    { run: 1, year: 2011, car: 'HYUNDAI SONATA BLACK', start: 5500 },
+    { run: 8, year: 2011, car: 'MERCEDES BENZ C300 WHITE', start: 6500 },
+    { run: 9, year: 2021, car: 'PEUGEOT 2008 WHITE', start: 19500 },
+    { run: 10, year: 2007, car: 'LEXUS IS 250 SILVER', start: 7500 },
+    { run: 11, year: 2016, car: 'RED', start: null },
+  ]);
+  assert.doesNotMatch(JSON.stringify(rows), /000011|B00012|000013|000014/);
+});
+
 test('the day a run list’s title gives', () => {
   assert.deepEqual(dayOfTitle('Auction List Friday December 18th - 7:00 PM'), { month: 12, day: 18 });
   assert.deepEqual(dayOfTitle('Run List Sunday, january 3rd'), { month: 1, day: 3 });
@@ -62,6 +84,22 @@ test('a run list PDF reads as its day and its rows', async () => {
     { run: 3, year: 2019, car: 'LAND ROVER RANGE ROVER DYNAMIC SE WHITE', start: 58500 },
   ]);
   assert.doesNotMatch(JSON.stringify(list), /000001|A00002|000003/);
+});
+
+test('a run list PDF in the other order reads as its day and its rows', async () => {
+  const pdf = runListPdfMakeFirst('Saturday Auction List, December 19th 6:00 pm', [
+    [1, 'HYUNDAI', 'SONATA', '000021', 2011, 'BLACK', 'AED 5500'],
+    [2, 'FORD', 'EXPLORER', 'A00022', 2016, 'WHITE', 'AED 11500'],
+    [3, 'LEXUS', 'IS 250', '000023', 2007, 'SILVER', 'AED 7500'],
+  ]);
+  const list = await readRunList(pdf);
+  assert.deepEqual(list.day, { month: 12, day: 19 });
+  assert.deepEqual(list.rows, [
+    { run: 1, year: 2011, car: 'HYUNDAI SONATA BLACK', start: 5500 },
+    { run: 2, year: 2016, car: 'FORD EXPLORER WHITE', start: 11500 },
+    { run: 3, year: 2007, car: 'LEXUS IS 250 SILVER', start: 7500 },
+  ]);
+  assert.doesNotMatch(JSON.stringify(list), /000021|A00022|000023/);
 });
 
 const car = (id: number, year: number, make: string, model: string, color: string, startBid: number | null = null): RunCar => ({ id, year, make, model, color, startBid });
