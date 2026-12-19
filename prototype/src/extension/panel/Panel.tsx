@@ -9,7 +9,7 @@ import { Hide, Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
 import { ToastView } from '../../components/chrome';
 import { CarMeta } from '../../screens/list/model';
-import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, OfferVerdict, TotalCost, Verdict, WatchOuts } from '../../screens/car/parts';
+import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, OfferVerdict, Verdict, WatchOuts } from '../../screens/car/parts';
 import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
 import { houseName, lotText } from '../../lib/house';
@@ -215,8 +215,8 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   // Sealed offers (Al Wataneya): the verdict is the highest offer to make, and the costs are counted at it.
   const offer = isSealed(car) ? atOffer(car) : null;
   const locked = hasAnalysis(car) && !sees(id);
-  // The sum, line by line, from the resale value to the profit, as in the box on the page; the total cost where there is no
-  // sum to make (no resale value, or a car of a live sale with no price yet).
+  // The verdict and its three figures, as on the site; then the sum, line by line, from the resale value to the profit,
+  // where there is one to make (not without a resale value, nor for a car of a live sale with no price yet).
   const summed = valued && hasSum(car);
   return (
     <>
@@ -234,11 +234,11 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
             </p>
           </header>
           {car.hall || car.tender ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
-          {summed ? <Sum car={car} /> : <TotalCost car={car} />}
-          {valued ? <Verdict car={car} profit={!summed} /> : offer ? <OfferVerdict car={offer} /> : <NoValue car={car} />}
+          {valued ? <Verdict car={car} sum={summed} /> : offer ? <OfferVerdict car={offer} /> : <NoValue car={car} />}
+          {summed && <Sum car={car} />}
           <Alert car={car} />
           <WatchOuts car={car} />
-          {valued ? <Breakdown car={car} /> : offer ? <Breakdown car={offer} offer /> : <Costs car={car} />}
+          {valued ? <Breakdown car={car} math={!summed} /> : offer ? <Breakdown car={offer} offer /> : <Costs car={car} />}
           <Details car={car} />
         </article>
       </Locked>

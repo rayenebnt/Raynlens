@@ -6,7 +6,7 @@
 import { cx, useApp } from '../../lib/app';
 import { basisOf, fixesOf, GONE, heavyOf, isEarly, repairsSay, type Valued } from '../../lib/data';
 import { priceKey } from '../../lib/house';
-import { costLines, outlayAt, type CostKey, type CostLine } from '../../lib/money';
+import { costLines, outlayAt, TARGET_MARGIN, type CostKey, type CostLine } from '../../lib/money';
 import type { RepairLine } from '../../lib/snapshot';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide } from '../../components/fx';
@@ -145,7 +145,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
             =
           </i>
           <span className="sum__name">{t('v.profit')}</span>
-          <b className={cx('sum__v num', !locked && (profit >= 0 ? 'is-pos' : 'is-neg'))}>
+          <b className={cx('sum__v num', !locked && (profit < 0 ? 'is-neg' : rate < TARGET_MARGIN ? 'is-thin' : 'is-pos'))}>
             <RollHide value={profit} format={(v) => f.aed(v, true)} from={from} />
           </b>
           <small className="sum__sub num">

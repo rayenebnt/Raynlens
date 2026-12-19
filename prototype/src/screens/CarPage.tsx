@@ -4,10 +4,12 @@ import { Icon } from '../components/bits';
 import { Locked } from '../components/lock';
 import { CarMeta } from './list/model';
 import { lotText } from '../lib/house';
-import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoValue, OfferVerdict, Photo, TotalCost, Verdict, WatchOuts } from './car/parts';
+import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoValue, OfferVerdict, Photo, Verdict, WatchOuts } from './car/parts';
 import { RecentSales } from './car/recent';
 
-// Screen 4, the car analysis: the photo on the left, the verdict on the right, details below.
+// Screen 4, the car analysis: the photo on the left; on the right the bid, then the verdict in words and its three figures
+// (max bid, total cost, profit); under the photo the attention points, the recent sales, and folded, the vehicle's sheet
+// and the detail of the calculation. Each thing is said once.
 // Screen 5 is the same page for a visitor or a free account: the paid figures blur and the offers take the advice's place.
 // A car without a resale value has nothing to unlock: its page gives the lot's facts, fees and deposit to everyone.
 // A car sold by sealed offers (Al Wataneya) has no price to judge: its verdict is the highest offer to make, and its costs
@@ -52,15 +54,14 @@ export function CarPage({ id }: { id: string }) {
               </p>
             )}
             <LiveBox car={car} />
-            <TotalCost car={car} />
             {valued ? <Verdict car={car} /> : offer ? <OfferVerdict car={offer} /> : <NoValue car={car} />}
             <Actions car={car} />
           </aside>
 
           <div className="cmore">
             <WatchOuts car={car} />
-            <Details car={car} />
             <RecentSales car={car} />
+            <Details car={car} />
             {valued ? <Breakdown car={car} /> : offer ? <Breakdown car={offer} offer /> : <Costs car={car} />}
           </div>
         </div>

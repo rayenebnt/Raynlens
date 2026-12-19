@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import {
   adviceOf,
   afterSale,
@@ -8,21 +9,20 @@ import {
   DATA_AT,
   depositAt,
   depositPrice,
-  fixesOf,
   GONE,
   heavyOf,
   isEarly,
-  isSealed,
   isValued,
   TENDER_DAYS,
-  repairsSay,
+  SAID_ABOVE,
+  sayOf,
   watchOuts,
   type Car,
   type Comp,
   type Valued,
   type Watch,
 } from '../../lib/data';
-import { costLines, costsAt, marginAt, outlayAt, profitAt, VAT_RATE, type CostKey } from '../../lib/money';
+import { TARGET_MARGIN, costLines, outlayAt, type CostKey } from '../../lib/money';
 import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
@@ -32,7 +32,7 @@ import { PriceAmount } from '../list/model';
 import { useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
-import { Roll, RollHide, useFx } from '../../components/fx';
+import { RollHide, useFx } from '../../components/fx';
 import { Unlock } from './Unlock';
 import { againText, branchText, houseName, lotText, priceKey } from '../../lib/house';
 import { identicalTo, RESALE_NAMES } from '../../lib/snapshot';
@@ -351,18 +351,46 @@ function HallPasses({ car }: { car: Car }) {
   );
 }
 
-// ---------------------------------------------------------------- what the car costs in all
+// ---------------------------------------------------------------- the verdict: one sentence and three figures
 
-type Part = 'price' | 'fees' | 'repairs';
-const PARTS: Part[] = ['price', 'fees', 'repairs'];
-const PART_LABEL: Record<Part, 'tc.price' | 'tc.fees' | 'fee.repairs'> = { price: 'tc.price', fees: 'tc.fees', repairs: 'fee.repairs' };
-
-/** Brings the repairs detail of the analysis into view. */
-function toRepairs() {
-  const box = document.getElementById('repairs');
+/** Brings a folded section into view, opened, its button focused: the detail of the calculation from the verdict. */
+const folds = new Map<string, (open: boolean) => void>();
+export function openFold(id: string) {
+  const set = folds.get(id);
+  if (!set) return;
+  flushSync(() => set(true));
+  const button = document.getElementById(`${id}-t`);
   const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  box?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
-  document.getElementById('rp-title')?.focus({ preventScroll: true });
+  button?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' });
+  button?.focus({ preventScroll: true });
+}
+
+/** A section shown by its title, opened by a button: the vehicle's sheet, the detail of the calculation. Closed at first. */
+export function Fold({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+  const { t } = useApp();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    folds.set(id, setOpen);
+    return () => {
+      if (folds.get(id) === setOpen) folds.delete(id);
+    };
+  }, [id]);
+  return (
+    <section className={cx('sec fold', open && 'is-open')} aria-labelledby={`${id}-n`}>
+      <h2 className="sec__title fold__h">
+        <button type="button" className="fold__btn" id={`${id}-t`} aria-expanded={open} aria-controls={`${id}-b`} onClick={() => setOpen(!open)}>
+          <span id={`${id}-n`}>{title}</span>
+          <span className="fold__act">
+            {t(open ? 'fold.hide' : 'fold.show')}
+            <Icon name="down" size={16} className={cx(open && 'up')} />
+          </span>
+        </button>
+      </h2>
+      <div className="fold__body" id={`${id}-b`} hidden={!open}>
+        {open && children}
+      </div>
+    </section>
+  );
 }
 
 /** The heavy damage a house declares, in the reader's language: "All Over, Burn". */
@@ -371,293 +399,203 @@ export const heavyWords = (car: Car, lang: Lang) =>
     .map((w) => siteWord(lang, w))
     .join(', ');
 
-/**
- * What the buyer pays in all if they win the car: its price, the fees, and the repairs, which the bar and the type bring
- * forward. At an opening bid, at the max bid, as in the breakdown. Locked, the figures blur and the bar, which would give
- * their shares away, is not drawn.
- */
-export function TotalCost({ car }: { car: Car }) {
-  const { t, f, lang } = useApp();
-  const locked = useLocked();
-  const [hot, setHot] = useState<Part | null>(null);
+/** The price the total cost and the profit are counted at, and the words that say which it is. */
+function priceOfCost(car: Car) {
   const early = isEarly(car);
-  // Sealed offers (Al Wataneya): what the car costs at the highest offer to make, a paid figure.
-  const offer = isSealed(car) && car.later.maxBid > 0 ? car.later.maxBid : null;
+  // Sealed offers (Al Wataneya): at the highest offer to make, a paid figure. The car may be the one valued at that offer
+  // (atOffer), which no longer reads as sealed but keeps its tender and its later value.
+  const offer = car.tender?.sealed && car.later && car.later.maxBid > 0 ? car.later.maxBid : null;
   // A car of a live sale with no price yet (Marhaba), or sealed offers with no offer worth making: the costs that do not
   // depend on the price, and the bid to add.
-  const noPrice = (!!car.hall || !!car.tender?.sealed) && !car.bid && offer === null;
+  const none = (!!car.hall || !!car.tender?.sealed) && !car.bid && offer === null;
   const price = offer ?? (early && isValued(car) ? car.maxBid : car.bid);
-  const o = outlayAt(basisOf(car), price);
+  const at =
+    offer !== null
+      ? 'fig.atOffer'
+      : GONE.has(car.id)
+        ? 'fig.atLast'
+        : early
+          ? 'fig.atMax'
+          : car.hall
+            ? priceKey(car) === 'h.prebid'
+              ? 'fig.atPrebid'
+              : 'fig.atStart'
+            : 'fig.at';
+  return { price, at, none, paid: early || offer !== null } as const;
+}
+
+/**
+ * The second of the three figures, the total cost: what the buyer pays in all if they win the car, at the price the
+ * analysis is made at. Under it, its three parts: the price, the fees, the repairs, which the user wanted in view. With
+ * `parts` off, where the sum just under it gives them line by line (the extension's side panel).
+ */
+export function CostFig({ car, parts = true }: { car: Car; parts?: boolean }) {
+  const { t, f, lang } = useApp();
+  const p = priceOfCost(car);
+  const o = outlayAt(basisOf(car), p.price);
   // Heavy damage declared (Marhaba): no repair price covers it, so the total leaves the repairs out and says why.
   const heavy = heavyOf(car).length > 0;
   const r = heavy ? null : car.repairs;
   const typical = r?.basis === 'typical';
-  const amount: Record<Part, number> = { price: o.price, fees: o.sale + o.road, repairs: o.repairs ?? 0 };
-  const total = Math.max(1, o.total);
-  const aedOf = (p: Part) => (p === 'repairs' && typical ? '≈\u00a0' : '') + f.aed(amount[p]);
-  // Where each part starts along the bar and how wide it is, as shares of the total: for the tip over the bar.
-  const spans = PARTS.reduce<Record<Part, [number, number]>>(
-    (acc, p, i) => {
-      const from = i ? acc[PARTS[i - 1]][0] + acc[PARTS[i - 1]][1] : 0;
-      acc[p] = [from, amount[p] / total];
-      return acc;
-    },
-    { price: [0, 0], fees: [0, 0], repairs: [0, 0] },
-  );
-  const tipAt = hot ? spans[hot][0] + spans[hot][1] / 2 : 0;
-  const shareOf = (p: Part) => f.share(amount[p] / total);
-
-  const priceText = noPrice ? t('tc.toAdd') : early || offer !== null ? <Hide>{f.aed(price)}</Hide> : f.aed(price);
-  const at =
-    offer !== null
-      ? 't.tcAtOffer'
-      : GONE.has(car.id)
-        ? 'tc.atLast'
-        : early
-          ? 'tc.atMax'
-          : car.hall
-            ? priceKey(car) === 'h.prebid'
-              ? 'tc.atPrebid'
-              : 'tc.atStart'
-            : 'tc.at';
-  const n = r ? fixesOf(r) : 0;
-  const range = r ? { low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> } : {};
-  const repHow = heavy ? (
-    t('tc.repDamageHeavy', { words: heavyWords(car, lang) })
-  ) : r ? (
-    <Tpl text={t(repairsSay(r.basis, n, r.lines.length), { n, low: '{low}', high: '{high}' })} parts={range} />
-  ) : (
-    t('fee.repairsNA')
-  );
-  const hover = (p: Part) => ({ onMouseEnter: () => setHot(p), onMouseLeave: () => setHot(null) });
-
+  const about = typical ? '\u2248\u00a0' : '';
+  const fees = o.sale + o.road;
+  const priceText = p.none ? t('tc.toAdd') : p.paid ? <Hide>{f.aed(p.price)}</Hide> : f.aed(p.price);
+  const note = heavy ? t('tc.repDamageHeavy', { words: heavyWords(car, lang) }) : !r ? t('tc.noRep') : null;
   return (
-    <section className="tc" aria-labelledby="tc-title">
-      <header className="tc__head">
-        <h2 className="lbl" id="tc-title">
-          {t('tc.title')}
-        </h2>
-      </header>
-      <p className="tc__total num">
-        <Hide>{(typical ? '≈\u00a0' : '') + f.aed(o.total)}</Hide>
-        {noPrice && <span className="tc__plus"> {t('tc.plusPrice')}</span>}
-      </p>
-      <p className="tc__at">
-        {noPrice ? t(car.tender ? 't.tcNoOffer' : 'tc.atNoPrice') : <Tpl text={t(at, { aed: '{aed}' })} parts={{ aed: priceText }} />}
-        {!r && ` ${t('tc.noRep')}`}
-      </p>
-
-      {!locked && o.total > 0 && !noPrice && (
-        <div className="tc__fig">
-          <div
-            className="tc__bar"
-            role="img"
-            aria-label={t('tc.barAria', {
-              price: `${f.aed(amount.price)} (${shareOf('price')})`,
-              fees: `${f.aed(amount.fees)} (${shareOf('fees')})`,
-              repairs: r ? `${aedOf('repairs')} (${shareOf('repairs')})` : t('fee.repairsNA'),
-            })}
-          >
-            {PARTS.map(
-              (p) =>
-                amount[p] > 0 && (
-                  <i key={p} className={cx('tc__seg', `is-${p}`, hot && hot !== p && 'is-dim')} style={{ flexGrow: amount[p] }} {...hover(p)} />
-                ),
-            )}
-          </div>
-          {hot && (
-            // Over its part, but kept inside the card near either end.
-            <span
-              className={cx('tc__tip num', tipAt < 0.35 ? 'is-start' : tipAt > 0.65 && 'is-end')}
-              style={{ insetInlineStart: tipAt < 0.35 ? 0 : tipAt > 0.65 ? undefined : `${tipAt * 100}%` }}
-              aria-hidden="true"
-            >
-              {t('tc.tip', { name: t(PART_LABEL[hot]), aed: aedOf(hot), pct: shareOf(hot) })}
-            </span>
-          )}
-        </div>
+    <div className="fig fig--cost">
+      <dt>
+        <span className="fig__k">{t('fig.cost')}</span>
+        <small className="fig__h">{p.none ? t('fig.noPrice') : t(p.at)}</small>
+      </dt>
+      <dd className="fig__v num">
+        <Hide>{about + f.aed(o.total)}</Hide>
+        {p.none && <small className="fig__plus">{t('tc.plusPrice')}</small>}
+      </dd>
+      {parts && (
+        <dd className="fig__more">
+          <ul className="fig__parts">
+            <li className="is-price">
+              <span>{t('fig.price')}</span>
+              <b className="num">{priceText}</b>
+            </li>
+            <li className="is-fees">
+              <span>{t('tc.fees')}</span>
+              <b className="num">
+                <Hide>{f.aed(fees)}</Hide>
+              </b>
+            </li>
+            <li className="is-repairs">
+              <span>{t('fee.repairs')}</span>
+              <b className="num">{r ? <Hide>{about + f.aed(o.repairs ?? 0)}</Hide> : '\u2014'}</b>
+            </li>
+          </ul>
+          {note && <p className="fig__note">{note}</p>}
+        </dd>
       )}
-
-      <ul className="tc__parts">
-        <li className={cx('tc__part', hot === 'price' && 'is-hot')} {...hover('price')}>
-          <i className="tc__key is-price" aria-hidden="true" />
-          <span className="tc__name">{t('tc.price')}</span>
-          <b className="tc__v num">{priceText}</b>
-        </li>
-        <li className={cx('tc__part', hot === 'fees' && 'is-hot')} {...hover('fees')}>
-          <i className="tc__key is-fees" aria-hidden="true" />
-          <span className="tc__name">{t('tc.fees')}</span>
-          <b className="tc__v num">
-            <Hide>{f.aed(amount.fees)}</Hide>
-          </b>
-          <small className="tc__sub">
-            <Tpl
-              text={
-                noPrice && car.vat
-                  ? t('tc.feesDNoPrice', { rate: f.share(VAT_RATE), road: '{road}' })
-                  : t('tc.feesD', { sale: '{sale}', road: '{road}' })
-              }
-              parts={{ sale: <Hide>{f.aed(o.sale)}</Hide>, road: <Hide>{f.aed(o.road)}</Hide> }}
-            />
-          </small>
-        </li>
-        <li className={cx('tc__part tc__part--rep', hot === 'repairs' && 'is-hot')} {...hover('repairs')}>
-          <i className="tc__key is-repairs" aria-hidden="true" />
-          <span className="tc__name">
-            {t('fee.repairs')}
-            {r && !noPrice && amount.repairs / total >= 0.005 && (
-              <small className="tc__pct num">
-                <Tpl text={t('tc.share', { pct: '{pct}' })} parts={{ pct: <Hide>{shareOf('repairs')}</Hide> }} />
-              </small>
-            )}
-          </span>
-          <b className="tc__v num">{r ? <Hide>{aedOf('repairs')}</Hide> : '—'}</b>
-          <small className="tc__sub">
-            {repHow}
-            {r && (
-              <>
-                {' '}
-                <button type="button" className="link tc__more" onClick={toRepairs}>
-                  {t(r.basis !== 'typical' && r.lines.length ? 'tc.seeRep' : 'tc.seeHow')}
-                  <Icon name="down" size={12} />
-                </button>
-              </>
-            )}
-          </small>
-        </li>
-      </ul>
-    </section>
+    </div>
   );
 }
 
-// ---------------------------------------------------------------- the verdict
+/** The first figure: how high to bid. Sealed offers: the highest offer to make. */
+export function MaxFig({ car, offer = false }: { car: Valued; offer?: boolean }) {
+  const { t, f } = useApp();
+  const none = car.maxBid <= 0;
+  return (
+    <div className="fig fig--max">
+      <dt>
+        <span className="fig__k">{t(offer ? 't.maxOffer' : 'v.maxBid')}</span>
+        {!none && <small className="fig__h">{t(offer ? 'fig.offerHint' : 'fig.maxHint')}</small>}
+      </dt>
+      <dd className="fig__v num">{none ? '\u2014' : <Hide>{f.aed(car.maxBid)}</Hide>}</dd>
+    </div>
+  );
+}
 
-/** The verdict. Without `profit`, where the sum above it already ends on the profit (the extension's side panel). */
-export function Verdict({ car, profit = true }: { car: Valued; profit?: boolean }) {
+/** The third figure: the profit at the price of the total cost, and the share of the total cost it makes. */
+export function ProfitFig({ car }: { car: Valued }) {
   const { t, f } = useApp();
   const locked = useLocked();
-  const advice = adviceOf(car);
-  // A car of a live sale is judged at its starting price: the bidding is still to come, at the sale.
-  const hall = !!car.hall;
-  const sentence = {
-    good: () => t(hall ? 'adv.goodHall' : 'adv.good', { max: f.aed(car.maxBid), profit: f.aed(car.profit) }),
-    thin: () => t(hall ? 'adv.thinHall' : 'adv.thin', { max: f.aed(car.maxBid), profit: f.aed(car.profit) }),
-    loss: () => t(car.repairs?.basis === 'report' ? 'adv.lossRep' : car.repairs?.basis === 'typical' ? 'adv.lossTyp' : 'adv.loss'),
-    over: () => t(hall ? 'adv.overHall' : 'adv.over', { max: f.aed(car.maxBid) }),
-    unsure: () => t('adv.unsure', { max: f.aed(car.maxBid) }),
-    early: () => t(hall ? 'adv.earlyHall' : 'adv.early', { max: f.aed(car.maxBid) }),
-  }[advice]();
-  const room = car.maxBid - car.bid;
-  const lit = Math.max(1, Math.round(car.score / 10));
-  const bars = { high: 3, medium: 2, low: 1 }[car.conf];
-  // The discreet reveal: the profit and the score settle to their value, the score fills, and a good deal on a value of
-  // some confidence gets a green edge. A value resting on few comparables shows at once, without any of it.
-  const { on, moving } = useFx();
-  const calm = car.conf === 'low';
-  const win = car.band === 'good' && !calm && !isEarly(car);
-  const from = (v: number) => (calm ? v : 0);
-
+  const o = outlayAt(basisOf(car), priceOfCost(car).price);
+  const profit = car.resale - o.total;
+  const rate = profit / Math.max(1, o.total);
+  // Green only from the 10 % margin the max bid keeps; below it, orange: a profit too thin to take the risk.
+  // The first time, the profit settles to its value; a value of low confidence shows at once.
+  const from = car.conf === 'low' ? profit : 0;
   return (
-    <section className={cx('verdict', `is-${car.band}`, moving && !calm && 'is-reveal', win && !locked && on && 'is-win')} aria-labelledby="v-title">
+    <div className="fig fig--profit">
+      <dt>
+        <span className="fig__k">{t('v.profit')}</span>
+        <small className="fig__h num">
+          <Tpl text={t('fig.margin', { pct: '{pct}' })} parts={{ pct: <Hide>{rate >= 0 ? f.share(rate) : f.spct(rate)}</Hide> }} />
+        </small>
+      </dt>
+      <dd className={cx('fig__v num', !locked && (profit < 0 ? 'is-neg' : rate < TARGET_MARGIN ? 'is-thin' : 'is-pos'))}>
+        <RollHide value={profit} format={(v) => f.aed(v, true)} from={from} />
+      </dd>
+    </div>
+  );
+}
+
+/** What the value rests on: the identical cars for sale; for a value of low confidence, why to take it with care. */
+export function ValueFrom({ car, more }: { car: Valued; more: boolean }) {
+  const { t, f } = useApp();
+  const low = car.conf === 'low';
+  const said = car.valueNotes.includes('flood') || car.valueNotes.includes('no_start');
+  const why = !low ? '' : car.valueNotes.includes('few') && !said ? t('v.fewNote') : watchText(car, { key: 'conf', level: 'fair' }, t, f);
+  return (
+    <div className="vfoot">
+      <p className={cx('vfrom', low && 'is-low')}>
+        {t('v.from', { n: car.compsTotal })}
+        {why && ` ${why}`}
+      </p>
+      {more && <SeeCalc />}
+    </div>
+  );
+}
+
+/** To the detail of the calculation, folded under the photos. */
+function SeeCalc() {
+  const { t } = useApp();
+  return (
+    <button type="button" className="link vmore" onClick={() => openFold('calc')}>
+      {t('v.seeCalc')}
+      <Icon name="down" size={14} />
+    </button>
+  );
+}
+
+/** The verdict's sentence: what to do now. Above the max bid, a plain red stop. */
+export function Say({ car }: { car: Valued }) {
+  const { t, f } = useApp();
+  const say = sayOf(adviceOf(car), car.bid, car.maxBid, !!car.hall, car.repairs?.basis ?? null);
+  return (
+    <p className={cx('say', say.stop && 'is-stop')}>
+      {say.stop && <Icon name="stop" size={20} />}
+      <span>{t(say.key, { aed: f.aed(say.aed) })}</span>
+    </p>
+  );
+}
+
+/**
+ * The verdict: in words, then the three figures always in the same order, max bid, total cost, profit, and what the
+ * value rests on. Locked, the figures blur and the offers take the sentence's place. `sum`: the sum line by line follows
+ * it (the extension's side panel), so the total cost does not list its parts and nothing leads to the detail.
+ */
+export function Verdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
+  const { t } = useApp();
+  const locked = useLocked();
+  // A good deal on a value of some confidence gets a green edge, with the effects on.
+  const { on } = useFx();
+  const win = car.band === 'good' && car.conf !== 'low' && !isEarly(car);
+  return (
+    <section className={cx('verdict', `is-${car.band}`, win && !locked && on && 'is-win')} aria-labelledby="v-title">
       <header className="verdict__head">
         <h2 className="lbl" id="v-title">
           {t('v.title')}
         </h2>
         <BandChip band={car.band} />
       </header>
-
-      {!locked && car.bid > car.maxBid && on && (
-        <p className="stopline">
-          <Icon name="stop" size={20} />
-          <span>{t('fx.stop', { max: f.aed(car.maxBid) })}</span>
-        </p>
-      )}
-
-      <dl className={cx('kpis', !profit && 'kpis--3')}>
-        <div className="kpi kpi--max">
-          <dt className="lbl">{t('v.maxBid')}</dt>
-          <dd>
-            <b className="num">
-              <Hide>{f.aed(car.maxBid)}</Hide>
-            </b>
-            <small>{t(car.repairs ? 'v.maxHintRep' : 'v.maxHint')}</small>
-          </dd>
-        </div>
-        {profit && (
-          <div className="kpi">
-            <dt className="lbl">{t('v.profit')}</dt>
-            {isEarly(car) ? (
-              // An opening bid: a profit at that bid would be the best case, not a figure to bid on.
-              <dd>
-                <b>{t('v.early')}</b>
-                <small>{t(car.hall ? 'v.earlyHintHall' : 'v.earlyHint')}</small>
-              </dd>
-            ) : (
-              <dd>
-                <b className={cx('num', !locked && (car.profit >= 0 ? 'is-pos' : 'is-neg'))}>
-                  <RollHide value={car.profit} format={(n) => f.aed(n, true)} from={from(car.profit)} />
-                </b>
-                <small className="num">
-                  <Hide>{f.pct(car.margin)}</Hide> · {t('v.profitAt', { aed: f.aedK(car.bid) })}
-                </small>
-              </dd>
-            )}
-          </div>
-        )}
-        <div className="kpi">
-          <dt className="lbl">{t('v.score')}</dt>
-          <dd>
-            <b className="num">
-              <Roll value={car.score} format={String} from={from(car.score)} />
-              <span className="kpi__of">/100</span>
-            </b>
-            <span className="segs" aria-hidden="true">
-              {Array.from({ length: 10 }, (_, i) => (
-                <i key={i} className={cx(i < lit && 'on')} style={{ ['--i' as string]: i }} />
-              ))}
-            </span>
-          </dd>
-        </div>
-        <div className="kpi">
-          <dt className="lbl">{t('v.conf')}</dt>
-          <dd>
-            <b className="kpi__conf">
-              {t(`conf.${car.conf}`)}
-              <span className={cx('cbars', `c${bars}`)} aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>
-            </b>
-            <small className="num">{t('v.confHint', { n: car.compsTotal })}</small>
-          </dd>
-        </div>
+      {!locked && <Say car={car} />}
+      <dl className="figs">
+        <MaxFig car={car} />
+        <CostFig car={car} parts={!sum} />
+        <ProfitFig car={car} />
       </dl>
-
-      {locked ? (
-        <Unlock car={car} />
-      ) : (
-        <>
-          <p className="advice">{sentence}</p>
-          <Ladder car={car} />
-          <p className={cx('room num', room < 0 && 'is-neg', room === 0 && 'is-zero')}>
-            {room > 0 ? t('v.room', { aed: f.aed(room) }) : room === 0 ? t('v.atMax') : t('v.overMax', { aed: f.aed(-room) })}
-          </p>
-        </>
-      )}
+      <ValueFrom car={car} more={!sum} />
+      {locked && <Unlock car={car} />}
     </section>
   );
 }
 
 /**
  * In place of the verdict, for sealed offers (Al Wataneya): no price to judge, the others' offers staying hidden, so the
- * highest offer to make, and the profit it leaves if it wins. `car` is the car at that offer (atOffer).
+ * highest offer to make, what the car costs at it and the profit it leaves if it wins. `car` is the car at that offer
+ * (atOffer).
  */
-export function OfferVerdict({ car }: { car: Valued }) {
+export function OfferVerdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const none = car.maxBid <= 0;
-  const bars = { high: 3, medium: 2, low: 1 }[car.conf];
   return (
     <section className="verdict is-none verdict--offer" aria-labelledby="v-title">
       <header className="verdict__head">
@@ -666,48 +604,14 @@ export function OfferVerdict({ car }: { car: Valued }) {
         </h2>
         <BandChip band="none" label={t('band.sealed')} />
       </header>
-      <dl className="kpis kpis--3">
-        <div className="kpi kpi--max">
-          <dt className="lbl">{t('t.maxOffer')}</dt>
-          <dd>
-            <b className="num">{none ? '—' : <Hide>{f.aed(car.maxBid)}</Hide>}</b>
-            <small>{t(car.repairs ? 'v.maxHintRep' : 'v.maxHint')}</small>
-          </dd>
-        </div>
-        <div className="kpi">
-          <dt className="lbl">{t('t.profitLbl')}</dt>
-          <dd>
-            <b className={cx('num', !locked && (car.profit >= 0 ? 'is-pos' : 'is-neg'))}>
-              <Hide>{f.aed(car.profit, true)}</Hide>
-            </b>
-            <small className="num">
-              <Hide>{f.pct(car.margin)}</Hide> · {t(none ? 't.profitAtZero' : 't.profitAtMax')}
-            </small>
-          </dd>
-        </div>
-        <div className="kpi">
-          <dt className="lbl">{t('v.conf')}</dt>
-          <dd>
-            <b className="kpi__conf">
-              {t(`conf.${car.conf}`)}
-              <span className={cx('cbars', `c${bars}`)} aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>
-            </b>
-            <small className="num">{t('v.confHint', { n: car.compsTotal })}</small>
-          </dd>
-        </div>
+      {!locked && <p className="say">{none ? t('t.advNone') : t('t.adv', { max: f.aed(car.maxBid) })}</p>}
+      <dl className="figs">
+        <MaxFig car={car} offer />
+        <CostFig car={car} parts={!sum} />
+        <ProfitFig car={car} />
       </dl>
-      {locked ? (
-        <Unlock car={car} />
-      ) : (
-        <>
-          <p className="advice">{none ? t('t.advNone') : t('t.adv', { max: f.aed(car.maxBid) })}</p>
-          <p className="verdict__next">{t('t.rules', { min: TENDER_DAYS.min, max: TENDER_DAYS.max })}</p>
-        </>
-      )}
+      <ValueFrom car={car} more={!sum} />
+      {locked ? <Unlock car={car} /> : <p className="verdict__next">{t('t.rules', { min: TENDER_DAYS.min, max: TENDER_DAYS.max })}</p>}
     </section>
   );
 }
@@ -719,8 +623,11 @@ export function noValueText(car: Car, t: T, f: Fmt, lang: Lang): string {
   return t(`nv.${car.none ?? 'no_km'}`);
 }
 
-/** In place of the verdict, for a car without a resale value: why, the one identical car for sale if there is one, and what the page still gives. */
-export function NoValue({ car }: { car: Car }) {
+/**
+ * In place of the verdict, for a car without a resale value: why, what it costs in all all the same, and the one
+ * identical car for sale if there is one.
+ */
+export function NoValue({ car, sum = false }: { car: Car; sum?: boolean }) {
   const { t, f, lang } = useApp();
   const alone = car.none === 'not_enough' ? car.comps : [];
   return (
@@ -731,7 +638,10 @@ export function NoValue({ car }: { car: Car }) {
         </h2>
         <BandChip band="none" label={car.none === 'no_price' ? t('band.noPrice') : undefined} />
       </header>
-      <p className="advice">{noValueText(car, t, f, lang)}</p>
+      <p className="say">{noValueText(car, t, f, lang)}</p>
+      <dl className="figs">
+        <CostFig car={car} parts={!sum} />
+      </dl>
       {alone.length > 0 && (
         <ul className="nv-comps" aria-label={t('nv.aloneCap')}>
           {alone.map((c) => (
@@ -747,106 +657,12 @@ export function NoValue({ car }: { car: Car }) {
           ))}
         </ul>
       )}
-      <p className="verdict__next">{t(car.hall && !car.bid ? 'nv.nextHall' : 'nv.next')}</p>
-    </section>
-  );
-}
-
-type Mark = 'bid' | 'max' | 'resale';
-
-/** Bid, max bid and resale value on one line; the two upper labels pushed apart when they meet. */
-export function Ladder({ car }: { car: Valued }) {
-  const { t, f } = useApp();
-  const track = useRef<HTMLDivElement>(null);
-  const labels = useRef<Partial<Record<Mark, HTMLSpanElement | null>>>({});
-  const [width, setWidth] = useState(0);
-  const [place, setPlace] = useState<Partial<Record<Mark, number>>>({});
-
-  const value: Record<Mark, number> = { bid: car.bid, max: car.maxBid, resale: car.resale };
-  const low = Math.min(car.bid, car.maxBid);
-  const span = Math.max(1, car.resale - low);
-  const lo = low - span * 0.3;
-  const hi = Math.max(car.resale, car.bid) + span * 0.05;
-  const at = (v: number) => Math.max(0, Math.min(1, (v - lo) / (hi - lo)));
-  const pct = (v: number) => `${(at(v) * 100).toFixed(2)}%`;
-
-  useLayoutEffect(() => {
-    const el = track.current;
-    if (!el) return;
-    const ro = new ResizeObserver(() => setWidth(el.clientWidth));
-    ro.observe(el);
-    setWidth(el.clientWidth);
-    return () => ro.disconnect();
-  }, []);
-
-  useLayoutEffect(() => {
-    if (!width) return;
-    const out: Partial<Record<Mark, number>> = {};
-    const gap = 10;
-    const clampTo = (x: number, w: number) => Math.max(0, Math.min(width - w, x));
-    const [a, b] = (['bid', 'max'] as Mark[])
-      .map((k) => ({ k, c: at(value[k]) * width, w: labels.current[k]?.offsetWidth ?? 0 }))
-      .sort((x, y) => x.c - y.c);
-    let sa = clampTo(a.c - a.w / 2, a.w);
-    let sb = clampTo(b.c - b.w / 2, b.w);
-    if (sa + a.w + gap > sb) {
-      // first label ends at its mark, second starts at its mark
-      sa = clampTo(a.c - a.w, a.w);
-      sb = clampTo(b.c, b.w);
-    }
-    if (sa + a.w + gap > sb) {
-      // still touching (both near an edge): set them side by side
-      const total = a.w + gap + b.w;
-      sa = Math.max(0, Math.min(width - total, (a.c + b.c) / 2 - total / 2));
-      sb = sa + a.w + gap;
-    }
-    out[a.k] = sa;
-    out[b.k] = sb;
-    const r = labels.current.resale?.offsetWidth ?? 0;
-    out.resale = clampTo(at(car.resale) * width - r / 2, r);
-    setPlace(out);
-    // the labels change width with the language
-  }, [width, car.id, f]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const label = (k: Mark) => (
-    <span
-      key={k}
-      ref={(el) => {
-        labels.current[k] = el;
-      }}
-      className={cx('lad', `lad--${k}`)}
-      style={{ insetInlineStart: place[k] ?? 0, visibility: place[k] == null ? 'hidden' : undefined }}
-    >
-      <span className="lad__k">{t(`lad.${k}`)}</span>
-      <span className="lad__v num">{f.k(value[k])}</span>
-    </span>
-  );
-
-  const over = car.bid > car.maxBid;
-  const zoneFrom = at(Math.min(car.bid, car.maxBid));
-  const zoneTo = at(Math.max(car.bid, car.maxBid));
-
-  return (
-    <div className="ladder">
-      <p className="lbl ladder__title">{t('v.ladder')}</p>
-      <div
-        className="ladder__fig"
-        role="img"
-        aria-label={t('v.ladderAria', { bid: f.aed(car.bid), max: f.aed(car.maxBid), resale: f.aed(car.resale) })}
-      >
-        <div className="ladder__labels">{(['bid', 'max'] as Mark[]).map(label)}</div>
-        <div className="ladder__track" ref={track}>
-          <span
-            className={cx('ladder__zone', over && 'is-over')}
-            style={{ insetInlineStart: `${zoneFrom * 100}%`, width: `${(zoneTo - zoneFrom) * 100}%` }}
-          />
-          {(['resale', 'max', 'bid'] as Mark[]).map((k) => (
-            <span key={k} className={cx('ladder__mark', `ladder__mark--${k}`)} style={{ insetInlineStart: pct(value[k]) }} />
-          ))}
+      {!sum && (
+        <div className="vfoot">
+          <SeeCalc />
         </div>
-        <div className="ladder__labels ladder__labels--low">{label('resale')}</div>
-      </div>
-    </div>
+      )}
+    </section>
   );
 }
 
@@ -888,18 +704,14 @@ export function Actions({ car }: { car: Car }) {
   const on = watched.has(car.id);
   const alert = !locked && isValued(car);
   return (
-    <div className="acts">
-      <div className={cx('acts__row d-only', !alert && 'acts__row--one')}>
+    <div className="acts d-only">
+      <div className={cx('acts__row', !alert && 'acts__row--one')}>
         <button type="button" className={cx('btn btn--line', on && 'is-on')} aria-pressed={on} onClick={() => toggleWatch(car.id)}>
           <Icon name="star" filled={on} size={18} />
           {on ? t('car.watching') : t('car.watch')}
         </button>
         {alert && <AlertButton car={car} />}
       </div>
-      <Out className="btn btn--text" href={car.url}>
-        {t('act.open', { house: houseName(car.house, t) })}
-      </Out>
-      <p className="acts__note">{t('foot.legal')}</p>
     </div>
   );
 }
@@ -993,17 +805,21 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
   }
 }
 
-/** Facts from the lot page anyone can read; the other watch-outs come from the paid analysis. */
-const PAID_WATCH: ReadonlySet<Watch['key']> = new Set(['over', 'conf']);
+/** The attention points shown before the button that shows the others. */
+const FIRST_WATCH = 3;
 
+/**
+ * The attention points, most serious first, but not what the verdict above already says (above the max bid, a bid still
+ * low, a value of low confidence): three, then the others behind a button. Then what is in the car's favour.
+ */
 export function WatchOuts({ car }: { car: Car }) {
   const { t, f } = useApp();
-  const locked = useLocked();
-  const items = watchOuts(car);
-  const shown = locked ? items.filter((w) => !PAID_WATCH.has(w.key)) : items;
-  const hidden = items.length - shown.length;
+  const [all, setAll] = useState(false);
+  const items = watchOuts(car)
+    .filter((w) => !SAID_ABOVE.has(w.key))
+    .sort((a, b) => Number(b.level === 'risky') - Number(a.level === 'risky'));
+  const shown = all ? items : items.slice(0, FIRST_WATCH);
   const ok = checks(car);
-  const text = (w: Watch) => watchText(car, w, t, f);
 
   return (
     <section className="sec" aria-labelledby="w-title">
@@ -1011,26 +827,27 @@ export function WatchOuts({ car }: { car: Car }) {
         {t('w.title')}
         {items.length > 0 && <span className="sec__n num">{items.length}</span>}
       </h2>
-      {shown.length > 0 && (
-        <ul className="wouts">
+      {items.length > 0 ? (
+        <ul className="wouts" id="w-list">
           {shown.map((w) => (
             <li key={w.key} className={cx('wout', `is-${w.level}`)}>
               <BandIcon band={w.level} size={10} />
               <div>
                 <h3 className="wout__t">{t(`w.${w.key}.t`)}</h3>
-                <p className="wout__d">{text(w)}</p>
+                <p className="wout__d">{watchText(car, w, t, f)}</p>
               </div>
             </li>
           ))}
         </ul>
+      ) : (
+        <p className="muted">{t('w.none')}</p>
       )}
-      {hidden > 0 && (
-        <p className="lockline">
-          <Icon name="lock" size={16} />
-          {hidden === 1 ? t('lock.watch1') : t('lock.watch', { n: hidden })}
-        </p>
+      {items.length > FIRST_WATCH && (
+        <button type="button" className="btn btn--text btn--sm more" aria-expanded={all} aria-controls="w-list" onClick={() => setAll(!all)}>
+          {all ? t('w.less') : t('w.more', { n: items.length - FIRST_WATCH })}
+          <Icon name="down" size={16} className={cx(all && 'up')} />
+        </button>
       )}
-      {!items.length && <p className="muted">{t('w.none')}</p>}
       {ok.length > 0 && (
         <div className="oks">
           <h3 className="lbl">{t('ok.title')}</h3>
@@ -1050,15 +867,13 @@ export function WatchOuts({ car }: { car: Car }) {
 
 // ---------------------------------------------------------------- car details
 
+/** The vehicle's sheet as the lot page gives it, folded. */
 export function Details({ car }: { car: Car }) {
   const { t } = useApp();
   return (
-    <section className="sec" aria-labelledby="d-title">
-      <h2 className="sec__title" id="d-title">
-        {t('d.title')}
-      </h2>
+    <Fold id="facts" title={t('d.title')}>
       <Facts car={car} />
-    </section>
+    </Fold>
   );
 }
 
@@ -1182,7 +997,11 @@ export function MoreButton({ more, controls }: { more: ReturnType<typeof useMore
   );
 }
 
-export function Breakdown({ car, offer = false }: { car: Valued; offer?: boolean }) {
+/**
+ * The detail of the calculation, folded: the resale value and the identical cars it comes from, the repairs, the fees, the
+ * sum, and the deposit. Grouped as the verdict groups them: the price, the fees, the repairs.
+ */
+export function Breakdown({ car, offer = false, math = true }: { car: Valued; offer?: boolean; math?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
   // At an opening bid, the costs and the profit are worked out at the max bid: the price that keeps the target margin.
@@ -1190,22 +1009,12 @@ export function Breakdown({ car, offer = false }: { car: Valued; offer?: boolean
   const early = !offer && isEarly(car);
   const atMax = early || offer;
   const price = early ? car.maxBid : car.bid;
-  const basis = basisOf(car);
-  const costs = early ? costsAt(basis, price) : car.costs;
-  const profit = early ? profitAt(basis, car.resale, price) : car.profit;
-  const margin = early ? marginAt(basis, car.resale, price) : car.margin;
+  const o = outlayAt(basisOf(car), price);
+  const fees = o.sale + o.road;
+  const profit = car.resale - o.total;
+  const margin = profit / Math.max(1, o.total);
   return (
-    <section className="sec" aria-labelledby="b-title">
-      <div className="sec__head">
-        <h2 className="sec__title" id="b-title">
-          {t('b.title')}
-        </h2>
-        <a className="link sec__link" href={METHOD_HREF}>
-          {t('me.carLink')}
-          <Icon name="right" size={14} />
-        </a>
-      </div>
-
+    <Fold id="calc" title={t('b.title')}>
       <div className="blk">
         <div className="blk__head">
           <h3 className="lbl">{t('b.resale')}</h3>
@@ -1238,7 +1047,7 @@ export function Breakdown({ car, offer = false }: { car: Valued; offer?: boolean
           <div className="blk__head">
             <h3 className="lbl">{t('b.costs')}</h3>
             <b className="blk__v num">
-              <Hide>{f.aed(costs)}</Hide>
+              <Hide>{f.aed(fees)}</Hide>
             </b>
           </div>
           <p className="blk__how">
@@ -1252,60 +1061,74 @@ export function Breakdown({ car, offer = false }: { car: Valued; offer?: boolean
         </div>
 
         <div className="blk">
-          <div className="blk__head">
-            <h3 className="lbl">{t('b.math')}</h3>
-          </div>
-          <dl className="math num">
-            <div>
-              <dt>{t('m.resale')}</dt>
-              <dd>
-                <Hide>{f.aed(car.resale)}</Hide>
-              </dd>
-            </div>
-            <div>
-              <dt>− {t(offer ? 't.maxOffer' : early ? 'm.maxBid' : car.hall ? priceKey(car) : 'm.bid')}</dt>
-              <dd>{atMax ? <Hide>{f.aed(-price)}</Hide> : f.aed(-price)}</dd>
-            </div>
-            <div>
-              <dt>− {t('m.costs')}</dt>
-              <dd>
-                <Hide>{f.aed(-costs)}</Hide>
-              </dd>
-            </div>
-            <div className={cx('math__res', locked ? 'is-locked' : profit < 0 && 'is-neg')}>
-              <dt>= {t(offer ? 't.profitAtOffer' : early ? 'm.profitMax' : 'm.profit')}</dt>
-              <dd>
-                <Hide>{f.aed(profit, true)}</Hide>
-                <small>
-                  <Hide>{f.pct(margin)}</Hide>
-                </small>
-              </dd>
-            </div>
-          </dl>
+          {math && (
+            <>
+              <div className="blk__head">
+                <h3 className="lbl">{t('b.math')}</h3>
+              </div>
+              <dl className="math num">
+                <div>
+                  <dt>{t('m.resale')}</dt>
+                  <dd>
+                    <Hide>{f.aed(car.resale)}</Hide>
+                  </dd>
+                </div>
+                <div>
+                  <dt>− {t(offer ? 't.maxOffer' : early ? 'm.maxBid' : car.hall ? priceKey(car) : 'm.bid')}</dt>
+                  <dd>{atMax ? <Hide>{f.aed(-price)}</Hide> : f.aed(-price)}</dd>
+                </div>
+                <div>
+                  <dt>− {t('m.costs')}</dt>
+                  <dd>
+                    <Hide>{f.aed(-fees)}</Hide>
+                  </dd>
+                </div>
+                {o.repairs !== null && (
+                  <div>
+                    <dt>− {t('fee.repairs')}</dt>
+                    <dd>
+                      <Hide>{f.aed(-o.repairs)}</Hide>
+                    </dd>
+                  </div>
+                )}
+                <div className={cx('math__res', locked ? 'is-locked' : profit < 0 && 'is-neg')}>
+                  <dt>= {t(offer ? 't.profitAtOffer' : early ? 'm.profitMax' : 'm.profit')}</dt>
+                  <dd>
+                    <Hide>{f.aed(profit, true)}</Hide>
+                    <small>
+                      <Hide>{f.pct(margin)}</Hide>
+                    </small>
+                  </dd>
+                </div>
+              </dl>
+            </>
+          )}
           <p className="blk__how">
             <Tpl text={t(offer ? 't.rule' : 'm.rule')} parts={{ aed: <Hide>{f.aed(car.maxBid)}</Hide> }} />
           </p>
           <Deposit car={car} />
         </div>
       </div>
-    </section>
+      <a className="link fold__link" href={METHOD_HREF}>
+        {t('me.carLink')}
+        <Icon name="right" size={14} />
+      </a>
+    </Fold>
   );
 }
 
-/** For a car without a resale value: what it costs on top of its price, and the deposit. */
+/** For a car without a resale value, folded: its repairs, the fees on top of its price, and the deposit. */
 export function Costs({ car }: { car: Car }) {
   const { t, f } = useApp();
+  const fees = costLines(basisOf(car), car.bid).reduce((sum, x) => sum + (x.key === 'repairs' ? 0 : x.amount), 0);
   return (
-    <section className="sec" aria-labelledby="b-title">
-      <h2 className="sec__title" id="b-title">
-        {t('b.costs')}
-      </h2>
+    <Fold id="calc" title={t('b.costs')}>
       <RepairsBlock car={car} />
       <div className="blk2">
         <div className="blk">
           <div className="blk__head">
-            <h3 className="lbl">{t('fee.total')}</h3>
-            <b className="blk__v num">{f.aed(car.costs)}</b>
+            <h3 className="lbl">{t('tc.fees')}</h3>
+            <b className="blk__v num">{f.aed(fees)}</b>
           </div>
           <p className="blk__how">{car.hall && !car.bid ? t('b.costsNoPrice') : t(costsAtKey(car), { aed: f.aed(car.bid) })}</p>
           <CostsList car={car} price={car.bid} />
@@ -1314,7 +1137,7 @@ export function Costs({ car }: { car: Car }) {
           <Deposit car={car} />
         </div>
       </div>
-    </section>
+    </Fold>
   );
 }
 
@@ -1598,10 +1421,10 @@ const COST_LABEL: Record<CostKey, 'fee.admin' | 'fee.vat' | 'fee.loading' | 'fee
   repairs: 'fee.repairs',
 };
 
-/** Every cost on top of the price: the lot's own fees and VAT, then the estimates, repairs last. */
+/** The fees on top of the price: the lot's own fees and VAT, then the estimates. The repairs have their block above. */
 export function CostsList({ car, price }: { car: Car; price: number }) {
   const { t, f } = useApp();
-  const lines = costLines(basisOf(car), price);
+  const lines = costLines(basisOf(car), price).filter((x) => x.key !== 'repairs');
   const hint = (k: CostKey) =>
     k === 'admin'
       ? t(car.house === 'aw' ? 't.adminHint' : 'fee.adminHint')
@@ -1615,9 +1438,7 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
               : car.city === 'dubai'
                 ? t('fee.transportLocal')
                 : t('fee.transportHint', { city: t(`city.${car.city}`) })
-            : k === 'repairs'
-              ? t(car.repairs?.basis === 'report' ? 'fee.repairsReport' : car.repairs?.basis === 'damage' ? 'fee.repairsDamage' : 'fee.repairsTypical')
-              : t('fee.termsHint');
+            : t('fee.termsHint');
   return (
     <ul className="costs">
       {lines.map((x) => (
@@ -1631,15 +1452,6 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
           </b>
         </li>
       ))}
-      {!car.repairs && (
-        <li>
-          <span>
-            {t('fee.repairs')}
-            <small>{t('fee.repairsNA')}</small>
-          </span>
-          <b className="num muted">—</b>
-        </li>
-      )}
       {car.house === 'mh' && (
         <li>
           <span>

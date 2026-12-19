@@ -12,6 +12,7 @@ import { EN_REP, FR_REP } from './i18n-rep';
 import { EN_H, FR_H } from './i18n-house';
 import { EN_T, FR_T } from './i18n-tender';
 import { EN_RUN, FR_RUN } from './i18n-run';
+import { EN_SIMPLE, FR_SIMPLE } from './i18n-simple';
 import { AR_CORE } from './i18n-ar-core';
 import { AR_S } from './i18n-ar-site';
 import { AR_P } from './i18n-ar-pro';
@@ -23,6 +24,7 @@ import { AR_REP } from './i18n-ar-rep';
 import { AR_H } from './i18n-ar-house';
 import { AR_T } from './i18n-ar-tender';
 import { AR_RUN } from './i18n-ar-run';
+import { AR_SIMPLE } from './i18n-ar-simple';
 
 export type Lang = 'en' | 'fr' | 'ar';
 export const LANGS: Lang[] = ['en', 'fr', 'ar'];
@@ -136,30 +138,20 @@ const en = {
   'v.maxBid': 'Max bid',
   'v.maxHint': 'keeps a 10% margin',
   'v.profit': 'Est. profit',
-  'v.profitAt': 'at {aed}',
   'v.score': 'Score',
   'v.conf': 'Confidence',
   'v.confHint': '{n|one:# identical car|other:# identical cars}',
   'conf.high': 'High',
   'conf.medium': 'Medium',
   'conf.low': 'Low',
-  'v.ladder': 'Price ladder · AED',
   'lad.bid': 'Bid',
   'lad.max': 'Max',
   'lad.resale': 'Resale',
-  'v.ladderAria': 'Current bid {bid}, max bid {max}, resale value {resale}',
-  'v.room': '{aed} of headroom before your max bid',
-  'v.atMax': 'The bid has reached your max bid',
-  'v.overMax': 'The bid is {aed} above your max bid',
-  'adv.good': 'Bid up to {max}. At the current bid, you would make about {profit} after all costs.',
-  'adv.thin': 'Thin margin. Do not go above {max}: at the current bid, you would make about {profit} after costs.',
   'adv.loss': 'Even at a very low price, the costs leave no margin. We would let this one go.',
-  'adv.over': 'The bid is already above your max of {max}. We would let this one go.',
   'act.alert': 'Alert me near {aed}',
   'act.alertSet': 'Alert set: we will tell you when the bid nears {aed}.',
   'act.alertEnd': 'Tell me the final price',
   'act.alertEndSet': 'Alert set: we will tell you the final price of this lot.',
-  'act.open': 'See the listing on {house}',
 
   'd.title': 'Car details',
   'd.year': 'Year',
@@ -234,6 +226,7 @@ const en = {
   ...EN_H,
   ...EN_T,
   ...EN_RUN,
+  ...EN_SIMPLE,
 } as const;
 
 export type Key = keyof typeof en;
@@ -346,30 +339,20 @@ const fr: Record<Key, string> = {
   'v.maxBid': 'Enchère max',
   'v.maxHint': 'garde 10 % de marge',
   'v.profit': 'Profit estimé',
-  'v.profitAt': 'à {aed}',
   'v.score': 'Score',
   'v.conf': 'Confiance',
   'v.confHint': '{n|one:# voiture identique|other:# voitures identiques}',
   'conf.high': 'Élevée',
   'conf.medium': 'Moyenne',
   'conf.low': 'Faible',
-  'v.ladder': 'Échelle des prix · AED',
   'lad.bid': 'Enchère',
   'lad.max': 'Max',
   'lad.resale': 'Revente',
-  'v.ladderAria': 'Enchère actuelle {bid}, enchère max {max}, valeur de revente {resale}',
-  'v.room': '{aed} de marge avant votre enchère max',
-  'v.atMax': "L'enchère a atteint votre maximum",
-  'v.overMax': "L'enchère dépasse votre maximum de {aed}",
-  'adv.good': "Enchérissez jusqu'à {max}. À l'enchère actuelle, vous gagneriez environ {profit} après tous les frais.",
-  'adv.thin': "Marge faible. Ne dépassez pas {max} : à l'enchère actuelle, vous gagneriez environ {profit} après les frais.",
   'adv.loss': 'Même à très bas prix, les frais ne laissent aucune marge. Nous la laisserions passer.',
-  'adv.over': "L'enchère dépasse déjà votre maximum de {max}. Mieux vaut passer votre tour.",
   'act.alert': "M'alerter vers {aed}",
   'act.alertSet': "Alerte créée : on vous prévient quand l'enchère approche {aed}.",
   'act.alertEnd': 'Me dire le prix final',
   'act.alertEndSet': 'Alerte créée : on vous dira le prix final de ce lot.',
-  'act.open': "Voir l'annonce sur {house}",
 
   'd.title': 'Fiche du véhicule',
   'd.year': 'Année',
@@ -444,6 +427,7 @@ const fr: Record<Key, string> = {
   ...FR_H,
   ...FR_T,
   ...FR_RUN,
+  ...FR_SIMPLE,
 };
 
 // French: "e-mail" never breaks after its hyphen (a word joiner holds the two halves),
@@ -461,7 +445,7 @@ const french = Object.fromEntries(
 // Arabic: one file per English source (core, site, Pro). A percentage written in a sentence
 // ("10%") is isolated so it reads left to right, like the formatted ones (Fmt.pct).
 const arabic = Object.fromEntries(
-  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP, ...AR_H, ...AR_T, ...AR_RUN }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
+  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP, ...AR_H, ...AR_T, ...AR_RUN, ...AR_SIMPLE }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
 ) as Record<Key, string>;
 
 export type Vars = Record<string, string | number>;

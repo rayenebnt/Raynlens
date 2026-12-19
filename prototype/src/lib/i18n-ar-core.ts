@@ -10,8 +10,9 @@ import type { RpKey } from './i18n-rep';
 import type { HKey } from './i18n-house';
 import type { TKey } from './i18n-tender';
 import type { RunKey } from './i18n-run';
+import type { SimpleKey } from './i18n-simple';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | RunKey>, string> = {
+export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | RunKey | SimpleKey>, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',
@@ -119,30 +120,20 @@ export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | X
   'v.maxBid': 'أقصى مزايدة',
   'v.maxHint': 'يُبقي هامش 10%',
   'v.profit': 'الربح المتوقع',
-  'v.profitAt': 'عند {aed}',
   'v.score': 'التقييم',
   'v.conf': 'درجة الثقة',
   'v.confHint': '{n|one:سيارة مطابقة واحدة|two:سيارتان مطابقتان|few:# سيارات مطابقة|many:# سيارة مطابقة|other:# سيارة مطابقة}',
   'conf.high': 'عالية',
   'conf.medium': 'متوسطة',
   'conf.low': 'منخفضة',
-  'v.ladder': 'سلّم الأسعار · بالدرهم',
   'lad.bid': 'المزايدة',
   'lad.max': 'الأقصى',
   'lad.resale': 'إعادة البيع',
-  'v.ladderAria': 'المزايدة الحالية {bid}، أقصى مزايدة {max}، قيمة إعادة البيع {resale}',
-  'v.room': 'يتبقى {aed} حتى أقصى مزايدة لك',
-  'v.atMax': 'بلغت المزايدة أقصى مزايدة لك',
-  'v.overMax': 'المزايدة أعلى من أقصى مزايدة لك بمقدار {aed}',
-  'adv.good': 'زايد حتى {max}. بالمزايدة الحالية، ستربح نحو {profit} بعد كل التكاليف.',
-  'adv.thin': 'هامش ضعيف. لا تتجاوز {max}: بالمزايدة الحالية، ستربح نحو {profit} بعد التكاليف.',
   'adv.loss': 'حتى بسعر منخفض جداً، لا تترك التكاليف أي هامش. ننصح بتركها.',
-  'adv.over': 'المزايدة تجاوزت بالفعل أقصى مزايدة لك البالغة {max}. ننصحك بتفويتها.',
   'act.alert': 'نبّهني قرب {aed}',
   'act.alertSet': 'تم تفعيل التنبيه: سنُعلمك عندما تقترب المزايدة من {aed}.',
   'act.alertEnd': 'أخبرني بالسعر النهائي',
   'act.alertEndSet': 'تم تفعيل التنبيه: سنُعلمك بالسعر النهائي لهذا اللوت.',
-  'act.open': 'اعرض الإعلان على موقع {house}',
 
   'd.title': 'تفاصيل السيارة',
   'd.year': 'سنة الصنع',

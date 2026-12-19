@@ -95,8 +95,6 @@ export const EN_REP = {
   'rp.unit.side': 'side',
   'rp.unit.door': 'door',
 
-  'fee.repairsReport': 'From the inspection report: middle of each repair price',
-  'fee.repairsTypical': 'No report: median of inspected cars like it',
   'fee.repairsNA': 'Not known: no inspection report',
 
   'vn.flood': 'Signs of a flood in the inspection report: the confidence is low.',
@@ -110,7 +108,6 @@ export const EN_REP = {
   'w.noReport.d': 'Repairs estimated from {n} inspected cars like it, not from this car. See it before bidding.',
   'w.noReport.none': 'Repairs not counted: no report, and too few inspected cars like it. See it before bidding.',
 
-  'v.maxHintRep': 'keeps a 10% margin, repairs counted',
   'adv.lossRep': 'Even at a very low price, the costs and the repairs in the inspection report leave no margin. We would let this one go.',
   'adv.lossTyp': 'With the repairs cars like this one usually need, even a very low price leaves no margin. Without an inspection report, only seeing the car could say otherwise.',
 
@@ -121,17 +118,11 @@ export const EN_REP = {
   'tc.noRep': 'Without the repairs: not known.',
   'tc.price': 'Price at auction',
   'tc.fees': 'Fees',
-  'tc.feesD': 'Sale fees and VAT {sale} · transfer and transport ≈ {road}',
   'tc.rep': 'From the inspection report: {n} repairs, between {low} and {high}.',
   'tc.repOne': 'From the inspection report: 1 repair, between {low} and {high}.',
   'tc.repNone': 'From the inspection report: nothing to repair.',
   'tc.repCheck': 'From the inspection report: no sure repair, points to check, between {low} and {high}.',
   'tc.repTypical': 'No report: what inspected cars like it usually need, between {low} and {high}.',
-  'tc.share': '{pct} of the total',
-  'tc.seeRep': 'See each repair',
-  'tc.seeHow': 'See how the repairs are counted',
-  'tc.barAria': 'Share of each part in the total cost: price {price}, fees {fees}, repairs {repairs}.',
-  'tc.tip': '{name}: {aed} · {pct} of the total',
   'rep.typical': 'Typical repairs',
 
   'me.rep.t': 'Repairs',
@@ -258,8 +249,6 @@ export const FR_REP: Record<RpKey, string> = {
   'rp.unit.side': 'côté',
   'rp.unit.door': 'porte',
 
-  'fee.repairsReport': "D'après le rapport d'inspection : milieu du prix de chaque réparation",
-  'fee.repairsTypical': 'Pas de rapport : médiane des voitures inspectées comparables',
   'fee.repairsNA': "Inconnues : pas de rapport d'inspection",
 
   'vn.flood': "Signes d'inondation dans le rapport d'inspection : la confiance est faible.",
@@ -273,7 +262,6 @@ export const FR_REP: Record<RpKey, string> = {
   'w.noReport.d': "Réparations estimées d'après {n} voitures inspectées comparables, pas d'après cette voiture. Voyez-la avant d'enchérir.",
   'w.noReport.none': "Réparations non comptées : pas de rapport, et trop peu de voitures inspectées comparables. Voyez-la avant d'enchérir.",
 
-  'v.maxHintRep': 'garde 10 % de marge, réparations comptées',
   'adv.lossRep': "Même à très bas prix, les frais et les réparations du rapport d'inspection ne laissent aucune marge. Nous la laisserions passer.",
   'adv.lossTyp': "Avec les réparations qu'il faut d'habitude à ce genre de voiture, même un prix très bas ne laisse aucune marge. Sans rapport d'inspection, seul un examen de la voiture pourrait dire le contraire.",
 
@@ -284,17 +272,11 @@ export const FR_REP: Record<RpKey, string> = {
   'tc.noRep': 'Hors réparations, inconnues.',
   'tc.price': "Prix à l'enchère",
   'tc.fees': 'Frais',
-  'tc.feesD': 'Vente et TVA {sale} · transfert et transport ≈ {road}',
   'tc.rep': "D'après le rapport d'inspection : {n} réparations, entre {low} et {high}.",
   'tc.repOne': "D'après le rapport d'inspection : 1 réparation, entre {low} et {high}.",
   'tc.repNone': "D'après le rapport d'inspection : rien à réparer.",
   'tc.repCheck': "D'après le rapport d'inspection : aucune réparation sûre, des points à vérifier, entre {low} et {high}.",
   'tc.repTypical': "Pas de rapport : ce qu'il faut d'habitude aux voitures inspectées comme elle, entre {low} et {high}.",
-  'tc.share': '{pct} du total',
-  'tc.seeRep': 'Voir chaque réparation',
-  'tc.seeHow': 'Voir comment les réparations sont comptées',
-  'tc.barAria': 'Part de chaque poste dans le coût total : prix {price}, frais {fees}, réparations {repairs}.',
-  'tc.tip': '{name} : {aed} · {pct} du total',
   'rep.typical': 'Réparations typiques',
 
   'me.rep.t': 'Réparations',

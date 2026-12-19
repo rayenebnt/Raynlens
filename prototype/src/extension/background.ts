@@ -77,8 +77,11 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
 
 const COLOR: Record<Band, string> = { good: '#45e0a0', fair: '#f08c2b', risky: '#e5484d', none: '#8e9bb0' };
 
-/** On a lot's page, its score on the toolbar button; on a list, a sale's page or its live room, how many good deals it
- *  shows. */
+/** The verdict's shape, as everywhere in Raynlens: ▲ a good deal, ◆ fair, ▼ risky. */
+const SHAPE: Record<Exclude<Band, 'none'>, string> = { good: '\u25b2', fair: '\u25c6', risky: '\u25bc' };
+
+/** On a lot's page, its verdict on the toolbar button, by its shape and colour; on a list, a sale's page or its live room,
+ *  how many good deals it shows. */
 async function showOnButton(tabId: number, page: PageInfo) {
   const data = await getLite().catch(() => null);
   let text = '';
@@ -87,8 +90,8 @@ async function showOnButton(tabId: number, page: PageInfo) {
     const lot = data.lots[page.id];
     if (lot) {
       const mark = markAt(data, lot, priceOn(lot, page.bid));
-      // Sealed offers have no score: the max offer is the verdict.
-      text = mark.band === 'none' || mark.sealed ? '–' : String(mark.score);
+      // Sealed offers have no price to judge: the max offer is the verdict, in the panel.
+      text = mark.band === 'none' || mark.sealed ? '–' : SHAPE[mark.band];
       band = mark.sealed ? 'none' : mark.band;
     }
   } else if (data && (page.kind === 'list' || page.kind === 'sale' || page.kind === 'room')) {

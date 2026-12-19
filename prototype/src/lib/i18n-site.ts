@@ -67,8 +67,6 @@ export const EN_S = {
   'lock.week': 'Every analysis for 7 days',
   'lock.pro': 'Unlimited, with alerts and price history',
   'lock.compare': 'Compare the plans',
-  'lock.watch1': '1 more point in the full analysis',
-  'lock.watch': '{n} more points in the full analysis',
   'lock.comps': 'The {n} identical cars for sale are in the full analysis.',
   'lock.bar': 'Open the analysis',
 
@@ -323,8 +321,6 @@ export const FR_S: Record<SKey, string> = {
   'lock.week': 'Toutes les analyses pendant 7 jours',
   'lock.pro': 'Illimité, avec alertes et historique des prix',
   'lock.compare': 'Comparer les formules',
-  'lock.watch1': "1 autre point dans l'analyse complète",
-  'lock.watch': "{n} autres points dans l'analyse complète",
   'lock.comps': "Les {n} voitures identiques en vente sont dans l'analyse complète.",
   'lock.bar': "Ouvrir l'analyse",
 

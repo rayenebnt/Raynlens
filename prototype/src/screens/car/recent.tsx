@@ -30,6 +30,8 @@ export function RecentSales({ car }: { car: Car }) {
   const nResults = r?.resultsAll ?? 0;
   const nGone = r?.departuresAll ?? 0;
   const from = car.house === 'mh' ? t('rs.fromEaMh') : car.house === 'aw' ? t('rs.fromEaAw') : null;
+  // Nothing sold yet, at auction or on a resale site: nothing to show.
+  if (!nResults && !nGone) return null;
   return (
     <section className="sec rsales" aria-labelledby="rs-title">
       <div className="sec__head">
@@ -39,39 +41,43 @@ export function RecentSales({ car }: { car: Car }) {
       </div>
       <p className="rsales__sub">{t('rs.sub', sameAs(car, f))}</p>
 
-      <div className="blk">
-        <div className="blk__head">
-          <h3 className="lbl">{t('rs.auction')}</h3>
-          {r && r.low !== null && r.high !== null && <b className="blk__v num">{aedRange(r.low, r.high, f, lang)}</b>}
+      {nResults > 0 && (
+        <div className="blk">
+          <div className="blk__head">
+            <h3 className="lbl">{t('rs.auction')}</h3>
+            {r && r.low !== null && r.high !== null && <b className="blk__v num">{aedRange(r.low, r.high, f, lang)}</b>}
+          </div>
+          <p className="blk__how">
+            {nResults === 1 ? t('rs.auctionOne') : t('rs.auctionSum', { n: nResults })}
+            {max !== null && max > 0 && (
+              <>
+                {' '}
+                <Tpl text={t(isSealed(car) ? 'rs.yourOffer' : 'rs.yourMax')} parts={{ aed: <b className="num"><Hide>{f.aed(max)}</Hide></b> }} />
+              </>
+            )}
+          </p>
+          {r && r.results.length > 0 && <ResultsTable rows={r.results} />}
+          <p className="blk__src muted">
+            {t('rs.auctionHow')}
+            {from && ` ${from}`}
+          </p>
         </div>
-        <p className="blk__how">
-          {nResults === 0 ? t('rs.auctionNone') : nResults === 1 ? t('rs.auctionOne') : t('rs.auctionSum', { n: nResults })}
-          {nResults > 0 && max !== null && max > 0 && (
-            <>
-              {' '}
-              <Tpl text={t(isSealed(car) ? 'rs.yourOffer' : 'rs.yourMax')} parts={{ aed: <b className="num"><Hide>{f.aed(max)}</Hide></b> }} />
-            </>
-          )}
-        </p>
-        {r && r.results.length > 0 && <ResultsTable rows={r.results} />}
-        <p className="blk__src muted">
-          {t('rs.auctionHow')}
-          {from && ` ${from}`}
-        </p>
-      </div>
+      )}
 
-      <div className="blk">
-        <div className="blk__head">
-          <h3 className="lbl">{t('rs.resale')}</h3>
+      {nGone > 0 && (
+        <div className="blk">
+          <div className="blk__head">
+            <h3 className="lbl">{t('rs.resale')}</h3>
+          </div>
+          <p className="blk__how">
+            {t('rs.goneSum', { n: nGone })}
+            {r && r.reservedAll > 0 && ` ${t('rs.reservedSum', { r: r.reservedAll })}`}
+            {r && (r.soldAll ?? 0) > 0 && ` ${t('rs.soldSum', { s: r.soldAll ?? 0 })}`}
+          </p>
+          {r && r.departures.length > 0 && <DeparturesTable rows={r.departures} />}
+          <p className="blk__src muted">{t('rs.resaleHow')}</p>
         </div>
-        <p className="blk__how">
-          {nGone === 0 ? t('rs.resaleNone') : t('rs.goneSum', { n: nGone })}
-          {r && r.reservedAll > 0 && ` ${t('rs.reservedSum', { r: r.reservedAll })}`}
-          {r && (r.soldAll ?? 0) > 0 && ` ${t('rs.soldSum', { s: r.soldAll ?? 0 })}`}
-        </p>
-        {r && r.departures.length > 0 && <DeparturesTable rows={r.departures} />}
-        <p className="blk__src muted">{t('rs.resaleHow')}</p>
-      </div>
+      )}
     </section>
   );
 }

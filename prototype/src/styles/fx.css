@@ -345,18 +345,8 @@
   font-weight: 400;
 }
 
-/* ---------------------------------------------------------------- the verdict: the score fills, a green edge, the stop */
+/* ---------------------------------------------------------------- the verdict: a green edge, the stop */
 
-.verdict.is-reveal .segs i.on {
-  animation: seg-in 0.32s ease-out both;
-  animation-delay: calc(var(--i, 0) * 70ms + 150ms);
-}
-@keyframes seg-in {
-  from {
-    opacity: 0.1;
-    transform: scaleY(0.3);
-  }
-}
 .verdict.is-win {
   border-color: var(--good-line);
 }

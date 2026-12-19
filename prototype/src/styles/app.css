@@ -158,6 +158,10 @@ svg {
 .is-neg {
   color: var(--risky-ink);
 }
+/* A profit below the 10 % margin the max bid keeps: too thin to take the risk. */
+.is-thin {
+  color: var(--fair);
+}
 
 .wrap {
   width: 100%;
@@ -1672,181 +1676,137 @@ svg {
   font-size: 11.5px;
 }
 
-/* total cost: what the buyer pays in all if they win the car, the repairs brought forward. In the bar, the repairs take
-   the one hue (violet, a step no verdict uses) and the price and the fees two grays; the list below names each part. */
-.tc {
-  --tc-price: #76839b;
-  --tc-fees: #434f66;
+/* The verdict's three figures, always in the same order: max bid, total cost, profit. Each on a line, its name and what
+   it means on the left, its amount on the right; under the total cost, its three parts, the repairs on their violet. */
+.figs {
   display: grid;
-  gap: 10px;
-  padding: 14px 16px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--panel);
+  border-top: 1px solid var(--line);
 }
-.tc__head .lbl {
-  color: var(--ink);
+.fig {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 16px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
 }
-.tc__total {
-  margin-top: -2px;
-  font-size: 26px;
+.fig dt {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.fig__k {
+  font-size: 14.5px;
   font-weight: 600;
-  line-height: 1.1;
+  line-height: 1.3;
 }
-.tc__at {
-  margin-top: -4px;
+.fig__h {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.fig__v {
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: end;
+  white-space: nowrap;
+}
+.fig__v.is-pos {
+  color: var(--good);
+}
+.fig__v.is-neg {
+  color: var(--risky-ink);
+}
+/* A car with no price yet: the total of what does not depend on it, then the bid to add, smaller. */
+.fig__plus {
+  display: block;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.fig__more {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 8px;
+  margin-top: 10px;
+}
+.fig__parts {
+  --part-price: #76839b;
+  --part-fees: #434f66;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+.fig__parts li {
+  display: grid;
+  align-content: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 7px 10px 8px;
+  border-top: 3px solid var(--part-price);
+  border-radius: 3px;
+  background: var(--bg);
+}
+.fig__parts span {
+  overflow: hidden;
+  color: var(--ink-2);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fig__parts b {
+  font-size: 14.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.fig__parts .is-fees {
+  border-top-color: var(--part-fees);
+}
+.fig__parts .is-repairs {
+  border-top-color: var(--rep);
+  background: var(--rep-bg);
+}
+.fig__note {
   color: var(--ink-2);
   font-size: 12.5px;
   line-height: 1.4;
 }
-.tc__fig {
-  position: relative;
-  margin-block: 2px;
-}
-.tc__bar {
+/* Under the figures: what the value rests on, and the way to the detail. */
+.vfoot {
   display: flex;
-  gap: 2px;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 4px;
-}
-.tc__seg {
-  flex: 1 1 0;
-  min-width: 3px;
-  transition: opacity 0.15s;
-}
-.tc__seg.is-dim {
-  opacity: 0.35;
-}
-.tc__seg.is-price,
-.tc__key.is-price {
-  background: var(--tc-price);
-}
-.tc__seg.is-fees,
-.tc__key.is-fees {
-  background: var(--tc-fees);
-}
-.tc__seg.is-repairs,
-.tc__key.is-repairs {
-  background: var(--rep);
-}
-.tc__tip {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  z-index: 2;
-  padding: 5px 8px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: var(--panel-2);
-  color: var(--ink);
-  font-size: 12px;
-  white-space: nowrap;
-  pointer-events: none;
-  transform: translateX(-50%);
-}
-[dir='rtl'] .tc__tip {
-  transform: translateX(50%);
-}
-.tc__tip.is-start,
-.tc__tip.is-end {
-  transform: none;
-}
-.tc__tip.is-end {
-  inset-inline-end: 0;
-}
-.tc__parts {
-  display: grid;
-}
-.tc__part {
-  display: grid;
-  grid-template-columns: 10px minmax(0, 1fr) auto;
+  flex-wrap: wrap;
   align-items: baseline;
-  column-gap: 10px;
-  padding: 8px;
-  border-top: 1px solid var(--line);
-  transition: background-color 0.15s;
+  justify-content: space-between;
+  gap: 6px 16px;
+  margin-top: -4px;
 }
-.tc__part.is-hot {
-  background: var(--panel-2);
-}
-.tc__key {
-  align-self: start;
-  width: 10px;
-  height: 10px;
-  margin-top: 4px;
-  border-radius: 2px;
-}
-.tc__name {
-  min-width: 0;
-  font-size: 13.5px;
-  line-height: 1.35;
-}
-.tc__v {
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-/* The detail of a part, under its name and amount. */
-.tc__sub {
-  grid-column: 2 / -1;
-  margin-top: 3px;
+.vfrom {
   color: var(--ink-2);
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.4;
 }
-.tc__pct {
-  display: inline-block;
-  margin-inline-start: 8px;
-  white-space: nowrap;
-  color: var(--ink-2);
-  font-size: 12px;
-  font-weight: 400;
+.vfrom.is-low {
+  color: var(--fair);
 }
-/* The repairs: the part a buyer forgets, on a faint violet ground, its amount larger. */
-.tc__part--rep {
-  background: var(--rep-bg);
-}
-.tc__part--rep.is-hot {
-  background: rgba(152, 135, 239, 0.14);
-}
-.tc__part--rep .tc__name {
-  font-weight: 600;
-}
-.tc__part--rep .tc__v {
-  font-size: 18px;
-  line-height: 1.15;
-}
-.tc__sub .tc__more {
+.vmore {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  min-height: 0;
-  font-size: 12px;
+  gap: 4px;
+  font-size: 13px;
   white-space: nowrap;
 }
-@media (max-width: 1099px) {
-  .tc {
-    padding: 12px 12px 6px;
+@media (max-width: 719px) {
+  .fig__v {
+    font-size: 20px;
   }
-  .tc__total {
-    font-size: min(24px, 6.4vw);
-  }
-  .tc__part {
-    padding-inline: 6px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tc__seg,
-  .tc__part {
-    transition: none;
+  .fig__parts li {
+    padding-inline: 8px;
   }
 }
 @media (forced-colors: active) {
-  .tc__bar {
-    display: none;
-  }
-  .tc__key {
-    forced-color-adjust: none;
+  .fig__parts li {
+    border: 1px solid CanvasText;
   }
 }
 
@@ -2112,6 +2072,26 @@ svg {
   font-size: 14.5px;
   line-height: 1.5;
 }
+/* The verdict's sentence: what to do now. Above the max bid, a plain red stop. */
+.say {
+  font-size: 15px;
+  line-height: 1.45;
+}
+.say.is-stop {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--risky-line);
+  border-radius: var(--r);
+  background: var(--risky-bg);
+  color: var(--risky-ink);
+  font-weight: 600;
+  line-height: 1.35;
+}
+.say.is-stop .ic {
+  flex: none;
+}
 @media (max-width: 1099px) {
   .verdict {
     padding: 12px;
@@ -2119,103 +2099,6 @@ svg {
   .kpi {
     padding: 10px;
   }
-}
-
-/* price ladder */
-.ladder {
-  display: grid;
-  gap: 6px;
-}
-.ladder__labels {
-  position: relative;
-  height: 30px;
-}
-.lad {
-  position: absolute;
-  top: 0;
-  display: grid;
-  justify-items: center;
-  gap: 3px;
-  white-space: nowrap;
-}
-.lad__k {
-  color: var(--ink-2);
-  font: 500 10.5px/1 var(--f-label);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.lad__v {
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1;
-}
-.lad--bid .lad__v {
-  color: var(--accent);
-}
-.lad--likely .lad__v {
-  color: var(--ink-2);
-}
-.lad--resale .lad__v {
-  color: var(--good);
-}
-.ladder__track {
-  position: relative;
-  height: 8px;
-  margin-block: 8px;
-  border-radius: 1px;
-  background: var(--line);
-}
-.ladder__zone {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  background: rgba(79, 157, 255, 0.4);
-}
-.ladder__zone.is-over {
-  background: rgba(229, 72, 77, 0.5);
-}
-.ladder__mark {
-  position: absolute;
-  top: -6px;
-  bottom: -6px;
-  width: 2px;
-  margin-inline-start: -1px;
-  background: var(--ink-2);
-}
-.ladder__mark--bid {
-  width: 3px;
-  background: var(--accent);
-}
-.ladder__mark--max {
-  width: 3px;
-  background: var(--ink);
-}
-.ladder__mark--resale {
-  background: var(--good);
-}
-.room {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--accent);
-  font-size: 12.5px;
-}
-.room::before {
-  content: '';
-  flex: none;
-  width: 14px;
-  height: 8px;
-  border-radius: 1px;
-  background: rgba(79, 157, 255, 0.4);
-}
-.room.is-neg {
-  color: var(--risky-ink);
-}
-.room.is-neg::before {
-  background: rgba(229, 72, 77, 0.5);
-}
-.room.is-zero::before {
-  display: none;
 }
 
 /* actions */
@@ -2227,13 +2110,6 @@ svg {
   display: grid;
   grid-template-columns: auto 1fr;
   gap: 8px;
-}
-.acts > .btn--text {
-  justify-self: start;
-}
-.acts__note {
-  color: var(--ink-2);
-  font-size: 12px;
 }
 .abar {
   position: fixed;
@@ -2284,6 +2160,73 @@ svg {
 @media (max-width: 1099px) {
   .sec {
     padding: 16px;
+  }
+}
+/* A section shown by its title, the whole title a button that opens it. */
+.sec.fold {
+  gap: 0;
+  padding: 0;
+}
+.fold__h {
+  display: block;
+}
+.fold__btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 16px 20px;
+  border: 0;
+  border-radius: var(--r);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fold__act {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font: 500 14px/1.2 var(--f-text);
+}
+.fold__btn:hover .fold__act {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fold__act .ic.up {
+  rotate: 180deg;
+}
+.fold__body {
+  display: grid;
+  gap: 16px;
+  padding: 0 20px 20px;
+}
+.fold__body[hidden] {
+  display: none;
+}
+.fold__body > .blk:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.fold__link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  font-size: 13px;
+}
+@media (max-width: 1099px) {
+  .fold__btn {
+    padding: 14px 16px;
+  }
+  .fold__body {
+    padding: 0 16px 16px;
   }
 }
 
@@ -2834,9 +2777,6 @@ svg {
   gap: 6px;
   margin-top: 10px;
   font-size: 13px;
-}
-.lad--max .lad__v {
-  color: var(--ink);
 }
 .verdict__next {
   color: var(--ink-2);
@@ -3390,11 +3330,4 @@ svg {
 .sl__name .hs {
   margin-inline-end: -4px;
   vertical-align: 0;
-}
-
-/* A car with no price yet: the total of what does not depend on it, then the bid to add, smaller. */
-.tc__plus {
-  font-size: 15px;
-  font-weight: 500;
-  color: var(--ink-2);
 }

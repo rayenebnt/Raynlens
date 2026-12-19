@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { adviceOf, byEarly, CARS, isValued, VALUED, type Band, type Valued } from '../lib/data';
+import { byEarly, CARS, isValued, VALUED, type Band, type Valued } from '../lib/data';
 import { cx, emailOf, EXTENSION_HREF, isPro, load, lotHref, PRICING_HREF, save, SAMPLE_LOT, useApp } from '../lib/app';
 import { dayIdOf } from '../lib/sales';
 import type { Key } from '../lib/i18n';
@@ -7,7 +7,7 @@ import { foundersLeft, PRICE } from '../lib/plans';
 import { BandChip, BandIcon, Icon, Logo, ScoreBadge, type IconName } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked } from '../components/lock';
-import { Sum } from './car/sum';
+import { CostFig, MaxFig, ProfitFig, Say, ValueFrom } from './car/parts';
 import { AW_CARS } from '../extension/aw';
 
 // The browser extension: what it shows on the auction houses' sites, and the way to add it. It comes with the subscriptions
@@ -114,16 +114,15 @@ function Feature({ n, children }: { n: 1 | 2 | 3; children: ReactNode }) {
   );
 }
 
-/** The mark the extension pins on a car's photo: score, verdict, max bid. */
+/** The mark the extension pins on a car's photo: the verdict and the max bid. */
 function XBadge({ car }: { car: Valued }) {
   const { t, f } = useApp();
-  const label = `${t('score.aria', { score: car.score, band: t(`band.${car.band}`) })} · ${t('v.maxBid')} ${f.aed(car.maxBid)}`;
+  const label = `${t(`band.${car.band}`)} · ${t('v.maxBid')} ${f.aed(car.maxBid)}`;
   return (
     <span className={cx('xsb', `is-${car.band}`)} role="img" aria-label={label}>
       <Logo size={14} />
-      <span className="xsb__sc num">
+      <span className="xsb__sc">
         <BandIcon band={car.band} />
-        {car.score}
       </span>
       <span className="xsb__lb">{t(`bandShort.${car.band}`)}</span>
       <span className="xsb__mx num">
@@ -149,20 +148,10 @@ export function BadgeShot({ car }: { car: Valued }) {
   );
 }
 
-/** The box the extension adds under the bid of a lot's page, as it shows for the example car. */
+/** The box the extension adds under the bid of a lot's page, as it shows for the example car: the verdict in a sentence
+ *  and its three figures, as on the car's page; the rest is in the side panel. */
 function BoxShot({ car }: { car: Valued }) {
-  const { t, f } = useApp();
-  const lit = Math.max(1, Math.round(car.score / 10));
-  const bars = { high: 3, medium: 2, low: 1 }[car.conf];
-  const max = f.aed(car.maxBid);
-  const advice = {
-    good: () => t('adv.good', { max, profit: f.aed(car.profit) }),
-    thin: () => t('adv.thin', { max, profit: f.aed(car.profit) }),
-    loss: () => t(car.repairs?.basis === 'report' ? 'adv.lossRep' : car.repairs?.basis === 'typical' ? 'adv.lossTyp' : 'adv.loss'),
-    over: () => t('adv.over', { max }),
-    unsure: () => t('adv.unsure', { max }),
-    early: () => t('adv.early', { max }),
-  }[adviceOf(car)]();
+  const { t } = useApp();
   return (
     <section className={cx('verdict xsbox', `is-${car.band}`)} aria-label={t('x.boxLabel')}>
       <header className="verdict__head">
@@ -172,49 +161,13 @@ function BoxShot({ car }: { car: Valued }) {
         </span>
         <BandChip band={car.band} />
       </header>
-      <Sum car={car} box />
-      <dl className="kpis kpis--3">
-        <div className="kpi kpi--max">
-          <dt className="lbl">{t('v.maxBid')}</dt>
-          <dd>
-            <b className="num">{max}</b>
-            <small>{t(car.repairs ? 'v.maxHintRep' : 'v.maxHint')}</small>
-          </dd>
-        </div>
-        <div className="kpi">
-          <dt className="lbl">{t('v.score')}</dt>
-          <dd>
-            <b className="num">
-              {car.score}
-              <span className="kpi__of">/100</span>
-            </b>
-            <span className="segs" aria-hidden="true">
-              {Array.from({ length: 10 }, (_, i) => (
-                <i key={i} className={cx(i < lit && 'on')} />
-              ))}
-            </span>
-          </dd>
-        </div>
-        <div className="kpi">
-          <dt className="lbl">{t('v.conf')}</dt>
-          <dd>
-            <b className="kpi__conf">
-              {t(`conf.${car.conf}`)}
-              <span className={cx('cbars', `c${bars}`)} aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>
-            </b>
-            <small className="num">{t('v.confHint', { n: car.compsTotal })}</small>
-          </dd>
-        </div>
+      <Say car={car} />
+      <dl className="figs">
+        <MaxFig car={car} />
+        <CostFig car={car} />
+        <ProfitFig car={car} />
       </dl>
-      <p className="advice">{advice}</p>
-      <p className="xsbox__live num">
-        <i className="xsdot" aria-hidden="true" />
-        {t('x.live', { aed: f.aed(car.bid) })}
-      </p>
+      <ValueFrom car={car} more={false} />
       <a className="btn btn--pri btn--block" href={lotHref(car.id)}>
         {t('x.open')}
         <Icon name="right" size={18} />

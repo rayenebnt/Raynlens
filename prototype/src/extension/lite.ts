@@ -2,13 +2,13 @@
 // price the page shows now, and those of Al Wataneya at the highest offer to make. The worker makes them from the
 // collected data with the site's own rules (lib/car.ts, lib/money.ts).
 
-import { adviceOf, carOf, fixesOf, isEarlyBid, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
+import { adviceOf, carOf, isEarlyBid, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
 import { awObjOf } from './aw';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
-import type { NoValue, RepairOp, Repairs, Snapshot } from '../lib/snapshot';
+import type { NoValue, Repairs, Snapshot, ValueNote } from '../lib/snapshot';
 
-/** One repair, for the box: what, counted or to check, how many (fewest, most), its range and what is counted, AED. */
-export type LiteRepair = [op: RepairOp, kind: 'fix' | 'check', fewest: number, most: number, low: number, high: number, counted: number];
+/** Why a value is of low confidence, as the site says it: few identical cars, the inspection's or Marhaba's findings. */
+export type LowWhy = 'few' | 'report' | 'declared' | 'other';
 
 export interface LiteLot {
   /** Make and model. */
@@ -21,6 +21,8 @@ export interface LiteLot {
   conf: Conf | null;
   /** How many identical cars for sale the value rests on (with none 'not_enough': the one there is, or none). */
   comps: number;
+  /** For a value of low confidence: why. */
+  why?: LowWhy;
   maxBid: number | null;
   /** Why there is no resale value. */
   none: NoValue | null;
@@ -31,10 +33,6 @@ export interface LiteLot {
   /** Repairs counted, AED: from its inspection report ('report') or typical of inspected cars like it ('typical'). */
   repairs: number | null;
   repairsFrom: Repairs['basis'] | null;
-  /** Their range, AED, and for the total cost's sentence: the repairs the report is sure of, out of its lines. */
-  repairsRange: { low: number; high: number; fixes: number; lines: number } | null;
-  /** Each repair counted or to check, as the report gives them: the dearest first. */
-  repairLines?: LiteRepair[];
   /** Marhaba: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
   hall?: { start: number | null; prebid: number | null };
   /** Al Wataneya: sold by sealed offers. No price to rate: it is marked at its max bid, the highest offer to make. */
@@ -52,6 +50,10 @@ export interface Lite {
   /** Al Wataneya's id of each of its vehicles (its pages' ?obj=…), lower case: the key of the car in `lots`. */
   aw: Record<string, string>;
 }
+
+/** As the site explains a value of low confidence (screens/car/parts.tsx, watchText). */
+const lowWhy = (notes: ValueNote[], house: string): LowWhy =>
+  notes.includes('flood') || notes.includes('no_start') ? (house === 'mh' ? 'declared' : 'report') : notes.includes('few') ? 'few' : 'other';
 
 export function liteOf(snap: Snapshot): Lite {
   const cars = snap.lots.map((l) => carOf(l, snap.photoSheets));
@@ -80,16 +82,13 @@ export function liteOf(snap: Snapshot): Lite {
       resale: c.resale ?? c.later?.resale ?? null,
       conf: c.conf ?? c.later?.conf ?? null,
       comps: c.compsTotal,
+      ...((c.conf ?? c.later?.conf) === 'low' ? { why: lowWhy(c.valueNotes, c.house) } : {}),
       maxBid: c.maxBid ?? c.later?.maxBid ?? null,
       none: c.none,
       ...(c.none === 'not_enough' && c.year !== null && c.km !== null ? { same: [c.year, c.km] as [number, number] } : {}),
       basis: i,
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
-      repairsRange: c.repairs ? { low: c.repairs.low, high: c.repairs.high, fixes: fixesOf(c.repairs), lines: c.repairs.lines.length } : null,
-      ...(c.repairs?.lines.length
-        ? { repairLines: c.repairs.lines.map((l): LiteRepair => [l.op, l.kind, l.qty[0], l.qty[1], l.low, l.high, l.cost]) }
-        : {}),
       ...(c.hall ? { hall: { start: c.hall.start, prebid: c.hall.prebid } } : {}),
       ...(c.tender?.sealed ? { sealed: true as const } : {}),
     };

@@ -463,6 +463,46 @@ export function adviceOf(c: Pick<Valued, 'maxBid' | 'bid' | 'band' | 'conf' | 'm
   return c.band === 'good' ? 'good' : 'thin';
 }
 
+/** The verdict's sentence, on the site and in the extension: what to do now, without the three figures said under it. */
+export type SayKey =
+  | 'say.good'
+  | 'say.thin'
+  | 'say.atMax'
+  | 'say.over'
+  | 'say.early'
+  | 'say.unsure'
+  | 'say.goodHall'
+  | 'say.thinHall'
+  | 'say.overHall'
+  | 'say.earlyHall'
+  | 'adv.loss'
+  | 'adv.lossRep'
+  | 'adv.lossTyp';
+
+/**
+ * The sentence for an advice, and the amount it says: the room left before the max bid, or how far above it the price
+ * already is. A car of a live sale (`hall`) is judged at its starting price: the bidding is still to come, at the sale.
+ */
+export function sayOf(advice: Advice, bid: number, maxBid: number, hall: boolean, repairs: Repairs['basis'] | null): { key: SayKey; aed: number; stop: boolean } {
+  const room = maxBid - bid;
+  switch (advice) {
+    case 'loss':
+      return { key: repairs === 'report' ? 'adv.lossRep' : repairs === 'typical' ? 'adv.lossTyp' : 'adv.loss', aed: 0, stop: false };
+    case 'over':
+      return { key: hall ? 'say.overHall' : 'say.over', aed: -room, stop: true };
+    case 'unsure':
+      return { key: 'say.unsure', aed: 0, stop: false };
+    case 'early':
+      return { key: hall ? 'say.earlyHall' : 'say.early', aed: 0, stop: false };
+    default:
+      if (room <= 0) return { key: 'say.atMax', aed: 0, stop: false };
+      return { key: advice === 'good' ? (hall ? 'say.goodHall' : 'say.good') : hall ? 'say.thinHall' : 'say.thin', aed: room, stop: false };
+  }
+}
+
+/** Said by the verdict on the car page and in the side panel: not repeated among the attention points. */
+export const SAID_ABOVE: ReadonlySet<WatchKey> = new Set(['over', 'early', 'conf']);
+
 /** The attention points of a car, most serious first. */
 export type WatchKey =
   | 'over'
