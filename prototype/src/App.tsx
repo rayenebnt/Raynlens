@@ -1,13 +1,14 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppProvider, SALE_HREF, useApp, useRoute } from './lib/app';
 import { CAR_BY_ID } from './lib/data';
 import { lotText } from './lib/house';
+import { noonOf } from './lib/sales';
 import { startLive, useLive } from './lib/live';
 import { BottomNav, Footer, TopBar, ToastView } from './components/chrome';
 import { DemoBar, Dialogs } from './components/account';
 import { Home } from './screens/Home';
 import { Calendar } from './screens/Calendar';
-import { SaleList, START_UI, type ListUi } from './screens/SaleList';
+import { SaleList, START_UI, type ListUi, type SaleScope } from './screens/SaleList';
 import { CarPage } from './screens/CarPage';
 import { Pricing } from './screens/Pricing';
 import { Watchlist } from './screens/Watchlist';
@@ -33,30 +34,36 @@ function Shell() {
   // The whole page draws again when new data come: every screen reads them as it draws.
   useLive();
   const route = useRoute();
-  const { t, open } = useApp();
+  const { t, f, lang, open } = useApp();
   const lotOf = (id: string) => {
     const car = CAR_BY_ID.get(id);
     return car ? lotText(car, t) : '';
   };
   const [ui, setUi] = useState<ListUi>(START_UI);
-  const listY = useRef(0);
+  // #sale-<house>-<day>, from the sales page: one sale, only its cars (SaleList). #sale: every car.
+  const day = route.name === 'sale' ? route.day : undefined;
+  const house = route.name === 'sale' ? route.house : undefined;
+  const sale = useMemo<SaleScope | null>(() => (house && day ? { house, day } : null), [house, day]);
+  // Each list, each sale apart: a sale opens at its top, and the list comes back where it was, at the same car.
+  const list = route.name === 'sale' ? `sale-${house ?? ''}-${day ?? ''}` : '';
+  const listY = useRef({ list: '', y: 0 });
   const first = useRef(true);
-  const page = route.name === 'lot' ? `lot-${route.id}` : route.name;
+  const page = route.name === 'lot' ? `lot-${route.id}` : route.name === 'sale' ? list : route.name;
 
   // Remember where the list was scrolled, to come back to the same car.
   useLayoutEffect(() => {
-    if (route.name !== 'sale') return;
+    if (!list) return;
     const keep = () => {
-      listY.current = window.scrollY;
+      listY.current = { list, y: window.scrollY };
     };
     window.addEventListener('scroll', keep, { passive: true });
     return () => window.removeEventListener('scroll', keep);
-  }, [route.name]);
+  }, [list]);
 
   // New page: close any dialog, restore or reset the scroll, then move focus to its title (not on first load).
   useLayoutEffect(() => {
     open(null);
-    window.scrollTo(0, route.name === 'sale' ? listY.current : 0);
+    window.scrollTo(0, list && listY.current.list === list ? listY.current.y : 0);
     if (first.current) {
       first.current = false;
       return;
@@ -69,7 +76,8 @@ function Shell() {
       route.name === 'lot'
         ? `${CAR_BY_ID.get(route.id)?.name} · ${lotOf(route.id)}`
         : route.name === 'sale'
-          ? t(route.house === 'mh' ? 'sale.nameMh' : route.house === 'aw' ? 'sale.nameAw' : route.house === 'ea' ? 'sale.name' : 'sale.nameAll')
+          ? t(route.house === 'mh' ? 'sale.nameMh' : route.house === 'aw' ? 'sale.nameAw' : route.house === 'ea' ? 'sale.name' : 'sale.nameAll') +
+            (route.house && route.day ? `${lang === 'ar' ? '، ' : ', '}${f.day(noonOf(route.day))}` : '')
           : route.name === 'calendar'
             ? t('cal.title')
             : route.name === 'pricing'
@@ -92,13 +100,12 @@ function Shell() {
                               ? t('xs.link')
                               : t('foot.tag');
     document.title = `${name} · Raynlens`;
-  }, [route, t]);
+  }, [route, t, f, lang]);
 
-  // #sale-<day>, or #sale-<house>-<day>, from the calendar: the cars closing that day, of one house.
-  const day = route.name === 'sale' ? route.day : undefined;
-  const house = route.name === 'sale' ? route.house : undefined;
+  // #sale-<day>, an older address: every house's cars closing that day, as a filter of the whole list. A sale's house and
+  // day are not written into the filters (SaleList), so the whole list keeps its own.
   useEffect(() => {
-    if (day) setUi((u) => ({ ...u, filters: { ...u.filters, day, houses: house ? [house] : u.filters.houses } }));
+    if (day && !house) setUi((u) => ({ ...u, filters: { ...u.filters, day } }));
   }, [day, house]);
 
   const onQuery = (q: string) => {
@@ -122,7 +129,7 @@ function Shell() {
       <TopBar route={route} query={ui.q} onQuery={onQuery} />
       {route.name === 'home' && <Home />}
       {route.name === 'calendar' && <Calendar />}
-      {route.name === 'sale' && <SaleList ui={ui} setUi={setUi} />}
+      {route.name === 'sale' && <SaleList ui={ui} setUi={setUi} sale={sale} />}
       {route.name === 'lot' && <CarPage key={route.id} id={route.id} />}
       {route.name === 'pricing' && <Pricing />}
       {route.name === 'watchlist' && <Watchlist />}

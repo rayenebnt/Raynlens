@@ -51,11 +51,22 @@ export function TotalOf({ deals, format, strict = false }: { deals: readonly Dea
 
 // ---------------------------------------------------------------- the tape
 
-/** The total up for grabs and the best deals: the next sale on the home page, every open sale elsewhere. */
-export function GainTape({ scope }: { scope: 'next' | 'all' }) {
+/**
+ * The total up for grabs and the best deals: the next sale on the home page, a sale's own on its page, every open sale
+ * elsewhere.
+ */
+export function GainTape({ scope }: { scope: 'next' | 'all' | Sale }) {
   const { on } = useFx();
   if (!on) return null;
-  return scope === 'next' ? <NextTape /> : <AllTape />;
+  return scope === 'next' ? <NextTape /> : scope === 'all' ? <AllTape /> : <SaleTape sale={scope} />;
+}
+
+/** On a sale's page: its deals only. */
+function SaleTape({ sale }: { sale: Sale }) {
+  const { t, f } = useApp();
+  const deals = useAllDeals(carsOfSale(sale));
+  if (!deals.length) return null;
+  return <Tape deals={deals} title={t('gain.sale', { day: f.day(noonOf(sale.id)) })} />;
 }
 
 function NextTape() {

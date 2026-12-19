@@ -3,22 +3,28 @@ import { useLive } from '../lib/live';
 import { CALENDAR_HREF, cx, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
 import { houseName } from '../lib/house';
+import { dayIdOf, isLiveSale, noonOf, saleOn } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandIcon, Countdown, HallTime, WayTags } from '../components/bits';
-import { countBy, ListSheets, useListModel, type ListUi } from './list/model';
+import { countBy, ListSheets, useListModel, type ListUi, type SaleScope } from './list/model';
 import { ListPicks } from './list/ListPicks';
 import { GainTape } from './Gain';
 
-export { START_UI, type ListUi } from './list/model';
+export { START_UI, type ListUi, type SaleScope } from './list/model';
 
-// ---------------------------------------------------------------- screen 3: the cars of one sale
+// ---------------------------------------------------------------- screen 3: the cars of one sale, or every car
 
-export function SaleList({ ui, setUi }: { ui: ListUi; setUi(ui: ListUi): void }) {
-  const m = useListModel(ui, setUi);
+/**
+ * `sale`: one house's sale on one day, opened from the sales page; only its cars, and no other house to pick. Without
+ * it, every car at auction, with the house filter.
+ */
+export function SaleList({ ui, setUi, sale }: { ui: ListUi; setUi(ui: ListUi): void; sale: SaleScope | null }) {
+  const m = useListModel(ui, setUi, sale);
+  const theSale = sale && saleOn(sale.house, sale.day);
   return (
     <main id="main" className="sale">
-      <GainTape scope="all" />
-      <SaleHead houses={ui.filters.houses} />
+      {sale ? theSale && <GainTape scope={theSale} /> : <GainTape scope="all" />}
+      <SaleHead houses={m.ui.filters.houses} sale={sale} />
       <ListPicks m={m} />
       <ListSheets m={m} />
     </main>
@@ -27,14 +33,18 @@ export function SaleList({ ui, setUi }: { ui: ListUi; setUi(ui: ListUi): void })
 
 // ---------------------------------------------------------------- sale header
 
-/** The sale's head: every house's cars, or one house's when the filter keeps one. */
-export function SaleHead({ houses }: { houses: House[] }) {
+/** The head: one sale's cars; or every house's, or one house's when the filter keeps one. */
+export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | null }) {
   const { t, f } = useApp();
   const { state } = useLive();
-  const one = houses.length === 1 ? houses[0] : null;
+  const one = sale ? sale.house : houses.length === 1 ? houses[0] : null;
   // What can still be bought: the lots that closed and the live sales that are over stay in the list a while, not here.
   const now = useEvery(60_000);
-  const cars = CARS.filter((c) => (!one || c.house === one) && isOpen(c, now));
+  const inSale = (c: Car) => (sale ? c.house === sale.house && dayIdOf(c.endsAt) === sale.day : !one || c.house === one);
+  const cars = CARS.filter((c) => inSale(c) && isOpen(c, now));
+  const theSale = sale && saleOn(sale.house, sale.day);
+  // A sale's date, as the sales page gives it: in the path on a computer, above the title on a phone.
+  const date = sale && f.day(noonOf(sale.day));
   // Sealed offers have a max offer and no score: counted apart from the cars without a value.
   const offers = cars.filter(isSealed).length;
   const bands = countBy(
@@ -42,11 +52,12 @@ export function SaleHead({ houses }: { houses: House[] }) {
     (c) => c.band,
   );
   const say = (all: Key, ea: Key, mh: Key, aw: Key) => t(one === 'mh' ? mh : one === 'aw' ? aw : one === 'ea' ? ea : all);
-  // Live: the bids on Emirates Auction, and the page with them. With the server, only while the page follows the sale.
-  // Marhaba's bids are called in the hall, which Raynlens does not follow; Al Wataneya's offers stay hidden. The pill
-  // keeps its room when it hides, and the data line the room of its longest texts (LiveRoom): the head does not move when
-  // the connection state changes.
-  const live = (state === 'file' || state === 'live') && one !== 'mh' && one !== 'aw';
+  // A sale: "Live" while it is being played, as on the sales page (a sale in the hall under way, lots or offers closing
+  // today). The whole list: the bids on Emirates Auction, and the page with them; with the server, only while the page
+  // follows the sale. Marhaba's bids are called in the hall, which Raynlens does not follow; Al Wataneya's offers stay
+  // hidden. The pill keeps its room when it hides, and the data line the room of its longest texts (LiveRoom): the head
+  // does not move when the connection state changes.
+  const live = sale ? !!theSale && isLiveSale(theSale, now) : (state === 'file' || state === 'live') && one !== 'mh' && one !== 'aw';
   return (
     <section className="shead" aria-labelledby="page-title">
       <div className="wrap shead__in">
@@ -58,19 +69,33 @@ export function SaleHead({ houses }: { houses: House[] }) {
             <span className="lbl" aria-hidden="true">
               /
             </span>
-            <span className="lbl" aria-current="page">
-              {one ? houseName(one, t) : t('h.allHouses')}
-            </span>
+            {sale ? (
+              <>
+                <span className="lbl">{houseName(sale.house, t)}</span>
+                <span className="lbl" aria-hidden="true">
+                  /
+                </span>
+                <span className="lbl" aria-current="page">
+                  {date}
+                </span>
+              </>
+            ) : (
+              <span className="lbl" aria-current="page">
+                {one ? houseName(one, t) : t('h.allHouses')}
+              </span>
+            )}
           </nav>
           <p className="kicker m-only">
-            <span className="lbl">{say('sale.kickerAll', 'sale.kicker', 'sale.kickerMh', 'sale.kickerAw')}</span>
+            <span className="lbl">{sale ? `${houseName(sale.house, t)} · ${date}` : say('sale.kickerAll', 'sale.kicker', 'sale.kickerMh', 'sale.kickerAw')}</span>
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           <h1 id="page-title" tabIndex={-1}>
             {say('sale.nameAll', 'sale.name', 'sale.nameMh', 'sale.nameAw')}
           </h1>
           {/* One house: how its bids are made, plainly (online; or in person in the hall, and online). */}
-          {one && <WayTags hall={one === 'mh'} sealed={one === 'aw' && cars.some(isSealed)} className="shead__ways" />}
+          {one && (
+            <WayTags hall={one === 'mh'} sealed={one === 'aw' && (theSale ? theSale.tender : cars.some(isSealed))} className="shead__ways" />
+          )}
           <p className="shead__meta d-only">
             {say('sale.metaAll', 'sale.meta', 'sale.metaMh', 'sale.metaAw')}
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
@@ -121,7 +146,8 @@ export function SaleHead({ houses }: { houses: House[] }) {
             </dd>
           </div>
           <div className="stats__next">
-            <dt className="lbl">{t(one === 'mh' ? 'stat.nextSale' : 'stat.next')}</dt>
+            {/* A sale in the hall: when it starts, or that it is under way; Marhaba's every sale: the next one. */}
+            <dt className="lbl">{t(one === 'mh' ? (sale ? 'stat.saleStart' : 'stat.nextSale') : 'stat.next')}</dt>
             <dd>{one === 'mh' ? <NextSale cars={cars} /> : <NextClose cars={cars} />}</dd>
           </div>
         </dl>

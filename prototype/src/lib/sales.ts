@@ -87,6 +87,9 @@ afterChange(group);
 /** The cars of a sale. */
 export const carsOfSale = (s: Sale) => byKey.get(s.key) ?? [];
 
+/** One house's sale on one day (yyyy-mm-dd in Dubai), while its cars are in the data. */
+export const saleOn = (house: House, day: string): Sale | null => SALES.find((s) => s.key === `${house}-${day}`) ?? null;
+
 /** The sales with a lot still to close, or a live sale not over, from a moment. */
 export const openSales = (now: number) => SALES.filter((s) => s.last > now);
 

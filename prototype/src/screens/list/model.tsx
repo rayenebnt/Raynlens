@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { Fmt, T } from '../../lib/i18n';
 import { byEarly, CARS, hasAnalysis, heavyOf, isOpen, isSealed, specGroup, YEARS, type Band, type Car, type House, type SpecGroup } from '../../lib/data';
-import { cx, lotHref, useApp } from '../../lib/app';
+import { CALENDAR_HREF, cx, lotHref, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import { dayIdOf, noonOf } from '../../lib/sales';
 import { bandShortCount, HOUSE_MARK, HOUSES, houseShort, lotText, priceKey } from '../../lib/house';
@@ -27,6 +27,13 @@ export interface Filters {
   day: string | null;
 }
 export interface ListUi { sort: Sort; filters: Filters; q: string }
+
+/**
+ * One sale, opened from the sales page: one house's cars on one day. Its house and its day are the page itself, not
+ * filters: no other house is offered, and neither can be taken off. They are never written into the list's filters, so
+ * the whole list keeps its own.
+ */
+export interface SaleScope { house: House; day: string }
 
 export const NO_FILTERS: Filters = { houses: [], bands: [], makes: [], yearMin: null, yearMax: null, kmMax: null, budgetMax: null, specs: [], day: null };
 export const START_UI: ListUi = { sort: 'deal', filters: NO_FILTERS, q: '' };
@@ -84,8 +91,11 @@ export function toggled<V>(list: V[], v: V): V[] {
 type SheetName = null | 'filters' | 'sort';
 
 export interface ListModel {
+  /** The list as shown: within a sale, its house and day in the filters. */
   ui: ListUi;
   setUi(ui: ListUi): void;
+  /** The sale the page shows, or null for the whole list. */
+  sale: SaleScope | null;
   /** Cars that pass the filters, in the chosen order. */
   shown: Car[];
   tags: ActiveTag[];
@@ -97,29 +107,37 @@ export interface ListModel {
   clearAll(): void;
 }
 
-export function useListModel(ui: ListUi, setUi: (ui: ListUi) => void): ListModel {
+export function useListModel(ui: ListUi, setUi: (ui: ListUi) => void, sale: SaleScope | null = null): ListModel {
   const { t, f } = useApp();
   const [sheet, setSheet] = useState<SheetName>(null);
   const [sortedAt, setSortedAt] = useState(() => Date.now());
 
+  // Within a sale: its house and its day, whatever the list's own filters say; the person's other filters apply.
+  const shownUi: ListUi = sale ? { ...ui, filters: { ...ui.filters, houses: [sale.house], day: sale.day } } : ui;
+  // What the person changes within a sale goes back to the list without the sale's house and day.
+  const keep = (filters: Filters): Filters => (sale ? { ...filters, houses: ui.filters.houses, day: ui.filters.day } : filters);
+
   const { version } = useLive();
   // Again with new data: a bid moves a car's verdict, a lot appears or leaves the sale.
   const shown = useMemo(
-    () => sortCars(CARS.filter((c) => matches(c, ui.filters, ui.q)), ui.sort, sortedAt),
-    [ui, sortedAt, version], // eslint-disable-line react-hooks/exhaustive-deps
+    () => sortCars(CARS.filter((c) => matches(c, shownUi.filters, shownUi.q)), shownUi.sort, sortedAt),
+    [ui, sale?.house, sale?.day, sortedAt, version], // eslint-disable-line react-hooks/exhaustive-deps
   );
-  const setFilters = (filters: Filters) => setUi({ ...ui, filters });
-  const tags = activeTags(ui.filters, setFilters, t, f);
+  const setFilters = (filters: Filters) => setUi({ ...ui, filters: keep(filters) });
+  const tags = activeTags(shownUi.filters, setFilters, t, f, sale !== null);
+  // Within a sale, out of its own cars.
+  const total = sale ? CARS.filter((c) => c.house === sale.house && dayIdOf(c.endsAt) === sale.day).length : CARS.length;
   const countText =
-    shown.length !== CARS.length
-      ? t('list.of', { n: shown.length, total: CARS.length })
+    shown.length !== total
+      ? t('list.of', { n: shown.length, total })
       : shown.length === 1
         ? t('list.count1')
         : t('list.count', { n: shown.length });
 
   return {
-    ui,
+    ui: shownUi,
     setUi,
+    sale,
     shown,
     tags,
     countText,
@@ -130,7 +148,7 @@ export function useListModel(ui: ListUi, setUi: (ui: ListUi) => void): ListModel
     },
     sheet,
     setSheet,
-    clearAll: () => setUi({ ...ui, filters: NO_FILTERS, q: '' }),
+    clearAll: () => setUi({ ...ui, filters: keep(NO_FILTERS), q: '' }),
   };
 }
 
@@ -138,10 +156,12 @@ export function useListModel(ui: ListUi, setUi: (ui: ListUi) => void): ListModel
 
 export interface ActiveTag { key: string; label: string; icon?: ReactNode; remove(): void }
 
-function activeTags(fl: Filters, set: (f: Filters) => void, t: T, f: Fmt): ActiveTag[] {
+/** The filters in force, each with a way to take it off. Within a sale, its house and day are the page: no tag. */
+function activeTags(fl: Filters, set: (f: Filters) => void, t: T, f: Fmt, inSale: boolean): ActiveTag[] {
   const out: ActiveTag[] = [];
-  for (const h of fl.houses)
-    out.push({ key: `h-${h}`, label: houseShort(h, t), icon: <HouseMark house={h} said={false} />, remove: () => set({ ...fl, houses: fl.houses.filter((x) => x !== h) }) });
+  if (!inSale)
+    for (const h of fl.houses)
+      out.push({ key: `h-${h}`, label: houseShort(h, t), icon: <HouseMark house={h} said={false} />, remove: () => set({ ...fl, houses: fl.houses.filter((x) => x !== h) }) });
   for (const b of fl.bands)
     out.push({ key: `b-${b}`, label: bandShortCount(b, t), icon: <span className={`tag__icon is-${b}`}><BandIcon band={b} /></span>, remove: () => set({ ...fl, bands: toggled(fl.bands, b) }) });
   for (const m of fl.makes) out.push({ key: `m-${m}`, label: m, remove: () => set({ ...fl, makes: toggled(fl.makes, m) }) });
@@ -158,7 +178,7 @@ function activeTags(fl: Filters, set: (f: Filters) => void, t: T, f: Fmt): Activ
   if (fl.budgetMax != null)
     out.push({ key: 'budget', label: t('tag.budget', { aed: f.aedK(fl.budgetMax) }), remove: () => set({ ...fl, budgetMax: null }) });
   for (const s of fl.specs) out.push({ key: `s-${s}`, label: t(`specs.${s}`), remove: () => set({ ...fl, specs: toggled(fl.specs, s) }) });
-  if (fl.day) out.push({ key: 'day', label: t('tag.day', { day: f.day(noonOf(fl.day)) }), remove: () => set({ ...fl, day: null }) });
+  if (fl.day && !inSale) out.push({ key: 'day', label: t('tag.day', { day: f.day(noonOf(fl.day)) }), remove: () => set({ ...fl, day: null }) });
   return out;
 }
 
@@ -238,10 +258,12 @@ export function MobileControls({ m, sort = true }: { m: ListModel; sort?: boolea
 
 /**
  * The auction house: all of them, or one, with the cars each has under the other filters. First in the bar, so a
- * visitor sees at once where the cars come from; a row that scrolls on a phone.
+ * visitor sees at once where the cars come from; a row that scrolls on a phone. Not within a sale: its house is the
+ * page's, and its head names it.
  */
 export function HouseFilter({ m, className }: { m: ListModel; className?: string }) {
   const { t, f } = useApp();
+  if (m.sale) return null;
   const fl = m.ui.filters;
   const counts = countBy(CARS.filter((c) => matches(c, fl, m.ui.q, 'houses')), (c) => c.house);
   const all = HOUSES.reduce((n, h) => n + (counts[h] ?? 0), 0);
@@ -326,6 +348,16 @@ export function QuickBar({ m, sort = true, bands = true, children }: { m: ListMo
 
 export function EmptyList({ m }: { m: ListModel }) {
   const { t } = useApp();
+  // A sale whose cars are no longer in the data, and no filter of the person's to take off: back to the sales.
+  if (m.sale && !m.tags.length && !m.ui.q.trim())
+    return (
+      <div className="empty">
+        <p>{t('list.saleNone')}</p>
+        <a className="btn btn--line" href={CALENDAR_HREF}>
+          {t('cal.crumb')}
+        </a>
+      </div>
+    );
   return (
     <div className="empty">
       <p>{t('list.empty')}</p>
@@ -380,7 +412,7 @@ export function ListSheets({ m }: { m: ListModel }) {
             </>
           }
         >
-          <FilterPanel idp="fp-m" filters={m.ui.filters} q={m.ui.q} setFilters={m.setFilters} />
+          <FilterPanel idp="fp-m" filters={m.ui.filters} q={m.ui.q} setFilters={m.setFilters} houses={!m.sale} />
         </Sheet>
       )}
     </>
@@ -389,7 +421,20 @@ export function ListSheets({ m }: { m: ListModel }) {
 
 // ---------------------------------------------------------------- the filter panel
 
-export function FilterPanel({ idp, filters, q, setFilters }: { idp: string; filters: Filters; q: string; setFilters(f: Filters): void }) {
+/** Every filter. `houses`: false within a sale, whose house is the page's. */
+export function FilterPanel({
+  idp,
+  filters,
+  q,
+  setFilters,
+  houses = true,
+}: {
+  idp: string;
+  filters: Filters;
+  q: string;
+  setFilters(f: Filters): void;
+  houses?: boolean;
+}) {
   const { t, f } = useApp();
   const [allMakes, setAllMakes] = useState(false);
 
@@ -402,26 +447,28 @@ export function FilterPanel({ idp, filters, q, setFilters }: { idp: string; filt
 
   return (
     <div className="fp">
-      <section className="fg" aria-labelledby={`${idp}-house`}>
-        <h3 className="lbl" id={`${idp}-house`}>
-          {t('h.label')}
-        </h3>
-        <div className="chips">
-          {HOUSES.map((h) => (
-            <button
-              key={h}
-              type="button"
-              className="chip chip--house"
-              aria-pressed={filters.houses.includes(h)}
-              onClick={() => setFilters({ ...filters, houses: toggled(filters.houses, h) })}
-            >
-              <HouseMark house={h} said={false} />
-              {houseShort(h, t)}
-              <small className="num">{houseCounts[h] ?? 0}</small>
-            </button>
-          ))}
-        </div>
-      </section>
+      {houses && (
+        <section className="fg" aria-labelledby={`${idp}-house`}>
+          <h3 className="lbl" id={`${idp}-house`}>
+            {t('h.label')}
+          </h3>
+          <div className="chips">
+            {HOUSES.map((h) => (
+              <button
+                key={h}
+                type="button"
+                className="chip chip--house"
+                aria-pressed={filters.houses.includes(h)}
+                onClick={() => setFilters({ ...filters, houses: toggled(filters.houses, h) })}
+              >
+                <HouseMark house={h} said={false} />
+                {houseShort(h, t)}
+                <small className="num">{houseCounts[h] ?? 0}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       <section className="fg" aria-labelledby={`${idp}-score`}>
         <h3 className="lbl" id={`${idp}-score`}>
