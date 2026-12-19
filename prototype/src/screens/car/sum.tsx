@@ -73,22 +73,6 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
       </span>
     ));
   };
-  const fixes = r?.lines.filter((l) => l.kind === 'fix') ?? [];
-  const checks = r?.lines.filter((l) => l.kind === 'check') ?? [];
-  const shown = box && fixes.length > BOX_ALL ? BOX_FIRST : fixes.length;
-  const name = (l: RepairLine) => (
-    <span>
-      {t(`rp.op.${l.op}`)}
-      {unitsOf(l.qty) && (
-        <>
-          {' '}
-          <small className="num" dir="ltr">
-            {unitsOf(l.qty)}
-          </small>
-        </>
-      )}
-    </span>
-  );
   // The first time, the profit settles to its value, as in the verdict; a value of low confidence shows at once.
   const from = car.conf === 'low' ? profit : 0;
 
@@ -154,34 +138,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
               t('fee.repairsNA')
             )}
           </small>
-          {fixes.length > 0 && (
-            <ul className="sum__reps">
-              {fixes.slice(0, shown).map((l) => (
-                <li key={l.op}>
-                  {name(l)}
-                  <b className="num">
-                    <Hide>{f.num(l.cost)}</Hide>
-                  </b>
-                </li>
-              ))}
-              {shown < fixes.length && <li className="is-more">{t('cx.more', { n: fixes.length - shown })}</li>}
-            </ul>
-          )}
-          {checks.length > 0 && (
-            <>
-              <p className="lbl sum__chk">{t('cx.check')}</p>
-              <ul className="sum__reps">
-                {checks.map((l) => (
-                  <li key={l.op}>
-                    {name(l)}
-                    <small className="num">
-                      {l.high > 0 ? <Tpl text={t('rp.upTo', { aed: '{aed}' })} parts={{ aed: <Hide>{f.num(l.high)}</Hide> }} /> : t('rp.byCause')}
-                    </small>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+          {r && <RepairList lines={r.lines} box={box} />}
         </li>
         <li className="sum__row sum__row--profit">
           <i className="sum__op" aria-hidden="true">
@@ -200,5 +157,62 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
         </li>
       </ul>
     </section>
+  );
+}
+
+/**
+ * The repairs one by one: those counted with what each costs, then the points to check with how dear they may be. With
+ * `box`, as the extension's box lists them (past eight, the first six and how many more); without, every one. The sum
+ * and the side panel's live sale both show them.
+ */
+export function RepairList({ lines, box = false }: { lines: RepairLine[]; box?: boolean }) {
+  const { t, f } = useApp();
+  const fixes = lines.filter((l) => l.kind === 'fix');
+  const checks = lines.filter((l) => l.kind === 'check');
+  const shown = box && fixes.length > BOX_ALL ? BOX_FIRST : fixes.length;
+  const name = (l: RepairLine) => (
+    <span>
+      {t(`rp.op.${l.op}`)}
+      {unitsOf(l.qty) && (
+        <>
+          {' '}
+          <small className="num" dir="ltr">
+            {unitsOf(l.qty)}
+          </small>
+        </>
+      )}
+    </span>
+  );
+  return (
+    <>
+      {fixes.length > 0 && (
+        <ul className="sum__reps">
+          {fixes.slice(0, shown).map((l) => (
+            <li key={l.op}>
+              {name(l)}
+              <b className="num">
+                <Hide>{f.num(l.cost)}</Hide>
+              </b>
+            </li>
+          ))}
+          {shown < fixes.length && <li className="is-more">{t('cx.more', { n: fixes.length - shown })}</li>}
+        </ul>
+      )}
+      {checks.length > 0 && (
+        <>
+          <p className="lbl sum__chk">{t('cx.check')}</p>
+          <ul className="sum__reps">
+            {checks.map((l) => (
+              <li key={l.op}>
+                {name(l)}
+                <small className="num">
+                  {l.high > 0 ? <Tpl text={t('rp.upTo', { aed: '{aed}' })} parts={{ aed: <Hide>{f.num(l.high)}</Hide> }} /> : t('rp.byCause')}
+                </small>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </>
   );
 }

@@ -6,11 +6,13 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
-import { ALL_CARS, basisOf, carAt, hallOver, isValued, type Car, type Hall } from '../../lib/data';
+import { ALL_CARS, basisOf, carAt, fixesOf, hallOver, heavyOf, isValued, repairsSay, type Car, type Hall } from '../../lib/data';
 import { outlayAt, profitAt } from '../../lib/money';
 import { useEvery } from '../../lib/time';
 import { Icon, ScoreBadge } from '../../components/bits';
 import { Hide, Locked, Tpl } from '../../components/lock';
+import { heavyWords } from '../../screens/car/parts';
+import { RepairList } from '../../screens/car/sum';
 import type { Block, Room } from '../messages';
 
 /** Whether the figures of a car show to the reader (their plan, the example, the free analysis's car). */
@@ -513,6 +515,7 @@ function Selling({
                 </dd>
               </div>
             </dl>
+            <LiveRepairs car={car} />
             <table className="xs-lad">
               <caption className="lbl">{t('x.sLadder')}</caption>
               <thead>
@@ -549,11 +552,49 @@ function Selling({
             </p>
           </>
         ) : (
-          // A car waiting for its first price has a value: it is not "no value".
-          <p className="xs-sell__none">{t(car.later ? 'x.sNoPrice' : 'x.sNoMax')}</p>
+          <>
+            {/* A car waiting for its first price has a value: it is not "no value". */}
+            <p className="xs-sell__none">{t(car.later ? 'x.sNoPrice' : 'x.sNoMax')}</p>
+            <LiveRepairs car={car} />
+          </>
         )}
       </article>
     </Locked>
+  );
+}
+
+/**
+ * The repairs of the car selling, as its total cost counts them: what they come to, where they come from (the damage the
+ * house declares, the inspection report, or inspected cars like it), then each one, as the box on a car's page lists them.
+ * Heavy damage that no repair price covers is named, and left out of the total, as on the car's page.
+ */
+function LiveRepairs({ car }: { car: Car }) {
+  const { t, f, lang } = useApp();
+  const heavy = heavyOf(car).length > 0;
+  const r = heavy ? null : car.repairs;
+  const n = r ? fixesOf(r) : 0;
+  return (
+    <section className="xs-rep" aria-labelledby="xs-rep-t">
+      <h3 className="xs-rep__hd">
+        <span className="lbl" id="xs-rep-t">
+          {t('fee.repairs')}
+        </span>
+        <b className="num">{r ? <Hide>{(r.basis === 'typical' ? '≈\u00a0' : '') + f.aed(r.cost)}</Hide> : '—'}</b>
+      </h3>
+      <p className="xs-rep__how">
+        {heavy ? (
+          t('tc.repDamageHeavy', { words: heavyWords(car, lang) })
+        ) : r ? (
+          <Tpl
+            text={t(repairsSay(r.basis, n, r.lines.length), { n, low: '{low}', high: '{high}' })}
+            parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }}
+          />
+        ) : (
+          t('fee.repairsNA')
+        )}
+      </p>
+      {r && <RepairList lines={r.lines} box />}
+    </section>
   );
 }
 

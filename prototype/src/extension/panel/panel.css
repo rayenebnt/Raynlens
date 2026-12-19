@@ -378,6 +378,32 @@
   background: var(--panel-2);
 }
 
+/* the repairs of the car selling, one by one, as the total cost counts them */
+.xs-rep {
+  padding: 10px 12px;
+  border-inline-start: 3px solid var(--rep);
+  border-radius: 2px;
+  background: var(--rep-bg);
+}
+.xs-rep__hd {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font: inherit;
+}
+.xs-rep__hd b {
+  font-weight: 600;
+  font-size: 17px;
+  white-space: nowrap;
+}
+.xs-rep__how {
+  margin-top: 3px;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
 /* what it costs in all if the car is won at each price up to the max bid */
 .xs-lad {
   width: 100%;

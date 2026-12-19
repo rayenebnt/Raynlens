@@ -364,7 +364,7 @@ function toRepairs() {
 }
 
 /** The heavy damage a house declares, in the reader's language: "All Over, Burn". */
-const heavyWords = (car: Car, lang: Lang) =>
+export const heavyWords = (car: Car, lang: Lang) =>
   heavyOf(car)
     .map((w) => siteWord(lang, w))
     .join(', ');
