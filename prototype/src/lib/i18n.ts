@@ -11,6 +11,7 @@ import { EN_X, FR_X } from './i18n-fx';
 import { EN_REP, FR_REP } from './i18n-rep';
 import { EN_H, FR_H } from './i18n-house';
 import { EN_T, FR_T } from './i18n-tender';
+import { EN_RUN, FR_RUN } from './i18n-run';
 import { AR_CORE } from './i18n-ar-core';
 import { AR_S } from './i18n-ar-site';
 import { AR_P } from './i18n-ar-pro';
@@ -21,6 +22,7 @@ import { AR_X } from './i18n-ar-fx';
 import { AR_REP } from './i18n-ar-rep';
 import { AR_H } from './i18n-ar-house';
 import { AR_T } from './i18n-ar-tender';
+import { AR_RUN } from './i18n-ar-run';
 
 export type Lang = 'en' | 'fr' | 'ar';
 export const LANGS: Lang[] = ['en', 'fr', 'ar'];
@@ -231,6 +233,7 @@ const en = {
   ...EN_REP,
   ...EN_H,
   ...EN_T,
+  ...EN_RUN,
 } as const;
 
 export type Key = keyof typeof en;
@@ -440,6 +443,7 @@ const fr: Record<Key, string> = {
   ...FR_REP,
   ...FR_H,
   ...FR_T,
+  ...FR_RUN,
 };
 
 // French: "e-mail" never breaks after its hyphen (a word joiner holds the two halves),
@@ -457,7 +461,7 @@ const french = Object.fromEntries(
 // Arabic: one file per English source (core, site, Pro). A percentage written in a sentence
 // ("10%") is isolated so it reads left to right, like the formatted ones (Fmt.pct).
 const arabic = Object.fromEntries(
-  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP, ...AR_H, ...AR_T }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
+  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP, ...AR_H, ...AR_T, ...AR_RUN }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
 ) as Record<Key, string>;
 
 export type Vars = Record<string, string | number>;

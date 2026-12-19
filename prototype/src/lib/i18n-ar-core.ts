@@ -9,8 +9,9 @@ import type { XKey } from './i18n-fx';
 import type { RpKey } from './i18n-rep';
 import type { HKey } from './i18n-house';
 import type { TKey } from './i18n-tender';
+import type { RunKey } from './i18n-run';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey>, string> = {
+export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | RunKey>, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',

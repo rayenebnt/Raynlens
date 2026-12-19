@@ -271,6 +271,23 @@ export interface LotRow {
   final_price: number | null;
 }
 
+/** A bid as recorded: the lot's price, its number of bids and its end right after it (UTC). */
+export interface BidRow {
+  lot_id: number;
+  at: string;
+  price: number | null;
+  bids: number | null;
+  ends_at: string | null;
+}
+
+/** A lot's end as a reading of the lists moved it (UTC). */
+export interface EndChange {
+  lot_id: number;
+  at: string;
+  old: string | null;
+  new: string | null;
+}
+
 export interface ResalePull {
   total: number;
   added: number;
@@ -835,6 +852,33 @@ export function openStore(path: string) {
     /** Lots closed since a moment, the last closed first. */
     closedSince(at: string): LotRow[] {
       return stmt(`SELECT ${LOT_COLUMNS} FROM lots WHERE status = 'closed' AND closed_at >= ? ORDER BY ends_at, id`).all(at) as unknown as LotRow[];
+    },
+
+    /** Lots that closed between two moments (their end, UTC), the first closed first. */
+    closedBetween(from: string, to: string): LotRow[] {
+      return stmt(`SELECT ${LOT_COLUMNS} FROM lots WHERE status = 'closed' AND ends_at >= ? AND ends_at < ? ORDER BY ends_at, id`).all(
+        from,
+        to,
+      ) as unknown as LotRow[];
+    },
+
+    /** How many bids the live channel or the lists recorded between two moments. */
+    bidCount(from: string, to: string): number {
+      return (stmt('SELECT count(*) AS n FROM bids WHERE at >= ? AND at <= ?').get(from, to) as { n: number }).n;
+    },
+
+    /** The bids recorded for these lots up to a moment, the earliest first: each lot's price, bids and end as they moved. */
+    bidsOf(ids: number[], until: string): BidRow[] {
+      return stmt(
+        'SELECT lot_id, at, price, bids, ends_at FROM bids WHERE lot_id IN (SELECT value FROM json_each(?)) AND at <= ? ORDER BY at, rowid',
+      ).all(JSON.stringify(ids), until) as unknown as BidRow[];
+    },
+
+    /** The ends the lists gave these lots up to a moment, the earliest first (the live channel's are in their bids). */
+    endChangesOf(ids: number[], until: string): EndChange[] {
+      return stmt(
+        `SELECT lot_id, at, old, new FROM changes WHERE field = 'ends_at' AND lot_id IN (SELECT value FROM json_each(?)) AND at <= ? ORDER BY at, rowid`,
+      ).all(JSON.stringify(ids), until) as unknown as EndChange[];
     },
 
     /** When the list was last read in full, or null before the first reading. */

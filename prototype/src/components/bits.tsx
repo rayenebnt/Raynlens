@@ -63,6 +63,8 @@ const ICONS = {
   sort: <path d="M8 19V5M4.5 8.5L8 5l3.5 3.5M16 5v14M12.5 15.5L16 19l3.5-3.5" />,
   left: <path d="M15 5l-7 7 7 7" />,
   right: <path d="M9 5l7 7-7 7" />,
+  pause: <path d="M9 5.5v13M15 5.5v13" />,
+  play: <path d="M8 5.5v13l10-6.5z" />,
   share: (
     <>
       <path d="M12 4v11M7.5 8.5L12 4l4.5 4.5" />

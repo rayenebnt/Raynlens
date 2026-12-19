@@ -16,6 +16,9 @@ import { awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName, SHEETS, writ
 import type { PhotoSpot } from './sheets.ts';
 import { indexRecent, withRecent } from './recent.ts';
 import { openStore } from './store.ts';
+import type { LotRow } from './store.ts';
+import { lastFollowedSale, tapeOf } from './tape.ts';
+import type { SaleTape } from './tape.ts';
 import { awShownLots, detailOf, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf, tenderSalesOf } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
@@ -46,6 +49,9 @@ const mhSales = store.mhSales();
 const mhViewed = mhShownLots(store, index, now);
 // Al Wataneya: the cars on offer, and for a while those whose offers closed (awShownLots).
 const awViewed = awShownLots(store, index, book, now);
+// The last sale the collector followed live, for the site to play again when it cannot follow one (public/data/tape.json).
+const followed = lastFollowedSale(store, now);
+const taped = followed ? tapeOf(store, followed.day, followed.rows, (row, at) => lotView(row, index, book, at)) : null;
 
 const out = join(config.prototypeDir, 'public');
 const at = new Date().toISOString();
@@ -141,15 +147,18 @@ const base: Omit<SnapshotLot, 'photo'>[] = [...viewed.map((x) => x.view), ...mhV
 );
 const cache = join(dirname(config.dbPath), 'photos');
 mkdirSync(cache, { recursive: true });
+/** An Emirates Auction lot's photo: its first front view, never a photo of its VIN (eaPhotos). */
+const eaJob = (row: LotRow, view: Omit<SnapshotLot, 'photo'>): PhotoJob[] => {
+  const choices = eaPhotos(row.id, row.image, detailOf(row)?.photos ?? []).map((p) => ({
+    file: join(cache, p.name),
+    url: photoAt(p.url, PHOTO_W, PHOTO_H),
+  }));
+  return choices.length ? [{ key: keyOf(view), choices, fit: false, endsAt: view.endsAt ?? '', valued: view.resale.value !== null }] : [];
+};
 const jobs: PhotoJob[] = [
-  ...viewed.flatMap(({ row, view }) => {
-    // Its first front view, never a photo of its VIN (eaPhotos).
-    const choices = eaPhotos(row.id, row.image, detailOf(row)?.photos ?? []).map((p) => ({
-      file: join(cache, p.name),
-      url: photoAt(p.url, PHOTO_W, PHOTO_H),
-    }));
-    return choices.length ? [{ key: keyOf(view), choices, fit: false, endsAt: view.endsAt ?? '', valued: view.resale.value !== null }] : [];
-  }),
+  ...viewed.flatMap(({ row, view }) => eaJob(row, view)),
+  // The lots of the sale played again: closed, they are not among the lots above.
+  ...(taped ? taped.rows.flatMap((row, i) => eaJob(row, taped.tape.lots[i]!)) : []),
   ...mhViewed.flatMap(({ car, view }) => {
     const url = car.photos[0];
     return url
@@ -198,6 +207,31 @@ const snapshot: Snapshot = {
 };
 mkdirSync(join(out, 'data'), { recursive: true });
 writeFileSync(join(out, 'data', 'lots.json'), JSON.stringify(snapshot));
+// The sale played again: what its lots show while their bids move, without the lists the car pages give (no car page
+// opens for them).
+const tapeFile = join(out, 'data', 'tape.json');
+if (taped) {
+  const tape: SaleTape = {
+    ...taped.tape,
+    lots: taped.tape.lots.map((l) => ({
+      ...l,
+      features: [],
+      conditions: [],
+      resale: { ...l.resale, comps: [] },
+      // The cost of the repairs counts in the max bid; their lines show on car pages only.
+      repairs: l.repairs && { ...l.repairs, lines: [], noted: [] },
+      photo: spots.get(keyOf(l)) ?? null,
+    })),
+  };
+  writeFileSync(tapeFile, JSON.stringify(tape));
+  console.log(
+    `tape: the Emirates Auction sale of ${tape.day}, ${tape.lots.length} cars, ${tape.events.length} changes from ${tape.from} to ${tape.to}` +
+      ` · ${tape.lots.filter((l) => l.photo).length} with a photo`,
+  );
+} else {
+  rmSync(tapeFile, { force: true });
+  console.log('tape: no Emirates Auction sale followed live in the last days');
+}
 
 for (const [house, list] of [
   ['Emirates Auction', lots.filter((l) => l.house === 'ea')],

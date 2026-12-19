@@ -9,6 +9,7 @@ import { BandIcon, Countdown, HallTime, WayTags } from '../components/bits';
 import { countBy, ListSheets, useListModel, type ListUi, type SaleScope } from './list/model';
 import { ListPicks } from './list/ListPicks';
 import { GainTape } from './Gain';
+import { RunBoard } from './Run';
 
 export { START_UI, type ListUi, type SaleScope } from './list/model';
 
@@ -25,6 +26,7 @@ export function SaleList({ ui, setUi, sale }: { ui: ListUi; setUi(ui: ListUi): v
     <main id="main" className="sale">
       {sale ? theSale && <GainTape scope={theSale} /> : <GainTape scope="all" />}
       <SaleHead houses={m.ui.filters.houses} sale={sale} />
+      {sale?.house === 'ea' && <RunBoard day={sale.day} />}
       <ListPicks m={m} />
       <ListSheets m={m} />
     </main>

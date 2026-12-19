@@ -19,6 +19,7 @@ import { MethodPage } from './screens/Method';
 import { WelcomePage } from './screens/Welcome';
 import { MessagesPage } from './screens/Messages';
 import { ExtensionPage } from './screens/Extension';
+import { RunBand } from './screens/Run';
 
 export function App() {
   // With the Raynlens server, the bids and the lots follow the sale (lib/live.ts).
@@ -127,6 +128,7 @@ function Shell() {
       </a>
       <DemoBar />
       <TopBar route={route} query={ui.q} onQuery={onQuery} />
+      <RunBand />
       {route.name === 'home' && <Home />}
       {route.name === 'calendar' && <Calendar />}
       {route.name === 'sale' && <SaleList ui={ui} setUi={setUi} sale={sale} />}

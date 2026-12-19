@@ -1,0 +1,603 @@
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { cx, lotHref, useApp } from '../lib/app';
+import { isEarly, isValued } from '../lib/data';
+import { isStill } from '../lib/fx';
+import { noonOf } from '../lib/sales';
+import { isFresh, isPushed, PICK_SHOWN, setPick, setRunPaused, usePick, useRun, useRunPaused, type Run, type RunLot } from '../lib/run';
+import { BandChip, BandIcon, Icon, SpecsTag } from '../components/bits';
+import { CarPhoto } from '../components/CarPhoto';
+import { Hide, Locked } from '../components/lock';
+
+// The sale being played, lot by lot (lib/run.ts), shown two ways for now, to choose from:
+//   A  a band under the top bar, on every page: the next lots to close pass by, each at its bid, with its time left;
+//   B  a board on the sales page: the lot closing now, large, then the next ones, then those that just closed.
+// Live from the server during an Emirates Auction sale; without it, the replay of the last sale recorded, said so.
+
+/** The sale's clock, to the second, in Dubai. */
+const SECONDS = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Dubai' });
+const saleClock = (ms: number) => SECONDS.format(new Date(ms));
+
+/** 4:05 or 1:02:10: the time left before a lot closes. */
+function leftText(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor(s / 60) % 60;
+  const ss = String(s % 60).padStart(2, '0');
+  return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+}
+
+// ---------------------------------------------------------------- the figures of a lot, shared by A and B
+
+/** The time left: red in the last minute, amber in the last five. */
+function Left({ lot, at, className }: { lot: RunLot; at: number; className?: string }) {
+  const ms = lot.car.endsAt - at;
+  const tone = ms < 60_000 ? 'cd--urgent' : ms < 300_000 ? 'cd--soon' : '';
+  return (
+    <time className={cx('cd num', tone, className)} dateTime={`PT${Math.max(0, Math.floor(ms / 1000))}S`}>
+      {leftText(ms)}
+    </time>
+  );
+}
+
+/** The bid: lit a moment when it moves; a dash while its price is not known. */
+function Bid({ lot, at, className }: { lot: RunLot; at: number; className?: string }) {
+  const { t, f } = useApp();
+  if (lot.unknown)
+    return (
+      <span className={cx(className, 'is-unknown')} title={t('run.noPrice')}>
+        <span aria-hidden="true">—</span>
+        <span className="sr">{t('run.noPrice')}</span>
+      </span>
+    );
+  // A new element at each new price, so that the light starts again.
+  return (
+    <b key={lot.car.bid} className={cx(className, 'num', isFresh(lot, at) && 'fresh')}>
+      {f.aed(lot.car.bid)}
+    </b>
+  );
+}
+
+/** How much the last bid added, while it is lit. */
+function Up({ lot, at }: { lot: RunLot; at: number }) {
+  const { f } = useApp();
+  if (lot.unknown || lot.prev === null || !isFresh(lot, at)) return null;
+  const d = lot.car.bid - lot.prev;
+  if (d <= 0) return null;
+  return (
+    <span key={lot.movedAt} className="rup num">
+      {f.signed(d)}
+    </span>
+  );
+}
+
+/** A late bid pushed the close back: said a few seconds, in full or in short (+3 min). */
+function Pushed({ lot, at, short = false }: { lot: RunLot; at: number; short?: boolean }) {
+  const { t } = useApp();
+  if (lot.closed || !isPushed(lot, at)) return null;
+  const n = Math.max(1, Math.round(lot.pushedBy / 60_000));
+  if (!short) return <span className="rpush">{t('run.pushedBy', { n })}</span>;
+  return (
+    <span className="rpush rpush--short" title={t('run.pushedBy', { n })}>
+      <span aria-hidden="true">{t('run.pushedShort', { n })}</span>
+      <span className="sr">{t('run.pushedBy', { n })}</span>
+    </span>
+  );
+}
+
+/** The verdict in short: the band at this bid and the max bid; nothing to judge without a resale value. */
+function MiniVerdict({ lot }: { lot: RunLot }) {
+  const { t, f } = useApp();
+  const c = lot.car;
+  if (!isValued(c))
+    return (
+      <span className="rmv is-none">
+        <BandIcon band="none" />
+        <span className="sr">{t('band.none')}</span>
+      </span>
+    );
+  const band = lot.unknown ? null : c.bid > c.maxBid ? 'risky' : c.band;
+  return (
+    <span className={cx('rmv num', band && `is-${band}`)}>
+      {band && <BandIcon band={band} />}
+      <Hide>{t('run.max', { aed: f.aed(c.maxBid) })}</Hide>
+    </span>
+  );
+}
+
+/** The verdict in full, for the lot closing now: the band at this bid, the max bid, and the profit it leaves. */
+function Verdict({ lot }: { lot: RunLot }) {
+  const { t, f } = useApp();
+  const c = lot.car;
+  if (!isValued(c))
+    return (
+      <div className="rverdict">
+        <BandChip band="none" />
+        <p className="rverdict__why">{t(`run.why.${c.none ?? 'no_km'}`)}</p>
+      </div>
+    );
+  const over = !lot.unknown && c.bid > c.maxBid;
+  return (
+    <div className="rverdict">
+      {!lot.unknown && (over ? <BandChip band="risky" label={t('run.over')} /> : <BandChip band={c.band} />)}
+      <dl className="rverdict__figs">
+        <div>
+          <dt className="lbl">{t('v.maxBid')}</dt>
+          <dd className="num">
+            <Hide>{f.aed(c.maxBid)}</Hide>
+          </dd>
+        </div>
+        {!lot.unknown && !over && !isEarly(c) && (
+          <div>
+            <dt className="lbl">{t('run.profit')}</dt>
+            <dd className={cx('num', c.profit >= 0 ? 'is-pos' : 'is-neg')}>
+              <Hide>{f.aed(c.profit, true)}</Hide>
+            </dd>
+          </div>
+        )}
+      </dl>
+    </div>
+  );
+}
+
+/** Live or replay, and of which sale. */
+function State({ run, id }: { run: Run; id?: string }) {
+  const { t } = useApp();
+  const live = run.source === 'live';
+  return (
+    <p className={cx('rstate', live ? 'is-live' : 'is-replay')} id={id}>
+      <span className={live ? 'live' : 'rstate__rec'} aria-hidden="true" />
+      {t(live ? 'run.live' : 'run.replay')}
+    </p>
+  );
+}
+
+function House({ run }: { run: Run }) {
+  const { t, f } = useApp();
+  return <>{run.source === 'live' ? t('run.house') : t('run.saleOf', { day: f.day(noonOf(run.day)) })}</>;
+}
+
+function PauseButton({ className }: { className?: string }) {
+  const { t } = useApp();
+  const stopped = useRunPaused();
+  return (
+    <button type="button" className={cx('ib rpause', className)} aria-label={t(stopped ? 'run.play' : 'run.pause')} onClick={() => setRunPaused(!stopped)}>
+      <Icon name={stopped ? 'play' : 'pause'} size={18} />
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------- A: the band under the top bar
+
+/** Pixels a second: slow enough to read a lot as it passes. */
+const SPEED = 36;
+/** The next lots to close that pass by, again and again; then the last ones closed, a while, three at most. */
+const ROTATION = 12;
+const RECENT_MS = 120_000;
+const RECENT_MAX = 3;
+
+export function RunBand() {
+  const run = useRun();
+  const pick = usePick();
+  if (!run || pick !== 'a') return null;
+  return <Band run={run} />;
+}
+
+function Band({ run }: { run: Run }) {
+  const { t } = useApp();
+  const stopped = useRunPaused();
+  const [over, setOver] = useState(false);
+  const [inside, setInside] = useState(false);
+  const still = isStill();
+  // What passes: the last lots closed (two minutes at most), then the next ones to close.
+  const recent = run.closed
+    .slice(0, RECENT_MAX)
+    .filter((l) => run.at - l.car.endsAt < RECENT_MS)
+    .reverse();
+  const rotation = [...recent, ...run.open.slice(0, ROTATION)];
+  const lots = new Map<string, RunLot>();
+  for (const l of run.open) lots.set(l.car.id, l);
+  for (const l of run.closed) lots.set(l.car.id, l);
+  const live = run.source === 'live';
+  return (
+    <section className={cx('rband', !live && 'is-replay')} aria-labelledby="rband-k">
+      <div className="rband__in">
+        <div className="rband__k">
+          <State run={run} id="rband-k" />
+          <p className="rband__what">
+            <span className="rband__house">
+              <House run={run} />
+            </span>
+            <time className="rband__clock num" aria-label={t('run.clock')}>
+              {saleClock(run.at)}
+            </time>
+          </p>
+        </div>
+        <div
+          className="rband__run"
+          onMouseEnter={() => setOver(true)}
+          onMouseLeave={() => setOver(false)}
+          onFocus={() => setInside(true)}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget)) setInside(false);
+          }}
+        >
+          {still ? (
+            <ul className="rband__list" aria-label={t('run.list')}>
+              {rotation.map((l) => (
+                <Tick key={l.car.id} lot={l} at={run.at} live={live} />
+              ))}
+            </ul>
+          ) : (
+            <Conveyor ids={rotation.map((l) => l.car.id)} lots={lots} at={run.at} live={live} moving={!stopped && !over && !inside} />
+          )}
+        </div>
+        <PauseButton className="rband__pause" />
+      </div>
+    </section>
+  );
+}
+
+interface Item {
+  key: number;
+  id: string;
+}
+
+/**
+ * The lots pass by at a steady pace, from the end of the band to its start. When one has gone past the start, it leaves
+ * and the next of the rotation comes in at the end: the band never jumps, whatever closes meanwhile.
+ */
+function Conveyor({ ids, lots, at, live, moving }: { ids: string[]; lots: Map<string, RunLot>; at: number; live: boolean; moving: boolean }) {
+  const { t, lang } = useApp();
+  const rtl = lang === 'ar';
+  const box = useRef<HTMLDivElement>(null);
+  const track = useRef<HTMLUListElement>(null);
+  const [items, setItems] = useState<Item[]>([]);
+  // offset: how far the track went (px); leaving: the item that left, its width still in the offset until it is gone.
+  const s = useRef({ offset: 0, leaving: -1, width: 0, seq: 0, last: null as string | null });
+  const rotation = useRef(ids);
+  rotation.current = ids;
+
+  const next = (): Item | null => {
+    const r = rotation.current;
+    if (!r.length) return null;
+    const i = s.current.last === null ? -1 : r.indexOf(s.current.last);
+    const id = r[(i + 1) % r.length]!;
+    s.current.last = id;
+    return { key: s.current.seq++, id };
+  };
+  const paint = () => {
+    const el = track.current;
+    if (el) el.style.transform = `translate3d(${rtl ? s.current.offset : -s.current.offset}px, 0, 0)`;
+  };
+
+  // After each drawing: once the item that left is gone, its width leaves the offset; then the band is filled.
+  useLayoutEffect(() => {
+    const st = s.current;
+    const el = track.current;
+    const b = box.current;
+    if (!el || !b) return;
+    if (st.leaving >= 0 && (el.firstElementChild as HTMLElement | null)?.dataset.k !== String(st.leaving)) {
+      st.offset -= st.width;
+      st.leaving = -1;
+    }
+    paint();
+    const need = b.clientWidth + 480 - el.getBoundingClientRect().width;
+    // At most 40 lots on the band: enough for the widest screen, and no endless filling if one has no width.
+    if (need > 0 && el.children.length < 40) {
+      const more: Item[] = [];
+      for (let n = Math.ceil(need / 240); n > 0; n--) {
+        const it = next();
+        if (it) more.push(it);
+      }
+      if (more.length) setItems((xs) => [...xs, ...more]);
+    }
+  });
+
+  useEffect(() => {
+    if (!moving) return;
+    let raf = 0;
+    let last = performance.now();
+    const step = (now: number) => {
+      const st = s.current;
+      st.offset += (SPEED * Math.min(100, now - last)) / 1000;
+      last = now;
+      const first = track.current?.firstElementChild as HTMLElement | null;
+      if (first && st.leaving < 0) {
+        const w = first.getBoundingClientRect().width;
+        if (st.offset >= w) {
+          st.leaving = Number(first.dataset.k);
+          st.width = w;
+          const it = next();
+          setItems((xs) => (it ? [...xs.slice(1), it] : xs.slice(1)));
+        }
+      }
+      paint();
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moving, rtl]);
+
+  return (
+    <div className="rband__box" ref={box}>
+      <ul className="rband__track" ref={track} aria-label={t('run.list')}>
+        {items.map((it) => {
+          const lot = lots.get(it.id);
+          return lot ? <Tick key={it.key} k={it.key} lot={lot} at={at} live={live} /> : <li key={it.key} data-k={it.key} className="rtick is-gone" />;
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function Tick({ lot, at, live, k }: { lot: RunLot; at: number; live: boolean; k?: number }) {
+  const { t, f, canSee } = useApp();
+  const c = lot.car;
+  const body = (
+    <>
+      <span className="rtick__img">
+        <CarPhoto car={c} />
+      </span>
+      <span className="rtick__text">
+        <span className="rtick__name">
+          {c.name}
+          {c.year !== null && <span className="rtick__yr num"> {c.year}</span>}
+        </span>
+        <span className="rtick__line">
+          {lot.closed ? (
+            <>
+              <span className="rtick__done">{t('run.closed')}</span>
+              {!lot.unknown && <span className="num">{t('run.lastBid', { aed: f.aed(c.bid) })}</span>}
+            </>
+          ) : (
+            <>
+              <Bid lot={lot} at={at} className="rtick__bid" />
+              <Up lot={lot} at={at} />
+              <Left lot={lot} at={at} className="rtick__cd" />
+              <Pushed lot={lot} at={at} short />
+            </>
+          )}
+        </span>
+      </span>
+      {!lot.closed && <MiniVerdict lot={lot} />}
+    </>
+  );
+  return (
+    <Locked on={!canSee(c.id)}>
+      <li className={cx('rtick', lot.closed && 'is-closed', !lot.closed && c.endsAt - at < 60_000 && 'is-last')} data-k={k}>
+        {live ? (
+          <a className="rtick__a" href={lotHref(c.id)}>
+            {body}
+          </a>
+        ) : (
+          <div className="rtick__a">{body}</div>
+        )}
+      </li>
+    </Locked>
+  );
+}
+
+// ---------------------------------------------------------------- B: the board of the closes
+
+/** How long the lot that just closed stays in the large card, said closed, before the next one takes its place. */
+const HAMMER_MS = 3_000;
+const NEXT_ROWS = 6;
+const DONE_ROWS = 5;
+
+/** On the sales page; on a sale's page (`day`), only for that sale while it is played live. */
+export function RunBoard({ day }: { day?: string }) {
+  const run = useRun();
+  const pick = usePick();
+  if (!run || pick !== 'b') return null;
+  if (day && (run.source !== 'live' || run.day !== day)) return null;
+  return day ? (
+    <div className="wrap rboard-wrap">
+      <Board run={run} />
+    </div>
+  ) : (
+    <Board run={run} />
+  );
+}
+
+function Board({ run }: { run: Run }) {
+  const { t, f } = useApp();
+  const live = run.source === 'live';
+  const last = run.closed[0];
+  const hammer = last && run.at - last.car.endsAt < HAMMER_MS ? last : null;
+  const now = hammer ?? run.open[0] ?? null;
+  const next = run.open.slice(hammer ? 0 : 1, (hammer ? 0 : 1) + NEXT_ROWS);
+  const done = run.closed.slice(hammer ? 1 : 0, (hammer ? 1 : 0) + DONE_ROWS);
+  const nextRef = useRef<HTMLOListElement>(null);
+  const doneRef = useRef<HTMLOListElement>(null);
+  useFlip(nextRef, 10);
+  useFlip(doneRef, -10);
+  return (
+    <section className={cx('rboard', !live && 'is-replay')} aria-labelledby="rboard-t">
+      <header className="rboard__head">
+        <div className="rboard__title">
+          <State run={run} />
+          <h3 className="rboard__t" id="rboard-t">
+            {live ? t('run.boardLive') : t('run.boardReplay', { day: f.day(noonOf(run.day)) })}
+          </h3>
+          <p className="rboard__house">{t('run.house')}</p>
+        </div>
+        <div className="rboard__meta">
+          <time className="rboard__clock num" aria-label={t('run.clock')}>
+            {saleClock(run.at)}
+          </time>
+          <span className="rboard__count num">{t('run.count', { closed: run.closed.length, open: run.open.length })}</span>
+          <PauseButton />
+        </div>
+      </header>
+      {now ? (
+        <>
+          <NowCard key={now.car.id} lot={now} at={run.at} live={live} />
+          <div className="rboard__lists">
+            <section className="rlist" aria-labelledby="rnext-t">
+              <h4 className="rlist__t lbl" id="rnext-t">
+                {t('run.then')}
+              </h4>
+              <ol className="rrows rrows--next" ref={nextRef}>
+                {next.map((l) => (
+                  <Row key={l.car.id} lot={l} at={run.at} live={live} />
+                ))}
+              </ol>
+            </section>
+            {done.length > 0 && (
+              <section className="rlist" aria-labelledby="rdone-t">
+                <h4 className="rlist__t lbl" id="rdone-t">
+                  {t('run.done')}
+                </h4>
+                <ol className="rrows rrows--done" ref={doneRef}>
+                  {done.map((l) => (
+                    <Row key={l.car.id} lot={l} at={run.at} live={live} />
+                  ))}
+                </ol>
+                <p className="rlist__note">{t('run.doneNote')}</p>
+              </section>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="rboard__none">{t('run.none')}</p>
+      )}
+      <p className="rboard__note">{live ? t('run.noteLive') : t('run.note', { day: f.day(noonOf(run.day)) })}</p>
+    </section>
+  );
+}
+
+function NowCard({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) {
+  const { t, f, canSee } = useApp();
+  const c = lot.car;
+  const left = c.endsAt - at;
+  const kicker = lot.closed ? t('run.closed') : left <= 60_000 ? t('run.now') : t('run.nextOne');
+  return (
+    <Locked on={!canSee(c.id)}>
+      <article
+        className={cx('rnow', lot.closed ? 'is-closed' : left <= 60_000 ? 'is-now' : 'is-next', !lot.closed && left < 10_000 && 'is-last')}
+        aria-labelledby="rnow-t"
+      >
+        <div className="rnow__img">
+          <CarPhoto car={c} hero />
+        </div>
+        <div className="rnow__main">
+          <p className="rnow__k">
+            <span className="rnow__dot" aria-hidden="true" />
+            {kicker}
+          </p>
+          <h4 className="rnow__name" id="rnow-t">
+            {c.name}
+            {c.year !== null && <span className="rnow__yr num"> {c.year}</span>}
+          </h4>
+          <p className="rnow__specs">
+            {c.km !== null && <span className="num">{f.km(c.km)}</span>}
+            <SpecsTag specs={c.specs} />
+            <span className="num">{t('car.lot', { id: c.num })}</span>
+          </p>
+          <div className="rnow__figs">
+            <div className="rnow__fig">
+              <p className="lbl">{lot.closed ? t('run.lastBidT') : t('run.bid')}</p>
+              <p className="rnow__bid">
+                <Bid lot={lot} at={at} />
+                <Up lot={lot} at={at} />
+              </p>
+              <p className="rnow__n num">{t('run.bids', { n: c.bids })}</p>
+            </div>
+            <div className="rnow__fig">
+              <p className="lbl">{lot.closed ? t('run.closed') : t('run.closesIn')}</p>
+              <p className="rnow__cd">{lot.closed ? <span className="num">{f.time(c.endsAt)}</span> : <Left lot={lot} at={at} />}</p>
+              <Pushed lot={lot} at={at} />
+            </div>
+          </div>
+        </div>
+        <div className="rnow__side">
+          <Verdict lot={lot} />
+          {live && (
+            <a className="rnow__see" href={lotHref(c.id)}>
+              {t('run.see')}
+              <Icon name="right" size={16} />
+            </a>
+          )}
+        </div>
+      </article>
+    </Locked>
+  );
+}
+
+function Row({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) {
+  const { t, f, canSee } = useApp();
+  const c = lot.car;
+  const name = (
+    <>
+      {c.name}
+      {c.year !== null && <span className="rrow__yr num"> {c.year}</span>}
+    </>
+  );
+  return (
+    <Locked on={!canSee(c.id)}>
+      <li className={cx('rrow', lot.closed && 'is-closed')} data-k={c.id}>
+        <span className="rrow__when">
+          {lot.closed ? <span className="num">{f.time(c.endsAt)}</span> : <Left lot={lot} at={at} />}
+          <Pushed lot={lot} at={at} short />
+        </span>
+        <span className="rrow__img">
+          <CarPhoto car={c} />
+        </span>
+        <span className="rrow__name">{live ? <a href={lotHref(c.id)}>{name}</a> : name}</span>
+        <span className="rrow__bid">
+          {lot.closed && !lot.unknown && <span className="sr">{t('run.lastBidT')} </span>}
+          <Bid lot={lot} at={at} />
+        </span>
+        <MiniVerdict lot={lot} />
+      </li>
+    </Locked>
+  );
+}
+
+/**
+ * The rows glide to their new place when the order changes (a close, a late bid), and a new one comes in from the side
+ * given (px: from below, positive; from above, negative). Nothing moves for whoever asked for less motion.
+ */
+function useFlip(list: RefObject<HTMLOListElement | null>, from: number) {
+  const tops = useRef(new Map<string, number>());
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const seen = new Map<string, number>();
+    const first = tops.current.size === 0;
+    for (const li of Array.from(el.children) as HTMLElement[]) {
+      const k = li.dataset.k;
+      if (!k) continue;
+      const top = li.offsetTop;
+      seen.set(k, top);
+      if (isStill() || first) continue;
+      const was = tops.current.get(k);
+      if (was === undefined) li.animate([{ opacity: 0, transform: `translateY(${from}px)` }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'ease-out' });
+      else if (was !== top) li.animate([{ transform: `translateY(${was - top}px)` }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.7,.2,1)' });
+    }
+    tops.current = seen;
+  });
+}
+
+// ---------------------------------------------------------------- the switch between the two proposals (temporary)
+
+export function RunPick() {
+  const { t } = useApp();
+  const pick = usePick();
+  if (!PICK_SHOWN) return null;
+  return (
+    <div className="demo__fx">
+      <span className="demo__as" id="demo-run">
+        {t('run.pick')}
+      </span>
+      <div className="demo__seg" role="group" aria-labelledby="demo-run">
+        {(['a', 'b'] as const).map((p) => (
+          <button key={p} type="button" aria-pressed={pick === p} onClick={() => setPick(p)}>
+            {t(p === 'a' ? 'run.pickA' : 'run.pickB')}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}

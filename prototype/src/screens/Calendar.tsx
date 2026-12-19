@@ -8,6 +8,7 @@ import { BandIcon, Countdown, HouseMark, Icon, WayTags } from '../components/bit
 import { dealsOf } from '../lib/gain';
 import { useFx } from '../components/fx';
 import { GainTape, TotalOf } from './Gain';
+import { RunBoard } from './Run';
 
 // Screen 2: the sales, from the collected lots. First those being played now: a Marhaba sale under way in its hall, the
 // Emirates Auction lots and the Al Wataneya offers that close today. Then those to come, by week. Each says plainly
@@ -82,6 +83,7 @@ export function Calendar() {
             </h2>
             <p className="calsec__d">{t('cal.liveD')}</p>
           </header>
+          <RunBoard />
           {onNow.length ? (
             <ul className="sales">
               {onNow.map((s) => (
