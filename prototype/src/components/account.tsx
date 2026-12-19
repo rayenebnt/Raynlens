@@ -3,7 +3,6 @@ import { foundersLeft, isFounderOffer, isPass, PRICE, priceOf } from '../lib/pla
 import { RuleSheet } from './RuleSheet';
 import { AuthSheet } from './auth';
 import { Icon } from './bits';
-import { RunPick } from '../screens/Run';
 import { Sheet } from './chrome';
 
 // ---------------------------------------------------------------- the prototype switch (not part of the product)
@@ -44,7 +43,6 @@ export function DemoBar() {
             ))}
           </div>
         </div>
-        <RunPick />
         <a className="demo__link d-only" href={MESSAGES_HREF}>
           <Icon name="chat" size={16} />
           {t('ms.demoLink')}

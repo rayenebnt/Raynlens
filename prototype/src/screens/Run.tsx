@@ -1,16 +1,19 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
-import { cx, lotHref, useApp } from '../lib/app';
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
+import { CALENDAR_HREF, cx, lotHref, useApp, type Route } from '../lib/app';
 import { isEarly, isValued } from '../lib/data';
 import { isStill } from '../lib/fx';
 import { noonOf } from '../lib/sales';
-import { isFresh, isPushed, PICK_SHOWN, setPick, setRunPaused, usePick, useRun, useRunPaused, type Run, type RunLot } from '../lib/run';
+import { isFresh, isPushed, setRunPaused, useRun, useRunPaused, type Run, type RunLot } from '../lib/run';
 import { BandChip, BandIcon, Icon, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked } from '../components/lock';
 
-// The sale being played, lot by lot (lib/run.ts), shown two ways for now, to choose from:
-//   A  a band under the top bar, on every page: the next lots to close pass by, each at its bid, with its time left;
-//   B  a board on the sales page: the lot closing now, large, then the next ones, then those that just closed.
+// The sale being played, lot by lot (lib/run.ts), shown two ways that go together:
+//   the band under the top bar, on every page but those where the board is: the next lots to close pass by, each at its
+//   bid, with its time left; a click on it opens the board;
+//   the board, on the sales page and on the page of the sale played live: the lot closing now, large, with its verdict,
+//   then the next ones, then those that just closed.
+// On a phone, the band takes the place of the profit strip (fx.css): never two strips one over the other (run.css).
 // Live from the server during an Emirates Auction sale; without it, the replay of the last sale recorded, said so.
 
 /** The sale's clock, to the second, in Dubai. */
@@ -175,10 +178,19 @@ const ROTATION = 12;
 const RECENT_MS = 120_000;
 const RECENT_MAX = 3;
 
-export function RunBand() {
+/** Where the board shows (RunBoard): the sales page, and the page of the sale played live. The band stays off them. */
+const boardShows = (run: Run, route: Route) =>
+  route.name === 'calendar' || (route.name === 'sale' && route.house === 'ea' && run.source === 'live' && route.day === run.day);
+
+/** Set when the band opens the board: the sales page then brings its board into view. */
+let boardAsked = false;
+const askBoard = () => {
+  boardAsked = true;
+};
+
+export function RunBand({ route }: { route: Route }) {
   const run = useRun();
-  const pick = usePick();
-  if (!run || pick !== 'a') return null;
+  if (!run || boardShows(run, route)) return null;
   return <Band run={run} />;
 }
 
@@ -186,7 +198,6 @@ function Band({ run }: { run: Run }) {
   const { t } = useApp();
   const stopped = useRunPaused();
   const [over, setOver] = useState(false);
-  const [inside, setInside] = useState(false);
   const still = isStill();
   // What passes: the last lots closed (two minutes at most), then the next ones to close.
   const recent = run.closed
@@ -198,9 +209,19 @@ function Band({ run }: { run: Run }) {
   for (const l of run.open) lots.set(l.car.id, l);
   for (const l of run.closed) lots.set(l.car.id, l);
   const live = run.source === 'live';
+  // The sale is over and its last closes have passed: nothing left to show.
+  if (!rotation.length) return null;
+  // A click anywhere on the band opens the board; from the keyboard, its link does. The pause button and the link do
+  // their own work. The band takes the focus a click gives (tabIndex -1, out of the tab order), as a link would: the
+  // board's title then takes it without a focus ring, which stays for whoever came by the keyboard.
+  const open = (e: MouseEvent<HTMLDivElement>) => {
+    if ((e.target as Element).closest('a, button')) return;
+    askBoard();
+    window.location.hash = CALENDAR_HREF;
+  };
   return (
     <section className={cx('rband', !live && 'is-replay')} aria-labelledby="rband-k">
-      <div className="rband__in">
+      <div className="rband__in" onClick={open} tabIndex={-1}>
         <div className="rband__k">
           <State run={run} id="rband-k" />
           <p className="rband__what">
@@ -212,25 +233,21 @@ function Band({ run }: { run: Run }) {
             </time>
           </p>
         </div>
-        <div
-          className="rband__run"
-          onMouseEnter={() => setOver(true)}
-          onMouseLeave={() => setOver(false)}
-          onFocus={() => setInside(true)}
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget)) setInside(false);
-          }}
-        >
+        <div className="rband__run" onMouseEnter={() => setOver(true)} onMouseLeave={() => setOver(false)}>
           {still ? (
             <ul className="rband__list" aria-label={t('run.list')}>
               {rotation.map((l) => (
-                <Tick key={l.car.id} lot={l} at={run.at} live={live} />
+                <Tick key={l.car.id} lot={l} at={run.at} />
               ))}
             </ul>
           ) : (
-            <Conveyor ids={rotation.map((l) => l.car.id)} lots={lots} at={run.at} live={live} moving={!stopped && !over && !inside} />
+            <Conveyor ids={rotation.map((l) => l.car.id)} lots={lots} at={run.at} moving={!stopped && !over} />
           )}
         </div>
+        <a className="rband__go" href={CALENDAR_HREF} onClick={askBoard}>
+          <span className="rband__got">{t('run.toBoard')}</span>
+          <Icon name="right" size={18} />
+        </a>
         <PauseButton className="rband__pause" />
       </div>
     </section>
@@ -246,7 +263,7 @@ interface Item {
  * The lots pass by at a steady pace, from the end of the band to its start. When one has gone past the start, it leaves
  * and the next of the rotation comes in at the end: the band never jumps, whatever closes meanwhile.
  */
-function Conveyor({ ids, lots, at, live, moving }: { ids: string[]; lots: Map<string, RunLot>; at: number; live: boolean; moving: boolean }) {
+function Conveyor({ ids, lots, at, moving }: { ids: string[]; lots: Map<string, RunLot>; at: number; moving: boolean }) {
   const { t, lang } = useApp();
   const rtl = lang === 'ar';
   const box = useRef<HTMLDivElement>(null);
@@ -324,14 +341,15 @@ function Conveyor({ ids, lots, at, live, moving }: { ids: string[]; lots: Map<st
       <ul className="rband__track" ref={track} aria-label={t('run.list')}>
         {items.map((it) => {
           const lot = lots.get(it.id);
-          return lot ? <Tick key={it.key} k={it.key} lot={lot} at={at} live={live} /> : <li key={it.key} data-k={it.key} className="rtick is-gone" />;
+          return lot ? <Tick key={it.key} k={it.key} lot={lot} at={at} /> : <li key={it.key} data-k={it.key} className="rtick is-gone" />;
         })}
       </ul>
     </div>
   );
 }
 
-function Tick({ lot, at, live, k }: { lot: RunLot; at: number; live: boolean; k?: number }) {
+/** A lot passing by. Not a link of its own: the whole band opens the board, where each lot opens its analysis. */
+function Tick({ lot, at, k }: { lot: RunLot; at: number; k?: number }) {
   const { t, f, canSee } = useApp();
   const c = lot.car;
   const body = (
@@ -366,13 +384,7 @@ function Tick({ lot, at, live, k }: { lot: RunLot; at: number; live: boolean; k?
   return (
     <Locked on={!canSee(c.id)}>
       <li className={cx('rtick', lot.closed && 'is-closed', !lot.closed && c.endsAt - at < 60_000 && 'is-last')} data-k={k}>
-        {live ? (
-          <a className="rtick__a" href={lotHref(c.id)}>
-            {body}
-          </a>
-        ) : (
-          <div className="rtick__a">{body}</div>
-        )}
+        <div className="rtick__a">{body}</div>
       </li>
     </Locked>
   );
@@ -388,8 +400,7 @@ const DONE_ROWS = 5;
 /** On the sales page; on a sale's page (`day`), only for that sale while it is played live. */
 export function RunBoard({ day }: { day?: string }) {
   const run = useRun();
-  const pick = usePick();
-  if (!run || pick !== 'b') return null;
+  if (!run) return null;
   if (day && (run.source !== 'live' || run.day !== day)) return null;
   return day ? (
     <div className="wrap rboard-wrap">
@@ -410,14 +421,23 @@ function Board({ run }: { run: Run }) {
   const done = run.closed.slice(hammer ? 1 : 0, (hammer ? 1 : 0) + DONE_ROWS);
   const nextRef = useRef<HTMLOListElement>(null);
   const doneRef = useRef<HTMLOListElement>(null);
+  const box = useRef<HTMLElement>(null);
+  const title = useRef<HTMLHeadingElement>(null);
   useFlip(nextRef, 10);
   useFlip(doneRef, -10);
+  // Opened from the band: once the new page is drawn at its top, the board comes into view and takes the focus.
+  useEffect(() => {
+    if (!boardAsked) return;
+    boardAsked = false;
+    box.current?.scrollIntoView({ block: 'start', behavior: isStill() ? 'auto' : 'smooth' });
+    title.current?.focus({ preventScroll: true });
+  }, []);
   return (
-    <section className={cx('rboard', !live && 'is-replay')} aria-labelledby="rboard-t">
+    <section className={cx('rboard', !live && 'is-replay')} aria-labelledby="rboard-t" ref={box}>
       <header className="rboard__head">
         <div className="rboard__title">
           <State run={run} />
-          <h3 className="rboard__t" id="rboard-t">
+          <h3 className="rboard__t" id="rboard-t" tabIndex={-1} ref={title}>
             {live ? t('run.boardLive') : t('run.boardReplay', { day: f.day(noonOf(run.day)) })}
           </h3>
           <p className="rboard__house">{t('run.house')}</p>
@@ -578,26 +598,4 @@ function useFlip(list: RefObject<HTMLOListElement | null>, from: number) {
     }
     tops.current = seen;
   });
-}
-
-// ---------------------------------------------------------------- the switch between the two proposals (temporary)
-
-export function RunPick() {
-  const { t } = useApp();
-  const pick = usePick();
-  if (!PICK_SHOWN) return null;
-  return (
-    <div className="demo__fx">
-      <span className="demo__as" id="demo-run">
-        {t('run.pick')}
-      </span>
-      <div className="demo__seg" role="group" aria-labelledby="demo-run">
-        {(['a', 'b'] as const).map((p) => (
-          <button key={p} type="button" aria-pressed={pick === p} onClick={() => setPick(p)}>
-            {t(p === 'a' ? 'run.pickA' : 'run.pickB')}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
 }

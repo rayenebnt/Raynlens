@@ -128,7 +128,7 @@ function Shell() {
       </a>
       <DemoBar />
       <TopBar route={route} query={ui.q} onQuery={onQuery} />
-      <RunBand />
+      <RunBand route={route} />
       {route.name === 'home' && <Home />}
       {route.name === 'calendar' && <Calendar />}
       {route.name === 'sale' && <SaleList ui={ui} setUi={setUi} sale={sale} />}

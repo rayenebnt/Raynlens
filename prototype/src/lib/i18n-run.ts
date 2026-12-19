@@ -42,9 +42,7 @@ export const EN_RUN = {
   'run.noteLive': 'Bids as Emirates Auction publishes them. A last-minute bid pushes the close back a few minutes.',
   'run.doneNote': 'The last bid seen: Emirates Auction does not say whether the car was sold.',
   'run.none': 'No lot left to close in this sale.',
-  'run.pick': 'Live sale',
-  'run.pickA': 'A · Band',
-  'run.pickB': 'B · Board',
+  'run.toBoard': 'See all closing lots',
 };
 
 export type RunKey = keyof typeof EN_RUN;
@@ -89,7 +87,5 @@ export const FR_RUN: Record<RunKey, string> = {
   'run.noteLive': "Les enchères telles qu'Emirates Auction les publie. Une enchère de dernière minute repousse la clôture de quelques minutes.",
   'run.doneNote': 'Dernière enchère vue : Emirates Auction ne dit pas si la voiture a été vendue.',
   'run.none': 'Plus aucun lot à clôturer dans cette vente.',
-  'run.pick': 'Vente en direct',
-  'run.pickA': 'A · Bandeau',
-  'run.pickB': 'B · Tableau',
+  'run.toBoard': 'Voir toutes les clôtures',
 };

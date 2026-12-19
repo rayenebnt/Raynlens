@@ -7,7 +7,6 @@
 // Al Wataneya's offers stay sealed until the close.
 
 import { useRef, useSyncExternalStore } from 'react';
-import { load, save } from './app';
 import { carAt, carOf, type Car } from './car';
 import { useLive } from './live';
 import { carsOfSale, isLiveSale, SALES } from './sales';
@@ -352,41 +351,3 @@ export function setRunPaused(on: boolean): void {
   }
   emit();
 }
-
-// ---------------------------------------------------------------- the two proposals (temporary)
-
-/** Which way the site shows the sale for now: A, a band that scrolls under the top bar; B, a board of the closes. */
-export type RunPick = 'a' | 'b';
-const PICK_KEY = 'raynlens.run';
-
-function firstPick(): RunPick {
-  const asked = new URLSearchParams(location.search).get('run');
-  if (asked === 'a' || asked === 'b') {
-    save(PICK_KEY, asked);
-    return asked;
-  }
-  const saved = load<string>(PICK_KEY, 'a');
-  return saved === 'b' ? 'b' : 'a';
-}
-
-let pick: RunPick = firstPick();
-const pickListeners = new Set<() => void>();
-
-export function usePick(): RunPick {
-  return useSyncExternalStore(
-    (cb) => {
-      pickListeners.add(cb);
-      return () => pickListeners.delete(cb);
-    },
-    () => pick,
-  );
-}
-
-export function setPick(p: RunPick): void {
-  pick = p;
-  save(PICK_KEY, p);
-  for (const l of pickListeners) l();
-}
-
-/** Whether the switch between the two proposals shows: not when the address asks for one picture (?run=…&bare). */
-export const PICK_SHOWN = !new URLSearchParams(location.search).has('bare');

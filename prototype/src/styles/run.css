@@ -1,6 +1,7 @@
-/* Raynlens prototype · the sale being played, lot by lot (screens/Run.tsx): A, a band under the top bar where the next
-   lots to close pass by; B, a board of the closes on the sales page. Same tokens as app.css. Live: the green dot; a
-   replay: a blue triangle, never the live dot. Nothing moves for whoever asked for less motion (app.css and Run.tsx). */
+/* Raynlens prototype · the sale being played, lot by lot (screens/Run.tsx): a band under the top bar where the next
+   lots to close pass by, and that opens the board of the closes, on the sales page. Same tokens as app.css. Live: the
+   green dot; a replay: a blue triangle, never the live dot. Nothing moves for whoever asked for less motion (app.css and
+   Run.tsx). */
 
 /* ---------------------------------------------------------------- shared: state, bid that moves, pushed close, verdict */
 
@@ -107,7 +108,7 @@
 }
 .rband__in {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   width: 100%;
   max-width: 1320px;
@@ -140,6 +141,29 @@
 .rband__run {
   align-self: stretch;
   min-width: 0;
+}
+/* the whole band opens the board: the pointer says so, and its link lights up */
+.rband__in {
+  cursor: pointer;
+}
+.rband__go {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding-inline: 12px 8px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.rband__in:hover .rband__go {
+  color: var(--ink);
+}
+.rband__in:hover .rband__got {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .rband__box {
   height: 100%;
@@ -183,13 +207,6 @@
   color: var(--ink);
   font-size: 13px;
   white-space: nowrap;
-}
-a.rtick__a:hover {
-  background: var(--panel-2);
-}
-a.rtick__a:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
 }
 .rtick__img {
   flex: none;
@@ -253,6 +270,17 @@ a.rtick__a:focus-visible {
     max-width: 760px;
     padding-inline: 16px 8px;
   }
+  .rband__go {
+    padding-inline: 8px 4px;
+  }
+  .rband__got {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 @media (max-width: 719px) {
   .rband__in {
@@ -274,6 +302,10 @@ a.rtick__a:focus-visible {
   }
   .rtick__name {
     max-width: 16ch;
+  }
+  /* one strip at a time on a phone: while the band shows, the profit strip (fx.css) steps aside */
+  body:has(.rband) .tape {
+    display: none;
   }
 }
 
