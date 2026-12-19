@@ -16,7 +16,7 @@ import {
   type CostBasis,
   type DepositRule,
 } from './money';
-import type { City, Comparable, Confidence, Fees, House, NoValue, PhotoSheets, PhotoSpot, Repairs, SnapshotLot, ValueNote } from './snapshot';
+import type { City, Comparable, Confidence, Fees, House, NoValue, PhotoSheets, PhotoSpot, RecentSales, Repairs, SnapshotLot, ValueNote } from './snapshot';
 
 export type { House } from './snapshot';
 
@@ -150,6 +150,8 @@ export interface Car {
   low: number | null;
   high: number | null;
   /** The closest comparables (eight at most). */
+  /** How cars like it sold lately: at auction, and on the resale sites. Null when none did, or for a car that does not run. */
+  recent: RecentSales | null;
   comps: Comp[];
   /** All the comparables used. */
   compsTotal: number;
@@ -342,6 +344,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     resale: null,
     low: null,
     high: null,
+    recent: l.recent ?? null,
     comps: r.comps,
     compsTotal: r.count,
     conf: null,

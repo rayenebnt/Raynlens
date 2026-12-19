@@ -100,6 +100,11 @@ CREATE TABLE IF NOT EXISTS resale (
 CREATE TABLE IF NOT EXISTS resale_prices (source TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, price INTEGER);
 CREATE INDEX IF NOT EXISTS resale_prices_id ON resale_prices(source, id, at);
 
+-- Every status a resale listing showed, as the site writes it (Cars24: AVAILABLE, RESERVED, COMING_SOON): when a buyer
+-- reserved it, and a reservation that fell through.
+CREATE TABLE IF NOT EXISTS resale_statuses (source TEXT NOT NULL, id TEXT NOT NULL, at TEXT NOT NULL, status TEXT);
+CREATE INDEX IF NOT EXISTS resale_statuses_id ON resale_statuses(source, id, at);
+
 -- Every reading of a resale site.
 CREATE TABLE IF NOT EXISTS resale_pulls (
   source TEXT NOT NULL,
@@ -291,11 +296,15 @@ interface ResaleRow {
   site_status: string | null;
   url: string;
   image: string | null;
+  last_seen_at: string;
   changed_at: string;
   gone_at: string | null;
 }
 
-/** Resale rows as the rest of the collector reads them; a listing that left the site carries the moment it left. */
+/**
+ * Resale rows as the rest of the collector reads them; a listing that left the site carries the moment it was found gone,
+ * and the last moment it was still there: it left in between.
+ */
 function toListings(rows: ResaleRow[]): ResaleListing[] {
   return rows.map((r) => ({
     source: r.source as ResaleListing['source'],
@@ -313,7 +322,7 @@ function toListings(rows: ResaleRow[]): ResaleListing[] {
     siteStatus: r.site_status,
     url: r.url,
     image: r.image,
-    ...(r.status === 'gone' ? { goneAt: r.gone_at } : {}),
+    ...(r.status === 'gone' ? { goneAt: r.gone_at, seenAt: r.last_seen_at } : {}),
   }));
 }
 
@@ -432,6 +441,11 @@ export function openStore(path: string) {
     SELECT id, sale_day, sale_id, json_extract(car, '$.startBid'), json_extract(car, '$.prebid'), first_seen_at, read_at
     FROM mh_cars WHERE sale_day IS NOT NULL`);
 
+  // The status of each resale listing read before their statuses were kept: as it was when it was last seen.
+  db.exec(`INSERT INTO resale_statuses (source, id, at, status)
+    SELECT r.source, r.id, r.last_seen_at, r.site_status FROM resale r
+    WHERE NOT EXISTS (SELECT 1 FROM resale_statuses s WHERE s.source = r.source AND s.id = r.id)`);
+
   const q = {
     getMeta: db.prepare('SELECT value FROM meta WHERE key = ?'),
     setMeta: db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
@@ -459,6 +473,7 @@ export function openStore(path: string) {
       price = ?, price_before = ?, specs = ?, city = ?, site_status = ?, url = ?, image = ?, raw = ?, last_seen_at = ?, changed_at = ?
       WHERE source = ? AND id = ?`),
     resalePrice: db.prepare('INSERT INTO resale_prices (source, id, at, price) VALUES (?, ?, ?, ?)'),
+    resaleStatus: db.prepare('INSERT INTO resale_statuses (source, id, at, status) VALUES (?, ?, ?, ?)'),
     listedIds: db.prepare(`SELECT id FROM resale WHERE source = ? AND status = 'listed'`),
     resaleGone: db.prepare(`UPDATE resale SET status = 'gone', gone_at = ?, changed_at = ? WHERE source = ? AND id = ?`),
     resalePull: db.prepare('INSERT INTO resale_pulls (source, at, total, added, repriced, gone, ms) VALUES (?, ?, ?, ?, ?, ?, ?)'),
@@ -749,6 +764,7 @@ export function openStore(path: string) {
           if (!old) {
             q.insertResale.run(source, l.id, ...fields, now, now, now);
             q.resalePrice.run(source, l.id, now, l.price);
+            q.resaleStatus.run(source, l.id, now, l.siteStatus);
             res.added += 1;
             continue;
           }
@@ -759,6 +775,7 @@ export function openStore(path: string) {
             q.resalePrice.run(source, l.id, now, l.price);
             res.repriced += 1;
           }
+          if (old.site_status !== l.siteStatus) q.resaleStatus.run(source, l.id, now, l.siteStatus);
         }
         const listed = q.listedIds.all(source) as unknown as { id: string }[];
         // As for the auction list: a much shorter reading is more likely a hiccup than cars leaving.

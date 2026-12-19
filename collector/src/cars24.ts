@@ -50,12 +50,14 @@ export interface ResaleListing {
   priceBefore: number | null;
   specs: 'gcc' | 'imported' | null;
   city: string | null;
-  /** AVAILABLE, COMING_SOON… as the site says. */
+  /** AVAILABLE, RESERVED (a buyer paid a refundable deposit), COMING_SOON… as the site says; for one gone, its last. */
   siteStatus: string | null;
   url: string;
   image: string | null;
-  /** When it left the site (sold or taken down); absent while it is listed. */
+  /** When it was found gone from the site (sold or taken down); absent while it is listed. */
   goneAt?: string | null;
+  /** For one gone: the last time it was still on the site. It left between then and `goneAt`. */
+  seenAt?: string;
 }
 
 /** The cars of a listing page, wherever the page puts them. */

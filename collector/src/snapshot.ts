@@ -8,12 +8,13 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { indexListings } from './compare.ts';
+import { HISTORY_DAYS, indexListings } from './compare.ts';
 import { config } from './config.ts';
 import { getBytes } from './http.ts';
 import { photoAt } from './normalize.ts';
 import { awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
+import { indexRecent, withRecent } from './recent.ts';
 import { openStore } from './store.ts';
 import { awShownLots, detailOf, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf, tenderSalesOf } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
@@ -133,7 +134,11 @@ async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>
   return { spots, soon };
 }
 
-const base: Omit<SnapshotLot, 'photo'>[] = [...viewed.map((x) => x.view), ...mhViewed.map((x) => x.view), ...awViewed.map((x) => x.view)];
+// How cars like each lot sold lately: Emirates Auction lots followed to their end, Cars24 listings that left the site.
+const recentIndex = indexRecent(store.closedSince(new Date(now - HISTORY_DAYS * 86_400_000).toISOString()), listings, new Date(now));
+const base: Omit<SnapshotLot, 'photo'>[] = [...viewed.map((x) => x.view), ...mhViewed.map((x) => x.view), ...awViewed.map((x) => x.view)].map(
+  (v) => withRecent(v, recentIndex),
+);
 const cache = join(dirname(config.dbPath), 'photos');
 mkdirSync(cache, { recursive: true });
 const jobs: PhotoJob[] = [
@@ -189,6 +194,7 @@ const snapshot: Snapshot = {
   photoSheets: SHEETS,
   lots,
   repairPrices: repairPricesOf(book),
+  recentTotals: recentIndex.totals,
 };
 mkdirSync(join(out, 'data'), { recursive: true });
 writeFileSync(join(out, 'data', 'lots.json'), JSON.stringify(snapshot));
@@ -207,6 +213,12 @@ for (const [house, list] of [
       `${why('not_comparable')} not comparable, ${why('too_far')} only cars more than four years apart, ${why('no_comparables')} nothing to compare with`,
   );
 }
+const { totals } = recentIndex;
+console.log(
+  `recent sales: ${totals.results} Emirates Auction lots followed to their end, ${totals.departures} Cars24 listings gone ` +
+    `(${totals.reserved} reserved before) · ${lots.filter((l) => l.recent?.resultsAll).length} lots with auction results, ` +
+    `${lots.filter((l) => l.recent?.departuresAll).length} with resale departures`,
+);
 const fromReport = lots.filter((l) => l.repairs?.basis === 'report');
 console.log(
   `repairs: ${fromReport.length} lots from their inspection report, ${lots.filter((l) => l.repairs?.basis === 'typical').length} typical of ` +

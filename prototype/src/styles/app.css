@@ -2572,17 +2572,15 @@ svg {
     grid-column: 3;
     grid-row: 2;
   }
+  /* recent sales: the date across, the price at the end; under them the year, the mileage, and the bids or the status at the end */
   .tbl--sales .c-date {
-    grid-column: 1;
+    grid-column: 1 / 4;
     grid-row: 1;
   }
-  .tbl--sales .c-lot {
-    grid-column: 2 / 4;
-    grid-row: 1;
-  }
-  .c-lot::before {
-    content: attr(data-label) ' ';
-    color: var(--ink-2);
+  .tbl--sales .c-days {
+    grid-column: 3 / 5;
+    justify-self: end;
+    white-space: nowrap;
   }
   .c-year,
   .c-km,
@@ -2590,6 +2588,38 @@ svg {
     color: var(--ink-2);
     font-size: 12px;
   }
+}
+
+/* Recent sales of cars like this one (screens/car/recent.tsx): auction results, then Cars24 listings that left */
+.rsales__sub {
+  margin-top: -10px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.rsales__sub + .blk {
+  padding-top: 0;
+  border-top: 0;
+}
+.rsales__tag {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 0 4px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-chip);
+  color: var(--ink-2);
+  font: 500 10px/16px var(--f-label);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  vertical-align: 1px;
+}
+.rsales__st {
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+/* reserved by a buyer just before it left: most likely sold */
+.rsales__st.is-reserved {
+  color: var(--good);
 }
 
 .costs > li {

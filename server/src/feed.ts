@@ -4,7 +4,8 @@
 //   lots   lots that appeared or changed (a description, a resale value, an inspection report read, a lot that closed),
 //          and lots to drop
 //   reload too much changed at once: read all the lots again
-import { indexListings } from '../../collector/src/compare.ts';
+import { HISTORY_DAYS, indexListings } from '../../collector/src/compare.ts';
+import { indexRecent, withRecent } from '../../collector/src/recent.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
@@ -59,6 +60,10 @@ export function createFeed(
   const run = Date.parse(since).toString(36);
   let seq = 0;
   let index = indexListings(store.valueListings());
+  /** How cars like each lot sold lately: Emirates Auction lots followed to their end, resale listings that left the sites. */
+  const readRecent = () =>
+    indexRecent(store.closedSince(new Date(Date.parse(now()) - HISTORY_DAYS * 86_400_000).toISOString()), store.valueListings(), new Date(now()));
+  let recent = readRecent();
   // The inspection reports read, and what inspected cars need, for the lots without one.
   const readBook = () => repairBookOf(store.reports(), store.reportedLots());
   let book = readBook();
@@ -90,7 +95,7 @@ export function createFeed(
 
   function viewOf(row: LotRow): SnapshotLot | null {
     const v = lotView(row, index, book);
-    return v ? { ...v, photo: photoOf(row), status: row.status === 'closed' ? 'closed' : 'open' } : null;
+    return v ? { ...withRecent(v, recent), photo: photoOf(row), status: row.status === 'closed' ? 'closed' : 'open' } : null;
   }
 
   /**
@@ -100,7 +105,7 @@ export function createFeed(
   function mhViews(): SnapshotLot[] {
     const at = Date.parse(now());
     return mhShownLots(store, index, at).map(({ car, view }) => ({
-      ...view,
+      ...withRecent(view, recent),
       photo: mhPhotoOf(car),
       status: view.sale && mhSaleOver(view.sale, view.sale.at) <= at ? ('closed' as const) : ('open' as const),
     }));
@@ -112,7 +117,7 @@ export function createFeed(
    */
   function awViews(): SnapshotLot[] {
     return awShownLots(store, index, book, Date.parse(now())).map(({ car, view }) => ({
-      ...view,
+      ...withRecent(view, recent),
       photo: awPhotoOf(car),
       status: view.status === 'closed' ? ('closed' as const) : ('open' as const),
     }));
@@ -146,6 +151,8 @@ export function createFeed(
     if (resale) {
       index = indexListings(store.valueListings());
     }
+    // Lots that closed, and listings that left the sites, are new recent sales.
+    recent = readRecent();
     book = readBook();
     bookStale = false;
     const changed: SnapshotLot[] = [];
@@ -247,6 +254,7 @@ export function createFeed(
         photoSheets: ALONE,
         lots: list,
         repairPrices: repairPricesOf(book),
+        recentTotals: recent.totals,
         live: { run, seq, since },
       };
     },

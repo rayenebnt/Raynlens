@@ -10,6 +10,7 @@ import type { City, Fees, LotDetail, Specs } from './normalize.ts';
 import { PRICES, type RepairPrice } from './repair-prices.ts';
 import { classOf, COLLISION, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
 import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
+import type { RecentIndex, RecentSales } from './recent.ts';
 import type { Report } from './report.ts';
 import { AW_NAME, awPageOf } from './wataneya.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
@@ -127,6 +128,8 @@ export interface SnapshotLot {
   declared?: { damage: string[]; state: string[] };
   /** Al Wataneya: its sale. Its `endsAt` is when offers close; a sealed one has no price: the offers are hidden. */
   tender?: Tender;
+  /** How cars like it sold lately (recent.ts): absent when none did, or when it is no running car. */
+  recent?: RecentSales;
 }
 
 /** Marhaba's sales to come, with the cars each has. */
@@ -166,6 +169,8 @@ export interface Snapshot {
   lots: SnapshotLot[];
   /** The repair prices the repairs come from, with their sources: the method page shows them. */
   repairPrices: RepairPrices;
+  /** The recent sales the lots are compared with (recent.ts), in all: the method page says how many. */
+  recentTotals?: RecentIndex['totals'];
   /** Served by the Raynlens server: the number of the last change these data include, to follow the next ones. */
   live?: { run: string; seq: number; since: string };
 }
@@ -342,7 +347,7 @@ const PICKUPS = /^(hilux|navara|ranger|d-?max|l200|triton|tacoma|tundra|frontier
  * The model resale sites know: a "K5 GT-Line" is valued as a K5 when only K5s are for sale. A word that names another
  * vehicle is kept (a "Patrol Pickup" is not valued as a Patrol), unless the model is a pickup by itself.
  */
-export function modelFor(index: ListingIndex, make: string | null, model: string | null): string | null {
+export function modelFor(index: { exact: { has(key: string): boolean } }, make: string | null, model: string | null): string | null {
   if (!make || !model) return model;
   const words = model.split(/\s+/);
   for (let n = words.length; n >= 1; n--) {

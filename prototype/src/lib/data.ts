@@ -7,7 +7,7 @@
 import { snapshot, type Snapshot, type SnapshotLot } from './snapshot';
 import { carAt, carOf, isListed, isValued, keyOf, sampleOf, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
 
-export type { City, NoValue, RepairOp, RepairPrices, ValueNote } from './snapshot';
+export type { AuctionResult, City, Departure, NoValue, RecentSales, RepairOp, RepairPrices, ValueNote } from './snapshot';
 export * from './car';
 
 const SNAP = snapshot();
@@ -17,6 +17,8 @@ export let DATA_AT = Date.parse(SNAP.at);
 export let SOURCES = { auction: SNAP.auction, marhaba: SNAP.marhaba ?? null, wataneya: SNAP.wataneya ?? null, resale: SNAP.resale };
 /** The repair prices the repairs come from, with their sources (the method page). */
 export let REPAIR_PRICES = SNAP.repairPrices;
+/** The recent sales the cars are compared with, in all (the method page); null in files written before them. */
+export let RECENT_TOTALS = SNAP.recentTotals ?? null;
 /** The year the data were first read, to tell a car's age. */
 export const DATA_YEAR = new Date(DATA_AT).getUTCFullYear();
 /** The collector has recorded the closing prices since this day: the likely price will come from them. */
@@ -73,6 +75,7 @@ export function takeAll(s: Snapshot): void {
   DATA_AT = Date.parse(s.at);
   SOURCES = { auction: s.auction, marhaba: s.marhaba ?? null, wataneya: s.wataneya ?? null, resale: s.resale };
   REPAIR_PRICES = s.repairPrices;
+  RECENT_TOTALS = s.recentTotals ?? null;
 }
 
 /**

@@ -14,7 +14,6 @@ import {
   isEarly,
   isSealed,
   isValued,
-  RECORDING_SINCE,
   TENDER_DAYS,
   repairsSay,
   watchOuts,
@@ -1217,15 +1216,6 @@ export function Breakdown({ car, offer = false }: { car: Valued; offer?: boolean
       </div>
 
       <RepairsBlock car={car} />
-
-      <div className="blk">
-        <div className="blk__head">
-          <h3 className="lbl">{t('b.hammer')}</h3>
-        </div>
-        <p className="blk__how">
-          {car.house === 'aw' ? t('t.hammerHow') : car.house === 'mh' ? t('b.hammerHowMh') : t('b.hammerHow', { date: f.long(RECORDING_SINCE) })}
-        </p>
-      </div>
 
       <div className="blk2">
         <div className="blk">

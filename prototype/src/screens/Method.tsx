@@ -9,8 +9,8 @@ import { Tpl } from '../components/lock';
 // Method and accuracy: what each number of an analysis means, on a real lot; how close our likely price will come
 // to the final hammer price (sample figures until the recorded results); and where the data comes from.
 
-type Def = 'resale' | 'likely' | 'costs' | 'profit' | 'max' | 'score' | 'conf';
-const DEFS: Def[] = ['resale', 'likely', 'costs', 'profit', 'max', 'score', 'conf'];
+type Def = 'resale' | 'likely' | 'recent' | 'costs' | 'profit' | 'max' | 'score' | 'conf';
+const DEFS: Def[] = ['resale', 'likely', 'recent', 'costs', 'profit', 'max', 'score', 'conf'];
 const BARS: Record<Conf, number> = { high: 3, medium: 2, low: 1 };
 
 export function MethodPage() {
@@ -54,6 +54,8 @@ function here(k: Def, car: Valued, t: T, f: Fmt) {
       return <Tpl text={t('me.resale.s')} parts={{ n: f.num(car.compsTotal), aed: v(f.aed(car.resale)) }} />;
     case 'likely':
       return t('me.likely.s');
+    case 'recent':
+      return t('me.recent.s', { r: car.recent?.resultsAll ?? 0, d: car.recent?.departuresAll ?? 0 });
     case 'costs':
       return <Tpl text={t('me.costs.s')} parts={{ aed: v(f.aed(car.costs)) }} />;
     case 'profit':

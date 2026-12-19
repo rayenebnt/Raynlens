@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { fromDetail, fromListItem } from '../src/normalize.ts';
 import type { LotDetail } from '../src/normalize.ts';
@@ -155,4 +158,51 @@ test('resale listings: new ones, new prices, and those that leave the site', () 
   assert.equal(r.gone, 0);
   assert.equal(s.resaleListings().length, 2);
   s.close();
+});
+
+test('resale listings: every status they showed, and the last one before they left', () => {
+  const s = openStore(':memory:');
+  const listing = (id: string, siteStatus: string) => ({
+    listing: {
+      source: 'cars24' as const, id, make: 'NISSAN', model: 'PATROL', year: 2019, variant: null, fuel: null, km: 90_000, price: 150_000,
+      priceBefore: null, specs: 'gcc' as const, city: 'Dubai', siteStatus, url: `https://example.com/${id}`, image: null,
+    },
+    raw: { appointmentId: id },
+  });
+  const T3 = '2026-12-17T09:00:00.000Z';
+  const T4 = '2026-12-17T10:00:00.000Z';
+  s.applyResale('cars24', [listing('a', 'AVAILABLE'), listing('b', 'AVAILABLE')], T1);
+  // a is reserved, then its reservation falls through; b is reserved, then leaves the site.
+  s.applyResale('cars24', [listing('a', 'RESERVED'), listing('b', 'RESERVED')], T2);
+  s.applyResale('cars24', [listing('a', 'AVAILABLE'), listing('b', 'RESERVED')], T3);
+  s.applyResale('cars24', [listing('a', 'AVAILABLE')], T4);
+  const history = (id: string) =>
+    s.db.prepare('SELECT at, status FROM resale_statuses WHERE id = ? ORDER BY at').all(id).map((r) => [r.at, r.status]);
+  assert.deepEqual(history('a'), [[T1, 'AVAILABLE'], [T2, 'RESERVED'], [T3, 'AVAILABLE']]);
+  assert.deepEqual(history('b'), [[T1, 'AVAILABLE'], [T2, 'RESERVED']], 'a status is written when it changes only');
+  const gone = s.resaleListings('gone');
+  assert.deepEqual(gone.map((l) => [l.id, l.siteStatus, l.seenAt, l.goneAt]), [['b', 'RESERVED', T3, T4]], 'reserved, seen at T3, gone at T4');
+  s.close();
+});
+
+test('resale listings read before their statuses were kept get the status they were last seen with', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'raynlens-store-'));
+  const path = join(dir, 'store.db');
+  try {
+    // A listing written as an older collector did: no status kept.
+    const s = openStore(path);
+    s.db.exec(`INSERT INTO resale (source, id, make, model, site_status, url, first_seen_at, last_seen_at, changed_at)
+      VALUES ('cars24', 'x', 'NISSAN', 'PATROL', 'RESERVED', 'https://example.com/x', '${T1}', '${T2}', '${T2}')`);
+    s.close();
+    // Opening the store writes it down, once.
+    for (let i = 0; i < 2; i++) openStore(path).close();
+    const again = openStore(path);
+    assert.deepEqual(
+      again.db.prepare('SELECT id, at, status FROM resale_statuses').all().map((r) => [r.id, r.at, r.status]),
+      [['x', T2, 'RESERVED']],
+    );
+    again.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

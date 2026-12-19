@@ -96,7 +96,6 @@ export const EN_H = {
   'vn.flood.mh': 'Marhaba declares flood damage: the confidence is low.',
   'vn.no_start.mh': 'Marhaba declares that the engine does not start: the confidence is low.',
   'w.conf.declared': 'What Marhaba declares (a flood, an engine that does not start) makes the analysis uncertain.',
-  'b.hammerHowMh': "Raynlens does not record Marhaba's results: no likely price for its cars yet.",
   'adv.goodHall': 'Bid up to {max}. At the starting price, you would make about {profit} after all costs: the bidding at the sale decides the rest.',
   'adv.thinHall': 'Thin margin. Do not go above {max}: at the starting price, you would make about {profit} after costs.',
   'adv.overHall': 'The starting price is already above your max of {max}. We would let this one go.',
@@ -154,6 +153,43 @@ export const EN_H = {
   'b.depositMh':
     'Marhaba asks a refundable deposit of {aed} to bid in the hall (the red paddle): up to 4 cars, or 100,000 AED in all. Online, 5,000 AED lets you bid up to 70,000 AED on a car.',
   'b.payMh': 'Pay in full within 7 days of the sale. From the 11th day, storage costs 25 AED a day.',
+  // Recent sales of cars like this one (screens/car/recent.tsx)
+  'rs.title': 'Recent sales',
+  'rs.sub': 'Cars like this one: the same model, built within {n|one:a year|other:# years} of it.',
+  'rs.auction': 'At auction',
+  'rs.auctionCap': 'Auction results of cars like this one',
+  'rs.auctionNone': 'No car like this one has closed at auction yet.',
+  'rs.auctionOne': 'A car like this one closed at this price.',
+  'rs.auctionSum': '{n|one:# car like this one|other:# cars like this one} closed in this range.',
+  'rs.yourMax': 'Your recommended max bid: {aed}.',
+  'rs.yourOffer': 'Your recommended max offer: {aed}.',
+  'rs.auctionHow':
+    "The last bid when the lot closed, followed to the end by Raynlens. The sale stays subject to the seller's approval: Emirates Auction does not publish the final price.",
+  'rs.fromEaMh': 'Marhaba does not publish the prices its cars reach: these results come from Emirates Auction.',
+  'rs.fromEaAw': 'Al Wataneya keeps the offers hidden and publishes no winning price: these results come from Emirates Auction.',
+  'rs.thDate': 'Date',
+  'rs.thBids': 'Bids',
+  'rs.thLast': 'Last bid',
+  'rs.bids': '{n|one:# bid|other:# bids}',
+  'rs.import': 'Imported',
+  'rs.accident': 'Accident',
+  'rs.resale': 'Resale · Cars24',
+  'rs.resaleCap': 'Cars24 listings like this one that left the site',
+  'rs.resaleNone': 'No car like this one has left Cars24 yet.',
+  'rs.goneSum': '{n|one:# car like this one left Cars24.|other:# cars like this one left Cars24.}',
+  'rs.reservedSum': '{r|one:# was reserved by a buyer just before: most likely sold.|other:# were reserved by a buyer just before: most likely sold.}',
+  'rs.thStatus': 'Status',
+  'rs.thPrice': 'Last price',
+  'rs.reserved': 'Reserved, then gone',
+  'rs.gone': 'Gone',
+  'rs.resaleHow':
+    'The last asking price on Cars24, which sells at the price it shows, warranty included. Reserved: a buyer had paid a refundable deposit, so the car was most likely sold. Gone: sold, or taken down by the seller.',
+  // The method page: recent sales (screens/Method.tsx)
+  'me.recent.t': 'Recent sales',
+  'me.recent.d':
+    "Cars like this one (the same model, built within a year of it, or two when there are too few) and what became of them. At auction: the Emirates Auction lots Raynlens followed to their close, with their last bid; the seller still has to approve the sale, and Marhaba and Al Wataneya publish no prices. On Cars24: the listings that left the site, with their last asking price; one a buyer had reserved just before was most likely sold. They are there to compare with: they change no number of the analysis.",
+  'me.recent.s':
+    'Here: {r|zero:no auction result yet|one:# auction result|other:# auction results} and {d|zero:no Cars24 listing gone yet|one:# Cars24 listing gone|other:# Cars24 listings gone}.',
 } as const;
 
 export type HKey = keyof typeof EN_H;
@@ -248,7 +284,6 @@ export const FR_H: Record<HKey, string> = {
   'vn.flood.mh': "Marhaba déclare des dégâts d'inondation : la confiance est faible.",
   'vn.no_start.mh': 'Marhaba déclare que le moteur ne démarre pas : la confiance est faible.',
   'w.conf.declared': "Ce que Marhaba déclare (une inondation, un moteur qui ne démarre pas) rend l'analyse incertaine.",
-  'b.hammerHowMh': 'Raynlens ne relève pas les résultats de Marhaba : pas encore de prix probable pour ses voitures.',
   'adv.goodHall': "Enchérissez jusqu'à {max}. À la mise à prix, vous gagneriez environ {profit} après tous les frais : les enchères de la vente décideront du reste.",
   'adv.thinHall': 'Marge faible. Ne dépassez pas {max} : à la mise à prix, vous gagneriez environ {profit} après les frais.',
   'adv.overHall': 'La mise à prix dépasse déjà votre maximum de {max}. Mieux vaut passer votre tour.',
@@ -306,4 +341,42 @@ export const FR_H: Record<HKey, string> = {
   'b.depositMh':
     "Marhaba demande une caution remboursable de {aed} pour enchérir en salle (le carton rouge) : jusqu'à 4 voitures, ou 100 000 AED en tout. En ligne, 5 000 AED permettent d'enchérir jusqu'à 70 000 AED par voiture.",
   'b.payMh': 'Paiement complet sous 7 jours après la vente. À partir du 11e jour, le gardiennage coûte 25 AED par jour.',
+  // Ventes récentes de voitures comme celle-ci (screens/car/recent.tsx)
+  'rs.title': 'Ventes récentes',
+  'rs.sub': 'Des voitures comme celle-ci : même modèle, à {n|one:un an|other:# ans} près.',
+  'rs.auction': 'Aux enchères',
+  'rs.auctionCap': "Résultats d'enchères de voitures comme celle-ci",
+  'rs.auctionNone': "Aucune voiture comme celle-ci ne s'est encore arrêtée aux enchères.",
+  'rs.auctionOne': "Une voiture comme celle-ci s'est arrêtée à ce prix.",
+  'rs.auctionSum': '{n|one:# voiture comme celle-ci s’est arrêtée|other:# voitures comme celle-ci se sont arrêtées} dans cette fourchette.',
+  'rs.yourMax': 'Votre enchère max conseillée : {aed}.',
+  'rs.yourOffer': 'Votre offre max conseillée : {aed}.',
+  'rs.auctionHow':
+    "La dernière enchère à la clôture du lot, suivie jusqu'au bout par Raynlens. La vente reste soumise à l'accord du vendeur : Emirates Auction ne publie pas le prix final.",
+  'rs.fromEaMh': "Marhaba ne publie pas les prix atteints par ses voitures : ces résultats viennent d'Emirates Auction.",
+  'rs.fromEaAw': "Al Wataneya garde les offres cachées et ne publie aucun prix gagnant : ces résultats viennent d'Emirates Auction.",
+  'rs.thDate': 'Date',
+  'rs.thBids': 'Offres',
+  'rs.thLast': 'Dernière enchère',
+  'rs.bids': '{n|one:# offre|other:# offres}',
+  'rs.import': 'Importée',
+  'rs.accident': 'Accidentée',
+  'rs.resale': 'En revente · Cars24',
+  'rs.resaleCap': 'Annonces Cars24 de voitures comme celle-ci, parties du site',
+  'rs.resaleNone': "Aucune voiture comme celle-ci n'a encore quitté Cars24.",
+  'rs.goneSum': '{n|one:# voiture comme celle-ci a quitté Cars24.|other:# voitures comme celle-ci ont quitté Cars24.}',
+  'rs.reservedSum':
+    '{r|one:# était réservée par un acheteur juste avant : très probablement vendue.|other:# étaient réservées par un acheteur juste avant : très probablement vendues.}',
+  'rs.thStatus': 'Statut',
+  'rs.thPrice': 'Dernier prix',
+  'rs.reserved': 'Réservée puis partie',
+  'rs.gone': 'Partie',
+  'rs.resaleHow':
+    'Le dernier prix affiché sur Cars24, qui vend au prix affiché, garantie comprise. Réservée : un acheteur avait versé un acompte remboursable, la voiture est très probablement vendue. Partie : vendue, ou retirée par le vendeur.',
+  // La page Méthode : ventes récentes (screens/Method.tsx)
+  'me.recent.t': 'Ventes récentes',
+  'me.recent.d':
+    "Des voitures comme celle-ci (même modèle, à un an près, ou deux quand elles sont trop peu nombreuses) et ce qu'elles sont devenues. Aux enchères : les lots d'Emirates Auction que Raynlens a suivis jusqu'à leur clôture, avec leur dernière enchère ; la vente reste soumise à l'accord du vendeur, et Marhaba et Al Wataneya ne publient aucun prix. Sur Cars24 : les annonces parties du site, avec leur dernier prix ; celle qu'un acheteur avait réservée juste avant est très probablement vendue. Elles servent à comparer : elles ne changent aucun chiffre de l'analyse.",
+  'me.recent.s':
+    "Ici : {r|zero:aucun résultat d'enchères pour l'instant|one:# résultat d'enchères|other:# résultats d'enchères} et {d|zero:aucune annonce Cars24 partie|one:# annonce Cars24 partie|other:# annonces Cars24 parties}.",
 };

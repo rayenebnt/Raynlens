@@ -5,6 +5,7 @@ import { Locked } from '../components/lock';
 import { CarMeta } from './list/model';
 import { lotText } from '../lib/house';
 import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoValue, OfferVerdict, Photo, TotalCost, Verdict, WatchOuts } from './car/parts';
+import { RecentSales } from './car/recent';
 
 // Screen 4, the car analysis: the photo on the left, the verdict on the right, details below.
 // Screen 5 is the same page for a visitor or a free account: the paid figures blur and the offers take the advice's place.
@@ -59,6 +60,7 @@ export function CarPage({ id }: { id: string }) {
           <div className="cmore">
             <WatchOuts car={car} />
             <Details car={car} />
+            <RecentSales car={car} />
             {valued ? <Breakdown car={car} /> : offer ? <Breakdown car={offer} offer /> : <Costs car={car} />}
           </div>
         </div>

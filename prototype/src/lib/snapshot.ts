@@ -130,6 +130,51 @@ export interface ResaleValue {
   nearest?: number;
 }
 
+/**
+ * An Emirates Auction lot like the car, followed to its end by the collector (collector/src/recent.ts): its last bid when
+ * it closed. Not a confirmed sale price: the sale stays subject to the seller's approval.
+ */
+export interface AuctionResult {
+  id: number;
+  year: number;
+  km: number | null;
+  specs: 'gcc' | 'us' | 'imported' | null;
+  accident?: true;
+  /** AED. */
+  price: number;
+  bids: number;
+  /** UTC: when it closed. */
+  at: string;
+}
+
+/** A resale listing like the car that left the site: sold, or taken down; most likely sold when a buyer had reserved it. */
+export interface Departure {
+  source: 'cars24';
+  id: string;
+  year: number;
+  km: number | null;
+  variant: string | null;
+  /** AED: its last asking price. */
+  price: number;
+  reserved?: true;
+  /** UTC: the last time it was on the site, and when it was found gone. */
+  seen: string;
+  gone: string;
+}
+
+/** How cars like a lot sold lately: the closest of each kind (four at most), how many in all, the range of the results. */
+export interface RecentSales {
+  results: AuctionResult[];
+  resultsAll: number;
+  low: number | null;
+  high: number | null;
+  departures: Departure[];
+  departuresAll: number;
+  reservedAll: number;
+  /** Built within this many years of the car: one or two. */
+  years: number;
+}
+
 export type CarClass = 'A' | 'B' | 'C' | 'D';
 export type RepairOp =
   | 'tyre'
@@ -323,6 +368,8 @@ export interface SnapshotLot {
   declared?: { damage: string[]; state: string[] };
   /** Al Wataneya: its sale. Its `endsAt` is when offers close; a sealed one has no price: the offers are hidden. */
   tender?: Tender;
+  /** How cars like it sold lately; absent when none did, or when it is no running car. */
+  recent?: RecentSales;
 }
 
 /** A deposit by the highest bid it allows: Al Wataneya's 5,000 AED to bid up to 100,000, and so on. */
@@ -349,6 +396,8 @@ export interface Snapshot {
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];
   repairPrices: RepairPrices;
+  /** The recent sales the lots are compared with, in all: auction results, and listings gone (some reserved before). */
+  recentTotals?: { results: number; departures: number; reserved: number };
   live?: LiveCursor;
 }
 
