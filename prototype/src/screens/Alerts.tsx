@@ -5,17 +5,19 @@ import { BEFORE, CHANNELS, DEFAULT_ALERTS, feedOf, matchesOf, type AlertRule, ty
 import { foundersLeft, PRICE } from '../lib/plans';
 import { useEvery } from '../lib/time';
 import type { Fmt, T } from '../lib/i18n';
-import { BandIcon, HouseMark, Icon, type IconName } from '../components/bits';
+import { HouseMark, Icon, More, VerdictTag, type IconName } from '../components/bits';
+import { Locked } from '../components/lock';
 import { bandName, lotText, priceKey } from '../lib/house';
 
 // Alerts (Pro): the latest messages, the saved searches, and the reminders on followed cars.
-// Other plans see what Pro adds, with the sample searches of a Pro account as a preview.
+// Other plans see what Pro adds, with the sample searches of a Pro account as a preview, their figures hidden.
+
+/** The latest alerts in view; the older ones behind « Voir ». */
+const FEED_SHOWN = 3;
 
 export function Alerts() {
-  const { t, account, alerts, watched } = useApp();
+  const { t, account } = useApp();
   const pro = isPro(account.plan);
-  const active = alerts.rules.filter((r) => r.on);
-  const found = new Set(active.flatMap((r) => matchesOf(r).map((c) => c.id))).size;
 
   return (
     <main id="main" className="al">
@@ -30,22 +32,6 @@ export function Alerts() {
             </h1>
             <p className="cal__lead">{t('al.lead')}</p>
           </div>
-          {pro && (
-            <dl className="stats">
-              <div>
-                <dt className="lbl">{t('al.active')}</dt>
-                <dd className="num">{active.length}</dd>
-              </div>
-              <div>
-                <dt className="lbl">{t('al.matchesStat')}</dt>
-                <dd className="num">{found}</dd>
-              </div>
-              <div>
-                <dt className="lbl">{t('al.followedStat')}</dt>
-                <dd className="num">{watched.size}</dd>
-              </div>
-            </dl>
-          )}
         </div>
       </section>
       {pro ? <ProAlerts /> : <LockedAlerts />}
@@ -71,11 +57,22 @@ function ProAlerts() {
             {t('al.recent')}
           </h2>
           {feed.length ? (
-            <ul className="feed">
-              {feed.map((item) => (
-                <FeedRow key={item.id} item={item} now={now} isNew={item.at > seenAt} />
-              ))}
-            </ul>
+            <>
+              <ul className="feed">
+                {feed.slice(0, FEED_SHOWN).map((item) => (
+                  <FeedRow key={item.id} item={item} now={now} isNew={item.at > seenAt} />
+                ))}
+              </ul>
+              {feed.length > FEED_SHOWN && (
+                <More label={t('al.moreN', { n: feed.length - FEED_SHOWN })}>
+                  <ul className="feed">
+                    {feed.slice(FEED_SHOWN).map((item) => (
+                      <FeedRow key={item.id} item={item} now={now} isNew={item.at > seenAt} />
+                    ))}
+                  </ul>
+                </More>
+              )}
+            </>
           ) : (
             <p className="alsec__none">{t('al.recentNone')}</p>
           )}
@@ -130,12 +127,12 @@ function FeedRow({ item, now, isNew }: { item: FeedItem; now: number; isNew: boo
     max: v ? f.aed(v.maxBid) : '—',
     pct: v ? f.share(c.bid / Math.max(1, v.maxBid)) : '—',
     band: bandName(c, t),
-    score: c.score ?? '—',
     n: Math.round((c.endsAt - item.at) / 60_000),
     rule: item.rule ? ruleName(item.rule, t) : '',
   };
-  // A car of a live sale does not close: the reminder is for the start of its sale.
-  const kind = item.kind === 'close' && c.hall ? 'hall' : item.kind;
+  // A car of a live sale does not close: the reminder is for the start of its sale. A car that leaves no profit at any
+  // bid says so, rather than naming a max bid of nothing.
+  const kind = item.kind === 'close' && c.hall ? 'hall' : item.kind === 'over' && v && v.maxBid <= 0 ? 'overNone' : item.kind;
   return (
     <li className={cx('feed__i', `is-${item.kind}`, isNew && 'is-new')}>
       <span className="feed__ic" aria-hidden="true">
@@ -237,24 +234,15 @@ function RuleCard({ rule, preview = false }: { rule: AlertRule; preview?: boolea
   );
 }
 
+/** A car a search found: its name, and its verdict with the max bid. */
 function MatchRow({ car }: { car: Car }) {
-  const { t, f } = useApp();
   return (
     <li className="mrow">
       <a className="mrow__name" href={lotHref(car.id)}>
         <HouseMark house={car.house} />
         {car.name} {car.year}
       </a>
-      <span className="mrow__lot num">{lotText(car, t)}</span>
-      <span className="mrow__likely num">
-        <span className="sr">{t('v.maxBid')}: </span>
-        {isValued(car) ? f.aedK(car.maxBid) : '—'}
-      </span>
-      <span className={cx('mrow__score num', `is-${car.band}`)}>
-        <BandIcon band={car.band} size={9} />
-        {car.score ?? '–'}
-        <span className="sr">{bandName(car, t)}</span>
-      </span>
+      <VerdictTag car={car} />
     </li>
   );
 }
@@ -331,7 +319,7 @@ function CarAlertsCard() {
               <a className="calerts__name" href={lotHref(c.id)}>
                 {c.name}
               </a>
-              <span className="calerts__at num">{!isValued(c) || c.bid >= c.maxBid ? t('al.carFinal') : t('al.carAt', { aed: f.aedK(c.maxBid) })}</span>
+              <span className="calerts__at num">{!isValued(c) || c.bid >= c.maxBid ? t('al.carFinal') : t('al.carAt', { aed: f.aed(c.maxBid) })}</span>
               <button type="button" className="ib" aria-label={t('al.carRemove', { name: c.name })} onClick={() => toggleCarAlert(c.id)}>
                 <Icon name="close" size={18} />
               </button>
@@ -388,11 +376,13 @@ function LockedAlerts() {
           <p className="alsec__sub">{t('al.previewD')}</p>
         </div>
         <div className="alpreview__in" inert>
-          <ul className="rules">
-            {DEFAULT_ALERTS.rules.map((r) => (
-              <RuleCard key={r.id} rule={r} preview />
-            ))}
-          </ul>
+          <Locked on>
+            <ul className="rules">
+              {DEFAULT_ALERTS.rules.map((r) => (
+                <RuleCard key={r.id} rule={r} preview />
+              ))}
+            </ul>
+          </Locked>
         </div>
       </section>
     </div>

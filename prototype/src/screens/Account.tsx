@@ -10,7 +10,6 @@ import {
   load,
   lotHref,
   MERCHANT_HREF,
-  METHOD_HREF,
   PRICING_HREF,
   save,
   useApp,
@@ -102,7 +101,7 @@ function AccountBody() {
       </div>
       <aside className="alside">
         <Prefs />
-        <MoreCard />
+        <ExtCard />
         <AccountCard />
       </aside>
     </div>
@@ -148,12 +147,12 @@ function PlanCard({ now }: { now: number }) {
   if (pass) lines.push(t('ac.passPaid', { aed: price, date: f.long(a.since) }));
   if (sub) {
     const each = a.plan === 'pro' && a.billing === 'year' ? t('ac.perYear', { aed: price }) : t('ac.perMonth', { aed: price });
-    const extra = a.plan === 'merchant' ? t('ac.seatsLine') : a.founder ? t('ac.founderLock') : '';
+    const extra = a.plan === 'merchant' ? t('ac.seatsLine') : '';
     lines.push(extra ? `${each} · ${extra}` : each);
     if (a.ends) lines.push(t('ac.endsD', { plan: word, date }));
     else if (a.plan === 'merchant' && a.toPro)
       lines.push(t('ac.toProD', { date, aed: f.aed(priceOf({ plan: 'pro', billing: 'month' }, a)) }));
-    else lines.push(t('ac.next', { date, aed: price }));
+    else lines.push(t('ac.next', { date }));
   }
 
   const merchantLink = (
@@ -255,7 +254,6 @@ function PlanCard({ now }: { now: number }) {
         {cancel}
       </>
     );
-    if (a.billing === 'month' && a.founder) note = t('ac.founderYear');
   }
 
   return (
@@ -538,34 +536,17 @@ function Prefs() {
   );
 }
 
-/** Merchant and the method: where to go next from the account. */
-function MoreCard() {
+/** The extension, the one place to go next from the account: the plan card leads to Merchant, the footer to the method. */
+function ExtCard() {
   const { t, account } = useApp();
   const ext = useExtension();
-  const merchant = account.plan === 'merchant';
   return (
-    <section className="alcard" aria-label={`${t('xs.link')} · ${t('plan.merchant')} · ${t('ac.methodT')}`}>
+    <section className="alcard" aria-label={t('xs.link')}>
       <a className="arow arow--big" href={EXTENSION_HREF}>
         <Icon name="puzzle" size={20} />
         <span>
           <b>{t('xs.link')}</b>
           <small>{ext.on ? t('xs.rowOn') : isPro(account.plan) ? t('xs.rowIn') : t('xs.rowLock')}</small>
-        </span>
-        <Icon name="right" size={16} />
-      </a>
-      <a className="arow arow--big" href={MERCHANT_HREF}>
-        <Icon name="users" size={20} />
-        <span>
-          <b>{merchant ? t('mc.title') : t('plan.merchant')}</b>
-          <small>{merchant ? t('ac.mcOwn') : t('ac.mcD')}</small>
-        </span>
-        <Icon name="right" size={16} />
-      </a>
-      <a className="arow arow--big" href={METHOD_HREF}>
-        <Icon name="chart" size={20} />
-        <span>
-          <b>{t('ac.methodT')}</b>
-          <small>{t('ac.methodD')}</small>
         </span>
         <Icon name="right" size={16} />
       </a>

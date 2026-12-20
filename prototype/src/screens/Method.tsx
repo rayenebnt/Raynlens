@@ -1,16 +1,22 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { RECORDING_SINCE, REPAIR_PRICES, VALUED, type Conf, type RepairOp, type Valued } from '../lib/data';
+import { basisOf, RECORDING_SINCE, REPAIR_PRICES, VALUED, type Conf, type RepairOp, type Valued } from '../lib/data';
+import { outlayAt } from '../lib/money';
 import { cx, lotHref, SAMPLE_LOT, useApp } from '../lib/app';
 import { BUCKETS, BY_CONF, isWithin10, latestResults, MEDIAN_GAP, shareOf, TRACK_SINCE, TRACK_TOTAL, WITHIN_10, type Bucket } from '../lib/track';
 import type { Fmt, T } from '../lib/i18n';
-import { Icon, type IconName } from '../components/bits';
+import { Icon, More, type IconName } from '../components/bits';
 import { Tpl } from '../components/lock';
+import { priceOfCost } from './car/parts';
 
 // Method and accuracy: what each number of an analysis means, on a real lot; how close our likely price will come
-// to the final hammer price (sample figures until the recorded results); and where the data comes from.
+// to the final hammer price (sample figures until the recorded results); and where the data comes from. What a reader
+// needs first is in view; the rest waits behind « Voir le détail ».
 
-type Def = 'resale' | 'likely' | 'recent' | 'costs' | 'profit' | 'max' | 'score' | 'conf';
-const DEFS: Def[] = ['resale', 'likely', 'recent', 'costs', 'profit', 'max', 'score', 'conf'];
+type Def = 'verdict' | 'max' | 'total' | 'profit' | 'resale' | 'match' | 'costs' | 'likely' | 'recent' | 'conf';
+/** The verdict and its three figures, in the car page's order, then what the resale value rests on. */
+const MAIN: Def[] = ['verdict', 'max', 'total', 'profit', 'resale'];
+/** The rest, behind « Voir le détail »: how cars are matched first, then the costs and what else a reader may check. */
+const DETAIL: Def[] = ['match', 'costs', 'likely', 'recent', 'conf'];
 const BARS: Record<Conf, number> = { high: 3, medium: 2, low: 1 };
 
 export function MethodPage() {
@@ -49,7 +55,13 @@ export function MethodPage() {
 
 function here(k: Def, car: Valued, t: T, f: Fmt) {
   const v = (s: string) => <b className="num">{s}</b>;
+  // The total cost and the profit as the car page counts them.
+  const total = outlayAt(basisOf(car), priceOfCost(car).price).total;
   switch (k) {
+    case 'verdict':
+      return <Tpl text={t('me.verdict.s')} parts={{ band: <b>{t(`band.${car.band}`)}</b> }} />;
+    case 'total':
+      return <Tpl text={t('me.total.s')} parts={{ aed: v(f.aed(total)) }} />;
     case 'resale':
       return <Tpl text={t('me.resale.s', { n: car.compsTotal, aed: '{aed}' })} parts={{ aed: v(f.aed(car.resale)) }} />;
     case 'likely':
@@ -59,18 +71,20 @@ function here(k: Def, car: Valued, t: T, f: Fmt) {
     case 'costs':
       return <Tpl text={t('me.costs.s')} parts={{ aed: v(f.aed(car.costs)) }} />;
     case 'profit':
-      return <Tpl text={t('me.profit.s')} parts={{ aed: v(f.aed(car.profit, true)), pct: v(f.pct(car.margin)) }} />;
+      return (
+        <Tpl text={t('me.profit.s')} parts={{ aed: v(f.aed(car.resale - total, true)), pct: v(f.pct((car.resale - total) / Math.max(1, total))) }} />
+      );
     case 'max':
       return <Tpl text={t('me.max.s')} parts={{ aed: v(f.aed(car.maxBid)) }} />;
-    case 'score':
-      return <Tpl text={t('me.score.s')} parts={{ score: v(String(car.score)), band: t(`band.${car.band}`) }} />;
     case 'conf':
       return <Tpl text={t('me.conf.s')} parts={{ conf: <b>{t(`conf.${car.conf}`)}</b> }} />;
+    case 'match':
+      return null;
   }
 }
 
 function Numbers({ car }: { car: Valued }) {
-  const { t, f } = useApp();
+  const { t } = useApp();
   return (
     <section className="alsec" aria-labelledby="me-num">
       <div>
@@ -92,22 +106,36 @@ function Numbers({ car }: { car: Valued }) {
         </p>
       </div>
       <ol className="medefs">
-        {DEFS.map((k, i) => (
-          <li key={k} className="medef">
-            <h3 className="medef__t">
-              <span className="medef__n num" aria-hidden="true">
-                {String(i + 1).padStart(2, '0')}
-              </span>
-              {t(`me.${k}.t`)}
-            </h3>
-            <div className="medef__b">
-              <p>{t(`me.${k}.d`, { date: f.long(RECORDING_SINCE) })}</p>
-              <p className="medef__here">{here(k, car, t, f)}</p>
-            </div>
-          </li>
+        {MAIN.map((k, i) => (
+          <DefItem key={k} k={k} n={i + 1} car={car} />
         ))}
       </ol>
+      <More>
+        <ol className="medefs" start={MAIN.length + 1}>
+          {DETAIL.map((k, i) => (
+            <DefItem key={k} k={k} n={MAIN.length + i + 1} car={car} />
+          ))}
+        </ol>
+      </More>
     </section>
+  );
+}
+
+function DefItem({ k, n, car }: { k: Def; n: number; car: Valued }) {
+  const { t, f } = useApp();
+  return (
+    <li className="medef">
+      <h3 className="medef__t">
+        <span className="medef__n num" aria-hidden="true">
+          {String(n).padStart(2, '0')}
+        </span>
+        {t(`me.${k}.t`)}
+      </h3>
+      <div className="medef__b">
+        <p>{t(`me.${k}.d`, { date: f.long(RECORDING_SINCE) })}</p>
+        {k !== 'match' && <p className="medef__here">{here(k, car, t, f)}</p>}
+      </div>
+    </li>
   );
 }
 
@@ -145,64 +173,67 @@ function RepairPrices() {
         <h2 className="alsec__t" id="me-rep">
           {t('me.rep.t')}
         </h2>
+        <p className="alsec__sub">{t('me.rep.short')}</p>
+      </div>
+      <More>
         <div className="merep__txt">
           <p>{t('me.rep.d', { years: rp.tyreLifeYears })}</p>
           <p>{t('me.rep.check')}</p>
           <p>{t('me.rep.typ', { n: f.num(rp.inspected) })}</p>
         </div>
-      </div>
-      <div className="merep__scroll">
-        <table className="tbl tbl--prices">
-          <caption className="merep__cap">{t('me.rep.table')}</caption>
-          <thead>
-            <tr>
-              <th scope="col">{t('me.rep.th.op')}</th>
-              {CLASSES.map((c) => (
-                <th scope="col" className="ta-e" key={c}>
-                  {keepHyphens(t(`rp.class.${c}`))}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          {ops.map((op) => {
-            const p = rp.prices[op];
-            return (
-              <tbody key={op}>
-                <tr>
-                  <th scope="row">
-                    {t(`rp.op.${op}`)}
-                    <small>{t('me.rep.per', { unit: t(`rp.unit.${p.unit}`) })}</small>
-                    {CHECK_ONLY.has(op) && <small>{t(`rp.worst.${op as 'engine'}`)}</small>}
+        <div className="merep__scroll">
+          <table className="tbl tbl--prices">
+            <caption className="merep__cap">{t('me.rep.table')}</caption>
+            <thead>
+              <tr>
+                <th scope="col">{t('me.rep.th.op')}</th>
+                {CLASSES.map((c) => (
+                  <th scope="col" className="ta-e" key={c}>
+                    {keepHyphens(t(`rp.class.${c}`))}
                   </th>
-                  {CLASSES.map((c) => (
-                    <td className="num ta-e" key={c} data-label={t(`rp.class.${c}`)}>
-                      <span>{p[c][0] === p[c][1] ? f.num(p[c][0]) : `${f.num(p[c][0])}–${f.num(p[c][1])}`}</span>
-                      {p.worst && <small className="merep__worst">{t('me.rep.worst', { aed: f.num(p.worst[c]) })}</small>}
+                ))}
+              </tr>
+            </thead>
+            {ops.map((op) => {
+              const p = rp.prices[op];
+              return (
+                <tbody key={op}>
+                  <tr>
+                    <th scope="row">
+                      {t(`rp.op.${op}`)}
+                      <small>{t('me.rep.per', { unit: t(`rp.unit.${p.unit}`) })}</small>
+                      {CHECK_ONLY.has(op) && <small>{t(`rp.worst.${op as 'engine'}`)}</small>}
+                    </th>
+                    {CLASSES.map((c) => (
+                      <td className="num ta-e" key={c} data-label={t(`rp.class.${c}`)}>
+                        <span>{p[c][0] === p[c][1] ? f.num(p[c][0]) : `${f.num(p[c][0])}–${f.num(p[c][1])}`}</span>
+                        {p.worst && <small className="merep__worst">{t('me.rep.worst', { aed: f.num(p.worst[c]) })}</small>}
+                      </td>
+                    ))}
+                  </tr>
+                  <tr className="merep__srcrow">
+                    <td colSpan={CLASSES.length + 1}>
+                      <div className="merep__src">
+                        <span className="merep__srclbl">{t('me.rep.th.src')}</span>
+                        {bySite(p.sources).map(([site, pages]) => (
+                          <span key={site} className="merep__site">
+                            {pages.map((s, i) => (
+                              <a key={s.url} className="link" href={s.url} target="_blank" rel="noreferrer" title={s.quote}>
+                                {i === 0 ? site : i + 1}
+                              </a>
+                            ))}
+                          </span>
+                        ))}
+                      </div>
                     </td>
-                  ))}
-                </tr>
-                <tr className="merep__srcrow">
-                  <td colSpan={CLASSES.length + 1}>
-                    <div className="merep__src">
-                      <span className="merep__srclbl">{t('me.rep.th.src')}</span>
-                      {bySite(p.sources).map(([site, pages]) => (
-                        <span key={site} className="merep__site">
-                          {pages.map((s, i) => (
-                            <a key={s.url} className="link" href={s.url} target="_blank" rel="noreferrer" title={s.quote}>
-                              {i === 0 ? site : i + 1}
-                            </a>
-                          ))}
-                        </span>
-                      ))}
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            );
-          })}
-        </table>
-      </div>
-      <p className="alsec__sub">{t('me.rep.note')}</p>
+                  </tr>
+                </tbody>
+              );
+            })}
+          </table>
+        </div>
+        <p className="alsec__sub">{t('me.rep.note')}</p>
+      </More>
     </section>
   );
 }
@@ -245,9 +276,6 @@ function Accuracy() {
           <dd className="mekpis__s">{t('me.k3s')}</dd>
         </div>
       </dl>
-      <Distribution />
-      <ByConfidence />
-      <Latest />
       <div className="acard">
         <h3 className="acard__t">{t('me.missT')}</h3>
         <ul className="memiss">
@@ -256,6 +284,11 @@ function Accuracy() {
           ))}
         </ul>
       </div>
+      <More>
+        <Distribution />
+        <ByConfidence />
+        <Latest />
+      </More>
     </section>
   );
 }

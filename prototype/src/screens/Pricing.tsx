@@ -1,7 +1,7 @@
 import { useApp } from '../lib/app';
-import { CompareTable, Founders, Inspect, PayInfo, PlanCards } from './plans';
+import { CompareTable, PayLine, PlanCards } from './plans';
 
-// Screen 6: the five plans, Pro first in weight, the founding members' offer, and how payment works.
+// Screen 6: the five plans, Pro first in weight, how payment works in one line, and the comparison behind « Voir le détail ».
 
 export function Pricing() {
   const { t } = useApp();
@@ -16,11 +16,9 @@ export function Pricing() {
         </div>
       </section>
       <div className="wrap pbody">
-        <Founders />
         <PlanCards idp="pr" />
-        <Inspect />
+        <PayLine />
         <CompareTable />
-        <PayInfo />
       </div>
     </main>
   );

@@ -62,10 +62,6 @@ export function ExtensionPage() {
                 {t('xs.m1')}
               </li>
               <li>
-                <Icon name="check" size={16} />
-                {t('xs.m2')}
-              </li>
-              <li>
                 <Icon name="shield" size={16} />
                 {t('x.legal')}
               </li>
@@ -278,7 +274,7 @@ function Faq() {
         {t('faq.t')}
       </h2>
       <div className="faq__list">
-        {[1, 2, 3, 4, 5].map((n) => (
+        {[1, 2, 4].map((n) => (
           <details key={n} className="qa">
             <summary>
               {t(`xs.q${n}` as Key)}

@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 // The extension's service worker. It opens the side panel from the toolbar button, hands the content script the compact
-// data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and writes the open lot's score on the toolbar button. The data come from the Raynlens server when
+// data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and marks the toolbar button with the open lot's verdict. The data come from the Raynlens server when
 // the extension was built for one (RAYNLENS_SERVER), else from those it carries. Nothing about the reader leaves the
 // browser: the server is only asked for the lots of the sale.
 

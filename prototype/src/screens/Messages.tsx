@@ -60,7 +60,6 @@ const carVars = (c: Valued, t: T, f: Fmt) => ({
   max: f.aed(c.maxBid),
   pct: f.share(c.bid / Math.max(1, c.maxBid)),
   band: t(`band.${c.band}`),
-  score: c.score,
   n: 10,
 });
 
@@ -226,7 +225,7 @@ function WaPanel() {
       k: 'match',
       name: 'raynlens_match',
       text: 'ms.wa.match',
-      vals: [ruleName(s.rule, t), s.match.name, s.match.id, String(s.match.score), f.aed(s.match.maxBid), t('ago.day', { day: f.day(s.match.endsAt), time: f.time(s.match.endsAt) })],
+      vals: [ruleName(s.rule, t), s.match.name, s.match.id, t(`band.${s.match.band}`), f.aed(s.match.maxBid), t('ago.day', { day: f.day(s.match.endsAt), time: f.time(s.match.endsAt) })],
       at: s.now - 72 * MIN,
     },
     { k: 'close', name: 'raynlens_closing', text: 'ms.wa.close', vals: [s.close.name, s.close.id, '10', f.aed(s.close.bid), f.aed(s.close.maxBid)], at: s.now - 20 * MIN },
@@ -457,14 +456,14 @@ function mailOf(k: Mail, s: Samples, t: T, f: Fmt, owner: string): MailView {
       const cars = s.matches.slice(0, 3);
       return {
         subject: t('ms.e.match.s', { n: s.matches.length, rule }),
-        preview: t('ms.e.match.p', { day: f.day(s.today), score: cars[0]?.score ?? 0 }),
+        preview: t('ms.e.match.p', { day: f.day(s.today) }),
         when: t('ms.w.matchE'),
         who: t('plan.pro'),
         pro: true,
         body: (
           <>
             <p className="em__h">{t('ms.e.match.h')}</p>
-            <p>{t('ms.e.match.p', { day: f.day(s.today), score: cars[0]?.score ?? 0 })}</p>
+            <p>{t('ms.e.match.p', { day: f.day(s.today) })}</p>
             <ul className="em__cars">
               {cars.map((c) => (
                 <li key={c.id}>
@@ -473,7 +472,7 @@ function mailOf(k: Mail, s: Samples, t: T, f: Fmt, owner: string): MailView {
                     {[c.year, c.km !== null ? f.km(c.km) : null, lotText(c, t)].filter((x) => x !== null).join(' · ')}
                   </span>
                   <span className="num">
-                    {t('ms.e.score', { score: c.score })} · {t('ms.e.max', { aed: f.aed(c.maxBid) })}
+                    {t(`band.${c.band}`)} · {t('ms.e.max', { aed: f.aed(c.maxBid) })}
                   </span>
                 </li>
               ))}

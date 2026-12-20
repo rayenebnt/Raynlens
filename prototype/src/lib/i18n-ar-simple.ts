@@ -29,6 +29,8 @@ export const AR_SIMPLE: Record<SimpleKey, string> = {
   'v.seeCalc': 'اعرض تفاصيل الحساب',
   'fold.show': 'اعرض',
   'fold.hide': 'أخفِ',
+  'more.show': 'اعرض التفاصيل',
+  'more.hide': 'أخفِ التفاصيل',
   'w.more': '{n|one:نقطة أخرى|two:نقطتان أخريان|few:# نقاط أخرى|many:# نقطة أخرى|other:# نقطة أخرى}',
   'w.less': 'اعرض أقل',
   'vt.max': 'الأقصى {aed}',

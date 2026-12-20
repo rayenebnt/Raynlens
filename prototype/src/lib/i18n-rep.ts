@@ -129,6 +129,7 @@ export const EN_REP = {
     'Most lots link an inspection report by Car Check: item by item, what the inspector saw. We read each remark and turn it into a repair. Tyres made {years} years ago or more, cracked or expired, are replaced: past five years they fail the UAE vehicle test. A leaking shock absorber is replaced with its pair, a cracked bumper is repaired and painted, faded headlights are restored. Each repair is priced from prices published in the UAE, for the class of the car, and counted at the middle of its range.',
   'me.rep.check':
     'What was not checked (an engine that did not start, an air conditioning not tried) counts a garage diagnosis, and its worst case only in the high end of the range. Wear (a worn gear knob, rusty brake discs) and old repairs are shown, not counted. Signs of a flood and an engine that did not start lower the confidence: no repair price covers them.',
+  'me.rep.short': "We read each lot's inspection report and turn every remark into a repair, priced from published UAE prices. Without a report, a car gets the usual repairs of cars of its class and age.",
   'me.rep.typ': 'Lots without a report get the median of the inspected cars of the same class and age ({n} cars read so far), said as such on their analysis.',
   'me.rep.table': 'Prices by repair and class of car',
   'me.rep.th.op': 'Repair',
@@ -282,6 +283,7 @@ export const FR_REP: Record<RpKey, string> = {
     "La plupart des lots renvoient à un rapport d'inspection de Car Check : élément par élément, ce que l'inspecteur a vu. Nous lisons chaque remarque et la traduisons en réparation. Les pneus fabriqués il y a {years} ans ou plus, fissurés ou périmés, sont remplacés : au-delà de cinq ans, ils font échouer le contrôle technique aux Émirats. Un amortisseur qui fuit est remplacé avec son pareil, un pare-chocs fissuré est réparé et peint, des phares ternis sont rénovés. Chaque réparation est chiffrée d'après des prix publiés aux Émirats, pour la catégorie de la voiture, et comptée au milieu de sa fourchette.",
   'me.rep.check':
     "Ce qui n'a pas été vérifié (un moteur qui n'a pas démarré, une climatisation pas essayée) compte un diagnostic en garage, et son pire cas seulement dans le haut de la fourchette. L'usure (un pommeau usé, des disques rouillés) et les anciennes réparations sont montrées, pas comptées. Des signes d'inondation et un moteur qui n'a pas démarré abaissent la confiance : aucun prix de réparation ne les couvre.",
+  'me.rep.short': "Nous lisons le rapport d'inspection de chaque lot et traduisons chaque remarque en réparation, chiffrée d'après des prix publiés aux Émirats. Sans rapport, une voiture reçoit les réparations habituelles des voitures de sa catégorie et de son âge.",
   'me.rep.typ': "Les lots sans rapport reçoivent la médiane des voitures inspectées de la même catégorie et du même âge ({n} voitures lues à ce jour), indiquée comme telle sur leur analyse.",
   'me.rep.table': 'Prix par réparation et catégorie de voiture',
   'me.rep.th.op': 'Réparation',

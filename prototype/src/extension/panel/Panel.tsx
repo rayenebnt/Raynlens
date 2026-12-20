@@ -126,7 +126,7 @@ function useSees(): Sees {
   return (id: string) => isPro(account.plan) || id === SAMPLE_LOT || id === account.freeCar;
 }
 
-/** Without a subscription: the scores and verdicts show; the figures come with Pro and Merchant, through the site. */
+/** Without a subscription: the verdicts show; the figures come with Pro and Merchant, through the site. */
 function Access() {
   const { t, account, open } = useApp();
   if (isPro(account.plan)) return null;

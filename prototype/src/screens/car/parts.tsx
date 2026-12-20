@@ -400,7 +400,7 @@ export const heavyWords = (car: Car, lang: Lang) =>
     .join(', ');
 
 /** The price the total cost and the profit are counted at, and the words that say which it is. */
-function priceOfCost(car: Car) {
+export function priceOfCost(car: Car) {
   const early = isEarly(car);
   // Sealed offers (Al Wataneya): at the highest offer to make, a paid figure. The car may be the one valued at that offer
   // (atOffer), which no longer reads as sealed but keeps its tender and its later value.

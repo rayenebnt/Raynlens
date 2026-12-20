@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
-import { cx, FOUNDERS, useApp, type Billing, type Paid, type Plan } from '../lib/app';
+import { cx, useApp, type Billing, type Paid, type Plan } from '../lib/app';
 import type { Key } from '../lib/i18n';
 import { foundersLeft, PRICE } from '../lib/plans';
-import { Icon } from '../components/bits';
+import { Icon, More } from '../components/bits';
 
 // The plans, shared by the home page and the pricing page.
 
@@ -32,6 +32,7 @@ function PlanCard({ plan, idp, billing, setBilling }: { plan: Shown; idp: string
   const pro = plan === 'pro';
   const yearly = pro && billing === 'year';
   const mine = account.plan === plan && (!pro || account.billing === billing);
+  const left = foundersLeft(account);
   const id = `${idp}-${plan}`;
 
   const price =
@@ -66,7 +67,7 @@ function PlanCard({ plan, idp, billing, setBilling }: { plan: Shown; idp: string
             ? 'pl.cta.merchant'
             : yearly
               ? 'pl.cta.pro'
-              : foundersLeft(account) > 0
+              : left > 0
                 ? 'pl.cta.founder'
                 : 'pl.cta.proMonth';
     cta = (
@@ -99,11 +100,11 @@ function PlanCard({ plan, idp, billing, setBilling }: { plan: Shown; idp: string
         <b>{f.aed(price)}</b>
         <small>{per}</small>
       </p>
-      {pro && (
+      {pro && (yearly || left > 0) && (
         <p className={cx('pcard__sub num', yearly && 'is-save')} aria-live="polite">
           {yearly
             ? `${t('pl.save')} · ${t('pl.perMonth', { aed: f.aed(Math.round(PRICE.proYear / 12)) })}`
-            : t('pl.founderLine', { aed: f.aed(PRICE.founder) })}
+            : t('pl.founderLine', { aed: f.aed(PRICE.founder), n: left })}
         </p>
       )}
 
@@ -120,96 +121,18 @@ function PlanCard({ plan, idp, billing, setBilling }: { plan: Shown; idp: string
   );
 }
 
-/** The launch offer: the first 50 Pro subscribers keep 149 AED a month. */
-export function Founders() {
-  const { t, f, account, open } = useApp();
-  const left = foundersLeft(account);
-  const taken = FOUNDERS.max - left;
-  return (
-    <section className="fm" aria-labelledby="fm-t">
-      <div className="fm__main">
-        <p className="fm__k lbl">
-          <Icon name="star" size={14} filled />
-          {t('fm.k')}
-        </p>
-        <h2 className="fm__t" id="fm-t">
-          {t('fm.t', { aed: f.aed(PRICE.founder), was: f.aed(PRICE.pro) })}
-        </h2>
-        <p className="fm__d">{t('fm.d')}</p>
-      </div>
-      <div className="fm__side">
-        <div
-          className="fm__meter"
-          role="meter"
-          aria-valuemin={0}
-          aria-valuemax={FOUNDERS.max}
-          aria-valuenow={taken}
-          aria-label={t('fm.taken', { n: taken, max: FOUNDERS.max })}
-        >
-          <i style={{ width: `${(taken / FOUNDERS.max) * 100}%` }} />
-        </div>
-        <p className="fm__left num">{t('fm.left', { n: left, max: FOUNDERS.max })}</p>
-        {account.founder ? (
-          <p className="fm__yours">
-            <Icon name="check" size={16} />
-            {t('fm.yours')}
-          </p>
-        ) : (
-          <button type="button" className="btn btn--pri" onClick={() => open({ kind: 'checkout', offer: { plan: 'pro', billing: 'month' } })}>
-            {t('fm.cta')}
-          </button>
-        )}
-      </div>
-    </section>
-  );
-}
-
-/** "Pro costs less than a single car inspection." */
-export function Inspect({ action }: { action?: ReactNode }) {
-  const { t, f } = useApp();
-  return (
-    <aside className="insp">
-      <span className="insp__ic">
-        <Icon name="gauge" size={22} />
-      </span>
-      <div className="insp__main">
-        <p className="insp__t">{t('ins.t')}</p>
-        <p className="insp__d">{t('ins.d', { aed: f.aed(PRICE.pro) })}</p>
-      </div>
-      {action}
-    </aside>
-  );
-}
-
-/** Card on the website, App Store or Google Play in the app. */
-export function PayInfo() {
+/** How payment works, in one line: by card on the website; passes once, subscriptions until cancelled. */
+export function PayLine() {
   const { t } = useApp();
   return (
-    <section className="payinfo" aria-labelledby="pay-t">
-      <h2 className="sec__title" id="pay-t">
-        {t('pr.pay.t')}
-      </h2>
-      <ul className="payinfo__list">
-        <li>
-          <Icon name="card" size={22} />
-          <p>{t('pr.pay.web')}</p>
-        </li>
-        <li>
-          <Icon name="phone" size={22} />
-          <p>{t('pr.pay.app')}</p>
-        </li>
-        <li>
-          <Icon name="check" size={22} />
-          <p>
-            {t('pr.pay.passes')} {t('pr.pay.subs')}
-          </p>
-        </li>
-      </ul>
-    </section>
+    <p className="payline">
+      <Icon name="card" size={18} />
+      <span>{t('pr.pay.line')}</span>
+    </p>
   );
 }
 
-/** What each plan includes, side by side (computer only; the cards carry the same on a phone). */
+/** What each plan includes, side by side, folded: the cards already say it (computer only; the cards carry the same on a phone). */
 export function CompareTable() {
   const { t, f, account } = useApp();
   const yes = (
@@ -238,37 +161,36 @@ export function CompareTable() {
   ];
   const prices = [f.aed(0), f.aed(PRICE.day), f.aed(PRICE.week), `${f.aed(PRICE.pro)} ${t('pl.month')}`, `${f.aed(PRICE.merchant)} ${t('pl.month')}`];
   return (
-    <section className="cmp d-only" aria-labelledby="cmp-t">
-      <h2 className="sec__title" id="cmp-t">
-        {t('cmp.title')}
-      </h2>
-      <table className="cmp__tbl">
-        <thead>
-          <tr>
-            <th scope="col" className="lbl">
-              {t('cmp.feature')}
-            </th>
-            {ORDER.map((p) => (
-              <th key={p} scope="col" className={cx(p === 'pro' && 'is-pro', account.plan === p && 'is-mine')}>
-                {t(`plan.${p}`)}
-                <small className="num">{prices[ORDER.indexOf(p)]}</small>
+    <section className="cmp d-only" aria-label={t('cmp.title')}>
+      <More label={t('cmp.title')}>
+        <table className="cmp__tbl">
+          <thead>
+            <tr>
+              <th scope="col" className="lbl">
+                {t('cmp.feature')}
               </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([k, cells]) => (
-            <tr key={k}>
-              <th scope="row">{t(k)}</th>
-              {cells.map((c, i) => (
-                <td key={i} className={cx('num', ORDER[i] === 'pro' && 'is-pro')}>
-                  {c}
-                </td>
+              {ORDER.map((p) => (
+                <th key={p} scope="col" className={cx(p === 'pro' && 'is-pro', account.plan === p && 'is-mine')}>
+                  {t(`plan.${p}`)}
+                  <small className="num">{prices[ORDER.indexOf(p)]}</small>
+                </th>
               ))}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map(([k, cells]) => (
+              <tr key={k}>
+                <th scope="row">{t(k)}</th>
+                {cells.map((c, i) => (
+                  <td key={i} className={cx('num', ORDER[i] === 'pro' && 'is-pro')}>
+                    {c}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </More>
     </section>
   );
 }

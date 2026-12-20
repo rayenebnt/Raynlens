@@ -34,6 +34,8 @@ export const EN_SIMPLE = {
   // Folded sections and the watch-outs past the first three.
   'fold.show': 'Show',
   'fold.hide': 'Hide',
+  'more.show': 'See the detail',
+  'more.hide': 'Hide the detail',
   'w.more': '{n|one:# more point|other:# more points}',
   'w.less': 'Show fewer',
   // a car's verdict in a list, and the max bid under it
@@ -72,6 +74,8 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'v.seeCalc': 'Voir le détail du calcul',
   'fold.show': 'Voir',
   'fold.hide': 'Masquer',
+  'more.show': 'Voir le détail',
+  'more.hide': 'Masquer le détail',
   'w.more': '{n|one:# autre point|other:# autres points}',
   'w.less': 'Voir moins',
   'vt.max': 'max {aed}',

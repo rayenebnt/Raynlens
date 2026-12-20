@@ -289,6 +289,24 @@ export function VerdictTag({ car, max = true, className }: { car: Car; max?: boo
   );
 }
 
+/**
+ * « Voir le détail »: what a page keeps out of sight until asked for, closed at first. `label` in place of the words
+ * "See the detail".
+ */
+export function More({ label, children, className }: { label?: string; children: ReactNode; className?: string }) {
+  const { t } = useApp();
+  return (
+    <details className={cx('more', className)}>
+      <summary className="more__btn">
+        <span className="more__show">{label ?? t('more.show')}</span>
+        <span className="more__hide">{t('more.hide')}</span>
+        <Icon name="down" size={16} />
+      </summary>
+      <div className="more__body">{children}</div>
+    </details>
+  );
+}
+
 /** "▲ Good deal" chip of the verdict; `label` in place of the band's name. */
 export function BandChip({ band, label }: { band: Band; label?: string }) {
   const { t } = useApp();

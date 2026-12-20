@@ -127,7 +127,7 @@ export const EN_S = {
   'pl.monthly': 'Monthly',
   'pl.yearly': 'Yearly',
   'pl.save': '2 months free',
-  'pl.founderLine': 'Founding members: {aed} a month',
+  'pl.founderLine': 'Founding members: {aed} a month · {n|one:# place|other:# places} left',
   'pl.cta.free': 'Create a free account',
   'pl.cta.day': `Buy the 24${NB}h pass`,
   'pl.cta.week': 'Buy the 7-day pass',
@@ -139,13 +139,6 @@ export const EN_S = {
   'pl.included': 'Included in your plan',
 
   // founding members
-  'fm.k': 'Founding members',
-  'fm.t': 'Pro at {aed} a month instead of {was}',
-  'fm.d': 'The first 50 Pro subscribers keep this price for as long as they stay subscribed.',
-  'fm.left': '{n} of {max} places left',
-  'fm.taken': '{n} of {max} places taken',
-  'fm.cta': 'Claim a founding place',
-  'fm.yours': 'You are a founding member: your price is locked.',
 
   // pricing page
   'pr.title': 'Plans and pricing',
@@ -166,11 +159,7 @@ export const EN_S = {
   'cmp.yes': 'Included',
   'cmp.no': 'Not included',
   'cmp.firstOnly': 'For the free analysis',
-  'pr.pay.t': 'Payment',
-  'pr.pay.web': 'On the website: card payment, Visa or Mastercard.',
-  'pr.pay.app': 'In the iPhone and Android app: also through the App Store or Google Play.',
-  'pr.pay.passes': 'Passes are paid once and do not renew.',
-  'pr.pay.subs': 'Pro and Merchant renew on their own. Cancel anytime from your account.',
+  'pr.pay.line': 'Card payment, Visa or Mastercard. Passes are paid once and do not renew; Pro and Merchant can be cancelled anytime from your account.',
 
   // home
   'h.title': 'Know the right price before you bid.',
@@ -349,7 +338,7 @@ export const FR_S: Record<SKey, string> = {
   'pl.monthly': 'Mensuel',
   'pl.yearly': 'Annuel',
   'pl.save': '2 mois offerts',
-  'pl.founderLine': 'Membres fondateurs : {aed} par mois',
+  'pl.founderLine': 'Membres fondateurs : {aed} par mois · {n|one:# place restante|other:# places restantes}',
   'pl.cta.free': 'Créer un compte gratuit',
   'pl.cta.day': `Acheter le pass 24${NB}h`,
   'pl.cta.week': `Acheter le pass 7${NB}jours`,
@@ -360,13 +349,6 @@ export const FR_S: Record<SKey, string> = {
   'pl.current': 'Votre formule',
   'pl.included': 'Compris dans votre formule',
 
-  'fm.k': 'Membres fondateurs',
-  'fm.t': 'Le Pro à {aed} par mois au lieu de {was}',
-  'fm.d': "Les 50 premiers abonnés Pro gardent ce prix tant qu'ils restent abonnés.",
-  'fm.left': '{n} places sur {max} restantes',
-  'fm.taken': '{n} places prises sur {max}',
-  'fm.cta': 'Prendre une place de fondateur',
-  'fm.yours': 'Vous êtes membre fondateur : votre prix est bloqué.',
 
   'pr.title': 'Formules et tarifs',
   'pr.lead': 'Les verdicts sont gratuits pour tous. Vous ne payez que les analyses dont vous avez besoin.',
@@ -386,11 +368,7 @@ export const FR_S: Record<SKey, string> = {
   'cmp.yes': 'Inclus',
   'cmp.no': 'Non inclus',
   'cmp.firstOnly': "Pour l'analyse gratuite",
-  'pr.pay.t': 'Paiement',
-  'pr.pay.web': 'Sur le site : paiement par carte, Visa ou Mastercard.',
-  'pr.pay.app': "Dans l'appli iPhone et Android : aussi par l'App Store ou Google Play.",
-  'pr.pay.passes': 'Les pass se paient une fois et ne se renouvellent pas.',
-  'pr.pay.subs': 'Le Pro et Marchand se renouvellent seuls. Résiliables à tout moment depuis votre compte.',
+  'pr.pay.line': 'Paiement par carte, Visa ou Mastercard. Les pass se paient une fois, sans renouvellement ; le Pro et Marchand se résilient à tout moment depuis votre compte.',
 
   'h.title': "Connaissez le bon prix avant d'enchérir.",
   'h.lead': "Pour chaque voiture d'Emirates Auction, de Marhaba et d'Al Wataneya, Raynlens estime la valeur de revente d'après les voitures en vente aux Émirats et ajoute tous les frais du lot. Puis il vous dit jusqu'où enchérir en gardant un profit.",
