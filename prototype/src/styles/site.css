@@ -242,15 +242,6 @@
   display: grid;
   gap: 8px;
 }
-.acctbox dd {
-  margin-top: 6px;
-}
-.acctbox__plan {
-  font: var(--w-title) 22px/1.2 var(--f-title);
-}
-.acctbox__plan.is-paid {
-  color: var(--accent);
-}
 
 /* ---------------------------------------------------------------- locked figures (screens 3 and 5) */
 
@@ -458,19 +449,6 @@
   min-width: 0;
   font-size: 14px;
 }
-.pick__lock {
-  margin-inline-start: 8px;
-  color: var(--ink-2);
-  vertical-align: -2px;
-}
-.meter.is-locked .meter__bar {
-  background: repeating-linear-gradient(135deg, var(--line) 0 3px, transparent 3px 7px);
-}
-.meter.is-locked .meter__t {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
 @media (max-width: 1099px) {
   .upsell {
     flex-wrap: wrap;
@@ -543,7 +521,7 @@
   display: grid;
   gap: 14px;
   padding: 16px;
-  border: 1px solid var(--good-line);
+  border: 1px solid var(--line-2);
   border-radius: var(--r);
   background: var(--panel);
 }
@@ -589,6 +567,50 @@
   justify-self: start;
 }
 
+/* the extension, and the price for those without Pro: two short cards side by side */
+.duo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 16px;
+}
+.duo__card {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 20px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.duo__ic {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r);
+  background: var(--accent-bg);
+  color: var(--accent);
+}
+.duo__main {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  min-width: 0;
+}
+.duo__t {
+  font: var(--w-title) 18px/1.3 var(--f-title);
+}
+.duo__d {
+  max-width: 70ch;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.duo__more {
+  margin-inline-start: -4px;
+}
+
 .home__sec,
 .how {
   padding-block: 48px;
@@ -598,19 +620,10 @@
   font: var(--w-title) 28px/1.2 var(--f-title);
   letter-spacing: -0.01em;
 }
-.home__head {
-  display: grid;
-  gap: 8px;
-  margin-bottom: 20px;
-}
 .home__lead {
   max-width: 70ch;
   color: var(--ink-2);
   font-size: 15px;
-}
-.home__more {
-  margin-top: 12px;
-  text-align: center;
 }
 .steps {
   display: grid;
@@ -664,105 +677,6 @@
     rotate: -45deg;
   }
 }
-
-.exm__grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 320px;
-  gap: 16px;
-}
-.exm__calc,
-.exm__max {
-  display: grid;
-  align-content: start;
-  gap: 16px;
-  padding: 20px;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--panel);
-}
-.exm__max {
-  gap: 8px;
-  border-color: var(--good-line);
-}
-.split {
-  display: flex;
-  gap: 2px;
-  height: 14px;
-}
-.split i {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-}
-.split__likely,
-.sw--likely {
-  background: var(--line-2);
-}
-.split__costs,
-.sw--costs {
-  background: var(--ink-2);
-}
-.split__profit,
-.sw--profit {
-  background: var(--good);
-}
-.sw {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  margin-inline-end: 8px;
-  border-radius: 2px;
-}
-.exm__row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding-block: 10px;
-  border-top: 1px solid var(--line);
-}
-.exm__row:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-.exm__row dt {
-  font-size: 15px;
-}
-.exm__row dt small {
-  display: block;
-  margin-top: 2px;
-  padding-inline-start: 18px;
-  color: var(--ink-2);
-  font-weight: 400;
-  font-size: 12.5px;
-}
-.exm__row.is-total dt {
-  font-weight: 600;
-}
-.exm__row.is-total dt small {
-  padding-inline-start: 0;
-}
-.exm__row dd {
-  font-weight: 600;
-  font-size: 16px;
-  white-space: nowrap;
-}
-.exm__row.is-profit dd {
-  color: var(--good);
-}
-/* a loss, when the bid has passed the max bid: red, not the green of a profit */
-.exm__row.is-loss dd {
-  color: var(--risky-ink);
-}
-.exm__row.is-loss .sw--profit {
-  background: var(--risky-ink);
-}
-.exm__row.is-profit dd small {
-  margin-inline-start: 8px;
-  color: var(--ink-2);
-  font-weight: 500;
-  font-size: 13px;
-}
 /* a narrow phone: the slogan goes under the name, and the margin under the profit */
 @media (max-width: 479px) {
   .hero__slogan {
@@ -770,47 +684,6 @@
     padding-inline-start: 0;
     border-inline-start: 0;
   }
-  .exm__row.is-profit dd {
-    display: grid;
-    justify-items: end;
-  }
-  .exm__row.is-profit dd small {
-    margin-inline-start: 0;
-  }
-}
-.exm__maxv {
-  font: 600 34px/1.1 var(--f-num);
-}
-.exm__maxd {
-  color: var(--ink-2);
-  font-size: 14px;
-}
-.exm__now {
-  display: grid;
-  gap: 8px;
-  margin-top: 8px;
-  padding-top: 16px;
-  border-top: 1px solid var(--line);
-}
-.exm__bid {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--ink-2);
-  font-size: 14px;
-}
-.exm__bid b {
-  color: var(--ink);
-  font-weight: 600;
-  font-size: 16px;
-}
-.exm__now .meter__t {
-  font-size: 13px;
-}
-.exm__max .btn {
-  justify-self: start;
-  margin-top: 8px;
 }
 
 .insp {
@@ -892,25 +765,6 @@
   font-size: 15px;
   line-height: 1.55;
 }
-.endcta {
-  padding-block: 48px;
-  background: var(--panel);
-}
-.endcta__in {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 20px 24px;
-}
-.endcta__t {
-  font: var(--w-title) 28px/1.2 var(--f-title);
-}
-.endcta__d {
-  margin-top: 6px;
-  color: var(--ink-2);
-  font-size: 15px;
-}
 @media (max-width: 1099px) {
   .hero__in {
     grid-template-columns: minmax(0, 1fr);
@@ -931,12 +785,10 @@
     font-size: 19px;
   }
   .how,
-  .home__sec,
-  .endcta {
+.home__sec {
     padding-block: 32px;
   }
-  .home__t,
-  .endcta__t {
+  .home__t {
     font-size: 22px;
   }
   .steps {
@@ -962,16 +814,6 @@
   .step__d {
     grid-area: d;
   }
-  .exm__grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .exm__calc,
-  .exm__max {
-    padding: 16px;
-  }
-  .exm__maxv {
-    font-size: 28px;
-  }
   .insp {
     flex-wrap: wrap;
     align-items: flex-start;
@@ -992,9 +834,6 @@
   }
   .excard__car {
     grid-template-columns: 104px minmax(0, 1fr);
-  }
-  .endcta .btn {
-    width: 100%;
   }
 }
 
@@ -1159,7 +998,7 @@
 }
 .sl__facts {
   display: grid;
-  grid-template-columns: 156px 96px 168px;
+  grid-template-columns: 156px 152px 168px;
   align-items: center;
   gap: 16px;
   font-size: 13.5px;
@@ -1175,9 +1014,6 @@
 .sl__time .cd {
   font-weight: 600;
   font-size: 15px;
-}
-.sl__cars {
-  font-weight: 600;
 }
 .sl__score {
   color: var(--ink-2);
@@ -1204,7 +1040,7 @@
     column-gap: 14px;
   }
   .sl__facts {
-    grid-template-columns: 140px 84px 156px;
+    grid-template-columns: 140px 140px 156px;
     gap: 12px;
   }
 }

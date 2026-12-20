@@ -3,7 +3,7 @@ import { CAR_BY_ID, CARS, isOpen, isValued, VALUED, type Valued } from '../lib/d
 import { lotText } from '../lib/house';
 import { ACCOUNT_HREF, emailOf, isPaid, isPro, lotHref, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import { loadSaleNews, NEWS_CHANNELS, saveSaleNews, type SaleNews } from '../lib/news';
-import { HouseMark, Icon, ScoreBadge } from '../components/bits';
+import { HouseMark, Icon, VerdictTag } from '../components/bits';
 import { CarMeta } from './list/model';
 
 // First steps, right after the sign-up: choose the free analysis among today's best deals,
@@ -121,7 +121,6 @@ function FreeStep() {
           <ul className="wcpicks">
             {picks.map((c) => (
               <li key={c.id} className="wcpick">
-                <ScoreBadge car={c} />
                 <div className="wcpick__body">
                   <b>
                     <HouseMark house={c.house} />
@@ -130,6 +129,7 @@ function FreeStep() {
                   <small className="num">
                     <CarMeta car={c} /> · <span>{lotText(c, t)}</span>
                   </small>
+                  <VerdictTag car={c} max={false} />
                 </div>
                 <button
                   type="button"

@@ -4,11 +4,11 @@ import { AppProvider, cx, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
 import { atOffer, byEarly, CAR_BY_ID, carAt, DATA_AT, hasAnalysis, isEarly, isSealed, isValued, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
-import { Countdown, Icon, LangToggle, Logo, ScoreBadge } from '../../components/bits';
-import { Hide, Locked, LockSr, useLocked } from '../../components/lock';
+import { Countdown, Icon, LangToggle, Logo, VerdictTag } from '../../components/bits';
+import { Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
 import { ToastView } from '../../components/chrome';
-import { CarMeta } from '../../screens/list/model';
+import { CarMeta, priceLabel } from '../../screens/list/model';
 import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, OfferVerdict, Verdict, WatchOuts } from '../../screens/car/parts';
 import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
@@ -372,29 +372,16 @@ function Row({ car, onOpen }: { car: Car; onOpen(): void }) {
     <li>
       <Locked on={hasAnalysis(car) && !sees(car.id)}>
         <button type="button" className="xrow" onClick={onOpen}>
-          <ScoreBadge car={car} />
           <span className="xrow__main">
             <b className="xrow__name">{car.name}</b>
             <span className="xrow__meta num">
               <CarMeta car={car} />
             </span>
+            <span className="xrow__bid num">
+              {priceLabel(car, t)} <b>{car.tender?.sealed || ((car.hall || car.tender) && !car.bid) ? '—' : f.aed(car.bid)}</b>
+            </span>
           </span>
-          <span className="xrow__fig num">
-            <b>{car.tender?.sealed ? '—' : f.aed(car.bid)}</b>
-            <small>
-              {isSealed(car) && car.later.maxBid > 0 ? (
-                <>
-                  {t('x.max')} <Hide>{f.aedK(car.later.maxBid)}</Hide>
-                </>
-              ) : car.maxBid ? (
-                <>
-                  {t('x.max')} <Hide>{f.aedK(car.maxBid)}</Hide>
-                </>
-              ) : (
-                '—'
-              )}
-            </small>
-          </span>
+          <VerdictTag car={car} />
         </button>
       </Locked>
     </li>

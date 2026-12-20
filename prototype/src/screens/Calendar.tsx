@@ -32,8 +32,6 @@ export function Calendar() {
   const weeks = (['thisWeek', 'nextWeek', 'later'] as Week[])
     .map((w) => ({ w, sales: coming.filter((s) => weekOf(s) === w) }))
     .filter((g) => g.sales.length);
-  const cars = sales.reduce((n, s) => n + s.cars, 0);
-  const good = sales.reduce((n, s) => n + s.good, 0);
 
   return (
     <main id="main" className="cal">
@@ -50,26 +48,6 @@ export function Calendar() {
             <p className="cal__lead">{t('cal.lead')}</p>
             <WayKey />
           </div>
-          <dl className="stats">
-            <div className={cx('stats__live', onNow.length > 0 && 'is-on')}>
-              <dt className="lbl">{t('cal.liveT')}</dt>
-              <dd className="num">{onNow.length}</dd>
-            </div>
-            <div>
-              <dt className="lbl">{t('cal.upT')}</dt>
-              <dd className="num">{coming.length}</dd>
-            </div>
-            <div className="d-only">
-              <dt className="lbl">{t('cal.cars')}</dt>
-              <dd className="num">{f.num(cars)}</dd>
-            </div>
-            <div className="is-good">
-              <dt className="lbl">{t('stat.good')}</dt>
-              <dd className="num">
-                <BandIcon band="good" size={10} /> {good}
-              </dd>
-            </div>
-          </dl>
         </div>
       </section>
 
@@ -168,7 +146,7 @@ function NoLive({ next, day }: { next?: Sale; day: number }) {
 
 /**
  * One sale: its day, its house, how bids are made (online, or in person in the hall), when it starts or closes, its
- * cars and good deals, and the way to them. `level`: the rank of its title under the part's and the week's.
+ * good deals, and the way to its cars, which says how many. `level`: the rank of its title under the part's and the week's.
  */
 function SaleItem({ sale, day, live, level }: { sale: Sale; day: number; live: boolean; level: 3 | 4 }) {
   const { t, f } = useApp();
@@ -221,7 +199,6 @@ function SaleItem({ sale, day, live, level }: { sale: Sale; day: number; live: b
             t('cal.closesFrom', { time: f.time(sale.first) })
           )}
         </p>
-        <p className="sl__cars num">{t('cal.carsN', { n: f.num(sale.cars) })}</p>
         {tender ? (
           <p className="sl__score num">{t('t.calOffers', { n: sale.offers })}</p>
         ) : (

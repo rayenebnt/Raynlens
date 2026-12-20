@@ -8,12 +8,9 @@ export const EN_P = {
 
   'wl.title': 'Watchlist',
   'wl.lead': 'The cars you follow, closing first, with the max bid next to the current bid.',
-  'wl.followed': 'Followed',
-  'wl.hour': 'Within an hour',
   'wl.soon': 'Closing within an hour',
   'wl.later': 'Closing later',
   'wl.closed': 'Closed',
-  'wl.car': 'Car',
   'wl.emptyT': 'No car followed yet',
   'wl.emptyD': 'Tap the star on a car to follow it. It shows up here with its bid, its max bid and the time left.',
   'wl.emptyCta': "See today's sale",
@@ -25,7 +22,6 @@ export const EN_P = {
   'wl.seePro': 'See Pro',
   'wl.alertOn': 'Bid alert on: {name}',
   'wl.alertSet': 'Set a bid alert: {name}',
-  'wl.closedAt': 'Closed at {time}',
 
   'al.title': 'Alerts',
   'al.lead': 'Saved searches tell you as soon as a matching car is listed. Reminders follow the cars you watch until the hammer falls.',
@@ -152,12 +148,9 @@ export const FR_P: Record<ProKey, string> = {
 
   'wl.title': 'Suivis',
   'wl.lead': "Les voitures que vous suivez, les plus proches de la clôture d'abord, avec l'enchère max à côté de l'enchère actuelle.",
-  'wl.followed': 'Suivies',
-  'wl.hour': "Dans l'heure",
   'wl.soon': "Clôture dans l'heure",
   'wl.later': 'Clôture plus tard',
   'wl.closed': 'Terminées',
-  'wl.car': 'Voiture',
   'wl.emptyT': 'Aucune voiture suivie',
   'wl.emptyD': "Touchez l'étoile d'une voiture pour la suivre. Elle apparaît ici avec son enchère, son enchère max et le temps restant.",
   'wl.emptyCta': 'Voir la vente du jour',
@@ -169,7 +162,6 @@ export const FR_P: Record<ProKey, string> = {
   'wl.seePro': 'Voir le Pro',
   'wl.alertOn': 'Alerte de prix active : {name}',
   'wl.alertSet': 'Créer une alerte de prix : {name}',
-  'wl.closedAt': 'Terminée à {time}',
 
   'al.title': 'Alertes',
   'al.lead': "Les recherches enregistrées vous préviennent dès qu'une voiture qui correspond est mise en vente. Les rappels suivent vos voitures jusqu'au coup de marteau.",

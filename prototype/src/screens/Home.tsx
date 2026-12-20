@@ -1,20 +1,19 @@
 import { VALUED, type Valued } from '../lib/data';
 import { dayIdOf, firstDay, noonOf } from '../lib/sales';
-import { CALENDAR_HREF, cx, lotHref, METHOD_HREF, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
+import { CALENDAR_HREF, EXTENSION_HREF, isPro, lotHref, METHOD_HREF, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
 import { BandChip, Icon, Logo, type IconName } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
-import { Inspect, PlanCards } from './plans';
-import { RoomMeter } from './list/ListPicks';
+import { PRICE } from '../lib/plans';
 import { CarMeta } from './list/model';
-import { ExtensionBand } from './Extension';
+import { CostFig, MaxFig, ProfitFig, ValueFrom } from './car/parts';
 import { GainTape, Podium } from './Gain';
-import { Roll } from '../components/fx';
 
-// Screen 1: the promise, how it works, an example analysis, the extension, the plans, the questions, and the way in.
+// Screen 1: the promise with an example verdict, the best deals of the next sale, how it works, the extension and the
+// price in two short cards, and the questions.
 
 export function Home() {
-  const { t, account, open } = useApp();
+  const { t, f, account, open } = useApp();
   const ex = VALUED.find((c) => c.id === SAMPLE_LOT) ?? VALUED[0];
   const visitor = account.plan === 'visitor';
   const signUp = () => open({ kind: 'signup' });
@@ -82,39 +81,13 @@ export function Home() {
         </div>
       </section>
 
-      <ExampleMath car={ex} />
-
-      <ExtensionBand />
-
-      <section className="home__sec" aria-label={t('ins.t')}>
-        <div className="wrap">
-          <Inspect
-            action={
-              <a className="btn btn--line" href={PRICING_HREF}>
-                {t('ins.cta')}
-              </a>
-            }
-          />
+      <div className="home__sec">
+        <div className="wrap duo">
+          <Duo icon="puzzle" title={t('xs.home.t')} text={t('xs.home.d')} href={EXTENSION_HREF} cta={t('xs.home.cta')} />
+          {/* The price, for those who have no Pro yet. */}
+          {!isPro(account.plan) && <Duo icon="gauge" title={t('ins.t')} text={t('ins.d', { aed: f.aed(PRICE.pro) })} href={PRICING_HREF} cta={t('ins.cta')} />}
         </div>
-      </section>
-
-      <section className="home__sec" aria-labelledby="hp-t">
-        <div className="wrap">
-          <header className="home__head">
-            <h2 className="home__t" id="hp-t">
-              {t('hp.t')}
-            </h2>
-            <p className="home__lead">{t('hp.lead')}</p>
-          </header>
-          <PlanCards idp="hp" />
-          <p className="home__more">
-            <a className="btn btn--text" href={PRICING_HREF}>
-              {t('hp.all')}
-              <Icon name="right" size={16} />
-            </a>
-          </p>
-        </div>
-      </section>
+      </div>
 
       <section className="home__sec" aria-labelledby="faq-t">
         <div className="wrap faq">
@@ -140,34 +113,13 @@ export function Home() {
           </div>
         </div>
       </section>
-
-      <section className="endcta" aria-labelledby="end-t">
-        <div className="wrap endcta__in">
-          <div>
-            <h2 className="endcta__t" id="end-t">
-              {t('end.t')}
-            </h2>
-            <p className="endcta__d">{t('end.d')}</p>
-          </div>
-          {visitor ? (
-            <button type="button" className="btn btn--pri btn--lg" onClick={signUp}>
-              {t('h.cta')}
-            </button>
-          ) : (
-            <a className="btn btn--pri btn--lg" href={CALENDAR_HREF}>
-              {t('cal.title')}
-            </a>
-          )}
-        </div>
-      </section>
     </main>
   );
 }
 
-/** The verdict of the example car, as on its analysis page. */
+/** The verdict of the example car, as at the top of its analysis page: its word, then the three figures. */
 function ExampleCard({ car }: { car: Valued }) {
-  const { t, f } = useApp();
-  const bars = { high: 3, medium: 2, low: 1 }[car.conf];
+  const { t } = useApp();
   return (
     <aside className="excard" aria-labelledby="ex-card-t">
       <header className="excard__head">
@@ -188,46 +140,12 @@ function ExampleCard({ car }: { car: Valued }) {
           <p className="excard__meta num">{t('h.exLot', { id: car.id, city: car.city ? t(`city.${car.city}`) : t('house') })}</p>
         </div>
       </div>
-      <dl className="kpis">
-        <div className="kpi kpi--max">
-          <dt className="lbl">{t('v.maxBid')}</dt>
-          <dd>
-            <b className="num">{f.aed(car.maxBid)}</b>
-            <small>{t('v.maxHint')}</small>
-          </dd>
-        </div>
-        <div className="kpi">
-          <dt className="lbl">{t('v.profit')}</dt>
-          <dd>
-            <b className={cx('num', car.profit >= 0 ? 'is-pos' : 'is-neg')}>
-              <Roll value={car.profit} format={(n) => f.aed(n, true)} />
-            </b>
-            <small className="num">{f.pct(car.margin)}</small>
-          </dd>
-        </div>
-        <div className="kpi">
-          <dt className="lbl">{t('v.score')}</dt>
-          <dd>
-            <b className="num">
-              <Roll value={car.score} format={String} />
-              <span className="kpi__of">/100</span>
-            </b>
-          </dd>
-        </div>
-        <div className="kpi">
-          <dt className="lbl">{t('v.conf')}</dt>
-          <dd>
-            <b className="kpi__conf">
-              {t(`conf.${car.conf}`)}
-              <span className={cx('cbars', `c${bars}`)} aria-hidden="true">
-                <i />
-                <i />
-                <i />
-              </span>
-            </b>
-          </dd>
-        </div>
+      <dl className="figs">
+        <MaxFig car={car} />
+        <CostFig car={car} />
+        <ProfitFig car={car} />
       </dl>
+      <ValueFrom car={car} more={false} />
       <a className="btn btn--text btn--sm excard__more" href={lotHref(car.id)}>
         {t('ex.open')}
         <Icon name="right" size={16} />
@@ -236,83 +154,22 @@ function ExampleCard({ car }: { car: Valued }) {
   );
 }
 
-/** Resale value = current bid + costs + profit, then the max bid that keeps the margin. */
-function ExampleMath({ car }: { car: Valued }) {
-  const { t, f } = useApp();
-  const whole = Math.max(car.resale, car.bid + car.costs);
-  const part = (v: number) => `${(Math.max(0, v) / whole) * 100}%`;
+/** A short card: what it is, in a line, and the way to it. */
+function Duo({ icon, title, text, href, cta }: { icon: IconName; title: string; text: string; href: string; cta: string }) {
   return (
-    <section className="home__sec exm" aria-labelledby="exm-t">
-      <div className="wrap">
-        <header className="home__head">
-          <h2 className="home__t" id="exm-t">
-            {t('ex.t')}
-          </h2>
-          <p className="home__lead">{t('ex.lead', { id: car.id, name: car.name })}</p>
-        </header>
-        <div className="exm__grid">
-          <div className="exm__calc">
-            <div
-              className="split"
-              role="img"
-              aria-label={t('ex.fig', { bid: f.aed(car.bid), costs: f.aed(car.costs), profit: f.aed(car.profit) })}
-            >
-              <i className="split__likely" style={{ width: part(car.bid) }} />
-              <i className="split__costs" style={{ width: part(car.costs) }} />
-              <i className="split__profit" style={{ width: part(car.profit) }} />
-            </div>
-            <dl className="exm__rows">
-              <div className="exm__row is-total">
-                <dt>
-                  {t('ex.resale')}
-                  <small>{t('ex.resaleD', { n: car.compsTotal })}</small>
-                </dt>
-                <dd className="num">{f.aed(car.resale)}</dd>
-              </div>
-              <div className="exm__row">
-                <dt>
-                  <i className="sw sw--likely" aria-hidden="true" />− {t('ex.likely')}
-                  <small>{t('ex.likelyD')}</small>
-                </dt>
-                <dd className="num">{f.aed(-car.bid)}</dd>
-              </div>
-              <div className="exm__row">
-                <dt>
-                  <i className="sw sw--costs" aria-hidden="true" />− {t('ex.costs')}
-                  <small>{t('ex.costsD')}</small>
-                </dt>
-                <dd className="num">{f.aed(-car.costs)}</dd>
-              </div>
-              <div className={cx('exm__row is-profit', car.profit < 0 && 'is-loss')}>
-                <dt>
-                  <i className="sw sw--profit" aria-hidden="true" />= {t('ex.profit')}
-                </dt>
-                <dd className="num">
-                  {f.aed(car.profit, true)}
-                  <small>{f.pct(car.margin)}</small>
-                </dd>
-              </div>
-            </dl>
-          </div>
-          <div className="exm__max">
-            <p className="lbl">{t('ex.max')}</p>
-            <p className="exm__maxv num">{f.aed(car.maxBid)}</p>
-            <p className="exm__maxd">{t('ex.maxD')}</p>
-            <div className="exm__now">
-              <p className="exm__bid">
-                <span>{t('car.currentBid')}</span>
-                <b className="num">{f.aed(car.bid)}</b>
-              </p>
-              <RoomMeter car={car} />
-            </div>
-            <a className="btn btn--line" href={lotHref(car.id)}>
-              {t('ex.open')}
-              <Icon name="right" size={16} />
-            </a>
-          </div>
-        </div>
+    <aside className="duo__card">
+      <span className="duo__ic">
+        <Icon name={icon} size={22} />
+      </span>
+      <div className="duo__main">
+        <h2 className="duo__t">{title}</h2>
+        <p className="duo__d">{text}</p>
+        <a className="btn btn--text btn--sm duo__more" href={href}>
+          {cta}
+          <Icon name="right" size={16} />
+        </a>
       </div>
-    </section>
+    </aside>
   );
 }
 

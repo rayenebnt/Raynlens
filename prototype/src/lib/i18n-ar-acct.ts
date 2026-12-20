@@ -15,7 +15,7 @@ export const AR_A: Record<AKey, string> = {
   'ac.hours': '{n|one:ساعة|two:ساعتين|few:# ساعات|many:# ساعة|other:# ساعة}',
   'ac.mins': '{n|one:دقيقة|two:دقيقتين|few:# دقائق|many:# دقيقة|other:# دقيقة}',
   'ac.founderTag': 'عضو مؤسس',
-  'ac.free': 'قوائم سيارات المزادات، والتقييمات، وتحليل مجاني واحد.',
+  'ac.free': 'قوائم سيارات المزادات، والأحكام، وتحليل مجاني واحد.',
   'ac.passPaid': '{aed}، دفعة واحدة في {date}. لا يتجدد التصريح.',
   'ac.perMonth': '{aed} شهرياً',
   'ac.perYear': '{aed} سنوياً',

@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { byEarly, CARS, isValued, VALUED, type Band, type Valued } from '../lib/data';
-import { cx, emailOf, EXTENSION_HREF, isPro, load, lotHref, PRICING_HREF, save, SAMPLE_LOT, useApp } from '../lib/app';
+import { cx, emailOf, isPro, load, lotHref, PRICING_HREF, save, SAMPLE_LOT, useApp } from '../lib/app';
 import { dayIdOf } from '../lib/sales';
 import type { Key } from '../lib/i18n';
 import { foundersLeft, PRICE } from '../lib/plans';
-import { BandChip, BandIcon, Icon, Logo, ScoreBadge, type IconName } from '../components/bits';
+import { BandChip, BandIcon, Icon, Logo, VerdictTag, type IconName } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
-import { Hide, Locked } from '../components/lock';
+import { Locked } from '../components/lock';
 import { CostFig, MaxFig, ProfitFig, Say, ValueFrom } from './car/parts';
 import { AW_CARS } from '../extension/aw';
 
@@ -180,7 +180,7 @@ const RANK: Record<Band, number> = { good: 0, fair: 1, risky: 2, none: 3 };
 
 /** The browser with the side panel open beside a list: the button's count of good deals, then the list's best cars. */
 function PanelShot() {
-  const { t, f, canSee } = useApp();
+  const { t, canSee } = useApp();
   // A list as Emirates Auction shows it: the cars of the first day of the sale.
   // A page of Emirates Auction: the extension marks its lots only.
   const ea = CARS.filter((c) => c.house === 'ea');
@@ -228,11 +228,8 @@ function PanelShot() {
             {top.map((c) => (
               <li key={c.id}>
                 <Locked on={!canSee(c.id)}>
-                  <ScoreBadge car={c} />
                   <span className="xsweb__name">{c.name}</span>
-                  <span className="xsweb__max num">
-                    <small>{t('x.max')}</small> <Hide>{f.k(c.maxBid)}</Hide>
-                  </span>
+                  <VerdictTag car={c} />
                 </Locked>
               </li>
             ))}
@@ -428,37 +425,6 @@ function Reserved() {
             {t('xs.login')}
           </button>
         )}
-      </div>
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------- the band of the home page
-
-export function ExtensionBand() {
-  const { t } = useApp();
-  return (
-    <section className="home__sec" aria-labelledby="xsband-t">
-      <div className="wrap">
-        <div className="xsband">
-          <div className="xsband__txt">
-            <p className="lbl xsband__k">
-              <Icon name="puzzle" size={16} />
-              {t('xs.k')}
-            </p>
-            <h2 className="home__t" id="xsband-t">
-              {t('xs.home.t')}
-            </h2>
-            <p className="home__lead">{t('xs.home.d')}</p>
-            <a className="btn btn--line" href={EXTENSION_HREF}>
-              {t('xs.home.cta')}
-              <Icon name="right" size={18} />
-            </a>
-          </div>
-          <div className="xsband__vis">
-            <BadgeShot car={sample()} />
-          </div>
-        </div>
       </div>
     </section>
   );

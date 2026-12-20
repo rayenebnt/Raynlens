@@ -4,9 +4,9 @@ import { cx, lotHref, saleDayHref, useApp } from '../lib/app';
 import { carsOfSale, noonOf, openSales, type Sale } from '../lib/sales';
 import { dealsOf, totalOf, type Deal } from '../lib/gain';
 import { useEvery } from '../lib/time';
-import { CarTime, HouseMark, Icon, ScoreBadge } from '../components/bits';
+import { CarTime, HouseMark, Icon } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
-import { Hide, Locked, LockSr, useLocked } from '../components/lock';
+import { Hide, Locked, LockSr, Tpl, useLocked } from '../components/lock';
 import { RollHide, useFx } from '../components/fx';
 
 // What the good deals still open leave, if each one goes at its max bid (lib/gain.ts): a tape under the top bar with the
@@ -139,7 +139,6 @@ function TapeBody({ deal }: { deal: Deal }) {
   return (
     <li className="tick">
       <a className="tick__a" href={lotHref(car.id)}>
-        <span className="tick__sc num">{car.score}</span>
         <span className="tick__name">
           <HouseMark house={car.house} />
           {car.name}
@@ -226,14 +225,15 @@ function PodBody({ deal, rank }: { deal: Deal; rank: number }) {
               {car.name}
             </a>
           </h3>
-          <ScoreBadge car={car} />
         </div>
         <p className="pod__profit num">
           <RollHide value={deal.profit} format={(n) => f.aed(n, true)} />
           {locked && <Icon name="lock" size={16} className="pod__lock" />}
         </p>
         <p className="pod__d">
-          <span>{t('gain.atMax')}</span>
+          <span>
+            <Tpl text={t('gain.atMaxOf')} parts={{ aed: <Hide>{f.aed(car.maxBid)}</Hide> }} />
+          </span>
           <CarTime car={car} />
         </p>
       </div>

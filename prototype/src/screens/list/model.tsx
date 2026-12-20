@@ -1,14 +1,13 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { Fmt, T } from '../../lib/i18n';
-import { byEarly, CARS, hasAnalysis, heavyOf, isOpen, isSealed, specGroup, YEARS, type Band, type Car, type House, type SpecGroup } from '../../lib/data';
+import { byEarly, CARS, isOpen, specGroup, YEARS, type Band, type Car, type House, type SpecGroup } from '../../lib/data';
 import { CALENDAR_HREF, cx, lotHref, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import { dayIdOf, noonOf } from '../../lib/sales';
-import { bandShortCount, HOUSE_MARK, HOUSES, houseShort, lotText, priceKey } from '../../lib/house';
-import { BandIcon, BidAmount, CarTime, HouseMark, Icon, SaleWay, ScoreBadge, SpecsTag } from '../../components/bits';
+import { bandShortCount, HOUSE_MARK, HOUSES, houseShort, priceKey } from '../../lib/house';
+import { BandIcon, BidAmount, CarTime, HouseMark, Icon, SpecsTag, VerdictTag } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Sheet } from '../../components/chrome';
-import { Hide, useLocked } from '../../components/lock';
 
 // The list state, filters and controls of the sale list.
 
@@ -644,82 +643,62 @@ export function Select({
 
 // ---------------------------------------------------------------- one car
 
-export function CarRow({ car }: { car: Car }) {
-  const { t, f, watched, toggleWatch } = useApp();
-  const locked = useLocked();
+/**
+ * One car, the same in every list: its photo, its name, its price and the time left, then the verdict with the max bid.
+ * `house`: its house's marker, left out within a sale, whose house the page names. `acts`: more buttons before the star
+ * (the watchlist's alert bell), shown on a phone too; `below`: a line under the row.
+ */
+export function CarRow({ car, house = true, acts, below }: { car: Car; house?: boolean; acts?: ReactNode; below?: ReactNode }) {
+  const { t, watched, toggleWatch } = useApp();
   const on = watched.has(car.id);
   return (
-    <li className="row">
+    <li className={cx('row', below != null && 'has-below')}>
       <div className="row__img">
         <CarPhoto car={car} />
       </div>
       <div className="row__main">
         <h3 className="row__name">
-          <HouseMark house={car.house} />
+          {house && <HouseMark house={car.house} />}
           <a className="row__link" href={lotHref(car.id)}>
             {car.name}
           </a>
         </h3>
         <p className="row__meta num">
           <CarMeta car={car} />
-          <span className="row__lot d-only" aria-hidden="true">
-            ·
-          </span>
-          <span className="row__lot d-only">{lotText(car, t)}</span>
         </p>
         <p className="row__live num m-only">
           <PriceAmount car={car} />
-          <span className="row__when">
-            <CarTime car={car} />
-            {car.hall && <small> · {t('h.hallShort')}</small>}
-          </span>
-          {car.repairs && (
-            <span className="row__rep-m">
-              {t(car.repairs.basis === 'typical' ? 'rep.typical' : 'fee.repairs')}
-              <RepAmount car={car} />
-            </span>
-          )}
+          <CarTime car={car} />
         </p>
       </div>
       <div className="row__bid d-only num">
         <PriceAmount car={car} />
-        <small>{t(priceKey(car), { n: car.bids })}</small>
+        <small>{priceLabel(car, t)}</small>
       </div>
       <div className="row__time d-only">
         <CarTime car={car} />
-        <small>
-          <SaleWay car={car} short />
-        </small>
+        <small>{t(car.hall ? 'h.saleLbl' : car.tender ? 't.closesLbl' : 'car.endsIn')}</small>
       </div>
-      <div className="row__rep d-only num">
-        <RepAmount car={car} />
-        <small>{t(car.repairs?.basis === 'typical' ? 'rep.typical' : 'fee.repairs')}</small>
+      <VerdictTag car={car} className="row__vt" />
+      <div className={cx('row__acts', !acts && 'd-only')}>
+        {acts}
+        <button
+          type="button"
+          className={cx('row__watch', on && 'is-on')}
+          aria-pressed={on}
+          aria-label={t(on ? 'watch.off' : 'watch.on', { name: car.name })}
+          onClick={() => toggleWatch(car.id)}
+        >
+          <Icon name="star" filled={on} size={18} />
+        </button>
       </div>
-      {isSealed(car) ? (
-        // Sealed offers: the highest offer to make, in place of the max bid.
-        <div className="row__max d-only num">
-          <b>{car.later.maxBid > 0 ? <Hide>{f.aed(car.later.maxBid)}</Hide> : '—'}</b>
-          <small>{t('t.maxOffer')}</small>
-        </div>
-      ) : (
-        <div className={cx('row__max d-only num', !locked && car.maxBid !== null && car.bid > car.maxBid && 'is-over')}>
-          <b>{car.maxBid ? <Hide>{f.aed(car.maxBid)}</Hide> : '—'}</b>
-          <small>{t('v.maxBid')}</small>
-        </div>
-      )}
-      <ScoreBadge car={car} />
-      <button
-        type="button"
-        className={cx('row__watch d-only', on && 'is-on')}
-        aria-pressed={on}
-        aria-label={t(on ? 'watch.off' : 'watch.on', { name: car.name })}
-        onClick={() => toggleWatch(car.id)}
-      >
-        <Icon name="star" filled={on} size={18} />
-      </button>
+      {below != null && <div className="row__below">{below}</div>}
     </li>
   );
 }
+
+/** What a car's price is: the current bid online, the starting price (or the online pre-bid) in the hall, hidden offers. */
+export const priceLabel = (car: Car, t: T) => (car.hall || car.tender ? t(priceKey(car)) : t('car.currentBid'));
 
 /** A car's price: its current bid, or a dash for a car of a live sale with no price yet, and for sealed offers. */
 export function PriceAmount({ car, as }: { car: Car; as?: 'b' | 'span' }) {
@@ -728,23 +707,6 @@ export function PriceAmount({ car, as }: { car: Car; as?: 'b' | 'span' }) {
     return <As className="muted">—</As>;
   }
   return <BidAmount car={car} as={as} />;
-}
-
-/**
- * The repairs to plan for a car, after the violet key the total cost gives them: from its inspection report, or typical
- * of inspected cars like it (≈). A paid figure when the car has an analysis to open; free when it has none.
- */
-export function RepAmount({ car }: { car: Car }) {
-  const { f } = useApp();
-  // Heavy damage declared (Marhaba): no price covers it, so no amount.
-  const r = heavyOf(car).length ? null : car.repairs;
-  const text = r ? (r.basis === 'typical' ? '≈\u00a0' : '') + f.aed(r.cost) : '—';
-  return (
-    <b className="rep-amt">
-      <i className="rkey" aria-hidden="true" />
-      {r && hasAnalysis(car) ? <Hide>{text}</Hide> : text}
-    </b>
-  );
 }
 
 /** Year · mileage · specs, leaving out what the site does not give. */

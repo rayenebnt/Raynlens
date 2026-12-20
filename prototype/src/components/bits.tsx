@@ -7,6 +7,7 @@ import { LANGS, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
 import { hallOver } from '../lib/car';
 import { HOUSE_MARK, houseName } from '../lib/house';
+import { Hide, Tpl, useLocked } from './lock';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
 
@@ -261,25 +262,30 @@ export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
   );
 }
 
-/** The score box of the list; a dash when the car has no resale value. */
-export function ScoreBadge({ car }: { car: Car }) {
-  const { t } = useApp();
-  // A car of a live sale with no price yet has a value but no score: it says so, not "no value". Nor sealed offers,
-  // which have no price to score.
-  const noPrice = car.none === 'no_price';
+/**
+ * A car's verdict in a list: its word, and under it the max bid (for sealed offers, the max offer to make), blurred
+ * while the analysis is locked and red once the bid has gone past it. A car of a live sale with no price yet, or without
+ * a reliable resale value, has no max to give. `max`: false for the word alone.
+ */
+export function VerdictTag({ car, max = true, className }: { car: Car; max?: boolean; className?: string }) {
+  const { t, f } = useApp();
+  const locked = useLocked();
   const sealed = car.none === 'sealed';
-  const label =
-    car.score === null
-      ? t(noPrice ? 'score.noPrice' : sealed ? 'score.sealed' : 'score.none')
-      : t('score.aria', { score: car.score, band: t(`band.${car.band}`) });
+  const word = sealed ? t('vt.sealed') : car.none === 'no_price' ? t('band.noPrice') : t(`band.${car.band}`);
+  const amount = sealed ? (car.later?.maxBid ?? 0) : (car.maxBid ?? 0);
+  const over = !locked && !sealed && amount > 0 && car.bid > amount;
   return (
-    <div className={cx('sb', `is-${car.band}`)} role="img" aria-label={label}>
-      <span className="sb__n num">{car.score ?? '–'}</span>
-      <span className="sb__l num">
+    <span className={cx('vt', `is-${car.band}`, className)}>
+      <span className="vt__w">
         <BandIcon band={car.band} />
-        {noPrice ? t('bandShort.noPrice') : sealed ? t('bandShort.sealed') : t(`bandShort.${car.band}`)}
+        {word}
       </span>
-    </div>
+      {max && amount > 0 && (
+        <span className={cx('vt__m num', over && 'is-over')}>
+          <Tpl text={t(sealed ? 'vt.maxOffer' : 'vt.max')} parts={{ aed: <Hide>{f.aed(amount)}</Hide> }} />
+        </span>
+      )}
+    </span>
   );
 }
 

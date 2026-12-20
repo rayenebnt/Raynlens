@@ -105,7 +105,7 @@
 }
 .wcpick {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding-block: 10px;
@@ -129,6 +129,9 @@
 }
 .wcpick__body small span {
   white-space: nowrap;
+}
+.wcpick__body .vt {
+  margin-top: 4px;
 }
 .wcall {
   display: inline-flex;

@@ -117,7 +117,7 @@
   margin-top: 2px;
 }
 
-/* a car of a list: score, name, bid and max bid; it opens the car's page on Emirates Auction */
+/* a car of a list: name, bid, then the verdict with the max bid; it opens the car's page on the house's site */
 .xrows {
   display: grid;
   gap: 8px;
@@ -127,7 +127,7 @@
 }
 .xrow {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   width: 100%;
@@ -168,18 +168,19 @@
   color: var(--ink-2);
   font-size: 12px;
 }
-.xrow__fig {
-  display: grid;
-  gap: 4px;
-  text-align: end;
-}
-.xrow__fig b {
-  font-weight: 600;
-  font-size: 14px;
-}
-.xrow__fig small {
+.xrow__bid {
   color: var(--ink-2);
   font-size: 12px;
+}
+.xrow__bid b {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+/* the verdict on the right of a row, its max bid under it */
+.xrow .vt,
+.xs-row .vt {
+  justify-items: end;
 }
 
 /* on another site */
@@ -520,7 +521,7 @@
 }
 .xs-row__pick {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr) auto auto;
+  grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -574,18 +575,6 @@
 .xs-row__main small {
   color: var(--ink-2);
   font-size: 12px;
-}
-.xs-row__max {
-  display: grid;
-  min-width: 56px;
-  font-weight: 600;
-  font-size: 13px;
-  text-align: end;
-}
-.xs-row__max small {
-  color: var(--ink-2);
-  font-weight: 400;
-  font-size: 11px;
 }
 .xs-row__star {
   display: grid;

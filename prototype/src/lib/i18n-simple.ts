@@ -36,6 +36,10 @@ export const EN_SIMPLE = {
   'fold.hide': 'Hide',
   'w.more': '{n|one:# more point|other:# more points}',
   'w.less': 'Show fewer',
+  // a car's verdict in a list, and the max bid under it
+  'vt.max': 'max {aed}',
+  'vt.maxOffer': 'max offer {aed}',
+  'vt.sealed': 'Sealed offer',
 };
 
 export type SimpleKey = keyof typeof EN_SIMPLE;
@@ -70,4 +74,7 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'fold.hide': 'Masquer',
   'w.more': '{n|one:# autre point|other:# autres points}',
   'w.less': 'Voir moins',
+  'vt.max': 'max {aed}',
+  'vt.maxOffer': 'offre max {aed}',
+  'vt.sealed': 'Offre cachetée',
 };

@@ -5,8 +5,8 @@ import type { Key } from '../lib/i18n';
 import { houseName } from '../lib/house';
 import { dayIdOf, isLiveSale, noonOf, saleOn } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
-import { BandIcon, Countdown, HallTime, WayTags } from '../components/bits';
-import { countBy, ListSheets, useListModel, type ListUi, type SaleScope } from './list/model';
+import { Countdown, HallTime, WayTags } from '../components/bits';
+import { ListSheets, useListModel, type ListUi, type SaleScope } from './list/model';
 import { ListPicks } from './list/ListPicks';
 import { GainTape } from './Gain';
 import { RunBoard } from './Run';
@@ -47,12 +47,6 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
   const theSale = sale && saleOn(sale.house, sale.day);
   // A sale's date, as the sales page gives it: in the path on a computer, above the title on a phone.
   const date = sale && f.day(noonOf(sale.day));
-  // Sealed offers have a max offer and no score: counted apart from the cars without a value.
-  const offers = cars.filter(isSealed).length;
-  const bands = countBy(
-    cars.filter((c) => !isSealed(c)),
-    (c) => c.band,
-  );
   const say = (all: Key, ea: Key, mh: Key, aw: Key) => t(one === 'mh' ? mh : one === 'aw' ? aw : one === 'ea' ? ea : all);
   // A sale: "Live" while it is being played, as on the sales page (a sale in the hall under way, lots or offers closing
   // today). The whole list: the bids on Emirates Auction, and the page with them; with the server, only while the page
@@ -109,43 +103,11 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
             {state !== 'file' && <LiveRoom />}
           </p>
         </div>
+        {/* How many cars, and when the next one closes: the count by verdict is the groups' own, below. */}
         <dl className="stats">
           <div>
             <dt className="lbl">{t('stat.cars')}</dt>
             <dd className="num">{f.num(cars.length)}</dd>
-          </div>
-          {one === 'aw' ? (
-            <div>
-              <dt className="lbl">{t('t.statOffers')}</dt>
-              <dd className="num">{f.num(offers)}</dd>
-            </div>
-          ) : (
-            <>
-              <div className="is-good">
-                <dt className="lbl">{t('stat.good')}</dt>
-                <dd className="num">
-                  <BandIcon band="good" size={10} /> {f.num(bands.good ?? 0)}
-                </dd>
-              </div>
-              <div className="is-fair d-only">
-                <dt className="lbl">{t('stat.fair')}</dt>
-                <dd className="num">
-                  <BandIcon band="fair" size={10} /> {f.num(bands.fair ?? 0)}
-                </dd>
-              </div>
-              <div className="is-risky d-only">
-                <dt className="lbl">{t('stat.risky')}</dt>
-                <dd className="num">
-                  <BandIcon band="risky" size={10} /> {f.num(bands.risky ?? 0)}
-                </dd>
-              </div>
-            </>
-          )}
-          <div className="is-none d-only">
-            <dt className="lbl">{t('stat.none')}</dt>
-            <dd className="num">
-              <BandIcon band="none" size={10} /> {f.num(bands.none ?? 0)}
-            </dd>
           </div>
           <div className="stats__next">
             {/* A sale in the hall: when it starts, or that it is under way; Marhaba's every sale: the next one. */}

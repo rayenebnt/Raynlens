@@ -1,16 +1,13 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { afterSale, ALL_CARS, basisOf, hasAnalysis, isOpen, isSealed, isValued, openUntil, type Car, type Valued } from '../lib/data';
+import { afterSale, ALL_CARS, basisOf, hasAnalysis, isOpen, isValued, openUntil, type Car, type Valued } from '../lib/data';
 import { marginAt, profitAt } from '../lib/money';
-import { dealsOf, profitAtMax, totalOf } from '../lib/gain';
-import { ALERTS_HREF, cx, isPro, lotHref, SALE_HREF, useApp } from '../lib/app';
+import { dealsOf, totalOf } from '../lib/gain';
+import { ALERTS_HREF, cx, isPro, SALE_HREF, useApp } from '../lib/app';
 import { useEvery } from '../lib/time';
-import { BandIcon, CarTime, HouseMark, Icon, ScoreBadge } from '../components/bits';
-import { CarPhoto } from '../components/CarPhoto';
-import { Hide, Locked, useLocked } from '../components/lock';
+import { Icon } from '../components/bits';
+import { Locked, useLocked } from '../components/lock';
 import { Roll, useFx } from '../components/fx';
-import { RoomMeter } from './list/ListPicks';
-import { CarMeta, PriceAmount } from './list/model';
-import { lotText, priceKey } from '../lib/house';
+import { CarRow } from './list/model';
 
 // The watchlist: every followed car with its bid, its max bid and the time left, closing first.
 // Max bids stay blurred for the cars whose analysis is not open, as everywhere else.
@@ -28,7 +25,6 @@ export function Watchlist() {
   const soon = open.filter((c) => c.endsAt - now <= HOUR).sort(byEnd);
   const later = open.filter((c) => c.endsAt - now > HOUR).sort(byEnd);
   const closed = cars.filter((c) => !isOpen(c, now)).sort((a, b) => openUntil(b) - openUntil(a));
-  const good = cars.filter((c) => c.band === 'good').length;
 
   return (
     <main id="main" className="wl">
@@ -40,24 +36,6 @@ export function Watchlist() {
             </h1>
             <p className="cal__lead">{t('wl.lead')}</p>
           </div>
-          {cars.length > 0 && (
-            <dl className="stats">
-              <div>
-                <dt className="lbl">{t('wl.followed')}</dt>
-                <dd className="num">{cars.length}</dd>
-              </div>
-              <div>
-                <dt className="lbl">{t('wl.hour')}</dt>
-                <dd className="num">{soon.length}</dd>
-              </div>
-              <div className="is-good">
-                <dt className="lbl">{t('stat.good')}</dt>
-                <dd className="num">
-                  <BandIcon band="good" size={10} /> {good}
-                </dd>
-              </div>
-            </dl>
-          )}
         </div>
       </section>
 
@@ -149,6 +127,7 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
   // Kept: the last bid seen went above the max. A live sale's final price is called in the hall: Raynlens does not see it.
   const kept = seen.filter((c): c is Valued => isValued(c) && !c.hall && !isOpen(c, now) && wins[c.id] === undefined && c.bid > c.maxBid);
   const keptSum = kept.reduce((s, c) => s + (c.bid - c.maxBid), 0);
+  if (!deals.length && !won.length && !kept.length) return null;
   return (
     <section className="pf" aria-labelledby="pf-t">
       <h2 className="sr" id="pf-t">
@@ -162,29 +141,33 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
               <Roll value={totalOf(deals)} format={(n) => f.aed(n, true)} />
             </b>
             <small>
-              {deals.length ? t('pf.playD', { n: deals.length }) : t('pf.playNone')}
+              {t('pf.playD', { n: deals.length })}
               {hidden > 0 && ` ${t('pf.hidden', { n: hidden })}`}
             </small>
           </dd>
         </div>
-        <div className={cx('pf__tile is-won', wonSum < 0 && 'is-neg')}>
-          <dt className="lbl">{t('pf.won')}</dt>
-          <dd>
-            <b className="num">
-              <Roll value={wonSum} format={(n) => f.aed(n, true)} />
-            </b>
-            <small>{won.length ? t('pf.wonD', { n: won.length }) : t('pf.wonNone')}</small>
-          </dd>
-        </div>
-        <div className="pf__tile is-kept">
-          <dt className="lbl">{t('pf.kept')}</dt>
-          <dd>
-            <b className="num">
-              <Roll value={keptSum} format={(n) => f.aed(n)} />
-            </b>
-            <small>{kept.length ? t('pf.keptD', { n: kept.length }) : t('pf.keptNone')}</small>
-          </dd>
-        </div>
+        {won.length > 0 && (
+          <div className={cx('pf__tile is-won', wonSum < 0 && 'is-neg')}>
+            <dt className="lbl">{t('pf.won')}</dt>
+            <dd>
+              <b className="num">
+                <Roll value={wonSum} format={(n) => f.aed(n, true)} />
+              </b>
+              <small>{t('pf.wonD', { n: won.length })}</small>
+            </dd>
+          </div>
+        )}
+        {kept.length > 0 && (
+          <div className="pf__tile is-kept">
+            <dt className="lbl">{t('pf.kept')}</dt>
+            <dd>
+              <b className="num">
+                <Roll value={keptSum} format={(n) => f.aed(n)} />
+              </b>
+              <small>{t('pf.keptD', { n: kept.length })}</small>
+            </dd>
+          </div>
+        )}
       </dl>
       <p className="pf__note">{t('pf.note')}</p>
     </section>
@@ -223,14 +206,7 @@ function RowFx({ car }: { car: Car }) {
       line = (
         <p className="wfx is-stop">
           <Icon name="stop" size={16} />
-          <span>{t('pf.over', { aed: f.aed(car.bid - car.maxBid) })}</span>
-        </p>
-      );
-    else if (car.band === 'good' && car.conf !== 'low')
-      line = (
-        <p className="wfx is-deal">
-          <BandIcon band="good" />
-          <span>{t('pf.deal', { aed: f.aed(profitAtMax(car), true) })}</span>
+          <span>{car.maxBid > 0 ? t('pf.over', { aed: f.aed(car.bid - car.maxBid) }) : t('pf.overNone')}</span>
         </p>
       );
   } else if (won !== undefined) {
@@ -305,16 +281,10 @@ function RowFx({ car }: { car: Car }) {
       </div>
     );
   }
-  if (!line) return null;
-  return (
-    <div className="wrow__fx">
-      {line}
-    </div>
-  );
+  return line;
 }
 
 function Group({ id, title, cars }: { id: string; title: string; cars: Car[] }) {
-  const { t } = useApp();
   if (!cars.length) return null;
   return (
     <section className="wlg" aria-labelledby={id}>
@@ -322,19 +292,8 @@ function Group({ id, title, cars }: { id: string; title: string; cars: Car[] }) 
         {title}
         <span className="sec__n num">{cars.length}</span>
       </h2>
-      <div className="wlist">
-        <div className="whead d-only" aria-hidden="true">
-          <span />
-          <span>{t('wl.car')}</span>
-          <span>{t('v.score')}</span>
-          <span className="whead__nums">
-            <span>{t('car.currentBid')}</span>
-            <span>{t('v.maxBid')}</span>
-            <span>{t('car.endsIn')}</span>
-          </span>
-          <span />
-        </div>
-        <ul>
+      <div className="results has-acts">
+        <ul className="list list--whole">
           {cars.map((c) => (
             <Row key={c.id} car={c} />
           ))}
@@ -348,82 +307,24 @@ function Row({ car }: { car: Car }) {
   const { canSee } = useApp();
   return (
     <Locked on={hasAnalysis(car) && !canSee(car.id)}>
-      <RowBody car={car} />
+      <CarRow car={car} acts={<AlertBell car={car} />} below={<RowFx car={car} />} />
     </Locked>
   );
 }
 
-function RowBody({ car }: { car: Car }) {
-  const { t, f, toggleWatch, alerts, toggleCarAlert, account } = useApp();
-  const locked = useLocked();
-  const alertOn = isPro(account.plan) && alerts.cars.includes(car.id);
+/** A Pro's reminder for this car: on or off. */
+function AlertBell({ car }: { car: Car }) {
+  const { t, alerts, toggleCarAlert, account } = useApp();
+  const on = isPro(account.plan) && alerts.cars.includes(car.id);
   return (
-    <li className={cx('wrow', locked && 'is-locked')}>
-      <div className="wrow__img">
-        <CarPhoto car={car} />
-      </div>
-      <div className="wrow__main">
-        <h3 className="wrow__name">
-          <HouseMark house={car.house} />
-          <a className="stretch" href={lotHref(car.id)}>
-            {car.name}
-          </a>
-        </h3>
-        <p className="wrow__meta num">
-          <CarMeta car={car} /> · {lotText(car, t)}
-        </p>
-      </div>
-      <div className="wrow__room">
-        {isValued(car) ? <RoomMeter car={car} /> : <p className="meter__t muted">{t(isSealed(car) ? 't.way' : 'nv.title')}</p>}
-      </div>
-      <div className="wrow__score">
-        <ScoreBadge car={car} />
-      </div>
-      <dl className="wrow__nums">
-        <div>
-          <dt className="lbl">{car.hall || car.tender ? t(priceKey(car)) : t('car.currentBid')}</dt>
-          <dd className="num">
-            <PriceAmount car={car} />
-            {!car.hall && !car.tender && <small>{t('list.bids', { n: car.bids })}</small>}
-          </dd>
-        </div>
-        <div>
-          <dt className="lbl">{t(isSealed(car) ? 't.maxOffer' : 'v.maxBid')}</dt>
-          <dd className="num">
-            <b>
-              {isValued(car) ? (
-                <Hide>{f.aed(car.maxBid)}</Hide>
-              ) : isSealed(car) && car.later.maxBid > 0 ? (
-                <Hide>{f.aed(car.later.maxBid)}</Hide>
-              ) : (
-                '—'
-              )}
-            </b>
-            {locked && <Icon name="lock" size={14} className="wrow__lock" />}
-          </dd>
-        </div>
-        <div>
-          <dt className="lbl">{t(car.hall ? 'h.saleLbl' : 'car.endsIn')}</dt>
-          <dd>
-            <CarTime car={car} />
-          </dd>
-        </div>
-      </dl>
-      <div className="wrow__acts">
-        <button
-          type="button"
-          className={cx('ib', alertOn && 'is-on')}
-          aria-pressed={alertOn}
-          aria-label={alertOn ? t('wl.alertOn', { name: car.name }) : t('wl.alertSet', { name: car.name })}
-          onClick={() => toggleCarAlert(car.id)}
-        >
-          <Icon name="bell" filled={alertOn} size={20} />
-        </button>
-        <button type="button" className="ib is-on" aria-label={t('watch.off', { name: car.name })} onClick={() => toggleWatch(car.id)}>
-          <Icon name="star" filled size={20} />
-        </button>
-      </div>
-      <RowFx car={car} />
-    </li>
+    <button
+      type="button"
+      className={cx('row__watch', on && 'is-on')}
+      aria-pressed={on}
+      aria-label={on ? t('wl.alertOn', { name: car.name }) : t('wl.alertSet', { name: car.name })}
+      onClick={() => toggleCarAlert(car.id)}
+    >
+      <Icon name="bell" filled={on} size={18} />
+    </button>
   );
 }

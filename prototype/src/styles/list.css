@@ -75,23 +75,6 @@
 [dir='rtl'] .sheet {
   animation-name: rise;
 }
-
-
-/* ---------------------------------------------------------------- cards of the best deals: shared bits */
-
-.pick__img .art {
-  width: 100%;
-  height: 100%;
-}
-.pick__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-.pick__title {
-  min-width: 0;
-}
 /* the car name is a link that covers its whole card or row */
 .stretch::after {
   content: '';
@@ -105,44 +88,6 @@
   border-radius: var(--r);
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-.pick__meta {
-  margin-top: 4px;
-  color: var(--ink-2);
-  font-size: 12.5px;
-}
-
-/* how much of the max bid the bid already uses */
-.meter {
-  display: grid;
-  gap: 6px;
-}
-.meter__bar {
-  height: 6px;
-  overflow: hidden;
-  border-radius: 1px;
-  background: var(--line);
-}
-.meter__bar i {
-  display: block;
-  height: 100%;
-  background: var(--accent);
-}
-.meter.is-near .meter__bar i {
-  background: var(--fair);
-}
-.meter.is-over .meter__bar i {
-  background: var(--risky);
-}
-.meter__t {
-  color: var(--ink-2);
-  font-size: 12px;
-}
-.meter.is-near .meter__t {
-  color: var(--fair);
-}
-.meter.is-over .meter__t {
-  color: var(--risky-ink);
 }
 
 /* ---------------------------------------------------------------- the sections: best deals, closing soon, all by verdict */
@@ -185,143 +130,16 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
-.pick {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--panel);
-}
-.pick:hover {
-  border-color: var(--line-2);
-}
-.pick__img {
-  aspect-ratio: 2 / 1;
-  border-bottom: 1px solid var(--line);
-  background: var(--wall);
-}
-.pick__body {
-  display: grid;
-  flex: 1;
-  align-content: start;
-  gap: 6px;
-  padding: 14px 16px 16px;
-}
-.pick__name {
-  font: var(--w-title) 17px/1.3 var(--f-title);
-}
-.pick__bid {
-  margin-top: 6px;
-  font: 600 22px/1.15 var(--f-num);
-}
-.pick__profit {
-  color: var(--good);
-  font-size: 13.5px;
-}
-/* an opening bid: no profit to promise yet */
-.pick__profit.is-early {
-  color: var(--ink-2);
-}
-/* The repairs a pick counts, under its profit. */
-.pick__rep {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px 8px;
-  color: var(--ink-2);
-  font-size: 13px;
-}
-.pick__rep .rep-amt {
-  color: var(--ink);
-  font-weight: 600;
-}
-.pick__live {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  margin-top: 6px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-  color: var(--ink-2);
-  font-size: 13px;
-}
-.pick__live b {
-  color: var(--ink);
-  font-weight: 600;
-}
-.pick__cd {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.pick__cd .cd {
-  font-weight: 600;
-}
 
 .soon {
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--panel);
 }
-.srow {
-  position: relative;
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr) 68px;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 16px;
-  border-top: 1px solid var(--line);
-}
-.srow:first-child {
-  border-top: 0;
-}
-.srow:hover {
-  background: var(--panel-2);
-}
-.srow__cd {
-  font: 600 20px/1 var(--f-num);
-}
-.srow__main {
-  min-width: 0;
-}
-.srow__name {
-  font: var(--w-title) 15px/1.3 var(--f-title);
-}
-.srow__meta {
-  margin-top: 2px;
-  color: var(--ink-2);
-  font-size: 12.5px;
-}
-.srow__rep::before {
-  content: '·';
-  margin-inline: 4px;
-}
-.srow__rep .rep-amt {
-  color: var(--ink);
-  font-weight: 500;
-}
-.srow .meter {
-  max-width: 440px;
-  margin-top: 8px;
-}
 @media (min-width: 1100px) {
   .soon {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .srow {
-    border-top: 0;
-  }
-  .srow:nth-child(n + 3) {
-    border-top: 1px solid var(--line);
-  }
-  .srow:nth-child(2n) {
-    border-inline-start: 1px solid var(--line);
   }
 }
 
@@ -412,44 +230,6 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
   }
-  .pick {
-    display: grid;
-    grid-template-columns: 104px minmax(0, 1fr);
-    gap: 12px;
-    padding: 12px;
-  }
-  .pick__img {
-    align-self: start;
-    aspect-ratio: 3 / 2;
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--r-chip);
-  }
-  .pick__body {
-    padding: 0;
-  }
-  .pick__head .sb {
-    display: none;
-  }
-  .pick__name {
-    font-size: 15px;
-  }
-  .pick__bid {
-    margin-top: 2px;
-    font-size: 18px;
-  }
-  .pick__profit,
-  .pick__live {
-    font-size: 12.5px;
-  }
-  .srow {
-    grid-template-columns: 64px minmax(0, 1fr) 68px;
-    gap: 12px;
-    padding: 12px;
-  }
-  .srow__cd {
-    font-size: 15px;
-  }
   .grp__btn {
     flex-wrap: wrap;
     row-gap: 2px;
@@ -466,7 +246,6 @@
     white-space: normal;
   }
 }
-
 
 .grp__icon.is-none {
   border-color: var(--line-2);

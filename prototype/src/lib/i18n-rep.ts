@@ -123,7 +123,6 @@ export const EN_REP = {
   'tc.repNone': 'From the inspection report: nothing to repair.',
   'tc.repCheck': 'From the inspection report: no sure repair, points to check, between {low} and {high}.',
   'tc.repTypical': 'No report: what inspected cars like it usually need, between {low} and {high}.',
-  'rep.typical': 'Typical repairs',
 
   'me.rep.t': 'Repairs',
   'me.rep.d':
@@ -277,7 +276,6 @@ export const FR_REP: Record<RpKey, string> = {
   'tc.repNone': "D'après le rapport d'inspection : rien à réparer.",
   'tc.repCheck': "D'après le rapport d'inspection : aucune réparation sûre, des points à vérifier, entre {low} et {high}.",
   'tc.repTypical': "Pas de rapport : ce qu'il faut d'habitude aux voitures inspectées comme elle, entre {low} et {high}.",
-  'rep.typical': 'Réparations typiques',
 
   'me.rep.t': 'Réparations',
   'me.rep.d':

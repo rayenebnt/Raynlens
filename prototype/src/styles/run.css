@@ -303,10 +303,10 @@
   .rtick__name {
     max-width: 16ch;
   }
-  /* one strip at a time on a phone: while the band shows, the profit strip (fx.css) steps aside */
-  body:has(.rband) .tape {
-    display: none;
-  }
+}
+/* one strip at a time: while the band of a live sale shows, the profit strip (fx.css) steps aside */
+body:has(.rband) .tape {
+  display: none;
 }
 
 /* ---------------------------------------------------------------- B: the board of the closes */

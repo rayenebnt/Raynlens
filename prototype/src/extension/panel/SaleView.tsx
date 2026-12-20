@@ -9,7 +9,7 @@ import { cx, useApp } from '../../lib/app';
 import { ALL_CARS, basisOf, carAt, fixesOf, hallOver, heavyOf, isValued, repairsSay, type Car, type Hall } from '../../lib/data';
 import { outlayAt, profitAt } from '../../lib/money';
 import { useEvery } from '../../lib/time';
-import { Icon, ScoreBadge } from '../../components/bits';
+import { Icon, VerdictTag } from '../../components/bits';
 import { Hide, Locked, Tpl } from '../../components/lock';
 import { heavyWords } from '../../screens/car/parts';
 import { RepairList } from '../../screens/car/sum';
@@ -467,8 +467,8 @@ function Selling({
             <h2 id="xs-sell-t">{car.name}</h2>
             <p className="num">{[car.year, car.km !== null ? f.km(car.km) : null].filter((x) => x !== null).join(' · ')}</p>
           </div>
-          {/* Scored at the amount bid; locked, at the price before the sale: scores at typed amounts would trace the max. */}
-          <ScoreBadge car={amount !== null && !locked ? carAt(car, amount) : car} />
+          {/* Its verdict at the amount bid; locked, at the price before the sale: verdicts at typed amounts would trace the max. */}
+          <VerdictTag car={amount !== null && !locked ? carAt(car, amount) : car} max={false} />
         </header>
         {onType && <Amount car={car} amount={amount} onType={onType} />}
         {over && (
@@ -681,7 +681,7 @@ function Amount({ car, amount, onType }: { car: Car; amount: number | null; onTy
 }
 
 function Row({ car, current, past, sees, onPick }: { car: Car; current: boolean; past: boolean; sees: Sees; onPick(): void }) {
-  const { t, f, watched, toggleWatch } = useApp();
+  const { t, watched, toggleWatch } = useApp();
   const on = watched.has(car.id);
   const run = runOf(car);
   return (
@@ -695,16 +695,7 @@ function Row({ car, current, past, sees, onPick }: { car: Car; current: boolean;
               {[car.year, past ? t('x.sPast') : null, current ? t('x.sBlock') : null].filter((x) => x !== null).join(' · ')}
             </small>
           </span>
-          <ScoreBadge car={car} />
-          <span className="xs-row__max num">
-            {isValued(car) ? (
-              <>
-                <small>{t('x.max')}</small> <Hide>{f.aedK(car.maxBid)}</Hide>
-              </>
-            ) : (
-              '—'
-            )}
-          </span>
+          <VerdictTag car={car} />
         </button>
       </Locked>
       <button

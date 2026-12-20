@@ -33,12 +33,6 @@
   }
 }
 
-/* ---------------------------------------------------------------- good deals: a green edge on their cards */
-
-:root:not([data-fx='off']) .pick:has(.sb.is-good) {
-  border-color: var(--good-line);
-}
-
 /* ---------------------------------------------------------------- the tape: up for grabs, and the best deals side by side */
 
 .tape {
@@ -138,16 +132,6 @@
 .tick__a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
-}
-.tick__sc {
-  min-width: 30px;
-  padding: 3px 6px;
-  border: 1px solid var(--good-line);
-  border-radius: var(--r-chip);
-  background: var(--good-bg);
-  color: var(--good);
-  font-weight: 600;
-  text-align: center;
 }
 .tick__name {
   max-width: 24ch;
@@ -275,10 +259,6 @@
 .pod__name {
   min-width: 0;
   font: var(--w-title) 16px/1.3 var(--f-title);
-}
-.pod .sb {
-  flex: none;
-  pointer-events: none;
 }
 .pod__profit {
   display: flex;
@@ -443,19 +423,6 @@
     grid-area: s;
   }
 }
-
-/* the state of each followed car, under its row */
-.wrow:has(> .wrow__fx) {
-  grid-template-areas:
-    'img main score nums acts'
-    'img room score nums acts'
-    '. fx fx fx fx';
-}
-.wrow__fx {
-  grid-area: fx;
-  position: relative;
-  z-index: 1;
-}
 .wfx {
   display: flex;
   flex-wrap: wrap;
@@ -476,11 +443,6 @@
 }
 .wfx svg {
   flex: none;
-}
-.wfx.is-deal {
-  border-color: var(--good-line);
-  background: var(--good-bg);
-  color: var(--good);
 }
 .wfx.is-stop {
   border-color: var(--risky-line);
@@ -531,15 +493,6 @@
 .wfx__hint {
   flex: 1 1 200px;
   font-size: 12px;
-}
-@media (max-width: 1099px) {
-  .wrow:has(> .wrow__fx) {
-    grid-template-areas:
-      'img main score'
-      'nums nums nums'
-      'room room acts'
-      'fx fx fx';
-  }
 }
 
 /* ---------------------------------------------------------------- the prototype bar: the effects switch */

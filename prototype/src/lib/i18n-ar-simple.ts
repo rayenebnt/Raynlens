@@ -31,4 +31,7 @@ export const AR_SIMPLE: Record<SimpleKey, string> = {
   'fold.hide': 'أخفِ',
   'w.more': '{n|one:نقطة أخرى|two:نقطتان أخريان|few:# نقاط أخرى|many:# نقطة أخرى|other:# نقطة أخرى}',
   'w.less': 'اعرض أقل',
+  'vt.max': 'الأقصى {aed}',
+  'vt.maxOffer': 'أقصى عرض {aed}',
+  'vt.sealed': 'عرض مختوم',
 };
