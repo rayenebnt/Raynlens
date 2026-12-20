@@ -3,6 +3,7 @@ import { messageHref, useApp, type Auth } from '../lib/app';
 import { useNow } from '../lib/time';
 import { Icon } from './bits';
 import { Sheet } from './chrome';
+import { useSend } from './motion';
 
 // Sign up and log in, in one window. No password: an e-mail gets a 6-digit code, or Apple or Google says who you are.
 // A code typed in works the same on the site and in the app, where a link sent by e-mail often opens in the wrong browser.
@@ -36,6 +37,7 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
   const emailRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
   const signup = mode === 'signup';
+  const send = useSend();
 
   // A new step moves the focus to its field (the window itself has it on opening).
   const opened = useRef(false);
@@ -58,10 +60,13 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
     setEmailErr(err);
     if (err) return emailRef.current?.focus();
     setEmail(v);
-    setCode('');
-    setCodeErr('');
-    setUntil(Date.now() + WAIT * 1000);
-    setStep('code');
+    // The button becomes a bar while the code goes out, then the code's step comes.
+    send.go(() => {
+      setCode('');
+      setCodeErr('');
+      setUntil(Date.now() + WAIT * 1000);
+      setStep('code');
+    }, 'gone');
   };
 
   const check = (value: string) => {
@@ -121,7 +126,7 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
               </p>
             )}
           </div>
-          <button type="submit" className="btn btn--pri btn--block">
+          <button type="submit" className="btn btn--pri btn--block" data-send={send.phase} aria-busy={send.phase === 'busy' || undefined}>
             {t('au.withEmail')}
           </button>
           <p className="auth__or">

@@ -24,6 +24,7 @@ import { foundersLeft, paymentsOf, periodEnd, planPrice, PRICE, priceOf } from '
 import { useEvery } from '../lib/time';
 import { Icon, LANG_NAME } from '../components/bits';
 import { Sheet } from '../components/chrome';
+import { useHold } from '../components/motion';
 import { useExtension } from './Extension';
 import { countMine, MineAlert, MineSummary } from './list/Mine';
 
@@ -593,6 +594,8 @@ const AUTH_KEY = { email: 'au.byEmail', apple: 'au.byApple', google: 'au.byGoogl
 function AccountCard() {
   const { t, account: a, logOut, deleteAccount } = useApp();
   const [asking, setAsking] = useState(false);
+  // With the effects, the delete is held down: it fills, and empties if let go too soon.
+  const hold = useHold(deleteAccount);
   const store = isPaid(a.plan) && a.via !== 'card';
   return (
     <section className="alcard" aria-labelledby="ac-acct">
@@ -627,8 +630,8 @@ function AccountCard() {
             <button type="button" className="btn btn--pri btn--block" onClick={() => setAsking(false)}>
               {t('ac.keep')}
             </button>
-            <button type="button" className="btn btn--danger btn--block" onClick={deleteAccount}>
-              {t('ac.deleteYes')}
+            <button type="button" {...hold.props} className={cx('btn btn--danger btn--block', hold.props.className)}>
+              {t(hold.holds ? 'fx.hold' : 'ac.deleteYes')}
             </button>
           </div>
         </Sheet>

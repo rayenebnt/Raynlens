@@ -5,6 +5,9 @@ export const EN_X = {
   'fx.label': 'Effects',
   'fx.off': 'None',
   'fx.on': 'Subtle',
+  'fx.sent': 'Sent',
+  'fx.ready': 'File ready',
+  'fx.hold': 'Hold to delete',
   'fx.now': 'Effects: {level}.',
   'fx.stop': 'Stop: the bid is above your max of {max}.',
 
@@ -47,6 +50,9 @@ export const FR_X: Record<XKey, string> = {
   'fx.label': 'Effets',
   'fx.off': 'Aucun',
   'fx.on': 'Discrets',
+  'fx.sent': 'Envoyé',
+  'fx.ready': 'Fichier prêt',
+  'fx.hold': 'Maintenir pour supprimer',
   'fx.now': 'Effets : {level}.',
   'fx.stop': "Stop : l'enchère dépasse votre maximum de {max}.",
 

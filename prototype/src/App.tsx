@@ -23,10 +23,13 @@ import { ExtensionPage } from './screens/Extension';
 import { GuidePage } from './screens/Guide';
 import { ComparePage } from './screens/Compare';
 import { RunBand } from './screens/Run';
+import { startMotion } from './lib/motion';
 
 export function App() {
   // With the Raynlens server, the bids and the lots follow the sale (lib/live.ts).
   useEffect(() => startLive(), []);
+  // The small motions on what is already there (lib/motion.ts).
+  useEffect(() => startMotion(), []);
   return (
     <AppProvider>
       <Shell />
@@ -73,7 +76,8 @@ function Shell() {
     return () => window.removeEventListener('scroll', keep);
   }, [list]);
 
-  // New page: close any dialog, restore or reset the scroll, then move focus to its title (not on first load).
+  // New page: close any dialog, restore or reset the scroll, then move focus to its title (not on first load). Typing in
+  // the header search opens the car list: the focus stays in the field, or the next letters would be lost.
   useLayoutEffect(() => {
     open(null);
     window.scrollTo(0, list && listY.current.list === list ? listY.current.y : 0);
@@ -81,7 +85,8 @@ function Shell() {
       first.current = false;
       return;
     }
-    document.getElementById('page-title')?.focus({ preventScroll: true });
+    const typing = document.activeElement instanceof HTMLInputElement && document.activeElement.type === 'search';
+    if (!typing) document.getElementById('page-title')?.focus({ preventScroll: true });
   }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {

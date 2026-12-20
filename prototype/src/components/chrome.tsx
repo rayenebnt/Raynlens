@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ACCOUNT_HREF, ALERTS_HREF, BOUGHT_HREF, CALENDAR_HREF, cx, EXTENSION_HREF, GUIDE_HREF, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
 import { DATA_AT } from '../lib/data';
 import { useLive } from '../lib/live';
@@ -252,6 +252,18 @@ export function Sheet({
   const box = useRef<HTMLDivElement>(null);
   const close = useRef(onClose);
   close.current = onClose;
+
+  // The window opens from the button that opened it (styles/motion.css): that button still has the focus here.
+  useLayoutEffect(() => {
+    const from = document.activeElement;
+    const el = box.current;
+    if (!el || !(from instanceof HTMLElement) || from === document.body || el.contains(from)) return;
+    const a = from.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    if (!a.width || !b.width) return;
+    el.style.setProperty('--from-x', `${Math.round(a.left + a.width / 2 - b.left)}px`);
+    el.style.setProperty('--from-y', `${Math.round(a.top + a.height / 2 - b.top)}px`);
+  }, []);
 
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;

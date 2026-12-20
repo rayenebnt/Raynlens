@@ -240,20 +240,30 @@ const ICONS = {
 
 export type IconName = keyof typeof ICONS;
 
-export function Icon({ name, size = 20, filled = false, className }: { name: IconName; size?: number; filled?: boolean; className?: string }) {
+/**
+ * An icon. Given `filled`, the icon can fill: its fill rises from the bottom when it turns on, like a liquid, and drains
+ * when it turns off (styles/motion.css; at once without the effects).
+ */
+export function Icon({ name, size = 20, filled, className }: { name: IconName; size?: number; filled?: boolean; className?: string }) {
+  const fills = filled !== undefined;
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 24 24"
-      fill={filled ? 'currentColor' : 'none'}
+      fill="none"
       stroke="currentColor"
       strokeWidth="1.5"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      className={cx('ic', (name === 'left' || name === 'right' || name === 'out') && 'flip', className)}
+      className={cx('ic', (name === 'left' || name === 'right' || name === 'out') && 'flip', filled && 'is-full', className)}
     >
+      {fills && (
+        <g className="ic__fill" fill="currentColor" stroke="none">
+          {ICONS[name]}
+        </g>
+      )}
       {ICONS[name]}
     </svg>
   );

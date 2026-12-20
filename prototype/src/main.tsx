@@ -13,6 +13,7 @@ import './styles/fx.css';
 import './styles/run.css';
 import './styles/cmp.css';
 import './styles/buy.css';
+import './styles/motion.css';
 import { loadSnapshot } from './lib/snapshot';
 
 const root = createRoot(document.getElementById('root')!);

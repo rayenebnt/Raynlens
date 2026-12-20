@@ -6,6 +6,7 @@ import { houseName, lotText } from '../lib/house';
 import { PRICE } from '../lib/plans';
 import type { Fmt, Key, T } from '../lib/i18n';
 import { Icon } from '../components/bits';
+import { useSend } from '../components/motion';
 
 // The Merchant space: a team of three accounts and the data export.
 // Other plans see what Merchant adds, with the first rows of an export as a preview.
@@ -124,12 +125,14 @@ function Exporter({ onDone }: { onDone(d: Done): void }) {
   const sale = sales.find((s) => s.key === saleId) ?? sales[0];
   const rows = rowsOf(what, sale, watched);
 
-  const go = () => {
-    const day = new Date().toISOString().slice(0, 10);
-    const file = `raynlens-${FILE[what]}-${day}.${format}`;
-    onDone({ id: `x${Date.now()}`, what, format, rows, at: Date.now(), by: 'me' });
-    say(t('mc.done', { file }));
-  };
+  const send = useSend();
+  const go = () =>
+    send.go(() => {
+      const day = new Date().toISOString().slice(0, 10);
+      const file = `raynlens-${FILE[what]}-${day}.${format}`;
+      onDone({ id: `x${Date.now()}`, what, format, rows, at: Date.now(), by: 'me' });
+      say(t('mc.done', { file }));
+    });
 
   return (
     <section className="alsec" aria-labelledby="mc-x">
@@ -187,9 +190,9 @@ function Exporter({ onDone }: { onDone(d: Done): void }) {
         <Preview what={what} sale={sale} rows={rows} />
 
         <div className="xp__go">
-          <button type="button" className="btn btn--pri" disabled={!rows} onClick={go}>
-            <Icon name="download" size={18} />
-            {t('mc.go', { n: f.num(rows), format: FORMAT[format] })}
+          <button type="button" className="btn btn--pri" disabled={!rows} onClick={go} data-send={send.phase} aria-busy={send.phase === 'busy' || undefined}>
+            <Icon name={send.phase === 'done' ? 'check' : 'download'} size={18} />
+            {send.phase === 'done' ? t('fx.ready') : t('mc.go', { n: f.num(rows), format: FORMAT[format] })}
           </button>
           <p className="dlg__note">{t('mc.proto')}</p>
         </div>
@@ -272,15 +275,18 @@ function TeamCard({ team, setTeam }: { team: Member[]; setTeam(m: Member[]): voi
   const used = 1 + team.length;
   const own = emailOf(account).toLowerCase();
 
+  const send = useSend();
   const invite = (e: FormEvent) => {
     e.preventDefault();
     const v = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) return setError('mc.bad');
     if (v === own || team.some((m) => m.email === v)) return setError('mc.dup');
-    setTeam([...team, { id: `m${Date.now()}`, name: '', email: v, state: 'invited', at: Date.now() }]);
-    setEmail('');
     setError(null);
-    say(t('mc.invited', { email: v }));
+    send.go(() => {
+      setTeam([...team, { id: `m${Date.now()}`, name: '', email: v, state: 'invited', at: Date.now() }]);
+      setEmail('');
+      say(t('mc.invited', { email: v }));
+    });
   };
 
   return (
@@ -356,8 +362,9 @@ function TeamCard({ team, setTeam }: { team: Member[]; setTeam(m: Member[]): voi
               }}
             />
           </label>
-          <button type="submit" className="btn btn--line">
-            {t('mc.inviteBtn')}
+          <button type="submit" className="btn btn--line" data-send={send.phase} aria-busy={send.phase === 'busy' || undefined}>
+            {send.phase === 'done' && <Icon name="check" size={18} />}
+            {send.phase === 'done' ? t('fx.sent') : t('mc.inviteBtn')}
           </button>
           {error && (
             <p className="fielderr" id="mc-err" role="alert">

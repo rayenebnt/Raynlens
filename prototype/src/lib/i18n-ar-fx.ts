@@ -5,6 +5,9 @@ export const AR_X: Record<XKey, string> = {
   'fx.label': 'المؤثرات',
   'fx.off': 'بدون',
   'fx.on': 'خفيفة',
+  'fx.sent': 'تم الإرسال',
+  'fx.ready': 'الملف جاهز',
+  'fx.hold': 'اضغط مطوّلًا للحذف',
   'fx.now': 'المؤثرات: {level}.',
   'fx.stop': 'توقف: المزايدة تجاوزت أقصى مزايدة لك البالغة {max}.',
 

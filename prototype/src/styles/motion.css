@@ -1,0 +1,326 @@
+/* Raynlens prototype · the small motions, on elements that are already there (lib/motion.ts, components/motion.tsx):
+   a choice's mark that slides, a switch that squashes, buttons that lean, fill or become a bar, windows that open from
+   their button, photos that arrive, stars that fill. Only with the effects on (data-fx on the root); with less motion
+   asked, nothing moves (app.css). Same tokens as app.css. */
+
+/* ---------------------------------------------------------------- the sliding mark of a choice */
+
+/* The group draws the mark behind its choices, and slides it from the old choice to the new one. */
+:root[data-fx='on'] .mo-pill {
+  position: relative;
+  isolation: isolate;
+}
+:root[data-fx='on'] .mo-pill::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  width: var(--pill-w, 0);
+  height: var(--pill-h, 0);
+  border-radius: var(--r-chip);
+  background: var(--panel-2);
+  box-shadow: inset 0 -2px 0 var(--accent);
+  translate: var(--pill-x, 0) var(--pill-y, 0);
+  pointer-events: none;
+  transition:
+    translate 0.36s cubic-bezier(0.3, 0.8, 0.3, 1),
+    width 0.36s cubic-bezier(0.3, 0.8, 0.3, 1),
+    height 0.36s cubic-bezier(0.3, 0.8, 0.3, 1),
+    opacity 0.2s;
+}
+/* the tabs and the main menu: a line under the choice */
+:root[data-fx='on'] .mo-line::before {
+  top: auto;
+  bottom: 0;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--accent);
+  box-shadow: none;
+  translate: var(--pill-x, 0) 0;
+}
+:root[data-fx='on'] .mstabs.mo-line::before {
+  bottom: -1px;
+}
+:root[data-fx='on'] .mo-none::before {
+  opacity: 0;
+}
+:root[data-fx='on'] .mo-snap::before {
+  transition: none;
+}
+/* the choice itself draws nothing: the mark does */
+:root[data-fx='on'] .mo-pill > [aria-pressed='true'],
+:root[data-fx='on'] .mo-pill > [aria-current='page'],
+:root[data-fx='on'] .mo-pill > [aria-selected='true'] {
+  border-bottom-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+
+/* ---------------------------------------------------------------- a switch squashes as it is pressed */
+
+:root[data-fx='on'] .switch input::after {
+  transition:
+    translate 0.34s cubic-bezier(0.3, 1.45, 0.5, 1),
+    width 0.2s ease-out,
+    background-color 0.15s;
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* pressed, the knob stretches toward where it goes */
+  :root[data-fx='on'] .switch input:active::after {
+    width: 18px;
+  }
+  :root[data-fx='on'] .switch input:checked:active::after {
+    translate: 11px 0;
+  }
+  :root[data-fx='on'][dir='rtl'] .switch input:checked:active::after {
+    translate: -11px 0;
+  }
+}
+
+/* ---------------------------------------------------------------- the big buttons lean toward the mouse */
+
+:root[data-fx='on'] :is(.btn--lg, .pcard__cta .btn--pri),
+:root[data-fx='on'] :is(.btn--lg, .pcard__cta .btn--pri) > .ic {
+  transition: translate 0.45s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+:root[data-fx='on'] .mo-mag {
+  translate: var(--mag-x, 0) var(--mag-y, 0);
+}
+/* the icon a little more, as if it led */
+:root[data-fx='on'] .mo-mag > .ic {
+  translate: calc(var(--mag-x, 0px) * 0.5) calc(var(--mag-y, 0px) * 0.5);
+}
+:root[data-fx='on'] .mo-mag,
+:root[data-fx='on'] .mo-mag > .ic {
+  transition-duration: 0.2s;
+}
+
+/* ---------------------------------------------------------------- the podium's cards tilt with the mouse's speed */
+
+:root[data-fx='on'] .pod {
+  transition: transform 0.5s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+:root[data-fx='on'] .pod.mo-tilt {
+  transform: perspective(900px) rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
+  transition: none;
+}
+
+/* ---------------------------------------------------------------- hold to delete: fills while held, empties if let go */
+
+:root[data-fx='on'] .mo-hold {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  touch-action: manipulation;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+:root[data-fx='on'] .mo-hold::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--risky);
+  opacity: 0.36;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.35s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+:root[data-fx='on'][dir='rtl'] .mo-hold::before {
+  transform-origin: right center;
+}
+:root[data-fx='on'] .mo-hold.is-holding {
+  color: var(--ink);
+}
+:root[data-fx='on'] .mo-hold.is-holding::before {
+  transform: scaleX(1);
+  transition: transform var(--hold-ms, 1.2s) linear;
+}
+
+/* ---------------------------------------------------------------- a button becomes a bar that fills, then says it is done */
+
+:root[data-fx='on'] .btn[data-send] {
+  position: relative;
+  --send-from: var(--panel);
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    color 0.2s;
+}
+:root[data-fx='on'] .btn--pri[data-send] {
+  --send-from: var(--accent);
+}
+:root[data-fx='on'] .btn[data-send='busy'] {
+  border-color: transparent;
+  background: transparent;
+  color: transparent;
+  pointer-events: none;
+}
+:root[data-fx='on'] .btn[data-send='busy']::before,
+:root[data-fx='on'] .btn[data-send='busy']::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  top: calc(50% - 3px);
+  height: 6px;
+  border-radius: 3px;
+}
+/* the button shrinks to a thin bar… */
+:root[data-fx='on'] .btn[data-send='busy']::before {
+  background: var(--line-2);
+  animation: send-bar 0.22s cubic-bezier(0.3, 0.8, 0.3, 1) both;
+}
+/* …that fills… */
+:root[data-fx='on'] .btn[data-send='busy']::after {
+  background: var(--good);
+  transform-origin: left center;
+  animation: send-fill 0.5s 0.2s cubic-bezier(0.5, 0, 0.3, 1) both;
+}
+:root[data-fx='on'][dir='rtl'] .btn[data-send='busy']::after {
+  transform-origin: right center;
+}
+/* …then opens again, green, to say it is done */
+:root[data-fx='on'] .btn[data-send='done'] {
+  border-color: var(--good);
+  background: var(--good);
+  color: var(--on-accent);
+  animation: send-done 0.3s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+@keyframes send-bar {
+  from {
+    top: 0;
+    height: 100%;
+    border-radius: var(--r);
+    background: var(--send-from);
+  }
+}
+@keyframes send-fill {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes send-done {
+  from {
+    clip-path: inset(calc(50% - 3px) 0 round 3px);
+  }
+}
+
+/* ---------------------------------------------------------------- a photo arrives where its frame was waiting */
+
+:root[data-fx='on'] .cphoto__crop {
+  transition:
+    opacity 0.45s ease-out,
+    scale 0.7s cubic-bezier(0.3, 0.8, 0.3, 1);
+}
+:root[data-fx='on'] .cphoto.is-loading {
+  background-image: linear-gradient(100deg, transparent 35%, rgba(255, 255, 255, 0.045) 50%, transparent 65%);
+  background-size: 300% 100%;
+  animation: shimmer 1.5s linear infinite;
+}
+:root[data-fx='on'] .cphoto.is-loading .cphoto__crop {
+  opacity: 0;
+  scale: 1.04;
+}
+@keyframes shimmer {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+/* the panel, while it reads the page */
+:root[data-fx='on'] .xp-wait {
+  background: linear-gradient(90deg, var(--ink-2) 40%, var(--ink) 50%, var(--ink-2) 60%) 0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: shimmer 1.6s linear infinite;
+}
+
+/* ---------------------------------------------------------------- windows open from the button that opened them */
+
+@media (min-width: 1100px) {
+  :root[data-fx='on'] .sheet--modal {
+    transform-origin: var(--from-x, 50%) var(--from-y, 50%);
+    animation: grow 0.28s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+}
+@keyframes grow {
+  from {
+    opacity: 0;
+    scale: 0.9;
+  }
+}
+/* what they hold comes in turn */
+:root[data-fx='on'] .sheet__body > * > * {
+  animation: item-in 0.28s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+}
+:root[data-fx='on'] .sheet__body > * > :nth-child(2) {
+  animation-delay: 0.035s;
+}
+:root[data-fx='on'] .sheet__body > * > :nth-child(3) {
+  animation-delay: 0.07s;
+}
+:root[data-fx='on'] .sheet__body > * > :nth-child(4) {
+  animation-delay: 0.105s;
+}
+:root[data-fx='on'] .sheet__body > * > :nth-child(5) {
+  animation-delay: 0.14s;
+}
+:root[data-fx='on'] .sheet__body > * > :nth-child(n + 6) {
+  animation-delay: 0.175s;
+}
+@keyframes item-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
+}
+
+/* ---------------------------------------------------------------- the search opens from its button (phone) */
+
+@media (max-width: 1099px) {
+  :root[data-fx='on'] .msearch .search {
+    animation: search-open 0.32s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  :root[data-fx='on'][dir='rtl'] .msearch .search {
+    animation-name: search-open-rtl;
+  }
+  :root[data-fx='on'] .msearch .search > * {
+    animation: item-in 0.24s 0.12s cubic-bezier(0.2, 0.8, 0.3, 1) backwards;
+  }
+}
+@keyframes search-open {
+  from {
+    clip-path: inset(0 0 0 calc(100% - 44px) round 22px);
+  }
+  to {
+    clip-path: inset(0 round var(--r));
+  }
+}
+@keyframes search-open-rtl {
+  from {
+    clip-path: inset(0 calc(100% - 44px) 0 0 round 22px);
+  }
+  to {
+    clip-path: inset(0 round var(--r));
+  }
+}
+
+/* ---------------------------------------------------------------- a star or a bell fills from the bottom, like a liquid */
+
+.ic__fill {
+  clip-path: inset(100% 0 0 0);
+}
+.ic.is-full .ic__fill {
+  clip-path: inset(0);
+}
+:root[data-fx='on'] .ic__fill {
+  transition: clip-path 0.28s ease-in;
+}
+:root[data-fx='on'] .ic.is-full .ic__fill {
+  transition: clip-path 0.55s cubic-bezier(0.3, 0.7, 0.3, 1);
+}

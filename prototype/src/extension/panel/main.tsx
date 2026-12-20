@@ -15,6 +15,7 @@ import '../../styles/msg.css';
 import '../../styles/fx.css';
 import '../../styles/buy.css';
 import '../../styles/cmp.css';
+import '../../styles/motion.css';
 import './panel.css';
 import { loadSnapshot } from '../../lib/snapshot';
 import { readState } from '../state';

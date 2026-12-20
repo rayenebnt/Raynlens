@@ -5,6 +5,7 @@ import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
 import { atOffer, byEarly, CAR_BY_ID, carAt, DATA_AT, hasAnalysis, isEarly, isSealed, isValued, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
+import { startMotion } from '../../lib/motion';
 import { Countdown, Icon, LangToggle, Logo, VerdictTag } from '../../components/bits';
 import { Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
@@ -49,6 +50,7 @@ const ASK_MS = 2 * 60_000;
 export function PanelApp() {
   // With a Raynlens server, the panel's lots follow the sale as the site's do (lib/live.ts).
   useEffect(() => startLive(), []);
+  useEffect(() => startMotion(), []);
   return (
     <AppProvider>
       <Panel />

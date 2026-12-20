@@ -7,6 +7,7 @@ import { foundersLeft, PRICE } from '../lib/plans';
 import { BandChip, BandIcon, Icon, Logo, VerdictTag, type IconName } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Locked } from '../components/lock';
+import { useSend } from '../components/motion';
 import { CostFig, MaxFig, ProfitFig, Say, ValueFrom } from './car/parts';
 import { AW_CARS } from '../extension/aw';
 
@@ -313,6 +314,9 @@ function Included() {
   const ext = useExtension();
   const email = emailOf(account);
   const plan = t(`plan.${account.plan}`);
+  // The buttons become a bar that fills while the extension comes in, or the link goes out.
+  const add = useSend();
+  const mail = useSend();
   if (ext.on) {
     return (
       <section className="alcard xsacc is-on" aria-labelledby="xsacc-t">
@@ -373,10 +377,14 @@ function Included() {
         <button
           type="button"
           className="btn btn--pri btn--block btn--lg"
-          onClick={() => {
-            ext.connect();
-            say(t('xs.added'));
-          }}
+          data-send={add.phase}
+          aria-busy={add.phase === 'busy' || undefined}
+          onClick={() =>
+            add.go(() => {
+              ext.connect();
+              say(t('xs.added'));
+            }, 'gone')
+          }
         >
           <Icon name="puzzle" size={20} />
           {t('xs.add')}
@@ -385,9 +393,15 @@ function Included() {
       </div>
       <div className="xsacc__do m-only">
         <p className="xsacc__small">{t('xs.mobile')}</p>
-        <button type="button" className="btn btn--pri btn--block" onClick={() => say(t('xs.mailed', { email }))}>
-          <Icon name="mail" size={18} />
-          {t('xs.mail')}
+        <button
+          type="button"
+          className="btn btn--pri btn--block"
+          data-send={mail.phase}
+          aria-busy={mail.phase === 'busy' || undefined}
+          onClick={() => mail.go(() => say(t('xs.mailed', { email })))}
+        >
+          <Icon name={mail.phase === 'done' ? 'check' : 'mail'} size={18} />
+          {mail.phase === 'done' ? t('fx.sent') : t('xs.mail')}
         </button>
       </div>
       <p className="dlg__proto d-only">{t('xs.proto')}</p>
