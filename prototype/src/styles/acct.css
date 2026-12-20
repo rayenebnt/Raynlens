@@ -276,6 +276,30 @@
   color: var(--ink-2);
   font-size: 13.5px;
 }
+/* « Mes critères » */
+.acmine .acard__t .ic {
+  color: var(--accent);
+}
+.minesum {
+  display: grid;
+  border-bottom: 1px solid var(--line);
+}
+.minesum > div {
+  display: grid;
+  grid-template-columns: minmax(96px, 28%) minmax(0, 1fr);
+  align-items: baseline;
+  gap: 12px;
+  padding-block: 9px;
+  border-top: 1px solid var(--line);
+}
+.minesum dd {
+  font-size: 14.5px;
+  overflow-wrap: anywhere;
+}
+.acmine__n {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
 .ssteps {
   display: grid;
   gap: 12px;

@@ -39,8 +39,8 @@ export const EN_U = {
 
   // ---------------------------------------------------------------- first steps
   'wc.title': 'Welcome to Raynlens',
-  'wc.lead': 'Your free account is ready. Two steps to start well.',
-  'wc.step': 'Step {n} of 2',
+  'wc.lead': 'Your free account is ready. Three steps to start well.',
+  'wc.step': 'Step {n} of 3',
   'wc.freeT': 'Choose your free analysis',
   'wc.freeD': 'One full analysis, for the car of your choice: resale value, costs, max bid and profit.',
   'wc.picks': "Today's best deals",
@@ -218,8 +218,8 @@ export const FR_U: Record<UKey, string> = {
 
   // ---------------------------------------------------------------- first steps
   'wc.title': 'Bienvenue sur Raynlens',
-  'wc.lead': 'Votre compte gratuit est prêt. Deux étapes pour bien commencer.',
-  'wc.step': 'Étape {n} sur 2',
+  'wc.lead': 'Votre compte gratuit est prêt. Trois étapes pour bien commencer.',
+  'wc.step': 'Étape {n} sur 3',
   'wc.freeT': 'Choisissez votre analyse offerte',
   'wc.freeD': 'Une analyse complète, pour la voiture de votre choix : valeur de revente, frais, enchère max et profit.',
   'wc.picks': 'Les meilleures affaires du jour',

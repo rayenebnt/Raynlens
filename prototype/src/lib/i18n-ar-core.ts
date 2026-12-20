@@ -11,8 +11,9 @@ import type { HKey } from './i18n-house';
 import type { TKey } from './i18n-tender';
 import type { RunKey } from './i18n-run';
 import type { SimpleKey } from './i18n-simple';
+import type { CritKey } from './i18n-crit';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | RunKey | SimpleKey>, string> = {
+export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | RunKey | SimpleKey | CritKey>, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',

@@ -17,6 +17,7 @@ import {
   type Billing,
   type Paid,
 } from '../lib/app';
+import { hasCriteria } from '../lib/criteria';
 import { LANGS, type T } from '../lib/i18n';
 import { loadSaleNews, NEWS_CHANNELS, saveSaleNews } from '../lib/news';
 import { foundersLeft, paymentsOf, periodEnd, planPrice, PRICE, priceOf } from '../lib/plans';
@@ -24,6 +25,7 @@ import { useEvery } from '../lib/time';
 import { Icon, LANG_NAME } from '../components/bits';
 import { Sheet } from '../components/chrome';
 import { useExtension } from './Extension';
+import { countMine, MineSheet, MineSummary } from './list/Mine';
 
 // The account: the plan and its renewal, the invoices, the preferences.
 // A subscription bought in the app is managed by Apple or Google: the page says so and shows the way,
@@ -97,6 +99,7 @@ function AccountBody() {
     <div className="wrap albody acbody">
       <div className="almain">
         <PlanCard now={now} />
+        <MineCard />
         {isPaid(account.plan) && <Invoices now={now} />}
       </div>
       <aside className="alside">
@@ -105,6 +108,38 @@ function AccountBody() {
         <AccountCard />
       </aside>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------- « Mes critères »
+
+/** What the person looks for: the car lists open with it. */
+function MineCard() {
+  const { t, f, criteria } = useApp();
+  const [editing, setEditing] = useState(false);
+  const set = hasCriteria(criteria);
+  return (
+    <section className="acard acmine" aria-labelledby="ac-mine-t">
+      <header>
+        <h2 className="acard__t" id="ac-mine-t">
+          <Icon name="sliders" size={18} />
+          {t('mine.title')}
+        </h2>
+        <p className="acard__sub">{set ? t('mine.sub') : t('mine.empty')}</p>
+      </header>
+      {set && (
+        <>
+          <MineSummary c={criteria} />
+          <p className="acmine__n num">{t('mine.count', { n: f.num(countMine(criteria)) })}</p>
+        </>
+      )}
+      <div className="acplan__acts">
+        <button type="button" className={cx('btn', set ? 'btn--line' : 'btn--pri')} onClick={() => setEditing(true)}>
+          {t(set ? 'mine.edit' : 'mine.choose')}
+        </button>
+      </div>
+      {editing && <MineSheet onClose={() => setEditing(false)} />}
+    </section>
   );
 }
 

@@ -99,6 +99,59 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+/* step 1: what the person looks for, in three quick questions */
+.wcmine .mineform {
+  display: grid;
+  gap: 18px;
+}
+.wcmine .mineform .fg {
+  padding: 0;
+  border: 0;
+}
+.wcmine .chip {
+  height: 40px;
+  padding-inline: 12px;
+  font-size: 14px;
+}
+.wcmine__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.wcmine__n {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.wcmine__foot .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-inline-start: auto;
+  font-size: 14px;
+}
+@media (min-width: 1100px) {
+  .wcmine {
+    grid-column: 1 / -1;
+  }
+  .wcmine .mineform {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 28px;
+  }
+}
+@media (max-width: 1099px) {
+  .wcmine .chip {
+    height: 44px;
+  }
+  .wcmine__foot .btn {
+    width: 100%;
+  }
+  .wcmine__foot .link {
+    margin-inline-start: 0;
+  }
+}
 .wcpicks {
   display: grid;
   border-bottom: 1px solid var(--line);

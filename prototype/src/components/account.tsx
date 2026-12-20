@@ -57,7 +57,7 @@ export function DemoBar() {
 export function Dialogs() {
   const { dialog } = useApp();
   if (!dialog) return null;
-  if (dialog.kind === 'signup') return <AuthSheet start="signup" car={dialog.car} />;
+  if (dialog.kind === 'signup') return <AuthSheet start="signup" car={dialog.car} why={dialog.why} />;
   if (dialog.kind === 'login') return <AuthSheet start="login" />;
   if (dialog.kind === 'checkout') return <Checkout offer={dialog.offer} />;
   if (dialog.kind === 'pro') return <ProSheet feature={dialog.feature} />;

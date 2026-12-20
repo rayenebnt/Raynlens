@@ -5,6 +5,7 @@ import { useEvery } from '../../lib/time';
 import { BandIcon, Icon } from '../../components/bits';
 import { BANDS, EmptyList, MobileControls, QuickBar, TagList, type ListModel } from './model';
 import { LockedRow, SaleOrder } from './SaleOrder';
+import { MineLine } from './Mine';
 
 // The cars of a sale, in the order of the sale (SaleOrder.tsx), each with its verdict. Every car of every house: what
 // closes within the hour (online lots: a car of a live sale does not close, it comes up during its sale), when there is
@@ -27,6 +28,7 @@ export function ListPicks({ m }: { m: ListModel }) {
 
   return (
     <div className="wrap lpicks">
+      <MineLine m={m} />
       <QuickBar m={m} sort={false} bands={false} />
       <div className="ltags d-only">
         <TagList m={m} />

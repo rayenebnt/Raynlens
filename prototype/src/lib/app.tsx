@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CAR_BY_ID, isValued, SAMPLE_LOT, SAMPLE_WATCH, type House } from './data';
 import { DEFAULT_ALERTS, type AlertRule, type AlertsState, type Reminders } from './alerts';
+import { hasCriteria, NO_CRITERIA, parseCriteria, type Criteria } from './criteria';
 import { isRtl, LANGS, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
 
 // ---------------------------------------------------------------- saved preferences (may be unavailable)
@@ -99,7 +100,7 @@ function startLast(): Account | null {
 /** The dialogs any screen can open. */
 export type Dialog =
   | null
-  | { kind: 'signup'; car?: string }
+  | { kind: 'signup'; car?: string; why?: 'criteria' }
   | { kind: 'login' }
   | { kind: 'checkout'; offer: Offer }
   | { kind: 'pro'; feature: ProFeature }
@@ -188,6 +189,9 @@ interface AppValue {
   wins: Wins;
   /** Records a car won at the price paid, or takes it back (null). */
   setWin(id: string, price: number | null): void;
+  /** What the person looks for, saved with the account: the car lists open with it (none without an account). */
+  criteria: Criteria;
+  setCriteria(c: Criteria): void;
 }
 
 const Ctx = createContext<AppValue | null>(null);
@@ -213,6 +217,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [fx, setFxState] = useState<Fx>(startFx);
   const [wins, setWinsState] = useState<Wins>(startWins);
+  const [criteria, setCriteriaState] = useState<Criteria>(() => parseCriteria(load<unknown>('raynlens.criteria', null)));
   const timer = useRef<number | undefined>(undefined);
 
   const setAccount = useCallback((a: Account) => {
@@ -226,6 +231,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setAlerts = useCallback((a: AlertsState) => {
     setAlertsState(a);
     save('raynlens.alerts', a);
+  }, []);
+  const keepCriteria = useCallback((c: Criteria) => {
+    setCriteriaState(c);
+    save('raynlens.criteria', c);
   }, []);
 
   const t = useMemo(() => makeT(lang), [lang]);
@@ -251,6 +260,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<AppValue>(() => {
     const signUp = (car?: string, email?: string, auth: Auth = 'email') => {
+      if (account.plan === 'visitor') keepCriteria(NO_CRITERIA);
       setAccount({
         ...(account.plan === 'visitor' ? { ...VISITOR, since: Date.now() } : account),
         plan: account.plan === 'visitor' ? 'free' : account.plan,
@@ -341,6 +351,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setEnds: (ends) => setAccount({ ...account, ends, toPro: false }),
       setToPro: (on) => setAccount({ ...account, toPro: on, ends: false }),
       deleteAccount: () => {
+        keepCriteria(NO_CRITERIA);
         setLast(null);
         setAccount(VISITOR);
         setDialog(null);
@@ -395,8 +406,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setWinsState(next);
         save('raynlens.wins', next);
       },
+      criteria: account.plan === 'visitor' ? NO_CRITERIA : criteria,
+      setCriteria: (c) => {
+        keepCriteria(c);
+        setDialog(null);
+        say(t(hasCriteria(c) ? 'mine.saved' : 'mine.cleared'));
+      },
     };
-  }, [lang, t, f, watched, toast, say, account, setAccount, last, setLast, dialog, alerts, setAlerts, alertsSeen, fx, wins]);
+  }, [lang, t, f, watched, toast, say, account, setAccount, last, setLast, dialog, alerts, setAlerts, alertsSeen, fx, wins, criteria, keepCriteria]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

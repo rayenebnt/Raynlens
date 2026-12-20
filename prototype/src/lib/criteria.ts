@@ -1,0 +1,49 @@
+import type { City, House } from './data';
+
+// What a person looks for, kept with their account: the car lists open with it. In the prototype it is kept in the
+// browser, like the account itself; with real accounts it will follow the person from one device to another.
+
+export interface Criteria {
+  /** The highest bid. */
+  budgetMax: number | null;
+  /** The emirates where the cars wait; none: anywhere. A car whose place is not given stays in the list. */
+  cities: City[];
+  /** The auction houses; none: every house. */
+  houses: House[];
+  makes: string[];
+  /** The oldest model year. */
+  yearMin: number | null;
+  kmMax: number | null;
+  /** GCC specs only. */
+  gccOnly: boolean;
+}
+
+export const NO_CRITERIA: Criteria = { budgetMax: null, cities: [], houses: [], makes: [], yearMin: null, kmMax: null, gccOnly: false };
+
+export const hasCriteria = (c: Criteria): boolean =>
+  c.budgetMax != null || c.cities.length > 0 || c.houses.length > 0 || c.makes.length > 0 || c.yearMin != null || c.kmMax != null || c.gccOnly;
+
+const CITY_IDS: City[] = ['dubai', 'abudhabi', 'sharjah', 'alain', 'ajman', 'uaq', 'rak', 'fujairah'];
+const HOUSE_IDS: House[] = ['ea', 'mh', 'aw'];
+
+const whole = (v: unknown, min: number, max: number): number | null =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null;
+const listOf = <V extends string>(v: unknown, known: readonly V[]): V[] =>
+  Array.isArray(v) ? [...new Set(v.filter((x): x is V => known.includes(x as V)))] : [];
+
+/** Saved criteria, checked field by field: the browser may hold an older shape. */
+export function parseCriteria(v: unknown): Criteria {
+  const c = (v && typeof v === 'object' ? v : {}) as Partial<Record<keyof Criteria, unknown>>;
+  const makes = Array.isArray(c.makes)
+    ? [...new Set(c.makes.filter((m): m is string => typeof m === 'string' && m.length > 0 && m.length <= 40))].slice(0, 30)
+    : [];
+  return {
+    budgetMax: whole(c.budgetMax, 1, 100_000_000),
+    cities: listOf(c.cities, CITY_IDS),
+    houses: listOf(c.houses, HOUSE_IDS),
+    makes,
+    yearMin: whole(c.yearMin, 1950, 2100),
+    kmMax: whole(c.kmMax, 1, 10_000_000),
+    gccOnly: c.gccOnly === true,
+  };
+}

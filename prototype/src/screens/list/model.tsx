@@ -1,6 +1,7 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { Fmt, T } from '../../lib/i18n';
-import { byEarly, CARS, isOpen, specGroup, YEARS, type Band, type Car, type House, type SpecGroup } from '../../lib/data';
+import { byEarly, CARS, isOpen, specGroup, YEARS, type Band, type Car, type City, type House, type SpecGroup } from '../../lib/data';
+import { hasCriteria, type Criteria } from '../../lib/criteria';
 import { CALENDAR_HREF, cx, lotHref, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import { dayIdOf, noonOf } from '../../lib/sales';
@@ -15,6 +16,8 @@ export type Sort = 'deal' | 'end' | 'priceAsc' | 'priceDesc';
 export interface Filters {
   /** The auction houses to show; none: all of them. */
   houses: House[];
+  /** The emirates where the cars wait; none: anywhere. A car whose place is not given stays in the list. */
+  cities: City[];
   bands: Band[];
   makes: string[];
   yearMin: number | null;
@@ -34,22 +37,33 @@ export interface ListUi { sort: Sort; filters: Filters; q: string }
  */
 export interface SaleScope { house: House; day: string }
 
-export const NO_FILTERS: Filters = { houses: [], bands: [], makes: [], yearMin: null, yearMax: null, kmMax: null, budgetMax: null, specs: [], day: null };
+export const NO_FILTERS: Filters = { houses: [], cities: [], bands: [], makes: [], yearMin: null, yearMax: null, kmMax: null, budgetMax: null, specs: [], day: null };
 export const START_UI: ListUi = { sort: 'deal', filters: NO_FILTERS, q: '' };
 
 const SORTS: Sort[] = ['deal', 'end', 'priceAsc', 'priceDesc'];
 export const BANDS: Band[] = ['good', 'fair', 'risky', 'none'];
 const SPEC_GROUPS: SpecGroup[] = ['GCC', 'US', 'IMPORT', 'NA'];
-const KM_STEPS = [50000, 100000, 150000, 200000];
+export const KM_STEPS = [50000, 100000, 150000, 200000];
 export const BUDGET_STEPS = [10000, 20000, 30000, 50000, 100000];
-const ALL_MAKES = [...new Set(CARS.flatMap((c) => (c.make ? [c.make] : [])))];
+export const ALL_MAKES = [...new Set(CARS.flatMap((c) => (c.make ? [c.make] : [])))];
+/**
+ * The emirates the cars wait in, those that have cars: Dubai, Abu Dhabi, Sharjah and Al Ain first, as people name them,
+ * then any other, the most cars first. The sites name a yard for about seven cars in ten.
+ */
+const PLACE_ORDER: City[] = ['dubai', 'abudhabi', 'sharjah', 'alain'];
+export const PLACES: City[] = (() => {
+  const n = countBy(CARS.filter((c) => c.city !== null), (c) => c.city as City);
+  const rank = (c: City) => (PLACE_ORDER.includes(c) ? PLACE_ORDER.indexOf(c) : PLACE_ORDER.length);
+  return (Object.keys(n) as City[]).sort((a, b) => rank(a) - rank(b) || (n[b] ?? 0) - (n[a] ?? 0));
+})();
 
-type Facet = 'houses' | 'bands' | 'makes' | 'specs';
+type Facet = 'houses' | 'cities' | 'bands' | 'makes' | 'specs';
 
 export function matches(c: Car, f: Filters, q: string, skip?: Facet): boolean {
   const query = q.trim().toLowerCase();
   return (
     (skip === 'houses' || !f.houses.length || f.houses.includes(c.house)) &&
+    (skip === 'cities' || !f.cities.length || c.city === null || f.cities.includes(c.city)) &&
     (skip === 'bands' || !f.bands.length || f.bands.includes(c.band)) &&
     (skip === 'makes' || !f.makes.length || f.makes.includes(c.make)) &&
     (skip === 'specs' || !f.specs.length || f.specs.includes(specGroup(c.specs))) &&
@@ -85,6 +99,35 @@ export function toggled<V>(list: V[], v: V): V[] {
   return list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 }
 
+const sameSet = <V,>(a: V[], b: V[]) => a.length === b.length && a.every((x) => b.includes(x));
+
+/** The filters with the person's criteria in force: each criterion sets its filter, the other filters stay. */
+export function withCriteria(f: Filters, c: Criteria): Filters {
+  return {
+    ...f,
+    houses: c.houses,
+    cities: c.cities,
+    makes: c.makes,
+    yearMin: c.yearMin,
+    kmMax: c.kmMax,
+    budgetMax: c.budgetMax,
+    specs: c.gccOnly ? ['GCC'] : [],
+  };
+}
+
+/** Whether the filters hold the person's criteria. Within a sale, its house is the page's: the houses do not count. */
+export function criteriaOn(f: Filters, c: Criteria, inSale: boolean): boolean {
+  return (
+    (inSale || sameSet(f.houses, c.houses)) &&
+    sameSet(f.cities, c.cities) &&
+    sameSet(f.makes, c.makes) &&
+    f.yearMin === c.yearMin &&
+    f.kmMax === c.kmMax &&
+    f.budgetMax === c.budgetMax &&
+    sameSet(f.specs, c.gccOnly ? ['GCC'] : [])
+  );
+}
+
 // ---------------------------------------------------------------- the model the list reads
 
 type SheetName = null | 'filters' | 'sort';
@@ -104,10 +147,16 @@ export interface ListModel {
   sheet: SheetName;
   setSheet(s: SheetName): void;
   clearAll(): void;
+  /** The person's saved criteria, as the list stands: no account, none saved, in force, or set aside. */
+  mine: 'visitor' | 'none' | 'on' | 'off';
+  /** Puts the saved criteria back in force. */
+  applyMine(): void;
+  /** Every car: no filter, no search (within a sale, every car of the sale). */
+  showAll(): void;
 }
 
 export function useListModel(ui: ListUi, setUi: (ui: ListUi) => void, sale: SaleScope | null = null): ListModel {
-  const { t, f } = useApp();
+  const { t, f, account, criteria } = useApp();
   const [sheet, setSheet] = useState<SheetName>(null);
   const [sortedAt, setSortedAt] = useState(() => Date.now());
 
@@ -148,6 +197,10 @@ export function useListModel(ui: ListUi, setUi: (ui: ListUi) => void, sale: Sale
     sheet,
     setSheet,
     clearAll: () => setUi({ ...ui, filters: keep(NO_FILTERS), q: '' }),
+    mine:
+      account.plan === 'visitor' ? 'visitor' : !hasCriteria(criteria) ? 'none' : criteriaOn(ui.filters, criteria, sale !== null) ? 'on' : 'off',
+    applyMine: () => setUi({ ...ui, filters: withCriteria(ui.filters, criteria) }),
+    showAll: () => setUi({ ...ui, filters: NO_FILTERS, q: '' }),
   };
 }
 
@@ -161,6 +214,8 @@ function activeTags(fl: Filters, set: (f: Filters) => void, t: T, f: Fmt, inSale
   if (!inSale)
     for (const h of fl.houses)
       out.push({ key: `h-${h}`, label: houseShort(h, t), icon: <HouseMark house={h} said={false} />, remove: () => set({ ...fl, houses: fl.houses.filter((x) => x !== h) }) });
+  for (const c of fl.cities)
+    out.push({ key: `c-${c}`, label: t(`city.${c}`), icon: <Icon name="pin" size={14} />, remove: () => set({ ...fl, cities: toggled(fl.cities, c) }) });
   for (const b of fl.bands)
     out.push({ key: `b-${b}`, label: bandShortCount(b, t), icon: <span className={`tag__icon is-${b}`}><BandIcon band={b} /></span>, remove: () => set({ ...fl, bands: toggled(fl.bands, b) }) });
   for (const m of fl.makes) out.push({ key: `m-${m}`, label: m, remove: () => set({ ...fl, makes: toggled(fl.makes, m) }) });
@@ -276,9 +331,9 @@ export function HouseFilter({ m, className }: { m: ListModel; className?: string
         <span className="n num">{f.num(all)}</span>
       </button>
       {HOUSES.map((h) => {
-        const on = fl.houses.length === 1 && fl.houses[0] === h;
+        const only = fl.houses.length === 1 && fl.houses[0] === h;
         return (
-          <button key={h} type="button" className="hchip" aria-pressed={on} onClick={() => m.setFilters({ ...fl, houses: on ? [] : [h] })}>
+          <button key={h} type="button" className="hchip" aria-pressed={fl.houses.includes(h)} onClick={() => m.setFilters({ ...fl, houses: only ? [] : [h] })}>
             <HouseMark house={h} said={false} />
             {houseShort(h, t)}
             <span className="n num">{f.num(counts[h] ?? 0)}</span>
@@ -438,6 +493,7 @@ export function FilterPanel({
   const [allMakes, setAllMakes] = useState(false);
 
   const houseCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'houses')), (c) => c.house);
+  const cityCounts = countBy(CARS.filter((c) => c.city !== null && matches(c, filters, q, 'cities')), (c) => c.city as City);
   const bandCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'bands')), (c) => c.band);
   const makeCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'makes')), (c) => c.make);
   const specCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'specs')), (c) => specGroup(c.specs));
@@ -468,6 +524,28 @@ export function FilterPanel({
           </div>
         </section>
       )}
+
+      <section className="fg" aria-labelledby={`${idp}-place`}>
+        <h3 className="lbl" id={`${idp}-place`}>
+          {t('f.place')}
+        </h3>
+        <div className="chips">
+          {PLACES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className="chip"
+              aria-pressed={filters.cities.includes(c)}
+              onClick={() => setFilters({ ...filters, cities: toggled(filters.cities, c) })}
+            >
+              <Icon name="pin" size={14} />
+              {t(`city.${c}`)}
+              <small className="num">{cityCounts[c] ?? 0}</small>
+            </button>
+          ))}
+        </div>
+        <p className="fg__note">{t('f.placeNote')}</p>
+      </section>
 
       <section className="fg" aria-labelledby={`${idp}-score`}>
         <h3 className="lbl" id={`${idp}-score`}>

@@ -9,6 +9,7 @@ import { DemoBar, Dialogs } from './components/account';
 import { Home } from './screens/Home';
 import { Calendar } from './screens/Calendar';
 import { SaleList, START_UI, type ListUi, type SaleScope } from './screens/SaleList';
+import { withCriteria } from './screens/list/model';
 import { CarPage } from './screens/CarPage';
 import { Pricing } from './screens/Pricing';
 import { Watchlist } from './screens/Watchlist';
@@ -35,12 +36,21 @@ function Shell() {
   // The whole page draws again when new data come: every screen reads them as it draws.
   useLive();
   const route = useRoute();
-  const { t, f, lang, open } = useApp();
+  const { t, f, lang, open, criteria } = useApp();
   const lotOf = (id: string) => {
     const car = CAR_BY_ID.get(id);
     return car ? lotText(car, t) : '';
   };
-  const [ui, setUi] = useState<ListUi>(START_UI);
+  // The lists open with the person's criteria, and take them up again when they are saved, or when the person logs in or
+  // out (an account's criteria are none without it).
+  const [ui, setUi] = useState<ListUi>(() => ({ ...START_UI, filters: withCriteria(START_UI.filters, criteria) }));
+  const mine = JSON.stringify(criteria);
+  const lastMine = useRef(mine);
+  useEffect(() => {
+    if (lastMine.current === mine) return;
+    lastMine.current = mine;
+    setUi((u) => ({ ...u, filters: withCriteria(u.filters, criteria) }));
+  }, [mine]); // eslint-disable-line react-hooks/exhaustive-deps
   // #sale-<house>-<day>, from the sales page: one sale, only its cars (SaleList). #sale: every car.
   const day = route.name === 'sale' ? route.day : undefined;
   const house = route.name === 'sale' ? route.house : undefined;

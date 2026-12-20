@@ -22,7 +22,7 @@ const digitsOf = (s: string) =>
     .replace(/\D/g, '')
     .slice(0, 6);
 
-export function AuthSheet({ start, car }: { start: Mode; car?: string }) {
+export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?: 'criteria' }) {
   const { t, open, signUp, logIn, lastEmail, say } = useApp();
   const [mode, setMode] = useState<Mode>(start);
   const [step, setStep] = useState<'start' | 'code'>('start');
@@ -69,7 +69,8 @@ export function AuthSheet({ start, car }: { start: Mode; car?: string }) {
     finish('email', email);
   };
 
-  const title = step === 'code' ? t('au.codeT') : signup ? t(car ? 'acc.titleCar' : 'acc.title') : t('au.loginT');
+  const title =
+    step === 'code' ? t('au.codeT') : signup ? t(car ? 'acc.titleCar' : why === 'criteria' ? 'mine.signupT' : 'acc.title') : t('au.loginT');
 
   return (
     <Sheet id="auth" kind="modal" title={title} onClose={() => open(null)}>

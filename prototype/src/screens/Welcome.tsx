@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { CAR_BY_ID, CARS, isOpen, isValued, VALUED, type Valued } from '../lib/data';
+import { hasCriteria, type Criteria } from '../lib/criteria';
 import { lotText } from '../lib/house';
 import { ACCOUNT_HREF, emailOf, isPaid, isPro, lotHref, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import { loadSaleNews, NEWS_CHANNELS, saveSaleNews, type SaleNews } from '../lib/news';
 import { HouseMark, Icon, VerdictTag } from '../components/bits';
-import { CarMeta } from './list/model';
+import { CarMeta, matches, NO_FILTERS, withCriteria } from './list/model';
+import { countMine, MineForm } from './list/Mine';
 
-// First steps, right after the sign-up: choose the free analysis among today's best deals,
-// and say how to hear about each new sale. Both can wait: the sale is one click away.
+// First steps, right after the sign-up: say what you look for (the car lists open with it), choose the free analysis
+// among today's best deals, and say how to hear about each new sale. All can wait: the sale is one click away.
 
 export function WelcomePage() {
   const { t, account } = useApp();
@@ -28,6 +30,7 @@ export function WelcomePage() {
         <SignedOut />
       ) : (
         <div className="wrap wcbody">
+          <MineStep />
           <FreeStep />
           <NewsStep />
           <div className="wcgo">
@@ -83,23 +86,77 @@ function StepHead({ n, id, title, sub }: { n: number; id: string; title: string;
   );
 }
 
+/** Three quick questions: budget, place, makes. The rest (houses, year, km, GCC) is in the account. */
+function MineStep() {
+  const { t, f, criteria, setCriteria } = useApp();
+  const [draft, setDraft] = useState<Criteria>(criteria);
+  const [editing, setEditing] = useState(false);
+  return (
+    <section className="acard wcstep wcmine" aria-labelledby="wc-mine">
+      <StepHead n={1} id="wc-mine" title={t('wc.mineT')} sub={t('wc.mineD')} />
+      {hasCriteria(criteria) && !editing ? (
+        <p className="wcdone">
+          <Icon name="check" size={18} />
+          <span>
+            {t('wc.mineDone')}{' '}
+            <button
+              type="button"
+              className="link"
+              onClick={() => {
+                setDraft(criteria);
+                setEditing(true);
+              }}
+            >
+              {t('mine.edit')}
+            </button>
+          </span>
+        </p>
+      ) : (
+        <>
+          <MineForm idp="wm" draft={draft} setDraft={setDraft} quick />
+          <div className="wcmine__foot">
+            <button
+              type="button"
+              className="btn btn--pri"
+              onClick={() => {
+                setCriteria(draft);
+                setEditing(false);
+              }}
+            >
+              {t('mine.saveMine')}
+            </button>
+            <p className="wcmine__n num" aria-live="polite">
+              {t('mine.count', { n: f.num(countMine(draft)) })}
+            </p>
+            <a className="link" href={ACCOUNT_HREF}>
+              {t('wc.mineMore')}
+            </a>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 function FreeStep() {
-  const { t, account, spendFree } = useApp();
-  // The three best scores still open, the free example aside (everyone can read it already). The same three for the
-  // whole visit, with their figures of the moment.
-  const ids = useMemo(() => {
+  const { t, f, account, spendFree, criteria } = useApp();
+  // The three best scores still open, the free example aside (everyone can read it already): those that meet the
+  // person's criteria first. The same three until the criteria change, with their figures of the moment.
+  const mine = JSON.stringify(criteria);
+  const { ids, fit } = useMemo(() => {
     const now = Date.now();
-    return VALUED.filter((c) => c.id !== SAMPLE_LOT && isOpen(c, now))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, 3)
-      .map((c) => c.id);
-  }, []);
+    const best = VALUED.filter((c) => c.id !== SAMPLE_LOT && isOpen(c, now)).sort((a, b) => b.score - a.score);
+    const fl = withCriteria(NO_FILTERS, criteria);
+    const yes = hasCriteria(criteria) ? best.filter((c) => matches(c, fl, '')) : [];
+    const top = [...yes, ...best.filter((c) => !yes.includes(c))].slice(0, 3);
+    return { ids: top.map((c) => c.id), fit: yes.length >= top.length && top.length > 0 && hasCriteria(criteria) };
+  }, [mine]); // eslint-disable-line react-hooks/exhaustive-deps
   const picks = ids.map((id) => CAR_BY_ID.get(id)).filter((c): c is Valued => !!c && isValued(c));
   const chosen = account.freeCar ? CARS.find((c) => c.id === account.freeCar) : undefined;
 
   return (
     <section className="acard wcstep" aria-labelledby="wc-free">
-      <StepHead n={1} id="wc-free" title={t('wc.freeT')} sub={t('wc.freeD')} />
+      <StepHead n={2} id="wc-free" title={t('wc.freeT')} sub={t('wc.freeD')} />
       {isPaid(account.plan) ? (
         <p className="wcdone">
           <Icon name="check" size={18} />
@@ -117,7 +174,7 @@ function FreeStep() {
         </p>
       ) : (
         <>
-          <h3 className="lbl">{t('wc.picks')}</h3>
+          <h3 className="lbl">{t(fit ? 'wc.picksMine' : 'wc.picks')}</h3>
           <ul className="wcpicks">
             {picks.map((c) => (
               <li key={c.id} className="wcpick">
@@ -146,7 +203,7 @@ function FreeStep() {
             ))}
           </ul>
           <a className="link wcall" href={SALE_HREF}>
-            {t('wc.all', { n: CARS.filter((c) => isOpen(c, Date.now())).length })}
+            {t('wc.all', { n: f.num(CARS.filter((c) => isOpen(c, Date.now())).length) })}
           </a>
         </>
       )}
@@ -163,7 +220,7 @@ function NewsStep() {
   };
   return (
     <section className="acard wcstep" aria-labelledby="wc-news">
-      <StepHead n={2} id="wc-news" title={t('wc.newsT')} sub={t('wc.newsD')} />
+      <StepHead n={3} id="wc-news" title={t('wc.newsT')} sub={t('wc.newsD')} />
       <ul className="switches">
         <li>
           <label className="switch switch--row">

@@ -45,9 +45,96 @@
 .lpicks .empty {
   border-radius: var(--r);
 }
+
+/* « Mes critères »: one line above the list, whether the person's criteria are in force, and the way to change that */
+.mine {
+  display: flex;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 48px;
+  margin-top: 16px;
+  padding-block: 4px;
+  padding-inline: 12px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  font-size: 14px;
+}
+.mine.is-on {
+  border-color: rgba(79, 157, 255, 0.45);
+  background: var(--accent-bg);
+}
+.mine__ic {
+  display: grid;
+  flex: none;
+  color: var(--ink-2);
+}
+.mine.is-on .mine__ic {
+  color: var(--accent);
+}
+.mine__t {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink-2);
+}
+.mine__t b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.mine__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+.mine__acts .link {
+  min-height: 36px;
+  padding-inline: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.mine + .qbar {
+  padding-top: 14px;
+}
+.mine__lead {
+  padding: 14px 16px 2px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.mine__count {
+  grid-column: 1 / -1;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.fg__note {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.sheet .fg__note {
+  font-size: 13px;
+}
+
 @media (max-width: 1099px) {
   .lpicks {
     padding-block: 12px 24px;
+  }
+  .mine {
+    flex-wrap: wrap;
+    margin: 0 0 10px;
+    padding-block: 8px;
+    padding-inline: 12px 8px;
+  }
+  .mine__t {
+    flex-basis: calc(100% - 26px);
+  }
+  .mine__acts {
+    width: 100%;
+    padding-inline-start: 26px;
+  }
+  .mine__acts .btn,
+  .mine__acts .link {
+    min-height: 44px;
   }
 }
 
