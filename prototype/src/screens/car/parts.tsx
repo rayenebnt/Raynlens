@@ -675,7 +675,7 @@ export function AlertButton({ car, short = false }: { car: Valued; short?: boole
   const on = pro && alerts.cars.includes(car.id);
   // Once the bid has passed the max bid, the alert gives the final price instead.
   const ended = car.bid >= car.maxBid;
-  const aed = f.aedK(car.maxBid);
+  const aed = f.aed(car.maxBid);
   const label = short
     ? t(on ? 'act.alertOnShort' : 'act.alertShort')
     : on

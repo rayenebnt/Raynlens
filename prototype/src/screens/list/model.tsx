@@ -128,10 +128,10 @@ export function useListModel(ui: ListUi, setUi: (ui: ListUi) => void, sale: Sale
   const total = sale ? CARS.filter((c) => c.house === sale.house && dayIdOf(c.endsAt) === sale.day).length : CARS.length;
   const countText =
     shown.length !== total
-      ? t('list.of', { n: shown.length, total })
+      ? t('list.of', { n: f.num(shown.length), total: f.num(total) })
       : shown.length === 1
         ? t('list.count1')
-        : t('list.count', { n: shown.length });
+        : t('list.count', { n: f.num(shown.length) });
 
   return {
     ui: shownUi,
@@ -175,7 +175,7 @@ function activeTags(fl: Filters, set: (f: Filters) => void, t: T, f: Fmt, inSale
   }
   if (fl.kmMax != null) out.push({ key: 'km', label: t('tag.km', { km: f.km(fl.kmMax) }), remove: () => set({ ...fl, kmMax: null }) });
   if (fl.budgetMax != null)
-    out.push({ key: 'budget', label: t('tag.budget', { aed: f.aedK(fl.budgetMax) }), remove: () => set({ ...fl, budgetMax: null }) });
+    out.push({ key: 'budget', label: t('tag.budget', { aed: f.aed(fl.budgetMax) }), remove: () => set({ ...fl, budgetMax: null }) });
   for (const s of fl.specs) out.push({ key: `s-${s}`, label: t(`specs.${s}`), remove: () => set({ ...fl, specs: toggled(fl.specs, s) }) });
   if (fl.day && !inSale) out.push({ key: 'day', label: t('tag.day', { day: f.day(noonOf(fl.day)) }), remove: () => set({ ...fl, day: null }) });
   return out;
@@ -324,7 +324,7 @@ export function QuickBar({ m, sort = true, bands = true, children }: { m: ListMo
             <option value="">{t('f.anyBudget')}</option>
             {BUDGET_STEPS.map((o) => (
               <option key={o} value={o}>
-                {t('f.budgetUpTo', { aed: f.aedK(o) })}
+                {t('f.budgetUpTo', { aed: f.num(o) })}
               </option>
             ))}
           </select>
@@ -567,7 +567,7 @@ export function FilterPanel({
           value={filters.budgetMax}
           options={BUDGET_STEPS}
           any={t('f.any')}
-          show={(v) => t('f.budgetUpTo', { aed: f.aedK(v) })}
+          show={(v) => t('f.budgetUpTo', { aed: f.aed(v) })}
           onChange={(v) => setFilters({ ...filters, budgetMax: v })}
         />
       </section>

@@ -562,7 +562,7 @@ function badgeHtml(id: string, m: Mark, unpriced = false): string {
     return (
       `<div class="pin"><div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
       `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t('bandShort.sealed'))}</span>` +
-      (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.k(max))}</span>`) +
+      (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.num(max))}</span>`) +
       `</div></div>`
     );
   }
@@ -572,7 +572,7 @@ function badgeHtml(id: string, m: Mark, unpriced = false): string {
   return (
     `<div class="pin"><div class="badge is-${m.band}${glow}" ${langAttrs()} role="img" aria-label="${esc(label)}">${LOGO_SVG}` +
     `<span class="badge__sc">${bandSvg(m.band)}</span><span class="badge__lb">${esc(t(`bandShort.${m.band}`))}</span>` +
-    (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.k(max))}</span>`) +
+    (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.num(max))}</span>`) +
     `</div></div>`
   );
 }

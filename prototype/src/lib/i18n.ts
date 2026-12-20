@@ -466,16 +466,10 @@ export interface Fmt {
   num(n: number): string;
   /** AED 112,000 · 112 000 AED. With sign: +AED 17,900. */
   aed(n: number, sign?: boolean): string;
-  /** 121K · 121 k */
-  k(n: number): string;
-  /** AED 121K · 121 k AED */
-  aedK(n: number): string;
   km(n: number): string;
   pct(x: number): string;
   /** A plain share, unsigned and whole: 93% · 93 % */
   share(x: number): string;
-  /** A value on the axis of a chart: 140K · 140 k · 140,000 */
-  tick(n: number): string;
   date(iso: string): string;
   /** 20:41, in UAE time */
   time(ms: number): string;
@@ -503,7 +497,6 @@ export function makeFmt(lang: Lang): Fmt {
   // French groups thousands with a narrow space, which Inter draws almost closed: use a full no-break space.
   const wide = (nfmt: Intl.NumberFormat) => ({ format: (n: number) => nfmt.format(n).replace(/\u202f/g, '\u00a0') });
   const nf = wide(new Intl.NumberFormat(LOCALE[lang]));
-  const n1 = wide(new Intl.NumberFormat(LOCALE[lang], { maximumFractionDigits: 1 }));
   const p1 = wide(new Intl.NumberFormat(LOCALE[lang], { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
   const sh = wide(new Intl.NumberFormat(LOCALE[lang], { style: 'percent', maximumFractionDigits: 0 }));
   const df = new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -521,8 +514,6 @@ export function makeFmt(lang: Lang): Fmt {
   // so that "+17,900" does not turn into "17,900+".
   const ar = lang === 'ar';
   const iso = (s: string) => (ar ? `\u2066${s.replace(/[\u200e\u200f\u061c]/g, '')}\u2069` : s);
-  const k = (n: number) =>
-    lang === 'fr' ? `${n1.format(n / 1000)} k` : ar ? `${n1.format(n / 1000)} ألف` : `${n1.format(n / 1000)}K`;
   return {
     num: (n) => nf.format(n),
     aed: (n, sign) => {
@@ -530,15 +521,12 @@ export function makeFmt(lang: Lang): Fmt {
       if (ar) return `${/^[−+]/.test(s) ? iso(s) : s} درهم`;
       return lang === 'fr' ? `${s} AED` : `${signOf(n, sign)}AED ${nf.format(Math.abs(Math.round(n)))}`;
     },
-    k,
-    aedK: (n) => (lang === 'fr' ? `${k(n)} AED` : ar ? `${k(n)} درهم` : `AED ${k(n)}`),
     km: (n) => `${nf.format(n)} ${ar ? 'كم' : 'km'}`,
     pct: (x) => {
       const v = x * 100;
       const s = signOf(v, true) + p1.format(Math.abs(v));
       return lang === 'fr' ? `${s} %` : iso(`${s}%`);
     },
-    tick: (n) => (ar ? nf.format(n) : k(n)),
     share: (x) => iso(sh.format(x)),
     date: (iso) => df.format(new Date(`${iso}T00:00:00Z`)),
     time: (ms) => tf.format(new Date(ms)),

@@ -122,7 +122,7 @@ function XBadge({ car }: { car: Valued }) {
       </span>
       <span className="xsb__lb">{t(`bandShort.${car.band}`)}</span>
       <span className="xsb__mx num">
-        <small>{t('x.max')}</small> {f.k(car.maxBid)}
+        <small>{t('x.max')}</small> {f.num(car.maxBid)}
       </span>
     </span>
   );
