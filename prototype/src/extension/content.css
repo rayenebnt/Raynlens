@@ -225,6 +225,141 @@ svg {
   color: var(--accent);
   font-weight: 600;
 }
+/* « Mes achats »: once the sale is over, « Did you win this car? »; once noted, the next step and its deadline (late in
+   red, due within a day in amber, always said in words too); once resold, the real gain. */
+.won {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 4px;
+  background: var(--panel-2);
+}
+.won > svg {
+  align-self: flex-start;
+  margin-top: 2px;
+  color: var(--good);
+}
+.won__txt {
+  display: grid;
+  flex: 1 1 180px;
+  gap: 4px;
+  min-width: 0;
+}
+.won > .won__t {
+  flex: 1 1 180px;
+}
+.won__t {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.won__d {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.won__d b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.won__s {
+  display: inline-block;
+  padding: 1px 7px;
+  border: 1px solid var(--line-2);
+  border-radius: 2px;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.won__s.is-soon {
+  border-color: var(--fair-line);
+  background: var(--fair-bg);
+  color: var(--fair);
+  font-weight: 600;
+}
+.won__s.is-late {
+  border-color: var(--risky-line);
+  background: var(--risky-bg);
+  color: var(--risky-ink);
+  font-weight: 600;
+}
+.won.is-bought {
+  border-color: var(--good-line);
+  background: var(--good-bg);
+}
+.won.is-soon {
+  border-color: var(--fair-line);
+  background: var(--panel-2);
+}
+.won.is-late {
+  border-color: var(--risky-line);
+  background: var(--risky-bg);
+}
+.won.is-sold.is-neg {
+  border-color: var(--line-2);
+  background: var(--panel-2);
+}
+.won.is-sold.is-neg > svg {
+  color: var(--ink-2);
+}
+.won__gain {
+  color: var(--good);
+  font-size: 14px;
+  font-weight: 600;
+}
+.won.is-neg .won__gain {
+  color: var(--risky-ink);
+}
+.won__do {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--accent);
+  font: 600 13.5px/1.2 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.won__do:hover {
+  background: rgba(79, 157, 255, 0.12);
+  color: var(--accent-hover);
+}
+.won__go {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  margin-inline-start: auto;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: 500 13.5px/1.2 var(--font);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.won__go:hover {
+  color: var(--accent-hover);
+}
+.won__do:focus-visible,
+.won__go:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+[dir='rtl'] .won__go .next {
+  transform: scaleX(-1);
+}
 /* The verdict in a sentence, as on the site; above the max bid, a red stop. */
 .say {
   font-size: 14.5px;

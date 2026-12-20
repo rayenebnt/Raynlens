@@ -1,4 +1,5 @@
 import { afterChange, CARS, hallOver, isSealed, type Car, type City, type Hall, type House } from './data';
+import { dubaiMidnight, dubaiWeekday } from './dubai';
 
 // The sale calendar, from the collected lots (again after each change): each house's days apart. On Emirates Auction,
 // the days lots close online; on Marhaba, the days of a live sale in the hall; on Al Wataneya, the days sealed offers
@@ -32,10 +33,7 @@ export interface Sale {
 const DAY = 86_400_000;
 const DUBAI = 4 * 3_600_000; // UTC+4 all year
 
-/** Midnight in Dubai, as a timestamp. */
-export const dubaiMidnight = (ms: number) => Math.floor((ms + DUBAI) / DAY) * DAY - DUBAI;
-/** 0 for Monday … 6 for Sunday, in Dubai. */
-export const dubaiWeekday = (ms: number) => (new Date(ms + DUBAI).getUTCDay() + 6) % 7;
+export { dubaiMidnight, dubaiWeekday };
 export const dayAt = (today: number, day: number) => today + day * DAY + 12 * 3_600_000;
 /** The day in Dubai of a moment, yyyy-mm-dd. */
 export const dayIdOf = (ms: number) => new Date(ms + DUBAI).toISOString().slice(0, 10);

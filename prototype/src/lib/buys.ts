@@ -6,7 +6,7 @@
 import { basisOf, type Car, type House, type Photo } from './car';
 import { outlayAt, TRANSFER, TRANSPORT_UNKNOWN } from './money';
 import { AW_RULES, EA_RULES, MH_RULES } from './guide';
-import { dubaiMidnight, dubaiWeekday } from './sales';
+import { dubaiMidnight, dubaiWeekday } from './dubai';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

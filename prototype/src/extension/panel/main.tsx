@@ -13,6 +13,7 @@ import '../../styles/acct.css';
 import '../../styles/auth.css';
 import '../../styles/msg.css';
 import '../../styles/fx.css';
+import '../../styles/buy.css';
 import './panel.css';
 import { loadSnapshot } from '../../lib/snapshot';
 import { readState } from '../state';

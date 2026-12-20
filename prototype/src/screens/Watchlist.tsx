@@ -8,7 +8,8 @@ import { Icon } from '../components/bits';
 import { Locked, useLocked } from '../components/lock';
 import { Roll, useFx } from '../components/fx';
 import { CarRow } from './list/model';
-import { BoughtList, gainText, statusText, stepTitle, wonDialog } from './Bought';
+import { BoughtList, wonDialog } from './Bought';
+import { gainText, statusText, stepTitle } from '../lib/buy-words';
 
 // The watchlist: every followed car with its bid, its max bid and the time left, closing first.
 // Max bids stay blurred for the cars whose analysis is not open, as everywhere else.

@@ -8,7 +8,7 @@ import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
 import { AW_PAGES } from './aw';
 import { liteOf, markAt, priceOn, type Lite } from './lite';
-import { isMessage, type PageInfo } from './messages';
+import { askOf, ASK_KEY, isMessage, type PageInfo } from './messages';
 import type { Band } from '../lib/car';
 import { EXTENSION_SERVER, type Snapshot } from '../lib/snapshot';
 
@@ -64,11 +64,19 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     return true;
   }
   if (msg.type === 'rl:open-panel' && tabId !== undefined) {
+    // What the panel shows as it opens (the form of a car won, « Mes achats »): left in the session, which it reads. Kept
+    // a little while should the panel not open now: opened by hand, it shows it then.
+    const ask = askOf({ ...msg.ask, at: Date.now() });
+    if (ask) void chrome.storage.session.set({ [ASK_KEY]: ask }).catch(() => {});
     // Called at once, while the click that asked for it still counts as the reader's.
-    chrome.sidePanel.open({ tabId }).then(
-      () => reply(true),
-      () => reply(false),
-    );
+    try {
+      chrome.sidePanel.open({ tabId }).then(
+        () => reply(true),
+        () => reply(false),
+      );
+    } catch {
+      reply(false);
+    }
     return true;
   }
   if (msg.type === 'rl:page' && msg.page && tabId !== undefined) void showOnButton(tabId, msg.page);

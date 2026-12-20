@@ -736,3 +736,143 @@
   color: var(--ink-2);
   font-size: 12px;
 }
+
+/* ---------------------------------------------------------------- « Mes achats » (Bought.tsx) */
+
+/* in the head, for an account: the way to the cars won, with how many deadlines are near or past */
+.xp-top__end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.xp-buys {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 40px;
+  padding-inline: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.xp-buys:hover {
+  border-color: var(--line-2);
+  color: var(--ink);
+}
+.xp-buys.is-on {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  color: var(--ink);
+}
+.xp-buys:focus-visible,
+.xb-back:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+/* On a narrow panel, the trophy alone, the count on its corner; the name stays for screen readers. */
+@media (max-width: 399px) {
+  .xp-buys {
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+  .xp-buys__l {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .xp-buys .navbadge {
+    position: absolute;
+    top: -7px;
+    inset-inline-end: -7px;
+    min-width: 16px;
+    height: 16px;
+    font-size: 10px;
+  }
+}
+
+/* the way back, above a view the reader opened */
+.xb-back {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 4px;
+  height: 32px;
+  margin-inline-start: -6px;
+  padding-inline: 6px 8px;
+  border-radius: var(--r);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+.xb-back:hover {
+  color: var(--ink);
+}
+.xb {
+  display: grid;
+  gap: 16px;
+}
+.xb > .xp-h {
+  margin-top: -8px;
+}
+
+/* the cars looked at whose sale is over: « I won it », or « No » */
+.xb-ended {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.xb-ended .xp-sub {
+  margin-top: 4px;
+}
+.xb-rows {
+  display: grid;
+  margin-top: 8px;
+  padding: 0;
+  list-style: none;
+}
+.xb-row {
+  display: grid;
+  gap: 8px;
+  padding-block: 12px;
+  border-top: 1px solid var(--line);
+}
+.xb-row:last-child {
+  padding-bottom: 0;
+}
+.xb-row__main {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.xb-row__name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 14px;
+}
+.xb-row__name b {
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.xb-row__meta {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.xb-row__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}

@@ -42,6 +42,9 @@ export interface LiteLot {
   hall?: { start: number | null; prebid: number | null };
   /** Al Wataneya: sold by sealed offers. No price to rate: it is marked at its max bid, the highest offer to make. */
   sealed?: true;
+  /** From when the car can have been won, as the site's car page asks it (screens/Bought.tsx, canWin): its lot or its
+   *  offers close, or its live sale starts. */
+  ends: number;
 }
 
 export interface Lite {
@@ -99,6 +102,7 @@ export function liteOf(snap: Snapshot): Lite {
       repairsFrom: c.repairs?.basis ?? null,
       ...(c.hall ? { hall: { start: c.hall.start, prebid: c.hall.prebid } } : {}),
       ...(c.tender?.sealed ? { sealed: true as const } : {}),
+      ends: c.hall ? c.hall.at : c.endsAt,
     };
   }
   return { at: snap.at, sample: sampleOf(cars), bases, lots, aw };

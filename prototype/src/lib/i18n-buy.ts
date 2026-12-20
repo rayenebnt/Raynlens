@@ -129,6 +129,15 @@ export const EN_BY = {
   'rs.total': 'Real gain',
   'rs.totalD': '{n|one:# car resold|other:# cars resold}',
   'rs.wonD': '{n|one:# car won|other:# cars won}: real gain once resold, estimated before.',
+  // The extension: « Mes achats » in the side panel, and the cars whose sale is over.
+  'xb.back': 'Back',
+  'xb.endedT': 'Did you win one of these?',
+  'xb.endedD': 'Cars you looked at or starred whose sale is over.',
+  'xb.no': 'No',
+  'xb.noL': 'Not won: take {name} off this list',
+  'xb.end.ea': 'Sale ended {day} at {time}',
+  'xb.end.aw': 'Offers closed {day} at {time}',
+  'xb.end.mh': 'Hall sale of {day}',
 };
 
 export type ByKey = keyof typeof EN_BY;
@@ -261,4 +270,12 @@ export const FR_BY: Record<ByKey, string> = {
   'rs.total': 'Gain réel',
   'rs.totalD': '{n|one:# voiture revendue|other:# voitures revendues}',
   'rs.wonD': '{n|one:# voiture remportée|other:# voitures remportées} : gain réel une fois revendue, estimé avant.',
+  'xb.back': 'Retour',
+  'xb.endedT': 'Vous en avez gagné une ?',
+  'xb.endedD': 'Les voitures regardées ou suivies dont la vente est finie.',
+  'xb.no': 'Non',
+  'xb.noL': 'Pas gagnée : retirer {name} de cette liste',
+  'xb.end.ea': 'Vente finie le {day} à {time}',
+  'xb.end.aw': 'Offres closes le {day} à {time}',
+  'xb.end.mh': 'Vente en salle du {day}',
 };

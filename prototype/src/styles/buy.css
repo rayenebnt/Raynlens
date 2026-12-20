@@ -480,3 +480,12 @@
     text-align: start;
   }
 }
+/* Without its photo (the extension's panel does not carry them): the name and the actions only. */
+.buy--nophoto .buy__head {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+@media (max-width: 1099px) {
+  .buy--nophoto .buy__head {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

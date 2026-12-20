@@ -37,11 +37,27 @@ export type PageInfo =
   | { kind: 'room'; url: string; rooms: Room[]; translated: boolean; lots: { id: string; bid: number | null }[] }
   | { kind: 'other'; url: string };
 
+/** What a click in a lot's box asks the side panel to show as it opens: the form of a car won, or « Mes achats ». */
+export type PanelAsk = { kind: 'won'; car: string } | { kind: 'bought' };
+
+/** Where the worker leaves that ask for the panel (the session's storage), with when it was asked. */
+export const ASK_KEY = 'rl.ask';
+
+/** An ask as the panel finds it: one it can act on, else null. */
+export function askOf(v: unknown): (PanelAsk & { at: number }) | null {
+  if (!v || typeof v !== 'object') return null;
+  const a = v as { kind?: unknown; car?: unknown; at?: unknown };
+  if (typeof a.at !== 'number' || !Number.isFinite(a.at)) return null;
+  if (a.kind === 'bought') return { kind: 'bought', at: a.at };
+  if (a.kind === 'won' && typeof a.car === 'string' && /^(?:(?:mh|aw)-)?\d+$/.test(a.car)) return { kind: 'won', car: a.car, at: a.at };
+  return null;
+}
+
 export type Message =
   /** Content script → worker: the compact data of every lot (lite.ts). */
   | { type: 'rl:lite' }
-  /** Content script → worker: open the side panel beside this tab (a click on the Raynlens box). */
-  | { type: 'rl:open-panel' }
+  /** Content script → worker: open the side panel beside this tab (a click on the Raynlens box), on what `ask` says. */
+  | { type: 'rl:open-panel'; ask?: PanelAsk }
   /** Content script → worker and panel: the page changed; panel → content script: what does the page show? */
   | { type: 'rl:page'; page?: PageInfo };
 

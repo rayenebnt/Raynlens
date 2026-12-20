@@ -5,12 +5,9 @@ import { BOUGHT_HREF, cx, GUIDE_HREF, lotHref, SALE_HREF, useApp, type Dialog } 
 import {
   afterOf,
   canResell,
-  dayOfDue,
   fromDay,
   fromField,
   gainOf,
-  lateCost,
-  lateDays,
   nextOf,
   stateOf,
   stepsOf,
@@ -21,6 +18,7 @@ import {
   type StepState,
 } from '../lib/buys';
 import { AW_RULES, EA_RULES, GUIDE_READ, GUIDE_TRANSFER, MH_RULES } from '../lib/guide';
+import { gainText, statusText, stepTitle } from '../lib/buy-words';
 import { useEvery } from '../lib/time';
 import type { Fmt, T } from '../lib/i18n';
 import type { House } from '../lib/snapshot';
@@ -180,9 +178,6 @@ export function WonSheet({ id }: { id: string }) {
 }
 
 // ---------------------------------------------------------------- the dialog: the resale
-
-/** The real gain, or the loss, in words. */
-export const gainText = (gain: number, t: T, f: Fmt) => (gain >= 0 ? t('rs.gain', { aed: f.aed(gain, true) }) : t('rs.loss', { aed: f.aed(-gain) }));
 
 /** « I resold it »: the price, the day, and the costs after the purchase (Raynlens's estimate, to correct). */
 export function SoldSheet({ id }: { id: string }) {
@@ -352,7 +347,6 @@ export function SoldSheet({ id }: { id: string }) {
 
 // ---------------------------------------------------------------- the words of a step
 
-export const stepTitle = (s: Step, b: Buy, t: T, f: Fmt) => (s.key === 'pay' ? t('by.step.pay', { aed: f.aed(b.price + b.fees) }) : t(`by.step.${s.key}`));
 
 /** The house's rule for a step, with its figures. */
 function ruleText(house: House, s: Step, t: T, f: Fmt): string {
@@ -371,36 +365,6 @@ function ruleText(house: House, s: Step, t: T, f: Fmt): string {
       return house === 'aw'
         ? t('by.rule.transfer.aw', { tr: AW_RULES.transferDays, aed: f.aed(GUIDE_TRANSFER) })
         : t('by.rule.transfer', { aed: f.aed(GUIDE_TRANSFER) });
-  }
-}
-
-/** Where a step stands, in words: its deadline, how late it is and what that costs, when it was done, or what it waits for. */
-export function statusText(house: House, s: Step, state: StepState, now: number, t: T, f: Fmt): string | null {
-  switch (state) {
-    case 'done':
-      return t(s.key === 'papers' ? 'by.gotOn' : 'by.doneOn', { day: f.day(s.done!) });
-    case 'wait':
-      return t(`by.wait.${s.needs!}`);
-    case 'late': {
-      if (s.key === 'papers') return t('by.papersLate');
-      const n = lateDays(s.due!, now);
-      const cost = lateCost(house, s.key, n);
-      if (cost?.lost) return t('by.lateLost', { n: MH_RULES.lateDays });
-      return cost ? t('by.lateAed', { n, aed: f.aed(cost.aed) }) : t('by.late', { n });
-    }
-    case 'soon':
-    case 'later': {
-      const due = s.due!;
-      if (s.key === 'papers') return t('by.papersBy', { day: f.day(due - 1) });
-      const when = dayOfDue(s, now);
-      if (s.timed) {
-        const time = f.time(due);
-        return when === 'today' ? t('by.dueTodayAt', { time }) : when === 'tomorrow' ? t('by.dueTomorrowAt', { time }) : t('by.dueAt', { day: f.day(due), time });
-      }
-      return when === 'today' ? t('by.dueToday') : when === 'tomorrow' ? t('by.dueTomorrow') : t('by.dueDay', { day: f.day(due - 1) });
-    }
-    case 'free':
-      return house === 'ea' && s.key === 'collect' ? t('by.seeLot') : null;
   }
 }
 
@@ -483,8 +447,9 @@ export function BuyBox({ car }: { car: Car }) {
 
 // ---------------------------------------------------------------- the watchlist's « Achetées »
 
-/** The cars won, the most urgent first: late, then the nearest deadline; those all done last. */
-export function BoughtList() {
+/** The cars won, the most urgent first: late, then the nearest deadline; those all done last. `photos`: without them in
+ *  the extension's panel, which does not carry them. */
+export function BoughtList({ photos = true }: { photos?: boolean }) {
   const { t, f, account, buys, open } = useApp();
   const now = useEvery(30_000);
   if (account.plan === 'visitor')
@@ -544,7 +509,7 @@ export function BoughtList() {
       </div>
       <ul className="buys">
         {ids.map((id) => (
-          <BuyCard key={id} id={id} b={buys[id]} now={now} />
+          <BuyCard key={id} id={id} b={buys[id]} now={now} photo={photos} />
         ))}
       </ul>
       <p className="buys__terms">
@@ -557,7 +522,7 @@ export function BoughtList() {
   );
 }
 
-function BuyCard({ id, b, now }: { id: string; b: Buy; now: number }) {
+function BuyCard({ id, b, now, photo }: { id: string; b: Buy; now: number; photo: boolean }) {
   const { t, f, open, dropBuy, canSee } = useApp();
   const { on: fx } = useFx();
   const [asking, setAsking] = useState(false);
@@ -568,11 +533,13 @@ function BuyCard({ id, b, now }: { id: string; b: Buy; now: number }) {
   // With the effects on, the profit the car should leave at that price, when its analysis is open; once resold, the real gain says it.
   const profit = !b.sold && fx && car && isValued(car) && canSee(id) ? profitAt(basisOf(car), car.resale, b.price) : null;
   return (
-    <li className="buy">
+    <li className={cx('buy', !photo && 'buy--nophoto')}>
       <header className="buy__head">
-        <div className="buy__img">
-          <CarPhoto car={car ?? b.car} />
-        </div>
+        {photo && (
+          <div className="buy__img">
+            <CarPhoto car={car ?? b.car} />
+          </div>
+        )}
         <div className="buy__id">
           <h3 className="buy__name">
             <HouseMark house={house} />

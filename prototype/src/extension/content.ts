@@ -14,7 +14,7 @@ import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
 import { awObjOf, isAwUrl } from './aw';
 import { atPrebid, markAt, priceOn, type Lite, type LiteLot, type Mark } from './lite';
-import { isMessage, type Message, type PageInfo, type Room } from './messages';
+import { isMessage, type Message, type PageInfo, type PanelAsk, type Room } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import { sayOf, type Band } from '../lib/car';
@@ -23,6 +23,9 @@ import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { EXTENSION_SERVER, identicalTo, type House } from '../lib/snapshot';
 import { hasCriteria, missedOf, type Miss } from '../lib/criteria';
 import { isStill, ROLL_MS } from '../lib/fx';
+import { gainOf, nextOf, stepsOf } from '../lib/buys';
+import { gainText, statusText, stepTitle } from '../lib/buy-words';
+import { noteSeen } from './seen';
 
 // ---------------------------------------------------------------- reading the page
 
@@ -466,6 +469,12 @@ const CHECK_SVG = (size: number) =>
 const SLIDERS_SVG =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">' +
   '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
+/** « Mes achats »: the trophy of a car won, and the arrow to the list (components/bits.tsx, Icon). */
+const TROPHY_SVG =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M8 4.5h8v5a4 4 0 0 1-8 0z"/><path d="M8 6.5H5.5a2.5 2.5 0 0 0 2.6 3.4M16 6.5h2.5a2.5 2.5 0 0 1-2.6 3.4"/><path d="M12 13.5v3.5M8.5 19.5h7l-.8-2.5H9.3z"/></svg>';
+const NEXT_SVG =
+  '<svg class="next" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
 /** Same length and shape, made-up digits: the real figure is never in the page (components/lock.tsx). */
 const lookAlike = (s: string) => s.replace(/\d/g, (_, i: number) => '86429753'[i % 8]);
 /** A figure as the buyer may see it, escaped: as it is, or locked, a blurred look-alike that says it is hidden. */
@@ -700,18 +709,26 @@ function boxAfter(spot: Element, narrow: boolean): HTMLElement {
   const host = document.createElement(BOX);
   host.setAttribute(OWNER, token);
   fixStyle(host, { display: 'block', margin: marginAfter(spot, narrow), padding: '0', border: '0' });
+  // Beside the photos in a row: the box has no width of its own (it sizes its figures to its width), so it takes the room left.
+  const row = spot.parentElement ? getComputedStyle(spot.parentElement) : null;
+  if (row && /flex/.test(row.display) && row.flexDirection.startsWith('row')) fixStyle(host, { flex: '1 1 320px', 'min-width': '0' });
   const root = shadowOf(host);
   root.addEventListener('click', (e) => {
-    if ((e.target as Element).closest?.('.open')) openPanel();
+    const button = (e.target as Element).closest?.('button');
+    if (!button) return;
+    if (button.classList.contains('open')) openPanel();
+    else if (button.dataset.ask === 'won' && button.dataset.car) openPanel({ kind: 'won', car: button.dataset.car });
+    else if (button.dataset.ask === 'bought') openPanel({ kind: 'bought' });
   });
   spot.after(host);
   return host;
 }
 
-function openPanel() {
+/** Opens the side panel beside the page; `ask`: on the form of the car won, or on « Mes achats ». */
+function openPanel(ask?: PanelAsk) {
   if (!alive()) return;
-  const ask: Message = { type: 'rl:open-panel' };
-  chrome.runtime.sendMessage(ask).then(
+  const msg: Message = ask ? { type: 'rl:open-panel', ask } : { type: 'rl:open-panel' };
+  chrome.runtime.sendMessage(msg).then(
     (opened: unknown) => {
       if (opened !== true) showHint();
     },
@@ -812,6 +829,43 @@ function fromHtml(lot: LiteLot, m: Verdict): string {
   return `<p class="vfrom${low ? ' is-low' : ''}">${esc(t('v.from', { n: lot.comps }))}${why ? ` ${esc(why)}` : ''}</p>`;
 }
 
+/**
+ * « Mes achats », under the box's head. Once the sale is over (the lot or the offers close, the live sale starts: the
+ * site's car page asks from then too), « Did you win this car? » and the way to note it, in the side panel. Once noted,
+ * the price, the next step and its deadline, late in red and due within a day in amber, always in words too; once resold,
+ * the real gain. The rest of the box stays: during a live sale, its figures are still needed.
+ */
+function wonHtml(id: string, lot: LiteLot): string {
+  const b = state.buys[id];
+  const now = Date.now();
+  if (!b) {
+    if (now < lot.ends) return '';
+    return (
+      `<div class="won"><p class="won__t">${esc(t('by.wonQ'))}</p>` +
+      `<button class="won__do" type="button" data-ask="won" data-car="${esc(id)}">${TROPHY_SVG}${esc(t('by.iWon'))}</button></div>`
+    );
+  }
+  const go = `<button class="won__go" type="button" data-ask="bought">${esc(t('by.title'))}${NEXT_SVG}</button>`;
+  const gain = gainOf(b);
+  if (b.sold && gain !== null)
+    return (
+      `<div class="won is-bought is-sold${gain < 0 ? ' is-neg' : ''}">${TROPHY_SVG}<div class="won__txt">` +
+      `<p class="won__t num">${esc(t('rs.soldAt', { aed: f.aed(b.sold.price) }))}</p>` +
+      `<p class="won__d"><span class="won__gain num">${esc(gainText(gain, t, f))}</span></p></div>${go}</div>`
+    );
+  const next = nextOf(stepsOf(b), now);
+  const status = next ? statusText(b.car.house, next.step, next.state, now, t, f) : null;
+  const what = next
+    ? `<p class="won__d"><span>${esc(t('by.next'))}</span> <b class="num">${esc(stepTitle(next.step, b, t, f))}</b>` +
+      (status ? `<span class="won__s num is-${next.state}">${esc(status)}</span>` : '') +
+      '</p>'
+    : `<p class="won__d">${esc(t('by.allDone'))}</p>`;
+  return (
+    `<div class="won is-bought${next ? ` is-${next.state}` : ''}">${TROPHY_SVG}<div class="won__txt">` +
+    `<p class="won__t num">${esc(t('by.boughtAt', { aed: f.aed(b.price) }))}</p>${what}</div>${go}</div>`
+  );
+}
+
 const headHtml = (chip: string, band: Band) =>
   `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip">${bandSvg(band)}${esc(chip)}</span></header>`;
 
@@ -828,6 +882,7 @@ function verdictHtml(id: string, lot: LiteLot, m: Verdict, onPage: number | null
   const locked = !seesFigures(state, id, lite?.sample ?? '');
   return (
     headHtml(m.sealed ? t('band.sealed') : t(`band.${m.band}`), m.sealed ? 'none' : m.band) +
+    wonHtml(id, lot) +
     critHtml(lot, priceOn(lot, onPage)) +
     sayHtml(lot, m, locked) +
     `<dl class="figs">${maxHtml(m, locked)}${costFigHtml(lot, m, locked, onPage)}${profitHtml(lot, m, locked)}</dl>` +
@@ -858,6 +913,7 @@ function boxHtml(id: string, read: LotRead): string {
     top =
       m.band === 'none'
         ? headHtml(t(lot.none === 'no_price' ? 'band.noPrice' : 'band.none'), 'none') +
+          wonHtml(id, lot) +
           critHtml(lot, priceOn(lot, read.bid)) +
           `<p class="say">${esc(noValueText(lot))}</p>` +
           `<dl class="figs">${costFigHtml(lot, m, false, read.bid)}</dl>`
@@ -890,6 +946,10 @@ function drawBox(id: string | null, read: LotRead | null) {
 
 let url = '';
 let pending = 0;
+/** The last lot noted as looked at (seen.ts). */
+let noted = '';
+/** A car of a hall sale is noted until the end of its sale's day: it may still be bid on in the room. */
+const HALL_MS = 12 * 3_600_000;
 
 function scan() {
   if (!alive()) return stop();
@@ -898,6 +958,12 @@ function scan() {
     hint = false;
   }
   const id = carIdOf(url);
+  // A lot looked at while it can still be bid on: once its sale is over, the panel's « Mes achats » asks whether it was won.
+  const lot = id ? lite?.lots[id] : undefined;
+  if (id && lot && id !== noted) {
+    noted = id;
+    if (Date.now() < lot.ends + (lot.hall ? HALL_MS : 0)) void noteSeen(id);
+  }
   const read = id ? readLot() : null;
   const cards = readCards(id);
   drawBadges(cards);
@@ -932,6 +998,7 @@ const observer = new MutationObserver((records) => {
 });
 let poll = 0;
 let fresh = 0;
+let tick = 0;
 
 function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: string) {
   if (area !== 'local' || !(STATE_KEY in changes)) return;
@@ -953,6 +1020,7 @@ function stop() {
   window.removeEventListener('resize', schedule);
   window.clearInterval(poll);
   window.clearInterval(fresh);
+  window.clearInterval(tick);
   window.clearTimeout(pending);
   for (const el of document.querySelectorAll(`[${OWNER}="${token}"]`)) el.remove();
   try {
@@ -998,6 +1066,8 @@ async function start() {
   window.addEventListener('resize', schedule);
   // Pages that change without touching the page's content, and a last look in case a change was missed.
   poll = window.setInterval(() => (location.href !== url ? scan() : undefined), 700);
+  // Time passing alone: a sale coming to its end, a deadline drawing near.
+  tick = window.setInterval(schedule, 30_000);
   // With the Raynlens server, the data again every few minutes: new lots, new values.
   if (EXTENSION_SERVER)
     fresh = window.setInterval(() => {

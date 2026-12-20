@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AppProvider, cx, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
+import { AppProvider, BOUGHT_HREF, cx, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
 import { atOffer, byEarly, CAR_BY_ID, carAt, DATA_AT, hasAnalysis, isEarly, isSealed, isValued, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
@@ -14,22 +14,32 @@ import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, OfferVerdict,
 import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
 import { MineAlert } from '../../screens/list/Mine';
+import { BuyBox, wonDialog } from '../../screens/Bought';
 import { houseName, lotText } from '../../lib/house';
 import { EA_MOTORS, lotUrl } from '../ea';
 import { MH_CARS } from '../mh';
 import { AW_CARS } from '../aw';
 import { carPageOf } from '../site';
 import { writeState } from '../state';
+import { askOf, ASK_KEY } from '../messages';
 import { usePage, type Here } from './usePage';
 import { FollowSale, roomViews, SaleEntry, SaleView, useFollowed, type Sees } from './SaleView';
+import { BackLink, BoughtView, BuysButton } from './Bought';
 
 // The side panel beside Emirates Auction or Marhaba Auctions: on a car's page, the full analysis at the price the page
 // shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on another site, the
 // way to both. The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
-// it meets them.
+// it meets them. « Mes achats », from its head or from a lot's box: the cars won, each with its next deadline.
 
 /** The Raynlens site, for what the panel does not show (plans, method): the prototype's address for now. */
 const SITE_URL = 'https://claude.ai/artifact/WWgLXVmk4C91HT4uNRfqnr';
+
+/** What the panel shows: the page beside it; « Mes achats »; or, from there, a car won (its page may be gone). */
+type Mode = { kind: 'page' } | { kind: 'bought' } | { kind: 'car'; id: string };
+const PAGE: Mode = { kind: 'page' };
+const BOUGHT: Mode = { kind: 'bought' };
+/** A box's ask older than this (the panel did not open then) is let go. */
+const ASK_MS = 2 * 60_000;
 
 export function PanelApp() {
   // With a Raynlens server, the panel's lots follow the sale as the site's do (lib/live.ts).
@@ -42,11 +52,36 @@ export function PanelApp() {
 }
 
 function Panel() {
-  const { t, f, lang, account, fx, criteria } = useApp();
+  const { t, f, lang, account, fx, criteria, buys, open } = useApp();
   const { state } = useLive();
   const here = usePage();
   const hereRef = useRef(here);
   hereRef.current = here;
+  const [mode, setMode] = useState<Mode>(PAGE);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const visitorRef = useRef(account.plan === 'visitor');
+  visitorRef.current = account.plan === 'visitor';
+  // Changed by the reader: the panel shows its top, and the title takes the focus.
+  const moved = useRef(false);
+  const show = (m: Mode) => {
+    moved.current = true;
+    setMode(m);
+  };
+  useEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    window.scrollTo({ top: 0 });
+    document.getElementById('page-title')?.focus();
+  }, [mode]);
+  // The reader goes on to another page: the panel follows it again.
+  const url = here.page?.url ?? null;
+  const lastUrl = useRef<string | null>(null);
+  useEffect(() => {
+    if (url === null) return;
+    if (lastUrl.current !== null && lastUrl.current !== url) setMode(PAGE);
+    lastUrl.current = url;
+  }, [url]);
   // A live sale followed from any page of the house: it stays in the panel until it is closed or the sale is over.
   const [followed, follow] = useFollowed();
   // Marhaba's live room open beside the panel: its sale is followed on its own, unless the reader closed it.
@@ -64,21 +99,49 @@ function Panel() {
   const setMineOn = mineOn[1];
   useEffect(() => setMineOn(true), [criteria, setMineOn]);
 
-  // The marks on the auction houses' pages follow the panel's language, plan, effects and criteria.
+  // The marks on the auction houses' pages follow the panel's language, plan, effects, criteria and cars won.
   useEffect(() => {
-    void writeState({ lang, plan: account.plan, freeCar: account.freeCar, fx, criteria });
-  }, [lang, account.plan, account.freeCar, fx, criteria]);
+    void writeState({ lang, plan: account.plan, freeCar: account.freeCar, fx, criteria, buys });
+  }, [lang, account.plan, account.freeCar, fx, criteria, buys]);
 
-  // The analysis links to the site's pages (#…): another car opens in the tab beside, the rest on the Raynlens site.
+  // A click in a lot's box opened the panel on something (messages.ts): the form of the car won, or « Mes achats ». Taken
+  // once, fresh only.
+  useEffect(() => {
+    let taken = 0;
+    const take = (v: unknown) => {
+      const ask = askOf(v);
+      if (!ask || ask.at === taken || Math.abs(Date.now() - ask.at) > ASK_MS) return;
+      taken = ask.at;
+      void chrome.storage.session.remove(ASK_KEY).catch(() => {});
+      if (ask.kind === 'bought') return show(BOUGHT);
+      if (!CAR_BY_ID.has(ask.car)) return;
+      setMode(PAGE);
+      open(wonDialog(ask.car, visitorRef.current));
+    };
+    void chrome.storage.session.get(ASK_KEY).then(
+      (got) => take(got[ASK_KEY]),
+      () => {},
+    );
+    const onChange = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'session' && ASK_KEY in changes) take(changes[ASK_KEY].newValue);
+    };
+    chrome.storage.onChanged.addListener(onChange);
+    return () => chrome.storage.onChanged.removeListener(onChange);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // The analysis links to the site's pages (#…): « Mes achats » shows here; another car opens in the tab beside (from
+  // « Mes achats », here: a lot's page goes once it closes), the rest on the Raynlens site.
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const link = (e.target as Element | null)?.closest?.('a[href^="#"]');
       if (!link) return;
       e.preventDefault();
       const href = link.getAttribute('href') ?? '#';
+      if (href === BOUGHT_HREF) return show(BOUGHT);
       const key = /^#lot-((?:mh-|aw-)?\d+)$/.exec(href)?.[1];
       const car = key ? CAR_BY_ID.get(key) : undefined;
-      if (car) hereRef.current.go(carPageOf(car, hereRef.current.arabic));
+      if (car && modeRef.current.kind === 'bought') show({ kind: 'car', id: car.id });
+      else if (car) hereRef.current.go(carPageOf(car, hereRef.current.arabic));
       else if (key && /^\d+$/.test(key)) hereRef.current.go(lotUrl(key, hereRef.current.arabic));
       else hereRef.current.open(href.length > 1 ? `${SITE_URL}${href}` : SITE_URL);
     };
@@ -92,7 +155,7 @@ function Panel() {
       document.removeEventListener('click', onClick);
       window.removeEventListener('hashchange', onHash);
     };
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="xp">
@@ -101,16 +164,28 @@ function Panel() {
           <Logo size={26} />
           <b lang="en">RAYNLENS</b>
         </span>
-        <LangToggle />
+        <span className="xp-top__end">
+          <BuysButton on={mode.kind !== 'page'} onClick={() => show(mode.kind === 'page' ? BOUGHT : PAGE)} />
+          <LangToggle />
+        </span>
       </header>
       <DemoBar />
       <main id="main" className="xp-main">
-        <Access />
+        {mode.kind !== 'bought' && <Access />}
         <UnlockAs.Provider value={lockNote}>
           <LockSr.Provider value="x.lockSr">
             <FollowSale.Provider value={follow}>
               <MineOn.Provider value={mineOn}>
-                <View here={here} followed={followed} onUnfollow={unfollow} />
+                {mode.kind === 'bought' ? (
+                  <BoughtView onBack={() => show(PAGE)} />
+                ) : mode.kind === 'car' ? (
+                  <>
+                    <BackLink onBack={() => show(BOUGHT)}>{t('by.title')}</BackLink>
+                    <LotView here={here} id={mode.id} bid={null} bids={null} />
+                  </>
+                ) : (
+                  <View here={here} followed={followed} onUnfollow={unfollow} />
+                )}
               </MineOn.Provider>
             </FollowSale.Provider>
           </LockSr.Provider>
@@ -244,6 +319,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
             <CritFit car={car} />
           </header>
           {car.hall || car.tender ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
+          <BuyBox car={car} />
           {valued ? <Verdict car={car} sum={summed} /> : offer ? <OfferVerdict car={offer} /> : <NoValue car={car} />}
           {summed && <Sum car={car} />}
           <Alert car={car} />
