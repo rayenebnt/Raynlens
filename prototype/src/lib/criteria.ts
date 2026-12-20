@@ -1,4 +1,4 @@
-import type { City, House } from './data';
+import type { Car, City, House } from './data';
 
 // What a person looks for, kept with their account: the car lists open with it. In the prototype it is kept in the
 // browser, like the account itself; with real accounts it will follow the person from one device to another.
@@ -23,12 +23,25 @@ export const NO_CRITERIA: Criteria = { budgetMax: null, cities: [], houses: [], 
 export const hasCriteria = (c: Criteria): boolean =>
   c.budgetMax != null || c.cities.length > 0 || c.houses.length > 0 || c.makes.length > 0 || c.yearMin != null || c.kmMax != null || c.gccOnly;
 
-const CITY_IDS: City[] = ['dubai', 'abudhabi', 'sharjah', 'alain', 'ajman', 'uaq', 'rak', 'fujairah'];
+/**
+ * Whether a car meets the criteria: the rule of the car lists with the criteria in force (withCriteria in
+ * screens/list/model.tsx). The budget is the bid of the moment; a car whose place is not given meets any place.
+ */
+export const fitsCriteria = (car: Car, c: Criteria): boolean =>
+  (!c.houses.length || c.houses.includes(car.house)) &&
+  (!c.cities.length || car.city === null || c.cities.includes(car.city)) &&
+  (!c.makes.length || c.makes.includes(car.make)) &&
+  (c.yearMin == null || (car.year !== null && car.year >= c.yearMin)) &&
+  (c.kmMax == null || (car.km !== null && car.km <= c.kmMax)) &&
+  (c.budgetMax == null || car.bid <= c.budgetMax) &&
+  (!c.gccOnly || car.specs === 'GCC');
+
+export const CITY_IDS: City[] = ['dubai', 'abudhabi', 'sharjah', 'alain', 'ajman', 'uaq', 'rak', 'fujairah'];
 const HOUSE_IDS: House[] = ['ea', 'mh', 'aw'];
 
 const whole = (v: unknown, min: number, max: number): number | null =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null;
-const listOf = <V extends string>(v: unknown, known: readonly V[]): V[] =>
+export const listOf = <V extends string>(v: unknown, known: readonly V[]): V[] =>
   Array.isArray(v) ? [...new Set(v.filter((x): x is V => known.includes(x as V)))] : [];
 
 /** Saved criteria, checked field by field: the browser may hold an older shape. */

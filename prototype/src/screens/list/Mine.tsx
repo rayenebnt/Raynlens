@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CARS, YEARS } from '../../lib/data';
-import { cx, useApp } from '../../lib/app';
+import { ALERTS_HREF, cx, isPro, useApp } from '../../lib/app';
 import { hasCriteria, NO_CRITERIA, type Criteria } from '../../lib/criteria';
 import { HOUSES, houseShort } from '../../lib/house';
 import { HouseMark, Icon } from '../../components/bits';
@@ -8,7 +8,8 @@ import { Sheet } from '../../components/chrome';
 import { BUDGET_STEPS, countBy, KM_STEPS, matches, NO_FILTERS, PLACES, Select, toggled, withCriteria, type ListModel } from './model';
 
 // « Mes critères »: what a person looks for, saved with their account. The car lists open with it (App.tsx); a line above
-// each list says whether it is in force, with the way to see every car, to put it back, or to change it.
+// each list says whether it is in force, with the way to see every car, to put it back, or to change it, and to be told
+// when a car meets it (the alert on the criteria, Pro: lib/alerts.ts).
 
 /** The makes, the most cars first. */
 const MAKES = (() => {
@@ -27,7 +28,6 @@ export const countMine = (c: Criteria) => {
 
 export function MineLine({ m }: { m: ListModel }) {
   const { t, open } = useApp();
-  const [editing, setEditing] = useState(false);
   const on = m.mine === 'on';
   return (
     <div className={cx('mine', on && 'is-on')}>
@@ -44,17 +44,18 @@ export function MineLine({ m }: { m: ListModel }) {
           </button>
         )}
         {m.mine === 'none' && (
-          <button type="button" className="btn btn--line btn--sm" onClick={() => setEditing(true)}>
+          <button type="button" className="btn btn--line btn--sm" onClick={() => open({ kind: 'mine' })}>
             {t('mine.choose')}
           </button>
         )}
+        {on && <MineAlert />}
         {m.mine === 'off' && (
           <button type="button" className="btn btn--line btn--sm" onClick={m.applyMine}>
             {t('mine.apply')}
           </button>
         )}
         {(on || m.mine === 'off') && (
-          <button type="button" className="link" onClick={() => setEditing(true)}>
+          <button type="button" className="link" onClick={() => open({ kind: 'mine' })}>
             {t('mine.edit')}
           </button>
         )}
@@ -64,8 +65,31 @@ export function MineLine({ m }: { m: ListModel }) {
           </button>
         )}
       </div>
-      {editing && <MineSheet onClose={() => setEditing(false)} />}
     </div>
+  );
+}
+
+/**
+ * The alert on the criteria: the button that makes it (other plans see what Pro adds), or, once on, the way to it.
+ * `wide`: a full button, in the account.
+ */
+export function MineAlert({ wide = false }: { wide?: boolean }) {
+  const { t, account, alerts, alertMine } = useApp();
+  const pro = isPro(account.plan);
+  const rule = pro ? alerts.rules.find((r) => r.mine) : undefined;
+  if (rule?.on)
+    return (
+      <a className="link minealert" href={ALERTS_HREF}>
+        <Icon name="bell" size={16} />
+        {t('mine.alertActive')}
+      </a>
+    );
+  return (
+    <button type="button" className={cx('btn btn--line', !wide && 'btn--sm')} onClick={alertMine}>
+      <Icon name="bell" size={16} />
+      {t('mine.alert')}
+      {!pro && <span className="protag">{t('tag.pro')}</span>}
+    </button>
   );
 }
 
@@ -265,9 +289,9 @@ export function MineSummary({ c }: { c: Criteria }) {
   const { t, f } = useApp();
   const rows: [string, string][] = [];
   if (c.budgetMax != null) rows.push([t('mine.sBudget'), t('mine.vBudget', { aed: f.aed(c.budgetMax) })]);
-  if (c.cities.length) rows.push([t('f.place'), c.cities.map((x) => t(`city.${x}`)).join(', ')]);
-  if (c.houses.length) rows.push([t('mine.houses'), c.houses.map((h) => houseShort(h, t)).join(', ')]);
-  if (c.makes.length) rows.push([t('mine.makes'), c.makes.join(', ')]);
+  if (c.cities.length) rows.push([t('f.place'), c.cities.map((x) => t(`city.${x}`)).join(t('ch.sep'))]);
+  if (c.houses.length) rows.push([t('mine.houses'), c.houses.map((h) => houseShort(h, t)).join(t('ch.sep'))]);
+  if (c.makes.length) rows.push([t('mine.makes'), c.makes.join(t('ch.sep'))]);
   if (c.yearMin != null) rows.push([t('f.year'), t('mine.vYear', { y: c.yearMin })]);
   if (c.kmMax != null) rows.push([t('f.km'), t('mine.vKm', { km: f.km(c.kmMax) })]);
   if (c.gccOnly) rows.push([t('mine.sSpecs'), t('mine.vGcc')]);

@@ -96,6 +96,13 @@
 .mine + .qbar {
   padding-top: 14px;
 }
+/* the alert on the criteria, once on: the way to it (also in the account) */
+.link.minealert {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
 .mine__lead {
   padding: 14px 16px 2px;
   color: var(--ink-2);

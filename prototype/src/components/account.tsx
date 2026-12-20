@@ -1,5 +1,6 @@
 import { FX_LEVELS, MESSAGES_HREF, PRICING_HREF, useApp, type DemoPlan, type Offer, type ProFeature } from '../lib/app';
 import { foundersLeft, isFounderOffer, isPass, PRICE, priceOf } from '../lib/plans';
+import { MineSheet } from '../screens/list/Mine';
 import { RuleSheet } from './RuleSheet';
 import { AuthSheet } from './auth';
 import { Icon } from './bits';
@@ -55,12 +56,13 @@ export function DemoBar() {
 // ---------------------------------------------------------------- dialogs: sign up or log in, checkout, Pro, alerts
 
 export function Dialogs() {
-  const { dialog } = useApp();
+  const { dialog, open } = useApp();
   if (!dialog) return null;
   if (dialog.kind === 'signup') return <AuthSheet start="signup" car={dialog.car} why={dialog.why} />;
   if (dialog.kind === 'login') return <AuthSheet start="login" />;
   if (dialog.kind === 'checkout') return <Checkout offer={dialog.offer} />;
   if (dialog.kind === 'pro') return <ProSheet feature={dialog.feature} />;
+  if (dialog.kind === 'mine') return <MineSheet onClose={() => open(null)} />;
   return <RuleSheet rule={dialog.rule} />;
 }
 
@@ -82,7 +84,11 @@ function ProSheet({ feature }: { feature: ProFeature }) {
           ))}
         </ul>
         {pass && <p className="dlg__line">{t('pro.pass')}</p>}
-        <button type="button" className="btn btn--pri btn--block" onClick={() => open({ kind: 'checkout', offer: { plan: 'pro', billing: 'month' } })}>
+        <button
+          type="button"
+          className="btn btn--pri btn--block"
+          onClick={() => open({ kind: 'checkout', offer: { plan: 'pro', billing: 'month' }, then: feature === 'mine' ? 'mine' : undefined })}
+        >
           {founder ? t('pro.founder', { aed: f.aed(PRICE.founder) }) : t('pro.choose', { aed: f.aed(PRICE.pro) })}
         </button>
         <a className="btn btn--text btn--block" href={PRICING_HREF} onClick={() => open(null)}>

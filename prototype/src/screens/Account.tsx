@@ -25,7 +25,7 @@ import { useEvery } from '../lib/time';
 import { Icon, LANG_NAME } from '../components/bits';
 import { Sheet } from '../components/chrome';
 import { useExtension } from './Extension';
-import { countMine, MineSheet, MineSummary } from './list/Mine';
+import { countMine, MineAlert, MineSummary } from './list/Mine';
 
 // The account: the plan and its renewal, the invoices, the preferences.
 // A subscription bought in the app is managed by Apple or Google: the page says so and shows the way,
@@ -115,8 +115,7 @@ function AccountBody() {
 
 /** What the person looks for: the car lists open with it. */
 function MineCard() {
-  const { t, f, criteria } = useApp();
-  const [editing, setEditing] = useState(false);
+  const { t, f, criteria, open } = useApp();
   const set = hasCriteria(criteria);
   return (
     <section className="acard acmine" aria-labelledby="ac-mine-t">
@@ -134,11 +133,11 @@ function MineCard() {
         </>
       )}
       <div className="acplan__acts">
-        <button type="button" className={cx('btn', set ? 'btn--line' : 'btn--pri')} onClick={() => setEditing(true)}>
+        <button type="button" className={cx('btn', set ? 'btn--line' : 'btn--pri')} onClick={() => open({ kind: 'mine' })}>
           {t(set ? 'mine.edit' : 'mine.choose')}
         </button>
+        {set && <MineAlert wide />}
       </div>
-      {editing && <MineSheet onClose={() => setEditing(false)} />}
     </section>
   );
 }

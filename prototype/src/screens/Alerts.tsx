@@ -2,14 +2,16 @@ import { useEffect, useState } from 'react';
 import { CAR_BY_ID, isValued, type Car } from '../lib/data';
 import { cx, isPro, lotHref, messageHref, PRICING_HREF, useApp } from '../lib/app';
 import { BEFORE, CHANNELS, DEFAULT_ALERTS, feedOf, matchesOf, type AlertRule, type Channel, type FeedItem } from '../lib/alerts';
+import { hasCriteria, type Criteria } from '../lib/criteria';
 import { foundersLeft, PRICE } from '../lib/plans';
 import { useEvery } from '../lib/time';
 import type { Fmt, T } from '../lib/i18n';
 import { HouseMark, Icon, More, VerdictTag, type IconName } from '../components/bits';
 import { Locked } from '../components/lock';
-import { bandName, lotText, priceKey } from '../lib/house';
+import { bandName, houseShort, lotText, priceKey } from '../lib/house';
 
-// Alerts (Pro): the latest messages, the saved searches, and the reminders on followed cars.
+// Alerts (Pro): the latest messages, the saved searches, and the reminders on followed cars. The alert on « Mes critères »
+// comes first among the searches; with criteria saved and no such alert yet, a card offers it.
 // Other plans see what Pro adds, with the sample searches of a Pro account as a preview, their figures hidden.
 
 /** The latest alerts in view; the older ones behind « Voir ». */
@@ -42,12 +44,14 @@ export function Alerts() {
 // ---------------------------------------------------------------- Pro
 
 function ProAlerts() {
-  const { t, alerts, watched, alertsSeen, markAlertsSeen, open } = useApp();
+  const { t, alerts, watched, alertsSeen, markAlertsSeen, open, criteria } = useApp();
   const now = useEvery(60_000);
   // Read before marking them seen, so this visit still shows which ones are new.
   const [seenAt] = useState(alertsSeen);
   useEffect(() => markAlertsSeen(), []); // eslint-disable-line react-hooks/exhaustive-deps
-  const feed = feedOf(alerts, watched, now);
+  const feed = feedOf(alerts, watched, now, criteria);
+  const rules = [...alerts.rules].sort((a, b) => Number(b.mine) - Number(a.mine));
+  const offer = hasCriteria(criteria) && !alerts.rules.some((r) => r.mine);
 
   return (
     <div className="wrap albody">
@@ -91,14 +95,15 @@ function ProAlerts() {
               {t('al.add')}
             </button>
           </header>
-          {alerts.rules.length ? (
+          {offer && <MineOffer />}
+          {rules.length ? (
             <ul className="rules">
-              {alerts.rules.map((r) => (
+              {rules.map((r) => (
                 <RuleCard key={r.id} rule={r} />
               ))}
             </ul>
           ) : (
-            <p className="alsec__none">{t('al.none')}</p>
+            !offer && <p className="alsec__none">{t('al.none')}</p>
           )}
         </section>
       </div>
@@ -163,19 +168,65 @@ function ago(at: number, now: number, t: T, f: Fmt): string {
 }
 
 export function ruleName(r: AlertRule, t: T): string {
+  if (r.mine) return t('mine.title');
   if (!r.make) return t('al.anyMake');
   return r.model ? `${r.make} ${r.model}` : t('al.allModels', { make: r.make });
 }
+
+/** « Dubai or Sharjah »: the places of a search, in a line. */
+const orList = (names: string[], t: T) =>
+  names.length < 2 ? names.join('') : t('al.or', { a: names.slice(0, -1).join(t('ch.sep')), b: names[names.length - 1] });
 
 function criteriaOf(r: AlertRule, t: T, f: Fmt): string[] {
   const out: string[] = [];
   if (r.yearFrom) out.push(t('al.c.year', { y: r.yearFrom }));
   if (r.kmMax) out.push(t('al.c.km', { km: f.km(r.kmMax) }));
   if (r.budget) out.push(t('al.c.budget', { aed: f.aed(r.budget) }));
+  if (r.cities.length) out.push(t('al.c.place', { list: orList(r.cities.map((c) => t(`city.${c}`)), t) }));
   if (r.gccOnly) out.push(t('al.c.gcc'));
-  if (r.band === 'good') out.push(t('al.c.good'));
-  if (r.band === 'fair') out.push(t('al.c.fair'));
+  return [...out, ...bandOf(r, t)];
+}
+
+const bandOf = (r: AlertRule, t: T): string[] => (r.band === 'good' ? [t('al.c.good')] : r.band === 'fair' ? [t('al.c.fair')] : []);
+
+/** The saved criteria as the tags of a search: makes first, then the budget (the bid of the moment) and the place. */
+function mineTags(c: Criteria, t: T, f: Fmt): string[] {
+  const out: string[] = [];
+  if (c.makes.length) out.push(c.makes.length > 3 ? `${c.makes.slice(0, 3).join(t('ch.sep'))} ${t('al.c.more', { n: c.makes.length - 3 })}` : c.makes.join(t('ch.sep')));
+  if (c.budgetMax != null) out.push(t('al.c.bid', { aed: f.aed(c.budgetMax) }));
+  if (c.cities.length) out.push(t('al.c.place', { list: orList(c.cities.map((x) => t(`city.${x}`)), t) }));
+  if (c.houses.length) out.push(c.houses.map((h) => houseShort(h, t)).join(t('ch.sep')));
+  if (c.yearMin != null) out.push(t('al.c.year', { y: c.yearMin }));
+  if (c.kmMax != null) out.push(t('al.c.km', { km: f.km(c.kmMax) }));
+  if (c.gccOnly) out.push(t('al.c.gcc'));
   return out;
+}
+
+/** With criteria saved and no alert on them yet: the alert in one click. */
+function MineOffer() {
+  const { t, f, criteria, alertMine } = useApp();
+  return (
+    <div className="mineoffer">
+      <span className="mineoffer__ic" aria-hidden="true">
+        <Icon name="bell" size={20} />
+      </span>
+      <div className="mineoffer__body">
+        <h3 className="rule__t">{t('mine.alertT')}</h3>
+        <p className="mineoffer__d">{t('mine.alertD')}</p>
+        <ul className="rule__crit">
+          {mineTags(criteria, t, f).map((c) => (
+            <li key={c} className="rtag num">
+              {c}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <button type="button" className="btn btn--pri btn--sm" onClick={alertMine}>
+        <Icon name="bell" size={16} />
+        {t('mine.alert')}
+      </button>
+    </div>
+  );
 }
 
 export function channelList(cs: Channel[], t: T): string {
@@ -185,32 +236,46 @@ export function channelList(cs: Channel[], t: T): string {
 }
 
 function RuleCard({ rule, preview = false }: { rule: AlertRule; preview?: boolean }) {
-  const { t, f, toggleRule, deleteRule, open } = useApp();
+  const { t, f, toggleRule, deleteRule, open, criteria } = useApp();
   const name = ruleName(rule, t);
-  const found = matchesOf(rule);
+  const found = matchesOf(rule, criteria);
+  const tags = rule.mine ? [...mineTags(criteria, t, f), ...bandOf(rule, t)] : criteriaOf(rule, t, f);
   return (
-    <li className={cx('rule', !rule.on && 'is-off')}>
+    <li className={cx('rule', rule.mine && 'rule--mine', !rule.on && 'is-off')}>
       <header className="rule__head">
-        <h3 className="rule__t">{name}</h3>
+        <h3 className="rule__t">
+          {rule.mine && <Icon name="sliders" size={16} />}
+          {name}
+        </h3>
         <label className="switch">
           <span className="switch__t">{rule.on ? t('al.on') : t('al.off')}</span>
           <input type="checkbox" role="switch" checked={rule.on} onChange={() => toggleRule(rule.id)} aria-label={t('al.switch', { name })} />
         </label>
       </header>
-      <ul className="rule__crit">
-        {criteriaOf(rule, t, f).map((c) => (
-          <li key={c} className="rtag num">
-            {c}
-          </li>
-        ))}
-      </ul>
+      {tags.length > 0 && (
+        <ul className="rule__crit">
+          {tags.map((c) => (
+            <li key={c} className="rtag num">
+              {c}
+            </li>
+          ))}
+        </ul>
+      )}
+      {rule.mine && !hasCriteria(criteria) && (
+        <p className="rule__empty">
+          {t('mine.alertEmpty')}{' '}
+          <button type="button" className="link" onClick={() => open({ kind: 'mine' })}>
+            {t('mine.choose')}
+          </button>
+        </p>
+      )}
       <p className="rule__by">
         <Icon name="bell" size={14} />
         {t('al.sendBy', { list: channelList(rule.channels, t) })}
       </p>
       <div className="rule__found">
         <p className="rule__n num">
-          {found.length === 0 ? t('al.match0') : found.length === 1 ? t('al.match1') : t('al.matchN', { n: found.length })}
+          {found.length === 0 ? t('al.match0') : found.length === 1 ? t('al.match1') : t('al.matchN', { n: f.num(found.length) })}
         </p>
         {found.length > 0 && (
           <ul className="rule__cars">

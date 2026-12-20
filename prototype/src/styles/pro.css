@@ -521,6 +521,67 @@
   color: var(--risky-ink);
 }
 
+/* the alert on « Mes critères », first among the searches, and the card that offers it */
+.rule--mine {
+  border-color: rgba(79, 157, 255, 0.45);
+}
+.rule--mine .rule__t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rule--mine .rule__t .ic {
+  flex: none;
+  color: var(--accent);
+}
+.rule__empty {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.mineoffer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px 14px;
+  padding: 14px 16px;
+  border: 1px dashed rgba(79, 157, 255, 0.55);
+  border-radius: var(--r);
+  background: var(--accent-bg);
+}
+.mineoffer__ic {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(79, 157, 255, 0.16);
+  color: var(--accent);
+}
+.mineoffer__body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.mineoffer__d {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.rform__mine {
+  display: grid;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+}
+.rform__mine .minesum {
+  border-bottom: 0;
+}
+.rform__mine .btn {
+  justify-self: start;
+}
+
 /* reminders, single-car alerts */
 .alcard {
   display: grid;
@@ -684,6 +745,13 @@
   .rule {
     padding-inline: 12px;
   }
+  .mineoffer {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding-inline: 12px;
+  }
+  .mineoffer .btn {
+    grid-column: 1 / -1;
+  }
   .alpreview .rules {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -707,6 +775,15 @@
     flex: 1 1 100%;
     padding-block: 8px;
     white-space: normal;
+  }
+  /* a car a search found: its whole name on a line, the verdict and the max bid under it */
+  .mrow {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 2px;
+    padding-block: 6px;
+  }
+  .mrow .vt {
+    justify-content: flex-start;
   }
 }
 

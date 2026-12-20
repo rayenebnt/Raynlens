@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CAR_BY_ID, isValued, SAMPLE_LOT, SAMPLE_WATCH, type House } from './data';
-import { DEFAULT_ALERTS, type AlertRule, type AlertsState, type Reminders } from './alerts';
+import { DEFAULT_ALERTS, parseRules, withMineOn, type AlertRule, type AlertsState, type Reminders } from './alerts';
 import { hasCriteria, NO_CRITERIA, parseCriteria, type Criteria } from './criteria';
 import { isRtl, LANGS, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
 
@@ -51,6 +51,8 @@ export interface Account {
 }
 /** What a checkout sells. */
 export interface Offer { plan: Paid; billing: Billing }
+/** What a checkout also does once paid: turn on the alert on « Mes critères », asked for before Pro. */
+export type Then = 'mine';
 
 const VISITOR: Account = { plan: 'visitor', billing: 'month', founder: false, freeCar: null, via: 'card', since: 0, ends: false, toPro: false, email: '', auth: 'email' };
 const DAY = 86_400_000;
@@ -102,11 +104,12 @@ export type Dialog =
   | null
   | { kind: 'signup'; car?: string; why?: 'criteria' }
   | { kind: 'login' }
-  | { kind: 'checkout'; offer: Offer }
+  | { kind: 'checkout'; offer: Offer; then?: Then }
   | { kind: 'pro'; feature: ProFeature }
-  | { kind: 'rule'; rule?: AlertRule };
-/** What a Pro upsell is about. */
-export type ProFeature = 'alerts';
+  | { kind: 'rule'; rule?: AlertRule }
+  | { kind: 'mine' };
+/** What a Pro upsell is about: alerts, or the alert on « Mes critères ». */
+export type ProFeature = 'alerts' | 'mine';
 
 // ---------------------------------------------------------------- the gain effects (the prototype compares them)
 
@@ -130,7 +133,7 @@ function startWins(): Wins {
 function startAlerts(): AlertsState {
   const a = load<Partial<AlertsState>>('raynlens.alerts', {});
   return {
-    rules: Array.isArray(a.rules) ? a.rules : DEFAULT_ALERTS.rules,
+    rules: parseRules(a.rules) ?? DEFAULT_ALERTS.rules,
     reminders: { ...DEFAULT_ALERTS.reminders, ...(a.reminders ?? {}) },
     cars: Array.isArray(a.cars) ? a.cars.filter((id) => CAR_BY_ID.has(id)) : DEFAULT_ALERTS.cars,
   };
@@ -177,6 +180,8 @@ interface AppValue {
   saveRule(rule: AlertRule): void;
   deleteRule(id: string): void;
   toggleRule(id: string): void;
+  /** The alert on « Mes critères » (Pro): made, or turned back on. Other plans see what Pro adds. */
+  alertMine(): void;
   setReminders(r: Reminders): void;
   /** The bid alert of one car, from its analysis (Pro). */
   toggleCarAlert(id: string): void;
@@ -318,6 +323,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         say(t('acc.freeUsed', { name: CAR_BY_ID.get(id)?.name ?? '' }));
       },
       buy: (offer, via = 'card') => {
+        const then = dialog?.kind === 'checkout' ? dialog.then : undefined;
         setAccount({
           ...account,
           plan: offer.plan,
@@ -329,6 +335,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           toPro: false,
         });
         setDialog(null);
+        if (then === 'mine' && isPro(offer.plan)) {
+          setAlerts(withMineOn(alerts));
+          return say(t('mine.alertPro', { plan: t(`plan.${offer.plan}`) }));
+        }
         say(t('pay.done', { plan: t(`plan.${offer.plan}`) }));
       },
       viewAs: (plan) => {
@@ -375,6 +385,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (!rule) return;
         setAlerts({ ...alerts, rules: alerts.rules.map((r) => (r.id === id ? { ...r, on: !r.on } : r)) });
         say(t(rule.on ? 'al.paused' : 'al.resumed'));
+      },
+      alertMine: () => {
+        if (!isPro(account.plan)) return setDialog({ kind: 'pro', feature: 'mine' });
+        setAlerts(withMineOn(alerts));
+        setDialog(null);
+        say(t('mine.alertOn'));
       },
       setReminders: (r) => setAlerts({ ...alerts, reminders: r }),
       toggleCarAlert: (id) => {
