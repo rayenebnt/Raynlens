@@ -65,6 +65,18 @@
 .top__signup {
   min-height: 40px;
 }
+/* On a computer, the search field gives way first when the bar is full (five menu links, longer French or Arabic words). */
+.top__end {
+  min-width: 0;
+}
+.top__q {
+  flex: 0 1 auto;
+  width: 300px;
+  min-width: 160px;
+}
+.top__q .search {
+  width: 100%;
+}
 .btn--lg {
   min-height: 52px;
   padding-inline: 22px;
@@ -74,7 +86,7 @@
   width: 100%;
 }
 @media (min-width: 1100px) and (max-width: 1279px) {
-  .top .search {
+  .top__q {
     width: 200px;
   }
   .top__login {
@@ -1299,5 +1311,196 @@
   }
   .pcard__for {
     min-height: 0;
+  }
+}
+
+/* ---------------------------------------------------------------- beginner's guide */
+
+/* one column, read from top to bottom: the house to follow, then five steps on a line, then the sources; on a computer,
+   the title and the steps share a narrower column, centred, easier to read */
+@media (min-width: 1100px) {
+  .gdp .wrap {
+    max-width: 884px;
+  }
+}
+.gdbody {
+  display: grid;
+  gap: 24px;
+  padding-block: 24px 56px;
+}
+.gdpick {
+  display: grid;
+  gap: 8px;
+}
+.gdseg {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+}
+.gdseg button {
+  justify-content: center;
+  height: auto;
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 14px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
+.gdseg .hs {
+  flex: none;
+  margin-inline-end: 6px;
+}
+.gdsteps {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gdstep {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  column-gap: 16px;
+}
+/* before, during, after the sale: the line stops and starts again under the phase's name */
+.gdstep__phase {
+  grid-column: 1 / -1;
+  margin-block: 8px 12px;
+  color: var(--accent);
+}
+.gdstep:first-child .gdstep__phase {
+  margin-top: 0;
+}
+.gdstep__rail {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+.gdstep__rail::after {
+  content: '';
+  flex: 1;
+  width: 2px;
+  margin-top: 6px;
+  border-radius: 1px;
+  background: var(--line-2);
+}
+.gdstep:last-child .gdstep__rail::after {
+  display: none;
+}
+.gdstep__n {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--accent-bg);
+  color: var(--accent);
+  font: 600 15px/1 var(--f-num);
+}
+.gdstep__body {
+  min-width: 0;
+  padding-bottom: 28px;
+}
+.gdstep:last-child .gdstep__body {
+  padding-bottom: 0;
+}
+.gdstep__t {
+  padding-top: 6px;
+  font: var(--w-title) 18px/1.3 var(--f-title);
+}
+.gdstep__d {
+  margin-top: 6px;
+  color: var(--ink-2);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+/* the picked house's own rule */
+.gdstep__h {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--r);
+  background: var(--panel);
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+.gdstep__at {
+  display: flex;
+  align-items: center;
+  color: var(--ink-2);
+  font: 500 12.5px/1.3 var(--f-label);
+}
+.gdfoot {
+  display: grid;
+  gap: 16px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.gdsrc {
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+.gdsrc__a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  white-space: nowrap;
+}
+.gdgo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+/* the ways to it: under « how it works » on the home page, under the house on a car's page */
+.how__first {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 16px;
+  color: var(--ink-2);
+  font-size: 14.5px;
+}
+.hguide {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.hguide .link {
+  min-height: 0;
+}
+@media (max-width: 1099px) {
+  .gdbody {
+    gap: 20px;
+    padding-block: 16px 32px;
+  }
+  .gdstep {
+    column-gap: 12px;
+  }
+  .gdstep__t {
+    font-size: 17px;
+  }
+}
+@media (max-width: 479px) {
+  /* three houses on a phone: the marker above the name */
+  .gdseg button {
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 4px;
+    font-size: 13px;
+  }
+  .gdseg .hs {
+    margin: 0;
+  }
+  .gdstep__h {
+    padding: 10px 12px;
   }
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ACCOUNT_HREF, ALERTS_HREF, CALENDAR_HREF, cx, EXTENSION_HREF, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
+import { ACCOUNT_HREF, ALERTS_HREF, CALENDAR_HREF, cx, EXTENSION_HREF, GUIDE_HREF, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
 import { DATA_AT } from '../lib/data';
 import { useLive } from '../lib/live';
 import { useUnread } from '../lib/unread';
@@ -66,9 +66,12 @@ export function TopBar({ route, query, onQuery }: { route: Route; query: string;
           <a href={PRICING_HREF} {...here(route.name === 'pricing')}>
             {t('nav.pricing')}
           </a>
+          <a href={GUIDE_HREF} {...here(route.name === 'guide')}>
+            {t('gd.nav')}
+          </a>
         </nav>
         <div className="top__end">
-          {onSales && <div className="d-only">{field('q-desk')}</div>}
+          {onSales && <div className="d-only top__q">{field('q-desk')}</div>}
           <LangToggle />
           {onSales && (
             <button
@@ -174,6 +177,7 @@ export function Footer() {
         </p>
         <nav className="foot__nav" aria-label={t('foot.tag')}>
           <a href={CALENDAR_HREF}>{t('cal.title')}</a>
+          <a href={GUIDE_HREF}>{t('gd.link')}</a>
           <a href={PRICING_HREF}>{t('nav.pricing')}</a>
           <a href={METHOD_HREF}>{t('me.link')}</a>
           <a href={EXTENSION_HREF}>{t('xs.link')}</a>

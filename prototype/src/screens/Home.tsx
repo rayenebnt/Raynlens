@@ -1,6 +1,6 @@
 import { VALUED, type Valued } from '../lib/data';
 import { dayIdOf, firstDay, noonOf } from '../lib/sales';
-import { CALENDAR_HREF, EXTENSION_HREF, isPro, lotHref, METHOD_HREF, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
+import { CALENDAR_HREF, EXTENSION_HREF, GUIDE_HREF, isPro, lotHref, METHOD_HREF, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
 import { BandChip, Icon, Logo, type IconName } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
@@ -78,6 +78,13 @@ export function Home() {
               </li>
             ))}
           </ol>
+          <p className="how__first">
+            {t('gd.first')}
+            <a className="btn btn--text btn--sm" href={GUIDE_HREF}>
+              {t('gd.firstCta')}
+              <Icon name="right" size={16} />
+            </a>
+          </p>
         </div>
       </section>
 

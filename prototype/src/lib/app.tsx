@@ -443,7 +443,7 @@ export function useApp(): AppValue {
 // ---------------------------------------------------------------- routes
 // #home, #calendar, #sale, #sale-2026-12-18 (the cars closing that day), #sale-mh-2026-12-18 (one house's cars that day),
 // #lot-588657 (Emirates Auction), #lot-mh-4327 (Marhaba), #lot-aw-111559 (Al Wataneya), #pricing, #watchlist, #alerts,
-// #account, #merchant, #method, #welcome, #extension,
+// #account, #merchant, #method, #welcome, #extension, #guide (#guide-mh: open on one house's rules),
 // #messages, and #messages-wa or #messages-invite to open one channel or one email.
 // Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
 
@@ -459,6 +459,7 @@ export type Route =
   | { name: 'method' }
   | { name: 'welcome' }
   | { name: 'extension' }
+  | { name: 'guide'; house?: House }
   | { name: 'messages'; msg?: string }
   | { name: 'lot'; id: string };
 
@@ -477,6 +478,8 @@ function parse(hash: string): Route {
   if (hash === '#method') return { name: 'method' };
   if (hash === '#welcome') return { name: 'welcome' };
   if (hash === '#extension') return { name: 'extension' };
+  const guide = /^#guide(?:-(ea|mh|aw))?$/.exec(hash);
+  if (guide) return { name: 'guide', house: guide[1] as House | undefined };
   const msg = /^#messages(?:-([a-z]+))?$/.exec(hash);
   if (msg) return { name: 'messages', msg: msg[1] };
   return { name: 'home' };
@@ -506,6 +509,9 @@ export const MERCHANT_HREF = '#merchant';
 export const METHOD_HREF = '#method';
 export const WELCOME_HREF = '#welcome';
 export const EXTENSION_HREF = '#extension';
+export const GUIDE_HREF = '#guide';
+/** The beginner's guide, open on one house's rules. */
+export const guideHref = (house: House) => `#guide-${house}`;
 export const MESSAGES_HREF = '#messages';
 export const messageHref = (id: string) => `#messages-${id}`;
 

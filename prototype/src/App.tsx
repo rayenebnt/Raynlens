@@ -20,6 +20,7 @@ import { MethodPage } from './screens/Method';
 import { WelcomePage } from './screens/Welcome';
 import { MessagesPage } from './screens/Messages';
 import { ExtensionPage } from './screens/Extension';
+import { GuidePage } from './screens/Guide';
 import { RunBand } from './screens/Run';
 
 export function App() {
@@ -109,7 +110,9 @@ function Shell() {
                             ? t('ms.title')
                             : route.name === 'extension'
                               ? t('xs.link')
-                              : t('foot.tag');
+                              : route.name === 'guide'
+                                ? t('gd.link')
+                                : t('foot.tag');
     document.title = `${name} · Raynlens`;
   }, [route, t, f, lang]);
 
@@ -152,6 +155,7 @@ function Shell() {
       {route.name === 'welcome' && <WelcomePage />}
       {route.name === 'messages' && <MessagesPage key={route.msg ?? ''} msg={route.msg} />}
       {route.name === 'extension' && <ExtensionPage />}
+      {route.name === 'guide' && <GuidePage key={route.house ?? ''} house={route.house} />}
       <Footer />
       {route.name !== 'lot' && <BottomNav route={route} />}
       <Dialogs />

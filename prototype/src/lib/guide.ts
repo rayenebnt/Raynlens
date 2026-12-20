@@ -1,0 +1,87 @@
+// The beginner's guide: each house's rules a first-time buyer needs, from the terms the house publishes. The sentences
+// are in i18n-guide.ts; the figures are here, so each one is written once and formatted in the reader's language.
+
+import type { House } from './snapshot';
+import { STANDARD_DEPOSIT, TRANSFER, VAT_RATE } from './money';
+import { TENDER_DAYS } from './car';
+
+/** When the terms below were read on the houses' sites. */
+export const GUIDE_READ = '2026-12-20';
+
+/** The page where each house publishes its terms. */
+export const GUIDE_TERMS: Record<House, string> = {
+  ea: 'https://www.emiratesauction.com/terms-and-conditions',
+  mh: 'https://marhabaauctions.com/terms',
+  aw: 'https://alwataneya.ae/seller-buyer/term',
+};
+
+/** Emirates Auction's terms: deposit by transfer or card, payment after the seller's approval, late days. */
+export const EA_RULES = {
+  /** Share of the highest bid planned, with the lowest deposit its lot pages ask. */
+  depositShare: STANDARD_DEPOSIT.percent / 100,
+  depositMin: STANDARD_DEPOSIT.min,
+  /** The terms' own example: 20,000 AED to bid up to 100,000 AED. */
+  exampleMax: 100_000,
+  /** The seller approves the result, if possible within this many working days. */
+  approveDays: 2,
+  /** The price is due within this many hours of the seller's approval. */
+  payHours: 48,
+  /** Paid late, or collected late: per day. */
+  latePerDay: 105,
+  /** Not paid at all: the sale is cancelled, the deposit kept and this share of the price fined. */
+  fine: 0.3,
+};
+
+/** Marhaba's terms: the hall's red paddle, the online deposit, 7 days to pay, 3 days to collect (online buyer terms). */
+export const MH_RULES = {
+  hallDeposit: 4000,
+  hallCars: 4,
+  hallMax: 100_000,
+  /** Its FAQ: 5,000 AED lets you bid up to 70,000 AED online. */
+  onlineDeposit: 5000,
+  onlineMax: 70_000,
+  payDays: 7,
+  latePerDay: 100,
+  /** Late fees run for this many days at most; then the deposit is lost. */
+  lateDays: 3,
+  collectDays: 3,
+  storagePerDay: 25,
+  tow: 50,
+};
+
+/** Al Wataneya's terms: deposit by band of offer, its fee for a car, 48 hours to pay, pick-up and papers. */
+export const AW_RULES = {
+  tiers: [
+    { upTo: 100_000, deposit: 5000 },
+    { upTo: 150_000, deposit: 7500 },
+    { upTo: 200_000, deposit: 10_000 },
+    { upTo: null, deposit: 50_000 },
+  ] as { upTo: number | null; deposit: number }[],
+  /** Before VAT, for a light vehicle. */
+  fee: 750,
+  payHours: 48,
+  latePerDay: 100,
+  /** Not paid at all: the deposit is kept and this share of the price fined. */
+  fine: 0.2,
+  /** Approval of the highest offer, in working days. */
+  approve: TENDER_DAYS,
+  /** A car not collected within this many days pays parking, per day (a light vehicle). */
+  collectDays: 7,
+  parkPerDay: 100,
+  /** The sale papers come within this many working days of payment; the transfer is due this many days after. */
+  docsDays: 25,
+  transferDays: 7,
+};
+
+/** For every house: VAT on the price, and our estimate of the transfer into the buyer's name. */
+export const GUIDE_VAT = VAT_RATE;
+export const GUIDE_TRANSFER = TRANSFER;
+
+export type GuideStep = 'account' | 'check' | 'bid' | 'pay' | 'collect';
+export const GUIDE_STEPS: { key: GuideStep; phase: 'before' | 'during' | 'after' }[] = [
+  { key: 'account', phase: 'before' },
+  { key: 'check', phase: 'before' },
+  { key: 'bid', phase: 'during' },
+  { key: 'pay', phase: 'after' },
+  { key: 'collect', phase: 'after' },
+];

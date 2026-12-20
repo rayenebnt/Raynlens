@@ -1,0 +1,101 @@
+// Text of the beginner's guide: buying at auction in five steps, with each house's own rule under each step (the figures
+// are in guide.ts), and the links that lead to it. Spread into the main dictionaries of i18n.ts.
+
+export const EN_GD = {
+  'gd.nav': 'Guide',
+  'gd.link': "Beginner's guide",
+  'gd.title': 'Buying a car at auction, step by step',
+  'gd.lead': 'Five steps, from the deposit to the car in your name, by the rules each house publishes.',
+  'gd.house': 'Your auction house',
+  'gd.phase.before': 'Before the sale',
+  'gd.phase.during': 'During the sale',
+  'gd.phase.after': 'After the sale',
+  'gd.step': 'Step {n}',
+  'gd.at': 'At {house}',
+  // 1. account and deposit
+  'gd.account.t': 'Open an account and pay the deposit',
+  'gd.account.d': 'Signing up is free. The deposit comes back if you buy nothing: it sets how high you can bid.',
+  'gd.account.ea': '{share} of the highest bid you plan, at least {min}. For example, {ex} to bid up to {exMax}.',
+  'gd.account.mh': 'In the hall: {hall}, for {cars} cars or {hallMax} at most. Online: {online} to bid up to {onlineMax}.',
+  'gd.account.aw': 'By the offer you plan: {tiers}.',
+  // 2. the car
+  'gd.check.t': 'Choose the car and check it',
+  'gd.check.d': 'It is sold as is: no warranty, no return. Read the inspection report and look at every photo.',
+  'gd.check.ea': 'Most lots have an inspection report on their page.',
+  'gd.check.mh': 'See it on site before the sale: Marhaba guarantees neither the engine nor the gearbox.',
+  'gd.check.aw': 'The cars are locked: only the outside can be seen, during the sale. Some have an inspection report.',
+  // 3. the bids
+  'gd.bid.t': 'Bid, and stop at your max',
+  'gd.bid.d': 'Decide your highest price before the sale, and keep to it. Raynlens gives it for every car.',
+  'gd.bid.ea': 'Online, one lot after another. You win once the seller accepts the price, normally within {days} working days.',
+  'gd.bid.mh': 'In the hall or online, live. Green light: the reserve price is reached and the highest bid wins.',
+  'gd.bid.aw': 'Sealed offers: no one sees the others. The highest wins once Al Wataneya approves it, within {min} to {max} working days.',
+  // 4. payment
+  'gd.pay.t': 'Pay on time',
+  'gd.pay.d': "On top of the price: the house's fees and {vat} VAT. Late, penalties run and the deposit can be lost.",
+  'gd.pay.ea':
+    "Within {h} hours of the seller's approval, by bank transfer or banker's cheque, with an admin fee by price. Late: {late} a day. Unpaid: the deposit is kept and {fine} of the price is fined.",
+  'gd.pay.mh': 'Within {d} days of the sale, by bank transfer or in cash. No buyer’s fee published. Late: {late} a day, {ld} days at most, then the deposit is lost.',
+  'gd.pay.aw': 'Within {h} hours of the result. Fee: {fee} plus VAT for a car. Late: {late} a day. Unpaid: the deposit is kept and {fine} of the price is fined.',
+  // 5. collection and transfer
+  'gd.collect.t': 'Collect the car and put it in your name',
+  'gd.collect.d': 'Collect it on time, or storage is charged. Then transfer it: registration, test and plates. Raynlens puts it at about {aed}.',
+  'gd.collect.ea': "Within the time on the lot's page, or delivered on request. Late: {late} a day.",
+  'gd.collect.mh': 'Within {d} days of payment, any day but Friday. After that: {store} a day of storage and {tow} of towing.',
+  'gd.collect.aw': 'Book the pick-up with them after paying, Monday to Friday; the car leaves without plates. After {d} days: {park} a day of parking. Papers within {docs} working days, then {tr} days to transfer it.',
+  // sources and the way on
+  'gd.src': "From the terms {house} publishes, read on {date}. They can change: the lot's page is what counts.",
+  'gd.terms': 'Read their terms',
+  'gd.go': 'See the sales',
+  // the links to the guide
+  'gd.first': 'First time at an auction?',
+  'gd.firstCta': 'The guide, step by step',
+  'gd.carFirst': 'First time at {house}?',
+} as const;
+
+export type GdKey = keyof typeof EN_GD;
+
+export const FR_GD: Record<GdKey, string> = {
+  'gd.nav': 'Guide',
+  'gd.link': 'Guide débutant',
+  'gd.title': 'Acheter une voiture aux enchères, pas à pas',
+  'gd.lead': 'Cinq étapes, de la caution à la voiture à votre nom, selon les règles publiées par chaque maison.',
+  'gd.house': "Votre maison d'enchères",
+  'gd.phase.before': 'Avant la vente',
+  'gd.phase.during': 'Pendant la vente',
+  'gd.phase.after': 'Après la vente',
+  'gd.step': 'Étape {n}',
+  'gd.at': 'Chez {house}',
+  'gd.account.t': 'Créez un compte et versez la caution',
+  'gd.account.d': "L'inscription est gratuite. La caution vous est rendue si vous n'achetez rien : elle fixe jusqu'où vous pouvez enchérir.",
+  'gd.account.ea': "{share} de l'enchère la plus haute que vous prévoyez, {min} au moins. Par exemple, {ex} pour enchérir jusqu'à {exMax}.",
+  'gd.account.mh': "En salle : {hall}, pour {cars} voitures ou {hallMax} au plus. En ligne : {online} pour enchérir jusqu'à {onlineMax}.",
+  'gd.account.aw': "Selon l'offre que vous prévoyez : {tiers}.",
+  'gd.check.t': 'Choisissez la voiture et vérifiez-la',
+  'gd.check.d': "Elle est vendue en l'état : ni garantie, ni retour. Lisez le rapport d'inspection et regardez toutes les photos.",
+  'gd.check.ea': "La plupart des lots ont un rapport d'inspection sur leur page.",
+  'gd.check.mh': 'Allez la voir sur place avant la vente : Marhaba ne garantit ni le moteur ni la boîte de vitesses.',
+  'gd.check.aw': "Les voitures sont fermées à clé : seul l'extérieur se regarde, pendant la vente. Certaines ont un rapport d'inspection.",
+  'gd.bid.t': 'Enchérissez sans dépasser votre max',
+  'gd.bid.d': 'Décidez votre prix le plus haut avant la vente, et tenez-vous-y. Raynlens le donne pour chaque voiture.',
+  'gd.bid.ea': "En ligne, un lot après l'autre. Vous gagnez une fois que le vendeur accepte le prix, en principe sous {days} jours ouvrés.",
+  'gd.bid.mh': 'En salle ou en ligne, en direct. Voyant vert : le prix de réserve est atteint et la plus haute enchère gagne.',
+  'gd.bid.aw': "Offres cachetées : personne ne voit celles des autres. La plus haute gagne une fois validée par Al Wataneya, sous {min} à {max} jours ouvrés.",
+  'gd.pay.t': 'Payez à temps',
+  'gd.pay.d': "Au prix s'ajoutent les frais de la maison et {vat} de TVA. En retard, des pénalités courent et la caution peut être perdue.",
+  'gd.pay.ea':
+    "Sous {h} heures après l'accord du vendeur, par virement ou chèque de banque, avec des frais de dossier selon le prix. En retard : {late} par jour. Impayé : la caution est gardée et une amende de {fine} du prix s'applique.",
+  'gd.pay.mh': "Sous {d} jours après la vente, par virement ou en espèces. Aucun frais d'acheteur publié. En retard : {late} par jour, {ld} jours au plus, puis la caution est perdue.",
+  'gd.pay.aw': "Sous {h} heures après le résultat. Frais : {fee} plus TVA pour une voiture. En retard : {late} par jour. Impayé : la caution est gardée et une amende de {fine} du prix s'applique.",
+  'gd.collect.t': 'Récupérez la voiture et mettez-la à votre nom',
+  'gd.collect.d': "Retirez-la à temps, sinon le gardiennage se paie. Puis faites le transfert : immatriculation, contrôle et plaques. Raynlens l'estime à {aed} environ.",
+  'gd.collect.ea': 'Dans le délai indiqué sur la page du lot, ou livrée sur demande. En retard : {late} par jour.',
+  'gd.collect.mh': 'Sous {d} jours après le paiement, sauf le vendredi. Ensuite : {store} par jour de gardiennage et {tow} de remorquage.',
+  'gd.collect.aw': 'Fixez le retrait avec eux après le paiement, du lundi au vendredi ; la voiture sort sans plaques. Après {d} jours : {park} par jour de parking. Papiers sous {docs} jours ouvrés, puis {tr} jours pour le transfert.',
+  'gd.src': "D'après les conditions publiées par {house}, lues le {date}. Elles peuvent changer : la page du lot fait foi.",
+  'gd.terms': 'Lire leurs conditions',
+  'gd.go': 'Voir les ventes',
+  'gd.first': 'Première fois aux enchères ?',
+  'gd.firstCta': 'Le guide pas à pas',
+  'gd.carFirst': 'Première fois chez {house} ?',
+};

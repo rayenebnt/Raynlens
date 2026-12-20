@@ -1,9 +1,9 @@
 import { atOffer, CAR_BY_ID, hasAnalysis, isSealed, isValued } from '../lib/data';
-import { cx, isPaid, SAMPLE_LOT, useApp } from '../lib/app';
+import { cx, guideHref, isPaid, SAMPLE_LOT, useApp } from '../lib/app';
 import { Icon } from '../components/bits';
 import { Locked } from '../components/lock';
 import { CarMeta } from './list/model';
-import { lotText } from '../lib/house';
+import { houseShort, lotText } from '../lib/house';
 import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoValue, OfferVerdict, Photo, Verdict, WatchOuts } from './car/parts';
 import { RecentSales } from './car/recent';
 
@@ -44,6 +44,12 @@ export function CarPage({ id }: { id: string }) {
                 <span>{lotText(car, t)}</span>
               </p>
               <HouseStrip car={car} />
+              <p className="hguide">
+                {t('gd.carFirst', { house: houseShort(car.house, t) })}{' '}
+                <a className="link" href={guideHref(car.house)}>
+                  {t('gd.firstCta')}
+                </a>
+              </p>
             </header>
             {sample && (
               <p className="sample">
