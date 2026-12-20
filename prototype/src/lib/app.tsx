@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { CAR_BY_ID, isValued, SAMPLE_LOT, SAMPLE_WATCH, type House } from './data';
 import { DEFAULT_ALERTS, parseRules, withMineOn, type AlertRule, type AlertsState, type Reminders } from './alerts';
 import { hasCriteria, NO_CRITERIA, parseCriteria, type Criteria } from './criteria';
-import { buyOf, parseBuys, undoFrom, type Buys, type StepKey } from './buys';
+import { buyOf, gainOf, parseBuys, undoFrom, type Buys, type Resale, type StepKey } from './buys';
 import { isRtl, LANGS, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
 
 // ---------------------------------------------------------------- saved preferences (may be unavailable)
@@ -110,7 +110,9 @@ export type Dialog =
   | { kind: 'rule'; rule?: AlertRule }
   | { kind: 'mine' }
   /** « I won it »: the price and the result of a car won, or a purchase to change. */
-  | { kind: 'won'; car: string };
+  | { kind: 'won'; car: string }
+  /** « I resold it »: the resale price, its day and the costs after the purchase, or a resale to change. */
+  | { kind: 'sold'; car: string };
 /** What a Pro upsell is about: alerts, or the alert on « Mes critères ». */
 export type ProFeature = 'alerts' | 'mine';
 
@@ -213,6 +215,8 @@ interface AppValue {
   markStep(id: string, step: StepKey, done: boolean): void;
   /** Takes a car out of « Mes achats ». */
   dropBuy(id: string): void;
+  /** Records the resale of a car bought, or takes it away (null). */
+  setSold(id: string, sale: Resale | null): void;
   /** What the person looks for, saved with the account: the car lists open with it (none without an account). */
   criteria: Criteria;
   setCriteria(c: Criteria): void;
@@ -450,8 +454,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setBuy: (id, price, at) => {
         const car = CAR_BY_ID.get(id);
         const old = buys[id];
-        // A car that left the data keeps its fees: they cannot be worked out again.
-        if (car) keepBuys({ ...buys, [id]: buyOf(car, price, at, old?.done) });
+        // A car that left the data keeps its fees: they cannot be worked out again. Its resale stays.
+        if (car) keepBuys({ ...buys, [id]: { ...buyOf(car, price, at, old?.done), ...(old?.sold ? { sold: old.sold } : {}) } });
         else if (old) keepBuys({ ...buys, [id]: { ...old, price: Math.round(price), at } });
       },
       markStep: (id, step, done) => {
@@ -468,6 +472,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         delete next[id];
         keepBuys(next);
         say(t('by.dropped'));
+      },
+      setSold: (id, sale) => {
+        const b = buys[id];
+        if (!b) return;
+        const next = { ...b };
+        if (sale) next.sold = sale;
+        else delete next.sold;
+        keepBuys({ ...buys, [id]: next });
+        if (!sale) return say(t('rs.cleared'));
+        if (b.sold) return say(t('rs.changed'));
+        const gain = gainOf(next)!;
+        say(t(gain >= 0 ? 'rs.savedGain' : 'rs.savedLoss', { aed: f.aed(Math.abs(gain)) }));
       },
       criteria: account.plan === 'visitor' ? NO_CRITERIA : criteria,
       setCriteria: (c) => {

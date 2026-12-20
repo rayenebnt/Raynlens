@@ -2,13 +2,13 @@ import { afterSale, ALL_CARS, basisOf, hasAnalysis, isOpen, isValued, openUntil,
 import { profitAt } from '../lib/money';
 import { dealsOf, totalOf } from '../lib/gain';
 import { ALERTS_HREF, BOUGHT_HREF, cx, isPro, SALE_HREF, useApp, WATCHLIST_HREF } from '../lib/app';
-import { nextOf, remindersOf, stepsOf } from '../lib/buys';
+import { gainOf, nextOf, remindersOf, stepsOf } from '../lib/buys';
 import { useEvery } from '../lib/time';
 import { Icon } from '../components/bits';
 import { Locked, useLocked } from '../components/lock';
 import { Roll, useFx } from '../components/fx';
 import { CarRow } from './list/model';
-import { BoughtList, statusText, stepTitle, wonDialog } from './Bought';
+import { BoughtList, gainText, statusText, stepTitle, wonDialog } from './Bought';
 
 // The watchlist: every followed car with its bid, its max bid and the time left, closing first.
 // Max bids stay blurred for the cars whose analysis is not open, as everywhere else.
@@ -152,7 +152,9 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
     now,
   ).length;
   const won = seen.filter((c): c is Valued => isValued(c) && buys[c.id] !== undefined);
-  const wonSum = won.reduce((s, c) => s + profitAt(basisOf(c), c.resale, buys[c.id].price), 0);
+  // A car resold counts with its real gain.
+  const wonSum = won.reduce((s, c) => s + (gainOf(buys[c.id]) ?? profitAt(basisOf(c), c.resale, buys[c.id].price)), 0);
+  const resold = won.some((c) => buys[c.id].sold);
   // Kept: the last bid seen went above the max. A live sale's final price is called in the hall: Raynlens does not see it.
   const kept = seen.filter((c): c is Valued => isValued(c) && !c.hall && !isOpen(c, now) && buys[c.id] === undefined && c.bid > c.maxBid);
   const keptSum = kept.reduce((s, c) => s + (c.bid - c.maxBid), 0);
@@ -182,7 +184,7 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
               <b className="num">
                 <Roll value={wonSum} format={(n) => f.aed(n, true)} />
               </b>
-              <small>{t('pf.wonD', { n: won.length })}</small>
+              <small>{t(resold ? 'rs.wonD' : 'pf.wonD', { n: won.length })}</small>
             </dd>
           </div>
         )}
@@ -204,10 +206,10 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
 }
 
 /**
- * The state of a followed car, under its row. Bought: the price and the next step (« Mes achats »). Closed: the last bid
- * seen, or what became of a live sale's car or of sealed offers, and « I won it ». With the effects on, an open car above
- * its max says stop, a car gone above it says the money kept, and a car bought its estimated profit. The paid figures stay
- * out of a locked analysis.
+ * The state of a followed car, under its row. Resold: its price and the real gain. Bought: the price and the next step
+ * (« Mes achats »). Closed: the last bid seen, or what became of a live sale's car or of sealed offers, and « I won it ».
+ * With the effects on, an open car above its max says stop, a car gone above it says the money kept, and a car bought its
+ * estimated profit. The paid figures stay out of a locked analysis; the real gain is the person's own.
  */
 function RowFx({ car }: { car: Car }) {
   const { t, f, buys, open, account } = useApp();
@@ -216,6 +218,23 @@ function RowFx({ car }: { car: Car }) {
   const now = useEvery(30_000);
   const paid = on && !locked && isValued(car) ? car : null;
   const buy = buys[car.id];
+  const gain = buy ? gainOf(buy) : null;
+
+  if (buy?.sold && gain !== null)
+    return (
+      <div className={cx('wfx is-sold', gain < 0 && 'is-neg')}>
+        <Icon name="trophy" size={16} />
+        <span>
+          {t('rs.soldAt', { aed: f.aed(buy.sold.price) })}
+          {' · '}
+          <b className="num">{gainText(gain, t, f)}</b>
+        </span>
+        <a className="btn btn--text btn--sm" href={BOUGHT_HREF}>
+          {t('by.title')}
+          <Icon name="right" size={16} />
+        </a>
+      </div>
+    );
 
   if (buy) {
     const profit = paid ? profitAt(basisOf(paid), paid.resale, buy.price) : null;

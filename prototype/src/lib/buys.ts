@@ -1,9 +1,10 @@
 // « Mes achats »: the cars the person won, the price they paid, and what follows the sale (pay, collect, papers,
-// transfer), with each house's deadlines from the terms the guide quotes (guide.ts). Saved in the browser with the
-// account; nothing is sent to the house. The reminders a day before each deadline are simulated (messages page).
+// transfer), with each house's deadlines from the terms the guide quotes (guide.ts), then the resale and the real gain.
+// Saved in the browser with the account; nothing is sent to the house. The reminders a day before each deadline are
+// simulated (messages page).
 
 import { basisOf, type Car, type House, type Photo } from './car';
-import { outlayAt } from './money';
+import { outlayAt, TRANSFER, TRANSPORT_UNKNOWN } from './money';
 import { AW_RULES, EA_RULES, MH_RULES } from './guide';
 import { dubaiMidnight, dubaiWeekday } from './sales';
 
@@ -23,6 +24,16 @@ export interface BuyCar {
   photo: Photo | null;
 }
 
+/** The car resold, as the person notes it. */
+export interface Resale {
+  /** The resale price, AED. */
+  price: number;
+  /** The day it was resold: noon of that day in Dubai. */
+  at: number;
+  /** What the car cost after the purchase, AED: transfer, transport, repairs, anything else. Raynlens's estimate unless changed. */
+  costs: number;
+}
+
 /** A car the person won. */
 export interface Buy {
   car: BuyCar;
@@ -34,6 +45,8 @@ export interface Buy {
   at: number;
   /** When each step was done, as the person marked it. */
   done: Partial<Record<StepKey, number>>;
+  /** Once resold: the price, the day and the costs after the purchase. */
+  sold?: Resale;
 }
 export type Buys = Readonly<Record<string, Buy>>;
 
@@ -69,6 +82,19 @@ export function buyOf(car: Car, price: number, at: number, done: Buy['done'] = {
     done,
   };
 }
+
+/** The real gain of a car resold: its resale price, less what was paid to the house and the costs after the purchase. */
+export const gainOf = (b: Buy): number | null => (b.sold ? b.sold.price - b.price - b.fees - b.sold.costs : null);
+
+/** What Raynlens counts after the purchase at this price: transfer and transport, and the repairs when known. */
+export function afterOf(car: Car | undefined, price: number): number {
+  if (!car) return TRANSFER + TRANSPORT_UNKNOWN;
+  const o = outlayAt(basisOf(car), price);
+  return o.road + (o.repairs ?? 0);
+}
+
+/** A car can be noted resold once it is collected. */
+export const canResell = (b: Buy) => b.done.collect !== undefined;
 
 /** A step to do again, and the steps that wait for it, in order. */
 export function undoFrom(house: House, key: StepKey): StepKey[] {
@@ -153,6 +179,8 @@ export function nextOf(steps: Step[], now: number): { step: Step; state: StepSta
 export function remindersOf(buys: Buys, now: number): { id: string; step: Step; state: 'soon' | 'late' }[] {
   const out: { id: string; step: Step; state: 'soon' | 'late' }[] = [];
   for (const [id, b] of Object.entries(buys)) {
+    // A car resold needs nothing more: what is left undone is no longer the buyer's to do.
+    if (b.sold) continue;
     const steps = stepsOf(b);
     for (const s of steps) {
       const state = stateOf(s, steps, now);
@@ -194,7 +222,21 @@ export const toField = (ms: number) => new Date(ms + 4 * HOUR).toISOString().sli
 /** A datetime-local value read as Dubai time; NaN when it is not one. */
 export const fromField = (v: string) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v) ? Date.parse(`${v}:00+04:00`) : NaN);
 
+/** A day as a date field writes it, in Dubai (yyyy-mm-dd). */
+export const toDay = (ms: number) => new Date(ms + 4 * HOUR).toISOString().slice(0, 10);
+/** A date value read as noon of that day in Dubai; NaN when it is not one. */
+export const fromDay = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T12:00:00+04:00`) : NaN);
+
 const HOUSES: House[] = ['ea', 'mh', 'aw'];
+const AMOUNT = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n < 100_000_000;
+
+/** A saved resale, checked: null when it is not one. */
+function parseResale(v: unknown): Resale | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Partial<Resale>;
+  if (!AMOUNT(r.price) || r.price <= 0 || !AMOUNT(r.costs) || typeof r.at !== 'number' || !Number.isFinite(r.at)) return null;
+  return { price: Math.round(r.price), at: r.at, costs: Math.round(r.costs) };
+}
 
 /** Saved purchases, checked field by field (the browser may hold an older shape, or none). */
 export function parseBuys(v: unknown): Buys {
@@ -212,6 +254,7 @@ export function parseBuys(v: unknown): Buys {
       const d = (b.done as Record<string, unknown> | undefined)?.[k];
       if (typeof d === 'number' && Number.isFinite(d)) done[k] = d;
     }
+    const sold = parseResale(b.sold);
     out[id] = {
       car: {
         house: c.house as House,
@@ -225,6 +268,7 @@ export function parseBuys(v: unknown): Buys {
       fees: typeof b.fees === 'number' && b.fees >= 0 ? Math.round(b.fees) : 0,
       at: b.at,
       done,
+      ...(sold ? { sold } : {}),
     };
   }
   return out;

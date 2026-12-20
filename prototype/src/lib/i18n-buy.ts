@@ -1,6 +1,6 @@
 // Text of « Mes achats »: the cars the person won, the steps after the sale with each house's deadlines (buys.ts), the
-// car page's « I won it », and the reminder a day before each deadline (messages page). Spread into the main
-// dictionaries of i18n.ts.
+// car page's « I won it », the reminder a day before each deadline (messages page), and the resale with its real gain.
+// Spread into the main dictionaries of i18n.ts.
 
 export const EN_BY = {
   'by.title': 'My purchases',
@@ -102,6 +102,33 @@ export const EN_BY = {
   'by.e.due': 'Deadline',
   'by.e.total': 'To pay',
   'by.e.cta': 'See my purchases',
+  // the resale and the real gain
+  'rs.step': 'Resell it',
+  'rs.stepD': 'Note its price: Raynlens works out your real gain.',
+  'rs.iSold': 'I resold it',
+  'rs.soldAt': 'Resold at {aed}',
+  'rs.soldD': 'On {day}. Paid to {house}: {paid}. Your costs: {costs}.',
+  'rs.gain': 'Real gain {aed}',
+  'rs.loss': 'Loss {aed}',
+  'rs.dlgT': 'You resold this car',
+  'rs.editT': 'Change the resale',
+  'rs.price': 'Resale price',
+  'rs.at': 'Resold on',
+  'rs.costs': 'Your costs after the purchase',
+  'rs.costsH': 'Transfer, transport, repairs… Raynlens put in its estimate: replace it with what you paid.',
+  'rs.sum': 'Resale {price}, less {paid} paid to {house}, less {costs} of costs.',
+  'rs.errPrice': 'Enter the resale price.',
+  'rs.errAt': 'Enter a day between the purchase and today.',
+  'rs.errCosts': 'Enter an amount, or 0.',
+  'rs.private': 'Only you see these amounts.',
+  'rs.remove': 'Remove the resale',
+  'rs.savedGain': 'Resale noted: you made {aed}.',
+  'rs.savedLoss': 'Resale noted: a loss of {aed}.',
+  'rs.changed': 'Resale updated.',
+  'rs.cleared': 'Resale removed.',
+  'rs.total': 'Real gain',
+  'rs.totalD': '{n|one:# car resold|other:# cars resold}',
+  'rs.wonD': '{n|one:# car won|other:# cars won}: real gain once resold, estimated before.',
 };
 
 export type ByKey = keyof typeof EN_BY;
@@ -207,4 +234,31 @@ export const FR_BY: Record<ByKey, string> = {
   'by.e.due': 'Date limite',
   'by.e.total': 'À payer',
   'by.e.cta': 'Voir mes achats',
+  // la revente et le gain réel
+  'rs.step': 'La revendre',
+  'rs.stepD': 'Notez son prix : Raynlens calcule votre gain réel.',
+  'rs.iSold': "Je l'ai revendue",
+  'rs.soldAt': 'Revendue à {aed}',
+  'rs.soldD': 'Le {day}. Payé à {house} : {paid}. Vos frais : {costs}.',
+  'rs.gain': 'Gain réel {aed}',
+  'rs.loss': 'Perte {aed}',
+  'rs.dlgT': 'Vous avez revendu cette voiture',
+  'rs.editT': 'Modifier la revente',
+  'rs.price': 'Prix de revente',
+  'rs.at': 'Revendue le',
+  'rs.costs': "Vos frais après l'achat",
+  'rs.costsH': 'Transfert, transport, réparations… Raynlens a mis son estimation : remplacez-la par ce que vous avez payé.',
+  'rs.sum': 'Revente {price}, moins {paid} payés à {house}, moins {costs} de frais.',
+  'rs.errPrice': 'Indiquez le prix de revente.',
+  'rs.errAt': "Indiquez un jour entre l'achat et aujourd'hui.",
+  'rs.errCosts': 'Indiquez un montant, ou 0.',
+  'rs.private': 'Vous seul voyez ces montants.',
+  'rs.remove': 'Retirer la revente',
+  'rs.savedGain': 'Revente notée : vous avez gagné {aed}.',
+  'rs.savedLoss': 'Revente notée : perte de {aed}.',
+  'rs.changed': 'Revente modifiée.',
+  'rs.cleared': 'Revente retirée.',
+  'rs.total': 'Gain réel',
+  'rs.totalD': '{n|one:# voiture revendue|other:# voitures revendues}',
+  'rs.wonD': '{n|one:# voiture remportée|other:# voitures remportées} : gain réel une fois revendue, estimé avant.',
 };

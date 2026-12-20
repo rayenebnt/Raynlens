@@ -1,7 +1,7 @@
 import { FX_LEVELS, MESSAGES_HREF, PRICING_HREF, useApp, type DemoPlan, type Offer, type ProFeature } from '../lib/app';
 import { foundersLeft, isFounderOffer, isPass, PRICE, priceOf } from '../lib/plans';
 import { MineSheet } from '../screens/list/Mine';
-import { WonSheet } from '../screens/Bought';
+import { SoldSheet, WonSheet } from '../screens/Bought';
 import { RuleSheet } from './RuleSheet';
 import { AuthSheet } from './auth';
 import { Icon } from './bits';
@@ -65,6 +65,7 @@ export function Dialogs() {
   if (dialog.kind === 'pro') return <ProSheet feature={dialog.feature} />;
   if (dialog.kind === 'mine') return <MineSheet onClose={() => open(null)} />;
   if (dialog.kind === 'won') return <WonSheet id={dialog.car} />;
+  if (dialog.kind === 'sold') return <SoldSheet id={dialog.car} />;
   return <RuleSheet rule={dialog.rule} />;
 }
 

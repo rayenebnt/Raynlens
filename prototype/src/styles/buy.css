@@ -1,6 +1,6 @@
-/* « Mes achats »: the watchlist's two tabs, the car page box, the « I won it » form, and each car won with its steps.
-   A step's state carries its colour: late in red, due within a day in amber, done in green, waiting in grey;
-   the state is always said in words too, never by the colour alone. */
+/* « Mes achats »: the watchlist's two tabs, the car page box, the « I won it » form, and each car won with its steps,
+   then its resale and the real gain. A step's state carries its colour: late in red, due within a day in amber, done in
+   green, waiting in grey; the state is always said in words too, never by the colour alone. */
 
 /* ---------------------------------------------------------------- the watchlist's tabs: « Suivies », « Achetées » */
 
@@ -90,6 +90,17 @@
 .bbox .btn--text {
   margin-inline-start: auto;
 }
+/* a car bought: « I resold it » and the link to « Mes achats », at the end of the line */
+.bbox__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-inline-start: auto;
+}
+.bbox__acts .btn--text {
+  margin-inline-start: 0;
+}
 .bbox.is-bought {
   border-color: var(--good-line);
 }
@@ -99,6 +110,30 @@
 .bbox.is-late {
   border-color: var(--risky-line);
   background: var(--risky-bg);
+}
+.bbox.is-sold.is-neg {
+  border-color: var(--line);
+}
+.bbox.is-sold.is-neg > .ic {
+  color: var(--ink-2);
+}
+
+/* the real gain, or the loss, in words on a chip */
+.rsgain {
+  display: inline-block;
+  padding: 3px 10px;
+  border: 1px solid var(--good-line);
+  border-radius: var(--r-chip);
+  background: var(--good-bg);
+  color: var(--good);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.rsgain.is-neg {
+  border-color: var(--risky-line);
+  background: var(--risky-bg);
+  color: var(--risky-ink);
 }
 
 /* the state of a step, in words, on a chip */
@@ -186,9 +221,39 @@
   letter-spacing: 0.04em;
   pointer-events: none;
 }
-.wonf input[type='datetime-local'] {
+.wonf input[type='datetime-local'],
+.wonf input[type='date'] {
   width: 100%;
   font: 500 16px/1 var(--f-num);
+}
+/* the resale form: the gain as it is typed, and how it is worked out */
+.rsf__sum {
+  display: grid;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--good-line);
+  border-radius: var(--r);
+  background: var(--good-bg);
+}
+.rsf__sum.is-neg {
+  border-color: var(--risky-line);
+  background: var(--risky-bg);
+}
+.rsf__gain {
+  color: var(--good);
+  font-size: 17px;
+  font-weight: 600;
+}
+.rsf__sum.is-neg .rsf__gain {
+  color: var(--risky-ink);
+}
+.rsf__how {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+.rsf__drop {
+  justify-self: center;
 }
 .wonf__acts {
   display: grid;
@@ -348,6 +413,11 @@
   color: var(--ink-2);
   font-size: 12.5px;
 }
+/* the last step once done: the resale, as plain as a title */
+.bstep.is-resold .bstep__t {
+  color: var(--ink);
+  font-weight: 600;
+}
 
 /* ---------------------------------------------------------------- the watchlist row of a car won */
 
@@ -360,10 +430,29 @@
 .wfx.is-late {
   border-color: var(--risky-line);
 }
+.wfx.is-sold {
+  border-color: var(--good-line);
+  background: var(--good-bg);
+  color: var(--ink);
+}
+.wfx.is-sold b,
+.wfx.is-sold > svg {
+  color: var(--good);
+}
+.wfx.is-sold.is-neg {
+  border-color: var(--line);
+  background: var(--bg);
+}
+.wfx.is-sold.is-neg b {
+  color: var(--risky-ink);
+}
+.wfx.is-sold.is-neg > svg {
+  color: var(--ink-2);
+}
 
 @media (max-width: 1099px) {
-  /* on its own line, the link lines up with the text, past the trophy */
-  .bbox.is-bought .btn--text {
+  /* on its own line, the buttons line up with the text, past the trophy */
+  .bbox.is-bought .bbox__acts {
     margin-inline-start: 28px;
   }
   .buy__head {

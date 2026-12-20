@@ -2,7 +2,24 @@ import { useRef, useState, type FormEvent } from 'react';
 import { basisOf, CAR_BY_ID, GONE, isValued, type Car } from '../lib/data';
 import { marginAt, profitAt } from '../lib/money';
 import { BOUGHT_HREF, cx, GUIDE_HREF, lotHref, SALE_HREF, useApp, type Dialog } from '../lib/app';
-import { dayOfDue, fromField, lateCost, lateDays, nextOf, stateOf, stepsOf, toField, type Buy, type Step, type StepState } from '../lib/buys';
+import {
+  afterOf,
+  canResell,
+  dayOfDue,
+  fromDay,
+  fromField,
+  gainOf,
+  lateCost,
+  lateDays,
+  nextOf,
+  stateOf,
+  stepsOf,
+  toDay,
+  toField,
+  type Buy,
+  type Step,
+  type StepState,
+} from '../lib/buys';
 import { AW_RULES, EA_RULES, GUIDE_READ, GUIDE_TRANSFER, MH_RULES } from '../lib/guide';
 import { useEvery } from '../lib/time';
 import type { Fmt, T } from '../lib/i18n';
@@ -17,6 +34,7 @@ import { Out } from './car/parts';
 // « Mes achats »: a car won is noted with its price and the day the house gave the result; then each step after the
 // sale (pay, collect, papers, transfer) shows its deadline by the house's terms (lib/buys.ts), what it costs when late,
 // and a « Done » button. The car page asks « Did you win this car? » once its sale is over, or under way in the hall.
+// Once collected, the car can be noted resold: its real gain shows on the car, and their total above the cars.
 
 /** Whether the car can have been won by now: its lot or its offers closed, or its live sale started. */
 export const canWin = (c: Car, now: number) => GONE.has(c.id) || (c.hall ? now >= c.hall.at : now >= c.endsAt);
@@ -161,6 +179,177 @@ export function WonSheet({ id }: { id: string }) {
   );
 }
 
+// ---------------------------------------------------------------- the dialog: the resale
+
+/** The real gain, or the loss, in words. */
+export const gainText = (gain: number, t: T, f: Fmt) => (gain >= 0 ? t('rs.gain', { aed: f.aed(gain, true) }) : t('rs.loss', { aed: f.aed(-gain) }));
+
+/** « I resold it »: the price, the day, and the costs after the purchase (Raynlens's estimate, to correct). */
+export function SoldSheet({ id }: { id: string }) {
+  const { t, f, open, buys, setSold } = useApp();
+  const b = buys[id];
+  const old = b?.sold;
+  const [price, setPrice] = useState(() => (old ? String(old.price) : ''));
+  const [day, setDay] = useState(() => toDay(old?.at ?? Date.now()));
+  const [costs, setCosts] = useState(() => String(old?.costs ?? (b ? afterOf(CAR_BY_ID.get(id), b.price) : 0)));
+  const [bad, setBad] = useState<{ price: boolean; day: boolean; costs: boolean }>({ price: false, day: false, costs: false });
+  const priceRef = useRef<HTMLInputElement>(null);
+  const dayRef = useRef<HTMLInputElement>(null);
+  const costsRef = useRef<HTMLInputElement>(null);
+  if (!b) return null;
+  const house = b.car.house;
+  const lot = lotText({ house, num: b.car.num, hall: null }, t);
+  const paid = b.price + b.fees;
+  const p = Number(digitsOf(price));
+  // An empty field is no cost.
+  const c = Number(digitsOf(costs) || '0');
+  const okPrice = p > 0 && p < 100_000_000;
+  const okCosts = c < 100_000_000;
+  const gain = okPrice && okCosts ? p - paid - c : null;
+  // Days written yyyy-mm-dd compare as text: from the day of the purchase to today, in Dubai.
+  const first = toDay(b.at);
+  const today = toDay(Date.now());
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const when = fromDay(day);
+    const next = { price: !okPrice, day: !(when > 0) || day < first || day > today, costs: !okCosts };
+    setBad(next);
+    if (next.price) return priceRef.current?.focus();
+    if (next.day) return dayRef.current?.focus();
+    if (next.costs) return costsRef.current?.focus();
+    setSold(id, { price: p, at: when, costs: c });
+    open(null);
+  };
+
+  return (
+    <Sheet id="sold" kind="modal" title={t(old ? 'rs.editT' : 'rs.dlgT')} onClose={() => open(null)}>
+      <form className="dlg wonf" noValidate onSubmit={submit}>
+        <p className="wonf__car">
+          <HouseMark house={house} />
+          <b>{b.car.name}</b>
+          <span className="num">{lot}</span>
+        </p>
+        <div className="field">
+          <label className="field__l" htmlFor="rs-price">
+            {t('rs.price')}
+          </label>
+          <span className="wonf__aed">
+            <input
+              id="rs-price"
+              ref={priceRef}
+              className="num"
+              inputMode="numeric"
+              autoComplete="off"
+              dir="ltr"
+              value={price}
+              aria-invalid={bad.price || undefined}
+              aria-describedby={bad.price ? 'rs-price-err' : undefined}
+              onChange={(e) => {
+                setPrice(e.target.value);
+                if (bad.price) setBad({ ...bad, price: false });
+              }}
+            />
+            <span className="wonf__unit" aria-hidden="true">
+              AED
+            </span>
+          </span>
+          {bad.price && (
+            <p className="fielderr" id="rs-price-err" role="alert">
+              {t('rs.errPrice')}
+            </p>
+          )}
+        </div>
+        <div className="field">
+          <label className="field__l" htmlFor="rs-at">
+            {t('rs.at')}
+          </label>
+          <input
+            id="rs-at"
+            ref={dayRef}
+            type="date"
+            dir="ltr"
+            value={day}
+            min={first}
+            max={today}
+            aria-invalid={bad.day || undefined}
+            aria-describedby={bad.day ? 'rs-at-err' : undefined}
+            onChange={(e) => {
+              setDay(e.target.value);
+              if (bad.day) setBad({ ...bad, day: false });
+            }}
+          />
+          {bad.day && (
+            <p className="fielderr" id="rs-at-err" role="alert">
+              {t('rs.errAt')}
+            </p>
+          )}
+        </div>
+        <div className="field">
+          <label className="field__l" htmlFor="rs-costs">
+            {t('rs.costs')}
+          </label>
+          <span className="wonf__aed">
+            <input
+              id="rs-costs"
+              ref={costsRef}
+              className="num"
+              inputMode="numeric"
+              autoComplete="off"
+              dir="ltr"
+              value={costs}
+              aria-invalid={bad.costs || undefined}
+              aria-describedby={bad.costs ? 'rs-costs-h rs-costs-err' : 'rs-costs-h'}
+              onChange={(e) => {
+                setCosts(e.target.value);
+                if (bad.costs) setBad({ ...bad, costs: false });
+              }}
+            />
+            <span className="wonf__unit" aria-hidden="true">
+              AED
+            </span>
+          </span>
+          <p className="field__h" id="rs-costs-h">
+            {t('rs.costsH')}
+          </p>
+          {bad.costs && (
+            <p className="fielderr" id="rs-costs-err" role="alert">
+              {t('rs.errCosts')}
+            </p>
+          )}
+        </div>
+        {gain !== null && (
+          <div className={cx('rsf__sum', gain < 0 && 'is-neg')}>
+            <p className="rsf__gain num">{gainText(gain, t, f)}</p>
+            <p className="rsf__how num">{t('rs.sum', { price: f.aed(p), paid: f.aed(paid), house: houseName(house, t), costs: f.aed(c) })}</p>
+          </div>
+        )}
+        <div className="wonf__acts">
+          <button type="submit" className="btn btn--pri">
+            {t('by.save')}
+          </button>
+          <button type="button" className="btn btn--line" onClick={() => open(null)}>
+            {t('by.cancel')}
+          </button>
+        </div>
+        {old && (
+          <button
+            type="button"
+            className="btn btn--text btn--sm rsf__drop"
+            onClick={() => {
+              setSold(id, null);
+              open(null);
+            }}
+          >
+            {t('rs.remove')}
+          </button>
+        )}
+        <p className="dlg__proto">{t('rs.private')}</p>
+      </form>
+    </Sheet>
+  );
+}
+
 // ---------------------------------------------------------------- the words of a step
 
 export const stepTitle = (s: Step, b: Buy, t: T, f: Fmt) => (s.key === 'pay' ? t('by.step.pay', { aed: f.aed(b.price + b.fees) }) : t(`by.step.${s.key}`));
@@ -238,6 +427,28 @@ export function BuyBox({ car }: { car: Car }) {
       </section>
     );
   }
+  const link = (
+    <a className="btn btn--text btn--sm" href={BOUGHT_HREF}>
+      {t('by.title')}
+      <Icon name="right" size={16} />
+    </a>
+  );
+  const gain = gainOf(b);
+  if (b.sold && gain !== null)
+    return (
+      <section className={cx('bbox is-bought is-sold', gain < 0 && 'is-neg')} aria-labelledby="bbox-t">
+        <Icon name="trophy" size={18} />
+        <div className="bbox__txt">
+          <h2 className="bbox__t num" id="bbox-t">
+            {t('rs.soldAt', { aed: f.aed(b.sold.price) })}
+          </h2>
+          <p className="bbox__d">
+            <span className={cx('rsgain num', gain < 0 && 'is-neg')}>{gainText(gain, t, f)}</span>
+          </p>
+        </div>
+        <div className="bbox__acts">{link}</div>
+      </section>
+    );
   const steps = stepsOf(b);
   const next = nextOf(steps, now);
   const status = next ? statusText(b.car.house, next.step, next.state, now, t, f) : null;
@@ -257,10 +468,15 @@ export function BuyBox({ car }: { car: Car }) {
           <p className="bbox__d">{t('by.allDone')}</p>
         )}
       </div>
-      <a className="btn btn--text btn--sm" href={BOUGHT_HREF}>
-        {t('by.title')}
-        <Icon name="right" size={16} />
-      </a>
+      <div className="bbox__acts">
+        {canResell(b) && (
+          <button type="button" className="btn btn--line btn--sm" onClick={() => open({ kind: 'sold', car: car.id })}>
+            <Icon name="tag" size={16} />
+            {t('rs.iSold')}
+          </button>
+        )}
+        {link}
+      </div>
     </section>
   );
 }
@@ -284,9 +500,11 @@ export function BoughtList() {
         </button>
       </div>
     );
+  // A deadline first, then a step with none, then a car to resell; the cars resold last.
   const rank = (b: Buy) => {
+    if (b.sold) return Number.MAX_SAFE_INTEGER;
     const next = nextOf(stepsOf(b), now);
-    return next ? (next.step.due ?? Number.MAX_SAFE_INTEGER - 1) : Number.MAX_SAFE_INTEGER;
+    return next ? (next.step.due ?? Number.MAX_SAFE_INTEGER - 2) : Number.MAX_SAFE_INTEGER - 1;
   };
   const ids = Object.keys(buys).sort((a, b) => rank(buys[a]) - rank(buys[b]) || buys[b].at - buys[a].at);
   if (!ids.length)
@@ -303,8 +521,23 @@ export function BoughtList() {
         </a>
       </div>
     );
+  const sold = ids.filter((id) => buys[id].sold);
+  const total = sold.reduce((s, id) => s + (gainOf(buys[id]) ?? 0), 0);
   return (
     <>
+      {sold.length > 0 && (
+        <dl className="pf__tiles rsum">
+          <div className={cx('pf__tile is-won', total < 0 && 'is-neg')}>
+            <dt className="lbl">{t('rs.total')}</dt>
+            <dd>
+              <b className="num">
+                <Roll value={total} format={(n) => f.aed(n, true)} />
+              </b>
+              <small>{t('rs.totalD', { n: sold.length })}</small>
+            </dd>
+          </div>
+        </dl>
+      )}
       <div className="wlnote">
         <Icon name="bell" size={18} />
         <p>{t('by.remind')}</p>
@@ -332,8 +565,8 @@ function BuyCard({ id, b, now }: { id: string; b: Buy; now: number }) {
   const steps = stepsOf(b);
   const house = b.car.house;
   const lot = lotText({ house, num: b.car.num, hall: null }, t);
-  // With the effects on, the profit the car should leave at that price, when its analysis is open.
-  const profit = fx && car && isValued(car) && canSee(id) ? profitAt(basisOf(car), car.resale, b.price) : null;
+  // With the effects on, the profit the car should leave at that price, when its analysis is open; once resold, the real gain says it.
+  const profit = !b.sold && fx && car && isValued(car) && canSee(id) ? profitAt(basisOf(car), car.resale, b.price) : null;
   return (
     <li className="buy">
       <header className="buy__head">
@@ -380,9 +613,9 @@ function BuyCard({ id, b, now }: { id: string; b: Buy; now: number }) {
         </div>
       </header>
       <ol className="bsteps">
-        {steps.map((s, i) => (
-          <StepRow key={s.key} n={i + 1} id={id} b={b} s={s} state={stateOf(s, steps, now)} now={now} />
-        ))}
+        {/* Once resold, the steps are behind: the resale says what the car cost and gave. */}
+        {!b.sold && steps.map((s, i) => <StepRow key={s.key} n={i + 1} id={id} b={b} s={s} state={stateOf(s, steps, now)} now={now} />)}
+        <ResaleRow n={steps.length + 1} id={id} b={b} />
       </ol>
     </li>
   );
@@ -426,6 +659,54 @@ function StepRow({ n, id, b, s, state, now }: { n: number; id: string; b: Buy; s
               {t(s.key === 'papers' ? 'by.markGot' : 'by.markDone')}
             </button>
           )
+        )}
+      </div>
+    </li>
+  );
+}
+
+/** The last step: resell the car once collected; once resold, its price, what it cost, and the real gain. */
+function ResaleRow({ n, id, b }: { n: number; id: string; b: Buy }) {
+  const { t, f, open } = useApp();
+  const gain = gainOf(b);
+  if (b.sold && gain !== null)
+    return (
+      <li className="bstep is-done is-resold">
+        <span className="bstep__n num" aria-hidden="true">
+          <Icon name="check" size={16} />
+        </span>
+        <div className="bstep__body">
+          <p className="bstep__t num">{t('rs.soldAt', { aed: f.aed(b.sold.price) })}</p>
+          <p className="bstep__d num">
+            {t('rs.soldD', { day: f.day(b.sold.at), house: houseName(b.car.house, t), paid: f.aed(b.price + b.fees), costs: f.aed(b.sold.costs) })}
+          </p>
+        </div>
+        <div className="bstep__end">
+          <span className={cx('rsgain num', gain < 0 && 'is-neg')}>{gainText(gain, t, f)}</span>
+          <button type="button" className="btn btn--text btn--sm" aria-label={t('rs.editT')} onClick={() => open({ kind: 'sold', car: id })}>
+            {t('by.edit')}
+          </button>
+        </div>
+      </li>
+    );
+  const ready = canResell(b);
+  return (
+    <li className={cx('bstep is-resale', ready ? 'is-free' : 'is-wait')}>
+      <span className="bstep__n num" aria-hidden="true">
+        {n}
+      </span>
+      <div className="bstep__body">
+        <p className="bstep__t">{t('rs.step')}</p>
+        <p className="bstep__d">{t('rs.stepD')}</p>
+      </div>
+      <div className="bstep__end">
+        {ready ? (
+          <button type="button" className="btn btn--line btn--sm" onClick={() => open({ kind: 'sold', car: id })}>
+            <Icon name="tag" size={16} />
+            {t('rs.iSold')}
+          </button>
+        ) : (
+          <span className="bstep__s num is-wait">{t('by.wait.collect')}</span>
         )}
       </div>
     </li>
