@@ -1103,6 +1103,9 @@ svg {
   .row__live b {
     font-weight: 600;
   }
+  .row__run {
+    color: var(--ink-2);
+  }
 }
 
 /* A car's verdict in a list: its word in a pill, the max bid under it. Then the specs tag, countdown, verdict chip. */
@@ -3119,6 +3122,10 @@ svg {
   border-radius: 50%;
   background: var(--accent);
   vertical-align: 1px;
+}
+/* A lot or an offer that has closed: "Closed" says it all, without "Ends in" under it. */
+.row__time:has(> .cd--closed) small {
+  display: none;
 }
 .row__time small {
   display: block;

@@ -1,4 +1,4 @@
-/* Raynlens prototype · screen 3, the cars of a sale: best deals, closing within the hour, then all by verdict. */
+/* Raynlens prototype · screen 3, the cars: a sale in its own order; every car, closing within the hour, then by verdict. */
 
 /* ---------------------------------------------------------------- controls */
 
@@ -212,8 +212,43 @@
 .more .ic.up {
   rotate: 180deg;
 }
-.grp .list {
+.grp .list,
+.ord .list {
   border-radius: var(--r);
+}
+
+/* A sale in its own order: a day's Marhaba sales one under the other, a line above the cars whose place is not known. */
+.ord {
+  display: grid;
+  gap: 10px;
+}
+.ord + .ord {
+  margin-top: 12px;
+}
+.ord__t {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: var(--w-title) 16px/1.2 var(--f-title);
+}
+.ord__note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+.ord__note .ic {
+  flex: none;
+  margin-top: 1px;
+}
+.ord .more,
+.ord + .grp {
+  margin-top: 2px;
 }
 .grp .more {
   margin-top: 2px;

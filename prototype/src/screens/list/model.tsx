@@ -651,6 +651,8 @@ export function Select({
 export function CarRow({ car, house = true, acts, below }: { car: Car; house?: boolean; acts?: ReactNode; below?: ReactNode }) {
   const { t, watched, toggleWatch } = useApp();
   const on = watched.has(car.id);
+  // A car of a live sale: its place in the run order, when known.
+  const run = car.hall?.run ?? null;
   return (
     <li className={cx('row', below != null && 'has-below')}>
       <div className="row__img">
@@ -669,6 +671,7 @@ export function CarRow({ car, house = true, acts, below }: { car: Car; house?: b
         <p className="row__live num m-only">
           <PriceAmount car={car} />
           <CarTime car={car} />
+          {run !== null && <span className="row__run">{t('h.run', { n: run })}</span>}
         </p>
       </div>
       <div className="row__bid d-only num">
@@ -677,7 +680,7 @@ export function CarRow({ car, house = true, acts, below }: { car: Car; house?: b
       </div>
       <div className="row__time d-only">
         <CarTime car={car} />
-        <small>{t(car.hall ? 'h.saleLbl' : car.tender ? 't.closesLbl' : 'car.endsIn')}</small>
+        <small>{run !== null ? t('h.run', { n: run }) : t(car.hall ? 'h.saleLbl' : car.tender ? 't.closesLbl' : 'car.endsIn')}</small>
       </div>
       <VerdictTag car={car} className="row__vt" />
       <div className={cx('row__acts', !acts && 'd-only')}>

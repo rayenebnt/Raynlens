@@ -1,6 +1,8 @@
 // Text of the simpler car analysis: one verdict in words, three figures always in the same order (max bid, total cost,
 // profit), and the rest folded behind a button. Spread into the main dictionaries of i18n.ts.
 
+const NB = '\u00a0';
+
 export const EN_SIMPLE = {
   // The verdict in one sentence: what to do now, without repeating the three figures under it.
   'say.good': 'A good price: you can still go {aed} higher.',
@@ -42,6 +44,12 @@ export const EN_SIMPLE = {
   'vt.max': 'max {aed}',
   'vt.maxOffer': 'max offer {aed}',
   'vt.sealed': 'Sealed offer',
+  // a sale's cars in the order of the sale
+  'so.title': 'All the cars, in the order of the sale',
+  'so.session': `Sale no.${NB}{id} · {time}`,
+  'so.eaLater': 'Emirates Auction gives each lot its closing time an hour before the sale, at {time}. Until then, by name.',
+  'so.later': 'Their place in the sale is not known yet: sorted by name.',
+  'so.over': 'Already over',
 };
 
 export type SimpleKey = keyof typeof EN_SIMPLE;
@@ -81,4 +89,9 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'vt.max': 'max {aed}',
   'vt.maxOffer': 'offre max {aed}',
   'vt.sealed': 'Offre cachetée',
+  'so.title': "Toutes les voitures, dans l'ordre de la vente",
+  'so.session': `Vente n°${NB}{id} · {time}`,
+  'so.eaLater': "Emirates Auction donne l'heure de fermeture de chaque lot une heure avant la vente, à {time}. D'ici là, par nom.",
+  'so.later': "Leur ordre de passage n'est pas encore connu : rangées par nom.",
+  'so.over': 'Déjà terminées',
 };

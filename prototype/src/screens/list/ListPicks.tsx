@@ -3,13 +3,14 @@ import { atOffer, byEarly, isOpen, isSealed, isValued, type Band, type Car, type
 import { cx, isPaid, PRICING_HREF, useApp } from '../../lib/app';
 import { useEvery } from '../../lib/time';
 import { BandIcon, Icon } from '../../components/bits';
-import { Locked } from '../../components/lock';
-import { BANDS, CarRow, EmptyList, MobileControls, QuickBar, TagList, type ListModel } from './model';
+import { BANDS, EmptyList, MobileControls, QuickBar, TagList, type ListModel } from './model';
+import { LockedRow, SaleOrder } from './SaleOrder';
 
-// Raynlens sorts the sale: what closes within the hour (online lots: a car of a live sale does not close, it comes up
-// during its sale), when there is any, then every car by verdict, each in the same row. Sealed offers (Al Wataneya) have
-// no price to judge: their own group gives each car's max offer, the surest values first. Verdicts are free for everyone;
-// max bids stay blurred until the car's analysis is open.
+// The cars of a sale, in the order of the sale (SaleOrder.tsx), each with its verdict. Every car of every house: what
+// closes within the hour (online lots: a car of a live sale does not close, it comes up during its sale), when there is
+// any, then every car by verdict, each in the same row. Sealed offers (Al Wataneya) have no price to judge: their own
+// group gives each car's max offer, the surest values first. Verdicts are free for everyone; max bids stay blurred until
+// the car's analysis is open.
 
 const HOUR = 3600_000;
 
@@ -23,8 +24,6 @@ export function ListPicks({ m }: { m: ListModel }) {
   const sealed = surest(m.shown.filter(isSealed));
   // Only sealed offers in view: no deal to judge, only the offers group.
   const sealedOnly = m.shown.length > 0 && m.shown.every((c) => !!c.tender?.sealed);
-  // Within a sale, its house is the page's: the rows do not repeat it.
-  const house = !m.sale;
 
   return (
     <div className="wrap lpicks">
@@ -37,6 +36,8 @@ export function ListPicks({ m }: { m: ListModel }) {
 
       {!m.shown.length ? (
         <EmptyList m={m} />
+      ) : m.sale ? (
+        <SaleOrder m={m} />
       ) : (
         <>
           {soon.length > 0 && (
@@ -51,7 +52,7 @@ export function ListPicks({ m }: { m: ListModel }) {
               <div className="results">
                 <ul className="list list--whole">
                   {soon.map((c) => (
-                    <LockedRow key={c.id} car={c} house={house} />
+                    <LockedRow key={c.id} car={c} />
                   ))}
                 </ul>
               </div>
@@ -68,13 +69,9 @@ export function ListPicks({ m }: { m: ListModel }) {
               const cars = m.shown.filter((c) => c.band === b && !isSealed(c));
               return (
                 <Fragment key={b}>
-                  {b === 'none' && sealed.length > 0 && <Group band="none" sealed cars={sealed} house={house} />}
+                  {b === 'none' && sealed.length > 0 && <Group band="none" sealed cars={sealed} />}
                   {(!sealedOnly || cars.length > 0) && (
-                    <Group
-                      band={b}
-                      cars={cars.sort((x, y) => byEarly(x, y) || (y.score ?? 0) - (x.score ?? 0) || x.endsAt - y.endsAt)}
-                      house={house}
-                    />
+                    <Group band={b} cars={cars.sort((x, y) => byEarly(x, y) || (y.score ?? 0) - (x.score ?? 0) || x.endsAt - y.endsAt)} />
                   )}
                 </Fragment>
               );
@@ -113,7 +110,7 @@ const FIRST = 6;
 const MORE = 30;
 
 /** The cars of one verdict; with `sealed`, the sealed offers, which have a max offer and no score. */
-function Group({ band, cars, sealed = false, house }: { band: Band; cars: Car[]; sealed?: boolean; house: boolean }) {
+function Group({ band, cars, sealed = false }: { band: Band; cars: Car[]; sealed?: boolean }) {
   const { t } = useApp();
   const [open, setOpen] = useState(band !== 'risky');
   const [shown, setShown] = useState(FIRST);
@@ -138,7 +135,7 @@ function Group({ band, cars, sealed = false, house }: { band: Band; cars: Car[];
           <div className="results grp__list">
             <ul className="list">
               {rows.map((c) => (
-                <LockedRow key={c.id} car={c} house={house} />
+                <LockedRow key={c.id} car={c} />
               ))}
             </ul>
           </div>
@@ -158,15 +155,6 @@ function Group({ band, cars, sealed = false, house }: { band: Band; cars: Car[];
         )}
       </div>
     </section>
-  );
-}
-
-function LockedRow({ car, house }: { car: Car; house: boolean }) {
-  const { canSee } = useApp();
-  return (
-    <Locked on={!canSee(car.id)}>
-      <CarRow car={car} house={house} />
-    </Locked>
   );
 }
 
