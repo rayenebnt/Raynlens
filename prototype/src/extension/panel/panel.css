@@ -54,6 +54,7 @@
 }
 .xp-acts {
   display: grid;
+  gap: 8px;
 }
 .xp-wait {
   color: var(--ink-2);
@@ -773,7 +774,13 @@
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
-/* On a narrow panel, the trophy alone, the count on its corner; the name stays for screen readers. */
+/* « Comparer » in the head, once a car is in the comparison: its icon and how many cars it holds. */
+.xp-cmp {
+  justify-content: center;
+  min-width: 48px;
+}
+/* On a narrow panel, the trophy alone, the count on its corner; the name stays for screen readers. With « Comparer » beside
+   it, from a wider panel already. */
 @media (max-width: 399px) {
   .xp-buys {
     justify-content: center;
@@ -789,6 +796,29 @@
     white-space: nowrap;
   }
   .xp-buys .navbadge {
+    position: absolute;
+    top: -7px;
+    inset-inline-end: -7px;
+    min-width: 16px;
+    height: 16px;
+    font-size: 10px;
+  }
+}
+@media (min-width: 400px) and (max-width: 459px) {
+  .xp-top__end:has(.xp-cmp) .xp-buys {
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+  .xp-top__end:has(.xp-cmp) .xp-buys__l {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .xp-top__end:has(.xp-cmp) .xp-buys .navbadge {
     position: absolute;
     top: -7px;
     inset-inline-end: -7px;

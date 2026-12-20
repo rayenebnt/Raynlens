@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AppProvider, BOUGHT_HREF, cx, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
+import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
 import { atOffer, byEarly, CAR_BY_ID, carAt, DATA_AT, hasAnalysis, isEarly, isSealed, isValued, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
@@ -25,6 +25,7 @@ import { askOf, ASK_KEY } from '../messages';
 import { usePage, type Here } from './usePage';
 import { FollowSale, roomViews, SaleEntry, SaleView, useFollowed, type Sees } from './SaleView';
 import { BackLink, BoughtView, BuysButton } from './Bought';
+import { CompareButton, CompareView } from '../../screens/Compare';
 
 // The side panel beside Emirates Auction or Marhaba Auctions: on a car's page, the full analysis at the price the page
 // shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on another site, the
@@ -34,10 +35,14 @@ import { BackLink, BoughtView, BuysButton } from './Bought';
 /** The Raynlens site, for what the panel does not show (plans, method): the prototype's address for now. */
 const SITE_URL = 'https://claude.ai/artifact/WWgLXVmk4C91HT4uNRfqnr';
 
-/** What the panel shows: the page beside it; « Mes achats »; or, from there, a car won (its page may be gone). */
-type Mode = { kind: 'page' } | { kind: 'bought' } | { kind: 'car'; id: string };
+/**
+ * What the panel shows: the page beside it; « Mes achats »; the cars side by side (« Comparer »); or, from one of these
+ * two, one car (a car won's page may be gone).
+ */
+type Mode = { kind: 'page' } | { kind: 'bought' } | { kind: 'compare' } | { kind: 'car'; id: string; from: 'bought' | 'compare' };
 const PAGE: Mode = { kind: 'page' };
 const BOUGHT: Mode = { kind: 'bought' };
+const COMPARE: Mode = { kind: 'compare' };
 /** A box's ask older than this (the panel did not open then) is let go. */
 const ASK_MS = 2 * 60_000;
 
@@ -54,6 +59,7 @@ export function PanelApp() {
 function Panel() {
   const { t, f, lang, account, fx, criteria, buys, open } = useApp();
   const { state } = useLive();
+  const sees = useSees();
   const here = usePage();
   const hereRef = useRef(here);
   hereRef.current = here;
@@ -129,8 +135,9 @@ function Panel() {
     return () => chrome.storage.onChanged.removeListener(onChange);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // The analysis links to the site's pages (#…): « Mes achats » shows here; another car opens in the tab beside (from
-  // « Mes achats », here: a lot's page goes once it closes), the rest on the Raynlens site.
+  // The analysis links to the site's pages (#…): « Mes achats » and the comparison show here; another car opens in the
+  // tab beside (from « Mes achats » or the comparison, here: a lot's page goes once it closes), the rest on the Raynlens
+  // site.
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const link = (e.target as Element | null)?.closest?.('a[href^="#"]');
@@ -138,9 +145,11 @@ function Panel() {
       e.preventDefault();
       const href = link.getAttribute('href') ?? '#';
       if (href === BOUGHT_HREF) return show(BOUGHT);
+      if (href === COMPARE_HREF) return show(COMPARE);
       const key = /^#lot-((?:mh-|aw-)?\d+)$/.exec(href)?.[1];
       const car = key ? CAR_BY_ID.get(key) : undefined;
-      if (car && modeRef.current.kind === 'bought') show({ kind: 'car', id: car.id });
+      const from = modeRef.current.kind;
+      if (car && (from === 'bought' || from === 'compare')) show({ kind: 'car', id: car.id, from });
       else if (car) hereRef.current.go(carPageOf(car, hereRef.current.arabic));
       else if (key && /^\d+$/.test(key)) hereRef.current.go(lotUrl(key, hereRef.current.arabic));
       else hereRef.current.open(href.length > 1 ? `${SITE_URL}${href}` : SITE_URL);
@@ -157,6 +166,8 @@ function Panel() {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const inBought = mode.kind === 'bought' || (mode.kind === 'car' && mode.from === 'bought');
+  const inCompare = mode.kind === 'compare' || (mode.kind === 'car' && mode.from === 'compare');
   return (
     <div className="xp">
       <header className="xp-top">
@@ -165,22 +176,33 @@ function Panel() {
           <b lang="en">RAYNLENS</b>
         </span>
         <span className="xp-top__end">
-          <BuysButton on={mode.kind !== 'page'} onClick={() => show(mode.kind === 'page' ? BOUGHT : PAGE)} />
+          <CompareHead on={inCompare} onClick={() => show(inCompare ? PAGE : COMPARE)} />
+          <BuysButton on={inBought} onClick={() => show(inBought ? PAGE : BOUGHT)} />
           <LangToggle />
         </span>
       </header>
       <DemoBar />
       <main id="main" className="xp-main">
-        {mode.kind !== 'bought' && <Access />}
+        {mode.kind !== 'bought' && mode.kind !== 'compare' && <Access />}
         <UnlockAs.Provider value={lockNote}>
           <LockSr.Provider value="x.lockSr">
             <FollowSale.Provider value={follow}>
               <MineOn.Provider value={mineOn}>
                 {mode.kind === 'bought' ? (
                   <BoughtView onBack={() => show(PAGE)} />
+                ) : mode.kind === 'compare' ? (
+                  <section className="xb" aria-labelledby="page-title">
+                    <BackLink onBack={() => show(PAGE)}>{t('xb.back')}</BackLink>
+                    <h1 className="xp-h" id="page-title" tabIndex={-1}>
+                      {t('cmp.title')}
+                    </h1>
+                    <CompareView panel sees={sees} />
+                  </section>
                 ) : mode.kind === 'car' ? (
                   <>
-                    <BackLink onBack={() => show(BOUGHT)}>{t('by.title')}</BackLink>
+                    <BackLink onBack={() => show(mode.from === 'compare' ? COMPARE : BOUGHT)}>
+                      {t(mode.from === 'compare' ? 'cmp.title' : 'by.title')}
+                    </BackLink>
                     <LotView here={here} id={mode.id} bid={null} bids={null} />
                   </>
                 ) : (
@@ -322,7 +344,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
           <BuyBox car={car} />
           {valued ? <Verdict car={car} sum={summed} /> : offer ? <OfferVerdict car={offer} /> : <NoValue car={car} />}
           {summed && <Sum car={car} />}
-          <Alert car={car} />
+          <Acts car={car} />
           <WatchOuts car={car} />
           {valued ? <Breakdown car={car} math={!summed} /> : offer ? <Breakdown car={offer} offer /> : <Costs car={car} />}
           <Details car={car} />
@@ -368,14 +390,34 @@ function LiveNow({ car, live }: { car: Car; live: boolean }) {
   );
 }
 
-/** The bid alert of this car, for an open analysis (Pro sets it; other plans see it comes with Pro). */
-function Alert({ car }: { car: Car }) {
+/** The bid alert of this car, for an open analysis (Pro sets it; other plans see it comes with Pro); then « Comparer ». */
+function Acts({ car }: { car: Car }) {
   const locked = useLocked();
-  if (locked || !isValued(car)) return null;
   return (
     <div className="xp-acts">
-      <AlertButton car={car} />
+      {!locked && isValued(car) && <AlertButton car={car} />}
+      <CompareButton car={car} />
     </div>
+  );
+}
+
+/** In the head, once a car is in the comparison: the way to it, with how many cars it holds. */
+function CompareHead({ on, onClick }: { on: boolean; onClick(): void }) {
+  const { t, compare } = useApp();
+  if (!compare.length) return null;
+  return (
+    <button
+      type="button"
+      className={cx('xp-buys xp-cmp', on && 'is-on')}
+      aria-pressed={on}
+      aria-label={t('cmp.see', { n: compare.length })}
+      onClick={onClick}
+    >
+      <Icon name="compare" size={16} />
+      <span className="num" aria-hidden="true">
+        {compare.length}
+      </span>
+    </button>
   );
 }
 

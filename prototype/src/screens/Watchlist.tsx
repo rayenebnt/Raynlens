@@ -1,7 +1,7 @@
 import { afterSale, ALL_CARS, basisOf, hasAnalysis, isOpen, isValued, openUntil, type Car, type Valued } from '../lib/data';
 import { profitAt } from '../lib/money';
 import { dealsOf, totalOf } from '../lib/gain';
-import { ALERTS_HREF, BOUGHT_HREF, cx, isPro, SALE_HREF, useApp, WATCHLIST_HREF } from '../lib/app';
+import { ALERTS_HREF, BOUGHT_HREF, COMPARE_HREF, cx, isPro, SALE_HREF, useApp, WATCHLIST_HREF } from '../lib/app';
 import { gainOf, nextOf, remindersOf, stepsOf } from '../lib/buys';
 import { useEvery } from '../lib/time';
 import { Icon } from '../components/bits';
@@ -70,6 +70,15 @@ export function Watchlist({ tab }: { tab?: 'bought' }) {
       ) : (
         <div className="wrap wlbody">
           <PlanNote />
+          {cars.length >= 2 && (
+            <div className="wlnote">
+              <Icon name="compare" size={18} />
+              <p>{t('cmp.wlNote')}</p>
+              <a className="btn btn--line btn--sm" href={COMPARE_HREF}>
+                {t('cmp.add')}
+              </a>
+            </div>
+          )}
           {cars.length > 0 && <Portfolio cars={cars} now={now} />}
           {!cars.length ? (
             <div className="wlempty">

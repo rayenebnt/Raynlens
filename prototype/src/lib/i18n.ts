@@ -16,6 +16,7 @@ import { EN_SIMPLE, FR_SIMPLE } from './i18n-simple';
 import { EN_CRIT, FR_CRIT } from './i18n-crit';
 import { EN_GD, FR_GD } from './i18n-guide';
 import { EN_BY, FR_BY } from './i18n-buy';
+import { EN_CMP, FR_CMP } from './i18n-cmp';
 import { AR_CORE } from './i18n-ar-core';
 import { AR_S } from './i18n-ar-site';
 import { AR_P } from './i18n-ar-pro';
@@ -31,6 +32,7 @@ import { AR_SIMPLE } from './i18n-ar-simple';
 import { AR_CRIT } from './i18n-ar-crit';
 import { AR_GD } from './i18n-ar-guide';
 import { AR_BY } from './i18n-ar-buy';
+import { AR_CMP } from './i18n-ar-cmp';
 
 export type Lang = 'en' | 'fr' | 'ar';
 export const LANGS: Lang[] = ['en', 'fr', 'ar'];
@@ -228,6 +230,7 @@ const en = {
   ...EN_CRIT,
   ...EN_GD,
   ...EN_BY,
+  ...EN_CMP,
 } as const;
 
 export type Key = keyof typeof en;
@@ -424,6 +427,7 @@ const fr: Record<Key, string> = {
   ...FR_CRIT,
   ...FR_GD,
   ...FR_BY,
+  ...FR_CMP,
 };
 
 // French: "e-mail" never breaks after its hyphen (a word joiner holds the two halves),
@@ -441,7 +445,7 @@ const french = Object.fromEntries(
 // Arabic: one file per English source (core, site, Pro). A percentage written in a sentence
 // ("10%") is isolated so it reads left to right, like the formatted ones (Fmt.pct).
 const arabic = Object.fromEntries(
-  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP, ...AR_H, ...AR_T, ...AR_RUN, ...AR_SIMPLE, ...AR_CRIT, ...AR_GD, ...AR_BY }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
+  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP, ...AR_H, ...AR_T, ...AR_RUN, ...AR_SIMPLE, ...AR_CRIT, ...AR_GD, ...AR_BY, ...AR_CMP }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
 ) as Record<Key, string>;
 
 export type Vars = Record<string, string | number>;
@@ -504,6 +508,9 @@ export interface Fmt {
   /** A signed number without its unit, for a table: +2,500 · −3,400 */
   signed(n: number): string;
 }
+
+/** An amount whose currency may go to the next line in a narrow column (« 14 755 » then « AED »), its figure never cut. */
+export const looseAed = (s: string) => s.replace(/\u00a0(?=AED|درهم)|(?<=AED)\u00a0/g, ' ');
 
 export function makeFmt(lang: Lang): Fmt {
   // French groups thousands with a narrow space, which Inter draws almost closed: use a full no-break space.

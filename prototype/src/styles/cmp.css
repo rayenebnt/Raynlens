@@ -1,0 +1,320 @@
+/* ---------------------------------------------------------------- « Comparer des voitures » (screens/Compare.tsx) */
+
+.cmpbody {
+  display: grid;
+  gap: 16px;
+  padding-block: 20px 56px;
+}
+
+/* The line over the table: the best car, or why none is named. */
+.cmpsum {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 14.5px;
+}
+.cmpsum > .ic {
+  flex: none;
+  color: var(--accent);
+}
+.cmpsum > span {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.cmpsum .btn {
+  flex: none;
+}
+.cmpsum.is-best {
+  border-color: var(--good-line);
+  background: var(--good-bg);
+  color: var(--ink);
+  font-weight: 500;
+}
+.cmpsum.is-best > .ic {
+  color: var(--good);
+}
+
+/* The table: a column for the names of the lines, then one per car (--n). On a phone, each line's name goes above its values. */
+.cmpt {
+  --lab: 168px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.cmpt__cars,
+.cmpt__vals {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+}
+.cmpt__cars {
+  padding-inline-start: var(--lab);
+}
+.cmpt__row {
+  display: grid;
+  grid-template-columns: var(--lab) minmax(0, 1fr);
+  border-top: 1px solid var(--line);
+}
+.cmpt__k {
+  align-self: center;
+  padding: 12px 16px;
+}
+.cmpt__v {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  padding: 12px 16px;
+  border-inline-start: 1px solid var(--line);
+  font-size: 15px;
+  overflow-wrap: break-word;
+  container-type: inline-size;
+}
+.cmpt__v b {
+  font-weight: 600;
+}
+/* An amount gets smaller in a narrow column (three cars on a phone, the side panel); narrower still, « AED » goes under
+   the figure, never a figure cut in two. */
+.cmpt__a {
+  font-size: clamp(12.5px, 13cqi, 15px);
+}
+.cmpt__big {
+  font-size: clamp(13.5px, 13.5cqi, 17px);
+}
+.cmpt__n {
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.35;
+}
+.cmpt .vt__w {
+  white-space: normal;
+}
+/* The time left may wrap in a narrow column (« 3 أيام و4 ساعات »). */
+.cmpt .cd {
+  white-space: normal;
+}
+/* A very narrow column: the verdict's word and shape alone, without its pill. */
+@container (max-width: 90px) {
+  .cmpt .vt__w {
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+}
+/* The best car's column, lightly. */
+.cmpt__v.is-best,
+.cmpc.is-best {
+  background: var(--good-bg);
+}
+
+/* A car at the top of its column. */
+.cmpc {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 16px 14px;
+  border-inline-start: 1px solid var(--line);
+}
+.cmpc__img {
+  display: block;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: var(--r-chip);
+  background: var(--wall);
+}
+.cmpc__img .cphoto {
+  aspect-ratio: auto;
+}
+.cmpc__best {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  color: var(--good);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.cmpc__best .ic {
+  flex: none;
+  margin-top: 1px;
+}
+.cmpc__name {
+  font: var(--w-title) 16px/1.3 var(--f-title);
+  overflow-wrap: anywhere;
+}
+.cmpc__link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.cmpc__meta {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+/* Out of the comparison: over the photo's corner; without a photo, on its own line above the name. */
+.cmpc__x {
+  position: absolute;
+  top: 18px;
+  inset-inline-end: 22px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: rgba(10, 15, 22, 0.85);
+  color: var(--ink);
+}
+.cmpc__x:hover {
+  border-color: var(--ink-2);
+}
+.cmpc--nophoto .cmpc__x {
+  position: static;
+  order: -1;
+  justify-self: end;
+  width: 28px;
+  height: 28px;
+  margin-block: -4px -2px;
+  margin-inline-end: -6px;
+}
+
+.cmpfoot {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+/* The cars followed, to add in one tap. */
+.cmpp {
+  display: grid;
+  gap: 10px;
+  margin-top: 8px;
+}
+.cmpp__t {
+  font: var(--w-title) 18px/1.2 var(--f-title);
+}
+.cmpp__list {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.cmpp__row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) auto auto;
+  grid-template-areas: 'img id vt btn';
+  align-items: center;
+  gap: 6px 14px;
+  padding: 10px 14px;
+}
+.cmpp__row + .cmpp__row {
+  border-top: 1px solid var(--line);
+}
+.cmpp__img {
+  grid-area: img;
+  display: block;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  border-radius: var(--r-chip);
+  background: var(--wall);
+}
+.cmpp__img .cphoto {
+  aspect-ratio: auto;
+}
+.cmpp__id {
+  grid-area: id;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cmpp__name {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.cmpp__id small {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.cmpp__vt {
+  grid-area: vt;
+}
+.cmpp__row > .btn {
+  grid-area: btn;
+}
+.cmpp__none {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+/* The button on a car's page: under the follow and alert buttons on a computer, under the verdict on a phone. */
+.cmpbtn {
+  width: 100%;
+}
+@media (min-width: 1100px) {
+  .cside > .cmpbtn {
+    margin-top: -8px;
+  }
+}
+
+@media (max-width: 1099px) {
+  .cmpbody {
+    gap: 14px;
+    padding-block: 16px 32px;
+  }
+  .cmpt {
+    --lab: 120px;
+  }
+}
+@media (max-width: 719px) {
+  .cmpt {
+    --lab: 0px;
+  }
+  .cmpt__row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .cmpt__k {
+    padding: 10px 12px 2px;
+  }
+  .cmpt__v {
+    padding: 6px 10px 10px 12px;
+    font-size: 14px;
+  }
+  .cmpt__cars > :first-child,
+  .cmpt__vals > :first-child {
+    border-inline-start: 0;
+  }
+  .cmpc {
+    padding: 10px 12px 12px;
+  }
+  .cmpc__name {
+    font-size: 14.5px;
+  }
+  .cmpc__x {
+    top: 14px;
+    inset-inline-end: 16px;
+  }
+  .cmpp__row {
+    grid-template-columns: 72px minmax(0, 1fr) auto;
+    grid-template-areas:
+      'img id btn'
+      'img vt btn';
+    gap: 4px 10px;
+    padding: 10px 12px;
+  }
+  .cmpp__row:not(:has(.cmpp__img)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'id btn'
+      'vt btn';
+  }
+  .cmpp__vt {
+    justify-self: start;
+  }
+}

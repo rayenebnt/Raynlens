@@ -21,6 +21,7 @@ import { WelcomePage } from './screens/Welcome';
 import { MessagesPage } from './screens/Messages';
 import { ExtensionPage } from './screens/Extension';
 import { GuidePage } from './screens/Guide';
+import { ComparePage } from './screens/Compare';
 import { RunBand } from './screens/Run';
 
 export function App() {
@@ -112,7 +113,9 @@ function Shell() {
                               ? t('xs.link')
                               : route.name === 'guide'
                                 ? t('gd.link')
-                                : t('foot.tag');
+                                : route.name === 'compare'
+                                  ? t('cmp.title')
+                                  : t('foot.tag');
     document.title = `${name} · Raynlens`;
   }, [route, t, f, lang]);
 
@@ -156,6 +159,7 @@ function Shell() {
       {route.name === 'messages' && <MessagesPage key={route.msg ?? ''} msg={route.msg} />}
       {route.name === 'extension' && <ExtensionPage />}
       {route.name === 'guide' && <GuidePage key={route.house ?? ''} house={route.house} />}
+      {route.name === 'compare' && <ComparePage />}
       <Footer />
       {route.name !== 'lot' && <BottomNav route={route} />}
       <Dialogs />

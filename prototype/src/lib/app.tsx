@@ -3,6 +3,7 @@ import { CAR_BY_ID, isValued, SAMPLE_LOT, SAMPLE_WATCH, type House } from './dat
 import { DEFAULT_ALERTS, parseRules, withMineOn, type AlertRule, type AlertsState, type Reminders } from './alerts';
 import { hasCriteria, NO_CRITERIA, parseCriteria, type Criteria } from './criteria';
 import { buyOf, gainOf, parseBuys, undoFrom, type Buys, type Resale, type StepKey } from './buys';
+import { COMPARE_KEY, parseCompare, withCar } from './compare';
 import { isRtl, LANGS, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
 
 // ---------------------------------------------------------------- saved preferences (may be unavailable)
@@ -220,6 +221,11 @@ interface AppValue {
   /** What the person looks for, saved with the account: the car lists open with it (none without an account). */
   criteria: Criteria;
   setCriteria(c: Criteria): void;
+  /** The cars to compare (« Comparer »), three at most, in the order they were added; on this device, account or not. */
+  compare: string[];
+  /** Adds a car to the comparison; past three, the first added leaves (a message says which). */
+  addCompare(id: string): void;
+  dropCompare(id: string): void;
 }
 
 const Ctx = createContext<AppValue | null>(null);
@@ -246,6 +252,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [fx, setFxState] = useState<Fx>(startFx);
   const [buys, setBuysState] = useState<Buys>(startBuys);
   const [criteria, setCriteriaState] = useState<Criteria>(() => parseCriteria(load<unknown>('raynlens.criteria', null)));
+  const [compare, setCompareState] = useState<string[]>(() => parseCompare(load<unknown>(COMPARE_KEY, [])));
   const timer = useRef<number | undefined>(undefined);
 
   const setAccount = useCallback((a: Account) => {
@@ -267,6 +274,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const keepBuys = useCallback((b: Buys) => {
     setBuysState(b);
     save('raynlens.buys', b);
+  }, []);
+  const keepCompare = useCallback((ids: string[]) => {
+    setCompareState(ids);
+    save(COMPARE_KEY, ids);
   }, []);
 
   const t = useMemo(() => makeT(lang), [lang]);
@@ -491,8 +502,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setDialog(null);
         say(t(hasCriteria(c) ? 'mine.saved' : 'mine.cleared'));
       },
+      compare,
+      addCompare: (id) => {
+        if (compare.includes(id) || !CAR_BY_ID.has(id)) return;
+        const { ids, out } = withCar(compare, id);
+        keepCompare(ids);
+        const name = out ? CAR_BY_ID.get(out)?.name : undefined;
+        say(name ? t('cmp.full', { name }) : t('cmp.added'));
+      },
+      dropCompare: (id) => keepCompare(compare.filter((x) => x !== id)),
     };
-  }, [lang, t, f, watched, toast, say, account, setAccount, last, setLast, dialog, alerts, setAlerts, alertsSeen, fx, buys, keepBuys, criteria, keepCriteria]);
+  }, [lang, t, f, watched, toast, say, account, setAccount, last, setLast, dialog, alerts, setAlerts, alertsSeen, fx, buys, keepBuys, criteria, keepCriteria, compare, keepCompare]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -507,7 +527,7 @@ export function useApp(): AppValue {
 // #home, #calendar, #sale, #sale-2026-12-18 (the cars closing that day), #sale-mh-2026-12-18 (one house's cars that day),
 // #lot-588657 (Emirates Auction), #lot-mh-4327 (Marhaba), #lot-aw-111559 (Al Wataneya), #pricing, #watchlist, #alerts,
 // #account, #merchant, #method, #welcome, #extension, #guide (#guide-mh: open on one house's rules), #bought (the
-// watchlist's « Achetées »: the cars won),
+// watchlist's « Achetées »: the cars won), #compare (the cars side by side),
 // #messages, and #messages-wa or #messages-invite to open one channel or one email.
 // Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
 
@@ -526,6 +546,7 @@ export type Route =
   | { name: 'extension' }
   | { name: 'guide'; house?: House }
   | { name: 'messages'; msg?: string }
+  | { name: 'compare' }
   | { name: 'lot'; id: string };
 
 function parse(hash: string): Route {
@@ -544,6 +565,7 @@ function parse(hash: string): Route {
   if (hash === '#method') return { name: 'method' };
   if (hash === '#welcome') return { name: 'welcome' };
   if (hash === '#extension') return { name: 'extension' };
+  if (hash === COMPARE_HREF) return { name: 'compare' };
   const guide = /^#guide(?:-(ea|mh|aw))?$/.exec(hash);
   if (guide) return { name: 'guide', house: guide[1] as House | undefined };
   const msg = /^#messages(?:-([a-z]+))?$/.exec(hash);
@@ -581,6 +603,8 @@ export const GUIDE_HREF = '#guide';
 /** The beginner's guide, open on one house's rules. */
 export const guideHref = (house: House) => `#guide-${house}`;
 export const MESSAGES_HREF = '#messages';
+/** « Comparer des voitures »: the cars chosen, side by side. */
+export const COMPARE_HREF = '#compare';
 export const messageHref = (id: string) => `#messages-${id}`;
 
 export function cx(...names: (string | false | null | undefined)[]): string {

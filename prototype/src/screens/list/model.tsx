@@ -782,12 +782,12 @@ export function CarRow({ car, house = true, acts, below }: { car: Car; house?: b
 export const priceLabel = (car: Car, t: T) => (car.hall || car.tender ? t(priceKey(car)) : t('car.currentBid'));
 
 /** A car's price: its current bid, or a dash for a car of a live sale with no price yet, and for sealed offers. */
-export function PriceAmount({ car, as }: { car: Car; as?: 'b' | 'span' }) {
+export function PriceAmount({ car, as, loose }: { car: Car; as?: 'b' | 'span'; loose?: boolean }) {
   if ((car.hall || car.tender?.sealed) && !car.bid) {
     const As = as ?? 'b';
     return <As className="muted">—</As>;
   }
-  return <BidAmount car={car} as={as} />;
+  return <BidAmount car={car} as={as} loose={loose} />;
 }
 
 /** Year · mileage · specs, leaving out what the site does not give. */

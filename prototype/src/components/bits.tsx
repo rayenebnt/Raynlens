@@ -3,7 +3,7 @@ import type { Band, Car, Hall, House, Specs } from '../lib/data';
 import { cx, useApp } from '../lib/app';
 import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
-import { LANGS, type Lang } from '../lib/i18n';
+import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
 import { hallOver } from '../lib/car';
 import { HOUSE_MARK, houseName } from '../lib/house';
@@ -207,6 +207,13 @@ const ICONS = {
   clip: <path d="M15.5 7.5l-6 6a1.8 1.8 0 0 0 2.5 2.5l6.5-6.5a3.5 3.5 0 0 0-5-5L7 11a5.2 5.2 0 0 0 7.4 7.4l5.1-5.1" />,
   /** A browser extension: a puzzle piece. */
   puzzle: <path d="M4.5 7.5h4a2.2 2.2 0 1 1 4 0h4v4a2.2 2.2 0 1 1 0 4v4h-12z" />,
+  /** Cars side by side: « Comparer ». */
+  compare: (
+    <>
+      <rect x="3.5" y="5" width="7" height="14" rx="1.5" />
+      <rect x="13.5" y="5" width="7" height="14" rx="1.5" />
+    </>
+  ),
   /** A won deal: a trophy. */
   trophy: (
     <>
@@ -428,13 +435,14 @@ export function HouseMark({ house, said = true, className }: { house: House; sai
   );
 }
 
-/** A car's current bid. When a live bid moves it, the new amount lights up a moment (lib/live.ts). */
-export function BidAmount({ car, as: As = 'b', className }: { car: Car; as?: 'b' | 'span'; className?: string }) {
+/** A car's current bid. When a live bid moves it, the new amount lights up a moment (lib/live.ts). `loose`: in a narrow
+ *  column, the currency may go under the figure. */
+export function BidAmount({ car, as: As = 'b', className, loose }: { car: Car; as?: 'b' | 'span'; className?: string; loose?: boolean }) {
   const { f } = useApp();
   // A new element at each new price, so that the light starts again.
   return (
     <As key={car.bid} className={cx(className, freshBid(car.id) && 'fresh')}>
-      {f.aed(car.bid)}
+      {loose ? looseAed(f.aed(car.bid)) : f.aed(car.bid)}
     </As>
   );
 }
