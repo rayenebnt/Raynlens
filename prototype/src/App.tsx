@@ -95,7 +95,7 @@ function Shell() {
             : route.name === 'pricing'
               ? t('pr.title')
               : route.name === 'watchlist'
-                ? t('wl.title')
+                ? t(route.tab === 'bought' ? 'by.title' : 'wl.title')
                 : route.name === 'alerts'
                   ? t('al.title')
                   : route.name === 'account'
@@ -147,7 +147,7 @@ function Shell() {
       {route.name === 'sale' && <SaleList ui={ui} setUi={setUi} sale={sale} />}
       {route.name === 'lot' && <CarPage key={route.id} id={route.id} />}
       {route.name === 'pricing' && <Pricing />}
-      {route.name === 'watchlist' && <Watchlist />}
+      {route.name === 'watchlist' && <Watchlist tab={route.tab} />}
       {route.name === 'alerts' && <Alerts />}
       {route.name === 'account' && <AccountPage />}
       {route.name === 'merchant' && <MerchantPage />}

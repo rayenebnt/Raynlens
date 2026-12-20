@@ -1,0 +1,393 @@
+/* « Mes achats »: the watchlist's two tabs, the car page box, the « I won it » form, and each car won with its steps.
+   A step's state carries its colour: late in red, due within a day in amber, done in green, waiting in grey;
+   the state is always said in words too, never by the colour alone. */
+
+/* ---------------------------------------------------------------- the watchlist's tabs: « Suivies », « Achetées » */
+
+.wltabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding-inline: 14px;
+  border-radius: var(--r-chip);
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.wltabs a:hover {
+  color: var(--ink);
+}
+.wltabs a[aria-current='page'] {
+  background: var(--panel-2);
+  color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.wltabs__n {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 500;
+}
+.wltabs .navbadge {
+  margin-inline-start: 2px;
+}
+/* a deadline within a day, or late: amber, apart from the blue of new alerts */
+.navbadge.is-due {
+  background: var(--fair);
+}
+@media (max-width: 1099px) {
+  .wltabs {
+    margin-inline-start: 0;
+  }
+  .wltabs a {
+    flex: 1;
+    justify-content: center;
+    height: 42px;
+  }
+}
+
+/* ---------------------------------------------------------------- the car page: « Did you win it? », or where it stands */
+
+.bbox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.bbox > .ic {
+  flex: none;
+  align-self: flex-start;
+  margin-top: 2px;
+  color: var(--good);
+}
+.bbox__txt {
+  display: grid;
+  flex: 1 1 220px;
+  gap: 4px;
+  min-width: 0;
+}
+.bbox__t {
+  font: var(--w-title) 16px/1.3 var(--f-title);
+}
+.bbox__d {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+}
+.bbox__d b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.bbox .btn--text {
+  margin-inline-start: auto;
+}
+.bbox.is-bought {
+  border-color: var(--good-line);
+}
+.bbox.is-soon {
+  border-color: var(--fair-line);
+}
+.bbox.is-late {
+  border-color: var(--risky-line);
+  background: var(--risky-bg);
+}
+
+/* the state of a step, in words, on a chip */
+.bbox__s,
+.bstep__s,
+.wfx__s {
+  display: inline-block;
+  padding: 2px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-chip);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.45;
+}
+.bbox__s.is-done,
+.bstep__s.is-done {
+  border-color: var(--good-line);
+  background: var(--good-bg);
+  color: var(--good);
+}
+.bbox__s.is-soon,
+.bstep__s.is-soon,
+.wfx__s.is-soon {
+  border-color: var(--fair-line);
+  background: var(--fair-bg);
+  color: var(--fair);
+  font-weight: 600;
+}
+.bbox__s.is-late,
+.bstep__s.is-late,
+.wfx__s.is-late {
+  border-color: var(--risky-line);
+  background: var(--risky-bg);
+  color: var(--risky-ink);
+  font-weight: 600;
+}
+.bbox__s.is-wait,
+.bstep__s.is-wait,
+.bbox__s.is-free,
+.bstep__s.is-free {
+  border-style: dashed;
+  color: var(--ink-2);
+}
+
+/* ---------------------------------------------------------------- the form: price and result */
+
+.wonf__car {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 15px;
+}
+.wonf__car .hs {
+  margin: 0;
+  vertical-align: 0;
+}
+.wonf__car b {
+  font-weight: 600;
+}
+.wonf__car .num {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+/* the amount is written left to right in every language: the unit sits on its right */
+.wonf__aed {
+  position: relative;
+  display: block;
+}
+.wonf__aed input {
+  width: 100%;
+  padding-right: 60px;
+  font: 600 18px/1 var(--f-num);
+}
+.wonf__unit {
+  position: absolute;
+  top: 0;
+  right: 14px;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  font: 600 13px/1 var(--f-label);
+  letter-spacing: 0.04em;
+  pointer-events: none;
+}
+.wonf input[type='datetime-local'] {
+  width: 100%;
+  font: 500 16px/1 var(--f-num);
+}
+.wonf__acts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+/* ---------------------------------------------------------------- the cars won */
+
+.buys {
+  display: grid;
+  gap: 16px;
+}
+.buy {
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.buy__head {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.buy__img {
+  width: 128px;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: var(--r-chip);
+}
+.buy__img .cphoto {
+  aspect-ratio: auto;
+}
+.buy__id {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.buy__name {
+  font: var(--w-title) 17px/1.3 var(--f-title);
+  overflow-wrap: anywhere;
+}
+.buy__name a {
+  color: inherit;
+}
+.buy__name a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.buy__meta {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.buy__won {
+  font-size: 14px;
+}
+.buy__profit {
+  color: var(--good);
+  font-weight: 600;
+}
+.buy__profit.is-neg {
+  color: var(--risky-ink);
+}
+.buy__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+}
+.buy__q {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* the steps, in their order */
+.bstep {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px 14px;
+  padding: 14px 16px;
+}
+.bstep + .bstep {
+  border-top: 1px solid var(--line);
+}
+.bstep__n {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  color: var(--accent);
+  font: 600 13px/1 var(--f-num);
+}
+.bstep.is-done .bstep__n {
+  border-color: var(--good-line);
+  background: var(--good-bg);
+  color: var(--good);
+}
+.bstep.is-soon .bstep__n {
+  border-color: var(--fair);
+  color: var(--fair);
+}
+.bstep.is-late .bstep__n {
+  border-color: var(--risky);
+  background: var(--risky-bg);
+  color: var(--risky-ink);
+}
+.bstep.is-wait .bstep__n {
+  border-color: var(--line-2);
+  color: var(--ink-2);
+}
+.bstep__body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 3px;
+}
+.bstep__t {
+  font-size: 15px;
+  font-weight: 600;
+}
+.bstep.is-done .bstep__t,
+.bstep.is-wait .bstep__t {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.bstep__d {
+  max-width: 68ch;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
+/* the link to the house keeps its arrow beside it, in the line of text */
+.bstep__d .link {
+  white-space: nowrap;
+}
+.bstep__d .link .ic {
+  display: inline-block;
+  margin-inline-start: 4px;
+  vertical-align: -2px;
+}
+.bstep__end {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 260px;
+  text-align: end;
+}
+.buys__terms {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+/* ---------------------------------------------------------------- the watchlist row of a car won */
+
+.wfx.is-bought {
+  color: var(--ink);
+}
+.wfx.is-bought > svg {
+  color: var(--good);
+}
+.wfx.is-late {
+  border-color: var(--risky-line);
+}
+
+@media (max-width: 1099px) {
+  /* on its own line, the link lines up with the text, past the trophy */
+  .bbox.is-bought .btn--text {
+    margin-inline-start: 28px;
+  }
+  .buy__head {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+  }
+  .buy__img {
+    width: 96px;
+  }
+  .buy__acts {
+    grid-column: 1 / -1;
+    justify-content: flex-start;
+  }
+  .bstep {
+    grid-template-columns: 28px minmax(0, 1fr);
+    padding: 12px;
+  }
+  .bstep__end {
+    grid-column: 2;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    max-width: none;
+    text-align: start;
+  }
+}

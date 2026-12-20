@@ -1,23 +1,27 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
 import { afterSale, ALL_CARS, basisOf, hasAnalysis, isOpen, isValued, openUntil, type Car, type Valued } from '../lib/data';
-import { marginAt, profitAt } from '../lib/money';
+import { profitAt } from '../lib/money';
 import { dealsOf, totalOf } from '../lib/gain';
-import { ALERTS_HREF, cx, isPro, SALE_HREF, useApp } from '../lib/app';
+import { ALERTS_HREF, BOUGHT_HREF, cx, isPro, SALE_HREF, useApp, WATCHLIST_HREF } from '../lib/app';
+import { nextOf, remindersOf, stepsOf } from '../lib/buys';
 import { useEvery } from '../lib/time';
 import { Icon } from '../components/bits';
 import { Locked, useLocked } from '../components/lock';
 import { Roll, useFx } from '../components/fx';
 import { CarRow } from './list/model';
+import { BoughtList, statusText, stepTitle, wonDialog } from './Bought';
 
 // The watchlist: every followed car with its bid, its max bid and the time left, closing first.
 // Max bids stay blurred for the cars whose analysis is not open, as everywhere else.
+// Its second tab, « Achetées » (#bought), holds the cars won and their deadlines (Bought.tsx).
 
 const HOUR = 3_600_000;
 const byEnd = (a: Car, b: Car) => a.endsAt - b.endsAt;
 
-export function Watchlist() {
-  const { t, watched } = useApp();
+export function Watchlist({ tab }: { tab?: 'bought' }) {
+  const { t, watched, buys } = useApp();
   const now = useEvery(15_000);
+  const bought = tab === 'bought';
+  const due = remindersOf(buys, now).length;
   // Marhaba's cars stay after their sale, up to 30 days, with what became of them (car.ts afterSale).
   const cars = ALL_CARS.filter((c) => watched.has(c.id));
   // A live sale's car is soon from an hour before the sale starts until it ends; its end time is the start.
@@ -32,36 +36,61 @@ export function Watchlist() {
         <div className="wrap shead__in">
           <div className="shead__title">
             <h1 id="page-title" tabIndex={-1}>
-              {t('wl.title')}
+              {t(bought ? 'by.title' : 'wl.title')}
             </h1>
-            <p className="cal__lead">{t('wl.lead')}</p>
+            <p className="cal__lead">{t(bought ? 'by.lead' : 'wl.lead')}</p>
           </div>
+          <nav className="seg wltabs" aria-label={t('by.tabs')}>
+            <a href={WATCHLIST_HREF} aria-current={bought ? undefined : 'page'}>
+              {t('by.tabWatch')}
+              <span className="wltabs__n num">{cars.length}</span>
+            </a>
+            <a
+              href={BOUGHT_HREF}
+              aria-current={bought ? 'page' : undefined}
+              aria-label={due ? t('by.navDue', { label: t('by.tabBought'), n: due }) : undefined}
+            >
+              {t('by.tabBought')}
+              <span className="wltabs__n num">{Object.keys(buys).length}</span>
+              {due > 0 && (
+                <span className="navbadge is-due num" aria-hidden="true">
+                  {due}
+                </span>
+              )}
+            </a>
+          </nav>
         </div>
       </section>
 
-      <div className="wrap wlbody">
-        <PlanNote />
-        {cars.length > 0 && <Portfolio cars={cars} now={now} />}
-        {!cars.length ? (
-          <div className="wlempty">
-            <span className="wlempty__ic" aria-hidden="true">
-              <Icon name="star" size={26} />
-            </span>
-            <h2 className="wlempty__t">{t('wl.emptyT')}</h2>
-            <p className="wlempty__d">{t('wl.emptyD')}</p>
-            <a className="btn btn--pri" href={SALE_HREF}>
-              {t('wl.emptyCta')}
-              <Icon name="right" size={16} />
-            </a>
-          </div>
-        ) : (
-          <>
-            <Group id="wl-soon" title={t('wl.soon')} cars={soon} />
-            <Group id="wl-later" title={t('wl.later')} cars={later} />
-            <Group id="wl-closed" title={t('wl.closed')} cars={closed} />
-          </>
-        )}
-      </div>
+      {bought ? (
+        <div className="wrap wlbody">
+          <BoughtList />
+        </div>
+      ) : (
+        <div className="wrap wlbody">
+          <PlanNote />
+          {cars.length > 0 && <Portfolio cars={cars} now={now} />}
+          {!cars.length ? (
+            <div className="wlempty">
+              <span className="wlempty__ic" aria-hidden="true">
+                <Icon name="star" size={26} />
+              </span>
+              <h2 className="wlempty__t">{t('wl.emptyT')}</h2>
+              <p className="wlempty__d">{t('wl.emptyD')}</p>
+              <a className="btn btn--pri" href={SALE_HREF}>
+                {t('wl.emptyCta')}
+                <Icon name="right" size={16} />
+              </a>
+            </div>
+          ) : (
+            <>
+              <Group id="wl-soon" title={t('wl.soon')} cars={soon} />
+              <Group id="wl-later" title={t('wl.later')} cars={later} />
+              <Group id="wl-closed" title={t('wl.closed')} cars={closed} />
+            </>
+          )}
+        </div>
+      )}
     </main>
   );
 }
@@ -113,7 +142,7 @@ function PlanNote() {
  * gives, the last bids of the closed lots. The cars whose analysis is locked stay out of the sums.
  */
 function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
-  const { t, f, canSee, wins } = useApp();
+  const { t, f, canSee, buys } = useApp();
   const { on } = useFx();
   if (!on) return null;
   const seen = cars.filter((c) => canSee(c.id));
@@ -122,10 +151,10 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
     cars.filter((c) => !canSee(c.id)),
     now,
   ).length;
-  const won = seen.filter((c): c is Valued => isValued(c) && wins[c.id] !== undefined);
-  const wonSum = won.reduce((s, c) => s + profitAt(basisOf(c), c.resale, wins[c.id]), 0);
+  const won = seen.filter((c): c is Valued => isValued(c) && buys[c.id] !== undefined);
+  const wonSum = won.reduce((s, c) => s + profitAt(basisOf(c), c.resale, buys[c.id].price), 0);
   // Kept: the last bid seen went above the max. A live sale's final price is called in the hall: Raynlens does not see it.
-  const kept = seen.filter((c): c is Valued => isValued(c) && !c.hall && !isOpen(c, now) && wins[c.id] === undefined && c.bid > c.maxBid);
+  const kept = seen.filter((c): c is Valued => isValued(c) && !c.hall && !isOpen(c, now) && buys[c.id] === undefined && c.bid > c.maxBid);
   const keptSum = kept.reduce((s, c) => s + (c.bid - c.maxBid), 0);
   if (!deals.length && !won.length && !kept.length) return null;
   return (
@@ -175,113 +204,88 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
 }
 
 /**
- * The state of a followed car, under its row: still a deal, above the max (stop), and once closed the result: won at the
- * price the person gives, or gone above the max. Nothing for a locked analysis.
+ * The state of a followed car, under its row. Bought: the price and the next step (« Mes achats »). Closed: the last bid
+ * seen, or what became of a live sale's car or of sealed offers, and « I won it ». With the effects on, an open car above
+ * its max says stop, a car gone above it says the money kept, and a car bought its estimated profit. The paid figures stay
+ * out of a locked analysis.
  */
 function RowFx({ car }: { car: Car }) {
-  const { t, f, wins, setWin, say } = useApp();
+  const { t, f, buys, open, account } = useApp();
   const { on } = useFx();
   const locked = useLocked();
-  const [form, setForm] = useState(false);
-  const [price, setPrice] = useState('');
-  if (!on || locked || !isValued(car)) return null;
-  const closed = !isOpen(car, Date.now());
-  const won = wins[car.id];
+  const now = useEvery(30_000);
+  const paid = on && !locked && isValued(car) ? car : null;
+  const buy = buys[car.id];
 
-  const save = (e: FormEvent) => {
-    e.preventDefault();
-    const paid = Number(price.replace(/[^\d]/g, ''));
-    if (!paid || paid >= 100_000_000) return;
-    setWin(car.id, paid);
-    setForm(false);
-    const profit = profitAt(basisOf(car), car.resale, paid);
-    // Won at or under the max bid: the discipline paid. Above it, the figures say so plainly.
-    if (paid <= car.maxBid && profit > 0) say(t('pf.wonUnder', { aed: f.aed(profit, true) }));
-    else say(t('pf.wonOver', { pct: f.pct(marginAt(basisOf(car), car.resale, paid)) }));
-  };
-
-  let line: ReactNode = null;
-  if (!closed) {
-    if (car.bid > car.maxBid)
-      line = (
-        <p className="wfx is-stop">
-          <Icon name="stop" size={16} />
-          <span>{car.maxBid > 0 ? t('pf.over', { aed: f.aed(car.bid - car.maxBid) }) : t('pf.overNone')}</span>
-        </p>
-      );
-  } else if (won !== undefined) {
-    const profit = profitAt(basisOf(car), car.resale, won);
-    line = (
-      <div className={cx('wfx', won <= car.maxBid && profit > 0 ? 'is-won' : 'is-wonOver')}>
+  if (buy) {
+    const profit = paid ? profitAt(basisOf(paid), paid.resale, buy.price) : null;
+    const next = nextOf(stepsOf(buy), now);
+    const late = next?.state === 'late';
+    // A deadline within a day, or passed, is said on the row itself.
+    const status = next && (late || next.state === 'soon') ? statusText(buy.car.house, next.step, next.state, now, t, f) : null;
+    return (
+      <div className={cx('wfx', profit !== null ? (buy.price <= paid!.maxBid && profit > 0 ? 'is-won' : 'is-wonOver') : 'is-bought', late && 'is-late')}>
         <Icon name="trophy" size={16} />
         <span>
-          {t('pf.wonAt', { aed: f.aed(won) })}{' '}
-          <b className="num">
-            <Roll value={profit} format={(n) => f.aed(n, true)} />
-          </b>{' '}
-          {t('pf.est')}
+          {t('by.boughtAt', { aed: f.aed(buy.price) })}
+          {profit !== null && (
+            <>
+              {' · '}
+              <b className="num">
+                <Roll value={profit} format={(n) => f.aed(n, true)} />
+              </b>{' '}
+              {t('pf.est')}
+            </>
+          )}
+          {' · '}
+          {next ? t('by.nextStep', { step: stepTitle(next.step, buy, t, f) }) : t('by.allDone')}
+          {status && (
+            <>
+              {' '}
+              <span className={cx('wfx__s num', `is-${next!.state}`)}>{status}</span>
+            </>
+          )}
         </span>
-        <button type="button" className="btn btn--text btn--sm" onClick={() => setWin(car.id, null)}>
-          {t('pf.undo')}
-        </button>
-      </div>
-    );
-  } else if (form) {
-    line = (
-      <form className="wfx is-form" onSubmit={save}>
-        <label className="wfx__field">
-          <span>{t('pf.price')}</span>
-          <input
-            className="input num"
-            inputMode="numeric"
-            autoComplete="off"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            aria-describedby={`wfx-${car.id}`}
-            autoFocus
-          />
-        </label>
-        <span className="wfx__hint" id={`wfx-${car.id}`}>
-          {t('pf.priceHint', { max: f.aed(car.maxBid) })}
-        </span>
-        <button type="submit" className="btn btn--pri btn--sm">
-          {t('pf.save')}
-        </button>
-        <button type="button" className="btn btn--text btn--sm" onClick={() => setForm(false)}>
-          {t('pf.cancel')}
-        </button>
-      </form>
-    );
-  } else {
-    // A live sale over: its last price is not known here, only that the sale ended, and whether the car left Marhaba's lists.
-    const over = !car.hall && car.bid > car.maxBid;
-    line = (
-      <div className={cx('wfx', over && 'is-kept')}>
-        {over && <Icon name="saved" size={16} />}
-        <span>
-          {car.hall
-            ? afterSale(car.hall, Date.now()) === 'left'
-              ? t('h.leftOn', { day: f.day(car.hall.left!) })
-              : t('h.pending')
-            : over
-              ? t('pf.keptRow', { aed: f.aed(car.bid), over: f.aed(car.bid - car.maxBid) })
-              : t('pf.closedAt', { aed: f.aed(car.bid) })}
-        </span>
-        <button
-          type="button"
-          className="btn btn--line btn--sm"
-          onClick={() => {
-            setPrice(car.hall ? '' : String(car.bid));
-            setForm(true);
-          }}
-        >
-          <Icon name="trophy" size={16} />
-          {t('pf.iWon')}
-        </button>
+        <a className="btn btn--text btn--sm" href={BOUGHT_HREF}>
+          {t('by.title')}
+          <Icon name="right" size={16} />
+        </a>
       </div>
     );
   }
-  return line;
+
+  if (isOpen(car, now)) {
+    if (!paid || car.bid <= paid.maxBid) return null;
+    return (
+      <p className="wfx is-stop">
+        <Icon name="stop" size={16} />
+        <span>{paid.maxBid > 0 ? t('pf.over', { aed: f.aed(car.bid - paid.maxBid) }) : t('pf.overNone')}</span>
+      </p>
+    );
+  }
+
+  // Over: a live sale's last price is not known here, only that the sale ended and whether the car left Marhaba's lists;
+  // sealed offers stay hidden.
+  const kept = !!paid && !car.hall && car.bid > paid.maxBid;
+  const text = car.hall
+    ? afterSale(car.hall, now) === 'left'
+      ? t('h.leftOn', { day: f.day(car.hall.left!) })
+      : t('h.pending')
+    : car.tender?.sealed
+      ? t(car.tender.left !== null ? 't.left' : 't.review')
+      : kept
+        ? t('pf.keptRow', { aed: f.aed(car.bid), over: f.aed(car.bid - paid!.maxBid) })
+        : t('pf.closedAt', { aed: f.aed(car.bid) });
+  return (
+    <div className={cx('wfx', kept && 'is-kept')}>
+      {kept && <Icon name="saved" size={16} />}
+      <span>{text}</span>
+      <button type="button" className="btn btn--line btn--sm" onClick={() => open(wonDialog(car.id, account.plan === 'visitor'))}>
+        <Icon name="trophy" size={16} />
+        {t('by.iWon')}
+      </button>
+    </div>
+  );
 }
 
 function Group({ id, title, cars }: { id: string; title: string; cars: Car[] }) {

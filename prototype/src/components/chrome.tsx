@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ACCOUNT_HREF, ALERTS_HREF, CALENDAR_HREF, cx, EXTENSION_HREF, GUIDE_HREF, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
+import { ACCOUNT_HREF, ALERTS_HREF, BOUGHT_HREF, CALENDAR_HREF, cx, EXTENSION_HREF, GUIDE_HREF, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
 import { DATA_AT } from '../lib/data';
 import { useLive } from '../lib/live';
-import { useUnread } from '../lib/unread';
+import { useDue, useUnread } from '../lib/unread';
 import { Icon, LangToggle, Logo } from './bits';
 
 // ---------------------------------------------------------------- top bar
@@ -12,6 +12,7 @@ const SALES_PAGES: Route['name'][] = ['calendar', 'sale', 'lot'];
 export function TopBar({ route, query, onQuery }: { route: Route; query: string; onQuery(q: string): void }) {
   const { t, account, open } = useApp();
   const unread = useUnread();
+  const due = useDue();
   const [searching, setSearching] = useState(false);
   const onSales = SALES_PAGES.includes(route.name);
   const member = account.plan !== 'visitor';
@@ -48,8 +49,18 @@ export function TopBar({ route, query, onQuery }: { route: Route; query: string;
           <a href={CALENDAR_HREF} {...here(onSales)}>
             {t('nav.sales')}
           </a>
-          <a href={WATCHLIST_HREF} {...here(route.name === 'watchlist')}>
+          {/* A deadline of « Mes achats » within a day, or late: the link counts it and opens the cars bought. */}
+          <a
+            href={due ? BOUGHT_HREF : WATCHLIST_HREF}
+            {...here(route.name === 'watchlist')}
+            aria-label={due ? t('by.navDue', { label: t('nav.watchlist'), n: due }) : undefined}
+          >
             {t('nav.watchlist')}
+            {due > 0 && (
+              <span className="navbadge is-due num" aria-hidden="true">
+                {due}
+              </span>
+            )}
           </a>
           <a
             href={ALERTS_HREF}
@@ -124,6 +135,7 @@ export function TopBar({ route, query, onQuery }: { route: Route; query: string;
 export function BottomNav({ route }: { route: Route }) {
   const { t } = useApp();
   const unread = useUnread();
+  const due = useDue();
   const here = (on: boolean) => (on ? { className: 'is-on', 'aria-current': 'page' as const } : {});
   return (
     <nav className="bnav m-only" aria-label={t('nav.main')}>
@@ -136,8 +148,19 @@ export function BottomNav({ route }: { route: Route }) {
           <Icon name="calendar" size={22} />
           {t('nav.sales')}
         </a>
-        <a href={WATCHLIST_HREF} {...here(route.name === 'watchlist')}>
-          <Icon name="star" size={22} />
+        <a
+          href={due ? BOUGHT_HREF : WATCHLIST_HREF}
+          {...here(route.name === 'watchlist')}
+          aria-label={due ? t('by.navDue', { label: t('nav.watchlist'), n: due }) : undefined}
+        >
+          <span className="bnav__ic">
+            <Icon name="star" size={22} />
+            {due > 0 && (
+              <span className="navbadge is-due num" aria-hidden="true">
+                {due}
+              </span>
+            )}
+          </span>
           {t('nav.watchlist')}
         </a>
         <a

@@ -1,0 +1,433 @@
+import { useRef, useState, type FormEvent } from 'react';
+import { basisOf, CAR_BY_ID, GONE, isValued, type Car } from '../lib/data';
+import { marginAt, profitAt } from '../lib/money';
+import { BOUGHT_HREF, cx, GUIDE_HREF, lotHref, SALE_HREF, useApp, type Dialog } from '../lib/app';
+import { dayOfDue, fromField, lateCost, lateDays, nextOf, stateOf, stepsOf, toField, type Buy, type Step, type StepState } from '../lib/buys';
+import { AW_RULES, EA_RULES, GUIDE_READ, GUIDE_TRANSFER, MH_RULES } from '../lib/guide';
+import { useEvery } from '../lib/time';
+import type { Fmt, T } from '../lib/i18n';
+import type { House } from '../lib/snapshot';
+import { HouseMark, Icon } from '../components/bits';
+import { Sheet } from '../components/chrome';
+import { CarPhoto } from '../components/CarPhoto';
+import { Roll, useFx } from '../components/fx';
+import { houseName, lotText } from '../lib/house';
+import { Out } from './car/parts';
+
+// « Mes achats »: a car won is noted with its price and the day the house gave the result; then each step after the
+// sale (pay, collect, papers, transfer) shows its deadline by the house's terms (lib/buys.ts), what it costs when late,
+// and a « Done » button. The car page asks « Did you win this car? » once its sale is over, or under way in the hall.
+
+/** Whether the car can have been won by now: its lot or its offers closed, or its live sale started. */
+export const canWin = (c: Car, now: number) => GONE.has(c.id) || (c.hall ? now >= c.hall.at : now >= c.endsAt);
+
+/** What « I won it » opens: the sign-up first for a visitor, the car's price and result for an account. */
+export const wonDialog = (id: string, visitor: boolean): Dialog => (visitor ? { kind: 'signup', car: id, why: 'buy' } : { kind: 'won', car: id });
+
+/** When the result most likely came: the close online, the sale in the hall; Al Wataneya's comes days later (now). */
+function resultAt(car: Car | undefined, now: number): number {
+  if (!car) return now;
+  if (car.hall) return Math.min(car.hall.at, now);
+  if (car.house === 'ea') return Math.min(car.endsAt, now);
+  return now;
+}
+
+/** Digits typed in any script, Arabic-Indic included. */
+const digitsOf = (v: string) =>
+  v
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
+    .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .replace(/\D/g, '');
+
+// ---------------------------------------------------------------- the dialog: price and result
+
+export function WonSheet({ id }: { id: string }) {
+  const { t, f, open, buys, setBuy, say, canSee } = useApp();
+  const { on: fx } = useFx();
+  const car = CAR_BY_ID.get(id);
+  const old = buys[id];
+  const house: House = car?.house ?? old?.car.house ?? 'ea';
+  const name = car?.name ?? old?.car.name ?? '';
+  const [price, setPrice] = useState(() => (old ? String(old.price) : car?.house === 'ea' && car.bid > 0 ? String(car.bid) : ''));
+  const [at, setAt] = useState(() => toField(old?.at ?? resultAt(car, Date.now())));
+  const [bad, setBad] = useState<{ price: boolean; at: boolean }>({ price: false, at: false });
+  const priceRef = useRef<HTMLInputElement>(null);
+  const atRef = useRef<HTMLInputElement>(null);
+  if (!car && !old) return null;
+  const lot = lotText({ house, num: car?.num ?? old!.car.num, hall: null }, t);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const p = Number(digitsOf(price));
+    const when = fromField(at);
+    const next = { price: !(p > 0 && p < 100_000_000), at: !(when > 0) || when > Date.now() + 60_000 };
+    setBad(next);
+    if (next.price) return priceRef.current?.focus();
+    if (next.at) return atRef.current?.focus();
+    setBuy(id, p, when);
+    open(null);
+    if (old) return say(t('by.changed'));
+    // With the effects on, a car won says the profit it should leave, as the watchlist always did.
+    if (fx && car && isValued(car) && canSee(id)) {
+      const profit = profitAt(basisOf(car), car.resale, p);
+      const line =
+        p <= car.maxBid && profit > 0 ? t('pf.wonUnder', { aed: f.aed(profit, true) }) : t('pf.wonOver', { pct: f.pct(marginAt(basisOf(car), car.resale, p)) });
+      return say(`${t('by.saved')} ${line}`);
+    }
+    say(t('by.saved'));
+  };
+
+  return (
+    <Sheet id="won" kind="modal" title={t(old ? 'by.editT' : 'by.dlgT')} onClose={() => open(null)}>
+      <form className="dlg wonf" noValidate onSubmit={submit}>
+        <p className="wonf__car">
+          <HouseMark house={house} />
+          <b>{name}</b>
+          <span className="num">{lot}</span>
+        </p>
+        <div className="field">
+          <label className="field__l" htmlFor="won-price">
+            {t(house === 'aw' ? 'by.priceAw' : 'by.price')}
+          </label>
+          <span className="wonf__aed">
+            <input
+              id="won-price"
+              ref={priceRef}
+              className="num"
+              inputMode="numeric"
+              autoComplete="off"
+              dir="ltr"
+              value={price}
+              aria-invalid={bad.price || undefined}
+              aria-describedby={[house === 'ea' && !old ? 'won-price-h' : '', bad.price ? 'won-price-err' : ''].filter(Boolean).join(' ') || undefined}
+              onChange={(e) => {
+                setPrice(e.target.value);
+                if (bad.price) setBad({ ...bad, price: false });
+              }}
+            />
+            <span className="wonf__unit" aria-hidden="true">
+              AED
+            </span>
+          </span>
+          {house === 'ea' && !old && (
+            <p className="field__h" id="won-price-h">
+              {t('by.priceEa')}
+            </p>
+          )}
+          {bad.price && (
+            <p className="fielderr" id="won-price-err" role="alert">
+              {t('by.errPrice')}
+            </p>
+          )}
+        </div>
+        <div className="field">
+          <label className="field__l" htmlFor="won-at">
+            {t(`by.at.${house}`)} · {t('by.uae')}
+          </label>
+          <input
+            id="won-at"
+            ref={atRef}
+            type="datetime-local"
+            dir="ltr"
+            value={at}
+            max={toField(Date.now())}
+            aria-invalid={bad.at || undefined}
+            aria-describedby={bad.at ? 'won-at-h won-at-err' : 'won-at-h'}
+            onChange={(e) => {
+              setAt(e.target.value);
+              if (bad.at) setBad({ ...bad, at: false });
+            }}
+          />
+          <p className="field__h" id="won-at-h">
+            {t(`by.atD.${house}`, { h: house === 'aw' ? AW_RULES.payHours : EA_RULES.payHours, d: MH_RULES.payDays })}
+          </p>
+          {bad.at && (
+            <p className="fielderr" id="won-at-err" role="alert">
+              {t('by.errAt')}
+            </p>
+          )}
+        </div>
+        <div className="wonf__acts">
+          <button type="submit" className="btn btn--pri">
+            {t('by.save')}
+          </button>
+          <button type="button" className="btn btn--line" onClick={() => open(null)}>
+            {t('by.cancel')}
+          </button>
+        </div>
+        <p className="dlg__proto">{t('by.proto')}</p>
+      </form>
+    </Sheet>
+  );
+}
+
+// ---------------------------------------------------------------- the words of a step
+
+export const stepTitle = (s: Step, b: Buy, t: T, f: Fmt) => (s.key === 'pay' ? t('by.step.pay', { aed: f.aed(b.price + b.fees) }) : t(`by.step.${s.key}`));
+
+/** The house's rule for a step, with its figures. */
+function ruleText(house: House, s: Step, t: T, f: Fmt): string {
+  switch (s.key) {
+    case 'pay':
+      if (house === 'mh') return t('by.rule.pay.mh', { d: MH_RULES.payDays, late: f.aed(MH_RULES.latePerDay), ld: MH_RULES.lateDays });
+      if (house === 'aw') return t('by.rule.pay.aw', { h: AW_RULES.payHours, late: f.aed(AW_RULES.latePerDay) });
+      return t('by.rule.pay.ea', { h: EA_RULES.payHours, late: f.aed(EA_RULES.latePerDay) });
+    case 'collect':
+      if (house === 'mh') return t('by.rule.collect.mh', { d: MH_RULES.collectDays, store: f.aed(MH_RULES.storagePerDay), tow: f.aed(MH_RULES.tow) });
+      if (house === 'aw') return t('by.rule.collect.aw', { d: AW_RULES.collectDays, park: f.aed(AW_RULES.parkPerDay) });
+      return t('by.rule.collect.ea', { late: f.aed(EA_RULES.latePerDay) });
+    case 'papers':
+      return t('by.rule.papers.aw', { docs: AW_RULES.docsDays });
+    case 'transfer':
+      return house === 'aw'
+        ? t('by.rule.transfer.aw', { tr: AW_RULES.transferDays, aed: f.aed(GUIDE_TRANSFER) })
+        : t('by.rule.transfer', { aed: f.aed(GUIDE_TRANSFER) });
+  }
+}
+
+/** Where a step stands, in words: its deadline, how late it is and what that costs, when it was done, or what it waits for. */
+export function statusText(house: House, s: Step, state: StepState, now: number, t: T, f: Fmt): string | null {
+  switch (state) {
+    case 'done':
+      return t(s.key === 'papers' ? 'by.gotOn' : 'by.doneOn', { day: f.day(s.done!) });
+    case 'wait':
+      return t(`by.wait.${s.needs!}`);
+    case 'late': {
+      if (s.key === 'papers') return t('by.papersLate');
+      const n = lateDays(s.due!, now);
+      const cost = lateCost(house, s.key, n);
+      if (cost?.lost) return t('by.lateLost', { n: MH_RULES.lateDays });
+      return cost ? t('by.lateAed', { n, aed: f.aed(cost.aed) }) : t('by.late', { n });
+    }
+    case 'soon':
+    case 'later': {
+      const due = s.due!;
+      if (s.key === 'papers') return t('by.papersBy', { day: f.day(due - 1) });
+      const when = dayOfDue(s, now);
+      if (s.timed) {
+        const time = f.time(due);
+        return when === 'today' ? t('by.dueTodayAt', { time }) : when === 'tomorrow' ? t('by.dueTomorrowAt', { time }) : t('by.dueAt', { day: f.day(due), time });
+      }
+      return when === 'today' ? t('by.dueToday') : when === 'tomorrow' ? t('by.dueTomorrow') : t('by.dueDay', { day: f.day(due - 1) });
+    }
+    case 'free':
+      return house === 'ea' && s.key === 'collect' ? t('by.seeLot') : null;
+  }
+}
+
+// ---------------------------------------------------------------- the car page: « Did you win it? », or where it stands
+
+export function BuyBox({ car }: { car: Car }) {
+  const { t, f, account, buys, open } = useApp();
+  const now = useEvery(30_000);
+  const b = buys[car.id];
+  if (!b) {
+    if (!canWin(car, now)) return null;
+    return (
+      <section className="bbox" aria-labelledby="bbox-t">
+        <div className="bbox__txt">
+          <h2 className="bbox__t" id="bbox-t">
+            {t('by.wonQ')}
+          </h2>
+          <p className="bbox__d">{t('by.wonQd')}</p>
+        </div>
+        <button type="button" className="btn btn--line btn--sm" onClick={() => open(wonDialog(car.id, account.plan === 'visitor'))}>
+          <Icon name="trophy" size={16} />
+          {t('by.iWon')}
+        </button>
+      </section>
+    );
+  }
+  const steps = stepsOf(b);
+  const next = nextOf(steps, now);
+  const status = next ? statusText(b.car.house, next.step, next.state, now, t, f) : null;
+  return (
+    <section className={cx('bbox is-bought', next && `is-${next.state}`)} aria-labelledby="bbox-t">
+      <Icon name="trophy" size={18} />
+      <div className="bbox__txt">
+        <h2 className="bbox__t num" id="bbox-t">
+          {t('by.boughtAt', { aed: f.aed(b.price) })}
+        </h2>
+        {next ? (
+          <p className="bbox__d">
+            <span className="bbox__k lbl">{t('by.next')}</span> <b className="num">{stepTitle(next.step, b, t, f)}</b>
+            {status && <span className={cx('bbox__s num', `is-${next.state}`)}>{status}</span>}
+          </p>
+        ) : (
+          <p className="bbox__d">{t('by.allDone')}</p>
+        )}
+      </div>
+      <a className="btn btn--text btn--sm" href={BOUGHT_HREF}>
+        {t('by.title')}
+        <Icon name="right" size={16} />
+      </a>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- the watchlist's « Achetées »
+
+/** The cars won, the most urgent first: late, then the nearest deadline; those all done last. */
+export function BoughtList() {
+  const { t, f, account, buys, open } = useApp();
+  const now = useEvery(30_000);
+  if (account.plan === 'visitor')
+    return (
+      <div className="wlempty">
+        <span className="wlempty__ic" aria-hidden="true">
+          <Icon name="trophy" size={26} />
+        </span>
+        <h2 className="wlempty__t">{t('by.emptyT')}</h2>
+        <p className="wlempty__d">{t('by.visitorD')}</p>
+        <button type="button" className="btn btn--pri" onClick={() => open({ kind: 'signup' })}>
+          {t('nav.signup')}
+        </button>
+      </div>
+    );
+  const rank = (b: Buy) => {
+    const next = nextOf(stepsOf(b), now);
+    return next ? (next.step.due ?? Number.MAX_SAFE_INTEGER - 1) : Number.MAX_SAFE_INTEGER;
+  };
+  const ids = Object.keys(buys).sort((a, b) => rank(buys[a]) - rank(buys[b]) || buys[b].at - buys[a].at);
+  if (!ids.length)
+    return (
+      <div className="wlempty">
+        <span className="wlempty__ic" aria-hidden="true">
+          <Icon name="trophy" size={26} />
+        </span>
+        <h2 className="wlempty__t">{t('by.emptyT')}</h2>
+        <p className="wlempty__d">{t('by.emptyD')}</p>
+        <a className="btn btn--pri" href={SALE_HREF}>
+          {t('by.emptyCta')}
+          <Icon name="right" size={16} />
+        </a>
+      </div>
+    );
+  return (
+    <>
+      <div className="wlnote">
+        <Icon name="bell" size={18} />
+        <p>{t('by.remind')}</p>
+      </div>
+      <ul className="buys">
+        {ids.map((id) => (
+          <BuyCard key={id} id={id} b={buys[id]} now={now} />
+        ))}
+      </ul>
+      <p className="buys__terms">
+        {t('by.terms', { date: f.long(Date.parse(`${GUIDE_READ}T12:00:00+04:00`)) })}{' '}
+        <a className="link" href={GUIDE_HREF}>
+          {t('gd.link')}
+        </a>
+      </p>
+    </>
+  );
+}
+
+function BuyCard({ id, b, now }: { id: string; b: Buy; now: number }) {
+  const { t, f, open, dropBuy, canSee } = useApp();
+  const { on: fx } = useFx();
+  const [asking, setAsking] = useState(false);
+  const car = CAR_BY_ID.get(id);
+  const steps = stepsOf(b);
+  const house = b.car.house;
+  const lot = lotText({ house, num: b.car.num, hall: null }, t);
+  // With the effects on, the profit the car should leave at that price, when its analysis is open.
+  const profit = fx && car && isValued(car) && canSee(id) ? profitAt(basisOf(car), car.resale, b.price) : null;
+  return (
+    <li className="buy">
+      <header className="buy__head">
+        <div className="buy__img">
+          <CarPhoto car={car ?? b.car} />
+        </div>
+        <div className="buy__id">
+          <h3 className="buy__name">
+            <HouseMark house={house} />
+            {car ? <a href={lotHref(id)}>{b.car.name}</a> : b.car.name}
+          </h3>
+          <p className="buy__meta num">{[b.car.year, lot].filter((x) => x !== null).join(' · ')}</p>
+          <p className="buy__won num">
+            {t('by.wonOn', { day: f.day(b.at), aed: f.aed(b.price) })}
+            {profit !== null && (
+              <span className={cx('buy__profit', profit < 0 && 'is-neg')}>
+                {' · '}
+                <Roll value={profit} format={(n) => t('by.profit', { aed: f.aed(n, true) })} />
+              </span>
+            )}
+          </p>
+        </div>
+        <div className="buy__acts">
+          {asking ? (
+            <>
+              <span className="buy__q">{t('by.dropQ')}</span>
+              <button type="button" className="btn btn--line btn--sm" onClick={() => dropBuy(id)}>
+                {t('by.drop')}
+              </button>
+              <button type="button" className="btn btn--text btn--sm" onClick={() => setAsking(false)}>
+                {t('by.cancel')}
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="btn btn--text btn--sm" onClick={() => open({ kind: 'won', car: id })}>
+                {t('by.edit')}
+              </button>
+              <button type="button" className="btn btn--text btn--sm" aria-label={t('by.dropL', { name: b.car.name })} onClick={() => setAsking(true)}>
+                {t('by.drop')}
+              </button>
+            </>
+          )}
+        </div>
+      </header>
+      <ol className="bsteps">
+        {steps.map((s, i) => (
+          <StepRow key={s.key} n={i + 1} id={id} b={b} s={s} state={stateOf(s, steps, now)} now={now} />
+        ))}
+      </ol>
+    </li>
+  );
+}
+
+function StepRow({ n, id, b, s, state, now }: { n: number; id: string; b: Buy; s: Step; state: StepState; now: number }) {
+  const { t, f, markStep } = useApp();
+  const house = b.car.house;
+  const title = stepTitle(s, b, t, f);
+  const status = statusText(house, s, state, now, t, f);
+  return (
+    <li className={cx('bstep', `is-${state}`)}>
+      <span className="bstep__n num" aria-hidden="true">
+        {state === 'done' ? <Icon name="check" size={16} /> : n}
+      </span>
+      <div className="bstep__body">
+        <p className="bstep__t num">{title}</p>
+        {s.key === 'pay' && <p className="bstep__d num">{t('by.payD', { price: f.aed(b.price), fees: f.aed(b.fees) })}</p>}
+        <p className="bstep__d">
+          {ruleText(house, s, t, f)}
+          {house === 'ea' && s.key === 'collect' && b.car.url && (
+            <>
+              {' '}
+              <Out className="link" href={b.car.url}>
+                {t('by.atHouse', { house: houseName(house, t) })}
+              </Out>
+            </>
+          )}
+        </p>
+      </div>
+      <div className="bstep__end">
+        {status && <span className={cx('bstep__s num', `is-${state}`)}>{status}</span>}
+        {state === 'done' ? (
+          <button type="button" className="btn btn--text btn--sm" aria-label={t('by.undoL', { step: title })} onClick={() => markStep(id, s.key, false)}>
+            {t('by.undo')}
+          </button>
+        ) : (
+          state !== 'wait' && (
+            <button type="button" className="btn btn--line btn--sm" aria-label={t('by.markL', { step: title })} onClick={() => markStep(id, s.key, true)}>
+              <Icon name="check" size={16} />
+              {t(s.key === 'papers' ? 'by.markGot' : 'by.markDone')}
+            </button>
+          )
+        )}
+      </div>
+    </li>
+  );
+}

@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { CAR_BY_ID, isValued, SAMPLE_LOT, SAMPLE_WATCH, type House } from './data';
 import { DEFAULT_ALERTS, parseRules, withMineOn, type AlertRule, type AlertsState, type Reminders } from './alerts';
 import { hasCriteria, NO_CRITERIA, parseCriteria, type Criteria } from './criteria';
+import { buyOf, parseBuys, undoFrom, type Buys, type StepKey } from './buys';
 import { isRtl, LANGS, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
 
 // ---------------------------------------------------------------- saved preferences (may be unavailable)
@@ -102,12 +103,14 @@ function startLast(): Account | null {
 /** The dialogs any screen can open. */
 export type Dialog =
   | null
-  | { kind: 'signup'; car?: string; why?: 'criteria' }
+  | { kind: 'signup'; car?: string; why?: 'criteria' | 'buy' }
   | { kind: 'login' }
   | { kind: 'checkout'; offer: Offer; then?: Then }
   | { kind: 'pro'; feature: ProFeature }
   | { kind: 'rule'; rule?: AlertRule }
-  | { kind: 'mine' };
+  | { kind: 'mine' }
+  /** « I won it »: the price and the result of a car won, or a purchase to change. */
+  | { kind: 'won'; car: string };
 /** What a Pro upsell is about: alerts, or the alert on « Mes critères ». */
 export type ProFeature = 'alerts' | 'mine';
 
@@ -121,13 +124,21 @@ function startFx(): Fx {
   return load<string>('raynlens.fx', 'on') === 'off' ? 'off' : 'on';
 }
 
-/** The cars the person says they won, with the price they paid: the watchlist counts their estimated profit. */
-export type Wins = Readonly<Record<string, number>>;
-function startWins(): Wins {
-  const saved = load<Record<string, unknown> | null>('raynlens.wins', null) ?? {};
-  return Object.fromEntries(
-    Object.entries(saved).filter(([id, p]) => CAR_BY_ID.has(id) && typeof p === 'number' && p > 0 && p < 100_000_000),
-  ) as Wins;
+/**
+ * The cars the person won (« Mes achats »), saved with the account. Before them, the watchlist kept only the price of a
+ * car won: its result is then taken as the end of its sale.
+ */
+const NO_BUYS: Buys = {};
+function startBuys(): Buys {
+  const saved = load<unknown>('raynlens.buys', null);
+  if (saved) return parseBuys(saved);
+  const wins = load<Record<string, unknown> | null>('raynlens.wins', null) ?? {};
+  const old: Record<string, unknown> = {};
+  for (const [id, price] of Object.entries(wins)) {
+    const car = CAR_BY_ID.get(id);
+    if (car && typeof price === 'number' && price > 0 && price < 100_000_000) old[id] = buyOf(car, price, car.endsAt);
+  }
+  return parseBuys(old);
 }
 
 function startAlerts(): AlertsState {
@@ -157,8 +168,11 @@ interface AppValue {
   account: Account;
   /** Whether the full analysis of this car is open: a paid plan, the car of the free analysis, or the example. */
   canSee(id: string): boolean;
-  /** Creates the free account, then shows the first steps; with a car, opens its analysis with the free one. */
-  signUp(car?: string, email?: string, auth?: Auth): void;
+  /**
+   * Creates the free account, then shows the first steps; with a car, opens its analysis with the free one; with a car
+   * won (`won`), asks its price and result for « Mes achats ».
+   */
+  signUp(car?: string, email?: string, auth?: Auth, won?: string): void;
   /** Logs in: back to the account last logged out of on this browser, or a new free account for a new address. */
   logIn(email: string, auth: Auth): void;
   /** The address of the account last logged out of, to fill in the log-in form. */
@@ -191,9 +205,14 @@ interface AppValue {
   /** The gain effects shown (prototype switch). */
   fx: Fx;
   setFx(fx: Fx): void;
-  wins: Wins;
-  /** Records a car won at the price paid, or takes it back (null). */
-  setWin(id: string, price: number | null): void;
+  /** The cars won (« Mes achats »): none without an account. */
+  buys: Buys;
+  /** Records a car won at this price, its result at `at`; for a car already there, changes its price and result. */
+  setBuy(id: string, price: number, at: number): void;
+  /** Marks a step of a purchase done now, or to do again (with the steps that wait for it). */
+  markStep(id: string, step: StepKey, done: boolean): void;
+  /** Takes a car out of « Mes achats ». */
+  dropBuy(id: string): void;
   /** What the person looks for, saved with the account: the car lists open with it (none without an account). */
   criteria: Criteria;
   setCriteria(c: Criteria): void;
@@ -221,7 +240,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [last, setLastState] = useState<Account | null>(startLast);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [fx, setFxState] = useState<Fx>(startFx);
-  const [wins, setWinsState] = useState<Wins>(startWins);
+  const [buys, setBuysState] = useState<Buys>(startBuys);
   const [criteria, setCriteriaState] = useState<Criteria>(() => parseCriteria(load<unknown>('raynlens.criteria', null)));
   const timer = useRef<number | undefined>(undefined);
 
@@ -240,6 +259,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const keepCriteria = useCallback((c: Criteria) => {
     setCriteriaState(c);
     save('raynlens.criteria', c);
+  }, []);
+  const keepBuys = useCallback((b: Buys) => {
+    setBuysState(b);
+    save('raynlens.buys', b);
   }, []);
 
   const t = useMemo(() => makeT(lang), [lang]);
@@ -264,8 +287,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AppValue>(() => {
-    const signUp = (car?: string, email?: string, auth: Auth = 'email') => {
-      if (account.plan === 'visitor') keepCriteria(NO_CRITERIA);
+    const signUp = (car?: string, email?: string, auth: Auth = 'email', won?: string) => {
+      if (account.plan === 'visitor') {
+        keepCriteria(NO_CRITERIA);
+        keepBuys(NO_BUYS);
+      }
       setAccount({
         ...(account.plan === 'visitor' ? { ...VISITOR, since: Date.now() } : account),
         plan: account.plan === 'visitor' ? 'free' : account.plan,
@@ -273,6 +299,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         email: email?.trim().slice(0, 120) || (account.plan === 'visitor' ? '' : account.email),
         auth,
       });
+      // A car won: its price and result next, on its page.
+      if (won && CAR_BY_ID.has(won)) {
+        setDialog({ kind: 'won', car: won });
+        return say(t('by.welcome'));
+      }
       setDialog(null);
       const name = car ? CAR_BY_ID.get(car)?.name : undefined;
       if (name) return say(t('acc.welcomeCar', { name }));
@@ -362,6 +393,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setToPro: (on) => setAccount({ ...account, toPro: on, ends: false }),
       deleteAccount: () => {
         keepCriteria(NO_CRITERIA);
+        keepBuys(NO_BUYS);
         setLast(null);
         setAccount(VISITOR);
         setDialog(null);
@@ -414,13 +446,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setFxState(level);
         say(t('fx.now', { level: t(`fx.${level}`) }));
       },
-      wins,
-      setWin: (id, price) => {
-        const next: Record<string, number> = { ...wins };
-        if (price === null) delete next[id];
-        else next[id] = Math.round(price);
-        setWinsState(next);
-        save('raynlens.wins', next);
+      buys: account.plan === 'visitor' ? NO_BUYS : buys,
+      setBuy: (id, price, at) => {
+        const car = CAR_BY_ID.get(id);
+        const old = buys[id];
+        // A car that left the data keeps its fees: they cannot be worked out again.
+        if (car) keepBuys({ ...buys, [id]: buyOf(car, price, at, old?.done) });
+        else if (old) keepBuys({ ...buys, [id]: { ...old, price: Math.round(price), at } });
+      },
+      markStep: (id, step, done) => {
+        const b = buys[id];
+        if (!b) return;
+        const next = { ...b.done };
+        if (done) next[step] = Date.now();
+        else for (const k of undoFrom(b.car.house, step)) delete next[k];
+        keepBuys({ ...buys, [id]: { ...b, done: next } });
+        say(t(done ? 'by.marked' : 'by.undone'));
+      },
+      dropBuy: (id) => {
+        const next = { ...buys };
+        delete next[id];
+        keepBuys(next);
+        say(t('by.dropped'));
       },
       criteria: account.plan === 'visitor' ? NO_CRITERIA : criteria,
       setCriteria: (c) => {
@@ -429,7 +476,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         say(t(hasCriteria(c) ? 'mine.saved' : 'mine.cleared'));
       },
     };
-  }, [lang, t, f, watched, toast, say, account, setAccount, last, setLast, dialog, alerts, setAlerts, alertsSeen, fx, wins, criteria, keepCriteria]);
+  }, [lang, t, f, watched, toast, say, account, setAccount, last, setLast, dialog, alerts, setAlerts, alertsSeen, fx, buys, keepBuys, criteria, keepCriteria]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
@@ -443,7 +490,8 @@ export function useApp(): AppValue {
 // ---------------------------------------------------------------- routes
 // #home, #calendar, #sale, #sale-2026-12-18 (the cars closing that day), #sale-mh-2026-12-18 (one house's cars that day),
 // #lot-588657 (Emirates Auction), #lot-mh-4327 (Marhaba), #lot-aw-111559 (Al Wataneya), #pricing, #watchlist, #alerts,
-// #account, #merchant, #method, #welcome, #extension, #guide (#guide-mh: open on one house's rules),
+// #account, #merchant, #method, #welcome, #extension, #guide (#guide-mh: open on one house's rules), #bought (the
+// watchlist's « Achetées »: the cars won),
 // #messages, and #messages-wa or #messages-invite to open one channel or one email.
 // Older addresses with a layout letter (#sale-c, #lot-1042-a) still open.
 
@@ -452,7 +500,8 @@ export type Route =
   | { name: 'calendar' }
   | { name: 'sale'; day?: string; house?: House }
   | { name: 'pricing' }
-  | { name: 'watchlist' }
+  /** The cars followed, or (tab 'bought') the cars won. */
+  | { name: 'watchlist'; tab?: 'bought' }
   | { name: 'alerts' }
   | { name: 'account' }
   | { name: 'merchant' }
@@ -472,6 +521,7 @@ function parse(hash: string): Route {
   if (hash === '#calendar') return { name: 'calendar' };
   if (hash === '#pricing') return { name: 'pricing' };
   if (hash === '#watchlist') return { name: 'watchlist' };
+  if (hash === '#bought') return { name: 'watchlist', tab: 'bought' };
   if (hash === '#alerts') return { name: 'alerts' };
   if (hash === '#account') return { name: 'account' };
   if (hash === '#merchant') return { name: 'merchant' };
@@ -503,6 +553,8 @@ export const SALE_HREF = '#sale';
 export const saleDayHref = (day: string, house?: House) => (house ? `#sale-${house}-${day}` : `#sale-${day}`);
 export const PRICING_HREF = '#pricing';
 export const WATCHLIST_HREF = '#watchlist';
+/** « Mes achats »: the cars won, with their deadlines. */
+export const BOUGHT_HREF = '#bought';
 export const ALERTS_HREF = '#alerts';
 export const ACCOUNT_HREF = '#account';
 export const MERCHANT_HREF = '#merchant';

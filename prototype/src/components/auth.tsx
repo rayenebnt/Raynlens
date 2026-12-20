@@ -22,7 +22,7 @@ const digitsOf = (s: string) =>
     .replace(/\D/g, '')
     .slice(0, 6);
 
-export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?: 'criteria' }) {
+export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?: 'criteria' | 'buy' }) {
   const { t, open, signUp, logIn, lastEmail, say } = useApp();
   const [mode, setMode] = useState<Mode>(start);
   const [step, setStep] = useState<'start' | 'code'>('start');
@@ -47,7 +47,9 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
     (step === 'code' ? codeRef : emailRef).current?.focus();
   }, [step]);
 
-  const finish = (auth: Auth, address: string) => (signup ? signUp(car, address, auth) : logIn(address, auth));
+  // A car won is not the free analysis: the new account goes on to note its price and result.
+  const finish = (auth: Auth, address: string) =>
+    signup ? (why === 'buy' ? signUp(undefined, address, auth, car) : signUp(car, address, auth)) : logIn(address, auth);
 
   const sendCode = (e: FormEvent) => {
     e.preventDefault();
@@ -70,7 +72,11 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
   };
 
   const title =
-    step === 'code' ? t('au.codeT') : signup ? t(car ? 'acc.titleCar' : why === 'criteria' ? 'mine.signupT' : 'acc.title') : t('au.loginT');
+    step === 'code'
+      ? t('au.codeT')
+      : signup
+        ? t(why === 'buy' ? 'by.signupT' : car ? 'acc.titleCar' : why === 'criteria' ? 'mine.signupT' : 'acc.title')
+        : t('au.loginT');
 
   return (
     <Sheet id="auth" kind="modal" title={title} onClose={() => open(null)}>

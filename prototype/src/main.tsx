@@ -11,6 +11,7 @@ import './styles/msg.css';
 import './styles/ext.css';
 import './styles/fx.css';
 import './styles/run.css';
+import './styles/buy.css';
 import { loadSnapshot } from './lib/snapshot';
 
 const root = createRoot(document.getElementById('root')!);

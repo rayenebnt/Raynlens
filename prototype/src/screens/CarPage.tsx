@@ -6,6 +6,7 @@ import { CarMeta } from './list/model';
 import { houseShort, lotText } from '../lib/house';
 import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoValue, OfferVerdict, Photo, Verdict, WatchOuts } from './car/parts';
 import { RecentSales } from './car/recent';
+import { BuyBox } from './Bought';
 
 // Screen 4, the car analysis: the photo on the left; on the right the bid, then the verdict in words and its three figures
 // (max bid, total cost, profit); under the photo the attention points, the recent sales, and folded, the vehicle's sheet
@@ -14,6 +15,7 @@ import { RecentSales } from './car/recent';
 // A car without a resale value has nothing to unlock: its page gives the lot's facts, fees and deposit to everyone.
 // A car sold by sealed offers (Al Wataneya) has no price to judge: its verdict is the highest offer to make, and its costs
 // are counted at that offer; it unlocks as a valued car does.
+// Once its sale is over (or under way in the hall), the page asks whether the person won it: « Mes achats » (Bought.tsx).
 
 export function CarPage({ id }: { id: string }) {
   const car = CAR_BY_ID.get(id)!;
@@ -60,6 +62,7 @@ export function CarPage({ id }: { id: string }) {
               </p>
             )}
             <LiveBox car={car} />
+            <BuyBox car={car} />
             {valued ? <Verdict car={car} /> : offer ? <OfferVerdict car={offer} /> : <NoValue car={car} />}
             <Actions car={car} />
           </aside>

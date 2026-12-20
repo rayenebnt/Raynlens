@@ -470,31 +470,6 @@
 .wfx.is-kept > svg {
   color: var(--accent);
 }
-.wfx__field {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink);
-}
-.wfx__field input {
-  width: 140px;
-  height: 36px;
-  padding-inline: 10px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
-  background: var(--panel);
-  color: var(--ink);
-  font-size: 15px;
-}
-.wfx__field input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.wfx__hint {
-  flex: 1 1 200px;
-  font-size: 12px;
-}
-
 /* ---------------------------------------------------------------- the prototype bar: the effects switch */
 
 .demo__in {

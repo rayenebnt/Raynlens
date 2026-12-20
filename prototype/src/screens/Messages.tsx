@@ -10,16 +10,17 @@ import type { Fmt, Key, T } from '../lib/i18n';
 import { Icon, Logo, type IconName } from '../components/bits';
 import { Tpl } from '../components/lock';
 import { ruleName } from './Alerts';
-import { lotText } from '../lib/house';
+import { houseName, lotText } from '../lib/house';
+import { buyOf, stepsOf } from '../lib/buys';
 
 // A prototype page, outside the product: what Raynlens sends, by app notification, WhatsApp and email.
 // Every example is built from the collected lots, so the figures match the rest of the prototype; the final price is a sample.
 // #messages-wa opens a channel, #messages-invite one email.
 
 type Tab = 'app' | 'wa' | 'email';
-type Mail = 'code' | 'welcome' | 'match' | 'receipt' | 'pass' | 'renew' | 'invite' | 'export';
+type Mail = 'code' | 'welcome' | 'match' | 'due' | 'receipt' | 'pass' | 'renew' | 'invite' | 'export';
 const TABS: Tab[] = ['app', 'wa', 'email'];
-const MAILS: Mail[] = ['code', 'welcome', 'match', 'receipt', 'pass', 'renew', 'invite', 'export'];
+const MAILS: Mail[] = ['code', 'welcome', 'match', 'due', 'receipt', 'pass', 'renew', 'invite', 'export'];
 const TAB_ICON: Record<Tab, IconName> = { app: 'phone', wa: 'chat', email: 'mail' };
 const DAY = 86_400_000;
 const MIN = 60_000;
@@ -46,7 +47,10 @@ function useSamples() {
     const near = valued.find((c) => c.bid >= c.maxBid * 0.9 && c.bid <= c.maxBid && c.id !== close.id && c.id !== match.id) ?? close;
     const over = valued.find((c) => c.bid > c.maxBid && c.id !== match.id) ?? close;
     const result = latestResults()[0];
-    return { now, today, sale, saleAt, rule, matches: matches.length ? matches : best.slice(0, 3), match, close, near, over, result };
+    // A car of « Mes achats »: won at its bid, approved a day ago, so its payment is due tomorrow (48 h after).
+    const won = buyOf(close, close.bid, now - DAY);
+    const wonDue = stepsOf(won)[0].due ?? now + DAY;
+    return { now, today, sale, saleAt, rule, matches: matches.length ? matches : best.slice(0, 3), match, close, near, over, result, won, wonDue };
   }, []);
 }
 type Samples = ReturnType<typeof useSamples>;
@@ -140,6 +144,12 @@ function AppPanel() {
   const r = s.result;
   const notes: { k: string; mins: number; title: string; body: string }[] = [
     { k: 'close', mins: 0, title: t('fd.close.t', { n: 10 }), body: t('fd.close.d', carVars(s.close, t, f)) },
+    {
+      k: 'due',
+      mins: 3,
+      title: t('by.n.t', { time: f.time(s.wonDue) }),
+      body: t('by.n.d', { name: s.won.car.name, lot: lotText(s.close, t), aed: f.aed(s.won.price + s.won.fees), house: houseName(s.won.car.house, t) }),
+    },
     { k: 'near', mins: 6, title: t('fd.near.t'), body: t('fd.near.d', carVars(s.near, t, f)) },
     { k: 'over', mins: 14, title: t('fd.over.t'), body: t('fd.over.d', carVars(s.over, t, f)) },
     {
@@ -159,6 +169,7 @@ function AppPanel() {
   const ago = (m: number) => (m < 1 ? t('ago.now') : m < 60 ? t('ago.min', { n: m }) : t('ago.h', { n: Math.floor(m / 60) }));
   const types: { k: string; when: Key; pro: boolean }[] = [
     { k: 'sale', when: 'ms.w.sale', pro: false },
+    { k: 'due', when: 'ms.w.due', pro: false },
     { k: 'match', when: 'ms.w.match', pro: true },
     { k: 'close', when: 'ms.w.close', pro: true },
     { k: 'near', when: 'al.near', pro: true },
@@ -479,6 +490,46 @@ function mailOf(k: Mail, s: Samples, t: T, f: Fmt, owner: string): MailView {
               ))}
             </ul>
             <Cta>{t('ms.e.match.cta')}</Cta>
+          </>
+        ),
+      };
+    }
+    case 'due': {
+      const b = s.won;
+      const house = houseName(b.car.house, t);
+      const total = f.aed(b.price + b.fees);
+      const due = t('by.dueAt', { day: f.day(s.wonDue), time: f.time(s.wonDue) });
+      return {
+        subject: t('by.e.s', { name: b.car.name }),
+        preview: t('by.e.p', { aed: total, house, day: f.day(s.wonDue), time: f.time(s.wonDue) }),
+        when: t('ms.w.due'),
+        who: t('ms.all'),
+        pro: false,
+        body: (
+          <>
+            <p className="em__h">{t('by.e.h')}</p>
+            <p>{t('by.e.d', { name: b.car.name, lot: lotText(s.close, t), day: f.day(b.at), house })}</p>
+            <table className="em__tbl">
+              <tbody>
+                <tr>
+                  <th scope="row">{t('by.e.price')}</th>
+                  <td className="num">{f.aed(b.price)}</td>
+                </tr>
+                <tr>
+                  <th scope="row">{t('by.e.fees')}</th>
+                  <td className="num">{f.aed(b.fees)}</td>
+                </tr>
+                <tr>
+                  <th scope="row">{t('by.e.due')}</th>
+                  <td className="num">{due}</td>
+                </tr>
+                <tr className="em__total">
+                  <th scope="row">{t('by.e.total')}</th>
+                  <td className="num">{total}</td>
+                </tr>
+              </tbody>
+            </table>
+            <Cta>{t('by.e.cta')}</Cta>
           </>
         ),
       };

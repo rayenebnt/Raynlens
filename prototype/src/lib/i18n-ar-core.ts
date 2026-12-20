@@ -13,8 +13,9 @@ import type { RunKey } from './i18n-run';
 import type { SimpleKey } from './i18n-simple';
 import type { CritKey } from './i18n-crit';
 import type { GdKey } from './i18n-guide';
+import type { ByKey } from './i18n-buy';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | RunKey | SimpleKey | CritKey | GdKey>, string> = {
+export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | RunKey | SimpleKey | CritKey | GdKey | ByKey>, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',
