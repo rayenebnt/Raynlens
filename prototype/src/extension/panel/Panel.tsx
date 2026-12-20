@@ -1,6 +1,7 @@
 /// <reference types="chrome" />
-import { useEffect, useRef } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { AppProvider, cx, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
+import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
 import { atOffer, byEarly, CAR_BY_ID, carAt, DATA_AT, hasAnalysis, isEarly, isSealed, isValued, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
@@ -12,6 +13,7 @@ import { CarMeta, priceLabel } from '../../screens/list/model';
 import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, OfferVerdict, Verdict, WatchOuts } from '../../screens/car/parts';
 import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
+import { MineAlert } from '../../screens/list/Mine';
 import { houseName, lotText } from '../../lib/house';
 import { EA_MOTORS, lotUrl } from '../ea';
 import { MH_CARS } from '../mh';
@@ -23,7 +25,8 @@ import { FollowSale, roomViews, SaleEntry, SaleView, useFollowed, type Sees } fr
 
 // The side panel beside Emirates Auction or Marhaba Auctions: on a car's page, the full analysis at the price the page
 // shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on another site, the
-// way to both.
+// way to both. The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
+// it meets them.
 
 /** The Raynlens site, for what the panel does not show (plans, method): the prototype's address for now. */
 const SITE_URL = 'https://claude.ai/artifact/WWgLXVmk4C91HT4uNRfqnr';
@@ -39,7 +42,7 @@ export function PanelApp() {
 }
 
 function Panel() {
-  const { t, f, lang, account, fx } = useApp();
+  const { t, f, lang, account, fx, criteria } = useApp();
   const { state } = useLive();
   const here = usePage();
   const hereRef = useRef(here);
@@ -56,11 +59,15 @@ function Panel() {
     closed.current = followed;
     follow(null);
   };
+  // The criteria in force in the panel's lists, or set aside until the reader puts them back; saved anew, in force.
+  const mineOn = useState(true);
+  const setMineOn = mineOn[1];
+  useEffect(() => setMineOn(true), [criteria, setMineOn]);
 
-  // The marks on the auction houses' pages follow the panel's language, plan and effects.
+  // The marks on the auction houses' pages follow the panel's language, plan, effects and criteria.
   useEffect(() => {
-    void writeState({ lang, plan: account.plan, freeCar: account.freeCar, fx });
-  }, [lang, account.plan, account.freeCar, fx]);
+    void writeState({ lang, plan: account.plan, freeCar: account.freeCar, fx, criteria });
+  }, [lang, account.plan, account.freeCar, fx, criteria]);
 
   // The analysis links to the site's pages (#…): another car opens in the tab beside, the rest on the Raynlens site.
   useEffect(() => {
@@ -102,7 +109,9 @@ function Panel() {
         <UnlockAs.Provider value={lockNote}>
           <LockSr.Provider value="x.lockSr">
             <FollowSale.Provider value={follow}>
-              <View here={here} followed={followed} onUnfollow={unfollow} />
+              <MineOn.Provider value={mineOn}>
+                <View here={here} followed={followed} onUnfollow={unfollow} />
+              </MineOn.Provider>
             </FollowSale.Provider>
           </LockSr.Provider>
         </UnlockAs.Provider>
@@ -232,6 +241,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
               <span aria-hidden="true">·</span>
               <span>{lotText(car, t)}</span>
             </p>
+            <CritFit car={car} />
           </header>
           {car.hall || car.tender ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
           {valued ? <Verdict car={car} sum={summed} /> : offer ? <OfferVerdict car={offer} /> : <NoValue car={car} />}
@@ -304,6 +314,81 @@ function Unknown() {
   );
 }
 
+// ---------------------------------------------------------------- « Mes critères »
+
+/** The criteria in force in the panel's lists (true), or set aside: one switch for every list, kept while the panel is
+ *  open. */
+const MineOn = createContext<[boolean, (on: boolean) => void]>([true, () => undefined]);
+
+interface Mine {
+  /** No account, no criteria saved, criteria in force, or set aside. */
+  state: 'visitor' | 'none' | 'on' | 'off';
+  set(on: boolean): void;
+  /** The car is shown: the criteria are not in force, or it meets them. */
+  shows(car: Car): boolean;
+}
+
+function useMine(): Mine {
+  const { account, criteria } = useApp();
+  const [on, set] = useContext(MineOn);
+  const state = account.plan === 'visitor' ? 'visitor' : !hasCriteria(criteria) ? 'none' : on ? 'on' : 'off';
+  return { state, set, shows: (car) => state !== 'on' || fitsCriteria(car, criteria) };
+}
+
+/** Above a list, as on the site's lists (screens/list/Mine.tsx, MineLine): the criteria in force, with the way to every
+ *  car and to change them; set aside, the way back; none, the way to choose them. The alert on them for Pro. */
+function MineBar({ mine }: { mine: Mine }) {
+  const { t, open, account } = useApp();
+  if (mine.state === 'visitor') return null;
+  const on = mine.state === 'on';
+  return (
+    <div className={cx('mine xp-mine', on && 'is-on')}>
+      <span className="mine__ic" aria-hidden="true">
+        <Icon name={on ? 'check' : 'sliders'} size={16} />
+      </span>
+      <p className="mine__t" aria-live="polite">
+        {on ? <b>{t('mine.on')}</b> : mine.state === 'off' ? <b>{t('mine.off')}</b> : t('mine.none')}
+      </p>
+      <div className="mine__acts">
+        {mine.state === 'none' && (
+          <button type="button" className="btn btn--line btn--sm" onClick={() => open({ kind: 'mine' })}>
+            {t('mine.choose')}
+          </button>
+        )}
+        {on && isPro(account.plan) && <MineAlert />}
+        {mine.state === 'off' && (
+          <button type="button" className="btn btn--line btn--sm" onClick={() => mine.set(true)}>
+            {t('mine.apply')}
+          </button>
+        )}
+        {mine.state !== 'none' && (
+          <button type="button" className="link" onClick={() => open({ kind: 'mine' })}>
+            {t('mine.edit')}
+          </button>
+        )}
+        {on && (
+          <button type="button" className="link" onClick={() => mine.set(false)}>
+            {t('mine.all')}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** On a car's analysis, with criteria: it meets them, or which of them it misses (the box on the page says the same). */
+function CritFit({ car }: { car: Car }) {
+  const { t, criteria } = useApp();
+  if (!hasCriteria(criteria)) return null;
+  const miss = missedOf(car, criteria);
+  return (
+    <p className={cx('xp-crit', !miss.length && 'is-fit')}>
+      <Icon name={miss.length ? 'sliders' : 'check'} size={16} />
+      <span>{miss.length ? t('xc.misses', { list: miss.map((k) => t(`xc.m.${k}`)).join(t('ch.sep')) }) : t('xc.fits')}</span>
+    </p>
+  );
+}
+
 // ---------------------------------------------------------------- lists of cars
 
 const RANK: Record<Band, number> = { good: 0, fair: 1, risky: 2, none: 3 };
@@ -312,12 +397,14 @@ const byVerdict = (a: Car, b: Car) => RANK[a.band] - RANK[b.band] || byEarly(a, 
 
 function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number | null }[] }) {
   const { t } = useApp();
-  const cars = lots
+  const mine = useMine();
+  const all = lots
     .flatMap(({ id, bid }) => {
       const c = CAR_BY_ID.get(id);
       return c ? [carAt(c, bid ?? c.bid)] : [];
     })
     .sort(byVerdict);
+  const cars = all.filter(mine.shows);
   const good = cars.filter((c) => c.band === 'good').length;
   return (
     <>
@@ -326,7 +413,8 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
         <h1 className="xp-h" id="page-title" tabIndex={-1}>
           {t('x.listTitle')}
         </h1>
-        <p className="xp-sub">{cars.length ? t('x.listSub', { n: cars.length, good }) : t('x.listNone')}</p>
+        {all.length > 0 && <MineBar mine={mine} />}
+        <p className="xp-sub">{!all.length ? t('x.listNone') : cars.length ? t('x.listSub', { n: cars.length, good }) : t('xc.listNone')}</p>
         {cars.length > 0 && <Rows here={here} cars={cars} />}
       </section>
     </>
@@ -337,8 +425,9 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
 function BestView({ here }: { here: Here }) {
   const { t } = useApp();
   const now = useNow();
+  const mine = useMine();
   const house = here.house ?? 'ea';
-  const best = VALUED.filter((c) => c.house === house && c.band === 'good' && !isEarly(c) && c.endsAt > now)
+  const best = VALUED.filter((c) => c.house === house && c.band === 'good' && !isEarly(c) && c.endsAt > now && mine.shows(c))
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 12);
   return (
@@ -348,6 +437,7 @@ function BestView({ here }: { here: Here }) {
         <h2 className="xp-h" id="best-title">
           {t('pk.top')}
         </h2>
+        <MineBar mine={mine} />
         <p className="xp-sub">{best.length ? t('x.bestSub', { house: houseName(house, t) }) : t('pk.topNone')}</p>
         {best.length > 0 && <Rows here={here} cars={best} />}
       </section>

@@ -6,6 +6,7 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
+import { fitsCriteria, hasCriteria } from '../../lib/criteria';
 import { ALL_CARS, basisOf, carAt, fixesOf, hallOver, heavyOf, isValued, repairsSay, type Car, type Hall } from '../../lib/data';
 import { outlayAt, profitAt } from '../../lib/money';
 import { useEvery } from '../../lib/time';
@@ -192,7 +193,8 @@ function carOfBlock(cars: Car[], block: Block | null): Car | null {
 
 // ---------------------------------------------------------------- the view
 
-type Show = 'all' | 'good' | 'mine';
+/** The run order: every car, the good deals, the reader's followed cars, the cars that meet their criteria. */
+type Show = 'all' | 'good' | 'mine' | 'crit';
 
 export function SaleView({
   sale,
@@ -208,9 +210,11 @@ export function SaleView({
   sees: Sees;
   onClose?: () => void;
 }) {
-  const { t, f, watched } = useApp();
+  const { t, f, watched, criteria } = useApp();
   const now = useEvery(30_000);
   const cars = carsOfSale(sale);
+  // « Mes critères » (none for a visitor): a tab of the run order once there are some.
+  const withCrit = hasCriteria(criteria);
   const [manual, setManual] = useState<string | null>(() => readMarks()[sale] ?? null);
   const [show, setShow] = useState<Show>('all');
   const [typed, setTyped] = useState<{ id: string; amount: number } | null>(null);
@@ -240,7 +244,7 @@ export function SaleView({
     const list = listRef.current;
     const row = anchor ? list?.querySelector<HTMLElement>(`#xs-${CSS.escape(anchor.id)}`) : null;
     if (list && row) list.scrollTop = Math.max(0, row.offsetTop - 56);
-  }, [anchor?.id, show]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [anchor?.id, show, withCrit]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const hall = cars[0]?.hall;
   if (!hall) {
@@ -262,7 +266,10 @@ export function SaleView({
   const state = now < hall.at ? 'soon' : now < hallOver(hall) ? 'live' : 'over';
   const good = cars.filter((c) => c.band === 'good');
   const mine = cars.filter((c) => watched.has(c.id));
-  const rows = show === 'good' ? good : show === 'mine' ? mine : cars;
+  const fit = withCrit ? cars.filter((c) => fitsCriteria(c, criteria)) : [];
+  // Criteria cleared while their tab is open: back to every car.
+  const shown: Show = show === 'crit' && !withCrit ? 'all' : show;
+  const rows = shown === 'good' ? good : shown === 'mine' ? mine : shown === 'crit' ? fit : cars;
   const noRun = cars.filter((c) => runOf(c) === null).length;
 
   return (
@@ -344,15 +351,16 @@ export function SaleView({
         <h2 className="xs-h" id="xs-order-t">
           {t('x.sOrder')}
         </h2>
-        <div className="seg xs-seg" role="group" aria-label={t('x.sOrder')}>
+        <div className={cx('seg xs-seg', withCrit && 'is-4')} role="group" aria-label={t('x.sOrder')}>
           {(
             [
               ['all', t('x.sAll'), cars.length],
               ['good', t('x.sGood'), good.length],
               ['mine', t('x.sStarred'), mine.length],
+              ...(withCrit ? ([['crit', t('mine.title'), fit.length]] as const) : []),
             ] as const
           ).map(([key, label, n]) => (
-            <button key={key} type="button" aria-pressed={show === key} onClick={() => setShow(key)}>
+            <button key={key} type="button" aria-pressed={shown === key} onClick={() => setShow(key)}>
               {label} <span className="num">{n}</span>
             </button>
           ))}
@@ -364,9 +372,9 @@ export function SaleView({
             ))}
           </ol>
         ) : (
-          <p className="xp-sub">{t(show === 'mine' ? 'x.sMineNone' : 'pk.topNone')}</p>
+          <p className="xp-sub">{t(shown === 'mine' ? 'x.sMineNone' : shown === 'crit' ? 'xc.saleNone' : 'pk.topNone')}</p>
         )}
-        {noRun > 0 && show === 'all' && <p className="xp-sub">{t('x.sNoRun', { n: noRun })}</p>}
+        {noRun > 0 && shown === 'all' && <p className="xp-sub">{t('x.sNoRun', { n: noRun })}</p>}
       </section>
     </section>
   );

@@ -3,7 +3,9 @@
 // verdict; under the bid of a lot's page (on Marhaba, its starting price), the verdict in a sentence and three figures at
 // the price the page shows now (max bid, total cost, profit), with a button to the full analysis in the side panel. Both are drawn in shadow roots, so the site's
 // styles and Raynlens's never meet, and the badges let every click through to the site. Nothing is sent anywhere: the
-// figures come from the data inside the extension. On Marhaba, the page's address and starting price are all it reads;
+// figures come from the data inside the extension. The cars that meet the reader's criteria (« Mes critères ») carry a
+// mark under their badge, and a lot's box says whether it meets them. On Marhaba, the page's address and starting price
+// are all it reads;
 // in its live room, the car on the block (its run number, name and year) and the highest bid, never who bids. On Al
 // Wataneya, whose offers are sealed, the page's address only: the box gives the highest offer to make.
 
@@ -18,7 +20,8 @@ import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import { sayOf, type Band } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
-import { EXTENSION_SERVER, identicalTo } from '../lib/snapshot';
+import { EXTENSION_SERVER, identicalTo, type House } from '../lib/snapshot';
+import { hasCriteria, missedOf, type Miss } from '../lib/criteria';
 import { isStill, ROLL_MS } from '../lib/fx';
 
 // ---------------------------------------------------------------- reading the page
@@ -27,6 +30,8 @@ import { isStill, ROLL_MS } from '../lib/fx';
 const ON_MH = isMhUrl(location.href);
 /** The page is Al Wataneya's (readAwLot, readAwCards). */
 const ON_AW = isAwUrl(location.href);
+/** The house whose site this is: the cars of its pages are its own. */
+const HOUSE: House = ON_MH ? 'mh' : ON_AW ? 'aw' : 'ea';
 /** An Al Wataneya vehicle by its page's address: the data say which car its id is; a vehicle they do not hold (not a car,
  *  or listed since) gets nothing. */
 const awKeyOf = (u: string) => {
@@ -430,12 +435,37 @@ function setState(s: ExtState) {
   f = makeFmt(s.lang);
 }
 
+/**
+ * The reader's criteria a lot misses, at the price it is marked at; null without criteria. As on the site's lists
+ * (lib/criteria.ts): a car whose place is not given meets any place, and sealed offers have no price to hold against the
+ * budget.
+ */
+function missesOf(lot: LiteLot, price: number): Miss[] | null {
+  if (!hasCriteria(state.criteria)) return null;
+  const car = {
+    house: HOUSE,
+    city: lite?.bases[lot.basis]?.city ?? null,
+    make: lot.make,
+    year: lot.year,
+    km: lot.km,
+    bid: lot.sealed ? lot.bid : price,
+    specs: lot.gcc ? ('GCC' as const) : ('NA' as const),
+  };
+  return missedOf(car, state.criteria);
+}
+
 // ---------------------------------------------------------------- drawing
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const langAttrs = () => `lang="${state.lang}" dir="${isRtl(state.lang) ? 'rtl' : 'ltr'}"`;
 const bandSvg = (band: Band, size = 8) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 8 8" aria-hidden="true"><path d="${BAND_PATH[band]}" fill="currentColor"/></svg>`;
+/** « Mes critères »: the check of a car that meets them, the sliders of the criteria (components/bits.tsx, Icon). */
+const CHECK_SVG = (size: number) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+const SLIDERS_SVG =
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">' +
+  '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
 /** Same length and shape, made-up digits: the real figure is never in the page (components/lock.tsx). */
 const lookAlike = (s: string) => s.replace(/\d/g, (_, i: number) => '86429753'[i % 8]);
 /** A figure as the buyer may see it, escaped: as it is, or locked, a blurred look-alike that says it is hidden. */
@@ -547,12 +577,22 @@ function badgeBefore(photo: Element): HTMLElement {
   return host;
 }
 
-/** A lot's badge on a list; `unpriced`: a car of a live sale with no price yet, which has a value and waits for a price. */
-function badgeHtml(id: string, m: Mark, unpriced = false): string {
+/**
+ * A lot's badge on a list; `unpriced`: a car of a live sale with no price yet, which has a value and waits for a price.
+ * `fits`: the car meets the reader's criteria, said under the badge.
+ */
+function badgeHtml(id: string, m: Mark, unpriced = false, fits = false): string {
+  const crit = fits
+    ? `<div class="crit" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t('xc.fits')}`)}">${CHECK_SVG(11)}<span class="crit__lb">${esc(t('xc.badge'))}</span></div>`
+    : '';
+  return `<div class="pin">${badgeOnly(id, m, unpriced)}${crit}</div>`;
+}
+
+function badgeOnly(id: string, m: Mark, unpriced: boolean): string {
   if (m.band === 'none') {
     return (
-      `<div class="pin"><div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t(unpriced ? 'band.noPrice' : 'band.none')}`)}">` +
-      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(unpriced ? 'bandShort.noPrice' : 'bandShort.none'))}</span></div></div>`
+      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t(unpriced ? 'band.noPrice' : 'band.none')}`)}">` +
+      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(unpriced ? 'bandShort.noPrice' : 'bandShort.none'))}</span></div>`
     );
   }
   const max = seesFigures(state, id, lite?.sample ?? '') && m.maxBid > 0 ? m.maxBid : null;
@@ -560,20 +600,20 @@ function badgeHtml(id: string, m: Mark, unpriced = false): string {
   if (m.sealed) {
     const said = [`Raynlens · ${t('band.sealed')}`, max === null ? '' : `${t('t.maxOffer')} ${f.aed(max)}`].filter(Boolean).join(' · ');
     return (
-      `<div class="pin"><div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
+      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
       `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t('bandShort.sealed'))}</span>` +
       (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.num(max))}</span>`) +
-      `</div></div>`
+      `</div>`
     );
   }
   const label = [`Raynlens · ${t(`band.${m.band}`)}`, max === null ? '' : `${t('v.maxBid')} ${f.aed(max)}`].filter(Boolean).join(' · ');
   // With the effects on, a good deal on a value of some confidence gets a green edge.
   const glow = state.fx !== 'off' && m.band === 'good' && m.conf !== 'low' ? ' is-glow' : '';
   return (
-    `<div class="pin"><div class="badge is-${m.band}${glow}" ${langAttrs()} role="img" aria-label="${esc(label)}">${LOGO_SVG}` +
+    `<div class="badge is-${m.band}${glow}" ${langAttrs()} role="img" aria-label="${esc(label)}">${LOGO_SVG}` +
     `<span class="badge__sc">${bandSvg(m.band)}</span><span class="badge__lb">${esc(t(`bandShort.${m.band}`))}</span>` +
     (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.num(max))}</span>`) +
-    `</div></div>`
+    `</div>`
   );
 }
 
@@ -586,7 +626,8 @@ function drawBadges(cards: CardRead[]) {
       if (!lot) continue;
       const host = badgeBefore(card.photo);
       keep.add(host);
-      paint(host, badgeHtml(card.id, markAt(lite, lot, priceOn(lot, card.bid)), lot.none === 'no_price'));
+      const price = priceOn(lot, card.bid);
+      paint(host, badgeHtml(card.id, markAt(lite, lot, price), lot.none === 'no_price', missesOf(lot, price)?.length === 0));
       drawn.push([host, card.photo]);
     }
   }
@@ -598,9 +639,12 @@ function drawBadges(cards: CardRead[]) {
 /** What a badge leaves free on its photo: its own inset, and the site's buttons at the other end with a gap. */
 const BESIDE = 48;
 const GAP = 6;
+/** Between the check and the word of the criteria's mark (content.css, .crit). */
+const CRIT_GAP = 4;
 
 /** On a narrow photo (four cars a row beside the side panel), a badge drops its word, then its max bid, so it never runs
- *  under the site's buttons. A part dropped keeps its width, so the badge can be measured whole at any time. */
+ *  under the site's buttons; the criteria's mark under it drops its word too, where it would not fit. A part dropped
+ *  keeps its width, so the badge can be measured whole at any time. */
 function fitBadges(drawn: [Element, Element][]) {
   // All the reading, then all the writing: one layout for the whole page.
   const plans = drawn.map(([host, photo]) => {
@@ -615,16 +659,27 @@ function fitBadges(drawn: [Element, Element][]) {
       (badge.classList.contains('no-mx') && max ? max + GAP : 0);
     const room = photo.getBoundingClientRect().width - BESIDE;
     const drop = room <= 0 || whole <= room ? 0 : whole - label - GAP <= room ? 1 : 2;
-    return { badge, drop, size: Math.round(room) };
+    const crit = host.shadowRoot?.querySelector('.crit') ?? null;
+    const critWhole = crit
+      ? crit.getBoundingClientRect().width +
+        (crit.classList.contains('no-lb') ? (crit.querySelector('.crit__lb')?.getBoundingClientRect().width ?? 0) + CRIT_GAP : 0)
+      : 0;
+    return { badge, drop, size: Math.round(room), crit, critDrop: room > 0 && critWhole > room };
   });
   // Photos of one size show their badges alike: a word dropped on one of a row is dropped on all of them.
   const most = new Map<number, number>();
-  for (const plan of plans) if (plan) most.set(plan.size, Math.max(most.get(plan.size) ?? 0, plan.drop));
+  const critMost = new Set<number>();
+  for (const plan of plans) {
+    if (!plan) continue;
+    most.set(plan.size, Math.max(most.get(plan.size) ?? 0, plan.drop));
+    if (plan.crit && plan.critDrop) critMost.add(plan.size);
+  }
   for (const plan of plans) {
     if (!plan) continue;
     const drop = most.get(plan.size) ?? plan.drop;
     plan.badge.classList.toggle('no-lb', drop >= 1);
     plan.badge.classList.toggle('no-mx', drop >= 2);
+    plan.crit?.classList.toggle('no-lb', critMost.has(plan.size));
   }
 }
 
@@ -760,10 +815,20 @@ function fromHtml(lot: LiteLot, m: Verdict): string {
 const headHtml = (chip: string, band: Band) =>
   `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip">${bandSvg(band)}${esc(chip)}</span></header>`;
 
+/** Under the box's head, with criteria: the car meets them, or which of them it misses. */
+function critHtml(lot: LiteLot, price: number): string {
+  const miss = missesOf(lot, price);
+  if (miss === null) return '';
+  if (!miss.length) return `<p class="crit-line is-fit">${CHECK_SVG(16)}<span>${esc(t('xc.fits'))}</span></p>`;
+  const list = miss.map((k) => t(`xc.m.${k}`)).join(t('ch.sep'));
+  return `<p class="crit-line">${SLIDERS_SVG}<span>${esc(t('xc.misses', { list }))}</span></p>`;
+}
+
 function verdictHtml(id: string, lot: LiteLot, m: Verdict, onPage: number | null): string {
   const locked = !seesFigures(state, id, lite?.sample ?? '');
   return (
     headHtml(m.sealed ? t('band.sealed') : t(`band.${m.band}`), m.sealed ? 'none' : m.band) +
+    critHtml(lot, priceOn(lot, onPage)) +
     sayHtml(lot, m, locked) +
     `<dl class="figs">${maxHtml(m, locked)}${costFigHtml(lot, m, locked, onPage)}${profitHtml(lot, m, locked)}</dl>` +
     fromHtml(lot, m)
@@ -772,8 +837,8 @@ function verdictHtml(id: string, lot: LiteLot, m: Verdict, onPage: number | null
 
 /** Why a lot has no resale value; for too few identical cars, which ones were looked for. */
 function noValueText(lot: LiteLot): string {
-  if (lot.none === 'not_enough' && lot.same) {
-    const { y1, y2, k1, k2 } = identicalTo(...lot.same);
+  if (lot.none === 'not_enough' && lot.year !== null && lot.km !== null) {
+    const { y1, y2, k1, k2 } = identicalTo(lot.year, lot.km);
     return t('nv.not_enough', { name: lot.name, y1, y2, k1: f.num(k1), k2: f.num(k2), n: lot.comps });
   }
   return t(`nv.${lot.none === 'not_enough' || lot.none === null ? 'no_km' : lot.none}`);
@@ -793,6 +858,7 @@ function boxHtml(id: string, read: LotRead): string {
     top =
       m.band === 'none'
         ? headHtml(t(lot.none === 'no_price' ? 'band.noPrice' : 'band.none'), 'none') +
+          critHtml(lot, priceOn(lot, read.bid)) +
           `<p class="say">${esc(noValueText(lot))}</p>` +
           `<dl class="figs">${costFigHtml(lot, m, false, read.bid)}</dl>`
         : verdictHtml(id, lot, m, read.bid);

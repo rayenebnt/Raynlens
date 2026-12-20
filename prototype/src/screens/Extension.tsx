@@ -73,7 +73,7 @@ export function ExtensionPage() {
       <div className="wrap albody xsbody">
         <div className="almain">
           <Feature n={1}>
-            <BadgeShot car={car} />
+            <BadgeShot car={car} crit />
           </Feature>
           <Feature n={2}>
             <BoxShot car={car} />
@@ -128,13 +128,25 @@ function XBadge({ car }: { car: Valued }) {
   );
 }
 
-/** A car's photo as on a list of Emirates Auction, with the extension's mark. */
-export function BadgeShot({ car }: { car: Valued }) {
+/** Under the mark of a car that meets the reader's criteria (« Mes critères »), as the extension draws it. */
+function XCrit() {
+  const { t } = useApp();
+  return (
+    <span className="xsc" role="img" aria-label={t('xc.fits')}>
+      <Icon name="check" size={11} />
+      {t('xc.badge')}
+    </span>
+  );
+}
+
+/** A car's photo as on a list of Emirates Auction, with the extension's mark; `crit`: and the mark of the criteria. */
+export function BadgeShot({ car, crit = false }: { car: Valued; crit?: boolean }) {
   return (
     <figure className="xshot">
       <CarPhoto car={car} />
       <span className="xshot__pin">
         <XBadge car={car} />
+        {crit && <XCrit />}
       </span>
       <figcaption className="xshot__cap">
         <b>{car.name}</b>

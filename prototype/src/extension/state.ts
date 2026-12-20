@@ -1,9 +1,11 @@
 /// <reference types="chrome" />
-// The reader's choices the content script needs: language, plan and effects. The side panel owns them (it holds the
-// account, as the site does) and copies them here, in the extension's storage, so the marks on Emirates Auction follow at once.
+// The reader's choices the content script needs: language, plan, effects and criteria. The side panel owns them (it holds
+// the account, as the site does) and copies them here, in the extension's storage, so the marks on the auction houses'
+// pages follow at once.
 
 import { LANGS, type Lang } from '../lib/i18n';
 import type { Fx, Plan } from '../lib/app';
+import { parseCriteria, type Criteria } from '../lib/criteria';
 
 export interface ExtState {
   lang: Lang;
@@ -12,6 +14,8 @@ export interface ExtState {
   freeCar: string | null;
   /** The gain effects (the prototype switch): none, or discreet. */
   fx: Fx;
+  /** The account's criteria (« Mes critères »): the cars that meet them are marked. None for a visitor. */
+  criteria: Criteria;
 }
 
 export const STATE_KEY = 'rl.state';
@@ -40,6 +44,7 @@ export function parseState(s: Partial<ExtState>): ExtState {
     freeCar: typeof s.freeCar === 'string' ? s.freeCar : null,
     // The levels of an earlier version, sober and festive, are the discreet effects now.
     fx: s.fx === 'off' ? 'off' : 'on',
+    criteria: parseCriteria(s.criteria),
   };
 }
 

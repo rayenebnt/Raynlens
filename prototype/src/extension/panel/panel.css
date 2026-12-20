@@ -66,6 +66,26 @@
   color: var(--ink-2);
   font-size: 13.5px;
 }
+/* « Mes critères »: the line above a list (the site's, screens/list/Mine.tsx), and on a car whether it meets them. */
+.xp .mine.xp-mine {
+  margin: 12px 0 0;
+}
+.xp-crit {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.35;
+}
+.xp-crit svg {
+  flex: none;
+}
+.xp-crit.is-fit {
+  color: var(--accent);
+  font-weight: 600;
+}
 .xp-note {
   display: grid;
   gap: 8px;
@@ -181,6 +201,32 @@
 .xrow .vt,
 .xs-row .vt {
   justify-items: end;
+}
+/* On a narrow panel, the verdict goes under the car's name, which keeps its room. */
+.xrows {
+  container: xrows / inline-size;
+}
+.xs-rows {
+  container: xs-rows / inline-size;
+}
+@container xrows (max-width: 300px) {
+  .xrow {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .xrow .vt {
+    justify-items: start;
+  }
+}
+@container xs-rows (max-width: 350px) {
+  .xs-row__pick {
+    grid-template-columns: 32px minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .xs-row__pick .vt {
+    grid-column: 2;
+    justify-items: start;
+  }
 }
 
 /* on another site */
@@ -489,18 +535,27 @@
   display: grid;
   gap: 10px;
   margin-top: 6px;
+  container: xs-order / inline-size;
 }
 .xs-h {
   font: var(--w-title) 16px/1.25 var(--f-title);
 }
 .xs-seg {
+  flex-wrap: wrap;
   margin-inline-start: 0;
 }
 .xs-seg button {
-  flex: 1;
+  flex: 1 1 auto;
   justify-content: center;
   height: 32px;
   padding-inline: 8px;
+}
+/* With « Mes critères », a fourth choice: two rows of two, unless the panel is wide enough for one row in every language. */
+@container xs-order (max-width: 599px) {
+  .xs-seg.is-4 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .xs-rows {
   position: relative;

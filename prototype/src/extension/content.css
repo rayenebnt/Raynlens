@@ -84,6 +84,9 @@ svg {
   position: absolute;
   top: 8px;
   inset-inline-start: 8px;
+  display: grid;
+  justify-items: start;
+  gap: 4px;
 }
 .badge {
   display: flex;
@@ -130,9 +133,31 @@ svg {
 }
 /* Dropped on a narrow photo: out of the row, still measurable (content.ts, fitBadges). */
 .no-lb .badge__lb,
-.no-mx .badge__mx {
+.no-mx .badge__mx,
+.crit.no-lb .crit__lb {
   position: absolute;
   visibility: hidden;
+}
+/* « Mes critères »: under the badge of a car that meets them, a mark in the blue of Raynlens. */
+.crit {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding-inline: 5px 7px;
+  border: 1px solid rgba(79, 157, 255, 0.6);
+  border-radius: 4px;
+  background: rgba(10, 15, 22, 0.92);
+  color: var(--accent);
+  font: 600 10px/1 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+/* Arabic letters join: no spacing between them. */
+.crit:lang(ar) {
+  letter-spacing: 0;
 }
 
 /* ---------------------------------------------------------------- the box under the bid of a lot's page */
@@ -185,6 +210,20 @@ svg {
 }
 .box p {
   margin: 0;
+}
+/* With criteria: the car meets them (blue), or which of them it misses. */
+.crit-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: -4px;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.35;
+}
+.crit-line.is-fit {
+  color: var(--accent);
+  font-weight: 600;
 }
 /* The verdict in a sentence, as on the site; above the max bid, a red stop. */
 .say {
@@ -361,6 +400,9 @@ svg {
   }
   .fig__parts li {
     border: 1px solid CanvasText;
+  }
+  .crit {
+    border-color: CanvasText;
   }
 }
 

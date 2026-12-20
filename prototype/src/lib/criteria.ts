@@ -23,18 +23,31 @@ export const NO_CRITERIA: Criteria = { budgetMax: null, cities: [], houses: [], 
 export const hasCriteria = (c: Criteria): boolean =>
   c.budgetMax != null || c.cities.length > 0 || c.houses.length > 0 || c.makes.length > 0 || c.yearMin != null || c.kmMax != null || c.gccOnly;
 
+/** What the criteria look at in a car: a car of the site, or the extension's short form of one (extension/lite.ts). */
+export type CriteriaCar = Pick<Car, 'house' | 'city' | 'make' | 'year' | 'km' | 'bid' | 'specs'>;
+
+/** A criterion a car misses, named by its field. */
+export type Miss = 'budgetMax' | 'cities' | 'houses' | 'makes' | 'yearMin' | 'kmMax' | 'gccOnly';
+
 /**
- * Whether a car meets the criteria: the rule of the car lists with the criteria in force (withCriteria in
- * screens/list/model.tsx). The budget is the bid of the moment; a car whose place is not given meets any place.
+ * The criteria a car misses, in the order the criteria are shown (MineSummary): the rule of the car lists with the
+ * criteria in force (withCriteria in screens/list/model.tsx). The budget is the bid of the moment; a car whose place is
+ * not given meets any place.
  */
-export const fitsCriteria = (car: Car, c: Criteria): boolean =>
-  (!c.houses.length || c.houses.includes(car.house)) &&
-  (!c.cities.length || car.city === null || c.cities.includes(car.city)) &&
-  (!c.makes.length || c.makes.includes(car.make)) &&
-  (c.yearMin == null || (car.year !== null && car.year >= c.yearMin)) &&
-  (c.kmMax == null || (car.km !== null && car.km <= c.kmMax)) &&
-  (c.budgetMax == null || car.bid <= c.budgetMax) &&
-  (!c.gccOnly || car.specs === 'GCC');
+export function missedOf(car: CriteriaCar, c: Criteria): Miss[] {
+  const out: Miss[] = [];
+  if (c.budgetMax != null && car.bid > c.budgetMax) out.push('budgetMax');
+  if (c.cities.length && car.city !== null && !c.cities.includes(car.city)) out.push('cities');
+  if (c.houses.length && !c.houses.includes(car.house)) out.push('houses');
+  if (c.makes.length && !c.makes.includes(car.make)) out.push('makes');
+  if (c.yearMin != null && (car.year === null || car.year < c.yearMin)) out.push('yearMin');
+  if (c.kmMax != null && (car.km === null || car.km > c.kmMax)) out.push('kmMax');
+  if (c.gccOnly && car.specs !== 'GCC') out.push('gccOnly');
+  return out;
+}
+
+/** Whether a car meets the criteria. */
+export const fitsCriteria = (car: CriteriaCar, c: Criteria): boolean => missedOf(car, c).length === 0;
 
 export const CITY_IDS: City[] = ['dubai', 'abudhabi', 'sharjah', 'alain', 'ajman', 'uaq', 'rak', 'fujairah'];
 const HOUSE_IDS: House[] = ['ea', 'mh', 'aw'];

@@ -66,6 +66,19 @@ export const EN_CRIT = {
   'al.c.bid': 'Bid up to {aed}',
   'al.c.more': '+{n}',
   'al.or': '{a} or {b}',
+  // « Mes critères » in the extension: the mark under a badge, the line of the box and of the panel.
+  'xc.badge': 'Your criteria',
+  'xc.fits': 'Fits your criteria',
+  'xc.misses': 'Outside your criteria: {list}',
+  'xc.m.budgetMax': 'budget',
+  'xc.m.cities': 'place',
+  'xc.m.houses': 'auction house',
+  'xc.m.makes': 'make',
+  'xc.m.yearMin': 'year',
+  'xc.m.kmMax': 'mileage',
+  'xc.m.gccOnly': 'GCC specs',
+  'xc.listNone': 'None of the cars on this page fits your criteria.',
+  'xc.saleNone': 'No car of this sale fits your criteria.',
 };
 
 export type CritKey = keyof typeof EN_CRIT;
@@ -129,4 +142,16 @@ export const FR_CRIT: Record<CritKey, string> = {
   'al.c.bid': "Enchère jusqu'à {aed}",
   'al.c.more': '+{n}',
   'al.or': '{a} ou {b}',
+  'xc.badge': 'Vos critères',
+  'xc.fits': 'Dans vos critères',
+  'xc.misses': 'Hors de vos critères : {list}',
+  'xc.m.budgetMax': 'budget',
+  'xc.m.cities': 'endroit',
+  'xc.m.houses': "maison d'enchères",
+  'xc.m.makes': 'marque',
+  'xc.m.yearMin': 'année',
+  'xc.m.kmMax': 'kilométrage',
+  'xc.m.gccOnly': 'normes GCC',
+  'xc.listNone': 'Aucune voiture de cette page ne correspond à vos critères.',
+  'xc.saleNone': 'Aucune voiture de cette vente ne correspond à vos critères.',
 };

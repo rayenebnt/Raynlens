@@ -26,8 +26,13 @@ export interface LiteLot {
   maxBid: number | null;
   /** Why there is no resale value. */
   none: NoValue | null;
-  /** With none 'not_enough': the car's year and mileage, which name the identical cars looked for. */
-  same?: [number, number];
+  /** What « Mes critères » look at (lib/criteria.ts), with the house of the page and the place of the lot's basis. The
+   *  year and mileage also name the identical cars looked for, when there are not enough of them. */
+  make: string;
+  year: number | null;
+  km: number | null;
+  /** Made to GCC specs. */
+  gcc?: true;
   /** Its fees, VAT and yard: an index in Lite.bases (most lots share Emirates Auction's standard terms). */
   basis: number;
   /** Repairs counted, AED: from its inspection report ('report') or typical of inspected cars like it ('typical'). */
@@ -85,7 +90,10 @@ export function liteOf(snap: Snapshot): Lite {
       ...((c.conf ?? c.later?.conf) === 'low' ? { why: lowWhy(c.valueNotes, c.house) } : {}),
       maxBid: c.maxBid ?? c.later?.maxBid ?? null,
       none: c.none,
-      ...(c.none === 'not_enough' && c.year !== null && c.km !== null ? { same: [c.year, c.km] as [number, number] } : {}),
+      make: c.make,
+      year: c.year,
+      km: c.km,
+      ...(c.specs === 'GCC' ? { gcc: true as const } : {}),
       basis: i,
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
