@@ -173,20 +173,25 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       source: 'carswitch',
       missesToGo: 2,
       read: async () => {
-        const { cars, total, pages, stoppedAt } = await readCarSwitch();
-        return { total, read: cars.length, items: items(cars, (raw) => fromCarSwitch(raw)), note: stoppedAt ? `stopped at page ${stoppedAt} of ${pages}` : undefined };
+        const { cars, total, pages, stoppedAt, why } = await readCarSwitch();
+        return {
+          total,
+          read: cars.length,
+          items: items(cars, (raw) => fromCarSwitch(raw)),
+          note: stoppedAt ? `stopped at page ${stoppedAt} of ${pages} (${why})` : undefined,
+        };
       },
     },
     {
       source: 'carswitch_ksa',
       missesToGo: 2,
       read: async () => {
-        const { cars, total, pages, stoppedAt } = await readCarSwitch(CARSWITCH_KSA);
+        const { cars, total, pages, stoppedAt, why } = await readCarSwitch(CARSWITCH_KSA);
         return {
           total,
           read: cars.length,
           items: items(cars, (raw) => fromCarSwitch(raw, CARSWITCH_KSA)),
-          note: stoppedAt ? `stopped at page ${stoppedAt} of ${pages}` : undefined,
+          note: stoppedAt ? `stopped at page ${stoppedAt} of ${pages} (${why})` : undefined,
         };
       },
     },

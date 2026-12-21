@@ -114,8 +114,12 @@ export function carsOfPage(html: string): { cars: RawCarSwitchCar[]; total: numb
   return { cars: [...cars.values()], total: total ? Number(total[1]) : null };
 }
 
-/** A page short of the last that answers nothing is read once more after this wait: the site may only have hiccupped. */
-const RETRY_EMPTY_MS = 15_000;
+/**
+ * A page that answers no car (short of the last) is read again after these waits, longer each time: the site may only
+ * have hiccupped, or be asking for a slower pace for a while. Past the last wait the reading stops where it is: we never
+ * try to get around a refusal.
+ */
+const RETRY_EMPTY_MS = [30_000, 120_000];
 
 /**
  * Every used car listed on a CarSwitch site (the UAE's unless told), one page at a time. `stoppedAt` names the page the
@@ -124,25 +128,32 @@ const RETRY_EMPTY_MS = 15_000;
  */
 export async function readCarSwitch(
   site: CarSwitchSite = CARSWITCH_UAE,
-): Promise<{ cars: RawCarSwitchCar[]; total: number | null; pages: number; stoppedAt: number | null }> {
+): Promise<{ cars: RawCarSwitchCar[]; total: number | null; pages: number; stoppedAt: number | null; why: string | null }> {
   const cars = new Map<string, RawCarSwitchCar>();
   let total: number | null = null;
   let pages = MAX_PAGES;
   let stoppedAt: number | null = null;
+  // What the last page without cars answered, for the log: its status and size, never its text.
+  let empty = '';
   const read = async (page: number) => {
-    const { data } = await getText(page === 1 ? site.search : `${site.search}?page=${page}`, { headers: { Accept: 'text/html' } });
-    return data === null ? null : carsOfPage(data);
+    const { status, data } = await getText(page === 1 ? site.search : `${site.search}?page=${page}`, { headers: { Accept: 'text/html' } });
+    const found = data === null ? null : carsOfPage(data);
+    if (!found?.cars.length) {
+      empty = `page ${page} answered ${status} with ${data?.length ?? 0} characters` + (data?.includes('self.__next_f') ? '' : ', without car data');
+    }
+    return found;
   };
   // Cars move between pages while they are read (new ones come first): stop after a few pages that bring nothing new.
   let idle = 0;
   for (let page = 1; page <= pages; page += 1) {
     let found = await read(page);
-    if (!found?.cars.length && page > 1 && page < pages) {
-      await sleep(RETRY_EMPTY_MS);
+    for (const wait of RETRY_EMPTY_MS) {
+      if (found?.cars.length || (page > 1 && page >= pages)) break;
+      await sleep(wait);
       found = await read(page);
     }
     if (page === 1) {
-      if (!found?.cars.length) throw new Error(`${site.name} showed no car on its first page: its pages may have changed`);
+      if (!found?.cars.length) throw new Error(`${site.name} showed no car on its first page (${empty}): its pages may have changed`);
       total = found.total;
       if (total !== null) pages = Math.min(MAX_PAGES, Math.ceil(total / found.cars.length) + 1);
     }
@@ -150,6 +161,7 @@ export async function readCarSwitch(
       if (page < pages) stoppedAt = page;
       break;
     }
+    empty = '';
     let fresh = 0;
     for (const c of found.cars) {
       if (!cars.has(c.id)) {
@@ -163,7 +175,7 @@ export async function readCarSwitch(
       break;
     }
   }
-  return { cars: [...cars.values()], total, pages, stoppedAt };
+  return { cars: [...cars.values()], total, pages, stoppedAt, why: stoppedAt === null ? null : empty || 'pages that brought nothing new' };
 }
 
 /** CarSwitch in the UAE: its prices are in AED. */
