@@ -20,6 +20,8 @@ export const AR_RUN: Record<RunKey, string> = {
   'run.max': 'أقصى مزايدة {aed}',
   'run.over': 'فوق أقصى مزايدة',
   'run.why.no_km': 'لا يذكر المزاد عدد الكيلومترات.',
+  'run.why.km_keys': 'بيعت بدون مفتاح: لم يُقرأ العداد.',
+  'run.why.km_wrong': 'يقول المزاد إن العداد غير صحيح.',
   'run.why.not_enough': 'أقل من سيارتين مطابقتين معروضتين للبيع.',
   'run.why.not_comparable': 'للقطع أو بلا أوراق أو لا تعمل.',
   'run.why.unknown_car': 'الماركة أو الطراز أو السنة غير مذكورة.',

@@ -21,6 +21,7 @@ import { sayOf, type Band } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { EXTENSION_SERVER, identicalTo, type House } from '../lib/snapshot';
+import { houseName } from '../lib/house';
 import { hasCriteria, missedOf, type Miss } from '../lib/criteria';
 import { isStill, ROLL_MS } from '../lib/fx';
 import { gainOf, nextOf, stepsOf } from '../lib/buys';
@@ -895,12 +896,14 @@ function verdictHtml(id: string, lot: LiteLot, m: Verdict, onPage: number | null
   );
 }
 
-/** Why a lot has no resale value; for too few identical cars, which ones were looked for. */
+/** Why a lot has no resale value; for too few identical cars, which ones were looked for; for no mileage, why when the
+ *  house says (no key, a wrong meter), as on the site's car page. */
 function noValueText(lot: LiteLot): string {
   if (lot.none === 'not_enough' && lot.year !== null && lot.km !== null) {
     const { y1, y2, k1, k2 } = identicalTo(lot.year, lot.km);
     return t('nv.not_enough', { name: lot.name, y1, y2, k1: f.num(k1), k2: f.num(k2), n: lot.comps });
   }
+  if (lot.none === 'no_km' && lot.kmWhy) return t(`nv.km_${lot.kmWhy}`, { house: houseName(HOUSE, t) });
   return t(`nv.${lot.none === 'not_enough' || lot.none === null ? 'no_km' : lot.none}`);
 }
 

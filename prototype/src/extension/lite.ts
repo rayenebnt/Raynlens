@@ -2,7 +2,7 @@
 // price the page shows now, and those of Al Wataneya at the highest offer to make. The worker makes them from the
 // collected data with the site's own rules (lib/car.ts, lib/money.ts).
 
-import { adviceOf, carOf, isEarlyBid, openUntil, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
+import { adviceOf, carOf, isEarlyBid, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Conf, type KmWhy } from '../lib/car';
 import { awObjOf } from './aw';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
 import type { NoValue, Repairs, Snapshot, ValueNote } from '../lib/snapshot';
@@ -26,6 +26,8 @@ export interface LiteLot {
   maxBid: number | null;
   /** Why there is no resale value. */
   none: NoValue | null;
+  /** With none 'no_km': why the house gives no mileage, when it says (no key, a wrong meter). */
+  kmWhy?: KmWhy;
   /** What « Mes critères » look at (lib/criteria.ts), with the house of the page and the place of the lot's basis. The
    *  year and mileage also name the identical cars looked for, when there are not enough of them. */
   make: string;
@@ -82,6 +84,7 @@ export function liteOf(snap: Snapshot): Lite {
       const obj = awObjOf(c.url);
       if (obj) aw[obj] = c.id;
     }
+    const kmWhy = kmWhyOf(c);
     const basis: Omit<CostBasis, 'repairs'> = { fees: c.fees, vat: c.vat, city: c.city };
     const key = JSON.stringify(basis);
     let i = index.get(key);
@@ -101,6 +104,7 @@ export function liteOf(snap: Snapshot): Lite {
       ...((c.conf ?? c.later?.conf) === 'low' ? { why: lowWhy(c.valueNotes, c.house) } : {}),
       maxBid: c.maxBid ?? c.later?.maxBid ?? null,
       none: c.none,
+      ...(kmWhy ? { kmWhy } : {}),
       make: c.make,
       year: c.year,
       km: c.km,

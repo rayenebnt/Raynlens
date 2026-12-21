@@ -451,6 +451,19 @@ export const fixesOf = (r: Repairs) => r.lines.filter((l) => l.kind === 'fix' &&
 /** Marhaba: the damage it declares that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
 export const heavyOf = (c: Pick<Car, 'house' | 'defects'>) => (c.house === 'mh' ? c.defects : []);
 
+/** Why a car has no mileage to compare on, when its house says why: a meter it says is wrong, or no key to read it with. */
+export type KmWhy = 'wrong' | 'keys';
+
+/**
+ * The reason, for a car with no value for want of a mileage: its house says its meter is wrong, or it is sold without a
+ * key and gives no mileage, its meter not read. Null when the house gives no reason.
+ */
+export function kmWhyOf(c: Pick<Car, 'none' | 'km' | 'keys' | 'flags'>): KmWhy | null {
+  if (c.none !== 'no_km') return null;
+  if (c.flags.includes('wrong_odometer')) return 'wrong';
+  return c.km === null && c.keys !== null && /no keys/i.test(c.keys) ? 'keys' : null;
+}
+
 /** The sentence of the total cost that says where its repairs come from, on the site and in the extension. */
 export function repairsSay(from: Repairs['basis'], fixes: number, lines: number) {
   if (from === 'typical') return 'tc.repTypical';

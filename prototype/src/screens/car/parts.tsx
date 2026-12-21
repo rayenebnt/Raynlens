@@ -14,6 +14,7 @@ import {
   isEarly,
   isOpen,
   isValued,
+  kmWhyOf,
   TENDER_DAYS,
   SAID_ABOVE,
   sayOf,
@@ -619,10 +620,15 @@ export function OfferVerdict({ car, sum = false }: { car: Valued; sum?: boolean 
   );
 }
 
-/** The reason a car has no resale value, in a sentence: for too few identical cars, which ones were looked for. */
+/**
+ * The reason a car has no resale value, in a sentence: for too few identical cars, which ones were looked for; for no
+ * mileage, why the house gives none when it says (no key, a wrong meter).
+ */
 export function noValueText(car: Car, t: T, f: Fmt, lang: Lang): string {
   if (car.none === 'not_comparable' && heavyOf(car).length > 0) return t('nv.heavyMh', { words: heavyWords(car, lang) });
   if (car.none === 'not_enough') return t('nv.not_enough', { ...sameAs(car, f), n: car.compsTotal });
+  const why = kmWhyOf(car);
+  if (why) return t(`nv.km_${why}`, { house: houseName(car.house, t) });
   return t(`nv.${car.none ?? 'no_km'}`);
 }
 

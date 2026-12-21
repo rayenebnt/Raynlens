@@ -28,6 +28,10 @@ export const EN_R = {
   'nv.not_comparable': 'Sold for parts, without papers, without an engine or not working: the prices of cars that run do not apply.',
   'nv.no_km':
     'The auction gives no mileage to trust for this car. Raynlens only compares identical cars in the same band of 50,000 km: without a mileage, there is no reliable price, and no max bid.',
+  'nv.km_keys':
+    'Sold without a key: {house} could not read its odometer. Raynlens only compares identical cars in the same band of 50,000 km: without a mileage, there is no reliable price, and no max bid.',
+  'nv.km_wrong':
+    '{house} says the odometer of this car is wrong. Raynlens only compares identical cars in the same band of 50,000 km: without a mileage to trust, there is no reliable price, and no max bid.',
   'nv.not_enough':
     'Not enough identical cars for sale to give a reliable price. At least 2 are needed: {name} from {y1} to {y2}, with {k1} to {k2} km. {n|zero:None is for sale right now.|one:Only one is for sale right now.|other:# are for sale right now.}',
   'nv.aloneCap': 'The identical car for sale',
@@ -261,6 +265,10 @@ export const FR_R: Record<RKey, string> = {
   'nv.not_comparable': "Vendue pour pièces, sans papiers, sans moteur ou hors d'usage : les prix des voitures qui roulent ne s'appliquent pas.",
   'nv.no_km':
     "Le site d'enchères ne donne pas de kilométrage fiable pour cette voiture. Raynlens ne compare qu'avec des voitures identiques dans la même tranche de 50 000 km : sans kilométrage, pas de prix fiable, ni d'enchère max.",
+  'nv.km_keys':
+    "Vendue sans clé : {house} n'a pas pu relever son compteur. Raynlens ne compare qu'avec des voitures identiques dans la même tranche de 50 000 km : sans kilométrage, pas de prix fiable, ni d'enchère max.",
+  'nv.km_wrong':
+    "{house} signale que le compteur de cette voiture est faux. Raynlens ne compare qu'avec des voitures identiques dans la même tranche de 50 000 km : sans kilométrage fiable, pas de prix fiable, ni d'enchère max.",
   'nv.not_enough':
     'Pas assez de voitures identiques en vente pour donner un prix fiable. Il en faut au moins 2 : {name} de {y1} à {y2}, entre {k1} et {k2} km. {n|zero:Aucune en vente en ce moment.|one:Une seule en vente en ce moment.|other:# en vente en ce moment.}',
   'nv.aloneCap': 'La voiture identique en vente',

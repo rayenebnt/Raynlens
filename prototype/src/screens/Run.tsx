@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { CALENDAR_HREF, cx, lotHref, useApp, type Route } from '../lib/app';
-import { basisOf, heavyOf, isEarly, isValued, type Car, type Valued } from '../lib/data';
+import { basisOf, heavyOf, isEarly, isValued, kmWhyOf, type Car, type Valued } from '../lib/data';
 import { isStill } from '../lib/fx';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { noonOf } from '../lib/sales';
@@ -620,12 +620,16 @@ export function LiveTiles({ car: c }: { car: Car }) {
   const v = isValued(c) ? c : null;
   const heavy = heavyOf(c).length > 0;
   const r = heavy ? null : c.repairs;
+  // No mileage: the reason the house gives (no key, a wrong meter), as on the car's page.
+  const kmWhy = v ? null : kmWhyOf(c);
   return (
     <div className="rtiles">
       <div className="rtile is-resale">
         <p className="lbl">{t('b.resale')}</p>
         <p className={cx('rtile__v num', !v && 'is-none')}>{v ? <Hide>{f.aed(v.resale)}</Hide> : '—'}</p>
-        <p className="rtile__s">{v ? t('v.confHint', { n: v.compsTotal }) : t(`run.why.${c.none ?? 'no_km'}`)}</p>
+        <p className="rtile__s">
+          {v ? t('v.confHint', { n: v.compsTotal }) : kmWhy ? t(`run.why.km_${kmWhy}`) : t(`run.why.${c.none ?? 'no_km'}`)}
+        </p>
       </div>
       <div className="rtile is-max">
         <p className="lbl">{t('v.maxBid')}</p>
