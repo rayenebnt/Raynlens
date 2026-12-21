@@ -9,8 +9,10 @@ import { MH_PAGES } from './mh';
 import { AW_PAGES } from './aw';
 import { liteOf, markAt, priceOn, type Lite } from './lite';
 import { askOf, ASK_KEY, isMessage, type PageInfo } from './messages';
-import type { Band } from '../lib/car';
-import { EXTENSION_SERVER, keyHeaders, type Snapshot } from '../lib/snapshot';
+import { keepPlan, readSession, writeSession } from './keep';
+import { keyOf, type Band } from '../lib/car';
+import type { Plan } from '../lib/app';
+import { EXTENSION_SERVER, keyHeaders, type Snapshot, type SnapshotLot } from '../lib/snapshot';
 
 // The toolbar button opens the panel beside the page.
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -27,12 +29,17 @@ chrome.runtime.onInstalled.addListener(() => {
 /** The server's lots are read again at most this often; the bids of an open page come from the page itself. */
 const FRESH_MS = 60_000;
 
-async function readLots(): Promise<Snapshot> {
+/** The lots, as the server gives them to the account logged in from the side panel (`token`), or to a visitor. */
+async function readLots(token: string): Promise<Snapshot> {
   if (EXTENSION_SERVER) {
     try {
+      const headers = { ...keyHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
       // The server says when its lots have not changed (ETag): the browser then keeps its copy.
-      const res = await fetch(`${EXTENSION_SERVER}api/lots`, { cache: 'no-cache', credentials: 'omit', headers: keyHeaders() });
-      if (res.ok) return (await res.json()) as Snapshot;
+      const res = await fetch(`${EXTENSION_SERVER}api/lots`, { cache: 'no-cache', credentials: 'omit', headers });
+      if (res.ok) {
+        const snap = (await res.json()) as Snapshot;
+        return token ? await withAccount(snap, headers) : snap;
+      }
     } catch {
       // The server does not answer: the data the extension carries, for now.
     }
@@ -41,17 +48,41 @@ async function readLots(): Promise<Snapshot> {
   return (await res.json()) as Snapshot;
 }
 
-let lite: { at: number; data: Promise<Lite> } | null = null;
-/** The compact data of the lots: from the server when there is one, read again after a minute; else those carried. */
-function getLite(): Promise<Lite> {
+/**
+ * With an account: the car of its free analysis comes whole, and the marks follow the plan the server knows, should it
+ * have changed while the side panel was closed (a payment on the site, a subscription over, the session gone).
+ */
+async function withAccount(snap: Snapshot, headers: Record<string, string>): Promise<Snapshot> {
+  try {
+    const res = await fetch(`${EXTENSION_SERVER}api/account`, { cache: 'no-store', credentials: 'omit', headers });
+    if (!res.ok) return snap;
+    const r = (await res.json()) as { account: { plan: Plan; freeCar: string | null } | null; lot?: SnapshotLot | null };
+    if (!r.account) await writeSession('');
+    const plan: Plan = r.account?.plan ?? 'visitor';
+    await keepPlan(plan, r.account?.freeCar ?? null);
+    const open = r.account?.freeCar && r.lot ? r.lot : null;
+    return open ? { ...snap, lots: snap.lots.map((l) => (keyOf(l) === keyOf(open) ? open : l)) } : snap;
+  } catch {
+    return snap;
+  }
+}
+
+let lite: { at: number; token: string; data: Promise<Lite> } | null = null;
+/**
+ * The compact data of the lots: from the server when there is one, read again after a minute or for another account;
+ * else those carried.
+ */
+async function getLite(): Promise<Lite> {
+  const token = EXTENSION_SERVER ? await readSession().catch(() => '') : '';
   const kept = lite;
-  if (kept && (!EXTENSION_SERVER || Date.now() - kept.at < FRESH_MS)) return kept.data;
-  const read = readLots().then(liteOf);
-  // Nothing read: the last data stay, if any, and the next question tries again.
-  const data = kept ? read.catch(() => kept.data) : read;
-  lite = { at: Date.now(), data };
+  if (kept && kept.token === token && (!EXTENSION_SERVER || Date.now() - kept.at < FRESH_MS)) return kept.data;
+  const read = readLots(token).then(liteOf);
+  // Nothing read: the last data of the same account stay, if any, and the next question tries again.
+  const same = kept?.token === token ? kept : null;
+  const data = same ? read.catch(() => same.data) : read;
+  lite = { at: Date.now(), token, data };
   read.catch(() => {
-    if (lite?.data === data) lite = kept ? { at: 0, data: kept.data } : null;
+    if (lite?.data === data) lite = same ? { at: 0, token, data: same.data } : null;
   });
   return data;
 }

@@ -4,8 +4,9 @@
 // moment the data were collected. From the Raynlens server, lib/live.ts keeps them current: it changes the lists below
 // in place, then the page draws them again (useData).
 
-import { snapshot, type Snapshot, type SnapshotLot } from './snapshot';
-import { carAt, carOf, isListed, isValued, keyOf, sampleOf, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
+import { snapshot, type Pub, type Snapshot, type SnapshotLot, type Teaser } from './snapshot';
+import { carAt, carOf, isListed, isValued, keyOf, sampleOf, withPub, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
+import { openLots } from './account';
 
 export type { AuctionResult, City, Departure, NoValue, RecentSales, RepairOp, RepairPrices, ValueNote } from './snapshot';
 export * from './car';
@@ -19,6 +20,13 @@ export let SOURCES = { auction: SNAP.auction, marhaba: SNAP.marhaba ?? null, wat
 export let REPAIR_PRICES = SNAP.repairPrices;
 /** The recent sales the cars are compared with, in all (the method page); null in files written before them. */
 export let RECENT_TOTALS = SNAP.recentTotals ?? null;
+/**
+ * From the server, to a viewer without a paid plan: the totals of the site's counters, which their lots, without figures,
+ * cannot add up (lib/lot.ts). Null otherwise.
+ */
+export let TEASER: Teaser | null = SNAP.teaser ?? null;
+/** The car whose analysis everyone can open, as an example: the server's, or one of the data (lib/car.ts sampleOf). */
+export let SAMPLE_LOT = '';
 /** The year the data were first read, to tell a car's age. */
 export const DATA_YEAR = new Date(DATA_AT).getUTCFullYear();
 /** The collector has recorded the closing prices since this day: the likely price will come from them. */
@@ -72,6 +80,9 @@ export function takeAll(s: Snapshot): void {
   sheets = s.photoSheets;
   next.clear();
   for (const l of s.lots) next.set(keyOf(l), carOf(l, sheets));
+  // The car of the account's free analysis, whole (lib/account.ts), while it is in the sale.
+  for (const l of openLots()) if (next.has(keyOf(l))) next.set(keyOf(l), carOf(l, sheets));
+  TEASER = s.teaser ?? null;
   DATA_AT = Date.parse(s.at);
   SOURCES = { auction: s.auction, marhaba: s.marhaba ?? null, wataneya: s.wataneya ?? null, resale: s.resale };
   REPAIR_PRICES = s.repairPrices;
@@ -89,15 +100,22 @@ export function takeLots(lots: SnapshotLot[], drop: (number | string)[]): void {
 
 /**
  * A new bid on an Emirates Auction lot: the car's figures at its price, and its end, which a late bid pushes back. True
- * when its price moved.
+ * when its price moved. To a viewer without a paid plan, the server adds what anyone may know of the car at that price
+ * (`pub`); a car without its figures stays so.
  */
-export function takeBid(id: number, price: number | null, bids: number, endsAt: string | null): boolean {
+export function takeBid(id: number, price: number | null, bids: number, endsAt: string | null, pub?: Pub): boolean {
   const c = next.get(String(id));
   if (!c) return false;
-  const moved = carAt(c, price ?? c.bid, bids);
+  let moved = carAt(c, price ?? c.bid, bids);
+  if (pub) moved = withPub({ ...moved, pub: c.pub?.hidden ? { ...pub, hidden: true } : pub });
   const ends = endsAt ? Date.parse(endsAt) : c.endsAt;
   next.set(c.id, ends === moved.endsAt ? moved : { ...moved, endsAt: ends });
   return price !== null && price !== c.bid;
+}
+
+/** The counters' totals changed (the server sends them as the deals move). */
+export function takeTeaser(t: Teaser | null): void {
+  TEASER = t;
 }
 
 /** When the server last read the sale. */
@@ -110,8 +128,8 @@ publish();
 
 export const specGroup = (s: Specs): SpecGroup => s;
 
-/** The car whose analysis everyone can open, as an example (lib/car.ts). It stays the same for the whole visit. */
-export const SAMPLE_LOT: string = sampleOf(CARS);
+// The example stays the same for the whole visit: the server keeps the one it gave whole while the visit lasts.
+SAMPLE_LOT = SNAP.sample ?? sampleOf(CARS);
 
 /** The cars a first visit already follows, so the watchlist shows what it does: one of each band, open as long as possible. */
 export const SAMPLE_WATCH: string[] = (() => {

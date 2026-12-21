@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ACCOUNT_HREF, ALERTS_HREF, BOUGHT_HREF, CALENDAR_HREF, cx, EXTENSION_HREF, GUIDE_HREF, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
 import { DATA_AT } from '../lib/data';
+import { ACCOUNTS_ON } from '../lib/account';
 import { useLive } from '../lib/live';
 import { useDue, useUnread } from '../lib/unread';
 import { Icon, LangToggle, Logo } from './bits';
@@ -206,12 +207,16 @@ export function Footer() {
           <a href={EXTENSION_HREF}>{t('xs.link')}</a>
         </nav>
         <p>{t('foot.legal')}</p>
-        <p>
-          {state === 'file' ? t('foot.proto', { date: f.long(DATA_AT) }) : t('foot.live')}{' '}
-          <a className="foot__a" href={MESSAGES_HREF}>
-            {t('ms.footLink')}
-          </a>
-        </p>
+        {ACCOUNTS_ON ? (
+          <p>{t('rx.foot')}</p>
+        ) : (
+          <p>
+            {state === 'file' ? t('foot.proto', { date: f.long(DATA_AT) }) : t('foot.live')}{' '}
+            <a className="foot__a" href={MESSAGES_HREF}>
+              {t('ms.footLink')}
+            </a>
+          </p>
+        )}
       </div>
     </footer>
   );

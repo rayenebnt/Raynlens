@@ -15,11 +15,11 @@ import {
   TARGET_MARGIN,
   type CostBasis,
   type DepositRule,
-} from './money';
-import type { City, Comparable, Confidence, Fees, House, NoValue, PhotoSheets, PhotoSpot, RecentSales, Repairs, SnapshotLot, ValueNote } from './snapshot';
-import { carName, makeModel } from './makes';
+} from './money.ts';
+import type { City, Comparable, Confidence, Fees, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, ResaleValue, SnapshotLot, ValueNote } from './lot.ts';
+import { carName, makeModel } from './makes.ts';
 
-export type { House } from './snapshot';
+export type { House } from './lot.ts';
 
 export type Conf = Confidence;
 /** GCC, imported from the US, imported from elsewhere, or not said by the site. */
@@ -173,6 +173,12 @@ export interface Car {
    * offer to make. Null for any other car.
    */
   later: Later | null;
+  /**
+   * From the server, to a viewer without a paid plan: what anyone may know of the analysis (lib/lot.ts). With `hidden`,
+   * the car's figures are stand-ins (standIn): only their length shows, blurred, and its verdict, its confidence and
+   * whether its bid is early come from here. Its `rank` orders the lists, its `deal` the counters. Null otherwise.
+   */
+  pub: Pub | null;
 }
 
 /** The value of a car of a live sale that waits for a price, or of a car sold by sealed offers. */
@@ -289,7 +295,8 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
   const step = l.step ?? 100;
   const repairs = l.repairs ?? null;
   const basis: CostBasis = { fees, vat, city: l.city, repairs: repairs?.cost ?? null };
-  const r = l.resale;
+  const pub = l.pub ?? null;
+  const r = pub?.hidden ? standIn(l, pub) : l.resale;
   // One name per make for every house (lib/makes.ts).
   const mm = makeModel(l.make ?? '', l.model ?? '');
   const name = carName(mm.make, mm.model) || l.title.replace(/^\d{4}\s+/, '');
@@ -358,6 +365,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     score: null,
     band: 'none',
     later: null,
+    pub,
   };
   if (r.value === null || r.conf === null) return priced(car, bid, l.bids);
   const value: Later = {
@@ -377,10 +385,33 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
 function priced(c: Car, bid: number, bids: number): Car {
   const basis = basisOf(c);
   const out: Car = { ...c, bid, bids, costs: costsAt(basis, bid) };
-  if (c.resale === null || c.conf === null) return out;
+  if (c.resale === null || c.conf === null) return withPub(out);
   const margin = marginAt(basis, c.resale, bid);
   const score = scoreOf(margin, c.conf);
-  return { ...out, profit: profitAt(basis, c.resale, bid), margin, score, band: bandOf(score) };
+  return withPub({ ...out, profit: profitAt(basis, c.resale, bid), margin, score, band: bandOf(score) });
+}
+
+/** Scores in a list from the server are places, the best first, turned into numbers that sort the same way. */
+const RANKED = 1_000_000;
+
+/**
+ * A car as the server says it to a viewer without a paid plan: its place in the lists for its score, and without its
+ * figures, its verdict too. A stand-in value gives its figures their length, nothing else.
+ */
+export function withPub(c: Car): Car {
+  const p = c.pub;
+  if (!p) return c;
+  const score = c.score === null ? null : p.rank === null ? c.score : RANKED - p.rank;
+  return p.hidden ? { ...c, score, band: c.resale === null ? 'none' : p.band } : { ...c, score };
+}
+
+/**
+ * The value a car without its figures is drawn with: about what its bid suggests, so that the blurred figures have the
+ * length of real ones. Nothing is read from it: the verdict, the confidence and the early bid are the server's.
+ */
+function standIn(l: SnapshotLot, p: Pub): ResaleValue {
+  const v = Math.round((Math.max(l.price ?? 0, 20_000) * 1.3) / 500) * 500;
+  return { ...l.resale, value: v, low: Math.round(v * 0.92), high: Math.round(v * 1.08), conf: p.conf ?? 'medium', none: null, comps: [] };
 }
 
 /**
@@ -409,7 +440,7 @@ function atPrice(c: Car, bid: number): Car {
  * profit at that bid would be the best case of an opening bid. The site then shows no profit for it, only the max bid.
  */
 export const isEarlyBid = (bid: number, maxBid: number) => maxBid > 0 && bid < maxBid * 0.5;
-export const isEarly = (c: Car) => isValued(c) && isEarlyBid(c.bid, c.maxBid);
+export const isEarly = (c: Car) => (c.pub?.hidden ? c.pub.early && isValued(c) : isValued(c) && isEarlyBid(c.bid, c.maxBid));
 
 /** Within one verdict, the cars whose bid has already climbed come first. */
 export const byEarly = (a: Car, b: Car) => Number(isEarly(a)) - Number(isEarly(b));
@@ -549,7 +580,7 @@ export interface Watch {
 export function watchOuts(c: Car): Watch[] {
   const out: Watch[] = [];
   const said = (re: RegExp) => [c.title, ...c.notes, ...c.defects].some((x) => re.test(x));
-  if (isValued(c) && c.bid > c.maxBid) out.push({ key: 'over', level: 'risky' });
+  if (isValued(c) && !c.pub?.hidden && c.bid > c.maxBid) out.push({ key: 'over', level: 'risky' });
   if (c.flags.includes('salvage') || said(/\bscrap\b|\bsalvage\b/i)) out.push({ key: 'scrap', level: 'risky' });
   if (said(/without (documents|papers)/i)) out.push({ key: 'noDocs', level: 'risky' });
   const risks = c.repairs?.risks ?? [];

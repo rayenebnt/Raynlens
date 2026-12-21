@@ -1,4 +1,5 @@
 // A copy of the database once a day, compressed, on the same disk (BACKUP_DIR): the last BACKUP_KEEP copies are kept.
+// The accounts' database (src/accounts.ts) is copied the same way, under its own name.
 // SQLite's own backup reads the database as it stands at one moment, on another connection and off the server's thread:
 // the collection and the site go on while it copies. The copy is made in the machine's temporary folder, then compressed
 // onto the disk: the disk never holds the whole uncompressed copy.
@@ -9,7 +10,8 @@ import { backup, DatabaseSync } from 'node:sqlite';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
 
-const NAME = /^raynlens-(\d{4}-\d{2}-\d{2})\.db\.gz$/;
+/** A copy's name: the database's (raynlens, accounts), then the day. */
+const nameOf = (prefix: string) => new RegExp(`^${prefix}-(\\d{4}-\\d{2}-\\d{2})\\.db\\.gz$`);
 /** A copy is due once the last one is this old. */
 const EVERY_MS = 24 * 3_600_000 - 30 * 60_000;
 /** How often the server looks whether one is due; the first look comes a little after the start. */
@@ -25,10 +27,13 @@ export interface BackupOptions {
   now?: () => Date;
   /** Where the uncompressed copy waits to be compressed: the machine's temporary folder by default. */
   scratch?: string;
+  /** The copies' name before the day: raynlens by default. Letters and digits only. */
+  prefix?: string;
 }
 
 /** The copies there are, the newest first. */
-export function backupsIn(dir: string): { name: string; at: number; size: number }[] {
+export function backupsIn(dir: string, prefix = 'raynlens'): { name: string; at: number; size: number }[] {
+  const NAME = nameOf(prefix);
   let names: string[];
   try {
     names = readdirSync(dir);
@@ -48,8 +53,10 @@ export function backupsIn(dir: string): { name: string; at: number; size: number
 export async function backupNow(o: BackupOptions): Promise<string> {
   const now = (o.now ?? (() => new Date()))();
   mkdirSync(o.dir, { recursive: true });
-  const name = `raynlens-${now.toISOString().slice(0, 10)}.db.gz`;
-  const raw = join(o.scratch ?? tmpdir(), `raynlens-backup-${process.pid}-${Date.now()}.db`);
+  const prefix = o.prefix ?? 'raynlens';
+  if (!/^[a-z0-9]+$/i.test(prefix)) throw new Error(`backup: bad name ${prefix}`);
+  const name = `${prefix}-${now.toISOString().slice(0, 10)}.db.gz`;
+  const raw = join(o.scratch ?? tmpdir(), `${prefix}-backup-${process.pid}-${Date.now()}.db`);
   const part = join(o.dir, `.${name}.part`);
   const source = new DatabaseSync(o.dbPath, { readOnly: true });
   try {
@@ -65,7 +72,7 @@ export async function backupNow(o: BackupOptions): Promise<string> {
     rmSync(raw, { force: true });
     rmSync(part, { force: true });
   }
-  for (const old of backupsIn(o.dir).slice(Math.max(1, o.keep))) rmSync(join(o.dir, old.name), { force: true });
+  for (const old of backupsIn(o.dir, prefix).slice(Math.max(1, o.keep))) rmSync(join(o.dir, old.name), { force: true });
   return name;
 }
 
@@ -75,13 +82,13 @@ export function startBackups(o: BackupOptions) {
   let running = false;
   const look = async () => {
     if (running) return;
-    const last = backupsIn(o.dir)[0];
+    const last = backupsIn(o.dir, o.prefix)[0];
     if (last && Date.now() - last.at < EVERY_MS) return;
     running = true;
     const t0 = Date.now();
     try {
       const name = await backupNow(o);
-      const size = backupsIn(o.dir).find((b) => b.name === name)?.size ?? 0;
+      const size = backupsIn(o.dir, o.prefix).find((b) => b.name === name)?.size ?? 0;
       o.log(`backup: ${name} (${(size / 1e6).toFixed(1)} MB, ${((Date.now() - t0) / 1000).toFixed(1)} s) in ${o.dir}`);
     } catch (err) {
       o.log(`backup: failed: ${(err as Error).message}`);

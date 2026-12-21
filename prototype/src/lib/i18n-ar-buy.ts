@@ -38,7 +38,7 @@ export const AR_BY: Record<ByKey, string> = {
   'by.errAt': 'أدخل تاريخاً ووقتاً مضيا.',
   'by.saved': 'أُضيفت إلى مشترياتك.',
   'by.changed': 'عُدّل الشراء.',
-  'by.proto': 'نموذج أولي: لا يُرسَل شيء إلى دار المزاد.',
+  'by.proto': 'لا يُرسَل شيء إلى دار المزاد.',
   'by.wonOn': 'ربحتها في {day} بـ {aed}',
   'by.edit': 'تعديل',
   'by.drop': 'إزالة',

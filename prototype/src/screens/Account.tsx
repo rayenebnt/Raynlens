@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { CAR_BY_ID } from '../lib/data';
+import { ACCOUNTS_ON, goPortal } from '../lib/account';
 import {
+  accountErrKey,
   ALERTS_HREF,
   cx,
   emailOf,
@@ -31,6 +33,25 @@ import { countMine, MineAlert, MineSummary } from './list/Mine';
 // The account: the plan and its renewal, the invoices, the preferences.
 // A subscription bought in the app is managed by Apple or Google: the page says so and shows the way,
 // it does not change it.
+// With real accounts (lib/account.ts), Stripe's customer portal holds the invoices, the card, the change of plan and the
+// cancellation: the page leads there.
+
+/** Stripe's customer portal: the browser goes there; a refusal shows as a message. */
+function usePortal(): { busy: boolean; go(): void } {
+  const { t, say } = useApp();
+  const [busy, setBusy] = useState(false);
+  return {
+    busy,
+    go: () => {
+      if (busy) return;
+      setBusy(true);
+      goPortal().catch((err: unknown) => {
+        setBusy(false);
+        say(t(accountErrKey(err)));
+      });
+    },
+  };
+}
 
 /** Pro · Monthly, Merchant, 24-hour pass… */
 export function planName(a: Account, t: T): string {
@@ -101,7 +122,7 @@ function AccountBody() {
       <div className="almain">
         <PlanCard now={now} />
         <MineCard />
-        {isPaid(account.plan) && <Invoices now={now} />}
+        {ACCOUNTS_ON ? account.portal && <InvoicesReal /> : isPaid(account.plan) && <Invoices now={now} />}
       </div>
       <aside className="alside">
         <Prefs />
@@ -150,6 +171,7 @@ type SheetKind = 'cancel' | 'toPro' | 'store' | null;
 function PlanCard({ now }: { now: number }) {
   const { t, f, account: a, open, setEnds, setToPro, say } = useApp();
   const [sheet, setSheet] = useState<SheetKind>(null);
+  const portal = usePortal();
   const paid = isPaid(a.plan);
   const pass = a.plan === 'day' || a.plan === 'week';
   const sub = a.plan === 'pro' || a.plan === 'merchant';
@@ -176,6 +198,10 @@ function PlanCard({ now }: { now: number }) {
     status = t('ac.st.toPro', { date });
     tone = 'warn';
   }
+  if (sub && a.late) {
+    status = t('rx.late');
+    tone = 'warn';
+  }
 
   const lines: string[] = [];
   if (a.plan === 'free') lines.push(t('ac.free'));
@@ -188,6 +214,7 @@ function PlanCard({ now }: { now: number }) {
     else if (a.plan === 'merchant' && a.toPro)
       lines.push(t('ac.toProD', { date, aed: f.aed(priceOf({ plan: 'pro', billing: 'month' }, a)) }));
     else lines.push(t('ac.next', { date }));
+    if (a.late) lines.push(t('rx.lateD', { plan: word }));
   }
 
   const merchantLink = (
@@ -203,7 +230,22 @@ function PlanCard({ now }: { now: number }) {
   );
   let acts = null;
   let note: string | null = null;
-  if (!paid) {
+  // Real accounts: Stripe's portal changes, cancels or renews a subscription.
+  const manage = (
+    <button type="button" className="btn btn--line" data-send={portal.busy ? 'busy' : undefined} aria-busy={portal.busy || undefined} onClick={portal.go}>
+      <Icon name="card" size={18} />
+      {t(a.late ? 'rx.lateBtn' : 'rx.manage')}
+    </button>
+  );
+  if (ACCOUNTS_ON && sub) {
+    acts = (
+      <>
+        {a.plan === 'merchant' && merchantLink}
+        {manage}
+      </>
+    );
+    note = t('rx.manageD');
+  } else if (!paid) {
     acts = (
       <>
         <button type="button" className="btn btn--pri" onClick={() => checkout('pro')}>
@@ -324,7 +366,13 @@ function PlanCard({ now }: { now: number }) {
           </p>
         )}
       </div>
-      {paid && (
+      {paid && ACCOUNTS_ON && (
+        <p className="acplan__via">
+          <Icon name="card" size={18} />
+          <span>{t('rx.viaCard')}</span>
+        </p>
+      )}
+      {paid && !ACCOUNTS_ON && (
         <p className="acplan__via">
           <Icon name={a.via === 'card' ? 'card' : 'phone'} size={18} />
           <span>{t(a.via === 'card' ? 'ac.viaCard' : a.via === 'apple' ? 'ac.viaApple' : 'ac.viaGoogle')}</span>
@@ -443,6 +491,28 @@ function StoreSheet({ onClose }: { onClose(): void }) {
 }
 
 // ---------------------------------------------------------------- invoices
+
+/** Real accounts: the invoices are on Stripe's secure page. */
+function InvoicesReal() {
+  const { t } = useApp();
+  const portal = usePortal();
+  return (
+    <section className="acard" aria-labelledby="ac-inv">
+      <header>
+        <h2 className="acard__t" id="ac-inv">
+          {t('ac.invT')}
+        </h2>
+      </header>
+      <p className="acard__d">{t('rx.invD')}</p>
+      <div className="acplan__acts">
+        <button type="button" className="btn btn--line" data-send={portal.busy ? 'busy' : undefined} aria-busy={portal.busy || undefined} onClick={portal.go}>
+          <Icon name="doc" size={18} />
+          {t('rx.invSee')}
+        </button>
+      </div>
+    </section>
+  );
+}
 
 function Invoices({ now }: { now: number }) {
   const { t, f, account: a, say } = useApp();
@@ -597,6 +667,8 @@ function AccountCard() {
   // With the effects, the delete is held down: it fills, and empties if let go too soon.
   const hold = useHold(deleteAccount);
   const store = isPaid(a.plan) && a.via !== 'card';
+  // Real accounts: a subscription stops first (Stripe's portal); the account goes once its paid period is over.
+  const subscribed = ACCOUNTS_ON && (a.plan === 'pro' || a.plan === 'merchant');
   return (
     <section className="alcard" aria-labelledby="ac-acct">
       <h2 className="alcard__t" id="ac-acct">
@@ -623,16 +695,24 @@ function AccountCard() {
           <div className="dlg">
             <p className="dlg__lead">{t('ac.deleteD')}</p>
             {isPaid(a.plan) && (
-              <p className={store ? 'warnbox' : 'dlg__line'}>
-                {store ? t('ac.deleteStore', { store: a.via === 'apple' ? 'App Store' : 'Google Play' }) : t('ac.deleteSub')}
+              <p className={store || subscribed ? 'warnbox' : 'dlg__line'}>
+                {store
+                  ? t('ac.deleteStore', { store: a.via === 'apple' ? 'App Store' : 'Google Play' })
+                  : subscribed
+                    ? t('rx.deleteSub')
+                    : ACCOUNTS_ON
+                      ? t('rx.deletePass')
+                      : t('ac.deleteSub')}
               </p>
             )}
             <button type="button" className="btn btn--pri btn--block" onClick={() => setAsking(false)}>
               {t('ac.keep')}
             </button>
-            <button type="button" {...hold.props} className={cx('btn btn--danger btn--block', hold.props.className)}>
-              {t(hold.holds ? 'fx.hold' : 'ac.deleteYes')}
-            </button>
+            {!subscribed && (
+              <button type="button" {...hold.props} className={cx('btn btn--danger btn--block', hold.props.className)}>
+                {t(hold.holds ? 'fx.hold' : 'ac.deleteYes')}
+              </button>
+            )}
           </div>
         </Sheet>
       )}

@@ -1,4 +1,4 @@
-import { CARS, type Car } from '../lib/data';
+import { CARS, TEASER, type Car } from '../lib/data';
 import { useLive } from '../lib/live';
 import { cx, lotHref, saleDayHref, useApp } from '../lib/app';
 import { carsOfSale, noonOf, openSales, type Sale } from '../lib/sales';
@@ -36,10 +36,35 @@ function useAllDeals(cars: readonly Car[]): Deal[] {
  * A total of good deals as this person may see it. Exact, unless it would give away a figure their plan hides: with a
  * single locked deal in it, the total less the deals they see is that deal's profit, so it shows hidden like that
  * profit. `strict` hides it as soon as one deal is locked: the calendar's day totals, which the tape above adds up.
+ *
+ * With real accounts, the server sends a viewer without a paid plan the lots without their figures: their total cannot
+ * be added up here. The server's own total of the `scope` (every sale's, or one sale's) stands in, rounded to the
+ * thousand, when enough deals make it up that none can be worked out (lib/lot.ts, Teaser); else it shows hidden.
  */
-export function TotalOf({ deals, format, strict = false }: { deals: readonly Deal[]; format: (n: number) => string; strict?: boolean }) {
+export function TotalOf({
+  deals,
+  format,
+  strict = false,
+  scope = 'all',
+}: {
+  deals: readonly Deal[];
+  format: (n: number) => string;
+  strict?: boolean;
+  scope?: Sale | 'all';
+}) {
   const { canSee } = useApp();
   const locked = deals.filter((d) => !canSee(d.car.id)).length;
+  const blind = deals.some((d) => d.car.pub?.hidden);
+  if (blind) {
+    const told = TEASER ? (scope === 'all' ? TEASER.grab : (TEASER.sales[scope.key] ?? null)) : null;
+    return (
+      <LockSr.Provider value="gain.lockSr">
+        <Locked on={told === null}>
+          <RollHide value={told ?? totalOf(deals)} format={format} />
+        </Locked>
+      </LockSr.Provider>
+    );
+  }
   return (
     <LockSr.Provider value="gain.lockSr">
       <Locked on={strict ? locked > 0 : locked === 1}>
@@ -66,14 +91,14 @@ function SaleTape({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
   const deals = useAllDeals(carsOfSale(sale));
   if (!deals.length) return null;
-  return <Tape deals={deals} title={t('gain.sale', { day: f.day(noonOf(sale.id)) })} />;
+  return <Tape deals={deals} scope={sale} title={t('gain.sale', { day: f.day(noonOf(sale.id)) })} />;
 }
 
 function NextTape() {
   const { t, f } = useApp();
   const { sale, deals } = useNextDeals();
   if (!sale) return null;
-  return <Tape deals={deals} title={t('gain.sale', { day: f.day(noonOf(sale.id)) })} href={saleDayHref(sale.id, sale.house)} />;
+  return <Tape deals={deals} scope={sale} title={t('gain.sale', { day: f.day(noonOf(sale.id)) })} href={saleDayHref(sale.id, sale.house)} />;
 }
 
 function AllTape() {
@@ -83,7 +108,7 @@ function AllTape() {
   return <Tape deals={deals} title={t('gain.all')} />;
 }
 
-function Tape({ deals, title, href }: { deals: Deal[]; title: string; href?: string }) {
+function Tape({ deals, title, href, scope = 'all' }: { deals: Deal[]; title: string; href?: string; scope?: Sale | 'all' }) {
   const { t, f } = useApp();
   const { state } = useLive();
   const live = state === 'file' || state === 'live';
@@ -99,7 +124,7 @@ function Tape({ deals, title, href }: { deals: Deal[]; title: string; href?: str
             <span className="sr">{title}</span>
           </p>
           <p className="tape__v num">
-            <TotalOf deals={deals} format={(n) => f.aed(n)} />
+            <TotalOf deals={deals} format={(n) => f.aed(n)} scope={scope} />
           </p>
           <p className="tape__d">
             {href ? (

@@ -6,9 +6,11 @@
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
+//   /api/auth/…, /api/account, /api/pay/…, /api/stripe/webhook   the accounts and payments, once on (src/account-routes.ts)
 // With an access code (RAYNLENS_KEY), /api/ answers only a request that carries it: in the X-Raynlens-Key header (the
 // extension), in the address (?key=, the extension's live channel), or in the cookie the site gets when the code is
-// typed in (/?key=…, which then goes back to /).
+// typed in (/?key=…, which then goes back to /). Stripe's notices, and the buyer it sends back, come without it.
+// Once the accounts are on, a viewer without a paid plan gets the analyses without their figures (src/access.ts).
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
@@ -16,8 +18,10 @@ import type { AddressInfo } from 'node:net';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
+import type { AccountRoutes, Reply } from './account-routes.ts';
+import type { Access, PubChange } from './access.ts';
 import type { Admin } from './admin.ts';
-import type { Feed, FeedEvent } from './feed.ts';
+import type { Change, Feed, FeedEvent } from './feed.ts';
 import type { Photos } from './photos.ts';
 
 const TYPES: Record<string, string> = {
@@ -53,6 +57,8 @@ const PAGE_POLICY =
 
 /** Tells the site its data come from this server (lib/snapshot.ts reads it). */
 const LIVE_META = '<meta name="raynlens:api" content="api/">';
+/** Tells the site the accounts and payments are real (lib/account.ts reads it). */
+const ACCOUNTS_META = '<meta name="raynlens:accounts" content="on">';
 
 const HEARTBEAT_MS = 20_000;
 const STATUS_MS = 30_000;
@@ -70,6 +76,8 @@ export interface WebOptions {
   status: () => Record<string, unknown>;
   /** The move to a new server: with ADMIN_KEY only. */
   admin?: Admin | null;
+  /** The accounts, once on: who asks, and what of the analyses they may see. */
+  accounts?: { routes: AccountRoutes; access: Access } | null;
   log: (msg: string) => void;
 }
 
@@ -121,7 +129,7 @@ function codesOf(req: IncomingMessage, url: URL): string[] {
 }
 
 /** A change as a server-sent event. */
-const eventText = (e: Pick<FeedEvent, 'id' | 'change'>) => {
+const eventText = (e: { id: string; change: Change | PubChange }) => {
   const { type, ...data } = e.change;
   return `id: ${e.id}\nevent: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
 };
@@ -131,7 +139,9 @@ export function createWeb(o: WebOptions) {
   const key = o.key ?? '';
   /** Whether a request may have the data. */
   const opened = (req: IncomingMessage, url: URL) => !key || codesOf(req, url).some((c) => sameCode(c, key));
-  let lotsPack: Packed | null = null;
+  const acc = o.accounts ?? null;
+  /** The lots as each kind of viewer gets them: all of them whole, or without their figures. */
+  const lotsPacks = new Map<'all' | 'full' | 'locked', Packed>();
   const files = new Map<string, Packed & { mtime: number; type: string }>();
   const followers = new Set<ServerResponse>();
 
@@ -144,13 +154,27 @@ export function createWeb(o: WebOptions) {
   const json = (req: IncomingMessage, res: ServerResponse, status: number, data: unknown, headers: Record<string, string> = {}) =>
     send(req, res, status, { 'Content-Type': TYPES['.json']!, 'Cache-Control': 'no-store', ...corsFor(req), ...headers }, JSON.stringify(data));
 
-  function lots(req: IncomingMessage, res: ServerResponse) {
-    const key = o.feed.cursor;
-    if (lotsPack?.key !== key) lotsPack = { key, raw: Buffer.from(JSON.stringify(o.feed.snapshot())) };
-    const etag = `"${key}"`;
-    const base = { ETag: etag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding', ...corsFor(req) };
+  /** The lots for this request: every one whole without accounts or with a paid plan, else without their figures. */
+  function packFor(req: IncomingMessage, url: URL): { kind: 'all' | 'full' | 'locked'; pack: Packed } {
+    const kind = !acc ? 'all' : acc.routes.viewerOf(req, url).full ? 'full' : 'locked';
+    const made = kind === 'all' ? { key: o.feed.cursor, snap: null } : kind === 'full' ? acc!.access.full() : acc!.access.locked();
+    let pack = lotsPacks.get(kind);
+    if (pack?.key !== made.key) {
+      pack = { key: made.key, raw: Buffer.from(JSON.stringify(made.snap ?? o.feed.snapshot())) };
+      lotsPacks.set(kind, pack);
+    }
+    return { kind, pack };
+  }
+
+  function lots(req: IncomingMessage, res: ServerResponse, url: URL) {
+    const { kind, pack } = packFor(req, url);
+    const etag = `"${kind === 'all' ? '' : `${kind}-`}${pack.key}"`;
+    // With accounts, the answer depends on who asks: no cache shares it.
+    const base = acc
+      ? { ETag: etag, 'Cache-Control': 'private, no-cache', Vary: 'Accept-Encoding, Cookie, Authorization', ...corsFor(req) }
+      : { ETag: etag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding', ...corsFor(req) };
     if (req.headers['if-none-match'] === etag) return send(req, res, 304, base);
-    const { body, encoding } = encoded(lotsPack, String(req.headers['accept-encoding'] ?? ''));
+    const { body, encoding } = encoded(pack, String(req.headers['accept-encoding'] ?? ''));
     send(req, res, 200, { ...base, 'Content-Type': TYPES['.json']!, ...(encoding ? { 'Content-Encoding': encoding } : {}) }, body);
   }
 
@@ -171,19 +195,53 @@ export function createWeb(o: WebOptions) {
         res.destroy();
         return;
       }
-      res.write(text);
+      if (!res.writableEnded) res.write(text);
     };
     const status = () => write(`event: status\ndata: ${JSON.stringify(o.status())}\n\n`);
+    // Who follows: with accounts, a viewer without a paid plan gets the changes without the figures (src/access.ts).
+    let viewer = acc ? acc.routes.viewerOf(req, url) : null;
+    const locked = () => acc !== null && viewer !== null && !viewer.full;
+    let teased = '';
+    /** The totals of the counters, when they moved: a viewer without the figures cannot add them up. */
+    const tease = () => {
+      if (!locked()) return;
+      const text = JSON.stringify(acc!.access.teaser());
+      if (text === teased) return;
+      teased = text;
+      write(`event: teaser\ndata: ${text}\n\n`);
+    };
+    const out = (e: FeedEvent) => {
+      if (!locked()) return write(eventText(e));
+      // The free analysis may have been chosen since the connection opened: its car goes whole, whenever it changes.
+      const open = e.change.type === 'lots' ? acc!.routes.viewerOf(req, url).open : viewer!.open;
+      write(eventText({ id: e.id, change: acc!.access.change(e, open) }));
+    };
     write('retry: 3000\n\n');
     // Catch up from where the browser stands: the cursor it was given with the lots, or the last event it saw.
     const cursor = String(req.headers['last-event-id'] ?? url.searchParams.get('since') ?? '');
     const missed = cursor ? o.feed.after(cursor) : null;
     if (missed === null) write(eventText({ id: o.feed.cursor, change: { type: 'reload' } }));
-    else for (const e of missed) write(eventText(e));
+    else for (const e of missed) out(e);
     status();
-    const unsubscribe = o.feed.subscribe((e) => write(eventText(e)));
+    tease();
+    const unsubscribe = o.feed.subscribe((e) => {
+      out(e);
+      tease();
+    });
     const beat = setInterval(() => write(': still here\n\n'), HEARTBEAT_MS);
-    const tell = setInterval(status, STATUS_MS);
+    const tell = setInterval(() => {
+      status();
+      if (!acc || !viewer) return;
+      const now = acc.routes.viewerOf(req, url);
+      if (now.full !== viewer.full || now.account?.id !== viewer.account?.id) {
+        // What the viewer may see changed (paid, a pass over, logged out): the lots are read again, then a new connection.
+        write(eventText({ id: o.feed.cursor, change: { type: 'reload' } }));
+        res.end();
+        return;
+      }
+      viewer = now;
+      tease();
+    }, STATUS_MS);
     const done = () => {
       unsubscribe();
       clearInterval(beat);
@@ -240,7 +298,7 @@ export function createWeb(o: WebOptions) {
     let f = files.get(path);
     if (!f || f.mtime !== info.mtimeMs) {
       let raw = await readFile(path);
-      if (rel === '/index.html') raw = Buffer.from(raw.toString('utf8').replace('</head>', `${LIVE_META}\n</head>`));
+      if (rel === '/index.html') raw = Buffer.from(raw.toString('utf8').replace('</head>', `${LIVE_META}\n${acc ? `${ACCOUNTS_META}\n` : ''}</head>`));
       f = { key: path, raw, mtime: info.mtimeMs, type };
       files.set(path, f);
     }
@@ -264,19 +322,40 @@ export function createWeb(o: WebOptions) {
     if (req.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
       return send(req, res, 204, {
         ...corsFor(req),
-        'Access-Control-Allow-Methods': 'GET, HEAD',
-        'Access-Control-Allow-Headers': 'Last-Event-ID, If-None-Match, X-Raynlens-Key',
+        'Access-Control-Allow-Methods': acc ? 'GET, HEAD, POST' : 'GET, HEAD',
+        'Access-Control-Allow-Headers': `Last-Event-ID, If-None-Match, X-Raynlens-Key${acc ? ', Content-Type, Authorization' : ''}`,
         'Access-Control-Max-Age': '86400',
       });
     }
-    if (req.method !== 'GET' && req.method !== 'HEAD') return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': TYPES['.txt']! }, 'Only GET and HEAD.\n');
     const p = url.pathname;
+    const posting = acc !== null && req.method === 'POST' && p.startsWith('/api/');
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting) {
+      req.resume();
+      return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': TYPES['.txt']! }, 'Only GET and HEAD.\n');
+    }
     if (p === '/health') return send(req, res, 200, { 'Content-Type': TYPES['.txt']!, 'Cache-Control': 'no-store' }, 'ok\n');
-    if (p.startsWith('/api/') && !opened(req, url)) return json(req, res, 401, { error: 'key' });
+    // Stripe's notices, and the buyer Stripe sends back (from another site: the code's cookie stays behind), come without it.
+    const fromStripe = acc !== null && (p === '/api/stripe/webhook' || p === '/api/pay/done');
+    if (p.startsWith('/api/') && !fromStripe && !opened(req, url)) {
+      req.resume();
+      return json(req, res, 401, { error: 'key' });
+    }
     if (key && (p === '/' || p === '/index.html') && url.searchParams.has('key')) return enter(req, res, url);
     // The site's own copy of the data, if it has one, would give them without the code.
     if (key && p.startsWith('/data/')) return send(req, res, 404, { 'Content-Type': TYPES['.txt']! }, 'Not found.\n');
-    if (p === '/api/lots') return lots(req, res);
+    if (acc && p.startsWith('/api/')) {
+      const reply: Reply = {
+        json: (status, data, headers) => json(req, res, status, data, headers),
+        redirect: (location, headers) =>
+          send(req, res, 303, { Location: location, 'Cache-Control': 'no-store', 'Content-Type': TYPES['.txt']!, ...headers }),
+      };
+      if (await acc.routes.handle(req, url, reply)) return;
+      if (posting) {
+        req.resume();
+        return json(req, res, 404, { error: 'not_found' });
+      }
+    }
+    if (p === '/api/lots') return lots(req, res, url);
     if (p === '/api/live') return live(req, res, url);
     if (p === '/api/status') return json(req, res, 200, o.status());
     if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not_found' });

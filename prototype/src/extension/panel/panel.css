@@ -254,6 +254,13 @@
   color: var(--ink-2);
   font-size: 12px;
 }
+.xp-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+  margin-top: 4px;
+}
 .xp .toasts {
   bottom: 16px;
 }

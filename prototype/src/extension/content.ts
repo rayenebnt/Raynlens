@@ -557,9 +557,12 @@ function rollIn(root: ParentNode, id: string, first: boolean, calm: boolean) {
 /** The lot whose box showed last: a new one enters with the effects. */
 let entered = '';
 
+/** The figures of a lot show: the plan opens them (state.ts), and the data have them (the server leaves them out for an
+ *  account without a subscription: the verdict only). */
+const shows = (id: string) => seesFigures(state, id, lite?.sample ?? '') && !lite?.lots[id]?.pub;
+
 /** A good deal whose figures show, on a value of some confidence: the box gets a green edge. */
-const isWin = (id: string, m: Mark) =>
-  m.band === 'good' && !m.sealed && m.conf !== 'low' && !m.early && seesFigures(state, id, lite?.sample ?? '');
+const isWin = (id: string, m: Mark) => m.band === 'good' && !m.sealed && m.conf !== 'low' && !m.early && shows(id);
 
 /** After the box of a lot is painted: its profit rolls to its value. A value of low confidence shows at once. */
 function afterBox(host: Element, id: string, m: Mark | null) {
@@ -604,7 +607,7 @@ function badgeOnly(id: string, m: Mark, unpriced: boolean): string {
       `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(unpriced ? 'bandShort.noPrice' : 'bandShort.none'))}</span></div>`
     );
   }
-  const max = seesFigures(state, id, lite?.sample ?? '') && m.maxBid > 0 ? m.maxBid : null;
+  const max = shows(id) && m.maxBid > 0 ? m.maxBid : null;
   // Sealed offers (Al Wataneya): no score, the max offer to make.
   if (m.sealed) {
     const said = [`Raynlens · ${t('band.sealed')}`, max === null ? '' : `${t('t.maxOffer')} ${f.aed(max)}`].filter(Boolean).join(' · ');
@@ -881,7 +884,7 @@ function critHtml(lot: LiteLot, price: number): string {
 }
 
 function verdictHtml(id: string, lot: LiteLot, m: Verdict, onPage: number | null): string {
-  const locked = !seesFigures(state, id, lite?.sample ?? '');
+  const locked = !shows(id);
   return (
     headHtml(m.sealed ? t('band.sealed') : t(`band.${m.band}`), m.sealed ? 'none' : m.band) +
     wonHtml(id, lot) +
@@ -911,7 +914,7 @@ function boxHtml(id: string, read: LotRead): string {
     const at = lite ? Date.parse(lite.at) : Date.now();
     top = `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span></header><p class="say">${esc(t('x.unknown', { date: f.day(at), time: f.time(at) }))}</p>`;
   } else {
-    const locked = m.band !== 'none' && !seesFigures(state, id, lite?.sample ?? '');
+    const locked = m.band !== 'none' && !shows(id);
     top =
       m.band === 'none'
         ? headHtml(t(lot.none === 'no_price' ? 'band.noPrice' : 'band.none'), 'none') +
@@ -1001,11 +1004,25 @@ const observer = new MutationObserver((records) => {
 let poll = 0;
 let fresh = 0;
 let tick = 0;
+const LITE: Message = { type: 'rl:lite' };
 
 function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: string) {
   if (area !== 'local' || !(STATE_KEY in changes)) return;
-  setState(parseState((changes[STATE_KEY].newValue ?? {}) as Partial<ExtState>));
+  const next = parseState((changes[STATE_KEY].newValue ?? {}) as Partial<ExtState>);
+  // Logged in or out, a plan taken or over: the data the server gives change with them.
+  const moved = next.plan !== state.plan || next.freeCar !== state.freeCar;
+  setState(next);
   scan();
+  if (moved && EXTENSION_SERVER) readLiteAgain();
+}
+
+/** The compact data of the lots, again (the worker reads them from the server when its copy is old). */
+function readLiteAgain() {
+  void (chrome.runtime.sendMessage(LITE).catch(() => null) as Promise<Lite | null>).then((d) => {
+    if (!alive() || !d) return;
+    lite = d;
+    schedule();
+  });
 }
 
 function onMessage(msg: unknown, _sender: chrome.runtime.MessageSender, reply: (r: unknown) => void) {
@@ -1057,8 +1074,7 @@ async function start() {
   // A copy left by an earlier version of the extension steps aside: its marks go.
   for (const el of document.querySelectorAll(`[${OWNER}]`)) if (el.getAttribute(OWNER) !== token) el.remove();
   addFonts();
-  const ask: Message = { type: 'rl:lite' };
-  const [data, saved] = await Promise.all([chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Lite | null>, readState()]);
+  const [data, saved] = await Promise.all([chrome.runtime.sendMessage(LITE).catch(() => null) as Promise<Lite | null>, readState()]);
   if (!alive()) return;
   lite = data;
   setState(saved);
@@ -1071,14 +1087,7 @@ async function start() {
   // Time passing alone: a sale coming to its end, a deadline drawing near.
   tick = window.setInterval(schedule, 30_000);
   // With the Raynlens server, the data again every few minutes: new lots, new values.
-  if (EXTENSION_SERVER)
-    fresh = window.setInterval(() => {
-      void (chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Lite | null>).then((d) => {
-        if (!alive() || !d) return;
-        lite = d;
-        schedule();
-      });
-    }, 3 * 60_000);
+  if (EXTENSION_SERVER) fresh = window.setInterval(readLiteAgain, 3 * 60_000);
   scan();
 }
 

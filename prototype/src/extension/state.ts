@@ -21,7 +21,9 @@ export interface ExtState {
   buys: Buys;
 }
 
-export const STATE_KEY = 'rl.state';
+import { STATE_KEY } from './keep';
+
+export { readSession, SESSION_KEY, STATE_KEY, writeSession } from './keep';
 
 const PLANS: Plan[] = ['visitor', 'free', 'day', 'week', 'pro', 'merchant'];
 

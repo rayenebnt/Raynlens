@@ -4,16 +4,22 @@
 //   npm start            collect and serve (http://127.0.0.1:8787 by default)
 //   COLLECT=0 npm start  serve what the database holds, without reading the sites
 // Online (Dockerfile, on Railway), the database and the photos live on a disk of their own, copied each day.
+// The accounts and payments come on once their settings are all given (src/config.ts): until then the site stays open.
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { config as collector } from '../../collector/src/config.ts';
 import { createEngine, log } from '../../collector/src/engine.ts';
 import { openStore } from '../../collector/src/store.ts';
+import { createAccess } from './access.ts';
+import { createAccountRoutes } from './account-routes.ts';
+import { openAccounts } from './accounts.ts';
 import { ADMIN_KEY_MIN, createAdmin, takeImported } from './admin.ts';
 import { startBackups } from './backup.ts';
-import { config } from './config.ts';
+import { accountsAsked, accountsMissing, config } from './config.ts';
 import { createFeed } from './feed.ts';
+import { logMailer, resendMailer } from './mail.ts';
 import { createPhotos, eaImageOf } from './photos.ts';
+import { createStripe, isLiveKey } from './stripe.ts';
 import { createWeb } from './web.ts';
 
 // A database sent by the move (src/admin.ts) takes the live one's place before it opens.
@@ -63,10 +69,40 @@ const admin =
       })
     : null;
 
+// The accounts: on once Stripe, the site's address and the e-mails are all set.
+const missing = accountsMissing();
+if (missing.length && accountsAsked()) log(`server: the accounts stay off, missing: ${missing.join(', ')}`);
+const accountsDb = config.accountsDb || join(dirname(collector.dbPath), 'accounts.db');
+const accounts = missing.length ? null : openAccounts(accountsDb, { live: isLiveKey(config.stripeKey) });
+const stripe = accounts
+  ? createStripe({
+      key: config.stripeKey,
+      publicUrl: config.publicUrl,
+      accounts,
+      log,
+      webhookSecret: config.stripeWebhookSecret || undefined,
+      base: config.stripeApiBase || undefined,
+    })
+  : null;
+const access = accounts ? createAccess(feed) : null;
+const routes =
+  accounts && stripe && access
+    ? createAccountRoutes({
+        accounts,
+        stripe,
+        access,
+        publicUrl: config.publicUrl,
+        log,
+        mailer: config.mailToLog ? logMailer(log) : resendMailer({ key: config.resendKey, from: config.mailFrom, base: config.resendApiBase || undefined }),
+      })
+    : null;
+stripe?.start();
+
 const startedAt = new Date().toISOString();
 const web = createWeb({
   key: config.key,
   admin,
+  accounts: routes && access ? { routes, access } : null,
   feed,
   photos,
   siteDir: config.siteDir,
@@ -89,10 +125,15 @@ const { lots } = feed.state();
 log(
   `server: http://${at.address}:${at.port} · ${lots} cars · database ${collector.dbPath}${engine ? '' : ' · not collecting (COLLECT=0)'}` +
     (config.key ? ' · the data ask for the access code' : ' · the data are open (no RAYNLENS_KEY)') +
-    (admin ? ' · the move is open (ADMIN_KEY)' : ''),
+    (admin ? ' · the move is open (ADMIN_KEY)' : '') +
+    (accounts && stripe ? ` · accounts on (${stripe.mode === 'live' ? 'real payments' : "Stripe's test payments"}, ${accounts.counts().accounts} accounts)` : ' · accounts off'),
 );
+if (config.mailToLog && accounts) log('server: MAIL_TO_LOG=1: the codes are written in this log, for tests only');
 
-const backups = startBackups({ dbPath: collector.dbPath, dir: config.backupDir || join(dirname(collector.dbPath), 'backups'), keep: config.backupKeep, log });
+const backupDir = config.backupDir || join(dirname(collector.dbPath), 'backups');
+const backups = startBackups({ dbPath: collector.dbPath, dir: backupDir, keep: config.backupKeep, log });
+// The accounts' database once a day too; the copies already there are kept even while the accounts are off.
+const accountBackups = accounts && existsSync(accountsDb) ? startBackups({ dbPath: accountsDb, dir: backupDir, keep: config.backupKeep, log, prefix: 'accounts' }) : null;
 
 // The photos come in the background, the soonest to close first; then those of the lots that appear.
 const photosOf = (list: { photo: { sheet: string } | null }[]) => list.flatMap((l) => (l.photo ? [l.photo.sheet] : []));
@@ -112,13 +153,19 @@ const shutdown = (why: string) =>
     log(`${why}: stopping`);
     if (idle) clearInterval(idle);
     backups.stop();
+    accountBackups?.stop();
     photos.stop();
     feed.stop();
     await engine?.stop();
     await web.close();
   })());
-process.on('SIGINT', () => void shutdown('SIGINT'));
-process.on('SIGTERM', () => void shutdown('SIGTERM'));
+/** A signal: the server stops, within 10 seconds even if a request to a site is still waiting to try again. */
+const onSignal = (signal: string) => {
+  void shutdown(signal);
+  setTimeout(() => process.exit(0), 10_000).unref();
+};
+process.on('SIGINT', () => onSignal('SIGINT'));
+process.on('SIGTERM', () => onSignal('SIGTERM'));
 
 try {
   if (engine) await engine.run();
@@ -126,4 +173,7 @@ try {
 } finally {
   await shutdown('end');
   store.close();
+  accounts?.close();
 }
+// Stopped: a request to a site may still be waiting to try again (collector/src/http.ts), its answer no longer wanted.
+process.exit(0);

@@ -228,7 +228,7 @@ function DayGain({ sale }: { sale: Sale }) {
   if (!deals.length) return null;
   return (
     <p className="sl__gain num">
-      <TotalOf deals={deals} format={(n) => f.aed(n, true)} strict />
+      <TotalOf deals={deals} format={(n) => f.aed(n, true)} strict scope={sale} />
       <span>{t('gain.day')}</span>
     </p>
   );

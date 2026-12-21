@@ -4,10 +4,15 @@
 // second, all together, so that the figures of one drawing always agree.
 //
 // Without the server (the page alone, or the server not answering), the page keeps the data of its own file.
+//
+// With real accounts (lib/account.ts), what the lots hold depends on who asks: the analyses whole for a paid plan, without
+// their figures otherwise. The page reads them again, with the account, whenever that changes: the server says so
+// ('reload') when it sees it first, the page itself after logging in or out, a payment or the free analysis (renewLive).
 
 import { useSyncExternalStore } from 'react';
-import { publish, takeAll, takeBid, takeDataAt, takeLots } from './data';
-import { apiBase, keyParam, readLive, snapshot, type SnapshotLot } from './snapshot';
+import { publish, takeAll, takeBid, takeDataAt, takeLots, takeTeaser } from './data';
+import { ACCOUNTS_ON, readAccount } from './account';
+import { apiBase, keyParam, readLive, snapshot, type Pub, type SnapshotLot, type Teaser } from './snapshot';
 
 /**
  * file        the page reads its own file: the data of one moment
@@ -102,6 +107,16 @@ const cursorOf = (id: string): Cursor | null => {
   return m ? { run: m[1], seq: Number(m[2]) } : null;
 };
 
+let renew: (() => void) | null = null;
+
+/**
+ * The person logged in or out, paid, or opened their free analysis: the lots again as they may now see them, then the
+ * changes after them, on a new connection (the server sends each viewer their own).
+ */
+export function renewLive(): void {
+  renew?.();
+}
+
 /** Starts following the server, if it serves the page. Returns how to stop. */
 export function startLive(): () => void {
   const api = apiBase();
@@ -115,6 +130,8 @@ export function startLive(): () => void {
   let reloading: Promise<void> | null = null;
   let waiting: { cursor: Cursor; take(): void }[] = [];
   let retry: number | undefined;
+  /** Each reading of the lots, so that one started before the viewer changed is left aside. */
+  let reading = 0;
 
   /** A change in order: in this run of the server, after the last one taken. */
   function take(id: string, apply: () => void) {
@@ -132,9 +149,11 @@ export function startLive(): () => void {
   }
 
   async function reload(): Promise<void> {
+    const mine = ++reading;
     try {
-      const s = await readLive(api!);
-      if (stopped) return;
+      // With accounts, the account comes with the lots: its plan, and the car of its free analysis, whole.
+      const [s] = await Promise.all([readLive(api!), ACCOUNTS_ON ? readAccount().catch(() => null) : null]);
+      if (stopped || mine !== reading) return;
       takeAll(s);
       if (s.live) at = { run: s.live.run, seq: s.live.seq };
       const after = waiting.filter((w) => w.cursor.run === at.run && w.cursor.seq > at.seq).sort((a, b) => a.cursor.seq - b.cursor.seq);
@@ -146,7 +165,7 @@ export function startLive(): () => void {
       reloading = null;
       changed();
     } catch {
-      if (stopped) return;
+      if (stopped || mine !== reading) return;
       retry = window.setTimeout(() => void reload(), RETRY_MS);
     }
   }
@@ -174,10 +193,19 @@ export function startLive(): () => void {
     const es = new EventSource(`${api}live?since=${encodeURIComponent(`${at.run}.${at.seq}`)}${keyParam()}`);
     source = es;
     es.addEventListener('bid', (e) => {
-      const d = JSON.parse(e.data) as { id: number; price: number | null; bids: number; endsAt: string | null };
+      const d = JSON.parse(e.data) as { id: number; price: number | null; bids: number; endsAt: string | null; pub?: Pub };
       take(e.lastEventId, () => {
-        if (takeBid(d.id, d.price, d.bids, d.endsAt)) moved.add(String(d.id));
+        if (takeBid(d.id, d.price, d.bids, d.endsAt, d.pub)) moved.add(String(d.id));
       });
+    });
+    // The counters' totals, to a viewer without a paid plan, when they change.
+    es.addEventListener('teaser', (e) => {
+      try {
+        takeTeaser(JSON.parse(e.data) as Teaser);
+        changed();
+      } catch {
+        /* not one */
+      }
     });
     es.addEventListener('lots', (e) => {
       const d = JSON.parse(e.data) as { lots: SnapshotLot[]; drop: (number | string)[] };
@@ -197,8 +225,17 @@ export function startLive(): () => void {
   }
 
   open();
+  renew = () => {
+    if (stopped) return;
+    source?.close();
+    source = null;
+    window.clearTimeout(retry);
+    reloading = reload();
+    open();
+  };
   return () => {
     stopped = true;
+    renew = null;
     source?.close();
     window.clearTimeout(retry);
   };

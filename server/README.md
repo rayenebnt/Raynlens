@@ -58,6 +58,13 @@ npm test
 | `ADMIN_KEY` | (vide) | Ouvre le déménagement vers un nouveau serveur (au moins 24 caractères). À retirer une fois le déménagement fait |
 | `BACKUP_DIR` | `backups/` à côté de la base | Où vont les copies quotidiennes de la base |
 | `BACKUP_KEEP` | `3` | Combien de copies garder ; `0` : aucune |
+| `PUBLIC_URL` | (vide) | L'adresse du site telle qu'on l'ouvre (`https://…`) : Stripe y renvoie les acheteurs. Voir « Comptes et paiements » |
+| `STRIPE_SECRET_KEY` | (vide) | La clé secrète de Stripe : `sk_test_…` pour ses paiements d'essai, `sk_live_…` pour les vrais |
+| `STRIPE_WEBHOOK_SECRET` | (vide) | Seulement pour une adresse des avis de Stripe faite à la main ; sans elle, le serveur crée la sienne |
+| `RESEND_API_KEY`, `MAIL_FROM` | (vides) | La clé de Resend, et l'adresse d'où partent les codes (`Raynlens <codes@votre-domaine>`, sur un domaine vérifié chez Resend) |
+| `MAIL_TO_LOG` | (vide) | `1` : les codes vont dans le journal du serveur au lieu d'un e-mail. Pour les essais avec les clés de test de Stripe seulement |
+| `ACCOUNTS_DB` | `accounts.db` à côté de la base | La base des comptes |
+| `STRIPE_API_BASE`, `RESEND_API_BASE` | (vides) | D'autres adresses pour les API de Stripe et de Resend : pour les tests |
 
 La collecte garde les réglages du collecteur : la base, le rythme de lecture, le nom donné aux sites (voir [`collector/README.md`](../collector/README.md)).
 
@@ -69,6 +76,17 @@ Avec `RAYNLENS_KEY`, les voitures, leur analyse et les changements en direct (`/
 - **l'extension** le porte depuis sa construction (`RAYNLENS_KEY=… npm run build:ext`) et l'envoie dans l'en-tête `X-Raynlens-Key`, ou dans l'adresse du flux en direct.
 
 Les espaces et les majuscules ne comptent pas. Le site lui-même (ses pages, ses scripts), `/health` et les photos restent ouverts ; la copie des données que contient la maquette (`/data/`) n'est plus servie. Changer le code : changer `RAYNLENS_KEY`, puis reconstruire l'extension.
+
+## Comptes et paiements
+
+Les comptes s'allument seuls quand ces variables sont là : `STRIPE_SECRET_KEY`, `PUBLIC_URL`, et `RESEND_API_KEY` avec `MAIL_FROM` (ou `MAIL_TO_LOG=1` avec une clé de test). S'il en manque une, le serveur le dit au démarrage et reste comme avant : le site garde ses comptes simulés et sa barre « MAQUETTE ».
+
+- **Les comptes** : on s'inscrit et on se connecte avec un code de 6 chiffres reçu par e-mail (10 minutes, 5 essais). La session dure 90 jours après la dernière visite : un cookie que seul le serveur lit (`HttpOnly`) sur le site, un jeton envoyé dans l'en-tête `Authorization` par l'extension. Chaque compte a droit à une analyse gratuite, sur une voiture au choix.
+- **Le paiement** : sur les pages de Stripe (carte, Apple Pay, Google Pay) ; le site ne voit jamais de carte. Au premier démarrage, le serveur crée sur Stripe ce qu'il faut, une fois : les produits et leurs prix en AED (ceux de `prototype/src/lib/prices.ts`), le portail client et l'adresse des avis (`/api/stripe/webhook`). Stripe renouvelle, envoie les reçus et gère la résiliation dans son portail. Le prix fondateur (149 AED par mois) va aux 50 premiers abonnés Pro.
+- **Les chiffres** : l'enchère max, le profit et la valeur de revente ne partent que vers un pass ou un abonnement actif, et vers la voiture de l'analyse gratuite. Les autres reçoivent le verdict en mots, sans les chiffres. Le code d'accès (`RAYNLENS_KEY`) reste demandé en plus, tant qu'il est là.
+- **L'extension** se connecte avec un compte Pro ou Marchand, par le même code e-mail ; elle garde son jeton et le perd à la déconnexion.
+- **Essai complet sans vrai paiement** : une clé `sk_test_…` de Stripe et `MAIL_TO_LOG=1`. Les paiements d'essai n'ouvrent rien une fois les vraies clés en place, et inversement.
+- **La sauvegarde** : la base des comptes est copiée chaque jour comme celle de la collecte, sous son propre nom.
 
 ## Ce que voit le site
 
@@ -98,14 +116,19 @@ L'adresse doit être en https ; en http, seulement sur l'ordinateur même, pour 
 | `GET /photos/lot/<lot>-<empreinte>.jpg` | La photo principale d'un lot, en 320 × 180. L'empreinte change avec la photo, si bien que le navigateur peut la garder un an |
 | `GET /health` | `ok` tant que le serveur répond : pour les vérifications de l'hébergeur, sans aucune donnée |
 | `PUT /admin/db`, `PUT /admin/photo/<nom>` | Le déménagement (voir plus bas), seulement avec `ADMIN_KEY` et son en-tête `X-Admin-Key` |
+| `POST /api/auth/start`, `/api/auth/verify`, `/api/auth/logout` | Avec les comptes : envoyer un code, ouvrir une session (cookie du site, ou jeton pour l'extension), la fermer |
+| `GET /api/account` | Le compte et ce qu'il a ; la voiture de son analyse gratuite, entière |
+| `POST /api/account/free-car`, `/api/account/delete` | Choisir la voiture de l'analyse gratuite ; supprimer le compte (un abonnement s'arrête d'abord) |
+| `POST /api/pay/checkout`, `/api/pay/portal`, `GET /api/pay/done` | La page de paiement de Stripe, son portail client, et le retour sur le site après un paiement |
+| `POST /api/stripe/webhook` | Les avis de Stripe, vérifiés par leur signature |
 
 ## Sécurité et politesse
 
 - **Le serveur écoute la machine seule** par défaut. Pour la mise en ligne, il se place derrière un proxy inverse en https (Caddy ou nginx) ; le flux en direct demande que le proxy ne retienne pas les réponses (le serveur envoie `X-Accel-Buffering: no` pour nginx).
 - **En-têtes** : une politique de contenu stricte sur la page (scripts, styles, images et connexions du site lui-même seulement), `nosniff`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`. Aucun autre site ne peut lire les données, sauf les pages d'une extension Chrome.
-- **Seuls GET et HEAD** sont acceptés, sauf le déménagement quand `ADMIN_KEY` est donné ; les fichiers cachés et les chemins hors du site sont refusés. Le code d'accès n'apparaît jamais dans le journal.
+- **Seuls GET et HEAD** sont acceptés, sauf le déménagement quand `ADMIN_KEY` est donné, et les adresses des comptes quand ils sont allumés : celles-ci ne prennent que du JSON venu du site ou d'une extension Chrome (leur `Origin`), si bien qu'un autre site ne peut pas les faire appeler par un navigateur. Les fichiers cachés et les chemins hors du site sont refusés. Le code d'accès et les sessions n'apparaissent jamais dans le journal, ni les codes e-mail (sauf avec `MAIL_TO_LOG=1`, pour les essais).
 - **La collecte garde les règles du collecteur** : une requête à la fois par site, une pause de 30 minutes après un refus, un User-Agent générique, aucune donnée sur les enchérisseurs. Les photos viennent une à la fois ; un échec attend 10 minutes avant un nouvel essai.
-- **Limite actuelle** : le serveur envoie à quiconque a le code les chiffres de chaque voiture, enchère max et profit compris ; le flou des formules reste fait par la page. Avec les vrais comptes (étape « Comptes et paiements »), ces chiffres ne partiront plus que pour un abonnement actif.
+- **Sans les comptes**, le serveur envoie à quiconque a le code les chiffres de chaque voiture, enchère max et profit compris ; le flou des formules reste fait par la page. Avec les comptes, ces chiffres ne partent que pour une formule payante (voir « Comptes et paiements »).
 
 ## Hébergement
 
@@ -116,7 +139,7 @@ Une machine toujours allumée suffit : 1 vCPU, 1 Go de mémoire, Node 22.18 ou p
 - l'image construit le site, installe les paquets du collecteur et lance `src/main.ts` ; elle écoute sur `0.0.0.0:8080` ;
 - un disque monté sur `/data` garde la base (`/data/raynlens.db`), les photos (`/data/photos`) et les copies (`/data/backups`) d'une version à l'autre ;
 - Railway vérifie `/health` avant d'envoyer le trafic à une nouvelle version, et relance le serveur s'il s'arrête (relance « toujours ») ; ces réglages se font sur le service, dans Railway : Railway ne lit plus de fichier `railway.json` ;
-- variables à donner : `RAYNLENS_KEY` (et `ADMIN_KEY` le temps du déménagement). Un disque ne peut servir qu'à un seul serveur : une seule copie du service tourne, et une nouvelle version coupe le site quelques secondes.
+- variables à donner : `RAYNLENS_KEY` (et `ADMIN_KEY` le temps du déménagement) ; pour les comptes, celles de « Comptes et paiements ». Un disque ne peut servir qu'à un seul serveur : une seule copie du service tourne, et une nouvelle version coupe le site quelques secondes.
 
 **La copie quotidienne** : chaque jour, le serveur copie la base telle qu'elle est (la sauvegarde de SQLite, qui ne l'arrête pas), la compresse et garde les `BACKUP_KEEP` dernières. Ces copies sont sur le même disque : elles protègent d'une base abîmée, pas de la perte du disque. Pour en garder une ailleurs, Railway sait aussi sauvegarder le disque entier.
 
@@ -136,6 +159,8 @@ Le script copie la base sans l'arrêter, envoie les photos que montreront les vo
 - `src/photos.ts` : les photos des lots.
 - `src/config.ts` : les réglages.
 - `src/admin.ts` : le déménagement (`ADMIN_KEY`) ; `scripts/move.ts` l'utilise.
-- `src/backup.ts` : la copie quotidienne de la base.
-- `test/` : les tests du flux et du serveur web (`npm test`).
+- `src/backup.ts` : la copie quotidienne des bases.
+- `src/accounts.ts` : les comptes, les codes et les sessions ; `src/account-routes.ts` : leurs adresses.
+- `src/stripe.ts` : le paiement ; `src/mail.ts` : les e-mails des codes ; `src/access.ts` : ce que voit qui n'a pas de formule payante.
+- `test/` : les tests du flux, du serveur web, des comptes et du paiement (`npm test`, avec un faux Stripe).
 - Le collecteur fournit la collecte (`collector/src/engine.ts`) et la vue d'un lot pour le site (`collector/src/view.ts`), partagées avec `npm start` et `npm run snapshot`.

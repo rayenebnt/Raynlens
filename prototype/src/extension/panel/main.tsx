@@ -17,8 +17,8 @@ import '../../styles/buy.css';
 import '../../styles/cmp.css';
 import '../../styles/motion.css';
 import './panel.css';
-import { loadSnapshot } from '../../lib/snapshot';
-import { readState } from '../state';
+import { EXTENSION_SERVER, keyHeaders, loadSnapshot, restoreSession } from '../../lib/snapshot';
+import { readSession, readState, writeSession } from '../state';
 
 const root = createRoot(document.getElementById('root')!);
 
@@ -33,8 +33,36 @@ async function seed() {
   }
 }
 
-// The data come first: the app's modules read them as they load.
-Promise.all([seed(), loadSnapshot()])
+/**
+ * With a Raynlens server that has the accounts on, the panel uses them as the site does. The server says so to the site
+ * with a meta in its page, which lib/account.ts reads as it loads: the panel asks the server, and adds the meta itself.
+ * The session kept from an earlier log-in then goes with its requests, and the account is read before the app starts.
+ */
+async function connect(): Promise<void> {
+  if (!EXTENSION_SERVER) return;
+  const kept = await readSession().catch(() => '');
+  let on: boolean | null = null;
+  try {
+    const res = await fetch(`${EXTENSION_SERVER}api/account`, { cache: 'no-store', credentials: 'omit', headers: keyHeaders() });
+    on = res.ok ? true : res.status === 404 ? false : null;
+  } catch {
+    // The server does not answer: the panel opens on the data it carries, the session kept for the next time.
+  }
+  // A server without accounts: a session kept from before has no use.
+  if (on === false && kept) await writeSession('').catch(() => {});
+  if (!on) return;
+  const meta = document.createElement('meta');
+  meta.name = 'raynlens:accounts';
+  meta.content = 'on';
+  document.head.append(meta);
+  restoreSession(kept, (token) => void writeSession(token).catch(() => {}));
+  const { readAccount } = await import('../../lib/account');
+  await readAccount().catch(() => null);
+}
+
+// The data come first: the app's modules read them as they load. So does the account, the session going with the lots.
+Promise.all([seed(), connect()])
+  .then(() => loadSnapshot())
   .then(() => import('./Panel'))
   .then(({ PanelApp }) =>
     root.render(

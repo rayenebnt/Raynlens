@@ -274,6 +274,11 @@ export function createFeed(
       return kept.filter((e) => e.seq > from);
     },
 
+    /** A lot as the sale shows it now, by its key (lib/car.ts keyOf). */
+    lot(key: string): SnapshotLot | undefined {
+      return lots.get(key);
+    },
+
     subscribe(listener: (e: FeedEvent) => void): () => void {
       listeners.add(listener);
       return () => listeners.delete(listener);

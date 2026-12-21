@@ -1,5 +1,6 @@
 import { afterChange, CARS, hallOver, isSealed, type Car, type City, type Hall, type House } from './data';
 import { dubaiMidnight, dubaiWeekday } from './dubai';
+import { saleKeyOf } from './lot';
 
 // The sale calendar, from the collected lots (again after each change): each house's days apart. On Emirates Auction,
 // the days lots close online; on Marhaba, the days of a live sale in the hall; on Al Wataneya, the days sealed offers
@@ -72,7 +73,7 @@ function group(): void {
   byKey.clear();
   for (const c of CARS) {
     // A live sale's cars carry its start as their end: they are sold that day, one by one.
-    const key = `${c.house}-${dayIdOf(c.endsAt)}`;
+    const key = saleKeyOf(c.house, c.endsAt);
     const sale = byKey.get(key);
     if (sale) sale.push(c);
     else byKey.set(key, [c]);

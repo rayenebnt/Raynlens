@@ -1,4 +1,7 @@
-import { FX_LEVELS, MESSAGES_HREF, PRICING_HREF, useApp, type DemoPlan, type Offer, type ProFeature } from '../lib/app';
+import { useState } from 'react';
+import { accountErrKey, FX_LEVELS, MESSAGES_HREF, PRICING_HREF, useApp, type DemoPlan, type Offer, type ProFeature, type Then } from '../lib/app';
+import { ACCOUNTS_ON, goPay } from '../lib/account';
+import type { Key } from '../lib/i18n';
 import { foundersLeft, isFounderOffer, isPass, PRICE, priceOf } from '../lib/plans';
 import { MineSheet } from '../screens/list/Mine';
 import { SoldSheet, WonSheet } from '../screens/Bought';
@@ -12,6 +15,12 @@ import { Sheet } from './chrome';
 const DEMO: DemoPlan[] = ['visitor', 'free', 'pro', 'merchant'];
 
 export function DemoBar() {
+  // With real accounts, the site is no prototype: no switch.
+  if (ACCOUNTS_ON) return null;
+  return <DemoSwitch />;
+}
+
+function DemoSwitch() {
   const { t, account, viewAs, fx, setFx } = useApp();
   // A pass is none of the four: no button is pressed then.
   const now = account.plan;
@@ -59,9 +68,9 @@ export function DemoBar() {
 export function Dialogs() {
   const { dialog, open } = useApp();
   if (!dialog) return null;
-  if (dialog.kind === 'signup') return <AuthSheet start="signup" car={dialog.car} why={dialog.why} />;
+  if (dialog.kind === 'signup') return <AuthSheet start="signup" car={dialog.car} why={dialog.why} offer={dialog.offer} then={dialog.then} />;
   if (dialog.kind === 'login') return <AuthSheet start="login" />;
-  if (dialog.kind === 'checkout') return <Checkout offer={dialog.offer} />;
+  if (dialog.kind === 'checkout') return <Checkout offer={dialog.offer} then={dialog.then} />;
   if (dialog.kind === 'pro') return <ProSheet feature={dialog.feature} />;
   if (dialog.kind === 'mine') return <MineSheet onClose={() => open(null)} />;
   if (dialog.kind === 'won') return <WonSheet id={dialog.car} />;
@@ -102,7 +111,7 @@ function ProSheet({ feature }: { feature: ProFeature }) {
   );
 }
 
-function Checkout({ offer }: { offer: Offer }) {
+function Checkout({ offer, then }: { offer: Offer; then?: Then }) {
   const { t, f, account, buy, open } = useApp();
   const price = priceOf(offer, account);
   const founder = isFounderOffer(offer, account);
@@ -143,25 +152,87 @@ function Checkout({ offer }: { offer: Offer }) {
           </div>
         </div>
 
-        <div className="pay d-only">
-          <button type="button" className="btn btn--pri btn--block" onClick={() => buy(offer, 'card')}>
-            <Icon name="card" size={18} />
-            {t('pay.card', { aed: f.aed(price) })}
-          </button>
-          <p className="dlg__note">{t('pay.cardNote')}</p>
-        </div>
-        <div className="pay m-only">
-          <p className="lbl">{t('pay.app')}</p>
-          <button type="button" className="btn btn--pri btn--block" onClick={() => buy(offer, 'apple')}>
-            {t('pay.apple')}
-          </button>
-          <button type="button" className="btn btn--line btn--block" onClick={() => buy(offer, 'google')}>
-            {t('pay.google')}
-          </button>
-          <p className="dlg__note">{t('pay.appNote')}</p>
-        </div>
-        <p className="dlg__proto">{t('pay.proto')}</p>
+        {ACCOUNTS_ON ? (
+          <PayReal offer={offer} then={then} price={price} />
+        ) : (
+          <>
+            <div className="pay d-only">
+              <button type="button" className="btn btn--pri btn--block" onClick={() => buy(offer, 'card')}>
+                <Icon name="card" size={18} />
+                {t('pay.card', { aed: f.aed(price) })}
+              </button>
+              <p className="dlg__note">{t('pay.cardNote')}</p>
+            </div>
+            <div className="pay m-only">
+              <p className="lbl">{t('pay.app')}</p>
+              <button type="button" className="btn btn--pri btn--block" onClick={() => buy(offer, 'apple')}>
+                {t('pay.apple')}
+              </button>
+              <button type="button" className="btn btn--line btn--block" onClick={() => buy(offer, 'google')}>
+                {t('pay.google')}
+              </button>
+              <p className="dlg__note">{t('pay.appNote')}</p>
+            </div>
+            <p className="dlg__proto">{t('pay.proto')}</p>
+          </>
+        )}
       </div>
     </Sheet>
+  );
+}
+
+/**
+ * Real accounts: Stripe's secure page takes the payment (card, Apple Pay, Google Pay). A visitor makes their account
+ * first, and comes back here. A subscriber who changes plan goes to Stripe's portal, which shows the difference to pay.
+ */
+function PayReal({ offer, then, price }: { offer: Offer; then?: Then; price: number }) {
+  const { t, f, lang, account, open } = useApp();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<Key | ''>('');
+  const subscribed = account.plan === 'pro' || account.plan === 'merchant';
+  const mine = account.plan === offer.plan && (offer.plan !== 'pro' || account.billing === offer.billing);
+  const changing = subscribed && !isPass(offer.plan);
+  if (mine || (subscribed && isPass(offer.plan))) {
+    return (
+      <div className="pay">
+        <p className="dlg__line">{t(mine ? 'rx.mine' : 'rx.subscribed')}</p>
+        <button type="button" className="btn btn--line btn--block" onClick={() => open(null)}>
+          {t('ac.ok')}
+        </button>
+      </div>
+    );
+  }
+  const pay = async () => {
+    if (account.plan === 'visitor') return open({ kind: 'signup', offer, then });
+    if (busy) return;
+    setBusy(true);
+    setErr('');
+    try {
+      // The browser leaves for Stripe's page: the button stays busy until then.
+      await goPay(offer, lang, then);
+    } catch (e) {
+      setBusy(false);
+      setErr(accountErrKey(e));
+    }
+  };
+  return (
+    <div className="pay">
+      <button
+        type="button"
+        className="btn btn--pri btn--block"
+        data-send={busy ? 'busy' : undefined}
+        aria-busy={busy || undefined}
+        onClick={() => void pay()}
+      >
+        <Icon name="card" size={18} />
+        {changing ? t('rx.change') : t('rx.pay', { aed: f.aed(price) })}
+      </button>
+      {err && (
+        <p className="fielderr" role="alert">
+          {t(err)}
+        </p>
+      )}
+      <p className="dlg__note">{t(changing ? 'rx.changeNote' : 'rx.payNote')}</p>
+    </div>
   );
 }

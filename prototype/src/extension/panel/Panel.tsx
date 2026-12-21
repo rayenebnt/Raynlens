@@ -1,6 +1,8 @@
 /// <reference types="chrome" />
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
+import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, emailOf, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
+import { ACCOUNTS_ON } from '../../lib/account';
+import { EXTENSION_KEY, EXTENSION_SERVER } from '../../lib/snapshot';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
 import { atOffer, byEarly, CAR_BY_ID, carAt, DATA_AT, hasAnalysis, isEarly, isSealed, isValued, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
@@ -33,8 +35,13 @@ import { CompareButton, CompareView } from '../../screens/Compare';
 // way to both. The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
 // it meets them. « Mes achats », from its head or from a lot's box: the cars won, each with its next deadline.
 
-/** The Raynlens site, for what the panel does not show (plans, method): the prototype's address for now. */
-const SITE_URL = 'https://claude.ai/artifact/WWgLXVmk4C91HT4uNRfqnr';
+/**
+ * The Raynlens site, for what the panel does not show (plans, account, method): the server's, when the extension was built
+ * for one (its access code opens it while the site asks for one), else the prototype's address.
+ */
+const SITE_URL = EXTENSION_SERVER
+  ? `${EXTENSION_SERVER}${EXTENSION_KEY ? `?key=${encodeURIComponent(EXTENSION_KEY)}` : ''}`
+  : 'https://claude.ai/artifact/WWgLXVmk4C91HT4uNRfqnr';
 
 /**
  * What the panel shows: the page beside it; « Mes achats »; the cars side by side (« Comparer »); or, from one of these
@@ -218,10 +225,25 @@ function Panel() {
       <footer className="xp-foot">
         <p className="num">{state === 'live' ? t('x.dataLive') : t('x.dataAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</p>
         <p>{t('x.legal')}</p>
+        <Who />
       </footer>
       <Dialogs />
       <ToastView />
     </div>
+  );
+}
+
+/** With the real accounts: who is logged in, and the way out (the rest of the account is on the site). */
+function Who() {
+  const { t, account, logOut } = useApp();
+  if (!ACCOUNTS_ON || account.plan === 'visitor') return null;
+  return (
+    <p className="xp-who">
+      <span dir="auto">{t('rx.who', { email: emailOf(account) })}</span>
+      <button type="button" className="link" onClick={logOut}>
+        {t('acc.logout')}
+      </button>
+    </p>
   );
 }
 

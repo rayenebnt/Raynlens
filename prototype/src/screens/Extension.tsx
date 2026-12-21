@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { byEarly, CARS, isValued, VALUED, type Band, type Valued } from '../lib/data';
+import { ACCOUNTS_ON } from '../lib/account';
 import { cx, emailOf, isPro, load, lotHref, PRICING_HREF, save, SAMPLE_LOT, useApp } from '../lib/app';
 import { dayIdOf } from '../lib/sales';
 import type { Key } from '../lib/i18n';
@@ -12,9 +13,9 @@ import { CostFig, MaxFig, ProfitFig, Say, ValueFrom } from './car/parts';
 import { AW_CARS } from '../extension/aw';
 
 // The browser extension: what it shows on the auction houses' sites, and the way to add it. It comes with the subscriptions
-// (Pro and Merchant): their accounts add it from here, the other plans see what it takes. Adding it is simulated: in the
-// real product the button opens its page on the Chrome Web Store, where it is unlisted (reached only by this page's link),
-// and it connects to the account the person is signed in with.
+// (Pro and Merchant): their accounts add it from here, the other plans see what it takes. In the prototype, adding it is
+// simulated. With real accounts, the person logs in to the extension with the same e-mail; its page on the Chrome Web Store
+// is still to come, so the card says so.
 
 /** The houses' cars, for the buttons of a connected extension. */
 const EA_MOTORS = 'https://www.emiratesauction.com/motors';
@@ -32,8 +33,8 @@ export function useExtension() {
     save(EXT_KEY, v);
   };
   return {
-    /** Added from a Pro or Merchant account, and still connected to it. */
-    on: isPro(account.plan) && linked === email,
+    /** Added from a Pro or Merchant account, and still connected to it (the prototype: the site cannot see a real one). */
+    on: !ACCOUNTS_ON && isPro(account.plan) && linked === email,
     connect: () => set(email),
     disconnect: () => set(null),
   };
@@ -271,7 +272,7 @@ function How() {
               <Icon name={icon} size={24} />
             </span>
             <h3 className="step__t">{t(`${k}.t` as Key)}</h3>
-            <p className="step__d">{t(`${k}.d` as Key)}</p>
+            <p className="step__d">{t(ACCOUNTS_ON && k === 'xs.s2' ? 'xs.real.s2' : (`${k}.d` as Key))}</p>
           </li>
         ))}
       </ol>
@@ -317,6 +318,29 @@ function Included() {
   // The buttons become a bar that fills while the extension comes in, or the link goes out.
   const add = useSend();
   const mail = useSend();
+  if (ACCOUNTS_ON) {
+    return (
+      <section className="alcard xsacc" aria-labelledby="xsacc-t">
+        <header className="xsacc__head">
+          <p className="lbl">{t('xs.acc.k')}</p>
+          <span className="xsacc__chip">
+            <Icon name="check" size={14} />
+            {t('xs.acc.in', { plan })}
+          </span>
+        </header>
+        <div>
+          <h2 className="alcard__t" id="xsacc-t">
+            {t('xs.acc.t')}
+          </h2>
+          <p className="alcard__sub">{t('xs.real.d', { email })}</p>
+        </div>
+        <p className="xsacc__small">
+          {t('xs.real.soon')} {t('xs.browsers')}
+        </p>
+        <Houses />
+      </section>
+    );
+  }
   if (ext.on) {
     return (
       <section className="alcard xsacc is-on" aria-labelledby="xsacc-t">
@@ -333,18 +357,7 @@ function Included() {
           </h2>
           <p className="alcard__sub">{t('xs.onD', { email })}</p>
         </div>
-        <a className="btn btn--pri btn--block" href={EA_MOTORS} target="_blank" rel="noopener noreferrer">
-          {t('xs.openEa')}
-          <Icon name="ext" size={18} />
-        </a>
-        <a className="btn btn--block" href={MH_CARS} target="_blank" rel="noopener noreferrer">
-          {t('xs.openMh')}
-          <Icon name="ext" size={18} />
-        </a>
-        <a className="btn btn--block" href={AW_CARS} target="_blank" rel="noopener noreferrer">
-          {t('t.offGoAw')}
-          <Icon name="ext" size={18} />
-        </a>
+        <Houses />
         <button
           type="button"
           className="btn btn--text btn--block"
@@ -407,6 +420,27 @@ function Included() {
       <p className="dlg__proto d-only">{t('xs.proto')}</p>
       <p className="dlg__proto m-only">{t('xs.protoMail')}</p>
     </section>
+  );
+}
+
+/** The houses' cars, to open once the extension is there. */
+function Houses() {
+  const { t } = useApp();
+  return (
+    <>
+      <a className="btn btn--pri btn--block" href={EA_MOTORS} target="_blank" rel="noopener noreferrer">
+        {t('xs.openEa')}
+        <Icon name="ext" size={18} />
+      </a>
+      <a className="btn btn--block" href={MH_CARS} target="_blank" rel="noopener noreferrer">
+        {t('xs.openMh')}
+        <Icon name="ext" size={18} />
+      </a>
+      <a className="btn btn--block" href={AW_CARS} target="_blank" rel="noopener noreferrer">
+        {t('t.offGoAw')}
+        <Icon name="ext" size={18} />
+      </a>
+    </>
   );
 }
 

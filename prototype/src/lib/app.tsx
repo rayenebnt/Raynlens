@@ -1,5 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CAR_BY_ID, isValued, SAMPLE_LOT, SAMPLE_WATCH, type House } from './data';
+import { CAR_BY_ID, isValued, publish, SAMPLE_LOT, SAMPLE_WATCH, takeLots, type House } from './data';
+import {
+  AccountError,
+  ACCOUNTS_ON,
+  deleteAccount as deleteServerAccount,
+  logOut as logOutServer,
+  readAccount,
+  setServerAccount,
+  spendFreeCar,
+  takePaid,
+  useServerAccount,
+  type ServerAccount,
+  type Verified,
+} from './account';
+import { renewLive } from './live';
 import { DEFAULT_ALERTS, parseRules, withMineOn, type AlertRule, type AlertsState, type Reminders } from './alerts';
 import { hasCriteria, NO_CRITERIA, parseCriteria, type Criteria } from './criteria';
 import { buyOf, gainOf, parseBuys, undoFrom, type Buys, type Resale, type StepKey } from './buys';
@@ -24,7 +38,9 @@ export function save(key: string, value: unknown) {
   }
 }
 
-// ---------------------------------------------------------------- the account (simulated: no server, no payment)
+// ---------------------------------------------------------------- the account
+// Real when the server has accounts on (lib/account.ts): it says what the account has, and Stripe takes the payments.
+// Otherwise simulated in the browser, as in the prototype: no server, no payment.
 
 export type Plan = 'visitor' | 'free' | 'day' | 'week' | 'pro' | 'merchant';
 export type Paid = Exclude<Plan, 'visitor' | 'free'>;
@@ -50,6 +66,12 @@ export interface Account {
   /** The address given at signup, if any. */
   email: string;
   auth: Auth;
+  /** Real accounts: when a pass ends, or a subscription renews (or stops, cancelled). */
+  until?: number | null;
+  /** Real accounts: a payment of the subscription failed, Stripe tries again. */
+  late?: boolean;
+  /** Real accounts: something was paid, Stripe's customer portal has the invoices. */
+  portal?: boolean;
 }
 /** What a checkout sells. */
 export interface Offer { plan: Paid; billing: Billing }
@@ -66,8 +88,57 @@ export const isPro = (p: Plan) => p === 'pro' || p === 'merchant';
 /** The plans of the prototype switch. */
 export type DemoPlan = 'visitor' | 'free' | 'pro' | 'merchant';
 
-/** Founding members: the first 50 Pro subscribers. Sample figure for the prototype. */
-export const FOUNDERS = { max: 50, taken: 13 };
+/** Founding members: the first 50 Pro subscribers (the server says how many places are taken). */
+export { FOUNDERS } from './account';
+
+/** The account as the server gives it, in the shape the screens read. */
+const fromServer = (s: ServerAccount): Account => ({
+  plan: s.plan,
+  billing: s.billing,
+  founder: s.founder,
+  freeCar: s.freeCar,
+  via: 'card',
+  since: s.since,
+  ends: s.ends,
+  toPro: false,
+  email: s.email,
+  auth: 'email',
+  until: s.until,
+  late: s.late,
+  portal: s.portal,
+});
+
+/** Real accounts: the address last logged in with on this browser. Its purchases and criteria stay on the browser. */
+const OWNER_KEY = 'raynlens.owner';
+
+/** Back from Stripe's payment page: read once, before the app draws (the address loses its ?paid=). */
+const PAID = ACCOUNTS_ON ? takePaid() : null;
+
+/** A refusal of the server, in words (lib/i18n-pay.ts). */
+export function accountErrKey(err: unknown): Key {
+  const code = err instanceof AccountError ? err.code : 'network';
+  if (code === 'email') return 'au.emailBad';
+  if (code === 'wait') return 'rx.wait';
+  if (code === 'mail') return 'rx.mail';
+  if (code === 'wrong') return 'au.codeWrong';
+  if (code === 'expired') return 'rx.codeExpired';
+  if (code === 'tries') return 'rx.codeTries';
+  if (code === 'code') return 'au.codeShort';
+  if (code === 'spent') return 'rx.spent';
+  if (code === 'car') return 'rx.carGone';
+  if (code === 'subscribed') return 'rx.subscribed';
+  if (code === 'no_customer') return 'rx.noCustomer';
+  if (code === 'signed_out') return 'rx.signedOut';
+  if (code === 'payment' || code === 'plan') return 'rx.payDown';
+  return 'rx.net';
+}
+
+/** How long to wait, for 'rx.wait': 30 s · 12 min. */
+export function waitVars(err: unknown, t: T): Vars {
+  const ms = err instanceof AccountError && err.wait ? err.wait : 60_000;
+  const s = Math.max(1, Math.ceil(ms / 1000));
+  return { left: s < 60 ? t('rx.secs', { n: s }) : t('ac.mins', { n: Math.ceil(s / 60) }) };
+}
 
 /** The example analysis of the home page: open to everyone, so a visitor can read a whole analysis first. */
 export { SAMPLE_LOT };
@@ -104,7 +175,8 @@ function startLast(): Account | null {
 /** The dialogs any screen can open. */
 export type Dialog =
   | null
-  | { kind: 'signup'; car?: string; why?: 'criteria' | 'buy' }
+  /** With an offer (real accounts): the checkout comes back once the account is there. */
+  | { kind: 'signup'; car?: string; why?: 'criteria' | 'buy'; offer?: Offer; then?: Then }
   | { kind: 'login' }
   | { kind: 'checkout'; offer: Offer; then?: Then }
   | { kind: 'pro'; feature: ProFeature }
@@ -183,6 +255,11 @@ interface AppValue {
   logIn(email: string, auth: Auth, won?: string): void;
   /** The address of the account last logged out of, to fill in the log-in form. */
   lastEmail: string;
+  /**
+   * Real accounts: the code was right, the account is open. Then what the person was doing: the free analysis on a car,
+   * a car won to note (`won`), or the checkout of an offer.
+   */
+  signedIn(r: Verified, ask: { car?: string; won?: string; offer?: Offer; then?: Then }): void;
   /** Spends the free analysis on this car (asks to sign up first). */
   spendFree(id: string): void;
   buy(offer: Offer, via?: Via): void;
@@ -249,7 +326,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [alerts, setAlertsState] = useState<AlertsState>(startAlerts);
   const [alertsSeen, setAlertsSeen] = useState(() => Date.now() - 2 * 3_600_000);
   const [toast, setToast] = useState<Toast | null>(null);
-  const [account, setAccountState] = useState<Account>(startAccount);
+  const [simAccount, setAccountState] = useState<Account>(startAccount);
+  const server = useServerAccount();
+  const realAccount = useMemo(() => (server ? fromServer(server) : VISITOR), [server]);
+  const account = ACCOUNTS_ON ? realAccount : simAccount;
   const [last, setLastState] = useState<Account | null>(startLast);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [fx, setFxState] = useState<Fx>(startFx);
@@ -304,6 +384,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
     timer.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
 
+  // Back from Stripe's payment page: the plan is on, or turns on as soon as Stripe's notice reaches the server.
+  useEffect(() => {
+    if (!PAID) return;
+    const done = (plan: Plan) => {
+      const word = t(`plan.${plan}`);
+      if (PAID.then === 'mine' && isPro(plan)) {
+        setAlerts(withMineOn(alerts));
+        return say(t('rx.paidMine', { plan: word }));
+      }
+      say(t('rx.paid', { plan: word }));
+    };
+    if (PAID.plan !== 'wait') return done(PAID.plan as Plan);
+    say(t('rx.payWait'));
+    let stop = false;
+    let tries = 0;
+    let wait: number | undefined;
+    const poll = async () => {
+      const r = await readAccount().catch(() => null);
+      if (stop) return;
+      if (r?.account && isPaid(r.account.plan)) {
+        renewLive();
+        return done(r.account.plan);
+      }
+      if (++tries < 20) wait = window.setTimeout(() => void poll(), 2_000);
+      else say(t('rx.payLate'));
+    };
+    wait = window.setTimeout(() => void poll(), 1_500);
+    return () => {
+      stop = true;
+      window.clearTimeout(wait);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const value = useMemo<AppValue>(() => {
     const signUp = (car?: string, email?: string, auth: Auth = 'email', won?: string) => {
       if (account.plan === 'visitor') {
@@ -329,6 +442,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       window.location.hash = WELCOME_HREF;
       say(t('acc.welcome'));
     };
+    /** Real accounts: the free analysis on a car, whose figures the server then sends. */
+    const spendReal = async (id: string, created: boolean) => {
+      try {
+        const { account: a, lot } = await spendFreeCar(id);
+        takeLots([lot], []);
+        publish();
+        setServerAccount(a);
+        const name = CAR_BY_ID.get(id)?.name ?? '';
+        say(t(created ? 'acc.welcomeCar' : 'acc.freeUsed', { name }));
+      } catch (err) {
+        say(t(accountErrKey(err)));
+      }
+    };
     return {
       lang,
       setLang: setLangState,
@@ -349,7 +475,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       sayKey: (key, vars) => say(t(key, vars)),
       soon: () => say(t('soon')),
       account,
-      canSee: (id) => isPaid(account.plan) || account.freeCar === id || id === SAMPLE_LOT,
+      // A car the server sent without its figures stays closed until they come (after a payment, the lots read again).
+      canSee: (id) => (isPaid(account.plan) || account.freeCar === id || id === SAMPLE_LOT) && !CAR_BY_ID.get(id)?.pub?.hidden,
       signUp,
       logIn: (email, auth, won) => {
         const typed = email.trim().toLowerCase();
@@ -366,10 +493,34 @@ export function AppProvider({ children }: { children: ReactNode }) {
         signUp(undefined, email, auth, won);
         if (!then) say(t('au.newAcc'));
       },
-      lastEmail: last ? emailOf(last) : '',
+      lastEmail: ACCOUNTS_ON ? load<string>(OWNER_KEY, '') : last ? emailOf(last) : '',
+      signedIn: (r, ask) => {
+        // Another person on this browser: the purchases and criteria kept here are not theirs.
+        if (load<string>(OWNER_KEY, '') !== r.account.email) {
+          keepCriteria(NO_CRITERIA);
+          keepBuys(NO_BUYS);
+          save(OWNER_KEY, r.account.email);
+        }
+        renewLive();
+        if (ask.won && CAR_BY_ID.has(ask.won)) {
+          setDialog({ kind: 'won', car: ask.won });
+          return say(t('by.welcome'));
+        }
+        if (ask.offer) {
+          setDialog({ kind: 'checkout', offer: ask.offer, then: ask.then });
+          return say(t(r.created ? 'acc.welcome' : 'au.back'));
+        }
+        setDialog(null);
+        if (ask.car && r.account.plan === 'free' && !r.account.freeCar) return void spendReal(ask.car, r.created);
+        if (!r.created) return say(t('au.back'));
+        // No car chosen yet: the first steps help pick the free analysis and the messages.
+        window.location.hash = WELCOME_HREF;
+        say(t('acc.welcome'));
+      },
       spendFree: (id) => {
         if (account.plan === 'visitor') return setDialog({ kind: 'signup', car: id });
         if (account.freeCar || isPaid(account.plan)) return;
+        if (ACCOUNTS_ON) return void spendReal(id, false);
         setAccount({ ...account, freeCar: id });
         say(t('acc.freeUsed', { name: CAR_BY_ID.get(id)?.name ?? '' }));
       },
@@ -404,6 +555,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
         say(t('demo.now', { who: t(`demo.${plan}`) }));
       },
       logOut: () => {
+        if (ACCOUNTS_ON) {
+          return void logOutServer().then(
+            () => {
+              renewLive();
+              setDialog(null);
+              say(t('acc.loggedOut'));
+            },
+            (err: unknown) => say(t(accountErrKey(err))),
+          );
+        }
         setLast(account);
         setAccount(VISITOR);
         setDialog(null);
@@ -412,6 +573,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setEnds: (ends) => setAccount({ ...account, ends, toPro: false }),
       setToPro: (on) => setAccount({ ...account, toPro: on, ends: false }),
       deleteAccount: () => {
+        if (ACCOUNTS_ON) {
+          return void deleteServerAccount().then(
+            () => {
+              keepCriteria(NO_CRITERIA);
+              keepBuys(NO_BUYS);
+              save(OWNER_KEY, '');
+              renewLive();
+              setDialog(null);
+              say(t('rx.deleted'));
+            },
+            (err: unknown) => say(t(err instanceof AccountError && err.code === 'subscribed' ? 'rx.deleteSub' : accountErrKey(err))),
+          );
+        }
         keepCriteria(NO_CRITERIA);
         keepBuys(NO_BUYS);
         setLast(null);

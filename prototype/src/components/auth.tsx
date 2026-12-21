@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { messageHref, useApp, type Auth } from '../lib/app';
+import { accountErrKey, messageHref, useApp, waitVars, type Auth, type Offer, type Then } from '../lib/app';
+import { ACCOUNTS_ON, startCode, verifyCode } from '../lib/account';
+import type { Key, Vars } from '../lib/i18n';
 import { useNow } from '../lib/time';
 import { Icon } from './bits';
 import { Sheet } from './chrome';
@@ -7,7 +9,8 @@ import { useSend } from './motion';
 
 // Sign up and log in, in one window. No password: an e-mail gets a 6-digit code, or Apple or Google says who you are.
 // A code typed in works the same on the site and in the app, where a link sent by e-mail often opens in the wrong browser.
-// Simulated: nothing is sent; any 6 digits work, except 000000, which shows the error.
+// With real accounts (lib/account.ts), the server sends the code and checks it; Apple and Google come later. Otherwise
+// simulated: nothing is sent; any 6 digits work, except 000000, which shows the error.
 
 type Mode = 'signup' | 'login';
 
@@ -23,14 +26,19 @@ const digitsOf = (s: string) =>
     .replace(/\D/g, '')
     .slice(0, 6);
 
-export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?: 'criteria' | 'buy' }) {
-  const { t, open, signUp, logIn, lastEmail, say } = useApp();
+/** A message under a field: its words, and their figures. */
+type FieldErr = { key: Key; vars?: Vars } | null;
+
+export function AuthSheet({ start, car, why, offer, then }: { start: Mode; car?: string; why?: 'criteria' | 'buy'; offer?: Offer; then?: Then }) {
+  const { t, lang, open, signUp, logIn, signedIn, lastEmail, say } = useApp();
   const [mode, setMode] = useState<Mode>(start);
   const [step, setStep] = useState<'start' | 'code'>('start');
   const [email, setEmail] = useState(start === 'login' ? lastEmail : '');
-  const [emailErr, setEmailErr] = useState<'' | 'au.emailEmpty' | 'au.emailBad'>('');
+  const [emailErr, setEmailErr] = useState<FieldErr>(null);
   const [code, setCode] = useState('');
-  const [codeErr, setCodeErr] = useState<'' | 'au.codeShort' | 'au.codeWrong'>('');
+  const [codeErr, setCodeErr] = useState<FieldErr>(null);
+  /** Real accounts: the server is asked (the code sent, or checked). */
+  const [busy, setBusy] = useState(false);
   const [until, setUntil] = useState(0);
   const now = useNow();
   const left = Math.min(WAIT, Math.max(0, Math.ceil((until - now) / 1000)));
@@ -53,40 +61,98 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
   const finish = (auth: Auth, address: string) =>
     signup ? (why === 'buy' ? signUp(undefined, address, auth, car) : signUp(car, address, auth)) : logIn(address, auth, why === 'buy' ? car : undefined);
 
-  const sendCode = (e: FormEvent) => {
+  /** A refusal of the server, under its field. */
+  const errOf = (err: unknown): FieldErr => {
+    const key = accountErrKey(err);
+    return { key, vars: key === 'rx.wait' ? waitVars(err, t) : undefined };
+  };
+
+  const toCode = () => {
+    setCode('');
+    setCodeErr(null);
+    setUntil(Date.now() + WAIT * 1000);
+    setStep('code');
+  };
+
+  const sendCode = async (e: FormEvent) => {
     e.preventDefault();
     const v = email.trim();
     const err = !v ? 'au.emailEmpty' : EMAIL.test(v) ? '' : 'au.emailBad';
-    setEmailErr(err);
+    setEmailErr(err ? { key: err } : null);
     if (err) return emailRef.current?.focus();
     setEmail(v);
     // The button becomes a bar while the code goes out, then the code's step comes.
-    send.go(() => {
-      setCode('');
-      setCodeErr('');
-      setUntil(Date.now() + WAIT * 1000);
-      setStep('code');
-    }, 'gone');
+    if (!ACCOUNTS_ON) return send.go(toCode, 'gone');
+    if (busy) return;
+    setBusy(true);
+    try {
+      await startCode(v, lang);
+      toCode();
+    } catch (x) {
+      setEmailErr(errOf(x));
+      emailRef.current?.focus();
+    } finally {
+      setBusy(false);
+    }
   };
 
-  const check = (value: string) => {
-    const err = value.length < 6 ? 'au.codeShort' : value === '000000' ? 'au.codeWrong' : '';
-    setCodeErr(err);
-    if (err) return codeRef.current?.focus();
-    finish('email', email);
+  const check = async (value: string) => {
+    if (!ACCOUNTS_ON) {
+      const err = value.length < 6 ? 'au.codeShort' : value === '000000' ? 'au.codeWrong' : '';
+      setCodeErr(err ? { key: err } : null);
+      if (err) return codeRef.current?.focus();
+      return finish('email', email);
+    }
+    if (value.length < 6) {
+      setCodeErr({ key: 'au.codeShort' });
+      return codeRef.current?.focus();
+    }
+    if (busy) return;
+    setBusy(true);
+    setCodeErr(null);
+    try {
+      const r = await verifyCode(email, value, lang);
+      // A car won is not the free analysis: the account, new or back, goes on to note its price and result.
+      signedIn(r, why === 'buy' ? { won: car } : { car, offer, then });
+    } catch (x) {
+      setBusy(false);
+      setCodeErr(errOf(x));
+      codeRef.current?.focus();
+    }
+  };
+
+  /** A new code: the server sends it (real accounts), or the prototype says so. */
+  const again = async () => {
+    setCode('');
+    setCodeErr(null);
+    if (ACCOUNTS_ON) {
+      if (busy) return;
+      setBusy(true);
+      try {
+        await startCode(email, lang);
+      } catch (x) {
+        setCodeErr(errOf(x));
+        return codeRef.current?.focus();
+      } finally {
+        setBusy(false);
+      }
+    }
+    setUntil(Date.now() + WAIT * 1000);
+    say(t('au.resent', { email }));
+    codeRef.current?.focus();
   };
 
   const title =
     step === 'code'
       ? t('au.codeT')
       : signup
-        ? t(why === 'buy' ? 'by.signupT' : car ? 'acc.titleCar' : why === 'criteria' ? 'mine.signupT' : 'acc.title')
+        ? t(why === 'buy' ? 'by.signupT' : car ? 'acc.titleCar' : why === 'criteria' ? 'mine.signupT' : offer ? 'rx.payFirstT' : 'acc.title')
         : t('au.loginT');
 
   return (
     <Sheet id="auth" kind="modal" title={title} onClose={() => open(null)}>
       {step === 'start' ? (
-        <form key="start" className="dlg auth" noValidate onSubmit={sendCode}>
+        <form key="start" className="dlg auth" noValidate onSubmit={(e) => void sendCode(e)}>
           {signup ? (
             <ul className="ticks">
               {(['acc.b1', 'acc.b2', 'acc.b3', 'au.b4'] as const).map((k) => (
@@ -117,29 +183,39 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
               aria-describedby={emailErr ? 'au-email-err' : undefined}
               onChange={(e) => {
                 setEmail(e.target.value);
-                if (emailErr) setEmailErr('');
+                if (emailErr) setEmailErr(null);
               }}
             />
             {emailErr && (
               <p className="fielderr" id="au-email-err" role="alert">
-                {t(emailErr)}
+                {t(emailErr.key, emailErr.vars)}
               </p>
             )}
           </div>
-          <button type="submit" className="btn btn--pri btn--block" data-send={send.phase} aria-busy={send.phase === 'busy' || undefined}>
+          <button
+            type="submit"
+            className="btn btn--pri btn--block"
+            data-send={busy ? 'busy' : send.phase}
+            aria-busy={busy || send.phase === 'busy' || undefined}
+          >
             {t('au.withEmail')}
           </button>
-          <p className="auth__or">
-            <span>{t('au.or')}</span>
-          </p>
-          <div className="auth__ids">
-            <button type="button" className="btn btn--line btn--block" onClick={() => finish('apple', '')}>
-              {t('au.apple')}
-            </button>
-            <button type="button" className="btn btn--line btn--block" onClick={() => finish('google', '')}>
-              {t('au.google')}
-            </button>
-          </div>
+          {/* Apple and Google come with a later step of the real accounts. */}
+          {!ACCOUNTS_ON && (
+            <>
+              <p className="auth__or">
+                <span>{t('au.or')}</span>
+              </p>
+              <div className="auth__ids">
+                <button type="button" className="btn btn--line btn--block" onClick={() => finish('apple', '')}>
+                  {t('au.apple')}
+                </button>
+                <button type="button" className="btn btn--line btn--block" onClick={() => finish('google', '')}>
+                  {t('au.google')}
+                </button>
+              </div>
+            </>
+          )}
           {signup && <p className="dlg__note">{t('au.terms')}</p>}
           <p className="dlg__alt">
             {t(signup ? 'acc.have' : 'au.noAcc')}{' '}
@@ -148,16 +224,18 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
               className="link"
               onClick={() => {
                 setMode(signup ? 'login' : 'signup');
-                setEmailErr('');
+                setEmailErr(null);
                 if (signup && !email) setEmail(lastEmail);
               }}
             >
               {t(signup ? 'nav.login' : 'nav.signup')}
             </button>
           </p>
-          <p className="dlg__proto">
-            {t('acc.proto')} {t('au.protoIds')}
-          </p>
+          {!ACCOUNTS_ON && (
+            <p className="dlg__proto">
+              {t('acc.proto')} {t('au.protoIds')}
+            </p>
+          )}
         </form>
       ) : (
         <form
@@ -166,7 +244,7 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
           noValidate
           onSubmit={(e) => {
             e.preventDefault();
-            check(code);
+            void check(code);
           }}
         >
           <div className="auth__sent">
@@ -179,7 +257,7 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
                 aria-label={t('au.changeAria')}
                 onClick={() => {
                   setStep('start');
-                  setCodeErr('');
+                  setCodeErr(null);
                 }}
               >
                 {t('au.change')}
@@ -206,14 +284,14 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
               onChange={(e) => {
                 const v = digitsOf(e.target.value);
                 setCode(v);
-                if (codeErr) setCodeErr('');
+                if (codeErr) setCodeErr(null);
                 // The 6th digit sends the code, as the phone's suggestion does.
-                if (v.length === 6 && v !== code) check(v);
+                if (v.length === 6 && v !== code) void check(v);
               }}
             />
             {codeErr ? (
               <p className="fielderr" id="au-code-err" role="alert">
-                {t(codeErr)}
+                {t(codeErr.key, codeErr.vars)}
               </p>
             ) : (
               <p className="field__h" id="au-code-h">
@@ -221,30 +299,21 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
               </p>
             )}
           </div>
-          <button type="submit" className="btn btn--pri btn--block">
+          <button type="submit" className="btn btn--pri btn--block" data-send={busy ? 'busy' : undefined} aria-busy={busy || undefined}>
             {signup ? t(car ? 'acc.createCar' : 'acc.create') : t('nav.login')}
           </button>
-          <button
-            type="button"
-            className="btn btn--text btn--block auth__again num"
-            disabled={left > 0}
-            onClick={() => {
-              setUntil(Date.now() + WAIT * 1000);
-              setCode('');
-              setCodeErr('');
-              say(t('au.resent', { email }));
-              codeRef.current?.focus();
-            }}
-          >
+          <button type="button" className="btn btn--text btn--block auth__again num" disabled={left > 0} onClick={() => void again()}>
             {left > 0 ? t('au.resendIn', { s: left }) : t('au.resend')}
           </button>
           <p className="dlg__note">{t('au.spam')}</p>
-          <p className="dlg__proto">
-            {t('au.protoCode')}{' '}
-            <a className="dlg__protoa" href={messageHref('code')} onClick={() => open(null)}>
-              {t('ms.seeMail')}
-            </a>
-          </p>
+          {!ACCOUNTS_ON && (
+            <p className="dlg__proto">
+              {t('au.protoCode')}{' '}
+              <a className="dlg__protoa" href={messageHref('code')} onClick={() => open(null)}>
+                {t('ms.seeMail')}
+              </a>
+            </p>
+          )}
         </form>
       )}
     </Sheet>

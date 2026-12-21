@@ -16,11 +16,13 @@ import './styles/buy.css';
 import './styles/motion.css';
 import { KeyGate } from './components/KeyGate';
 import { loadSnapshot, NeedKey } from './lib/snapshot';
+import { ACCOUNTS_ON, readAccount } from './lib/account';
 
 const root = createRoot(document.getElementById('root')!);
 
-// The data come first: the app's modules read them as they load.
-loadSnapshot()
+// The data come first: the app's modules read them as they load. With real accounts, the account comes with them: what
+// it may see, and the car of its free analysis, whole.
+Promise.all([loadSnapshot(), ACCOUNTS_ON ? readAccount().catch(() => null) : null])
   .then(() => import('./App'))
   .then(({ App }) =>
     root.render(

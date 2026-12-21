@@ -48,6 +48,11 @@ export interface LiteLot {
   /** Marhaba and Al Wataneya: when its sale is over (the live sale, 2 h past its announced end; the offers' close). The
    *  verdict then says so. Not for Emirates Auction: the page of a closed lot leads elsewhere. */
   over?: number;
+  /**
+   * The figures are left out (the server's data for an account without a subscription, lib/lot.ts Pub): the verdict is
+   * the server's, at the bid it last saw. The figures here only stand in, never shown.
+   */
+  pub?: { band: Band; early: boolean };
 }
 
 export interface Lite {
@@ -107,6 +112,7 @@ export function liteOf(snap: Snapshot): Lite {
       ...(c.tender?.sealed ? { sealed: true as const } : {}),
       ends: c.hall ? c.hall.at : c.endsAt,
       ...(c.house !== 'ea' ? { over: openUntil(c) } : {}),
+      ...(c.pub?.hidden ? { pub: { band: c.pub.band, early: c.pub.early } } : {}),
     };
   }
   return { at: snap.at, sample: sampleOf(cars), bases, lots, aw };
@@ -147,12 +153,14 @@ export const priceOn = (lot: LiteLot, onPage: number | null) =>
 export function markAt(lite: Lite, lot: LiteLot, bid: number): Mark {
   const terms = lite.bases[lot.basis];
   if (lot.resale === null || lot.conf === null || lot.maxBid === null || !terms) return { band: 'none', bid };
+  // Without its figures: the server's verdict.
+  if (lot.pub?.band === 'none') return { band: 'none', bid };
   // A car of a live sale without a price yet: no verdict until it has one.
   if (lot.hall && bid <= 0) return { band: 'none', bid };
   const basis: CostBasis = { ...terms, repairs: lot.repairs };
   const margin = marginAt(basis, lot.resale, bid);
   const score = scoreOf(margin, lot.conf);
-  const band = bandOf(score);
+  const band = lot.pub ? (lot.pub.band as Exclude<Band, 'none'>) : bandOf(score);
   const maxBid = lot.maxBid;
   return {
     band,
@@ -164,7 +172,7 @@ export function markAt(lite: Lite, lot: LiteLot, bid: number): Mark {
     profit: profitAt(basis, lot.resale, bid),
     margin,
     advice: adviceOf({ maxBid, bid, band, conf: lot.conf, margin }),
-    early: !lot.sealed && isEarlyBid(bid, maxBid),
+    early: lot.pub ? lot.pub.early : !lot.sealed && isEarlyBid(bid, maxBid),
     ...(lot.sealed ? { sealed: true as const } : {}),
   };
 }

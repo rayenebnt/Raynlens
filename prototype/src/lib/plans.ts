@@ -1,11 +1,13 @@
 import { FOUNDERS, isPaid, type Account, type Offer, type Paid } from './app';
+import { ACCOUNTS_ON } from './account';
+import { PRICE } from './prices';
 
-// Prices in AED, from the brief. Pro is the main offer; the first 50 Pro subscribers pay the founding price.
+// Prices in AED (lib/prices.ts), and what an account pays.
 
-export const PRICE = { day: 19, week: 69, pro: 199, proYear: 1990, founder: 149, merchant: 699 } as const;
+export { PRICE };
 
-/** Founding places left, counting the user's own if they took one. */
-export const foundersLeft = (account: Account) => FOUNDERS.max - FOUNDERS.taken - (account.founder ? 1 : 0);
+/** Founding places left, counting the user's own if they took one (the server's count holds it already). */
+export const foundersLeft = (account: Account) => FOUNDERS.max - FOUNDERS.taken - (account.founder && !ACCOUNTS_ON ? 1 : 0);
 
 /** What an offer costs today: Pro monthly goes at the founding price while places remain. */
 export function priceOf(offer: Offer, account: Account): number {
@@ -43,8 +45,9 @@ const addMonths = (ms: number, n: number) => {
   return d.getTime();
 };
 
-/** When the paid period ends: a pass after 1 or 7 days, a subscription at its next renewal. */
+/** When the paid period ends: a pass after 1 or 7 days, a subscription at its next renewal (real accounts: Stripe's). */
 export function periodEnd(a: Account, now: number): number {
+  if (a.until) return a.until;
   if (a.plan === 'day') return a.since + DAY;
   if (a.plan === 'week') return a.since + 7 * DAY;
   const step = yearly(a) ? 12 : 1;
