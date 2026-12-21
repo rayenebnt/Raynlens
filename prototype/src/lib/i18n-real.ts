@@ -23,6 +23,12 @@ export const EN_R = {
   'vn.imported': 'Imported car: valued 15% below the GCC cars it is compared with.',
   'vn.condition': 'History reported (an accident or a cancelled insurance): the confidence is lower.',
   'vn.few': 'Two identical cars only: low confidence.',
+  'vn.saudi': 'Too few identical cars in the UAE: cars from Saudi Arabia stand in. Low confidence.',
+  'v.saudiNote': 'Prices from Saudi Arabia, low confidence: the lowest one is kept.',
+  'w.conf.saudi': 'Too few identical cars in the UAE: the value comes from cars for sale in Saudi Arabia (the lowest price). Treat it with care.',
+  'b.resaleHowSaudi':
+    "Lowest asking price of {n|one:# identical car|other:# identical cars}, {s} of them for sale in Saudi Arabia: {name} from {y1} to {y2}, with {k1} to {k2} km. Each price is brought to this car's year and mileage; Saudi prices, turned into AED, are lowered by {pct} to match UAE prices. Range: {low} to {high}.",
+  'src.ksa': 'CarSwitch (Saudi Arabia)',
   'nv.title': 'No reliable price',
   'nv.unknown_car': "The site does not give this car's make, model or year.",
   'nv.not_comparable': 'Sold for parts, without papers, without an engine or not working: the prices of cars that run do not apply.',
@@ -260,6 +266,13 @@ export const FR_R: Record<RKey, string> = {
   'vn.imported': 'Voiture importée : valeur 15 % sous celle des voitures GCC comparées.',
   'vn.condition': 'Antécédent signalé (accident ou assurance annulée) : la confiance est plus faible.',
   'vn.few': 'Deux voitures identiques seulement : confiance faible.',
+  'vn.saudi': 'Pas assez de voitures identiques aux Émirats : des voitures d’Arabie saoudite servent. Confiance faible.',
+  'v.saudiNote': 'Prix venant d’Arabie saoudite, confiance faible : le plus bas est gardé.',
+  'w.conf.saudi':
+    'Pas assez de voitures identiques aux Émirats : la valeur vient de voitures en vente en Arabie saoudite (le prix le plus bas). À prendre avec prudence.',
+  'b.resaleHowSaudi':
+    "Prix demandé le plus bas de {n|one:# voiture identique|other:# voitures identiques}, dont {s} en vente en Arabie saoudite : {name} de {y1} à {y2}, entre {k1} et {k2} km. Chaque prix est ramené à l'année et au kilométrage de celle-ci ; les prix saoudiens, convertis en dirhams, sont baissés de {pct} pour les ramener aux prix des Émirats. Fourchette : {low} à {high}.",
+  'src.ksa': 'CarSwitch (Arabie saoudite)',
   'nv.title': 'Pas de prix fiable',
   'nv.unknown_car': "Le site ne donne pas la marque, le modèle ou l'année de cette voiture.",
   'nv.not_comparable': "Vendue pour pièces, sans papiers, sans moteur ou hors d'usage : les prix des voitures qui roulent ne s'appliquent pas.",

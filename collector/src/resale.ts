@@ -1,14 +1,22 @@
-/** The resale sites the collector reads: used cars for sale in the UAE, with their asking prices. */
-export type ResaleSource = 'cars24' | 'carswitch';
+/**
+ * The resale sites the collector reads, with their asking prices: used cars for sale in the UAE (Cars24, CarSwitch), and
+ * in Saudi Arabia (CarSwitch KSA, its prices turned into AED), whose cars stand in only where the UAE sites have too few
+ * identical cars (compare.ts).
+ */
+export type ResaleSource = 'cars24' | 'carswitch' | 'carswitch_ksa';
 
 /** Their names, as the site shows them. */
-export const RESALE_NAMES: Record<ResaleSource, string> = { cars24: 'Cars24', carswitch: 'CarSwitch' };
+export const RESALE_NAMES: Record<ResaleSource, string> = { cars24: 'Cars24', carswitch: 'CarSwitch', carswitch_ksa: 'CarSwitch KSA' };
+
+/** A site of another country than the UAE: its cars are a fallback, never a sale of the UAE market (compare.ts, recent.ts). */
+export const abroad = (source: ResaleSource) => source === 'carswitch_ksa';
 
 /**
  * The site itself says the car is sold. CarSwitch keeps a sold car in its search for a while, as "delisted", its page
  * marked Sold: it is no longer for sale, and left the market at its last asking price.
  */
-export const soldOnSite = (l: Pick<ResaleListing, 'source' | 'siteStatus'>) => l.source === 'carswitch' && l.siteStatus === 'delisted';
+export const soldOnSite = (l: Pick<ResaleListing, 'source' | 'siteStatus'>) =>
+  (l.source === 'carswitch' || l.source === 'carswitch_ksa') && l.siteStatus === 'delisted';
 
 /** A used car for sale on a resale site, as the collector keeps it. */
 export interface ResaleListing {
@@ -22,7 +30,7 @@ export interface ResaleListing {
   variant: string | null;
   fuel: string | null;
   km: number | null;
-  /** Asking price now, AED. */
+  /** Asking price now, AED (a price in Saudi riyals is turned into AED: both are pegged to the US dollar). */
   price: number | null;
   /** The crossed-out price, when the site shows a reduction. */
   priceBefore: number | null;

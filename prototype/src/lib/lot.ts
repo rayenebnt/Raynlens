@@ -101,7 +101,8 @@ export type Confidence = 'high' | 'medium' | 'low';
  * has no price to judge (Al Wataneya): its value gives the highest offer to make.
  */
 export type NoValue = 'unknown_car' | 'not_comparable' | 'no_km' | 'not_enough' | 'no_price' | 'sealed';
-export type ValueNote = 'imported' | 'condition' | 'few' | 'flood' | 'no_start';
+/** saudi: too few identical cars in the UAE, cars for sale in Saudi Arabia stood in (the lowest price, a low confidence). */
+export type ValueNote = 'imported' | 'condition' | 'few' | 'flood' | 'no_start' | 'saudi';
 
 export const KM_BAND = 50_000;
 export const IDENTICAL_YEARS = 1;
@@ -111,9 +112,9 @@ export function identicalTo(year: number, km: number) {
   return { y1: year - IDENTICAL_YEARS, y2: year + IDENTICAL_YEARS, k1, k2: k1 + KM_BAND };
 }
 
-/** The used-car sites whose asking prices the values compare with. */
-export type ResaleSource = 'cars24' | 'carswitch';
-export const RESALE_NAMES: Record<ResaleSource, string> = { cars24: 'Cars24', carswitch: 'CarSwitch' };
+/** The used-car sites whose asking prices the values compare with: in the UAE, and CarSwitch in Saudi Arabia (a fallback). */
+export type ResaleSource = 'cars24' | 'carswitch' | 'carswitch_ksa';
+export const RESALE_NAMES: Record<ResaleSource, string> = { cars24: 'Cars24', carswitch: 'CarSwitch', carswitch_ksa: 'CarSwitch KSA' };
 
 export interface Comparable {
   source: ResaleSource;
@@ -142,6 +143,8 @@ export interface ResaleValue {
   none: NoValue | null;
   notes: ValueNote[];
   comps: Comparable[];
+  /** When Saudi cars stood in: how many of the identical cars are Saudi, and the gap their prices were divided by (1.08). */
+  saudi?: { cars: number; gap: number };
 }
 
 /**

@@ -8,7 +8,7 @@ import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/mone
 import type { NoValue, Repairs, Snapshot, ValueNote } from '../lib/snapshot';
 
 /** Why a value is of low confidence, as the site says it: few identical cars, the inspection's or Marhaba's findings. */
-export type LowWhy = 'few' | 'report' | 'declared' | 'other';
+export type LowWhy = 'few' | 'report' | 'declared' | 'saudi' | 'other';
 
 export interface LiteLot {
   /** Make and model. */
@@ -71,7 +71,15 @@ export interface Lite {
 
 /** As the site explains a value of low confidence (screens/car/parts.tsx, watchText). */
 const lowWhy = (notes: ValueNote[], house: string): LowWhy =>
-  notes.includes('flood') || notes.includes('no_start') ? (house === 'mh' ? 'declared' : 'report') : notes.includes('few') ? 'few' : 'other';
+  notes.includes('flood') || notes.includes('no_start')
+    ? house === 'mh'
+      ? 'declared'
+      : 'report'
+    : notes.includes('saudi')
+      ? 'saudi'
+      : notes.includes('few')
+        ? 'few'
+        : 'other';
 
 export function liteOf(snap: Snapshot): Lite {
   const cars = snap.lots.map((l) => carOf(l, snap.photoSheets));

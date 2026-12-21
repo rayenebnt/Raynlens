@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fromCars24 } from '../src/cars24.ts';
 import type { ResaleListing } from '../src/resale.ts';
-import { adjust, believable, carKey, indexListings, kmBand, listingModel, resaleValue } from '../src/compare.ts';
+import { abroadGapOf, adjust, believable, carKey, indexListings, kmBand, listingModel, resaleValue } from '../src/compare.ts';
 import type { LotToValue } from '../src/compare.ts';
 
 test('a Cars24 car', () => {
@@ -163,4 +163,74 @@ test('no value: unknown car, not a running car, or a mileage not known', () => {
   assert.equal(resaleValue(lot({ km: 300 }), index).none, 'no_km', 'not believable on a 2019 car');
   assert.equal(resaleValue(lot({ flags: ['wrong_odometer'] }), index).none, 'no_km', 'the auction house says its meter is wrong');
   assert.equal(resaleValue(lot(), index).value, 150_000);
+});
+
+// ---------------------------------------------------------------- Saudi cars, a fallback
+
+const NOW = new Date('2026-12-21T12:00:00Z');
+const saudi = (id: string, year: number, km: number, price: number, o: Partial<ResaleListing> = {}): ResaleListing => ({
+  ...car(id, year, km, price), source: 'carswitch_ksa', city: 'Riyadh', siteStatus: 'published', ...o,
+});
+/** A hundred Camrys for sale in both countries, 10 % dearer in Saudi Arabia: the gap measured is 1.1. */
+const camrys = [
+  ...[1, 2, 3].map((i) => car(`uae-camry-${i}`, 2023, 30_000, 100_000, 'TOYOTA', 'CAMRY')),
+  ...Array.from({ length: 100 }, (_, i) => saudi(`ksa-camry-${i}`, 2023, 30_000, 110_000, { make: 'TOYOTA', model: 'CAMRY' })),
+];
+const patrol = (over: Partial<LotToValue> = {}) => lot({ year: 2023, title: '2023 Nissan Patrol', ...over });
+
+test('the gap between Saudi and UAE prices: measured on enough cars, believed within its range', () => {
+  const index = indexListings(camrys, NOW);
+  assert.deepEqual(index.abroadGap, { gap: 1.1, cars: 100 });
+  assert.equal(index.listed, 3, 'the cars for sale in the UAE');
+  assert.deepEqual(index.listedBy, { cars24: 3, carswitch: 0, carswitch_ksa: 100 });
+  assert.equal(indexListings(camrys.slice(0, 102), NOW).abroadGap, null, 'too few Saudi cars with identical cars in the UAE');
+  const dear = camrys.map((l) => (l.source === 'carswitch_ksa' ? { ...l, price: 200_000 } : l));
+  assert.equal(indexListings(dear, NOW).abroadGap, null, 'twice the UAE price: a gap past belief');
+  const old = camrys.map((l) => (l.source === 'carswitch_ksa' ? { ...l, year: 2020 } : l));
+  assert.equal(indexListings(old, NOW).abroadGap, null, 'measured on recent cars only');
+  const sold = camrys.map((l) => (l.source === 'carswitch_ksa' ? { ...l, goneAt: '2026-12-01T00:00:00Z' } : l));
+  assert.equal(indexListings(sold, NOW).abroadGap, null, 'on cars still for sale');
+  assert.equal(abroadGapOf(new Map(), new Map(), NOW), null);
+});
+
+test('too few identical cars in the UAE: Saudi cars stand in, the lowest price taken, with a low confidence', () => {
+  const index = indexListings(
+    [
+      ...camrys,
+      car('uae', 2023, 105_000, 205_000),
+      // 220,000 and 253,000 AED in Saudi Arabia: 200,000 and 230,000 at UAE prices.
+      saudi('ksa-1', 2023, 100_000, 220_000),
+      saudi('ksa-2', 2023, 100_000, 253_000),
+      saudi('imported', 2023, 100_000, 120_000, { specs: 'imported' }),
+      saudi('band', 2023, 150_000, 100_000),
+    ],
+    NOW,
+  );
+  const v = resaleValue(patrol(), index, NOW);
+  assert.deepEqual(v.comps.map((c) => [c.id, c.adjusted]), [['uae', 206_538], ['ksa-1', 200_000], ['ksa-2', 230_000]], 'the UAE car first');
+  assert.equal(v.value, 200_000, 'the lowest price, not the median');
+  assert.equal(v.low, 200_000);
+  assert.equal(v.high, 206_500, 'up to the median');
+  assert.equal(v.conf, 'low');
+  assert.deepEqual(v.notes, ['saudi']);
+  assert.deepEqual(v.saudi, { cars: 2, gap: 1.1 });
+
+  const only = resaleValue(patrol({ specs: 'imported' }), indexListings([...camrys, saudi('a', 2023, 100_000, 220_000), saudi('b', 2022, 100_000, 220_000)], NOW), NOW);
+  // At UAE prices for a 2023 car (the 2022 one brought a year up: 250,000), at 85 % for an import: 170,000 and 193,182.
+  assert.deepEqual([only.value, only.low, only.high, only.conf, only.notes], [170_000, 170_000, 181_500, 'low', ['saudi', 'few', 'imported']]);
+});
+
+test('Saudi cars do not stand in for an older car, nor where the UAE has enough, nor alone when they give no price', () => {
+  const listings = [...camrys, saudi('ksa-1', 2019, 100_000, 220_000), saudi('ksa-2', 2019, 100_000, 230_000), saudi('ksa-3', 2023, 100_000, 220_000)];
+  const old = resaleValue(lot(), indexListings(listings, NOW), NOW);
+  assert.deepEqual([old.none, old.comps.length], ['not_enough', 0], 'a 2019 car: older cars are dearer in Saudi Arabia');
+
+  const enough = resaleValue(patrol(), indexListings([...listings, car('a', 2023, 100_000, 200_000), car('b', 2023, 100_000, 210_000)], NOW), NOW);
+  assert.deepEqual([enough.value, enough.notes, enough.saudi, enough.comps.map((c) => c.id)], [205_000, ['few'], undefined, ['a', 'b']]);
+
+  const alone = resaleValue(patrol(), indexListings(listings, NOW), NOW);
+  assert.deepEqual([alone.none, alone.comps.length], ['not_enough', 0], 'one Saudi car gives no price: it is not shown');
+
+  const unmeasured = resaleValue(patrol(), indexListings([saudi('a', 2023, 100_000, 220_000), saudi('b', 2023, 100_000, 230_000)], NOW), NOW);
+  assert.equal(unmeasured.none, 'not_enough', 'no gap measured: no Saudi car stands in');
 });

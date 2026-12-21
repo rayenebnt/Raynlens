@@ -1,4 +1,4 @@
-import { RESALE_NAMES, soldOnSite } from './resale.ts';
+import { abroad, RESALE_NAMES, soldOnSite } from './resale.ts';
 import type { ResaleListing, ResaleSource } from './resale.ts';
 import type { RepairRisk } from './repairs.ts';
 
@@ -10,6 +10,11 @@ import type { RepairRisk } from './repairs.ts';
  * reliable price, and none is given. Each identical car's price is brought to the lot's year and mileage, then the value
  * is the median of those prices. Listings that left the site recently still count: their price was a real asking price.
  * The rules are simple on purpose, so that a buyer can check them by hand.
+ *
+ * Where the UAE sites have fewer than two identical cars, identical cars for sale in Saudi Arabia (CarSwitch KSA) can
+ * stand in, with care: only for a car at most ABROAD_YEARS old, only Saudi cars of GCC specs, their prices brought to UAE
+ * prices by the gap measured between the two countries on the same cars, and only when they give a price. The value is
+ * then the lowest price, not the median, and the confidence is low.
  */
 
 /**
@@ -29,6 +34,16 @@ export const MIN_IDENTICAL = 2;
 export const IMPORTED_FACTOR = 0.85;
 /** Listings that left the site this many days ago at most still count as comparables. */
 export const HISTORY_DAYS = 180;
+/**
+ * Saudi cars stand in for a car this many years old at most (built in 2021 or after, in 2026). Saudi Arabia lets in no
+ * used car older than five years: older cars are scarcer there, and dearer (Saudi prices of the same car were 8 % above
+ * the UAE's for these years, 30 % and more for older ones, in December 2026).
+ */
+export const ABROAD_YEARS = 5;
+/** The gap between the two countries is measured on at least this many Saudi cars with identical cars in the UAE. */
+export const ABROAD_MIN_PAIRS = 100;
+/** A gap outside this range is not believed (a site that changed, a currency mistaken): no Saudi car then stands in. */
+export const ABROAD_GAP_RANGE = [0.8, 1.4] as const;
 
 export interface LotToValue {
   make: string | null;
@@ -82,7 +97,9 @@ export type ValueNote =
   /** The inspection report shows signs of a flood: damage no repair price covers, and a car that sells for less. */
   | 'flood'
   /** The engine did not start at the inspection: what it needs is not known. */
-  | 'no_start';
+  | 'no_start'
+  /** Too few identical cars in the UAE: cars for sale in Saudi Arabia stand in (the lowest price, a low confidence). */
+  | 'saudi';
 
 export interface ResaleValue {
   value: number | null;
@@ -95,14 +112,30 @@ export interface ResaleValue {
   none: NoValue | null;
   /** What lowered the confidence or changed the value. */
   notes: ValueNote[];
-  /** Every identical car, closest first. */
+  /** Every identical car, closest first: those for sale in the UAE, then those in Saudi Arabia. */
   comps: Comparable[];
+  /**
+   * When Saudi cars stand in: how many of the identical cars are Saudi, and the gap their prices were divided by, between
+   * the two countries (1.08: 8 % dearer there).
+   */
+  saudi?: { cars: number; gap: number };
+}
+
+/** How much dearer the same car is for sale in Saudi Arabia, measured on `cars` Saudi cars with identical cars in the UAE. */
+export interface AbroadGap {
+  gap: number;
+  cars: number;
 }
 
 /** The resale listings by car (carKey), ready for many lookups. */
 export interface ListingIndex {
+  /** The UAE sites' listings. */
   exact: Map<string, ResaleListing[]>;
-  /** Listings still on the sites, in all and by site. */
+  /** Saudi Arabia's, of GCC specs only: they stand in where the UAE has too few (resaleValue). */
+  abroad: Map<string, ResaleListing[]>;
+  /** The gap between Saudi and UAE prices, measured at each reading; null: no Saudi car stands in. */
+  abroadGap: AbroadGap | null;
+  /** Listings still on the UAE sites, and on each site. */
   listed: number;
   listedBy: Record<ResaleSource, number>;
 }
@@ -223,23 +256,60 @@ export function believable(km: number | null, year: number, now = new Date()): k
   return km !== null && km >= 0 && !(km < 1_000 && year <= now.getUTCFullYear() - 2);
 }
 
-/** The resale listings grouped by car, ready for many lookups. */
-export function indexListings(listings: ResaleListing[]): ListingIndex {
+/** The resale listings grouped by car, ready for many lookups; the gap between Saudi and UAE prices measured anew. */
+export function indexListings(listings: ResaleListing[], now = new Date()): ListingIndex {
   const exact = new Map<string, ResaleListing[]>();
-  const listedBy: Record<ResaleSource, number> = { cars24: 0, carswitch: 0 };
+  const saudi = new Map<string, ResaleListing[]>();
+  const listedBy: Record<ResaleSource, number> = { cars24: 0, carswitch: 0, carswitch_ksa: 0 };
   let listed = 0;
   for (const l of listings) {
     const k = carKey(l.make, listingModel(l), l.year);
     if (!k || l.price === null || l.year === null) continue;
-    const list = exact.get(k);
+    const away = abroad(l.source);
+    // A Saudi car of other specs (American, Korean…) is not the car sold here.
+    if (away && l.specs !== 'gcc') continue;
+    const into = away ? saudi : exact;
+    const list = into.get(k);
     if (list) list.push(l);
-    else exact.set(k, [l]);
+    else into.set(k, [l]);
     if (!l.goneAt) {
-      listed += 1;
+      if (!away) listed += 1;
       listedBy[l.source] += 1;
     }
   }
-  return { exact, listed, listedBy };
+  return { exact, abroad: saudi, abroadGap: abroadGapOf(exact, saudi, now), listed, listedBy };
+}
+
+/** The cars of a list identical to one built in `year` with `km`: one year apart at most, a believable mileage in its band. */
+const identicalIn = (list: ResaleListing[] | undefined, year: number, km: number, now: Date) =>
+  (list ?? []).filter(
+    (l): l is ResaleListing & { year: number; km: number; price: number } =>
+      l.year !== null && l.price !== null && Math.abs(l.year - year) <= YEARS && believable(l.km, l.year, now) && kmBand(l.km) === kmBand(km),
+  );
+
+/**
+ * How much dearer the same car is for sale in Saudi Arabia: each Saudi car still for sale, at most ABROAD_YEARS old,
+ * against the UAE cars identical to it still for sale, their prices brought to its year and mileage (the median of
+ * them); the median of these ratios. Null with fewer than ABROAD_MIN_PAIRS such cars, or a gap past belief.
+ */
+export function abroadGapOf(exact: Map<string, ResaleListing[]>, saudi: Map<string, ResaleListing[]>, now = new Date()): AbroadGap | null {
+  const from = now.getUTCFullYear() - ABROAD_YEARS;
+  const ratios: number[] = [];
+  for (const [k, cars] of saudi) {
+    const here = exact.get(k)?.filter((l) => !l.goneAt);
+    if (!here?.length) continue;
+    for (const c of cars) {
+      if (c.goneAt || c.year === null || c.year < from || c.price === null || !believable(c.km, c.year, now)) continue;
+      const year = c.year;
+      const km = c.km;
+      const same = identicalIn(here, year, km, now).map((l) => adjust(l.price, l.year, year, l.km, km));
+      if (same.length) ratios.push(c.price / quantile(same.sort((a, b) => a - b), 0.5));
+    }
+  }
+  if (ratios.length < ABROAD_MIN_PAIRS) return null;
+  const gap = quantile(ratios.sort((a, b) => a - b), 0.5);
+  if (gap < ABROAD_GAP_RANGE[0] || gap > ABROAD_GAP_RANGE[1]) return null;
+  return { gap: Math.round(gap * 1000) / 1000, cars: ratios.length };
 }
 
 /** The resale sites and the cars each has for sale, as the snapshot names them. */
@@ -288,46 +358,52 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
   const km = lot.km;
   // The auction house says its meter is wrong: its band is not known either.
   if (!believable(km, year, now) || lot.flags.includes('wrong_odometer')) return empty('no_km');
-  const band = kmBand(km);
 
   const factor = lot.specs === 'imported' ? IMPORTED_FACTOR : 1;
   const own = nameKey(lot.make, lot.model);
-  const comps: Comparable[] = (index.exact.get(k) ?? [])
-    .flatMap((l) => {
-      const y = l.year;
-      if (y === null || l.price === null || Math.abs(y - year) > YEARS || !believable(l.km, y, now) || kmBand(l.km) !== band) return [];
-      return [
-        {
-          source: l.source,
-          id: l.id,
-          year: y,
-          km: l.km,
-          variant: l.variant,
-          city: l.city,
-          price: l.price,
-          adjusted: Math.round(adjust(l.price, y, year, l.km, km) * factor),
-          url: l.url,
-          ...(l.goneAt ? { gone: true as const } : {}),
-          ...(soldOnSite(l) ? { sold: true as const } : {}),
-          ...(nameKey(l.make, listingModel(l)) !== own ? { model: displayModel(listingModel(l)) } : {}),
-        },
-      ];
-    })
-    .sort(
-      (a, b) =>
-        Math.abs(a.year - year) - Math.abs(b.year - year) ||
-        Number(a.gone === true) - Number(b.gone === true) ||
-        Math.abs(a.km - km) - Math.abs(b.km - km),
-    );
+  /** The identical cars of a list, each price brought to the lot's year and mileage (and to UAE prices: `gap`). */
+  const compsIn = (list: ResaleListing[] | undefined, gap = 1): Comparable[] =>
+    identicalIn(list, year, km, now).map((l) => ({
+      source: l.source,
+      id: l.id,
+      year: l.year,
+      km: l.km,
+      variant: l.variant,
+      city: l.city,
+      price: l.price,
+      adjusted: Math.round((adjust(l.price, l.year, year, l.km, km) * factor) / gap),
+      url: l.url,
+      ...(l.goneAt ? { gone: true as const } : {}),
+      ...(soldOnSite(l) ? { sold: true as const } : {}),
+      ...(nameKey(l.make, listingModel(l)) !== own ? { model: displayModel(listingModel(l)) } : {}),
+    }));
+  const closest = (a: Comparable, b: Comparable) =>
+    Number(abroad(a.source)) - Number(abroad(b.source)) ||
+    Math.abs(a.year - year) - Math.abs(b.year - year) ||
+    Number(a.gone === true) - Number(b.gone === true) ||
+    Math.abs(a.km - km) - Math.abs(b.km - km);
+  let comps = compsIn(index.exact.get(k));
+  // Too few in the UAE: the identical cars for sale in Saudi Arabia stand in, for a recent car, when they give a price.
+  let gap: number | null = null;
+  if (comps.length < MIN_IDENTICAL && index.abroadGap && year >= now.getUTCFullYear() - ABROAD_YEARS) {
+    const saudi = compsIn(index.abroad.get(k), index.abroadGap.gap);
+    if (comps.length + saudi.length >= MIN_IDENTICAL) {
+      comps = [...comps, ...saudi];
+      gap = index.abroadGap.gap;
+    }
+  }
+  comps.sort(closest);
   const n = comps.length;
   if (n < MIN_IDENTICAL) return { ...empty('not_enough'), count: n, comps };
 
   const prices = comps.map((c) => c.adjusted).sort((a, b) => a - b);
-  const value = round500(quantile(prices, 0.5));
-  const low = round500(n >= 4 ? quantile(prices, 0.25) : (prices[0] ?? value));
-  const high = round500(n >= 4 ? quantile(prices, 0.75) : (prices[n - 1] ?? value));
+  const median = round500(quantile(prices, 0.5));
+  // With Saudi cars, the lowest price: the max bid then still holds if the car sells here for less than there.
+  const value = gap === null ? median : round500(prices[0] ?? median);
+  const low = gap === null ? round500(n >= 4 ? quantile(prices, 0.25) : (prices[0] ?? value)) : value;
+  const high = gap === null ? round500(n >= 4 ? quantile(prices, 0.75) : (prices[n - 1] ?? value)) : median;
 
-  const notes: ValueNote[] = [];
+  const notes: ValueNote[] = gap === null ? [] : ['saudi'];
   let conf: Confidence = n >= 6 ? 'high' : n >= 3 ? 'medium' : 'low';
   if (n < 3) notes.push('few');
   if (lot.specs === 'imported') {
@@ -347,5 +423,8 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
     notes.push('no_start');
     conf = 'low';
   }
-  return { value, low, high, count: n, conf, none: null, notes, comps };
+  // Prices of another market, brought to this one by an average gap: a value to take with care.
+  if (gap !== null) conf = 'low';
+  const saudi = gap === null ? {} : { saudi: { cars: comps.filter((c) => abroad(c.source)).length, gap } };
+  return { value, low, high, count: n, conf, none: null, notes, comps, ...saudi };
 }

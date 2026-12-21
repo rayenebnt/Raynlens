@@ -158,6 +158,8 @@ export interface Car {
   compsTotal: number;
   conf: Conf | null;
   valueNotes: ValueNote[];
+  /** When Saudi cars stood in for the value: how many, and the gap their prices were divided by (compare.ts). */
+  saudi?: { cars: number; gap: number };
   none: NoValue | null;
   /** Costs on top of the current bid. */
   costs: number;
@@ -357,6 +359,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     compsTotal: r.count,
     conf: null,
     valueNotes: r.notes,
+    ...(r.saudi ? { saudi: r.saudi } : {}),
     none: unpriced && r.value !== null ? (sealed ? 'sealed' : 'no_price') : (r.none ?? 'not_enough'),
     costs: 0,
     profit: null,

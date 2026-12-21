@@ -831,7 +831,7 @@ function sayHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
 /** What the value rests on: the identical cars for sale; for a value of low confidence, why to take it with care. */
 function fromHtml(lot: LiteLot, m: Verdict): string {
   const low = m.conf === 'low';
-  const why = !low ? '' : lot.why === 'few' ? t('v.fewNote') : t(`w.conf.${lot.why ?? 'other'}`, { c: lot.comps });
+  const why = !low ? '' : lot.why === 'few' ? t('v.fewNote') : lot.why === 'saudi' ? t('v.saudiNote') : t(`w.conf.${lot.why ?? 'other'}`, { c: lot.comps });
   return `<p class="vfrom${low ? ' is-low' : ''}">${esc(t('v.from', { n: lot.comps }))}${why ? ` ${esc(why)}` : ''}</p>`;
 }
 
