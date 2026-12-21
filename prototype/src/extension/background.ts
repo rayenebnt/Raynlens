@@ -10,7 +10,7 @@ import { AW_PAGES } from './aw';
 import { liteOf, markAt, priceOn, type Lite } from './lite';
 import { askOf, ASK_KEY, isMessage, type PageInfo } from './messages';
 import type { Band } from '../lib/car';
-import { EXTENSION_SERVER, type Snapshot } from '../lib/snapshot';
+import { EXTENSION_SERVER, keyHeaders, type Snapshot } from '../lib/snapshot';
 
 // The toolbar button opens the panel beside the page.
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -31,7 +31,7 @@ async function readLots(): Promise<Snapshot> {
   if (EXTENSION_SERVER) {
     try {
       // The server says when its lots have not changed (ETag): the browser then keeps its copy.
-      const res = await fetch(`${EXTENSION_SERVER}api/lots`, { cache: 'no-cache', credentials: 'omit' });
+      const res = await fetch(`${EXTENSION_SERVER}api/lots`, { cache: 'no-cache', credentials: 'omit', headers: keyHeaders() });
       if (res.ok) return (await res.json()) as Snapshot;
     } catch {
       // The server does not answer: the data the extension carries, for now.

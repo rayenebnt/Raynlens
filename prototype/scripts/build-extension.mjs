@@ -1,6 +1,7 @@
 // Builds the browser extension (Chrome, Edge, Brave, Opera) into dist-extension/, and packs it as dist-extension.zip:
 //   npm run build:ext                                        the extension reads the data it carries
 //   RAYNLENS_SERVER=https://… npm run build:ext              it reads the Raynlens server's, live (../server)
+//   … RAYNLENS_KEY=… npm run build:ext                       with the server's access code, which it sends
 // Three builds share the site's code: the side panel (a React page), the content script (one classic script, its
 // styles inside) and the service worker. The collected data and Rubik come along: without a server, or when it does not
 // answer, the extension reads those.
@@ -42,6 +43,11 @@ function serverOf(raw) {
   return url.origin + url.pathname.replace(/\/?$/, '/');
 }
 const server = serverOf(process.env.RAYNLENS_SERVER);
+const key = (process.env.RAYNLENS_KEY ?? '').trim();
+if (key && !server) {
+  console.error('RAYNLENS_KEY goes with RAYNLENS_SERVER: the code of which server?');
+  process.exit(1);
+}
 
 await rm(out, { recursive: true, force: true });
 await rm(zip, { force: true });
@@ -49,7 +55,7 @@ await rm(zip, { force: true });
 const shared = {
   configFile: false,
   logLevel: 'warn',
-  define: { 'process.env.NODE_ENV': '"production"', __RAYNLENS_SERVER__: JSON.stringify(server) },
+  define: { 'process.env.NODE_ENV': '"production"', __RAYNLENS_SERVER__: JSON.stringify(server), __RAYNLENS_KEY__: JSON.stringify(key) },
 };
 
 // The side panel, with the manifest, the store texts and the icons (static/).
@@ -121,5 +127,5 @@ execFileSync('zip', ['-q', '-r', '-X', zip, '.'], { cwd: out });
 const { size } = await stat(zip);
 console.log(
   `dist-extension/ and dist-extension.zip (${(size / 1e6).toFixed(1)} MB), version ${manifest.version}, ` +
-    (server ? `reads ${server}` : 'reads the data it carries'),
+    (server ? `reads ${server}${key ? ' with its access code' : ''}` : 'reads the data it carries'),
 );

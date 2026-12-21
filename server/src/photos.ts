@@ -1,6 +1,7 @@
 // The lots' main photos, each downloaded once from the auction house's photo server and kept at the site's shape
 // (320 x 180). A photo's address holds a short hash of the address the house gives it: when the house changes a lot's
-// photo, the address changes too, so a browser may keep a photo for good. Marhaba's photos are named mh-<car>-<hash>.jpg;
+// photo, the address changes too, so a browser may keep a photo for good. An Emirates Auction lot shows its first front
+// view, never a photo of its VIN, as the prototype's snapshot does (eaPhotos). Marhaba's photos are named mh-<car>-<hash>.jpg;
 // until a car's photos come, Marhaba shows a red "Coming Soon" card, which is no photo of the car: it is not served, and
 // a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg; one that
 // is not a JPEG photo is not served either, and a file <name>.none says so.
@@ -9,9 +10,10 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFile
 import { join } from 'node:path';
 import { getBytes, Refused } from '../../collector/src/http.ts';
 import { photoAt } from '../../collector/src/normalize.ts';
-import { awPhotoName, fitJpeg, isComingSoon, mhPhotoName } from '../../collector/src/sheets.ts';
+import { awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName } from '../../collector/src/sheets.ts';
 import type { PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AwShownCar, LotRow } from '../../collector/src/store.ts';
+import { detailOf } from '../../collector/src/view.ts';
 
 /** The size asked to the photo server: it keeps the photo's own shape inside (320 x 180), which fitJpeg cuts out. */
 const ASK_W = 320;
@@ -24,7 +26,13 @@ const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
 const NAME = /^(mh-|aw-)?(\d+)-([0-9a-f]{10})\.jpg$/;
 
 /**
- * `imageOf`: the photo address of an Emirates Auction lot, with [w] and [h] to fill in. `mhImageOf`: the address of a
+ * The address of the photo shown for an Emirates Auction lot: the first front view of its page; else, before the page is
+ * read, the list's photo, unless the page titles it as one that shows the VIN.
+ */
+export const eaImageOf = (row: LotRow): string | null => eaPhotos(row.id, row.image, detailOf(row)?.photos ?? [])[0]?.url ?? null;
+
+/**
+ * `imageOf`: the photo address of an Emirates Auction lot (eaImageOf), with [w] and [h] to fill in. `mhImageOf`: the address of a
  * Marhaba car's main photo, at the size Marhaba keeps it. `awImageOf`: the address of an Al Wataneya vehicle's main
  * photo, at its full size.
  */
@@ -107,7 +115,8 @@ export function createPhotos(
   const photos = {
     /** Where the site finds a lot's photo, or null when the lot has none. */
     spotOf(row: LotRow): PhotoSpot | null {
-      return row.image ? { sheet: `photos/lot/${nameOf(row.id, row.image)}`, x: 0, y: 0 } : null;
+      const image = eaImageOf(row);
+      return image ? { sheet: `photos/lot/${nameOf(row.id, image)}`, x: 0, y: 0 } : null;
     },
 
     /** Where the site finds a Marhaba car's photo, or null when it has none. */

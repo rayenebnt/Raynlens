@@ -178,3 +178,51 @@ test('the photos: downloaded once, at the site shape, under an address that chan
   assert.equal((await raw('/photos/lot/1-0000000000.jpg')).status, 404, 'not the photo the lot has now');
   assert.equal((await raw('/photos/lot/..%2f..%2foutside.txt')).status, 404);
 });
+
+test('with an access code, the data need it; the site keeps it in a cookie once typed in', async () => {
+  mkdirSync(join(site, 'data'), { recursive: true });
+  writeFileSync(join(site, 'data', 'lots.json'), '{"lots":[]}');
+  const locked = createWeb({ key: 'K7QM-2XPF', feed, photos, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const at = await locked.listen(0, '127.0.0.1');
+  const get = (path: string, headers: Record<string, string> = {}) =>
+    fetch(`http://127.0.0.1:${at.port}${path}`, { headers, redirect: 'manual' });
+  try {
+    assert.equal((await get('/api/lots')).status, 401);
+    assert.equal((await get('/api/status')).status, 401);
+    assert.equal((await get('/api/live')).status, 401);
+    assert.equal((await get('/api/lots', { 'X-Raynlens-Key': 'nope' })).status, 401);
+    // The code as typed: case and spaces do not count.
+    assert.equal((await get('/api/lots', { 'X-Raynlens-Key': ' k7qm-2xpf ' })).status, 200);
+    assert.equal((await get('/api/status?key=K7QM-2XPF')).status, 200);
+    // The site, its photos and the host's check stay open; the site's own copy of the data does not.
+    assert.equal((await get('/')).status, 200);
+    assert.equal((await get('/health')).status, 200);
+    assert.equal((await get('/data/lots.json')).status, 404);
+    assert.equal((await raw('/data/lots.json')).status, 200, 'without a code, the copy is served as before');
+
+    // Typed in the site: a wrong code goes back to the site, told so, without a cookie.
+    const wrong = await get('/?key=AAAA-BBBB');
+    assert.equal(wrong.status, 303);
+    assert.equal(wrong.headers.get('location'), '/?wrong=1');
+    assert.equal(wrong.headers.get('set-cookie'), null);
+    // The right one: kept a year, for the data's addresses only, out of the page's reach.
+    const right = await get('/?key=k7qm-2xpf');
+    assert.equal(right.status, 303);
+    assert.equal(right.headers.get('location'), '/');
+    const cookie = right.headers.get('set-cookie') ?? '';
+    assert.match(cookie, /^raynlens_key=K7QM-2XPF; Path=\/api; Max-Age=31536000; HttpOnly; SameSite=Strict$/);
+    assert.equal((await get('/api/lots', { Cookie: cookie.split(';')[0]! })).status, 200);
+    assert.equal((await get('/api/lots', { Cookie: 'raynlens_key=AAAA' })).status, 401);
+    // Behind the host's https proxy, the cookie travels over https only.
+    const secure = await get('/?key=K7QM-2XPF', { 'X-Forwarded-Proto': 'https' });
+    assert.match(secure.headers.get('set-cookie') ?? '', /; Secure$/);
+    // The extension's preflight may send the code's header.
+    const pre = await fetch(`http://127.0.0.1:${at.port}/api/lots`, {
+      method: 'OPTIONS',
+      headers: { Origin: `chrome-extension://${'a'.repeat(32)}`, 'Access-Control-Request-Headers': 'x-raynlens-key' },
+    });
+    assert.match(pre.headers.get('access-control-allow-headers') ?? '', /X-Raynlens-Key/);
+  } finally {
+    await locked.close();
+  }
+});

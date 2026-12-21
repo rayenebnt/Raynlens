@@ -6,7 +6,8 @@ Le serveur fait tourner la collecte sans arrêt (celle du [collecteur](../collec
 - les voitures de la vente avec tout ce que l'analyse demande (`/api/lots`) ;
 - chaque changement dès qu'il arrive (`/api/live`) : une nouvelle offre, un lot ajouté ou modifié (fiche lue, valeur de revente, clôture), un lot retiré ;
 - l'état de la collecte (`/api/status`) ;
-- les photos des lots, chacune téléchargée une seule fois au format du site (`/photos/lot/…`).
+- les photos des lots, chacune téléchargée une seule fois au format du site (`/photos/lot/…`) ;
+- un signe de vie pour l'hébergeur (`/health`).
 
 Le site et l'extension suivent ainsi la vente en direct, au lieu d'une copie figée des données. La base garde tout l'historique : chaque offre vue, chaque modification du site, les annonces Cars24 et leurs prix, le dernier prix de chaque lot terminé.
 
@@ -53,8 +54,21 @@ npm test
 | `SITE_DIR` | `../prototype/dist` | Le site construit |
 | `PHOTO_DIR` | `../collector/data/photos/live` | Les photos gardées |
 | `COLLECT` | (vide) | `0` : servir la base sans lire les sites |
+| `RAYNLENS_KEY` | (vide) | Le code d'accès que demandent les données (voir « Le code d'accès »). Vide : données ouvertes, à garder sur la machine même |
+| `ADMIN_KEY` | (vide) | Ouvre le déménagement vers un nouveau serveur (au moins 24 caractères). À retirer une fois le déménagement fait |
+| `BACKUP_DIR` | `backups/` à côté de la base | Où vont les copies quotidiennes de la base |
+| `BACKUP_KEEP` | `3` | Combien de copies garder ; `0` : aucune |
 
 La collecte garde les réglages du collecteur : la base, le rythme de lecture, le nom donné aux sites (voir [`collector/README.md`](../collector/README.md)).
+
+## Le code d'accès
+
+Avec `RAYNLENS_KEY`, les voitures, leur analyse et les changements en direct (`/api/…`) ne partent que vers qui donne le code :
+
+- **le site** le demande une fois, sur une page à lui (anglais, français ou arabe, selon la langue choisie sur le site). Un bon code est gardé un an dans un cookie réservé aux adresses `/api/` (`HttpOnly`, `SameSite=Strict`, `Secure` en https) ; un mauvais code fait attendre un peu et le dit. Un lien `https://…/?key=CODE` fait la même chose en un clic ;
+- **l'extension** le porte depuis sa construction (`RAYNLENS_KEY=… npm run build:ext`) et l'envoie dans l'en-tête `X-Raynlens-Key`, ou dans l'adresse du flux en direct.
+
+Les espaces et les majuscules ne comptent pas. Le site lui-même (ses pages, ses scripts), `/health` et les photos restent ouverts ; la copie des données que contient la maquette (`/data/`) n'est plus servie. Changer le code : changer `RAYNLENS_KEY`, puis reconstruire l'extension.
 
 ## Ce que voit le site
 
@@ -69,7 +83,7 @@ La collecte garde les réglages du collecteur : la base, le rythme de lecture, l
 Construite avec l'adresse du serveur, l'extension lit ses voitures sur le serveur : les badges sur Emirates Auction relisent les données au plus une fois par minute (l'enchère d'une page ouverte vient toujours de la page elle-même), et le panneau latéral suit les changements en direct. Si le serveur ne répond pas, elle garde les données qu'elle contient.
 
 ```bash
-cd prototype && RAYNLENS_SERVER=https://serveur.exemple npm run build:ext
+cd prototype && RAYNLENS_SERVER=https://serveur.exemple RAYNLENS_KEY=CODE npm run build:ext
 ```
 
 L'adresse doit être en https ; en http, seulement sur l'ordinateur même, pour un essai (`RAYNLENS_SERVER=http://127.0.0.1:8787`). La construction ajoute ce serveur aux autorisations de l'extension. Sans `RAYNLENS_SERVER`, l'extension reste comme avant : elle lit les données qu'elle contient.
@@ -82,18 +96,37 @@ L'adresse doit être en https ; en http, seulement sur l'ordinateur même, pour 
 | `GET /api/live?since=run.seq` | Les changements après ce numéro, en événements envoyés par le serveur (`text/event-stream`) : `bid` `{ id, price, bids, endsAt }`, `lots` `{ lots, drop }`, `reload` (relire `/api/lots`), et `status` toutes les 30 secondes. Chaque changement porte son numéro (`id: run.seq`) ; le navigateur le redonne de lui-même après une coupure |
 | `GET /api/status` | Où en est la collecte : canal en direct, dernière offre, dernière lecture de la liste, pause éventuelle, nombre de navigateurs qui suivent, photos |
 | `GET /photos/lot/<lot>-<empreinte>.jpg` | La photo principale d'un lot, en 320 × 180. L'empreinte change avec la photo, si bien que le navigateur peut la garder un an |
+| `GET /health` | `ok` tant que le serveur répond : pour les vérifications de l'hébergeur, sans aucune donnée |
+| `PUT /admin/db`, `PUT /admin/photo/<nom>` | Le déménagement (voir plus bas), seulement avec `ADMIN_KEY` et son en-tête `X-Admin-Key` |
 
 ## Sécurité et politesse
 
 - **Le serveur écoute la machine seule** par défaut. Pour la mise en ligne, il se place derrière un proxy inverse en https (Caddy ou nginx) ; le flux en direct demande que le proxy ne retienne pas les réponses (le serveur envoie `X-Accel-Buffering: no` pour nginx).
 - **En-têtes** : une politique de contenu stricte sur la page (scripts, styles, images et connexions du site lui-même seulement), `nosniff`, `Referrer-Policy`, `Cross-Origin-Opener-Policy`, `Permissions-Policy`. Aucun autre site ne peut lire les données, sauf les pages d'une extension Chrome.
-- **Seuls GET et HEAD** sont acceptés ; les fichiers cachés et les chemins hors du site sont refusés.
+- **Seuls GET et HEAD** sont acceptés, sauf le déménagement quand `ADMIN_KEY` est donné ; les fichiers cachés et les chemins hors du site sont refusés. Le code d'accès n'apparaît jamais dans le journal.
 - **La collecte garde les règles du collecteur** : une requête à la fois par site, une pause de 30 minutes après un refus, un User-Agent générique, aucune donnée sur les enchérisseurs. Les photos viennent une à la fois ; un échec attend 10 minutes avant un nouvel essai.
-- **Limite actuelle** : le serveur envoie à tout le monde les chiffres de chaque voiture, enchère max et profit compris ; le flou des formules reste fait par la page. Avec les vrais comptes (étape « Comptes et paiements »), ces chiffres ne partiront plus que pour un abonnement actif.
+- **Limite actuelle** : le serveur envoie à quiconque a le code les chiffres de chaque voiture, enchère max et profit compris ; le flou des formules reste fait par la page. Avec les vrais comptes (étape « Comptes et paiements »), ces chiffres ne partiront plus que pour un abonnement actif.
 
 ## Hébergement
 
-Une machine toujours allumée suffit : un petit serveur (1 vCPU, 1 Go de mémoire), Node 22.18 ou plus récent, et un disque pour la base SQLite et les photos. Comptez quelques Go par an : environ 300 nouveaux lots par jour, chacun avec sa fiche, ses offres et une photo d'environ 20 Ko. La base se sauvegarde sans arrêter le serveur, par exemple avec la commande `.backup` de `sqlite3` (copier le fichier seul ne suffit pas : la base écrit aussi dans un journal à côté). Le choix de l'hébergeur viendra à la mise en ligne.
+Une machine toujours allumée suffit : 1 vCPU, 1 Go de mémoire, Node 22.18 ou plus récent, et un disque pour la base SQLite, les photos et les copies de la base. Comptez environ 15 Mo par jour au total (base, photos et copies), soit quelques Go par an.
+
+**Railway** (le choix fait pour Raynlens) construit le serveur depuis le dépôt avec le `Dockerfile` et `railway.json` de la racine :
+
+- l'image construit le site, installe les paquets du collecteur et lance `src/main.ts` ; elle écoute sur `0.0.0.0:8080` ;
+- un disque monté sur `/data` garde la base (`/data/raynlens.db`), les photos (`/data/photos`) et les copies (`/data/backups`) d'une version à l'autre ;
+- Railway vérifie `/health` avant d'envoyer le trafic à une nouvelle version, et relance le serveur s'il s'arrête ;
+- variables à donner : `RAYNLENS_KEY` (et `ADMIN_KEY` le temps du déménagement). Un disque ne peut servir qu'à un seul serveur : une seule copie du service tourne, et une nouvelle version coupe le site quelques secondes.
+
+**La copie quotidienne** : chaque jour, le serveur copie la base telle qu'elle est (la sauvegarde de SQLite, qui ne l'arrête pas), la compresse et garde les `BACKUP_KEEP` dernières. Ces copies sont sur le même disque : elles protègent d'une base abîmée, pas de la perte du disque. Pour en garder une ailleurs, Railway sait aussi sauvegarder le disque entier.
+
+**Le déménagement**, une seule fois, pour garder l'historique au lieu de tout relire sur les sites : le nouveau serveur démarre avec `COLLECT=0` et `ADMIN_KEY`, puis, depuis la machine qui a la base :
+
+```bash
+cd server && ADMIN_KEY=… RAYNLENS_KEY=… NODE_USE_ENV_PROXY=1 node --disable-warning=ExperimentalWarning scripts/move.ts https://serveur.exemple
+```
+
+Le script copie la base sans l'arrêter, envoie les photos que montreront les voitures du site, puis la base, compressée. Le serveur la vérifie, la garde à côté de la sienne et redémarre dessus ; le script attend son retour et compare le nombre de voitures. Ensuite, retirer `COLLECT=0` et `ADMIN_KEY` : le serveur reprend la collecte là où la base s'était arrêtée, et le déménagement est fermé.
 
 ## Le code
 
@@ -102,5 +135,7 @@ Une machine toujours allumée suffit : un petit serveur (1 vCPU, 1 Go de mémoir
 - `src/web.ts` : le serveur HTTP (le site, les adresses ci-dessus, les en-têtes).
 - `src/photos.ts` : les photos des lots.
 - `src/config.ts` : les réglages.
+- `src/admin.ts` : le déménagement (`ADMIN_KEY`) ; `scripts/move.ts` l'utilise.
+- `src/backup.ts` : la copie quotidienne de la base.
 - `test/` : les tests du flux et du serveur web (`npm test`).
 - Le collecteur fournit la collecte (`collector/src/engine.ts`) et la vue d'un lot pour le site (`collector/src/view.ts`), partagées avec `npm start` et `npm run snapshot`.

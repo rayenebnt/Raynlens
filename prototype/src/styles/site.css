@@ -1504,3 +1504,31 @@
     padding: 10px 12px;
   }
 }
+/* Where the site asks for its server's access code (components/KeyGate.tsx). */
+.gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.gate__card {
+  width: min(400px, 100%);
+  display: grid;
+  gap: 18px;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+}
+.gate__brand {
+  font: 600 24px/1.2 var(--f-title);
+  color: var(--ink);
+}
+.gate__text {
+  color: var(--ink-2);
+  font-size: 15px;
+}
+.gate .field input {
+  font-family: var(--f-num);
+  letter-spacing: 0.06em;
+}

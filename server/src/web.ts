@@ -4,12 +4,19 @@
 //   /api/live              the changes as they come (server-sent events), replayed from a cursor after a lost connection
 //   /api/status            where the collection stands
 //   /photos/lot/<name>     the lots' photos, each kept once
+//   /health                whether the server is up (for the host's checks): no data
+//   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
+// With an access code (RAYNLENS_KEY), /api/ answers only a request that carries it: in the X-Raynlens-Key header (the
+// extension), in the address (?key=, the extension's live channel), or in the cookie the site gets when the code is
+// typed in (/?key=…, which then goes back to /).
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
+import type { Admin } from './admin.ts';
 import type { Feed, FeedEvent } from './feed.ts';
 import type { Photos } from './photos.ts';
 
@@ -53,12 +60,16 @@ const STATUS_MS = 30_000;
 const MAX_BUFFERED = 1_000_000;
 
 export interface WebOptions {
+  /** The access code the data ask for; empty, they are open. */
+  key?: string;
   feed: Feed;
   photos: Photos;
   /** The built site. */
   siteDir: string;
   /** Where the collection stands, for /api/status and the followers. */
   status: () => Record<string, unknown>;
+  /** The move to a new server: with ADMIN_KEY only. */
+  admin?: Admin | null;
   log: (msg: string) => void;
 }
 
@@ -88,6 +99,27 @@ function corsFor(req: IncomingMessage): Record<string, string> {
   return typeof origin === 'string' && /^chrome-extension:\/\/[a-p]{32}$/.test(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
 }
 
+/** The cookie that keeps the access code in the site's browser, sent with its /api/ requests only. */
+const KEY_COOKIE = 'raynlens_key';
+/** A code as typed: spaces and case do not count. */
+const codeOf = (s: string) => s.replace(/\s+/g, '').toUpperCase();
+const digest = (s: string) => createHash('sha256').update(codeOf(s)).digest();
+/** Whether two codes are the same, in the same time whatever they hold. */
+const sameCode = (a: string, b: string) => timingSafeEqual(digest(a), digest(b));
+
+/** The code a request carries: header, address or cookie. */
+function codesOf(req: IncomingMessage, url: URL): string[] {
+  const header = req.headers['x-raynlens-key'];
+  const cookie = /(?:^|;\s*)raynlens_key=([^;]*)/.exec(String(req.headers.cookie ?? ''))?.[1];
+  let fromCookie: string | null = null;
+  try {
+    fromCookie = cookie ? decodeURIComponent(cookie) : null;
+  } catch {
+    fromCookie = null;
+  }
+  return [typeof header === 'string' ? header : null, url.searchParams.get('key'), fromCookie].filter((c): c is string => !!c);
+}
+
 /** A change as a server-sent event. */
 const eventText = (e: Pick<FeedEvent, 'id' | 'change'>) => {
   const { type, ...data } = e.change;
@@ -96,6 +128,9 @@ const eventText = (e: Pick<FeedEvent, 'id' | 'change'>) => {
 
 export function createWeb(o: WebOptions) {
   const site = resolve(o.siteDir);
+  const key = o.key ?? '';
+  /** Whether a request may have the data. */
+  const opened = (req: IncomingMessage, url: URL) => !key || codesOf(req, url).some((c) => sameCode(c, key));
   let lotsPack: Packed | null = null;
   const files = new Map<string, Packed & { mtime: number; type: string }>();
   const followers = new Set<ServerResponse>();
@@ -159,6 +194,21 @@ export function createWeb(o: WebOptions) {
     res.on('error', done);
   }
 
+  /**
+   * The code typed in the site (/?key=…): right, the browser keeps it in a cookie for a year and goes back to the site;
+   * wrong, it goes back too, told so (?wrong=1), a little later so that codes cannot be tried quickly.
+   */
+  async function enter(req: IncomingMessage, res: ServerResponse, url: URL) {
+    const given = url.searchParams.get('key') ?? '';
+    const https = req.headers['x-forwarded-proto'] === 'https';
+    if (given && sameCode(given, key)) {
+      const cookie = `${KEY_COOKIE}=${encodeURIComponent(codeOf(key))}; Path=/api; Max-Age=31536000; HttpOnly; SameSite=Strict${https ? '; Secure' : ''}`;
+      return send(req, res, 303, { Location: '/', 'Set-Cookie': cookie, 'Cache-Control': 'no-store', 'Content-Type': TYPES['.txt']! });
+    }
+    await new Promise((ok) => setTimeout(ok, 800));
+    send(req, res, 303, { Location: '/?wrong=1', 'Cache-Control': 'no-store', 'Content-Type': TYPES['.txt']! });
+  }
+
   async function photo(req: IncomingMessage, res: ServerResponse, name: string) {
     const data = await o.photos.get(name);
     if (!data) return send(req, res, 404, { 'Content-Type': TYPES['.txt']!, 'Cache-Control': 'no-store' }, 'No such photo.\n');
@@ -206,11 +256,26 @@ export function createWeb(o: WebOptions) {
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://raynlens.local');
+    if (url.pathname.startsWith('/admin/')) {
+      if (o.admin) return o.admin(req, res, url);
+      req.resume();
+      return send(req, res, 404, { 'Content-Type': TYPES['.txt']! }, 'Not found.\n');
+    }
     if (req.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
-      return send(req, res, 204, { ...corsFor(req), 'Access-Control-Allow-Methods': 'GET, HEAD', 'Access-Control-Allow-Headers': 'Last-Event-ID, If-None-Match', 'Access-Control-Max-Age': '86400' });
+      return send(req, res, 204, {
+        ...corsFor(req),
+        'Access-Control-Allow-Methods': 'GET, HEAD',
+        'Access-Control-Allow-Headers': 'Last-Event-ID, If-None-Match, X-Raynlens-Key',
+        'Access-Control-Max-Age': '86400',
+      });
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': TYPES['.txt']! }, 'Only GET and HEAD.\n');
     const p = url.pathname;
+    if (p === '/health') return send(req, res, 200, { 'Content-Type': TYPES['.txt']!, 'Cache-Control': 'no-store' }, 'ok\n');
+    if (p.startsWith('/api/') && !opened(req, url)) return json(req, res, 401, { error: 'key' });
+    if (key && (p === '/' || p === '/index.html') && url.searchParams.has('key')) return enter(req, res, url);
+    // The site's own copy of the data, if it has one, would give them without the code.
+    if (key && p.startsWith('/data/')) return send(req, res, 404, { 'Content-Type': TYPES['.txt']! }, 'Not found.\n');
     if (p === '/api/lots') return lots(req, res);
     if (p === '/api/live') return live(req, res, url);
     if (p === '/api/status') return json(req, res, 200, o.status());
@@ -221,7 +286,8 @@ export function createWeb(o: WebOptions) {
 
   const server: Server = createServer((req, res) => {
     handle(req, res).catch((err: unknown) => {
-      o.log(`web: ${req.method} ${req.url}: ${(err as Error).message}`);
+      // The address without its query, which may hold the access code.
+      o.log(`web: ${req.method} ${(req.url ?? '').split('?')[0]}: ${(err as Error).message}`);
       if (!res.headersSent) send(req, res, 500, { 'Content-Type': TYPES['.txt']! }, 'Something went wrong.\n');
       else res.destroy();
     });

@@ -4,8 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { COMING_SOON, GRID_H, GRID_W } from '../../collector/src/sheets.ts';
+import type { LotRow } from '../../collector/src/store.ts';
 import { carLike, painted } from '../../collector/test/pictures.ts';
-import { createPhotos } from '../src/photos.ts';
+import { createPhotos, eaImageOf } from '../src/photos.ts';
 
 test('Marhaba\'s "Coming Soon" card is not served as a photo of the car, nor downloaded again', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'raynlens-photos-'));
@@ -47,6 +48,41 @@ test('Marhaba\'s "Coming Soon" card is not served as a photo of the car, nor dow
     assert.ok(now);
     assert.ok(await again.get(name(now)));
     assert.deepEqual(asked, [card, real, first]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('an Emirates Auction lot shows its first front view, never its VIN plate, even when the list shows the plate', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'raynlens-photos-'));
+  try {
+    const plate = 'https://cdn.emiratesauction.com/media/plate1/[w]/[h]/a.jpg';
+    const front = 'https://cdn.emiratesauction.com/media/front1/[w]/[h]/b.jpg';
+    const row = { id: 7, image: plate, detail: null } as unknown as LotRow;
+    const read = {
+      ...row,
+      detail: JSON.stringify({ photos: [{ title: 'VIN on Frame', url: plate }, { title: 'Full Front View', url: front }] }),
+    } as LotRow;
+    // Before its page is read, the list's photo is all there is; once read, the page says it shows the VIN.
+    assert.equal(eaImageOf(row), plate);
+    assert.equal(eaImageOf(read), front);
+    assert.equal(eaImageOf({ ...read, image: null }), front);
+    assert.equal(eaImageOf({ ...row, image: null }), null);
+
+    const asked: string[] = [];
+    const download = async (url: string) => {
+      asked.push(url);
+      return { status: 200, data: painted(carLike(GRID_W * GRID_H)) };
+    };
+    const photos = createPhotos(dir, (id) => (id === 7 ? eaImageOf(read) : null), () => {}, download);
+    const spot = photos.spotOf(read);
+    assert.ok(spot);
+    assert.ok(await photos.get(spot.sheet.slice('photos/lot/'.length)));
+    assert.deepEqual(asked, ['https://cdn.emiratesauction.com/media/front1/320/240/b.jpg']);
+    // The name the list's photo would have is not served: it names no photo of the lot now.
+    const old = createPhotos(dir, () => plate, () => {}, download).spotOf(row)!;
+    assert.equal(await photos.get(old.sheet.slice('photos/lot/'.length)), null);
+    assert.equal(asked.length, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

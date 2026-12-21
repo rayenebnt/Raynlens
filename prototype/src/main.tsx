@@ -14,7 +14,8 @@ import './styles/run.css';
 import './styles/cmp.css';
 import './styles/buy.css';
 import './styles/motion.css';
-import { loadSnapshot } from './lib/snapshot';
+import { KeyGate } from './components/KeyGate';
+import { loadSnapshot, NeedKey } from './lib/snapshot';
 
 const root = createRoot(document.getElementById('root')!);
 
@@ -29,6 +30,8 @@ loadSnapshot()
     ),
   )
   .catch((err: unknown) => {
+    // The server asks for its access code: where to type it in.
+    if (err instanceof NeedKey) return root.render(<KeyGate />);
     console.error(err);
     root.render(
       <main className="nodata" lang="en" style={{ maxWidth: 560, margin: '15vh auto', padding: 24, font: '16px/1.5 system-ui, sans-serif', color: '#e8ecef' }}>

@@ -424,6 +424,15 @@ let loaded: Snapshot | null = null;
 
 /** The server the browser extension was built for (src/env.d.ts), or ''. */
 export const EXTENSION_SERVER = typeof __RAYNLENS_SERVER__ === 'string' ? __RAYNLENS_SERVER__ : '';
+/** That server's access code, which the extension sends (src/env.d.ts), or ''. */
+export const EXTENSION_KEY = EXTENSION_SERVER && typeof __RAYNLENS_KEY__ === 'string' ? __RAYNLENS_KEY__ : '';
+/** The headers that carry the extension's access code; the site's goes in its cookie. */
+export const keyHeaders = (): Record<string, string> => (EXTENSION_KEY ? { 'X-Raynlens-Key': EXTENSION_KEY } : {});
+/** The extension's access code in an address (its live channel, which cannot send headers): '&key=…', or ''. */
+export const keyParam = () => (EXTENSION_KEY ? `&key=${encodeURIComponent(EXTENSION_KEY)}` : '');
+
+/** The server asks for the access code (it answered 401): the site shows where to type it in (main.tsx). */
+export class NeedKey extends Error {}
 
 /**
  * The Raynlens server's API: on the site, when the server serves the page (it says so in a meta); in the extension's
@@ -435,18 +444,20 @@ export function apiBase(): string | null {
   return EXTENSION_SERVER ? `${EXTENSION_SERVER}api/` : null;
 }
 
-async function read(url: string): Promise<Snapshot> {
-  const res = await fetch(url, { cache: 'no-cache' });
+async function read(url: string, headers: Record<string, string> = {}): Promise<Snapshot> {
+  const res = await fetch(url, { cache: 'no-cache', headers });
+  if (res.status === 401) throw new NeedKey(`${url}: the access code is missing or wrong`);
   if (!res.ok) throw new Error(`${url}: ${res.status}`);
   return (await res.json()) as Snapshot;
 }
 
 /** The lots from the server now, with the number of the last change they include. */
-export const readLive = (api: string) => read(`${api}lots`);
+export const readLive = (api: string) => read(`${api}lots`, keyHeaders());
 
 /**
  * Fetches the data once. The app's modules read them when they load, so this runs first. From the server when there is
- * one; if it does not answer, from the file beside the page, which the server serves too.
+ * one; if it does not answer, from the file beside the page, which the server serves too. When the server asks for its
+ * access code, the site says so (NeedKey); the extension's panel reads the data it carries.
  */
 export async function loadSnapshot(): Promise<Snapshot> {
   const api = apiBase();
@@ -455,6 +466,7 @@ export async function loadSnapshot(): Promise<Snapshot> {
       loaded = await readLive(api);
       return loaded;
     } catch (err) {
+      if (err instanceof NeedKey && !EXTENSION_SERVER) throw err;
       console.warn('Raynlens: the server did not give the lots, the page reads its own file.', err);
     }
   }

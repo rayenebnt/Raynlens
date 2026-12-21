@@ -7,7 +7,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { publish, takeAll, takeBid, takeDataAt, takeLots } from './data';
-import { apiBase, readLive, snapshot, type SnapshotLot } from './snapshot';
+import { apiBase, keyParam, readLive, snapshot, type SnapshotLot } from './snapshot';
 
 /**
  * file        the page reads its own file: the data of one moment
@@ -171,7 +171,7 @@ export function startLive(): () => void {
 
   function open() {
     // After this, the browser itself comes back after a cut, giving the last change it saw (Last-Event-ID).
-    const es = new EventSource(`${api}live?since=${encodeURIComponent(`${at.run}.${at.seq}`)}`);
+    const es = new EventSource(`${api}live?since=${encodeURIComponent(`${at.run}.${at.seq}`)}${keyParam()}`);
     source = es;
     es.addEventListener('bid', (e) => {
       const d = JSON.parse(e.data) as { id: number; price: number | null; bids: number; endsAt: string | null };
