@@ -111,7 +111,6 @@ export const EN_REP = {
   'adv.lossRep': 'Even at a very low price, the costs and the repairs in the inspection report leave no margin. We would let this one go.',
   'adv.lossTyp': 'With the repairs cars like this one usually need, even a very low price leaves no margin. Without an inspection report, only seeing the car could say otherwise.',
 
-  'tc.title': 'Estimated total cost',
   'tc.at': 'If you win at the current bid of {aed}.',
   'tc.atMax': 'If you win at your max bid of {aed}.',
   'tc.atLast': 'At the last bid of {aed}.',
@@ -265,7 +264,6 @@ export const FR_REP: Record<RpKey, string> = {
   'adv.lossRep': "Même à très bas prix, les frais et les réparations du rapport d'inspection ne laissent aucune marge. Nous la laisserions passer.",
   'adv.lossTyp': "Avec les réparations qu'il faut d'habitude à ce genre de voiture, même un prix très bas ne laisse aucune marge. Sans rapport d'inspection, seul un examen de la voiture pourrait dire le contraire.",
 
-  'tc.title': 'Coût total estimé',
   'tc.at': "Si vous l'emportez à l'enchère actuelle de {aed}.",
   'tc.atMax': "Si vous l'emportez à votre enchère max de {aed}.",
   'tc.atLast': 'À la dernière enchère de {aed}.',

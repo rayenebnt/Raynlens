@@ -771,12 +771,23 @@ body:has(.rband) .tape {
 .rrow.is-closed .rrow__img {
   opacity: 0.6;
 }
-/* The large card follows the width of the board, not the screen's: the board is narrower beside the filters of the sales
-   page than across a sale's page. */
-.rboard {
-  container: rboard / inline-size;
+/* In the extension's side panel, no photos: the house's page beside shows them. */
+.rnow.is-bare .rnow__car {
+  grid-template-columns: minmax(0, 1fr);
 }
-@container rboard (max-width: 1000px) {
+.rnow.is-bare .rnow__car > * {
+  grid-column: auto;
+}
+.rrow.is-bare {
+  grid-template-columns: 4.4em minmax(0, 1fr) auto auto;
+}
+/* The large card follows the width of what holds it, not the screen's: the board is narrower beside the filters of the
+   sales page than across a sale's page, and narrower still in the extension's side panel (which holds the same card for
+   a Marhaba sale: extension/panel/panel.css). */
+.rboard {
+  container: rlive / inline-size;
+}
+@container rlive (max-width: 1000px) {
   .rnow {
     grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
     gap: 16px 20px;
@@ -789,7 +800,7 @@ body:has(.rband) .tape {
   }
 }
 /* one column: the photo beside the name, the figures under them */
-@container rboard (max-width: 820px) {
+@container rlive (max-width: 820px) {
   .rnow {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -804,7 +815,7 @@ body:has(.rband) .tape {
     grid-column: 2;
   }
 }
-@container rboard (max-width: 560px) {
+@container rlive (max-width: 560px) {
   .rnow {
     gap: 14px;
     padding: 12px;
@@ -886,6 +897,12 @@ body:has(.rband) .tape {
     grid-column: 3 / -1;
     justify-self: start;
     margin-top: -6px;
+  }
+  .rrow.is-bare {
+    grid-template-columns: 4.2em minmax(0, 1fr) auto;
+  }
+  .rrow.is-bare .rmv {
+    grid-column: 2 / -1;
   }
   .rrow__img {
     width: 44px;

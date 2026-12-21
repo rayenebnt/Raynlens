@@ -275,6 +275,7 @@
 /* ---------------------------------------------------------------- a live sale of Marhaba (SaleView.tsx) */
 
 .xs {
+  container: rlive / inline-size;
   display: grid;
   gap: 14px;
 }
@@ -353,13 +354,8 @@
   font-size: 13.5px;
 }
 
-/* the car selling now */
+/* the car selling now: the site's live card (styles/run.css), as wide as the panel (.xs holds it as the board does) */
 .xs-sell {
-  display: grid;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--r);
   background: var(--panel);
 }
 .xs-sell.is-over {
@@ -367,7 +363,7 @@
 }
 .xs-sell__hd {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 12px;
 }
@@ -383,133 +379,13 @@
   font-weight: 600;
   font-size: 18px;
 }
-.xs-sell__name {
-  min-width: 0;
-}
-.xs-sell__name h2 {
-  font: var(--w-title) 17px/1.25 var(--f-title);
+.xs-sell .rnow__name {
   overflow-wrap: anywhere;
 }
-.xs-sell__name p {
-  margin-top: 2px;
-  color: var(--ink-2);
-  font-size: 12.5px;
-}
 .xs-sell__none {
+  margin: 0;
   color: var(--ink-2);
   font-size: 13.5px;
-}
-.xs-now,
-.xs-max {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
-  gap: 1px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--r);
-  background: var(--line);
-}
-.xs-now > div:last-child:nth-child(odd),
-.xs-max > div:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-.xs-now > div,
-.xs-max > div {
-  display: grid;
-  align-content: start;
-  gap: 4px;
-  padding: 10px 12px;
-  background: var(--panel);
-}
-.xs-now dd,
-.xs-max dd {
-  font-weight: 600;
-  font-size: 17px;
-}
-.xs-now {
-  border-color: var(--line-2);
-}
-.xs-now > div {
-  background: var(--panel-2);
-}
-
-/* the repairs of the car selling, one by one, as the total cost counts them */
-.xs-rep {
-  padding: 10px 12px;
-  border-inline-start: 3px solid var(--rep);
-  border-radius: 2px;
-  background: var(--rep-bg);
-}
-.xs-rep__hd {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 12px;
-  font: inherit;
-}
-.xs-rep__hd b {
-  font-weight: 600;
-  font-size: 17px;
-  white-space: nowrap;
-}
-.xs-rep__how {
-  margin-top: 3px;
-  color: var(--ink-2);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-/* what it costs in all if the car is won at each price up to the max bid */
-.xs-lad {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.xs-lad caption {
-  margin-bottom: 6px;
-  text-align: start;
-}
-.xs-lad th,
-.xs-lad td {
-  padding: 7px 8px;
-  border-bottom: 1px solid var(--line);
-  text-align: end;
-}
-.xs-lad th:first-child {
-  text-align: start;
-}
-.xs-lad thead th {
-  color: var(--ink-2);
-  font-weight: 500;
-  font-size: 12px;
-}
-.xs-lad tbody th {
-  font-weight: 500;
-}
-.xs-lad tr.is-max th,
-.xs-lad tr.is-max td {
-  background: var(--panel-2);
-  font-weight: 600;
-}
-.xs-lad tr.is-reached th:first-child {
-  box-shadow: inset 3px 0 0 var(--accent);
-}
-[dir='rtl'] .xs-lad tr.is-reached th:first-child {
-  box-shadow: inset -3px 0 0 var(--accent);
-}
-.xs-stopat {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--risky-line);
-  border-radius: var(--r);
-  font-weight: 600;
-  font-size: 14px;
-}
-.xs-stopat svg {
-  flex: none;
-  color: var(--risky-ink);
 }
 
 /* moving the mark by hand */

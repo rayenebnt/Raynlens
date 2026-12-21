@@ -7,14 +7,12 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
-import { ALL_CARS, basisOf, carAt, fixesOf, hallOver, heavyOf, isValued, repairsSay, type Car, type Hall } from '../../lib/data';
+import { ALL_CARS, carAt, hallOver, isValued, type Car, type Hall } from '../../lib/data';
 import { spellingsOf } from '../../lib/makes';
-import { outlayAt, profitAt } from '../../lib/money';
 import { useEvery } from '../../lib/time';
-import { Icon, VerdictTag } from '../../components/bits';
-import { Hide, Locked, Tpl } from '../../components/lock';
-import { heavyWords } from '../../screens/car/parts';
-import { RepairList } from '../../screens/car/sum';
+import { Icon, SpecsTag, VerdictTag } from '../../components/bits';
+import { Locked } from '../../components/lock';
+import { LiveBand, LiveGauge, LivePay, LiveRepairs, LiveTiles } from '../../screens/Run';
 import type { Block, Room } from '../messages';
 
 /** Whether the figures of a car show to the reader (their plan, the example, the free analysis's car). */
@@ -420,19 +418,13 @@ function Mine({ cars, current, nowRun }: { cars: Car[]; current: Car | null; now
   );
 }
 
-const round500 = (x: number) => Math.round(x / 500) * 500;
-
-/** The prices of the ladder: the price before the sale (else half the max bid), two steps between, the max bid; rounded
- *  to 500 AED. Above the max bid, the price before the sale alone. */
-function ladderOf(before: number, max: number): number[] {
-  const from = before > 0 ? before : round500(max / 2);
-  if (from >= max) return [from];
-  const mids = [1, 2].map((k) => round500(from + ((max - from) * k) / 3)).filter((x) => x > from && x < max);
-  return [...new Set([from, ...mids, max])];
-}
-
-/** The car selling now: its max bid, what it costs in all at it, where to stop; at the amount bid, as the page says it or
- *  as the reader types it (`onType`, when the page does not say). */
+/**
+ * The car selling now, as the site's live card shows the lot closing (screens/Run.tsx): its verdict at the amount bid; the
+ * amount, as the room says it or as the reader types it (`onType`, when the page does not say); what the car costs in all
+ * at it and the profit it leaves; where the amount stands against the max bid; the three figures the verdict rests on;
+ * its repairs one by one. With no amount yet, the cost and the profit at the max bid. Locked, nothing moves with a typed
+ * amount but the amount itself: the verdict is the one before the sale, and no figure turns at the max bid.
+ */
 function Selling({
   car,
   run: shownRun,
@@ -450,186 +442,85 @@ function Selling({
   auto: boolean;
 }) {
   const { t, f } = useApp();
-  // Its value at the amount bid: a car with no price before the sale gets it at the first amount (carAt). The ladder
-  // still starts at its price before the sale, else at half its max bid.
+  // Its value at the amount bid: a car with no price before the sale gets it at the first amount (carAt).
   const v = amount !== null && amount > 0 ? carAt(car, amount) : car;
   const valued = isValued(v);
-  const locked = valued && !sees(car.id);
-  const basis = basisOf(car);
-  const approx = car.repairs?.basis === 'typical' ? '\u2248\u00a0' : '';
-  const total = (price: number) => approx + f.aed(outlayAt(basis, price).total);
-  // Locked, a profit shows without its sign: typed amounts would otherwise find the max bid where the sign turns.
-  const gain = (price: number) => {
-    const profit = v.resale === null ? 0 : profitAt(basis, v.resale, price);
-    return locked ? f.aed(Math.abs(profit)) : f.aed(profit, true);
-  };
+  const locked = !sees(car.id);
   const run = shownRun ?? runOf(car);
-  // Above the max bid: a plain red stop, unless the figures are locked (it would give the max away).
   const over = valued && !locked && amount !== null && amount > v.maxBid;
   return (
     <Locked on={locked}>
-      <article className={cx('xs-sell', over && 'is-over')} aria-labelledby="xs-sell-t" aria-live={auto ? 'polite' : undefined}>
-        <p className="xs-sell__k lbl">{t('x.sBlock')}</p>
-        <header className="xs-sell__hd">
-          <span className="xs-sell__run num">{run ?? '–'}</span>
-          <div className="xs-sell__name">
-            <h2 id="xs-sell-t">{car.name}</h2>
-            <p className="num">{[car.year, car.km !== null ? f.km(car.km) : null].filter((x) => x !== null).join(' · ')}</p>
-          </div>
-          {/* Its verdict at the amount bid; locked, at the price before the sale: verdicts at typed amounts would trace the max. */}
-          <VerdictTag car={amount !== null && !locked ? carAt(car, amount) : car} max={false} />
-        </header>
-        {onType && <Amount car={car} amount={amount} onType={onType} />}
-        {over && (
-          <p className="stopline" role="alert">
-            <Icon name="stop" size={20} />
-            <span>{t('fx.stop', { max: f.aed(v.maxBid) })}</span>
+      <article className={cx('rnow is-bare xs-sell', over && 'is-over')} aria-labelledby="xs-sell-t" aria-live={auto ? 'polite' : undefined}>
+        <div className="rnow__car">
+          <p className="rnow__k">
+            <span className="rnow__dot" aria-hidden="true" />
+            {t('x.sBlock')}
           </p>
-        )}
-        {amount !== null && (
-          <dl className="xs-now">
-            <div>
-              <dt className="lbl">{t('x.sNow')}</dt>
-              <dd className="num">{f.aed(amount)}</dd>
-            </div>
-            <div>
-              <dt className="lbl">{t('tc.title')}</dt>
-              <dd className="num">
-                <Hide>{total(amount)}</Hide>
-              </dd>
-            </div>
-            {valued && (
-              <div>
-                <dt className="lbl">{t('v.profit')}</dt>
-                <dd className={cx('num', !locked && (profitAt(basis, v.resale, amount) >= 0 ? 'is-pos' : 'is-neg'))}>
-                  <Hide>{gain(amount)}</Hide>
-                </dd>
-              </div>
-            )}
-          </dl>
-        )}
-        {valued ? (
-          <>
-            <dl className="xs-max">
-              <div>
-                <dt className="lbl">{t('v.maxBid')}</dt>
-                <dd className="num">
-                  <Hide>{f.aed(v.maxBid)}</Hide>
-                </dd>
-              </div>
-              <div>
-                <dt className="lbl">{t('x.sTotal')}</dt>
-                <dd className="num">
-                  <Hide>{total(v.maxBid)}</Hide>
-                </dd>
-              </div>
-            </dl>
-            <LiveRepairs car={car} />
-            <table className="xs-lad">
-              <caption className="lbl">{t('x.sLadder')}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t('x.sAt')}</th>
-                  <th scope="col">{t('x.sAllIn')}</th>
-                  <th scope="col">{t('v.profit')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {ladderOf(car.bid, v.maxBid).map((price) => {
-                  const profit = profitAt(basis, v.resale, price);
-                  return (
-                    <tr key={price} className={cx(price === v.maxBid && 'is-max', !locked && amount !== null && amount >= price && 'is-reached')}>
-                      <th scope="row" className="num">
-                        <Hide>{f.aed(price)}</Hide>
-                      </th>
-                      <td className="num">
-                        <Hide>{total(price)}</Hide>
-                      </td>
-                      <td className={cx('num', !locked && (profit >= 0 ? 'is-pos' : 'is-neg'))}>
-                        <Hide>{gain(price)}</Hide>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <p className="xs-stopat">
-              <Icon name="stop" size={16} />
-              <span>
-                <Tpl text={t('x.sStop', { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(v.maxBid)}</Hide> }} />
-              </span>
+          <div className="xs-sell__hd">
+            <span className="xs-sell__run num">{run ?? '–'}</span>
+            <h2 className="rnow__name" id="xs-sell-t">
+              {car.name}
+              {car.year !== null && <span className="rnow__yr num"> {car.year}</span>}
+            </h2>
+          </div>
+          {(car.km !== null || car.specs) && (
+            <p className="rnow__specs">
+              {car.km !== null && <span className="num">{f.km(car.km)}</span>}
+              <SpecsTag specs={car.specs} />
             </p>
-          </>
-        ) : (
-          <>
-            {/* A car waiting for its first price has a value: it is not "no value". */}
-            <p className="xs-sell__none">{t(car.later ? 'x.sNoPrice' : 'x.sNoMax')}</p>
-            <LiveRepairs car={car} />
-          </>
-        )}
+          )}
+          {/* Locked, the verdict before the sale: verdicts at typed amounts would trace the max bid. */}
+          <LiveBand car={amount !== null && !locked ? v : car} />
+        </div>
+        <div className="rnow__main">
+          {onType ? (
+            <Amount car={car} amount={amount} onType={onType} />
+          ) : (
+            amount !== null && (
+              <div className="rnow__fig">
+                <p className="lbl">{t('x.sNow')}</p>
+                <p className="rnow__bid num">{f.aed(amount)}</p>
+              </div>
+            )
+          )}
+          {(amount !== null || valued) && <LivePay car={v} atMax={amount === null} />}
+          {valued && amount !== null && <LiveGauge car={v} />}
+          <LiveTiles car={v} />
+        </div>
+        <LiveRepairs car={car} />
       </article>
     </Locked>
   );
 }
 
-/**
- * The repairs of the car selling, as its total cost counts them: what they come to, where they come from (the damage the
- * house declares, the inspection report, or inspected cars like it), then each one, as the box on a car's page lists them.
- * Heavy damage that no repair price covers is named, and left out of the total, as on the car's page.
- */
-function LiveRepairs({ car }: { car: Car }) {
-  const { t, f, lang } = useApp();
-  const heavy = heavyOf(car).length > 0;
-  const r = heavy ? null : car.repairs;
-  const n = r ? fixesOf(r) : 0;
-  return (
-    <section className="xs-rep" aria-labelledby="xs-rep-t">
-      <h3 className="xs-rep__hd">
-        <span className="lbl" id="xs-rep-t">
-          {t('fee.repairs')}
-        </span>
-        <b className="num">{r ? <Hide>{(r.basis === 'typical' ? '≈\u00a0' : '') + f.aed(r.cost)}</Hide> : '—'}</b>
-      </h3>
-      <p className="xs-rep__how">
-        {heavy ? (
-          t('tc.repDamageHeavy', { words: heavyWords(car, lang) })
-        ) : r ? (
-          <Tpl
-            text={t(repairsSay(r.basis, n, r.lines.length), { n, low: '{low}', high: '{high}' })}
-            parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }}
-          />
-        ) : (
-          t('fee.repairsNA')
-        )}
-      </p>
-      {r && <RepairList lines={r.lines} box />}
-    </section>
-  );
-}
-
 /** On the room's block, a car Raynlens does not have: its run number, its name and year as the room writes them, the
- *  amount bid; no max bid, no total cost, no stop. */
+ *  amount bid; no max bid, no total cost. */
 function Elsewhere({ block }: { block: Block }) {
   const { t, f } = useApp();
   return (
-    <article className="xs-sell" aria-labelledby="xs-sell-t" aria-live="polite">
-      <p className="xs-sell__k lbl">{t('x.sBlock')}</p>
-      <header className="xs-sell__hd">
-        <span className="xs-sell__run num">{block.run ?? '–'}</span>
-        <div className="xs-sell__name">
-          <h2 id="xs-sell-t">{readable(block.name ?? '')}</h2>
-          {block.year != null && <p className="num">{block.year}</p>}
+    <article className="rnow is-bare xs-sell" aria-labelledby="xs-sell-t" aria-live="polite">
+      <div className="rnow__car">
+        <p className="rnow__k">
+          <span className="rnow__dot" aria-hidden="true" />
+          {t('x.sBlock')}
+        </p>
+        <div className="xs-sell__hd">
+          <span className="xs-sell__run num">{block.run ?? '–'}</span>
+          <h2 className="rnow__name" id="xs-sell-t">
+            {readable(block.name ?? '')}
+            {block.year != null && <span className="rnow__yr num"> {block.year}</span>}
+          </h2>
         </div>
-      </header>
-      {block.amount !== null && (
-        <dl className="xs-now">
-          <div>
-            <dt className="lbl">{t('x.sNow')}</dt>
-            <dd className="num">{f.aed(block.amount)}</dd>
+      </div>
+      <div className="rnow__main">
+        {block.amount !== null && (
+          <div className="rnow__fig">
+            <p className="lbl">{t('x.sNow')}</p>
+            <p className="rnow__bid num">{f.aed(block.amount)}</p>
           </div>
-        </dl>
-      )}
-      <p className="xs-sell__none">{t('x.sGhost')}</p>
+        )}
+        <p className="xs-sell__none">{t('x.sGhost')}</p>
+      </div>
     </article>
   );
 }

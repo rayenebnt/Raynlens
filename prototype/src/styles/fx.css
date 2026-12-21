@@ -325,25 +325,10 @@
   font-weight: 400;
 }
 
-/* ---------------------------------------------------------------- the verdict: a green edge, the stop */
+/* ---------------------------------------------------------------- the verdict: a green edge */
 
 .verdict.is-win {
   border-color: var(--good-line);
-}
-.stopline {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border: 1px solid var(--risky-line);
-  border-radius: var(--r);
-  background: var(--risky-bg);
-  color: var(--risky-ink);
-  font-weight: 600;
-  line-height: 1.35;
-}
-.stopline svg {
-  flex: none;
 }
 
 /* ---------------------------------------------------------------- the watchlist as a portfolio */

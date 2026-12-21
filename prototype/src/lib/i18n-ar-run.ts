@@ -43,6 +43,7 @@ export const AR_RUN: Record<RunKey, string> = {
   'run.under': 'أقل من أقصى مزايدة لك بـ {aed}',
   'run.past': 'أعلى من أقصى مزايدة لك بـ {aed}',
   'run.atMax': 'عند أقصى مزايدة لك تماماً',
+  'run.maxIs': 'أقصى مزايدة لك: {aed}',
   'run.maxSub': 'فوقها، هامش أقل من {pct}',
   'run.noResale': 'بلا قيمة إعادة بيع',
   'run.rep.report': 'حسب تقرير الفحص',

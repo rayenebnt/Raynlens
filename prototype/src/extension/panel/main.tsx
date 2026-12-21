@@ -16,6 +16,7 @@ import '../../styles/fx.css';
 import '../../styles/buy.css';
 import '../../styles/cmp.css';
 import '../../styles/motion.css';
+import '../../styles/run.css';
 import './panel.css';
 import { EXTENSION_SERVER, keyHeaders, loadSnapshot, restoreSession } from '../../lib/snapshot';
 import { readSession, readState, writeSession } from '../state';

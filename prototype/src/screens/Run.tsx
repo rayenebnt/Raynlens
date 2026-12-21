@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { CALENDAR_HREF, cx, lotHref, useApp, type Route } from '../lib/app';
-import { basisOf, isEarly, isValued, type Car, type Valued } from '../lib/data';
+import { basisOf, heavyOf, isEarly, isValued, type Car, type Valued } from '../lib/data';
 import { isStill } from '../lib/fx';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { noonOf } from '../lib/sales';
@@ -8,12 +8,14 @@ import { isFresh, isPushed, setRunPaused, useRun, useRunPaused, type Run, type R
 import { BandChip, BandIcon, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
+import { heavyWords } from './car/parts';
 
 // The sale being played, lot by lot (lib/run.ts), shown two ways that go together:
 //   the band under the top bar, on every page but those where the board is: the next lots to close pass by, each at its
 //   bid, with its time left; a click on it opens the board;
 //   the board, on the sales page and on the page of the sale played live: the lot closing now, large, with what it costs
-//   in all at its bid and the profit it leaves, then the next three, then those that just closed, folded.
+//   in all at its bid and the profit it leaves, then the next three, then those that just closed, folded. The extension's
+//   side panel shows the same board beside Emirates Auction, and the large card's parts for the car on Marhaba's block.
 // On a phone, the band takes the place of the profit strip (fx.css): never two strips one over the other (run.css).
 // Live from the server during an Emirates Auction sale; without it, the replay of the last sale recorded, said so.
 
@@ -369,9 +371,17 @@ const DONE_ROWS = 5;
 /** The repairs the large card lists: all of them up to this many; past it, one fewer and how many more. */
 const REPS_SHOWN = 4;
 
-/** On the sales page; on a sale's page (`day`), only for that sale while it is played live. */
-export function RunBoard({ day }: { day?: string }) {
-  const run = useRun();
+/** In the extension's side panel: the figures its plan opens, and no photos (the house's page beside shows them). */
+export interface InPanel {
+  sees: (id: string) => boolean;
+}
+
+/**
+ * On the sales page; on a sale's page (`day`), only for that sale while it is played live. In the extension's side panel
+ * (`panel`), only while a sale is played live (or a moment of the replay asked in its address, for a look).
+ */
+export function RunBoard({ day, panel }: { day?: string; panel?: InPanel }) {
+  const run = useRun(!panel);
   if (!run) return null;
   if (day && (run.source !== 'live' || run.day !== day)) return null;
   return day ? (
@@ -379,13 +389,16 @@ export function RunBoard({ day }: { day?: string }) {
       <Board run={run} />
     </div>
   ) : (
-    <Board run={run} />
+    <Board run={run} panel={panel} />
   );
 }
 
-function Board({ run }: { run: Run }) {
+function Board({ run, panel }: { run: Run; panel?: InPanel }) {
   const { t, f } = useApp();
   const live = run.source === 'live';
+  // The panel's own titles start a level higher: the board is the first thing in it.
+  const H = panel ? 'h2' : 'h3';
+  const H2 = panel ? 'h3' : 'h4';
   const last = run.closed[0];
   const hammer = last && run.at - last.car.endsAt < HAMMER_MS ? last : null;
   const now = hammer ?? run.open[0] ?? null;
@@ -409,9 +422,9 @@ function Board({ run }: { run: Run }) {
       <header className="rboard__head">
         <div className="rboard__title">
           <State run={run} />
-          <h3 className="rboard__t" id="rboard-t" tabIndex={-1} ref={title}>
+          <H className="rboard__t" id="rboard-t" tabIndex={-1} ref={title}>
             {t('run.board', { day: f.day(noonOf(run.day)) })}
-          </h3>
+          </H>
           <p className="rboard__house">{t('run.house')}</p>
         </div>
         <div className="rboard__meta">
@@ -423,15 +436,15 @@ function Board({ run }: { run: Run }) {
       </header>
       {now ? (
         <>
-          <NowCard key={now.car.id} lot={now} at={run.at} live={live} />
+          <NowCard key={now.car.id} lot={now} at={run.at} live={live} panel={panel} H={H2} />
           {next.length > 0 && (
             <section className="rlist" aria-labelledby="rnext-t">
-              <h4 className="rlist__t lbl" id="rnext-t">
+              <H2 className="rlist__t lbl" id="rnext-t">
                 {t('run.then')}
-              </h4>
+              </H2>
               <ol className="rrows rrows--next" ref={nextRef}>
                 {next.map((l) => (
-                  <Row key={l.car.id} lot={l} at={run.at} live={live} />
+                  <Row key={l.car.id} lot={l} at={run.at} live={live} panel={panel} />
                 ))}
               </ol>
             </section>
@@ -440,7 +453,7 @@ function Board({ run }: { run: Run }) {
             <More label={t('run.doneShow')} hide={t('run.doneHide')} className="rdone">
               <ol className="rrows rrows--done" ref={doneRef}>
                 {done.map((l) => (
-                  <Row key={l.car.id} lot={l} at={run.at} live={live} />
+                  <Row key={l.car.id} lot={l} at={run.at} live={live} panel={panel} />
                 ))}
               </ol>
               <p className="rlist__note">{t('run.doneNote')}</p>
@@ -460,35 +473,37 @@ function Board({ run }: { run: Run }) {
  * the verdict rests on: resale value, max bid, repairs. Its repairs one by one across the bottom. While the bid is far
  * below the max bid, the cost and the profit are those of the max bid, said so (lib/car.ts isEarly).
  */
-function NowCard({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) {
+function NowCard({ lot, at, live, panel, H }: { lot: RunLot; at: number; live: boolean; panel?: InPanel; H: 'h3' | 'h4' }) {
   const { t, f, canSee } = useApp();
   const c = lot.car;
   const left = c.endsAt - at;
   const kicker = lot.closed ? t('run.closed') : left <= 60_000 ? t('run.now') : t('run.nextOne');
   return (
-    <Locked on={!canSee(c.id)}>
+    <Locked on={!(panel?.sees ?? canSee)(c.id)}>
       <article
-        className={cx('rnow', lot.closed ? 'is-closed' : left <= 60_000 ? 'is-now' : 'is-next', !lot.closed && left < 10_000 && 'is-last')}
+        className={cx('rnow', lot.closed ? 'is-closed' : left <= 60_000 ? 'is-now' : 'is-next', !lot.closed && left < 10_000 && 'is-last', panel && 'is-bare')}
         aria-labelledby="rnow-t"
       >
         <div className="rnow__car">
-          <div className="rnow__img">
-            <CarPhoto car={c} hero />
-          </div>
+          {!panel && (
+            <div className="rnow__img">
+              <CarPhoto car={c} hero />
+            </div>
+          )}
           <p className="rnow__k">
             <span className="rnow__dot" aria-hidden="true" />
             {kicker}
           </p>
-          <h4 className="rnow__name" id="rnow-t">
+          <H className="rnow__name" id="rnow-t">
             {c.name}
             {c.year !== null && <span className="rnow__yr num"> {c.year}</span>}
-          </h4>
+          </H>
           <p className="rnow__specs">
             {c.km !== null && <span className="num">{f.km(c.km)}</span>}
             <SpecsTag specs={c.specs} />
             <span className="num">{t('car.lot', { id: c.num })}</span>
           </p>
-          <NowBand lot={lot} />
+          <LiveBand car={c} unknown={lot.unknown} />
           {live && (
             <a className="rnow__see" href={lotHref(c.id)}>
               {t('run.see')}
@@ -512,37 +527,48 @@ function NowCard({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) 
               <Pushed lot={lot} at={at} />
             </div>
           </div>
-          {!lot.unknown && <Pay car={c} />}
-          {!lot.unknown && isValued(c) && <Gauge car={c} closed={lot.closed} />}
-          <Tiles car={c} />
+          {!lot.unknown && <LivePay car={c} />}
+          {!lot.unknown && isValued(c) && <LiveGauge car={c} closed={lot.closed} />}
+          <LiveTiles car={c} />
         </div>
-        <RepairLines car={c} />
+        <LiveRepairs car={c} />
       </article>
     </Locked>
   );
 }
 
-/** The verdict at this bid, in words; above the max bid, said so; no verdict without a resale value or a known price. */
-function NowBand({ lot }: { lot: RunLot }) {
+// ---------------------------------------------------------------- the large card's parts, shared with the side panel
+
+/**
+ * The verdict at this bid, in words; above the max bid, said so, unless the figures are locked (it would give the max bid
+ * away); a car whose price is not known yet, said so; no verdict without a resale value or a known price.
+ */
+export function LiveBand({ car: c, unknown = false }: { car: Car; unknown?: boolean }) {
   const { t } = useApp();
-  const c = lot.car;
+  const locked = useLocked();
+  if (c.none === 'no_price') return <BandChip band="none" label={t('band.noPrice')} />;
   if (!isValued(c)) return <BandChip band="none" />;
-  if (lot.unknown) return null;
-  return c.bid > c.maxBid ? <BandChip band="risky" label={t('run.over')} /> : <BandChip band={c.band} />;
+  if (unknown) return null;
+  return c.bid > c.maxBid && !locked ? <BandChip band="risky" label={t('run.over')} /> : <BandChip band={c.band} />;
 }
 
 /**
  * What the car costs in all at this price (the bid, the house's fees and VAT, transfer and transport, the repairs), and
  * the profit it leaves at its resale value: red at a loss, amber under the target margin. No profit without a value.
+ * At the max bid while the bid is far below it, or with no amount bid yet (`atMax`). Locked, at the bid however far below
+ * the max bid, and the profit without its sign or colour: amounts typed in the side panel would otherwise find the max
+ * bid where the words or the sign turn.
  */
-function Pay({ car: c }: { car: Car }) {
+export function LivePay({ car: c, atMax = false }: { car: Car; atMax?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const v = isValued(c) ? c : null;
-  const early = v !== null && isEarly(v);
+  // Locked, at the bid always: the words would otherwise change where a typed amount crosses half the max bid.
+  const early = v !== null && (atMax || (!locked && isEarly(v)));
   const o = outlayAt(basisOf(c), early ? v.maxBid : c.bid);
   const profit = v ? v.resale - o.total : null;
   const tone = profit === null ? 'is-none' : locked ? null : profit < 0 ? 'is-neg' : profit / Math.max(1, o.total) < TARGET_MARGIN ? 'is-thin' : 'is-pos';
+  const repairs = heavyOf(c).length ? null : c.repairs;
   return (
     <div className="rnow__pay">
       <div>
@@ -550,11 +576,11 @@ function Pay({ car: c }: { car: Car }) {
         <p className="rnow__cost num">
           <Hide>{f.aed(o.total)}</Hide>
         </p>
-        <p className="rnow__sub">{t(c.repairs ? 'run.costSub' : 'run.costSubNoRep', { fees: t(c.vat ? 'run.fees' : 'run.feesNoVat') })}</p>
+        <p className="rnow__sub">{t(repairs ? 'run.costSub' : 'run.costSubNoRep', { fees: t(c.vat ? 'run.fees' : 'run.feesNoVat') })}</p>
       </div>
       <div>
         <p className="lbl">{t(early ? 'run.profitMax' : 'run.profit')}</p>
-        <p className={cx('rnow__profit num', tone)}>{profit === null ? '—' : <Hide>{f.aed(profit, true)}</Hide>}</p>
+        <p className={cx('rnow__profit num', tone)}>{profit === null ? '—' : <Hide>{locked ? f.aed(Math.abs(profit)) : f.aed(profit, true)}</Hide>}</p>
       </div>
     </div>
   );
@@ -562,19 +588,20 @@ function Pay({ car: c }: { car: Car }) {
 
 /**
  * Where the bid stands, from nothing to the resale value, the max bid marked: green well under it, amber in its last
- * tenth, red past it. Said in words above the bar. Locked, the bar shows no real place (it would give the value away).
+ * tenth, red past it. Said in words above the bar. Locked, neither the bar nor the words say where the bid stands (it
+ * would give the max bid away): the bar shows no real place, the words only name the max bid.
  */
-function Gauge({ car: c, closed }: { car: Valued; closed: boolean }) {
+export function LiveGauge({ car: c, closed = false }: { car: Valued; closed?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const room = c.maxBid - c.bid;
   const tone = room < 0 ? 'risky' : c.bid > c.maxBid * 0.9 ? 'fair' : 'good';
-  const say = room > 0 ? (closed ? 'run.under' : 'run.room') : room < 0 ? 'run.past' : 'run.atMax';
+  const say = locked ? 'run.maxIs' : room > 0 ? (closed ? 'run.under' : 'run.room') : room < 0 ? 'run.past' : 'run.atMax';
   const share = (n: number) => `${(Math.min(1, Math.max(0, n / c.resale)) * 100).toFixed(1)}%`;
   return (
     <div className={cx('rgauge', locked ? 'is-locked' : `is-${tone}`)}>
       <p className="rgauge__say num">
-        <Tpl text={t(say, { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(Math.abs(room))}</Hide> }} />
+        <Tpl text={t(say, { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(locked ? c.maxBid : Math.abs(room))}</Hide> }} />
       </p>
       <div className="rgauge__bar" aria-hidden="true">
         <span className="rgauge__fill" style={{ width: locked ? '55%' : share(c.bid) }} />
@@ -584,11 +611,15 @@ function Gauge({ car: c, closed }: { car: Valued; closed: boolean }) {
   );
 }
 
-/** The three figures the verdict rests on, each said in a few words: resale value, max bid, repairs. */
-function Tiles({ car: c }: { car: Car }) {
-  const { t, f } = useApp();
+/**
+ * The three figures the verdict rests on, each said in a few words: resale value, max bid, repairs. Heavy damage that no
+ * repair price covers (Marhaba) is named in place of the repairs, as on the car's page.
+ */
+export function LiveTiles({ car: c }: { car: Car }) {
+  const { t, f, lang } = useApp();
   const v = isValued(c) ? c : null;
-  const r = c.repairs;
+  const heavy = heavyOf(c).length > 0;
+  const r = heavy ? null : c.repairs;
   return (
     <div className="rtiles">
       <div className="rtile is-resale">
@@ -604,16 +635,16 @@ function Tiles({ car: c }: { car: Car }) {
       <div className="rtile is-rep">
         <p className="lbl">{t('fee.repairs')}</p>
         <p className={cx('rtile__v num', !r && 'is-none')}>{r ? <Hide>{`${r.cost > 0 ? '≈ ' : ''}${f.aed(r.cost)}`}</Hide> : '—'}</p>
-        <p className="rtile__s">{r ? t(`run.rep.${r.basis}`) : t('fee.repairsNA')}</p>
+        <p className="rtile__s">{heavy ? t('tc.repDamageHeavy', { words: heavyWords(c, lang) }) : r ? t(`run.rep.${r.basis}`) : t('fee.repairsNA')}</p>
       </div>
     </div>
   );
 }
 
 /** The repairs counted in the cost, one by one with what each costs; past four, the first three and how many more. */
-function RepairLines({ car: c }: { car: Car }) {
+export function LiveRepairs({ car: c }: { car: Car }) {
   const { t, f } = useApp();
-  const fixes = (c.repairs?.lines ?? []).filter((l) => l.kind === 'fix' && l.cost > 0);
+  const fixes = heavyOf(c).length ? [] : (c.repairs?.lines ?? []).filter((l) => l.kind === 'fix' && l.cost > 0);
   if (!fixes.length) return null;
   const shown = fixes.length > REPS_SHOWN ? REPS_SHOWN - 1 : fixes.length;
   return (
@@ -634,7 +665,7 @@ function RepairLines({ car: c }: { car: Car }) {
   );
 }
 
-function Row({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) {
+function Row({ lot, at, live, panel }: { lot: RunLot; at: number; live: boolean; panel?: InPanel }) {
   const { t, f, canSee } = useApp();
   const c = lot.car;
   const name = (
@@ -644,15 +675,17 @@ function Row({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) {
     </>
   );
   return (
-    <Locked on={!canSee(c.id)}>
-      <li className={cx('rrow', lot.closed && 'is-closed')} data-k={c.id}>
+    <Locked on={!(panel?.sees ?? canSee)(c.id)}>
+      <li className={cx('rrow', lot.closed && 'is-closed', panel && 'is-bare')} data-k={c.id}>
         <span className="rrow__when">
           {lot.closed ? <span className="num">{f.time(c.endsAt)}</span> : <Left lot={lot} at={at} />}
           <Pushed lot={lot} at={at} short />
         </span>
-        <span className="rrow__img">
-          <CarPhoto car={c} />
-        </span>
+        {!panel && (
+          <span className="rrow__img">
+            <CarPhoto car={c} />
+          </span>
+        )}
         <span className="rrow__name">{live ? <a href={lotHref(c.id)}>{name}</a> : name}</span>
         <span className="rrow__bid">
           {lot.closed && !lot.unknown && <span className="sr">{t('run.lastBidT')} </span>}

@@ -9,7 +9,6 @@ export const AR_X: Record<XKey, string> = {
   'fx.ready': 'الملف جاهز',
   'fx.hold': 'اضغط مطوّلًا للحذف',
   'fx.now': 'المؤثرات: {level}.',
-  'fx.stop': 'توقف: المزايدة تجاوزت أقصى مزايدة لك البالغة {max}.',
 
   'gain.k': 'الربح المقدّر المتاح',
   'gain.sale': 'مزاد {day}',

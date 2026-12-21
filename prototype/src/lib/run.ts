@@ -261,8 +261,10 @@ class Replay {
 }
 
 /** A start asked in the address, for a look at one moment of the sale: ?runAt=20:20 (Dubai time). */
+const RUN_AT = new URLSearchParams(location.search).get('runAt') ?? '';
+const RUN_ASKED = RUN_AT !== '';
 function atAsked(tape: Tape): number | null {
-  const m = /^(\d{1,2}):(\d{2})$/.exec(new URLSearchParams(location.search).get('runAt') ?? '');
+  const m = /^(\d{1,2}):(\d{2})$/.exec(RUN_AT);
   if (!m) return null;
   const at = Date.parse(`${tape.day}T${m[1]!.padStart(2, '0')}:${m[2]}:00+04:00`);
   return Number.isFinite(at) ? (at - Date.parse(tape.from)) / 1000 : null;
@@ -322,12 +324,13 @@ const nothing = () => () => {};
 
 /**
  * The sale being played: live from the server during an Emirates Auction sale; without the server, the replay of the
- * sale last recorded. Null: no sale to show (the server serves the page, and no Emirates Auction sale is under way).
+ * sale last recorded, unless `replays` is false (the extension's side panel shows a sale only live, or a moment of the
+ * replay asked in its address, for a look). Null: no sale to show.
  */
-export function useRun(): Run | null {
+export function useRun(replays = true): Run | null {
   const { state } = useLive();
   const now = useNow();
-  const replaying = state === 'file';
+  const replaying = state === 'file' && (replays || RUN_ASKED);
   const replayed = useSyncExternalStore(replaying ? subscribeReplay : nothing, () => (replaying ? (replay?.run ?? null) : null));
   const stopped = useRunPaused();
   const last = useRef<Run | null>(null);

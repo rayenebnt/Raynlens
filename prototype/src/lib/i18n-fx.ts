@@ -9,7 +9,6 @@ export const EN_X = {
   'fx.ready': 'File ready',
   'fx.hold': 'Hold to delete',
   'fx.now': 'Effects: {level}.',
-  'fx.stop': 'Stop: the bid is above your max of {max}.',
 
   'gain.k': 'Estimated profit up for grabs',
   'gain.sale': 'Sale of {day}',
@@ -54,7 +53,6 @@ export const FR_X: Record<XKey, string> = {
   'fx.ready': 'Fichier prêt',
   'fx.hold': 'Maintenir pour supprimer',
   'fx.now': 'Effets : {level}.',
-  'fx.stop': "Stop : l'enchère dépasse votre maximum de {max}.",
 
   'gain.k': 'Profit estimé à saisir',
   'gain.sale': 'Vente du {day}',

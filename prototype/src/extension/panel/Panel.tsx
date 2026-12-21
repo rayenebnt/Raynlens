@@ -29,10 +29,11 @@ import { usePage, type Here } from './usePage';
 import { FollowSale, roomViews, SaleEntry, SaleView, useFollowed, type Sees } from './SaleView';
 import { BackLink, BoughtView, BuysButton } from './Bought';
 import { CompareButton, CompareView } from '../../screens/Compare';
+import { RunBoard } from '../../screens/Run';
 
 // The side panel beside Emirates Auction or Marhaba Auctions: on a car's page, the full analysis at the price the page
 // shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on another site, the
-// way to both. The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
+// way to both. While an Emirates Auction sale is under way, the site's board of the closes leads the lists (screens/Run). The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
 // it meets them. « Mes achats », from its head or from a lot's box: the cars won, each with its next deadline.
 
 /**
@@ -320,8 +321,14 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
     return room ? <SaleView sale={room.sale} block={room.block} room={room.state} sees={sees} /> : <ListView here={here} lots={p.lots} />;
   }
   if (p.kind === 'lot') return <LotView here={here} id={p.id} bid={p.bid} bids={p.bids} />;
-  if (p.kind === 'list') return <ListView here={here} lots={p.lots} />;
-  return <BestView here={here} />;
+  // While an Emirates Auction sale is under way, the lot closing now comes first, as on the site; the house's cars under it.
+  const board = here.house === 'ea' && <RunBoard panel={{ sees }} />;
+  return (
+    <>
+      {board}
+      {p.kind === 'list' ? <ListView here={here} lots={p.lots} /> : <BestView here={here} />}
+    </>
+  );
 }
 
 // ---------------------------------------------------------------- a lot's page
