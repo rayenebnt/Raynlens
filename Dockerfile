@@ -1,4 +1,4 @@
-# The Raynlens server as a host runs it (Railway: railway.json): the collection, the site and its data at one address.
+# The Raynlens server as a host runs it (Railway): the collection, the site and its data at one address.
 # The database, the photos and the daily copies live on a disk mounted at /data: they outlast every new version.
 
 # Node 22 (22.18 or later). Another registry's copy of the same image can stand in: --build-arg NODE_IMAGE=…

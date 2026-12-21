@@ -111,11 +111,11 @@ L'adresse doit être en https ; en http, seulement sur l'ordinateur même, pour 
 
 Une machine toujours allumée suffit : 1 vCPU, 1 Go de mémoire, Node 22.18 ou plus récent, et un disque pour la base SQLite, les photos et les copies de la base. Comptez environ 15 Mo par jour au total (base, photos et copies), soit quelques Go par an.
 
-**Railway** (le choix fait pour Raynlens) construit le serveur depuis le dépôt avec le `Dockerfile` et `railway.json` de la racine :
+**Railway** (le choix fait pour Raynlens) construit le serveur depuis le dépôt avec le `Dockerfile` de la racine, à chaque envoi sur la branche suivie qui touche `Dockerfile`, `collector/`, `server/` ou `prototype/` :
 
 - l'image construit le site, installe les paquets du collecteur et lance `src/main.ts` ; elle écoute sur `0.0.0.0:8080` ;
 - un disque monté sur `/data` garde la base (`/data/raynlens.db`), les photos (`/data/photos`) et les copies (`/data/backups`) d'une version à l'autre ;
-- Railway vérifie `/health` avant d'envoyer le trafic à une nouvelle version, et relance le serveur s'il s'arrête ;
+- Railway vérifie `/health` avant d'envoyer le trafic à une nouvelle version, et relance le serveur s'il s'arrête (relance « toujours ») ; ces réglages se font sur le service, dans Railway : Railway ne lit plus de fichier `railway.json` ;
 - variables à donner : `RAYNLENS_KEY` (et `ADMIN_KEY` le temps du déménagement). Un disque ne peut servir qu'à un seul serveur : une seule copie du service tourne, et une nouvelle version coupe le site quelques secondes.
 
 **La copie quotidienne** : chaque jour, le serveur copie la base telle qu'elle est (la sauvegarde de SQLite, qui ne l'arrête pas), la compresse et garde les `BACKUP_KEEP` dernières. Ces copies sont sur le même disque : elles protègent d'une base abîmée, pas de la perte du disque. Pour en garder une ailleurs, Railway sait aussi sauvegarder le disque entier.

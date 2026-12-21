@@ -3,7 +3,7 @@
 //
 //   npm start            collect and serve (http://127.0.0.1:8787 by default)
 //   COLLECT=0 npm start  serve what the database holds, without reading the sites
-// Online (Dockerfile, railway.json), the database and the photos live on a disk of their own, copied each day.
+// Online (Dockerfile, on Railway), the database and the photos live on a disk of their own, copied each day.
 import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { config as collector } from '../../collector/src/config.ts';
