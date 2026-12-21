@@ -355,19 +355,6 @@ body:has(.rband) .tape {
   font-weight: 600;
   letter-spacing: 0.02em;
 }
-/* the next ones and those that just closed, side by side under the lot closing now */
-.rboard__lists {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: start;
-  gap: 16px;
-}
-.rboard__note,
-.rlist__note {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 12.5px;
-}
 .rboard__none {
   padding: 16px;
   border: 1px dashed var(--line-2);
@@ -375,14 +362,14 @@ body:has(.rband) .tape {
   color: var(--ink-2);
 }
 
-/* the lot closing now, across the board: its photo at its own size, its bid and time left, its verdict; it slides in
-   when it takes the place of the one that closed */
+/* the lot closing now, across the board: the car and its verdict on one side; on the other, its bid and the time left,
+   what it costs in all and the profit it leaves, where the bid stands, the three figures; its repairs across the bottom.
+   It slides in when it takes the place of the one that closed. */
 .rnow {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1.4fr) minmax(200px, 1fr);
-  align-items: center;
-  gap: 20px;
-  padding: 14px;
+  grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+  gap: 18px 26px;
+  padding: 16px;
   border: 1px solid var(--line-2);
   border-radius: var(--r);
   background: var(--bg);
@@ -397,11 +384,30 @@ body:has(.rband) .tape {
 .rnow.is-now {
   border-color: var(--risky-line);
 }
+.rnow.is-last {
+  box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.18);
+}
+.rnow.is-closed .rnow__img {
+  opacity: 0.6;
+}
+.rnow__car {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 10px;
+  min-width: 0;
+}
+.rnow__img {
+  justify-self: stretch;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 3px;
+}
 .rnow__k {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin: 0;
+  margin: 4px 0 0;
   color: var(--ink-2);
   font: 600 11.5px/1 var(--f-label);
   letter-spacing: 0.1em;
@@ -419,34 +425,9 @@ body:has(.rband) .tape {
 .rnow.is-now .rnow__dot {
   animation: pulse 1.2s ease-in-out infinite;
 }
-.rnow.is-last {
-  box-shadow: 0 0 0 3px rgba(229, 72, 77, 0.18);
-}
-.rnow.is-closed .rnow__img {
-  opacity: 0.6;
-}
-.rnow__img {
-  aspect-ratio: 16 / 9;
-  overflow: hidden;
-  border-radius: 3px;
-}
-.rnow__main {
-  display: grid;
-  align-content: start;
-  gap: 9px;
-  min-width: 0;
-}
-.rnow__side {
-  display: grid;
-  align-content: center;
-  gap: 12px;
-  align-self: stretch;
-  padding-inline-start: 20px;
-  border-inline-start: 1px solid var(--line);
-}
 .rnow__name {
   margin: 0;
-  font: var(--w-title) 20px/1.25 var(--f-title);
+  font: var(--w-title) 24px/1.2 var(--f-title);
 }
 .rnow__yr {
   color: var(--ink-2);
@@ -458,64 +439,7 @@ body:has(.rband) .tape {
   gap: 6px 12px;
   margin: 0;
   color: var(--ink-2);
-  font-size: 13px;
-}
-.rnow__figs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-.rnow__fig {
-  display: grid;
-  align-content: start;
-  justify-items: start;
-  gap: 4px;
-}
-.rnow__fig > p {
-  margin: 0;
-}
-.rnow__bid,
-.rnow__cd {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 24px;
-  font-weight: 600;
-  line-height: 1.15;
-}
-.rnow__n {
-  color: var(--ink-2);
-  font-size: 12.5px;
-}
-.rverdict {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-}
-.rverdict__why {
-  margin: 0;
-  max-width: 30ch;
-  color: var(--ink-2);
-  font-size: 12.5px;
-  line-height: 1.4;
-}
-.rverdict__figs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 22px;
-  margin: 0;
-}
-.rverdict__figs > div {
-  display: grid;
-  gap: 2px;
-}
-.rverdict__figs dd {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: 14px;
 }
 .rnow__see {
   display: inline-flex;
@@ -530,11 +454,260 @@ body:has(.rband) .tape {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+.rnow__main {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-width: 0;
+}
+/* the bid and the time left, the largest figures of the board */
+.rnow__top {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 16px;
+}
+.rnow__fig {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+}
+.rnow__fig > p {
+  margin: 0;
+}
+.rnow__fig--end {
+  justify-items: end;
+  text-align: end;
+}
+.rnow__bid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  font-size: 46px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+.rnow__bid .rup {
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.rnow__cd {
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1;
+}
+.rnow__n {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+/* what it costs in all at this price, and the profit it leaves */
+.rnow__pay {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.rnow__pay > div {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+.rnow__pay p {
+  margin: 0;
+}
+.rnow__cost {
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.rnow__sub {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+.rnow__profit {
+  font-size: 30px;
+  font-weight: 600;
+  line-height: 1.05;
+}
+.rnow__profit.is-pos {
+  color: var(--good);
+}
+.rnow__profit.is-thin {
+  color: var(--fair);
+}
+.rnow__profit.is-neg {
+  color: var(--risky-ink);
+}
+.rnow__profit.is-none {
+  color: var(--ink-2);
+}
+/* where the bid stands: from nothing to the resale value, the max bid marked in the colour of its figure below */
+.rgauge {
+  display: grid;
+  gap: 8px;
+}
+.rgauge__say {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 500;
+}
+.rgauge.is-good .rgauge__say {
+  color: var(--good);
+}
+.rgauge.is-fair .rgauge__say {
+  color: var(--fair);
+}
+.rgauge.is-risky .rgauge__say {
+  color: var(--risky-ink);
+}
+.rgauge__bar {
+  position: relative;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--panel-2);
+}
+.rgauge__fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 2px;
+  background: var(--ink-2);
+  transition: width 0.4s ease-out;
+}
+.rgauge.is-good .rgauge__fill {
+  background: var(--good);
+}
+.rgauge.is-fair .rgauge__fill {
+  background: var(--fair);
+}
+.rgauge.is-risky .rgauge__fill {
+  background: var(--risky);
+}
+.rgauge.is-locked .rgauge__bar {
+  opacity: 0.5;
+  filter: blur(2px);
+}
+.rgauge__max {
+  position: absolute;
+  top: -5px;
+  bottom: -5px;
+  width: 3px;
+  margin-inline-start: -1px;
+  border-radius: 1px;
+  background: var(--accent);
+}
+/* the three figures the verdict rests on */
+.rtiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.rtile {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-top-width: 2px;
+  border-radius: var(--r);
+  background: var(--panel);
+}
+.rtile p {
+  margin: 0;
+}
+.rtile__v {
+  font-size: 21px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.rtile__s {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.35;
+}
+.rtile.is-resale {
+  border-top-color: var(--good-line);
+}
+.rtile.is-resale .rtile__v {
+  color: var(--good);
+}
+.rtile.is-max {
+  border-top-color: var(--accent);
+}
+.rtile.is-max .rtile__v {
+  color: var(--accent);
+}
+.rtile.is-rep {
+  border-top-color: var(--rep);
+}
+.rtile.is-rep .rtile__v {
+  color: var(--rep);
+}
+.rtile .rtile__v.is-none {
+  color: var(--ink-2);
+}
+/* its repairs one by one, across the card */
+.rreps {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.rreps > p {
+  margin: 0;
+}
+.rreps__list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--rep-bg);
+  list-style: none;
+}
+.rreps__list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.rreps__list li + li {
+  border-top: 1px solid var(--line);
+}
+.rreps__list b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rreps__list .is-more {
+  color: var(--ink-2);
+  font-size: 13px;
+}
 
 /* the next ones, then those that just closed */
 .rlist {
   display: grid;
   gap: 8px;
+}
+/* those that just closed, folded under the next ones */
+.rdone {
+  justify-self: stretch;
+}
+.rdone > .more__body {
+  gap: 8px;
+  margin-top: 4px;
+}
+.rlist__note {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
 }
 .rlist__t {
   margin: 0;
@@ -598,19 +771,104 @@ body:has(.rband) .tape {
 .rrow.is-closed .rrow__img {
   opacity: 0.6;
 }
-@media (max-width: 1099px) {
-  .rboard__lists {
+/* The large card follows the width of the board, not the screen's: the board is narrower beside the filters of the sales
+   page than across a sale's page. */
+.rboard {
+  container: rboard / inline-size;
+}
+@container rboard (max-width: 1000px) {
+  .rnow {
+    grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+    gap: 16px 20px;
+  }
+  .rnow__bid {
+    font-size: 40px;
+  }
+  .rnow__cd {
+    font-size: 30px;
+  }
+}
+/* one column: the photo beside the name, the figures under them */
+@container rboard (max-width: 820px) {
+  .rnow {
     grid-template-columns: minmax(0, 1fr);
   }
-  .rnow {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  .rnow__car {
+    grid-template-columns: 200px minmax(0, 1fr);
+    gap: 8px 16px;
   }
-  .rnow__side {
+  .rnow__img {
+    grid-row: 1 / span 5;
+  }
+  .rnow__car > :not(.rnow__img) {
+    grid-column: 2;
+  }
+}
+@container rboard (max-width: 560px) {
+  .rnow {
+    gap: 14px;
+    padding: 12px;
+  }
+  .rnow__car {
+    grid-template-columns: 116px minmax(0, 1fr);
+    gap: 6px 12px;
+  }
+  .rnow__name {
+    font-size: 19px;
+  }
+  .rnow__specs {
+    font-size: 13px;
+  }
+  .rnow__main {
+    gap: 14px;
+  }
+  .rnow__bid {
+    font-size: 32px;
+  }
+  .rnow__cd {
+    font-size: 26px;
+  }
+  /* the cost and the profit one under the other, as the three figures: the name and the figure on a line */
+  .rnow__pay {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .rnow__pay > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 12px;
+  }
+  .rnow__pay .rnow__sub {
     grid-column: 1 / -1;
-    padding-inline-start: 0;
-    padding-top: 12px;
-    border-inline-start: 0;
-    border-top: 1px solid var(--line);
+  }
+  .rnow__cost {
+    font-size: 20px;
+  }
+  .rnow__profit {
+    font-size: 22px;
+  }
+  /* the three figures one under the other: the name and the figure on a line, its words under them */
+  .rtiles {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .rtile {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 4px 12px;
+    padding: 10px 12px;
+  }
+  .rtile__v {
+    grid-column: 2;
+    grid-row: 1;
+    font-size: 18px;
+  }
+  .rtile__s {
+    grid-column: 1 / -1;
+  }
+  .rreps__list li {
+    padding: 8px 10px;
+    font-size: 13.5px;
   }
 }
 @media (max-width: 719px) {
@@ -619,14 +877,6 @@ body:has(.rband) .tape {
   }
   .rboard__clock {
     font-size: 17px;
-  }
-  .rnow {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 14px;
-  }
-  .rnow__bid,
-  .rnow__cd {
-    font-size: 21px;
   }
   .rrow {
     grid-template-columns: 4.2em 44px minmax(0, 1fr) auto;
@@ -637,15 +887,10 @@ body:has(.rband) .tape {
     justify-self: start;
     margin-top: -6px;
   }
-  /* no value: nothing to add under the name */
-  .rrow .rmv.is-none {
-    display: none;
-  }
   .rrow__img {
     width: 44px;
     height: 32px;
   }
-  .rrows--next > :nth-child(n + 5),
   .rrows--done > :nth-child(n + 4) {
     display: none;
   }

@@ -308,15 +308,15 @@ export function VerdictTag({ car, max = true, className }: { car: Car; max?: boo
 
 /**
  * « Voir le détail »: what a page keeps out of sight until asked for, closed at first. `label` in place of the words
- * "See the detail".
+ * "See the detail", `hide` in place of "Hide the detail".
  */
-export function More({ label, children, className }: { label?: string; children: ReactNode; className?: string }) {
+export function More({ label, hide, children, className }: { label?: string; hide?: string; children: ReactNode; className?: string }) {
   const { t } = useApp();
   return (
     <details className={cx('more', className)}>
       <summary className="more__btn">
         <span className="more__show">{label ?? t('more.show')}</span>
-        <span className="more__hide">{t('more.hide')}</span>
+        <span className="more__hide">{hide ?? t('more.hide')}</span>
         <Icon name="down" size={16} />
       </summary>
       <div className="more__body">{children}</div>

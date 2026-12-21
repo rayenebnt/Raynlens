@@ -218,8 +218,9 @@ if (taped) {
       features: [],
       conditions: [],
       resale: { ...l.resale, comps: [] },
-      // The cost of the repairs counts in the max bid; their lines show on car pages only.
-      repairs: l.repairs && { ...l.repairs, lines: [], noted: [] },
+      // The board shows each repair with its cost (prototype/src/screens/Run.tsx); the report's own words, and what it notes
+      // without counting it, show on car pages only.
+      repairs: l.repairs && { ...l.repairs, lines: l.repairs.lines.map((x) => ({ ...x, said: [] })), noted: [] },
       photo: spots.get(keyOf(l)) ?? null,
     })),
   };

@@ -1,18 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { CALENDAR_HREF, cx, lotHref, useApp, type Route } from '../lib/app';
-import { isEarly, isValued } from '../lib/data';
+import { basisOf, isEarly, isValued, type Car, type Valued } from '../lib/data';
 import { isStill } from '../lib/fx';
+import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { noonOf } from '../lib/sales';
 import { isFresh, isPushed, setRunPaused, useRun, useRunPaused, type Run, type RunLot } from '../lib/run';
-import { BandChip, BandIcon, Icon, SpecsTag } from '../components/bits';
+import { BandChip, BandIcon, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
-import { Hide, Locked } from '../components/lock';
+import { Hide, Locked, Tpl, useLocked } from '../components/lock';
 
 // The sale being played, lot by lot (lib/run.ts), shown two ways that go together:
 //   the band under the top bar, on every page but those where the board is: the next lots to close pass by, each at its
 //   bid, with its time left; a click on it opens the board;
-//   the board, on the sales page and on the page of the sale played live: the lot closing now, large, with its verdict,
-//   then the next ones, then those that just closed.
+//   the board, on the sales page and on the page of the sale played live: the lot closing now, large, with what it costs
+//   in all at its bid and the profit it leaves, then the next three, then those that just closed, folded.
 // On a phone, the band takes the place of the profit strip (fx.css): never two strips one over the other (run.css).
 // Live from the server during an Emirates Auction sale; without it, the replay of the last sale recorded, said so.
 
@@ -87,58 +88,27 @@ function Pushed({ lot, at, short = false }: { lot: RunLot; at: number; short?: b
   );
 }
 
-/** The verdict in short: the band at this bid and the max bid; nothing to judge without a resale value. */
-function MiniVerdict({ lot }: { lot: RunLot }) {
+/**
+ * The verdict in short: the band at this bid and the max bid; nothing to judge without a resale value. With `words`, the
+ * band and the lack of a value are said in words too (the board's rows); the band under the top bar keeps the signs alone.
+ */
+function MiniVerdict({ lot, words = false }: { lot: RunLot; words?: boolean }) {
   const { t, f } = useApp();
   const c = lot.car;
   if (!isValued(c))
     return (
       <span className="rmv is-none">
         <BandIcon band="none" />
-        <span className="sr">{t('band.none')}</span>
+        <span className={words ? undefined : 'sr'}>{t('band.none')}</span>
       </span>
     );
   const band = lot.unknown ? null : c.bid > c.maxBid ? 'risky' : c.band;
   return (
     <span className={cx('rmv num', band && `is-${band}`)}>
       {band && <BandIcon band={band} />}
+      {words && band && <span>{t(`band.${band}`)} ·</span>}
       <Hide>{t('run.max', { aed: f.aed(c.maxBid) })}</Hide>
     </span>
-  );
-}
-
-/** The verdict in full, for the lot closing now: the band at this bid, the max bid, and the profit it leaves. */
-function Verdict({ lot }: { lot: RunLot }) {
-  const { t, f } = useApp();
-  const c = lot.car;
-  if (!isValued(c))
-    return (
-      <div className="rverdict">
-        <BandChip band="none" />
-        <p className="rverdict__why">{t(`run.why.${c.none ?? 'no_km'}`)}</p>
-      </div>
-    );
-  const over = !lot.unknown && c.bid > c.maxBid;
-  return (
-    <div className="rverdict">
-      {!lot.unknown && (over ? <BandChip band="risky" label={t('run.over')} /> : <BandChip band={c.band} />)}
-      <dl className="rverdict__figs">
-        <div>
-          <dt className="lbl">{t('v.maxBid')}</dt>
-          <dd className="num">
-            <Hide>{f.aed(c.maxBid)}</Hide>
-          </dd>
-        </div>
-        {!lot.unknown && !over && !isEarly(c) && (
-          <div>
-            <dt className="lbl">{t('run.profit')}</dt>
-            <dd className={cx('num', c.profit >= 0 ? 'is-pos' : 'is-neg')}>
-              <Hide>{f.aed(c.profit, true)}</Hide>
-            </dd>
-          </div>
-        )}
-      </dl>
-    </div>
   );
 }
 
@@ -394,8 +364,10 @@ function Tick({ lot, at, k }: { lot: RunLot; at: number; k?: number }) {
 
 /** How long the lot that just closed stays in the large card, said closed, before the next one takes its place. */
 const HAMMER_MS = 3_000;
-const NEXT_ROWS = 6;
+const NEXT_ROWS = 3;
 const DONE_ROWS = 5;
+/** The repairs the large card lists: all of them up to this many; past it, one fewer and how many more. */
+const REPS_SHOWN = 4;
 
 /** On the sales page; on a sale's page (`day`), only for that sale while it is played live. */
 export function RunBoard({ day }: { day?: string }) {
@@ -438,7 +410,7 @@ function Board({ run }: { run: Run }) {
         <div className="rboard__title">
           <State run={run} />
           <h3 className="rboard__t" id="rboard-t" tabIndex={-1} ref={title}>
-            {live ? t('run.boardLive') : t('run.boardReplay', { day: f.day(noonOf(run.day)) })}
+            {t('run.board', { day: f.day(noonOf(run.day)) })}
           </h3>
           <p className="rboard__house">{t('run.house')}</p>
         </div>
@@ -446,14 +418,13 @@ function Board({ run }: { run: Run }) {
           <time className="rboard__clock num" aria-label={t('run.clock')}>
             {saleClock(run.at)}
           </time>
-          <span className="rboard__count num">{t('run.count', { closed: run.closed.length, open: run.open.length })}</span>
           <PauseButton />
         </div>
       </header>
       {now ? (
         <>
           <NowCard key={now.car.id} lot={now} at={run.at} live={live} />
-          <div className="rboard__lists">
+          {next.length > 0 && (
             <section className="rlist" aria-labelledby="rnext-t">
               <h4 className="rlist__t lbl" id="rnext-t">
                 {t('run.then')}
@@ -464,29 +435,31 @@ function Board({ run }: { run: Run }) {
                 ))}
               </ol>
             </section>
-            {done.length > 0 && (
-              <section className="rlist" aria-labelledby="rdone-t">
-                <h4 className="rlist__t lbl" id="rdone-t">
-                  {t('run.done')}
-                </h4>
-                <ol className="rrows rrows--done" ref={doneRef}>
-                  {done.map((l) => (
-                    <Row key={l.car.id} lot={l} at={run.at} live={live} />
-                  ))}
-                </ol>
-                <p className="rlist__note">{t('run.doneNote')}</p>
-              </section>
-            )}
-          </div>
+          )}
+          {done.length > 0 && (
+            <More label={t('run.doneShow')} hide={t('run.doneHide')} className="rdone">
+              <ol className="rrows rrows--done" ref={doneRef}>
+                {done.map((l) => (
+                  <Row key={l.car.id} lot={l} at={run.at} live={live} />
+                ))}
+              </ol>
+              <p className="rlist__note">{t('run.doneNote')}</p>
+            </More>
+          )}
         </>
       ) : (
         <p className="rboard__none">{t('run.none')}</p>
       )}
-      <p className="rboard__note">{live ? t('run.noteLive') : t('run.note', { day: f.day(noonOf(run.day)) })}</p>
     </section>
   );
 }
 
+/**
+ * The lot closing now, large. On one side, the car and its verdict; on the other, its bid and the time left, then what it
+ * costs in all at that price and the profit it leaves, where the bid stands against the max bid, and the three figures
+ * the verdict rests on: resale value, max bid, repairs. Its repairs one by one across the bottom. While the bid is far
+ * below the max bid, the cost and the profit are those of the max bid, said so (lib/car.ts isEarly).
+ */
 function NowCard({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) {
   const { t, f, canSee } = useApp();
   const c = lot.car;
@@ -498,10 +471,10 @@ function NowCard({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) 
         className={cx('rnow', lot.closed ? 'is-closed' : left <= 60_000 ? 'is-now' : 'is-next', !lot.closed && left < 10_000 && 'is-last')}
         aria-labelledby="rnow-t"
       >
-        <div className="rnow__img">
-          <CarPhoto car={c} hero />
-        </div>
-        <div className="rnow__main">
+        <div className="rnow__car">
+          <div className="rnow__img">
+            <CarPhoto car={c} hero />
+          </div>
           <p className="rnow__k">
             <span className="rnow__dot" aria-hidden="true" />
             {kicker}
@@ -515,7 +488,16 @@ function NowCard({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) 
             <SpecsTag specs={c.specs} />
             <span className="num">{t('car.lot', { id: c.num })}</span>
           </p>
-          <div className="rnow__figs">
+          <NowBand lot={lot} />
+          {live && (
+            <a className="rnow__see" href={lotHref(c.id)}>
+              {t('run.see')}
+              <Icon name="right" size={16} />
+            </a>
+          )}
+        </div>
+        <div className="rnow__main">
+          <div className="rnow__top">
             <div className="rnow__fig">
               <p className="lbl">{lot.closed ? t('run.lastBidT') : t('run.bid')}</p>
               <p className="rnow__bid">
@@ -524,24 +506,131 @@ function NowCard({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) 
               </p>
               <p className="rnow__n num">{t('run.bids', { n: c.bids })}</p>
             </div>
-            <div className="rnow__fig">
+            <div className="rnow__fig rnow__fig--end">
               <p className="lbl">{lot.closed ? t('run.closed') : t('run.closesIn')}</p>
               <p className="rnow__cd">{lot.closed ? <span className="num">{f.time(c.endsAt)}</span> : <Left lot={lot} at={at} />}</p>
               <Pushed lot={lot} at={at} />
             </div>
           </div>
+          {!lot.unknown && <Pay car={c} />}
+          {!lot.unknown && isValued(c) && <Gauge car={c} closed={lot.closed} />}
+          <Tiles car={c} />
         </div>
-        <div className="rnow__side">
-          <Verdict lot={lot} />
-          {live && (
-            <a className="rnow__see" href={lotHref(c.id)}>
-              {t('run.see')}
-              <Icon name="right" size={16} />
-            </a>
-          )}
-        </div>
+        <RepairLines car={c} />
       </article>
     </Locked>
+  );
+}
+
+/** The verdict at this bid, in words; above the max bid, said so; no verdict without a resale value or a known price. */
+function NowBand({ lot }: { lot: RunLot }) {
+  const { t } = useApp();
+  const c = lot.car;
+  if (!isValued(c)) return <BandChip band="none" />;
+  if (lot.unknown) return null;
+  return c.bid > c.maxBid ? <BandChip band="risky" label={t('run.over')} /> : <BandChip band={c.band} />;
+}
+
+/**
+ * What the car costs in all at this price (the bid, the house's fees and VAT, transfer and transport, the repairs), and
+ * the profit it leaves at its resale value: red at a loss, amber under the target margin. No profit without a value.
+ */
+function Pay({ car: c }: { car: Car }) {
+  const { t, f } = useApp();
+  const locked = useLocked();
+  const v = isValued(c) ? c : null;
+  const early = v !== null && isEarly(v);
+  const o = outlayAt(basisOf(c), early ? v.maxBid : c.bid);
+  const profit = v ? v.resale - o.total : null;
+  const tone = profit === null ? 'is-none' : locked ? null : profit < 0 ? 'is-neg' : profit / Math.max(1, o.total) < TARGET_MARGIN ? 'is-thin' : 'is-pos';
+  return (
+    <div className="rnow__pay">
+      <div>
+        <p className="lbl">{t(early ? 'run.costMax' : 'run.cost')}</p>
+        <p className="rnow__cost num">
+          <Hide>{f.aed(o.total)}</Hide>
+        </p>
+        <p className="rnow__sub">{t(c.repairs ? 'run.costSub' : 'run.costSubNoRep', { fees: t(c.vat ? 'run.fees' : 'run.feesNoVat') })}</p>
+      </div>
+      <div>
+        <p className="lbl">{t(early ? 'run.profitMax' : 'run.profit')}</p>
+        <p className={cx('rnow__profit num', tone)}>{profit === null ? '—' : <Hide>{f.aed(profit, true)}</Hide>}</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Where the bid stands, from nothing to the resale value, the max bid marked: green well under it, amber in its last
+ * tenth, red past it. Said in words above the bar. Locked, the bar shows no real place (it would give the value away).
+ */
+function Gauge({ car: c, closed }: { car: Valued; closed: boolean }) {
+  const { t, f } = useApp();
+  const locked = useLocked();
+  const room = c.maxBid - c.bid;
+  const tone = room < 0 ? 'risky' : c.bid > c.maxBid * 0.9 ? 'fair' : 'good';
+  const say = room > 0 ? (closed ? 'run.under' : 'run.room') : room < 0 ? 'run.past' : 'run.atMax';
+  const share = (n: number) => `${(Math.min(1, Math.max(0, n / c.resale)) * 100).toFixed(1)}%`;
+  return (
+    <div className={cx('rgauge', locked ? 'is-locked' : `is-${tone}`)}>
+      <p className="rgauge__say num">
+        <Tpl text={t(say, { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(Math.abs(room))}</Hide> }} />
+      </p>
+      <div className="rgauge__bar" aria-hidden="true">
+        <span className="rgauge__fill" style={{ width: locked ? '55%' : share(c.bid) }} />
+        <span className="rgauge__max" style={{ insetInlineStart: locked ? '70%' : share(c.maxBid) }} />
+      </div>
+    </div>
+  );
+}
+
+/** The three figures the verdict rests on, each said in a few words: resale value, max bid, repairs. */
+function Tiles({ car: c }: { car: Car }) {
+  const { t, f } = useApp();
+  const v = isValued(c) ? c : null;
+  const r = c.repairs;
+  return (
+    <div className="rtiles">
+      <div className="rtile is-resale">
+        <p className="lbl">{t('b.resale')}</p>
+        <p className={cx('rtile__v num', !v && 'is-none')}>{v ? <Hide>{f.aed(v.resale)}</Hide> : '—'}</p>
+        <p className="rtile__s">{v ? t('v.confHint', { n: v.compsTotal }) : t(`run.why.${c.none ?? 'no_km'}`)}</p>
+      </div>
+      <div className="rtile is-max">
+        <p className="lbl">{t('v.maxBid')}</p>
+        <p className={cx('rtile__v num', !v && 'is-none')}>{v ? <Hide>{f.aed(v.maxBid)}</Hide> : '—'}</p>
+        <p className="rtile__s">{v ? t('run.maxSub', { pct: f.share(TARGET_MARGIN) }) : t('run.noResale')}</p>
+      </div>
+      <div className="rtile is-rep">
+        <p className="lbl">{t('fee.repairs')}</p>
+        <p className={cx('rtile__v num', !r && 'is-none')}>{r ? <Hide>{`${r.cost > 0 ? '≈ ' : ''}${f.aed(r.cost)}`}</Hide> : '—'}</p>
+        <p className="rtile__s">{r ? t(`run.rep.${r.basis}`) : t('fee.repairsNA')}</p>
+      </div>
+    </div>
+  );
+}
+
+/** The repairs counted in the cost, one by one with what each costs; past four, the first three and how many more. */
+function RepairLines({ car: c }: { car: Car }) {
+  const { t, f } = useApp();
+  const fixes = (c.repairs?.lines ?? []).filter((l) => l.kind === 'fix' && l.cost > 0);
+  if (!fixes.length) return null;
+  const shown = fixes.length > REPS_SHOWN ? REPS_SHOWN - 1 : fixes.length;
+  return (
+    <div className="rreps">
+      <p className="lbl">{t('run.reps')}</p>
+      <ul className="rreps__list">
+        {fixes.slice(0, shown).map((l) => (
+          <li key={l.op}>
+            <span>{t(`rp.op.${l.op}`)}</span>
+            <b className="num">
+              <Hide>{`≈ ${f.aed(l.cost)}`}</Hide>
+            </b>
+          </li>
+        ))}
+        {shown < fixes.length && <li className="is-more">{t('run.repsMore', { n: fixes.length - shown })}</li>}
+      </ul>
+    </div>
   );
 }
 
@@ -569,7 +658,7 @@ function Row({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) {
           {lot.closed && !lot.unknown && <span className="sr">{t('run.lastBidT')} </span>}
           <Bid lot={lot} at={at} />
         </span>
-        <MiniVerdict lot={lot} />
+        <MiniVerdict lot={lot} words />
       </li>
     </Locked>
   );
@@ -577,13 +666,17 @@ function Row({ lot, at, live }: { lot: RunLot; at: number; live: boolean }) {
 
 /**
  * The rows glide to their new place when the order changes (a close, a late bid), and a new one comes in from the side
- * given (px: from below, positive; from above, negative). Nothing moves for whoever asked for less motion.
+ * given (px: from below, positive; from above, negative). Nothing moves for whoever asked for less motion, nor in a list
+ * out of sight (folded): it shows where it is once opened.
  */
 function useFlip(list: RefObject<HTMLOListElement | null>, from: number) {
   const tops = useRef(new Map<string, number>());
   useLayoutEffect(() => {
     const el = list.current;
-    if (!el) return;
+    if (!el || el.closest('details:not([open])') || !el.getClientRects().length) {
+      tops.current.clear();
+      return;
+    }
     const seen = new Map<string, number>();
     const first = tops.current.size === 0;
     for (const li of Array.from(el.children) as HTMLElement[]) {
