@@ -1,7 +1,9 @@
 // A copy of the database once a day, compressed, on the same disk (BACKUP_DIR): the last BACKUP_KEEP copies are kept.
 // SQLite's own backup reads the database as it stands at one moment, on another connection and off the server's thread:
-// the collection and the site go on while it copies.
+// the collection and the site go on while it copies. The copy is made in the machine's temporary folder, then compressed
+// onto the disk: the disk never holds the whole uncompressed copy.
 import { createReadStream, createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { backup, DatabaseSync } from 'node:sqlite';
 import { pipeline } from 'node:stream/promises';
@@ -21,6 +23,8 @@ export interface BackupOptions {
   keep: number;
   log: (msg: string) => void;
   now?: () => Date;
+  /** Where the uncompressed copy waits to be compressed: the machine's temporary folder by default. */
+  scratch?: string;
 }
 
 /** The copies there are, the newest first. */
@@ -45,7 +49,7 @@ export async function backupNow(o: BackupOptions): Promise<string> {
   const now = (o.now ?? (() => new Date()))();
   mkdirSync(o.dir, { recursive: true });
   const name = `raynlens-${now.toISOString().slice(0, 10)}.db.gz`;
-  const raw = join(o.dir, `.${name}.db`);
+  const raw = join(o.scratch ?? tmpdir(), `raynlens-backup-${process.pid}-${Date.now()}.db`);
   const part = join(o.dir, `.${name}.part`);
   const source = new DatabaseSync(o.dbPath, { readOnly: true });
   try {
