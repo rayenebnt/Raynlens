@@ -17,6 +17,7 @@ import {
   type DepositRule,
 } from './money';
 import type { City, Comparable, Confidence, Fees, House, NoValue, PhotoSheets, PhotoSpot, RecentSales, Repairs, SnapshotLot, ValueNote } from './snapshot';
+import { carName, makeModel } from './makes';
 
 export type { House } from './snapshot';
 
@@ -289,7 +290,9 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
   const repairs = l.repairs ?? null;
   const basis: CostBasis = { fees, vat, city: l.city, repairs: repairs?.cost ?? null };
   const r = l.resale;
-  const name = [l.make, l.model].filter(Boolean).join(' ') || l.title.replace(/^\d{4}\s+/, '');
+  // One name per make for every house (lib/makes.ts).
+  const mm = makeModel(l.make ?? '', l.model ?? '');
+  const name = carName(mm.make, mm.model) || l.title.replace(/^\d{4}\s+/, '');
   const hall = hallOf(l);
   const tender = tenderOf(l);
   // A car of a live sale with no price yet: a score at a price of nothing would say nothing. Nor for sealed offers, which
@@ -305,8 +308,8 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     declared: l.declared ?? null,
     name,
     title: l.title,
-    make: l.make ?? '',
-    model: l.model ?? '',
+    make: mm.make,
+    model: mm.model,
     year: l.year,
     km: l.km,
     specs: (l.specs && SPECS[l.specs]) || 'NA',
@@ -475,6 +478,8 @@ export type SayKey =
   | 'say.thinHall'
   | 'say.overHall'
   | 'say.earlyHall'
+  | 'say.ended'
+  | 'say.endedHall'
   | 'adv.loss'
   | 'adv.lossRep'
   | 'adv.lossTyp';
@@ -482,8 +487,17 @@ export type SayKey =
 /**
  * The sentence for an advice, and the amount it says: the room left before the max bid, or how far above it the price
  * already is. A car of a live sale (`hall`) is judged at its starting price: the bidding is still to come, at the sale.
+ * Once the sale is over (`over`), nothing is left to do: the verdict was that of the last price seen.
  */
-export function sayOf(advice: Advice, bid: number, maxBid: number, hall: boolean, repairs: Repairs['basis'] | null): { key: SayKey; aed: number; stop: boolean } {
+export function sayOf(
+  advice: Advice,
+  bid: number,
+  maxBid: number,
+  hall: boolean,
+  repairs: Repairs['basis'] | null,
+  over = false,
+): { key: SayKey; aed: number; stop: boolean } {
+  if (over) return { key: hall ? 'say.endedHall' : 'say.ended', aed: 0, stop: false };
   const room = maxBid - bid;
   switch (advice) {
     case 'loss':

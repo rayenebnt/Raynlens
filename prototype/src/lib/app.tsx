@@ -176,8 +176,11 @@ interface AppValue {
    * won (`won`), asks its price and result for « Mes achats ».
    */
   signUp(car?: string, email?: string, auth?: Auth, won?: string): void;
-  /** Logs in: back to the account last logged out of on this browser, or a new free account for a new address. */
-  logIn(email: string, auth: Auth): void;
+  /**
+   * Logs in: back to the account last logged out of on this browser, or a new free account for a new address. With a
+   * car won (`won`, from its « I won it »), asks its price and result next.
+   */
+  logIn(email: string, auth: Auth, won?: string): void;
   /** The address of the account last logged out of, to fill in the log-in form. */
   lastEmail: string;
   /** Spends the free analysis on this car (asks to sign up first). */
@@ -212,8 +215,8 @@ interface AppValue {
   buys: Buys;
   /** Records a car won at this price, its result at `at`; for a car already there, changes its price and result. */
   setBuy(id: string, price: number, at: number): void;
-  /** Marks a step of a purchase done now, or to do again (with the steps that wait for it). */
-  markStep(id: string, step: StepKey, done: boolean): void;
+  /** Marks a step of a purchase done, now or at `at` (the day the person gives), or to do again (with the steps that wait for it). */
+  markStep(id: string, step: StepKey, done: boolean, at?: number): void;
   /** Takes a car out of « Mes achats ». */
   dropBuy(id: string): void;
   /** Records the resale of a car bought, or takes it away (null). */
@@ -348,18 +351,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
       account,
       canSee: (id) => isPaid(account.plan) || account.freeCar === id || id === SAMPLE_LOT,
       signUp,
-      logIn: (email, auth) => {
+      logIn: (email, auth, won) => {
         const typed = email.trim().toLowerCase();
+        // A car won: once logged in, its price and result, as after a sign-up.
+        const then: Dialog = won && CAR_BY_ID.has(won) ? { kind: 'won', car: won } : null;
         // The same account comes back when the address matches, or with Apple or Google (they say who you are).
         if (last && (auth !== 'email' || !typed || typed === emailOf(last).toLowerCase())) {
           setAccount({ ...last, auth });
           setLast(null);
-          setDialog(null);
+          setDialog(then);
           return say(t('au.back'));
         }
         // A new address: the code proved it is theirs, so the free account is made at once.
-        signUp(undefined, email, auth);
-        say(t('au.newAcc'));
+        signUp(undefined, email, auth, won);
+        if (!then) say(t('au.newAcc'));
       },
       lastEmail: last ? emailOf(last) : '',
       spendFree: (id) => {
@@ -469,14 +474,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (car) keepBuys({ ...buys, [id]: { ...buyOf(car, price, at, old?.done), ...(old?.sold ? { sold: old.sold } : {}) } });
         else if (old) keepBuys({ ...buys, [id]: { ...old, price: Math.round(price), at } });
       },
-      markStep: (id, step, done) => {
+      markStep: (id, step, done, at) => {
         const b = buys[id];
         if (!b) return;
         const next = { ...b.done };
-        if (done) next[step] = Date.now();
+        if (done) next[step] = at ?? Date.now();
         else for (const k of undoFrom(b.car.house, step)) delete next[k];
         keepBuys({ ...buys, [id]: { ...b, done: next } });
-        say(t(done ? 'by.marked' : 'by.undone'));
+        say(t(!done ? 'by.undone' : at === undefined ? 'by.marked' : 'by.dated'));
       },
       dropBuy: (id) => {
         const next = { ...buys };

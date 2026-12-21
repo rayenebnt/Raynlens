@@ -49,9 +49,9 @@ export function AuthSheet({ start, car, why }: { start: Mode; car?: string; why?
     (step === 'code' ? codeRef : emailRef).current?.focus();
   }, [step]);
 
-  // A car won is not the free analysis: the new account goes on to note its price and result.
+  // A car won is not the free analysis: the account, new or back, goes on to note its price and result.
   const finish = (auth: Auth, address: string) =>
-    signup ? (why === 'buy' ? signUp(undefined, address, auth, car) : signUp(car, address, auth)) : logIn(address, auth);
+    signup ? (why === 'buy' ? signUp(undefined, address, auth, car) : signUp(car, address, auth)) : logIn(address, auth, why === 'buy' ? car : undefined);
 
   const sendCode = (e: FormEvent) => {
     e.preventDefault();

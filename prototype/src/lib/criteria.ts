@@ -1,4 +1,5 @@
 import type { Car, City, House } from './data';
+import { makeName } from './makes';
 
 // What a person looks for, kept with their account: the car lists open with it. In the prototype it is kept in the
 // browser, like the account itself; with real accounts it will follow the person from one device to another.
@@ -57,11 +58,11 @@ const whole = (v: unknown, min: number, max: number): number | null =>
 export const listOf = <V extends string>(v: unknown, known: readonly V[]): V[] =>
   Array.isArray(v) ? [...new Set(v.filter((x): x is V => known.includes(x as V)))] : [];
 
-/** Saved criteria, checked field by field: the browser may hold an older shape. */
+/** Saved criteria, checked field by field: the browser may hold an older shape, or a make as one house writes it. */
 export function parseCriteria(v: unknown): Criteria {
   const c = (v && typeof v === 'object' ? v : {}) as Partial<Record<keyof Criteria, unknown>>;
   const makes = Array.isArray(c.makes)
-    ? [...new Set(c.makes.filter((m): m is string => typeof m === 'string' && m.length > 0 && m.length <= 40))].slice(0, 30)
+    ? [...new Set(c.makes.filter((m): m is string => typeof m === 'string' && m.length > 0 && m.length <= 40).map(makeName))].slice(0, 30)
     : [];
   return {
     budgetMax: whole(c.budgetMax, 1, 100_000_000),

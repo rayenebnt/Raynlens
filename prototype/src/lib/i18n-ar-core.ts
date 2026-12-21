@@ -42,7 +42,7 @@ export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | X
   'sale.kicker': 'الإمارات للمزادات · عبر الإنترنت',
   'sale.meta': 'الإمارات للمزادات · مزاد إلكتروني · تُغلق اللوتات تباعاً',
   'sale.live': 'مباشر',
-  'stat.cars': 'السيارات',
+  'stat.cars': 'ما زالت معروضة',
   'stat.good': 'صفقات جيدة',
   'stat.fair': 'مقبولة',
   'stat.risky': 'مخاطرة',

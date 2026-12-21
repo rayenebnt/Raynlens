@@ -124,6 +124,12 @@ export type StepState = 'done' | 'wait' | 'late' | 'soon' | 'later' | 'free';
 /** The end of the day `days` days after the day of `ms`, in Dubai. */
 const endOfDay = (ms: number, days: number) => dubaiMidnight(ms) + (days + 1) * DAY;
 
+/**
+ * Marhaba takes no payment and hands over no car on a Friday (its terms): a deadline whose last day is a Friday ends on
+ * the Thursday.
+ */
+export const notFriday = (due: number) => (dubaiWeekday(due - 1) === 4 ? due - DAY : due);
+
 /** The end of the `n`-th working day (Monday to Friday) after the day of `ms`, in Dubai. Public holidays are not counted. */
 export function afterWorkingDays(ms: number, n: number): number {
   let day = dubaiMidnight(ms);
@@ -139,12 +145,13 @@ function dueOf(house: House, key: StepKey, b: Pick<Buy, 'at' | 'done'>): { due: 
   const paid = b.done.pay ?? null;
   switch (key) {
     case 'pay':
-      if (house === 'mh') return { due: endOfDay(b.at, MH_RULES.payDays), timed: false };
+      if (house === 'mh') return { due: notFriday(endOfDay(b.at, MH_RULES.payDays)), timed: false };
       return { due: b.at + (house === 'ea' ? EA_RULES.payHours : AW_RULES.payHours) * HOUR, timed: true };
     case 'collect':
       // Emirates Auction gives the collection time on each lot page: no date here.
       if (paid === null || house === 'ea') return { due: null, timed: false };
-      return { due: endOfDay(paid, house === 'mh' ? MH_RULES.collectDays : AW_RULES.collectDays), timed: false };
+      if (house === 'mh') return { due: notFriday(endOfDay(paid, MH_RULES.collectDays)), timed: false };
+      return { due: endOfDay(paid, AW_RULES.collectDays), timed: false };
     case 'papers':
       return { due: paid === null ? null : afterWorkingDays(paid, AW_RULES.docsDays), timed: false };
     case 'transfer': {

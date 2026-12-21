@@ -12,6 +12,7 @@ import {
   GONE,
   heavyOf,
   isEarly,
+  isOpen,
   isValued,
   TENDER_DAYS,
   SAID_ABOVE,
@@ -544,10 +545,11 @@ function SeeCalc() {
   );
 }
 
-/** The verdict's sentence: what to do now. Above the max bid, a plain red stop. */
+/** The verdict's sentence: what to do now. Above the max bid, a plain red stop. Once the sale is over, that it is. */
 export function Say({ car }: { car: Valued }) {
   const { t, f } = useApp();
-  const say = sayOf(adviceOf(car), car.bid, car.maxBid, !!car.hall, car.repairs?.basis ?? null);
+  const now = useNow();
+  const say = sayOf(adviceOf(car), car.bid, car.maxBid, !!car.hall, car.repairs?.basis ?? null, !isOpen(car, now));
   return (
     <p className={cx('say', say.stop && 'is-stop')}>
       {say.stop && <Icon name="stop" size={20} />}
@@ -595,6 +597,7 @@ export function Verdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
 export function OfferVerdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
+  const now = useNow();
   const none = car.maxBid <= 0;
   return (
     <section className="verdict is-none verdict--offer" aria-labelledby="v-title">
@@ -604,7 +607,7 @@ export function OfferVerdict({ car, sum = false }: { car: Valued; sum?: boolean 
         </h2>
         <BandChip band="none" label={t('band.sealed')} />
       </header>
-      {!locked && <p className="say">{none ? t('t.advNone') : t('t.adv', { max: f.aed(car.maxBid) })}</p>}
+      {!locked && <p className="say">{!isOpen(car, now) ? t('t.advOver') : none ? t('t.advNone') : t('t.adv', { max: f.aed(car.maxBid) })}</p>}
       <dl className="figs">
         <MaxFig car={car} offer />
         <CostFig car={car} parts={!sum} />

@@ -15,6 +15,9 @@ export const EN_SIMPLE = {
   'say.thinHall': 'Thin margin: in the sale, go no more than {aed} above the starting price.',
   'say.overHall': 'The starting price is {aed} above your max bid: the margin falls under 10%. Better to let this one go.',
   'say.earlyHall': 'The starting price is still far from the final price: the bidding at the sale will decide it.',
+  // The sale is over: the verdict stays, at the last price seen.
+  'say.ended': 'Sale over: this verdict was given at the last bid seen.',
+  'say.endedHall': 'Sale over: this verdict was given at the starting price.',
   // The three figures.
   'fig.maxHint': 'the price not to go above',
   'fig.offerHint': 'the highest offer to make',
@@ -65,6 +68,8 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'say.thinHall': 'Marge faible : pendant la vente, ne montez pas de plus de {aed} au-dessus de la mise à prix.',
   'say.overHall': 'La mise à prix dépasse votre maximum de {aed} : la marge tombe sous 10 %. Mieux vaut passer votre tour.',
   'say.earlyHall': 'La mise à prix est encore loin du prix final : les enchères de la vente en décideront.',
+  'say.ended': 'Vente terminée : ce verdict portait sur la dernière enchère vue.',
+  'say.endedHall': 'Vente terminée : ce verdict portait sur la mise à prix.',
   'fig.maxHint': 'le prix à ne pas dépasser',
   'fig.offerHint': "l'offre la plus haute à faire",
   'fig.cost': 'Coût total',

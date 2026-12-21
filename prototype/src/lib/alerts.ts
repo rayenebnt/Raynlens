@@ -1,5 +1,6 @@
-import { CARS, isValued, SAMPLE_LOT, type Band, type Car, type City } from './data';
+import { CARS, isOpen, isValued, SAMPLE_LOT, type Band, type Car, type City } from './data';
 import { CITY_IDS, fitsCriteria, hasCriteria, listOf, type Criteria } from './criteria';
+import { makeModel } from './makes';
 import { dubaiMidnight } from './sales';
 
 // Alerts, a Pro feature. Saved searches send a message when a matching car is listed; one of them can follow
@@ -85,7 +86,10 @@ export const withMineOn = (a: AlertsState): AlertsState => ({
   rules: a.rules.some((r) => r.mine) ? a.rules.map((r) => (r.mine ? { ...r, on: true } : r)) : [MINE_RULE, ...a.rules],
 });
 
-/** Saved rules, made whole: those saved before the place came have none, and one alert at most follows the criteria. */
+/**
+ * Saved rules, made whole: those saved before the place came have none, one alert at most follows the criteria, and a
+ * make saved as one house writes it takes the name of today (lib/makes.ts).
+ */
 export function parseRules(v: unknown): AlertRule[] | null {
   if (!Array.isArray(v)) return null;
   let mine = false;
@@ -95,7 +99,10 @@ export function parseRules(v: unknown): AlertRule[] | null {
     if (r.mine === true && mine) return [];
     mine ||= r.mine === true;
     const channels = listOf(r.channels, CHANNELS);
-    return [{ ...NEW_RULE, ...r, mine: r.mine === true, cities: listOf(r.cities, CITY_IDS), channels: channels.length ? channels : ['app'] }];
+    const named = typeof r.make === 'string' && r.make ? makeModel(r.make, typeof r.model === 'string' ? r.model : '') : null;
+    // A rule on every model of a make keeps every model.
+    const car = named ? { make: named.make, model: typeof r.model === 'string' && r.model ? named.model : null } : {};
+    return [{ ...NEW_RULE, ...r, ...car, mine: r.mine === true, cities: listOf(r.cities, CITY_IDS), channels: channels.length ? channels : ['app'] }];
   });
 }
 
@@ -125,9 +132,9 @@ export function matches(r: Omit<AlertRule, 'id'>, c: Car, mine: Criteria): boole
   return true;
 }
 
-/** The cars of today's sale that a search finds, best score first. */
-export const matchesOf = (r: Omit<AlertRule, 'id'>, mine: Criteria) =>
-  CARS.filter((c) => matches(r, c, mine)).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
+/** The cars of today's sale that a search finds, best score first: those still on sale, not those whose sale is over. */
+export const matchesOf = (r: Omit<AlertRule, 'id'>, mine: Criteria, now = Date.now()) =>
+  CARS.filter((c) => isOpen(c, now) && matches(r, c, mine)).sort((a, b) => (b.score ?? -1) - (a.score ?? -1));
 
 // ---------------------------------------------------------------- what was sent lately (simulated)
 
@@ -166,7 +173,7 @@ export function feedOf(state: AlertsState, watched: ReadonlySet<string>, now: nu
   // The alert on « Mes critères » last: its messages come first among the matches, and stay when the oldest are cut.
   const searches = [...state.rules.filter((rule) => rule.on && !rule.mine), ...state.rules.filter((rule) => rule.on && rule.mine)];
   searches.forEach((rule, i) => {
-    matchesOf(rule, mine)
+    matchesOf(rule, mine, now)
       .filter(isValued)
       .slice(0, 2)
       .forEach((car, j) => out.push({ id: `match-${rule.id}-${car.id}`, at: catalogue + (i * 2 + j) * MIN, kind: 'match', car, rule }));

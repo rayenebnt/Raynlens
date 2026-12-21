@@ -8,6 +8,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
 import { ALL_CARS, basisOf, carAt, fixesOf, hallOver, heavyOf, isValued, repairsSay, type Car, type Hall } from '../../lib/data';
+import { spellingsOf } from '../../lib/makes';
 import { outlayAt, profitAt } from '../../lib/money';
 import { useEvery } from '../../lib/time';
 import { Icon, VerdictTag } from '../../components/bits';
@@ -65,12 +66,12 @@ const bare = (s: string | null | undefined) =>
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
 
-/** The car a room names is this one: the same year, and its make and model in the room's name. */
+/** The car a room names is this one: the same year, and its make (as Marhaba may write it) and model in the room's name. */
 export function isRoomCar(c: Car, name: string | null, year: number | null): boolean {
   const n = bare(name);
-  const make = bare(c.make);
+  const makes = spellingsOf(c.make).map((m) => m.toUpperCase());
   const model = bare(c.model);
-  return !!n && year !== null && c.year === year && !!make && n.includes(make) && (!model || n.includes(model));
+  return !!n && year !== null && c.year === year && makes.some((m) => !!m && n.includes(m)) && (!model || n.includes(model));
 }
 
 /** How long before its announced start a sale's room may open. */

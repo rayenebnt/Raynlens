@@ -424,7 +424,7 @@ export function EmptyList({ m }: { m: ListModel }) {
 
 /** The sort and filter dialogs: bottom sheets on a phone, a side panel on a computer. */
 export function ListSheets({ m }: { m: ListModel }) {
-  const { t } = useApp();
+  const { t, f } = useApp();
   const n = m.shown.length;
   return (
     <>
@@ -461,7 +461,7 @@ export function ListSheets({ m }: { m: ListModel }) {
                 {t('f.reset')}
               </button>
               <button type="button" className="btn btn--pri" onClick={() => m.setSheet(null)}>
-                {n === 1 ? t('f.show1') : t('f.show', { n })}
+                {n === 1 ? t('f.show1') : t('f.show', { n: f.num(n) })}
               </button>
             </>
           }

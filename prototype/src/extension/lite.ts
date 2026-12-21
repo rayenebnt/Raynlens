@@ -2,7 +2,7 @@
 // price the page shows now, and those of Al Wataneya at the highest offer to make. The worker makes them from the
 // collected data with the site's own rules (lib/car.ts, lib/money.ts).
 
-import { adviceOf, carOf, isEarlyBid, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
+import { adviceOf, carOf, isEarlyBid, openUntil, sampleOf, type Advice, type Band, type Conf } from '../lib/car';
 import { awObjOf } from './aw';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
 import type { NoValue, Repairs, Snapshot, ValueNote } from '../lib/snapshot';
@@ -45,6 +45,9 @@ export interface LiteLot {
   /** From when the car can have been won, as the site's car page asks it (screens/Bought.tsx, canWin): its lot or its
    *  offers close, or its live sale starts. */
   ends: number;
+  /** Marhaba and Al Wataneya: when its sale is over (the live sale, 2 h past its announced end; the offers' close). The
+   *  verdict then says so. Not for Emirates Auction: the page of a closed lot leads elsewhere. */
+  over?: number;
 }
 
 export interface Lite {
@@ -103,6 +106,7 @@ export function liteOf(snap: Snapshot): Lite {
       ...(c.hall ? { hall: { start: c.hall.start, prebid: c.hall.prebid } } : {}),
       ...(c.tender?.sealed ? { sealed: true as const } : {}),
       ends: c.hall ? c.hall.at : c.endsAt,
+      ...(c.house !== 'ea' ? { over: openUntil(c) } : {}),
     };
   }
   return { at: snap.at, sample: sampleOf(cars), bases, lots, aw };

@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { basisOf, CAR_BY_ID, GONE, isValued, type Car } from '../lib/data';
 import { marginAt, profitAt } from '../lib/money';
 import { BOUGHT_HREF, cx, GUIDE_HREF, lotHref, SALE_HREF, useApp, type Dialog } from '../lib/app';
@@ -48,11 +48,16 @@ function resultAt(car: Car | undefined, now: number): number {
   return now;
 }
 
-/** Digits typed in any script, Arabic-Indic included. */
+/**
+ * The whole dirhams of an amount typed in any script, Arabic-Indic included: cents after a point or a comma
+ * (« 25,000.00 », « 25 000,00 ») are dropped, not read as two more digits.
+ */
 const digitsOf = (v: string) =>
   v
     .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660))
     .replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0))
+    .trim()
+    .replace(/[.,\u066b]\d{1,2}$/, '')
     .replace(/\D/g, '');
 
 // ---------------------------------------------------------------- the dialog: price and result
@@ -581,15 +586,17 @@ function BuyCard({ id, b, now, photo }: { id: string; b: Buy; now: number; photo
       </header>
       <ol className="bsteps">
         {/* Once resold, the steps are behind: the resale says what the car cost and gave. */}
-        {!b.sold && steps.map((s, i) => <StepRow key={s.key} n={i + 1} id={id} b={b} s={s} state={stateOf(s, steps, now)} now={now} />)}
+        {!b.sold && steps.map((s, i) => <StepRow key={s.key} n={i + 1} id={id} b={b} s={s} steps={steps} state={stateOf(s, steps, now)} now={now} />)}
         <ResaleRow n={steps.length + 1} id={id} b={b} />
       </ol>
     </li>
   );
 }
 
-function StepRow({ n, id, b, s, state, now }: { n: number; id: string; b: Buy; s: Step; state: StepState; now: number }) {
+function StepRow({ n, id, b, s, steps, state, now }: { n: number; id: string; b: Buy; s: Step; steps: Step[]; state: StepState; now: number }) {
   const { t, f, markStep } = useApp();
+  // « Done » notes today; the day can then be changed to the real one.
+  const [dating, setDating] = useState(false);
   const house = b.car.house;
   const title = stepTitle(s, b, t, f);
   const status = statusText(house, s, state, now, t, f);
@@ -616,9 +623,18 @@ function StepRow({ n, id, b, s, state, now }: { n: number; id: string; b: Buy; s
       <div className="bstep__end">
         {status && <span className={cx('bstep__s num', `is-${state}`)}>{status}</span>}
         {state === 'done' ? (
-          <button type="button" className="btn btn--text btn--sm" aria-label={t('by.undoL', { step: title })} onClick={() => markStep(id, s.key, false)}>
-            {t('by.undo')}
-          </button>
+          dating ? (
+            <DoneDay id={id} b={b} s={s} steps={steps} now={now} title={title} onClose={() => setDating(false)} />
+          ) : (
+            <span className="bstep__btns">
+              <button type="button" className="btn btn--text btn--sm" aria-label={t('by.dateL', { step: title })} onClick={() => setDating(true)}>
+                {t('by.dateEdit')}
+              </button>
+              <button type="button" className="btn btn--text btn--sm" aria-label={t('by.undoL', { step: title })} onClick={() => markStep(id, s.key, false)}>
+                {t('by.undo')}
+              </button>
+            </span>
+          )
         ) : (
           state !== 'wait' && (
             <button type="button" className="btn btn--line btn--sm" aria-label={t('by.markL', { step: title })} onClick={() => markStep(id, s.key, true)}>
@@ -629,6 +645,66 @@ function StepRow({ n, id, b, s, state, now }: { n: number; id: string; b: Buy; s
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * The real day a step was done, from the result (or the day of the step it waits for) to today: kept as noon of that
+ * day in Dubai, like the day of a resale. The deadlines that follow it count from it.
+ */
+function DoneDay(props: { id: string; b: Buy; s: Step; steps: Step[]; now: number; title: string; onClose: () => void }) {
+  const { id, b, s, steps, now, title, onClose } = props;
+  const { t, f, markStep } = useApp();
+  const from = (s.needs && steps.find((x) => x.key === s.needs)?.done) || b.at;
+  const min = toDay(from);
+  const max = toDay(now);
+  const [day, setDay] = useState(() => toDay(s.done ?? now));
+  const [bad, setBad] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => ref.current?.focus(), []);
+  const err = `bday-${id}-${s.key}`;
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const at = fromDay(day);
+    // Days written yyyy-mm-dd compare as text.
+    if (!(at > 0) || day < min || day > max) {
+      setBad(true);
+      return ref.current?.focus();
+    }
+    markStep(id, s.key, true, at);
+    onClose();
+  };
+  return (
+    <form className="bstep__day" noValidate onSubmit={submit}>
+      <span className="bstep__btns">
+        <input
+          ref={ref}
+          type="date"
+          className="bstep__date num"
+          value={day}
+          min={min}
+          max={max}
+          aria-label={t('by.dateL', { step: title })}
+          aria-invalid={bad || undefined}
+          aria-describedby={bad ? err : undefined}
+          onChange={(e) => {
+            setDay(e.target.value);
+            setBad(false);
+          }}
+        />
+        <button type="submit" className="btn btn--line btn--sm">
+          {t('by.dateOk')}
+        </button>
+        <button type="button" className="btn btn--text btn--sm" onClick={onClose}>
+          {t('by.cancel')}
+        </button>
+      </span>
+      {bad && (
+        <p className="fielderr" id={err} role="alert">
+          {t('by.dateBad', { from: f.day(from) })}
+        </p>
+      )}
+    </form>
   );
 }
 

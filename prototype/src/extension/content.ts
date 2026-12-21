@@ -816,8 +816,10 @@ function profitHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
 /** The verdict in a sentence, as on the site; above the max bid, a red stop. Locked, what opens the figures. */
 function sayHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
   if (locked) return `<p class="say">${esc(t('x.lockLead'))}</p>`;
-  if (m.sealed) return `<p class="say">${esc(m.maxBid <= 0 ? t('t.advNone') : t('t.adv', { max: f.aed(m.maxBid) }))}</p>`;
-  const s = sayOf(m.advice, m.bid, m.maxBid, !!lot.hall, lot.repairsFrom);
+  // Marhaba's live sale or Al Wataneya's offers over: nothing left to do, the verdict was that of the last price seen.
+  const over = lot.over !== undefined && Date.now() >= lot.over;
+  if (m.sealed) return `<p class="say">${esc(over ? t('t.advOver') : m.maxBid <= 0 ? t('t.advNone') : t('t.adv', { max: f.aed(m.maxBid) }))}</p>`;
+  const s = sayOf(m.advice, m.bid, m.maxBid, !!lot.hall, lot.repairsFrom, over);
   const text = esc(t(s.key, { aed: f.aed(s.aed) }));
   return s.stop ? `<p class="say is-stop">${STOP_SVG}<span>${text}</span></p>` : `<p class="say">${text}</p>`;
 }

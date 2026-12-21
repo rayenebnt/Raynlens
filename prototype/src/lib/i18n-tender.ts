@@ -38,6 +38,7 @@ export const EN_T = {
   't.maxOffer': 'Max offer',
   't.adv': 'Offer at most {max}: that keeps a 10% margin after all costs. Sealed offers do not follow the others: make your price, not more.',
   't.advNone': 'Even at a very low offer, the costs leave no margin. We would let this one go.',
+  't.advOver': 'Offers closed: this verdict held until the close.',
   't.rules': 'Offers stay hidden until the close; the highest wins once Al Wataneya approves it ({min} to {max} working days).',
   // what it costs, at the max offer
   't.costsAtOffer': 'At your max offer of {aed}.',
@@ -92,6 +93,7 @@ export const FR_T: Record<TKey, string> = {
   't.maxOffer': 'Offre max',
   't.adv': "Proposez au plus {max} : cela garde 10 % de marge après tous les frais. Une offre cachetée ne suit pas les autres : faites votre prix, pas plus.",
   't.advNone': 'Même pour une offre très basse, les frais ne laissent aucune marge. Nous la laisserions passer.',
+  't.advOver': "Offres closes : ce verdict valait jusqu'à la clôture.",
   't.rules': "Les offres restent cachées jusqu'à la clôture ; la plus haute l'emporte une fois validée par Al Wataneya ({min} à {max} jours ouvrés).",
   't.costsAtOffer': 'À votre offre max de {aed}.',
   't.profitAtOffer': 'Profit à votre offre max',

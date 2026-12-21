@@ -35,7 +35,7 @@ export const EN_GD = {
   'gd.pay.d': "On top of the price: the house's fees and {vat} VAT. Late, penalties run and the deposit can be lost.",
   'gd.pay.ea':
     "Within {h} hours of the seller's approval, by bank transfer or banker's cheque, with an admin fee by price. Late: {late} a day. Unpaid: the deposit is kept and {fine} of the price is fined.",
-  'gd.pay.mh': 'Within {d} days of the sale, by bank transfer or in cash. No buyer’s fee published. Late: {late} a day, {ld} days at most, then the deposit is lost.',
+  'gd.pay.mh': 'Within {d} days of the sale, any day but Friday, by bank transfer or in cash. No buyer’s fee published. Late: {late} a day, {ld} days at most, then the deposit is lost.',
   'gd.pay.aw': 'Within {h} hours of the result. Fee: {fee} plus VAT for a car. Late: {late} a day. Unpaid: the deposit is kept and {fine} of the price is fined.',
   // 5. collection and transfer
   'gd.collect.t': 'Collect the car and put it in your name',
@@ -85,7 +85,7 @@ export const FR_GD: Record<GdKey, string> = {
   'gd.pay.d': "Au prix s'ajoutent les frais de la maison et {vat} de TVA. En retard, des pénalités courent et la caution peut être perdue.",
   'gd.pay.ea':
     "Sous {h} heures après l'accord du vendeur, par virement ou chèque de banque, avec des frais de dossier selon le prix. En retard : {late} par jour. Impayé : la caution est gardée et une amende de {fine} du prix s'applique.",
-  'gd.pay.mh': "Sous {d} jours après la vente, par virement ou en espèces. Aucun frais d'acheteur publié. En retard : {late} par jour, {ld} jours au plus, puis la caution est perdue.",
+  'gd.pay.mh': "Sous {d} jours après la vente, sauf le vendredi, par virement ou en espèces. Aucun frais d'acheteur publié. En retard : {late} par jour, {ld} jours au plus, puis la caution est perdue.",
   'gd.pay.aw': "Sous {h} heures après le résultat. Frais : {fee} plus TVA pour une voiture. En retard : {late} par jour. Impayé : la caution est gardée et une amende de {fine} du prix s'applique.",
   'gd.collect.t': 'Récupérez la voiture et mettez-la à votre nom',
   'gd.collect.d': "Retirez-la à temps, sinon le gardiennage se paie. Puis faites le transfert : immatriculation, contrôle et plaques. Raynlens l'estime à {aed} environ.",

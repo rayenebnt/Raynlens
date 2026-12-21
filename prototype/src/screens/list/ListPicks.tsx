@@ -22,7 +22,9 @@ export function ListPicks({ m }: { m: ListModel }) {
     .filter((c) => isOpen(c, now) && isValued(c) && !c.hall && c.band !== 'risky' && c.endsAt - now <= HOUR)
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 6);
-  const sealed = surest(m.shown.filter(isSealed));
+  const sealed = surest(m.shown.filter(isSealed), now);
+  // Within a verdict, the cars still on sale first: a car whose sale is over stays listed a while, after them.
+  const over = (c: Car) => (isOpen(c, now) ? 0 : 1);
   // Only sealed offers in view: no deal to judge, only the offers group.
   const sealedOnly = m.shown.length > 0 && m.shown.every((c) => !!c.tender?.sealed);
 
@@ -73,7 +75,10 @@ export function ListPicks({ m }: { m: ListModel }) {
                 <Fragment key={b}>
                   {b === 'none' && sealed.length > 0 && <Group band="none" sealed cars={sealed} />}
                   {(!sealedOnly || cars.length > 0) && (
-                    <Group band={b} cars={cars.sort((x, y) => byEarly(x, y) || (y.score ?? 0) - (x.score ?? 0) || x.endsAt - y.endsAt)} />
+                    <Group
+                      band={b}
+                      cars={cars.sort((x, y) => over(x) - over(y) || byEarly(x, y) || (y.score ?? 0) - (x.score ?? 0) || x.endsAt - y.endsAt)}
+                    />
                   )}
                 </Fragment>
               );
@@ -88,11 +93,17 @@ export function ListPicks({ m }: { m: ListModel }) {
 type SealedCar = Car & { later: Later };
 const CONF_RANK = { high: 3, medium: 2, low: 1 } as const;
 
-/** Sealed offers, the surest values first, then the biggest profit if the max offer wins, then the soonest to close. */
-function surest(cars: SealedCar[]): SealedCar[] {
+/** Sealed offers, those still open first, the surest values first, then the biggest profit if the max offer wins, then
+ *  the soonest to close. */
+function surest(cars: SealedCar[], now: number): SealedCar[] {
   const profit = new Map(cars.map((c) => [c.id, atOffer(c).profit]));
+  const over = (c: Car) => (isOpen(c, now) ? 0 : 1);
   return cars.sort(
-    (a, b) => CONF_RANK[b.later.conf] - CONF_RANK[a.later.conf] || (profit.get(b.id) ?? 0) - (profit.get(a.id) ?? 0) || a.endsAt - b.endsAt,
+    (a, b) =>
+      over(a) - over(b) ||
+      CONF_RANK[b.later.conf] - CONF_RANK[a.later.conf] ||
+      (profit.get(b.id) ?? 0) - (profit.get(a.id) ?? 0) ||
+      a.endsAt - b.endsAt,
   );
 }
 

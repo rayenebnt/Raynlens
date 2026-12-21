@@ -409,6 +409,38 @@
   max-width: 260px;
   text-align: end;
 }
+/* a step done: « Change the date » and « Undo » side by side; the day itself, once asked */
+.bstep__btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+}
+.bstep__day {
+  display: grid;
+  justify-items: end;
+  gap: 6px;
+}
+.bstep__date {
+  height: 44px;
+  padding-inline: 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink);
+  font: 500 15px/1 var(--f-num);
+}
+.bstep__date:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.bstep__date[aria-invalid='true'] {
+  border-color: var(--risky);
+}
+.bstep__day .fielderr {
+  max-width: 260px;
+}
 .buys__terms {
   color: var(--ink-2);
   font-size: 12.5px;
@@ -478,6 +510,12 @@
     align-items: center;
     max-width: none;
     text-align: start;
+  }
+  .bstep__btns {
+    justify-content: flex-start;
+  }
+  .bstep__day {
+    justify-items: start;
   }
 }
 /* Without its photo (the extension's panel does not carry them): the name and the actions only. */
