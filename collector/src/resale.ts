@@ -4,6 +4,16 @@ export type ResaleSource = 'cars24' | 'carswitch';
 /** Their names, as the site shows them. */
 export const RESALE_NAMES: Record<ResaleSource, string> = { cars24: 'Cars24', carswitch: 'CarSwitch' };
 
+/** How early a site can be read again: the turns come every hour, and readings take a while. */
+export const RESALE_EARLY_MS = 5 * 60_000;
+
+/**
+ * A resale site is due when its last full reading began `everySec` ago, or never was: a reading that stopped short is
+ * made again at the next turn.
+ */
+export const resaleDue = (lastFullStart: number | null, everySec: number, now = Date.now()) =>
+  lastFullStart === null || now - lastFullStart >= everySec * 1000 - RESALE_EARLY_MS;
+
 /**
  * The site itself says the car is sold. CarSwitch keeps a sold car in its search for a while, as "delisted", its page
  * marked Sold: it is no longer for sale, and left the market at its last asking price.

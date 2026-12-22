@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto';
 import { fromCars24, readCars24 } from './cars24.ts';
 import { fromCarSwitch, readCarSwitch } from './carswitch.ts';
-import { RESALE_NAMES } from './resale.ts';
+import { RESALE_NAMES, resaleDue } from './resale.ts';
 import type { ResaleListing, ResaleSource } from './resale.ts';
 import { config } from './config.ts';
 import { createClient } from './ea.ts';
@@ -146,8 +146,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   }
 
   /**
-   * The resale sites, read one after the other. CarSwitch's pages move while they are read (new cars come first): a car
-   * missing from one reading may only have moved, so it counts as gone once two readings in a row miss it.
+   * The resale sites, read one after the other, each on its own schedule: Cars24 every hour, CarSwitch every four hours at
+   * its slow pace (config.ts). CarSwitch's pages move while they are read (new cars come first): a car missing from one
+   * reading may only have moved, so it counts as gone once two readings in a row miss it.
    */
   const items = <R>(cars: R[], from: (raw: R) => ResaleListing | null) =>
     cars.flatMap((raw) => {
@@ -156,12 +157,15 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     });
   const RESALE_SITES: {
     source: ResaleSource;
+    /** How often the site is read in full. */
+    everySec: number;
     missesToGo: number;
     /** `read`: how many cars the site gave, before the collector set aside those it does not keep. */
     read: () => Promise<{ items: { listing: ResaleListing; raw: unknown }[]; total: number | null; read: number; note?: string }>;
   }[] = [
     {
       source: 'cars24',
+      everySec: config.resaleEverySec,
       missesToGo: 1,
       read: async () => {
         const { cars, total } = await readCars24();
@@ -170,9 +174,10 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     },
     {
       source: 'carswitch',
+      everySec: config.csEverySec,
       missesToGo: 2,
       read: async () => {
-        const { cars, total, pages, stoppedAt } = await readCarSwitch();
+        const { cars, total, pages, stoppedAt } = await readCarSwitch({ stopping: () => stopping });
         return { total, read: cars.length, items: items(cars, fromCarSwitch), note: stoppedAt ? `stopped at page ${stoppedAt} of ${pages}` : undefined };
       },
     },
@@ -180,11 +185,25 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   /** Cars move while a site is read: a full reading finds nearly all the cars its search counts, not always each one. */
   const FULL_READING = 0.9;
 
-  /** Reads every used car for sale on the resale sites; the last site's reading, or null when none was read. */
-  async function pullResale(): Promise<ResalePull | null> {
+  let resaleTask: Promise<ResalePull | null> | null = null;
+
+  /**
+   * Reads the resale sites that are due (every one with `all`), one after the other; the last site's reading, or null
+   * when none was read. A turn that comes while a reading is under way joins it: a site is never read twice at once.
+   */
+  function pullResale(all = false): Promise<ResalePull | null> {
+    resaleTask ??= readResaleSites(all).finally(() => {
+      resaleTask = null;
+    });
+    return resaleTask;
+  }
+
+  async function readResaleSites(all: boolean): Promise<ResalePull | null> {
     let last: ResalePull | null = null;
     for (const site of RESALE_SITES) {
+      if (stopping) break;
       if (Date.now() < (resalePausedUntil.get(site.source) ?? 0)) continue;
+      if (!all && !resaleDue(store.lastFullResalePullStart(site.source), site.everySec)) continue;
       const name = RESALE_NAMES[site.source];
       const t0 = Date.now();
       try {
@@ -406,13 +425,13 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     status,
 
     /**
-     * Runs until stop(): live bids, the list every few minutes, the resale sites every hour, the lot pages as they are due,
+     * Runs until stop(): live bids, the list every few minutes, the resale sites as they are due, the lot pages as they are due,
      * and the inspection reports of the lots when no page is due.
      */
     async run(): Promise<void> {
       say(
         `collector started · list every ${config.listEverySec} s · details refreshed every ${config.detailMaxAgeH} h · ` +
-          `resale sites every ${config.resaleEverySec} s · Marhaba every ${config.mhEverySec} s · Al Wataneya every ${config.awEverySec} s · ` +
+          `Cars24 every ${config.resaleEverySec} s · CarSwitch every ${config.csEverySec} s · Marhaba every ${config.mhEverySec} s · Al Wataneya every ${config.awEverySec} s · ` +
           `database ${config.dbPath}`,
       );
       listen();
@@ -455,9 +474,10 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         const n = (await readDetails(25)) || (await readReports(10));
         if (!n) await pause(Date.now() < pausedUntil ? 60_000 : 20_000);
       }
-      // A Marhaba or Al Wataneya reading under way ends at its next page: the store must stay open until then.
+      // A Marhaba, Al Wataneya or CarSwitch reading under way ends at its next page: the store must stay open until then.
       await mhTask;
       await awTask;
+      await resaleTask;
     },
 
     async stop(): Promise<void> {

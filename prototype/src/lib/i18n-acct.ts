@@ -256,7 +256,7 @@ export const EN_A = {
   'me.src1d': 'Emirates Auction: every open lot, its bids, its page and its terms, read as they change; hammer prices are recorded from {date}. Marhaba and Al Wataneya: their sales, their cars and their terms, read every 30 minutes.',
   'me.src2t': 'Cars for sale',
   'me.src2d':
-    'The used cars for sale on Cars24 and CarSwitch in the UAE, with their asking price and mileage, read every hour; those sold in the last six months still count. More sites will follow.',
+    'The used cars for sale on Cars24 and CarSwitch in the UAE, with their asking price and mileage, read every hour on Cars24 and every four hours on CarSwitch; those sold in the last six months still count. More sites will follow.',
   'me.src3t': 'Terms and costs',
   'me.src3d': 'The fees, VAT, deposit and conditions of each lot, from its page. Transfer and transport are our estimates.',
   'me.indep': 'Raynlens is independent: no auction house pays us, and we sell no cars. Our numbers are estimates to help you decide. They do not replace an inspection of the car.',
@@ -515,7 +515,7 @@ export const FR_A: Record<AKey, string> = {
   'me.src1d': "Emirates Auction : chaque lot ouvert, ses enchères, sa page et ses conditions, relevés à chaque changement ; les prix d'adjudication sont relevés depuis le {date}. Marhaba et Al Wataneya : leurs ventes, leurs voitures et leurs conditions, relevées toutes les 30 minutes.",
   'me.src2t': 'Voitures en vente',
   'me.src2d':
-    "Les voitures d'occasion en vente sur Cars24 et CarSwitch aux Émirats, avec leur prix demandé et leur kilométrage, relevées toutes les heures ; celles vendues depuis moins de six mois comptent encore. D'autres sites suivront.",
+    "Les voitures d'occasion en vente sur Cars24 et CarSwitch aux Émirats, avec leur prix demandé et leur kilométrage, relevées toutes les heures sur Cars24 et toutes les quatre heures sur CarSwitch ; celles vendues depuis moins de six mois comptent encore. D'autres sites suivront.",
   'me.src3t': 'Conditions et frais',
   'me.src3d': "Les frais, la TVA, le dépôt et les conditions de chaque lot, d'après sa page. Le transfert et le transport sont nos estimations.",
   'me.indep': "Raynlens est indépendant : aucune maison de ventes ne nous paie, et nous ne vendons aucune voiture. Nos chiffres sont des estimations pour vous aider à décider. Ils ne remplacent pas l'inspection de la voiture.",

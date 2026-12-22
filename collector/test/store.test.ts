@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { fromDetail, fromListItem } from '../src/normalize.ts';
 import type { LotDetail } from '../src/normalize.ts';
 import { openStore } from '../src/store.ts';
+import { resaleDue } from '../src/resale.ts';
 import type { RawDetail, RawListItem } from '../src/types.ts';
 
 const item = (id: number, over: Partial<RawListItem> = {}): RawListItem => ({
@@ -318,4 +319,28 @@ test('the Saudi listings of a past trial are dropped when the store opens', () =
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('each resale site is read again on its own schedule, at once after a reading that stopped short', () => {
+  const s = openStore(':memory:');
+  const pull = (complete: boolean) => ({ total: 1, added: 0, repriced: 0, gone: 0, complete });
+  assert.equal(s.lastFullResalePullStart('carswitch'), null);
+  // A full reading that ended at 08:05 after five minutes, then one that stopped short.
+  s.logResalePull('carswitch', T2, pull(true), 5 * 60_000);
+  s.logResalePull('carswitch', '2026-12-17T09:05:00.000Z', pull(false), 5 * 60_000);
+  s.logResalePull('cars24', '2026-12-17T10:00:00.000Z', pull(true), 60_000);
+  assert.equal(s.lastFullResalePullStart('carswitch'), Date.parse(T1));
+  s.close();
+
+  const hour = 3600_000;
+  const at = (iso: string) => Date.parse(iso);
+  const begun = at(T1);
+  // CarSwitch, every four hours: not yet after three, due at the turn that comes a little early.
+  assert.equal(resaleDue(begun, 4 * 3600, begun + 3 * hour), false);
+  assert.equal(resaleDue(begun, 4 * 3600, begun + 4 * hour - 2 * 60_000), true);
+  // Never read in full: due.
+  assert.equal(resaleDue(null, 4 * 3600), true);
+  // Cars24, every hour.
+  assert.equal(resaleDue(begun, 3600, begun + 30 * 60_000), false);
+  assert.equal(resaleDue(begun, 3600, begun + hour), true);
 });

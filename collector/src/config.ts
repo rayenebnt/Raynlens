@@ -21,7 +21,10 @@ export const config = {
   /** Smaller gaps for hosts made to serve many files: the site's photo server (EA_CDN_GAP_MS). */
   /** Marhaba's pages and its sales' run lists, two seconds apart (MH_GAP_MS), and its photo server (MH_PHOTO_GAP_MS). */
   /** Al Wataneya's pages and lists, and its file server (photos and reports), two seconds apart (AW_GAP_MS). */
-  /** CarSwitch's search pages, two seconds apart (CS_GAP_MS): its robots rules ask one. */
+  /**
+   * CarSwitch's search pages, twenty-five seconds apart (CS_GAP_MS): read two seconds apart, the site answered a robot
+   * check in place of its cars after some twenty-five to thirty pages in a few minutes, and the reading stopped there.
+   */
   gapByHost: {
     'cdn.emiratesauction.com': num('EA_CDN_GAP_MS', 250),
     'marhabaauctions.com': num('MH_GAP_MS', 2000),
@@ -29,12 +32,14 @@ export const config = {
     'api.marhabaauctions.com': num('MH_PHOTO_GAP_MS', 500),
     'alwataneya.ae': num('AW_GAP_MS', 2000),
     'prod-hcltx.et.ae': num('AW_GAP_MS', 2000),
-    'carswitch.com': num('CS_GAP_MS', 2000),
+    'carswitch.com': num('CS_GAP_MS', 25_000),
   } as Record<string, number>,
   /** PROTOTYPE_DIR: the prototype that `npm run snapshot` feeds with the collected data. */
   prototypeDir: process.env.PROTOTYPE_DIR ?? fileURLToPath(new URL('../../prototype', import.meta.url)),
-  /** RESALE_EVERY_S: how often the resale sites are read again (prices there move slowly). */
+  /** RESALE_EVERY_S: how often the resale sites are looked at, and Cars24 read again (prices there move slowly). */
   resaleEverySec: num('RESALE_EVERY_S', 3600),
+  /** CS_EVERY_S: how often CarSwitch is read again in full: at its slow pace, a reading takes about fifty minutes. */
+  csEverySec: num('CS_EVERY_S', 4 * 3600),
   /** EA_DETAIL_MAX_AGE_H: a lot's full details are read again after this many hours, even if nothing seems to change. */
   detailMaxAgeH: num('EA_DETAIL_MAX_AGE_H', 24),
   /** MH_EVERY_S: how often Marhaba's sales, and the pages of its cars to come that are new or changed, are read. */

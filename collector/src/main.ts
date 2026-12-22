@@ -35,7 +35,7 @@ const engine = createEngine(store);
 
 async function runOnce() {
   if (!args['skip-list']) await engine.pullList();
-  if (args.resale) await engine.pullResale();
+  if (args.resale) await engine.pullResale(true);
   if (args.marhaba) await engine.pullMarhaba();
   if (args.wataneya) await engine.pullWataneya();
   const want = args.details === 'all' ? Number.POSITIVE_INFINITY : Number(args.details ?? 0);

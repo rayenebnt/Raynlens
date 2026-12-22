@@ -97,10 +97,13 @@ export function carsOfPage(html: string): { cars: RawCarSwitchCar[]; total: numb
 const RETRY_EMPTY_MS = 15_000;
 
 /**
- * Every used car listed on CarSwitch in the UAE, one page at a time. `stoppedAt` names the page the reading stopped at when
- * it stopped before the last one (a page that still answered nothing when read again, or pages that brought nothing new).
+ * Every used car listed on CarSwitch in the UAE, one page at a time, slowly (config.ts): about fifty minutes. `stoppedAt`
+ * names the page the reading stopped at when it stopped before the last one (a page that still answered nothing when read
+ * again, pages that brought nothing new, or the collector stopping).
  */
-export async function readCarSwitch(): Promise<{ cars: RawCarSwitchCar[]; total: number | null; pages: number; stoppedAt: number | null }> {
+export async function readCarSwitch(
+  opts: { stopping?: () => boolean } = {},
+): Promise<{ cars: RawCarSwitchCar[]; total: number | null; pages: number; stoppedAt: number | null }> {
   const cars = new Map<string, RawCarSwitchCar>();
   let total: number | null = null;
   let pages = MAX_PAGES;
@@ -112,6 +115,10 @@ export async function readCarSwitch(): Promise<{ cars: RawCarSwitchCar[]; total:
   // Cars move between pages while they are read (new ones come first): stop after a few pages that bring nothing new.
   let idle = 0;
   for (let page = 1; page <= pages; page += 1) {
+    if (page > 1 && opts.stopping?.()) {
+      stoppedAt = page;
+      break;
+    }
     let found = await read(page);
     if (!found?.cars.length && page > 1 && page < pages) {
       await sleep(RETRY_EMPTY_MS);

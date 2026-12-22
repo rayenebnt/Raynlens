@@ -899,6 +899,14 @@ export function openStore(path: string) {
       return row?.at ?? null;
     },
 
+    /** When the last full reading of one resale site began (its end, less how long it took), or null if none was full. */
+    lastFullResalePullStart(source: string): number | null {
+      const row = stmt('SELECT at, ms FROM resale_pulls WHERE source = ? AND complete = 1 ORDER BY at DESC LIMIT 1').get(source) as
+        | { at: string; ms: number }
+        | undefined;
+      return row ? Date.parse(row.at) - row.ms : null;
+    },
+
     /** Every lot whose inspection report was read, open or not: what inspected cars need tells about those without a report. */
     reportedLots(): LotRow[] {
       return stmt(`SELECT ${LOT_COLUMNS} FROM lots WHERE id IN (SELECT lot_id FROM reports WHERE status = 'read') ORDER BY id`).all() as unknown as LotRow[];
