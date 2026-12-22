@@ -303,14 +303,18 @@ export interface LotToMatch {
   bid?: number | null;
 }
 
-/** The different cars of some results that can be set beside the lot: a car put back on sale is one car, at its latest price. */
+/**
+ * The different cars of some results that can be set beside the lot: a car put back on sale is one car, at its latest price.
+ * The same year and the same mileage say so. Without a mileage nothing does, and each lot counts as a car of its own: of
+ * 4,000 pairs of the same model and year without one on 22 December 2026, 98 % were on sale at the same time.
+ */
 function different<T extends AuctionResult>(results: T[], lot: LotToMatch & { year: number }, years: number, now: Date): T[] {
   const cars = new Map<string, T>();
   for (const x of results) {
     const km = believable(x.km, x.year, now) ? x.km : null;
     if (Math.abs(x.year - lot.year) > years || imported(x.specs) !== imported(lot.specs) || !!x.accident !== !!lot.accident) continue;
-    if (x.year === lot.year && km === lot.km) continue;
-    const car = `${x.year}|${km}`;
+    if (km !== null && x.year === lot.year && km === lot.km) continue;
+    const car = km === null ? `${x.house ?? 'ea'} ${x.id}` : `${x.year}|${km}`;
     const before = cars.get(car);
     if (!before || before.at < x.at) cars.set(car, x);
   }
@@ -325,13 +329,12 @@ function different<T extends AuctionResult>(results: T[], lot: LotToMatch & { ye
  * no closer. Repairs are not taken off: the cars it rests on needed some too, and taking off the lot's own made it worse.
  *
  * For want of two, the four closest of its model, up to USUAL_YEARS apart and whatever their mileage (the usual one for its
- * age when it is not known), each brought to the lot's at the rates of its make (compare.ts bring). On 212 cars with a
- * result, each left out in turn: within 15 % for half of them, 26 % for three in four.
+ * age when it is not known), each brought to the lot's at the rates of its make (compare.ts bring). On 219 cars with a
+ * result, each left out in turn: within 14 % for half of them, 25 % for three in four.
  *
- * Two different cars are needed. A car put back on sale is one car, at its latest price, and the lot itself may have been
- * on sale before: the same year and the same mileage say so. Imported cars, and those with an accident, sell for less: each
- * kind on its own. Null too when the last bids are too far apart to say anything (APART_MAX), or when the lot's own bid is
- * already that far above the lowest: buyers see a better car in it.
+ * Two different cars are needed (`different`): the lot itself may have been on sale before. Imported cars, and those with an
+ * accident, sell for less: each kind on its own. Null too when the last bids are too far apart to say anything (APART_MAX),
+ * or when the lot's own bid is already that far above the lowest: buyers see a better car in it.
  */
 function usualPrice<T extends AuctionResult>(
   results: T[],

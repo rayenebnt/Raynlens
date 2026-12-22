@@ -103,7 +103,7 @@ Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaî
 
 **Le prix habituel aux enchères** (`src/recent.ts`, champ `recent.usual`). Une voiture sans annonce, sans prix moyen et sans prévision n'a pas de valeur de revente, donc pas de profit. Elle peut quand même avoir une enchère max : ce que des voitures identiques atteignent aux enchères ; à défaut, les 4 voitures du modèle les plus proches, à 5 ans d'écart au plus (`near`).
 - **La règle :** la médiane des dernières enchères d'au moins deux autres voitures identiques (même modèle, un an d'écart au plus, même groupe de kilométrage), chacune ramenée à l'année et au kilométrage du lot. Les ventes terminées d'Emirates Auction et d'Al Wataneya comptent ensemble.
-- **Les voitures importées ou accidentées** ne sont comparées qu'à des voitures du même genre. Une voiture remise en vente compte une seule fois.
+- **Les voitures importées ou accidentées** ne sont comparées qu'à des voitures du même genre. Une voiture remise en vente (même année, même kilométrage) compte une seule fois ; sans kilométrage, chaque voiture compte pour elle-même : 98 fois sur 100, deux telles voitures étaient en vente en même temps.
 - **Pas de prix habituel** quand la plus haute de ces enchères dépasse le double de la plus basse, quand l'enchère du lot dépasse déjà ce double, après une inondation, ou avec un moteur qui ne démarre pas.
 - **La précision mesurée** le 22 décembre 2026, sur 77 voitures : à moins de 7 % de la dernière enchère pour la moitié, à moins de 18 % pour trois sur quatre, à moins de 36 % pour neuf sur dix.
 

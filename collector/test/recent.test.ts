@@ -271,9 +271,13 @@ test('for want of identical cars, the usual auction price comes from the closest
   const noKm = recentSales(patrol({ short: true, km: null }), indexRecent([closed[0]!, lot(7, { year: 2017, odometer_km: null, final_price: 14_000 })], [], NOW), NOW);
   assert.deepEqual([noKm?.usual?.price, noKm?.usual?.near?.map((x) => x.id), noKm?.results, noKm?.departures], [18_900, [1, 7], [], []]);
   assert.equal(recentSales(patrol({ km: null }), indexRecent(closed, [], NOW), NOW), null, 'only for a lot without a value');
-  // One car is not enough, and the same year without a mileage may be the lot itself.
+  // One car is not enough, and the same year with the same mileage is the lot itself, on sale before.
   assert.equal(usual({}, closed[0]!), undefined);
-  assert.equal(usual({ km: null }, closed[0]!, lot(8, { odometer_km: null, final_price: 17_000 })), undefined);
+  assert.equal(usual({}, closed[0]!, lot(8, { odometer_km: 110_000, final_price: 17_000 })), undefined);
+  // Without a mileage nothing says so: each lot is a car of its own. 19,197 as above, 17,000 and 16,000 as they are.
+  const unread = [lot(8, { odometer_km: null, final_price: 17_000 }), lot(10, { odometer_km: null, final_price: 16_000 })];
+  const each = usual({ km: null }, closed[0]!, ...unread);
+  assert.deepEqual([each?.price, each?.count, each?.near?.map((x) => x.id)], [17_000, 3, [8, 10, 1]]);
   assert.equal(usual({}, closed[0]!, lot(9, { odometer_km: 175_000, final_price: 36_000 })), undefined, 'twice the price');
 });
 
