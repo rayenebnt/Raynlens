@@ -4,7 +4,7 @@
 // side panel and in the site's picture of the box.
 
 import { cx, useApp } from '../../lib/app';
-import { basisOf, fixesOf, GONE, heavyOf, isEarly, repairsSay, type Valued } from '../../lib/data';
+import { basisOf, fixesOf, GONE, heavyOf, isEarly, isOpen, repairsSay, type Valued } from '../../lib/data';
 import { priceKey } from '../../lib/house';
 import { costLines, outlayAt, TARGET_MARGIN, type CostKey, type CostLine } from '../../lib/money';
 import type { RepairLine } from '../../lib/snapshot';
@@ -61,7 +61,9 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
         ? priceKey(car) === 'h.prebid'
           ? 'tc.atPrebid'
           : 'tc.atStart'
-        : 'tc.at';
+        : isOpen(car, Date.now())
+          ? 'tc.at'
+          : 'tc.atLast';
   const priceText = early ? <Hide>{f.aed(price)}</Hide> : f.aed(price);
   const n = r ? fixesOf(r) : 0;
   const parts = (keys: CostKey[]) => {

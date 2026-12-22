@@ -26,7 +26,7 @@ export const EN_SIMPLE = {
   // At what price the total cost and the profit are counted; the price itself is the first part of the cost.
   'fig.at': 'if you win at the current bid',
   'fig.atMax': 'if you win at your max bid',
-  'fig.atLast': 'at the last bid',
+  'fig.atLast': 'at the last bid seen',
   'fig.atStart': 'if you win at the starting price',
   'fig.atPrebid': 'if you win at the online pre-bid',
   'fig.noPrice': 'fees and repairs, before the price',
@@ -72,7 +72,7 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'fig.margin': 'soit {pct} du coût total',
   'fig.at': "si vous l'emportez à l'enchère actuelle",
   'fig.atMax': "si vous l'emportez à votre enchère max",
-  'fig.atLast': 'à la dernière enchère',
+  'fig.atLast': 'à la dernière enchère vue',
   'fig.atStart': "si vous l'emportez à la mise à prix",
   'fig.atPrebid': "si vous l'emportez à l'offre en ligne",
   'fig.noPrice': 'frais et réparations, sans le prix',

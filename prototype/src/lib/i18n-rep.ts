@@ -113,7 +113,7 @@ export const EN_REP = {
 
   'tc.at': 'If you win at the current bid of {aed}.',
   'tc.atMax': 'If you win at your max bid of {aed}.',
-  'tc.atLast': 'At the last bid of {aed}.',
+  'tc.atLast': 'At the last bid seen, {aed}.',
   'tc.noRep': 'Without the repairs: not known.',
   'tc.price': 'Price at auction',
   'tc.fees': 'Fees',
@@ -266,7 +266,7 @@ export const FR_REP: Record<RpKey, string> = {
 
   'tc.at': "Si vous l'emportez à l'enchère actuelle de {aed}.",
   'tc.atMax': "Si vous l'emportez à votre enchère max de {aed}.",
-  'tc.atLast': 'À la dernière enchère de {aed}.',
+  'tc.atLast': 'À la dernière enchère vue, {aed}.',
   'tc.noRep': 'Hors réparations, inconnues.',
   'tc.price': "Prix à l'enchère",
   'tc.fees': 'Frais',

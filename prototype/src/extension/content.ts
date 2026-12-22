@@ -802,6 +802,11 @@ const STOP_SVG =
 
 type Verdict = Exclude<Mark, { band: 'none' }>;
 
+/** Marhaba's live sale or Al Wataneya's bids over: nothing left to do. */
+const isOver = (lot: LiteLot) => lot.over !== undefined && Date.now() >= lot.over;
+/** The word for an Al Wataneya vehicle with no bid to judge, as on the site (lib/house.ts noBidKey). */
+const noBidWord = (lot: LiteLot, unread: boolean) => t(unread ? 'band.unread' : isOver(lot) ? 'bandShort.noBid' : 'band.noBid');
+
 /** The price the figures are made at, as on the site: the max bid while the bid is still far below it, or with no bid yet
  *  (Al Wataneya), else the bid. `none`: no price yet (nor a max bid to make), the costs that do not depend on it. */
 function priceOfBox(lot: LiteLot, m: Mark, onPage: number | null) {
@@ -809,7 +814,7 @@ function priceOfBox(lot: LiteLot, m: Mark, onPage: number | null) {
   const noBid = valued && !!m.noBid;
   const none = (!!lot.hall || !!lot.aw) && m.bid <= 0;
   const early = valued && m.early;
-  const at = noBid || early ? 'fig.atMax' : !lot.hall ? 'fig.at' : atPrebid(lot, onPage) ? 'fig.atPrebid' : 'fig.atStart';
+  const at = noBid || early ? 'fig.atMax' : !lot.hall ? (isOver(lot) ? 'fig.atLast' : 'fig.at') : atPrebid(lot, onPage) ? 'fig.atPrebid' : 'fig.atStart';
   return { none, price: early ? m.maxBid : m.bid, at, paid: early || noBid } as const;
 }
 
@@ -868,8 +873,8 @@ function profitHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
 /** The verdict in a sentence, as on the site; above the max bid, a red stop. Locked, what opens the figures. */
 function sayHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
   if (locked) return `<p class="say">${esc(t('x.lockLead'))}</p>`;
-  // Marhaba's live sale or Al Wataneya's bids over: nothing left to do, the verdict was that of the last price seen.
-  const over = lot.over !== undefined && Date.now() >= lot.over;
+  // Over, the verdict was that of the last price seen.
+  const over = isOver(lot);
   if (m.noBid) return `<p class="say">${esc(over ? t('t.advOver') : m.maxBid <= 0 ? t('t.advNone') : t(m.unread ? 't.advUnread' : 't.adv', { max: f.aed(m.maxBid) }))}</p>`;
   const s = sayOf(m.advice, m.bid, m.maxBid, !!lot.hall, lot.repairsFrom, over);
   const text = esc(t(s.key, { aed: f.aed(s.aed) }));
@@ -935,7 +940,7 @@ function critHtml(lot: LiteLot, price: number): string {
 function verdictHtml(id: string, lot: LiteLot, m: Verdict, onPage: number | null): string {
   const locked = !shows(id);
   return (
-    headHtml(m.noBid ? t(m.unread ? 'band.unread' : 'band.noBid') : t(`band.${m.band}`), m.noBid ? 'none' : m.band) +
+    headHtml(m.noBid ? noBidWord(lot, !!m.unread) : t(`band.${m.band}`), m.noBid ? 'none' : m.band) +
     wonHtml(id, lot) +
     critHtml(lot, priceOn(lot, onPage)) +
     sayHtml(lot, m, locked) +
@@ -968,7 +973,7 @@ function boxHtml(id: string, read: LotRead): string {
     const locked = m.band !== 'none' && !shows(id);
     top =
       m.band === 'none'
-        ? headHtml(t(lot.none === 'no_price' ? 'band.noPrice' : lot.none !== 'no_bid' ? 'band.none' : lot.unread && read.bid === null ? 'band.unread' : 'band.noBid'), 'none') +
+        ? headHtml(lot.none === 'no_bid' ? noBidWord(lot, !!lot.unread && read.bid === null) : t(lot.none === 'no_price' ? 'band.noPrice' : 'band.none'), 'none') +
           wonHtml(id, lot) +
           critHtml(lot, priceOn(lot, read.bid)) +
           `<p class="say">${esc(noValueText(lot))}</p>` +

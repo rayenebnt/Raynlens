@@ -20,7 +20,7 @@ export const AR_SIMPLE: Record<SimpleKey, string> = {
   'fig.margin': 'أي {pct} من التكلفة الإجمالية',
   'fig.at': 'إذا فزت بالمزايدة الحالية',
   'fig.atMax': 'إذا فزت بأقصى مزايدة لك',
-  'fig.atLast': 'بآخر مزايدة',
+  'fig.atLast': 'بآخر مزايدة رأيناها',
   'fig.atStart': 'إذا فزت بسعر البداية',
   'fig.atPrebid': 'إذا فزت بالعرض المسبق عبر الإنترنت',
   'fig.noPrice': 'الرسوم والإصلاحات من دون السعر',

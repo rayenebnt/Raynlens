@@ -5,8 +5,8 @@ import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
-import { bidUnread, hallOver } from '../lib/car';
-import { HOUSE_MARK, houseName } from '../lib/house';
+import { hallOver } from '../lib/car';
+import { HOUSE_MARK, houseName, noBidKey } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
@@ -288,7 +288,7 @@ export function VerdictTag({ car, max = true, className }: { car: Car; max?: boo
   const { t, f } = useApp();
   const locked = useLocked();
   const noBid = car.none === 'no_bid';
-  const word = noBid ? t(bidUnread(car) ? 'band.unread' : 'band.noBid') : car.none === 'no_price' ? t('band.noPrice') : t(`band.${car.band}`);
+  const word = noBid ? t(noBidKey(car)) : car.none === 'no_price' ? t('band.noPrice') : t(`band.${car.band}`);
   const amount = noBid ? (car.later?.maxBid ?? 0) : (car.maxBid ?? 0);
   const over = !locked && !noBid && amount > 0 && car.bid > amount;
   return (

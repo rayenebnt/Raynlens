@@ -37,7 +37,7 @@ import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { Unlock } from './Unlock';
-import { againText, branchText, houseName, lotText, priceKey } from '../../lib/house';
+import { againText, branchText, houseName, lotText, noBidKey, priceKey } from '../../lib/house';
 import { identicalTo, RESALE_NAMES } from '../../lib/snapshot';
 
 // The pieces of the car analysis (screen 4), from the lot page at its auction house and the identical cars for sale on the
@@ -151,7 +151,8 @@ export function Photo({ car }: { car: Car }) {
 // ---------------------------------------------------------------- bid and countdown
 
 /** "At the current bid of …", or for a live sale at the price Marhaba gives: its starting price or an online pre-bid. */
-const costsAtKey = (car: Car) => (!car.hall ? 'b.costsAt' : priceKey(car) === 'h.prebid' ? 'b.costsAtPrebid' : 'b.costsAtStart');
+const costsAtKey = (car: Car) =>
+  car.hall ? (priceKey(car) === 'h.prebid' ? 'b.costsAtPrebid' : 'b.costsAtStart') : isOpen(car, Date.now()) ? 'b.costsAt' : 'tc.atLast';
 
 export function LiveBox({ car }: { car: Car }) {
   const { t, f } = useApp();
@@ -204,27 +205,35 @@ function TenderBox({ car }: { car: Car }) {
   const now = useNow();
   const s = car.tender!;
   const opens = s.upcoming && s.opens !== null && s.opens > now ? s.opens : null;
-  const time = s.bidAt === null ? '' : f.day(s.bidAt) === f.day(now) ? f.time(s.bidAt) : `${f.day(s.bidAt)}, ${f.time(s.bidAt)}`;
-  // Read with none: when it was checked; with one: it may have risen since.
-  const read = s.bidAt === null ? t('t.bidNotRead') : t(car.bid > 0 ? 't.bidRead' : 't.noBidRead', { time });
+  const over = now >= car.endsAt;
+  // How far to trust it: never read; read with none, and when; read, and it may have risen since, up to the close.
+  const read = () => {
+    if (s.bidAt === null) return t(over ? 't.bidNeverRead' : 't.bidNotRead');
+    const time = f.time(s.bidAt);
+    const when = f.day(s.bidAt) === f.day(now) ? t('t.at', { time }) : t('t.on', { day: f.day(s.bidAt), time });
+    if (!car.bid) return t('t.noBidRead', { when });
+    return t(!over ? 't.bidRead' : s.bidAt < car.endsAt ? 't.bidReadOver' : 't.bidReadAfter', { when });
+  };
   return (
     <dl className="livebox">
       <div>
         <dt className="lbl">{t(priceKey(car))}</dt>
         <dd>
-          {car.bid > 0 ? <BidAmount car={car} className="num" /> : <b className="muted">{s.bidAt === null ? '\u2014' : t('t.noBidBig')}</b>}
-          <small className="num">{car.bid > 0 && car.bids > 0 ? `${t('t.nBids', { n: car.bids })} · ${read}` : read}</small>
+          {car.bid > 0 ? <BidAmount car={car} className="num" /> : <b className="muted">{s.bidAt === null ? '\u2014' : t(over ? 't.noBidSeen' : 't.noBidBig')}</b>}
+          <small className="num">{car.bid > 0 && car.bids > 0 ? `${t('t.nBids', { n: car.bids })} · ${read()}` : read()}</small>
         </dd>
       </div>
       <div>
-        <dt className="lbl">{t(opens !== null ? 't.opensLbl' : 't.closesLbl')}</dt>
+        <dt className="lbl">{t(opens !== null ? 't.opensLbl' : over ? 't.overLbl' : 't.closesLbl')}</dt>
         <dd>
           {opens !== null ? (
             <b className="livebox__cd num">{f.day(opens)}</b>
+          ) : over ? (
+            <span className="cd cd--closed livebox__cd">{t('t.over')}</span>
           ) : (
             <CarTime car={car} className="livebox__cd" />
           )}
-          <small className="num">{t('car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
+          <small className="num">{t(over ? 't.closedOn' : 'car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
         </dd>
       </div>
     </dl>
@@ -425,7 +434,9 @@ export function priceOfCost(car: Car) {
             ? priceKey(car) === 'h.prebid'
               ? 'fig.atPrebid'
               : 'fig.atStart'
-            : 'fig.at';
+            : isOpen(car, Date.now())
+              ? 'fig.at'
+              : 'fig.atLast';
   return { price, at, none, paid: early || max !== null } as const;
 }
 
@@ -609,7 +620,7 @@ export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean 
         <h2 className="lbl" id="v-title">
           {t('t.vTitle')}
         </h2>
-        <BandChip band="none" label={t(unread ? 'band.unread' : 'band.noBid')} />
+        <BandChip band="none" label={t(noBidKey(car))} />
       </header>
       {!locked && (
         <p className="say">{!isOpen(car, now) ? t('t.advOver') : none ? t('t.advNone') : t(unread ? 't.advUnread' : 't.adv', { max: f.aed(car.maxBid) })}</p>
@@ -650,7 +661,7 @@ export function NoValue({ car, sum = false }: { car: Car; sum?: boolean }) {
         <h2 className="lbl" id="v-title">
           {t('v.title')}
         </h2>
-        <BandChip band="none" label={car.none === 'no_price' ? t('band.noPrice') : car.none === 'no_bid' ? t('band.noBid') : undefined} />
+        <BandChip band="none" label={car.none === 'no_price' ? t('band.noPrice') : car.none === 'no_bid' ? t(noBidKey(car)) : undefined} />
       </header>
       <p className="say">{noValueText(car, t, f, lang)}</p>
       <dl className="figs">
