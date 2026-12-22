@@ -9,6 +9,8 @@ export const EN_USUAL = {
   'us.hint': 'the usual price at auction',
   'us.say': 'Go no higher than {aed}: that is what this car usually goes for at auction.',
   'us.over': 'The bid is {aed} above what this car usually goes for at auction. Better to let this one go.',
+  // a car of a hall sale: its price is the one its sale starts at
+  'us.overHall': 'The starting price is {aed} above what this car usually goes for at auction. Better to let this one go.',
   'us.ended': 'Sale over. What this car usually goes for at auction: {aed}.',
   'us.profit': 'Profit unknown: fewer than 2 identical cars are for sale.',
   'us.from': 'Max bid from {n|one:# identical car|other:# identical cars} at auction lately.',
@@ -30,6 +32,7 @@ export const FR_USUAL: Record<UsKey, string> = {
   'us.hint': 'le prix habituel aux enchères',
   'us.say': "Ne dépassez pas {aed} : c'est le prix habituel de cette voiture aux enchères.",
   'us.over': "L'enchère dépasse de {aed} le prix habituel de cette voiture aux enchères. Mieux vaut passer votre tour.",
+  'us.overHall': 'La mise à prix dépasse de {aed} le prix habituel de cette voiture aux enchères. Mieux vaut passer votre tour.',
   'us.ended': 'Vente terminée. Le prix habituel de cette voiture aux enchères : {aed}.',
   'us.profit': 'Profit inconnu : moins de 2 voitures identiques en vente.',
   'us.from': "Enchère max d'après {n|one:# voiture identique passée|other:# voitures identiques passées} aux enchères.",

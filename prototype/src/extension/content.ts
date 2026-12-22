@@ -971,7 +971,7 @@ function usualHtml(id: string, lot: LiteLot, usual: Usual, m: Mark, onPage: numb
   const say = locked
     ? `<p class="say">${esc(t('us.lockX'))}</p>`
     : past
-      ? `<p class="say is-stop">${STOP_SVG}<span>${esc(t('us.over', { aed: f.aed(m.bid - usual.maxBid) }))}</span></p>`
+      ? `<p class="say is-stop">${STOP_SVG}<span>${esc(t(lot.hall ? 'us.overHall' : 'us.over', { aed: f.aed(m.bid - usual.maxBid) }))}</span></p>`
       : `<p class="say">${esc(t(over ? 'us.ended' : 'us.say', { aed: f.aed(usual.maxBid) }))}</p>`;
   return (
     headHtml(t('us.band'), 'none') +

@@ -674,7 +674,7 @@ export function UsualVerdict({ car, sum = false }: { car: Car & { usual: Usual }
       {!locked && (
         <p className={cx('say', past && 'is-stop')}>
           {past && <Icon name="stop" size={20} />}
-          <span>{past ? t('us.over', { aed: f.aed(car.bid - maxBid) }) : t(open ? 'us.say' : 'us.ended', { aed: f.aed(maxBid) })}</span>
+          <span>{past ? t(car.hall ? 'us.overHall' : 'us.over', { aed: f.aed(car.bid - maxBid) }) : t(open ? 'us.say' : 'us.ended', { aed: f.aed(maxBid) })}</span>
         </p>
       )}
       <dl className="figs">
