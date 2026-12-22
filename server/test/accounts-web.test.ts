@@ -48,9 +48,13 @@ const value = (v: number): ResaleValue =>
     comps: [1, 2, 3, 4].map((i) => ({ source: 'cars24', id: `c${i}`, year: 2020, km: 50000, variant: null, city: 'Dubai', price: v, adjusted: v, url: `https://example.com/c${i}` })),
   }) as unknown as ResaleValue;
 
+/** Hours from now to 18:00 tomorrow in Dubai: the good deals close that evening, in one sale, at whatever hour the tests run. */
+const HOUR = 3_600_000;
+const evening = 42 - ((Date.now() + 4 * HOUR) % (24 * HOUR)) / HOUR;
+
 // The sale: lots 1 to 4, 6 and 7 valued (all but 4 good deals, cheap for their value), lot 5 without a value.
 const store = openStore(':memory:');
-const raws = [item(1, 30, 10_000), item(2, 30.5, 12_000), item(3, 31, 9_000), item(4, 60, 60_000), item(5, 70, 8_000), item(6, 31.5, 11_000), item(7, 32, 10_500)];
+const raws = [item(1, evening, 10_000), item(2, evening + 0.5, 12_000), item(3, evening + 1, 9_000), item(4, evening + 30, 60_000), item(5, evening + 40, 8_000), item(6, evening + 1.5, 11_000), item(7, evening + 2, 10_500)];
 store.applyList(raws.map((raw) => ({ core: fromListItem(raw), raw })), new Date().toISOString());
 const root = mkdtempSync(join(tmpdir(), 'raynlens-accounts-web-'));
 const siteDir = join(root, 'site');

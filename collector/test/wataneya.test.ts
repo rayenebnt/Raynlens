@@ -419,7 +419,8 @@ test('a vehicle as the site shows it: its highest bid, its fees, deposit, yard a
   assert.equal(v.id, 111559);
   assert.equal(v.title, '2017 Toyota Corolla');
   assert.equal(v.price, 5000, 'its highest bid, from its data');
-  assert.equal(v.bids, 1);
+  assert.equal(v.bids, 0, 'its data name the highest bid alone, so "one" is no number of bids');
+  assert.equal(awLotView({ ...car, data: { ...data, bids: 7 } }, index, undefined, now)?.bids, 7);
   assert.equal(v.endsAt, '2026-12-21T17:00:00.000Z');
   assert.equal(v.status, undefined);
   assert.deepEqual(v.tender, { opens: '2026-12-16T05:41:47.000Z', upcoming: false, min: null, government: true, bidAt: '2026-12-19T07:00:00Z' });

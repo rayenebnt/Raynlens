@@ -647,13 +647,15 @@ export function awLotView(c: AwShownCar, index: ListingIndex, book: RepairBook =
 }
 
 /**
- * An Al Wataneya vehicle's highest bid, the amount only, and how many bids: the higher of what its lists and its own data
- * last gave (a highest bid only rises), and when that was read.
+ * An Al Wataneya vehicle's highest bid, the amount only: the higher of what its lists and its own data last gave (a
+ * highest bid only rises), and when that was read. `count`: how many bids, 0 when not known. Its data answer with the
+ * highest bid alone, whatever the number made, so "one bid" says nothing: only more than one does.
  */
 export function awBidOf(c: Pick<AwShownCar, 'listed' | 'data' | 'seenAt' | 'dataAt'>): { amount: number | null; count: number; at: string | null } {
   const fromList = c.listed.highBid;
   const fromData = c.data?.highBid ?? null;
-  const count = Math.max(c.listed.bids, c.data?.bids ?? 0);
+  const said = Math.max(c.listed.bids, c.data?.bids ?? 0);
+  const count = said > 1 ? said : 0;
   if (fromList !== null && (fromData === null || fromList > fromData)) return { amount: fromList, count, at: c.seenAt };
   // Data read before the highest bid was kept say nothing of it.
   return { amount: fromData, count, at: c.data?.highBid !== undefined ? c.dataAt : null };
