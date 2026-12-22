@@ -431,10 +431,11 @@ svg {
   grid-column: 1 / -1;
   margin: 8px 0 0;
 }
-/* Its three parts side by side, each with its colour on top: the price, the fees, the repairs in violet. */
+/* Its three parts side by side, each with its colour on top: the price, the fees, the repairs in violet. Of one width,
+   until an amount needs more; on two rows where they do not all fit. */
 .fig__parts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   margin: 0;
   padding: 0;
@@ -442,8 +443,9 @@ svg {
 }
 .fig__parts li {
   display: grid;
+  flex: 1 1 0;
   gap: 2px;
-  min-width: 0;
+  min-width: max-content;
   padding: 6px 8px;
   border-top: 3px solid var(--tc-price);
   border-radius: 2px;
@@ -519,6 +521,14 @@ svg {
    its own size. */
 .box {
   container-type: inline-size;
+}
+@container (max-width: 300px) {
+  .fig__parts li {
+    padding-inline: 6px;
+  }
+  .fig__parts b {
+    font-size: 12px;
+  }
 }
 @container (min-width: 640px) {
   .open {

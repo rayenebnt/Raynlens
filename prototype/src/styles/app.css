@@ -1664,15 +1664,17 @@ svg {
 .fig__parts {
   --part-price: #76839b;
   --part-fees: #434f66;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Of one width, until an amount needs more; on two rows where they do not all fit. */
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 .fig__parts li {
   display: grid;
+  flex: 1 1 0;
   align-content: start;
   gap: 2px;
-  min-width: 0;
+  min-width: max-content;
   padding: 7px 10px 8px;
   border-top: 3px solid var(--part-price);
   border-radius: 3px;
@@ -1732,6 +1734,9 @@ svg {
   }
   .fig__parts li {
     padding-inline: 8px;
+  }
+  .fig__parts b {
+    font-size: 13.5px;
   }
 }
 @media (forced-colors: active) {
