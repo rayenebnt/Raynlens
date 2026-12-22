@@ -18,6 +18,8 @@ export const config = {
   listEverySec: num('EA_LIST_EVERY_S', 300),
   /** EA_GAP_MS: smallest gap between two requests to the same host. */
   gapMs: num('EA_GAP_MS', 1000),
+  /** RETRY_MS: the first wait after a request that failed; the next ones are longer (http.ts). */
+  retryMs: num('RETRY_MS', 2000),
   /** Smaller gaps for hosts made to serve many files: the site's photo server (EA_CDN_GAP_MS). */
   /** Marhaba's pages and its sales' run lists, two seconds apart (MH_GAP_MS), and its photo server (MH_PHOTO_GAP_MS). */
   /** Al Wataneya's pages and lists, and its file server (photos and reports), two seconds apart (AW_GAP_MS). */

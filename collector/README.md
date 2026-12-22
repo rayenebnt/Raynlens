@@ -46,7 +46,7 @@ Il lit chaque site comme ses propres pages le font. Cette collecte repose sur l'
 
 Il note aussi, champ par champ, chaque modification faite par le site (table `changes`) et chaque enchère vue (table `bids`). Le site ne publie pas les prix d'adjudication passés des voitures : cet historique se construit à partir du jour où le collecteur tourne.
 
-**Al Wataneya** (`src/wataneya.ts`) n'a pas de canal en direct. Le collecteur lit ses listes toutes les 30 minutes, et la fiche de chaque véhicule toutes les heures (toutes les 30 minutes dans ses trois dernières heures). Le site ne publie aucun résultat, alors chaque voiture est relue autour de sa clôture :
+**Al Wataneya** (`src/wataneya.ts`) n'a pas de canal en direct. Le collecteur lit ses listes toutes les 30 minutes, et la fiche de chaque voiture toutes les heures (toutes les 30 minutes dans ses trois dernières heures) ; celle des motos, bus et camions, que Raynlens n'affiche pas, une fois par jour. Une voiture qui ne répond pas attend la lecture suivante ; après cinq de suite, la lecture s'arrête là et garde ce qu'elle a lu. Le site ne publie aucun résultat, alors chaque voiture est relue autour de sa clôture :
 - **juste avant,** dans ses dernières minutes, au plus tard que le permet le nombre de voitures qui ferment ensemble ;
 - **juste après,** une minute après la clôture, pour sa dernière enchère. Si la réponse ne dit rien (plus de fiche, plus de montant), deux nouvelles demandes suivent, à dix minutes d'écart ;
 - **une enchère déjà lue n'est jamais effacée :** la réponse d'après ne compte que si elle dit au moins autant.
@@ -191,8 +191,9 @@ npm test
 | `CS_EVERY_S` | 14400 | Intervalle entre deux lectures complètes de CarSwitch, en secondes ; une lecture arrêtée avant la fin est refaite l'heure suivante |
 | `CS_GAP_MS` | 25000 | Écart entre deux pages de CarSwitch, en millisecondes : plus vite, le site répond par un contrôle anti-robot au bout de 25 à 30 pages |
 | `AW_EVERY_S` | 1800 | Intervalle entre deux lectures d'Al Wataneya (listes, puis fiches dues), en secondes |
-| `AW_BID_EVERY_MIN` | 60 | Âge maximum d'une fiche Al Wataneya en vente, pour son enchère la plus haute, en minutes ; moitié moins dans ses trois dernières heures |
-| `AW_MAX_AGE_H` | 24 | Âge maximum d'une fiche Al Wataneya dont les enchères ne sont pas encore ouvertes, en heures |
+| `AW_BID_EVERY_MIN` | 60 | Âge maximum de la fiche d'une voiture Al Wataneya en vente, pour son enchère la plus haute, en minutes ; moitié moins dans ses trois dernières heures |
+| `AW_MAX_AGE_H` | 24 | Âge maximum d'une fiche Al Wataneya dont les enchères ne sont pas encore ouvertes, ou qui n'est pas une voiture, en heures |
+| `RETRY_MS` | 2000 | Première attente après une requête qui échoue, en millisecondes ; les suivantes sont plus longues |
 | `EA_CDN_GAP_MS` | 250 | Écart minimum entre deux téléchargements de photos, en millisecondes |
 | `PROTOTYPE_DIR` | `../prototype` | Dossier du prototype, où `npm run snapshot` écrit |
 

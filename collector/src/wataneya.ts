@@ -8,9 +8,9 @@
 //                      main photo, and the minimum and highest bids when the auction shows them
 //   a vehicle's data   its own facts (body, fuel, cylinders, doors, colour), the buyer's fee and VAT, its photos, the
 //                      link of its report, and its highest bid: read once, again when the lists show a change, then
-//                      every hour while it is on offer and every half hour in its last three hours (awDataDue); and for
-//                      the cars the site shows, in the last minutes before their close and just after it (awCloseDue),
-//                      as their last bid is given nowhere else
+//                      every day; those of a car, the only kind the site shows, every hour while it is on offer, every
+//                      half hour in its last three hours (awDataDue), and in the last minutes before its close and just
+//                      after it (awCloseDue), as its last bid is given nowhere else
 //   its report         a Tasjeel inspection, when Al Wataneya published one rather than its generic certificate: read
 //                      once (awreport.ts)
 //
@@ -21,6 +21,7 @@
 import { AW_REPORT_READER_VERSION, readTasjeel } from './awreport.ts';
 import { config } from './config.ts';
 import { getBytes, getText, Refused } from './http.ts';
+import type { RequestOptions } from './http.ts';
 import { isCar } from './normalize.ts';
 import type { AwDue, AwShownCar, Store } from './store.ts';
 
@@ -287,6 +288,10 @@ export interface AwPull {
   open: number;
   /** Vehicles whose data are left for the next reading. */
   left: number;
+  /** Requests that failed, for a vehicle's data or its report, why the last one did, and whether the reading ended there: the site was not answering. */
+  failed: number;
+  error: string | null;
+  stopped: boolean;
   /** Vehicles on offer whose data gave a highest bid. */
   withBid: number;
   /** Every page of every list was read: the vehicles they no longer show are closed or withdrawn. */
@@ -317,9 +322,9 @@ export interface AwCloses {
 
 export interface AwOptions {
   now?: () => Date;
-  /** The data of a vehicle whose offers are not open yet are read again after this many hours. */
+  /** The data of a vehicle whose offers are not open yet, or that is no car, are read again after this many hours. */
   maxAgeH?: number;
-  /** The data of a vehicle on offer are read again after this many minutes; half as long in its last three hours. */
+  /** The data of a car on offer are read again after this many minutes; half as long in its last three hours. */
   bidEveryMin?: number;
   /** Vehicles whose data are read at most. */
   limit?: number;
@@ -335,15 +340,15 @@ export const AW_LAST_HOURS_MS = 3 * 3_600_000;
 const AW_EARLY_MS = 10 * 60_000;
 
 /**
- * Whether a vehicle's data are due at `now`: never read; on offer and read more than `bidEveryMin` ago (half that in its
- * last three hours), for its highest bid; offers not open yet and read more than `maxAgeH` ago, for new photos or a report.
- * Never once its offers closed.
+ * Whether a vehicle's data are due at `now`: never read; a car on offer read more than `bidEveryMin` ago (half that in its
+ * last three hours), for its highest bid; read more than `maxAgeH` ago when its offers are not open yet, for new photos or
+ * a report, or when it is no car, as the site does not show it. Never once its offers closed.
  */
-export function awDataDue(k: Pick<AwDue, 'endsAt' | 'dataAt' | 'upcoming'>, now: number, bidEveryMin: number, maxAgeH: number): boolean {
+export function awDataDue(k: Omit<AwDue, 'lot' | 'objectId' | 'auctionId'>, now: number, bidEveryMin: number, maxAgeH: number): boolean {
   const ends = k.endsAt === null ? Number.NaN : Date.parse(k.endsAt);
   if (!(ends > now)) return false;
   if (k.dataAt === null) return true;
-  const every = k.upcoming ? maxAgeH * 3_600_000 : bidEveryMin * 60_000 * (ends - now <= AW_LAST_HOURS_MS ? 0.5 : 1);
+  const every = k.upcoming || !isAwCar(k, k) ? maxAgeH * 3_600_000 : bidEveryMin * 60_000 * (ends - now <= AW_LAST_HOURS_MS ? 0.5 : 1);
   return now - Date.parse(k.dataAt) >= every - Math.min(AW_EARLY_MS, every / 3);
 }
 
@@ -485,6 +490,13 @@ export function awShape(answer: unknown): string {
   );
 }
 
+/** How long a request is worth waiting for: the closes due wait behind it, so the site not answering must not hold them back for minutes. */
+type Patience = Pick<RequestOptions, 'retries' | 'timeoutMs'>;
+const LISTS: Patience = { retries: 2, timeoutMs: 20_000 };
+/** A vehicle that does not answer is left for the next reading after one more try; sooner in its last minutes, when each second counts. */
+const VEHICLE: Patience = { retries: 1, timeoutMs: 20_000 };
+const LAST_MINUTES: Patience = { retries: 1, timeoutMs: 10_000 };
+
 /** Reads every list: the vehicles on offer now and those to come. */
 async function readLists(stopping: () => boolean): Promise<{ cars: AwListed[]; pages: number; complete: boolean }> {
   const cars = new Map<number, AwListed>();
@@ -492,7 +504,7 @@ async function readLists(stopping: () => boolean): Promise<{ cars: AwListed[]; p
   let complete = true;
   for (const p of AW_PAGES) {
     const url = AW_BASE + p.path;
-    const page = await getText(url);
+    const page = await getText(url, LISTS);
     pages += 1;
     const tabs = page.data ? readTabs(page.data) : null;
     if (!tabs?.current || !tabs.upcoming) complete = false;
@@ -509,6 +521,7 @@ async function readLists(stopping: () => boolean): Promise<{ cars: AwListed[]; p
           method: 'POST',
           form: `&page=${n}&pageSize=${PAGE_SIZE}`,
           headers: { Referer: url, Accept: 'application/json' },
+          ...LISTS,
         });
         pages += 1;
         const list = readListPage(res.data);
@@ -535,20 +548,20 @@ type AwIds = Pick<AwDue, 'objectId' | 'auctionId'>;
 const DATA_FROM = 'aw_data_from';
 
 /** Where a vehicle's page says the vehicles' data are read from; null when it does not. */
-async function dataResourceOf(store: Store, k: AwIds, retries?: number): Promise<string | null> {
-  const html = await getText(awPageOf(k), { retries });
+async function dataResourceOf(store: Store, k: AwIds, patience: Patience): Promise<string | null> {
+  const html = await getText(awPageOf(k), patience);
   const from = html.data ? readDataResource(html.data) : null;
   if (from) store.setMeta(DATA_FROM, from);
   return from;
 }
 
 /** Asks for a vehicle's data: the answer as it came, for readData. */
-async function askData(from: string, k: AwIds, retries?: number): Promise<unknown> {
+async function askData(from: string, k: AwIds, patience: Patience): Promise<unknown> {
   const answer = await getText(from, {
     method: 'POST',
     form: `object_id=${encodeURIComponent(k.objectId)}&auctionid=${encodeURIComponent(k.auctionId)}`,
     headers: { Referer: awPageOf(k), Accept: 'application/json' },
-    retries,
+    ...patience,
   });
   return parse(answer.data);
 }
@@ -568,6 +581,8 @@ function keepData(store: Store, k: Pick<AwDue, 'lot' | 'endsAt'>, data: AwData, 
 
 /** After so many failures in a row on one side of the closes, that side is left for the next reading: the site is not answering there. */
 const AW_FAILS = 3;
+/** The same for an ordinary reading, which ends there: the next one comes half an hour later. */
+const AW_READ_FAILS = 5;
 
 /**
  * Reads the closes due, until none is (awClosesDue): each car's highest bid in its last minutes, then its last bid once
@@ -606,14 +621,15 @@ export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'sto
     const { car, when } = due;
     asked.add(keyOf(due));
     const at = now().toISOString();
+    const patience = when === 'before' ? LAST_MINUTES : VEHICLE;
     let answer: unknown = null;
     try {
-      if (from) answer = await askData(from, car, 1);
+      if (from) answer = await askData(from, car, patience);
       if (!sure && !readData(answer)) {
         // No vehicle in the first answer: that address may be an old one. The car's page gives it, or that of a vehicle on offer.
         const open = store.awDue().find((k) => k.lot !== car.lot && k.endsAt !== null && k.endsAt > at);
-        const fresh = (await dataResourceOf(store, car, 1)) ?? (open ? await dataResourceOf(store, open, 1) : null);
-        if (fresh && fresh !== from) answer = await askData(fresh, car, 1);
+        const fresh = (await dataResourceOf(store, car, patience)) ?? (open ? await dataResourceOf(store, open, patience) : null);
+        if (fresh && fresh !== from) answer = await askData(fresh, car, patience);
         from = fresh ?? from;
         if (!from) throw new Error("no vehicle page names where the vehicles' data are read from");
       }
@@ -659,10 +675,27 @@ export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'sto
   return settle();
 }
 
+/** Reads a vehicle's report, when its data name one that was not read yet. */
+async function keepReport(store: Store, lot: number, data: AwData, res: AwPull, iso: () => string, say: (msg: string) => void): Promise<void> {
+  if (!data.report) return;
+  const kept = store.awReportOf(lot);
+  if (kept && kept.url === data.report && kept.reader >= AW_REPORT_READER_VERSION) return;
+  if (data.generic) {
+    store.saveAwReport(lot, data.report, null, 'generic', AW_REPORT_READER_VERSION, iso());
+    return;
+  }
+  const pdf = await getBytes(data.report, { retries: 1 });
+  const report = pdf.data ? await readTasjeel(pdf.data).catch(() => null) : null;
+  store.saveAwReport(lot, data.report, report, pdf.data ? (report ? 'read' : 'none') : 'missing', AW_REPORT_READER_VERSION, iso());
+  res.reports += 1;
+  if (report) say(`wataneya: report of lot ${lot} read, ${report.items.length} remarks`);
+}
+
 /**
  * Reads Al Wataneya once: every list, then the data of the vehicles on offer that are new, changed or due, and the report
  * of each one that has one not read yet. The vehicles that close first come first, and the closes due before each one
- * (AwOptions.between).
+ * (AwOptions.between). A vehicle whose request fails is left for the next reading, as are all the others when the site
+ * does not answer several times in a row.
  */
 export async function pullWataneya(store: Store, o: AwOptions = {}): Promise<AwPull> {
   const now = o.now ?? (() => new Date());
@@ -671,7 +704,7 @@ export async function pullWataneya(store: Store, o: AwOptions = {}): Promise<AwP
   const maxAgeH = o.maxAgeH ?? config.awMaxAgeH;
   const bidEveryMin = o.bidEveryMin ?? config.awBidEveryMin;
   const iso = () => now().toISOString();
-  const res: AwPull = { pages: 0, listed: 0, added: 0, changed: 0, closed: 0, withdrawn: 0, read: 0, reports: 0, open: 0, left: 0, withBid: 0, complete: false };
+  const res: AwPull = { pages: 0, listed: 0, added: 0, changed: 0, closed: 0, withdrawn: 0, read: 0, reports: 0, open: 0, left: 0, failed: 0, error: null, stopped: false, withBid: 0, complete: false };
 
   const lists = await readLists(stopping);
   res.pages = lists.pages;
@@ -691,8 +724,16 @@ export async function pullWataneya(store: Store, o: AwOptions = {}): Promise<AwP
   const limit = o.limit ?? Number.POSITIVE_INFINITY;
   // Where the data are read from, from the first vehicle page that names it (one page each reading).
   let resource: string | null = null;
-  let tries = 0;
+  let unnamed = 0;
   let skipped = 0;
+  /** Vehicles that did not answer, one after the other; and reports that did not. */
+  let row = 0;
+  let lost = 0;
+  const failed = (err: unknown) => {
+    if (err instanceof Refused) throw err;
+    res.failed += 1;
+    res.error = (err as Error).message;
+  };
   for (const k of due) {
     if (stopping() || res.read >= limit) break;
     await o.between?.();
@@ -702,28 +743,33 @@ export async function pullWataneya(store: Store, o: AwOptions = {}): Promise<AwP
       skipped += 1;
       continue;
     }
-    if (!resource) {
-      if (++tries > 3) throw new Error("no vehicle page names where the vehicles' data are read from");
-      resource = await dataResourceOf(store, k);
-      if (!resource) continue;
+    let at = iso();
+    let answer: unknown = null;
+    try {
+      resource ??= await dataResourceOf(store, k, VEHICLE);
+      at = iso();
+      if (resource) answer = await askData(resource, k, VEHICLE);
+    } catch (err) {
+      failed(err);
+      res.stopped = ++row >= AW_READ_FAILS;
+      if (res.stopped) break;
+      continue;
     }
-    const at = iso();
-    const data = readData(await askData(resource, k));
+    row = 0;
+    if (!resource) {
+      if (++unnamed < 3) continue;
+      throw new Error("no vehicle page names where the vehicles' data are read from");
+    }
     res.read += 1;
+    const data = readData(answer);
     if (!data) continue;
     keepData(store, k, data, at);
-    if (data.report) {
-      const kept = store.awReportOf(k.lot);
-      if (!kept || kept.url !== data.report || kept.reader < AW_REPORT_READER_VERSION) {
-        if (data.generic) store.saveAwReport(k.lot, data.report, null, 'generic', AW_REPORT_READER_VERSION, iso());
-        else {
-          const pdf = await getBytes(data.report);
-          const report = pdf.data ? await readTasjeel(pdf.data).catch(() => null) : null;
-          store.saveAwReport(k.lot, data.report, report, pdf.data ? (report ? 'read' : 'none') : 'missing', AW_REPORT_READER_VERSION, iso());
-          res.reports += 1;
-          if (report) say(`wataneya: report of lot ${k.lot} read, ${report.items.length} remarks`);
-        }
-      }
+    try {
+      // Another server keeps the reports: when it does not answer, they wait for the next reading, and the bids do not.
+      if (lost < AW_FAILS) await keepReport(store, k.lot, data, res, iso, say);
+    } catch (err) {
+      failed(err);
+      lost += 1;
     }
     if (res.read % 50 === 0) say(`wataneya: ${res.read} of ${due.length} vehicles read`);
   }

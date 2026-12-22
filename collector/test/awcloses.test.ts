@@ -6,6 +6,7 @@ import type { AwData, AwListed } from '../src/wataneya.ts';
 
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.AW_GAP_MS = '1';
+process.env.RETRY_MS = '1';
 const { awBidOf, awCloseDue, awClosesDue, awMovedClose, awPageOf, awShape, awToldBid, pullWataneya, readAwCloses } = await import('../src/wataneya.ts');
 const { openStore } = await import('../src/store.ts');
 const { awLotView } = await import('../src/view.ts');

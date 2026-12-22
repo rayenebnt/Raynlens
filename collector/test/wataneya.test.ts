@@ -5,6 +5,7 @@ import { pdfOf } from './pdfs.ts';
 
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.AW_GAP_MS = '1';
+process.env.RETRY_MS = '1';
 const { awDataDue, awKm, awTime, pullWataneya, readData, readDataResource, readListed, readListPage, readTabs } = await import('../src/wataneya.ts');
 const { readTasjeel, tasjeelDay } = await import('../src/awreport.ts');
 const { openStore } = await import('../src/store.ts');
@@ -375,7 +376,8 @@ test('a reading keeps the vehicles, reads their data and reports once, and close
 
 test("a vehicle's data are read again every hour while it is on offer, every half hour in its last three hours", () => {
   const at = (iso: string) => Date.parse(iso);
-  const car = (dataAt: string | null, upcoming = false) => ({ endsAt: '2026-12-22T17:00:00.000Z', dataAt, upcoming });
+  const what = { make: 'Toyota', model: 'Corolla', body: 'Light', buyerFee: 750 };
+  const car = (dataAt: string | null, upcoming = false) => ({ endsAt: '2026-12-22T17:00:00.000Z', dataAt, upcoming, ...what });
   const due = (k: ReturnType<typeof car>, now: string) => awDataDue(k, at(now), 60, 24);
   assert.equal(due(car(null), '2026-12-22T08:00:00Z'), true, 'never read');
   assert.equal(due(car('2026-12-22T08:00:00Z'), '2026-12-22T08:40:00Z'), false);
@@ -386,7 +388,66 @@ test("a vehicle's data are read again every hour while it is on offer, every hal
   assert.equal(due(car(null), '2026-12-22T17:30:00Z'), false);
   assert.equal(due(car('2026-12-22T08:00:00Z', true), '2026-12-22T10:00:00Z'), false, 'offers not open yet: a day');
   assert.equal(due(car('2026-12-21T08:00:00Z', true), '2026-12-22T08:00:00Z'), true);
-  assert.equal(awDataDue({ endsAt: null, dataAt: null, upcoming: false }, at('2026-12-22T08:00:00Z'), 60, 24), false, 'no closing time');
+  assert.equal(awDataDue({ ...car(null), endsAt: null }, at('2026-12-22T08:00:00Z'), 60, 24), false, 'no closing time');
+  // The site shows no motorbike nor bus, by its name or its fee: once, for what it is, then a day later.
+  for (const other of [{ make: 'Motor Cycle', model: 'Other' }, { buyerFee: 1500 }]) {
+    assert.equal(due({ ...car(null), ...other }, '2026-12-22T08:00:00Z'), true);
+    assert.equal(due({ ...car('2026-12-22T08:00:00Z'), ...other }, '2026-12-22T16:30:00Z'), false);
+    assert.equal(due({ ...car('2026-12-21T08:00:00Z'), ...other }, '2026-12-22T08:00:00Z'), true);
+  }
+});
+
+test('a vehicle that does not answer is left for the next reading; a site that no longer answers ends it, and what was read stays', async () => {
+  const store = openStore(':memory:');
+  const guid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const cars = Array.from({ length: 9 }, (_, i) => record({ ID: String(111801 + i), object_id: guid(i + 1), auction_id: guid(i + 101) }));
+  const s = site({ silent: cars }, { [REPORT]: tasjeelPdf() });
+  const read = (when: string, mute: (url: string, lot: number) => boolean) => {
+    const asked: number[] = [];
+    const stub = (async (input: string | URL | Request, init?: RequestInit) => {
+      const lot = 111800 + Number(new URLSearchParams(String(init?.body)).get('object_id')?.slice(-12) ?? Number.NaN);
+      if (lot) asked.push(lot);
+      if (mute(String(input), lot)) throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
+      return s.fetchStub(input, init);
+    }) as typeof fetch;
+    return readAt(store, { seen: s.seen, fetchStub: stub }, when).then((r) => ({ r, asked }));
+  };
+  const bidsRead = () => store.awDue().filter((k) => k.dataAt !== null).map((k) => k.lot);
+
+  // The third does not answer: asked for twice, then the others are read.
+  const one = await read('2026-12-19T08:00:00Z', (_, lot) => lot === 111803);
+  assert.deepEqual(one.asked, [111801, 111802, 111803, 111803, 111804, 111805, 111806, 111807, 111808, 111809]);
+  assert.deepEqual([one.r.read, one.r.left, one.r.failed, one.r.stopped, one.r.reports], [8, 1, 1, false, 8]);
+  assert.match(String(one.r.error), /timeout/);
+  assert.equal(bidsRead().includes(111803), false);
+
+  // An hour later, first the one left; then the site stops answering: five in a row, and the reading ends there.
+  const two = await read('2026-12-19T09:00:00Z', (_, lot) => lot > 111802 && lot !== 111803);
+  assert.deepEqual(two.asked, [111803, 111801, 111802, ...[4, 5, 6, 7, 8].flatMap((n) => [111800 + n, 111800 + n])]);
+  assert.deepEqual([two.r.read, two.r.left, two.r.failed, two.r.stopped, two.r.withBid], [3, 6, 5, true, 9]);
+
+  // Half an hour later, it answers again: the ones left are read.
+  const three = await read('2026-12-19T09:30:00Z', () => false);
+  assert.deepEqual([three.asked, three.r.failed], [[111804, 111805, 111806, 111807, 111808, 111809], 0]);
+  store.close();
+});
+
+test("the reports' server not answering holds back no bid, and its reports wait for the next reading", async () => {
+  const store = openStore(':memory:');
+  const guid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const cars = Array.from({ length: 7 }, (_, i) => record({ ID: String(111801 + i), object_id: guid(i + 1), auction_id: guid(i + 101) }));
+  const s = site({ silent: cars }, { [REPORT]: tasjeelPdf() });
+  const broken = (async (input: string | URL | Request, init?: RequestInit) => {
+    if (String(input) !== REPORT) return s.fetchStub(input, init);
+    s.seen.push(REPORT);
+    return new Response('', { status: 503 });
+  }) as typeof fetch;
+  const r = await readAt(store, { seen: s.seen, fetchStub: broken }, '2026-12-19T08:00:00Z');
+  assert.deepEqual([r.read, r.left, r.reports, r.failed, r.stopped], [7, 0, 0, 3, false]);
+  assert.equal(s.seen.filter((u) => u === REPORT).length, 6, 'three reports, asked for twice');
+  const again = await readAt(store, s, '2026-12-19T09:00:00Z');
+  assert.deepEqual([again.read, again.reports, again.failed], [7, 7, 0]);
+  store.close();
 });
 
 test('a list that does not answer closes nothing', async () => {

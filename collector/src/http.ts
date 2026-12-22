@@ -36,6 +36,8 @@ export interface RequestOptions {
   form?: string;
   /** Tries again at most this many times after a failure, when waiting longer would be too late (default: every wait of RETRY_MS). */
   retries?: number;
+  /** How long an answer may take, in milliseconds (default: thirty seconds). */
+  timeoutMs?: number;
 }
 
 export interface Answer<T> {
@@ -44,8 +46,8 @@ export interface Answer<T> {
   data: T | null;
 }
 
-/** Waits after a failure: network error, 429 or 5xx. Past the last one, we give up until the next cycle. */
-const RETRY_MS = [2_000, 5_000, 15_000, 60_000];
+/** Waits after a failure (network error, 429 or 5xx): 2, 5, 15 and 60 seconds. Past the last one, we give up until the next cycle. */
+const RETRY_MS = [1, 2.5, 7.5, 30].map((n) => n * config.retryMs);
 
 async function request<T>(url: string, opts: RequestOptions, read: (res: Response) => Promise<T>): Promise<Answer<T>> {
   const host = new URL(url).host;
@@ -66,7 +68,7 @@ async function request<T>(url: string, opts: RequestOptions, read: (res: Respons
             ...opts.headers,
           },
           body: opts.form ?? (opts.body === undefined ? undefined : JSON.stringify(opts.body)),
-          signal: AbortSignal.timeout(30_000),
+          signal: AbortSignal.timeout(opts.timeoutMs ?? 30_000),
         }),
       );
     } catch (err) {

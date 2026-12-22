@@ -437,6 +437,11 @@ export interface AwDue {
   dataAt: string | null;
   /** In the "upcoming" tab: no bid can come yet. */
   upcoming: boolean;
+  /** What tells a car, the only kind the site shows (wataneya.ts isAwCar), from its list and its data. */
+  make: string | null;
+  model: string | null;
+  body: string | null;
+  buyerFee: number | null;
 }
 
 /** An Al Wataneya vehicle as the site may show it: as listed, its data and report, and whether its offers closed. */
@@ -618,7 +623,8 @@ export function openStore(path: string) {
     awLeft: db.prepare(`SELECT lot, ends_at FROM aw_cars WHERE status = 'open' AND seen_at < ?`),
     awClose: db.prepare('UPDATE aw_cars SET status = ?, closed_at = ?, changed_at = ? WHERE lot = ?'),
     awDue: db.prepare(`SELECT lot, json_extract(listed, '$.objectId') AS object_id, json_extract(listed, '$.auctionId') AS auction_id, ends_at, data_at,
-      json_extract(listed, '$.upcoming') AS upcoming FROM aw_cars WHERE status = 'open'`),
+      json_extract(listed, '$.upcoming') AS upcoming, json_extract(listed, '$.make') AS make, json_extract(listed, '$.model') AS model,
+      json_extract(data, '$.body') AS body, json_extract(data, '$.buyerFee') AS buyer_fee FROM aw_cars WHERE status = 'open'`),
     awWithBid: db.prepare(`SELECT COUNT(*) AS n FROM aw_cars WHERE status = 'open' AND ends_at > ? AND json_extract(data, '$.highBid') > 0`),
     saveAwData: db.prepare('UPDATE aw_cars SET data = ?, data_at = ? WHERE lot = ?'),
     awReportOf: db.prepare('SELECT url, status, reader FROM aw_reports WHERE lot = ?'),
@@ -1206,7 +1212,8 @@ export function openStore(path: string) {
 
     /** The vehicles on offer, with when their data were read. */
     awDue(): AwDue[] {
-      type Row = { lot: number; object_id: string; auction_id: string; ends_at: string | null; data_at: string | null; upcoming: number | null };
+      type Row = { lot: number; object_id: string; auction_id: string; ends_at: string | null; data_at: string | null; upcoming: number | null;
+        make: string | null; model: string | null; body: string | null; buyer_fee: number | null };
       return (q.awDue.all() as Row[]).map((r) => ({
         lot: r.lot,
         objectId: r.object_id,
@@ -1214,6 +1221,10 @@ export function openStore(path: string) {
         endsAt: r.ends_at,
         dataAt: r.data_at,
         upcoming: r.upcoming === 1,
+        make: r.make,
+        model: r.model,
+        body: r.body,
+        buyerFee: r.buyer_fee,
       }));
     },
 

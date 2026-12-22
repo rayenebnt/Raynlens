@@ -342,7 +342,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         say(
           `wataneya: ${res.listed} vehicles listed (${res.pages} pages${res.complete ? '' : ', not every list answered'}) · ${res.added} new · ` +
             `${res.changed} changed · ${res.closed} closed · ${res.withdrawn} withdrawn · ${res.read} read · ${res.reports} reports · ` +
-            `${res.open} on offer · ${res.withBid} with a bid${res.left ? ` · ${res.left} left for later` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`,
+            `${res.open} on offer · ${res.withBid} with a bid${res.left ? ` · ${res.left} left for later` : ''}` +
+            `${res.failed ? ` · ${res.failed} failed${res.stopped ? ', stopped there' : ''}: ${res.error}` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`,
         );
         tell(hooks.wataneya, res);
         return res;
