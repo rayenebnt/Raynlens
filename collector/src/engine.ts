@@ -16,7 +16,7 @@ import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './norm
 import type { BidUpdate } from './normalize.ts';
 import { readCells, readReport, REPORT_READER_VERSION } from './report.ts';
 import type { PullResult, ResalePull, Store } from './store.ts';
-import { awClosesDue, pullWataneya as readWataneya, readAwCloses } from './wataneya.ts';
+import { awClosesDue, awKeepLastBids, pullWataneya as readWataneya, readAwCloses } from './wataneya.ts';
 import type { AwCloses, AwPull, AwSide } from './wataneya.ts';
 
 /** What the engine tells its owner, once the store holds it. A hook that throws is written in the log and changes nothing. */
@@ -305,6 +305,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       `wataneya closes: ${res.before} cars read just before${res.mute ? `, ${res.mute} told nothing` : ''} · ${res.after} asked after: ${res.bids} with their last bid, ${res.noBids} without a bid` +
         (res.silent ? `, ${res.silent} gave no amount` : '') +
         (res.empty ? `, ${res.empty} gave no vehicle` : '') +
+        (res.spared ? `, ${res.spared} not asked, the site having dropped the bids of those before them` : '') +
         (res.shape ? ` (the first that told nothing: ${res.shape})` : '') +
         (res.moved ? ` · ${res.moved} close later than known` : '') +
         (failed ? ` · ${failed} failed (${res.failed.before} before, ${res.failed.after} after)${res.stopped ? `, stopped: ${res.stopped}` : ''}` : '') +
@@ -490,6 +491,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
           `Cars24 every ${config.resaleEverySec} s · CarSwitch every ${config.csEverySec} s · Marhaba every ${config.mhEverySec} s · Al Wataneya every ${config.awEverySec} s · ` +
           `database ${config.dbPath}`,
       );
+      const lastBids = awKeepLastBids(store, new Date());
+      if (lastBids) say(`wataneya: ${lastBids} last bids, read just before their close, kept again`);
       listen();
       await pullList();
       if (stopping) return;

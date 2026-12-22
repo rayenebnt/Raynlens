@@ -7,7 +7,9 @@ import type { AwData, AwListed } from '../src/wataneya.ts';
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.AW_GAP_MS = '1';
 process.env.RETRY_MS = '1';
-const { awBidOf, awCloseDue, awClosesDue, awMovedClose, awPageOf, awShape, awToldBid, pullWataneya, readAwCloses } = await import('../src/wataneya.ts');
+const { awBidOf, awCloseDue, awClosesDue, awKeepLastBids, awMovedClose, awPageOf, awShape, awToldBid, pullWataneya, readAwCloses } = await import(
+  '../src/wataneya.ts'
+);
 const { openStore } = await import('../src/store.ts');
 const { awLotView } = await import('../src/view.ts');
 const { indexListings } = await import('../src/compare.ts');
@@ -266,6 +268,81 @@ test('an answer that lost the bid erases nothing: asked three times, the bid rea
     s.done();
     store.close();
   }
+});
+
+test('closed cars that the site empties and dates again keep the bid of their last minutes, and most are not asked for', async () => {
+  const store = openStore(':memory:');
+  const lots = Array.from({ length: 12 }, (_, i) => i + 1);
+  store.saveAwList(lots.map((n) => listed(n)), at(-60), true);
+  for (const lot of lots) store.saveAwData(lot, data(), at(-40));
+  const s = closing(at(-1.5), (lot) => answer({ max_bid_amount: `${23_000 + lot}.0` }));
+  const shown = () => store.awShownCars(at(-24 * 60));
+  try {
+    assert.equal((await readAwCloses(store, s)).before, 12);
+    s.done();
+    // As seen at its closes: a minute later, no bid any more, and the close dated again, just past.
+    const t = closing(at(1.05), () => answer({ max_bid_amount: '0.0', no_of_bids: '0', bid_close_date: '2027-03-02 17:01:02' }));
+    try {
+      const res = await readAwCloses(store, t);
+      assert.deepEqual([res.after, res.silent, res.spared, res.moved, res.bids, res.noBids], [5, 5, 7, 0, 0, 0]);
+      assert.deepEqual(shown().map((c) => [c.listed.endsAt, c.result?.bid, c.result?.after, c.result?.tries]), lots.map((n) => [END, 23_000 + n, false, 1]));
+      assert.equal(store.awEnded(at(-60), at(60)).length, 12, 'twelve sales that ended with a bid');
+      t.at(at(12));
+      assert.deepEqual([(await readAwCloses(store, t)).after, t.asked.length], [5, 10], 'a few again ten minutes later');
+    } finally {
+      t.done();
+    }
+    // If it gave the amounts again, every car would be asked for.
+    const u = closing(at(23), () => answer({ max_bid_amount: '26000.0' }));
+    try {
+      const res = await readAwCloses(store, u);
+      assert.deepEqual([res.after, res.bids, res.spared], [12, 12, 0]);
+    } finally {
+      u.done();
+    }
+  } finally {
+    s.done();
+    store.close();
+  }
+});
+
+test('the lists that date a closed car again change nothing of how its sale ended; a close still to come moves it', () => {
+  const store = openStore(':memory:');
+  store.saveAwList([listed(1), listed(2)], at(-60), true);
+  for (const lot of [1, 2]) {
+    store.saveAwData(lot, data({ highBid: 23_000 }), at(-4));
+    store.saveAwResult(lot, END, 23_000, at(-4), false);
+  }
+  const redated = '2027-03-02T17:01:02.000Z';
+  const res = store.saveAwList([listed(1, { endsAt: redated }), listed(2, { endsAt: at(40) })], at(30), true);
+  assert.equal(res.changed, 1, 'the second alone: it is on offer again');
+  const kept = store.awShownCars(at(-24 * 60)).map((c) => [c.listed.lot, c.listed.endsAt, c.dataAt, c.result?.bid]);
+  assert.deepEqual(kept, [[1, END, at(-4), 23_000], [2, at(40), null, 23_000]]);
+  assert.deepEqual(store.awEnded(at(-60), at(60)).map((e) => [e.listed.lot, e.endsAt]), [[1, END], [2, at(40)]], 'one sale each');
+  // Back two weeks later: another sale, and the first one stays.
+  store.saveAwList([listed(1, { endsAt: at(14 * 24 * 60) })], at(60), false);
+  assert.equal(store.awEnded(at(-60), at(30)).length, 1);
+  store.close();
+});
+
+test('a last bid dropped with its close is found again in the data read just before it', () => {
+  const store = openStore(':memory:');
+  store.saveAwList([1, 2, 3, 4, 5].map((n) => listed(n)), at(-60), true);
+  store.saveAwData(1, data({ highBid: 23_000 }), at(-4));
+  store.saveAwData(2, data({ highBid: 23_000 }), at(-40));
+  store.saveAwData(3, data({ highBid: null, bids: 0 }), at(-4));
+  store.saveAwData(4, data({ highBid: 23_000 }), at(-4));
+  store.saveAwData(5, data({ highBid: 23_000 }), at(-4));
+  // The first was dated again a minute later, and asked for since; the fourth's last bid is known; the fifth never closed yet.
+  store.moveAwClose(1, END, at(1), at(1));
+  store.awNotTold(1, at(1), at(2));
+  store.saveAwResult(4, END, 25_000, at(1), true);
+  store.saveAwList([listed(5, { endsAt: at(120) })], at(0), false);
+  assert.equal(awKeepLastBids(store, new Date(ms(60))), 1);
+  const kept = store.awShownCars(at(-24 * 60)).map((c) => [c.listed.lot, c.result?.bid ?? null, c.result?.readAt ?? null]);
+  assert.deepEqual(kept.sort(), [[1, 23_000, at(-4)], [2, null, null], [3, null, null], [4, 25_000, at(1)], [5, null, null]]);
+  assert.equal(awKeepLastBids(store, new Date(ms(60))), 0, 'once');
+  store.close();
 });
 
 test('a site that drops the amounts of its closed cars does not make one without a bid', async () => {

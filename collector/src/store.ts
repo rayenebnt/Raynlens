@@ -480,6 +480,8 @@ export type Store = ReturnType<typeof openStore>;
 
 /** An Al Wataneya vehicle that leaves the lists this shortly before its close was not withdrawn: the lists drop it a little early. */
 const AW_LEFT_EARLY_MS = 10 * 60_000;
+/** Two closes of an Al Wataneya vehicle closer than this are one sale's: a late bid moves it by minutes; it comes back days later. */
+const AW_SAME_CLOSE_MS = 3 * 3_600_000;
 /** What awShownOf reads: an Al Wataneya vehicle, its report, and how its present sale ended. */
 const AW_SHOWN = `c.listed, c.data, c.status, c.ends_at, c.seen_at, c.data_at, c.closed_at, r.report,
   s.bid AS end_bid, s.read_at AS end_read_at, s.after AS end_after, s.tries AS end_tries, s.tried_at AS end_tried_at FROM aw_cars c
@@ -637,6 +639,7 @@ export function openStore(path: string) {
       ORDER BY c.ends_at, c.lot`),
     awDataAt: db.prepare('SELECT data_at FROM aw_cars WHERE lot = ?'),
     moveAwClose: db.prepare(`UPDATE aw_cars SET ends_at = @to, listed = json_set(listed, '$.endsAt', @to), changed_at = @at WHERE lot = @lot AND ends_at = @from`),
+    moveAwResult: db.prepare('UPDATE OR IGNORE aw_results SET ends_at = ? WHERE lot = ? AND ends_at = ?'),
     dropAwResult: db.prepare('DELETE FROM aw_results WHERE lot = ? AND ends_at = ?'),
     saveAwResult: db.prepare(`INSERT INTO aw_results (lot, ends_at, bid, read_at, after) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(lot, ends_at) DO UPDATE SET bid = excluded.bid, read_at = excluded.read_at, after = excluded.after
@@ -654,6 +657,11 @@ export function openStore(path: string) {
 
   // Update statements differ by the fields that changed: keep each one once prepared.
   const prepared = new Map<string, ReturnType<typeof db.prepare>>();
+  /** What was kept of how a vehicle's sale ends follows its close, dated anew; what the new date already holds stays. */
+  const moveAwResult = (lot: number, from: string, to: string) => {
+    q.moveAwResult.run(to, lot, from);
+    q.dropAwResult.run(lot, from);
+  };
   const stmt = (sql: string) => {
     let s = prepared.get(sql);
     if (!s) prepared.set(sql, (s = db.prepare(sql)));
@@ -1173,7 +1181,8 @@ export function openStore(path: string) {
 
     /**
      * Keeps a reading of Al Wataneya's lists. A vehicle whose description changed (not its bids) has its data read again.
-     * When every page was read, the vehicles the lists no longer show are closed (their close is past) or withdrawn.
+     * One already closed that the site dates again, a minute or so later, keeps the close known. When every page was read,
+     * the vehicles the lists no longer show are closed (their close is past) or withdrawn.
      */
     saveAwList(cars: AwListed[], at: string, complete: boolean): { added: number; changed: number; closed: number; withdrawn: number } {
       let added = 0;
@@ -1184,15 +1193,20 @@ export function openStore(path: string) {
       const describes = (c: AwListed) =>
         JSON.stringify([c.auctionId, c.objectId, c.title, c.make, c.model, c.year, c.km, c.yard, c.endsAt, c.photo, c.upcoming]);
       tx(() => {
-        for (const c of cars) {
-          const json = JSON.stringify(c);
-          const row = q.getAwCar.get(c.lot) as { listed: string; status: string; changed_at: string } | undefined;
+        for (const said of cars) {
+          const row = q.getAwCar.get(said.lot) as { listed: string; status: string; changed_at: string } | undefined;
           if (!row) {
-            q.insertAwCar.run(c.lot, c.endsAt, json, at, at, at);
+            q.insertAwCar.run(said.lot, said.endsAt, JSON.stringify(said), at, at, at);
             added += 1;
             continue;
           }
           const before = JSON.parse(row.listed) as AwListed;
+          const by = Date.parse(said.endsAt ?? '') - Date.parse(before.endsAt ?? '');
+          const sameSale = Math.abs(by) > 0 && Math.abs(by) < AW_SAME_CLOSE_MS;
+          const over = sameSale && (before.endsAt ?? '') <= at && (said.endsAt ?? '') <= at;
+          const c = over ? { ...said, endsAt: before.endsAt } : said;
+          if (sameSale && !over) moveAwResult(c.lot, before.endsAt ?? '', c.endsAt ?? '');
+          const json = JSON.stringify(c);
           const described = describes(before) !== describes(c) || row.status !== 'open';
           if (described) changed += 1;
           q.updateAwCar.run(c.endsAt, json, at, json !== row.listed || row.status !== 'open' ? at : row.changed_at, described ? 1 : 0, c.lot);
@@ -1268,11 +1282,11 @@ export function openStore(path: string) {
       return (q.awDataAt.get(lot) as { data_at: string | null } | undefined)?.data_at ?? null;
     },
 
-    /** A late bid moved a vehicle's close: what was kept of the earlier one says nothing any more. */
+    /** A late bid moved a vehicle's close: the bid kept with the earlier one goes with it, until a later one replaces it. */
     moveAwClose(lot: number, from: string, to: string, at: string): void {
       tx(() => {
         q.moveAwClose.run({ to, at, lot, from });
-        q.dropAwResult.run(lot, from);
+        moveAwResult(lot, from, to);
       });
     },
 

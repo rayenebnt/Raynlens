@@ -314,6 +314,8 @@ export interface AwCloses {
   /** Answers after the close that held no vehicle, and that gave no amount, or less than was known. */
   empty: number;
   silent: number;
+  /** Closed cars not asked for: the site had dropped the bids of those asked for just before them. */
+  spared: number;
   /** What the first answer that told nothing looked like, before a close or after it. */
   shape: string | null;
   /** Cars whose own data say that they close later than known. */
@@ -587,19 +589,23 @@ function keepData(store: Store, k: Pick<AwDue, 'lot' | 'endsAt'>, data: AwData, 
 
 /** After so many failures in a row on one side of the closes, that side is left for the next reading: the site is not answering there. */
 const AW_FAILS = 3;
+/** After so many closed cars in a row whose bid the site dropped, the others are not asked for: they count as told nothing. */
+const AW_DROPPED = 5;
 /** The same for an ordinary reading, which ends there: the next one comes half an hour later. */
 const AW_READ_FAILS = 5;
 
 /**
  * Reads the closes due, until none is (awClosesDue): each car's highest bid in its last minutes, then its last bid once
- * closed, the amount only. Al Wataneya publishes no result, and still has to approve that bid. A car whose request fails
+ * closed, the amount only. Al Wataneya publishes no result, and still has to approve that bid. At the closes seen, it
+ * emptied the bids of its cars and dated their close a minute later: the bid of the last minutes then stays, and a few cars
+ * are asked for, not all, in case it no longer does. A car whose request fails
  * is left for the next reading; one that fails after its close while others answer counts as told nothing. A site that
  * no longer answers for its closed cars does not hold back those about to close: each side stops, and waits, on its own.
  * `skip`: the sides left out this time.
  */
 export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'stopping'> & { skip?: AwSide[] } = {}): Promise<AwCloses> {
   const now = o.now ?? (() => new Date());
-  const res: AwCloses = { before: 0, mute: 0, after: 0, bids: 0, noBids: 0, empty: 0, silent: 0, shape: null, moved: 0, failed: { before: 0, after: 0 }, stopped: null, down: { before: false, after: false } };
+  const res: AwCloses = { before: 0, mute: 0, after: 0, bids: 0, noBids: 0, empty: 0, silent: 0, spared: 0, shape: null, moved: 0, failed: { before: 0, after: 0 }, stopped: null, down: { before: false, after: false } };
   const off = new Set<AwSide>(o.skip);
   /** Asked for in this reading: a car is not asked for twice on the same side of its close. */
   const asked = new Set<string>();
@@ -610,6 +616,8 @@ export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'sto
   let sure = false;
   const row: Record<AwSide, number> = { before: 0, after: 0 };
   let missed: AwClose[] = [];
+  /** Closed cars in a row whose bid was known, and that the site answered without it. */
+  let dropped = 0;
   /** The cars answered without a bid after their close, and when. */
   const none: { car: AwClose; at: string }[] = [];
   const settle = () => {
@@ -627,6 +635,11 @@ export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'sto
     const { car, when } = due;
     asked.add(keyOf(due));
     const at = now().toISOString();
+    if (when === 'after' && dropped >= AW_DROPPED) {
+      store.awNotTold(car.lot, car.endsAt, at);
+      res.spared += 1;
+      continue;
+    }
     const patience = when === 'before' ? LAST_MINUTES : VEHICLE;
     let answer: unknown = null;
     try {
@@ -658,7 +671,10 @@ export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'sto
     missed = [];
     const data = readData(answer);
     const bid = awToldBid(data, car.known);
-    const later = data && awMovedClose(data, car.endsAt, Date.parse(at));
+    // Once a car is closed, the site dates its close again as it empties its bid: only an answer that still gives the
+    // amount says that a late bid moved the close.
+    const later = data && (when === 'before' || typeof bid === 'number') ? awMovedClose(data, car.endsAt, Date.parse(at)) : null;
+    if (when === 'after') dropped = data && bid === undefined && car.known !== null ? dropped + 1 : 0;
     if (bid === undefined) res.shape ??= awShape(answer);
     if (when === 'after') res.after += 1;
     else if (bid === undefined) res.mute += 1;
@@ -683,6 +699,23 @@ export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'sto
   if (sure && !off.has('after')) for (const m of missed) store.awNotTold(m.lot, m.endsAt, now().toISOString());
   res.down = { before: row.before > 0, after: row.after > 0 };
   return settle();
+}
+
+/**
+ * The cars whose data were read in the last minutes before their close, and whose sale has no bid kept: that bid is kept as
+ * how it ended. The first closes read (December 2026) lost it, the site having dated them again. How many were.
+ */
+export function awKeepLastBids(store: Pick<Store, 'awShownCars' | 'saveAwResult'>, now: Date): number {
+  let kept = 0;
+  for (const { listed, data, dataAt, result } of store.awShownCars(new Date(now.getTime() - 14 * 24 * 3_600_000).toISOString())) {
+    if (!data?.highBid || !data.closesAt || !dataAt || !listed.endsAt || result?.after || (result?.bid ?? null) !== null) continue;
+    const left = Date.parse(data.closesAt) - Date.parse(dataAt);
+    const sameSale = Math.abs(Date.parse(listed.endsAt) - Date.parse(data.closesAt)) < AW_SAME_SALE_MS;
+    if (Date.parse(listed.endsAt) > now.getTime() || left <= 0 || left > AW_LAST_MINUTES_MS || !sameSale) continue;
+    store.saveAwResult(listed.lot, listed.endsAt, data.highBid, dataAt, false);
+    kept += 1;
+  }
+  return kept;
 }
 
 /** Reads a vehicle's report, when its data name one that was not read yet. */
