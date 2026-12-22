@@ -351,6 +351,43 @@ test('a request that fails leaves its car for later; three in a row stop the rea
   }
 });
 
+test('a car that does not answer while the others do delays nothing: just before its close it comes round again, after it ten minutes later', async () => {
+  const store = openStore(':memory:');
+  const lots = [1, 2, 3, 4, 5];
+  store.saveAwList(lots.map((n) => listed(n)), at(-60), true);
+  for (const lot of lots) store.saveAwData(lot, data(), at(-40));
+  store.setMeta('aw_data_from', DATA);
+  const tries = () => store.awShownCars(at(0)).filter((c) => c.result?.tries).map((c) => c.listed.lot);
+  const bad = new Map<number, string | number>([[2, 500], [4, '{"error":"timeout"}']]);
+  const s = closing(at(-1.2), (lot) => bad.get(lot) ?? answer({ max_bid_amount: '23000.0' }), 0);
+  try {
+    // One request each: the third one is not held back by the second, and the last request answered.
+    const before = await readAwCloses(store, s);
+    assert.deepEqual(s.asked, lots);
+    assert.deepEqual([before.before, before.mute, before.failed, before.down], [3, 1, { before: 1, after: 0 }, { before: false, after: false }]);
+    assert.match(String(before.shape), /without a vehicle/);
+    // The two that told nothing come round again, alone: the last one failing, the next reading waits.
+    bad.set(4, answer({ max_bid_amount: '24000.0' }));
+    s.asked.length = 0;
+    const again = await readAwCloses(store, s);
+    assert.deepEqual([s.asked, again.before, again.down.before], [[2, 4], 1, false]);
+    const alone = await readAwCloses(store, s);
+    assert.deepEqual([alone.before, alone.failed.before, alone.down.before], [0, 1, true]);
+    // Once closed, those that fail while others answer are asked for again ten minutes later, the last one too.
+    s.at(at(1));
+    bad.set(5, 500);
+    s.asked.length = 0;
+    const after = await readAwCloses(store, s);
+    assert.deepEqual([s.asked, after.bids, after.failed.after], [[1, 2, 2, 3, 4, 5, 5], 3, 2]);
+    assert.deepEqual(tries(), [2, 5]);
+    s.at(at(5));
+    assert.equal((await readAwCloses(store, s)).failed.after, 0, 'not asked again so soon');
+  } finally {
+    s.done();
+    store.close();
+  }
+});
+
 test('a site that fails for its closed cars does not hold back those about to close', async () => {
   const store = openStore(':memory:');
   const later = at(4);

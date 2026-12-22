@@ -303,21 +303,26 @@ export type AwSide = 'before' | 'after';
 
 /** What a reading of the closes found (readAwCloses). */
 export interface AwCloses {
-  /** Cars read in the last minutes before their close, and asked for after it. */
+  /** Cars whose bid was read in the last minutes before their close, and those whose answer told none: they come round again while there is time. */
   before: number;
+  mute: number;
+  /** Cars asked for after their close. */
   after: number;
   /** Of those asked for after it: the ones whose last bid is now known, and the ones known to have had none. */
   bids: number;
   noBids: number;
-  /** Answers after the close that held no vehicle, and that gave no amount, or less than was known; what the first one looked like. */
+  /** Answers after the close that held no vehicle, and that gave no amount, or less than was known. */
   empty: number;
   silent: number;
+  /** What the first answer that told nothing looked like, before a close or after it. */
   shape: string | null;
   /** Cars whose own data say that they close later than known. */
   moved: number;
   /** Requests that failed, on each side of the closes; `stopped`: why one was given up, the site not answering there. */
   failed: Record<AwSide, number>;
   stopped: string | null;
+  /** Whether the last request of each side failed: its next reading waits. One that failed while others answered delays nothing. */
+  down: Record<AwSide, boolean>;
 }
 
 export interface AwOptions {
@@ -493,9 +498,10 @@ export function awShape(answer: unknown): string {
 /** How long a request is worth waiting for: the closes due wait behind it, so the site not answering must not hold them back for minutes. */
 type Patience = Pick<RequestOptions, 'retries' | 'timeoutMs'>;
 const LISTS: Patience = { retries: 2, timeoutMs: 20_000 };
-/** A vehicle that does not answer is left for the next reading after one more try; sooner in its last minutes, when each second counts. */
+/** A vehicle that does not answer is left for the next reading after one more try. */
 const VEHICLE: Patience = { retries: 1, timeoutMs: 20_000 };
-const LAST_MINUTES: Patience = { retries: 1, timeoutMs: 10_000 };
+/** In its last minutes each second counts: the others first, then it comes round again. */
+const LAST_MINUTES: Patience = { retries: 0, timeoutMs: 10_000 };
 
 /** Reads every list: the vehicles on offer now and those to come. */
 async function readLists(stopping: () => boolean): Promise<{ cars: AwListed[]; pages: number; complete: boolean }> {
@@ -593,7 +599,7 @@ const AW_READ_FAILS = 5;
  */
 export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'stopping'> & { skip?: AwSide[] } = {}): Promise<AwCloses> {
   const now = o.now ?? (() => new Date());
-  const res: AwCloses = { before: 0, after: 0, bids: 0, noBids: 0, empty: 0, silent: 0, shape: null, moved: 0, failed: { before: 0, after: 0 }, stopped: null };
+  const res: AwCloses = { before: 0, mute: 0, after: 0, bids: 0, noBids: 0, empty: 0, silent: 0, shape: null, moved: 0, failed: { before: 0, after: 0 }, stopped: null, down: { before: false, after: false } };
   const off = new Set<AwSide>(o.skip);
   /** Asked for in this reading: a car is not asked for twice on the same side of its close. */
   const asked = new Set<string>();
@@ -653,8 +659,10 @@ export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'sto
     const data = readData(answer);
     const bid = awToldBid(data, car.known);
     const later = data && awMovedClose(data, car.endsAt, Date.parse(at));
-    if (when === 'before') res.before += 1;
-    else res.after += 1;
+    if (bid === undefined) res.shape ??= awShape(answer);
+    if (when === 'after') res.after += 1;
+    else if (bid === undefined) res.mute += 1;
+    else res.before += 1;
     if (when === 'before' || later) {
       // Still on offer: its data as at any other reading, but never an answer that lost its bid.
       if (data && bid !== undefined) keepData(store, car, data, at);
@@ -662,7 +670,6 @@ export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'sto
       if (later) res.moved += 1;
     } else if (bid === undefined) {
       store.awNotTold(car.lot, car.endsAt, at);
-      res.shape ??= awShape(answer);
       if (data) res.silent += 1;
       else res.empty += 1;
     } else if (bid === null) {
@@ -672,6 +679,9 @@ export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'sto
       res.bids += 1;
     }
   }
+  // The last ones asked for failed, after others answered: told nothing either.
+  if (sure && !off.has('after')) for (const m of missed) store.awNotTold(m.lot, m.endsAt, now().toISOString());
+  res.down = { before: row.before > 0, after: row.after > 0 };
   return settle();
 }
 

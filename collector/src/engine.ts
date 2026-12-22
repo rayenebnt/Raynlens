@@ -104,7 +104,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let awPausedUntil = 0;
   let awTask: Promise<AwPull | null> | null = null;
   let closesTask: Promise<void> | null = null;
-  /** After a reading of closes that failed, the next one waits, each side of the closes on its own (readCloses). */
+  /** After a reading of closes that ended on a failure, the next one waits, each side of the closes on its own (readCloses). */
   const closesWait: Record<AwSide, { until: number; failed: number }> = { before: { until: 0, failed: 0 }, after: { until: 0, failed: 0 } };
   let lastAwAt: string | null = store.lastAwPullAt();
   const timers: NodeJS.Timeout[] = [];
@@ -296,16 +296,16 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     for (const side of SIDES) {
       if (skip.includes(side)) continue;
       // A minute; after the closes, twice as long each time, half an hour at most: before them, there is no time to wait.
-      const failed = res.failed[side] ? closesWait[side].failed + 1 : 0;
+      const failed = res.down[side] ? closesWait[side].failed + 1 : 0;
       const wait = side === 'before' ? 1 : Math.min(30, 2 ** (failed - 1));
       closesWait[side] = { failed, until: failed ? Date.now() + wait * 60_000 : 0 };
     }
     const failed = res.failed.before + res.failed.after;
     say(
-      `wataneya closes: ${res.before} cars read just before · ${res.after} asked after: ${res.bids} with their last bid, ${res.noBids} without a bid` +
+      `wataneya closes: ${res.before} cars read just before${res.mute ? `, ${res.mute} told nothing` : ''} · ${res.after} asked after: ${res.bids} with their last bid, ${res.noBids} without a bid` +
         (res.silent ? `, ${res.silent} gave no amount` : '') +
         (res.empty ? `, ${res.empty} gave no vehicle` : '') +
-        (res.shape ? ` (the first: ${res.shape})` : '') +
+        (res.shape ? ` (the first that told nothing: ${res.shape})` : '') +
         (res.moved ? ` · ${res.moved} close later than known` : '') +
         (failed ? ` · ${failed} failed (${res.failed.before} before, ${res.failed.after} after)${res.stopped ? `, stopped: ${res.stopped}` : ''}` : '') +
         ` (${Math.round((Date.now() - t0) / 1000)} s)`,

@@ -50,6 +50,7 @@ Il note aussi, champ par champ, chaque modification faite par le site (table `ch
 - **juste avant,** dans ses dernières minutes, au plus tard que le permet le nombre de voitures qui ferment ensemble ;
 - **juste après,** une minute après la clôture, pour sa dernière enchère. Si la réponse ne dit rien (plus de fiche, plus de montant), deux nouvelles demandes suivent, à dix minutes d'écart ;
 - **une enchère déjà lue n'est jamais effacée :** la réponse d'après ne compte que si elle dit au moins autant.
+- **une voiture qui ne répond pas ne retarde pas les autres :** avant la clôture, elle repasse après elles ; après, dix minutes plus tard ;
 - **si le site ne répond plus pour les voitures fermées,** leur lecture attend, mais celle des voitures sur le point de fermer continue.
 
 Seul le montant est gardé, jamais le nom de l'enchérisseur. Al Wataneya doit encore accepter cette enchère : ce n'est pas une vente confirmée.
