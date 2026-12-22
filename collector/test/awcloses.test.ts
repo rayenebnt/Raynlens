@@ -159,7 +159,13 @@ test('what an answer near a close tells: an amount, no bid, a later close, or no
   assert.equal(awMovedClose({ closesAt: END }, END, ms(-1)), null);
   assert.equal(awMovedClose({ closesAt: null }, END, ms(-1)), null);
   // For the log: the facts of the sale, nothing about anyone.
-  assert.equal(awShape(JSON.parse(answer({ max_bid_amount: '0.0' }))), 'a vehicle, highest bid 0, bids 1, close "2027-03-02T17:00:00.000Z", 0 bids listed');
+  const shape = awShape(JSON.parse(answer({ max_bid_amount: null, no_of_bids: '0' })));
+  assert.equal(
+    shape,
+    'a vehicle, highest bid null, bids 0, close "2027-03-02T17:00:00.000Z", 0 bids listed, filled: ' +
+      'title milage mileage_type body_type buyer_expense bid_close_date no_of_bids ownership chassis_number highest_bidder',
+  );
+  assert.ok(!shape.includes('SECRET'), 'the names of the fields, never what they hold');
   assert.ok(!awShape(JSON.parse(answer({ max_bid_amount: 'SECRET-BIDDER', no_of_bids: 'SECRET-BIDDER' }))).includes('SECRET'));
   assert.equal(awShape(null), 'no JSON');
   assert.equal(awShape({ reponce: null }), 'an answer without a vehicle (object)');
@@ -196,7 +202,7 @@ test("the cars about to close are read just before, then for their last bid: the
     s.at(at(-1));
     const before = await readAwCloses(store, s);
     assert.deepEqual(s.asked, [1, 2, 3]);
-    assert.deepEqual([before.before, before.after, before.failed], [3, 0, 0]);
+    assert.deepEqual([before.before, before.after, before.failed], [3, 0, { before: 0, after: 0 }]);
     assert.equal(s.pages.length, 1, 'one page, for where the data are read from');
     const kept = () => store.awShownCars(at(-24 * 60)).map((c) => [c.listed.lot, c.result?.bid, c.result?.after]);
     assert.deepEqual(kept().slice(0, 3), [[1, 21_500, false], [2, 20_000, false], [3, null, false]]);
@@ -316,7 +322,7 @@ test('a request that fails leaves its car for later; three in a row stop the rea
   try {
     // A page not found is an answer without a vehicle, not a failure.
     const one = await readAwCloses(store, s);
-    assert.deepEqual([one.after, one.bids, one.empty, one.failed], [5, 4, 1, 0]);
+    assert.deepEqual([one.after, one.bids, one.empty, one.failed], [5, 4, 1, { before: 0, after: 0 }]);
     assert.equal(s.pages.length, 0, 'where the data are read from is known, and the first answer held a vehicle');
   } finally {
     s.done();
@@ -328,7 +334,7 @@ test('a request that fails leaves its car for later; three in a row stop the rea
     // Each asked twice, two seconds apart, then the reading stops: the site is not answering. The car it answered without
     // comes round again with them.
     const down = await readAwCloses(store, t);
-    assert.deepEqual([down.after, down.failed, down.stopped], [0, 3, 'alwataneya.ae answered 500']);
+    assert.deepEqual([down.after, down.failed, down.stopped], [0, { before: 0, after: 3 }, 'alwataneya.ae answered 500']);
     assert.deepEqual(t.asked, [2, 2, 6, 6, 7, 7]);
     assert.equal(store.awShownCars(at(0)).filter((c) => c.result?.tries).length, 1, 'only the one the site answered without');
   } finally {
@@ -340,6 +346,32 @@ test('a request that fails leaves its car for later; three in a row stop the rea
     assert.equal(u.asked.length, 1);
   } finally {
     u.done();
+    store.close();
+  }
+});
+
+test('a site that fails for its closed cars does not hold back those about to close', async () => {
+  const store = openStore(':memory:');
+  const later = at(4);
+  store.saveAwList([...[1, 2, 3, 4].map((n) => listed(n)), ...[5, 6].map((n) => listed(n, { endsAt: later }))], at(-60), true);
+  for (const lot of [1, 2, 3, 4, 5, 6]) store.saveAwData(lot, data({ highBid: 20_000 }), at(-40));
+  store.setMeta('aw_data_from', DATA);
+  const s = closing(at(1), (lot) => (lot < 5 ? 500 : answer({ max_bid_amount: '23000.0', bid_close_date: later.slice(0, 19).replace('T', ' ') })), 0);
+  try {
+    // Three failures give up the closed cars; the two about to close are not due yet.
+    const one = await readAwCloses(store, s);
+    assert.deepEqual([one.before, one.failed], [0, { before: 0, after: 3 }]);
+    // Once due, they are read while the closed ones wait, then before them.
+    s.at(at(3));
+    const two = await readAwCloses(store, { ...s, skip: ['after'] });
+    assert.deepEqual([two.before, two.after, two.failed], [2, 0, { before: 0, after: 0 }]);
+    assert.deepEqual(s.asked, [1, 1, 2, 2, 3, 3, 5, 6]);
+    assert.deepEqual(
+      store.awShownCars(at(0)).map((c) => [c.listed.lot, c.result?.bid ?? null]),
+      [[1, null], [2, null], [3, null], [4, null], [5, 23_000], [6, 23_000]],
+    );
+  } finally {
+    s.done();
     store.close();
   }
 });

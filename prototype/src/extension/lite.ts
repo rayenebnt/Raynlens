@@ -4,6 +4,7 @@
 
 import { adviceOf, bidUnread, carOf, isEarlyBid, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Conf, type KmWhy } from '../lib/car';
 import { awObjOf } from './aw';
+import { endedNoBid } from '../lib/house';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
 import type { NoValue, Repairs, Snapshot, ValueNote } from '../lib/snapshot';
 
@@ -51,6 +52,8 @@ export interface LiteLot {
   /** From when the car can have been won, as the site's car page asks it (screens/Bought.tsx, canWin): its lot or its
    *  bids close, or its live sale starts. */
   ends: number;
+  /** Al Wataneya: its sale closed without a bid, nobody won it. */
+  unsold?: true;
   /** Marhaba and Al Wataneya: when its sale is over (the live sale, 2 h past its announced end; the bids' close). The
    *  verdict then says so. Not for Emirates Auction: the page of a closed lot leads elsewhere. */
   over?: number;
@@ -120,6 +123,7 @@ export function liteOf(snap: Snapshot): Lite {
       ...(c.tender ? { aw: true as const } : {}),
       ...(bidUnread(c) ? { unread: true as const } : {}),
       ends: c.hall ? c.hall.at : c.endsAt,
+      ...(endedNoBid(c) ? { unsold: true as const } : {}),
       ...(c.house !== 'ea' ? { over: openUntil(c) } : {}),
       ...(c.pub?.hidden ? { pub: { band: c.pub.band, early: c.pub.early } } : {}),
     };

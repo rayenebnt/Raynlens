@@ -26,7 +26,7 @@ import { HouseMark, Icon } from '../components/bits';
 import { Sheet } from '../components/chrome';
 import { CarPhoto } from '../components/CarPhoto';
 import { Roll, useFx } from '../components/fx';
-import { houseName, lotText } from '../lib/house';
+import { endedNoBid, houseName, lotText } from '../lib/house';
 import { Out } from './car/parts';
 
 // « Mes achats »: a car won is noted with its price and the day the house gave the result; then each step after the
@@ -34,8 +34,8 @@ import { Out } from './car/parts';
 // and a « Done » button. The car page asks « Did you win this car? » once its sale is over, or under way in the hall.
 // Once collected, the car can be noted resold: its real gain shows on the car, and their total above the cars.
 
-/** Whether the car can have been won by now: its lot or its offers closed, or its live sale started. */
-export const canWin = (c: Car, now: number) => GONE.has(c.id) || (c.hall ? now >= c.hall.at : now >= c.endsAt);
+/** Whether the car can have been won by now: its lot or its bids closed, unless known to have had none, or its live sale started. */
+export const canWin = (c: Car, now: number) => GONE.has(c.id) || (c.hall ? now >= c.hall.at : now >= c.endsAt && !endedNoBid(c));
 
 /** What « I won it » opens: the sign-up first for a visitor, the car's price and result for an account. */
 export const wonDialog = (id: string, visitor: boolean): Dialog => (visitor ? { kind: 'signup', car: id, why: 'buy' } : { kind: 'won', car: id });

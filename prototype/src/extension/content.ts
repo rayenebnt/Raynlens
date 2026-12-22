@@ -898,7 +898,7 @@ function wonHtml(id: string, lot: LiteLot): string {
   const b = state.buys[id];
   const now = Date.now();
   if (!b) {
-    if (now < lot.ends) return '';
+    if (now < lot.ends || lot.unsold) return '';
     return (
       `<div class="won"><p class="won__t">${esc(t('by.wonQ'))}</p>` +
       `<button class="won__do" type="button" data-ask="won" data-car="${esc(id)}">${TROPHY_SVG}${esc(t('by.iWon'))}</button></div>`

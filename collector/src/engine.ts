@@ -17,7 +17,7 @@ import type { BidUpdate } from './normalize.ts';
 import { readCells, readReport, REPORT_READER_VERSION } from './report.ts';
 import type { PullResult, ResalePull, Store } from './store.ts';
 import { awClosesDue, pullWataneya as readWataneya, readAwCloses } from './wataneya.ts';
-import type { AwCloses, AwPull } from './wataneya.ts';
+import type { AwCloses, AwPull, AwSide } from './wataneya.ts';
 
 /** What the engine tells its owner, once the store holds it. A hook that throws is written in the log and changes nothing. */
 export interface Hooks {
@@ -62,6 +62,7 @@ export interface EngineState {
 const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
 /** How often the closes of Al Wataneya's cars are looked at: nothing is asked when none is near or just past. */
 const AW_CLOSES_EVERY_MS = 20_000;
+const SIDES: AwSide[] = ['before', 'after'];
 
 const nowIso = () => new Date().toISOString();
 
@@ -103,9 +104,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let awPausedUntil = 0;
   let awTask: Promise<AwPull | null> | null = null;
   let closesTask: Promise<void> | null = null;
-  /** After a reading of closes that failed, the next one waits: a minute, then twice as long each time, half an hour at most. */
-  let closesWaitUntil = 0;
-  let closesFailed = 0;
+  /** After a reading of closes that failed, the next one waits, each side of the closes on its own (readCloses). */
+  const closesWait: Record<AwSide, { until: number; failed: number }> = { before: { until: 0, failed: 0 }, after: { until: 0, failed: 0 } };
   let lastAwAt: string | null = store.lastAwPullAt();
   const timers: NodeJS.Timeout[] = [];
   let extraPull: NodeJS.Timeout | null = null;
@@ -289,18 +289,25 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
 
   /** Reads the closes of Al Wataneya's cars that are due (wataneya.ts readAwCloses): the bid just before, and the last bid. */
   async function readCloses(): Promise<void> {
-    if (Date.now() < closesWaitUntil || !awClosesDue(store, Date.now()).length) return;
     const t0 = Date.now();
-    const res = await readAwCloses(store, { stopping: () => stopping });
-    closesFailed = res.failed ? closesFailed + 1 : 0;
-    closesWaitUntil = res.failed ? Date.now() + Math.min(30, 2 ** (closesFailed - 1)) * 60_000 : 0;
+    const skip = SIDES.filter((side) => t0 < closesWait[side].until);
+    if (!awClosesDue(store, t0).some((x) => !skip.includes(x.when))) return;
+    const res = await readAwCloses(store, { stopping: () => stopping, skip });
+    for (const side of SIDES) {
+      if (skip.includes(side)) continue;
+      // A minute; after the closes, twice as long each time, half an hour at most: before them, there is no time to wait.
+      const failed = res.failed[side] ? closesWait[side].failed + 1 : 0;
+      const wait = side === 'before' ? 1 : Math.min(30, 2 ** (failed - 1));
+      closesWait[side] = { failed, until: failed ? Date.now() + wait * 60_000 : 0 };
+    }
+    const failed = res.failed.before + res.failed.after;
     say(
       `wataneya closes: ${res.before} cars read just before · ${res.after} asked after: ${res.bids} with their last bid, ${res.noBids} without a bid` +
         (res.silent ? `, ${res.silent} gave no amount` : '') +
         (res.empty ? `, ${res.empty} gave no vehicle` : '') +
         (res.shape ? ` (the first: ${res.shape})` : '') +
         (res.moved ? ` · ${res.moved} close later than known` : '') +
-        (res.failed ? ` · ${res.failed} failed${res.stopped ? `, stopped: ${res.stopped}` : ''}` : '') +
+        (failed ? ` · ${failed} failed (${res.failed.before} before, ${res.failed.after} after)${res.stopped ? `, stopped: ${res.stopped}` : ''}` : '') +
         ` (${Math.round((Date.now() - t0) / 1000)} s)`,
     );
     tell(hooks.closes, res);

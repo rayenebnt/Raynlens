@@ -34,6 +34,8 @@ export const bandShortCount = (b: Car['band'], t: T) => (b === 'none' ? t('stat.
 
 /** An Al Wataneya car whose highest bid was read once its sale was over: how that sale ended is known. */
 export const endRead = (c: Pick<Car, 'tender' | 'endsAt'>) => !!c.tender && c.tender.bidAt !== null && c.tender.bidAt >= c.endsAt && Date.now() >= c.endsAt;
+/** The same, with no bid at all: nobody won it. */
+export const endedNoBid = (c: Pick<Car, 'bid' | 'tender' | 'endsAt'>) => !c.bid && endRead(c);
 
 /**
  * What a car's price is: its current bid online (on Al Wataneya, the highest bid, or none yet while its sale is open, and

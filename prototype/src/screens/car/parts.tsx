@@ -37,7 +37,7 @@ import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { Unlock } from './Unlock';
-import { againText, branchText, endRead, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
+import { againText, branchText, endedNoBid, endRead, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
 import { identicalTo, RESALE_NAMES } from '../../lib/snapshot';
 
 // The pieces of the car analysis (screen 4), from the lot page at its auction house and the identical cars for sale on the
@@ -249,7 +249,7 @@ function TenderAfter({ car }: { car: Car }) {
   const now = useNow();
   const s = car.tender!;
   if (now < car.endsAt) return null;
-  const none = !car.bid && endRead(car);
+  const none = endedNoBid(car);
   const left = s.left !== null;
   const title = t(none ? 't.none' : left ? 't.left' : 't.review');
   return (
