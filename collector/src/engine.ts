@@ -2,7 +2,7 @@
 // lots, the lot pages, the live bids and the resale sites, keeps them in the store, and says what changed through hooks.
 import { randomUUID } from 'node:crypto';
 import { fromCars24, readCars24 } from './cars24.ts';
-import { CARSWITCH_KSA, fromCarSwitch, readCarSwitch } from './carswitch.ts';
+import { fromCarSwitch, readCarSwitch } from './carswitch.ts';
 import { RESALE_NAMES } from './resale.ts';
 import type { ResaleListing, ResaleSource } from './resale.ts';
 import { config } from './config.ts';
@@ -146,9 +146,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   }
 
   /**
-   * The resale sites, read one after the other, never two at once: Cars24, CarSwitch, then CarSwitch in Saudi Arabia (a
-   * fallback: compare.ts). CarSwitch's pages move while they are read (new cars come first): a car missing from one
-   * reading may only have moved, so it counts as gone once two readings in a row miss it.
+   * The resale sites, read one after the other. CarSwitch's pages move while they are read (new cars come first): a car
+   * missing from one reading may only have moved, so it counts as gone once two readings in a row miss it.
    */
   const items = <R>(cars: R[], from: (raw: R) => ResaleListing | null) =>
     cars.flatMap((raw) => {
@@ -173,26 +172,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       source: 'carswitch',
       missesToGo: 2,
       read: async () => {
-        const { cars, total, pages, stoppedAt, why } = await readCarSwitch();
-        return {
-          total,
-          read: cars.length,
-          items: items(cars, (raw) => fromCarSwitch(raw)),
-          note: stoppedAt ? `stopped at page ${stoppedAt} of ${pages} (${why})` : undefined,
-        };
-      },
-    },
-    {
-      source: 'carswitch_ksa',
-      missesToGo: 2,
-      read: async () => {
-        const { cars, total, pages, stoppedAt, why } = await readCarSwitch(CARSWITCH_KSA);
-        return {
-          total,
-          read: cars.length,
-          items: items(cars, (raw) => fromCarSwitch(raw, CARSWITCH_KSA)),
-          note: stoppedAt ? `stopped at page ${stoppedAt} of ${pages} (${why})` : undefined,
-        };
+        const { cars, total, pages, stoppedAt } = await readCarSwitch();
+        return { total, read: cars.length, items: items(cars, fromCarSwitch), note: stoppedAt ? `stopped at page ${stoppedAt} of ${pages}` : undefined };
       },
     },
   ];

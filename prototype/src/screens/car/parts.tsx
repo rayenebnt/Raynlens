@@ -523,13 +523,7 @@ export function ValueFrom({ car, more }: { car: Valued; more: boolean }) {
   const { t, f } = useApp();
   const low = car.conf === 'low';
   const said = car.valueNotes.includes('flood') || car.valueNotes.includes('no_start');
-  const why = !low
-    ? ''
-    : car.valueNotes.includes('saudi') && !said
-      ? t('v.saudiNote')
-      : car.valueNotes.includes('few') && !said
-        ? t('v.fewNote')
-        : watchText(car, { key: 'conf', level: 'fair' }, t, f);
+  const why = !low ? '' : car.valueNotes.includes('few') && !said ? t('v.fewNote') : watchText(car, { key: 'conf', level: 'fair' }, t, f);
   return (
     <div className="vfoot">
       <p className={cx('vfrom', low && 'is-low')}>
@@ -667,7 +661,7 @@ export function NoValue({ car, sum = false }: { car: Car; sum?: boolean }) {
               <span className="num">
                 <Hide>{f.aed(c.price)}</Hide>
               </span>
-              <small>{[siteName(c, t), c.city, goneText(c, t)].filter(Boolean).join(' · ')}</small>
+              <small>{[RESALE_NAMES[c.source], c.city, goneText(c, t)].filter(Boolean).join(' · ')}</small>
             </li>
           ))}
         </ul>
@@ -805,11 +799,9 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
       // What made the confidence low: two identical cars only, or the car itself.
       return car.valueNotes.includes('flood') || car.valueNotes.includes('no_start')
         ? t(car.house === 'mh' ? 'w.conf.declared' : 'w.conf.report')
-        : car.valueNotes.includes('saudi')
-          ? t('w.conf.saudi')
-          : car.valueNotes.includes('few')
-            ? t('w.conf.d', { c: car.compsTotal })
-            : t('w.conf.other');
+        : car.valueNotes.includes('few')
+          ? t('w.conf.d', { c: car.compsTotal })
+          : t('w.conf.other');
     case 'noReport':
       if (car.repairs?.basis === 'damage') return t('w.noReport.damage');
       return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
@@ -1041,11 +1033,7 @@ export function Breakdown({ car, offer = false, math = true }: { car: Valued; of
         </div>
         <p className="blk__how">
           <Tpl
-            text={
-              car.valueNotes.includes('saudi')
-                ? t('b.resaleHowSaudi', { n: car.compsTotal, s: car.saudi?.cars ?? 0, pct: saudiCut(car, f), ...sameAs(car, f), low: '{low}', high: '{high}' })
-                : t('b.resaleHow', { n: car.compsTotal, ...sameAs(car, f), low: '{low}', high: '{high}' })
-            }
+            text={t('b.resaleHow', { n: car.compsTotal, ...sameAs(car, f), low: '{low}', high: '{high}' })}
             parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
           />
         </p>
@@ -1053,7 +1041,7 @@ export function Breakdown({ car, offer = false, math = true }: { car: Valued; of
           <ul className="vnotes">
             {car.valueNotes.map((n) => (
               // Marhaba declares a flood or an engine that does not start: no inspection saw it.
-              <li key={n}>{t(car.house === 'mh' && (n === 'flood' || n === 'no_start') ? `vn.${n}.mh` : `vn.${n}`, { pct: saudiCut(car, f) })}</li>
+              <li key={n}>{t(car.house === 'mh' && (n === 'flood' || n === 'no_start') ? `vn.${n}.mh` : `vn.${n}`)}</li>
             ))}
           </ul>
         )}
@@ -1384,9 +1372,6 @@ export function Deposit({ car }: { car: Car }) {
   );
 }
 
-/** How much the Saudi prices were lowered to match UAE prices: 7 % for a gap of 1.078. */
-const saudiCut = (car: Pick<Car, 'saudi'>, f: Fmt) => f.share(car.saudi ? 1 - 1 / car.saudi.gap : 0);
-
 /** What "identical" meant for this car, for a sentence: its name, the years and the band of mileage compared. */
 export function sameAs(car: Pick<Car, 'name' | 'year' | 'km'>, f: Fmt) {
   if (car.year === null || car.km === null) return { name: car.name, y1: '', y2: '', k1: '', k2: '' };
@@ -1506,13 +1491,11 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
 
 /** An identical car no longer for sale: marked sold by its site, or gone from it. */
 const goneText = (c: Comp, t: T) => (c.sold ? t('b.compSold') : c.gone ? t('b.compGone') : null);
-/** A listing's site; the Saudi one says its country. */
-export const siteName = (c: Pick<Comp, 'source'>, t: T) => (c.source === 'carswitch_ksa' ? t('src.ksa') : RESALE_NAMES[c.source]);
 
 export function CompRow({ c }: { c: Comp }) {
   const { t, f } = useApp();
   // Its site and city; a listing that left the site says so. The same car under another name says that name first.
-  const site = siteName(c, t);
+  const site = RESALE_NAMES[c.source];
   const name = [c.model, c.variant].filter(Boolean).join(' · ') || site;
   const where = [site, c.city, goneText(c, t)].filter(Boolean).join(' · ');
   return (

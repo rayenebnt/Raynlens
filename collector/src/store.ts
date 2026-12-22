@@ -462,6 +462,12 @@ export function openStore(path: string) {
     SELECT id, sale_day, sale_id, json_extract(car, '$.startBid'), json_extract(car, '$.prebid'), first_seen_at, read_at
     FROM mh_cars WHERE sale_day IS NOT NULL`);
 
+  // Values compare with cars for sale in the UAE only. A short trial read CarSwitch's Saudi site (December 2026): its
+  // listings go, with their prices, statuses and readings, so that none ever counts as a car of the UAE.
+  for (const table of ['resale', 'resale_prices', 'resale_statuses', 'resale_pulls']) {
+    db.exec(`DELETE FROM ${table} WHERE source = 'carswitch_ksa'`);
+  }
+
   // The status of each resale listing read before their statuses were kept: as it was when it was last seen.
   db.exec(`INSERT INTO resale_statuses (source, id, at, status)
     SELECT r.source, r.id, r.last_seen_at, r.site_status FROM resale r

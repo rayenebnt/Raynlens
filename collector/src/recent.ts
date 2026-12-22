@@ -9,7 +9,7 @@
 //
 // The site shows them beside a car's analysis. Nothing here changes a resale value (compare.ts). A sale whose mileage is
 // not known is left out: it cannot be said identical.
-import { abroad, soldOnSite, type ResaleListing } from './resale.ts';
+import { soldOnSite, type ResaleListing } from './resale.ts';
 import { believable, carKey, displayModel, HISTORY_DAYS, kmBand, listingModel, nameKey, notComparable, YEARS } from './compare.ts';
 import { isCar, specsOf } from './normalize.ts';
 import type { Specs } from './normalize.ts';
@@ -151,8 +151,6 @@ export function indexRecent(closed: LotRow[], listings: ResaleListing[], now = n
     totals.results += 1;
   }
   for (const l of listings) {
-    // A car that left a site of another country did not sell on the UAE market.
-    if (abroad(l.source)) continue;
     const k = carKey(l.make, listingModel(l), l.year);
     if (!k || !l.goneAt || l.price === null || l.year === null || ms(l.goneAt) < since) continue;
     const reserved = l.siteStatus === 'RESERVED';

@@ -142,8 +142,6 @@ test('recent sales: resale listings that left the site, the reserved and sold on
     // CarSwitch marks a sold car "delisted"; the same word on Cars24 would mean nothing.
     listing('f', { source: 'carswitch', siteStatus: 'delisted', km: 120_000, price: 148_000 }),
     listing('g', { siteStatus: 'delisted', km: 130_000 }),
-    // A car sold in Saudi Arabia is no sale of the UAE market.
-    listing('h', { source: 'carswitch_ksa', siteStatus: 'delisted', km: 110_000, price: 140_000 }),
   ];
   const index = indexRecent([], listings, NOW);
   assert.deepEqual(index.totals, { results: 0, departures: 5, reserved: 1, sold: 1 });

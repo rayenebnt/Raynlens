@@ -293,3 +293,29 @@ test('resale listings read before their statuses were kept get the status they w
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the Saudi listings of a past trial are dropped when the store opens', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'raynlens-store-'));
+  const path = join(dir, 'store.db');
+  try {
+    const s = openStore(path);
+    for (const source of ['carswitch_ksa', 'carswitch']) {
+      s.db.exec(`INSERT INTO resale (source, id, make, model, url, first_seen_at, last_seen_at, changed_at)
+        VALUES ('${source}', 'x', 'TOYOTA', 'CAMRY', 'https://example.com/x', '${T1}', '${T1}', '${T1}')`);
+      s.db.exec(`INSERT INTO resale_prices (source, id, at, price) VALUES ('${source}', 'x', '${T1}', 100000)`);
+      s.db.exec(`INSERT INTO resale_statuses (source, id, at, status) VALUES ('${source}', 'x', '${T1}', 'published')`);
+      s.db.exec(`INSERT INTO resale_pulls (source, at, total, added, repriced, gone, ms, complete)
+        VALUES ('${source}', '${T1}', 1, 1, 0, 0, 1, 1)`);
+    }
+    s.close();
+    const again = openStore(path);
+    for (const table of ['resale', 'resale_prices', 'resale_statuses', 'resale_pulls']) {
+      const sources = again.db.prepare(`SELECT DISTINCT source FROM ${table}`).all().map((r) => r.source);
+      assert.deepEqual(sources, ['carswitch'], table);
+    }
+    assert.deepEqual(again.resaleListings().map((l) => l.source), ['carswitch']);
+    again.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

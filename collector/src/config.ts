@@ -21,7 +21,7 @@ export const config = {
   /** Smaller gaps for hosts made to serve many files: the site's photo server (EA_CDN_GAP_MS). */
   /** Marhaba's pages and its sales' run lists, two seconds apart (MH_GAP_MS), and its photo server (MH_PHOTO_GAP_MS). */
   /** Al Wataneya's pages and lists, and its file server (photos and reports), two seconds apart (AW_GAP_MS). */
-  /** CarSwitch's search pages, in the UAE and in Saudi Arabia, two seconds apart (CS_GAP_MS): its robots rules ask one. */
+  /** CarSwitch's search pages, two seconds apart (CS_GAP_MS): its robots rules ask one. */
   gapByHost: {
     'cdn.emiratesauction.com': num('EA_CDN_GAP_MS', 250),
     'marhabaauctions.com': num('MH_GAP_MS', 2000),
@@ -30,7 +30,6 @@ export const config = {
     'alwataneya.ae': num('AW_GAP_MS', 2000),
     'prod-hcltx.et.ae': num('AW_GAP_MS', 2000),
     'carswitch.com': num('CS_GAP_MS', 2000),
-    'ksa.carswitch.com': num('CS_GAP_MS', 2000),
   } as Record<string, number>,
   /** PROTOTYPE_DIR: the prototype that `npm run snapshot` feeds with the collected data. */
   prototypeDir: process.env.PROTOTYPE_DIR ?? fileURLToPath(new URL('../../prototype', import.meta.url)),

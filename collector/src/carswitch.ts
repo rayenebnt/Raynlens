@@ -2,36 +2,15 @@ import { getText, sleep } from './http.ts';
 import type { ResaleListing } from './resale.ts';
 
 /**
- * Reads the used cars for sale on CarSwitch from its public search pages, as a visitor's browser gets them: in the UAE
- * about 110 pages of 24 cars, in Saudi Arabia (ksa.carswitch.com, the same site and the same rules) about 160, two
- * seconds apart (its robots rules ask one second). The rules close sorts and filters to robots, never the pages
- * themselves: the collector asks for pages only. Only the car is kept: make, model, version, year, mileage, price, city
- * and specs; nothing about the seller, and no photo.
+ * Reads the used cars for sale on CarSwitch (UAE) from its public search pages, as a visitor's browser gets them: about
+ * 110 pages of 24 cars, two seconds apart (its robots rules ask one second). The rules close sorts and filters to robots,
+ * never the pages themselves: the collector asks for pages only. Only the car is kept: make, model, version, year,
+ * mileage, price, city and specs; nothing about the seller, and no photo.
  */
 
-/** At most this many pages: well above the sites' (about 110 and 160). */
-const MAX_PAGES = 250;
-
-/** One AED in Saudi riyals' worth: both are pegged to the US dollar (3.6725 AED, 3.75 SAR). */
-export const SAR_TO_AED = 3.6725 / 3.75;
-
-/** A CarSwitch site: the country it serves, where its search and car pages are, and the currency of its prices. */
-export interface CarSwitchSite {
-  source: 'carswitch' | 'carswitch_ksa';
-  name: string;
-  /** As its cars give it ("uae", "ksa"): a car of another country is left. */
-  country: string;
-  search: string;
-  /** A car's page is `${pages}/${city}/used-car/${make}/${model}/${year}/${id}`; `anyCity` when its city is not known. */
-  pages: string;
-  anyCity: string;
-  /** Its prices times this are AED. */
-  toAed: number;
-  /** Specs that count as GCC: the Saudi standard is the GCC one. */
-  gcc: string[];
-  /** Its cities, as people write them (by their slug without hyphens); others are written from their slug. */
-  cities: Record<string, string>;
-}
+const SEARCH = 'https://carswitch.com/uae/used-cars/search';
+/** At most this many pages: well above the site's (about 110). */
+const MAX_PAGES = 200;
 
 /** A car as CarSwitch's pages describe it: only the fields the collector keeps. */
 export interface RawCarSwitchCar {
@@ -114,46 +93,32 @@ export function carsOfPage(html: string): { cars: RawCarSwitchCar[]; total: numb
   return { cars: [...cars.values()], total: total ? Number(total[1]) : null };
 }
 
-/**
- * A page that answers no car (short of the last) is read again after these waits, longer each time: the site may only
- * have hiccupped, or be asking for a slower pace for a while. Past the last wait the reading stops where it is: we never
- * try to get around a refusal.
- */
-const RETRY_EMPTY_MS = [30_000, 120_000];
+/** A page short of the last that answers nothing is read once more after this wait: the site may only have hiccupped. */
+const RETRY_EMPTY_MS = 15_000;
 
 /**
- * Every used car listed on a CarSwitch site (the UAE's unless told), one page at a time. `stoppedAt` names the page the
- * reading stopped at when it stopped before the last one (a page that still answered nothing when read again, or pages
- * that brought nothing new).
+ * Every used car listed on CarSwitch in the UAE, one page at a time. `stoppedAt` names the page the reading stopped at when
+ * it stopped before the last one (a page that still answered nothing when read again, or pages that brought nothing new).
  */
-export async function readCarSwitch(
-  site: CarSwitchSite = CARSWITCH_UAE,
-): Promise<{ cars: RawCarSwitchCar[]; total: number | null; pages: number; stoppedAt: number | null; why: string | null }> {
+export async function readCarSwitch(): Promise<{ cars: RawCarSwitchCar[]; total: number | null; pages: number; stoppedAt: number | null }> {
   const cars = new Map<string, RawCarSwitchCar>();
   let total: number | null = null;
   let pages = MAX_PAGES;
   let stoppedAt: number | null = null;
-  // What the last page without cars answered, for the log: its status and size, never its text.
-  let empty = '';
   const read = async (page: number) => {
-    const { status, data } = await getText(page === 1 ? site.search : `${site.search}?page=${page}`, { headers: { Accept: 'text/html' } });
-    const found = data === null ? null : carsOfPage(data);
-    if (!found?.cars.length) {
-      empty = `page ${page} answered ${status} with ${data?.length ?? 0} characters` + (data?.includes('self.__next_f') ? '' : ', without car data');
-    }
-    return found;
+    const { data } = await getText(page === 1 ? SEARCH : `${SEARCH}?page=${page}`, { headers: { Accept: 'text/html' } });
+    return data === null ? null : carsOfPage(data);
   };
   // Cars move between pages while they are read (new ones come first): stop after a few pages that bring nothing new.
   let idle = 0;
   for (let page = 1; page <= pages; page += 1) {
     let found = await read(page);
-    for (const wait of RETRY_EMPTY_MS) {
-      if (found?.cars.length || (page > 1 && page >= pages)) break;
-      await sleep(wait);
+    if (!found?.cars.length && page > 1 && page < pages) {
+      await sleep(RETRY_EMPTY_MS);
       found = await read(page);
     }
     if (page === 1) {
-      if (!found?.cars.length) throw new Error(`${site.name} showed no car on its first page (${empty}): its pages may have changed`);
+      if (!found?.cars.length) throw new Error('CarSwitch showed no car on its first page: its pages may have changed');
       total = found.total;
       if (total !== null) pages = Math.min(MAX_PAGES, Math.ceil(total / found.cars.length) + 1);
     }
@@ -161,7 +126,6 @@ export async function readCarSwitch(
       if (page < pages) stoppedAt = page;
       break;
     }
-    empty = '';
     let fresh = 0;
     for (const c of found.cars) {
       if (!cars.has(c.id)) {
@@ -175,80 +139,41 @@ export async function readCarSwitch(
       break;
     }
   }
-  return { cars: [...cars.values()], total, pages, stoppedAt, why: stoppedAt === null ? null : empty || 'pages that brought nothing new' };
+  return { cars: [...cars.values()], total, pages, stoppedAt };
 }
 
-/** CarSwitch in the UAE: its prices are in AED. */
-export const CARSWITCH_UAE: CarSwitchSite = {
-  source: 'carswitch',
-  name: 'CarSwitch',
-  country: 'uae',
-  search: 'https://carswitch.com/uae/used-cars/search',
-  pages: 'https://carswitch.com',
-  anyCity: 'uae',
-  toAed: 1,
-  gcc: ['gcc'],
-  cities: {
-    dubai: 'Dubai',
-    abudhabi: 'Abu Dhabi',
-    sharjah: 'Sharjah',
-    ajman: 'Ajman',
-    alain: 'Al Ain',
-    rak: 'Ras Al Khaimah',
-    rasalkhaimah: 'Ras Al Khaimah',
-    fujairah: 'Fujairah',
-    ummalquwain: 'Umm Al Quwain',
-  },
-};
-
-/** CarSwitch in Saudi Arabia, in English: its prices are in Saudi riyals; Saudi specs are GCC specs. */
-export const CARSWITCH_KSA: CarSwitchSite = {
-  source: 'carswitch_ksa',
-  name: 'CarSwitch KSA',
-  country: 'ksa',
-  search: 'https://ksa.carswitch.com/en/saudi/used-cars/search',
-  pages: 'https://ksa.carswitch.com/en',
-  anyCity: 'saudi',
-  toAed: SAR_TO_AED,
-  gcc: ['gcc', 'saudi'],
-  cities: {
-    riyadh: 'Riyadh',
-    jeddah: 'Jeddah',
-    dammam: 'Dammam',
-    alkhobar: 'Al Khobar',
-    mecca: 'Mecca',
-    almadina: 'Medina',
-    alhofuf: 'Al Hofuf',
-    altaif: 'Taif',
-    jeezan: 'Jazan',
-    qasimbreda: 'Buraydah',
-  },
+/** Its cities, as people write them. */
+const CITIES: Record<string, string> = {
+  dubai: 'Dubai',
+  abudhabi: 'Abu Dhabi',
+  sharjah: 'Sharjah',
+  ajman: 'Ajman',
+  alain: 'Al Ain',
+  rak: 'Ras Al Khaimah',
+  rasalkhaimah: 'Ras Al Khaimah',
+  fujairah: 'Fujairah',
+  ummalquwain: 'Umm Al Quwain',
 };
 
 const slug = (s: unknown): string | null => (typeof s === 'string' && /^[a-z0-9-]+$/i.test(s.trim()) ? s.trim().toLowerCase() : null);
 /** A make or model as the pages write it in their links ("land-rover", "range-rover-sport"), in plain words. */
 const words = (s: string) => s.replace(/-/g, ' ').toUpperCase();
-/** A city as its link writes it ("al-khobar"), as people write it ("Al Khobar"). */
-const placeName = (s: string) => s.split('-').map((w) => (w ? w[0]!.toUpperCase() + w.slice(1) : w)).join(' ');
 const text = (s: unknown): string | null => (typeof s === 'string' && s.trim() ? s.replace(/\s+/g, ' ').trim() : null);
 
-/** A CarSwitch car as the collector keeps it, its price in AED; null for a new car, or a car of another country. */
-export function fromCarSwitch(raw: RawCarSwitchCar, site: CarSwitchSite = CARSWITCH_UAE): ResaleListing | null {
+export function fromCarSwitch(raw: RawCarSwitchCar): ResaleListing | null {
   const id = typeof raw.id === 'string' && /^\d+$/.test(raw.id) ? raw.id : null;
   const make = slug(raw.make);
   const model = slug(raw.model);
-  // New cars and cars of the other countries the site serves are not the used cars for sale this site reads.
-  if (!id || !make || !model || (raw.carType ?? 'used') !== 'used' || (raw.country ?? site.country) !== site.country) return null;
+  // New cars and cars of the other countries the site serves are not used cars for sale in the UAE.
+  if (!id || !make || !model || (raw.carType ?? 'used') !== 'used' || (raw.country ?? 'uae') !== 'uae') return null;
   const year = typeof raw.year === 'number' && raw.year > 1900 ? raw.year : null;
-  const asked = typeof raw.price === 'number' && raw.price > 0 ? raw.price : null;
-  const price = asked === null ? null : Math.round(asked * site.toAed);
-  const before =
-    typeof raw.crossedPrice === 'number' && asked !== null && raw.crossedPrice > asked ? Math.round(raw.crossedPrice * site.toAed) : null;
+  const price = typeof raw.price === 'number' && raw.price > 0 ? Math.round(raw.price) : null;
+  const before = typeof raw.crossedPrice === 'number' && price !== null && raw.crossedPrice > price ? Math.round(raw.crossedPrice) : null;
   const city = slug(raw.city);
   const specs = text(raw.regionalSpecs)?.toLowerCase();
   const engine = text(raw.engineSize);
   return {
-    source: site.source,
+    source: 'carswitch',
     id,
     make: words(make),
     model: words(model),
@@ -258,10 +183,10 @@ export function fromCarSwitch(raw: RawCarSwitchCar, site: CarSwitchSite = CARSWI
     km: typeof raw.mileage === 'number' && raw.mileage >= 0 ? Math.round(raw.mileage) : null,
     price,
     priceBefore: before,
-    specs: !specs ? null : site.gcc.includes(specs) ? 'gcc' : 'imported',
-    city: city ? (site.cities[city.replace(/-/g, '')] ?? (site.source === 'carswitch' ? words(city) : placeName(city))) : null,
+    specs: !specs ? null : specs === 'gcc' ? 'gcc' : 'imported',
+    city: city ? (CITIES[city.replace(/-/g, '')] ?? words(city)) : null,
     siteStatus: text(raw.status),
-    url: `${site.pages}/${city ?? site.anyCity}/used-car/${make}/${model}/${year ?? ''}/${id}`,
+    url: `https://carswitch.com/${city ?? 'uae'}/used-car/${make}/${model}/${year ?? ''}/${id}`,
     image: null,
   };
 }
