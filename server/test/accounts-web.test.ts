@@ -67,6 +67,8 @@ const VALUES: Record<string, number> = { '1': 40_000, '2': 45_000, '3': 38_000, 
 const USUAL = { price: 9_200, count: 3 };
 // The value of lot 6 rests on the average price of its model.
 const AVERAGE = { price: 44_000, years: [2020], km: 100_000, cars: 9, day: '2026-11-20', adjusted: 42_000 };
+// That of lot 7 is a forecast, its mileage not known.
+const FORECAST = { cut: 0.2, km: 122_000 };
 const RECENT: SnapshotLot['recent'] = { results: [], resultsAll: 3, low: 8_000, high: 10_000, departures: [], departuresAll: 0, reservedAll: 0, soldAll: 0, usual: USUAL };
 
 /** The sale as a feed whose changes the test makes. */
@@ -76,7 +78,7 @@ function testFeed(base: Snapshot) {
   const lots = new Map<string, SnapshotLot>(
     base.lots.map((l) => {
       const v = VALUES[keyOf(l)];
-      return [keyOf(l), v ? { ...l, resale: { ...l.resale, ...value(v), ...(keyOf(l) === '6' ? { average: AVERAGE } : {}) } } : { ...l, resale: { ...l.resale, none: 'not_enough' }, recent: RECENT }];
+      return [keyOf(l), v ? { ...l, resale: { ...l.resale, ...value(v), ...(keyOf(l) === '6' ? { average: AVERAGE } : {}), ...(keyOf(l) === '7' ? { forecast: FORECAST } : {}) } } : { ...l, resale: { ...l.resale, none: 'not_enough' }, recent: RECENT }];
     }),
   );
   const kept: FeedEvent[] = [];
@@ -313,6 +315,15 @@ test('a value that rests on an average price: where it comes from for everyone, 
   const paid = await signIn('average@example.com');
   accounts.addPass('cs_average', accounts.accountFor('average@example.com', 'en').account.id, 'day', Date.now());
   assert.deepEqual(six((await lotsAs(paid)).lots).average, AVERAGE);
+});
+
+test('a forecast: said as such to everyone, its amounts for the paid plans only', async () => {
+  const seven = (lots: SnapshotLot[]) => lots.find((l) => keyOf(l) === '7')!.resale;
+  const seen = seven((await lotsAs()).lots);
+  assert.deepEqual([seen.value, seen.low, seen.high, seen.conf, seen.comps, seen.forecast], [null, null, null, null, [], FORECAST]);
+  const paid = await signIn('forecast@example.com');
+  accounts.addPass('cs_forecast', accounts.accountFor('forecast@example.com', 'en').account.id, 'day', Date.now());
+  assert.deepEqual([seven((await lotsAs(paid)).lots).value, seven((await lotsAs(paid)).lots).forecast], [41_000, FORECAST]);
 });
 
 test('a max bid that comes from other auctions: its amount for the free analysis and the paid plans only', async () => {

@@ -6,11 +6,11 @@ import { adviceOf, bidUnread, carOf, isEarlyBid, kmWhyOf, openUntil, sampleOf, t
 import { awObjOf } from './aw';
 import { endedNoBid } from '../lib/house';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
-import type { NoValue, Repairs, Snapshot, ValueNote } from '../lib/snapshot';
+import type { ForecastUsed, NoValue, Repairs, Snapshot, ValueNote } from '../lib/snapshot';
 
-/** Why a value is of low confidence, as the site says it: an average price, few identical cars, its mileage, the
- *  inspection's or Marhaba's findings. */
-export type LowWhy = 'average' | 'few' | 'km' | 'report' | 'declared' | 'other';
+/** Why a value is of low confidence, as the site says it: a forecast, an average price, few identical cars, its mileage,
+ *  the inspection's or Marhaba's findings. */
+export type LowWhy = 'forecast' | 'average' | 'few' | 'km' | 'report' | 'declared' | 'other';
 
 export interface LiteLot {
   /** Make and model. */
@@ -21,22 +21,24 @@ export interface LiteLot {
   /** Resale value, AED; null when Raynlens has none for this car. */
   resale: number | null;
   conf: Conf | null;
-  /** How many identical cars for sale the value rests on (with none 'not_enough': the one there is, or none). */
+  /** How many identical cars for sale the value rests on; for a forecast, how many of the closest. */
   comps: number;
   /** With fewer than two of them, the value rests on the average price of the model, to credit (lib/lot.ts AVERAGES). */
   avg?: true;
+  /** The value, and so the max bid, is a forecast from the closest cars of the model (lib/lot.ts). */
+  fc?: ForecastUsed;
   /** For a value of low confidence: why. */
   why?: LowWhy;
   maxBid: number | null;
-  /** Without a resale value: the max bid that comes from identical cars at auction (lib/car.ts Usual), and its profit
-   *  unknown. Its `hidden` amount only stands in, as with `pub`. */
+  /** Without a resale value: the max bid that comes from identical cars at auction, or others of the model (lib/car.ts
+   *  Usual), and its profit unknown. Its `hidden` amount only stands in, as with `pub`. */
   usual?: Usual;
   /** Why there is no resale value. */
   none: NoValue | null;
-  /** With none 'no_km': why the house gives no mileage, when it says (no key, a wrong meter). */
+  /** For a forecast that counts the car at the usual mileage for its age: why (no key, a wrong meter…). */
   kmWhy?: KmWhy;
   /** What « Mes critères » look at (lib/criteria.ts), with the house of the page and the place of the lot's basis. The
-   *  year and mileage also name the identical cars looked for, when there are not enough of them. */
+   *  year also names the cars looked for, when none is for sale. */
   make: string;
   year: number | null;
   km: number | null;
@@ -88,13 +90,15 @@ const lowWhy = (notes: ValueNote[], house: string): LowWhy =>
     ? house === 'mh'
       ? 'declared'
       : 'report'
-    : notes.includes('average')
-      ? 'average'
-      : notes.includes('few')
-        ? 'few'
-        : notes.includes('high_km')
-          ? 'km'
-          : 'other';
+    : notes.includes('closest')
+      ? 'forecast'
+      : notes.includes('average')
+        ? 'average'
+        : notes.includes('few')
+          ? 'few'
+          : notes.includes('high_km')
+            ? 'km'
+            : 'other';
 
 export function liteOf(snap: Snapshot): Lite {
   const cars = snap.lots.map((l) => carOf(l, snap.photoSheets));
@@ -107,7 +111,6 @@ export function liteOf(snap: Snapshot): Lite {
       const obj = awObjOf(c.url);
       if (obj) aw[obj] = c.id;
     }
-    const kmWhy = kmWhyOf(c);
     const basis: Omit<CostBasis, 'repairs'> = { fees: c.fees, vat: c.vat, city: c.city };
     const key = JSON.stringify(basis);
     let i = index.get(key);
@@ -125,11 +128,12 @@ export function liteOf(snap: Snapshot): Lite {
       conf: c.conf ?? c.later?.conf ?? null,
       comps: c.compsTotal,
       ...(c.average ? { avg: true as const } : {}),
+      ...(c.forecast ? { fc: c.forecast } : {}),
       ...((c.conf ?? c.later?.conf) === 'low' ? { why: lowWhy(c.valueNotes, c.house) } : {}),
       maxBid: c.maxBid ?? c.later?.maxBid ?? null,
       ...(c.usual ? { usual: c.usual } : {}),
       none: c.none,
-      ...(kmWhy ? { kmWhy } : {}),
+      ...(c.forecast?.km !== undefined ? { kmWhy: kmWhyOf(c) } : {}),
       make: c.make,
       year: c.year,
       km: c.km,

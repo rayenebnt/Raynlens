@@ -13,11 +13,11 @@ import { priceOfCost } from './car/parts';
 // to the final hammer price (sample figures until the recorded results); and where the data comes from. What a reader
 // needs first is in view; the rest waits behind « Voir le détail ».
 
-type Def = 'verdict' | 'max' | 'total' | 'profit' | 'resale' | 'match' | 'costs' | 'likely' | 'recent' | 'conf';
+type Def = 'verdict' | 'max' | 'total' | 'profit' | 'resale' | 'match' | 'fc' | 'costs' | 'likely' | 'recent' | 'conf';
 /** The verdict and its three figures, in the car page's order, then what the resale value rests on. */
 const MAIN: Def[] = ['verdict', 'max', 'total', 'profit', 'resale'];
 /** The rest, behind « Voir le détail »: how cars are matched first, then the costs and what else a reader may check. */
-const DETAIL: Def[] = ['match', 'costs', 'likely', 'recent', 'conf'];
+const DETAIL: Def[] = ['match', 'fc', 'costs', 'likely', 'recent', 'conf'];
 const BARS: Record<Conf, number> = { high: 3, medium: 2, low: 1 };
 
 export function MethodPage() {
@@ -64,7 +64,7 @@ function here(k: Def, car: Valued, t: T, f: Fmt) {
     case 'total':
       return <Tpl text={t('me.total.s')} parts={{ aed: v(f.aed(total)) }} />;
     case 'resale':
-      return <Tpl text={t(car.average ? 'av.me' : 'me.resale.s', { n: car.compsTotal, aed: '{aed}' })} parts={{ aed: v(f.aed(car.resale)) }} />;
+      return <Tpl text={t(car.forecast ? 'fc.me' : car.average ? 'av.me' : 'me.resale.s', { n: car.compsTotal, aed: '{aed}' })} parts={{ aed: v(f.aed(car.resale)) }} />;
     case 'likely':
       return t('me.likely.s');
     case 'recent':
@@ -80,6 +80,7 @@ function here(k: Def, car: Valued, t: T, f: Fmt) {
     case 'conf':
       return <Tpl text={t('me.conf.s')} parts={{ conf: <b>{t(`conf.${car.conf}`)}</b> }} />;
     case 'match':
+    case 'fc':
       return null;
   }
 }
@@ -134,7 +135,7 @@ function DefItem({ k, n, car }: { k: Def; n: number; car: Valued }) {
       </h3>
       <div className="medef__b">
         <p>{t(`me.${k}.d`, { date: f.long(RECORDING_SINCE) })}</p>
-        {k !== 'match' && <p className="medef__here">{here(k, car, t, f)}</p>}
+        {k !== 'match' && k !== 'fc' && <p className="medef__here">{here(k, car, t, f)}</p>}
       </div>
     </li>
   );

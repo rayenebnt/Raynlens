@@ -8,7 +8,7 @@ import { RESALE_NAMES } from '../../lib/snapshot';
 import { sameAs } from '../../lib/same';
 
 // How cars identical to this one sold lately (collector/src/recent.ts): the same model, built at most a year apart, in
-// the same band of mileage. In the words each source allows: a car whose auction ended, on Emirates Auction or Al
+// the same band of mileage; or, when the car's max bid comes from others of its model, those. In the words each source allows: a car whose auction ended, on Emirates Auction or Al
 // Wataneya, gives its last bid, not a confirmed sale (the seller still has to approve it), and "at least" that much when it
 // was read just before the close; a listing that left a resale site (Cars24, CarSwitch) was sold or taken down, most likely
 // sold when a buyer had reserved it. Everyone sees them, the visitor included: only the car's own max bid stays for the paid
@@ -25,14 +25,16 @@ const aedRange = (low: number, high: number, f: Fmt, lang: Lang) => {
 
 export function RecentSales({ car }: { car: Car }) {
   const { t, f, lang } = useApp();
-  // A car with no make, model or year, one that does not run, or one without a mileage to trust has no identical car.
-  if (car.none === 'unknown_car' || car.none === 'not_comparable' || car.none === 'no_km') return null;
+  // A car with no make, model or year, or one that does not run, has no identical car.
+  if (car.none === 'unknown_car' || car.none === 'not_comparable') return null;
   const r = car.recent;
   const max = maxBidOf(car);
-  const nResults = r?.resultsAll ?? 0;
+  // The closest of its model at auction, of other years or mileages, that its max bid rests on (lib/car.ts Usual).
+  const near = r?.usual?.near ?? [];
+  const nResults = near.length ? 0 : (r?.resultsAll ?? 0);
   const nGone = r?.departuresAll ?? 0;
   // Nothing sold yet, at auction or on a resale site: nothing to show.
-  if (!nResults && !nGone) return null;
+  if (!nResults && !nGone && !near.length) return null;
   return (
     <section className="sec rsales" aria-labelledby="rs-title">
       <div className="sec__head">
@@ -40,7 +42,29 @@ export function RecentSales({ car }: { car: Car }) {
           {t('rs.title')}
         </h2>
       </div>
-      <p className="rsales__sub">{t('rs.sub', sameAs(car, t, f))}</p>
+      {(nResults > 0 || nGone > 0) && <p className="rsales__sub">{t('rs.sub', sameAs(car, t, f))}</p>}
+
+      {near.length > 0 && (
+        <div className="blk">
+          <div className="blk__head">
+            <h3 className="lbl">{t('rs.auction')}</h3>
+          </div>
+          <p className="blk__how">
+            {t('us.near', { n: near.length })}
+            {max !== null && max > 0 && (
+              <>
+                {' '}
+                <Tpl text={t('rs.yourMax')} parts={{ aed: <b className="num"><Hide>{f.aed(max)}</Hide></b> }} />
+              </>
+            )}
+          </p>
+          <ResultsTable rows={near} caption={t('us.near', { n: near.length })} />
+          <p className="blk__src muted">
+            {t('rs.auctionHow')}
+            {near.some((x) => x.atLeast) && ` ${t('rs.leastHow')}`}
+          </p>
+        </div>
+      )}
 
       {nResults > 0 && (
         <div className="blk">
@@ -84,11 +108,11 @@ export function RecentSales({ car }: { car: Car }) {
   );
 }
 
-function ResultsTable({ rows }: { rows: AuctionResult[] }) {
+function ResultsTable({ rows, caption }: { rows: AuctionResult[]; caption?: string }) {
   const { t, f } = useApp();
   return (
     <table className="tbl tbl--sales">
-      <caption className="sr">{t('rs.auctionCap')}</caption>
+      <caption className="sr">{caption ?? t('rs.auctionCap')}</caption>
       <thead>
         <tr>
           <th scope="col">{t('rs.thDate')}</th>

@@ -171,7 +171,7 @@ test('no recent sales for a wreck, an unknown car or mileage, or a model none so
   assert.equal(recentSales(patrol({ km: 400 }), index), null, 'a mileage not believable on a 2019 car');
   assert.equal(recentSales(patrol({ model: 'X-TRAIL' }), index), null);
   const patrolView = { id: 999, house: 'ea' as const, make: 'NISSAN', model: 'PATROL', year: 2019, km: 110_000, specs: null };
-  assert.equal('recent' in withRecent({ ...patrolView, resale: { none: 'no_km' } } as Parameters<typeof withRecent>[0], index), false, 'a wrong meter');
+  assert.equal('recent' in withRecent({ ...patrolView, flags: ['wrong_odometer'], resale: { none: null } } as Parameters<typeof withRecent>[0], index), false, 'a wrong meter');
   assert.equal('recent' in withRecent({ ...patrolView, resale: { none: null } } as Parameters<typeof withRecent>[0], index), true);
   const view = { id: 999, house: 'ea' as const, make: 'NISSAN', model: 'X-TRAIL', year: 2019, km: null, specs: null, resale: { none: null } };
   assert.equal('recent' in withRecent(view as Parameters<typeof withRecent>[0], index), false, 'nothing added when none sold');
@@ -250,6 +250,33 @@ test('no usual auction price from cars of another kind, nor from last bids too f
   assert.equal(usual({ bid: 21_000 }, ...two), undefined);
 });
 
+test('for want of identical cars, the usual auction price comes from the closest of the model', () => {
+  const closed = [
+    lot(1, { odometer_km: 170_000, final_price: 17_000 }),
+    lot(2, { year: 2016, odometer_km: 140_000, final_price: 14_000 }),
+    lot(3, { year: 2014, odometer_km: 110_000, final_price: 11_000 }),
+    lot(4, { year: 2013, odometer_km: 110_000, final_price: 11_000 }),
+  ];
+  const usual = (o: Parameters<typeof patrol>[0], ...l: LotRow[]) => recentSales(patrol({ short: true, ...o }), indexRecent(l, [], NOW), NOW)?.usual;
+  // At 10 % a year and 2.5 % per 10,000 km: 19,789 (60,000 km more) · 20,720 (three years and 30,000 km) · 18,629 (five years).
+  // The last one is six years apart.
+  const v = usual({}, ...closed);
+  assert.deepEqual([v?.price, v?.count, v?.near?.map((x) => x.id)], [19_800, 3, [1, 2, 3]]);
+  assert.equal('name' in (v?.near?.[0] ?? {}), false, 'a sale as it is shown');
+  // Two identical ones: only they count.
+  const same = [lot(5, { odometer_km: 120_000, final_price: 20_000 }), lot(6, { odometer_km: 130_000, final_price: 20_600 })];
+  assert.deepEqual(usual({}, ...closed, ...same), { price: 20_800, count: 2 });
+  // Without a mileage, the lot is counted at the usual one for its age, 122,000 km; so is a sale without one: 150,000 km for 2017.
+  // 17,000 becomes 19,197 and 14,000 becomes 18,554.
+  const noKm = recentSales(patrol({ short: true, km: null }), indexRecent([closed[0]!, lot(7, { year: 2017, odometer_km: null, final_price: 14_000 })], [], NOW), NOW);
+  assert.deepEqual([noKm?.usual?.price, noKm?.usual?.near?.map((x) => x.id), noKm?.results, noKm?.departures], [18_900, [1, 7], [], []]);
+  assert.equal(recentSales(patrol({ km: null }), indexRecent(closed, [], NOW), NOW), null, 'only for a lot without a value');
+  // One car is not enough, and the same year without a mileage may be the lot itself.
+  assert.equal(usual({}, closed[0]!), undefined);
+  assert.equal(usual({ km: null }, closed[0]!, lot(8, { odometer_km: null, final_price: 17_000 })), undefined);
+  assert.equal(usual({}, closed[0]!, lot(9, { odometer_km: 175_000, final_price: 36_000 })), undefined, 'twice the price');
+});
+
 test('a view gets its usual auction price for want of identical cars for sale only', () => {
   const index = indexRecent([lot(1), lot(2, { odometer_km: 115_000 })], [], NOW);
   const view = { id: 999, house: 'ea' as const, make: 'NISSAN', model: 'PATROL', year: 2019, km: 110_000, specs: null, flags: [], repairs: null };
@@ -259,6 +286,9 @@ test('a view gets its usual auction price for want of identical cars for sale on
   assert.equal(seen({ repairs: { risks: ['no_start'] } })?.usual, undefined, 'a car that does not start');
   assert.equal(seen({ repairs: { risks: [] } })?.usual?.count, 2);
   assert.equal(seen({ flags: ['accident'] })?.usual, undefined);
+  assert.equal(seen({ km: null })?.usual?.count, 2, 'without a mileage');
+  assert.deepEqual([seen({ resale: { none: null } })?.resultsAll, seen({ flags: ['wrong_odometer'], resale: { none: null } })], [2, undefined], 'a meter said wrong matches nothing');
+  assert.equal(seen({ flags: ['wrong_odometer'] })?.usual?.near?.length, 2);
   assert.equal(seen({ price: null })?.usual?.count, 2, 'no bid yet');
   assert.equal(seen({ price: 900_000 })?.usual, undefined, 'its bid is already far above what the others reached');
 });

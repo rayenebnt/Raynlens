@@ -77,7 +77,7 @@ export const EN_S = {
   'pk.soonSub': 'Online lots, good and fair deals only, soonest first.',
   'pk.all': 'All the cars, by verdict',
   'pk.g.good': 'A margin of about 10% or more at the current bid.',
-  'pk.g.fair': 'A thin margin: worth it only if you stop at the max bid.',
+  'pk.g.fair': 'A thin margin, or a price that is not sure: worth it only if you stop at the max bid.',
   'pk.g.risky': 'Little or no margin after costs. Avoid it unless you know the model well.',
   'pk.groupNone': 'None with these filters.',
   'up.visitor': 'Verdicts are free for every car. Max bids and profits are in the full analysis, and your first one is free.',
@@ -188,10 +188,10 @@ export const EN_S = {
   'faq.1.a': 'No. Raynlens is an independent service, not affiliated with any auction house. You bid on the auction house site, as usual.',
   'faq.2.q': 'Where do the estimates come from?',
   'faq.2.a':
-    "The resale value comes from identical cars for sale on Cars24 and CarSwitch: the same model, built at most a year apart, with a similar mileage; their asking prices are brought to the year and mileage of the car. With fewer than two, Raynlens takes the average price of the model in the UAE (GCC Car Deals). Without that average price, it gives no resale value and no profit; the max bid then comes from what identical cars reach at auction, when there are at least two. The costs come from the lot's own terms: fees, VAT and loading, plus our estimates of the transfer and the transport. Repairs come from the lot's inspection report, priced from published UAE prices; without a report, from inspected cars like it.",
+    "The resale value comes from identical cars for sale on Cars24 and CarSwitch: the same model, built at most a year apart, with a similar mileage; their asking prices are brought to the year and mileage of the car. With fewer than two, Raynlens takes the average price of the model in the UAE (GCC Car Deals). Without that average price or without a known mileage, it makes a forecast from the closest listings of the same model, less 10% to be safe, and says so. The costs come from the lot's own terms: fees, VAT and loading, plus our estimates of the transfer and the transport. Repairs come from the lot's inspection report, priced from published UAE prices; without a report, from inspected cars like it.",
   'faq.3.q': 'How sure are the numbers?',
   'faq.3.a':
-    'They are estimates. Each analysis shows a confidence level, based on how many identical cars are for sale. Check the car before you bid.',
+    'They are estimates. Each analysis shows a confidence level, based on how many identical cars are for sale; a forecast is always of low confidence. Check the car before you bid.',
   'faq.4.q': 'What is the free analysis?',
   'faq.4.a': 'When you sign up, you can open one full analysis of your choice, free. The verdicts of every car stay free.',
   'faq.5.q': 'Which cars do you cover?',
@@ -290,7 +290,7 @@ export const FR_S: Record<SKey, string> = {
   'pk.soonSub': "Lots en ligne, bonnes et correctes affaires seulement, les plus proches d'abord.",
   'pk.all': 'Toutes les voitures, par verdict',
   'pk.g.good': "Une marge d'environ 10 % ou plus à l'enchère actuelle.",
-  'pk.g.fair': "Une marge faible : intéressant seulement si vous vous arrêtez à l'enchère max.",
+  'pk.g.fair': "Une marge faible, ou un prix peu sûr : intéressant seulement si vous vous arrêtez à l'enchère max.",
   'pk.g.risky': 'Peu ou pas de marge après frais. À éviter, sauf si vous connaissez bien le modèle.',
   'pk.groupNone': 'Aucune avec ces filtres.',
   'up.visitor': "Les verdicts sont gratuits pour chaque voiture. L'enchère max et le profit sont dans l'analyse complète, et la première est offerte.",
@@ -396,10 +396,10 @@ export const FR_S: Record<SKey, string> = {
   'faq.1.a': "Non. Raynlens est un service indépendant, non affilié aux maisons de vente. Vous enchérissez sur le site de la maison de vente, comme d'habitude.",
   'faq.2.q': "D'où viennent les estimations ?",
   'faq.2.a':
-    "La valeur de revente vient des voitures identiques en vente sur Cars24 et CarSwitch : même modèle, à un an près, de kilométrage comparable ; leurs prix demandés sont ramenés à l'année et au kilométrage de la voiture. S'il y en a moins de deux, Raynlens prend le prix moyen du modèle aux Émirats (GCC Car Deals). Sans ce prix moyen, il ne donne ni prix de revente ni profit ; l'enchère max vient alors de ce que des voitures identiques atteignent aux enchères, s'il y en a au moins deux. Les frais viennent des conditions du lot : commission, TVA et chargement, plus nos estimations du transfert et du transport. Les réparations viennent du rapport d'inspection du lot, chiffrées avec des prix publiés aux Émirats ; sans rapport, de voitures inspectées comparables.",
+    "La valeur de revente vient des voitures identiques en vente sur Cars24 et CarSwitch : même modèle, à un an près, de kilométrage comparable ; leurs prix demandés sont ramenés à l'année et au kilométrage de la voiture. S'il y en a moins de deux, Raynlens prend le prix moyen du modèle aux Émirats (GCC Car Deals). Sans ce prix moyen, ou sans kilométrage connu, il fait une prévision d'après les annonces du même modèle les plus proches, moins 10 % par prudence, et le dit. Les frais viennent des conditions du lot : commission, TVA et chargement, plus nos estimations du transfert et du transport. Les réparations viennent du rapport d'inspection du lot, chiffrées avec des prix publiés aux Émirats ; sans rapport, de voitures inspectées comparables.",
   'faq.3.q': 'Les chiffres sont-ils sûrs ?',
   'faq.3.a':
-    "Ce sont des estimations. Chaque analyse affiche un niveau de confiance, selon le nombre de voitures identiques en vente. Vérifiez la voiture avant d'enchérir.",
+    "Ce sont des estimations. Chaque analyse affiche un niveau de confiance, selon le nombre de voitures identiques en vente ; une prévision a toujours une confiance faible. Vérifiez la voiture avant d'enchérir.",
   'faq.4.q': "Qu'est-ce que l'analyse gratuite ?",
   'faq.4.a': "À l'inscription, vous ouvrez une analyse complète au choix, gratuitement. Les verdicts de toutes les voitures restent gratuits.",
   'faq.5.q': 'Quelles voitures couvrez-vous ?',

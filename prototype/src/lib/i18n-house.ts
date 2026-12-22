@@ -24,7 +24,7 @@ export const EN_H = {
   'bandShort.noPrice': 'No price',
   'pk.g.goodHall': 'A margin of about 10% or more at the starting price.',
   'pk.g.goodBoth': 'A margin of about 10% or more at the current bid or the starting price.',
-  'pk.g.noneNoPrice': 'Fewer than two identical cars for sale or at auction lately, no mileage to trust, a car that does not run, or no price yet: no max bid.',
+  'pk.g.noneNoPrice': 'No car of the model for sale or at auction lately, a car that does not run, or no price yet: no max bid.',
   'h.eaWhat': 'Lots close one by one',
   // How bids are made, online or in person in the hall (WayTags), and the two parts of the sales page.
   'way.online': 'Online',
@@ -198,7 +198,7 @@ export const FR_H: Record<HKey, string> = {
   'pk.g.goodHall': "Une marge d'environ 10 % ou plus à la mise à prix.",
   'pk.g.goodBoth': "Une marge d'environ 10 % ou plus à l'enchère actuelle ou à la mise à prix.",
   'pk.g.noneNoPrice':
-    "Moins de deux voitures identiques en vente ou aux enchères, pas de kilométrage fiable, une voiture qui ne roule pas, ou pas encore de prix : pas d'enchère max.",
+    "Aucune voiture du modèle en vente ni aux enchères, une voiture qui ne roule pas, ou pas encore de prix : pas d'enchère max.",
   'h.eaWhat': 'Les lots ferment un par un',
   'way.online': 'En ligne',
   'way.hall': 'En présentiel',

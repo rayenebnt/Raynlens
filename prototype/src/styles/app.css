@@ -2678,27 +2678,6 @@ svg {
   color: var(--ink-2);
   font-size: 13px;
 }
-/* The one identical car for sale when there are too few for a price (screens/car/parts.tsx, NoValue): year, km, price, site */
-.nv-comps {
-  display: grid;
-  gap: 2px;
-  border-block: 1px solid var(--line);
-}
-.nv-comps li {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  column-gap: 12px;
-  padding-block: 8px;
-  font-size: 14px;
-}
-.nv-comps li + li {
-  border-top: 1px solid var(--line);
-}
-.nv-comps small {
-  grid-column: 1 / -1;
-  color: var(--ink-2);
-  font-size: 12px;
-}
 .blk__src {
   font-size: 12px;
 }

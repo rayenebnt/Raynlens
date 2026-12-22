@@ -97,18 +97,20 @@ export type Confidence = 'high' | 'medium' | 'low';
 /**
  * A value compares a car with identical cars for sale: the same make and model, built at most a year apart
  * (IDENTICAL_YEARS), in the same band of mileage (identicalTo); with fewer than two, with the average price of its model
- * and year, when it is known (AverageUsed). no_km: the auction gives no mileage to trust, so no band; not_enough: fewer than
- * two identical cars for sale (`count` and `comps` hold the one there is), and no average price. no_price: the site's own
- * reason, for a car of a live sale with no price yet (no starting price, no bid); no_bid: an Al Wataneya vehicle with no
- * bid yet: its value gives the highest bid to make.
+ * and year, when it is known (AverageUsed); else, or without a mileage to trust, it is a forecast from the closest cars of
+ * the model for sale (ForecastUsed). odd_km: it has hardly been driven for its age, so that no car for sale is like it.
+ * not_enough: not even one car of the model, nor an average price, FORECAST_YEARS around its year. no_price: the site's own reason, for a car of a live sale with no price yet (no starting price, no bid); no_bid: an
+ * Al Wataneya vehicle with no bid yet: its value gives the highest bid to make.
  */
-export type NoValue = 'unknown_car' | 'not_comparable' | 'no_km' | 'not_enough' | 'no_price' | 'no_bid';
-export type ValueNote = 'imported' | 'condition' | 'few' | 'average' | 'high_km' | 'flood' | 'no_start';
+export type NoValue = 'unknown_car' | 'not_comparable' | 'odd_km' | 'not_enough' | 'no_price' | 'no_bid';
+export type ValueNote = 'imported' | 'condition' | 'few' | 'average' | 'closest' | 'no_km' | 'high_km' | 'flood' | 'no_start';
 
 /** Bands of mileage 50,000 km wide, then a single one from 200,000 km (collector/src/compare.ts). */
 export const KM_BAND = 50_000;
 export const KM_TOP = 200_000;
 export const IDENTICAL_YEARS = 1;
+/** A forecast looks for the closest cars this many years around the lot's. */
+export const FORECAST_YEARS = 7;
 /** The cars identical to one built in `year` with `km` on the clock: their years and their band of mileage (k2 null: no end). */
 export function identicalTo(year: number, km: number) {
   const k1 = Math.floor(Math.min(km, KM_TOP) / KM_BAND) * KM_BAND;
@@ -162,17 +164,36 @@ export interface AverageUsed {
   adjusted: number | null;
 }
 
+/**
+ * What a forecast counts with (collector/src/compare.ts): the middle of the prices of the closest cars of the model for
+ * sale, four at most, whatever their mileage and FORECAST_YEARS around the lot's year, each brought to the lot; with fewer
+ * than two, the average price of the model too. Its confidence is always low.
+ */
+export interface ForecastUsed {
+  /** The share taken off that price, to be safe: 0.1, or 0.2 when the lot's mileage is not known. */
+  cut: number;
+  /** The mileage the lot is counted at when its own is not known, or cannot be true: the usual one for its age. */
+  km?: number;
+  /** No car of its model is for sale: the closest are of its series, with another engine (a C 200 for a C 280). */
+  series?: true;
+  /** Two prices only, more than twice apart: the lower one counts, not their middle. */
+  lower?: true;
+}
+
 export interface ResaleValue {
   value: number | null;
   low: number | null;
   high: number | null;
+  /** The identical cars found; for a forecast, the closest cars it rests on. */
   count: number;
   conf: Confidence | null;
   none: NoValue | null;
   notes: ValueNote[];
   comps: Comparable[];
-  /** With fewer than two identical cars: the average price that stands in for them. */
+  /** With fewer than two of them: the average price that stands in. */
   average?: AverageUsed;
+  /** The value is a forecast. */
+  forecast?: ForecastUsed;
 }
 
 /**
@@ -226,6 +247,8 @@ export interface Departure {
 export interface UsualPrice {
   price: number | null;
   count: number;
+  /** For want of two identical ones, the closest of the model it rests on, of other years or mileages. */
+  near?: AuctionResult[];
 }
 
 /** How cars like a lot sold lately: the closest of each kind (four at most), how many in all, the range of the results. */
@@ -238,7 +261,7 @@ export interface RecentSales {
   departuresAll: number;
   reservedAll: number;
   soldAll?: number;
-  /** For a lot without a resale value for want of identical cars for sale: how high to bid, from the results. */
+  /** For a lot without a resale value, no car of its model being for sale: how high to bid, from the results. */
   usual?: UsualPrice;
 }
 

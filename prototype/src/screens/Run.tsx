@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { CALENDAR_HREF, cx, lotHref, useApp, type Route } from '../lib/app';
-import { basisOf, heavyOf, isEarly, isPastUsual, isUsual, isUsualEarly, isValued, kmWhyOf, stopAt, type Car, type Usual, type Valued } from '../lib/data';
+import { basisOf, heavyOf, isEarly, isPastUsual, isUsual, isUsualEarly, isValued, stopAt, type Car, type Usual, type Valued } from '../lib/data';
 import { isStill } from '../lib/fx';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { noonOf } from '../lib/sales';
 import { isFresh, isPushed, setRunPaused, useRun, useRunPaused, type Run, type RunLot } from '../lib/run';
-import { BandChip, BandIcon, Icon, More, SpecsTag } from '../components/bits';
+import { approx, BandChip, BandIcon, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
 import { basisText } from '../components/average';
@@ -122,7 +122,7 @@ function MiniVerdict({ lot, words = false }: { lot: RunLot; words?: boolean }) {
     <span className={cx('rmv num', band && `is-${band}`)}>
       {band && <BandIcon band={band} />}
       {words && band && <span>{t(`band.${band}`)} ·</span>}
-      <Hide>{t('run.max', { aed: f.aed(c.maxBid) })}</Hide>
+      <Hide>{t('run.max', { aed: approx(c) + f.aed(c.maxBid) })}</Hide>
     </span>
   );
 }
@@ -642,19 +642,17 @@ export function LiveTiles({ car: c }: { car: Car }) {
   const max = stopAt(c);
   const heavy = heavyOf(c).length > 0;
   const r = heavy ? null : c.repairs;
-  // No mileage: the reason the house gives (no key, a wrong meter), as on the car's page.
-  const kmWhy = v ? null : kmWhyOf(c);
   return (
     <div className="rtiles">
       <div className="rtile is-resale">
         <p className="lbl">{t('b.resale')}</p>
         <p className={cx('rtile__v num', !v && 'is-none')}>{v ? <Hide>{f.aed(v.resale)}</Hide> : '—'}</p>
         <p className="rtile__s">
-          {v ? basisText(v, t) : kmWhy ? t(`run.why.km_${kmWhy}`) : t(`run.why.${c.none ?? 'no_km'}`)}
+          {v ? basisText(v, t) : t(`run.why.${c.none ?? 'not_enough'}`)}
         </p>
       </div>
       <div className="rtile is-max">
-        <p className="lbl">{t('v.maxBid')}</p>
+        <p className="lbl">{t(c.forecast ? 'fc.max' : 'v.maxBid')}</p>
         <p className={cx('rtile__v num', max === null && 'is-none')}>{max !== null ? <Hide>{f.aed(max)}</Hide> : '—'}</p>
         <p className="rtile__s">{v ? t('run.maxSub', { pct: f.share(TARGET_MARGIN) }) : t(max !== null ? 'us.hint' : 'run.noResale')}</p>
       </div>

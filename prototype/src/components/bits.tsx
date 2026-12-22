@@ -279,11 +279,14 @@ export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
   );
 }
 
+/** Before a max bid that is a forecast, in the lists: « max ≈ 12,000 ». */
+export const approx = (car: Pick<Car, 'forecast'>) => (car.forecast ? '\u2248\u00a0' : '');
+
 /**
  * A car's verdict in a list: its word, and under it the max bid (with no bid yet on Al Wataneya, the max bid to make),
- * blurred while the analysis is locked and red once the bid has gone past it. A car whose max bid comes from other
- * auctions says that its profit is unknown. A car of a live sale with no price yet, or without a reliable resale value, has
- * no max to give. `max`: false for the word alone.
+ * blurred while the analysis is locked and red once the bid has gone past it; « ≈ » before a forecast. A car whose max bid
+ * comes from other auctions says that its profit is unknown. A car of a live sale with no price yet, or without a reliable
+ * resale value, has no max to give. `max`: false for the word alone.
  */
 export function VerdictTag({ car, max = true, className }: { car: Car; max?: boolean; className?: string }) {
   const { t, f } = useApp();
@@ -299,7 +302,7 @@ export function VerdictTag({ car, max = true, className }: { car: Car; max?: boo
       </span>
       {max && amount > 0 && (
         <span className={cx('vt__m num', over && 'is-over')}>
-          <Tpl text={t('vt.max')} parts={{ aed: <Hide>{f.aed(amount)}</Hide> }} />
+          <Tpl text={t('vt.max')} parts={{ aed: <Hide>{approx(car) + f.aed(amount)}</Hide> }} />
         </span>
       )}
     </span>

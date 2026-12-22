@@ -16,7 +16,7 @@ import {
   type CostBasis,
   type DepositRule,
 } from './money.ts';
-import type { AverageUsed, City, Comparable, Confidence, Fees, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, ResaleValue, SnapshotLot, ValueNote } from './lot.ts';
+import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, ResaleValue, SnapshotLot, ValueNote } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
 
 export type { House } from './lot.ts';
@@ -154,10 +154,12 @@ export interface Car {
   /** How cars like it sold lately: at auction, and on the resale sites. Null when none did, or for a car that does not run. */
   recent: RecentSales | null;
   comps: Comp[];
-  /** All the comparables used. */
+  /** All the comparables used: the identical cars, or for a forecast, the closest ones. */
   compsTotal: number;
   /** With fewer than two of them: the average price of its model, that the value rests on too. */
   average: AverageUsed | null;
+  /** Its value, and so its max bid, is a forecast from the closest cars of its model (lib/lot.ts). */
+  forecast: ForecastUsed | null;
   conf: Conf | null;
   valueNotes: ValueNote[];
   none: NoValue | null;
@@ -191,13 +193,16 @@ export interface Car {
 export type Later = Pick<Valued, 'resale' | 'low' | 'high' | 'conf' | 'maxBid'>;
 
 /**
- * How high to bid for a car without a resale value, from its house's and the other houses' last bids on identical cars
- * (collector/src/recent.ts): too few of them are for sale to know what it resells for, so no profit and no verdict.
+ * How high to bid for a car without a resale value, from its house's and the other houses' last bids on identical cars, or
+ * on others of its model (collector/src/recent.ts): none is for sale to know what it resells for, so no profit and no
+ * verdict.
  */
 export interface Usual {
   maxBid: number;
   /** The different cars it rests on. */
   count: number;
+  /** They are the closest of its model, not identical ones: other years or mileages. */
+  near: boolean;
   /** The server left the amount out (no paid plan): `maxBid` is a stand-in, never shown. */
   hidden: boolean;
 }
@@ -320,7 +325,7 @@ function usualOf(l: SnapshotLot, step: number): Usual | null {
   const u = l.recent?.usual;
   if (!u || l.resale.none !== 'not_enough') return null;
   const maxBid = u.price === null ? standInPrice(l.price) : Math.floor(u.price / step) * step;
-  return maxBid > 0 ? { maxBid, count: u.count, hidden: u.price === null } : null;
+  return maxBid > 0 ? { maxBid, count: u.count, near: !!u.near?.length, hidden: u.price === null } : null;
 }
 
 /** A lot of the collected data as a car, analysed at its current bid. */
@@ -399,6 +404,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     comps: r.comps,
     compsTotal: r.count,
     average: r.average ?? null,
+    forecast: r.forecast ?? null,
     conf: null,
     valueNotes: r.notes,
     none: unpriced && r.value !== null ? (tender ? 'no_bid' : 'no_price') : (r.none ?? 'not_enough'),
@@ -502,17 +508,15 @@ export const fixesOf = (r: Repairs) => r.lines.filter((l) => l.kind === 'fix' &&
 /** Marhaba: the damage it declares that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
 export const heavyOf = (c: Pick<Car, 'house' | 'defects'>) => (c.house === 'mh' ? c.defects : []);
 
-/** Why a car has no mileage to compare on, when its house says why: a meter it says is wrong, or no key to read it with. */
-export type KmWhy = 'wrong' | 'keys';
-
 /**
- * The reason, for a car with no value for want of a mileage: its house says its meter is wrong, or it is sold without a
- * key and gives no mileage, its meter not read. Null when the house gives no reason.
+ * Why a car is counted at the usual mileage for its age: its house says its meter is wrong, or gives a mileage that cannot
+ * be true (a typing error); it is sold without a key, its meter not read; or no mileage is given (or 0 km).
  */
-export function kmWhyOf(c: Pick<Car, 'none' | 'km' | 'keys' | 'flags'>): KmWhy | null {
-  if (c.none !== 'no_km') return null;
+export type KmWhy = 'wrong' | 'odd' | 'keys' | 'none';
+export function kmWhyOf(c: Pick<Car, 'km' | 'keys' | 'flags'>): KmWhy {
   if (c.flags.includes('wrong_odometer')) return 'wrong';
-  return c.km === null && c.keys !== null && /no keys/i.test(c.keys) ? 'keys' : null;
+  if (c.km) return 'odd';
+  return c.keys !== null && /no keys/i.test(c.keys) ? 'keys' : 'none';
 }
 
 /** The sentence of the total cost that says where its repairs come from, on the site and in the extension. */

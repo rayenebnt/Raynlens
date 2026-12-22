@@ -5,7 +5,7 @@ import { COMPARE_HREF, cx, lotHref, PRICING_HREF, SALE_HREF, useApp } from '../l
 import { COMPARE_MAX } from '../lib/compare';
 import { looseAed as loose } from '../lib/i18n';
 import { useEvery } from '../lib/time';
-import { CarTime, HouseMark, Icon, VerdictTag } from '../components/bits';
+import { approx, CarTime, HouseMark, Icon, VerdictTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked } from '../components/lock';
 import { CarMeta, PriceAmount, priceLabel } from './list/model';
@@ -179,7 +179,7 @@ export function CompareView({ panel = false, sees }: { panel?: boolean; sees?: (
           ) : (
             <>
               <b className={cx('cmpt__a num', !x.locked && !x.noBid && x.car.bid > x.max && 'is-neg')}>
-                <Hide>{loose(f.aed(x.max))}</Hide>
+                <Hide>{approx(x.car) + loose(f.aed(x.max))}</Hide>
               </b>
             </>
           ),

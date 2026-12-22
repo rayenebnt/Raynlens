@@ -1,4 +1,5 @@
 import type { Valued } from '../lib/car';
+import { fcHint } from '../lib/forecast';
 import type { T } from '../lib/i18n';
 import { AVERAGES } from '../lib/lot';
 
@@ -19,6 +20,11 @@ export const AVERAGE_CREDIT = {
 /** What `t` puts in place of the two, for Tpl to swap: they stay as they are in the sentence. */
 export const CREDIT_KEYS = { src: '{src}', lic: '{lic}' };
 
-/** What a resale value rests on, in a few words under it: the identical cars, or the average price of the model. */
-export const basisText = (car: Pick<Valued, 'average' | 'compsTotal'>, t: T) =>
-  car.average ? t(car.compsTotal ? 'av.hint1' : 'av.hint') : t('v.confHint', { n: car.compsTotal });
+/** What a resale value rests on, in a few words under it: the identical cars, the average price of the model, or for a
+ *  forecast, the closest cars of the model. */
+export const basisText = (car: Valued, t: T) =>
+  car.forecast
+    ? fcHint(car, car.forecast, t)
+    : car.average
+      ? t(car.compsTotal ? 'av.hint1' : 'av.hint')
+      : t('v.confHint', { n: car.compsTotal });

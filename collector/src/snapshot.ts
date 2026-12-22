@@ -245,8 +245,8 @@ for (const [house, list] of [
   console.log(
     `snapshot: ${house} ${list.length} lots · ${valued.length} with a resale value ` +
       `(${valued.filter((l) => l.resale.conf === 'high').length} high, ${valued.filter((l) => l.resale.conf === 'medium').length} medium, ` +
-      `${valued.filter((l) => l.resale.conf === 'low').length} low) · no value: ${why('unknown_car')} car unknown, ` +
-      `${why('not_comparable')} not comparable, ${why('no_km')} mileage unknown, ${why('not_enough')} fewer than two identical cars`,
+      `${valued.filter((l) => l.resale.conf === 'low').length} low, of which ${valued.filter((l) => l.resale.forecast).length} forecasts) · ` +
+      `no value: ${why('unknown_car')} car unknown, ${why('not_comparable')} not comparable, ${why('odd_km')} hardly driven, ${why('not_enough')} no car of the model for sale`,
   );
 }
 const { totals } = recentIndex;

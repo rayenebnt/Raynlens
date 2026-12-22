@@ -118,7 +118,8 @@ export function createAccess(feed: Feed, now = () => Date.now()) {
       high: null,
       conf: null,
       comps: [],
-      // The average price of its model gives the value too: only where it comes from stays.
+      // The average price of its model gives the value too: only where it comes from stays. That the value is a forecast,
+      // and on how many cars, stays too (`forecast` holds no amount).
       ...(average ? { average: { ...average, price: null, adjusted: null } } : {}),
     };
     return { ...l, resale, pub: { ...pub, hidden: true } };

@@ -5,7 +5,7 @@ export const EN_R = {
   'band.none': 'No reliable price',
   'bandShort.none': 'No value',
   'stat.none': 'No reliable price',
-  'pk.g.none': 'Fewer than two identical cars for sale or at auction lately, no mileage to trust, or a car that does not run: no max bid.',
+  'pk.g.none': 'No car of the model for sale or at auction lately, or a car that does not run: no max bid.',
   'specs.IMPORT': 'Import',
   'specs.NA': 'Not given',
   'city.alain': 'Al Ain',
@@ -30,15 +30,10 @@ export const EN_R = {
   'nv.title': 'No reliable price',
   'nv.unknown_car': "The site does not give this car's make, model or year.",
   'nv.not_comparable': 'Sold for parts, without papers, without an engine or not working: the prices of cars that run do not apply.',
-  'nv.no_km':
-    'The auction gives no mileage to trust for this car. Raynlens only compares identical cars with a similar mileage: without a mileage, there is no reliable price, and no max bid.',
-  'nv.km_keys':
-    'Sold without a key: {house} could not read its odometer. Raynlens only compares identical cars with a similar mileage: without a mileage, there is no reliable price, and no max bid.',
-  'nv.km_wrong':
-    '{house} says the odometer of this car is wrong. Raynlens only compares identical cars with a similar mileage: without a mileage to trust, there is no reliable price, and no max bid.',
+  'nv.odd_km':
+    'Its odometer says {km}, for a car of {year}: it is almost new, or the odometer is wrong. No car like it is for sale: no resale value, and no max bid.',
   'nv.not_enough':
-    'Not enough identical cars for sale to give a reliable price. At least 2 are needed: {name} from {y1} to {y2}, {kms}. {n|zero:None is for sale right now.|one:Only one is for sale right now.|other:# are for sale right now.}',
-  'nv.aloneCap': 'The identical car for sale',
+    'No {name} from {y1} to {y2} is for sale on Cars24 or CarSwitch, and its average price is not known: no resale value, and no max bid.',
   'nv.next': 'Below: the details, the fees on top of the price and the deposit, from the lot page.',
   'b.compsSrc': 'Asking prices on Cars24 and CarSwitch: a car often sells for less than its asking price, and a private sale usually goes lower.',
   'b.compGone': 'No longer listed',
@@ -246,7 +241,7 @@ export const FR_R: Record<RKey, string> = {
   'band.none': 'Pas de prix fiable',
   'bandShort.none': 'Sans valeur',
   'stat.none': 'Pas de prix fiable',
-  'pk.g.none': "Moins de deux voitures identiques en vente ou aux enchères, pas de kilométrage fiable, ou une voiture qui ne roule pas : pas d'enchère max.",
+  'pk.g.none': "Aucune voiture du modèle en vente ni aux enchères, ou une voiture qui ne roule pas : pas d'enchère max.",
   'specs.IMPORT': 'Import',
   'specs.NA': 'Non précisées',
   'city.alain': 'Al Ain',
@@ -271,15 +266,10 @@ export const FR_R: Record<RKey, string> = {
   'nv.title': 'Pas de prix fiable',
   'nv.unknown_car': "Le site ne donne pas la marque, le modèle ou l'année de cette voiture.",
   'nv.not_comparable': "Vendue pour pièces, sans papiers, sans moteur ou hors d'usage : les prix des voitures qui roulent ne s'appliquent pas.",
-  'nv.no_km':
-    "Le site d'enchères ne donne pas de kilométrage fiable pour cette voiture. Raynlens ne compare qu'avec des voitures identiques, de kilométrage comparable : sans kilométrage, pas de prix fiable, ni d'enchère max.",
-  'nv.km_keys':
-    "Vendue sans clé : {house} n'a pas pu relever son compteur. Raynlens ne compare qu'avec des voitures identiques, de kilométrage comparable : sans kilométrage, pas de prix fiable, ni d'enchère max.",
-  'nv.km_wrong':
-    "{house} signale que le compteur de cette voiture est faux. Raynlens ne compare qu'avec des voitures identiques, de kilométrage comparable : sans kilométrage fiable, pas de prix fiable, ni d'enchère max.",
+  'nv.odd_km':
+    "Son compteur indique {km}, pour une voiture de {year} : elle est presque neuve, ou son compteur est faux. Rien de comparable n'est en vente : pas de valeur de revente, ni d'enchère max.",
   'nv.not_enough':
-    'Pas assez de voitures identiques en vente pour donner un prix fiable. Il en faut au moins 2 : {name} de {y1} à {y2}, {kms}. {n|zero:Aucune en vente en ce moment.|one:Une seule en vente en ce moment.|other:# en vente en ce moment.}',
-  'nv.aloneCap': 'La voiture identique en vente',
+    "Aucune {name} de {y1} à {y2} n'est en vente sur Cars24 ou CarSwitch, et son prix moyen n'est pas connu : pas de valeur de revente, ni d'enchère max.",
   'nv.next': "Ci-dessous : la fiche, les frais en plus du prix et le dépôt, d'après la page du lot.",
   'b.compsSrc':
     'Prix demandés sur Cars24 et CarSwitch : une voiture se vend souvent moins cher que son prix affiché, et entre particuliers, encore plus bas.',

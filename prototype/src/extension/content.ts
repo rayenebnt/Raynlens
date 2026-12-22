@@ -23,7 +23,7 @@ import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { EXTENSION_SERVER, type House } from '../lib/snapshot';
 import { AVERAGES } from '../lib/lot';
-import { sameAs } from '../lib/same';
+import { fcFrom, fcKm, forecastYears } from '../lib/forecast';
 import { houseName } from '../lib/house';
 import { hasCriteria, missedOf, type Miss } from '../lib/criteria';
 import { isStill, ROLL_MS } from '../lib/fx';
@@ -664,6 +664,8 @@ function badgeUsual(id: string, usual: Usual, bid: number): string {
 }
 
 function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
+  // Before a max bid that is a forecast, as in the site's lists.
+  const about = lite?.lots[id]?.fc ? '\u2248\u00a0' : '';
   if (m.band === 'none') {
     return (
       `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t(`band.${unpriced ? UNPRICED[unpriced] : 'none'}`)}`)}">` +
@@ -673,21 +675,21 @@ function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
   const max = shows(id) && m.maxBid > 0 ? m.maxBid : null;
   // No bid yet (Al Wataneya): no score, the max bid to make.
   if (m.noBid) {
-    const said = [`Raynlens · ${t(m.unread ? 'band.unread' : 'band.noBid')}`, max === null ? '' : `${t('v.maxBid')} ${f.aed(max)}`].filter(Boolean).join(' · ');
+    const said = [`Raynlens · ${t(m.unread ? 'band.unread' : 'band.noBid')}`, max === null ? '' : `${t('v.maxBid')} ${about}${f.aed(max)}`].filter(Boolean).join(' · ');
     return (
       `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
       `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(m.unread ? 'bandShort.unread' : 'bandShort.noBid'))}</span>` +
-      (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.num(max))}</span>`) +
+      (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(about + f.num(max))}</span>`) +
       `</div>`
     );
   }
-  const label = [`Raynlens · ${t(`band.${m.band}`)}`, max === null ? '' : `${t('v.maxBid')} ${f.aed(max)}`].filter(Boolean).join(' · ');
+  const label = [`Raynlens · ${t(`band.${m.band}`)}`, max === null ? '' : `${t('v.maxBid')} ${about}${f.aed(max)}`].filter(Boolean).join(' · ');
   // With the effects on, a good deal on a value of some confidence gets a green edge.
   const glow = state.fx !== 'off' && m.band === 'good' && m.conf !== 'low' ? ' is-glow' : '';
   return (
     `<div class="badge is-${m.band}${glow}" ${langAttrs()} role="img" aria-label="${esc(label)}">${LOGO_SVG}` +
     `<span class="badge__sc">${bandSvg(m.band)}</span><span class="badge__lb">${esc(t(`bandShort.${m.band}`))}</span>` +
-    (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.num(max))}</span>`) +
+    (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(about + f.num(max))}</span>`) +
     `</div>`
   );
 }
@@ -842,10 +844,11 @@ const figHtml = (cls: string, label: string, hint: string, value: string, more =
   `<div class="fig ${cls}"><dt><span class="fig__k">${esc(label)}</span>${hint ? `<small class="fig__h">${hint}</small>` : ''}</dt>` +
   `<dd class="fig__v num">${value}</dd>${more}</div>`;
 
-/** The highest bid to make: it still leaves a 10 % margin, or it is what identical cars reach at auction (`hint`). */
-function maxHtml(max: number, locked: boolean, hint: 'fig.maxHint' | 'us.hint' = 'fig.maxHint'): string {
+/** The highest bid to make: it still leaves a 10 % margin, or it is what the same cars reach at auction (`hint`). It says so
+ *  when it is a forecast. */
+function maxHtml(lot: LiteLot, max: number, locked: boolean, hint: 'fig.maxHint' | 'us.hint' = 'fig.maxHint'): string {
   const none = max <= 0;
-  return figHtml('fig--max', t('v.maxBid'), none ? '' : esc(t(hint)), none ? '\u2014' : hider(locked)(f.aed(max)));
+  return figHtml('fig--max', t(lot.fc ? 'fc.max' : 'v.maxBid'), none ? '' : esc(t(hint)), none ? '\u2014' : hider(locked)(f.aed(max)));
 }
 
 /** What the buyer pays in all if they win the lot, and under it its three parts, the repairs among them. */
@@ -898,12 +901,27 @@ function sayHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
 /** The credit of the average prices, that their licence asks for: the publisher's name, linked to its study. */
 const AVERAGE_LINK = `<a class="srclink" href="${esc(AVERAGES.url)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(AVERAGES.name)}</a>`;
 
-/** What the value rests on: the identical cars for sale, or the average price of the model with its credit; for a value of
- *  low confidence, why to take it with care. */
+/** What the value rests on: the identical cars for sale, the average price of the model with its credit, or for a forecast
+ *  the closest cars of the model, and the mileage it counts the car at; for a value of low confidence, why to take it with
+ *  care. */
 function fromHtml(lot: LiteLot, m: Verdict): string {
   const low = m.conf === 'low';
-  const why = !low ? '' : lot.why === 'few' ? t('v.fewNote') : lot.why === 'average' ? t('av.note') : t(`w.conf.${lot.why ?? 'other'}`, { c: lot.comps });
-  const from = lot.avg ? fill(t(lot.comps ? 'av.from1' : 'av.from', { src: '{src}' }), { src: AVERAGE_LINK }) : esc(t('v.from', { n: lot.comps }));
+  const why = !low
+    ? ''
+    : lot.why === 'forecast'
+      ? lot.fc
+        ? fcKm(lot.fc, lot.kmWhy ?? 'none', houseName(HOUSE, t), t, f)
+        : ''
+      : lot.why === 'few'
+        ? t('v.fewNote')
+        : lot.why === 'average'
+          ? t('av.note')
+          : t(`w.conf.${lot.why ?? 'other'}`, { c: lot.comps });
+  const from = lot.fc
+    ? fill(fcFrom(lot.fc, lot.comps, !!lot.avg, t, f), { src: AVERAGE_LINK })
+    : lot.avg
+      ? fill(t(lot.comps ? 'av.from1' : 'av.from', { src: '{src}' }), { src: AVERAGE_LINK })
+      : esc(t('v.from', { n: lot.comps }));
   return `<p class="vfrom${low ? ' is-low' : ''}">${from}${why ? ` ${esc(why)}` : ''}</p>`;
 }
 
@@ -963,7 +981,7 @@ function verdictHtml(id: string, lot: LiteLot, m: Verdict, onPage: number | null
     wonHtml(id, lot) +
     critHtml(lot, priceOn(lot, onPage)) +
     sayHtml(lot, m, locked) +
-    `<dl class="figs">${maxHtml(m.maxBid, locked)}${costFigHtml(lot, m, locked, onPage)}${profitHtml(lot, m, locked)}</dl>` +
+    `<dl class="figs">${maxHtml(lot, m.maxBid, locked)}${costFigHtml(lot, m, locked, onPage)}${profitHtml(lot, m, locked)}</dl>` +
     fromHtml(lot, m)
   );
 }
@@ -984,17 +1002,16 @@ function usualHtml(id: string, lot: LiteLot, usual: Usual, m: Mark, onPage: numb
     wonHtml(id, lot) +
     critHtml(lot, priceOn(lot, onPage)) +
     say +
-    `<dl class="figs">${maxHtml(usual.maxBid, locked, 'us.hint')}${costFigHtml(lot, m, locked, onPage)}</dl>` +
-    `<p class="vfrom">${esc(t('us.profit'))} ${esc(t('us.from', { n: usual.count }))}</p>`
+    `<dl class="figs">${maxHtml(lot, usual.maxBid, locked, 'us.hint')}${costFigHtml(lot, m, locked, onPage)}</dl>` +
+    `<p class="vfrom">${esc(t('us.profit'))} ${esc(t(usual.near ? 'us.fromNear' : 'us.from', { n: usual.count }))}</p>`
   );
 }
 
-/** Why a lot has no resale value; for too few identical cars, which ones were looked for; for no mileage, why when the
- *  house says (no key, a wrong meter), as on the site's car page. */
+/** Why a lot has no resale value; with no car of its model for sale, which ones were looked for, as on the site's car page. */
 function noValueText(lot: LiteLot): string {
-  if (lot.none === 'not_enough' && lot.year !== null && lot.km !== null) return t('nv.not_enough', { ...sameAs(lot, t, f), n: lot.comps });
-  if (lot.none === 'no_km' && lot.kmWhy) return t(`nv.km_${lot.kmWhy}`, { house: houseName(HOUSE, t) });
-  return t(`nv.${lot.none === 'not_enough' || lot.none === null ? 'no_km' : lot.none}`);
+  if (lot.none === 'odd_km' && lot.year !== null && lot.km !== null) return t('nv.odd_km', { km: f.km(lot.km), year: lot.year });
+  if (lot.none === 'not_enough' && lot.year !== null) return t('nv.not_enough', { name: lot.name, ...forecastYears(lot.year) });
+  return t(`nv.${lot.none ?? 'unknown_car'}`);
 }
 
 /** In place of the verdict, for a car without a resale value nor a max bid: why, and what the car costs. */

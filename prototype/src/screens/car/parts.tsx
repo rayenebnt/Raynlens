@@ -45,11 +45,12 @@ import { RollHide, useFx } from '../../components/fx';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from '../../components/average';
 import { Unlock } from './Unlock';
 import { againText, branchText, endedNoBid, endRead, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
-import { RESALE_NAMES, type AverageUsed } from '../../lib/snapshot';
+import { fcFrom, fcKm, forecastYears } from '../../lib/forecast';
+import { RESALE_NAMES, type AverageUsed, type ForecastUsed } from '../../lib/snapshot';
 import { sameAs } from '../../lib/same';
 
 // The pieces of the car analysis (screen 4), from the lot page at its auction house and the identical cars for sale on the
-// resale sites (Cars24, CarSwitch).
+// resale sites (Cars24, CarSwitch), or the closest ones.
 // Inside <Locked on>, the paid figures blur and the advice gives way to the free analysis and the offers (screen 5).
 // A car without a resale value has no analysis to lock, unless its max bid comes from other auctions (UsualVerdict): its
 // page shows the lot's facts, fees and deposit.
@@ -507,7 +508,7 @@ export function CostFig({ car, parts = true }: { car: Car; parts?: boolean }) {
   );
 }
 
-/** The first figure: how high to bid. When it comes from other auctions, it says so. */
+/** The first figure: how high to bid. It says so when it is a forecast, or comes from other auctions. */
 export function MaxFig({ car }: { car: Car }) {
   const { t, f } = useApp();
   const max = maxBidOf(car) ?? 0;
@@ -515,7 +516,7 @@ export function MaxFig({ car }: { car: Car }) {
   return (
     <div className="fig fig--max">
       <dt>
-        <span className="fig__k">{t('v.maxBid')}</span>
+        <span className="fig__k">{t(car.forecast ? 'fc.max' : 'v.maxBid')}</span>
         {!none && <small className="fig__h">{t(isUsual(car) ? 'us.hint' : 'fig.maxHint')}</small>}
       </dt>
       <dd className="fig__v num">{none ? '\u2014' : <Hide>{f.aed(max)}</Hide>}</dd>
@@ -548,23 +549,28 @@ export function ProfitFig({ car }: { car: Valued }) {
   );
 }
 
-/** What the value rests on: the identical cars for sale, or the average price of the model with its credit; for a value of
- *  low confidence, why to take it with care. */
+/** What the value rests on: the identical cars for sale, the average price of the model with its credit, or for a forecast,
+ *  the closest cars of the model, and the mileage it counts the car at when its own is not known; for a value of low
+ *  confidence, why to take it with care. */
 export function ValueFrom({ car, more }: { car: Valued; more: boolean }) {
   const { t, f } = useApp();
   const low = car.conf === 'low';
   const said = car.valueNotes.includes('flood') || car.valueNotes.includes('no_start');
   const why = !low
     ? ''
-    : !said && car.average
-      ? t('av.note')
-      : !said && car.valueNotes.includes('few')
-        ? t('v.fewNote')
-        : watchText(car, { key: 'conf', level: 'fair' }, t, f);
+    : !said && car.forecast
+      ? fcKm(car.forecast, kmWhyOf(car), houseName(car.house, t), t, f)
+      : !said && car.average
+        ? t('av.note')
+        : !said && car.valueNotes.includes('few')
+          ? t('v.fewNote')
+          : watchText(car, { key: 'conf', level: 'fair' }, t, f);
   return (
     <div className="vfoot">
       <p className={cx('vfrom', low && 'is-low')}>
-        {car.average ? (
+        {car.forecast ? (
+          <Tpl text={fcFrom(car.forecast, car.compsTotal, !!car.average, t, f)} parts={AVERAGE_CREDIT} />
+        ) : car.average ? (
           <Tpl text={t(car.compsTotal ? 'av.from1' : 'av.from', CREDIT_KEYS)} parts={AVERAGE_CREDIT} />
         ) : (
           t('v.from', { n: car.compsTotal })
@@ -664,15 +670,15 @@ export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean 
 }
 
 /**
- * In place of the verdict, for a car with too few identical cars for sale to know what it resells for, when identical cars
- * ended their auction lately (lib/car.ts Usual): the bid not to go above, what the car costs, and that its profit is not
- * known. Above that bid, a red stop, as in a verdict.
+ * In place of the verdict, for a car with no car of its model for sale to know what it resells for, when identical cars or
+ * others of its model ended their auction lately (lib/car.ts Usual): the bid not to go above, what the car costs, and that
+ * its profit is not known. Above that bid, a red stop, as in a verdict.
  */
 export function UsualVerdict({ car, sum = false }: { car: Car & { usual: Usual }; sum?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const now = useNow();
-  const { maxBid, count } = car.usual;
+  const { maxBid, count, near } = car.usual;
   const open = isOpen(car, now);
   const past = open && isPastUsual(car);
   return (
@@ -695,7 +701,7 @@ export function UsualVerdict({ car, sum = false }: { car: Car & { usual: Usual }
       </dl>
       <div className="vfoot">
         <p className="vfrom">
-          {t('us.profit')} {t('us.from', { n: count })}
+          {t('us.profit')} {t(near ? 'us.fromNear' : 'us.from', { n: count })}
         </p>
         {!sum && <SeeCalc />}
       </div>
@@ -704,25 +710,17 @@ export function UsualVerdict({ car, sum = false }: { car: Car & { usual: Usual }
   );
 }
 
-/**
- * The reason a car has no resale value, in a sentence: for too few identical cars, which ones were looked for; for no
- * mileage, why the house gives none when it says (no key, a wrong meter).
- */
+/** The reason a car has no resale value, in a sentence: with no car of its model for sale, which ones were looked for. */
 export function noValueText(car: Car, t: T, f: Fmt, lang: Lang): string {
   if (car.none === 'not_comparable' && heavyOf(car).length > 0) return t('nv.heavyMh', { words: heavyWords(car, lang) });
-  if (car.none === 'not_enough') return t('nv.not_enough', { ...sameAs(car, t, f), n: car.compsTotal });
-  const why = kmWhyOf(car);
-  if (why) return t(`nv.km_${why}`, { house: houseName(car.house, t) });
-  return t(`nv.${car.none ?? 'no_km'}`);
+  if (car.none === 'odd_km' && car.year !== null && car.km !== null) return t('nv.odd_km', { km: f.km(car.km), year: car.year });
+  if (car.none === 'not_enough' && car.year !== null) return t('nv.not_enough', { name: car.name, ...forecastYears(car.year) });
+  return t(`nv.${car.none ?? 'unknown_car'}`);
 }
 
-/**
- * In place of the verdict, for a car without a resale value: why, what it costs in all all the same, and the one
- * identical car for sale if there is one.
- */
+/** In place of the verdict, for a car without a resale value: why, and what it costs in all all the same. */
 export function NoValue({ car, sum = false }: { car: Car; sum?: boolean }) {
   const { t, f, lang } = useApp();
-  const alone = car.none === 'not_enough' ? car.comps : [];
   return (
     <section className="verdict is-none" aria-labelledby="v-title">
       <header className="verdict__head">
@@ -735,21 +733,6 @@ export function NoValue({ car, sum = false }: { car: Car; sum?: boolean }) {
       <dl className="figs">
         <CostFig car={car} parts={!sum} />
       </dl>
-      {alone.length > 0 && (
-        <ul className="nv-comps" aria-label={t('nv.aloneCap')}>
-          {alone.map((c) => (
-            <li key={`${c.source}-${c.id}`}>
-              <Out className="c-link" href={c.url}>
-                <b>{[c.model, c.year, f.km(c.km)].filter(Boolean).join(' · ')}</b>
-              </Out>
-              <span className="num">
-                <Hide>{f.aed(c.price)}</Hide>
-              </span>
-              <small>{[RESALE_NAMES[c.source], c.city, goneText(c, t)].filter(Boolean).join(' · ')}</small>
-            </li>
-          ))}
-        </ul>
-      )}
       {!sum && (
         <div className="vfoot">
           <SeeCalc />
@@ -884,14 +867,16 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'km':
       return t('w.km.d', { km: car.km !== null ? f.km(car.km) : '' });
     case 'conf':
-      // What made the confidence low: an average price, two identical cars only, its mileage, or the car itself.
+      // What made the confidence low: a forecast, an average price, two identical cars only, its mileage, or the car itself.
       return car.valueNotes.includes('flood') || car.valueNotes.includes('no_start')
         ? t(car.house === 'mh' ? 'w.conf.declared' : 'w.conf.report')
-        : car.valueNotes.includes('average')
-          ? t('vn.average')
-          : car.valueNotes.includes('few')
-            ? t('w.conf.d', { c: car.compsTotal })
-            : t(car.valueNotes.includes('high_km') ? 'w.conf.km' : 'w.conf.other');
+        : car.forecast
+          ? t('vn.closest')
+          : car.valueNotes.includes('average')
+            ? t('vn.average')
+            : car.valueNotes.includes('few')
+              ? t('w.conf.d', { c: car.compsTotal })
+              : t(car.valueNotes.includes('high_km') ? 'w.conf.km' : 'w.conf.other');
     case 'noReport':
       if (car.repairs?.basis === 'damage') return t('w.noReport.damage');
       return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
@@ -1097,9 +1082,10 @@ export function MoreButton({ more, controls }: { more: ReturnType<typeof useMore
 }
 
 /** The average price a value rests on: for which years and mileage it stands, and what it gives for this car; then the one
- *  identical car for sale, if there is one, that counts as much as it does. */
+ *  identical car for sale, if there is one, that counts as much as it does (for a forecast, see ForecastHow). */
 function AverageHow({ car, average: a }: { car: Valued; average: AverageUsed }) {
   const { t, f } = useApp();
+  const km = car.forecast?.km ?? car.km ?? a.km;
   const own = a.years.length === 1 && a.years[0] === car.year;
   const years = a.years.length === 2 ? t('av.and', { a: a.years[0], b: a.years[1] }) : String(a.years[0]);
   // An average is no price to the dirham.
@@ -1113,16 +1099,41 @@ function AverageHow({ car, average: a }: { car: Valued; average: AverageUsed }) 
             year: car.year ?? '',
             years,
             km: f.km(a.km),
-            to: f.km(car.km ?? a.km),
+            to: f.km(km),
             price: '{price}',
             aed: '{aed}',
           })}
           parts={{ price: <Hide>{about(a.price)}</Hide>, aed: <Hide>{about(a.adjusted)}</Hide> }}
         />
       </p>
+      {!car.forecast && (
+        <p className="blk__how">
+          <Tpl
+            text={t('av.count', { n: car.compsTotal, low: '{low}', high: '{high}' })}
+            parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
+          />
+        </p>
+      )}
+    </>
+  );
+}
+
+/** How a forecast is worked out: the average price it counts, if it does, then the closest cars, brought to the year and
+ *  mileage of this one, and what is taken off to be safe. */
+function ForecastHow({ car, forecast: fc }: { car: Valued; forecast: ForecastUsed }) {
+  const { t, f } = useApp();
+  const n = car.compsTotal;
+  const what = t(fc.lower ? 'fc.howLower' : car.average ? (n ? 'fc.howBoth' : 'fc.howAvg') : n > 1 ? 'fc.howCars' : 'fc.howOne', {
+    n,
+    year: car.year ?? '',
+    km: f.km(fc.km ?? car.km ?? 0),
+  });
+  return (
+    <>
+      {car.average && <AverageHow car={car} average={car.average} />}
       <p className="blk__how">
         <Tpl
-          text={t('av.count', { n: car.compsTotal, low: '{low}', high: '{high}' })}
+          text={t('fc.how', { what, pct: f.share(fc.cut), low: '{low}', high: '{high}' })}
           parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
         />
       </p>
@@ -1156,7 +1167,9 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
             <Hide>{f.aed(car.resale)}</Hide>
           </b>
         </div>
-        {car.average ? (
+        {car.forecast ? (
+          <ForecastHow car={car} forecast={car.forecast} />
+        ) : car.average ? (
           <AverageHow car={car} average={car.average} />
         ) : (
           <p className="blk__how">
@@ -1169,8 +1182,12 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
         {car.valueNotes.length > 0 && (
           <ul className="vnotes">
             {car.valueNotes.map((n) => (
-              // Marhaba declares a flood or an engine that does not start: no inspection saw it.
-              <li key={n}>{t(car.house === 'mh' && (n === 'flood' || n === 'no_start') ? `vn.${n}.mh` : `vn.${n}`)}</li>
+              <li key={n}>
+                {n === 'no_km'
+                  ? car.forecast && fcKm(car.forecast, kmWhyOf(car), houseName(car.house, t), t, f)
+                  : // Marhaba declares a flood or an engine that does not start: no inspection saw it.
+                    t(car.house === 'mh' && (n === 'flood' || n === 'no_start') ? `vn.${n}.mh` : `vn.${n}`)}
+              </li>
             ))}
           </ul>
         )}
@@ -1282,7 +1299,9 @@ export function Costs({ car }: { car: Car }) {
               <Hide>{f.aed(car.usual.maxBid)}</Hide>
             </b>
           </div>
-          <p className="blk__how">{t('us.how', { n: car.usual.count, ...sameAs(car, t, f) })}</p>
+          <p className="blk__how">
+            {car.usual.near ? t('us.howNear', { n: car.usual.count }) : t('us.how', { n: car.usual.count, ...sameAs(car, t, f) })}
+          </p>
         </div>
       )}
       <RepairsBlock car={car} />
@@ -1535,7 +1554,8 @@ export function Deposit({ car }: { car: Car }) {
   );
 }
 
-/** The identical cars for sale (Cars24, CarSwitch) this value comes from, closest first; each opens its listing. */
+/** The cars for sale (Cars24, CarSwitch) this value comes from, the identical ones, or for a forecast the closest ones,
+ *  closest first; each opens its listing. */
 export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; id?: string; all?: boolean }) {
   const { t } = useApp();
   const locked = useLocked();
@@ -1544,7 +1564,7 @@ export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; 
   return (
     <>
       <table className="tbl tbl--comps" id={id}>
-        <caption className="sr">{t('b.compsCap')}</caption>
+        <caption className="sr">{t(car.forecast ? 'fc.compsCap' : 'b.compsCap')}</caption>
         <thead>
           <tr>
             <th scope="col">{t('th.listing')}</th>
@@ -1567,7 +1587,7 @@ export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; 
       {locked ? (
         <p className="lockline">
           <Icon name="lock" size={16} />
-          {t('lock.comps', { n: car.compsTotal })}
+          {t(car.forecast ? 'fc.lockComps' : 'lock.comps', { n: car.compsTotal })}
         </p>
       ) : (
         !all && <MoreButton more={comps} controls={id} />

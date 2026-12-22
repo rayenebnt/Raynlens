@@ -54,6 +54,9 @@ test('one key per car, whatever the site writes', () => {
   assert.equal(carKey('Toyota', 'GXR'), 'TOYOTA|GXR', 'a model is never left empty');
   assert.equal(carKey('Mercedes-Benz', 'C63S AMG'), carKey('MERCEDES-BENZ', 'C 63 S'));
   assert.equal(carKey('BMW', '740 I'), carKey('BMW', '740'));
+  assert.equal(carKey('BMW', '530iA'), carKey('BMW', '530'));
+  assert.equal(carKey('BMW', '740iL'), carKey('BMW', '740Li'));
+  assert.notEqual(carKey('BMW', '740Li'), carKey('BMW', '740i'), 'a long one is another car');
   assert.equal(carKey('BMW', 'X7 XDRIVE40I'), carKey('BMW', 'X7'), 'a BMW drive names a version');
   assert.equal(carKey('Lamborghini', 'URUS MY20'), carKey('LAMBORGHINI', 'URUS'), 'so does a model year');
   assert.equal(carKey('Toyota', '4RUNNER SR5'), carKey('TOYOTA', '4Runner'));
@@ -70,6 +73,11 @@ test('the same car under another name, from the year it is the same car', () => 
   assert.equal(carKey('Kia', 'Sedona', 2017), carKey('KIA', 'CARNIVAL', 2017));
   assert.equal(carKey('Hyundai', 'Avante', 2011), carKey('HYUNDAI', 'ELANTRA', 2011));
   assert.equal(carKey('Mini', 'Cooper Countryman', 2019), carKey('MINI', 'COUNTRYMAN', 2019));
+  assert.equal(carKey('Infiniti', 'FX35', 2012), carKey('INFINITI', 'QX70', 2014), 'renamed by its maker');
+  assert.equal(carKey('Mitsubishi', 'Montero', 2012), carKey('MITSUBISHI', 'PAJERO', 2012));
+  assert.equal(carKey('Mitsubishi', 'Pajero Sport', 2012), carKey('MITSUBISHI', 'MONTERO SPORT', 2012));
+  assert.equal(carKey('RAM', '1500 Classic', 2019), carKey('DODGE', 'RAM', 2019));
+  assert.equal(carKey('Nissan', 'Versa', 2010), 'NISSAN|VERSA', 'the first Versa was a Tiida');
   const index = indexListings([car('a', 2016, 80_000, 45_000, 'NISSAN', 'X-TRAIL'), car('b', 2017, 90_000, 48_000, 'NISSAN', 'ROGUE')]);
   const v = resaleValue(lot({ make: 'Nissan', model: 'Rogue', year: 2016, km: 85_000, specs: 'imported' }), index);
   assert.deepEqual(v.comps.map((c) => [c.id, c.model]), [['a', 'X-Trail'], ['b', undefined]], 'X-Trails and Rogues sold here are the same car');
@@ -115,6 +123,8 @@ const lot = (over: Partial<LotToValue> = {}): LotToValue => ({
   make: 'Nissan', model: 'Patrol', year: 2019, km: 100_000, specs: 'gcc', title: '2019 Nissan Patrol', flags: [], notes: [], defects: [], ...over,
 });
 
+const NOW = new Date('2026-12-22T12:00:00.000Z');
+
 test('the resale value is the median of the identical cars, brought to the lot', () => {
   const index = indexListings([
     car('a', 2019, 100_000, 140_000), car('b', 2019, 110_000, 150_000), car('c', 2019, 120_000, 160_000),
@@ -141,12 +151,13 @@ test('from 200,000 km, every car of the model is in the same band', () => {
   assert.deepEqual(v.comps.map((c) => c.id), ['b', 'a', 'c'], 'neither one under 200,000 km, nor a mileage that cannot be');
   // 72,100 (20,000 km more); 74,000 (50,000 km less); 74,318 (brought to 2019, 60,000 km more): the median is 74,000.
   assert.deepEqual([v.value, v.conf, v.notes], [74_000, 'medium', []]);
-  assert.equal(resaleValue(lot({ km: 199_000 }), index).none, 'not_enough', 'a car under 200,000 km is not compared with them');
+  const under = resaleValue(lot({ km: 199_000 }), index);
+  assert.deepEqual(under.notes, ['closest'], 'a car under 200,000 km is not identical to them: they only give a forecast');
   // From 300,000 km, the confidence is low, whatever the number of identical cars.
   const far = resaleValue(lot({ km: 450_000 }), index);
   assert.deepEqual([far.count, far.conf, far.notes], [3, 'low', ['high_km']]);
   assert.equal(resaleValue(lot({ km: 299_999 }), index).conf, 'medium');
-  assert.equal(resaleValue(lot({ km: 1_450_000 }), index).none, 'no_km', 'no mileage to trust');
+  assert.deepEqual(resaleValue(lot({ km: 1_450_000 }), index).notes, ['closest', 'no_km'], 'no mileage to trust');
 });
 
 test('two identical cars give a price with a low confidence; an imported car sells for less', () => {
@@ -159,12 +170,82 @@ test('two identical cars give a price with a low confidence; an imported car sel
   assert.deepEqual(v.notes, ['few', 'imported']);
 });
 
-test('fewer than two identical cars: no price, and the one there is is kept', () => {
-  const index = indexListings([car('a', 2019, 100_000, 150_000), car('far', 2016, 100_000, 100_000), car('band', 2019, 60_000, 170_000)]);
-  const one = resaleValue(lot(), index);
-  assert.deepEqual([one.none, one.value, one.count, one.comps.map((c) => c.id)], ['not_enough', null, 1, ['a']]);
-  const none = resaleValue(lot({ model: 'X-Trail' }), index);
-  assert.deepEqual([none.none, none.count], ['not_enough', 0]);
+test('fewer than two identical cars: a forecast, from the closest cars of the model', () => {
+  const ads = [
+    car('same', 2019, 100_000, 100_000), car('year', 2017, 100_000, 81_000), car('km', 2019, 160_000, 85_900), car('both', 2016, 150_000, 65_000),
+    car('further', 2013, 200_000, 20_000), car('too far', 2011, 100_000, 10_000),
+  ];
+  const v = resaleValue(lot({ km: 100_000 }), indexListings(ads), NOW);
+  // The four closest, whatever their mileage band, each at 10 % a year and 2.5 % per 10,000 km: 100,000 · 100,000 (two years) ·
+  // 99,992 (60,000 km) · 101,196 (three years and 50,000 km). The middle is 100,000, less 10 %.
+  assert.deepEqual(v.comps.map((c) => [c.id, c.adjusted]), [['same', 100_000], ['km', 99_992], ['year', 100_000], ['both', 101_196]]);
+  assert.deepEqual([v.value, v.low, v.high], [90_000, 80_000, 120_000]);
+  assert.deepEqual([v.none, v.conf, v.notes, v.count, v.forecast, v.average], [null, 'low', ['closest'], 4, { cut: 0.1 }, undefined]);
+  // Imported, it sells for less; an accident still says so.
+  const imported = resaleValue(lot({ km: 100_000, specs: 'imported', flags: ['accident'] }), indexListings(ads), NOW);
+  assert.deepEqual([imported.value, imported.notes], [76_500, ['closest', 'imported', 'condition']]);
+  // Two identical cars: no forecast, and the others no longer count.
+  const two = resaleValue(lot({ km: 100_000 }), indexListings([...ads, car('same too', 2019, 100_000, 104_000)]), NOW);
+  assert.deepEqual([two.value, two.notes, two.forecast, two.count], [102_000, ['few'], undefined, 2]);
+  // Seven years apart at most.
+  const far = (year: number) => resaleValue(lot({ km: 100_000 }), indexListings([car('a', year, 100_000, 50_000)]), NOW);
+  assert.equal(far(2012).none, null);
+  assert.deepEqual([far(2011).none, far(2011).comps], ['not_enough', []]);
+  assert.deepEqual([null, 100_000].map((km) => resaleValue(lot({ model: 'X-Trail', km }), indexListings(ads), NOW).none), ['not_enough', 'not_enough']);
+});
+
+test('prices fall at the pace of each make', () => {
+  const of = (make: string, model: string) => {
+    const index = indexListings([car('a', 2014, 100_000, 50_000, make.toUpperCase(), model.toUpperCase())]);
+    return resaleValue(lot({ make, model, km: 100_000 }), index, NOW).comps[0]?.adjusted;
+  };
+  // Five years newer: 9 % a year for a Toyota or a Lexus, 10 % for other Asian cars, 12 % for American ones, 14 % for European ones.
+  assert.deepEqual([of('Toyota', 'Camry'), of('Nissan', 'Patrol'), of('Ford', 'Edge'), of('Audi', 'A6')], [80_124, 84_675, 94_745, 106_286]);
+  // Mileage counts up to 300,000 km.
+  const high = (km: number) => resaleValue(lot({ km }), indexListings([car('a', 2019, 100_000, 50_000)]), NOW).comps[0]?.adjusted;
+  assert.deepEqual([high(300_000), high(450_000)], [30_134, 30_134]);
+});
+
+test('without a mileage to trust, the lot is counted at the usual one for its age, with more prudence', () => {
+  // On 22 December 2026, a 2019 car was 8 years old: 122,000 km. What is taken off is 10 % more, and so is the range lower.
+  const index = indexListings([car('a', 2019, 122_000, 100_000), car('b', 2019, 122_000, 100_000)]);
+  const v = resaleValue(lot({ km: null }), index, NOW);
+  assert.deepEqual([v.value, v.low, v.high], [80_000, 70_000, 110_000]);
+  assert.deepEqual([v.none, v.conf, v.notes, v.count, v.forecast], [null, 'low', ['closest', 'no_km'], 2, { cut: 0.2, km: 122_000 }]);
+  assert.deepEqual(resaleValue(lot({ km: 0 }), index, NOW).forecast, v.forecast, 'not given');
+  assert.deepEqual(resaleValue(lot({ km: 2_150_000 }), index, NOW).forecast, v.forecast, 'a typing error');
+  assert.deepEqual(resaleValue(lot({ flags: ['wrong_odometer'] }), index, NOW).forecast, v.forecast, 'the auction house says its meter is wrong');
+  assert.equal(resaleValue(lot({ km: 122_000 }), index, NOW).value, 100_000);
+});
+
+test('a car hardly driven for its age has no value: it is almost new, or its meter was replaced', () => {
+  const index = indexListings([car('a', 2019, 122_000, 100_000), car('b', 2019, 122_000, 100_000)]);
+  assert.equal(resaleValue(lot({ km: 300 }), index, NOW).none, 'odd_km');
+  assert.equal(resaleValue(lot({ km: 300, flags: ['wrong_odometer'] }), index, NOW).none, null, 'the auction house says its meter is wrong');
+  assert.equal(resaleValue(lot({ year: 2025, km: 300 }), index, NOW).none, null, 'a new car');
+});
+
+test('of two prices more than twice apart, a forecast takes the lower one', () => {
+  const index = (price: number) => indexListings([car('a', 2019, 160_000, 40_000), car('b', 2019, 160_000, price)]);
+  const at = (price: number) => resaleValue(lot({ km: 100_000 }), index(price), NOW);
+  assert.deepEqual([at(80_000).value, at(80_000).forecast], [63_000, { cut: 0.1 }], 'twice: their middle');
+  assert.deepEqual([at(90_000).value, at(90_000).forecast], [42_000, { cut: 0.1, lower: true }]);
+  assert.equal(at(90_000).count, 2, 'both are shown');
+});
+
+test('a model not for sale: the closest cars of its series, for the makes that name a car after its engine', () => {
+  const ads = [car('c', 2019, 100_000, 60_000, 'MERCEDES-BENZ', 'C 200'), car('e', 2019, 100_000, 90_000, 'MERCEDES-BENZ', 'E 300'), car('amg', 2019, 100_000, 200_000, 'MERCEDES-BENZ', 'C 63')];
+  const v = resaleValue(lot({ make: 'Mercedes', model: 'C 300', km: 100_000 }), indexListings(ads), NOW);
+  assert.deepEqual([v.value, v.comps.map((c) => [c.id, c.model]), v.forecast], [54_000, [['c', 'C 200']], { cut: 0.1, series: true }]);
+  assert.equal(resaleValue(lot({ make: 'Mercedes', model: 'S 500' }), indexListings(ads), NOW).none, 'not_enough');
+  assert.equal(resaleValue(lot({ make: 'Mercedes', model: 'E 63' }), indexListings(ads), NOW).none, 'not_enough', 'a sports version sells for far more');
+  // Its own model first, however few.
+  const own = indexListings([...ads, car('own', 2015, 100_000, 40_000, 'MERCEDES-BENZ', 'C 300')]);
+  assert.deepEqual(resaleValue(lot({ make: 'Mercedes', model: 'C 300' }), own, NOW).comps.map((c) => c.id), ['own']);
+  const bmw = indexListings([car('b', 2019, 100_000, 60_000, 'BMW', '320'), car('l', 2019, 100_000, 60_000, 'LEXUS', 'ES350')]);
+  assert.equal(resaleValue(lot({ make: 'BMW', model: '330i' }), bmw, NOW).forecast?.series, true);
+  assert.equal(resaleValue(lot({ make: 'Lexus', model: 'ES 300' }), bmw, NOW).forecast?.series, true);
+  assert.equal(resaleValue(lot({ make: 'Nissan', model: '300ZX' }), bmw, NOW).none, 'not_enough');
 });
 
 test('listings that left the site still count, after those on it', () => {
@@ -178,15 +259,12 @@ test('listings that left the site still count, after those on it', () => {
   assert.deepEqual(v.comps.map((c) => [c.id, c.gone ?? false]), [['b', false], ['c', false], ['a', true]]);
 });
 
-test('no value: unknown car, not a running car, or a mileage not known', () => {
+test('no value: unknown car, or not a running car', () => {
   const index = indexListings([car('a', 2019, 100_000, 150_000), car('b', 2019, 100_000, 150_000)]);
   assert.equal(resaleValue(lot({ model: null }), index).none, 'unknown_car');
   assert.equal(resaleValue(lot({ flags: ['salvage'] }), index).none, 'not_comparable');
   assert.equal(resaleValue(lot({ notes: ['No Engine'] }), index).none, 'not_comparable');
   assert.equal(resaleValue(lot({ defects: ['not working'] }), index).none, 'not_comparable');
   assert.equal(resaleValue(lot({ title: 'Nissan Patrol - Scrap no document' }), index).none, 'not_comparable');
-  assert.equal(resaleValue(lot({ km: null }), index).none, 'no_km');
-  assert.equal(resaleValue(lot({ km: 300 }), index).none, 'no_km', 'not believable on a 2019 car');
-  assert.equal(resaleValue(lot({ flags: ['wrong_odometer'] }), index).none, 'no_km', 'the auction house says its meter is wrong');
   assert.equal(resaleValue(lot(), index).value, 150_000);
 });
