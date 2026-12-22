@@ -9,7 +9,7 @@ import { MineLine } from './Mine';
 
 // The cars of a sale, in the order of the sale (SaleOrder.tsx), each with its verdict. Every car of every house: what
 // closes within the hour (online lots: a car of a live sale does not close, it comes up during its sale), when there is
-// any, then every car by verdict, each in the same row. Al Wataneya's vehicles with no bid yet have no price to judge:
+// any, then every car by verdict, each in the same row. The cars with no price yet (lib/car.ts isNoBid) have none to judge:
 // their own group gives each car's max bid, the surest values first. So does the group of the cars whose max bid comes
 // from other auctions (lib/car.ts Usual), their profit unknown. Verdicts are free for everyone; max bids stay blurred until
 // the car's analysis is open.
@@ -96,7 +96,7 @@ export function ListPicks({ m }: { m: ListModel }) {
 type NoBidCar = Car & { later: Later };
 const CONF_RANK = { high: 3, medium: 2, low: 1 } as const;
 
-/** Cars with no bid yet, those still open first, the surest values first, then the biggest profit if won at the max bid,
+/** Cars with no price yet, those still open first, the surest values first, then the biggest profit if won at the max bid,
  *  then the soonest to close. */
 function surest(cars: NoBidCar[], now: number): NoBidCar[] {
   const profit = new Map(cars.map((c) => [c.id, atMaxBid(c).profit]));
@@ -117,7 +117,6 @@ const wayOf = (cars: Car[]): '' | 'Hall' | 'Both' =>
 /** What a group's band means, said for the cars in it. */
 function groupText(band: Band, cars: Car[], t: ReturnType<typeof useApp>['t']): string {
   if (band === 'good') return t(`pk.g.good${wayOf(cars)}`);
-  if (band === 'none' && cars.some((c) => c.none === 'no_price')) return t('pk.g.noneNoPrice');
   return t(`pk.g.${band}`);
 }
 
@@ -125,7 +124,7 @@ const FIRST = 6;
 /** More rows at a time: a group can hold a thousand cars. */
 const MORE = 30;
 
-/** The cars of one verdict; with `of`, cars that have a max bid and no verdict: with no bid yet, or their profit unknown. */
+/** The cars of one verdict; with `of`, cars that have a max bid and no verdict: with no price yet, or their profit unknown. */
 function Group({ band, cars, of }: { band: Band; cars: Car[]; of?: 'nobid' | 'usual' }) {
   const { t } = useApp();
   const [open, setOpen] = useState(band !== 'risky');
@@ -133,14 +132,15 @@ function Group({ band, cars, of }: { band: Band; cars: Car[]; of?: 'nobid' | 'us
   const rows = cars.slice(0, shown);
   const left = cars.length - rows.length;
   const id = `grp-${of ?? band}`;
-  // Some of them with a bid not read yet: the group says only that no bid is known.
-  const unread = of === 'nobid' && cars.some(bidUnread);
+  // Some of them with a bid not read yet: the group says only that no bid is known. Without one, « no price yet » is true of
+  // Marhaba's cars and of Al Wataneya's alike.
+  const waits = cars.some(bidUnread)
+    ? (['t.noKnown', 't.pkNoKnown'] as const)
+    : cars.some((c) => c.hall)
+      ? (['band.noPrice', 'h.pkNoPrice'] as const)
+      : (['band.noBid', 't.pkNoBid'] as const);
   const [title, text] =
-    of === 'usual'
-      ? [t('us.band'), t('us.grp')]
-      : of === 'nobid'
-        ? [t(unread ? 't.noKnown' : 'band.noBid'), t(unread ? 't.pkNoKnown' : 't.pkNoBid')]
-        : [t(`stat.${band}`), groupText(band, cars, t)];
+    of === 'usual' ? [t('us.band'), t('us.grp')] : of === 'nobid' ? [t(waits[0]), t(waits[1])] : [t(`stat.${band}`), groupText(band, cars, t)];
   return (
     <section className={cx('grp', `is-${band}`)} aria-labelledby={`${id}-h`}>
       <h3 className="grp__h" id={`${id}-h`}>

@@ -3,7 +3,7 @@
 // whose vehicles are sold online, closing together, each showing its highest bid.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
-import { bidUnread, isUsual, type Car, type House } from './car';
+import { bidUnread, hallOver, isUsual, type Car, type House } from './car';
 import type { Fmt, T } from './i18n';
 
 export const HOUSES: House[] = ['ea', 'mh', 'aw'];
@@ -16,18 +16,23 @@ export const houseShort = (h: House, t: T) => t(h === 'mh' ? 'h.mhShort' : h ===
 export const whenRead = (ms: number, now: number, t: T, f: Pick<Fmt, 'day' | 'time'>): string =>
   f.day(ms) === f.day(now) ? t('t.at', { time: f.time(ms) }) : t('t.on', { day: f.day(ms), time: f.time(ms) });
 
-/** The word for an Al Wataneya car with no bid to judge: its bid not read, no bid yet, or none seen once its sale is over. */
-export const noBidKey = (c: Pick<Car, 'tender' | 'bid' | 'atMax' | 'endsAt'>) =>
-  bidUnread(c) ? 'band.unread' : Date.now() >= c.endsAt ? 'bandShort.noBid' : 'band.noBid';
+/**
+ * The word for a car with no price to judge (lib/car.ts isNoBid): no price yet at Marhaba, or none seen once its sale is
+ * over; on Al Wataneya its bid not read, no bid yet, or none seen once its bids are closed.
+ */
+export const noBidKey = (c: Pick<Car, 'hall' | 'tender' | 'bid' | 'atMax' | 'endsAt'>) => {
+  if (c.hall) return Date.now() >= hallOver(c.hall) ? 'bandShort.noPrice' : 'band.noPrice';
+  return bidUnread(c) ? 'band.unread' : Date.now() >= c.endsAt ? 'bandShort.noBid' : 'band.noBid';
+};
 
 /**
  * A band's name for one car: a car with a resale value but no price yet is "no price yet" (on Al Wataneya, "no bid yet"),
  * not "no resale value"; one whose max bid comes from other auctions, "profit unknown".
  */
-export function bandName(c: Pick<Car, 'band' | 'none' | 'tender' | 'bid' | 'atMax' | 'endsAt' | 'usual'>, t: T): string {
-  if (c.band === 'none' && c.none === 'no_bid') return t(noBidKey(c));
-  if (c.band === 'none' && isUsual(c)) return t('us.band');
-  return c.band === 'none' && c.none === 'no_price' ? t('band.noPrice') : t(`band.${c.band}`);
+export function bandName(c: Pick<Car, 'band' | 'none' | 'hall' | 'tender' | 'bid' | 'atMax' | 'endsAt' | 'usual'>, t: T): string {
+  if (c.band !== 'none') return t(`band.${c.band}`);
+  if (c.none === 'no_bid' || c.none === 'no_price') return t(noBidKey(c));
+  return t(isUsual(c) ? 'us.band' : 'band.none');
 }
 
 /** A band's short name where cars are counted or filtered: "no score" holds the cars with no value and those with no price. */

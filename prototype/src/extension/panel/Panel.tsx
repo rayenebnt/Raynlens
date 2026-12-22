@@ -362,7 +362,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   const price = base.hall ? Math.max(bid ?? base.hall.start ?? 0, base.hall.prebid ?? 0) : (bid ?? base.bid);
   const car = readOn(base, carAt(base, price, bids ?? base.bids), bid);
   const valued = isValued(car);
-  // No bid yet (Al Wataneya): the verdict is the highest bid to make, and the costs are counted at it.
+  // No price yet: the verdict is the highest bid to make, and the costs are counted at it.
   const atMax = isNoBid(car) ? atMaxBid(car) : null;
   const locked = hasAnalysis(car) && !sees(id);
   // The verdict and its three figures, as on the site; then the sum, line by line, from the resale value to the profit,

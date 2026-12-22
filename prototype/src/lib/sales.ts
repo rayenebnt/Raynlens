@@ -20,7 +20,7 @@ export interface Sale {
   last: number;
   /** A live sale in the hall: the first of the day, with its place. Null for lots that close online. */
   hall: Hall | null;
-  /** Al Wataneya: the cars with no bid yet, and so no verdict, that are worth a bid. */
+  /** The cars with no price yet, and so no verdict, that are worth a bid (lib/car.ts isNoBid). */
   noBid: number;
   cars: number;
   /** Cars with a resale value, and the good deals among them. */
@@ -55,7 +55,8 @@ function saleOf(key: string, cars: Car[]): Sale {
     first: hall ? hall.at : Math.min(...ends),
     last: hall ? Math.max(...halls.map(hallOver)) : Math.max(...ends),
     hall,
-    noBid: cars.filter((c) => isNoBid(c) && c.later.maxBid > 0).length,
+    // In a live sale, a few cars without a starting price say nothing of the others: counted when none has a price yet.
+    noBid: hall && cars.some((c) => c.bid > 0) ? 0 : cars.filter((c) => isNoBid(c) && c.later.maxBid > 0).length,
     cars: cars.length,
     valued: cars.filter((c) => c.resale !== null).length,
     good: cars.filter((c) => c.band === 'good').length,

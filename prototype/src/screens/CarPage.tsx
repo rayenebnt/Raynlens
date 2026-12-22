@@ -15,8 +15,8 @@ import { CompareButton } from './Compare';
 // Screen 5 is the same page for a visitor or a free account: the paid figures blur and the offers take the advice's place.
 // A car without a resale value has nothing to unlock: its page gives the lot's facts, fees and deposit to everyone. Unless
 // identical cars ended their auction lately: what they reached gives its max bid, which unlocks as a verdict does.
-// An Al Wataneya vehicle with no bid yet has no price to judge: its verdict is the highest bid to make, and its costs are
-// counted at that bid; it unlocks as a valued car does.
+// A car with no price yet, an Al Wataneya vehicle with no bid or a car of Marhaba without a starting price, has none to
+// judge: its verdict is the highest bid to make, and its costs are counted at that bid; it unlocks as a valued car does.
 // Once its sale is over (or under way in the hall), the page asks whether the person won it: « Mes achats » (Bought.tsx).
 // « Comparer » puts the car beside two others at most (Compare.tsx).
 

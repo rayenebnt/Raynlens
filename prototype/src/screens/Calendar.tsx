@@ -198,7 +198,8 @@ function SaleItem({ sale, day, live, level }: { sale: Sale; day: number; live: b
           )}
         </p>
         {sale.good === 0 && sale.noBid > 0 ? (
-          // Al Wataneya, its vehicles with no bid yet: no deal to rate, but the cars worth a bid.
+          // No price yet (Al Wataneya before the first bids, a live sale before its starting prices): no deal to rate, but
+          // the cars worth a bid.
           <p className="sl__score num">{t('t.calNoBid', { n: sale.noBid })}</p>
         ) : (
           <p className={cx('sl__score num', sale.good > 0 && 'is-good')}>

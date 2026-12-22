@@ -7,7 +7,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
-import { ALL_CARS, carAt, hallOver, hasAnalysis, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
+import { ALL_CARS, atMaxBid, carAt, hallOver, hasAnalysis, isNoBid, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
 import { spellingsOf } from '../../lib/makes';
 import { useEvery } from '../../lib/time';
 import { Icon, SpecsTag, VerdictTag } from '../../components/bits';
@@ -442,8 +442,9 @@ function Selling({
   auto: boolean;
 }) {
   const { t, f } = useApp();
-  // Its value at the amount bid: a car with no price before the sale gets it at the first amount (carAt).
-  const v = amount !== null && amount > 0 ? carAt(car, amount) : car;
+  // Its value at the amount bid: a car with no price before the sale gets it at the first amount (carAt), and until then
+  // shows the highest bid to make.
+  const v = amount !== null && amount > 0 ? carAt(car, amount) : isNoBid(car) ? atMaxBid(car) : car;
   const max = stopAt(v);
   const locked = !sees(car.id);
   const run = shownRun ?? runOf(car);

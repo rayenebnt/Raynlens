@@ -98,8 +98,33 @@ interface LotRead {
   narrow: boolean;
 }
 
-function readLot(): LotRead {
-  return ON_MH ? readMhLot() : ON_AW ? readAwLot() : readEaLot();
+function readLot(id: string): LotRead {
+  return ON_MH ? readMhLot(id) : ON_AW ? readAwLot() : readEaLot();
+}
+
+/** The page's largest photo shown: its gallery's main picture. */
+function mainPhoto(): HTMLImageElement | null {
+  let best: HTMLImageElement | null = null;
+  let area = 0;
+  for (const img of document.querySelectorAll('img')) {
+    const r = img.getBoundingClientRect();
+    if (r.width < 240 || r.height < 120 || r.width * r.height <= area) continue;
+    best = img;
+    area = r.width * r.height;
+  }
+  return best;
+}
+
+/** The block of the main photo: the gallery, up to the largest box about its size. Past it, the column or the page. */
+function galleryOf(photo: HTMLImageElement): Element {
+  const { width, height } = photo.getBoundingClientRect();
+  let block: Element = photo;
+  for (let up = photo.parentElement; up && up !== document.body; up = up.parentElement) {
+    const r = up.getBoundingClientRect();
+    if (r.width > width * 1.35 || r.height > height * 1.6) break;
+    block = up;
+  }
+  return block;
 }
 
 function readEaLot(): LotRead {
@@ -213,6 +238,20 @@ function isStepper(el: Element): boolean {
   return false;
 }
 
+/** The photos and the card beside them, where the page has no bid box; the photos alone when nothing stands beside them. */
+function mhPhotos(): Element | null {
+  const photo = mainPhoto();
+  if (!photo) return null;
+  const gallery = galleryOf(photo);
+  const { width, height } = gallery.getBoundingClientRect();
+  for (let up = gallery.parentElement; up && up !== document.body; up = up.parentElement) {
+    const r = up.getBoundingClientRect();
+    if (r.height > height * 1.6) break;
+    if (r.width > width * 1.15) return up;
+  }
+  return gallery;
+}
+
 /** The first block around the bid that also holds the car's photos. */
 function mhBlock(el: Element): Element | null {
   for (let e = el.parentElement; e && e !== document.body; e = e.parentElement)
@@ -223,11 +262,15 @@ function mhBlock(el: Element): Element | null {
 /**
  * A Marhaba car's page: the amount of its bid box, between the buttons that step it down and up (its starting price until
  * the visitor steps it up), and the block of the photos and the bid card, the box going right after it: below the
- * promotions Marhaba lays over the card. No bid box, no box: no other amount of the page is taken for the price.
+ * promotions Marhaba lays over the card. No bid box: no other amount of the page is taken for the price, and no box, save
+ * for a car known to have no price yet, whose max bid goes right under its photos.
  */
-function readMhLot(): LotRead {
+function readMhLot(id: string): LotRead {
   const pick = mhAmounts().find((a) => isStepper(a.el));
-  if (!pick) return { bid: null, bids: null, spot: null, narrow: false };
+  if (!pick) {
+    const lot = lite?.lots[id];
+    return { bid: null, bids: null, spot: lot?.hall && lot.bid <= 0 ? mhPhotos() : null, narrow: false };
+  }
   let bid = pick.bid;
   if (bid !== null) {
     if (mhLow?.url === location.href) bid = Math.min(mhLow.bid, bid);
@@ -254,19 +297,6 @@ function readMhCards(current: string | null): CardRead[] {
 
 /** A link to a vehicle's page, as Al Wataneya's lists write it (vehicle-view-details) or not (awObjOf). */
 const AW_LINK = 'a[href*="vehicle-view-details"], a[href*="vehicle-details"]';
-
-/** The vehicle's largest photo shown: its gallery's main picture. */
-function awMainPhoto(): HTMLImageElement | null {
-  let best: HTMLImageElement | null = null;
-  let area = 0;
-  for (const img of document.querySelectorAll('img')) {
-    const r = img.getBoundingClientRect();
-    if (r.width < 240 || r.height < 120 || r.width * r.height <= area) continue;
-    best = img;
-    area = r.width * r.height;
-  }
-  return best;
-}
 
 /** The label of a vehicle's highest bid on Al Wataneya's pages, in English or Arabic, or once the browser translated it. */
 const AW_HIGH = /^(?:highest\s+bid|current\s+bid|أعلى\s+(?:مزايدة|سعر|عرض)|المزايدة\s+الأعلى|(?:enchère|offre)\s+(?:la\s+plus\s+(?:haute|élevée)|actuelle))(?=\s|:|$)/i;
@@ -310,23 +340,13 @@ function readAwHigh(): number | null {
 }
 
 /**
- * An Al Wataneya vehicle's page: its highest bid (readAwHigh). The box goes right under the block of the main photo: the
- * gallery, up to the largest box about its size. Not after the column around it, which also holds the vehicle's
- * description: the page orders its columns on screen, and the box would come first, above them all.
+ * An Al Wataneya vehicle's page: its highest bid (readAwHigh). The box goes right under its gallery (galleryOf). Not after
+ * the column around it, which also holds the vehicle's description: the page orders its columns on screen, and the box
+ * would come first, above them all.
  */
 function readAwLot(): LotRead {
-  const photo = awMainPhoto();
-  const bid = readAwHigh();
-  if (!photo) return { bid, bids: null, spot: null, narrow: false };
-  const { width, height } = photo.getBoundingClientRect();
-  let spot: Element = photo;
-  for (let up = photo.parentElement; up && up !== document.body; up = up.parentElement) {
-    const r = up.getBoundingClientRect();
-    // Past the gallery (its photos and their thumbnails): the column, or the page.
-    if (r.width > width * 1.35 || r.height > height * 1.6) break;
-    spot = up;
-  }
-  return { bid, bids: null, spot, narrow: false };
+  const photo = mainPhoto();
+  return { bid: readAwHigh(), bids: null, spot: photo && galleryOf(photo), narrow: false };
 }
 
 /** The vehicles an Al Wataneya page shows with their photo: its lists. */
@@ -445,7 +465,7 @@ function pageNow(): PageInfo {
   const url = location.href;
   const id = carIdOf(url);
   if (id) {
-    const { bid, bids } = readLot();
+    const { bid, bids } = readLot(id);
     return { kind: 'lot', url, id, bid, bids };
   }
   return listed(url, readCards(null));
@@ -636,9 +656,9 @@ function badgeBefore(photo: Element): HTMLElement {
 }
 
 /**
- * A lot's badge on a list; `unpriced`: a car with a value that waits for a price, a car of a live sale ('no_price') or an
- * Al Wataneya vehicle with no bid yet whose figures are left out ('no_bid'). `fits`: the car meets the reader's criteria,
- * said under the badge.
+ * A lot's badge on a list; `unpriced`: a car with a value that waits for a price, whose figures are left out: a car of a live
+ * sale ('no_price') or an Al Wataneya vehicle with no bid yet ('no_bid'). `fits`: the car meets the reader's criteria, said
+ * under the badge.
  */
 type Unpriced = 'no_price' | 'no_bid' | 'unread' | null;
 const UNPRICED = { no_price: 'noPrice', no_bid: 'noBid', unread: 'unread' } as const;
@@ -673,12 +693,13 @@ function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
     );
   }
   const max = shows(id) && m.maxBid > 0 ? m.maxBid : null;
-  // No bid yet (Al Wataneya): no score, the max bid to make.
+  // No price yet: no score, the highest bid to make.
   if (m.noBid) {
-    const said = [`Raynlens · ${t(m.unread ? 'band.unread' : 'band.noBid')}`, max === null ? '' : `${t('v.maxBid')} ${about}${f.aed(max)}`].filter(Boolean).join(' · ');
+    const word = m.unread ? 'unread' : lite?.lots[id]?.hall ? 'noPrice' : 'noBid';
+    const said = [`Raynlens · ${t(`band.${word}`)}`, max === null ? '' : `${t('v.maxBid')} ${about}${f.aed(max)}`].filter(Boolean).join(' · ');
     return (
       `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
-      `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(m.unread ? 'bandShort.unread' : 'bandShort.noBid'))}</span>` +
+      `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(`bandShort.${word}`))}</span>` +
       (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(about + f.num(max))}</span>`) +
       `</div>`
     );
@@ -822,11 +843,12 @@ type Verdict = Exclude<Mark, { band: 'none' }>;
 
 /** Marhaba's live sale or Al Wataneya's bids over: nothing left to do. */
 const isOver = (lot: LiteLot) => lot.over !== undefined && Date.now() >= lot.over;
-/** The word for an Al Wataneya vehicle with no bid to judge, as on the site (lib/house.ts noBidKey). */
-const noBidWord = (lot: LiteLot, unread: boolean) => t(unread ? 'band.unread' : isOver(lot) ? 'bandShort.noBid' : 'band.noBid');
+/** The word for a car with no price to judge, as on the site (lib/house.ts noBidKey). */
+const noBidWord = (lot: LiteLot, unread: boolean) =>
+  lot.hall ? t(isOver(lot) ? 'bandShort.noPrice' : 'band.noPrice') : t(unread ? 'band.unread' : isOver(lot) ? 'bandShort.noBid' : 'band.noBid');
 
-/** The price the figures are made at, as on the site: the max bid while the bid is still far below it, or with no bid yet
- *  (Al Wataneya), else the bid. `none`: no price yet (nor a max bid to make), the costs that do not depend on it. */
+/** The price the figures are made at, as on the site: the max bid while the bid is still far below it, or with no price
+ *  yet, else the bid. `none`: no price yet (nor a max bid to make), the costs that do not depend on it. */
 function priceOfBox(lot: LiteLot, m: Mark, onPage: number | null) {
   const valued = m.band !== 'none';
   const noBid = valued && !!m.noBid;
@@ -892,7 +914,10 @@ function sayHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
   if (locked) return `<p class="say">${esc(t('x.lockLead'))}</p>`;
   // Over, the verdict was that of the last price seen.
   const over = isOver(lot);
-  if (m.noBid) return `<p class="say">${esc(over ? t('t.advOver') : m.maxBid <= 0 ? t('t.advNone') : t(m.unread ? 't.advUnread' : 't.adv', { max: f.aed(m.maxBid) }))}</p>`;
+  if (m.noBid) {
+    const adv = lot.hall ? 'h.adv' : m.unread ? 't.advUnread' : 't.adv';
+    return `<p class="say">${esc(over ? t(lot.hall ? 'h.advOver' : 't.advOver') : m.maxBid <= 0 ? t('t.advNone') : t(adv, { max: f.aed(m.maxBid) }))}</p>`;
+  }
   const s = sayOf(m.advice, m.bid, m.maxBid, !!lot.hall, lot.repairsFrom, over);
   const text = esc(t(s.key, { aed: f.aed(s.aed) }));
   return s.stop ? `<p class="say is-stop">${STOP_SVG}<span>${text}</span></p>` : `<p class="say">${text}</p>`;
@@ -1016,7 +1041,7 @@ function noValueText(lot: LiteLot): string {
 
 /** In place of the verdict, for a car without a resale value nor a max bid: why, and what the car costs. */
 function noValueHtml(id: string, lot: LiteLot, m: Mark, onPage: number | null): string {
-  const word = lot.none === 'no_bid' ? noBidWord(lot, !!lot.unread && onPage === null) : t(lot.none === 'no_price' ? 'band.noPrice' : 'band.none');
+  const word = lot.none === 'no_bid' || lot.none === 'no_price' ? noBidWord(lot, !!lot.unread && onPage === null) : t('band.none');
   return (
     headHtml(word, 'none') +
     wonHtml(id, lot) +
@@ -1089,7 +1114,7 @@ function scan() {
     noted = id;
     if (Date.now() < lot.ends + (lot.hall ? HALL_MS : 0)) void noteSeen(id);
   }
-  const read = id ? readLot() : null;
+  const read = id ? readLot(id) : null;
   const cards = readCards(id);
   drawBadges(cards);
   drawBox(id, read);

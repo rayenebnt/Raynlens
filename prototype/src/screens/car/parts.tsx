@@ -44,7 +44,7 @@ import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from '../../components/average';
 import { Unlock } from './Unlock';
-import { againText, branchText, endedNoBid, endRead, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
+import { againText, bandName, branchText, endedNoBid, endRead, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
 import { fcFrom, fcKm, forecastYears } from '../../lib/forecast';
 import { RESALE_NAMES, type AverageUsed, type ForecastUsed } from '../../lib/snapshot';
 import { sameAs } from '../../lib/same';
@@ -431,12 +431,12 @@ export const heavyWords = (car: Car, lang: Lang) =>
 /** The price the total cost and the profit are counted at, and the words that say which it is. */
 export function priceOfCost(car: Car) {
   const early = isEarly(car);
-  // No bid yet on Al Wataneya: at the max bid, a paid figure, for the car valued there (atMaxBid). A max bid that comes
-  // from other auctions: the same while the car is on sale and its bid is far below it.
+  // No price yet: at the max bid, a paid figure, for the car valued there (atMaxBid). A max bid that comes from other
+  // auctions: the same while the car is on sale and its bid is far below it.
   const max =
     car.atMax && car.later && car.later.maxBid > 0 ? car.later.maxBid : isUsualEarly(car) && isOpen(car, Date.now()) ? car.usual.maxBid : null;
-  // A car of a live sale with no price yet (Marhaba), or with no bid yet and none worth making (Al Wataneya): the costs
-  // that do not depend on the price, and the bid to add.
+  // No price yet, and no bid worth making or no value to say it: the costs that do not depend on the price, and the bid to
+  // add.
   const none = (!!car.hall || !!car.tender) && !car.bid && max === null;
   const price = max ?? (early && isValued(car) ? car.maxBid : car.bid);
   const at =
@@ -638,15 +638,17 @@ export function Verdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
 }
 
 /**
- * In place of the verdict, for an Al Wataneya vehicle with no bid yet: no price to judge, so the highest bid to make, what
- * the car costs at it and the profit it leaves if it wins. `car` is the car at that bid (atMaxBid).
+ * In place of the verdict, for a car with no price yet, an Al Wataneya vehicle with no bid or a car of Marhaba without a
+ * starting price: no price to judge, so the highest bid to make, what the car costs at it and the profit it leaves if it
+ * wins. `car` is the car at that bid (atMaxBid).
  */
 export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const now = useNow();
-  const none = car.maxBid <= 0;
-  const unread = bidUnread(car);
+  const open = isOpen(car, now);
+  const over = car.hall ? 'h.advOver' : 't.advOver';
+  const adv = car.hall ? 'h.adv' : bidUnread(car) ? 't.advUnread' : 't.adv';
   return (
     <section className="verdict is-none verdict--offer" aria-labelledby="v-title">
       <header className="verdict__head">
@@ -655,16 +657,20 @@ export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean 
         </h2>
         <BandChip band="none" label={t(noBidKey(car))} />
       </header>
-      {!locked && (
-        <p className="say">{!isOpen(car, now) ? t('t.advOver') : none ? t('t.advNone') : t(unread ? 't.advUnread' : 't.adv', { max: f.aed(car.maxBid) })}</p>
-      )}
+      {!locked && <p className="say">{!open ? t(over) : car.maxBid <= 0 ? t('t.advNone') : t(adv, { max: f.aed(car.maxBid) })}</p>}
       <dl className="figs">
         <MaxFig car={car} />
         <CostFig car={car} parts={!sum} />
         <ProfitFig car={car} />
       </dl>
       <ValueFrom car={car} more={!sum} />
-      {locked ? <Unlock car={car} /> : <p className="verdict__next">{t('t.rules', { min: TENDER_DAYS.min, max: TENDER_DAYS.max })}</p>}
+      {locked ? (
+        <Unlock car={car} />
+      ) : !car.hall ? (
+        <p className="verdict__next">{t('t.rules', { min: TENDER_DAYS.min, max: TENDER_DAYS.max })}</p>
+      ) : (
+        open && <p className="verdict__next">{t('h.advNext')}</p>
+      )}
     </section>
   );
 }
@@ -727,7 +733,7 @@ export function NoValue({ car, sum = false }: { car: Car; sum?: boolean }) {
         <h2 className="lbl" id="v-title">
           {t('v.title')}
         </h2>
-        <BandChip band="none" label={car.none === 'no_price' ? t('band.noPrice') : car.none === 'no_bid' ? t(noBidKey(car)) : undefined} />
+        <BandChip band="none" label={bandName(car, t)} />
       </header>
       <p className="say">{noValueText(car, t, f, lang)}</p>
       <dl className="figs">
@@ -1149,7 +1155,7 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
   const { t, f } = useApp();
   const locked = useLocked();
   // At an opening bid, the costs and the profit are worked out at the max bid: the price that keeps the target margin.
-  // With no bid yet on Al Wataneya, the same: `car` is already at that bid (atMaxBid).
+  // With no price yet, the same: `car` is already at that bid (atMaxBid).
   const noBid = car.atMax === true;
   const early = !noBid && isEarly(car);
   const atMax = early || noBid;
@@ -1215,7 +1221,9 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
             </b>
           </div>
           <p className="blk__how">
-            {atMax ? (
+            {noBid && car.hall && price <= 0 ? (
+              t('b.costsNoPrice')
+            ) : atMax ? (
               <Tpl text={t(noBid ? 't.costsAtMax' : 'b.costsAtMax')} parts={{ aed: <Hide>{f.aed(price)}</Hide> }} />
             ) : (
               t(costsAtKey(car), { aed: f.aed(price) })

@@ -20,7 +20,7 @@ import { heavyWords, priceOfCost } from './car/parts';
 /** What one car brings to the comparison, worked out as on its page. */
 interface Figs {
   car: Car;
-  /** The car the figures are made on: itself when valued; with no bid yet on Al Wataneya, the car at its max bid (atMaxBid). */
+  /** The car the figures are made on: itself when valued; with no price yet, the car at its max bid (atMaxBid). */
   fig: Valued | null;
   /** Its max bid, the one that comes from other auctions too (lib/car.ts Usual); null when there is none to give. */
   max: number | null;

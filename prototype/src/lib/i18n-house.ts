@@ -24,7 +24,7 @@ export const EN_H = {
   'bandShort.noPrice': 'No price',
   'pk.g.goodHall': 'A margin of about 10% or more at the starting price.',
   'pk.g.goodBoth': 'A margin of about 10% or more at the current bid or the starting price.',
-  'pk.g.noneNoPrice': 'No car of the model for sale or at auction lately, a car that does not run, or no price yet: no max bid.',
+  'h.pkNoPrice': 'No price yet: the max bid for each car, the surest values first.',
   'h.eaWhat': 'Lots close one by one',
   // How bids are made, online or in person in the hall (WayTags), and the two parts of the sales page.
   'way.online': 'Online',
@@ -127,8 +127,11 @@ export const EN_H = {
   'w.buyerFee.t': "Buyer's fee",
   'w.buyerFee.d': "Marhaba says a buyer's fee applies to this car, without publishing it: it is not counted.",
   'ok.runs': 'Starts and drives, as Marhaba declares',
-  'nv.no_price':
-    'Raynlens gives its verdict once the car has a price: a starting price or an online bid.',
+  'nv.no_price': 'No price to rate yet. Raynlens gives the highest bid to make.',
+  // the highest bid to make, before the first price
+  'h.adv': 'Bid at most {max}: that keeps a 10% margin after all costs.',
+  'h.advOver': 'Sale over: this advice held until the sale.',
+  'h.advNext': 'Raynlens gives its verdict once the car has a price: a starting price or an online bid.',
   'nv.nextHall': 'Below: the details, the costs that do not depend on the price, and the deposit.',
   'fee.commission': "Buyer's commission",
   'fee.commissionNA': 'None published by Marhaba: its terms charge the seller',
@@ -197,8 +200,7 @@ export const FR_H: Record<HKey, string> = {
   'bandShort.noPrice': 'Sans prix',
   'pk.g.goodHall': "Une marge d'environ 10 % ou plus à la mise à prix.",
   'pk.g.goodBoth': "Une marge d'environ 10 % ou plus à l'enchère actuelle ou à la mise à prix.",
-  'pk.g.noneNoPrice':
-    "Aucune voiture du modèle en vente ni aux enchères, une voiture qui ne roule pas, ou pas encore de prix : pas d'enchère max.",
+  'h.pkNoPrice': "Pas encore de prix : l'enchère max pour chaque voiture, les valeurs les plus sûres d'abord.",
   'h.eaWhat': 'Les lots ferment un par un',
   'way.online': 'En ligne',
   'way.hall': 'En présentiel',
@@ -299,8 +301,10 @@ export const FR_H: Record<HKey, string> = {
   'w.buyerFee.t': 'Frais acheteur',
   'w.buyerFee.d': 'Marhaba indique des frais acheteur pour cette voiture, sans en publier le montant : ils ne sont pas comptés.',
   'ok.runs': 'Démarre et roule, selon Marhaba',
-  'nv.no_price':
-    "Raynlens donnera son verdict dès que la voiture aura un prix : une mise à prix ou une offre en ligne.",
+  'nv.no_price': "Pas encore de prix à noter. Raynlens donne l'enchère la plus haute à faire.",
+  'h.adv': 'Enchérissez au plus {max} : cela garde 10 % de marge après tous les frais.',
+  'h.advOver': "Vente terminée : ce conseil valait jusqu'à la vente.",
+  'h.advNext': 'Raynlens donnera son verdict dès que la voiture aura un prix : une mise à prix ou une offre en ligne.',
   'nv.nextHall': 'Plus bas : les détails, les frais qui ne dépendent pas du prix, et la caution.',
   'fee.commission': 'Commission acheteur',
   'fee.commissionNA': 'Aucune publiée par Marhaba : ses conditions la font payer au vendeur',

@@ -129,7 +129,7 @@ async function showOnButton(tabId: number, page: PageInfo) {
     const lot = data.lots[page.id];
     if (lot) {
       const mark = markOn(data, lot, page.bid);
-      // No bid yet on Al Wataneya: no price to judge, the max bid is the verdict, in the panel.
+      // No price yet: none to judge, the max bid is the verdict, in the panel.
       text = mark.band === 'none' || mark.noBid ? '–' : SHAPE[mark.band];
       band = mark.noBid ? 'none' : mark.band;
     }

@@ -177,7 +177,7 @@ export interface Car {
    * the highest bid to make. Null for any other car.
    */
   later: Later | null;
-  /** Analysed at its max bid, having no bid yet (atMaxBid): its figures are those of that bid. */
+  /** Analysed at its max bid, having no price yet (atMaxBid): its figures are those of that bid. */
   atMax?: true;
   /** Without a resale value, how high to bid all the same: what identical cars end their auction at. Null for any other car. */
   usual: Usual | null;
@@ -237,15 +237,17 @@ export const runsOn = (h: Pick<Hall, 'endsAt'>, now: number) => now >= h.endsAt 
 
 /** The key of a lot across the houses: two houses can use the same number. */
 export const keyOf = (l: Pick<SnapshotLot, 'id' | 'house'>) => (!l.house || l.house === 'ea' ? String(l.id) : `${l.house}-${l.id}`);
-/** An Al Wataneya vehicle with no bid yet, its value known: the highest bid to make, rather than a verdict on a price. */
-export const isNoBid = (c: Pick<Car, 'none' | 'later'>): c is Car & { none: 'no_bid'; later: Later } => c.none === 'no_bid' && c.later !== null;
+/** A car with no price to judge yet, its value known: an Al Wataneya vehicle with no bid, a car of Marhaba with neither a
+ *  starting price nor an online bid. It gets the highest bid to make, rather than a verdict on a price. */
+export const isNoBid = (c: Pick<Car, 'none' | 'later'>): c is Car & { none: 'no_bid' | 'no_price'; later: Later } =>
+  c.later !== null && (c.none === 'no_bid' || c.none === 'no_price');
 /** A car without a resale value whose max bid comes from the last bids on identical cars: no profit, no verdict. */
 export const isUsual = (c: Pick<Car, 'usual'>): c is Car & { usual: Usual } => c.usual !== null;
-/** The car has a paid analysis to open: a verdict at its price, or the highest bid to make (no bid yet, or no resale value). */
+/** The car has a paid analysis to open: a verdict at its price, or the highest bid to make (no price yet, or no resale value). */
 export const hasAnalysis = (c: Car) => isValued(c) || isNoBid(c) || isUsual(c);
 /** The bid not to go above, for a car with a price to hold against it: its max bid, whatever it rests on. Null without one. */
 export const stopAt = (c: Car): number | null => (isValued(c) ? c.maxBid : isUsual(c) ? c.usual.maxBid : null);
-/** The highest bid to make for a car with an analysis (hasAnalysis), with no bid yet too. Null for any other. */
+/** The highest bid to make for a car with an analysis (hasAnalysis), with no price yet too. Null for any other. */
 export const maxBidOf = (c: Car): number | null => stopAt(c) ?? (isNoBid(c) ? c.later.maxBid : null);
 /** The server left the car's figures out: whatever the plan says here, there is nothing to show. */
 export const figuresOut = (c: Pick<Car, 'pub' | 'usual'>) => c.pub?.hidden === true || c.usual?.hidden === true;
@@ -426,7 +428,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     conf: r.conf,
     maxBid: maxBidFor(basis, r.value, step),
   };
-  // A car with no price yet keeps its value for its first price, and the highest bid to make.
+  // A car with no price yet keeps its value for its first price, and gives the highest bid to make.
   if (unpriced) return priced({ ...car, later: value }, bid, l.bids);
   return priced({ ...car, ...value, none: null }, bid, l.bids);
 }
@@ -473,8 +475,8 @@ function standIn(l: SnapshotLot, p: Pub): ResaleValue {
 export const carAt = (c: Car, bid: number, bids = c.bids): Car => (bid === c.bid && bids === c.bids ? c : priced(atPrice(c, bid), bid, bids));
 
 /**
- * An Al Wataneya vehicle with no bid yet, analysed at the highest bid to make (none worth making: at no price): its costs,
- * and the profit that bid leaves. Its verdict is that bid, not a score: there is no price to judge yet.
+ * A car with no price yet (isNoBid), analysed at the highest bid to make (none worth making: at no price): its costs, and
+ * the profit that bid leaves. Its verdict is that bid, not a score: there is no price to judge yet.
  */
 export const atMaxBid = (c: Car & { later: Later }): Valued =>
   priced({ ...c, ...c.later, none: null, atMax: true }, Math.max(0, c.later.maxBid), c.bids) as Valued;
