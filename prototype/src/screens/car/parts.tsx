@@ -37,7 +37,7 @@ import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { Unlock } from './Unlock';
-import { againText, branchText, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
+import { againText, branchText, endRead, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
 import { identicalTo, RESALE_NAMES } from '../../lib/snapshot';
 
 // The pieces of the car analysis (screen 4), from the lot page at its auction house and the identical cars for sale on the
@@ -218,7 +218,7 @@ function TenderBox({ car }: { car: Car }) {
       <div>
         <dt className="lbl">{t(priceKey(car))}</dt>
         <dd>
-          {car.bid > 0 ? <BidAmount car={car} className="num" /> : <b className="muted">{s.bidAt === null ? '\u2014' : t(over ? 't.noBidSeen' : 't.noBidBig')}</b>}
+          {car.bid > 0 ? <BidAmount car={car} className="num" /> : <b className="muted">{s.bidAt === null ? '\u2014' : t(endRead(car) ? 't.noBidNone' : over ? 't.noBidSeen' : 't.noBidBig')}</b>}
           <small className="num">{car.bid > 0 && car.bids > 0 ? `${t('t.nBids', { n: car.bids })} · ${read()}` : read()}</small>
         </dd>
       </div>
@@ -242,23 +242,28 @@ function TenderBox({ car }: { car: Car }) {
 /**
  * Al Wataneya once its bids closed. It publishes no result: it approves the highest bid, then tells the bidders. While
  * the vehicle stays on its lists, that is still to come; once it leaves them, Al Wataneya does not say whether it was
- * sold.
+ * sold. With no bid at all, there is nothing to approve.
  */
 function TenderAfter({ car }: { car: Car }) {
   const { t, f } = useApp();
   const now = useNow();
   const s = car.tender!;
   if (now < car.endsAt) return null;
+  const none = !car.bid && endRead(car);
   const left = s.left !== null;
-  const title = t(left ? 't.left' : 't.review');
+  const title = t(none ? 't.none' : left ? 't.left' : 't.review');
   return (
     <section className="hpass" aria-label={title}>
       <p className="hpass__t">
-        <Icon name={left ? 'gavel' : 'clock'} size={16} />
+        <Icon name={left || none ? 'gavel' : 'clock'} size={16} />
         <b>{title}</b>
       </p>
       <p className="hpass__d">
-        {left ? t('t.leftNote', { day: f.day(s.left!) }) : t('t.reviewNote', { day: f.day(car.endsAt), min: TENDER_DAYS.min, max: TENDER_DAYS.max })}
+        {none
+          ? t('t.noneNote', { day: f.day(car.endsAt) })
+          : left
+            ? t('t.leftNote', { day: f.day(s.left!) })
+            : t('t.reviewNote', { day: f.day(car.endsAt), min: TENDER_DAYS.min, max: TENDER_DAYS.max })}
       </p>
       <small>{t('t.keptNote')}</small>
     </section>

@@ -51,6 +51,7 @@ const engine = config.collect
         resale: () => feed.refresh(true),
         marhaba: () => feed.refresh(),
         wataneya: () => feed.refresh(),
+        closes: () => feed.refresh(),
       },
       log,
     )

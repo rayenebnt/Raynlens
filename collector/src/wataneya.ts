@@ -8,7 +8,9 @@
 //                      main photo, and the minimum and highest bids when the auction shows them
 //   a vehicle's data   its own facts (body, fuel, cylinders, doors, colour), the buyer's fee and VAT, its photos, the
 //                      link of its report, and its highest bid: read once, again when the lists show a change, then
-//                      every hour while it is on offer and every half hour in its last three hours (awDataDue)
+//                      every hour while it is on offer and every half hour in its last three hours (awDataDue); and for
+//                      the cars the site shows, in the last minutes before their close and just after it (awCloseDue),
+//                      as their last bid is given nowhere else
 //   its report         a Tasjeel inspection, when Al Wataneya published one rather than its generic certificate: read
 //                      once (awreport.ts)
 //
@@ -18,8 +20,9 @@
 // three of its fields (awreport.ts). Nothing is kept as it came. Requests go one at a time, two seconds apart (config.ts).
 import { AW_REPORT_READER_VERSION, readTasjeel } from './awreport.ts';
 import { config } from './config.ts';
-import { getBytes, getText } from './http.ts';
-import type { AwDue, Store } from './store.ts';
+import { getBytes, getText, Refused } from './http.ts';
+import { isCar } from './normalize.ts';
+import type { AwDue, AwShownCar, Store } from './store.ts';
 
 export const AW_BASE = 'https://alwataneya.ae';
 export const AW_NAME = 'Al Wataneya Auctions';
@@ -97,6 +100,8 @@ export interface AwData {
   highBid?: number | null;
   /** How many bids it had, when Al Wataneya says. */
   bids?: number | null;
+  /** UTC: when its bids close, as its own data say: later than the lists said when a late bid moved it. */
+  closesAt?: string | null;
 }
 
 // ---------------------------------------------------------------- reading the answers
@@ -249,8 +254,17 @@ export function readData(answer: unknown): AwData | null {
     generic: !!doc && typeof doc.file_name === 'string' && GENERIC.test(doc.file_name),
     ...(unknown ? {} : { highBid: highBid > 0 ? highBid : null }),
     bids: count !== null && Number.isInteger(count) && count >= 0 ? Math.max(count, amounts.length) : amounts.length || null,
+    closesAt: awTime(meta.bid_close_date),
   };
 }
+
+/** The buyer's fee says the kind of vehicle: a light one pays more than a motorbike's and less than a bus's. */
+const lightFee = (fee: number | null) => fee === null || (fee > 200 && fee < 1000);
+/** "Light" is Al Wataneya's class of the vehicle (light, heavy), not its body. */
+export const awBody = (body: string | null) => (body && !/^light$/i.test(body) ? body : null);
+/** Of Al Wataneya's vehicles, the cars, the only ones the site shows: no motorbike, bus, truck or tanker, by its names, body or fee. */
+export const isAwCar = (l: Pick<AwListed, 'make' | 'model'>, d: Pick<AwData, 'body' | 'buyerFee'> | null) =>
+  isCar({ body: awBody(d?.body ?? null), title: [l.make, l.model].filter(Boolean).join(' '), make: l.make, model: l.model }) && lightFee(d?.buyerFee ?? null);
 
 // ---------------------------------------------------------------- the reading
 
@@ -279,6 +293,25 @@ export interface AwPull {
   complete: boolean;
 }
 
+/** What a reading of the closes found (readAwCloses). */
+export interface AwCloses {
+  /** Cars read in the last minutes before their close, and asked for after it. */
+  before: number;
+  after: number;
+  /** Of those asked for after it: the ones whose last bid is now known, and the ones known to have had none. */
+  bids: number;
+  noBids: number;
+  /** Answers after the close that held no vehicle, and that gave no amount, or less than was known; what the first one looked like. */
+  empty: number;
+  silent: number;
+  shape: string | null;
+  /** Cars whose own data say that they close later than known. */
+  moved: number;
+  /** Requests that failed; `stopped`: why the reading stopped there, the site not answering. */
+  failed: number;
+  stopped: string | null;
+}
+
 export interface AwOptions {
   now?: () => Date;
   /** The data of a vehicle whose offers are not open yet are read again after this many hours. */
@@ -289,6 +322,8 @@ export interface AwOptions {
   limit?: number;
   say?: (msg: string) => void;
   stopping?: () => boolean;
+  /** Called before each vehicle: the closes due come first (readAwCloses), as they cannot wait. */
+  between?: () => Promise<void>;
 }
 
 /** A vehicle's last three hours, when its data are read twice as often. */
@@ -307,6 +342,140 @@ export function awDataDue(k: Pick<AwDue, 'endsAt' | 'dataAt' | 'upcoming'>, now:
   if (k.dataAt === null) return true;
   const every = k.upcoming ? maxAgeH * 3_600_000 : bidEveryMin * 60_000 * (ends - now <= AW_LAST_HOURS_MS ? 0.5 : 1);
   return now - Date.parse(k.dataAt) >= every - Math.min(AW_EARLY_MS, every / 3);
+}
+
+/** A vehicle that comes back does so days later: two closes further apart than this are two sales. */
+const AW_SAME_SALE_MS = 24 * 3_600_000;
+
+/**
+ * An Al Wataneya vehicle's highest bid, the amount only: the higher of what its lists, its own data and the reading of
+ * its close last gave (a highest bid only rises), and when that was read. `count`: how many bids, 0 when not known. Its
+ * data answer with the highest bid alone, whatever the number made, so "one bid" says nothing: only more than one does.
+ */
+export function awBidOf(c: Pick<AwShownCar, 'listed' | 'data' | 'seenAt' | 'dataAt' | 'result'>): { amount: number | null; count: number; at: string | null } {
+  const { listed: l, result } = c;
+  // Data read for an earlier sale say nothing of the one it came back in.
+  const sameSale = !c.data?.closesAt || !l.endsAt || Math.abs(Date.parse(l.endsAt) - Date.parse(c.data.closesAt)) < AW_SAME_SALE_MS;
+  const data = sameSale ? c.data : null;
+  const said = Math.max(l.bids, data?.bids ?? 0);
+  const count = said > 1 ? said : 0;
+  // Data read before the highest bid was kept say nothing of it.
+  const known = [
+    ...(result?.readAt ? [{ amount: result.bid, at: result.readAt }] : []),
+    ...(data?.highBid !== undefined ? [{ amount: data.highBid, at: c.dataAt }] : []),
+    ...(l.highBid !== null ? [{ amount: l.highBid, at: c.seenAt }] : []),
+  ];
+  // The first with the highest amount: its close's reading when it says as much.
+  const best = known.reduce<(typeof known)[number] | null>((a, b) => (a === null || (b.amount ?? 0) > (a.amount ?? 0) ? b : a), null);
+  return { amount: best?.amount ?? null, count, at: best?.at ?? null };
+}
+
+/** A bid read this close before a car's close is kept as how its sale ended, until one read after the close replaces it. */
+export const AW_LAST_MINUTES_MS = 10 * 60_000;
+/** What reading one vehicle takes: two seconds between requests, and the answer. */
+const AW_READ_MS = 3_000;
+/** A car is asked for this long after its close, up to so many times, this far apart, and never past two days. */
+const AW_AFTER_MS = 60_000;
+export const AW_AFTER_TRIES = 3;
+const AW_AGAIN_MS = 10 * 60_000;
+export const AW_AFTER_MAX_MS = 48 * 3_600_000;
+
+/** A car near its close or past it, to tell whether that close is to be read. */
+export interface AwClose {
+  lot: number;
+  objectId: string;
+  auctionId: string;
+  /** UTC: when its bids close, or closed. */
+  endsAt: string;
+  /** When its data were last read, and the highest bid known (AED). */
+  dataAt: string | null;
+  known: number | null;
+  /** Its last bid is known: read after the close. */
+  told: boolean;
+  /** The readings after the close that told nothing, and when the last one was. */
+  tries: number;
+  triedAt: string | null;
+}
+
+/**
+ * Whether a car's close is to be read at `now`. Before it: in its last minutes, as late as reading the `cars` that close
+ * with it allows, unless it was read since these minutes began. After it: until its last bid is told, a few times at most.
+ */
+export function awCloseDue(k: Pick<AwClose, 'endsAt' | 'dataAt' | 'told' | 'tries' | 'triedAt'>, cars: number, now: number): 'before' | 'after' | null {
+  const ends = Date.parse(k.endsAt);
+  if (now < ends) {
+    const from = ends - Math.min(AW_LAST_MINUTES_MS, cars * AW_READ_MS + 60_000);
+    return now >= from && !(k.dataAt !== null && Date.parse(k.dataAt) >= from) ? 'before' : null;
+  }
+  if (k.told || k.tries >= AW_AFTER_TRIES || now >= ends + AW_AFTER_MAX_MS) return null;
+  // The cars of a close come round again together, each about as long after its own last try.
+  const again = k.triedAt === null ? 0 : Date.parse(k.triedAt) + AW_AGAIN_MS * 0.9;
+  return now >= Math.max(ends + AW_AFTER_MS + k.tries * AW_AGAIN_MS, again) ? 'after' : null;
+}
+
+/** The cars whose close is to be read at `now`: those about to close first, as they cannot wait, then those that closed. */
+export function awClosesDue(store: Pick<Store, 'awClosing'>, now: number): { car: AwClose; when: 'before' | 'after' }[] {
+  const cars = store
+    .awClosing(new Date(now - AW_AFTER_MAX_MS).toISOString(), new Date(now + AW_LAST_MINUTES_MS).toISOString())
+    .filter((c) => isAwCar(c.listed, c.data))
+    .map((c): AwClose => ({
+      lot: c.listed.lot,
+      objectId: c.listed.objectId,
+      auctionId: c.listed.auctionId,
+      endsAt: c.endsAt,
+      dataAt: c.dataAt,
+      known: awBidOf(c).amount,
+      told: c.result?.after ?? false,
+      tries: c.result?.tries ?? 0,
+      triedAt: c.result?.triedAt ?? null,
+    }));
+  const together = new Map<string, number>();
+  for (const k of cars) together.set(k.endsAt, (together.get(k.endsAt) ?? 0) + 1);
+  return cars
+    .flatMap((car) => {
+      const when = awCloseDue(car, together.get(car.endsAt) ?? 1, now);
+      return when ? [{ car, when }] : [];
+    })
+    .sort((a, b) => Number(a.when === 'after') - Number(b.when === 'after') || a.car.endsAt.localeCompare(b.car.endsAt) || a.car.lot - b.car.lot);
+}
+
+/**
+ * What an answer near or after a close tells of the highest bid: its amount, null for no bid at all; undefined when it
+ * tells nothing: no vehicle, no amount, or less than the bid already known, as a highest bid only rises.
+ */
+export function awToldBid(data: Pick<AwData, 'highBid'> | null, known: number | null): number | null | undefined {
+  if (data?.highBid === undefined) return undefined;
+  return known !== null && (data.highBid ?? 0) < known ? undefined : data.highBid;
+}
+
+/** A late bid moves a close by minutes: further than this, the two times say something else. */
+const AW_MOVED_MAX_MS = 3 * 3_600_000;
+
+/**
+ * The close a vehicle's data give at `now`, when it is later than the one known: a late bid moved it. Only looked at in
+ * the last minutes before the known close, and after it: before that, the lists tell.
+ */
+export function awMovedClose(data: Pick<AwData, 'closesAt'>, endsAt: string | null, now: number): string | null {
+  if (!data.closesAt || !endsAt) return null;
+  const known = Date.parse(endsAt);
+  const by = Date.parse(data.closesAt) - known;
+  return by > 0 && by < AW_MOVED_MAX_MS && known - now <= AW_LAST_MINUTES_MS ? data.closesAt : null;
+}
+
+/** What an answer that tells no last bid looks like, for the log: its parts and its three facts of the sale, nothing about anyone. */
+export function awShape(answer: unknown): string {
+  if (!isObj(answer)) return 'no JSON';
+  const rep = parse(answer.reponce);
+  if (!isObj(rep)) return `an answer without a vehicle (${typeof answer.reponce})`;
+  const list = Array.isArray(rep.meta_data) ? rep.meta_data : [];
+  const meta = list.find(isObj);
+  if (!meta) return `${list.length} vehicles`;
+  const fact = (k: string) => (k in meta ? JSON.stringify(num(meta[k]) ?? awTime(meta[k])) : 'missing');
+  const bids = parse(answer.bids);
+  return (
+    `a vehicle, highest bid ${fact('max_bid_amount')}, bids ${fact('no_of_bids')}, close ${fact('bid_close_date')}, ` +
+    `${isObj(bids) && Array.isArray(bids.records) ? bids.records.length : 'no'} bids listed`
+  );
 }
 
 /** Reads every list: the vehicles on offer now and those to come. */
@@ -354,9 +523,133 @@ async function readLists(stopping: () => boolean): Promise<{ cars: AwListed[]; p
   return { cars: [...cars.values()], pages, complete };
 }
 
+type AwIds = Pick<AwDue, 'objectId' | 'auctionId'>;
+/** Where the last reading asked for the vehicles' data (store.meta). */
+const DATA_FROM = 'aw_data_from';
+
+/** Where a vehicle's page says the vehicles' data are read from; null when it does not. */
+async function dataResourceOf(store: Store, k: AwIds, retries?: number): Promise<string | null> {
+  const html = await getText(awPageOf(k), { retries });
+  const from = html.data ? readDataResource(html.data) : null;
+  if (from) store.setMeta(DATA_FROM, from);
+  return from;
+}
+
+/** Asks for a vehicle's data: the answer as it came, for readData. */
+async function askData(from: string, k: AwIds, retries?: number): Promise<unknown> {
+  const answer = await getText(from, {
+    method: 'POST',
+    form: `object_id=${encodeURIComponent(k.objectId)}&auctionid=${encodeURIComponent(k.auctionId)}`,
+    headers: { Referer: awPageOf(k), Accept: 'application/json' },
+    retries,
+  });
+  return parse(answer.data);
+}
+
+/**
+ * Keeps a vehicle's data, asked for at `at`: its close when a late bid moved it, and its bid as how its sale ended when it
+ * is about to close, until a reading after the close says it.
+ */
+function keepData(store: Store, k: Pick<AwDue, 'lot' | 'endsAt'>, data: AwData, at: string): void {
+  store.saveAwData(k.lot, data, at);
+  const later = awMovedClose(data, k.endsAt, Date.parse(at));
+  if (later && k.endsAt) store.moveAwClose(k.lot, k.endsAt, later, at);
+  const ends = later ?? k.endsAt;
+  const left = ends ? Date.parse(ends) - Date.parse(at) : Number.NaN;
+  if (ends && left > 0 && left <= AW_LAST_MINUTES_MS && data.highBid !== undefined) store.saveAwResult(k.lot, ends, data.highBid, at, false);
+}
+
+/** So many failures in a row stop a reading of closes: the site is not answering. */
+const AW_FAILS = 3;
+
+/**
+ * Reads the closes due, until none is (awClosesDue): each car's highest bid in its last minutes, then its last bid once
+ * closed, the amount only. Al Wataneya publishes no result, and still has to approve that bid. A car whose request fails
+ * is left for the next reading; one that fails after its close while others answer counts as told nothing.
+ */
+export async function readAwCloses(store: Store, o: Pick<AwOptions, 'now' | 'stopping'> = {}): Promise<AwCloses> {
+  const now = o.now ?? (() => new Date());
+  const res: AwCloses = { before: 0, after: 0, bids: 0, noBids: 0, empty: 0, silent: 0, shape: null, moved: 0, failed: 0, stopped: null };
+  /** Asked for in this reading: a car is not asked for twice on the same side of its close. */
+  const asked = new Set<string>();
+  const keyOf = (x: { car: AwClose; when: string }) => `${x.when} ${x.car.lot} ${x.car.endsAt}`;
+  const next = () => awClosesDue(store, now().getTime()).find((x) => !asked.has(keyOf(x)));
+  // The page of a closed vehicle may no longer say where its data are read from: first, where the last reading asked.
+  let from = store.meta(DATA_FROM);
+  let sure = false;
+  let row = 0;
+  let missed: AwClose[] = [];
+  /** The cars answered without a bid after their close, and when. */
+  const none: { car: AwClose; at: string }[] = [];
+  const settle = () => {
+    // When the site drops the amounts of closed cars, an answer without one does not say that a car had no bid.
+    const dropped = res.silent > 0 && res.bids === 0;
+    for (const { car, at } of none.splice(0)) {
+      if (dropped) store.awNotTold(car.lot, car.endsAt, at);
+      else store.saveAwResult(car.lot, car.endsAt, null, at, true);
+      if (dropped) res.silent += 1;
+      else res.noBids += 1;
+    }
+    return res;
+  };
+  for (let due = next(); due && !(o.stopping?.() ?? false); due = next()) {
+    const { car, when } = due;
+    asked.add(keyOf(due));
+    const at = now().toISOString();
+    let answer: unknown = null;
+    try {
+      if (from) answer = await askData(from, car, 1);
+      if (!sure && !readData(answer)) {
+        // No vehicle in the first answer: that address may be an old one. The car's page gives it, or that of a vehicle on offer.
+        const open = store.awDue().find((k) => k.lot !== car.lot && k.endsAt !== null && k.endsAt > at);
+        const fresh = (await dataResourceOf(store, car, 1)) ?? (open ? await dataResourceOf(store, open, 1) : null);
+        if (fresh && fresh !== from) answer = await askData(fresh, car, 1);
+        from = fresh ?? from;
+        if (!from) throw new Error("no vehicle page names where the vehicles' data are read from");
+      }
+    } catch (err) {
+      if (err instanceof Refused) {
+        settle();
+        throw err;
+      }
+      res.failed += 1;
+      if (when === 'after') missed.push(car);
+      if (++row < AW_FAILS && from) continue;
+      return { ...settle(), stopped: (err as Error).message };
+    }
+    sure = true;
+    row = 0;
+    for (const m of missed) store.awNotTold(m.lot, m.endsAt, at);
+    missed = [];
+    const data = readData(answer);
+    const bid = awToldBid(data, car.known);
+    const later = data && awMovedClose(data, car.endsAt, Date.parse(at));
+    if (when === 'before') res.before += 1;
+    else res.after += 1;
+    if (when === 'before' || later) {
+      // Still on offer: its data as at any other reading, but never an answer that lost its bid.
+      if (data && bid !== undefined) keepData(store, car, data, at);
+      else if (later) store.moveAwClose(car.lot, car.endsAt, later, at);
+      if (later) res.moved += 1;
+    } else if (bid === undefined) {
+      store.awNotTold(car.lot, car.endsAt, at);
+      res.shape ??= awShape(answer);
+      if (data) res.silent += 1;
+      else res.empty += 1;
+    } else if (bid === null) {
+      none.push({ car, at });
+    } else {
+      store.saveAwResult(car.lot, car.endsAt, bid, at, true);
+      res.bids += 1;
+    }
+  }
+  return settle();
+}
+
 /**
  * Reads Al Wataneya once: every list, then the data of the vehicles on offer that are new, changed or due, and the report
- * of each one that has one not read yet. The vehicles that close first come first.
+ * of each one that has one not read yet. The vehicles that close first come first, and the closes due before each one
+ * (AwOptions.between).
  */
 export async function pullWataneya(store: Store, o: AwOptions = {}): Promise<AwPull> {
   const now = o.now ?? (() => new Date());
@@ -386,24 +679,26 @@ export async function pullWataneya(store: Store, o: AwOptions = {}): Promise<AwP
   // Where the data are read from, from the first vehicle page that names it (one page each reading).
   let resource: string | null = null;
   let tries = 0;
+  let skipped = 0;
   for (const k of due) {
     if (stopping() || res.read >= limit) break;
-    const page = awPageOf(k);
+    await o.between?.();
+    if (stopping()) break;
+    // A reading takes minutes: this vehicle may have closed since it began, or been read with the closes.
+    if (Date.parse(k.endsAt ?? '') <= now().getTime() || store.awDataAtOf(k.lot) !== k.dataAt) {
+      skipped += 1;
+      continue;
+    }
     if (!resource) {
       if (++tries > 3) throw new Error("no vehicle page names where the vehicles' data are read from");
-      const html = await getText(page);
-      resource = html.data ? readDataResource(html.data) : null;
+      resource = await dataResourceOf(store, k);
       if (!resource) continue;
     }
-    const answer = await getText(resource, {
-      method: 'POST',
-      form: `object_id=${encodeURIComponent(k.objectId)}&auctionid=${encodeURIComponent(k.auctionId)}`,
-      headers: { Referer: page, Accept: 'application/json' },
-    });
+    const at = iso();
+    const data = readData(await askData(resource, k));
     res.read += 1;
-    const data = readData(parse(answer.data));
     if (!data) continue;
-    store.saveAwData(k.lot, data, iso());
+    keepData(store, k, data, at);
     if (data.report) {
       const kept = store.awReportOf(k.lot);
       if (!kept || kept.url !== data.report || kept.reader < AW_REPORT_READER_VERSION) {
@@ -419,7 +714,7 @@ export async function pullWataneya(store: Store, o: AwOptions = {}): Promise<AwP
     }
     if (res.read % 50 === 0) say(`wataneya: ${res.read} of ${due.length} vehicles read`);
   }
-  res.left = Math.max(0, due.length - res.read);
+  res.left = Math.max(0, due.length - skipped - res.read);
   res.open = store.awOpenCount(iso());
   res.withBid = store.awWithBid(iso());
   return res;

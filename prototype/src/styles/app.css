@@ -2416,6 +2416,7 @@ svg {
   .tbl--sales .c-days {
     grid-column: 3 / 5;
     justify-self: end;
+    text-align: end;
     white-space: nowrap;
   }
   .c-year,
@@ -2457,11 +2458,19 @@ svg {
 .rsales__st.is-reserved {
   color: var(--good);
 }
-/* the resale site it left */
+/* the resale site it left, or the number of bids at its auction house */
 .rsales__site {
   display: block;
   color: var(--ink-2);
   font-size: 11px;
+}
+/* a last bid read just before the close: that much or more */
+.rsales__least {
+  margin-inline-end: 6px;
+  color: var(--ink-2);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 .costs > li {

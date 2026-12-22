@@ -4,8 +4,8 @@
 //   lots   lots that appeared or changed (a description, a resale value, an inspection report read, a lot that closed),
 //          and lots to drop
 //   reload too much changed at once: read all the lots again
-import { HISTORY_DAYS, indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
-import { indexRecent, withRecent } from '../../collector/src/recent.ts';
+import { indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
+import { recentOf, withRecent } from '../../collector/src/recent.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
@@ -60,9 +60,8 @@ export function createFeed(
   const run = Date.parse(since).toString(36);
   let seq = 0;
   let index = indexListings(store.valueListings());
-  /** How cars like each lot sold lately: Emirates Auction lots followed to their end, resale listings that left the sites. */
-  const readRecent = () =>
-    indexRecent(store.closedSince(new Date(Date.parse(now()) - HISTORY_DAYS * 86_400_000).toISOString()), store.valueListings(), new Date(now()));
+  /** How cars like each lot sold lately: auctions that ended with a bid, resale listings that left the sites. */
+  const readRecent = () => recentOf(store, new Date(now()));
   let recent = readRecent();
   // The inspection reports read, and what inspected cars need, for the lots without one.
   const readBook = () => repairBookOf(store.reports(), store.reportedLots());

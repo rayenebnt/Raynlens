@@ -3,6 +3,8 @@
 //
 //   - Emirates Auction lots followed to their end, with their last bid when they closed. That is not a confirmed sale
 //     price: the sale stays subject to the seller's approval, and Emirates Auction publishes no final price.
+//   - Al Wataneya's cars, with their last bid as read just after their close or in its last minutes (wataneya.ts
+//     readAwCloses). Not a confirmed sale either: Al Wataneya still has to approve it, and publishes no result.
 //   - Resale listings that left their site, with their last asking price: sold, or taken down. One a buyer had reserved
 //     before it left was most likely sold, at about that price (Cars24 sells at the price it shows); one the site marked
 //     sold (CarSwitch) was sold.
@@ -13,8 +15,9 @@ import { soldOnSite, type ResaleListing } from './resale.ts';
 import { believable, carKey, displayModel, HISTORY_DAYS, kmBand, listingModel, nameKey, notComparable, YEARS } from './compare.ts';
 import { isCar, specsOf } from './normalize.ts';
 import type { Specs } from './normalize.ts';
-import type { LotRow } from './store.ts';
-import { detailOf, modelFor } from './view.ts';
+import { repairsOf } from './repairs.ts';
+import type { AwEnded, LotRow, Store } from './store.ts';
+import { awFacts, detailOf, modelFor } from './view.ts';
 import type { House, SnapshotLot } from './view.ts';
 
 /**
@@ -29,9 +32,11 @@ const KEEP = 4;
 /** With this many sales of the lot's specs (GCC or imported), only those are shown. */
 const ENOUGH = 3;
 
-/** An Emirates Auction lot followed to its end. */
+/** A car whose sale ended with a bid: an Emirates Auction lot followed to its end, or an Al Wataneya car. */
 export interface AuctionResult {
-  /** The lot's number at Emirates Auction. */
+  /** Al Wataneya's; absent for Emirates Auction's. */
+  house?: 'aw';
+  /** The lot's number at its house. */
   id: number;
   year: number;
   km: number | null;
@@ -40,6 +45,9 @@ export interface AuctionResult {
   accident?: true;
   /** AED: the last bid when it closed. The sale stays subject to the seller's approval. */
   price: number;
+  /** Read in the last minutes before its close only: its last bid is that much or more. */
+  atLeast?: true;
+  /** How many bids; 0 when not known (Al Wataneya does not say). */
   bids: number;
   /** UTC: when it closed. */
   at: string;
@@ -70,7 +78,7 @@ export interface Departure {
 
 /** Recent sales of cars identical to a lot. */
 export interface RecentSales {
-  /** Emirates Auction lots identical to it followed to their end, closest first (at most four). */
+  /** Cars identical to it whose auction ended with a bid, closest first (at most four). */
   results: AuctionResult[];
   /** How many there are in all, and the lowest and highest of their last bids (AED). */
   resultsAll: number;
@@ -134,11 +142,38 @@ export function resultOf(l: LotRow): AuctionResult | null {
   };
 }
 
+/** An Al Wataneya car as a result, its close past at `now`: one that runs. Null for any other. */
+export function awResultOf(c: AwEnded, now: Date): AuctionResult | null {
+  const facts = awFacts(c);
+  if (!facts || facts.year === null || Date.parse(c.endsAt) > now.getTime()) return null;
+  const risks = c.report ? repairsOf(c.report, facts).risks : [];
+  if (notComparable({ ...facts, flags: [], notes: [], defects: [], risks })) return null;
+  return {
+    house: 'aw',
+    id: c.listed.lot,
+    year: facts.year,
+    km: facts.km,
+    specs: facts.specs,
+    price: c.bid,
+    ...(c.after ? {} : { atLeast: true as const }),
+    bids: 0,
+    at: c.endsAt,
+  };
+}
+
+/** Where the recent sales are kept (store.ts). */
+type RecentStore = Pick<Store, 'closedSince' | 'awEnded' | 'valueListings'>;
+/** The recent sales of the last HISTORY_DAYS days, as the store keeps them (snapshot.ts, and the server's feed). */
+export const recentOf = (store: RecentStore, now = new Date(), listings = store.valueListings()): RecentIndex => {
+  const since = new Date(now.getTime() - HISTORY_DAYS * 86_400_000).toISOString();
+  return indexRecent(store.closedSince(since), listings, now, store.awEnded(since, now.toISOString()));
+};
+
 /**
- * The recent sales: the closed lots (those of the last HISTORY_DAYS days; store.closedSince) and the resale listings
- * that left the sites in that time (store.valueListings keeps only those).
+ * The recent sales: the closed lots (those of the last HISTORY_DAYS days; store.closedSince), the resale listings that
+ * left the sites in that time (store.valueListings keeps only those), and Al Wataneya's cars that closed with a bid.
  */
-export function indexRecent(closed: LotRow[], listings: ResaleListing[], now = new Date()): RecentIndex {
+export function indexRecent(closed: LotRow[], listings: ResaleListing[], now = new Date(), aw: AwEnded[] = []): RecentIndex {
   const since = now.getTime() - HISTORY_DAYS * 86_400_000;
   const results = new Map<string, Named<AuctionResult>[]>();
   const departures = new Map<string, Named<Departure>[]>();
@@ -150,8 +185,10 @@ export function indexRecent(closed: LotRow[], listings: ResaleListing[], now = n
     add(results, k, { ...r, name: nameKey(l.make, l.model), label: displayModel(l.model ?? '') });
     totals.results += 1;
   }
+  const known = new Set(results.keys());
   for (const l of listings) {
     const k = carKey(l.make, listingModel(l), l.year);
+    if (k) known.add(k);
     if (!k || !l.goneAt || l.price === null || l.year === null || ms(l.goneAt) < since) continue;
     const reserved = l.siteStatus === 'RESERVED';
     const sold = soldOnSite(l);
@@ -172,6 +209,17 @@ export function indexRecent(closed: LotRow[], listings: ResaleListing[], now = n
     totals.departures += 1;
     if (reserved) totals.reserved += 1;
     if (sold) totals.sold += 1;
+  }
+  for (const c of aw) {
+    const r = awResultOf(c, now);
+    const facts = r && awFacts(c);
+    if (!r || !facts || ms(r.at) < since) continue;
+    // Al Wataneya writes models its own way: filed under the name the other sites know, for their cars to find it.
+    const model = modelFor({ exact: known }, facts.make, facts.model, r.year);
+    const k = carKey(facts.make, model, r.year);
+    if (!k) continue;
+    add(results, k, { ...r, name: nameKey(facts.make, model), label: displayModel(model ?? '') });
+    totals.results += 1;
   }
   return { results, departures, totals };
 }
@@ -201,7 +249,7 @@ function like<T extends { year: number; km: number | null; specs?: Specs }>(
 
 /** The car of a lot, as recent sales are looked up. */
 export interface LotToMatch {
-  /** Its number at its house: an Emirates Auction lot that closed is not one of its own recent sales. */
+  /** Its number at its house: a car whose sale ended is not one of its own recent sales. */
   id: number;
   house: House;
   make: string | null;
@@ -233,8 +281,8 @@ export function recentSales(lot: LotToMatch, index: RecentIndex, now = new Date(
       (name !== own ? { ...x, model: label } : x) as T;
   const rk = carIn(index.results);
   const dk = carIn(index.departures);
-  // The server shows a closed lot for two days: its own result is not a car like it.
-  const results = (rk.key ? (index.results.get(rk.key) ?? []) : []).filter((x) => !(lot.house === 'ea' && x.id === lot.id));
+  // The server shows a car after its sale, two days or a month: its own result is not a car like it.
+  const results = (rk.key ? (index.results.get(rk.key) ?? []) : []).filter((x) => !((x.house ?? 'ea') === lot.house && x.id === lot.id));
   const r = like(results, year, lot.km, lot.specs, (x) => x.at, now);
   const d = like(dk.key ? (index.departures.get(dk.key) ?? []) : [], year, lot.km, lot.specs, (x) => x.gone, now);
   if (!r.length && !d.length) return null;

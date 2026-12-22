@@ -175,6 +175,7 @@ test("a vehicle's data: its facts, its photos, the link of its report, nothing a
     // Of the bids, the amount only.
     highBid: 5000,
     bids: 1,
+    closesAt: '2026-12-21T17:00:00.000Z',
   });
   noSecret(data);
   // The highest bid and how many, as the vehicle's own data give them.
@@ -412,7 +413,7 @@ test('a vehicle as the site shows it: its highest bid, its fees, deposit, yard a
   const report = await readTasjeel(tasjeelPdf());
   assert.ok(report);
   const now = new Date('2026-12-19T08:00:00Z');
-  const car = { listed, data, report, status: 'open' as const, seenAt: '2026-12-19T07:30:00Z', dataAt: '2026-12-19T07:00:00Z', closedAt: null };
+  const car = { listed, data, report, status: 'open' as const, seenAt: '2026-12-19T07:30:00Z', dataAt: '2026-12-19T07:00:00Z', closedAt: null, result: null };
   const v = awLotView(car, index, undefined, now);
   assert.ok(v);
   assert.equal(v.house, 'aw');

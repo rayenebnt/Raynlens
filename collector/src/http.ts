@@ -34,6 +34,8 @@ export interface RequestOptions {
   body?: unknown;
   /** Sent as a form (application/x-www-form-urlencoded), as written: "page=1&pageSize=100". */
   form?: string;
+  /** Tries again at most this many times after a failure, when waiting longer would be too late (default: every wait of RETRY_MS). */
+  retries?: number;
 }
 
 export interface Answer<T> {
@@ -47,6 +49,7 @@ const RETRY_MS = [2_000, 5_000, 15_000, 60_000];
 
 async function request<T>(url: string, opts: RequestOptions, read: (res: Response) => Promise<T>): Promise<Answer<T>> {
   const host = new URL(url).host;
+  const waits = opts.retries === undefined ? RETRY_MS : RETRY_MS.slice(0, opts.retries);
   for (let attempt = 0; ; attempt += 1) {
     let res: Response;
     try {
@@ -67,7 +70,7 @@ async function request<T>(url: string, opts: RequestOptions, read: (res: Respons
         }),
       );
     } catch (err) {
-      const wait = RETRY_MS[attempt];
+      const wait = waits[attempt];
       if (wait === undefined) throw err;
       await sleep(wait);
       continue;
@@ -76,7 +79,7 @@ async function request<T>(url: string, opts: RequestOptions, read: (res: Respons
     await res.body?.cancel().catch(() => undefined);
     if (res.status === 404) return { status: 404, data: null };
     if (res.status === 401 || res.status === 403) throw new Refused(`${host} refused the request (${res.status})`);
-    const wait = RETRY_MS[attempt];
+    const wait = waits[attempt];
     if ((res.status === 429 || res.status >= 500) && wait !== undefined) {
       const after = Number(res.headers.get('retry-after'));
       await sleep(Number.isFinite(after) && after > 0 ? Math.min(after, 600) * 1000 : wait);

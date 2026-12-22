@@ -32,12 +32,20 @@ export function bandName(c: Pick<Car, 'band' | 'none' | 'tender' | 'bid' | 'atMa
 /** A band's short name where cars are counted or filtered: "no score" holds the cars with no value and those with no price. */
 export const bandShortCount = (b: Car['band'], t: T) => (b === 'none' ? t('stat.none') : t(`bandShort.${b}`));
 
+/** An Al Wataneya car whose highest bid was read once its sale was over: how that sale ended is known. */
+export const endRead = (c: Pick<Car, 'tender' | 'endsAt'>) => !!c.tender && c.tender.bidAt !== null && c.tender.bidAt >= c.endsAt && Date.now() >= c.endsAt;
+
 /**
- * What a car's price is: its current bid online (on Al Wataneya, the highest bid, or none yet while its sale is open);
- * before a live sale, its starting price or a bid placed online.
+ * What a car's price is: its current bid online (on Al Wataneya, the highest bid, or none yet while its sale is open, and
+ * its last one when read after the close); before a live sale, its starting price or a bid placed online.
  */
-export function priceKey(c: Pick<Car, 'hall' | 'bid' | 'tender' | 'endsAt'>): 'list.bids' | 'h.start' | 'h.prebid' | 'h.noStart' | 't.high' | 't.noBid' {
-  if (c.tender) return c.bid > 0 || c.tender.bidAt === null || Date.now() >= c.endsAt ? 't.high' : 't.noBid';
+export function priceKey(
+  c: Pick<Car, 'hall' | 'bid' | 'tender' | 'endsAt'>,
+): 'list.bids' | 'h.start' | 'h.prebid' | 'h.noStart' | 't.high' | 't.last' | 't.noBid' {
+  if (c.tender) {
+    if (c.bid > 0 && endRead(c)) return 't.last';
+    return c.bid > 0 || c.tender.bidAt === null || Date.now() >= c.endsAt ? 't.high' : 't.noBid';
+  }
   if (!c.hall) return 'list.bids';
   if (!c.bid) return 'h.noStart';
   return c.hall.prebid !== null && c.hall.prebid >= (c.hall.start ?? 0) ? 'h.prebid' : 'h.start';

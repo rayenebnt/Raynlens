@@ -46,6 +46,13 @@ Il lit chaque site comme ses propres pages le font. Cette collecte repose sur l'
 
 Il note aussi, champ par champ, chaque modification faite par le site (table `changes`) et chaque enchère vue (table `bids`). Le site ne publie pas les prix d'adjudication passés des voitures : cet historique se construit à partir du jour où le collecteur tourne.
 
+**Al Wataneya** (`src/wataneya.ts`) n'a pas de canal en direct. Le collecteur lit ses listes toutes les 30 minutes, et la fiche de chaque véhicule toutes les heures (toutes les 30 minutes dans ses trois dernières heures). Le site ne publie aucun résultat, alors chaque voiture est relue autour de sa clôture :
+- **juste avant,** dans ses dernières minutes, au plus tard que le permet le nombre de voitures qui ferment ensemble ;
+- **juste après,** une minute après la clôture, pour sa dernière enchère. Si la réponse ne dit rien (plus de fiche, plus de montant), deux nouvelles demandes suivent, à dix minutes d'écart ;
+- **une enchère déjà lue n'est jamais effacée :** la réponse d'après ne compte que si elle dit au moins autant.
+
+Seul le montant est gardé, jamais le nom de l'enchérisseur. Al Wataneya doit encore accepter cette enchère : ce n'est pas une vente confirmée.
+
 ## Les sites de revente
 
 | Site | Ce que fait le collecteur |
@@ -200,6 +207,8 @@ npm test
 | `resale_prices` | Chaque prix vu pour une annonce |
 | `resale_pulls` | Chaque lecture d'un site de revente, avec ce qu'elle a trouvé |
 | `reports` | Le rapport d'inspection de chaque lot : lien, date de l'inspection, éléments et remarques lus (`read`), PDF illisible (`unknown`) ou absent (`missing`) |
+| `aw_cars` | Un véhicule d'Al Wataneya par ligne : ce que disent sa liste et sa fiche, dont son enchère la plus haute (le montant seulement) |
+| `aw_results` | Comment chaque vente d'Al Wataneya s'est terminée : la dernière enchère, lue après la clôture (`after` = 1) ou dans ses dernières minutes (`after` = 0) |
 
 La réponse brute du site est gardée avec chaque lot. Si le site change sa façon d'écrire une donnée, on peut ainsi la relire sans tout recollecter. Quand la lecture des fiches s'améliore, le collecteur relit à son démarrage les fiches qu'il garde, sans rien redemander au site. Les données restent sur la machine qui fait tourner le collecteur : le dossier `data/` n'est pas versionné.
 

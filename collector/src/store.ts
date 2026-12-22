@@ -216,6 +216,18 @@ CREATE TABLE IF NOT EXISTS aw_reports (
   reader INTEGER NOT NULL,
   read_at TEXT NOT NULL
 );
+-- How each sale of a vehicle ended (wataneya.ts readAwCloses): its highest bid, the amount only. A vehicle that comes back
+-- in a later sale has a row for each.
+CREATE TABLE IF NOT EXISTS aw_results (
+  lot INTEGER NOT NULL,
+  ends_at TEXT NOT NULL,                -- UTC: when that sale closed
+  bid INTEGER,                          -- AED; null: none
+  read_at TEXT,                         -- UTC; null: not read, only asked for
+  after INTEGER NOT NULL DEFAULT 0,     -- 1: read after the close, its last bid; 0: in the last minutes before it
+  tries INTEGER NOT NULL DEFAULT 0,     -- readings after the close that told nothing
+  tried_at TEXT,
+  PRIMARY KEY (lot, ends_at)
+);
 CREATE TABLE IF NOT EXISTS aw_pulls (
   at TEXT NOT NULL,
   pages INTEGER NOT NULL,
@@ -439,9 +451,59 @@ export interface AwShownCar {
   dataAt: string | null;
   /** When it left the lists after its close. */
   closedAt: string | null;
+  /** How this sale ended, once read. */
+  result: AwResult | null;
 }
 
+/** How an Al Wataneya vehicle's sale ended: its highest bid, the amount only. Al Wataneya still has to approve it. */
+export interface AwResult {
+  /** AED; null when it had none. */
+  bid: number | null;
+  /** When it was read; null when it never was, only asked for. */
+  readAt: string | null;
+  /** Read after the close: its last bid. Else in the last minutes before it: its last bid is that much or more. */
+  after: boolean;
+  /** The readings after the close that told nothing, and when the last one was. */
+  tries: number;
+  triedAt: string | null;
+}
+
+/** An Al Wataneya vehicle's sale that ended with a bid (awEnded). */
+export type AwEnded = Pick<AwShownCar, 'listed' | 'data' | 'report'> & { endsAt: string; bid: number; after: boolean };
+
 export type Store = ReturnType<typeof openStore>;
+
+/** An Al Wataneya vehicle that leaves the lists this shortly before its close was not withdrawn: the lists drop it a little early. */
+const AW_LEFT_EARLY_MS = 10 * 60_000;
+/** What awShownOf reads: an Al Wataneya vehicle, its report, and how its present sale ended. */
+const AW_SHOWN = `c.listed, c.data, c.status, c.ends_at, c.seen_at, c.data_at, c.closed_at, r.report,
+  s.bid AS end_bid, s.read_at AS end_read_at, s.after AS end_after, s.tries AS end_tries, s.tried_at AS end_tried_at FROM aw_cars c
+  LEFT JOIN aw_reports r ON r.lot = c.lot AND r.status = 'read' LEFT JOIN aw_results s ON s.lot = c.lot AND s.ends_at = c.ends_at`;
+interface AwShownRow {
+  listed: string;
+  data: string | null;
+  status: string;
+  ends_at: string;
+  seen_at: string;
+  data_at: string | null;
+  closed_at: string | null;
+  report: string | null;
+  end_bid: number | null;
+  end_read_at: string | null;
+  end_after: number | null;
+  end_tries: number | null;
+  end_tried_at: string | null;
+}
+const awShownOf = (r: AwShownRow): AwShownCar => ({
+  listed: JSON.parse(r.listed) as AwListed,
+  data: r.data ? (JSON.parse(r.data) as AwData) : null,
+  report: r.report ? (JSON.parse(r.report) as AwReport) : null,
+  status: r.status === 'closed' ? 'closed' : 'open',
+  seenAt: r.seen_at,
+  dataAt: r.data_at,
+  closedAt: r.closed_at,
+  result: r.end_tries === null ? null : { bid: r.end_bid, readAt: r.end_read_at, after: r.end_after === 1, tries: r.end_tries, triedAt: r.end_tried_at },
+});
 
 export function openStore(path: string) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
@@ -564,8 +626,20 @@ export function openStore(path: string) {
       ON CONFLICT(lot) DO UPDATE SET url = excluded.url, status = excluded.status, report = excluded.report, reader = excluded.reader,
         read_at = excluded.read_at`),
     awOpen: db.prepare(`SELECT count(*) AS n FROM aw_cars WHERE status = 'open' AND ends_at > ?`),
-    awShown: db.prepare(`SELECT c.listed, c.data, c.status, c.seen_at, c.data_at, c.closed_at, r.report FROM aw_cars c
-      LEFT JOIN aw_reports r ON r.lot = c.lot AND r.status = 'read' WHERE c.status <> 'withdrawn' AND c.ends_at >= ? ORDER BY c.ends_at, c.lot`),
+    awShown: db.prepare(`SELECT ${AW_SHOWN} WHERE c.status <> 'withdrawn' AND c.ends_at >= ? ORDER BY c.ends_at, c.lot`),
+    awClosing: db.prepare(`SELECT ${AW_SHOWN} WHERE c.status <> 'withdrawn' AND c.ends_at > ? AND c.ends_at <= ? AND coalesce(s.after, 0) = 0
+      ORDER BY c.ends_at, c.lot`),
+    awDataAt: db.prepare('SELECT data_at FROM aw_cars WHERE lot = ?'),
+    moveAwClose: db.prepare(`UPDATE aw_cars SET ends_at = @to, listed = json_set(listed, '$.endsAt', @to), changed_at = @at WHERE lot = @lot AND ends_at = @from`),
+    dropAwResult: db.prepare('DELETE FROM aw_results WHERE lot = ? AND ends_at = ?'),
+    saveAwResult: db.prepare(`INSERT INTO aw_results (lot, ends_at, bid, read_at, after) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(lot, ends_at) DO UPDATE SET bid = excluded.bid, read_at = excluded.read_at, after = excluded.after
+        WHERE excluded.after >= aw_results.after`),
+    awNotTold: db.prepare(`INSERT INTO aw_results (lot, ends_at, tries, tried_at) VALUES (?, ?, 1, ?)
+      ON CONFLICT(lot, ends_at) DO UPDATE SET tries = tries + 1, tried_at = excluded.tried_at`),
+    awEnded: db.prepare(`SELECT s.ends_at, s.bid, s.after, c.listed, c.data, r.report FROM aw_results s JOIN aw_cars c ON c.lot = s.lot
+      LEFT JOIN aw_reports r ON r.lot = s.lot AND r.status = 'read'
+      WHERE s.bid IS NOT NULL AND s.ends_at >= ? AND s.ends_at <= ? AND c.status <> 'withdrawn' ORDER BY s.ends_at, s.lot`),
     awPull: db.prepare(`INSERT INTO aw_pulls (at, pages, listed, added, changed, closed, withdrawn, read, reports, complete, ms)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     lastAwPull: db.prepare('SELECT at FROM aw_pulls ORDER BY at DESC LIMIT 1'),
@@ -1118,8 +1192,9 @@ export function openStore(path: string) {
           q.updateAwCar.run(c.endsAt, json, at, json !== row.listed || row.status !== 'open' ? at : row.changed_at, described ? 1 : 0, c.lot);
         }
         if (complete) {
+          const soon = new Date(Date.parse(at) + AW_LEFT_EARLY_MS).toISOString();
           for (const r of q.awLeft.all(at) as { lot: number; ends_at: string | null }[]) {
-            const over = r.ends_at !== null && r.ends_at <= at;
+            const over = r.ends_at !== null && r.ends_at <= soon;
             q.awClose.run(over ? 'closed' : 'withdrawn', at, at, r.lot);
             if (over) closed += 1;
             else withdrawn += 1;
@@ -1169,15 +1244,47 @@ export function openStore(path: string) {
      * with their data and report. The site's choice among them is awShownLots'.
      */
     awShownCars(from: string): AwShownCar[] {
-      type Row = { listed: string; data: string | null; status: string; seen_at: string; data_at: string | null; closed_at: string | null; report: string | null };
-      return (q.awShown.all(from) as Row[]).map((r) => ({
+      return (q.awShown.all(from) as unknown as AwShownRow[]).map(awShownOf);
+    },
+
+    /** The vehicles whose bids close after `from` and by `to` (UTC), and closed ones, whose last bid is not known yet. */
+    awClosing(from: string, to: string): (AwShownCar & { endsAt: string })[] {
+      return (q.awClosing.all(from, to) as unknown as AwShownRow[]).map((r) => ({ ...awShownOf(r), endsAt: r.ends_at }));
+    },
+
+    /** When a vehicle's data were last read. */
+    awDataAtOf(lot: number): string | null {
+      return (q.awDataAt.get(lot) as { data_at: string | null } | undefined)?.data_at ?? null;
+    },
+
+    /** A late bid moved a vehicle's close: what was kept of the earlier one says nothing any more. */
+    moveAwClose(lot: number, from: string, to: string, at: string): void {
+      tx(() => {
+        q.moveAwClose.run({ to, at, lot, from });
+        q.dropAwResult.run(lot, from);
+      });
+    },
+
+    /** Keeps how a vehicle's sale ended, as read before its close or after it; a reading before it never replaces one after. */
+    saveAwResult(lot: number, endsAt: string, bid: number | null, at: string, after: boolean): void {
+      q.saveAwResult.run(lot, endsAt, bid, at, after ? 1 : 0);
+    },
+
+    /** A reading after a vehicle's close told nothing of its last bid. */
+    awNotTold(lot: number, endsAt: string, at: string): void {
+      q.awNotTold.run(lot, endsAt, at);
+    },
+
+    /** The sales that ended with a bid from `from` to `to` (UTC), with their vehicle; those withdrawn left out. */
+    awEnded(from: string, to: string): AwEnded[] {
+      type Row = { ends_at: string; bid: number; after: number; listed: string; data: string | null; report: string | null };
+      return (q.awEnded.all(from, to) as Row[]).map((r) => ({
         listed: JSON.parse(r.listed) as AwListed,
         data: r.data ? (JSON.parse(r.data) as AwData) : null,
         report: r.report ? (JSON.parse(r.report) as AwReport) : null,
-        status: r.status === 'closed' ? 'closed' : 'open',
-        seenAt: r.seen_at,
-        dataAt: r.data_at,
-        closedAt: r.closed_at,
+        endsAt: r.ends_at,
+        bid: r.bid,
+        after: r.after === 1,
       }));
     },
 

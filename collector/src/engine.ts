@@ -16,8 +16,8 @@ import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './norm
 import type { BidUpdate } from './normalize.ts';
 import { readCells, readReport, REPORT_READER_VERSION } from './report.ts';
 import type { PullResult, ResalePull, Store } from './store.ts';
-import { pullWataneya as readWataneya } from './wataneya.ts';
-import type { AwPull } from './wataneya.ts';
+import { awClosesDue, pullWataneya as readWataneya, readAwCloses } from './wataneya.ts';
+import type { AwCloses, AwPull } from './wataneya.ts';
 
 /** What the engine tells its owner, once the store holds it. A hook that throws is written in the log and changes nothing. */
 export interface Hooks {
@@ -35,6 +35,8 @@ export interface Hooks {
   marhaba?: (res: MhPull) => void;
   /** Al Wataneya's lists and vehicles were read. */
   wataneya?: (res: AwPull) => void;
+  /** Its cars about to close, or just closed, were read for their last bid. */
+  closes?: (res: AwCloses) => void;
 }
 
 export type Log = (msg: string) => void;
@@ -58,6 +60,8 @@ export interface EngineState {
 
 // After a refusal (401/403), every request waits this long: we never try to get around it.
 const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
+/** How often the closes of Al Wataneya's cars are looked at: nothing is asked when none is near or just past. */
+const AW_CLOSES_EVERY_MS = 20_000;
 
 const nowIso = () => new Date().toISOString();
 
@@ -95,9 +99,13 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let mhPausedUntil = 0;
   let mhTask: Promise<MhPull | null> | null = null;
   let lastMhAt: string | null = store.lastMhPullAt();
-  // Al Wataneya too: its own pause after a refusal, one reading at a time.
+  // Al Wataneya too: its own pause after a refusal, one reading at a time, of its lists and vehicles or of its closes.
   let awPausedUntil = 0;
   let awTask: Promise<AwPull | null> | null = null;
+  let closesTask: Promise<void> | null = null;
+  /** After a reading of closes that failed, the next one waits: a minute, then twice as long each time, half an hour at most. */
+  let closesWaitUntil = 0;
+  let closesFailed = 0;
   let lastAwAt: string | null = store.lastAwPullAt();
   const timers: NodeJS.Timeout[] = [];
   let extraPull: NodeJS.Timeout | null = null;
@@ -270,13 +278,57 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     return mhTask;
   }
 
+  function awFailed(err: unknown) {
+    if (err instanceof Refused) {
+      awPausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
+      say(`REFUSED while reading Al Wataneya: ${err.message}. Its reading waits 30 minutes. If it lasts, ask Al Wataneya to allow the collector.`);
+    } else {
+      say(`error while reading Al Wataneya: ${(err as Error).message}`);
+    }
+  }
+
+  /** Reads the closes of Al Wataneya's cars that are due (wataneya.ts readAwCloses): the bid just before, and the last bid. */
+  async function readCloses(): Promise<void> {
+    if (Date.now() < closesWaitUntil || !awClosesDue(store, Date.now()).length) return;
+    const t0 = Date.now();
+    const res = await readAwCloses(store, { stopping: () => stopping });
+    closesFailed = res.failed ? closesFailed + 1 : 0;
+    closesWaitUntil = res.failed ? Date.now() + Math.min(30, 2 ** (closesFailed - 1)) * 60_000 : 0;
+    say(
+      `wataneya closes: ${res.before} cars read just before · ${res.after} asked after: ${res.bids} with their last bid, ${res.noBids} without a bid` +
+        (res.silent ? `, ${res.silent} gave no amount` : '') +
+        (res.empty ? `, ${res.empty} gave no vehicle` : '') +
+        (res.shape ? ` (the first: ${res.shape})` : '') +
+        (res.moved ? ` · ${res.moved} close later than known` : '') +
+        (res.failed ? ` · ${res.failed} failed${res.stopped ? `, stopped: ${res.stopped}` : ''}` : '') +
+        ` (${Math.round((Date.now() - t0) / 1000)} s)`,
+    );
+    tell(hooks.closes, res);
+  }
+
+  /** The same between two readings of Al Wataneya: within one, they come before each vehicle. */
+  function pullCloses(): Promise<void> {
+    if (awTask || Date.now() < awPausedUntil) return Promise.resolve();
+    closesTask ??= (async () => {
+      try {
+        await readCloses();
+      } catch (err) {
+        awFailed(err);
+      } finally {
+        closesTask = null;
+      }
+    })();
+    return closesTask;
+  }
+
   /** Reads Al Wataneya's lists, and the data and reports of its vehicles that are new, changed or due (wataneya.ts). */
   function pullWataneya(limit?: number): Promise<AwPull | null> {
     if (Date.now() < awPausedUntil) return Promise.resolve(null);
     awTask ??= (async () => {
+      await closesTask;
       const t0 = Date.now();
       try {
-        const res = await readWataneya(store, { say, limit, stopping: () => stopping });
+        const res = await readWataneya(store, { say, limit, stopping: () => stopping, between: readCloses });
         const at = nowIso();
         store.logAwPull(at, res, Date.now() - t0);
         lastAwAt = at;
@@ -288,12 +340,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         tell(hooks.wataneya, res);
         return res;
       } catch (err) {
-        if (err instanceof Refused) {
-          awPausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
-          say(`REFUSED while reading Al Wataneya: ${err.message}. Its reading waits 30 minutes. If it lasts, ask Al Wataneya to allow the collector.`);
-        } else {
-          say(`error while reading Al Wataneya: ${(err as Error).message}`);
-        }
+        awFailed(err);
         return null;
       } finally {
         awTask = null;
@@ -419,6 +466,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     pullResale,
     pullMarhaba,
     pullWataneya,
+    pullCloses,
     readDetails,
     readReports,
     listen,
@@ -469,6 +517,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
           timers.push(setInterval(() => void pullWataneya(), config.awEverySec * 1000));
         }, awIn),
       );
+      timers.push(setInterval(() => void pullCloses(), AW_CLOSES_EVERY_MS));
       timers.push(setInterval(status, 5 * 60_000));
       while (!stopping) {
         const n = (await readDetails(25)) || (await readReports(10));
@@ -477,6 +526,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       // A Marhaba, Al Wataneya or CarSwitch reading under way ends at its next page: the store must stay open until then.
       await mhTask;
       await awTask;
+      await closesTask;
       await resaleTask;
     },
 

@@ -12,7 +12,7 @@ import { classOf, COLLISION, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalO
 import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
 import type { RecentIndex, RecentSales } from './recent.ts';
 import type { Report } from './report.ts';
-import { AW_NAME, awPageOf } from './wataneya.ts';
+import { AW_NAME, awBidOf, awBody, awPageOf, isAwCar } from './wataneya.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
 import type { AwShownCar, LotRow, MhRun, MhShownCar, Store } from './store.ts';
 
@@ -568,29 +568,36 @@ export const AW_DEPOSIT = {
 };
 /** Every award waits for Al Wataneya's approval, as Emirates Auction words that condition. */
 const APPROVAL = "Conditional on provider's approval";
-/** The fee says the kind of vehicle: a light one pays more than a motorbike's and less than a bus's. */
-const lightFee = (fee: number | null) => fee === null || (fee > 200 && fee < 1000);
-/** "Light" is Al Wataneya's class of the vehicle (light, heavy), not its body. */
-const bodyOf = (body: string | null) => (body && !/^light$/i.test(body) ? body : null);
+
+/** An Al Wataneya vehicle's own facts, as the site shows them; null when it is not a car (isAwCar). */
+export function awFacts({ listed: l, data: d, report }: Pick<AwShownCar, 'listed' | 'data' | 'report'>) {
+  if (!isAwCar(l, d)) return null;
+  const make = nameCase(l.make);
+  const model = nameCase(l.model);
+  return {
+    make,
+    model,
+    year: l.year,
+    body: awBody(nameCase(d?.body ?? null)),
+    title: [l.year, make, model].filter((x) => x !== null && x !== '').join(' '),
+    km: d?.km ?? l.km ?? report?.km ?? null,
+    // GCC or imported, when its report says; Al Wataneya's own field is most often empty.
+    specs: (report?.gcc === true || /\bgcc\b/i.test(d?.spec ?? '') ? 'gcc' : report?.gcc === false ? 'imported' : null) as 'gcc' | 'imported' | null,
+  };
+}
 
 /**
- * An Al Wataneya vehicle as the site reads it, without its photo; null when it is not a car (motorbikes, buses, trucks,
- * tankers, by their names, body or fee). Its price is its highest bid, null before the first: the lowest bid its sale
- * accepts is nobody's, and stays in "tender". Its repairs come from its Tasjeel report when Al Wataneya published one,
- * else typical of inspected cars like it.
+ * An Al Wataneya vehicle as the site reads it, without its photo; null when it is not a car. Its price is its highest
+ * bid (its last one once its close is read), null before the first: the lowest bid its sale accepts is nobody's, and
+ * stays in "tender". Its repairs come from its Tasjeel report when Al Wataneya published one, else typical of inspected
+ * cars like it.
  */
 export function awLotView(c: AwShownCar, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date()): Omit<SnapshotLot, 'photo'> | null {
   const { listed: l, data: d, report } = c;
-  const make = nameCase(l.make);
-  const model = nameCase(l.model);
-  const body = bodyOf(nameCase(d?.body ?? null));
-  const title = [l.year, make, model].filter((x) => x !== null && x !== '').join(' ');
-  if (!isCar({ body, title, make, model }) || !lightFee(d?.buyerFee ?? null)) return null;
-  const car = { make, model, body, year: l.year };
-  const repairs = report ? repairsOf(report, car) : typicalOf(book.typical, car, now.getUTCFullYear());
-  // GCC or imported, when its report says; Al Wataneya's own field is most often empty.
-  const specs: Specs = report?.gcc === true || /\bgcc\b/i.test(d?.spec ?? '') ? 'gcc' : report?.gcc === false ? 'imported' : null;
-  const km = d?.km ?? l.km ?? report?.km ?? null;
+  const facts = awFacts(c);
+  if (!facts) return null;
+  const { make, model, body, title, km, specs } = facts;
+  const repairs = report ? repairsOf(report, facts) : typicalOf(book.typical, facts, now.getUTCFullYear());
   const yard = l.yard;
   const closed = c.status === 'closed' || (l.endsAt !== null && Date.parse(l.endsAt) <= now.getTime());
   const bid = awBidOf(c);
@@ -644,21 +651,6 @@ export function awLotView(c: AwShownCar, index: ListingIndex, book: RepairBook =
       ...(c.status === 'closed' && c.closedAt ? { left: c.closedAt } : {}),
     },
   };
-}
-
-/**
- * An Al Wataneya vehicle's highest bid, the amount only: the higher of what its lists and its own data last gave (a
- * highest bid only rises), and when that was read. `count`: how many bids, 0 when not known. Its data answer with the
- * highest bid alone, whatever the number made, so "one bid" says nothing: only more than one does.
- */
-export function awBidOf(c: Pick<AwShownCar, 'listed' | 'data' | 'seenAt' | 'dataAt'>): { amount: number | null; count: number; at: string | null } {
-  const fromList = c.listed.highBid;
-  const fromData = c.data?.highBid ?? null;
-  const said = Math.max(c.listed.bids, c.data?.bids ?? 0);
-  const count = said > 1 ? said : 0;
-  if (fromList !== null && (fromData === null || fromList > fromData)) return { amount: fromList, count, at: c.seenAt };
-  // Data read before the highest bid was kept say nothing of it.
-  return { amount: fromData, count, at: c.data?.highBid !== undefined ? c.dataAt : null };
 }
 
 /** How long a vehicle stays on the site after its offers closed: Al Wataneya approves the highest offer in 4 to 21 working days. */

@@ -146,13 +146,12 @@ export const EN_H = {
   'rs.auctionOne': 'An identical car closed at this price.',
   'rs.auctionSum': '{n|one:# identical car|other:# identical cars} closed in this range.',
   'rs.yourMax': 'Your recommended max bid: {aed}.',
-  'rs.auctionHow':
-    "The last bid when the lot closed, followed to the end by Raynlens. The sale stays subject to the seller's approval: Emirates Auction does not publish the final price.",
-  'rs.fromEaMh': 'Marhaba does not publish the prices its cars reach: these results come from Emirates Auction.',
-  'rs.fromEaAw': 'Al Wataneya publishes no winning price: these results come from Emirates Auction.',
+  'rs.auctionHow': 'The last bid when the car closed, as Raynlens read it. The seller still has to accept it: the houses publish no final price.',
+  'rs.leastHow': '“At least”: read a few minutes before the close.',
+  'rs.mhNone': 'Marhaba does not publish the prices its cars reach.',
   'rs.thDate': 'Date',
-  'rs.thBids': 'Bids',
   'rs.thLast': 'Last bid',
+  'rs.least': 'at least',
   'rs.bids': '{n|one:# bid|other:# bids}',
   'rs.import': 'Imported',
   'rs.accident': 'Accident',
@@ -172,7 +171,7 @@ export const EN_H = {
   // The method page: recent sales (screens/Method.tsx)
   'me.recent.t': 'Recent sales',
   'me.recent.d':
-    'Cars identical to this one (the same model, built at most a year apart, in the same band of 50,000 km) and what became of them. At auction: the Emirates Auction lots Raynlens followed to their close, with their last bid; the seller still has to approve the sale, and Marhaba and Al Wataneya publish no prices. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with: they change no number of the analysis.',
+    'Cars identical to this one (the same model, built at most a year apart, in the same band of 50,000 km) and what became of them. At auction: the cars of Emirates Auction and Al Wataneya, with their last bid as Raynlens read it at the close; the seller still has to approve the sale, and Marhaba publishes no prices. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with: they change no number of the analysis.',
   'me.recent.s':
     'Here: {r|zero:no auction result yet|one:# auction result|other:# auction results} and {d|zero:no resale listing gone yet|one:# resale listing gone|other:# resale listings gone}.',
 } as const;
@@ -320,12 +319,12 @@ export const FR_H: Record<HKey, string> = {
   'rs.auctionSum': '{n|one:# voiture identique s’est arrêtée|other:# voitures identiques se sont arrêtées} dans cette fourchette.',
   'rs.yourMax': 'Votre enchère max conseillée : {aed}.',
   'rs.auctionHow':
-    "La dernière enchère à la clôture du lot, suivie jusqu'au bout par Raynlens. La vente reste soumise à l'accord du vendeur : Emirates Auction ne publie pas le prix final.",
-  'rs.fromEaMh': "Marhaba ne publie pas les prix atteints par ses voitures : ces résultats viennent d'Emirates Auction.",
-  'rs.fromEaAw': "Al Wataneya ne publie aucun prix gagnant : ces résultats viennent d'Emirates Auction.",
+    "La dernière enchère à la clôture, lue par Raynlens. Le vendeur doit encore l'accepter : les maisons d'enchères ne publient pas le prix final.",
+  'rs.leastHow': '« Au moins » : lue quelques minutes avant la clôture.',
+  'rs.mhNone': 'Marhaba ne publie pas les prix atteints par ses voitures.',
   'rs.thDate': 'Date',
-  'rs.thBids': 'Offres',
   'rs.thLast': 'Dernière enchère',
+  'rs.least': 'au moins',
   'rs.bids': '{n|one:# offre|other:# offres}',
   'rs.import': 'Importée',
   'rs.accident': 'Accidentée',
@@ -345,7 +344,7 @@ export const FR_H: Record<HKey, string> = {
   // La page Méthode : ventes récentes (screens/Method.tsx)
   'me.recent.t': 'Ventes récentes',
   'me.recent.d':
-    "Des voitures identiques à celle-ci (même modèle, à un an près, dans la même tranche de 50 000 km) et ce qu'elles sont devenues. Aux enchères : les lots d'Emirates Auction que Raynlens a suivis jusqu'à leur clôture, avec leur dernière enchère ; la vente reste soumise à l'accord du vendeur, et Marhaba et Al Wataneya ne publient aucun prix. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer : elles ne changent aucun chiffre de l'analyse.",
+    "Des voitures identiques à celle-ci (même modèle, à un an près, dans la même tranche de 50 000 km) et ce qu'elles sont devenues. Aux enchères : les voitures d'Emirates Auction et d'Al Wataneya, avec leur dernière enchère lue par Raynlens à la clôture ; la vente reste soumise à l'accord du vendeur, et Marhaba ne publie aucun prix. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer : elles ne changent aucun chiffre de l'analyse.",
   'me.recent.s':
     "Ici : {r|zero:aucun résultat d'enchères pour l'instant|one:# résultat d'enchères|other:# résultats d'enchères} et {d|zero:aucune annonce de revente partie|one:# annonce de revente partie|other:# annonces de revente parties}.",
 };

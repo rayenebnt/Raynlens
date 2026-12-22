@@ -1,16 +1,18 @@
 import { isNoBid, isValued, type AuctionResult, type Car, type Departure } from '../../lib/data';
 import { useApp } from '../../lib/app';
 import type { Fmt, Lang } from '../../lib/i18n';
+import { houseShort } from '../../lib/house';
 import { dayIdOf } from '../../lib/sales';
 import { Hide, Tpl } from '../../components/lock';
 import { RESALE_NAMES } from '../../lib/snapshot';
 import { sameAs } from './parts';
 
 // How cars identical to this one sold lately (collector/src/recent.ts): the same model, built at most a year apart, in
-// the same band of 50,000 km. In the words each source allows: an Emirates Auction lot followed to its end gives its last
-// bid, not a confirmed sale (the seller still has to approve it); a listing that left a resale site (Cars24, CarSwitch)
-// was sold or taken down, most likely sold when a buyer had reserved it. Everyone sees them, the visitor included: only the
-// car's own max bid stays for the paid analysis.
+// the same band of 50,000 km. In the words each source allows: a car whose auction ended, on Emirates Auction or Al
+// Wataneya, gives its last bid, not a confirmed sale (the seller still has to approve it), and "at least" that much when it
+// was read just before the close; a listing that left a resale site (Cars24, CarSwitch) was sold or taken down, most likely
+// sold when a buyer had reserved it. Everyone sees them, the visitor included: only the car's own max bid stays for the paid
+// analysis.
 
 /** The Dubai day of a moment, as a short date: "19 Dec". */
 const dayOf = (iso: string, f: Fmt) => f.date(dayIdOf(Date.parse(iso)));
@@ -29,7 +31,6 @@ export function RecentSales({ car }: { car: Car }) {
   const max = isValued(car) ? car.maxBid : isNoBid(car) ? car.later.maxBid : null;
   const nResults = r?.resultsAll ?? 0;
   const nGone = r?.departuresAll ?? 0;
-  const from = car.house === 'mh' ? t('rs.fromEaMh') : car.house === 'aw' ? t('rs.fromEaAw') : null;
   // Nothing sold yet, at auction or on a resale site: nothing to show.
   if (!nResults && !nGone) return null;
   return (
@@ -59,7 +60,8 @@ export function RecentSales({ car }: { car: Car }) {
           {r && r.results.length > 0 && <ResultsTable rows={r.results} />}
           <p className="blk__src muted">
             {t('rs.auctionHow')}
-            {from && ` ${from}`}
+            {r?.results.some((x) => x.atLeast) && ` ${t('rs.leastHow')}`}
+            {car.house === 'mh' && ` ${t('rs.mhNone')}`}
           </p>
         </div>
       )}
@@ -92,7 +94,7 @@ function ResultsTable({ rows }: { rows: AuctionResult[] }) {
           <th scope="col">{t('rs.thDate')}</th>
           <th scope="col">{t('th.year')}</th>
           <th scope="col">{t('th.km')}</th>
-          <th scope="col">{t('rs.thBids')}</th>
+          <th scope="col">{t('h.lbl')}</th>
           <th scope="col" className="ta-e">
             {t('rs.thLast')}
           </th>
@@ -100,7 +102,7 @@ function ResultsTable({ rows }: { rows: AuctionResult[] }) {
       </thead>
       <tbody>
         {rows.map((x) => (
-          <tr key={x.id}>
+          <tr key={`${x.house ?? 'ea'}-${x.id}-${x.at}`}>
             <td className="c-date num">{dayOf(x.at, f)}</td>
             <td className="c-year num">
               {x.year}
@@ -109,8 +111,14 @@ function ResultsTable({ rows }: { rows: AuctionResult[] }) {
               {x.accident && <small className="rsales__tag">{t('rs.accident')}</small>}
             </td>
             <td className="c-km num">{x.km !== null ? f.km(x.km) : '—'}</td>
-            <td className="c-days num">{t('rs.bids', { n: x.bids })}</td>
-            <td className="c-price num ta-e">{f.aed(x.price)}</td>
+            <td className="c-days">
+              {houseShort(x.house ?? 'ea', t)}
+              {x.bids > 0 && <small className="rsales__site num">{t('rs.bids', { n: x.bids })}</small>}
+            </td>
+            <td className="c-price num ta-e">
+              {x.atLeast && <small className="rsales__least">{t('rs.least')}</small>}
+              {f.aed(x.price)}
+            </td>
           </tr>
         ))}
       </tbody>

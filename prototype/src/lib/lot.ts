@@ -146,10 +146,12 @@ export interface ResaleValue {
 }
 
 /**
- * An Emirates Auction lot like the car, followed to its end by the collector (collector/src/recent.ts): its last bid when
- * it closed. Not a confirmed sale price: the sale stays subject to the seller's approval.
+ * A car like this one whose auction ended with a bid, on Emirates Auction or Al Wataneya (collector/src/recent.ts): its
+ * last bid when it closed. Not a confirmed sale price: the sale stays subject to the seller's approval.
  */
 export interface AuctionResult {
+  /** Al Wataneya's; absent for Emirates Auction's. */
+  house?: 'aw';
   id: number;
   year: number;
   km: number | null;
@@ -157,6 +159,9 @@ export interface AuctionResult {
   accident?: true;
   /** AED. */
   price: number;
+  /** Read a few minutes before its close only: its last bid is that much or more. */
+  atLeast?: true;
+  /** 0 when not known. */
   bids: number;
   /** UTC: when it closed. */
   at: string;

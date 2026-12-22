@@ -8,13 +8,13 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { HISTORY_DAYS, indexListings, resaleSourcesOf } from './compare.ts';
+import { indexListings, resaleSourcesOf } from './compare.ts';
 import { config } from './config.ts';
 import { getBytes } from './http.ts';
 import { photoAt } from './normalize.ts';
 import { awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
-import { indexRecent, withRecent } from './recent.ts';
+import { recentOf, withRecent } from './recent.ts';
 import { openStore } from './store.ts';
 import type { LotRow } from './store.ts';
 import { lastFollowedSale, tapeOf } from './tape.ts';
@@ -140,8 +140,8 @@ async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>
   return { spots, soon };
 }
 
-// How cars identical to each lot sold lately: Emirates Auction lots followed to their end, resale listings that left their site.
-const recentIndex = indexRecent(store.closedSince(new Date(now - HISTORY_DAYS * 86_400_000).toISOString()), listings, new Date(now));
+// How cars identical to each lot sold lately: auctions that ended with a bid, resale listings that left their site.
+const recentIndex = recentOf(store, new Date(now), listings);
 const base: Omit<SnapshotLot, 'photo'>[] = [...viewed.map((x) => x.view), ...mhViewed.map((x) => x.view), ...awViewed.map((x) => x.view)].map(
   (v) => withRecent(v, recentIndex),
 );

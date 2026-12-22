@@ -321,3 +321,51 @@ test('Al Wataneya vehicles are in the sale with their highest bid, as aw-<lot>, 
   if (gone?.type === 'lots') assert.deepEqual(gone.drop, ['aw-111559']);
   store.close();
 });
+
+test("an Al Wataneya car's last bid, once read, is its price, and a recent sale of the cars like it", () => {
+  const store = openStore(':memory:');
+  const listed = (lot: number, endsAt: string): AwListed => ({
+    lot,
+    objectId: `00000000-0000-4000-8000-${lot}`,
+    auctionId: `00000000-0000-4000-9000-${lot}`,
+    upcoming: false,
+    title: '2017 Toyota Corolla',
+    make: 'Toyota',
+    model: 'Corolla',
+    year: 2017,
+    km: 140_000 + (lot % 10) * 1_000,
+    yard: 'Mussafah Yard',
+    endsAt,
+    startsAt: '2026-12-16T01:41:47.000Z',
+    minBid: null,
+    highBid: 7_000,
+    bids: 0,
+    photo: null,
+  });
+  const END = '2026-12-21T13:00:00.000Z';
+  store.saveAwList([listed(900_000_000_001, END), listed(900_000_000_002, '2026-12-28T13:00:00.000Z')], T1, true);
+  let at = T1;
+  const feed = createFeed(store, () => null, () => at);
+  const events: FeedEvent[] = [];
+  feed.subscribe((e) => events.push(e));
+  const car = (lot: number) => feed.snapshot().lots.find((l) => l.id === lot);
+  assert.equal(car(900_000_000_002)?.recent, undefined);
+
+  // Read in its last minutes, then after its close.
+  store.saveAwResult(900_000_000_001, END, 7_500, '2026-12-21T12:57:00.000Z', false);
+  at = '2026-12-21T13:00:30.000Z';
+  feed.refresh();
+  assert.deepEqual([car(900_000_000_001)?.price, car(900_000_000_001)?.status], [7_500, 'closed']);
+  assert.deepEqual(car(900_000_000_002)?.recent?.results.map((r) => [r.house, r.price, r.atLeast]), [['aw', 7_500, true]]);
+  store.saveAwResult(900_000_000_001, END, 7_900, '2026-12-21T13:01:00.000Z', true);
+  at = '2026-12-21T13:01:00.000Z';
+  feed.refresh();
+  const last = events.at(-1)?.change;
+  assert.ok(last?.type === 'lots');
+  assert.deepEqual(last.lots.map((l) => l.id).sort(), [900_000_000_001, 900_000_000_002], 'both go out');
+  assert.deepEqual([car(900_000_000_001)?.price, car(900_000_000_001)?.tender?.bidAt], [7_900, '2026-12-21T13:01:00.000Z']);
+  assert.deepEqual(car(900_000_000_002)?.recent?.results.map((r) => [r.house, r.price, r.atLeast]), [['aw', 7_900, undefined]]);
+  assert.equal(car(900_000_000_001)?.recent, undefined, 'its own last bid is no sale of a car like it');
+  assert.equal(feed.snapshot().recentTotals?.results, 1);
+  store.close();
+});
