@@ -37,7 +37,7 @@ import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { Unlock } from './Unlock';
-import { againText, branchText, houseName, lotText, noBidKey, priceKey } from '../../lib/house';
+import { againText, branchText, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
 import { identicalTo, RESALE_NAMES } from '../../lib/snapshot';
 
 // The pieces of the car analysis (screen 4), from the lot page at its auction house and the identical cars for sale on the
@@ -209,8 +209,7 @@ function TenderBox({ car }: { car: Car }) {
   // How far to trust it: never read; read with none, and when; read, and it may have risen since, up to the close.
   const read = () => {
     if (s.bidAt === null) return t(over ? 't.bidNeverRead' : 't.bidNotRead');
-    const time = f.time(s.bidAt);
-    const when = f.day(s.bidAt) === f.day(now) ? t('t.at', { time }) : t('t.on', { day: f.day(s.bidAt), time });
+    const when = whenRead(s.bidAt, now, t, f);
     if (!car.bid) return t('t.noBidRead', { when });
     return t(!over ? 't.bidRead' : s.bidAt < car.endsAt ? 't.bidReadOver' : 't.bidReadAfter', { when });
   };

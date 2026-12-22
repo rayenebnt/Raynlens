@@ -894,6 +894,9 @@ body:has(.rband) .tape {
     padding-inline: 10px;
   }
   .rrow .rmv {
+    /* Where both do not fit (Arabic), the max bid goes under the verdict. */
+    flex-wrap: wrap;
+    row-gap: 2px;
     grid-column: 3 / -1;
     justify-self: start;
     margin-top: -6px;

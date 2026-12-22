@@ -24,6 +24,10 @@ export const EN_T = {
   'nv.no_bid': 'No bid yet: there is no price to rate. Raynlens gives the highest bid to make.',
   't.pkNoBid': 'No bid yet: the max bid for each car, the surest values first.',
   't.calNoBid': '{n|one:# car worth a bid|other:# cars worth a bid}',
+  // the head of its cars' list, and of Marhaba's: how fresh they are
+  'data.aw': "Al Wataneya's bids are read again every hour; last read {when}.",
+  'data.awWait': "Al Wataneya's bids are read again every hour.",
+  'data.mh': "Marhaba's cars are read again every half hour.",
   // the car page: its highest bid, then after the close
   't.at': 'at {time}',
   't.on': 'on {day} at {time}',
@@ -93,6 +97,9 @@ export const FR_T: Record<TKey, string> = {
   'nv.no_bid': "Pas encore d'enchère : pas de prix à noter. Raynlens donne l'enchère la plus haute à faire.",
   't.pkNoBid': "Pas encore d'enchère : l'enchère max pour chaque voiture, les valeurs les plus sûres d'abord.",
   't.calNoBid': '{n|one:# voiture à enchérir|other:# voitures à enchérir}',
+  'data.aw': "Enchères d'Al Wataneya relues toutes les heures ; dernière lecture {when}.",
+  'data.awWait': "Enchères d'Al Wataneya relues toutes les heures.",
+  'data.mh': 'Voitures de Marhaba relues toutes les 30 minutes.',
   't.at': 'à {time}',
   't.on': 'le {day} à {time}',
   't.bidRead': 'lue {when}, elle a pu monter depuis',

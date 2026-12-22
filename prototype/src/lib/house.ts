@@ -4,13 +4,17 @@
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
 import { bidUnread, type Car, type House } from './car';
-import type { T } from './i18n';
+import type { Fmt, T } from './i18n';
 
 export const HOUSES: House[] = ['ea', 'mh', 'aw'];
 export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW' };
 export const houseName = (h: House, t: T) => t(h === 'mh' ? 'h.mh' : h === 'aw' ? 'h.aw' : 'h.ea');
 /** The name as a filter or a tag gives it: "Marhaba". */
 export const houseShort = (h: House, t: T) => t(h === 'mh' ? 'h.mhShort' : h === 'aw' ? 'h.awShort' : 'h.ea');
+
+/** When an Al Wataneya bid was read, in words: "at 15:05", with the day once that is not today. */
+export const whenRead = (ms: number, now: number, t: T, f: Pick<Fmt, 'day' | 'time'>): string =>
+  f.day(ms) === f.day(now) ? t('t.at', { time: f.time(ms) }) : t('t.on', { day: f.day(ms), time: f.time(ms) });
 
 /** The word for an Al Wataneya car with no bid to judge: its bid not read, no bid yet, or none seen once its sale is over. */
 export const noBidKey = (c: Pick<Car, 'tender' | 'bid' | 'atMax' | 'endsAt'>) =>
