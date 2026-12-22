@@ -42,9 +42,10 @@ import { useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
+import { AVERAGE_CREDIT, CREDIT_KEYS } from '../../components/average';
 import { Unlock } from './Unlock';
 import { againText, branchText, endedNoBid, endRead, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
-import { RESALE_NAMES } from '../../lib/snapshot';
+import { RESALE_NAMES, type AverageUsed } from '../../lib/snapshot';
 import { sameAs } from '../../lib/same';
 
 // The pieces of the car analysis (screen 4), from the lot page at its auction house and the identical cars for sale on the
@@ -547,16 +548,27 @@ export function ProfitFig({ car }: { car: Valued }) {
   );
 }
 
-/** What the value rests on: the identical cars for sale; for a value of low confidence, why to take it with care. */
+/** What the value rests on: the identical cars for sale, or the average price of the model with its credit; for a value of
+ *  low confidence, why to take it with care. */
 export function ValueFrom({ car, more }: { car: Valued; more: boolean }) {
   const { t, f } = useApp();
   const low = car.conf === 'low';
   const said = car.valueNotes.includes('flood') || car.valueNotes.includes('no_start');
-  const why = !low ? '' : car.valueNotes.includes('few') && !said ? t('v.fewNote') : watchText(car, { key: 'conf', level: 'fair' }, t, f);
+  const why = !low
+    ? ''
+    : !said && car.average
+      ? t('av.note')
+      : !said && car.valueNotes.includes('few')
+        ? t('v.fewNote')
+        : watchText(car, { key: 'conf', level: 'fair' }, t, f);
   return (
     <div className="vfoot">
       <p className={cx('vfrom', low && 'is-low')}>
-        {t('v.from', { n: car.compsTotal })}
+        {car.average ? (
+          <Tpl text={t(car.compsTotal ? 'av.from1' : 'av.from', CREDIT_KEYS)} parts={AVERAGE_CREDIT} />
+        ) : (
+          t('v.from', { n: car.compsTotal })
+        )}
         {why && ` ${why}`}
       </p>
       {more && <SeeCalc />}
@@ -872,12 +884,14 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'km':
       return t('w.km.d', { km: car.km !== null ? f.km(car.km) : '' });
     case 'conf':
-      // What made the confidence low: two identical cars only, its mileage, or the car itself.
+      // What made the confidence low: an average price, two identical cars only, its mileage, or the car itself.
       return car.valueNotes.includes('flood') || car.valueNotes.includes('no_start')
         ? t(car.house === 'mh' ? 'w.conf.declared' : 'w.conf.report')
-        : car.valueNotes.includes('few')
-          ? t('w.conf.d', { c: car.compsTotal })
-          : t(car.valueNotes.includes('high_km') ? 'w.conf.km' : 'w.conf.other');
+        : car.valueNotes.includes('average')
+          ? t('vn.average')
+          : car.valueNotes.includes('few')
+            ? t('w.conf.d', { c: car.compsTotal })
+            : t(car.valueNotes.includes('high_km') ? 'w.conf.km' : 'w.conf.other');
     case 'noReport':
       if (car.repairs?.basis === 'damage') return t('w.noReport.damage');
       return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
@@ -1082,6 +1096,40 @@ export function MoreButton({ more, controls }: { more: ReturnType<typeof useMore
   );
 }
 
+/** The average price a value rests on: for which years and mileage it stands, and what it gives for this car; then the one
+ *  identical car for sale, if there is one, that counts as much as it does. */
+function AverageHow({ car, average: a }: { car: Valued; average: AverageUsed }) {
+  const { t, f } = useApp();
+  const own = a.years.length === 1 && a.years[0] === car.year;
+  const years = a.years.length === 2 ? t('av.and', { a: a.years[0], b: a.years[1] }) : String(a.years[0]);
+  // An average is no price to the dirham.
+  const about = (n: number | null) => f.aed(Math.round((n ?? 0) / 100) * 100);
+  return (
+    <>
+      <p className="blk__how">
+        <Tpl
+          text={t(own ? 'av.how' : 'av.howNear', {
+            name: car.name,
+            year: car.year ?? '',
+            years,
+            km: f.km(a.km),
+            to: f.km(car.km ?? a.km),
+            price: '{price}',
+            aed: '{aed}',
+          })}
+          parts={{ price: <Hide>{about(a.price)}</Hide>, aed: <Hide>{about(a.adjusted)}</Hide> }}
+        />
+      </p>
+      <p className="blk__how">
+        <Tpl
+          text={t('av.count', { n: car.compsTotal, low: '{low}', high: '{high}' })}
+          parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
+        />
+      </p>
+    </>
+  );
+}
+
 /**
  * The detail of the calculation, folded: the resale value and the identical cars it comes from, the repairs, the fees, the
  * sum, and the deposit. Grouped as the verdict groups them: the price, the fees, the repairs.
@@ -1108,12 +1156,16 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
             <Hide>{f.aed(car.resale)}</Hide>
           </b>
         </div>
-        <p className="blk__how">
-          <Tpl
-            text={t('b.resaleHow', { n: car.compsTotal, ...sameAs(car, t, f), low: '{low}', high: '{high}' })}
-            parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
-          />
-        </p>
+        {car.average ? (
+          <AverageHow car={car} average={car.average} />
+        ) : (
+          <p className="blk__how">
+            <Tpl
+              text={t('b.resaleHow', { n: car.compsTotal, ...sameAs(car, t, f), low: '{low}', high: '{high}' })}
+              parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
+            />
+          </p>
+        )}
         {car.valueNotes.length > 0 && (
           <ul className="vnotes">
             {car.valueNotes.map((n) => (
@@ -1122,8 +1174,17 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
             ))}
           </ul>
         )}
-        <CompsTable car={car} />
-        <p className="blk__src muted">{t('b.compsSrc')}</p>
+        {car.compsTotal > 0 && <CompsTable car={car} />}
+        <p className="blk__src muted">
+          {car.average ? (
+            <Tpl
+              text={t('av.src', { ...CREDIT_KEYS, n: car.average.cars, date: f.long(Date.parse(car.average.day)) })}
+              parts={AVERAGE_CREDIT}
+            />
+          ) : (
+            t('b.compsSrc')
+          )}
+        </p>
       </div>
 
       <RepairsBlock car={car} />

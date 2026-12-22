@@ -22,6 +22,7 @@ import { isEarlyBid, sayOf, type Band, type Usual } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { EXTENSION_SERVER, type House } from '../lib/snapshot';
+import { AVERAGES } from '../lib/lot';
 import { sameAs } from '../lib/same';
 import { houseName } from '../lib/house';
 import { hasCriteria, missedOf, type Miss } from '../lib/criteria';
@@ -894,11 +895,16 @@ function sayHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
   return s.stop ? `<p class="say is-stop">${STOP_SVG}<span>${text}</span></p>` : `<p class="say">${text}</p>`;
 }
 
-/** What the value rests on: the identical cars for sale; for a value of low confidence, why to take it with care. */
+/** The credit of the average prices, that their licence asks for: the publisher's name, linked to its study. */
+const AVERAGE_LINK = `<a class="srclink" href="${esc(AVERAGES.url)}" target="_blank" rel="noopener noreferrer" dir="ltr">${esc(AVERAGES.name)}</a>`;
+
+/** What the value rests on: the identical cars for sale, or the average price of the model with its credit; for a value of
+ *  low confidence, why to take it with care. */
 function fromHtml(lot: LiteLot, m: Verdict): string {
   const low = m.conf === 'low';
-  const why = !low ? '' : lot.why === 'few' ? t('v.fewNote') : t(`w.conf.${lot.why ?? 'other'}`, { c: lot.comps });
-  return `<p class="vfrom${low ? ' is-low' : ''}">${esc(t('v.from', { n: lot.comps }))}${why ? ` ${esc(why)}` : ''}</p>`;
+  const why = !low ? '' : lot.why === 'few' ? t('v.fewNote') : lot.why === 'average' ? t('av.note') : t(`w.conf.${lot.why ?? 'other'}`, { c: lot.comps });
+  const from = lot.avg ? fill(t(lot.comps ? 'av.from1' : 'av.from', { src: '{src}' }), { src: AVERAGE_LINK }) : esc(t('v.from', { n: lot.comps }));
+  return `<p class="vfrom${low ? ' is-low' : ''}">${from}${why ? ` ${esc(why)}` : ''}</p>`;
 }
 
 /**

@@ -10,6 +10,7 @@ import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { indexListings, resaleSourcesOf } from './compare.ts';
 import { config } from './config.ts';
+import { keptAverages } from './gccdeals.ts';
 import { getBytes } from './http.ts';
 import { photoAt } from './normalize.ts';
 import { awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
@@ -35,7 +36,7 @@ export type { Snapshot, SnapshotLot } from './view.ts';
 const store = openStore(config.dbPath);
 const open = store.lots('open');
 const listings = store.valueListings();
-const index = indexListings(listings);
+const index = indexListings(listings, keptAverages(store));
 const book = repairBookOf(store.reports(), store.reportedLots());
 const viewed = open.flatMap((l) => {
   const v = lotView(l, index, book);

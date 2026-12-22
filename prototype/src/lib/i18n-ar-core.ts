@@ -17,8 +17,9 @@ import type { ByKey } from './i18n-buy';
 import type { CmpKey } from './i18n-cmp';
 import type { PayKey } from './i18n-pay';
 import type { UsKey } from './i18n-usual';
+import type { AvKey } from './i18n-average';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | RunKey | SimpleKey | CritKey | GdKey | ByKey | CmpKey | PayKey | UsKey>, string> = {
+export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | RunKey | SimpleKey | CritKey | GdKey | ByKey | CmpKey | PayKey | UsKey | AvKey>, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',

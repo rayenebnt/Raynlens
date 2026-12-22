@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { fromListItem } from '../../collector/src/normalize.ts';
+import { fromDetail, fromListItem } from '../../collector/src/normalize.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { AwListed } from '../../collector/src/wataneya.ts';
 import { openStore } from '../../collector/src/store.ts';
-import type { RawListItem } from '../../collector/src/types.ts';
+import type { RawDetail, RawListItem } from '../../collector/src/types.ts';
 import { createFeed } from '../src/feed.ts';
 import type { FeedEvent } from '../src/feed.ts';
 
@@ -67,6 +67,25 @@ test('the first reading tells nothing; a bid goes out, and the next reading of t
   );
   feed.refresh();
   assert.equal(events.length, 1);
+});
+
+test('average prices by model just read: the cars that lack identical cars get a value', () => {
+  const { store, feed, events } = setup();
+  store.applyList(reading(item(1, { Year: 2019, Odometer: 120_000 }), item(2), item(3), item(4), item(5), item(6)), T1);
+  const page: RawDetail = {
+    Data: { Id: 1, Sections: [{ ViewTypeId: 2, OptionGroups: [{ Title: 'Make', Value: 'Nissan' }, { Title: 'Model', Value: 'Patrol' }] }] },
+  };
+  store.saveDetail(1, fromDetail(page), page, T1);
+  feed.refresh();
+  events.length = 0;
+  const value = () => feed.snapshot().lots.find((l) => l.id === 1)!.resale;
+  assert.equal(value().none, 'not_enough');
+  store.setMeta('average_prices', JSON.stringify({ day: '2026-11-20', prices: [{ make: 'nissan', model: 'patrol', year: 2019, price: 100_000, cars: 8 }] }));
+  feed.refresh();
+  assert.equal(value().none, 'not_enough', 'read only when the collector says so');
+  feed.refresh(true);
+  assert.deepEqual([value().value, value().conf, value().average?.price], [100_000, 'low', 100_000]);
+  assert.deepEqual(events.map((e) => e.change.type), ['lots'], 'and the car goes out again');
 });
 
 test('a reading of the list: new and changed lots, a lot closed, a lot withdrawn', () => {

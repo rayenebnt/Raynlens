@@ -15,7 +15,7 @@
 // They give one figure of their own (`usual`): a car with too few identical cars for sale has no resale value, but when
 // identical cars ended their auction lately, what they ended at says how high to bid for it. It says nothing of a profit.
 import { soldOnSite, type ResaleListing } from './resale.ts';
-import { adjust, believable, carKey, displayModel, HISTORY_DAYS, kmBand, listingModel, MIN_IDENTICAL, nameKey, notComparable, quantile, YEARS } from './compare.ts';
+import { adjust, APART_MAX, believable, carKey, displayModel, HISTORY_DAYS, kmBand, listingModel, MIN_IDENTICAL, nameKey, notComparable, quantile, YEARS } from './compare.ts';
 import { isCar, specsOf } from './normalize.ts';
 import type { Specs } from './normalize.ts';
 import { repairsOf } from './repairs.ts';
@@ -34,10 +34,6 @@ export const FOUND_AFTER_END_MS = 20 * 60_000;
 const KEEP = 4;
 /** With this many sales of the lot's specs (GCC or imported), only those are shown. */
 const ENOUGH = 3;
-/** Identical cars whose last bids are further apart than this, the highest over the lowest, say no usual price; nor do they
- *  for a lot whose own bid is already that far above the lowest: buyers see a better car in it. */
-const APART_MAX = 2;
-
 /** A car whose sale ended with a bid: an Emirates Auction lot followed to its end, or an Al Wataneya car. */
 export interface AuctionResult {
   /** Al Wataneya's; absent for Emirates Auction's. */
@@ -294,7 +290,8 @@ export interface LotToMatch {
  *
  * Two different cars are needed. A car put back on sale is one car, at its latest price, and the lot itself may have been
  * on sale before: the same year and the same mileage say so. Imported cars, and those with an accident, sell for less: each
- * kind on its own. Null too when the last bids are too far apart to say anything, or when the lot's own bid already is.
+ * kind on its own. Null too when the last bids are too far apart to say anything (APART_MAX), or when the lot's own bid is
+ * already that far above the lowest: buyers see a better car in it.
  */
 function usualPrice(results: AuctionResult[], lot: LotToMatch & { year: number; km: number }, now: Date): UsualPrice | null {
   const band = kmBand(lot.km);

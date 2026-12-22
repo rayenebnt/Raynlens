@@ -8,8 +8,9 @@ import { endedNoBid } from '../lib/house';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
 import type { NoValue, Repairs, Snapshot, ValueNote } from '../lib/snapshot';
 
-/** Why a value is of low confidence, as the site says it: few identical cars, the inspection's or Marhaba's findings. */
-export type LowWhy = 'few' | 'km' | 'report' | 'declared' | 'other';
+/** Why a value is of low confidence, as the site says it: an average price, few identical cars, its mileage, the
+ *  inspection's or Marhaba's findings. */
+export type LowWhy = 'average' | 'few' | 'km' | 'report' | 'declared' | 'other';
 
 export interface LiteLot {
   /** Make and model. */
@@ -22,6 +23,8 @@ export interface LiteLot {
   conf: Conf | null;
   /** How many identical cars for sale the value rests on (with none 'not_enough': the one there is, or none). */
   comps: number;
+  /** With fewer than two of them, the value rests on the average price of the model, to credit (lib/lot.ts AVERAGES). */
+  avg?: true;
   /** For a value of low confidence: why. */
   why?: LowWhy;
   maxBid: number | null;
@@ -85,11 +88,13 @@ const lowWhy = (notes: ValueNote[], house: string): LowWhy =>
     ? house === 'mh'
       ? 'declared'
       : 'report'
-    : notes.includes('few')
-      ? 'few'
-      : notes.includes('high_km')
-        ? 'km'
-        : 'other';
+    : notes.includes('average')
+      ? 'average'
+      : notes.includes('few')
+        ? 'few'
+        : notes.includes('high_km')
+          ? 'km'
+          : 'other';
 
 export function liteOf(snap: Snapshot): Lite {
   const cars = snap.lots.map((l) => carOf(l, snap.photoSheets));
@@ -119,6 +124,7 @@ export function liteOf(snap: Snapshot): Lite {
       resale: c.resale ?? c.later?.resale ?? null,
       conf: c.conf ?? c.later?.conf ?? null,
       comps: c.compsTotal,
+      ...(c.average ? { avg: true as const } : {}),
       ...((c.conf ?? c.later?.conf) === 'low' ? { why: lowWhy(c.valueNotes, c.house) } : {}),
       maxBid: c.maxBid ?? c.later?.maxBid ?? null,
       ...(c.usual ? { usual: c.usual } : {}),

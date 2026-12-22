@@ -1,3 +1,4 @@
+import type { AveragePrice, AveragePrices } from './gccdeals.ts';
 import { RESALE_NAMES, soldOnSite } from './resale.ts';
 import type { ResaleListing, ResaleSource } from './resale.ts';
 import type { RepairRisk } from './repairs.ts';
@@ -7,10 +8,13 @@ import type { RepairRisk } from './repairs.ts';
  *
  * Identical: the same make and model, built the same year or one year apart, with a mileage in the same band: 50,000 km
  * wide under 200,000 km (0 to 49,999 km, 50,000 to 99,999 km, and so on), then a single one, 200,000 km and more. At least
- * two identical cars are needed: with fewer, there is no reliable price, and none is given. Each identical car's price is
- * brought to the lot's year and mileage, then the value is the median of those prices. Listings that left the site
- * recently still count: their price was a real asking price. The rules are simple on purpose, so that a buyer can check
- * them by hand.
+ * two identical cars are needed. Each identical car's price is brought to the lot's year and mileage, then the value is the
+ * median of those prices. Listings that left the site recently still count: their price was a real asking price. The rules
+ * are simple on purpose, so that a buyer can check them by hand.
+ *
+ * With fewer than two, the average price of the model and year stands in for them, when it is known (gccdeals.ts): alone, or
+ * halfway with the one identical car there is. Such a value is always of low confidence, and says what it rests on. Without
+ * it, there is no reliable price, and none is given.
  */
 
 /**
@@ -48,8 +52,17 @@ export const YEARS = 1;
 export const MIN_IDENTICAL = 2;
 /** Comparables on resale sites are GCC cars: an imported car sells for less. */
 export const IMPORTED_FACTOR = 0.85;
-/** Listings that left the site this many days ago at most still count as comparables. */
+/** Listings that left the site this many days ago at most still count as comparables; an average price is that old at most. */
 export const HISTORY_DAYS = 180;
+/** Prices of like cars further apart than this, the highest over the lowest, say nothing sure. */
+export const APART_MAX = 2;
+/**
+ * The mileage an average price is corrected for, at most: it is further from the lot's than an identical car's, which is of
+ * the lot's own band.
+ */
+const AVERAGE_KM_APART = 150_000;
+/** Half of the cars for sale ask a price this close to the average of their model, brought to their mileage. */
+const AVERAGE_SPREAD = 0.12;
 
 export interface LotToValue {
   make: string | null;
@@ -100,12 +113,33 @@ export type ValueNote =
   | 'condition'
   /** Two identical cars only. */
   | 'few'
+  /** Fewer than two identical cars: the average price of the model stands in for them. */
+  | 'average'
   /** A mileage of KM_UNSURE or more. */
   | 'high_km'
   /** The inspection report shows signs of a flood: damage no repair price covers, and a car that sells for less. */
   | 'flood'
   /** The engine did not start at the inspection: what it needs is not known. */
   | 'no_start';
+
+/**
+ * The average price of a model that a value rests on, for want of two identical cars. Its amounts are null when the server
+ * leaves them out, for a viewer without a paid plan: they give the value.
+ */
+export interface AverageUsed {
+  /** AED: the average price of the model, for a car built in the lot's year. */
+  price: number | null;
+  /** The year it is published for: the lot's own, or when it has none, the years just before and after. */
+  years: number[];
+  /** The mileage it stands at: the usual one of a car of that age. */
+  km: number;
+  /** The cars for sale it rests on: this many at least. */
+  cars: number;
+  /** The day it was taken (2026-11-20). */
+  day: string;
+  /** The price brought to the lot's mileage and specs. */
+  adjusted: number | null;
+}
 
 export interface ResaleValue {
   value: number | null;
@@ -120,11 +154,16 @@ export interface ResaleValue {
   notes: ValueNote[];
   /** Every identical car, closest first. */
   comps: Comparable[];
+  /** With fewer than two identical cars: the average price that stands in for them. */
+  average?: AverageUsed;
 }
 
 /** The resale listings by car (carKey), ready for many lookups. */
 export interface ListingIndex {
   exact: Map<string, ResaleListing[]>;
+  /** The average prices by car and year, and the day they were taken; none when they are not known, or too old. */
+  averages: Map<string, Map<number, AveragePrice>>;
+  averagesDay: string;
   /** Listings still on the sites, in all and by site. */
   listed: number;
   listedBy: Record<ResaleSource, number>;
@@ -248,8 +287,8 @@ export function believable(km: number | null, year: number, now = new Date()): k
   return !(km < 1_000 && age >= 2) && km <= Math.min(KM_MAX, KM_MAX_YEAR * Math.max(1, age + 1));
 }
 
-/** The resale listings grouped by car, ready for many lookups. */
-export function indexListings(listings: ResaleListing[]): ListingIndex {
+/** The resale listings grouped by car, ready for many lookups, with the average prices of the models when they are known. */
+export function indexListings(listings: ResaleListing[], known: AveragePrices | null = null, now = new Date()): ListingIndex {
   const exact = new Map<string, ResaleListing[]>();
   const listedBy: Record<ResaleSource, number> = { cars24: 0, carswitch: 0 };
   let listed = 0;
@@ -264,7 +303,17 @@ export function indexListings(listings: ResaleListing[]): ListingIndex {
       listedBy[l.source] += 1;
     }
   }
-  return { exact, listed, listedBy };
+  const averages: ListingIndex['averages'] = new Map();
+  if (known && now.getTime() - Date.parse(known.day) <= HISTORY_DAYS * 86_400_000) {
+    for (const p of known.prices) {
+      const k = carKey(p.make, p.model, p.year);
+      if (!k) continue;
+      const years = averages.get(k) ?? new Map<number, AveragePrice>();
+      years.set(p.year, p);
+      averages.set(k, years);
+    }
+  }
+  return { exact, averages, averagesDay: known?.day ?? '', listed, listedBy };
 }
 
 /** The resale sites and the cars each has for sale, as the snapshot names them. */
@@ -297,9 +346,42 @@ export function quantile(sorted: number[], q: number): number {
 }
 
 /** The identical car's price brought to the lot's year and mileage (for KM_APART at most). */
-export function adjust(price: number, compYear: number, lotYear: number, compKm: number, lotKm: number): number {
-  const apart = Math.max(-KM_APART, Math.min(KM_APART, compKm - lotKm));
+export function adjust(price: number, compYear: number, lotYear: number, compKm: number, lotKm: number, most = KM_APART): number {
+  const apart = Math.max(-most, Math.min(most, compKm - lotKm));
   return price * (1 - PER_YEAR) ** (compYear - lotYear) * (1 + (PER_10K_KM * apart) / 10_000);
+}
+
+/**
+ * The usual mileage of a car for sale, by its age on a day: 10,000 km, and 14,000 km a year (measured on 4,000 cars for sale
+ * in December 2026), up to 200,000 km: older cars that did more are seldom for sale.
+ */
+const usualKm = (year: number, day: string) =>
+  Math.round(Math.min(KM_TOP, 10_000 + 14_000 * Math.max(0, 1970 + Date.parse(day) / 31_557_600_000 - year)) / 1_000) * 1_000;
+
+/**
+ * The average price of a lot's model, brought to its mileage and specs (`factor`); null when it is not known. That of its
+ * own year, else of the years just before and after, each brought to it: their middle when both are known.
+ *
+ * Measured on 22 December 2026 on the 938 cars for sale whose model and year have one: half of them ask a price within 12 %
+ * of it, three in four within 20 %, nine in ten within 30 % (one year apart: 13, 24 and 34 %), as close as the identical
+ * cars themselves (10, 18 and 30 %). The cars whose auction ended reached the same share of it as of a value from identical
+ * cars (0.64 and 0.63).
+ */
+function averageOf(index: ListingIndex, k: string, year: number, km: number, factor: number): (AverageUsed & { adjusted: number }) | null {
+  const known = index.averages.get(k);
+  const own = known?.get(year);
+  const used = own ? [own] : [year - 1, year + 1].flatMap((y) => known?.get(y) ?? []);
+  if (!used.length) return null;
+  const at = usualKm(year, index.averagesDay);
+  const price = used.reduce((sum, p) => sum + p.price * (1 - PER_YEAR) ** (p.year - year), 0) / used.length;
+  return {
+    price: Math.round(price),
+    years: used.map((p) => p.year),
+    km: at,
+    cars: used.reduce((sum, p) => sum + p.cars, 0),
+    day: index.averagesDay,
+    adjusted: Math.round(adjust(price, year, year, at, km, AVERAGE_KM_APART) * factor),
+  };
 }
 
 const LEVELS: Confidence[] = ['high', 'medium', 'low'];
@@ -347,16 +429,22 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
         Math.abs(a.km - km) - Math.abs(b.km - km),
     );
   const n = comps.length;
-  if (n < MIN_IDENTICAL) return { ...empty('not_enough'), count: n, comps };
+  const average = n < MIN_IDENTICAL ? averageOf(index, k, year, km, factor) : null;
+  const prices = [...comps.map((c) => c.adjusted), ...(average ? [average.adjusted] : [])].sort((a, b) => a - b);
+  const [lowest = 0] = prices;
+  const highest = prices.at(-1) ?? 0;
+  // Too few, or the one identical car asks twice the average of its model, or half of it: neither tells which is right.
+  if (n < MIN_IDENTICAL && (!average || highest > lowest * APART_MAX)) return { ...empty('not_enough'), count: n, comps };
 
-  const prices = comps.map((c) => c.adjusted).sort((a, b) => a - b);
-  const value = round500(quantile(prices, 0.5));
-  const low = round500(n >= 4 ? quantile(prices, 0.25) : (prices[0] ?? value));
-  const high = round500(n >= 4 ? quantile(prices, 0.75) : (prices[n - 1] ?? value));
+  const middle = quantile(prices, 0.5);
+  const value = round500(middle);
+  const low = round500(average ? Math.min(lowest, middle * (1 - AVERAGE_SPREAD)) : n >= 4 ? quantile(prices, 0.25) : lowest);
+  const high = round500(average ? Math.max(highest, middle * (1 + AVERAGE_SPREAD)) : n >= 4 ? quantile(prices, 0.75) : highest);
 
   const notes: ValueNote[] = [];
   let conf: Confidence = n >= 6 ? 'high' : n >= 3 ? 'medium' : 'low';
-  if (n < 3) notes.push('few');
+  if (average) notes.push('average');
+  else if (n < 3) notes.push('few');
   if (km >= KM_UNSURE) {
     notes.push('high_km');
     conf = 'low';
@@ -378,5 +466,5 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
     notes.push('no_start');
     conf = 'low';
   }
-  return { value, low, high, count: n, conf, none: null, notes, comps };
+  return { value, low, high, count: n, conf, none: null, notes, comps, ...(average ? { average } : {}) };
 }

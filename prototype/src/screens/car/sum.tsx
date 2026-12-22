@@ -10,6 +10,7 @@ import { costLines, outlayAt, TARGET_MARGIN, type CostKey, type CostLine } from 
 import type { RepairLine } from '../../lib/snapshot';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide } from '../../components/fx';
+import { basisText } from '../../components/average';
 
 /** The short name of each cost, for the details under its line. */
 const FEE_SHORT = {
@@ -94,7 +95,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
           <b className="sum__v num">
             <Hide>{f.aed(car.resale)}</Hide>
           </b>
-          <small className="sum__sub">{t('v.confHint', { n: car.compsTotal })}</small>
+          <small className="sum__sub">{basisText(car, t)}</small>
         </li>
         <li className="sum__row">
           <i className="sum__op" aria-hidden="true">

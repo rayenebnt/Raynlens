@@ -5,6 +5,7 @@
 //          and lots to drop
 //   reload too much changed at once: read all the lots again
 import { indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
+import { keptAverages } from '../../collector/src/gccdeals.ts';
 import { recentOf, withRecent } from '../../collector/src/recent.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
@@ -59,7 +60,9 @@ export function createFeed(
   // An id for this run of the server: a browser that followed another run reads all the lots again.
   const run = Date.parse(since).toString(36);
   let seq = 0;
-  let index = indexListings(store.valueListings());
+  /** What the values compare with: the cars for sale, and the average prices of the models that lack them. */
+  const readIndex = () => indexListings(store.valueListings(), keptAverages(store), new Date(now()));
+  let index = readIndex();
   /** How cars like each lot sold lately: auctions that ended with a bid, resale listings that left the sites. */
   const readRecent = () => recentOf(store, new Date(now()));
   let recent = readRecent();
@@ -145,11 +148,12 @@ export function createFeed(
     return [...open, ...closed];
   }
 
-  /** Reads every lot again and tells what changed. `resale`: the resale sites were read, their listings change the values. */
+  /**
+   * Reads every lot again and tells what changed. `resale`: the resale sites, or the average prices by model, were read: they
+   * change the values.
+   */
   function refresh(resale = false): void {
-    if (resale) {
-      index = indexListings(store.valueListings());
-    }
+    if (resale) index = readIndex();
     // Lots that closed, and listings that left the sites, are new recent sales.
     recent = readRecent();
     book = readBook();

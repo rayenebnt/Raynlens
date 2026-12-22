@@ -4,7 +4,9 @@ import { DATA_AT } from '../lib/data';
 import { ACCOUNTS_ON } from '../lib/account';
 import { useLive } from '../lib/live';
 import { useDue, useUnread } from '../lib/unread';
+import { AVERAGE_CREDIT, CREDIT_KEYS } from './average';
 import { Icon, LangToggle, Logo } from './bits';
+import { Tpl } from './lock';
 
 // ---------------------------------------------------------------- top bar
 
@@ -207,6 +209,9 @@ export function Footer() {
           <a href={EXTENSION_HREF}>{t('xs.link')}</a>
         </nav>
         <p>{t('foot.legal')}</p>
+        <p>
+          <Tpl text={t('av.foot', CREDIT_KEYS)} parts={AVERAGE_CREDIT} />
+        </p>
         {ACCOUNTS_ON ? (
           <p>{t('rx.foot')}</p>
         ) : (

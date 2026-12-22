@@ -3,9 +3,10 @@ import { basisOf, RECORDING_SINCE, REPAIR_PRICES, VALUED, type Conf, type Repair
 import { outlayAt } from '../lib/money';
 import { cx, lotHref, SAMPLE_LOT, useApp } from '../lib/app';
 import { BUCKETS, BY_CONF, isWithin10, latestResults, MEDIAN_GAP, shareOf, TRACK_SINCE, TRACK_TOTAL, WITHIN_10, type Bucket } from '../lib/track';
-import type { Fmt, T } from '../lib/i18n';
+import type { Fmt, Key, T } from '../lib/i18n';
 import { Icon, More, type IconName } from '../components/bits';
 import { Tpl } from '../components/lock';
+import { AVERAGE_CREDIT, CREDIT_KEYS } from '../components/average';
 import { priceOfCost } from './car/parts';
 
 // Method and accuracy: what each number of an analysis means, on a real lot; how close our likely price will come
@@ -63,7 +64,7 @@ function here(k: Def, car: Valued, t: T, f: Fmt) {
     case 'total':
       return <Tpl text={t('me.total.s')} parts={{ aed: v(f.aed(total)) }} />;
     case 'resale':
-      return <Tpl text={t('me.resale.s', { n: car.compsTotal, aed: '{aed}' })} parts={{ aed: v(f.aed(car.resale)) }} />;
+      return <Tpl text={t(car.average ? 'av.me' : 'me.resale.s', { n: car.compsTotal, aed: '{aed}' })} parts={{ aed: v(f.aed(car.resale)) }} />;
     case 'likely':
       return t('me.likely.s');
     case 'recent':
@@ -589,9 +590,10 @@ function Latest() {
 
 function Sources() {
   const { t, f } = useApp();
-  const items: [IconName, 'me.src1t' | 'me.src2t' | 'me.src3t' | 'me.src4t', 'me.src1d' | 'me.src2d' | 'me.src3d' | 'me.src4d'][] = [
+  const items: [IconName, Key, Key][] = [
     ['gavel', 'me.src1t', 'me.src1d'],
     ['tag', 'me.src2t', 'me.src2d'],
+    ['tag', 'av.srcT', 'av.srcD'],
     ['doc', 'me.src3t', 'me.src3d'],
     ['doc', 'me.src4t', 'me.src4d'],
   ];
@@ -609,7 +611,9 @@ function Sources() {
               </span>
               <span>
                 <b>{t(title)}</b>
-                <small>{t(d, { date: f.long(RECORDING_SINCE) })}</small>
+                <small>
+                  <Tpl text={t(d, { date: f.long(RECORDING_SINCE), ...CREDIT_KEYS })} parts={AVERAGE_CREDIT} />
+                </small>
               </span>
             </li>
           ))}

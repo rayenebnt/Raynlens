@@ -60,6 +60,8 @@ Seul le montant est gardé, jamais le nom de l'enchérisseur. Al Wataneya doit e
 | Site | Ce que fait le collecteur |
 | --- | --- |
 | Cars24 | Il lit toutes les annonces chaque heure : environ 1 300 voitures, en 70 requêtes et moins de 2 minutes |
+| CarSwitch | Il lit toutes les annonces toutes les 4 heures : environ 2 600 voitures, une page toutes les 25 secondes, donc une lecture d'environ 50 minutes |
+| GCC Car Deals | Il lit une fois par semaine son fichier de données ouvertes : le prix moyen demandé aux Émirats, par modèle et par année (475 lignes, 31 marques). Licence CC BY 4.0 : son nom et un lien sont affichés partout où ce prix sert |
 | dubizzle | Rien : le site bloque les robots par une protection technique (Imperva) |
 | YallaMotor | Rien : le site bloque les robots par une protection technique (Cloudflare) |
 
@@ -82,7 +84,17 @@ Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaî
 - **La confiance** (haute, moyenne ou faible) : haute avec au moins 6 voitures identiques, moyenne avec 3 à 5, faible avec 2. Elle baisse d'un niveau pour une voiture importée ou un antécédent (accident, assurance annulée). Elle est faible après une inondation, avec un moteur qui ne démarre pas, et à partir de 300 000 km. Avec une confiance faible, le verdict ne va jamais jusqu'à « bonne affaire ».
 - **Pas de valeur** pour une épave, une voiture sans papiers, sans moteur ou qui ne fonctionne pas : elle ne se compare pas à une voiture qui roule. Ni sans kilométrage fiable : inconnu, signalé faux, moins de 1 000 km sur une voiture de deux ans ou plus, ou une faute de frappe (plus d'un million de kilomètres, ou plus de 125 000 km par an depuis sa construction : les taxis et les camionnettes aux enchères vont jusqu'à 122 000). Une annonce de revente dans ce cas n'est pas comparée non plus.
 
-**Le prix habituel aux enchères** (`src/recent.ts`, champ `recent.usual`). Une voiture qui n'a pas deux voitures identiques en vente n'a pas de valeur de revente, donc pas de profit. Elle peut quand même avoir une enchère max : ce que des voitures identiques atteignent aux enchères.
+**Le prix moyen du modèle** (`src/gccdeals.ts`, champ `resale.average`). C'est le secours des voitures qui n'ont pas deux voitures identiques en vente :
+- **La source :** le fichier « Gulf car prices » de GCC Car Deals, colonne des Émirats seulement : la médiane des prix demandés pour un modèle et une année, avec au moins 6 annonces. Elle ne tient compte ni de la version, ni du kilométrage, ni de l'état.
+- **Sans aucune voiture identique :** la valeur est ce prix moyen, ramené au kilométrage du lot. Un prix moyen est compté au kilométrage habituel de son année ; l'écart est corrigé de 1,5 % par tranche de 10 000 km, jusqu'à 150 000 km d'écart.
+- **Avec une seule voiture identique :** la valeur est le milieu entre son prix ajusté et ce prix moyen.
+- **L'année n'est pas dans le fichier :** les années voisines servent (l'une, ou le milieu des deux), à 12 % par an.
+- **La confiance est toujours faible,** et la fourchette d'au moins ±12 %. La page et l'extension disent d'où vient la valeur, et mettent le lien vers GCC Car Deals.
+- **Pas de valeur** quand l'annonce et le prix moyen, ou les deux années voisines, vont du simple à plus du double.
+- **Contrôlé avant usage :** à chaque lecture, ces prix sont comparés à ceux des annonces de Cars24 et de CarSwitch. Au-delà de 25 % d'écart au milieu, le fichier est refusé et le précédent reste. Un fichier de plus de 180 jours ne sert plus.
+- **La précision mesurée** le 22 décembre 2026, sur des annonces dont on connaît le prix : à moins de 11 % pour la moitié, 21 % pour trois sur quatre, 31 % pour neuf sur dix. C'est presque la règle des voitures identiques (10 %, 18 %, 30 %).
+
+**Le prix habituel aux enchères** (`src/recent.ts`, champ `recent.usual`). Une voiture qui n'a ni deux voitures identiques en vente, ni prix moyen, n'a pas de valeur de revente, donc pas de profit. Elle peut quand même avoir une enchère max : ce que des voitures identiques atteignent aux enchères.
 - **La règle :** la médiane des dernières enchères d'au moins deux autres voitures identiques (même modèle, un an d'écart au plus, même groupe de kilométrage), chacune ramenée à l'année et au kilométrage du lot. Les ventes terminées d'Emirates Auction et d'Al Wataneya comptent ensemble.
 - **Les voitures importées ou accidentées** ne sont comparées qu'à des voitures du même genre. Une voiture remise en vente compte une seule fois.
 - **Pas de prix habituel** quand la plus haute de ces enchères dépasse le double de la plus basse, quand l'enchère du lot dépasse déjà ce double, après une inondation, ou avec un moteur qui ne démarre pas.
@@ -192,6 +204,7 @@ npm test
 | `RESALE_EVERY_S` | 3600 | Intervalle entre deux lectures de Cars24, en secondes |
 | `CS_EVERY_S` | 14400 | Intervalle entre deux lectures complètes de CarSwitch, en secondes ; une lecture arrêtée avant la fin est refaite l'heure suivante |
 | `CS_GAP_MS` | 25000 | Écart entre deux pages de CarSwitch, en millisecondes : plus vite, le site répond par un contrôle anti-robot au bout de 25 à 30 pages |
+| `AVG_EVERY_H` | 168 | Intervalle entre deux lectures des prix moyens de GCC Car Deals, en heures |
 | `AW_EVERY_S` | 1800 | Intervalle entre deux lectures d'Al Wataneya (listes, puis fiches dues), en secondes |
 | `AW_BID_EVERY_MIN` | 60 | Âge maximum de la fiche d'une voiture Al Wataneya en vente, pour son enchère la plus haute, en minutes ; moitié moins dans ses trois dernières heures |
 | `AW_MAX_AGE_H` | 24 | Âge maximum d'une fiche Al Wataneya dont les enchères ne sont pas encore ouvertes, ou qui n'est pas une voiture, en heures |

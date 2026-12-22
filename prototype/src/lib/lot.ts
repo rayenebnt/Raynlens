@@ -95,14 +95,15 @@ export interface Fees {
 
 export type Confidence = 'high' | 'medium' | 'low';
 /**
- * A value compares a car with identical cars for sale only: the same make and model, built at most a year apart
- * (IDENTICAL_YEARS), in the same band of mileage (identicalTo). no_km: the auction gives no mileage to trust, so no band;
- * not_enough: fewer than two identical cars for sale (`count` and `comps` hold the one there is). no_price: the site's own
+ * A value compares a car with identical cars for sale: the same make and model, built at most a year apart
+ * (IDENTICAL_YEARS), in the same band of mileage (identicalTo); with fewer than two, with the average price of its model
+ * and year, when it is known (AverageUsed). no_km: the auction gives no mileage to trust, so no band; not_enough: fewer than
+ * two identical cars for sale (`count` and `comps` hold the one there is), and no average price. no_price: the site's own
  * reason, for a car of a live sale with no price yet (no starting price, no bid); no_bid: an Al Wataneya vehicle with no
  * bid yet: its value gives the highest bid to make.
  */
 export type NoValue = 'unknown_car' | 'not_comparable' | 'no_km' | 'not_enough' | 'no_price' | 'no_bid';
-export type ValueNote = 'imported' | 'condition' | 'few' | 'high_km' | 'flood' | 'no_start';
+export type ValueNote = 'imported' | 'condition' | 'few' | 'average' | 'high_km' | 'flood' | 'no_start';
 
 /** Bands of mileage 50,000 km wide, then a single one from 200,000 km (collector/src/compare.ts). */
 export const KM_BAND = 50_000;
@@ -136,6 +137,31 @@ export interface Comparable {
   model?: string;
 }
 
+/**
+ * The average price of a car's model, that its value rests on for want of two identical cars for sale. Its licence (CC BY
+ * 4.0) asks for the credit: the publisher's name with a link to the page of its study, wherever the price counts.
+ */
+export const AVERAGES = {
+  name: 'GCC Car Deals',
+  url: 'https://gcccardeals.com/en-ae/insights/gulf-car-prices',
+  licence: 'CC BY 4.0',
+  licenceUrl: 'https://creativecommons.org/licenses/by/4.0/',
+};
+export interface AverageUsed {
+  /** AED: for a car built in the lot's year. Null, as `adjusted`: left out by the server (Pub.hidden). */
+  price: number | null;
+  /** The year it is published for: the lot's own, or when it has none, the years just before and after. */
+  years: number[];
+  /** The mileage it stands at: the usual one of a car of that age. */
+  km: number;
+  /** The cars for sale it rests on: this many at least. */
+  cars: number;
+  /** The day it was taken (2026-11-20). */
+  day: string;
+  /** The price brought to the lot's mileage and specs. */
+  adjusted: number | null;
+}
+
 export interface ResaleValue {
   value: number | null;
   low: number | null;
@@ -145,6 +171,8 @@ export interface ResaleValue {
   none: NoValue | null;
   notes: ValueNote[];
   comps: Comparable[];
+  /** With fewer than two identical cars: the average price that stands in for them. */
+  average?: AverageUsed;
 }
 
 /**

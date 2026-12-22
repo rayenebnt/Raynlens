@@ -65,6 +65,8 @@ const photos = createPhotos(join(root, 'photos'), () => null, () => {});
 const real = createFeed(store, photos.spotOf);
 const VALUES: Record<string, number> = { '1': 40_000, '2': 45_000, '3': 38_000, '4': 50_000, '6': 42_000, '7': 41_000 };
 const USUAL = { price: 9_200, count: 3 };
+// The value of lot 6 rests on the average price of its model.
+const AVERAGE = { price: 44_000, years: [2020], km: 100_000, cars: 9, day: '2026-11-20', adjusted: 42_000 };
 const RECENT: SnapshotLot['recent'] = { results: [], resultsAll: 3, low: 8_000, high: 10_000, departures: [], departuresAll: 0, reservedAll: 0, soldAll: 0, usual: USUAL };
 
 /** The sale as a feed whose changes the test makes. */
@@ -74,7 +76,7 @@ function testFeed(base: Snapshot) {
   const lots = new Map<string, SnapshotLot>(
     base.lots.map((l) => {
       const v = VALUES[keyOf(l)];
-      return [keyOf(l), v ? { ...l, resale: { ...l.resale, ...value(v) } } : { ...l, resale: { ...l.resale, none: 'not_enough' }, recent: RECENT }];
+      return [keyOf(l), v ? { ...l, resale: { ...l.resale, ...value(v), ...(keyOf(l) === '6' ? { average: AVERAGE } : {}) } } : { ...l, resale: { ...l.resale, none: 'not_enough' }, recent: RECENT }];
     }),
   );
   const kept: FeedEvent[] = [];
@@ -300,6 +302,17 @@ test('the free analysis: one car, whole, for its account only', async () => {
   const again = (await lotsAs(me)).lots.find((l) => keyOf(l) === key) as PubLot;
   assert.equal(again.resale.value, null);
   assert.equal((await post('/api/account/free-car', { car: '999' }, await signIn('free2@example.com'))).status, 404);
+});
+
+test('a value that rests on an average price: where it comes from for everyone, its amounts for the paid plans only', async () => {
+  const six = (lots: SnapshotLot[]) => lots.find((l) => keyOf(l) === '6')!.resale;
+  const seen = six((await lotsAs()).lots);
+  assert.equal(seen.value, null);
+  assert.deepEqual(seen.average, { ...AVERAGE, price: null, adjusted: null });
+  assert.deepEqual(AVERAGE.price, 44_000, 'the feed keeps its own');
+  const paid = await signIn('average@example.com');
+  accounts.addPass('cs_average', accounts.accountFor('average@example.com', 'en').account.id, 'day', Date.now());
+  assert.deepEqual(six((await lotsAs(paid)).lots).average, AVERAGE);
 });
 
 test('a max bid that comes from other auctions: its amount for the free analysis and the paid plans only', async () => {

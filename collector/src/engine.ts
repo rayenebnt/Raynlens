@@ -7,6 +7,7 @@ import { RESALE_NAMES, resaleDue } from './resale.ts';
 import type { ResaleListing, ResaleSource } from './resale.ts';
 import { config } from './config.ts';
 import { createClient } from './ea.ts';
+import { averagesDue, pullAverages as readAverages } from './gccdeals.ts';
 import { getBytes, Refused, sleep } from './http.ts';
 import { startLive } from './live.ts';
 import type { Live } from './live.ts';
@@ -29,6 +30,8 @@ export interface Hooks {
   detail?: (id: number, changed: string[]) => void;
   /** A resale site was read. */
   resale?: (source: string, res: ResalePull) => void;
+  /** The average prices by model were read, and changed. */
+  averages?: () => void;
   /** A lot's inspection report was read. */
   report?: (id: number) => void;
   /** Marhaba's sales and car pages were read. */
@@ -107,6 +110,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   /** After a reading of closes that ended on a failure, the next one waits, each side of the closes on its own (readCloses). */
   const closesWait: Record<AwSide, { until: number; failed: number }> = { before: { until: 0, failed: 0 }, after: { until: 0, failed: 0 } };
   let lastAwAt: string | null = store.lastAwPullAt();
+  // The average prices by model, one file on a site of their own.
+  let averagesPausedUntil = 0;
+  let averagesTask: Promise<void> | null = null;
   const timers: NodeJS.Timeout[] = [];
   let extraPull: NodeJS.Timeout | null = null;
   const counters = { details: 0, bids: 0, unknownBids: 0, reports: 0 };
@@ -239,6 +245,36 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       }
     }
     return last;
+  }
+
+  /**
+   * Reads the average prices by model (gccdeals.ts) when they are due, or with `force`: a file refreshed by hand, read once a
+   * week. When it cannot be read or does not look right, the last good one stays, and it is asked again an hour later.
+   */
+  function pullAverages(force = false): Promise<void> {
+    if (Date.now() < averagesPausedUntil || (!force && !averagesDue(store, config.averagesEverySec))) return Promise.resolve();
+    averagesTask ??= (async () => {
+      const t0 = Date.now();
+      try {
+        const res = await readAverages(store);
+        say(
+          `averages: ${res.prices.length} average prices by model and year, taken on ${res.day}${res.changed ? '' : ', the same as before'}` +
+            (res.ratio === null ? '' : ` · ${res.ratio.toFixed(2)} times the cars for sale in the middle`) +
+            ` (${Date.now() - t0} ms)`,
+        );
+        if (res.changed) tell(hooks.averages);
+      } catch (err) {
+        if (err instanceof Refused) {
+          averagesPausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
+          say(`REFUSED while reading the average prices: ${err.message}. Their reading waits 30 minutes.`);
+        } else {
+          say(`error while reading the average prices: ${(err as Error).message}. Those already held stay.`);
+        }
+      } finally {
+        averagesTask = null;
+      }
+    })();
+    return averagesTask;
   }
 
   /** Reads Marhaba's sales, its car lists when due, and the pages of its cars to come that are new, changed or due (marhaba.ts). */
@@ -473,6 +509,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     counters,
     pullList,
     pullResale,
+    pullAverages,
     pullMarhaba,
     pullWataneya,
     pullCloses,
@@ -508,6 +545,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
           timers.push(setInterval(() => void pullResale(), config.resaleEverySec * 1000));
         }, resaleIn),
       );
+      // The average prices: looked at every hour, read when they are a week old.
+      void pullAverages();
+      timers.push(setInterval(() => void pullAverages(), 3_600_000));
       // Marhaba too, on its own schedule and at its own pace.
       const lastMh = Date.parse(store.lastMhPullAt() ?? '') || 0;
       const mhIn = Math.max(0, lastMh + config.mhEverySec * 1000 - Date.now());
@@ -539,6 +579,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       await awTask;
       await closesTask;
       await resaleTask;
+      await averagesTask;
     },
 
     async stop(): Promise<void> {

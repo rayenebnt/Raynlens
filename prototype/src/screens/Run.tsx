@@ -8,6 +8,7 @@ import { isFresh, isPushed, setRunPaused, useRun, useRunPaused, type Run, type R
 import { BandChip, BandIcon, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
+import { basisText } from '../components/average';
 import { heavyWords } from './car/parts';
 
 // The sale being played, lot by lot (lib/run.ts), shown two ways that go together:
@@ -649,7 +650,7 @@ export function LiveTiles({ car: c }: { car: Car }) {
         <p className="lbl">{t('b.resale')}</p>
         <p className={cx('rtile__v num', !v && 'is-none')}>{v ? <Hide>{f.aed(v.resale)}</Hide> : '—'}</p>
         <p className="rtile__s">
-          {v ? t('v.confHint', { n: v.compsTotal }) : kmWhy ? t(`run.why.km_${kmWhy}`) : t(`run.why.${c.none ?? 'no_km'}`)}
+          {v ? basisText(v, t) : kmWhy ? t(`run.why.km_${kmWhy}`) : t(`run.why.${c.none ?? 'no_km'}`)}
         </p>
       </div>
       <div className="rtile is-max">

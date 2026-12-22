@@ -42,6 +42,8 @@ export const config = {
   resaleEverySec: num('RESALE_EVERY_S', 3600),
   /** CS_EVERY_S: how often CarSwitch is read again in full: at its slow pace, a reading takes about fifty minutes. */
   csEverySec: num('CS_EVERY_S', 4 * 3600),
+  /** AVG_EVERY_H: how often the average prices by model are read again: one file, refreshed by hand every so often. */
+  averagesEverySec: num('AVG_EVERY_H', 7 * 24) * 3600,
   /** EA_DETAIL_MAX_AGE_H: a lot's full details are read again after this many hours, even if nothing seems to change. */
   detailMaxAgeH: num('EA_DETAIL_MAX_AGE_H', 24),
   /** MH_EVERY_S: how often Marhaba's sales, and the pages of its cars to come that are new or changed, are read. */

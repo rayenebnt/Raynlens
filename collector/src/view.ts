@@ -345,12 +345,13 @@ const BODY_WORDS = /^(pick-?up|pick|up|cab|chassis|van|cargo|bus|truck)$/i;
 const PICKUPS = /^(hilux|navara|ranger|d-?max|l200|triton|tacoma|tundra|frontier|wingle|silverado|sierra|f-?150|amarok|bt-?50|colorado|canyon|gladiator|ram)$/i;
 
 /**
- * The model resale sites know: a "K5 GT-Line" is valued as a K5 when only K5s are for sale. A word that names another
- * vehicle is kept (a "Patrol Pickup" is not valued as a Patrol), unless the model is a pickup by itself. The year tells
- * a car known under another name from a given year (compare.ts carKey: a Rogue from 2014 is an X-Trail).
+ * The model resale sites know: a "K5 GT-Line" is valued as a K5 when only K5s are for sale, or when an average price is
+ * known for the K5 only. A word that names another vehicle is kept (a "Patrol Pickup" is not valued as a Patrol), unless
+ * the model is a pickup by itself. The year tells a car known under another name from a given year (compare.ts carKey: a
+ * Rogue from 2014 is an X-Trail).
  */
 export function modelFor(
-  index: { exact: { has(key: string): boolean } },
+  index: { exact: { has(key: string): boolean }; averages?: { has(key: string): boolean } },
   make: string | null,
   model: string | null,
   year: number | null = null,
@@ -361,7 +362,7 @@ export function modelFor(
     const m = words.slice(0, n).join(' ');
     if (words.slice(n).some((w) => BODY_WORDS.test(w)) && !PICKUPS.test(m)) break;
     const k = carKey(make, m, year);
-    if (k && index.exact.has(k)) return m;
+    if (k && (index.exact.has(k) || index.averages?.has(k))) return m;
   }
   return model;
 }

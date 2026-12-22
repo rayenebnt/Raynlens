@@ -16,7 +16,7 @@ import {
   type CostBasis,
   type DepositRule,
 } from './money.ts';
-import type { City, Comparable, Confidence, Fees, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, ResaleValue, SnapshotLot, ValueNote } from './lot.ts';
+import type { AverageUsed, City, Comparable, Confidence, Fees, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, ResaleValue, SnapshotLot, ValueNote } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
 
 export type { House } from './lot.ts';
@@ -156,6 +156,8 @@ export interface Car {
   comps: Comp[];
   /** All the comparables used. */
   compsTotal: number;
+  /** With fewer than two of them: the average price of its model, that the value rests on too. */
+  average: AverageUsed | null;
   conf: Conf | null;
   valueNotes: ValueNote[];
   none: NoValue | null;
@@ -396,6 +398,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     recent: l.recent ?? null,
     comps: r.comps,
     compsTotal: r.count,
+    average: r.average ?? null,
     conf: null,
     valueNotes: r.notes,
     none: unpriced && r.value !== null ? (tender ? 'no_bid' : 'no_price') : (r.none ?? 'not_enough'),
@@ -452,7 +455,8 @@ export function withPub(c: Car): Car {
  */
 function standIn(l: SnapshotLot, p: Pub): ResaleValue {
   const v = standInPrice(l.price);
-  return { ...l.resale, value: v, low: Math.round(v * 0.92), high: Math.round(v * 1.08), conf: p.conf ?? 'medium', none: null, comps: [] };
+  const average = l.resale.average && { average: { ...l.resale.average, price: v, adjusted: v } };
+  return { ...l.resale, value: v, low: Math.round(v * 0.92), high: Math.round(v * 1.08), conf: p.conf ?? 'medium', none: null, comps: [], ...average };
 }
 
 /**

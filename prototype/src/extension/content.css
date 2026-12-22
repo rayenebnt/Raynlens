@@ -483,6 +483,12 @@ svg {
 .vfrom.is-low {
   color: var(--fair);
 }
+/* A source named inside the sentence. */
+.srclink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .open {
   display: flex;
   align-items: center;

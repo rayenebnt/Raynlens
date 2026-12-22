@@ -64,7 +64,7 @@ export const EN_S = {
   'lock.week': 'Every analysis for 7 days',
   'lock.pro': 'Unlimited, with alerts and price history',
   'lock.compare': 'Compare the plans',
-  'lock.comps': 'The {n} identical cars for sale are in the full analysis.',
+  'lock.comps': '{n|one:The identical car for sale is|other:The # identical cars for sale are} in the full analysis.',
   'lock.bar': 'Open the analysis',
 
   // sale list extras
@@ -188,10 +188,10 @@ export const EN_S = {
   'faq.1.a': 'No. Raynlens is an independent service, not affiliated with any auction house. You bid on the auction house site, as usual.',
   'faq.2.q': 'Where do the estimates come from?',
   'faq.2.a':
-    "The resale value comes from identical cars for sale on Cars24 and CarSwitch: the same model, built at most a year apart, with a similar mileage; their asking prices are brought to the year and mileage of the car. With fewer than two, Raynlens gives no resale value and no profit; the max bid then comes from what identical cars reach at auction, when there are at least two. The costs come from the lot's own terms: fees, VAT and loading, plus our estimates of the transfer and the transport. Repairs come from the lot's inspection report, priced from published UAE prices; without a report, from inspected cars like it.",
+    "The resale value comes from identical cars for sale on Cars24 and CarSwitch: the same model, built at most a year apart, with a similar mileage; their asking prices are brought to the year and mileage of the car. With fewer than two, Raynlens takes the average price of the model in the UAE (GCC Car Deals). Without that average price, it gives no resale value and no profit; the max bid then comes from what identical cars reach at auction, when there are at least two. The costs come from the lot's own terms: fees, VAT and loading, plus our estimates of the transfer and the transport. Repairs come from the lot's inspection report, priced from published UAE prices; without a report, from inspected cars like it.",
   'faq.3.q': 'How sure are the numbers?',
   'faq.3.a':
-    'They are estimates. Each analysis shows a confidence level, based on how many identical cars are for sale; with fewer than two, the profit stays unknown. Check the car before you bid.',
+    'They are estimates. Each analysis shows a confidence level, based on how many identical cars are for sale. Check the car before you bid.',
   'faq.4.q': 'What is the free analysis?',
   'faq.4.a': 'When you sign up, you can open one full analysis of your choice, free. The verdicts of every car stay free.',
   'faq.5.q': 'Which cars do you cover?',
@@ -278,7 +278,7 @@ export const FR_S: Record<SKey, string> = {
   'lock.week': 'Toutes les analyses pendant 7 jours',
   'lock.pro': 'Illimité, avec alertes et historique des prix',
   'lock.compare': 'Comparer les formules',
-  'lock.comps': "Les {n} voitures identiques en vente sont dans l'analyse complète.",
+  'lock.comps': "{n|one:La voiture identique en vente est|other:Les # voitures identiques en vente sont} dans l'analyse complète.",
   'lock.bar': "Ouvrir l'analyse",
 
   'f.all': 'Tous les filtres',
@@ -396,10 +396,10 @@ export const FR_S: Record<SKey, string> = {
   'faq.1.a': "Non. Raynlens est un service indépendant, non affilié aux maisons de vente. Vous enchérissez sur le site de la maison de vente, comme d'habitude.",
   'faq.2.q': "D'où viennent les estimations ?",
   'faq.2.a':
-    "La valeur de revente vient des voitures identiques en vente sur Cars24 et CarSwitch : même modèle, à un an près, de kilométrage comparable ; leurs prix demandés sont ramenés à l'année et au kilométrage de la voiture. S'il y en a moins de deux, Raynlens ne donne ni prix de revente ni profit ; l'enchère max vient alors de ce que des voitures identiques atteignent aux enchères, s'il y en a au moins deux. Les frais viennent des conditions du lot : commission, TVA et chargement, plus nos estimations du transfert et du transport. Les réparations viennent du rapport d'inspection du lot, chiffrées avec des prix publiés aux Émirats ; sans rapport, de voitures inspectées comparables.",
+    "La valeur de revente vient des voitures identiques en vente sur Cars24 et CarSwitch : même modèle, à un an près, de kilométrage comparable ; leurs prix demandés sont ramenés à l'année et au kilométrage de la voiture. S'il y en a moins de deux, Raynlens prend le prix moyen du modèle aux Émirats (GCC Car Deals). Sans ce prix moyen, il ne donne ni prix de revente ni profit ; l'enchère max vient alors de ce que des voitures identiques atteignent aux enchères, s'il y en a au moins deux. Les frais viennent des conditions du lot : commission, TVA et chargement, plus nos estimations du transfert et du transport. Les réparations viennent du rapport d'inspection du lot, chiffrées avec des prix publiés aux Émirats ; sans rapport, de voitures inspectées comparables.",
   'faq.3.q': 'Les chiffres sont-ils sûrs ?',
   'faq.3.a':
-    "Ce sont des estimations. Chaque analyse affiche un niveau de confiance, selon le nombre de voitures identiques en vente ; s'il y en a moins de deux, le profit reste inconnu. Vérifiez la voiture avant d'enchérir.",
+    "Ce sont des estimations. Chaque analyse affiche un niveau de confiance, selon le nombre de voitures identiques en vente. Vérifiez la voiture avant d'enchérir.",
   'faq.4.q': "Qu'est-ce que l'analyse gratuite ?",
   'faq.4.a': "À l'inscription, vous ouvrez une analyse complète au choix, gratuitement. Les verdicts de toutes les voitures restent gratuits.",
   'faq.5.q': 'Quelles voitures couvrez-vous ?',

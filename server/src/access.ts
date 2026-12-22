@@ -110,7 +110,18 @@ export function createAccess(feed: Feed, now = () => Date.now()) {
     const pub = v.pubs.get(key) ?? carPub(l);
     if (open.has(key) || samples.has(key)) return { ...l, pub };
     if (l.resale.value === null) return { ...withoutUsual(l), pub };
-    return { ...l, resale: { ...l.resale, value: null, low: null, high: null, conf: null, comps: [] }, pub: { ...pub, hidden: true } };
+    const { average } = l.resale;
+    const resale = {
+      ...l.resale,
+      value: null,
+      low: null,
+      high: null,
+      conf: null,
+      comps: [],
+      // The average price of its model gives the value too: only where it comes from stays.
+      ...(average ? { average: { ...average, price: null, adjusted: null } } : {}),
+    };
+    return { ...l, resale, pub: { ...pub, hidden: true } };
   }
 
   /** A lot the view does not hold yet (it came with this very change): its analysis alone. */

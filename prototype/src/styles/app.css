@@ -1721,6 +1721,12 @@ svg {
 .vfrom.is-low {
   color: var(--fair);
 }
+/* A source named inside a sentence. */
+.srclink {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .vmore {
   display: inline-flex;
   align-items: center;

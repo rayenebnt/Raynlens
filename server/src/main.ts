@@ -49,6 +49,7 @@ const engine = config.collect
         detail: (id) => feed.touch(id),
         report: (id) => feed.report(id),
         resale: () => feed.refresh(true),
+        averages: () => feed.refresh(true),
         marhaba: () => feed.refresh(),
         wataneya: () => feed.refresh(),
         closes: () => feed.refresh(),
