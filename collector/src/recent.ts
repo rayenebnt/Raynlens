@@ -11,8 +11,11 @@
 //
 // The site shows them beside a car's analysis. Nothing here changes a resale value (compare.ts). A sale whose mileage is
 // not known is left out: it cannot be said identical.
+//
+// They give one figure of their own (`usual`): a car with too few identical cars for sale has no resale value, but when
+// identical cars ended their auction lately, what they ended at says how high to bid for it. It says nothing of a profit.
 import { soldOnSite, type ResaleListing } from './resale.ts';
-import { believable, carKey, displayModel, HISTORY_DAYS, kmBand, listingModel, nameKey, notComparable, YEARS } from './compare.ts';
+import { adjust, believable, carKey, displayModel, HISTORY_DAYS, kmBand, listingModel, MIN_IDENTICAL, nameKey, notComparable, quantile, YEARS } from './compare.ts';
 import { isCar, specsOf } from './normalize.ts';
 import type { Specs } from './normalize.ts';
 import { repairsOf } from './repairs.ts';
@@ -31,6 +34,9 @@ export const FOUND_AFTER_END_MS = 20 * 60_000;
 const KEEP = 4;
 /** With this many sales of the lot's specs (GCC or imported), only those are shown. */
 const ENOUGH = 3;
+/** Identical cars whose last bids are further apart than this, the highest over the lowest, say no usual price; nor do they
+ *  for a lot whose own bid is already that far above the lowest: buyers see a better car in it. */
+const APART_MAX = 2;
 
 /** A car whose sale ended with a bid: an Emirates Auction lot followed to its end, or an Al Wataneya car. */
 export interface AuctionResult {
@@ -76,6 +82,15 @@ export interface Departure {
   model?: string;
 }
 
+/** What cars identical to a lot end their auction at. */
+export interface UsualPrice {
+  /** AED: the middle of their last bids, each brought to the lot's year and mileage. Null where the server left it out, for
+   *  a viewer without a paid plan (server/src/access.ts). */
+  price: number | null;
+  /** How many different cars it rests on: two at least. */
+  count: number;
+}
+
 /** Recent sales of cars identical to a lot. */
 export interface RecentSales {
   /** Cars identical to it whose auction ended with a bid, closest first (at most four). */
@@ -90,6 +105,8 @@ export interface RecentSales {
   /** Of all those, the ones a buyer had reserved before they left, and the ones the site marked sold. */
   reservedAll: number;
   soldAll: number;
+  /** For a lot without a resale value for want of identical cars for sale: how high to bid, from the results. */
+  usual?: UsualPrice;
 }
 
 /** A sale in the index, with the car's own name (compare.ts nameKey) and the name its source gave it. */
@@ -260,6 +277,41 @@ export interface LotToMatch {
   specs: Specs;
   /** Its resale value says it is not comparable with running cars (a wreck, a car without engine). */
   comparable: boolean;
+  /** Too few identical cars are for sale to give its value: its usual price at auction is looked for (`usual`). */
+  short?: boolean;
+  /** It had an accident, as its page or the list says. */
+  accident?: boolean;
+  /** Its price now: its bid, or the price its sale starts at. */
+  bid?: number | null;
+}
+
+/**
+ * What cars identical to the lot end their auction at: the middle of their last bids, each brought to its year and mileage
+ * as an asking price is (compare.ts adjust). On the 77 cars with a result that had at least two others like them on
+ * 22 December 2026, each left out in turn, it fell within 7 % of the last bid for half of them, 18 % for three in four and
+ * 36 % for nine in ten, 1 to 3 % too high in the middle. Emirates Auction and Al Wataneya are taken together: apart, it was
+ * no closer. Repairs are not taken off: the cars it rests on needed some too, and taking off the lot's own made it worse.
+ *
+ * Two different cars are needed. A car put back on sale is one car, at its latest price, and the lot itself may have been
+ * on sale before: the same year and the same mileage say so. Imported cars, and those with an accident, sell for less: each
+ * kind on its own. Null too when the last bids are too far apart to say anything, or when the lot's own bid already is.
+ */
+function usualPrice(results: AuctionResult[], lot: LotToMatch & { year: number; km: number }, now: Date): UsualPrice | null {
+  const band = kmBand(lot.km);
+  const cars = new Map<string, AuctionResult & { km: number }>();
+  for (const x of results) {
+    const { km } = x;
+    if (km === null || !believable(km, x.year, now) || Math.abs(x.year - lot.year) > YEARS || kmBand(km) !== band) continue;
+    if (imported(x.specs) !== imported(lot.specs) || !!x.accident !== !!lot.accident) continue;
+    if (x.year === lot.year && km === lot.km) continue;
+    const car = `${x.year}|${km}`;
+    const before = cars.get(car);
+    if (!before || before.at < x.at) cars.set(car, { ...x, km });
+  }
+  const prices = [...cars.values()].map((x) => adjust(x.price, x.year, lot.year, x.km, lot.km)).sort((a, b) => a - b);
+  const [lowest = 0] = prices;
+  if (prices.length < MIN_IDENTICAL || Math.max(prices.at(-1) ?? 0, lot.bid ?? 0) > lowest * APART_MAX) return null;
+  return { price: Math.round(quantile(prices, 0.5) / 100) * 100, count: prices.length };
 }
 
 /**
@@ -287,6 +339,7 @@ export function recentSales(lot: LotToMatch, index: RecentIndex, now = new Date(
   const d = like(dk.key ? (index.departures.get(dk.key) ?? []) : [], year, lot.km, lot.specs, (x) => x.gone, now);
   if (!r.length && !d.length) return null;
   const prices = r.map((x) => x.price);
+  const usual = lot.short ? usualPrice(results, { ...lot, year, km: lot.km }, now) : null;
   return {
     results: r.slice(0, KEEP).map(shown<AuctionResult>(rk.own)),
     resultsAll: r.length,
@@ -296,17 +349,26 @@ export function recentSales(lot: LotToMatch, index: RecentIndex, now = new Date(
     departuresAll: d.length,
     reservedAll: d.filter((x) => x.reserved).length,
     soldAll: d.filter((x) => x.sold).length,
+    ...(usual ? { usual } : {}),
   };
 }
 
 /** The lot's view with its recent sales, when there are any (snapshot.ts, and the server's feed). */
-export function withRecent<T extends Pick<SnapshotLot, 'id' | 'house' | 'make' | 'model' | 'year' | 'km' | 'specs' | 'resale'>>(
-  view: T,
-  index: RecentIndex,
-): T {
-  // A wrong meter (compare.ts 'no_km') is no mileage to match on.
+export function withRecent<
+  T extends Pick<SnapshotLot, 'id' | 'house' | 'make' | 'model' | 'year' | 'km' | 'specs' | 'resale'> & Partial<Pick<SnapshotLot, 'flags' | 'repairs' | 'price'>>,
+>(view: T, index: RecentIndex): T {
+  const { none } = view.resale;
   const recent = recentSales(
-    { ...view, km: view.resale.none === 'no_km' ? null : view.km, comparable: view.resale.none !== 'not_comparable' },
+    {
+      ...view,
+      // A wrong meter (compare.ts 'no_km') is no mileage to match on.
+      km: none === 'no_km' ? null : view.km,
+      comparable: none !== 'not_comparable',
+      // A car its report says was flooded, or does not start, does not go for the price of the others.
+      short: none === 'not_enough' && !view.repairs?.risks.length,
+      accident: view.flags?.includes('accident') ?? false,
+      bid: view.price,
+    },
     index,
   );
   return recent ? { ...view, recent } : view;

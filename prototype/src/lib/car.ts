@@ -175,6 +175,8 @@ export interface Car {
   later: Later | null;
   /** Analysed at its max bid, having no bid yet (atMaxBid): its figures are those of that bid. */
   atMax?: true;
+  /** Without a resale value, how high to bid all the same: what identical cars end their auction at. Null for any other car. */
+  usual: Usual | null;
   /**
    * From the server, to a viewer without a paid plan: what anyone may know of the analysis (lib/lot.ts). With `hidden`,
    * the car's figures are stand-ins (standIn): only their length shows, blurred, and its verdict, its confidence and
@@ -185,6 +187,18 @@ export interface Car {
 
 /** The value of a car that waits for a price: a car of a live sale, or an Al Wataneya vehicle with no bid yet. */
 export type Later = Pick<Valued, 'resale' | 'low' | 'high' | 'conf' | 'maxBid'>;
+
+/**
+ * How high to bid for a car without a resale value, from its house's and the other houses' last bids on identical cars
+ * (collector/src/recent.ts): too few of them are for sale to know what it resells for, so no profit and no verdict.
+ */
+export interface Usual {
+  maxBid: number;
+  /** The different cars it rests on. */
+  count: number;
+  /** The server left the amount out (no paid plan): `maxBid` is a stand-in, never shown. */
+  hidden: boolean;
+}
 
 /** A car with a resale value, and so a max bid and a score. */
 export interface Valued extends Car {
@@ -218,8 +232,16 @@ export const runsOn = (h: Pick<Hall, 'endsAt'>, now: number) => now >= h.endsAt 
 export const keyOf = (l: Pick<SnapshotLot, 'id' | 'house'>) => (!l.house || l.house === 'ea' ? String(l.id) : `${l.house}-${l.id}`);
 /** An Al Wataneya vehicle with no bid yet, its value known: the highest bid to make, rather than a verdict on a price. */
 export const isNoBid = (c: Pick<Car, 'none' | 'later'>): c is Car & { none: 'no_bid'; later: Later } => c.none === 'no_bid' && c.later !== null;
-/** The car has a paid analysis to open: a verdict at its price, or the highest bid to make (no bid yet). */
-export const hasAnalysis = (c: Car) => isValued(c) || isNoBid(c);
+/** A car without a resale value whose max bid comes from the last bids on identical cars: no profit, no verdict. */
+export const isUsual = (c: Pick<Car, 'usual'>): c is Car & { usual: Usual } => c.usual !== null;
+/** The car has a paid analysis to open: a verdict at its price, or the highest bid to make (no bid yet, or no resale value). */
+export const hasAnalysis = (c: Car) => isValued(c) || isNoBid(c) || isUsual(c);
+/** The bid not to go above, for a car with a price to hold against it: its max bid, whatever it rests on. Null without one. */
+export const stopAt = (c: Car): number | null => (isValued(c) ? c.maxBid : isUsual(c) ? c.usual.maxBid : null);
+/** The highest bid to make for a car with an analysis (hasAnalysis), with no bid yet too. Null for any other. */
+export const maxBidOf = (c: Car): number | null => stopAt(c) ?? (isNoBid(c) ? c.later.maxBid : null);
+/** The server left the car's figures out: whatever the plan says here, there is nothing to show. */
+export const figuresOut = (c: Pick<Car, 'pub' | 'usual'>) => c.pub?.hidden === true || c.usual?.hidden === true;
 /**
  * Al Wataneya: a car whose highest bid Raynlens has not read yet. Nothing can be said of its bids, not even that there
  * are none. At its max bid (atMaxBid), its price is the max, not a bid.
@@ -279,12 +301,24 @@ export const basisOf = (c: Car): CostBasis => ({ fees: c.fees, vat: c.vat, city:
 /** The deposit to bid up to this price. */
 export const depositAt = (c: Car, price: number) => depositFor(c.depositRule, price);
 /** The price the deposit is worked out for: the max bid, or the next bid when there is no max bid. */
-export const depositPrice = (c: Car) => (isValued(c) && c.maxBid > 0 ? c.maxBid : c.bid + c.step);
+export const depositPrice = (c: Car) => (isValued(c) && c.maxBid > 0 ? c.maxBid : isUsual(c) && c.usual.maxBid > 0 ? c.usual.maxBid : c.bid + c.step);
 
 const SPECS: Record<string, Specs> = { gcc: 'GCC', us: 'US', imported: 'IMPORT' };
 
 function photoOf(spot: PhotoSpot, sheets: PhotoSheets): Photo {
   return { ...spot, sheetWidth: sheets.width, sheetHeight: sheets.height, width: sheets.photoWidth, height: sheets.photoHeight };
+}
+
+/** What a price left out by the server is drawn with: about what the bid suggests, so that the blurred figures have the
+ *  length of real ones. */
+const standInPrice = (bid: number | null) => Math.round((Math.max(bid ?? 0, 20_000) * 1.3) / 500) * 500;
+
+/** The max bid of a lot without a resale value, in steps of its bids; null when no identical cars say it. */
+function usualOf(l: SnapshotLot, step: number): Usual | null {
+  const u = l.recent?.usual;
+  if (!u || l.resale.none !== 'not_enough') return null;
+  const maxBid = u.price === null ? standInPrice(l.price) : Math.floor(u.price / step) * step;
+  return maxBid > 0 ? { maxBid, count: u.count, hidden: u.price === null } : null;
 }
 
 /** A lot of the collected data as a car, analysed at its current bid. */
@@ -372,6 +406,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     score: null,
     band: 'none',
     later: null,
+    usual: usualOf(l, step),
     pub,
   };
   if (r.value === null || r.conf === null) return priced(car, bid, l.bids);
@@ -416,7 +451,7 @@ export function withPub(c: Car): Car {
  * length of real ones. Nothing is read from it: the verdict, the confidence and the early bid are the server's.
  */
 function standIn(l: SnapshotLot, p: Pub): ResaleValue {
-  const v = Math.round((Math.max(l.price ?? 0, 20_000) * 1.3) / 500) * 500;
+  const v = standInPrice(l.price);
   return { ...l.resale, value: v, low: Math.round(v * 0.92), high: Math.round(v * 1.08), conf: p.conf ?? 'medium', none: null, comps: [] };
 }
 
@@ -448,6 +483,11 @@ function atPrice(c: Car, bid: number): Car {
  */
 export const isEarlyBid = (bid: number, maxBid: number) => maxBid > 0 && bid < maxBid * 0.5;
 export const isEarly = (c: Car) => (c.pub?.hidden ? c.pub.early && isValued(c) : isValued(c) && isEarlyBid(c.bid, c.maxBid));
+
+/** The same for a car whose max bid comes from identical cars at auction (isUsual): its costs are counted at that bid. */
+export const isUsualEarly = (c: Car): c is Car & { usual: Usual } => isUsual(c) && isEarlyBid(c.bid, c.usual.maxBid);
+/** The bid has gone past that max bid. Not said when the server left the amount out. */
+export const isPastUsual = (c: Car) => isUsual(c) && !c.usual.hidden && c.bid > c.usual.maxBid;
 
 /** Within one verdict, the cars whose bid has already climbed come first. */
 export const byEarly = (a: Car, b: Car) => Number(isEarly(a)) - Number(isEarly(b));

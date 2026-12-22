@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { atMaxBid, bidUnread, byEarly, isNoBid, isOpen, isValued, type Band, type Car, type Later } from '../../lib/data';
+import { atMaxBid, bidUnread, byEarly, isNoBid, isOpen, isPastUsual, isUsual, isValued, type Band, type Car, type Later } from '../../lib/data';
 import { cx, isPaid, PRICING_HREF, useApp } from '../../lib/app';
 import { useEvery } from '../../lib/time';
 import { BandIcon, Icon } from '../../components/bits';
@@ -10,8 +10,9 @@ import { MineLine } from './Mine';
 // The cars of a sale, in the order of the sale (SaleOrder.tsx), each with its verdict. Every car of every house: what
 // closes within the hour (online lots: a car of a live sale does not close, it comes up during its sale), when there is
 // any, then every car by verdict, each in the same row. Al Wataneya's vehicles with no bid yet have no price to judge:
-// their own group gives each car's max bid, the surest values first. Verdicts are free for everyone; max bids stay blurred
-// until the car's analysis is open.
+// their own group gives each car's max bid, the surest values first. So does the group of the cars whose max bid comes
+// from other auctions (lib/car.ts Usual), their profit unknown. Verdicts are free for everyone; max bids stay blurred until
+// the car's analysis is open.
 
 const HOUR = 3600_000;
 
@@ -19,14 +20,15 @@ export function ListPicks({ m }: { m: ListModel }) {
   const { t } = useApp();
   const now = useEvery(15_000);
   const soon = m.shown
-    .filter((c) => isOpen(c, now) && isValued(c) && !c.hall && c.band !== 'risky' && c.endsAt - now <= HOUR)
+    .filter((c) => isOpen(c, now) && !c.hall && (isValued(c) ? c.band !== 'risky' : isUsual(c) && !isPastUsual(c)) && c.endsAt - now <= HOUR)
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 6);
   const noBid = surest(m.shown.filter(isNoBid), now);
   // Within a verdict, the cars still on sale first: a car whose sale is over stays listed a while, after them.
   const over = (c: Car) => (isOpen(c, now) ? 0 : 1);
-  // No verdict in view, only cars with no bid yet among them: no deal to judge, only the no-bid group and those without value.
-  const noneOnly = noBid.length > 0 && m.shown.every((c) => c.band === 'none');
+  const usual = m.shown.filter(isUsual).sort((a, b) => over(a) - over(b) || Number(isPastUsual(a)) - Number(isPastUsual(b)) || a.endsAt - b.endsAt);
+  // No verdict in view, only max bids: no deal to judge, only their groups and the cars without value.
+  const noneOnly = noBid.length + usual.length > 0 && m.shown.every((c) => c.band === 'none');
 
   return (
     <div className="wrap lpicks">
@@ -70,10 +72,11 @@ export function ListPicks({ m }: { m: ListModel }) {
               </h2>
             </header>
             {BANDS.filter((b) => !noneOnly || b === 'none').map((b) => {
-              const cars = m.shown.filter((c) => c.band === b && !isNoBid(c));
+              const cars = m.shown.filter((c) => c.band === b && !isNoBid(c) && !isUsual(c));
               return (
                 <Fragment key={b}>
-                  {b === 'none' && noBid.length > 0 && <Group band="none" noBid cars={noBid} />}
+                  {b === 'none' && noBid.length > 0 && <Group band="none" of="nobid" cars={noBid} />}
+                  {b === 'none' && usual.length > 0 && <Group band="none" of="usual" cars={usual} />}
                   {(!noneOnly || cars.length > 0) && (
                     <Group
                       band={b}
@@ -122,16 +125,22 @@ const FIRST = 6;
 /** More rows at a time: a group can hold a thousand cars. */
 const MORE = 30;
 
-/** The cars of one verdict; with `noBid`, the cars with no bid yet, which have a max bid and no score. */
-function Group({ band, cars, noBid = false }: { band: Band; cars: Car[]; noBid?: boolean }) {
+/** The cars of one verdict; with `of`, cars that have a max bid and no verdict: with no bid yet, or their profit unknown. */
+function Group({ band, cars, of }: { band: Band; cars: Car[]; of?: 'nobid' | 'usual' }) {
   const { t } = useApp();
   const [open, setOpen] = useState(band !== 'risky');
   const [shown, setShown] = useState(FIRST);
   const rows = cars.slice(0, shown);
   const left = cars.length - rows.length;
-  const id = noBid ? 'grp-nobid' : `grp-${band}`;
+  const id = `grp-${of ?? band}`;
   // Some of them with a bid not read yet: the group says only that no bid is known.
-  const unread = noBid && cars.some(bidUnread);
+  const unread = of === 'nobid' && cars.some(bidUnread);
+  const [title, text] =
+    of === 'usual'
+      ? [t('us.band'), t('us.grp')]
+      : of === 'nobid'
+        ? [t(unread ? 't.noKnown' : 'band.noBid'), t(unread ? 't.pkNoKnown' : 't.pkNoBid')]
+        : [t(`stat.${band}`), groupText(band, cars, t)];
   return (
     <section className={cx('grp', `is-${band}`)} aria-labelledby={`${id}-h`}>
       <h3 className="grp__h" id={`${id}-h`}>
@@ -139,9 +148,9 @@ function Group({ band, cars, noBid = false }: { band: Band; cars: Car[]; noBid?:
           <span className={cx('grp__icon', `is-${band}`)}>
             <BandIcon band={band} size={10} />
           </span>
-          <span className="grp__t">{noBid ? t(unread ? 't.noKnown' : 'band.noBid') : t(`stat.${band}`)}</span>
+          <span className="grp__t">{title}</span>
           <span className="sec__n num">{cars.length}</span>
-          <span className="grp__d">{noBid ? t(unread ? 't.pkNoKnown' : 't.pkNoBid') : groupText(band, cars, t)}</span>
+          <span className="grp__d">{text}</span>
           <Icon name="down" size={18} className={cx('grp__chev', open && 'up')} />
         </button>
       </h3>

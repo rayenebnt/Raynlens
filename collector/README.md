@@ -49,7 +49,7 @@ Il note aussi, champ par champ, chaque modification faite par le site (table `ch
 **Al Wataneya** (`src/wataneya.ts`) n'a pas de canal en direct. Le collecteur lit ses listes toutes les 30 minutes, et la fiche de chaque voiture toutes les heures (toutes les 30 minutes dans ses trois dernières heures) ; celle des motos, bus et camions, que Raynlens n'affiche pas, une fois par jour. Une voiture qui ne répond pas attend la lecture suivante ; après cinq de suite, la lecture s'arrête là et garde ce qu'elle a lu. Le site ne publie aucun résultat, alors chaque voiture est relue autour de sa clôture :
 - **juste avant,** dans ses dernières minutes, au plus tard que le permet le nombre de voitures qui ferment ensemble ;
 - **juste après,** une minute après la clôture, pour sa dernière enchère. Si la réponse ne dit rien (plus de fiche, plus de montant), deux nouvelles demandes suivent, à dix minutes d'écart ;
-- **une enchère déjà lue n'est jamais effacée :** la réponse d'après ne compte que si elle dit au moins autant.
+- **une enchère déjà lue n'est jamais effacée :** la réponse d'après ne compte que si elle dit au moins autant. Le 22 décembre 2026, le site a remis le montant à zéro dès la clôture, pour toutes les voitures : c'est donc l'enchère lue juste avant qui reste, et la page dit « au moins » ;
 - **une voiture qui ne répond pas ne retarde pas les autres :** avant la clôture, elle repasse après elles ; après, dix minutes plus tard ;
 - **si le site ne répond plus pour les voitures fermées,** leur lecture attend, mais celle des voitures sur le point de fermer continue.
 
@@ -81,6 +81,12 @@ Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaî
 - **La valeur :** c'est la médiane de ces prix. La fourchette va du quart le plus bas au quart le plus haut à partir de quatre voitures, du prix le plus bas au plus haut en dessous. Une voiture importée vaut 15 % de moins, car les annonces sont des voitures GCC.
 - **La confiance** (haute, moyenne ou faible) : haute avec au moins 6 voitures identiques, moyenne avec 3 à 5, faible avec 2. Elle baisse d'un niveau pour une voiture importée ou un antécédent (accident, assurance annulée). Elle est faible après une inondation, avec un moteur qui ne démarre pas, et à partir de 300 000 km. Avec une confiance faible, le verdict ne va jamais jusqu'à « bonne affaire ».
 - **Pas de valeur** pour une épave, une voiture sans papiers, sans moteur ou qui ne fonctionne pas : elle ne se compare pas à une voiture qui roule. Ni sans kilométrage fiable : inconnu, signalé faux, moins de 1 000 km sur une voiture de deux ans ou plus, ou une faute de frappe (plus d'un million de kilomètres, ou plus de 125 000 km par an depuis sa construction : les taxis et les camionnettes aux enchères vont jusqu'à 122 000). Une annonce de revente dans ce cas n'est pas comparée non plus.
+
+**Le prix habituel aux enchères** (`src/recent.ts`, champ `recent.usual`). Une voiture qui n'a pas deux voitures identiques en vente n'a pas de valeur de revente, donc pas de profit. Elle peut quand même avoir une enchère max : ce que des voitures identiques atteignent aux enchères.
+- **La règle :** la médiane des dernières enchères d'au moins deux autres voitures identiques (même modèle, un an d'écart au plus, même groupe de kilométrage), chacune ramenée à l'année et au kilométrage du lot. Les ventes terminées d'Emirates Auction et d'Al Wataneya comptent ensemble.
+- **Les voitures importées ou accidentées** ne sont comparées qu'à des voitures du même genre. Une voiture remise en vente compte une seule fois.
+- **Pas de prix habituel** quand la plus haute de ces enchères dépasse le double de la plus basse, quand l'enchère du lot dépasse déjà ce double, après une inondation, ou avec un moteur qui ne démarre pas.
+- **La précision mesurée** le 22 décembre 2026, sur 77 voitures : à moins de 7 % de la dernière enchère pour la moitié, à moins de 18 % pour trois sur quatre, à moins de 36 % pour neuf sur dix.
 
 **La précision mesurée** (chaque annonce estimée à partir des autres, le 22 décembre 2026) : la moitié des prix tombent à moins de 9 % du prix demandé sous 200 000 km (1 785 annonces), et à moins de 13 % au-dessus (260 annonces), sans dérive vers le haut.
 

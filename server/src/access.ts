@@ -1,9 +1,11 @@
 // What a viewer without a paid plan gets of the analyses, once accounts are on (src/accounts.ts). The server works each
 // car's analysis out itself, with the site's own rules (prototype/src/lib/car.ts), then sends such a viewer the lots
-// without their figures: no resale value, no comparable listing, so no max bid and no profit. What anyone may know comes
-// with each lot instead (lib/lot.ts, Pub): its verdict in words, how sure it is, whether its bid is still early, its
-// place in the lists, and whether it counts among the good deals; and for the site's counters, their total (Teaser).
-// The example car goes out whole to everyone, and the car of a free account's free analysis to that account.
+// without their figures: no resale value, no comparable listing, so no max bid and no profit. A car with no resale value
+// whose max bid comes from other auctions (collector recent.ts, UsualPrice) goes out without that amount, only with how
+// many cars it rests on. What anyone may know comes with each lot instead (lib/lot.ts, Pub): its verdict in words, how sure
+// it is, whether its bid is still early, its place in the lists, and whether it counts among the good deals; and for the
+// site's counters, their total (Teaser). The example car goes out whole to everyone, and the car of a free account's free
+// analysis to that account.
 import { carOf, isEarly, isOpen, isValued, sampleOf, type Car } from '../../prototype/src/lib/car.ts';
 import { dealsAmong, totalOf } from '../../prototype/src/lib/deals.ts';
 import { saleKeyOf, type Pub, type Teaser } from '../../prototype/src/lib/lot.ts';
@@ -14,6 +16,10 @@ import { ALONE, keyOf, type Change, type Feed, type FeedEvent } from './feed.ts'
 export type PubLot = SnapshotLot & { pub?: Pub };
 /** A change as such a viewer gets it: a bid with what anyone may know of the car at its new price. */
 export type PubChange = Exclude<Change, { type: 'bid' }> | (Extract<Change, { type: 'bid' }> & { pub?: Pub });
+
+/** The lot without the amount of its usual price at auction, a max bid too: how many cars it rests on stays. */
+const withoutUsual = (l: SnapshotLot): SnapshotLot =>
+  l.recent?.usual ? { ...l, recent: { ...l.recent, usual: { ...l.recent.usual, price: null } } } : l;
 
 /** What the analyses say now, once per change of the sale and per minute (the deals close with time). */
 interface View {
@@ -102,7 +108,8 @@ export function createAccess(feed: Feed, now = () => Date.now()) {
   function lotFor(l: SnapshotLot, v: View, open: ReadonlySet<string>): PubLot {
     const key = keyOf(l);
     const pub = v.pubs.get(key) ?? carPub(l);
-    if (open.has(key) || samples.has(key) || l.resale.value === null) return { ...l, pub };
+    if (open.has(key) || samples.has(key)) return { ...l, pub };
+    if (l.resale.value === null) return { ...withoutUsual(l), pub };
     return { ...l, resale: { ...l.resale, value: null, low: null, high: null, conf: null, comps: [] }, pub: { ...pub, hidden: true } };
   }
 

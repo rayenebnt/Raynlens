@@ -18,7 +18,7 @@ import { atPrebid, markOn, priceOn, type Lite, type LiteLot, type Mark } from '.
 import { isMessage, type Message, type PageInfo, type PanelAsk, type Room } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
-import { sayOf, type Band } from '../lib/car';
+import { isEarlyBid, sayOf, type Band, type Usual } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { EXTENSION_SERVER, type House } from '../lib/snapshot';
@@ -604,7 +604,7 @@ let entered = '';
 
 /** The figures of a lot show: the plan opens them (state.ts), and the data have them (the server leaves them out for an
  *  account without a subscription: the verdict only). */
-const shows = (id: string) => seesFigures(state, id, lite?.sample ?? '') && !lite?.lots[id]?.pub;
+const shows = (id: string) => seesFigures(state, id, lite?.sample ?? '') && !lite?.lots[id]?.pub && !lite?.lots[id]?.usual?.hidden;
 
 /** A good deal whose figures show, on a value of some confidence: the box gets a green edge. */
 const isWin = (id: string, m: Mark) => m.band === 'good' && !m.noBid && m.conf !== 'low' && !m.early && shows(id);
@@ -641,11 +641,25 @@ function badgeBefore(photo: Element): HTMLElement {
  */
 type Unpriced = 'no_price' | 'no_bid' | 'unread' | null;
 const UNPRICED = { no_price: 'noPrice', no_bid: 'noBid', unread: 'unread' } as const;
-function badgeHtml(id: string, m: Mark, unpriced: Unpriced = null, fits = false): string {
+function badgeHtml(id: string, m: Mark, unpriced: Unpriced = null, fits = false, usual?: Usual): string {
   const crit = fits
     ? `<div class="crit" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t('xc.fits')}`)}">${CHECK_SVG(11)}<span class="crit__lb">${esc(t('xc.badge'))}</span></div>`
     : '';
-  return `<div class="pin">${badgeOnly(id, m, unpriced)}${crit}</div>`;
+  return `<div class="pin">${m.band === 'none' && usual ? badgeUsual(id, usual, m.bid) : badgeOnly(id, m, unpriced)}${crit}</div>`;
+}
+
+/** The badge of a car whose max bid comes from other auctions: no verdict, its profit unknown, that max bid. Red once the
+ *  bid is above it. */
+function badgeUsual(id: string, usual: Usual, bid: number): string {
+  const max = shows(id) ? usual.maxBid : null;
+  const past = max !== null && bid > max;
+  const said = [`Raynlens · ${t('us.band')}`, max === null ? '' : `${t('v.maxBid')} ${f.aed(max)}`].filter(Boolean).join(' · ');
+  return (
+    `<div class="badge is-${past ? 'risky' : 'none'}" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
+    `<span class="badge__sc">${bandSvg(past ? 'risky' : 'none')}</span><span class="badge__lb">${esc(t('us.band'))}</span>` +
+    (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.num(max))}</span>`) +
+    `</div>`
+  );
 }
 
 function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
@@ -688,7 +702,7 @@ function drawBadges(cards: CardRead[]) {
       keep.add(host);
       const price = priceOn(lot, card.bid);
       const unpriced = lot.none === 'no_bid' && lot.unread && card.bid === null ? 'unread' : lot.none === 'no_price' || lot.none === 'no_bid' ? lot.none : null;
-      paint(host, badgeHtml(card.id, markOn(lite, lot, card.bid), unpriced, missesOf(lot, price)?.length === 0));
+      paint(host, badgeHtml(card.id, markOn(lite, lot, card.bid), unpriced, missesOf(lot, price)?.length === 0, lot.usual));
       drawn.push([host, card.photo]);
     }
   }
@@ -813,10 +827,13 @@ const noBidWord = (lot: LiteLot, unread: boolean) => t(unread ? 'band.unread' : 
 function priceOfBox(lot: LiteLot, m: Mark, onPage: number | null) {
   const valued = m.band !== 'none';
   const noBid = valued && !!m.noBid;
-  const none = (!!lot.hall || !!lot.aw) && m.bid <= 0;
-  const early = valued && m.early;
-  const at = noBid || early ? 'fig.atMax' : !lot.hall ? (isOver(lot) ? 'fig.atLast' : 'fig.at') : atPrebid(lot, onPage) ? 'fig.atPrebid' : 'fig.atStart';
-  return { none, price: early ? m.maxBid : m.bid, at, paid: early || noBid } as const;
+  // A max bid that comes from other auctions, while the car is on sale and its bid is far below it.
+  const usual = !valued && lot.usual && !isOver(lot) && isEarlyBid(m.bid, lot.usual.maxBid) ? lot.usual.maxBid : null;
+  const none = (!!lot.hall || !!lot.aw) && m.bid <= 0 && usual === null;
+  const early = usual ?? (valued && m.early ? m.maxBid : null);
+  const atMax = noBid || early !== null;
+  const at = atMax ? 'fig.atMax' : !lot.hall ? (isOver(lot) ? 'fig.atLast' : 'fig.at') : atPrebid(lot, onPage) ? 'fig.atPrebid' : 'fig.atStart';
+  return { none, price: early ?? m.bid, at, paid: atMax } as const;
 }
 
 /** One of the three figures: its name and what it means, its value; `more` under them. */
@@ -824,15 +841,10 @@ const figHtml = (cls: string, label: string, hint: string, value: string, more =
   `<div class="fig ${cls}"><dt><span class="fig__k">${esc(label)}</span>${hint ? `<small class="fig__h">${hint}</small>` : ''}</dt>` +
   `<dd class="fig__v num">${value}</dd>${more}</div>`;
 
-/** The highest bid that still leaves a 10 % margin. */
-function maxHtml(m: Verdict, locked: boolean): string {
-  const none = m.maxBid <= 0;
-  return figHtml(
-    'fig--max',
-    t('v.maxBid'),
-    none ? '' : esc(t('fig.maxHint')),
-    none ? '\u2014' : hider(locked)(f.aed(m.maxBid)),
-  );
+/** The highest bid to make: it still leaves a 10 % margin, or it is what identical cars reach at auction (`hint`). */
+function maxHtml(max: number, locked: boolean, hint: 'fig.maxHint' | 'us.hint' = 'fig.maxHint'): string {
+  const none = max <= 0;
+  return figHtml('fig--max', t('v.maxBid'), none ? '' : esc(t(hint)), none ? '\u2014' : hider(locked)(f.aed(max)));
 }
 
 /** What the buyer pays in all if they win the lot, and under it its three parts, the repairs among them. */
@@ -945,8 +957,29 @@ function verdictHtml(id: string, lot: LiteLot, m: Verdict, onPage: number | null
     wonHtml(id, lot) +
     critHtml(lot, priceOn(lot, onPage)) +
     sayHtml(lot, m, locked) +
-    `<dl class="figs">${maxHtml(m, locked)}${costFigHtml(lot, m, locked, onPage)}${profitHtml(lot, m, locked)}</dl>` +
+    `<dl class="figs">${maxHtml(m.maxBid, locked)}${costFigHtml(lot, m, locked, onPage)}${profitHtml(lot, m, locked)}</dl>` +
     fromHtml(lot, m)
+  );
+}
+
+/** In place of the verdict, for a car whose max bid comes from other auctions (screens/car/parts.tsx UsualVerdict): the bid
+ *  not to go above, what the car costs, and that its profit is not known. */
+function usualHtml(id: string, lot: LiteLot, usual: Usual, m: Mark, onPage: number | null): string {
+  const locked = !shows(id);
+  const over = isOver(lot);
+  const past = !over && m.bid > usual.maxBid;
+  const say = locked
+    ? `<p class="say">${esc(t('us.lockX'))}</p>`
+    : past
+      ? `<p class="say is-stop">${STOP_SVG}<span>${esc(t('us.over', { aed: f.aed(m.bid - usual.maxBid) }))}</span></p>`
+      : `<p class="say">${esc(t(over ? 'us.ended' : 'us.say', { aed: f.aed(usual.maxBid) }))}</p>`;
+  return (
+    headHtml(t('us.band'), 'none') +
+    wonHtml(id, lot) +
+    critHtml(lot, priceOn(lot, onPage)) +
+    say +
+    `<dl class="figs">${maxHtml(usual.maxBid, locked, 'us.hint')}${costFigHtml(lot, m, locked, onPage)}</dl>` +
+    `<p class="vfrom">${esc(t('us.profit'))} ${esc(t('us.from', { n: usual.count }))}</p>`
   );
 }
 
@@ -956,6 +989,18 @@ function noValueText(lot: LiteLot): string {
   if (lot.none === 'not_enough' && lot.year !== null && lot.km !== null) return t('nv.not_enough', { ...sameAs(lot, t, f), n: lot.comps });
   if (lot.none === 'no_km' && lot.kmWhy) return t(`nv.km_${lot.kmWhy}`, { house: houseName(HOUSE, t) });
   return t(`nv.${lot.none === 'not_enough' || lot.none === null ? 'no_km' : lot.none}`);
+}
+
+/** In place of the verdict, for a car without a resale value nor a max bid: why, and what the car costs. */
+function noValueHtml(id: string, lot: LiteLot, m: Mark, onPage: number | null): string {
+  const word = lot.none === 'no_bid' ? noBidWord(lot, !!lot.unread && onPage === null) : t(lot.none === 'no_price' ? 'band.noPrice' : 'band.none');
+  return (
+    headHtml(word, 'none') +
+    wonHtml(id, lot) +
+    critHtml(lot, priceOn(lot, onPage)) +
+    `<p class="say">${esc(noValueText(lot))}</p>` +
+    `<dl class="figs">${costFigHtml(lot, m, false, onPage)}</dl>`
+  );
 }
 
 function boxHtml(id: string, read: LotRead): string {
@@ -968,15 +1013,13 @@ function boxHtml(id: string, read: LotRead): string {
     const at = lite ? Date.parse(lite.at) : Date.now();
     top = `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span></header><p class="say">${esc(t('x.unknown', { date: f.day(at), time: f.time(at) }))}</p>`;
   } else {
-    const locked = m.band !== 'none' && !shows(id);
+    const locked = (m.band !== 'none' || !!lot.usual) && !shows(id);
     top =
-      m.band === 'none'
-        ? headHtml(lot.none === 'no_bid' ? noBidWord(lot, !!lot.unread && read.bid === null) : t(lot.none === 'no_price' ? 'band.noPrice' : 'band.none'), 'none') +
-          wonHtml(id, lot) +
-          critHtml(lot, priceOn(lot, read.bid)) +
-          `<p class="say">${esc(noValueText(lot))}</p>` +
-          `<dl class="figs">${costFigHtml(lot, m, false, read.bid)}</dl>`
-        : verdictHtml(id, lot, m, read.bid);
+      m.band !== 'none'
+        ? verdictHtml(id, lot, m, read.bid)
+        : lot.usual
+          ? usualHtml(id, lot, lot.usual, m, read.bid)
+          : noValueHtml(id, lot, m, read.bid);
     const icon =
       '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">' +
       '<rect x="3.5" y="4.5" width="17" height="15" rx="1"/><path d="M14.5 4.5v15"/></svg>';

@@ -5,8 +5,8 @@ import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
-import { hallOver } from '../lib/car';
-import { HOUSE_MARK, houseName, noBidKey } from '../lib/house';
+import { hallOver, maxBidOf } from '../lib/car';
+import { bandName, HOUSE_MARK, houseName } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
@@ -281,21 +281,21 @@ export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
 
 /**
  * A car's verdict in a list: its word, and under it the max bid (with no bid yet on Al Wataneya, the max bid to make),
- * blurred while the analysis is locked and red once the bid has gone past it. A car of a live sale with no price yet, or
- * without a reliable resale value, has no max to give. `max`: false for the word alone.
+ * blurred while the analysis is locked and red once the bid has gone past it. A car whose max bid comes from other
+ * auctions says that its profit is unknown. A car of a live sale with no price yet, or without a reliable resale value, has
+ * no max to give. `max`: false for the word alone.
  */
 export function VerdictTag({ car, max = true, className }: { car: Car; max?: boolean; className?: string }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const noBid = car.none === 'no_bid';
-  const word = noBid ? t(noBidKey(car)) : car.none === 'no_price' ? t('band.noPrice') : t(`band.${car.band}`);
-  const amount = noBid ? (car.later?.maxBid ?? 0) : (car.maxBid ?? 0);
+  const amount = maxBidOf(car) ?? 0;
   const over = !locked && !noBid && amount > 0 && car.bid > amount;
   return (
     <span className={cx('vt', `is-${car.band}`, className)}>
       <span className="vt__w">
         <BandIcon band={car.band} />
-        {word}
+        {bandName(car, t)}
       </span>
       {max && amount > 0 && (
         <span className={cx('vt__m num', over && 'is-over')}>

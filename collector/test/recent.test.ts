@@ -4,6 +4,7 @@ import type { ResaleListing } from '../src/resale.ts';
 import { followedToEnd, indexRecent, recentSales, resultOf, withRecent } from '../src/recent.ts';
 import type { LotToMatch } from '../src/recent.ts';
 import type { LotRow } from '../src/store.ts';
+import type { SnapshotLot } from '../src/view.ts';
 
 const END = '2026-12-19T14:00:00.000Z';
 const at = (min: number, from = END) => new Date(Date.parse(from) + min * 60_000).toISOString();
@@ -200,4 +201,64 @@ test('a closed Emirates Auction lot is not one of its own recent sales', () => {
   assert.deepEqual(recentSales(patrol({ id: 1 }), index)?.results.map((x) => x.id), [2]);
   // Another house's number can be the same: its car is another one.
   assert.equal(recentSales(patrol({ id: 1, house: 'mh' }), index)?.resultsAll, 2);
+});
+
+test('the usual auction price: the middle of the last bids of identical cars, brought to the lot', () => {
+  const closed = [
+    // The same year and 10,000 km more: 1.5 % up. A year newer: 12 % down. The lot's own year, 40,000 km less: 6 % down.
+    lot(1, { odometer_km: 120_000, final_price: 20_000 }),
+    lot(2, { year: 2020, odometer_km: 110_000, final_price: 25_000 }),
+    lot(3, { odometer_km: 140_000, final_price: 19_000 }),
+  ];
+  const index = indexRecent(closed, [], NOW);
+  // 20,300 · 22,000 · 19,855: the middle one, to the hundred.
+  assert.deepEqual(recentSales(patrol({ short: true }), index, NOW)?.usual, { price: 20_300, count: 3 });
+  assert.equal('usual' in (recentSales(patrol(), index, NOW) ?? {}), false, 'only for a lot that lacks identical cars for sale');
+  // One identical car is a fact, not a price.
+  assert.equal(recentSales(patrol({ short: true }), indexRecent(closed.slice(0, 1), [], NOW), NOW)?.usual, undefined);
+  // Two of them: halfway.
+  assert.deepEqual(recentSales(patrol({ short: true }), indexRecent(closed.slice(0, 2), [], NOW), NOW)?.usual, { price: 21_200, count: 2 });
+});
+
+test('the usual auction price counts a car put back on sale once, and never the lot itself', () => {
+  const again = [
+    lot(1, { odometer_km: 120_000, final_price: 20_000 }),
+    lot(2, { odometer_km: 120_000, final_price: 22_000, ends_at: at(1440), last_seen_at: at(1437), closed_at: at(1444) }),
+  ];
+  assert.equal(recentSales(patrol({ short: true }), indexRecent(again, [], NOW), NOW)?.usual, undefined, 'one car, twice');
+  const other = lot(3, { odometer_km: 100_000, final_price: 20_000 });
+  // The car put back on sale stands at its latest price: 22,330 with 19,700.
+  assert.deepEqual(recentSales(patrol({ short: true }), indexRecent([...again, other], [], NOW), NOW)?.usual, { price: 21_000, count: 2 });
+  // The lot was on sale before, under another number: its own last bid is not a car like it.
+  const own = lot(4, { odometer_km: 110_000, final_price: 9_000 });
+  assert.deepEqual(recentSales(patrol({ short: true }), indexRecent([own, ...again, other], [], NOW), NOW)?.usual, { price: 21_000, count: 2 });
+});
+
+test('no usual auction price from cars of another kind, nor from last bids too far apart', () => {
+  const usual = (o: Parameters<typeof patrol>[0], ...closed: LotRow[]) => recentSales(patrol({ short: true, ...o }), indexRecent(closed, [], NOW), NOW)?.usual;
+  const gcc = lot(1, { odometer_km: 120_000 });
+  const us = [lot(2, { odometer_km: 115_000, specs: 'imported', final_price: 60_000 }), lot(3, { odometer_km: 105_000, specs: 'imported', final_price: 62_000 })];
+  assert.equal(usual({}, gcc, us[0]!), undefined, 'an imported car for a GCC one');
+  assert.equal(usual({ specs: 'imported' }, gcc, ...us)?.count, 2);
+  const hit = [lot(4, { odometer_km: 115_000, flags: '["accident"]' }), lot(5, { odometer_km: 105_000, flags: '["accident"]' })];
+  assert.equal(usual({}, gcc, ...hit), undefined, 'cars that had an accident for one that had none');
+  assert.equal(usual({ accident: true }, gcc, ...hit)?.count, 2);
+  assert.equal(usual({}, lot(6, { odometer_km: 111_000, final_price: 10_000 }), lot(7, { odometer_km: 112_000, final_price: 21_000 })), undefined, 'twice the price');
+  // The lot's own bid counts too: at more than twice the lowest, buyers see a better car in it than in the others.
+  const two = [lot(8, { odometer_km: 111_000, final_price: 10_000 }), lot(9, { odometer_km: 112_000, final_price: 12_000 })];
+  assert.equal(usual({ bid: 19_000 }, ...two)?.count, 2, 'above the usual price, and still like the others');
+  assert.equal(usual({ bid: 21_000 }, ...two), undefined);
+});
+
+test('a view gets its usual auction price for want of identical cars for sale only', () => {
+  const index = indexRecent([lot(1), lot(2, { odometer_km: 115_000 })], [], NOW);
+  const view = { id: 999, house: 'ea' as const, make: 'NISSAN', model: 'PATROL', year: 2019, km: 110_000, specs: null, flags: [], repairs: null };
+  const seen = (o: object) => withRecent({ ...view, resale: { none: 'not_enough' }, ...o } as unknown as SnapshotLot, index).recent;
+  assert.equal(seen({})?.usual?.count, 2);
+  assert.equal(seen({ resale: { none: null } })?.usual, undefined, 'a car with a resale value');
+  assert.equal(seen({ repairs: { risks: ['no_start'] } })?.usual, undefined, 'a car that does not start');
+  assert.equal(seen({ repairs: { risks: [] } })?.usual?.count, 2);
+  assert.equal(seen({ flags: ['accident'] })?.usual, undefined);
+  assert.equal(seen({ price: null })?.usual?.count, 2, 'no bid yet');
+  assert.equal(seen({ price: 900_000 })?.usual, undefined, 'its bid is already far above what the others reached');
 });

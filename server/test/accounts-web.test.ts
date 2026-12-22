@@ -52,7 +52,8 @@ const value = (v: number): ResaleValue =>
 const HOUR = 3_600_000;
 const evening = 42 - ((Date.now() + 4 * HOUR) % (24 * HOUR)) / HOUR;
 
-// The sale: lots 1 to 4, 6 and 7 valued (all but 4 good deals, cheap for their value), lot 5 without a value.
+// The sale: lots 1 to 4, 6 and 7 valued (all but 4 good deals, cheap for their value), lot 5 without a value, but with a
+// max bid from identical cars at auction.
 const store = openStore(':memory:');
 const raws = [item(1, evening, 10_000), item(2, evening + 0.5, 12_000), item(3, evening + 1, 9_000), item(4, evening + 30, 60_000), item(5, evening + 40, 8_000), item(6, evening + 1.5, 11_000), item(7, evening + 2, 10_500)];
 store.applyList(raws.map((raw) => ({ core: fromListItem(raw), raw })), new Date().toISOString());
@@ -63,6 +64,8 @@ writeFileSync(join(siteDir, 'index.html'), '<!DOCTYPE html><html><head><title>Ra
 const photos = createPhotos(join(root, 'photos'), () => null, () => {});
 const real = createFeed(store, photos.spotOf);
 const VALUES: Record<string, number> = { '1': 40_000, '2': 45_000, '3': 38_000, '4': 50_000, '6': 42_000, '7': 41_000 };
+const USUAL = { price: 9_200, count: 3 };
+const RECENT: SnapshotLot['recent'] = { results: [], resultsAll: 3, low: 8_000, high: 10_000, departures: [], departuresAll: 0, reservedAll: 0, soldAll: 0, usual: USUAL };
 
 /** The sale as a feed whose changes the test makes. */
 function testFeed(base: Snapshot) {
@@ -71,7 +74,7 @@ function testFeed(base: Snapshot) {
   const lots = new Map<string, SnapshotLot>(
     base.lots.map((l) => {
       const v = VALUES[keyOf(l)];
-      return [keyOf(l), v ? { ...l, resale: { ...l.resale, ...value(v) } } : l];
+      return [keyOf(l), v ? { ...l, resale: { ...l.resale, ...value(v) } } : { ...l, resale: { ...l.resale, none: 'not_enough' }, recent: RECENT }];
     }),
   );
   const kept: FeedEvent[] = [];
@@ -297,6 +300,32 @@ test('the free analysis: one car, whole, for its account only', async () => {
   const again = (await lotsAs(me)).lots.find((l) => keyOf(l) === key) as PubLot;
   assert.equal(again.resale.value, null);
   assert.equal((await post('/api/account/free-car', { car: '999' }, await signIn('free2@example.com'))).status, 404);
+});
+
+test('a max bid that comes from other auctions: its amount for the free analysis and the paid plans only', async () => {
+  const usualIn = (lots: SnapshotLot[]) => lots.find((l) => keyOf(l) === '5')!.recent!;
+  const seen = (await lotsAs()).lots as PubLot[];
+  assert.deepEqual(usualIn(seen).usual, { price: null, count: 3 }, 'how many cars it rests on, not the amount');
+  assert.deepEqual([usualIn(seen).resultsAll, usualIn(seen).low, usualIn(seen).high], [3, 8_000, 10_000], 'the sales themselves are for everyone');
+  const pub = seen.find((l) => keyOf(l) === '5')!.pub!;
+  assert.deepEqual([pub.band, pub.hidden], ['none', undefined], 'no made-up figure in a site or an extension that does not know it');
+
+  // The free analysis opens it, for its account only; a change of the lot does not give it to the others.
+  const me = await signIn('usual@example.com');
+  const res = await post('/api/account/free-car', { car: '5' }, me);
+  assert.equal(res.status, 200);
+  assert.deepEqual(((await res.json()) as { lot: PubLot }).lot.recent?.usual, USUAL);
+  assert.equal(usualIn((await lotsAs(me)).lots).usual?.price, null);
+  const other = await signIn('usual2@example.com');
+  const again = () => feed.emit({ type: 'lots', lots: [{ ...feed.lot('5')!, title: 'read again' }], drop: [] });
+  const lotIn = (events: { type: string; data: any }[]) => events.find((e) => e.type === 'lots')!.data.lots[0] as PubLot;
+  const some = (events: { type: string }[]) => events.some((e) => e.type === 'lots');
+  assert.deepEqual(lotIn(await follow(other, some, again)).recent?.usual, { price: null, count: 3 });
+  assert.deepEqual(lotIn(await follow(me, some, again)).recent?.usual, USUAL);
+
+  // Paid: whole.
+  accounts.addPass('cs_usual', accounts.accountFor('usual2@example.com', 'en').account.id, 'day', Date.now());
+  assert.deepEqual(usualIn((await lotsAs(other)).lots).usual, USUAL);
 });
 
 test('the live changes: a bid with what anyone may know; the free car whole; a paid plan gets everything', async () => {

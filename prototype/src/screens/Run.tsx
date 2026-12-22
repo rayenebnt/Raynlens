@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { CALENDAR_HREF, cx, lotHref, useApp, type Route } from '../lib/app';
-import { basisOf, heavyOf, isEarly, isValued, kmWhyOf, type Car, type Valued } from '../lib/data';
+import { basisOf, heavyOf, isEarly, isPastUsual, isUsual, isUsualEarly, isValued, kmWhyOf, stopAt, type Car, type Usual, type Valued } from '../lib/data';
 import { isStill } from '../lib/fx';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { noonOf } from '../lib/sales';
@@ -91,12 +91,24 @@ function Pushed({ lot, at, short = false }: { lot: RunLot; at: number; short?: b
 }
 
 /**
- * The verdict in short: the band at this bid and the max bid; nothing to judge without a resale value. With `words`, the
- * band and the lack of a value are said in words too (the board's rows); the band under the top bar keeps the signs alone.
+ * The verdict in short: the band at this bid and the max bid; nothing to judge without a resale value, only the max bid
+ * when it comes from other auctions, red once the bid is above it. With `words`, the band and the lack of a value are said
+ * in words too (the board's rows); the band under the top bar keeps the signs alone.
  */
 function MiniVerdict({ lot, words = false }: { lot: RunLot; words?: boolean }) {
   const { t, f } = useApp();
+  const locked = useLocked();
   const c = lot.car;
+  if (isUsual(c)) {
+    const past = !lot.unknown && !locked && isPastUsual(c);
+    return (
+      <span className={cx('rmv num', past ? 'is-risky' : 'is-none')}>
+        <BandIcon band={past ? 'risky' : 'none'} />
+        {words && <span>{t('us.band')} ·</span>}
+        <Hide>{t('run.max', { aed: f.aed(c.usual.maxBid) })}</Hide>
+      </span>
+    );
+  }
   if (!isValued(c))
     return (
       <span className="rmv is-none">
@@ -528,7 +540,7 @@ function NowCard({ lot, at, live, panel, H }: { lot: RunLot; at: number; live: b
             </div>
           </div>
           {!lot.unknown && <LivePay car={c} />}
-          {!lot.unknown && isValued(c) && <LiveGauge car={c} closed={lot.closed} />}
+          {!lot.unknown && (isValued(c) || isUsual(c)) && <LiveGauge car={c} closed={lot.closed} />}
           <LiveTiles car={c} />
         </div>
         <LiveRepairs car={c} />
@@ -541,12 +553,14 @@ function NowCard({ lot, at, live, panel, H }: { lot: RunLot; at: number; live: b
 
 /**
  * The verdict at this bid, in words; above the max bid, said so, unless the figures are locked (it would give the max bid
- * away); a car whose price is not known yet, said so; no verdict without a resale value or a known price.
+ * away); a car whose price is not known yet, said so; no verdict without a resale value or a known price: one with a max
+ * bid from other auctions says that its profit is unknown.
  */
 export function LiveBand({ car: c, unknown = false }: { car: Car; unknown?: boolean }) {
   const { t } = useApp();
   const locked = useLocked();
   if (c.none === 'no_price') return <BandChip band="none" label={t('band.noPrice')} />;
+  if (isUsual(c)) return !unknown && !locked && isPastUsual(c) ? <BandChip band="risky" label={t('run.over')} /> : <BandChip band="none" label={t('us.band')} />;
   if (!isValued(c)) return <BandChip band="none" />;
   if (unknown) return null;
   return c.bid > c.maxBid && !locked ? <BandChip band="risky" label={t('run.over')} /> : <BandChip band={c.band} />;
@@ -563,9 +577,10 @@ export function LivePay({ car: c, atMax = false }: { car: Car; atMax?: boolean }
   const { t, f } = useApp();
   const locked = useLocked();
   const v = isValued(c) ? c : null;
+  const max = stopAt(c);
   // Locked, at the bid always: the words would otherwise change where a typed amount crosses half the max bid.
-  const early = v !== null && (atMax || (!locked && isEarly(v)));
-  const o = outlayAt(basisOf(c), early ? v.maxBid : c.bid);
+  const early = max !== null && (atMax || (!locked && (isEarly(c) || isUsualEarly(c))));
+  const o = outlayAt(basisOf(c), early ? max : c.bid);
   const profit = v ? v.resale - o.total : null;
   const tone = profit === null ? 'is-none' : locked ? null : profit < 0 ? 'is-neg' : profit / Math.max(1, o.total) < TARGET_MARGIN ? 'is-thin' : 'is-pos';
   const repairs = heavyOf(c).length ? null : c.repairs;
@@ -586,26 +601,31 @@ export function LivePay({ car: c, atMax = false }: { car: Car; atMax?: boolean }
   );
 }
 
+/** Without a resale value, the end of the bar: this much above the max bid, about where it stands for the other cars. */
+const PAST_MAX = 1.3;
+
 /**
  * Where the bid stands, from nothing to the resale value, the max bid marked: green well under it, amber in its last
  * tenth, red past it. Said in words above the bar. Locked, neither the bar nor the words say where the bid stands (it
  * would give the max bid away): the bar shows no real place, the words only name the max bid.
  */
-export function LiveGauge({ car: c, closed = false }: { car: Valued; closed?: boolean }) {
+export function LiveGauge({ car: c, closed = false }: { car: Valued | (Car & { usual: Usual }); closed?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
-  const room = c.maxBid - c.bid;
-  const tone = room < 0 ? 'risky' : c.bid > c.maxBid * 0.9 ? 'fair' : 'good';
+  const max = stopAt(c) ?? 0;
+  const end = c.resale ?? max * PAST_MAX;
+  const room = max - c.bid;
+  const tone = room < 0 ? 'risky' : c.bid > max * 0.9 ? 'fair' : 'good';
   const say = locked ? 'run.maxIs' : room > 0 ? (closed ? 'run.under' : 'run.room') : room < 0 ? 'run.past' : 'run.atMax';
-  const share = (n: number) => `${(Math.min(1, Math.max(0, n / c.resale)) * 100).toFixed(1)}%`;
+  const share = (n: number) => `${(Math.min(1, Math.max(0, n / end)) * 100).toFixed(1)}%`;
   return (
     <div className={cx('rgauge', locked ? 'is-locked' : `is-${tone}`)}>
       <p className="rgauge__say num">
-        <Tpl text={t(say, { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(locked ? c.maxBid : Math.abs(room))}</Hide> }} />
+        <Tpl text={t(say, { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(locked ? max : Math.abs(room))}</Hide> }} />
       </p>
       <div className="rgauge__bar" aria-hidden="true">
         <span className="rgauge__fill" style={{ width: locked ? '55%' : share(c.bid) }} />
-        <span className="rgauge__max" style={{ insetInlineStart: locked ? '70%' : share(c.maxBid) }} />
+        <span className="rgauge__max" style={{ insetInlineStart: locked ? '70%' : share(max) }} />
       </div>
     </div>
   );
@@ -618,6 +638,7 @@ export function LiveGauge({ car: c, closed = false }: { car: Valued; closed?: bo
 export function LiveTiles({ car: c }: { car: Car }) {
   const { t, f, lang } = useApp();
   const v = isValued(c) ? c : null;
+  const max = stopAt(c);
   const heavy = heavyOf(c).length > 0;
   const r = heavy ? null : c.repairs;
   // No mileage: the reason the house gives (no key, a wrong meter), as on the car's page.
@@ -633,8 +654,8 @@ export function LiveTiles({ car: c }: { car: Car }) {
       </div>
       <div className="rtile is-max">
         <p className="lbl">{t('v.maxBid')}</p>
-        <p className={cx('rtile__v num', !v && 'is-none')}>{v ? <Hide>{f.aed(v.maxBid)}</Hide> : '—'}</p>
-        <p className="rtile__s">{v ? t('run.maxSub', { pct: f.share(TARGET_MARGIN) }) : t('run.noResale')}</p>
+        <p className={cx('rtile__v num', max === null && 'is-none')}>{max !== null ? <Hide>{f.aed(max)}</Hide> : '—'}</p>
+        <p className="rtile__s">{v ? t('run.maxSub', { pct: f.share(TARGET_MARGIN) }) : t(max !== null ? 'us.hint' : 'run.noResale')}</p>
       </div>
       <div className="rtile is-rep">
         <p className="lbl">{t('fee.repairs')}</p>

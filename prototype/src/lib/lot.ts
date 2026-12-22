@@ -190,6 +190,16 @@ export interface Departure {
   model?: string;
 }
 
+/**
+ * What cars identical to a lot end their auction at: the middle of their last bids, each brought to the lot's year and
+ * mileage, and how many different cars it rests on (two at least). `price` null: left out by the server, for a viewer
+ * without a paid plan (it gives the max bid).
+ */
+export interface UsualPrice {
+  price: number | null;
+  count: number;
+}
+
 /** How cars like a lot sold lately: the closest of each kind (four at most), how many in all, the range of the results. */
 export interface RecentSales {
   results: AuctionResult[];
@@ -200,6 +210,8 @@ export interface RecentSales {
   departuresAll: number;
   reservedAll: number;
   soldAll?: number;
+  /** For a lot without a resale value for want of identical cars for sale: how high to bid, from the results. */
+  usual?: UsualPrice;
 }
 
 export type CarClass = 'A' | 'B' | 'C' | 'D';

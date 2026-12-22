@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { CAR_BY_ID, isValued, type Car } from '../lib/data';
+import { CAR_BY_ID, isValued, stopAt, type Car } from '../lib/data';
 import { carsOfSale, dayIdOf, noonOf, openSales, SALES, type Sale } from '../lib/sales';
 import { ACCOUNT_HREF, cx, emailOf, load, messageHref, PRICING_HREF, save, useApp } from '../lib/app';
 import { houseName, lotText } from '../lib/house';
@@ -222,7 +222,10 @@ function Preview({ what, sale, rows }: { what: What; sale: Sale; rows: number })
       .sort((a, b) => a.endsAt - b.endsAt);
     body = cars
       .slice(0, 3)
-      .map((c) => [lotCell(c, t), c.name, f.num(c.bid), isValued(c) ? f.num(c.maxBid) : '—', isValued(c) ? f.signed(c.maxBid - c.bid) : '—', f.time(c.endsAt)]);
+      .map((c) => {
+        const max = stopAt(c);
+        return [lotCell(c, t), c.name, f.num(c.bid), max !== null ? f.num(max) : '—', max !== null ? f.signed(max - c.bid) : '—', f.time(c.endsAt)];
+      });
   }
   const numeric = (k: Key) => !['col.lot', 'col.car', 'col.model', 'col.month', 'col.band'].includes(k);
   const all = COLS[what].map((k) => t(k)).join(t('ch.sep'));

@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { ALL_CARS, atMaxBid, basisOf, CAR_BY_ID, hasAnalysis, heavyOf, isNoBid, isOpen, isValued, openUntil, type Car, type Valued } from '../lib/data';
+import { ALL_CARS, atMaxBid, basisOf, CAR_BY_ID, hasAnalysis, heavyOf, isNoBid, isOpen, isValued, maxBidOf, openUntil, type Car, type Valued } from '../lib/data';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { COMPARE_HREF, cx, lotHref, PRICING_HREF, SALE_HREF, useApp } from '../lib/app';
 import { COMPARE_MAX } from '../lib/compare';
@@ -22,6 +22,8 @@ interface Figs {
   car: Car;
   /** The car the figures are made on: itself when valued; with no bid yet on Al Wataneya, the car at its max bid (atMaxBid). */
   fig: Valued | null;
+  /** Its max bid, the one that comes from other auctions too (lib/car.ts Usual); null when there is none to give. */
+  max: number | null;
   noBid: boolean;
   locked: boolean;
   cost: ReturnType<typeof priceOfCost>;
@@ -47,6 +49,7 @@ function figsOf(car: Car, locked: boolean): Figs {
   return {
     car,
     fig,
+    max: maxBidOf(car),
     noBid,
     locked,
     cost,
@@ -171,12 +174,12 @@ export function CompareView({ panel = false, sees }: { panel?: boolean; sees?: (
           </>
         ))}
         {row(t('v.maxBid'), (x) =>
-          !x.fig || x.fig.maxBid <= 0 ? (
+          x.max === null || x.max <= 0 ? (
             <b className="muted">{'\u2014'}</b>
           ) : (
             <>
-              <b className={cx('cmpt__a num', !x.locked && !x.noBid && x.car.bid > x.fig.maxBid && 'is-neg')}>
-                <Hide>{loose(f.aed(x.fig.maxBid))}</Hide>
+              <b className={cx('cmpt__a num', !x.locked && !x.noBid && x.car.bid > x.max && 'is-neg')}>
+                <Hide>{loose(f.aed(x.max))}</Hide>
               </b>
             </>
           ),

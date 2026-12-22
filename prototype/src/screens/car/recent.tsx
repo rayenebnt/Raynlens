@@ -1,4 +1,4 @@
-import { isNoBid, isValued, type AuctionResult, type Car, type Departure } from '../../lib/data';
+import { maxBidOf, type AuctionResult, type Car, type Departure } from '../../lib/data';
 import { useApp } from '../../lib/app';
 import type { Fmt, Lang } from '../../lib/i18n';
 import { houseShort } from '../../lib/house';
@@ -12,7 +12,7 @@ import { sameAs } from '../../lib/same';
 // Wataneya, gives its last bid, not a confirmed sale (the seller still has to approve it), and "at least" that much when it
 // was read just before the close; a listing that left a resale site (Cars24, CarSwitch) was sold or taken down, most likely
 // sold when a buyer had reserved it. Everyone sees them, the visitor included: only the car's own max bid stays for the paid
-// analysis.
+// analysis, the one that comes from these results too (lib/car.ts Usual).
 
 /** The Dubai day of a moment, as a short date: "19 Dec". */
 const dayOf = (iso: string, f: Fmt) => f.date(dayIdOf(Date.parse(iso)));
@@ -28,7 +28,7 @@ export function RecentSales({ car }: { car: Car }) {
   // A car with no make, model or year, one that does not run, or one without a mileage to trust has no identical car.
   if (car.none === 'unknown_car' || car.none === 'not_comparable' || car.none === 'no_km') return null;
   const r = car.recent;
-  const max = isValued(car) ? car.maxBid : isNoBid(car) ? car.later.maxBid : null;
+  const max = maxBidOf(car);
   const nResults = r?.resultsAll ?? 0;
   const nGone = r?.departuresAll ?? 0;
   // Nothing sold yet, at auction or on a resale site: nothing to show.

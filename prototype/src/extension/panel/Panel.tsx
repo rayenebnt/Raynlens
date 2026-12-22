@@ -4,7 +4,7 @@ import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, emailOf, isPro, SAMPLE_LOT,
 import { ACCOUNTS_ON } from '../../lib/account';
 import { EXTENSION_KEY, EXTENSION_SERVER } from '../../lib/snapshot';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
-import { atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, hasAnalysis, isEarly, isNoBid, isValued, VALUED, type Band, type Car } from '../../lib/data';
+import { atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isUsual, isValued, stopAt, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
 import { startMotion } from '../../lib/motion';
@@ -13,7 +13,7 @@ import { Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
 import { ToastView } from '../../components/chrome';
 import { CarMeta, priceLabel } from '../../screens/list/model';
-import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, NoBidVerdict, Verdict, WatchOuts } from '../../screens/car/parts';
+import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, NoBidVerdict, UsualVerdict, Verdict, WatchOuts } from '../../screens/car/parts';
 import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
 import { MineAlert } from '../../screens/list/Mine';
@@ -251,10 +251,14 @@ function Who() {
 // ---------------------------------------------------------------- what the plan opens
 
 /** The figures show in the extension with a subscription (Pro or Merchant), and for the example and the free analysis's car.
- *  The passes open the analyses on the site, not here. */
+ *  The passes open the analyses on the site, not here. A car the server sent without its figures stays closed, as on the
+ *  site (lib/app.tsx canSee). */
 function useSees(): Sees {
   const { account } = useApp();
-  return (id: string) => isPro(account.plan) || id === SAMPLE_LOT || id === account.freeCar;
+  return (id: string) => {
+    const car = CAR_BY_ID.get(id);
+    return (isPro(account.plan) || id === SAMPLE_LOT || id === account.freeCar) && !(car && figuresOut(car));
+  };
 }
 
 /** Without a subscription: the verdicts show; the figures come with Pro and Merchant, through the site. */
@@ -382,7 +386,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
           </header>
           {car.hall || car.tender ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
           <BuyBox car={car} />
-          {valued ? <Verdict car={car} sum={summed} /> : atMax ? <NoBidVerdict car={atMax} /> : <NoValue car={car} />}
+          {valued ? <Verdict car={car} sum={summed} /> : atMax ? <NoBidVerdict car={atMax} /> : isUsual(car) ? <UsualVerdict car={car} /> : <NoValue car={car} />}
           {summed && <Sum car={car} />}
           <Acts car={car} />
           <WatchOuts car={car} />
@@ -433,9 +437,10 @@ function LiveNow({ car, live }: { car: Car; live: boolean }) {
 /** The bid alert of this car, for an open analysis (Pro sets it; other plans see it comes with Pro); then « Comparer ». */
 function Acts({ car }: { car: Car }) {
   const locked = useLocked();
+  const max = locked ? null : stopAt(car);
   return (
     <div className="xp-acts">
-      {!locked && isValued(car) && <AlertButton car={car} />}
+      {max !== null && <AlertButton car={car} max={max} />}
       <CompareButton car={car} />
     </div>
   );

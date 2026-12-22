@@ -1,4 +1,4 @@
-import { CARS, isOpen, isValued, SAMPLE_LOT, type Band, type Car, type City } from './data';
+import { CARS, isOpen, isValued, maxBidOf, SAMPLE_LOT, stopAt, type Band, type Car, type City } from './data';
 import { CITY_IDS, fitsCriteria, hasCriteria, listOf, type Criteria } from './criteria';
 import { makeModel } from './makes';
 import { dubaiMidnight } from './sales';
@@ -124,7 +124,7 @@ export function matches(r: Omit<AlertRule, 'id'>, c: Car, mine: Criteria): boole
     if (r.model && c.model !== r.model) return false;
     if (r.yearFrom && (c.year === null || c.year < r.yearFrom)) return false;
     if (r.kmMax && (c.km === null || c.km > r.kmMax)) return false;
-    if (r.budget && (!isValued(c) || c.maxBid > r.budget)) return false;
+    if (r.budget && (maxBidOf(c) ?? Infinity) > r.budget) return false;
     if (r.gccOnly && c.specs !== 'GCC') return false;
     if (r.cities.length && c.city !== null && !r.cities.includes(c.city)) return false;
   }
@@ -163,9 +163,10 @@ export function feedOf(state: AlertsState, watched: ReadonlySet<string>, now: nu
     if (r.before && left > 0 && left <= r.before * MIN) {
       out.push({ id: `close-${car.id}`, at: car.endsAt - r.before * MIN, kind: 'close', car });
     }
-    if (!isValued(car)) continue;
-    if (r.over && car.bid > car.maxBid) out.push({ id: `over-${car.id}`, at: now - 41 * MIN, kind: 'over', car });
-    else if ((r.near || state.cars.includes(car.id)) && car.bid >= car.maxBid * 0.9) {
+    const max = stopAt(car);
+    if (max === null) continue;
+    if (r.over && car.bid > max) out.push({ id: `over-${car.id}`, at: now - 41 * MIN, kind: 'over', car });
+    else if ((r.near || state.cars.includes(car.id)) && car.bid >= max * 0.9) {
       out.push({ id: `near-${car.id}`, at: now - (12 + 9 * near++) * MIN, kind: 'near', car });
     }
   }

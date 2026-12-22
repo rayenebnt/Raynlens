@@ -3,7 +3,7 @@
 // whose vehicles are sold online, closing together, each showing its highest bid.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
-import { bidUnread, type Car, type House } from './car';
+import { bidUnread, isUsual, type Car, type House } from './car';
 import type { Fmt, T } from './i18n';
 
 export const HOUSES: House[] = ['ea', 'mh', 'aw'];
@@ -22,10 +22,11 @@ export const noBidKey = (c: Pick<Car, 'tender' | 'bid' | 'atMax' | 'endsAt'>) =>
 
 /**
  * A band's name for one car: a car with a resale value but no price yet is "no price yet" (on Al Wataneya, "no bid yet"),
- * not "no resale value".
+ * not "no resale value"; one whose max bid comes from other auctions, "profit unknown".
  */
-export function bandName(c: Pick<Car, 'band' | 'none' | 'tender' | 'bid' | 'atMax' | 'endsAt'>, t: T): string {
+export function bandName(c: Pick<Car, 'band' | 'none' | 'tender' | 'bid' | 'atMax' | 'endsAt' | 'usual'>, t: T): string {
   if (c.band === 'none' && c.none === 'no_bid') return t(noBidKey(c));
+  if (c.band === 'none' && isUsual(c)) return t('us.band');
   return c.band === 'none' && c.none === 'no_price' ? t('band.noPrice') : t(`band.${c.band}`);
 }
 

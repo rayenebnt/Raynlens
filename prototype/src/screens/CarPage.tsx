@@ -1,10 +1,10 @@
-import { atMaxBid, CAR_BY_ID, hasAnalysis, isNoBid, isValued } from '../lib/data';
+import { atMaxBid, CAR_BY_ID, hasAnalysis, isNoBid, isUsual, isValued } from '../lib/data';
 import { cx, guideHref, isPaid, SAMPLE_LOT, useApp } from '../lib/app';
 import { Icon } from '../components/bits';
 import { Locked } from '../components/lock';
 import { CarMeta } from './list/model';
 import { houseShort, lotText } from '../lib/house';
-import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoBidVerdict, NoValue, Photo, Verdict, WatchOuts } from './car/parts';
+import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoBidVerdict, NoValue, Photo, UsualVerdict, Verdict, WatchOuts } from './car/parts';
 import { RecentSales } from './car/recent';
 import { BuyBox } from './Bought';
 import { CompareButton } from './Compare';
@@ -13,7 +13,8 @@ import { CompareButton } from './Compare';
 // (max bid, total cost, profit); under the photo the attention points, the recent sales, and folded, the vehicle's sheet
 // and the detail of the calculation. Each thing is said once.
 // Screen 5 is the same page for a visitor or a free account: the paid figures blur and the offers take the advice's place.
-// A car without a resale value has nothing to unlock: its page gives the lot's facts, fees and deposit to everyone.
+// A car without a resale value has nothing to unlock: its page gives the lot's facts, fees and deposit to everyone. Unless
+// identical cars ended their auction lately: what they reached gives its max bid, which unlocks as a verdict does.
 // An Al Wataneya vehicle with no bid yet has no price to judge: its verdict is the highest bid to make, and its costs are
 // counted at that bid; it unlocks as a valued car does.
 // Once its sale is over (or under way in the hall), the page asks whether the person won it: « Mes achats » (Bought.tsx).
@@ -65,7 +66,7 @@ export function CarPage({ id }: { id: string }) {
             )}
             <LiveBox car={car} />
             <BuyBox car={car} />
-            {valued ? <Verdict car={car} /> : atMax ? <NoBidVerdict car={atMax} /> : <NoValue car={car} />}
+            {valued ? <Verdict car={car} /> : atMax ? <NoBidVerdict car={atMax} /> : isUsual(car) ? <UsualVerdict car={car} /> : <NoValue car={car} />}
             <Actions car={car} />
             <CompareButton car={car} className="cmpbtn" />
           </aside>

@@ -14,14 +14,20 @@ import {
   heavyOf,
   isEarly,
   isOpen,
+  isPastUsual,
+  isUsual,
+  isUsualEarly,
   isValued,
   kmWhyOf,
+  maxBidOf,
   TENDER_DAYS,
   SAID_ABOVE,
   sayOf,
+  stopAt,
   watchOuts,
   type Car,
   type Comp,
+  type Usual,
   type Valued,
   type Watch,
 } from '../../lib/data';
@@ -44,7 +50,8 @@ import { sameAs } from '../../lib/same';
 // The pieces of the car analysis (screen 4), from the lot page at its auction house and the identical cars for sale on the
 // resale sites (Cars24, CarSwitch).
 // Inside <Locked on>, the paid figures blur and the advice gives way to the free analysis and the offers (screen 5).
-// A car without a resale value has no analysis to lock: its page shows the lot's facts, fees and deposit.
+// A car without a resale value has no analysis to lock, unless its max bid comes from other auctions (UsualVerdict): its
+// page shows the lot's facts, fees and deposit.
 
 /** Back to the sale, lot number and share: a sticky bar on a phone, a thin bar on a computer. */
 export function CarBars({ car }: { car: Car }) {
@@ -422,8 +429,10 @@ export const heavyWords = (car: Car, lang: Lang) =>
 /** The price the total cost and the profit are counted at, and the words that say which it is. */
 export function priceOfCost(car: Car) {
   const early = isEarly(car);
-  // No bid yet on Al Wataneya: at the max bid, a paid figure, for the car valued there (atMaxBid).
-  const max = car.atMax && car.later && car.later.maxBid > 0 ? car.later.maxBid : null;
+  // No bid yet on Al Wataneya: at the max bid, a paid figure, for the car valued there (atMaxBid). A max bid that comes
+  // from other auctions: the same while the car is on sale and its bid is far below it.
+  const max =
+    car.atMax && car.later && car.later.maxBid > 0 ? car.later.maxBid : isUsualEarly(car) && isOpen(car, Date.now()) ? car.usual.maxBid : null;
   // A car of a live sale with no price yet (Marhaba), or with no bid yet and none worth making (Al Wataneya): the costs
   // that do not depend on the price, and the bid to add.
   const none = (!!car.hall || !!car.tender) && !car.bid && max === null;
@@ -497,17 +506,18 @@ export function CostFig({ car, parts = true }: { car: Car; parts?: boolean }) {
   );
 }
 
-/** The first figure: how high to bid. */
-export function MaxFig({ car }: { car: Valued }) {
+/** The first figure: how high to bid. When it comes from other auctions, it says so. */
+export function MaxFig({ car }: { car: Car }) {
   const { t, f } = useApp();
-  const none = car.maxBid <= 0;
+  const max = maxBidOf(car) ?? 0;
+  const none = max <= 0;
   return (
     <div className="fig fig--max">
       <dt>
         <span className="fig__k">{t('v.maxBid')}</span>
-        {!none && <small className="fig__h">{t('fig.maxHint')}</small>}
+        {!none && <small className="fig__h">{t(isUsual(car) ? 'us.hint' : 'fig.maxHint')}</small>}
       </dt>
-      <dd className="fig__v num">{none ? '\u2014' : <Hide>{f.aed(car.maxBid)}</Hide>}</dd>
+      <dd className="fig__v num">{none ? '\u2014' : <Hide>{f.aed(max)}</Hide>}</dd>
     </div>
   );
 }
@@ -642,6 +652,47 @@ export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean 
 }
 
 /**
+ * In place of the verdict, for a car with too few identical cars for sale to know what it resells for, when identical cars
+ * ended their auction lately (lib/car.ts Usual): the bid not to go above, what the car costs, and that its profit is not
+ * known. Above that bid, a red stop, as in a verdict.
+ */
+export function UsualVerdict({ car, sum = false }: { car: Car & { usual: Usual }; sum?: boolean }) {
+  const { t, f } = useApp();
+  const locked = useLocked();
+  const now = useNow();
+  const { maxBid, count } = car.usual;
+  const open = isOpen(car, now);
+  const past = open && isPastUsual(car);
+  return (
+    <section className="verdict is-none" aria-labelledby="v-title">
+      <header className="verdict__head">
+        <h2 className="lbl" id="v-title">
+          {t('v.title')}
+        </h2>
+        <BandChip band="none" label={t('us.band')} />
+      </header>
+      {!locked && (
+        <p className={cx('say', past && 'is-stop')}>
+          {past && <Icon name="stop" size={20} />}
+          <span>{past ? t('us.over', { aed: f.aed(car.bid - maxBid) }) : t(open ? 'us.say' : 'us.ended', { aed: f.aed(maxBid) })}</span>
+        </p>
+      )}
+      <dl className="figs">
+        <MaxFig car={car} />
+        <CostFig car={car} parts={!sum} />
+      </dl>
+      <div className="vfoot">
+        <p className="vfrom">
+          {t('us.profit')} {t('us.from', { n: count })}
+        </p>
+        {!sum && <SeeCalc />}
+      </div>
+      {locked && <Unlock car={car} />}
+    </section>
+  );
+}
+
+/**
  * The reason a car has no resale value, in a sentence: for too few identical cars, which ones were looked for; for no
  * mileage, why the house gives none when it says (no key, a wrong meter).
  */
@@ -698,14 +749,17 @@ export function NoValue({ car, sum = false }: { car: Car; sum?: boolean }) {
 
 // ---------------------------------------------------------------- actions
 
-/** The bid alert of this car: Pro sets it here; other plans see that it comes with Pro. Short in the phone bar. */
-export function AlertButton({ car, short = false }: { car: Valued; short?: boolean }) {
+/**
+ * The bid alert of this car, for a car whose bid has a max bid to be held against (`max`, lib/car.ts stopAt): Pro sets it
+ * here; other plans see that it comes with Pro. Short in the phone bar.
+ */
+export function AlertButton({ car, max, short = false }: { car: Car; max: number; short?: boolean }) {
   const { t, f, account, alerts, toggleCarAlert } = useApp();
   const pro = isPro(account.plan);
   const on = pro && alerts.cars.includes(car.id);
   // Once the bid has passed the max bid, the alert gives the final price instead.
-  const ended = car.bid >= car.maxBid;
-  const aed = f.aed(car.maxBid);
+  const ended = car.bid >= max;
+  const aed = f.aed(max);
   const label = short
     ? t(on ? 'act.alertOnShort' : 'act.alertShort')
     : on
@@ -732,15 +786,15 @@ export function Actions({ car }: { car: Car }) {
   const { t, watched, toggleWatch } = useApp();
   const locked = useLocked();
   const on = watched.has(car.id);
-  const alert = !locked && isValued(car);
+  const max = locked ? null : stopAt(car);
   return (
     <div className="acts d-only">
-      <div className={cx('acts__row', !alert && 'acts__row--one')}>
+      <div className={cx('acts__row', max === null && 'acts__row--one')}>
         <button type="button" className={cx('btn btn--line', on && 'is-on')} aria-pressed={on} onClick={() => toggleWatch(car.id)}>
           <Icon name="star" filled={on} size={18} />
           {on ? t('car.watching') : t('car.watch')}
         </button>
-        {alert && <AlertButton car={car} />}
+        {max !== null && <AlertButton car={car} max={max} />}
       </div>
     </div>
   );
@@ -750,6 +804,7 @@ export function ActionBar({ car }: { car: Car }) {
   const { t, watched, toggleWatch, account, spendFree } = useApp();
   const locked = useLocked();
   const on = watched.has(car.id);
+  const max = stopAt(car);
   const freeLeft = !account.freeCar;
   const toOffers = () => {
     const box = document.getElementById('unlock');
@@ -764,12 +819,12 @@ export function ActionBar({ car }: { car: Car }) {
           <Icon name="star" filled={on} size={18} />
           {on ? t('car.watching') : t('car.watch')}
         </button>
-        {!isValued(car) ? (
+        {max === null ? (
           <Out className="btn btn--pri" href={car.url}>
             {houseName(car.house, t)}
           </Out>
         ) : !locked ? (
-          <AlertButton car={car} short />
+          <AlertButton car={car} max={max} short />
         ) : freeLeft ? (
           <button type="button" className="btn btn--pri" onClick={() => spendFree(car.id)}>
             {t('lock.free')}
@@ -1148,21 +1203,46 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
   );
 }
 
-/** For a car without a resale value, folded: its repairs, the fees on top of its price, and the deposit. */
+/**
+ * For a car without a resale value, folded: its repairs, the fees on top of its price, and the deposit. When its max bid
+ * comes from other auctions, how it is worked out first, and the fees at the price its total cost is counted at.
+ */
 export function Costs({ car }: { car: Car }) {
   const { t, f } = useApp();
-  const fees = costLines(basisOf(car), car.bid).reduce((sum, x) => sum + (x.key === 'repairs' ? 0 : x.amount), 0);
+  const { price, paid } = priceOfCost(car);
+  const fees = costLines(basisOf(car), price).reduce((sum, x) => sum + (x.key === 'repairs' ? 0 : x.amount), 0);
   return (
     <Fold id="calc" title={t('b.costs')}>
+      {isUsual(car) && (
+        <div className="blk">
+          <div className="blk__head">
+            <h3 className="lbl">{t('v.maxBid')}</h3>
+            <b className="blk__v num">
+              <Hide>{f.aed(car.usual.maxBid)}</Hide>
+            </b>
+          </div>
+          <p className="blk__how">{t('us.how', { n: car.usual.count, ...sameAs(car, t, f) })}</p>
+        </div>
+      )}
       <RepairsBlock car={car} />
       <div className="blk2">
         <div className="blk">
           <div className="blk__head">
             <h3 className="lbl">{t('tc.fees')}</h3>
-            <b className="blk__v num">{f.aed(fees)}</b>
+            <b className="blk__v num">
+              <Hide>{f.aed(fees)}</Hide>
+            </b>
           </div>
-          <p className="blk__how">{car.hall && !car.bid ? t('b.costsNoPrice') : t(costsAtKey(car), { aed: f.aed(car.bid) })}</p>
-          <CostsList car={car} price={car.bid} />
+          <p className="blk__how">
+            {paid ? (
+              <Tpl text={t('b.costsAtMax')} parts={{ aed: <Hide>{f.aed(price)}</Hide> }} />
+            ) : car.hall && !car.bid ? (
+              t('b.costsNoPrice')
+            ) : (
+              t(costsAtKey(car), { aed: f.aed(price) })
+            )}
+          </p>
+          <CostsList car={car} price={price} />
         </div>
         <div className="blk">
           <Deposit car={car} />

@@ -2,7 +2,7 @@
 // price the page shows now (on Al Wataneya, the highest bid; with none yet, at the max bid). The worker makes them from the
 // collected data with the site's own rules (lib/car.ts, lib/money.ts).
 
-import { adviceOf, bidUnread, carOf, isEarlyBid, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Conf, type KmWhy } from '../lib/car';
+import { adviceOf, bidUnread, carOf, isEarlyBid, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Conf, type KmWhy, type Usual } from '../lib/car';
 import { awObjOf } from './aw';
 import { endedNoBid } from '../lib/house';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
@@ -25,6 +25,9 @@ export interface LiteLot {
   /** For a value of low confidence: why. */
   why?: LowWhy;
   maxBid: number | null;
+  /** Without a resale value: the max bid that comes from identical cars at auction (lib/car.ts Usual), and its profit
+   *  unknown. Its `hidden` amount only stands in, as with `pub`. */
+  usual?: Usual;
   /** Why there is no resale value. */
   none: NoValue | null;
   /** With none 'no_km': why the house gives no mileage, when it says (no key, a wrong meter). */
@@ -118,6 +121,7 @@ export function liteOf(snap: Snapshot): Lite {
       comps: c.compsTotal,
       ...((c.conf ?? c.later?.conf) === 'low' ? { why: lowWhy(c.valueNotes, c.house) } : {}),
       maxBid: c.maxBid ?? c.later?.maxBid ?? null,
+      ...(c.usual ? { usual: c.usual } : {}),
       none: c.none,
       ...(kmWhy ? { kmWhy } : {}),
       make: c.make,

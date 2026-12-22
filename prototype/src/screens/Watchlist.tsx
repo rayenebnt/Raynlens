@@ -1,4 +1,4 @@
-import { afterSale, ALL_CARS, basisOf, hasAnalysis, isOpen, isValued, openUntil, type Car, type Valued } from '../lib/data';
+import { afterSale, ALL_CARS, basisOf, hasAnalysis, isOpen, isValued, openUntil, stopAt, type Car, type Valued } from '../lib/data';
 import { profitAt } from '../lib/money';
 import { dealsOf, totalOf } from '../lib/gain';
 import { ALERTS_HREF, BOUGHT_HREF, COMPARE_HREF, cx, isPro, SALE_HREF, useApp, WATCHLIST_HREF } from '../lib/app';
@@ -284,11 +284,12 @@ function RowFx({ car }: { car: Car }) {
   }
 
   if (isOpen(car, now)) {
-    if (!paid || car.bid <= paid.maxBid) return null;
+    const max = on && !locked ? stopAt(car) : null;
+    if (max === null || car.bid <= max) return null;
     return (
       <p className="wfx is-stop">
         <Icon name="stop" size={16} />
-        <span>{paid.maxBid > 0 ? t('pf.over', { aed: f.aed(car.bid - paid.maxBid) }) : t('pf.overNone')}</span>
+        <span>{max > 0 ? t('pf.over', { aed: f.aed(car.bid - max) }) : t('pf.overNone')}</span>
       </p>
     );
   }

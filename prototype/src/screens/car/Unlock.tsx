@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import { CAR_BY_ID, type Car } from '../../lib/data';
+import { CAR_BY_ID, isUsual, type Car } from '../../lib/data';
 import { lotHref, PRICING_HREF, useApp, type Paid } from '../../lib/app';
 import { priceOf } from '../../lib/plans';
 import { Icon } from '../../components/bits';
@@ -27,7 +27,7 @@ function Offers({ car }: { car: Car }) {
         </span>
         <div>
           <h3 className="unlock__t">{t('lock.title')}</h3>
-          <p className="unlock__lead">{t('lock.lead')}</p>
+          <p className="unlock__lead">{t(isUsual(car) ? 'us.lead' : 'lock.lead')}</p>
         </div>
       </div>
 

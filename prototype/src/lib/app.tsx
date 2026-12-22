@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CAR_BY_ID, isValued, publish, SAMPLE_LOT, SAMPLE_WATCH, takeLots, type House } from './data';
+import { CAR_BY_ID, figuresOut, publish, SAMPLE_LOT, SAMPLE_WATCH, stopAt, takeLots, type House } from './data';
 import {
   AccountError,
   ACCOUNTS_ON,
@@ -476,7 +476,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       soon: () => say(t('soon')),
       account,
       // A car the server sent without its figures stays closed until they come (after a payment, the lots read again).
-      canSee: (id) => (isPaid(account.plan) || account.freeCar === id || id === SAMPLE_LOT) && !CAR_BY_ID.get(id)?.pub?.hidden,
+      canSee: (id) => {
+        const car = CAR_BY_ID.get(id);
+        return (isPaid(account.plan) || account.freeCar === id || id === SAMPLE_LOT) && !(car && figuresOut(car));
+      },
       signUp,
       logIn: (email, auth, won) => {
         const typed = email.trim().toLowerCase();
@@ -629,8 +632,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
           setWatched(next);
           save('raynlens.watch', [...next]);
         }
+        const max = car ? stopAt(car) : null;
         if (on) say(t('al.carOff'));
-        else if (car && isValued(car) && car.bid < car.maxBid) say(t('act.alertSet', { aed: f.aed(car.maxBid) }));
+        else if (car && max !== null && car.bid < max) say(t('act.alertSet', { aed: f.aed(max) }));
         else say(t('act.alertEndSet'));
       },
       alertsSeen,

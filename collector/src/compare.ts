@@ -286,7 +286,8 @@ export function notComparable(lot: LotToValue): boolean {
 
 const round500 = (n: number) => Math.round(n / 500) * 500;
 
-function quantile(sorted: number[], q: number): number {
+/** The value a share `q` of the way through sorted numbers: 0.5 gives the middle one. */
+export function quantile(sorted: number[], q: number): number {
   const pos = (sorted.length - 1) * q;
   const lo = Math.floor(pos);
   const hi = Math.ceil(pos);

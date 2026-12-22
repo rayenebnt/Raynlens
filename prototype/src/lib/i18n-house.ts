@@ -24,7 +24,7 @@ export const EN_H = {
   'bandShort.noPrice': 'No price',
   'pk.g.goodHall': 'A margin of about 10% or more at the starting price.',
   'pk.g.goodBoth': 'A margin of about 10% or more at the current bid or the starting price.',
-  'pk.g.noneNoPrice': 'Fewer than two identical cars for sale, no mileage to trust, a car that does not run, or no price yet: no max bid.',
+  'pk.g.noneNoPrice': 'Fewer than two identical cars for sale or at auction lately, no mileage to trust, a car that does not run, or no price yet: no max bid.',
   'h.eaWhat': 'Lots close one by one',
   // How bids are made, online or in person in the hall (WayTags), and the two parts of the sales page.
   'way.online': 'Online',
@@ -171,7 +171,7 @@ export const EN_H = {
   // The method page: recent sales (screens/Method.tsx)
   'me.recent.t': 'Recent sales',
   'me.recent.d':
-    'Cars identical to this one (the same model, built at most a year apart, with a similar mileage) and what became of them. At auction: the cars of Emirates Auction and Al Wataneya, with their last bid as Raynlens read it at the close; the seller still has to approve the sale, and Marhaba publishes no prices. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with: they change no number of the analysis.',
+    'Cars identical to this one (the same model, built at most a year apart, with a similar mileage) and what became of them. At auction: the cars of Emirates Auction and Al Wataneya, with their last bid as Raynlens read it at the close; the seller still has to approve the sale, and Marhaba publishes no prices. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with; they give the max bid only when fewer than two identical cars are for sale.',
   'me.recent.s':
     'Here: {r|zero:no auction result yet|one:# auction result|other:# auction results} and {d|zero:no resale listing gone yet|one:# resale listing gone|other:# resale listings gone}.',
 } as const;
@@ -198,7 +198,7 @@ export const FR_H: Record<HKey, string> = {
   'pk.g.goodHall': "Une marge d'environ 10 % ou plus à la mise à prix.",
   'pk.g.goodBoth': "Une marge d'environ 10 % ou plus à l'enchère actuelle ou à la mise à prix.",
   'pk.g.noneNoPrice':
-    "Moins de deux voitures identiques en vente, pas de kilométrage fiable, une voiture qui ne roule pas, ou pas encore de prix : pas d'enchère max.",
+    "Moins de deux voitures identiques en vente ou aux enchères, pas de kilométrage fiable, une voiture qui ne roule pas, ou pas encore de prix : pas d'enchère max.",
   'h.eaWhat': 'Les lots ferment un par un',
   'way.online': 'En ligne',
   'way.hall': 'En présentiel',
@@ -344,7 +344,7 @@ export const FR_H: Record<HKey, string> = {
   // La page Méthode : ventes récentes (screens/Method.tsx)
   'me.recent.t': 'Ventes récentes',
   'me.recent.d':
-    "Des voitures identiques à celle-ci (même modèle, à un an près, de kilométrage comparable) et ce qu'elles sont devenues. Aux enchères : les voitures d'Emirates Auction et d'Al Wataneya, avec leur dernière enchère lue par Raynlens à la clôture ; la vente reste soumise à l'accord du vendeur, et Marhaba ne publie aucun prix. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer : elles ne changent aucun chiffre de l'analyse.",
+    "Des voitures identiques à celle-ci (même modèle, à un an près, de kilométrage comparable) et ce qu'elles sont devenues. Aux enchères : les voitures d'Emirates Auction et d'Al Wataneya, avec leur dernière enchère lue par Raynlens à la clôture ; la vente reste soumise à l'accord du vendeur, et Marhaba ne publie aucun prix. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer ; elles ne donnent l'enchère max que s'il y a moins de deux voitures identiques en vente.",
   'me.recent.s':
     "Ici : {r|zero:aucun résultat d'enchères pour l'instant|one:# résultat d'enchères|other:# résultats d'enchères} et {d|zero:aucune annonce de revente partie|one:# annonce de revente partie|other:# annonces de revente parties}.",
 };

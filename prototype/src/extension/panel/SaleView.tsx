@@ -7,7 +7,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
-import { ALL_CARS, carAt, hallOver, isValued, type Car, type Hall } from '../../lib/data';
+import { ALL_CARS, carAt, hallOver, hasAnalysis, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
 import { spellingsOf } from '../../lib/makes';
 import { useEvery } from '../../lib/time';
 import { Icon, SpecsTag, VerdictTag } from '../../components/bits';
@@ -444,10 +444,10 @@ function Selling({
   const { t, f } = useApp();
   // Its value at the amount bid: a car with no price before the sale gets it at the first amount (carAt).
   const v = amount !== null && amount > 0 ? carAt(car, amount) : car;
-  const valued = isValued(v);
+  const max = stopAt(v);
   const locked = !sees(car.id);
   const run = shownRun ?? runOf(car);
-  const over = valued && !locked && amount !== null && amount > v.maxBid;
+  const over = max !== null && !locked && amount !== null && amount > max;
   return (
     <Locked on={locked}>
       <article className={cx('rnow is-bare xs-sell', over && 'is-over')} aria-labelledby="xs-sell-t" aria-live={auto ? 'polite' : undefined}>
@@ -483,8 +483,8 @@ function Selling({
               </div>
             )
           )}
-          {(amount !== null || valued) && <LivePay car={v} atMax={amount === null} />}
-          {valued && amount !== null && <LiveGauge car={v} />}
+          {(amount !== null || max !== null) && <LivePay car={v} atMax={amount === null} />}
+          {(isValued(v) || isUsual(v)) && amount !== null && <LiveGauge car={v} />}
           <LiveTiles car={v} />
         </div>
         <LiveRepairs car={car} />
@@ -586,7 +586,7 @@ function Row({ car, current, past, sees, onPick }: { car: Car; current: boolean;
   const run = runOf(car);
   return (
     <li id={`xs-${car.id}`} className={cx('xs-row', current && 'is-cur', past && 'is-past')}>
-      <Locked on={isValued(car) && !sees(car.id)}>
+      <Locked on={hasAnalysis(car) && !sees(car.id)}>
         <button type="button" className="xs-row__pick" onClick={onPick} aria-current={current ? 'true' : undefined}>
           <span className="xs-row__run num">{run ?? '–'}</span>
           <span className="xs-row__main">
