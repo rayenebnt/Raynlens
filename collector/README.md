@@ -182,6 +182,9 @@ npm test
 | `RESALE_EVERY_S` | 3600 | Intervalle entre deux lectures de Cars24, en secondes |
 | `CS_EVERY_S` | 14400 | Intervalle entre deux lectures complètes de CarSwitch, en secondes ; une lecture arrêtée avant la fin est refaite l'heure suivante |
 | `CS_GAP_MS` | 25000 | Écart entre deux pages de CarSwitch, en millisecondes : plus vite, le site répond par un contrôle anti-robot au bout de 25 à 30 pages |
+| `AW_EVERY_S` | 1800 | Intervalle entre deux lectures d'Al Wataneya (listes, puis fiches dues), en secondes |
+| `AW_BID_EVERY_MIN` | 60 | Âge maximum d'une fiche Al Wataneya en vente, pour son enchère la plus haute, en minutes ; moitié moins dans ses trois dernières heures |
+| `AW_MAX_AGE_H` | 24 | Âge maximum d'une fiche Al Wataneya dont les enchères ne sont pas encore ouvertes, en heures |
 | `EA_CDN_GAP_MS` | 250 | Écart minimum entre deux téléchargements de photos, en millisecondes |
 | `PROTOTYPE_DIR` | `../prototype` | Dossier du prototype, où `npm run snapshot` écrit |
 

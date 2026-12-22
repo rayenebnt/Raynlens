@@ -423,6 +423,8 @@ export interface AwDue {
   auctionId: string;
   endsAt: string | null;
   dataAt: string | null;
+  /** In the "upcoming" tab: no bid can come yet. */
+  upcoming: boolean;
 }
 
 /** An Al Wataneya vehicle as the site may show it: as listed, its data and report, and whether its offers closed. */
@@ -551,8 +553,9 @@ export function openStore(path: string) {
       data_at = CASE WHEN ? THEN NULL ELSE data_at END WHERE lot = ?`),
     awLeft: db.prepare(`SELECT lot, ends_at FROM aw_cars WHERE status = 'open' AND seen_at < ?`),
     awClose: db.prepare('UPDATE aw_cars SET status = ?, closed_at = ?, changed_at = ? WHERE lot = ?'),
-    awDue: db.prepare(`SELECT lot, json_extract(listed, '$.objectId') AS object_id, json_extract(listed, '$.auctionId') AS auction_id, ends_at, data_at
-      FROM aw_cars WHERE status = 'open'`),
+    awDue: db.prepare(`SELECT lot, json_extract(listed, '$.objectId') AS object_id, json_extract(listed, '$.auctionId') AS auction_id, ends_at, data_at,
+      json_extract(listed, '$.upcoming') AS upcoming FROM aw_cars WHERE status = 'open'`),
+    awWithBid: db.prepare(`SELECT COUNT(*) AS n FROM aw_cars WHERE status = 'open' AND ends_at > ? AND json_extract(data, '$.highBid') > 0`),
     saveAwData: db.prepare('UPDATE aw_cars SET data = ?, data_at = ? WHERE lot = ?'),
     awReportOf: db.prepare('SELECT url, status, reader FROM aw_reports WHERE lot = ?'),
     saveAwReport: db.prepare(`INSERT INTO aw_reports (lot, url, status, report, reader, read_at) VALUES (?, ?, ?, ?, ?, ?)
@@ -1126,13 +1129,20 @@ export function openStore(path: string) {
 
     /** The vehicles on offer, with when their data were read. */
     awDue(): AwDue[] {
-      return (q.awDue.all() as { lot: number; object_id: string; auction_id: string; ends_at: string | null; data_at: string | null }[]).map((r) => ({
+      type Row = { lot: number; object_id: string; auction_id: string; ends_at: string | null; data_at: string | null; upcoming: number | null };
+      return (q.awDue.all() as Row[]).map((r) => ({
         lot: r.lot,
         objectId: r.object_id,
         auctionId: r.auction_id,
         endsAt: r.ends_at,
         dataAt: r.data_at,
+        upcoming: r.upcoming === 1,
       }));
+    },
+
+    /** The vehicles on offer at `at` whose data, last read, gave a highest bid. */
+    awWithBid(at: string): number {
+      return (q.awWithBid.get(at) as { n: number }).n;
     },
 
     saveAwData(lot: number, data: AwData, at: string): void {

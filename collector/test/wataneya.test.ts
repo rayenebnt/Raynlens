@@ -5,7 +5,7 @@ import { pdfOf } from './pdfs.ts';
 
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.AW_GAP_MS = '1';
-const { awKm, awTime, pullWataneya, readData, readDataResource, readListed, readListPage, readTabs } = await import('../src/wataneya.ts');
+const { awDataDue, awKm, awTime, pullWataneya, readData, readDataResource, readListed, readListPage, readTabs } = await import('../src/wataneya.ts');
 const { readTasjeel, tasjeelDay } = await import('../src/awreport.ts');
 const { openStore } = await import('../src/store.ts');
 const { readFindings } = await import('../src/repairs.ts');
@@ -97,8 +97,8 @@ const noSecret = (what: unknown) => {
 };
 
 test('the times and mileages Al Wataneya gives', () => {
-  assert.equal(awTime('2026-12-21 17:00:00.0'), '2026-12-21T13:00:00.000Z');
-  assert.equal(awTime('2026-12-21 17:15:00'), '2026-12-21T13:15:00.000Z');
+  assert.equal(awTime('2026-12-21 17:00:00.0'), '2026-12-21T17:00:00.000Z');
+  assert.equal(awTime('2026-12-21 17:15:00'), '2026-12-21T17:15:00.000Z');
   assert.equal(awTime(''), null);
   assert.equal(awKm('142718'), 142718);
   assert.equal(awKm('142718 KM', 'KM'), 142718);
@@ -137,8 +137,8 @@ test('a vehicle of a list: its own facts only', () => {
     year: 2017,
     km: 142718,
     yard: 'Mussafah Yard',
-    endsAt: '2026-12-21T13:00:00.000Z',
-    startsAt: '2026-12-16T01:41:47.000Z',
+    endsAt: '2026-12-21T17:00:00.000Z',
+    startsAt: '2026-12-16T05:41:47.000Z',
     minBid: null,
     highBid: null,
     bids: 0,
@@ -174,8 +174,19 @@ test("a vehicle's data: its facts, its photos, the link of its report, nothing a
     photos: [PHOTO('aaaaaaaa-5383-4724-9c2a-000000000000'), PHOTO('bbbbbbbb-5690-4c28-b217-000000000000')],
     report: REPORT,
     generic: false,
+    // Of the bids, the amount only.
+    highBid: 5000,
+    bids: 1,
   });
   noSecret(data);
+  // The highest bid and how many, as the vehicle's own data give them.
+  const bid = readData(JSON.parse(dataAnswer({ max_bid_amount: '80600.0', no_of_bids: '7' })));
+  assert.deepEqual([bid?.highBid, bid?.bids], [80600, 7]);
+  const none = JSON.parse(dataAnswer({ max_bid_amount: '0.00', no_of_bids: '0' }));
+  none.bids = { records: [] };
+  assert.deepEqual([readData(none)?.highBid, readData(none)?.bids], [null, 0]);
+  // An amount no car comes near is not a bid.
+  assert.equal(readData(JSON.parse(dataAnswer({ max_bid_amount: '99999999' })))?.highBid, 5000);
   const generic = readData(
     JSON.parse(dataAnswer({ tax_added: 'No tax', vehicle: '' }, [{ category: 'Documents', file_url: REPORT, file_name: 'Test certificate new.pdf' }])),
   );
@@ -329,11 +340,16 @@ test('a reading keeps the vehicles, reads their data and reports once, and close
   assert.equal(shown.find((c) => c.listed.lot === 111700)?.listed.upcoming, true);
   noSecret(shown);
 
-  // An hour later, nothing changed: no vehicle's data are read again, no report.
+  // Half an hour later, nothing changed: no vehicle's data are read again, no report.
   const s2 = site({ silent: [record(), second], upcoming: [third] }, { [REPORT]: tasjeelPdf() });
-  const r2 = await readAt(store, s2, '2026-12-19T09:00:00Z');
+  const r2 = await readAt(store, s2, '2026-12-19T08:30:00Z');
   assert.equal(r2.read, 0);
   assert.equal(r2.reports, 0);
+  assert.equal(r2.withBid, 3, 'every vehicle the fixture gives a bid');
+  // An hour later, the two on offer are read again for their highest bid; the one whose offers are not open yet is not.
+  const r2b = await readAt(store, site({ silent: [record(), second], upcoming: [third] }, { [REPORT]: tasjeelPdf() }), '2026-12-19T09:00:00Z');
+  assert.equal(r2b.read, 2);
+  assert.equal(r2b.reports, 0);
   assert.equal(r2.added, 0);
   assert.equal(r2.changed, 0);
   // A day later, the vehicles still on offer are read again.
@@ -342,12 +358,28 @@ test('a reading keeps the vehicles, reads their data and reports once, and close
   assert.equal(r3.reports, 0);
 
   // After the close: the two vehicles of the 21st are gone from the lists, closed; the one of the 28th was taken out.
-  const r4 = await readAt(store, site({ silent: [] }), '2026-12-21T15:00:00Z');
+  const r4 = await readAt(store, site({ silent: [] }), '2026-12-21T19:00:00Z');
   assert.equal(r4.closed, 2);
   assert.equal(r4.withdrawn, 1);
   assert.equal(r4.read, 0);
   const after = store.awShownCars('2026-12-01T00:00:00Z');
   assert.deepEqual(after.map((c) => [c.listed.lot, c.status]).sort(), [[111559, 'closed'], [111600, 'closed']]);
+});
+
+test("a vehicle's data are read again every hour while it is on offer, every half hour in its last three hours", () => {
+  const at = (iso: string) => Date.parse(iso);
+  const car = (dataAt: string | null, upcoming = false) => ({ endsAt: '2026-12-22T17:00:00.000Z', dataAt, upcoming });
+  const due = (k: ReturnType<typeof car>, now: string) => awDataDue(k, at(now), 60, 24);
+  assert.equal(due(car(null), '2026-12-22T08:00:00Z'), true, 'never read');
+  assert.equal(due(car('2026-12-22T08:00:00Z'), '2026-12-22T08:40:00Z'), false);
+  assert.equal(due(car('2026-12-22T08:00:00Z'), '2026-12-22T08:55:00Z'), true, 'an hour, read a little early');
+  assert.equal(due(car('2026-12-22T14:30:00Z'), '2026-12-22T14:45:00Z'), false);
+  assert.equal(due(car('2026-12-22T14:30:00Z'), '2026-12-22T14:55:00Z'), true, 'half an hour in its last three hours');
+  assert.equal(due(car('2026-12-22T16:40:00Z'), '2026-12-22T17:00:00Z'), false, 'never once closed');
+  assert.equal(due(car(null), '2026-12-22T17:30:00Z'), false);
+  assert.equal(due(car('2026-12-22T08:00:00Z', true), '2026-12-22T10:00:00Z'), false, 'offers not open yet: a day');
+  assert.equal(due(car('2026-12-21T08:00:00Z', true), '2026-12-22T08:00:00Z'), true);
+  assert.equal(awDataDue({ endsAt: null, dataAt: null, upcoming: false }, at('2026-12-22T08:00:00Z'), 60, 24), false, 'no closing time');
 });
 
 test('a list that does not answer closes nothing', async () => {
@@ -357,7 +389,7 @@ test('a list that does not answer closes nothing', async () => {
   const real = broken.fetchStub;
   const failing = (async (input: string | URL | Request, init?: RequestInit) =>
     String(input).includes('NJcurrent-auctions') ? new Response('not found', { status: 404 }) : real(input, init)) as typeof fetch;
-  const r = await readAt(store, { seen: broken.seen, fetchStub: failing }, '2026-12-21T15:00:00Z');
+  const r = await readAt(store, { seen: broken.seen, fetchStub: failing }, '2026-12-21T19:00:00Z');
   assert.equal(r.complete, false);
   assert.equal(r.closed, 0);
   assert.equal(store.awShownCars('2026-12-01T00:00:00Z')[0]?.status, 'open');
@@ -381,9 +413,9 @@ test('a vehicle as the site shows it: a sealed offer, its fees, deposit, yard an
   assert.equal(v.id, 111559);
   assert.equal(v.title, '2017 Toyota Corolla');
   assert.equal(v.price, null, 'a sealed offer has no price: the offers are hidden');
-  assert.equal(v.endsAt, '2026-12-21T13:00:00.000Z');
+  assert.equal(v.endsAt, '2026-12-21T17:00:00.000Z');
   assert.equal(v.status, undefined);
-  assert.deepEqual(v.tender, { sealed: true, opens: '2026-12-16T01:41:47.000Z', upcoming: false, min: null, government: true });
+  assert.deepEqual(v.tender, { sealed: true, opens: '2026-12-16T05:41:47.000Z', upcoming: false, min: null, government: true });
   assert.equal(v.body, null, '"Light" is a class of vehicle, not a body');
   assert.equal(v.city, 'abudhabi');
   assert.equal(v.km, 142718);
@@ -414,7 +446,7 @@ test('a vehicle as the site shows it: a sealed offer, its fees, deposit, yard an
   assert.equal(onlineView?.price, 7250);
   assert.equal(onlineView?.tender?.sealed, false);
   // After its close it is shown closed.
-  assert.equal(awLotView(car, index, undefined, new Date('2026-12-21T14:00:00Z'))?.status, 'closed');
+  assert.equal(awLotView(car, index, undefined, new Date('2026-12-21T18:00:00Z'))?.status, 'closed');
 
   // Motorbikes, buses, trucks and tankers: by their names, or by their fee (200 a motorbike, 1,000 a heavy vehicle).
   for (const [make, model] of [['Motor Cycle', 'Other'], ['SUNWIN', 'BUS'], ['Toyota', 'Coaster'], ['Mitsubishi', 'FUZO'], ['Hyundai', 'AERO CITY'], ['TANKER', 'Other'], ['Ashok Leyland', 'Falcon'], ['Man', 'Truck']] as const) {
@@ -433,12 +465,12 @@ test('a vehicle as the site shows it: a sealed offer, its fees, deposit, yard an
     store.saveAwData(listed.lot, data, '2026-12-19T07:00:00Z');
     const lots = awShownLots(store, index, { reports: new Map(), typical: () => null, inspected: 0 }, now.getTime()).map(({ view }) => view);
     assert.deepEqual(lots.map((l) => l.id), [111559]);
-    assert.deepEqual(tenderSalesOf(lots, 1, null, now.getTime()), { name: 'Al Wataneya Auctions', at: null, open: 1, cars: 1, closes: [{ at: '2026-12-21T13:00:00.000Z', cars: 1 }] });
-    store.saveAwList([], '2026-12-21T15:00:00Z', true);
+    assert.deepEqual(tenderSalesOf(lots, 1, null, now.getTime()), { name: 'Al Wataneya Auctions', at: null, open: 1, cars: 1, closes: [{ at: '2026-12-21T17:00:00.000Z', cars: 1 }] });
+    store.saveAwList([], '2026-12-21T19:00:00Z', true);
     const later = (iso: string) => awShownLots(store, index, { reports: new Map(), typical: () => null, inspected: 0 }, Date.parse(iso)).map(({ view }) => [view.id, view.status, view.tender?.left]);
-    assert.deepEqual(later('2026-12-22T08:00:00Z'), [[111559, 'closed', '2026-12-21T15:00:00Z']]);
-    assert.deepEqual(later('2027-01-20T12:00:00Z'), [[111559, 'closed', '2026-12-21T15:00:00Z']], 'still kept 30 days after its close');
-    assert.deepEqual(later('2027-01-20T14:00:00Z'), [], 'and no longer after');
+    assert.deepEqual(later('2026-12-22T08:00:00Z'), [[111559, 'closed', '2026-12-21T19:00:00Z']]);
+    assert.deepEqual(later('2027-01-20T16:00:00Z'), [[111559, 'closed', '2026-12-21T19:00:00Z']], 'still kept 30 days after its close');
+    assert.deepEqual(later('2027-01-20T18:00:00Z'), [], 'and no longer after');
     assert.deepEqual(tenderSalesOf([], 0, null, Date.parse('2026-12-22T08:00:00Z')).closes, []);
   } finally {
     store.close();

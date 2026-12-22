@@ -1,24 +1,25 @@
 // Al Wataneya Auctions (alwataneya.ae), Emirates Transport's auction house in Musaffah: government and fleet vehicles,
-// sold by sealed bids ("silent auctions": offers stay hidden until the close, and can be raised, never lowered) and at
-// times in online auctions with visible bids. Read with Al Wataneya's agreement.
+// sold online in timed auctions that close together ("silent auctions": no auctioneer; each vehicle's page shows its
+// highest bid). Read with Al Wataneya's agreement.
 //
 //   its auction pages  /seller-buyer/all-auction/silent-auctions and /vehicles: each gives where its lists are read
 //                      from (its <base href>, and the resources of its "current" and "upcoming" tabs), afresh each time
 //   their lists        the vehicles on offer, 100 a page: make, model, year, mileage, yard, closing time, lot number,
 //                      main photo, and the minimum and highest bids when the auction shows them
-//   a vehicle's data   its own facts (body, fuel, cylinders, doors, colour), the buyer's fee and VAT, its photos, and
-//                      the link of its report: read once, again when the lists show a change, and a day later while it
-//                      is on offer
+//   a vehicle's data   its own facts (body, fuel, cylinders, doors, colour), the buyer's fee and VAT, its photos, the
+//                      link of its report, and its highest bid: read once, again when the lists show a change, then
+//                      every hour while it is on offer and every half hour in its last three hours (awDataDue)
 //   its report         a Tasjeel inspection, when Al Wataneya published one rather than its generic certificate: read
 //                      once (awreport.ts)
 //
 // Only the vehicles' own facts are read, field by field (readListed, readData): never the owner, the chassis number, the
-// documents, the bids or the bidders, nor the other vehicles the page suggests. Of a report, only its condition table and
+// documents or the bidders, nor the other vehicles the page suggests. Of the bids, only the highest amount and how many
+// there were: never who made them. Of a report, only its condition table and
 // three of its fields (awreport.ts). Nothing is kept as it came. Requests go one at a time, two seconds apart (config.ts).
 import { AW_REPORT_READER_VERSION, readTasjeel } from './awreport.ts';
 import { config } from './config.ts';
 import { getBytes, getText } from './http.ts';
-import type { Store } from './store.ts';
+import type { AwDue, Store } from './store.ts';
 
 export const AW_BASE = 'https://alwataneya.ae';
 export const AW_NAME = 'Al Wataneya Auctions';
@@ -96,6 +97,10 @@ export interface AwData {
   report: string | null;
   /** The document at that link is a generic certificate, by its name: it is not read. */
   generic: boolean;
+  /** AED: its highest bid when it has one, the amount only: never who made it. Missing in data read before it was kept. */
+  highBid?: number | null;
+  /** How many bids it had, when Al Wataneya says. */
+  bids?: number | null;
 }
 
 // ---------------------------------------------------------------- reading the answers
@@ -113,6 +118,11 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const positive = (n: number | null) => (n !== null && n > 0 ? n : null);
+/** An amount bid, in AED: none above ten million, which no car of these sales comes near. */
+const bidOf = (v: unknown) => {
+  const n = positive(num(v));
+  return n !== null && n < 10_000_000 ? n : null;
+};
 const parse = (text: unknown): unknown => {
   if (typeof text !== 'string') return text;
   try {
@@ -122,11 +132,14 @@ const parse = (text: unknown): unknown => {
   }
 };
 
-/** A time Al Wataneya gives in Dubai ("2026-12-21 17:00:00.0"), in UTC. */
+/**
+ * A time Al Wataneya gives ("2026-12-22 17:00:00.0"), in UTC: its pages count down to it as a time in UTC (a vehicle that
+ * closes at "17:00:00" shows its timer running out at 21:00 in the UAE).
+ */
 export function awTime(v: unknown): string | null {
   const m = typeof v === 'string' ? /^(\d{4}-\d\d-\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?/.exec(v.trim()) : null;
   if (!m) return null;
-  const d = new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4] ?? '00'}+04:00`);
+  const d = new Date(`${m[1]}T${m[2]}:${m[3]}:${m[4] ?? '00'}Z`);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
@@ -215,6 +228,14 @@ export function readData(answer: unknown): AwData | null {
   const tax = str(meta.tax_added);
   const cylinders = num(meta.no_of_cylinders);
   const doors = num(meta.no_of_doors);
+  // Of the bids, their amounts only: never who made them.
+  const bidList = parse(answer.bids);
+  const amounts = (isObj(bidList) && Array.isArray(bidList.records) ? bidList.records : [])
+    .filter(isObj)
+    .map((b) => bidOf(b.bid_amount ?? b.amount))
+    .filter((n): n is number => n !== null);
+  const highBid = Math.max(bidOf(meta.max_bid_amount) ?? 0, ...amounts);
+  const count = num(meta.no_of_bids);
   return {
     government: /\bgovernment\b/i.test(str(meta.vehicle) ?? ''),
     body: str(meta.body_type),
@@ -230,6 +251,8 @@ export function readData(answer: unknown): AwData | null {
     photos: [...new Set(photos)],
     report,
     generic: !!doc && typeof doc.file_name === 'string' && GENERIC.test(doc.file_name),
+    highBid: highBid > 0 ? highBid : null,
+    bids: count !== null && Number.isInteger(count) && count >= 0 ? Math.max(count, amounts.length) : amounts.length || null,
   };
 }
 
@@ -254,18 +277,40 @@ export interface AwPull {
   open: number;
   /** Vehicles whose data are left for the next reading. */
   left: number;
+  /** Vehicles on offer whose data gave a highest bid. */
+  withBid: number;
   /** Every page of every list was read: the vehicles they no longer show are closed or withdrawn. */
   complete: boolean;
 }
 
 export interface AwOptions {
   now?: () => Date;
-  /** The data of a vehicle on offer are read again after this many hours. */
+  /** The data of a vehicle whose offers are not open yet are read again after this many hours. */
   maxAgeH?: number;
+  /** The data of a vehicle on offer are read again after this many minutes; half as long in its last three hours. */
+  bidEveryMin?: number;
   /** Vehicles whose data are read at most. */
   limit?: number;
   say?: (msg: string) => void;
   stopping?: () => boolean;
+}
+
+/** A vehicle's last three hours, when its data are read twice as often. */
+export const AW_LAST_HOURS_MS = 3 * 3_600_000;
+/** How much sooner than its time a vehicle's data are read: readings come every half hour, and one just short of the hour would wait for the next. */
+const AW_EARLY_MS = 10 * 60_000;
+
+/**
+ * Whether a vehicle's data are due at `now`: never read; on offer and read more than `bidEveryMin` ago (half that in its
+ * last three hours), for its highest bid; offers not open yet and read more than `maxAgeH` ago, for new photos or a report.
+ * Never once its offers closed.
+ */
+export function awDataDue(k: Pick<AwDue, 'endsAt' | 'dataAt' | 'upcoming'>, now: number, bidEveryMin: number, maxAgeH: number): boolean {
+  const ends = k.endsAt === null ? Number.NaN : Date.parse(k.endsAt);
+  if (!(ends > now)) return false;
+  if (k.dataAt === null) return true;
+  const every = k.upcoming ? maxAgeH * 3_600_000 : bidEveryMin * 60_000 * (ends - now <= AW_LAST_HOURS_MS ? 0.5 : 1);
+  return now - Date.parse(k.dataAt) >= every - Math.min(AW_EARLY_MS, every / 3);
 }
 
 /** Reads every list: the vehicles on offer now and those to come. */
@@ -321,9 +366,10 @@ export async function pullWataneya(store: Store, o: AwOptions = {}): Promise<AwP
   const now = o.now ?? (() => new Date());
   const say = o.say ?? (() => undefined);
   const stopping = o.stopping ?? (() => false);
-  const maxAgeMs = (o.maxAgeH ?? config.awMaxAgeH) * 3_600_000;
+  const maxAgeH = o.maxAgeH ?? config.awMaxAgeH;
+  const bidEveryMin = o.bidEveryMin ?? config.awBidEveryMin;
   const iso = () => now().toISOString();
-  const res: AwPull = { pages: 0, listed: 0, added: 0, changed: 0, closed: 0, withdrawn: 0, read: 0, reports: 0, open: 0, left: 0, complete: false };
+  const res: AwPull = { pages: 0, listed: 0, added: 0, changed: 0, closed: 0, withdrawn: 0, read: 0, reports: 0, open: 0, left: 0, withBid: 0, complete: false };
 
   const lists = await readLists(stopping);
   res.pages = lists.pages;
@@ -338,7 +384,7 @@ export async function pullWataneya(store: Store, o: AwOptions = {}): Promise<AwP
   const t = now().getTime();
   const due = store
     .awDue()
-    .filter((k) => k.endsAt !== null && Date.parse(k.endsAt) > t && (k.dataAt === null || t - Date.parse(k.dataAt) > maxAgeMs))
+    .filter((k) => awDataDue(k, t, bidEveryMin, maxAgeH))
     .sort((a, b) => Number(a.dataAt !== null) - Number(b.dataAt !== null) || (a.endsAt ?? '').localeCompare(b.endsAt ?? '') || a.lot - b.lot);
   const limit = o.limit ?? Number.POSITIVE_INFINITY;
   // Where the data are read from, from the first vehicle page that names it (one page each reading).
@@ -379,5 +425,6 @@ export async function pullWataneya(store: Store, o: AwOptions = {}): Promise<AwP
   }
   res.left = Math.max(0, due.length - res.read);
   res.open = store.awOpenCount(iso());
+  res.withBid = store.awWithBid(iso());
   return res;
 }
