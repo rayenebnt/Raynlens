@@ -82,19 +82,28 @@ test('a Patrol Safari is a model of its own, whether the site writes it in the m
   assert.equal(key('PATROL', 'LE Platinum • 5.6 L'), carKey('Nissan', 'Patrol'));
 });
 
-test('mileage bands of 50,000 km, and a mileage that can be believed', () => {
+test('mileage bands of 50,000 km, a single one from 200,000 km, and a mileage that can be believed', () => {
   assert.deepEqual([0, 49_999, 50_000, 99_999, 100_000, 149_999].map(kmBand), [0, 0, 1, 1, 2, 2]);
+  assert.deepEqual([199_999, 200_000, 249_999, 250_000, 900_000].map(kmBand), [3, 4, 4, 4, 4]);
   const now = new Date('2026-12-19T00:00:00.000Z');
   assert.equal(believable(500, 2026, now), true, 'a new car');
   assert.equal(believable(500, 2024, now), false, 'a meter not read, or replaced');
   assert.equal(believable(1_000, 2015, now), true);
   assert.equal(believable(null, 2020, now), false);
+  assert.equal(believable(1_000_000, 2008, now), true);
+  assert.equal(believable(2_150_000, 2008, now), false, 'a typing error');
+  assert.equal(believable(480_000, 2023, now), true, 'a taxi');
+  assert.equal(believable(520_000, 2023, now), false, 'more than a taxi does in its life: 52,000 km');
+  assert.equal(believable(60_000, 2027, now), true, 'next year\'s model');
 });
 
 test('a price brought to the lot year and mileage', () => {
   assert.equal(Math.round(adjust(100_000, 2021, 2020, 50_000, 50_000)), 88_000, 'a car one year newer is worth more than the lot');
   assert.equal(Math.round(adjust(100_000, 2019, 2020, 50_000, 50_000)), 113_636);
   assert.equal(Math.round(adjust(100_000, 2020, 2020, 120_000, 80_000)), 106_000, '40,000 km more on the identical car');
+  assert.equal(Math.round(adjust(100_000, 2020, 2020, 210_000, 290_000)), 88_000);
+  assert.equal(Math.round(adjust(100_000, 2020, 2020, 210_000, 600_000)), 85_000, 'for 100,000 km at most');
+  assert.equal(Math.round(adjust(100_000, 2020, 2020, 600_000, 210_000)), 115_000);
 });
 
 const car = (id: string, year: number, km: number | null, price: number, make = 'NISSAN', model = 'PATROL', goneAt?: string): ResaleListing => ({
@@ -121,6 +130,23 @@ test('the resale value is the median of the identical cars, brought to the lot',
   assert.deepEqual(v.notes, []);
   assert.deepEqual(v.comps.map((c) => c.id), ['a', 'b', 'c', 'f', 'd', 'e'], 'every identical car, the same year first, then the closest mileage');
   assert.ok((v.low ?? 0) <= (v.value ?? 0) && (v.value ?? 0) <= (v.high ?? 0));
+});
+
+test('from 200,000 km, every car of the model is in the same band', () => {
+  const index = indexListings([
+    car('a', 2019, 210_000, 80_000), car('b', 2019, 280_000, 70_000), car('c', 2018, 320_000, 60_000),
+    car('band', 2019, 199_000, 90_000), car('typo', 2019, 2_600_000, 75_000),
+  ]);
+  const v = resaleValue(lot({ km: 260_000 }), index);
+  assert.deepEqual(v.comps.map((c) => c.id), ['b', 'a', 'c'], 'neither one under 200,000 km, nor a mileage that cannot be');
+  // 72,100 (20,000 km more); 74,000 (50,000 km less); 74,318 (brought to 2019, 60,000 km more): the median is 74,000.
+  assert.deepEqual([v.value, v.conf, v.notes], [74_000, 'medium', []]);
+  assert.equal(resaleValue(lot({ km: 199_000 }), index).none, 'not_enough', 'a car under 200,000 km is not compared with them');
+  // From 300,000 km, the confidence is low, whatever the number of identical cars.
+  const far = resaleValue(lot({ km: 450_000 }), index);
+  assert.deepEqual([far.count, far.conf, far.notes], [3, 'low', ['high_km']]);
+  assert.equal(resaleValue(lot({ km: 299_999 }), index).conf, 'medium');
+  assert.equal(resaleValue(lot({ km: 1_450_000 }), index).none, 'no_km', 'no mileage to trust');
 });
 
 test('two identical cars give a price with a low confidence; an imported car sells for less', () => {

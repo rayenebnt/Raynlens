@@ -188,7 +188,7 @@ export const EN_S = {
   'faq.1.a': 'No. Raynlens is an independent service, not affiliated with any auction house. You bid on the auction house site, as usual.',
   'faq.2.q': 'Where do the estimates come from?',
   'faq.2.a':
-    "The resale value comes from identical cars for sale on Cars24 and CarSwitch: the same model, built at most a year apart, in the same band of 50,000 km; their asking prices are brought to the year and mileage of the car. With fewer than two, Raynlens gives no price. The costs come from the lot's own terms: fees, VAT and loading, plus our estimates of the transfer and the transport. Repairs come from the lot's inspection report, priced from published UAE prices; without a report, from inspected cars like it.",
+    "The resale value comes from identical cars for sale on Cars24 and CarSwitch: the same model, built at most a year apart, with a similar mileage; their asking prices are brought to the year and mileage of the car. With fewer than two, Raynlens gives no price. The costs come from the lot's own terms: fees, VAT and loading, plus our estimates of the transfer and the transport. Repairs come from the lot's inspection report, priced from published UAE prices; without a report, from inspected cars like it.",
   'faq.3.q': 'How sure are the numbers?',
   'faq.3.a':
     'They are estimates. Each analysis shows a confidence level, based on how many identical cars are for sale; with fewer than two, there is no price. Check the car before you bid.',
@@ -396,7 +396,7 @@ export const FR_S: Record<SKey, string> = {
   'faq.1.a': "Non. Raynlens est un service indépendant, non affilié aux maisons de vente. Vous enchérissez sur le site de la maison de vente, comme d'habitude.",
   'faq.2.q': "D'où viennent les estimations ?",
   'faq.2.a':
-    "La valeur de revente vient des voitures identiques en vente sur Cars24 et CarSwitch : même modèle, à un an près, dans la même tranche de 50 000 km ; leurs prix demandés sont ramenés à l'année et au kilométrage de la voiture. S'il y en a moins de deux, Raynlens ne donne pas de prix. Les frais viennent des conditions du lot : commission, TVA et chargement, plus nos estimations du transfert et du transport. Les réparations viennent du rapport d'inspection du lot, chiffrées avec des prix publiés aux Émirats ; sans rapport, de voitures inspectées comparables.",
+    "La valeur de revente vient des voitures identiques en vente sur Cars24 et CarSwitch : même modèle, à un an près, de kilométrage comparable ; leurs prix demandés sont ramenés à l'année et au kilométrage de la voiture. S'il y en a moins de deux, Raynlens ne donne pas de prix. Les frais viennent des conditions du lot : commission, TVA et chargement, plus nos estimations du transfert et du transport. Les réparations viennent du rapport d'inspection du lot, chiffrées avec des prix publiés aux Émirats ; sans rapport, de voitures inspectées comparables.",
   'faq.3.q': 'Les chiffres sont-ils sûrs ?',
   'faq.3.a':
     "Ce sont des estimations. Chaque analyse affiche un niveau de confiance, selon le nombre de voitures identiques en vente ; s'il y en a moins de deux, pas de prix. Vérifiez la voiture avant d'enchérir.",

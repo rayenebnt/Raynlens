@@ -1,5 +1,5 @@
 // How cars identical to a lot sold lately (the same model, built the same year or one year apart, in the same band of
-// 50,000 km: compare.ts), in the words each source allows:
+// mileage: compare.ts), in the words each source allows:
 //
 //   - Emirates Auction lots followed to their end, with their last bid when they closed. That is not a confirmed sale
 //     price: the sale stays subject to the seller's approval, and Emirates Auction publishes no final price.
@@ -228,8 +228,8 @@ const imported = (s: Specs) => s === 'us' || s === 'imported';
 
 /**
  * The sales of one kind identical to the lot: its model (already picked), built the same year or one year apart, in the
- * same band of 50,000 km; of its specs (GCC or imported) when there are enough of them. Closest first: in years, then in
- * mileage, then the latest.
+ * same band of mileage (compare.ts kmBand); of its specs (GCC or imported) when there are enough of them. Closest first:
+ * in years, then in mileage, then the latest.
  */
 function like<T extends { year: number; km: number | null; specs?: Specs }>(
   all: T[],

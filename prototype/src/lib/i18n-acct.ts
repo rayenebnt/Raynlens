@@ -187,10 +187,10 @@ export const EN_A = {
   'me.numSub': 'Example: lot {id}, {name}.',
   'me.resale.t': 'Resale value',
   'me.resale.d':
-    "What the car should sell for once bought: the median asking price of identical cars for sale on Cars24 and CarSwitch, brought to the lot's year and mileage. Identical means the same make and model, built at most a year apart, in the same band of 50,000 km. At least two are needed: with fewer, there is no price and no max bid; Raynlens does not guess.",
+    "What the car should sell for once bought: the median asking price of identical cars for sale on Cars24 and CarSwitch, brought to the lot's year and mileage. Identical means the same make and model, built at most a year apart, in the same mileage group. At least two are needed: with fewer, there is no price and no max bid; Raynlens does not guess.",
   'me.resale.s': 'Here, from {n|one:# identical car|other:# identical cars}: {aed}.',
   'me.match.t': 'How we compare',
-  'me.match.d': "Prices are brought to the lot's year and mileage: 12% a year, 1.5% per 10,000 km. The bands of 50,000 km run from 0 to 50,000, 50,000 to 100,000, and so on. A car sold under another name in another market is the same model: an American Nissan Rogue is the X‑Trail sold here, a Kia Sedona the Carnival. Without a mileage to trust, there is no price. Listings sold in the last six months still count. Imported cars count 15% less.",
+  'me.match.d': "Prices are brought to the lot's year and mileage: 12% a year, 1.5% per 10,000 km (15% at most). The mileage groups: 0 to 50,000 km, 50,000 to 100,000, 100,000 to 150,000, 150,000 to 200,000, then a single group from 200,000 km. A car sold under another name in another market is the same model: an American Nissan Rogue is the X‑Trail sold here, a Kia Sedona the Carnival. Without a mileage to trust, there is no price. Listings sold in the last six months still count. Imported cars count 15% less.",
   'me.likely.t': 'Likely hammer price',
   'me.likely.d': 'What the car should sell for at this auction. Emirates Auction does not publish its past hammer prices: Raynlens records them from {date}, and the likely price will come with the first months of results.',
   'me.likely.s': 'Here: not yet. The first hammer prices are being recorded.',
@@ -211,7 +211,7 @@ export const EN_A = {
   'me.total.s': 'Here, at the current bid: {aed}.',
   'me.conf.t': 'Confidence',
   'me.conf.d':
-    'What the resale value rests on. High: at least 6 identical cars for sale. Medium: 3 to 5. Low: 2. One level less when the car is imported, or the lot reports an accident or a cancelled insurance; low after a flood or with an engine that does not start. With low confidence, the verdict never goes as far as “Good deal”.',
+    'What the resale value rests on. High: at least 6 identical cars for sale. Medium: 3 to 5. Low: 2. One level less when the car is imported, or the lot reports an accident or a cancelled insurance; low from 300,000 km, after a flood or with an engine that does not start. With low confidence, the verdict never goes as far as “Good deal”.',
   'me.conf.s': 'Here: {conf}.',
 
   'me.trackT': 'Our accuracy',
@@ -446,10 +446,10 @@ export const FR_A: Record<AKey, string> = {
   'me.numSub': 'Exemple : lot {id}, {name}.',
   'me.resale.t': 'Valeur de revente',
   'me.resale.d':
-    "Le prix auquel la voiture devrait se revendre : la médiane des prix demandés pour les voitures identiques en vente sur Cars24 et CarSwitch, ramenés à l'année et au kilométrage du lot. Identique veut dire même marque et même modèle, à un an près, dans la même tranche de 50 000 km. Il en faut au moins deux : sinon, pas de prix ni d'enchère max ; Raynlens ne devine pas.",
+    "Le prix auquel la voiture devrait se revendre : la médiane des prix demandés pour les voitures identiques en vente sur Cars24 et CarSwitch, ramenés à l'année et au kilométrage du lot. Identique veut dire même marque et même modèle, à un an près, dans le même groupe de kilométrage. Il en faut au moins deux : sinon, pas de prix ni d'enchère max ; Raynlens ne devine pas.",
   'me.resale.s': 'Ici, à partir de {n|one:# voiture identique|other:# voitures identiques} : {aed}.',
   'me.match.t': 'Comment nous comparons',
-  'me.match.d': "Les prix sont ramenés à l'année et au kilométrage du lot : 12 % par an, 1,5 % par 10 000 km. Les tranches de 50 000 km vont de 0 à 50 000, de 50 000 à 100 000, etc. Une voiture vendue sous un autre nom dans un autre pays est le même modèle : un Nissan Rogue américain est le X‑Trail vendu ici, un Kia Sedona le Carnival. Sans kilométrage fiable, pas de prix. Les annonces vendues depuis moins de six mois comptent encore. Les voitures importées comptent 15 % de moins.",
+  'me.match.d': "Les prix sont ramenés à l'année et au kilométrage du lot : 12 % par an, 1,5 % par 10 000 km (15 % au plus). Les groupes de kilométrage : de 0 à 50 000 km, de 50 000 à 100 000, de 100 000 à 150 000, de 150 000 à 200 000, puis un seul groupe à partir de 200 000 km. Une voiture vendue sous un autre nom dans un autre pays est le même modèle : un Nissan Rogue américain est le X‑Trail vendu ici, un Kia Sedona le Carnival. Sans kilométrage fiable, pas de prix. Les annonces vendues depuis moins de six mois comptent encore. Les voitures importées comptent 15 % de moins.",
   'me.likely.t': "Prix d'adjudication probable",
   'me.likely.d': "Le prix auquel la voiture devrait partir à cette vente. Emirates Auction ne publie pas ses prix d'adjudication passés : Raynlens les relève depuis le {date}, et le prix probable viendra avec les premiers mois de résultats.",
   'me.likely.s': "Ici : pas encore. Les premiers prix d'adjudication sont en cours de relevé.",
@@ -470,7 +470,7 @@ export const FR_A: Record<AKey, string> = {
   'me.total.s': "Ici, à l'enchère actuelle : {aed}.",
   'me.conf.t': 'Niveau de confiance',
   'me.conf.d':
-    "Ce sur quoi repose la valeur de revente. Élevée : au moins 6 voitures identiques en vente. Moyenne : 3 à 5. Faible : 2. Un niveau de moins quand la voiture est importée, ou que le lot signale un accident ou une assurance annulée ; faible après une inondation ou avec un moteur qui ne démarre pas. Avec une confiance faible, le verdict ne va jamais jusqu'à « Bonne affaire ».",
+    "Ce sur quoi repose la valeur de revente. Élevée : au moins 6 voitures identiques en vente. Moyenne : 3 à 5. Faible : 2. Un niveau de moins quand la voiture est importée, ou que le lot signale un accident ou une assurance annulée ; faible à partir de 300 000 km, après une inondation ou avec un moteur qui ne démarre pas. Avec une confiance faible, le verdict ne va jamais jusqu'à « Bonne affaire ».",
   'me.conf.s': 'Ici : {conf}.',
 
   'me.trackT': 'Notre précision',

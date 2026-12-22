@@ -96,20 +96,22 @@ export interface Fees {
 export type Confidence = 'high' | 'medium' | 'low';
 /**
  * A value compares a car with identical cars for sale only: the same make and model, built at most a year apart
- * (IDENTICAL_YEARS), in the same band of 50,000 km (KM_BAND). no_km: the auction gives no mileage to trust, so no band;
+ * (IDENTICAL_YEARS), in the same band of mileage (identicalTo). no_km: the auction gives no mileage to trust, so no band;
  * not_enough: fewer than two identical cars for sale (`count` and `comps` hold the one there is). no_price: the site's own
  * reason, for a car of a live sale with no price yet (no starting price, no bid); no_bid: an Al Wataneya vehicle with no
  * bid yet: its value gives the highest bid to make.
  */
 export type NoValue = 'unknown_car' | 'not_comparable' | 'no_km' | 'not_enough' | 'no_price' | 'no_bid';
-export type ValueNote = 'imported' | 'condition' | 'few' | 'flood' | 'no_start';
+export type ValueNote = 'imported' | 'condition' | 'few' | 'high_km' | 'flood' | 'no_start';
 
+/** Bands of mileage 50,000 km wide, then a single one from 200,000 km (collector/src/compare.ts). */
 export const KM_BAND = 50_000;
+export const KM_TOP = 200_000;
 export const IDENTICAL_YEARS = 1;
-/** The cars identical to one built in `year` with `km` on the clock: their years and their band of mileage. */
+/** The cars identical to one built in `year` with `km` on the clock: their years and their band of mileage (k2 null: no end). */
 export function identicalTo(year: number, km: number) {
-  const k1 = Math.floor(km / KM_BAND) * KM_BAND;
-  return { y1: year - IDENTICAL_YEARS, y2: year + IDENTICAL_YEARS, k1, k2: k1 + KM_BAND };
+  const k1 = Math.floor(Math.min(km, KM_TOP) / KM_BAND) * KM_BAND;
+  return { y1: year - IDENTICAL_YEARS, y2: year + IDENTICAL_YEARS, k1, k2: k1 === KM_TOP ? null : k1 + KM_BAND };
 }
 
 /** The used-car sites whose asking prices the values compare with. */

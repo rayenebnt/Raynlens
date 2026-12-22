@@ -92,7 +92,7 @@ test('a result is a running car closed with a bid and followed to its end', () =
   assert.equal(resultOf(lot(1, { flags: '["accident"]' }))?.accident, true);
 });
 
-test('recent sales: identical cars only (the same model, one year apart at most, the same band of 50,000 km)', () => {
+test('recent sales: identical cars only (the same model, one year apart at most, the same band of mileage)', () => {
   const closed = [
     lot(1, { year: 2019, odometer_km: 140_000, final_price: 90_000 }),
     lot(2, { year: 2020, odometer_km: 100_000, final_price: 105_000 }),
@@ -113,6 +113,9 @@ test('recent sales: identical cars only (the same model, one year apart at most,
   assert.equal(r?.high, 105_000);
   // A single identical sale is shown too: it is a fact, not a price.
   assert.deepEqual(recentSales(patrol({ year: 2021 }), index, NOW)?.results.map((x) => x.id), [2]);
+  // From 200,000 km, one band for all.
+  const old = indexRecent([lot(8, { odometer_km: 330_000 }), lot(9, { odometer_km: 205_000 }), lot(10, { odometer_km: 199_000 })], [], NOW);
+  assert.deepEqual(recentSales(patrol({ km: 260_000 }), old, NOW)?.results.map((x) => x.id), [9, 8]);
 });
 
 test('recent sales keep to the specs of the lot when there are enough of them, and show four', () => {

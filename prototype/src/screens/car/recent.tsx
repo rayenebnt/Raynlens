@@ -5,10 +5,10 @@ import { houseShort } from '../../lib/house';
 import { dayIdOf } from '../../lib/sales';
 import { Hide, Tpl } from '../../components/lock';
 import { RESALE_NAMES } from '../../lib/snapshot';
-import { sameAs } from './parts';
+import { sameAs } from '../../lib/same';
 
 // How cars identical to this one sold lately (collector/src/recent.ts): the same model, built at most a year apart, in
-// the same band of 50,000 km. In the words each source allows: a car whose auction ended, on Emirates Auction or Al
+// the same band of mileage. In the words each source allows: a car whose auction ended, on Emirates Auction or Al
 // Wataneya, gives its last bid, not a confirmed sale (the seller still has to approve it), and "at least" that much when it
 // was read just before the close; a listing that left a resale site (Cars24, CarSwitch) was sold or taken down, most likely
 // sold when a buyer had reserved it. Everyone sees them, the visitor included: only the car's own max bid stays for the paid
@@ -40,7 +40,7 @@ export function RecentSales({ car }: { car: Car }) {
           {t('rs.title')}
         </h2>
       </div>
-      <p className="rsales__sub">{t('rs.sub', sameAs(car, f))}</p>
+      <p className="rsales__sub">{t('rs.sub', sameAs(car, t, f))}</p>
 
       {nResults > 0 && (
         <div className="blk">

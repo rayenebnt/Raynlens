@@ -140,7 +140,7 @@ export const EN_H = {
   'b.payMh': 'Pay in full within 7 days of the sale. From the 11th day, storage costs 25 AED a day.',
   // Recent sales of cars identical to this one (screens/car/recent.tsx)
   'rs.title': 'Recent sales',
-  'rs.sub': 'Cars identical to this one: {name} from {y1} to {y2}, with {k1} to {k2} km.',
+  'rs.sub': 'Cars identical to this one: {name} from {y1} to {y2}, {kms}.',
   'rs.auction': 'At auction',
   'rs.auctionCap': 'Auction results of identical cars',
   'rs.auctionOne': 'An identical car closed at this price.',
@@ -171,7 +171,7 @@ export const EN_H = {
   // The method page: recent sales (screens/Method.tsx)
   'me.recent.t': 'Recent sales',
   'me.recent.d':
-    'Cars identical to this one (the same model, built at most a year apart, in the same band of 50,000 km) and what became of them. At auction: the cars of Emirates Auction and Al Wataneya, with their last bid as Raynlens read it at the close; the seller still has to approve the sale, and Marhaba publishes no prices. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with: they change no number of the analysis.',
+    'Cars identical to this one (the same model, built at most a year apart, with a similar mileage) and what became of them. At auction: the cars of Emirates Auction and Al Wataneya, with their last bid as Raynlens read it at the close; the seller still has to approve the sale, and Marhaba publishes no prices. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with: they change no number of the analysis.',
   'me.recent.s':
     'Here: {r|zero:no auction result yet|one:# auction result|other:# auction results} and {d|zero:no resale listing gone yet|one:# resale listing gone|other:# resale listings gone}.',
 } as const;
@@ -312,7 +312,7 @@ export const FR_H: Record<HKey, string> = {
   'b.payMh': 'Paiement complet sous 7 jours après la vente. À partir du 11e jour, le gardiennage coûte 25 AED par jour.',
   // Ventes récentes de voitures identiques à celle-ci (screens/car/recent.tsx)
   'rs.title': 'Ventes récentes',
-  'rs.sub': 'Des voitures identiques à celle-ci : {name} de {y1} à {y2}, entre {k1} et {k2} km.',
+  'rs.sub': 'Des voitures identiques à celle-ci : {name} de {y1} à {y2}, {kms}.',
   'rs.auction': 'Aux enchères',
   'rs.auctionCap': "Résultats d'enchères de voitures identiques",
   'rs.auctionOne': "Une voiture identique s'est arrêtée à ce prix.",
@@ -344,7 +344,7 @@ export const FR_H: Record<HKey, string> = {
   // La page Méthode : ventes récentes (screens/Method.tsx)
   'me.recent.t': 'Ventes récentes',
   'me.recent.d':
-    "Des voitures identiques à celle-ci (même modèle, à un an près, dans la même tranche de 50 000 km) et ce qu'elles sont devenues. Aux enchères : les voitures d'Emirates Auction et d'Al Wataneya, avec leur dernière enchère lue par Raynlens à la clôture ; la vente reste soumise à l'accord du vendeur, et Marhaba ne publie aucun prix. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer : elles ne changent aucun chiffre de l'analyse.",
+    "Des voitures identiques à celle-ci (même modèle, à un an près, de kilométrage comparable) et ce qu'elles sont devenues. Aux enchères : les voitures d'Emirates Auction et d'Al Wataneya, avec leur dernière enchère lue par Raynlens à la clôture ; la vente reste soumise à l'accord du vendeur, et Marhaba ne publie aucun prix. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer : elles ne changent aucun chiffre de l'analyse.",
   'me.recent.s':
     "Ici : {r|zero:aucun résultat d'enchères pour l'instant|one:# résultat d'enchères|other:# résultats d'enchères} et {d|zero:aucune annonce de revente partie|one:# annonce de revente partie|other:# annonces de revente parties}.",
 };

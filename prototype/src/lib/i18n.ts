@@ -175,7 +175,7 @@ const en = {
   'b.title': 'How we got these numbers',
   'b.resale': 'Resale value',
   'b.resaleHow':
-    "Median asking price of {n|one:# identical car|other:# identical cars} for sale on Cars24 and CarSwitch: {name} from {y1} to {y2}, with {k1} to {k2} km. Each price is brought to this car's year and mileage. Range: {low} to {high}.",
+    "Median asking price of {n|one:# identical car|other:# identical cars} for sale on Cars24 and CarSwitch: {name} from {y1} to {y2}, {kms}. Each price is brought to this car's year and mileage. Range: {low} to {high}.",
   'b.compsCap': 'Identical cars for sale',
   'th.listing': 'Listing',
   'th.year': 'Year',
@@ -212,6 +212,7 @@ const en = {
   'w.km.d': '{km}: buyers negotiate harder above 150,000 km.',
   'w.conf.t': 'Low confidence',
   'w.conf.d': 'Only {c|one:# identical car|other:# identical cars} for sale: treat this value with care.',
+  'w.conf.km': 'With 300,000 km or more, the price is less sure: treat this value with care.',
   'w.conf.other': 'Its specs or its history make the value less sure (see the calculation): treat it with care.',
   'ok.title': 'In its favour',
   'ok.gcc': 'GCC specs',
@@ -373,7 +374,7 @@ const fr: Record<Key, string> = {
   'b.title': 'Le détail du calcul',
   'b.resale': 'Valeur de revente',
   'b.resaleHow':
-    "Médiane des prix demandés pour {n|one:# voiture identique|other:# voitures identiques} en vente sur Cars24 et CarSwitch : {name} de {y1} à {y2}, entre {k1} et {k2} km. Chaque prix est ramené à l'année et au kilométrage de celle-ci. Fourchette : {low} à {high}.",
+    "Médiane des prix demandés pour {n|one:# voiture identique|other:# voitures identiques} en vente sur Cars24 et CarSwitch : {name} de {y1} à {y2}, {kms}. Chaque prix est ramené à l'année et au kilométrage de celle-ci. Fourchette : {low} à {high}.",
   'b.compsCap': 'Voitures identiques en vente',
   'th.listing': 'Annonce',
   'th.year': 'Année',
@@ -410,6 +411,7 @@ const fr: Record<Key, string> = {
   'w.km.d': '{km} : les acheteurs négocient davantage au-delà de 150 000 km.',
   'w.conf.t': 'Confiance faible',
   'w.conf.d': 'Seulement {c|one:# voiture identique|other:# voitures identiques} en vente : valeur à prendre avec prudence.',
+  'w.conf.km': 'À partir de 300 000 km, le prix est moins sûr : valeur à prendre avec prudence.',
   'w.conf.other': 'Ses spécifications ou ses antécédents rendent la valeur moins sûre (voir le calcul) : à prendre avec prudence.',
   'ok.title': 'En sa faveur',
   'ok.gcc': 'Normes GCC',

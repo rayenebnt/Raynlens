@@ -5,11 +5,12 @@ import type { RepairRisk } from './repairs.ts';
 /**
  * Resale value of an auction lot, from identical cars for sale on resale sites.
  *
- * Identical: the same make and model, built the same year or one year apart, with a mileage in the same band of 50,000 km
- * (under 50,000 km, 50,000 to 99,999 km, and so on). At least two identical cars are needed: with fewer, there is no
- * reliable price, and none is given. Each identical car's price is brought to the lot's year and mileage, then the value
- * is the median of those prices. Listings that left the site recently still count: their price was a real asking price.
- * The rules are simple on purpose, so that a buyer can check them by hand.
+ * Identical: the same make and model, built the same year or one year apart, with a mileage in the same band: 50,000 km
+ * wide under 200,000 km (0 to 49,999 km, 50,000 to 99,999 km, and so on), then a single one, 200,000 km and more. At least
+ * two identical cars are needed: with fewer, there is no reliable price, and none is given. Each identical car's price is
+ * brought to the lot's year and mileage, then the value is the median of those prices. Listings that left the site
+ * recently still count: their price was a real asking price. The rules are simple on purpose, so that a buyer can check
+ * them by hand.
  */
 
 /**
@@ -17,10 +18,30 @@ import type { RepairRisk } from './repairs.ts';
  * across years (12.7 % in 2026).
  */
 export const PER_YEAR = 0.12;
-/** Price change per 10,000 km: at most 7.5 % within a band. */
+/** Price change per 10,000 km: at most 7.5 % within a band of 50,000 km. */
 export const PER_10K_KM = 0.015;
+/**
+ * The mileage a price is corrected for, at most (15 %): cars of the last band can be further apart than that, and an old
+ * car's price no longer falls with every kilometre.
+ */
+export const KM_APART = 100_000;
 /** Mileage bands: a car is compared only with cars of its band (0 to 49,999 km, 50,000 to 99,999 km…). */
 export const KM_BAND = 50_000;
+/**
+ * From this mileage, a single band: six in ten of the auction cars without a price are above it, but only one in seven of
+ * the cars for sale, so that bands of 50,000 km seldom held two identical cars. On the listings above it, the single band
+ * gives a price as close to the asking price as the bands did: half of them within 13 %.
+ */
+export const KM_TOP = 200_000;
+/** From this mileage, hardly any car is for sale: the value is less sure, whatever the number of identical cars. */
+export const KM_UNSURE = 300_000;
+/**
+ * A mileage above one of these is a typing error (515,000 km for 51,500): in all, and for each year since the car was
+ * built. The taxis and vans at auction do up to 122,000 km a year. In a single band, such a listing would stand among the
+ * identical cars, at the price of a car that has hardly driven.
+ */
+export const KM_MAX = 1_000_000;
+export const KM_MAX_YEAR = 125_000;
 /** Years apart, at most. */
 export const YEARS = 1;
 /** Identical cars needed for a price. */
@@ -79,6 +100,8 @@ export type ValueNote =
   | 'condition'
   /** Two identical cars only. */
   | 'few'
+  /** A mileage of KM_UNSURE or more. */
+  | 'high_km'
   /** The inspection report shows signs of a flood: damage no repair price covers, and a car that sells for less. */
   | 'flood'
   /** The engine did not start at the inspection: what it needs is not known. */
@@ -212,15 +235,17 @@ export function listingModel(l: Pick<ResaleListing, 'make' | 'model' | 'variant'
   return carKey(l.make, l.model) === 'NISSAN|PATROL' && /\bsafari\b/i.test(l.variant ?? '') ? `${l.model} Safari` : l.model;
 }
 
-/** The band of a mileage: 0 under 50,000 km, 1 from 50,000 to 99,999 km… */
-export const kmBand = (km: number) => Math.floor(km / KM_BAND);
+/** The band of a mileage: 0 under 50,000 km, 1 from 50,000 to 99,999 km… and 4 from 200,000 km, whatever the mileage. */
+export const kmBand = (km: number) => Math.floor(Math.min(km, KM_TOP) / KM_BAND);
 
 /**
- * A mileage that can be believed: known, and not under 1,000 km on a car two years old or more (a meter not read, or
- * replaced).
+ * A mileage that can be believed: known, not under 1,000 km on a car two years old or more (a meter not read, or
+ * replaced), and not a typing error (KM_MAX; a model year is on the road from the year before).
  */
 export function believable(km: number | null, year: number, now = new Date()): km is number {
-  return km !== null && km >= 0 && !(km < 1_000 && year <= now.getUTCFullYear() - 2);
+  if (km === null || km < 0) return false;
+  const age = now.getUTCFullYear() - year;
+  return !(km < 1_000 && age >= 2) && km <= Math.min(KM_MAX, KM_MAX_YEAR * Math.max(1, age + 1));
 }
 
 /** The resale listings grouped by car, ready for many lookups. */
@@ -270,9 +295,10 @@ function quantile(sorted: number[], q: number): number {
   return a + (b - a) * (pos - lo);
 }
 
-/** The identical car's price brought to the lot's year and mileage. */
+/** The identical car's price brought to the lot's year and mileage (for KM_APART at most). */
 export function adjust(price: number, compYear: number, lotYear: number, compKm: number, lotKm: number): number {
-  return price * (1 - PER_YEAR) ** (compYear - lotYear) * (1 + (PER_10K_KM * (compKm - lotKm)) / 10_000);
+  const apart = Math.max(-KM_APART, Math.min(KM_APART, compKm - lotKm));
+  return price * (1 - PER_YEAR) ** (compYear - lotYear) * (1 + (PER_10K_KM * apart) / 10_000);
 }
 
 const LEVELS: Confidence[] = ['high', 'medium', 'low'];
@@ -330,6 +356,10 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
   const notes: ValueNote[] = [];
   let conf: Confidence = n >= 6 ? 'high' : n >= 3 ? 'medium' : 'low';
   if (n < 3) notes.push('few');
+  if (km >= KM_UNSURE) {
+    notes.push('high_km');
+    conf = 'low';
+  }
   if (lot.specs === 'imported') {
     notes.push('imported');
     conf = lower(conf);

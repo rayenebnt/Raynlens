@@ -75,19 +75,14 @@ Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaî
 
 **L'estimation de la valeur de revente** (`src/compare.ts`). Les règles sont simples, pour qu'un acheteur puisse les vérifier à la main :
 - **Le même modèle, quelle que soit l'écriture :** « Range Rover Vogue HSE » et « Range Rover », « Patrol Platinum LE » et « Patrol », « Land Cruiser Prado » et « Prado », « C 63 AMG » et « C 63 », « 740i » et « 740 » sont le même modèle. Les mots qui ne nomment qu'une version (Platinum, Hybrid, GXR, LTZ…) sont laissés de côté.
-- **Les annonces comparables, de la plus proche à la plus large :**
-  1. le même modèle à un an près, s'il y en a au moins 3 ;
-  2. sinon le même modèle à deux ans près ;
-  3. sinon les autres versions du modèle à deux ans près : les classes Mercedes (une S 500 avec les S 450 et S 560, les AMG à part et par moteur : une C 63 n'est pas une C 43), les séries BMW (une 528i avec les 520i et 530i), les lignes Lexus (LS 430, LS 460) ;
-  4. sinon jusqu'à quatre ans d'écart ;
-  5. au-delà, pas de valeur (« trop loin ») : la page dit l'année de la voiture la plus proche en vente.
+- **Les voitures identiques seulement :** le même modèle, à un an près, dans le même groupe de kilométrage : de 0 à 50 000 km, de 50 000 à 100 000, de 100 000 à 150 000, de 150 000 à 200 000, puis un seul groupe à partir de 200 000 km. Il en faut au moins deux : sinon, pas de valeur, et la page le dit. Au-dessus de 200 000 km, un seul groupe, parce que beaucoup de voitures aux enchères y sont et peu d'annonces (une sur sept).
 - **L'historique :** les annonces parties du site depuis moins de 180 jours comptent encore : leur prix demandé était réel. Elles passent après les annonces en ligne, et la page les marque « Plus en vente ».
-- **L'ajustement :** chaque prix est ramené à l'année et au kilométrage du lot : 12 % par année d'écart, 1,5 % par tranche de 10 000 km, 15 % au plus pour le kilométrage. Les 12 % sont mesurés sur Cars24 (le même modèle d'une année à l'autre perd 12,7 % par an en moyenne) ; à 7 %, la valeur d'un lot plus ancien que ses comparables sortait 4 à 11 % trop haute.
-- **La valeur :** c'est la médiane de ces prix, avec une fourchette qui va du quart le plus bas au quart le plus haut, et au moins ±20 % pour des voitures à trois ou quatre ans d'écart. Une voiture importée vaut 15 % de moins, car les annonces sont des voitures GCC.
-- **La confiance** (haute, moyenne ou faible) : haute avec au moins 6 annonces à un an près, moyenne avec au moins 3, faible en dessous ou à trois ou quatre ans d'écart. Elle baisse d'un niveau quand on compare avec d'autres versions, quand le kilométrage est inconnu, quand la voiture est importée ou quand elle a un antécédent (accident, compteur erroné, assurance annulée). Avec une confiance faible, le score reste sous 70 : jamais « bonne affaire ».
-- **Pas de valeur** pour une épave, une voiture sans papiers, sans moteur ou qui ne fonctionne pas : elle ne se compare pas à une voiture qui roule.
+- **L'ajustement :** chaque prix est ramené à l'année et au kilométrage du lot : 12 % par année d'écart, 1,5 % par tranche de 10 000 km, 15 % au plus pour le kilométrage. Les 12 % sont mesurés sur Cars24 (le même modèle d'une année à l'autre perd 12,7 % par an en moyenne).
+- **La valeur :** c'est la médiane de ces prix. La fourchette va du quart le plus bas au quart le plus haut à partir de quatre voitures, du prix le plus bas au plus haut en dessous. Une voiture importée vaut 15 % de moins, car les annonces sont des voitures GCC.
+- **La confiance** (haute, moyenne ou faible) : haute avec au moins 6 voitures identiques, moyenne avec 3 à 5, faible avec 2. Elle baisse d'un niveau pour une voiture importée ou un antécédent (accident, assurance annulée). Elle est faible après une inondation, avec un moteur qui ne démarre pas, et à partir de 300 000 km. Avec une confiance faible, le verdict ne va jamais jusqu'à « bonne affaire ».
+- **Pas de valeur** pour une épave, une voiture sans papiers, sans moteur ou qui ne fonctionne pas : elle ne se compare pas à une voiture qui roule. Ni sans kilométrage fiable : inconnu, signalé faux, moins de 1 000 km sur une voiture de deux ans ou plus, ou une faute de frappe (plus d'un million de kilomètres, ou plus de 125 000 km par an depuis sa construction : les taxis et les camionnettes aux enchères vont jusqu'à 122 000). Une annonce de revente dans ce cas n'est pas comparée non plus.
 
-**La précision mesurée** (sur Cars24 lui-même, en estimant chaque annonce à partir des annonces plus récentes du même modèle, comme pour un lot d'enchère) : écart médian de 10 % à un an d'écart, 12 % à deux ans, 16 % à trois ans, 21 % à quatre ans. Au-delà, l'écart devient trop grand pour donner une valeur.
+**La précision mesurée** (chaque annonce estimée à partir des autres, le 22 décembre 2026) : la moitié des prix tombent à moins de 9 % du prix demandé sous 200 000 km (1 785 annonces), et à moins de 13 % au-dessus (260 annonces), sans dérive vers le haut.
 
 ## Réparations
 

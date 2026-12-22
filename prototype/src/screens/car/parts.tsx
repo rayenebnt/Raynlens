@@ -38,7 +38,8 @@ import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { Unlock } from './Unlock';
 import { againText, branchText, endedNoBid, endRead, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
-import { identicalTo, RESALE_NAMES } from '../../lib/snapshot';
+import { RESALE_NAMES } from '../../lib/snapshot';
+import { sameAs } from '../../lib/same';
 
 // The pieces of the car analysis (screen 4), from the lot page at its auction house and the identical cars for sale on the
 // resale sites (Cars24, CarSwitch).
@@ -646,7 +647,7 @@ export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean 
  */
 export function noValueText(car: Car, t: T, f: Fmt, lang: Lang): string {
   if (car.none === 'not_comparable' && heavyOf(car).length > 0) return t('nv.heavyMh', { words: heavyWords(car, lang) });
-  if (car.none === 'not_enough') return t('nv.not_enough', { ...sameAs(car, f), n: car.compsTotal });
+  if (car.none === 'not_enough') return t('nv.not_enough', { ...sameAs(car, t, f), n: car.compsTotal });
   const why = kmWhyOf(car);
   if (why) return t(`nv.km_${why}`, { house: houseName(car.house, t) });
   return t(`nv.${car.none ?? 'no_km'}`);
@@ -816,12 +817,12 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'km':
       return t('w.km.d', { km: car.km !== null ? f.km(car.km) : '' });
     case 'conf':
-      // What made the confidence low: two identical cars only, or the car itself.
+      // What made the confidence low: two identical cars only, its mileage, or the car itself.
       return car.valueNotes.includes('flood') || car.valueNotes.includes('no_start')
         ? t(car.house === 'mh' ? 'w.conf.declared' : 'w.conf.report')
         : car.valueNotes.includes('few')
           ? t('w.conf.d', { c: car.compsTotal })
-          : t('w.conf.other');
+          : t(car.valueNotes.includes('high_km') ? 'w.conf.km' : 'w.conf.other');
     case 'noReport':
       if (car.repairs?.basis === 'damage') return t('w.noReport.damage');
       return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
@@ -1054,7 +1055,7 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
         </div>
         <p className="blk__how">
           <Tpl
-            text={t('b.resaleHow', { n: car.compsTotal, ...sameAs(car, f), low: '{low}', high: '{high}' })}
+            text={t('b.resaleHow', { n: car.compsTotal, ...sameAs(car, t, f), low: '{low}', high: '{high}' })}
             parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
           />
         </p>
@@ -1391,13 +1392,6 @@ export function Deposit({ car }: { car: Car }) {
       )}
     </div>
   );
-}
-
-/** What "identical" meant for this car, for a sentence: its name, the years and the band of mileage compared. */
-export function sameAs(car: Pick<Car, 'name' | 'year' | 'km'>, f: Fmt) {
-  if (car.year === null || car.km === null) return { name: car.name, y1: '', y2: '', k1: '', k2: '' };
-  const { y1, y2, k1, k2 } = identicalTo(car.year, car.km);
-  return { name: car.name, y1, y2, k1: f.num(k1), k2: f.num(k2) };
 }
 
 /** The identical cars for sale (Cars24, CarSwitch) this value comes from, closest first; each opens its listing. */
