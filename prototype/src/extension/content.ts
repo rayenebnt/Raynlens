@@ -7,13 +7,14 @@
 // mark under their badge, and a lot's box says whether it meets them. On Marhaba, the page's address and starting price
 // are all it reads;
 // in its live room, the car on the block (its run number, name and year) and the highest bid, never who bids. On Al
-// Wataneya, whose offers are sealed, the page's address only: the box gives the highest offer to make.
+// Wataneya, the page's address and the highest bid a vehicle's page shows, never who made it: the box rates the car at
+// it or, with no bid yet, gives the highest bid to make.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
 import { awObjOf, isAwUrl } from './aw';
-import { atPrebid, markAt, priceOn, type Lite, type LiteLot, type Mark } from './lite';
+import { atPrebid, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type Message, type PageInfo, type PanelAsk, type Room } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
@@ -265,14 +266,56 @@ function awMainPhoto(): HTMLImageElement | null {
   return best;
 }
 
+/** The label of a vehicle's highest bid on Al Wataneya's pages, in English or Arabic, or once the browser translated it. */
+const AW_HIGH = /^(?:highest\s+bid|current\s+bid|أعلى\s+(?:مزايدة|سعر|عرض)|المزايدة\s+الأعلى|(?:enchère|offre)\s+(?:la\s+plus\s+(?:haute|élevée)|actuelle))(?=\s|:|$)/i;
+/** An amount with its currency, before or after it: "AED 41250.0", "41,250.00 AED", "د.إ 41250". */
+const AW_PRICE = /(?:AED|د\.?\s?إ\.?|درهم)\s*([\d\u0660-\u0669][\d\u0660-\u0669,.\u066b\u066c]*)|([\d\u0660-\u0669][\d\u0660-\u0669,.\u066b\u066c]*)\s*(?:AED|د\.?\s?إ\.?|درهم)/i;
+
+/** An amount as Al Wataneya writes it: "41250.0", "41,250.00", "41250"; null for anything else. */
+function awAmount(text: string): number | null {
+  const t = latinDigits(text).replace(/\u066c/g, ',').replace(/\u066b/g, '.').replace(/[.,]$/, '');
+  const m = /^(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.exec(t);
+  if (!m) return null;
+  const n = Number(m[1].replace(/,/g, ''));
+  return n < 10_000_000 ? n : null;
+}
+
 /**
- * An Al Wataneya vehicle's page: no price to read (the offers are sealed). The box goes right under the block of the
- * main photo: the gallery, up to the largest box about its size. Not after the column around it, which also holds the
- * vehicle's description: the page orders its columns on screen, and the box would come first, above them all.
+ * The highest bid an Al Wataneya vehicle's page shows: the amount right after its label, in the same text or the block
+ * around it, never who made it. 0 when the page says there is none yet; null when it shows none (not signed in, or laid
+ * out another way): the one Raynlens last read stands in.
+ */
+function readAwHigh(): number | null {
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    const own = tidy(n.nodeValue);
+    const label = own.length <= 60 ? AW_HIGH.exec(own) : null;
+    const el = n.parentElement;
+    if (!label || !el || !shown(el)) continue;
+    let text = own.slice(label[0].length);
+    for (let up: Element | null = el, i = 0; up && i < 4; up = up.parentElement, i++) {
+      if (i > 0) {
+        const all = tidy(up.textContent);
+        const at = all.indexOf(own);
+        text = at < 0 ? '' : all.slice(at + label[0].length);
+      }
+      const m = AW_PRICE.exec(text);
+      // Right after the label, only punctuation between them: not an amount further on (a deposit, a minimum bid).
+      if (m && m.index <= 16 && !/[\p{L}\d]/u.test(text.slice(0, m.index))) return awAmount(m[1] ?? m[2]);
+    }
+  }
+  return null;
+}
+
+/**
+ * An Al Wataneya vehicle's page: its highest bid (readAwHigh). The box goes right under the block of the main photo: the
+ * gallery, up to the largest box about its size. Not after the column around it, which also holds the vehicle's
+ * description: the page orders its columns on screen, and the box would come first, above them all.
  */
 function readAwLot(): LotRead {
   const photo = awMainPhoto();
-  if (!photo) return { bid: null, bids: null, spot: null, narrow: false };
+  const bid = readAwHigh();
+  if (!photo) return { bid, bids: null, spot: null, narrow: false };
   const { width, height } = photo.getBoundingClientRect();
   let spot: Element = photo;
   for (let up = photo.parentElement; up && up !== document.body; up = up.parentElement) {
@@ -281,7 +324,7 @@ function readAwLot(): LotRead {
     if (r.width > width * 1.35 || r.height > height * 1.6) break;
     spot = up;
   }
-  return { bid: null, bids: null, spot, narrow: false };
+  return { bid, bids: null, spot, narrow: false };
 }
 
 /** The vehicles an Al Wataneya page shows with their photo: its lists. */
@@ -441,8 +484,8 @@ function setState(s: ExtState) {
 
 /**
  * The reader's criteria a lot misses, at the price it is marked at; null without criteria. As on the site's lists
- * (lib/criteria.ts): a car whose place is not given meets any place, and sealed offers have no price to hold against the
- * budget.
+ * (lib/criteria.ts): a car whose place is not given meets any place, and a car with no price yet has none to hold against
+ * the budget.
  */
 function missesOf(lot: LiteLot, price: number): Miss[] | null {
   if (!hasCriteria(state.criteria)) return null;
@@ -452,7 +495,7 @@ function missesOf(lot: LiteLot, price: number): Miss[] | null {
     make: lot.make,
     year: lot.year,
     km: lot.km,
-    bid: lot.sealed ? lot.bid : price,
+    bid: price,
     specs: lot.gcc ? ('GCC' as const) : ('NA' as const),
   };
   return missedOf(car, state.criteria);
@@ -563,7 +606,7 @@ let entered = '';
 const shows = (id: string) => seesFigures(state, id, lite?.sample ?? '') && !lite?.lots[id]?.pub;
 
 /** A good deal whose figures show, on a value of some confidence: the box gets a green edge. */
-const isWin = (id: string, m: Mark) => m.band === 'good' && !m.sealed && m.conf !== 'low' && !m.early && shows(id);
+const isWin = (id: string, m: Mark) => m.band === 'good' && !m.noBid && m.conf !== 'low' && !m.early && shows(id);
 
 /** After the box of a lot is painted: its profit rolls to its value. A value of low confidence shows at once. */
 function afterBox(host: Element, id: string, m: Mark | null) {
@@ -591,30 +634,33 @@ function badgeBefore(photo: Element): HTMLElement {
 }
 
 /**
- * A lot's badge on a list; `unpriced`: a car of a live sale with no price yet, which has a value and waits for a price.
- * `fits`: the car meets the reader's criteria, said under the badge.
+ * A lot's badge on a list; `unpriced`: a car with a value that waits for a price, a car of a live sale ('no_price') or an
+ * Al Wataneya vehicle with no bid yet whose figures are left out ('no_bid'). `fits`: the car meets the reader's criteria,
+ * said under the badge.
  */
-function badgeHtml(id: string, m: Mark, unpriced = false, fits = false): string {
+type Unpriced = 'no_price' | 'no_bid' | 'unread' | null;
+const UNPRICED = { no_price: 'noPrice', no_bid: 'noBid', unread: 'unread' } as const;
+function badgeHtml(id: string, m: Mark, unpriced: Unpriced = null, fits = false): string {
   const crit = fits
     ? `<div class="crit" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t('xc.fits')}`)}">${CHECK_SVG(11)}<span class="crit__lb">${esc(t('xc.badge'))}</span></div>`
     : '';
   return `<div class="pin">${badgeOnly(id, m, unpriced)}${crit}</div>`;
 }
 
-function badgeOnly(id: string, m: Mark, unpriced: boolean): string {
+function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
   if (m.band === 'none') {
     return (
-      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t(unpriced ? 'band.noPrice' : 'band.none')}`)}">` +
-      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(unpriced ? 'bandShort.noPrice' : 'bandShort.none'))}</span></div>`
+      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t(`band.${unpriced ? UNPRICED[unpriced] : 'none'}`)}`)}">` +
+      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(`bandShort.${unpriced ? UNPRICED[unpriced] : 'none'}`))}</span></div>`
     );
   }
   const max = shows(id) && m.maxBid > 0 ? m.maxBid : null;
-  // Sealed offers (Al Wataneya): no score, the max offer to make.
-  if (m.sealed) {
-    const said = [`Raynlens · ${t('band.sealed')}`, max === null ? '' : `${t('t.maxOffer')} ${f.aed(max)}`].filter(Boolean).join(' · ');
+  // No bid yet (Al Wataneya): no score, the max bid to make.
+  if (m.noBid) {
+    const said = [`Raynlens · ${t(m.unread ? 'band.unread' : 'band.noBid')}`, max === null ? '' : `${t('v.maxBid')} ${f.aed(max)}`].filter(Boolean).join(' · ');
     return (
       `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
-      `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t('bandShort.sealed'))}</span>` +
+      `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(m.unread ? 'bandShort.unread' : 'bandShort.noBid'))}</span>` +
       (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.num(max))}</span>`) +
       `</div>`
     );
@@ -640,7 +686,8 @@ function drawBadges(cards: CardRead[]) {
       const host = badgeBefore(card.photo);
       keep.add(host);
       const price = priceOn(lot, card.bid);
-      paint(host, badgeHtml(card.id, markAt(lite, lot, price), lot.none === 'no_price', missesOf(lot, price)?.length === 0));
+      const unpriced = lot.none === 'no_bid' && lot.unread && card.bid === null ? 'unread' : lot.none === 'no_price' || lot.none === 'no_bid' ? lot.none : null;
+      paint(host, badgeHtml(card.id, markOn(lite, lot, card.bid), unpriced, missesOf(lot, price)?.length === 0));
       drawn.push([host, card.photo]);
     }
   }
@@ -755,14 +802,15 @@ const STOP_SVG =
 
 type Verdict = Exclude<Mark, { band: 'none' }>;
 
-/** The price the figures are made at, as on the site: the max bid while the bid is still far below it, else the bid; for
- *  sealed offers, the highest offer to make. `none`: no price yet, the costs that do not depend on it. */
+/** The price the figures are made at, as on the site: the max bid while the bid is still far below it, or with no bid yet
+ *  (Al Wataneya), else the bid. `none`: no price yet (nor a max bid to make), the costs that do not depend on it. */
 function priceOfBox(lot: LiteLot, m: Mark, onPage: number | null) {
   const valued = m.band !== 'none';
-  const none = !valued && (!!lot.sealed || (!!lot.hall && m.bid <= 0));
+  const noBid = valued && !!m.noBid;
+  const none = (!!lot.hall || !!lot.aw) && m.bid <= 0;
   const early = valued && m.early;
-  const at = m.sealed ? 'fig.atOffer' : early ? 'fig.atMax' : !lot.hall ? 'fig.at' : atPrebid(lot, onPage) ? 'fig.atPrebid' : 'fig.atStart';
-  return { none, price: early ? m.maxBid : m.bid, at, paid: early || !!m.sealed } as const;
+  const at = noBid || early ? 'fig.atMax' : !lot.hall ? 'fig.at' : atPrebid(lot, onPage) ? 'fig.atPrebid' : 'fig.atStart';
+  return { none, price: early ? m.maxBid : m.bid, at, paid: early || noBid } as const;
 }
 
 /** One of the three figures: its name and what it means, its value; `more` under them. */
@@ -770,13 +818,13 @@ const figHtml = (cls: string, label: string, hint: string, value: string, more =
   `<div class="fig ${cls}"><dt><span class="fig__k">${esc(label)}</span>${hint ? `<small class="fig__h">${hint}</small>` : ''}</dt>` +
   `<dd class="fig__v num">${value}</dd>${more}</div>`;
 
-/** The highest bid that still leaves a 10 % margin; for sealed offers, the highest offer to make. */
+/** The highest bid that still leaves a 10 % margin. */
 function maxHtml(m: Verdict, locked: boolean): string {
   const none = m.maxBid <= 0;
   return figHtml(
     'fig--max',
-    t(m.sealed ? 't.maxOffer' : 'v.maxBid'),
-    none ? '' : esc(t(m.sealed ? 'fig.offerHint' : 'fig.maxHint')),
+    t('v.maxBid'),
+    none ? '' : esc(t('fig.maxHint')),
     none ? '\u2014' : hider(locked)(f.aed(m.maxBid)),
   );
 }
@@ -820,9 +868,9 @@ function profitHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
 /** The verdict in a sentence, as on the site; above the max bid, a red stop. Locked, what opens the figures. */
 function sayHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
   if (locked) return `<p class="say">${esc(t('x.lockLead'))}</p>`;
-  // Marhaba's live sale or Al Wataneya's offers over: nothing left to do, the verdict was that of the last price seen.
+  // Marhaba's live sale or Al Wataneya's bids over: nothing left to do, the verdict was that of the last price seen.
   const over = lot.over !== undefined && Date.now() >= lot.over;
-  if (m.sealed) return `<p class="say">${esc(over ? t('t.advOver') : m.maxBid <= 0 ? t('t.advNone') : t('t.adv', { max: f.aed(m.maxBid) }))}</p>`;
+  if (m.noBid) return `<p class="say">${esc(over ? t('t.advOver') : m.maxBid <= 0 ? t('t.advNone') : t(m.unread ? 't.advUnread' : 't.adv', { max: f.aed(m.maxBid) }))}</p>`;
   const s = sayOf(m.advice, m.bid, m.maxBid, !!lot.hall, lot.repairsFrom, over);
   const text = esc(t(s.key, { aed: f.aed(s.aed) }));
   return s.stop ? `<p class="say is-stop">${STOP_SVG}<span>${text}</span></p>` : `<p class="say">${text}</p>`;
@@ -836,7 +884,7 @@ function fromHtml(lot: LiteLot, m: Verdict): string {
 }
 
 /**
- * « Mes achats », under the box's head. Once the sale is over (the lot or the offers close, the live sale starts: the
+ * « Mes achats », under the box's head. Once the sale is over (the lot or the bids close, the live sale starts: the
  * site's car page asks from then too), « Did you win this car? » and the way to note it, in the side panel. Once noted,
  * the price, the next step and its deadline, late in red and due within a day in amber, always in words too; once resold,
  * the real gain. The rest of the box stays: during a live sale, its figures are still needed.
@@ -887,7 +935,7 @@ function critHtml(lot: LiteLot, price: number): string {
 function verdictHtml(id: string, lot: LiteLot, m: Verdict, onPage: number | null): string {
   const locked = !shows(id);
   return (
-    headHtml(m.sealed ? t('band.sealed') : t(`band.${m.band}`), m.sealed ? 'none' : m.band) +
+    headHtml(m.noBid ? t(m.unread ? 'band.unread' : 'band.noBid') : t(`band.${m.band}`), m.noBid ? 'none' : m.band) +
     wonHtml(id, lot) +
     critHtml(lot, priceOn(lot, onPage)) +
     sayHtml(lot, m, locked) +
@@ -909,7 +957,7 @@ function noValueText(lot: LiteLot): string {
 
 function boxHtml(id: string, read: LotRead): string {
   const lot = lite?.lots[id];
-  const m = lite && lot ? markAt(lite, lot, priceOn(lot, read.bid)) : null;
+  const m = lite && lot ? markOn(lite, lot, read.bid) : null;
   let top: string;
   let button = '';
   if (!lot || !m) {
@@ -920,7 +968,7 @@ function boxHtml(id: string, read: LotRead): string {
     const locked = m.band !== 'none' && !shows(id);
     top =
       m.band === 'none'
-        ? headHtml(t(lot.none === 'no_price' ? 'band.noPrice' : 'band.none'), 'none') +
+        ? headHtml(t(lot.none === 'no_price' ? 'band.noPrice' : lot.none !== 'no_bid' ? 'band.none' : lot.unread && read.bid === null ? 'band.unread' : 'band.noBid'), 'none') +
           wonHtml(id, lot) +
           critHtml(lot, priceOn(lot, read.bid)) +
           `<p class="say">${esc(noValueText(lot))}</p>` +
@@ -934,7 +982,7 @@ function boxHtml(id: string, read: LotRead): string {
       (hint ? `<p class="hint" role="status">${esc(t('x.panelHint'))}</p>` : '');
   }
   return (
-    `<section class="box is-${!m || m.sealed ? 'none' : m.band}${m && m.band !== 'none' && state.fx !== 'off' && isWin(id, m) ? ' is-glow' : ''}" ${langAttrs()} aria-label="${esc(t('x.boxLabel'))}">` +
+    `<section class="box is-${!m || m.noBid ? 'none' : m.band}${m && m.band !== 'none' && state.fx !== 'off' && isWin(id, m) ? ' is-glow' : ''}" ${langAttrs()} aria-label="${esc(t('x.boxLabel'))}">` +
     `${top}${button}<p class="legal">${esc(t('x.legal'))}</p></section>`
   );
 }
@@ -947,7 +995,7 @@ function drawBox(id: string | null, read: LotRead | null) {
   const host = boxAfter(read.spot, read.narrow);
   if (!paint(host, boxHtml(id, read))) return;
   const lot = lite?.lots[id];
-  afterBox(host, id, lite && lot ? markAt(lite, lot, priceOn(lot, read.bid)) : null);
+  afterBox(host, id, lite && lot ? markOn(lite, lot, read.bid) : null);
 }
 
 // ---------------------------------------------------------------- following the page

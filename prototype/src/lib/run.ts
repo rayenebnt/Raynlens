@@ -4,7 +4,7 @@
 // ends as they were recorded (data/tape.json, written with the snapshot), at their own pace, labelled as such.
 //
 // Only Emirates Auction publishes its bids as they come. Marhaba sells in its hall, and its live room needs an account;
-// Al Wataneya's offers stay sealed until the close.
+// Al Wataneya shows each vehicle's highest bid on its own page only, which Raynlens reads every hour.
 
 import { useRef, useSyncExternalStore } from 'react';
 import { carAt, carOf, type Car } from './car';

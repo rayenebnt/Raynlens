@@ -20,7 +20,6 @@ export const EN_SIMPLE = {
   'say.endedHall': 'Sale over: this verdict was given at the starting price.',
   // The three figures.
   'fig.maxHint': 'the price not to go above',
-  'fig.offerHint': 'the highest offer to make',
   'fig.cost': 'Total cost',
   'fig.price': 'Price',
   'fig.margin': '{pct} of the total cost',
@@ -30,7 +29,6 @@ export const EN_SIMPLE = {
   'fig.atLast': 'at the last bid',
   'fig.atStart': 'if you win at the starting price',
   'fig.atPrebid': 'if you win at the online pre-bid',
-  'fig.atOffer': 'if your max offer wins',
   'fig.noPrice': 'fees and repairs, before the price',
   // Where the value comes from.
   'v.from': 'From {n|one:# identical car|other:# identical cars} for sale.',
@@ -45,8 +43,6 @@ export const EN_SIMPLE = {
   'w.less': 'Show fewer',
   // a car's verdict in a list, and the max bid under it
   'vt.max': 'max {aed}',
-  'vt.maxOffer': 'max offer {aed}',
-  'vt.sealed': 'Sealed offer',
   // a sale's cars in the order of the sale
   'so.title': 'All the cars, in the order of the sale',
   'so.session': `Sale no.${NB}{id} · {time}`,
@@ -71,7 +67,6 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'say.ended': 'Vente terminée : ce verdict portait sur la dernière enchère vue.',
   'say.endedHall': 'Vente terminée : ce verdict portait sur la mise à prix.',
   'fig.maxHint': 'le prix à ne pas dépasser',
-  'fig.offerHint': "l'offre la plus haute à faire",
   'fig.cost': 'Coût total',
   'fig.price': 'Prix',
   'fig.margin': 'soit {pct} du coût total',
@@ -80,7 +75,6 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'fig.atLast': 'à la dernière enchère',
   'fig.atStart': "si vous l'emportez à la mise à prix",
   'fig.atPrebid': "si vous l'emportez à l'offre en ligne",
-  'fig.atOffer': "si votre offre max l'emporte",
   'fig.noPrice': 'frais et réparations, sans le prix',
   'v.from': "D'après {n|one:# voiture identique|other:# voitures identiques} en vente.",
   'v.fewNote': "C'est peu : prenez cette valeur avec prudence.",
@@ -92,8 +86,6 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'w.more': '{n|one:# autre point|other:# autres points}',
   'w.less': 'Voir moins',
   'vt.max': 'max {aed}',
-  'vt.maxOffer': 'offre max {aed}',
-  'vt.sealed': 'Offre cachetée',
   'so.title': "Toutes les voitures, dans l'ordre de la vente",
   'so.session': `Vente n°${NB}{id} · {time}`,
   'so.eaLater': "Emirates Auction donne l'heure de fermeture de chaque lot une heure avant la vente, à {time}. D'ici là, par nom.",

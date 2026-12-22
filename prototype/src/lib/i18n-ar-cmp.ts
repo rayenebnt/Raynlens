@@ -12,7 +12,6 @@ export const AR_CMP: Record<CmpKey, string> = {
   'cmp.price': 'السعر الحالي',
   'cmp.when': 'البيع',
   'cmp.atMax': 'عند أقصى مزايدة لك',
-  'cmp.atOffer': 'عند أقصى عرض لك',
   'cmp.heavy': 'أضرار جسيمة',
   'cmp.unknown': 'غير معروفة',
   'cmp.best': 'أفضل ربح تقديري: {name}، {aed}.',

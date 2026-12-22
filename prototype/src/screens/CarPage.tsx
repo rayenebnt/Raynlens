@@ -1,10 +1,10 @@
-import { atOffer, CAR_BY_ID, hasAnalysis, isSealed, isValued } from '../lib/data';
+import { atMaxBid, CAR_BY_ID, hasAnalysis, isNoBid, isValued } from '../lib/data';
 import { cx, guideHref, isPaid, SAMPLE_LOT, useApp } from '../lib/app';
 import { Icon } from '../components/bits';
 import { Locked } from '../components/lock';
 import { CarMeta } from './list/model';
 import { houseShort, lotText } from '../lib/house';
-import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoValue, OfferVerdict, Photo, Verdict, WatchOuts } from './car/parts';
+import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoBidVerdict, NoValue, Photo, Verdict, WatchOuts } from './car/parts';
 import { RecentSales } from './car/recent';
 import { BuyBox } from './Bought';
 import { CompareButton } from './Compare';
@@ -14,8 +14,8 @@ import { CompareButton } from './Compare';
 // and the detail of the calculation. Each thing is said once.
 // Screen 5 is the same page for a visitor or a free account: the paid figures blur and the offers take the advice's place.
 // A car without a resale value has nothing to unlock: its page gives the lot's facts, fees and deposit to everyone.
-// A car sold by sealed offers (Al Wataneya) has no price to judge: its verdict is the highest offer to make, and its costs
-// are counted at that offer; it unlocks as a valued car does.
+// An Al Wataneya vehicle with no bid yet has no price to judge: its verdict is the highest bid to make, and its costs are
+// counted at that bid; it unlocks as a valued car does.
 // Once its sale is over (or under way in the hall), the page asks whether the person won it: « Mes achats » (Bought.tsx).
 // « Comparer » puts the car beside two others at most (Compare.tsx).
 
@@ -23,7 +23,7 @@ export function CarPage({ id }: { id: string }) {
   const car = CAR_BY_ID.get(id)!;
   const { t, canSee, account } = useApp();
   const valued = isValued(car);
-  const offer = isSealed(car) ? atOffer(car) : null;
+  const atMax = isNoBid(car) ? atMaxBid(car) : null;
   const locked = hasAnalysis(car) && !canSee(id);
   const sample = valued && id === SAMPLE_LOT && !isPaid(account.plan) && account.freeCar !== id;
 
@@ -65,7 +65,7 @@ export function CarPage({ id }: { id: string }) {
             )}
             <LiveBox car={car} />
             <BuyBox car={car} />
-            {valued ? <Verdict car={car} /> : offer ? <OfferVerdict car={offer} /> : <NoValue car={car} />}
+            {valued ? <Verdict car={car} /> : atMax ? <NoBidVerdict car={atMax} /> : <NoValue car={car} />}
             <Actions car={car} />
             <CompareButton car={car} className="cmpbtn" />
           </aside>
@@ -74,7 +74,7 @@ export function CarPage({ id }: { id: string }) {
             <WatchOuts car={car} />
             <RecentSales car={car} />
             <Details car={car} />
-            {valued ? <Breakdown car={car} /> : offer ? <Breakdown car={offer} offer /> : <Costs car={car} />}
+            {valued ? <Breakdown car={car} /> : atMax ? <Breakdown car={atMax} /> : <Costs car={car} />}
           </div>
         </div>
 

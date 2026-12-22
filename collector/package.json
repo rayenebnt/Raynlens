@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Keeps a local copy of the vehicles listed on Emirates Auction (lots, details and live bids), Marhaba Auctions (sales and cars) and Al Wataneya Auctions (sealed-bid sales).",
+  "description": "Keeps a local copy of the vehicles listed on Emirates Auction (lots, details and live bids), Marhaba Auctions (sales and cars) and Al Wataneya Auctions (its vehicles and their highest bids).",
   "engines": {
     "node": ">=22.18"
   },

@@ -3,6 +3,7 @@ import { flushSync } from 'react-dom';
 import {
   adviceOf,
   afterSale,
+  bidUnread,
   hallOver,
   basisOf,
   checks,
@@ -86,7 +87,7 @@ export function HouseStrip({ car }: { car: Car }) {
     if (h.run) parts.push(t('h.run', { n: h.run }));
     if (h.passes.length) parts.push(againText(h.passes.length + 1, t));
   } else if (car.tender) {
-    // Al Wataneya: sealed offers, closing together on a day, or an online auction (the tags say which).
+    // Al Wataneya: online, its vehicles closing together on a day.
     parts.push(t('t.closesOn', { day: f.day(car.endsAt), time: f.time(car.endsAt) }));
     if (car.city) parts.push(t(`city.${car.city}`));
     if (car.tender.government) parts.push(t('t.gov'));
@@ -100,7 +101,7 @@ export function HouseStrip({ car }: { car: Car }) {
       <HouseMark house={car.house} said={false} className="hs--lg" />
       <p className="hstrip__t">
         <b>{houseName(car.house, t)}</b>
-        <WayTags hall={!!h} sealed={!!car.tender?.sealed} />
+        <WayTags hall={!!h} />
         <span className="hstrip__d">{said.charAt(0).toLocaleUpperCase() + said.slice(1)}</span>
       </p>
       <a className="hstrip__a" href={car.url} target="_blank" rel="noopener noreferrer" aria-label={t('h.seeOn', { house: houseName(car.house, t) })}>
@@ -164,7 +165,7 @@ export function LiveBox({ car }: { car: Car }) {
         <HallPasses car={car} />
       </>
     );
-  if (car.tender?.sealed)
+  if (car.tender)
     return (
       <>
         <TenderBox car={car} />
@@ -195,21 +196,24 @@ export function LiveBox({ car }: { car: Car }) {
 }
 
 /**
- * Al Wataneya's sealed offers: none is shown, the buyers' own included, until they close together; then when they close,
- * or when they open for a vehicle still to come.
+ * Al Wataneya: the highest bid, as Raynlens last read it (its bids are not followed live, so when it was read), or none
+ * yet; then when the vehicles close together, or when bids open for a vehicle still to come.
  */
 function TenderBox({ car }: { car: Car }) {
   const { t, f } = useApp();
   const now = useNow();
   const s = car.tender!;
   const opens = s.upcoming && s.opens !== null && s.opens > now ? s.opens : null;
+  const time = s.bidAt === null ? '' : f.day(s.bidAt) === f.day(now) ? f.time(s.bidAt) : `${f.day(s.bidAt)}, ${f.time(s.bidAt)}`;
+  // Read with none: when it was checked; with one: it may have risen since.
+  const read = s.bidAt === null ? t('t.bidNotRead') : t(car.bid > 0 ? 't.bidRead' : 't.noBidRead', { time });
   return (
     <dl className="livebox">
       <div>
-        <dt className="lbl">{t('t.offersLbl')}</dt>
+        <dt className="lbl">{t(priceKey(car))}</dt>
         <dd>
-          <b className="muted">{t('t.hiddenBig')}</b>
-          <small>{t('t.hiddenNote')}</small>
+          {car.bid > 0 ? <BidAmount car={car} className="num" /> : <b className="muted">{s.bidAt === null ? '\u2014' : t('t.noBidBig')}</b>}
+          <small className="num">{car.bid > 0 && car.bids > 0 ? `${t('t.nBids', { n: car.bids })} · ${read}` : read}</small>
         </dd>
       </div>
       <div>
@@ -228,9 +232,9 @@ function TenderBox({ car }: { car: Car }) {
 }
 
 /**
- * Sealed offers once closed. Al Wataneya publishes no result: it approves the highest offer, then tells the bidders.
- * While the vehicle stays on its lists, that is still to come; once it leaves them, Al Wataneya does not say whether it
- * was sold.
+ * Al Wataneya once its bids closed. It publishes no result: it approves the highest bid, then tells the bidders. While
+ * the vehicle stays on its lists, that is still to come; once it leaves them, Al Wataneya does not say whether it was
+ * sold.
  */
 function TenderAfter({ car }: { car: Car }) {
   const { t, f } = useApp();
@@ -404,16 +408,15 @@ export const heavyWords = (car: Car, lang: Lang) =>
 /** The price the total cost and the profit are counted at, and the words that say which it is. */
 export function priceOfCost(car: Car) {
   const early = isEarly(car);
-  // Sealed offers (Al Wataneya): at the highest offer to make, a paid figure. The car may be the one valued at that offer
-  // (atOffer), which no longer reads as sealed but keeps its tender and its later value.
-  const offer = car.tender?.sealed && car.later && car.later.maxBid > 0 ? car.later.maxBid : null;
-  // A car of a live sale with no price yet (Marhaba), or sealed offers with no offer worth making: the costs that do not
-  // depend on the price, and the bid to add.
-  const none = (!!car.hall || !!car.tender?.sealed) && !car.bid && offer === null;
-  const price = offer ?? (early && isValued(car) ? car.maxBid : car.bid);
+  // No bid yet on Al Wataneya: at the max bid, a paid figure, for the car valued there (atMaxBid).
+  const max = car.atMax && car.later && car.later.maxBid > 0 ? car.later.maxBid : null;
+  // A car of a live sale with no price yet (Marhaba), or with no bid yet and none worth making (Al Wataneya): the costs
+  // that do not depend on the price, and the bid to add.
+  const none = (!!car.hall || !!car.tender) && !car.bid && max === null;
+  const price = max ?? (early && isValued(car) ? car.maxBid : car.bid);
   const at =
-    offer !== null
-      ? 'fig.atOffer'
+    max !== null
+      ? 'fig.atMax'
       : GONE.has(car.id)
         ? 'fig.atLast'
         : early
@@ -423,7 +426,7 @@ export function priceOfCost(car: Car) {
               ? 'fig.atPrebid'
               : 'fig.atStart'
             : 'fig.at';
-  return { price, at, none, paid: early || offer !== null } as const;
+  return { price, at, none, paid: early || max !== null } as const;
 }
 
 /**
@@ -478,15 +481,15 @@ export function CostFig({ car, parts = true }: { car: Car; parts?: boolean }) {
   );
 }
 
-/** The first figure: how high to bid. Sealed offers: the highest offer to make. */
-export function MaxFig({ car, offer = false }: { car: Valued; offer?: boolean }) {
+/** The first figure: how high to bid. */
+export function MaxFig({ car }: { car: Valued }) {
   const { t, f } = useApp();
   const none = car.maxBid <= 0;
   return (
     <div className="fig fig--max">
       <dt>
-        <span className="fig__k">{t(offer ? 't.maxOffer' : 'v.maxBid')}</span>
-        {!none && <small className="fig__h">{t(offer ? 'fig.offerHint' : 'fig.maxHint')}</small>}
+        <span className="fig__k">{t('v.maxBid')}</span>
+        {!none && <small className="fig__h">{t('fig.maxHint')}</small>}
       </dt>
       <dd className="fig__v num">{none ? '\u2014' : <Hide>{f.aed(car.maxBid)}</Hide>}</dd>
     </div>
@@ -591,26 +594,28 @@ export function Verdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
 }
 
 /**
- * In place of the verdict, for sealed offers (Al Wataneya): no price to judge, the others' offers staying hidden, so the
- * highest offer to make, what the car costs at it and the profit it leaves if it wins. `car` is the car at that offer
- * (atOffer).
+ * In place of the verdict, for an Al Wataneya vehicle with no bid yet: no price to judge, so the highest bid to make, what
+ * the car costs at it and the profit it leaves if it wins. `car` is the car at that bid (atMaxBid).
  */
-export function OfferVerdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
+export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const now = useNow();
   const none = car.maxBid <= 0;
+  const unread = bidUnread(car);
   return (
     <section className="verdict is-none verdict--offer" aria-labelledby="v-title">
       <header className="verdict__head">
         <h2 className="lbl" id="v-title">
           {t('t.vTitle')}
         </h2>
-        <BandChip band="none" label={t('band.sealed')} />
+        <BandChip band="none" label={t(unread ? 'band.unread' : 'band.noBid')} />
       </header>
-      {!locked && <p className="say">{!isOpen(car, now) ? t('t.advOver') : none ? t('t.advNone') : t('t.adv', { max: f.aed(car.maxBid) })}</p>}
+      {!locked && (
+        <p className="say">{!isOpen(car, now) ? t('t.advOver') : none ? t('t.advNone') : t(unread ? 't.advUnread' : 't.adv', { max: f.aed(car.maxBid) })}</p>
+      )}
       <dl className="figs">
-        <MaxFig car={car} offer />
+        <MaxFig car={car} />
         <CostFig car={car} parts={!sum} />
         <ProfitFig car={car} />
       </dl>
@@ -645,7 +650,7 @@ export function NoValue({ car, sum = false }: { car: Car; sum?: boolean }) {
         <h2 className="lbl" id="v-title">
           {t('v.title')}
         </h2>
-        <BandChip band="none" label={car.none === 'no_price' ? t('band.noPrice') : undefined} />
+        <BandChip band="none" label={car.none === 'no_price' ? t('band.noPrice') : car.none === 'no_bid' ? t('band.noBid') : undefined} />
       </header>
       <p className="say">{noValueText(car, t, f, lang)}</p>
       <dl className="figs">
@@ -1010,13 +1015,14 @@ export function MoreButton({ more, controls }: { more: ReturnType<typeof useMore
  * The detail of the calculation, folded: the resale value and the identical cars it comes from, the repairs, the fees, the
  * sum, and the deposit. Grouped as the verdict groups them: the price, the fees, the repairs.
  */
-export function Breakdown({ car, offer = false, math = true }: { car: Valued; offer?: boolean; math?: boolean }) {
+export function Breakdown({ car, math = true }: { car: Valued; math?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
   // At an opening bid, the costs and the profit are worked out at the max bid: the price that keeps the target margin.
-  // Sealed offers (`offer`) are the same: `car` is already at the highest offer to make (atOffer).
-  const early = !offer && isEarly(car);
-  const atMax = early || offer;
+  // With no bid yet on Al Wataneya, the same: `car` is already at that bid (atMaxBid).
+  const noBid = car.atMax === true;
+  const early = !noBid && isEarly(car);
+  const atMax = early || noBid;
   const price = early ? car.maxBid : car.bid;
   const o = outlayAt(basisOf(car), price);
   const fees = o.sale + o.road;
@@ -1061,7 +1067,7 @@ export function Breakdown({ car, offer = false, math = true }: { car: Valued; of
           </div>
           <p className="blk__how">
             {atMax ? (
-              <Tpl text={t(offer ? 't.costsAtOffer' : 'b.costsAtMax')} parts={{ aed: <Hide>{f.aed(price)}</Hide> }} />
+              <Tpl text={t(noBid ? 't.costsAtMax' : 'b.costsAtMax')} parts={{ aed: <Hide>{f.aed(price)}</Hide> }} />
             ) : (
               t(costsAtKey(car), { aed: f.aed(price) })
             )}
@@ -1083,7 +1089,7 @@ export function Breakdown({ car, offer = false, math = true }: { car: Valued; of
                   </dd>
                 </div>
                 <div>
-                  <dt>− {t(offer ? 't.maxOffer' : early ? 'm.maxBid' : car.hall ? priceKey(car) : 'm.bid')}</dt>
+                  <dt>− {t(atMax ? 'm.maxBid' : car.hall ? priceKey(car) : 'm.bid')}</dt>
                   <dd>{atMax ? <Hide>{f.aed(-price)}</Hide> : f.aed(-price)}</dd>
                 </div>
                 <div>
@@ -1101,7 +1107,7 @@ export function Breakdown({ car, offer = false, math = true }: { car: Valued; of
                   </div>
                 )}
                 <div className={cx('math__res', locked ? 'is-locked' : profit < 0 && 'is-neg')}>
-                  <dt>= {t(offer ? 't.profitAtOffer' : early ? 'm.profitMax' : 'm.profit')}</dt>
+                  <dt>= {t(atMax ? 'm.profitMax' : 'm.profit')}</dt>
                   <dd>
                     <Hide>{f.aed(profit, true)}</Hide>
                     <small>
@@ -1113,7 +1119,7 @@ export function Breakdown({ car, offer = false, math = true }: { car: Valued; of
             </>
           )}
           <p className="blk__how">
-            <Tpl text={t(offer ? 't.rule' : 'm.rule')} parts={{ aed: <Hide>{f.aed(car.maxBid)}</Hide> }} />
+            <Tpl text={t('m.rule')} parts={{ aed: <Hide>{f.aed(car.maxBid)}</Hide> }} />
           </p>
           <Deposit car={car} />
         </div>

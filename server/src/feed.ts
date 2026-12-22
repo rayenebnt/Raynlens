@@ -112,8 +112,8 @@ export function createFeed(
   }
 
   /**
-   * Al Wataneya's vehicles: those on offer, and for a month those whose offers closed (awShownLots). Its reading every
-   * few hours refreshes them; nothing moves between two readings but the time, which closes their offers.
+   * Al Wataneya's vehicles: those on offer, and for a month those whose sale closed (awShownLots). Its reading every
+   * half hour refreshes them, with their highest bids; nothing moves between two readings but the time, which closes them.
    */
   function awViews(): SnapshotLot[] {
     return awShownLots(store, index, book, Date.parse(now())).map(({ car, view }) => ({

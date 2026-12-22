@@ -43,7 +43,8 @@ export const hasSum = (car: Valued) => !(car.hall && !car.bid && !isEarly(car)) 
 export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
-  const early = isEarly(car);
+  // At an opening bid, or with no bid yet on Al Wataneya (atMaxBid): at the max bid.
+  const early = isEarly(car) || car.atMax === true;
   const price = early ? car.maxBid : car.bid;
   const basis = basisOf(car);
   const lines = costLines(basis, price);

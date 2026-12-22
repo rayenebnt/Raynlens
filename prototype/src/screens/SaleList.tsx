@@ -1,4 +1,4 @@
-import { CARS, DATA_AT, hallOver, isOpen, isSealed, type Car, type House } from '../lib/data';
+import { CARS, DATA_AT, hallOver, isOpen, type Car, type House } from '../lib/data';
 import { useLive } from '../lib/live';
 import { CALENDAR_HREF, cx, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
@@ -48,10 +48,10 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
   // A sale's date, as the sales page gives it: in the path on a computer, above the title on a phone.
   const date = sale && f.day(noonOf(sale.day));
   const say = (all: Key, ea: Key, mh: Key, aw: Key) => t(one === 'mh' ? mh : one === 'aw' ? aw : one === 'ea' ? ea : all);
-  // A sale: "Live" while it is being played, as on the sales page (a sale in the hall under way, lots or offers closing
-  // today). The whole list: the bids on Emirates Auction, and the page with them; with the server, only while the page
-  // follows the sale. Marhaba's bids are called in the hall, which Raynlens does not follow; Al Wataneya's offers stay
-  // hidden. The pill keeps its room when it hides, and the data line the room of its longest texts (LiveRoom): the head
+  // A sale: "Live" while it is being played, as on the sales page (a sale in the hall under way, lots closing today). The
+  // whole list: the bids on Emirates Auction, and the page with them; with the server, only while the page follows the
+  // sale. Marhaba's bids are called in the hall, which Raynlens does not follow; Al Wataneya shows each vehicle's highest
+  // bid on its own page only, which Raynlens reads every hour. The pill keeps its room when it hides, and the data line the room of its longest texts (LiveRoom): the head
   // does not move when the connection state changes.
   const live = sale ? !!theSale && isLiveSale(theSale, now) : (state === 'file' || state === 'live') && one !== 'mh' && one !== 'aw';
   return (
@@ -90,7 +90,7 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
           </h1>
           {/* One house: how its bids are made, plainly (online; or in person in the hall, and online). */}
           {one && (
-            <WayTags hall={one === 'mh'} sealed={one === 'aw' && (theSale ? theSale.tender : cars.some(isSealed))} className="shead__ways" />
+            <WayTags hall={one === 'mh'} className="shead__ways" />
           )}
           <p className="shead__meta d-only">
             {say('sale.metaAll', 'sale.meta', 'sale.metaMh', 'sale.metaAw')}
@@ -158,10 +158,7 @@ function LiveRoom() {
   );
 }
 
-/**
- * The next lot to close online, or the next sealed offers to close. A live sale's cars do not close one by one on a clock:
- * they are left out.
- */
+/** The next lot to close online. A live sale's cars do not close one by one on a clock: they are left out. */
 function NextClose({ cars }: { cars: Car[] }) {
   const now = useNow();
   const next = cars.reduce((m, c) => (!c.hall && c.endsAt > now && c.endsAt < m ? c.endsAt : m), Infinity);

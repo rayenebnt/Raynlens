@@ -29,7 +29,7 @@ export const EN_GD = {
   'gd.bid.d': 'Decide your highest price before the sale, and keep to it. Raynlens gives it for every car.',
   'gd.bid.ea': 'Online, one lot after another. You win once the seller accepts the price, normally within {days} working days.',
   'gd.bid.mh': 'In the hall or online, live. Green light: the reserve price is reached and the highest bid wins.',
-  'gd.bid.aw': 'Sealed offers: no one sees the others. The highest wins once Al Wataneya approves it, within {min} to {max} working days.',
+  'gd.bid.aw': "Online: each vehicle's page shows its highest bid, and the vehicles close together. The highest bid wins once Al Wataneya approves it, within {min} to {max} working days.",
   // 4. payment
   'gd.pay.t': 'Pay on time',
   'gd.pay.d': "On top of the price: the house's fees and {vat} VAT. Late, penalties run and the deposit can be lost.",
@@ -80,7 +80,7 @@ export const FR_GD: Record<GdKey, string> = {
   'gd.bid.d': 'Décidez votre prix le plus haut avant la vente, et tenez-vous-y. Raynlens le donne pour chaque voiture.',
   'gd.bid.ea': "En ligne, un lot après l'autre. Vous gagnez une fois que le vendeur accepte le prix, en principe sous {days} jours ouvrés.",
   'gd.bid.mh': 'En salle ou en ligne, en direct. Voyant vert : le prix de réserve est atteint et la plus haute enchère gagne.',
-  'gd.bid.aw': "Offres cachetées : personne ne voit celles des autres. La plus haute gagne une fois validée par Al Wataneya, sous {min} à {max} jours ouvrés.",
+  'gd.bid.aw': "En ligne : la page de chaque véhicule montre son enchère la plus haute, et les véhicules clôturent ensemble. L'enchère la plus haute gagne une fois validée par Al Wataneya, sous {min} à {max} jours ouvrés.",
   'gd.pay.t': 'Payez à temps',
   'gd.pay.d': "Au prix s'ajoutent les frais de la maison et {vat} de TVA. En retard, des pénalités courent et la caution peut être perdue.",
   'gd.pay.ea':

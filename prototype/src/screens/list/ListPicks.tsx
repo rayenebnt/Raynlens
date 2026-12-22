@@ -1,5 +1,5 @@
 import { Fragment, useState } from 'react';
-import { atOffer, byEarly, isOpen, isSealed, isValued, type Band, type Car, type Later } from '../../lib/data';
+import { atMaxBid, bidUnread, byEarly, isNoBid, isOpen, isValued, type Band, type Car, type Later } from '../../lib/data';
 import { cx, isPaid, PRICING_HREF, useApp } from '../../lib/app';
 import { useEvery } from '../../lib/time';
 import { BandIcon, Icon } from '../../components/bits';
@@ -9,9 +9,9 @@ import { MineLine } from './Mine';
 
 // The cars of a sale, in the order of the sale (SaleOrder.tsx), each with its verdict. Every car of every house: what
 // closes within the hour (online lots: a car of a live sale does not close, it comes up during its sale), when there is
-// any, then every car by verdict, each in the same row. Sealed offers (Al Wataneya) have no price to judge: their own
-// group gives each car's max offer, the surest values first. Verdicts are free for everyone; max bids stay blurred until
-// the car's analysis is open.
+// any, then every car by verdict, each in the same row. Al Wataneya's vehicles with no bid yet have no price to judge:
+// their own group gives each car's max bid, the surest values first. Verdicts are free for everyone; max bids stay blurred
+// until the car's analysis is open.
 
 const HOUR = 3600_000;
 
@@ -22,11 +22,11 @@ export function ListPicks({ m }: { m: ListModel }) {
     .filter((c) => isOpen(c, now) && isValued(c) && !c.hall && c.band !== 'risky' && c.endsAt - now <= HOUR)
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 6);
-  const sealed = surest(m.shown.filter(isSealed), now);
+  const noBid = surest(m.shown.filter(isNoBid), now);
   // Within a verdict, the cars still on sale first: a car whose sale is over stays listed a while, after them.
   const over = (c: Car) => (isOpen(c, now) ? 0 : 1);
-  // Only sealed offers in view: no deal to judge, only the offers group.
-  const sealedOnly = m.shown.length > 0 && m.shown.every((c) => !!c.tender?.sealed);
+  // No verdict in view, only cars with no bid yet among them: no deal to judge, only the no-bid group and those without value.
+  const noneOnly = noBid.length > 0 && m.shown.every((c) => c.band === 'none');
 
   return (
     <div className="wrap lpicks">
@@ -69,12 +69,12 @@ export function ListPicks({ m }: { m: ListModel }) {
                 {t('pk.all')}
               </h2>
             </header>
-            {BANDS.filter((b) => !sealedOnly || b === 'none').map((b) => {
-              const cars = m.shown.filter((c) => c.band === b && !isSealed(c));
+            {BANDS.filter((b) => !noneOnly || b === 'none').map((b) => {
+              const cars = m.shown.filter((c) => c.band === b && !isNoBid(c));
               return (
                 <Fragment key={b}>
-                  {b === 'none' && sealed.length > 0 && <Group band="none" sealed cars={sealed} />}
-                  {(!sealedOnly || cars.length > 0) && (
+                  {b === 'none' && noBid.length > 0 && <Group band="none" noBid cars={noBid} />}
+                  {(!noneOnly || cars.length > 0) && (
                     <Group
                       band={b}
                       cars={cars.sort((x, y) => over(x) - over(y) || byEarly(x, y) || (y.score ?? 0) - (x.score ?? 0) || x.endsAt - y.endsAt)}
@@ -90,13 +90,13 @@ export function ListPicks({ m }: { m: ListModel }) {
   );
 }
 
-type SealedCar = Car & { later: Later };
+type NoBidCar = Car & { later: Later };
 const CONF_RANK = { high: 3, medium: 2, low: 1 } as const;
 
-/** Sealed offers, those still open first, the surest values first, then the biggest profit if the max offer wins, then
- *  the soonest to close. */
-function surest(cars: SealedCar[], now: number): SealedCar[] {
-  const profit = new Map(cars.map((c) => [c.id, atOffer(c).profit]));
+/** Cars with no bid yet, those still open first, the surest values first, then the biggest profit if won at the max bid,
+ *  then the soonest to close. */
+function surest(cars: NoBidCar[], now: number): NoBidCar[] {
+  const profit = new Map(cars.map((c) => [c.id, atMaxBid(c).profit]));
   const over = (c: Car) => (isOpen(c, now) ? 0 : 1);
   return cars.sort(
     (a, b) =>
@@ -122,14 +122,16 @@ const FIRST = 6;
 /** More rows at a time: a group can hold a thousand cars. */
 const MORE = 30;
 
-/** The cars of one verdict; with `sealed`, the sealed offers, which have a max offer and no score. */
-function Group({ band, cars, sealed = false }: { band: Band; cars: Car[]; sealed?: boolean }) {
+/** The cars of one verdict; with `noBid`, the cars with no bid yet, which have a max bid and no score. */
+function Group({ band, cars, noBid = false }: { band: Band; cars: Car[]; noBid?: boolean }) {
   const { t } = useApp();
   const [open, setOpen] = useState(band !== 'risky');
   const [shown, setShown] = useState(FIRST);
   const rows = cars.slice(0, shown);
   const left = cars.length - rows.length;
-  const id = sealed ? 'grp-sealed' : `grp-${band}`;
+  const id = noBid ? 'grp-nobid' : `grp-${band}`;
+  // Some of them with a bid not read yet: the group says only that no bid is known.
+  const unread = noBid && cars.some(bidUnread);
   return (
     <section className={cx('grp', `is-${band}`)} aria-labelledby={`${id}-h`}>
       <h3 className="grp__h" id={`${id}-h`}>
@@ -137,9 +139,9 @@ function Group({ band, cars, sealed = false }: { band: Band; cars: Car[]; sealed
           <span className={cx('grp__icon', `is-${band}`)}>
             <BandIcon band={band} size={10} />
           </span>
-          <span className="grp__t">{sealed ? t('band.sealed') : t(`stat.${band}`)}</span>
+          <span className="grp__t">{noBid ? t(unread ? 't.noKnown' : 'band.noBid') : t(`stat.${band}`)}</span>
           <span className="sec__n num">{cars.length}</span>
-          <span className="grp__d">{sealed ? t('t.pkSealed') : groupText(band, cars, t)}</span>
+          <span className="grp__d">{noBid ? t(unread ? 't.pkNoKnown' : 't.pkNoBid') : groupText(band, cars, t)}</span>
           <Icon name="down" size={18} className={cx('grp__chev', open && 'up')} />
         </button>
       </h3>

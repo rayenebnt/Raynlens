@@ -6,7 +6,7 @@ export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' 
 
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and
- * online), Al Wataneya (sealed offers, closing together on a day).
+ * online), Al Wataneya (online, its vehicles closing together on a day).
  */
 export type House = 'ea' | 'mh' | 'aw';
 
@@ -35,20 +35,21 @@ export interface HallSale {
 }
 
 /**
- * An Al Wataneya sale. Most take sealed offers ("silent auctions"): each buyer's offer stays hidden until the close, and
- * can be raised, never lowered; the vehicle goes to the highest offer once Al Wataneya approves it (in 4 to 21 working
- * days), and the results go to the bidders only. Others are online auctions with visible bids.
+ * An Al Wataneya sale: online, its vehicles closing together ("silent auctions": no auctioneer), each vehicle's page
+ * showing its highest bid. The vehicle goes to the highest bid once Al Wataneya approves it (in 4 to 21 working days),
+ * and the results go to the bidders only.
  */
 export interface Tender {
-  sealed: boolean;
-  /** UTC: when offers opened, or open. */
+  /** UTC: when bids opened, or open. */
   opens: string | null;
-  /** Offers are not open yet. */
+  /** Bids are not open yet. */
   upcoming: boolean;
-  /** AED: the lowest offer the sale accepts, when it sets one. */
+  /** AED: the lowest bid the sale accepts, when it sets one. */
   min: number | null;
   /** A government vehicle. */
   government: boolean;
+  /** UTC: when its highest bid (the lot's price) was last read; null or absent when it never was. */
+  bidAt?: string | null;
   /** UTC: when the vehicle left Al Wataneya's lists after its close. Absent while it is listed. */
   left?: string;
 }
@@ -97,10 +98,10 @@ export type Confidence = 'high' | 'medium' | 'low';
  * A value compares a car with identical cars for sale only: the same make and model, built at most a year apart
  * (IDENTICAL_YEARS), in the same band of 50,000 km (KM_BAND). no_km: the auction gives no mileage to trust, so no band;
  * not_enough: fewer than two identical cars for sale (`count` and `comps` hold the one there is). no_price: the site's own
- * reason, for a car of a live sale with no price yet (no starting price, no bid); sealed: a car sold by sealed offers, which
- * has no price to judge (Al Wataneya): its value gives the highest offer to make.
+ * reason, for a car of a live sale with no price yet (no starting price, no bid); no_bid: an Al Wataneya vehicle with no
+ * bid yet: its value gives the highest bid to make.
  */
-export type NoValue = 'unknown_car' | 'not_comparable' | 'no_km' | 'not_enough' | 'no_price' | 'sealed';
+export type NoValue = 'unknown_car' | 'not_comparable' | 'no_km' | 'not_enough' | 'no_price' | 'no_bid';
 export type ValueNote = 'imported' | 'condition' | 'few' | 'flood' | 'no_start';
 
 export const KM_BAND = 50_000;
@@ -385,7 +386,7 @@ export interface SnapshotLot {
   sale?: HallSale;
   /** Marhaba: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
-  /** Al Wataneya: its sale. Its `endsAt` is when offers close; a sealed one has no price: the offers are hidden. */
+  /** Al Wataneya: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
   tender?: Tender;
   /** How cars like it sold lately; absent when none did, or when it is no running car. */
   recent?: RecentSales;

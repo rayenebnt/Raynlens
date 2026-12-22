@@ -5,7 +5,7 @@ import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
-import { hallOver } from '../lib/car';
+import { bidUnread, hallOver } from '../lib/car';
 import { HOUSE_MARK, houseName } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
@@ -280,17 +280,17 @@ export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
 }
 
 /**
- * A car's verdict in a list: its word, and under it the max bid (for sealed offers, the max offer to make), blurred
- * while the analysis is locked and red once the bid has gone past it. A car of a live sale with no price yet, or without
- * a reliable resale value, has no max to give. `max`: false for the word alone.
+ * A car's verdict in a list: its word, and under it the max bid (with no bid yet on Al Wataneya, the max bid to make),
+ * blurred while the analysis is locked and red once the bid has gone past it. A car of a live sale with no price yet, or
+ * without a reliable resale value, has no max to give. `max`: false for the word alone.
  */
 export function VerdictTag({ car, max = true, className }: { car: Car; max?: boolean; className?: string }) {
   const { t, f } = useApp();
   const locked = useLocked();
-  const sealed = car.none === 'sealed';
-  const word = sealed ? t('vt.sealed') : car.none === 'no_price' ? t('band.noPrice') : t(`band.${car.band}`);
-  const amount = sealed ? (car.later?.maxBid ?? 0) : (car.maxBid ?? 0);
-  const over = !locked && !sealed && amount > 0 && car.bid > amount;
+  const noBid = car.none === 'no_bid';
+  const word = noBid ? t(bidUnread(car) ? 'band.unread' : 'band.noBid') : car.none === 'no_price' ? t('band.noPrice') : t(`band.${car.band}`);
+  const amount = noBid ? (car.later?.maxBid ?? 0) : (car.maxBid ?? 0);
+  const over = !locked && !noBid && amount > 0 && car.bid > amount;
   return (
     <span className={cx('vt', `is-${car.band}`, className)}>
       <span className="vt__w">
@@ -299,7 +299,7 @@ export function VerdictTag({ car, max = true, className }: { car: Car; max?: boo
       </span>
       {max && amount > 0 && (
         <span className={cx('vt__m num', over && 'is-over')}>
-          <Tpl text={t(sealed ? 'vt.maxOffer' : 'vt.max')} parts={{ aed: <Hide>{f.aed(amount)}</Hide> }} />
+          <Tpl text={t('vt.max')} parts={{ aed: <Hide>{f.aed(amount)}</Hide> }} />
         </span>
       )}
     </span>
@@ -369,7 +369,7 @@ export function CarTime({ car, className }: { car: Pick<Car, 'hall' | 'endsAt' |
   return car.tender ? <TenderTime endsAt={car.endsAt} className={className} /> : <Countdown endsAt={car.endsAt} className={className} />;
 }
 
-/** Al Wataneya: the time left before the offers close, then "offers closed". */
+/** Al Wataneya: the time left before the bids close, then "closed". */
 function TenderTime({ endsAt, className }: { endsAt: number; className?: string }) {
   const now = useNow();
   const { t } = useApp();
@@ -396,21 +396,17 @@ export function HallTime({ hall, className }: { hall: Hall; className?: string }
   );
 }
 
-/**
- * How the car's house sells it: online, in the hall and online at once, or by sealed offers (`short`: for a narrow
- * column).
- */
-export function SaleWay({ car, short = false }: { car: Pick<Car, 'hall' | 'tender'>; short?: boolean }) {
+/** How the car's house sells it: online, or in the hall and online at once (`short`: for a narrow column). */
+export function SaleWay({ car, short = false }: { car: Pick<Car, 'hall'>; short?: boolean }) {
   const { t } = useApp();
-  if (car.tender?.sealed) return <>{t(short ? 't.wayShort' : 't.way')}</>;
   return <>{t(car.hall ? (short ? 'h.hallShort' : 'h.hall') : 'h.online')}</>;
 }
 
 /**
- * How bids are made, said plainly, with a word and an icon: online, from a phone or a computer (Emirates Auction, and
- * Al Wataneya, whose offers are sealed); or in person, in the hall, where Marhaba also takes bids online.
+ * How bids are made, said plainly, with a word and an icon: online, from a phone or a computer (Emirates Auction and
+ * Al Wataneya); or in person, in the hall, where Marhaba also takes bids online.
  */
-export function WayTags({ hall, sealed = false, className }: { hall: boolean; sealed?: boolean; className?: string }) {
+export function WayTags({ hall, className }: { hall: boolean; className?: string }) {
   const { t } = useApp();
   return (
     <span className={cx('ways', className)}>
@@ -424,7 +420,6 @@ export function WayTags({ hall, sealed = false, className }: { hall: boolean; se
         <Icon name="online" size={14} />
         {t(hall ? 'way.alsoOnline' : 'way.online')}
       </span>
-      {sealed && <span className="way way--plain">{t('t.way')}</span>}
     </span>
   );
 }

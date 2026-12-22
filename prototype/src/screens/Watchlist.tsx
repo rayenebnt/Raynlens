@@ -217,7 +217,7 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
 
 /**
  * The state of a followed car, under its row. Resold: its price and the real gain. Bought: the price and the next step
- * (« Mes achats »). Closed: the last bid seen, or what became of a live sale's car or of sealed offers, and « I won it ».
+ * (« Mes achats »). Closed: the last bid seen, or what became of a live sale's car or an Al Wataneya vehicle, and « I won it ».
  * With the effects on, an open car above its max says stop, a car gone above it says the money kept, and a car bought its
  * estimated profit. The paid figures stay out of a locked analysis; the real gain is the person's own.
  */
@@ -294,13 +294,13 @@ function RowFx({ car }: { car: Car }) {
   }
 
   // Over: a live sale's last price is not known here, only that the sale ended and whether the car left Marhaba's lists;
-  // sealed offers stay hidden.
+  // Al Wataneya publishes no result, only whether the vehicle left its lists.
   const kept = !!paid && !car.hall && car.bid > paid.maxBid;
   const text = car.hall
     ? afterSale(car.hall, now) === 'left'
       ? t('h.leftOn', { day: f.day(car.hall.left!) })
       : t('h.pending')
-    : car.tender?.sealed
+    : car.tender
       ? t(car.tender.left !== null ? 't.left' : 't.review')
       : kept
         ? t('pf.keptRow', { aed: f.aed(car.bid), over: f.aed(car.bid - paid!.maxBid) })

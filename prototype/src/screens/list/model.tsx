@@ -781,9 +781,9 @@ export function CarRow({ car, house = true, acts, below }: { car: Car; house?: b
 /** What a car's price is: the current bid online, the starting price (or the online pre-bid) in the hall, hidden offers. */
 export const priceLabel = (car: Car, t: T) => (car.hall || car.tender ? t(priceKey(car)) : t('car.currentBid'));
 
-/** A car's price: its current bid, or a dash for a car of a live sale with no price yet, and for sealed offers. */
+/** A car's price: its current bid, or a dash for a car with no price yet (a live sale's car, an Al Wataneya vehicle with no bid). */
 export function PriceAmount({ car, as, loose }: { car: Car; as?: 'b' | 'span'; loose?: boolean }) {
-  if ((car.hall || car.tender?.sealed) && !car.bid) {
+  if ((car.hall || car.tender) && !car.bid) {
     const As = as ?? 'b';
     return <As className="muted">—</As>;
   }

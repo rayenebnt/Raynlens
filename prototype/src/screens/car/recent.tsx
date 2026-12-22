@@ -1,4 +1,4 @@
-import { isSealed, isValued, type AuctionResult, type Car, type Departure } from '../../lib/data';
+import { isNoBid, isValued, type AuctionResult, type Car, type Departure } from '../../lib/data';
 import { useApp } from '../../lib/app';
 import type { Fmt, Lang } from '../../lib/i18n';
 import { dayIdOf } from '../../lib/sales';
@@ -26,7 +26,7 @@ export function RecentSales({ car }: { car: Car }) {
   // A car with no make, model or year, one that does not run, or one without a mileage to trust has no identical car.
   if (car.none === 'unknown_car' || car.none === 'not_comparable' || car.none === 'no_km') return null;
   const r = car.recent;
-  const max = isValued(car) ? car.maxBid : isSealed(car) ? car.later.maxBid : null;
+  const max = isValued(car) ? car.maxBid : isNoBid(car) ? car.later.maxBid : null;
   const nResults = r?.resultsAll ?? 0;
   const nGone = r?.departuresAll ?? 0;
   const from = car.house === 'mh' ? t('rs.fromEaMh') : car.house === 'aw' ? t('rs.fromEaAw') : null;
@@ -52,7 +52,7 @@ export function RecentSales({ car }: { car: Car }) {
             {max !== null && max > 0 && (
               <>
                 {' '}
-                <Tpl text={t(isSealed(car) ? 'rs.yourOffer' : 'rs.yourMax')} parts={{ aed: <b className="num"><Hide>{f.aed(max)}</Hide></b> }} />
+                <Tpl text={t('rs.yourMax')} parts={{ aed: <b className="num"><Hide>{f.aed(max)}</Hide></b> }} />
               </>
             )}
           </p>

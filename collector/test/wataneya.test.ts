@@ -124,12 +124,11 @@ test('an auction page gives where its lists are read from', () => {
 test('a vehicle of a list: its own facts only', () => {
   const page = readListPage(listAnswer([record()]));
   assert.equal(page?.pages, 1);
-  const car = readListed(page?.records[0], false, true);
+  const car = readListed(page?.records[0], false);
   assert.deepEqual(car, {
     lot: 111559,
     objectId: OBJ,
     auctionId: AUC,
-    sealed: true,
     upcoming: false,
     title: 'Toyota Corolla',
     make: 'Toyota',
@@ -146,14 +145,13 @@ test('a vehicle of a list: its own facts only', () => {
   });
   noSecret(car);
   // An online auction shows its bids.
-  const online = readListed(record({ auction_type_id: '1', bids: '3', min_bid_amount: '5000', max_bid_amount: '7250.0' }), false, false);
-  assert.equal(online?.sealed, false);
+  const online = readListed(record({ auction_type_id: '1', bids: '3', min_bid_amount: '5000', max_bid_amount: '7250.0' }), false);
   assert.equal(online?.highBid, 7250);
   assert.equal(online?.minBid, 5000);
   assert.equal(online?.bids, 3);
   // No ids, no vehicle.
-  assert.equal(readListed(record({ object_id: 'x' }), false, true), null);
-  assert.equal(readListed(record({ ID: '' }), false, true), null);
+  assert.equal(readListed(record({ object_id: 'x' }), false), null);
+  assert.equal(readListed(record({ ID: '' }), false), null);
 });
 
 test("a vehicle's data: its facts, its photos, the link of its report, nothing about anyone", () => {
@@ -180,13 +178,21 @@ test("a vehicle's data: its facts, its photos, the link of its report, nothing a
   });
   noSecret(data);
   // The highest bid and how many, as the vehicle's own data give them.
-  const bid = readData(JSON.parse(dataAnswer({ max_bid_amount: '80600.0', no_of_bids: '7' })));
-  assert.deepEqual([bid?.highBid, bid?.bids], [80600, 7]);
+  const bid = readData(JSON.parse(dataAnswer({ max_bid_amount: '41250.0', no_of_bids: '7' })));
+  assert.deepEqual([bid?.highBid, bid?.bids], [41250, 7]);
   const none = JSON.parse(dataAnswer({ max_bid_amount: '0.00', no_of_bids: '0' }));
   none.bids = { records: [] };
   assert.deepEqual([readData(none)?.highBid, readData(none)?.bids], [null, 0]);
   // An amount no car comes near is not a bid.
   assert.equal(readData(JSON.parse(dataAnswer({ max_bid_amount: '99999999' })))?.highBid, 5000);
+  // An answer that says nothing of bids, or counts bids without their amount: the highest bid is unknown, not none.
+  const silent = JSON.parse(dataAnswer());
+  delete silent.bids;
+  assert.equal('highBid' in (readData(silent) ?? {}), false);
+  const hidden = JSON.parse(dataAnswer({ max_bid_amount: '0.00', no_of_bids: '3' }));
+  hidden.bids = { records: [] };
+  assert.equal('highBid' in (readData(hidden) ?? {}), false);
+  assert.equal(readData(hidden)?.bids, 3);
   const generic = readData(
     JSON.parse(dataAnswer({ tax_added: 'No tax', vehicle: '' }, [{ category: 'Documents', file_url: REPORT, file_name: 'Test certificate new.pdf' }])),
   );
@@ -395,27 +401,40 @@ test('a list that does not answer closes nothing', async () => {
   assert.equal(store.awShownCars('2026-12-01T00:00:00Z')[0]?.status, 'open');
 });
 
-test('a vehicle as the site shows it: a sealed offer, its fees, deposit, yard and report; no motorbike, bus or truck', async () => {
+test('a vehicle as the site shows it: its highest bid, its fees, deposit, yard and report; no motorbike, bus or truck', async () => {
   const { awLotView, awShownLots, tenderSalesOf, AW_DEPOSIT } = await import('../src/view.ts');
   const { indexListings } = await import('../src/compare.ts');
   const { isCar } = await import('../src/normalize.ts');
   const index = indexListings([]);
-  const listed = readListed(record(), false, true);
+  const listed = readListed(record(), false);
   const data = readData(JSON.parse(dataAnswer()));
   assert.ok(listed && data);
   const report = await readTasjeel(tasjeelPdf());
   assert.ok(report);
   const now = new Date('2026-12-19T08:00:00Z');
-  const car = { listed, data, report, status: 'open' as const, dataAt: '2026-12-19T07:00:00Z', closedAt: null };
+  const car = { listed, data, report, status: 'open' as const, seenAt: '2026-12-19T07:30:00Z', dataAt: '2026-12-19T07:00:00Z', closedAt: null };
   const v = awLotView(car, index, undefined, now);
   assert.ok(v);
   assert.equal(v.house, 'aw');
   assert.equal(v.id, 111559);
   assert.equal(v.title, '2017 Toyota Corolla');
-  assert.equal(v.price, null, 'a sealed offer has no price: the offers are hidden');
+  assert.equal(v.price, 5000, 'its highest bid, from its data');
+  assert.equal(v.bids, 1);
   assert.equal(v.endsAt, '2026-12-21T17:00:00.000Z');
   assert.equal(v.status, undefined);
-  assert.deepEqual(v.tender, { sealed: true, opens: '2026-12-16T05:41:47.000Z', upcoming: false, min: null, government: true });
+  assert.deepEqual(v.tender, { opens: '2026-12-16T05:41:47.000Z', upcoming: false, min: null, government: true, bidAt: '2026-12-19T07:00:00Z' });
+  // No bid yet: no price, and when that was read.
+  const noBid = awLotView({ ...car, data: { ...data, highBid: null, bids: 0 } }, index, undefined, now);
+  assert.equal(noBid?.price, null);
+  assert.equal(noBid?.bids, 0);
+  assert.equal(noBid?.tender?.bidAt, '2026-12-19T07:00:00Z');
+  // The lowest bid the sale accepts is nobody's: it is no price.
+  const floor = awLotView({ ...car, listed: { ...listed, minBid: 5000 }, data: { ...data, highBid: null, bids: 0 } }, index, undefined, now);
+  assert.deepEqual([floor?.price, floor?.tender?.min], [null, 5000]);
+  // Data read before the highest bid was kept: none known, nor when.
+  const before = awLotView({ ...car, data: { ...data, highBid: undefined, bids: undefined } }, index, undefined, now);
+  assert.equal(before?.price, null);
+  assert.equal(before?.tender?.bidAt, null);
   assert.equal(v.body, null, '"Light" is a class of vehicle, not a body');
   assert.equal(v.city, 'abudhabi');
   assert.equal(v.km, 142718);
@@ -440,17 +459,18 @@ test('a vehicle as the site shows it: a sealed offer, its fees, deposit, yard an
   // "No tax": no VAT on the price.
   assert.equal(awLotView({ ...car, data: { ...data, vat: false } }, index, undefined, now)?.vat, false);
   // An online auction: its highest bid is its price.
-  const online = readListed(record({ auction_type_id: '1', bids: '3', min_bid_amount: '5000', max_bid_amount: '7250.0' }), false, false);
+  const online = readListed(record({ auction_type_id: '1', bids: '3', min_bid_amount: '5000', max_bid_amount: '7250.0' }), false);
   assert.ok(online);
   const onlineView = awLotView({ ...car, listed: online }, index, undefined, now);
-  assert.equal(onlineView?.price, 7250);
-  assert.equal(onlineView?.tender?.sealed, false);
+  assert.equal(onlineView?.price, 7250, 'the higher of its list and its data');
+  assert.equal(onlineView?.bids, 3);
+  assert.equal(onlineView?.tender?.bidAt, '2026-12-19T07:30:00Z', 'read with the list');
   // After its close it is shown closed.
   assert.equal(awLotView(car, index, undefined, new Date('2026-12-21T18:00:00Z'))?.status, 'closed');
 
   // Motorbikes, buses, trucks and tankers: by their names, or by their fee (200 a motorbike, 1,000 a heavy vehicle).
   for (const [make, model] of [['Motor Cycle', 'Other'], ['SUNWIN', 'BUS'], ['Toyota', 'Coaster'], ['Mitsubishi', 'FUZO'], ['Hyundai', 'AERO CITY'], ['TANKER', 'Other'], ['Ashok Leyland', 'Falcon'], ['Man', 'Truck']] as const) {
-    const other = readListed(record({ category_name: make, sub_category_name: model, title: `${make} ${model}` }), false, true);
+    const other = readListed(record({ category_name: make, sub_category_name: model, title: `${make} ${model}` }), false);
     assert.ok(other);
     assert.equal(awLotView({ ...car, listed: other, data: null, report: null }, index, undefined, now), null, `${make} ${model}`);
   }

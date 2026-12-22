@@ -1,8 +1,8 @@
 // The few figures the content script needs for each lot, to mark the cars of an Emirates Auction or a Marhaba page at the
-// price the page shows now, and those of Al Wataneya at the highest offer to make. The worker makes them from the
+// price the page shows now (on Al Wataneya, the highest bid; with none yet, at the max bid). The worker makes them from the
 // collected data with the site's own rules (lib/car.ts, lib/money.ts).
 
-import { adviceOf, carOf, isEarlyBid, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Conf, type KmWhy } from '../lib/car';
+import { adviceOf, bidUnread, carOf, isEarlyBid, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Conf, type KmWhy } from '../lib/car';
 import { awObjOf } from './aw';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
 import type { NoValue, Repairs, Snapshot, ValueNote } from '../lib/snapshot';
@@ -42,12 +42,16 @@ export interface LiteLot {
   repairsFrom: Repairs['basis'] | null;
   /** Marhaba: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
   hall?: { start: number | null; prebid: number | null };
-  /** Al Wataneya: sold by sealed offers. No price to rate: it is marked at its max bid, the highest offer to make. */
-  sealed?: true;
+  /** Al Wataneya: its price is its highest bid. With none yet, no price to rate: it is marked at its max bid, the highest
+   *  bid to make. */
+  aw?: true;
+  /** Al Wataneya: Raynlens has not read its highest bid yet. Unless its page shows it, nothing can be said of its bids,
+   *  not even that there are none. */
+  unread?: true;
   /** From when the car can have been won, as the site's car page asks it (screens/Bought.tsx, canWin): its lot or its
-   *  offers close, or its live sale starts. */
+   *  bids close, or its live sale starts. */
   ends: number;
-  /** Marhaba and Al Wataneya: when its sale is over (the live sale, 2 h past its announced end; the offers' close). The
+  /** Marhaba and Al Wataneya: when its sale is over (the live sale, 2 h past its announced end; the bids' close). The
    *  verdict then says so. Not for Emirates Auction: the page of a closed lot leads elsewhere. */
   over?: number;
   /**
@@ -113,7 +117,8 @@ export function liteOf(snap: Snapshot): Lite {
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
       ...(c.hall ? { hall: { start: c.hall.start, prebid: c.hall.prebid } } : {}),
-      ...(c.tender?.sealed ? { sealed: true as const } : {}),
+      ...(c.tender ? { aw: true as const } : {}),
+      ...(bidUnread(c) ? { unread: true as const } : {}),
       ends: c.hall ? c.hall.at : c.endsAt,
       ...(c.house !== 'ea' ? { over: openUntil(c) } : {}),
       ...(c.pub?.hidden ? { pub: { band: c.pub.band, early: c.pub.early } } : {}),
@@ -124,7 +129,7 @@ export function liteOf(snap: Snapshot): Lite {
 
 /** A lot's verdict at a bid. */
 export type Mark =
-  | { band: 'none'; bid: number; sealed?: undefined }
+  | { band: 'none'; bid: number; noBid?: undefined }
   | {
       band: Exclude<Band, 'none'>;
       bid: number;
@@ -137,8 +142,10 @@ export type Mark =
       advice: Advice;
       /** The bid is still far below the max bid: no profit to promise yet. */
       early: boolean;
-      /** Sealed offers: the verdict is the max offer, at which `bid` is; its score means nothing to show. */
-      sealed?: true;
+      /** Al Wataneya, no bid yet: the verdict is the max bid, at which `bid` is; its score means nothing to show. */
+      noBid?: true;
+      /** With noBid: its highest bid is unknown, read neither by Raynlens nor on the page. */
+      unread?: true;
     };
 
 /**
@@ -150,17 +157,28 @@ export const hallPrice = (lot: LiteLot, start: number | null) => Math.max(start 
 /** That price is the online pre-bid, not the starting price. */
 export const atPrebid = (lot: LiteLot, start: number | null) => (lot.hall?.prebid ?? 0) > 0 && (lot.hall?.prebid ?? 0) >= (start ?? lot.hall?.start ?? 0);
 
-/** The price to mark a car at: the bid its page shows (else the one collected); for a live sale, its price before it. */
-export const priceOn = (lot: LiteLot, onPage: number | null) =>
-  lot.sealed ? Math.max(0, lot.maxBid ?? 0) : lot.hall ? hallPrice(lot, onPage) : (onPage ?? lot.bid);
+/**
+ * The price to mark a car at: the bid its page shows (else the one collected; on Al Wataneya, the highest bid, 0 with none
+ * yet); for a live sale, its price before it.
+ */
+export const priceOn = (lot: LiteLot, onPage: number | null) => (lot.hall ? hallPrice(lot, onPage) : (onPage ?? lot.bid));
 
-export function markAt(lite: Lite, lot: LiteLot, bid: number): Mark {
+/** A lot's verdict at the price its page shows, else the one collected. */
+export const markOn = (lite: Lite, lot: LiteLot, onPage: number | null) => markAt(lite, lot, priceOn(lot, onPage), !!lot.unread && onPage === null);
+
+/**
+ * A lot's verdict at a price; an Al Wataneya vehicle with no bid yet (price 0), at its max bid (noBid); `unread`: its
+ * highest bid is unknown.
+ */
+export function markAt(lite: Lite, lot: LiteLot, price: number, unread = false): Mark {
   const terms = lite.bases[lot.basis];
-  if (lot.resale === null || lot.conf === null || lot.maxBid === null || !terms) return { band: 'none', bid };
+  if (lot.resale === null || lot.conf === null || lot.maxBid === null || !terms) return { band: 'none', bid: price };
   // Without its figures: the server's verdict.
-  if (lot.pub?.band === 'none') return { band: 'none', bid };
+  if (lot.pub?.band === 'none') return { band: 'none', bid: price };
   // A car of a live sale without a price yet: no verdict until it has one.
-  if (lot.hall && bid <= 0) return { band: 'none', bid };
+  if (lot.hall && price <= 0) return { band: 'none', bid: price };
+  const noBid = !!lot.aw && price <= 0;
+  const bid = noBid ? Math.max(0, lot.maxBid) : price;
   const basis: CostBasis = { ...terms, repairs: lot.repairs };
   const margin = marginAt(basis, lot.resale, bid);
   const score = scoreOf(margin, lot.conf);
@@ -176,7 +194,7 @@ export function markAt(lite: Lite, lot: LiteLot, bid: number): Mark {
     profit: profitAt(basis, lot.resale, bid),
     margin,
     advice: adviceOf({ maxBid, bid, band, conf: lot.conf, margin }),
-    early: lot.pub ? lot.pub.early : !lot.sealed && isEarlyBid(bid, maxBid),
-    ...(lot.sealed ? { sealed: true as const } : {}),
+    early: lot.pub ? lot.pub.early : !noBid && isEarlyBid(bid, maxBid),
+    ...(noBid ? { noBid: true as const, ...(unread ? { unread: true as const } : {}) } : {}),
   };
 }

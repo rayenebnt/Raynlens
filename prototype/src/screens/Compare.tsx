@@ -1,5 +1,5 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { ALL_CARS, atOffer, basisOf, CAR_BY_ID, hasAnalysis, heavyOf, isOpen, isSealed, isValued, openUntil, type Car, type Valued } from '../lib/data';
+import { ALL_CARS, atMaxBid, basisOf, CAR_BY_ID, hasAnalysis, heavyOf, isNoBid, isOpen, isValued, openUntil, type Car, type Valued } from '../lib/data';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { COMPARE_HREF, cx, lotHref, PRICING_HREF, SALE_HREF, useApp } from '../lib/app';
 import { COMPARE_MAX } from '../lib/compare';
@@ -20,9 +20,9 @@ import { heavyWords, priceOfCost } from './car/parts';
 /** What one car brings to the comparison, worked out as on its page. */
 interface Figs {
   car: Car;
-  /** The car the figures are made on: itself when valued; for sealed offers, the car at its highest offer (atOffer). */
+  /** The car the figures are made on: itself when valued; with no bid yet on Al Wataneya, the car at its max bid (atMaxBid). */
   fig: Valued | null;
-  sealed: boolean;
+  noBid: boolean;
   locked: boolean;
   cost: ReturnType<typeof priceOfCost>;
   total: number;
@@ -36,8 +36,8 @@ interface Figs {
 }
 
 function figsOf(car: Car, locked: boolean): Figs {
-  const sealed = isSealed(car);
-  const fig = sealed ? atOffer(car) : isValued(car) ? car : null;
+  const noBid = isNoBid(car);
+  const fig = noBid ? atMaxBid(car) : isValued(car) ? car : null;
   const base = fig ?? car;
   const cost = priceOfCost(base);
   const o = outlayAt(basisOf(base), cost.price);
@@ -47,7 +47,7 @@ function figsOf(car: Car, locked: boolean): Figs {
   return {
     car,
     fig,
-    sealed,
+    noBid,
     locked,
     cost,
     total: o.total,
@@ -175,10 +175,9 @@ export function CompareView({ panel = false, sees }: { panel?: boolean; sees?: (
             <b className="muted">{'\u2014'}</b>
           ) : (
             <>
-              <b className={cx('cmpt__a num', !x.locked && !x.sealed && x.car.bid > x.fig.maxBid && 'is-neg')}>
+              <b className={cx('cmpt__a num', !x.locked && !x.noBid && x.car.bid > x.fig.maxBid && 'is-neg')}>
                 <Hide>{loose(f.aed(x.fig.maxBid))}</Hide>
               </b>
-              {x.sealed && note(t('t.maxOffer'))}
             </>
           ),
         )}
@@ -208,9 +207,7 @@ export function CompareView({ panel = false, sees }: { panel?: boolean; sees?: (
               ? note(t('tc.plusPrice'))
               : x.cost.at === 'fig.atMax'
                 ? note(t('cmp.atMax'))
-                : x.cost.at === 'fig.atOffer'
-                  ? note(t('cmp.atOffer'))
-                  : null}
+                : null}
           </>
         ))}
         {row(t('v.profit'), (x) =>

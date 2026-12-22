@@ -433,6 +433,8 @@ export interface AwShownCar {
   data: AwData | null;
   report: AwReport | null;
   status: 'open' | 'closed';
+  /** When its lists last showed it. */
+  seenAt: string;
   /** When its data were read. */
   dataAt: string | null;
   /** When it left the lists after its close. */
@@ -562,7 +564,7 @@ export function openStore(path: string) {
       ON CONFLICT(lot) DO UPDATE SET url = excluded.url, status = excluded.status, report = excluded.report, reader = excluded.reader,
         read_at = excluded.read_at`),
     awOpen: db.prepare(`SELECT count(*) AS n FROM aw_cars WHERE status = 'open' AND ends_at > ?`),
-    awShown: db.prepare(`SELECT c.listed, c.data, c.status, c.data_at, c.closed_at, r.report FROM aw_cars c
+    awShown: db.prepare(`SELECT c.listed, c.data, c.status, c.seen_at, c.data_at, c.closed_at, r.report FROM aw_cars c
       LEFT JOIN aw_reports r ON r.lot = c.lot AND r.status = 'read' WHERE c.status <> 'withdrawn' AND c.ends_at >= ? ORDER BY c.ends_at, c.lot`),
     awPull: db.prepare(`INSERT INTO aw_pulls (at, pages, listed, added, changed, closed, withdrawn, read, reports, complete, ms)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
@@ -1100,7 +1102,7 @@ export function openStore(path: string) {
       let withdrawn = 0;
       /** What, when it changes, sends a vehicle back for its data. */
       const describes = (c: AwListed) =>
-        JSON.stringify([c.auctionId, c.objectId, c.title, c.make, c.model, c.year, c.km, c.yard, c.endsAt, c.photo, c.sealed, c.upcoming]);
+        JSON.stringify([c.auctionId, c.objectId, c.title, c.make, c.model, c.year, c.km, c.yard, c.endsAt, c.photo, c.upcoming]);
       tx(() => {
         for (const c of cars) {
           const json = JSON.stringify(c);
@@ -1167,12 +1169,13 @@ export function openStore(path: string) {
      * with their data and report. The site's choice among them is awShownLots'.
      */
     awShownCars(from: string): AwShownCar[] {
-      type Row = { listed: string; data: string | null; status: string; data_at: string | null; closed_at: string | null; report: string | null };
+      type Row = { listed: string; data: string | null; status: string; seen_at: string; data_at: string | null; closed_at: string | null; report: string | null };
       return (q.awShown.all(from) as Row[]).map((r) => ({
         listed: JSON.parse(r.listed) as AwListed,
         data: r.data ? (JSON.parse(r.data) as AwData) : null,
         report: r.report ? (JSON.parse(r.report) as AwReport) : null,
         status: r.status === 'closed' ? 'closed' : 'open',
+        seenAt: r.seen_at,
         dataAt: r.data_at,
         closedAt: r.closed_at,
       }));

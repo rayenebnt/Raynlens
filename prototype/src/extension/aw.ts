@@ -1,12 +1,12 @@
 // Al Wataneya Auctions as the extension sees it: its address, and how a vehicle's page is named. Its pages name a vehicle
 // by Al Wataneya's own id (?obj=…), not by its lot number: the Raynlens data say which car that id is (Lite.aw). The
-// extension reads there the address of the page, nothing else: the offers are sealed, the page shows no price.
+// extension reads there the address of the page and the highest bid it shows: the amount only, never who made it.
 
 export const AW_ORIGIN = 'https://alwataneya.ae';
 const ORIGINS = [AW_ORIGIN, 'https://www.alwataneya.ae'];
 /** The pages the extension works on (manifest.json says the same). */
 export const AW_PAGES = ORIGINS.map((o) => `${o}/*`);
-/** Where to start on the site: its vehicles sold by sealed offers. */
+/** Where to start on the site: its vehicles on sale online. */
 export const AW_CARS = `${AW_ORIGIN}/seller-buyer/all-auction/silent-auctions`;
 
 export const isAwUrl = (url: string | null | undefined): url is string => !!url && ORIGINS.some((o) => url === o || url.startsWith(`${o}/`));

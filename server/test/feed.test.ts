@@ -258,13 +258,12 @@ test('Marhaba cars are in the sale beside the lots, with their live sale, and le
   store.close();
 });
 
-test('Al Wataneya vehicles are in the sale by sealed offers, as aw-<lot>, closed after their close, then dropped', () => {
+test('Al Wataneya vehicles are in the sale with their highest bid, as aw-<lot>, closed after their close, then dropped', () => {
   const store = openStore(':memory:');
   const listed: AwListed = {
     lot: 111559,
     objectId: '1b4e28ba-2fa1-41d2-883f-0016d3cca427',
     auctionId: '6fa459ea-ee8a-4ca4-894e-db77e160355e',
-    sealed: true,
     upcoming: false,
     title: '2017 Toyota Corolla',
     make: 'Toyota',
@@ -288,13 +287,19 @@ test('Al Wataneya vehicles are in the sale by sealed offers, as aw-<lot>, closed
   const snap = feed.snapshot();
   const aw = snap.lots.find((l) => l.house === 'aw');
   assert.equal(aw?.id, 111559);
-  assert.equal(aw?.price, null, 'the offers are hidden');
-  assert.equal(aw?.tender?.sealed, true);
+  assert.deepEqual([aw?.price, aw?.tender?.bidAt], [null, null], 'no bid read yet');
   assert.equal(aw?.status, 'open');
   assert.equal(aw?.city, 'abudhabi');
   assert.equal(aw?.photo?.sheet, 'photos/lot/aw-111559.jpg');
   assert.deepEqual(snap.wataneya?.closes, [{ at: '2026-12-21T13:00:00.000Z', cars: 1 }]);
   assert.equal(snap.wataneya?.open, 1);
+
+  // Its list shows a bid: its highest, the amount only, and when it was read.
+  store.saveAwList([{ ...listed, highBid: 7500, bids: 3 }], '2026-12-21T12:00:00.000Z', true);
+  at = '2026-12-21T12:00:00.000Z';
+  feed.refresh();
+  const bid = feed.snapshot().lots.find((l) => l.house === 'aw');
+  assert.deepEqual([bid?.price, bid?.bids, bid?.tender?.bidAt], [7500, 3, '2026-12-21T12:00:00.000Z']);
 
   // Its offers closed, and the next complete reading no longer lists it: closed, with the day it left.
   store.saveAwList([], '2026-12-21T15:00:00.000Z', true);

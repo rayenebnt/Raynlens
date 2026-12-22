@@ -18,7 +18,7 @@ import type { AwShownCar, LotRow, MhRun, MhShownCar, Store } from './store.ts';
 
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and
- * online), Al Wataneya (sealed bids, closing together on a day).
+ * online), Al Wataneya (online, its vehicles closing together on a day).
  */
 export type House = 'ea' | 'mh' | 'aw';
 
@@ -50,20 +50,21 @@ export interface HallSale {
 }
 
 /**
- * An Al Wataneya sale. Most are sealed bids ("silent auctions"): each buyer's offer stays hidden until the close, and can
- * be raised, never lowered; the vehicle goes to the highest offer once Al Wataneya approves it (in 4 to 21 working days),
- * and the results go to the bidders only. Others are online auctions with visible bids.
+ * An Al Wataneya sale: online, its vehicles closing together ("silent auctions": no auctioneer), each vehicle's page
+ * showing its highest bid. The vehicle goes to the highest bid once Al Wataneya approves it (in 4 to 21 working days),
+ * and the results go to the bidders only.
  */
 export interface Tender {
-  sealed: boolean;
-  /** UTC: when offers opened, or open. */
+  /** UTC: when bids opened, or open. */
   opens: string | null;
-  /** Offers are not open yet. */
+  /** Bids are not open yet. */
   upcoming: boolean;
-  /** AED: the lowest offer the sale accepts, when it sets one. */
+  /** AED: the lowest bid the sale accepts, when it sets one. */
   min: number | null;
   /** A government vehicle. */
   government: boolean;
+  /** UTC: when its highest bid (the lot's price) was last read; null when it never was. */
+  bidAt?: string | null;
   /** UTC: when the vehicle left Al Wataneya's lists after its close. Absent while it is listed. */
   left?: string;
 }
@@ -126,7 +127,7 @@ export interface SnapshotLot {
   sale?: HallSale;
   /** Marhaba: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
-  /** Al Wataneya: its sale. Its `endsAt` is when offers close; a sealed one has no price: the offers are hidden. */
+  /** Al Wataneya: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
   tender?: Tender;
   /** How cars like it sold lately (recent.ts): absent when none did, or when it is no running car. */
   recent?: RecentSales;
@@ -574,8 +575,9 @@ const bodyOf = (body: string | null) => (body && !/^light$/i.test(body) ? body :
 
 /**
  * An Al Wataneya vehicle as the site reads it, without its photo; null when it is not a car (motorbikes, buses, trucks,
- * tankers, by their names, body or fee). A sealed offer has no price; an online auction's is its highest bid, else its
- * minimum. Its repairs come from its Tasjeel report when Al Wataneya published one, else typical of inspected cars like it.
+ * tankers, by their names, body or fee). Its price is its highest bid, null before the first: the lowest bid its sale
+ * accepts is nobody's, and stays in "tender". Its repairs come from its Tasjeel report when Al Wataneya published one,
+ * else typical of inspected cars like it.
  */
 export function awLotView(c: AwShownCar, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date()): Omit<SnapshotLot, 'photo'> | null {
   const { listed: l, data: d, report } = c;
@@ -591,6 +593,7 @@ export function awLotView(c: AwShownCar, index: ListingIndex, book: RepairBook =
   const km = d?.km ?? l.km ?? report?.km ?? null;
   const yard = l.yard;
   const closed = c.status === 'closed' || (l.endsAt !== null && Date.parse(l.endsAt) <= now.getTime());
+  const bid = awBidOf(c);
   return {
     id: l.lot,
     house: 'aw',
@@ -613,8 +616,8 @@ export function awLotView(c: AwShownCar, index: ListingIndex, book: RepairBook =
     defects: [],
     features: [],
     conditions: [AS_IS, APPROVAL],
-    price: l.sealed ? null : (l.highBid ?? l.minBid),
-    bids: l.bids,
+    price: bid.amount,
+    bids: bid.count,
     step: null,
     endsAt: l.endsAt,
     yard,
@@ -633,14 +636,27 @@ export function awLotView(c: AwShownCar, index: ListingIndex, book: RepairBook =
     repairs,
     ...(closed ? { status: 'closed' as const } : {}),
     tender: {
-      sealed: l.sealed,
       opens: l.startsAt,
       upcoming: l.upcoming,
       min: l.minBid,
       government: d?.government ?? false,
+      bidAt: bid.at,
       ...(c.status === 'closed' && c.closedAt ? { left: c.closedAt } : {}),
     },
   };
+}
+
+/**
+ * An Al Wataneya vehicle's highest bid, the amount only, and how many bids: the higher of what its lists and its own data
+ * last gave (a highest bid only rises), and when that was read.
+ */
+export function awBidOf(c: Pick<AwShownCar, 'listed' | 'data' | 'seenAt' | 'dataAt'>): { amount: number | null; count: number; at: string | null } {
+  const fromList = c.listed.highBid;
+  const fromData = c.data?.highBid ?? null;
+  const count = Math.max(c.listed.bids, c.data?.bids ?? 0);
+  if (fromList !== null && (fromData === null || fromList > fromData)) return { amount: fromList, count, at: c.seenAt };
+  // Data read before the highest bid was kept say nothing of it.
+  return { amount: fromData, count, at: c.data?.highBid !== undefined ? c.dataAt : null };
 }
 
 /** How long a vehicle stays on the site after its offers closed: Al Wataneya approves the highest offer in 4 to 21 working days. */

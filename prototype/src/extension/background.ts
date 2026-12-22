@@ -7,7 +7,7 @@
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
 import { AW_PAGES } from './aw';
-import { liteOf, markAt, priceOn, type Lite } from './lite';
+import { liteOf, markOn, type Lite } from './lite';
 import { askOf, ASK_KEY, isMessage, type PageInfo } from './messages';
 import { keepPlan, readSession, writeSession } from './keep';
 import { keyOf, type Band } from '../lib/car';
@@ -128,16 +128,16 @@ async function showOnButton(tabId: number, page: PageInfo) {
   if (data && page.kind === 'lot') {
     const lot = data.lots[page.id];
     if (lot) {
-      const mark = markAt(data, lot, priceOn(lot, page.bid));
-      // Sealed offers have no price to judge: the max offer is the verdict, in the panel.
-      text = mark.band === 'none' || mark.sealed ? '–' : SHAPE[mark.band];
-      band = mark.sealed ? 'none' : mark.band;
+      const mark = markOn(data, lot, page.bid);
+      // No bid yet on Al Wataneya: no price to judge, the max bid is the verdict, in the panel.
+      text = mark.band === 'none' || mark.noBid ? '–' : SHAPE[mark.band];
+      band = mark.noBid ? 'none' : mark.band;
     }
   } else if (data && (page.kind === 'list' || page.kind === 'sale' || page.kind === 'room')) {
     const good = page.lots.filter(({ id, bid }) => {
       const lot = data.lots[id];
-      const mark = lot ? markAt(data, lot, priceOn(lot, bid)) : null;
-      return mark !== null && mark.band === 'good' && !mark.sealed;
+      const mark = lot ? markOn(data, lot, bid) : null;
+      return mark !== null && mark.band === 'good' && !mark.noBid;
     }).length;
     if (good) {
       text = String(good);

@@ -24,11 +24,8 @@ import type { AwDue, Store } from './store.ts';
 export const AW_BASE = 'https://alwataneya.ae';
 export const AW_NAME = 'Al Wataneya Auctions';
 
-/** The auction pages, and the kind of sale each lists. */
-export const AW_PAGES: readonly { path: string; sealed: boolean }[] = [
-  { path: '/seller-buyer/all-auction/silent-auctions', sealed: true },
-  { path: '/seller-buyer/all-auction/vehicles', sealed: false },
-];
+/** The auction pages: its "silent auctions", and its vehicles' other online auctions. */
+export const AW_PAGES: readonly { path: string }[] = [{ path: '/seller-buyer/all-auction/silent-auctions' }, { path: '/seller-buyer/all-auction/vehicles' }];
 const DETAILS = `${AW_BASE}/seller-buyer/vehicle-details`;
 /** A vehicle's page on Al Wataneya's site. */
 export const awPageOf = (k: { objectId: string; auctionId: string }) =>
@@ -51,9 +48,7 @@ export interface AwListed {
   lot: number;
   objectId: string;
   auctionId: string;
-  /** Offers are hidden until the close (a sealed-bid, "silent" auction); else an online auction with visible bids. */
-  sealed: boolean;
-  /** In the "upcoming" tab: offers are not open yet. */
+  /** In the "upcoming" tab: bids are not open yet. */
   upcoming: boolean;
   title: string | null;
   make: string | null;
@@ -62,11 +57,11 @@ export interface AwListed {
   km: number | null;
   /** "Mussafah Yard", "Juwaizaa Sharjah". */
   yard: string | null;
-  /** UTC, ISO 8601: when offers close. */
+  /** UTC, ISO 8601: when bids close. */
   endsAt: string | null;
-  /** UTC: when offers opened, or open. */
+  /** UTC: when bids opened, or open. */
   startsAt: string | null;
-  /** AED: the lowest offer the sale accepts, when it sets one; the highest bid, when the auction shows it. */
+  /** AED: the lowest bid the sale accepts, when it sets one; the highest bid, when the list shows it (its own auctions do, its silent ones not). */
   minBid: number | null;
   highBid: number | null;
   bids: number;
@@ -97,7 +92,8 @@ export interface AwData {
   report: string | null;
   /** The document at that link is a generic certificate, by its name: it is not read. */
   generic: boolean;
-  /** AED: its highest bid when it has one, the amount only: never who made it. Missing in data read before it was kept. */
+  /** AED: its highest bid when it has one, the amount only: never who made it. Missing when unknown: in data read before
+   *  it was kept, or when the answer gives no amount. */
   highBid?: number | null;
   /** How many bids it had, when Al Wataneya says. */
   bids?: number | null;
@@ -180,19 +176,17 @@ export function readListPage(text: string | null): { records: unknown[]; pages: 
 }
 
 /** A vehicle of a list, its own facts copied one by one; null when it has no lot number or ids. */
-export function readListed(r: unknown, upcoming: boolean, sealedPage: boolean): AwListed | null {
+export function readListed(r: unknown, upcoming: boolean): AwListed | null {
   if (!isObj(r)) return null;
   const lot = num(r.ID);
   const objectId = typeof r.object_id === 'string' && GUID.test(r.object_id) ? r.object_id : null;
   const auctionId = typeof r.auction_id === 'string' && GUID.test(r.auction_id) ? r.auction_id : null;
   if (lot === null || lot <= 0 || !Number.isInteger(lot) || !objectId || !auctionId) return null;
-  const type = num(r.auction_type_id);
   const year = num(r.year);
   return {
     lot,
     objectId,
     auctionId,
-    sealed: type === null ? sealedPage : type === 4,
     upcoming,
     title: str(r.title),
     make: str(r.category_name),
@@ -236,6 +230,8 @@ export function readData(answer: unknown): AwData | null {
     .filter((n): n is number => n !== null);
   const highBid = Math.max(bidOf(meta.max_bid_amount) ?? 0, ...amounts);
   const count = num(meta.no_of_bids);
+  // Unknown, not none, when the answer says nothing of bids, or counts bids without giving their amount.
+  const unknown = (!('max_bid_amount' in meta) && !isObj(bidList)) || (highBid <= 0 && count !== null && count > 0);
   return {
     government: /\bgovernment\b/i.test(str(meta.vehicle) ?? ''),
     body: str(meta.body_type),
@@ -251,7 +247,7 @@ export function readData(answer: unknown): AwData | null {
     photos: [...new Set(photos)],
     report,
     generic: !!doc && typeof doc.file_name === 'string' && GENERIC.test(doc.file_name),
-    highBid: highBid > 0 ? highBid : null,
+    ...(unknown ? {} : { highBid: highBid > 0 ? highBid : null }),
     bids: count !== null && Number.isInteger(count) && count >= 0 ? Math.max(count, amounts.length) : amounts.length || null,
   };
 }
@@ -347,7 +343,7 @@ async function readLists(stopping: () => boolean): Promise<{ cars: AwListed[]; p
         last = list.pages;
         if (n === MAX_PAGES && last > MAX_PAGES) complete = false;
         for (const r of list.records) {
-          const car = readListed(r, upcoming, p.sealed);
+          const car = readListed(r, upcoming);
           // A vehicle in both tabs, or on both pages, is the one on offer now.
           if (car && !(cars.get(car.lot)?.upcoming === false && upcoming)) cars.set(car.lot, car);
         }

@@ -4,7 +4,7 @@ import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, emailOf, isPro, SAMPLE_LOT,
 import { ACCOUNTS_ON } from '../../lib/account';
 import { EXTENSION_KEY, EXTENSION_SERVER } from '../../lib/snapshot';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
-import { atOffer, byEarly, CAR_BY_ID, carAt, DATA_AT, hasAnalysis, isEarly, isSealed, isValued, VALUED, type Band, type Car } from '../../lib/data';
+import { atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, hasAnalysis, isEarly, isNoBid, isValued, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
 import { startMotion } from '../../lib/motion';
@@ -13,7 +13,7 @@ import { Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
 import { ToastView } from '../../components/chrome';
 import { CarMeta, priceLabel } from '../../screens/list/model';
-import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, OfferVerdict, Verdict, WatchOuts } from '../../screens/car/parts';
+import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, NoBidVerdict, Verdict, WatchOuts } from '../../screens/car/parts';
 import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
 import { MineAlert } from '../../screens/list/Mine';
@@ -333,6 +333,15 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
 
 // ---------------------------------------------------------------- a lot's page
 
+/**
+ * Al Wataneya: a bid read on the vehicle's page, even none, is known from now. The page gives no count of its bids: the
+ * one collected holds only for the same bid.
+ */
+const readOn = (base: Car, c: Car, onPage: number | null | undefined): Car =>
+  c.tender && onPage !== null && onPage !== undefined
+    ? { ...c, bids: onPage === base.bid ? c.bids : 0, tender: { ...c.tender, bidAt: Date.now() } }
+    : c;
+
 function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number | null; bids: number | null }) {
   const { t } = useApp();
   const sees = useSees();
@@ -347,10 +356,10 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   }
   // A car of a live sale (Marhaba): its price before the sale, the starting price on its page or the online pre-bid.
   const price = base.hall ? Math.max(bid ?? base.hall.start ?? 0, base.hall.prebid ?? 0) : (bid ?? base.bid);
-  const car = carAt(base, price, bids ?? base.bids);
+  const car = readOn(base, carAt(base, price, bids ?? base.bids), bid);
   const valued = isValued(car);
-  // Sealed offers (Al Wataneya): the verdict is the highest offer to make, and the costs are counted at it.
-  const offer = isSealed(car) ? atOffer(car) : null;
+  // No bid yet (Al Wataneya): the verdict is the highest bid to make, and the costs are counted at it.
+  const atMax = isNoBid(car) ? atMaxBid(car) : null;
   const locked = hasAnalysis(car) && !sees(id);
   // The verdict and its three figures, as on the site; then the sum, line by line, from the resale value to the profit,
   // where there is one to make (not without a resale value, nor for a car of a live sale with no price yet).
@@ -373,11 +382,11 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
           </header>
           {car.hall || car.tender ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
           <BuyBox car={car} />
-          {valued ? <Verdict car={car} sum={summed} /> : offer ? <OfferVerdict car={offer} /> : <NoValue car={car} />}
+          {valued ? <Verdict car={car} sum={summed} /> : atMax ? <NoBidVerdict car={atMax} /> : <NoValue car={car} />}
           {summed && <Sum car={car} />}
           <Acts car={car} />
           <WatchOuts car={car} />
-          {valued ? <Breakdown car={car} math={!summed} /> : offer ? <Breakdown car={offer} offer /> : <Costs car={car} />}
+          {valued ? <Breakdown car={car} math={!summed} /> : atMax ? <Breakdown car={atMax} /> : <Costs car={car} />}
           <Details car={car} />
         </article>
       </Locked>
@@ -550,7 +559,7 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
   const all = lots
     .flatMap(({ id, bid }) => {
       const c = CAR_BY_ID.get(id);
-      return c ? [carAt(c, bid ?? c.bid)] : [];
+      return c ? [readOn(c, carAt(c, bid ?? c.bid), bid)] : [];
     })
     .sort(byVerdict);
   const cars = all.filter(mine.shows);
@@ -617,7 +626,7 @@ function Row({ car, onOpen }: { car: Car; onOpen(): void }) {
               <CarMeta car={car} />
             </span>
             <span className="xrow__bid num">
-              {priceLabel(car, t)} <b>{car.tender?.sealed || ((car.hall || car.tender) && !car.bid) ? '—' : f.aed(car.bid)}</b>
+              {priceLabel(car, t)} <b>{(car.hall || car.tender) && !car.bid ? '—' : f.aed(car.bid)}</b>
             </span>
           </span>
           <VerdictTag car={car} />

@@ -1,9 +1,9 @@
 // The auction houses a car comes from: Emirates Auction, whose lots close online one by one; Marhaba, whose cars come up
 // one after another in a live sale, in the hall at Al Sajaa (Sharjah) and online at the same time; and Al Wataneya,
-// whose vehicles take sealed offers, hidden until they close together.
+// whose vehicles are sold online, closing together, each showing its highest bid.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
-import type { Car, House } from './car';
+import { bidUnread, type Car, type House } from './car';
 import type { T } from './i18n';
 
 export const HOUSES: House[] = ['ea', 'mh', 'aw'];
@@ -12,8 +12,12 @@ export const houseName = (h: House, t: T) => t(h === 'mh' ? 'h.mh' : h === 'aw' 
 /** The name as a filter or a tag gives it: "Marhaba". */
 export const houseShort = (h: House, t: T) => t(h === 'mh' ? 'h.mhShort' : h === 'aw' ? 'h.awShort' : 'h.ea');
 
-/** A band's name for one car: a car with a resale value but no price yet is "no price yet", not "no resale value". */
-export function bandName(c: Pick<Car, 'band' | 'none'>, t: T): string {
+/**
+ * A band's name for one car: a car with a resale value but no price yet is "no price yet" (on Al Wataneya, "no bid yet"),
+ * not "no resale value".
+ */
+export function bandName(c: Pick<Car, 'band' | 'none' | 'tender' | 'bid' | 'atMax'>, t: T): string {
+  if (c.band === 'none' && c.none === 'no_bid') return t(bidUnread(c) ? 'band.unread' : 'band.noBid');
   return c.band === 'none' && c.none === 'no_price' ? t('band.noPrice') : t(`band.${c.band}`);
 }
 
@@ -21,11 +25,11 @@ export function bandName(c: Pick<Car, 'band' | 'none'>, t: T): string {
 export const bandShortCount = (b: Car['band'], t: T) => (b === 'none' ? t('stat.none') : t(`bandShort.${b}`));
 
 /**
- * What a car's price is: its current bid online; before a live sale, its starting price or a bid placed online; none for
- * sealed offers, which stay hidden.
+ * What a car's price is: its current bid online (on Al Wataneya, the highest bid, or none yet); before a live sale, its
+ * starting price or a bid placed online.
  */
-export function priceKey(c: Pick<Car, 'hall' | 'bid' | 'tender'>): 'list.bids' | 'h.start' | 'h.prebid' | 'h.noStart' | 't.hidden' {
-  if (c.tender?.sealed) return 't.hidden';
+export function priceKey(c: Pick<Car, 'hall' | 'bid' | 'tender'>): 'list.bids' | 'h.start' | 'h.prebid' | 'h.noStart' | 't.high' | 't.noBid' {
+  if (c.tender) return c.bid > 0 || c.tender.bidAt === null ? 't.high' : 't.noBid';
   if (!c.hall) return 'list.bids';
   if (!c.bid) return 'h.noStart';
   return c.hall.prebid !== null && c.hall.prebid >= (c.hall.start ?? 0) ? 'h.prebid' : 'h.start';

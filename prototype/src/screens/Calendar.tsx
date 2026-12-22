@@ -158,8 +158,6 @@ function SaleItem({ sale, day, live, level }: { sale: Sale; day: number; live: b
   // A sale in the hall: its branch, as the house names it; online lots: the emirates of their yards.
   const branch = hall && branchText(hall.branch, t);
   const where = branch ? [branch] : sale.cities.slice(0, 3).map((c) => t(`city.${c}`));
-  // Sealed offers: nothing to follow live, and no deal to rate before an offer.
-  const tender = sale.tender;
 
   return (
     <li className={cx('sl', live && 'is-live')}>
@@ -174,7 +172,7 @@ function SaleItem({ sale, day, live, level }: { sale: Sale; day: number; live: b
           {houseName(sale.house, t)}
           {live && <span className="live">{t('sale.live')}</span>}
         </Name>
-        <WayTags hall={!!hall} sealed={tender} className="sl__ways" />
+        <WayTags hall={!!hall} className="sl__ways" />
         <p className="sl__meta">
           <span className="sr">{f.day(at)} · </span>
           {when && <b>{when}</b>}
@@ -192,15 +190,16 @@ function SaleItem({ sale, day, live, level }: { sale: Sale; day: number; live: b
             )
           ) : live ? (
             <>
-              <span className="sl__k">{t(tender ? 'cal.offersCloseIn' : 'cal.closesIn')}</span>
+              <span className="sl__k">{t('cal.closesIn')}</span>
               <NextClose sale={sale} />
             </>
           ) : (
             t('cal.closesFrom', { time: f.time(sale.first) })
           )}
         </p>
-        {tender ? (
-          <p className="sl__score num">{t('t.calOffers', { n: sale.offers })}</p>
+        {sale.good === 0 && sale.noBid > 0 ? (
+          // Al Wataneya, its vehicles with no bid yet: no deal to rate, but the cars worth a bid.
+          <p className="sl__score num">{t('t.calNoBid', { n: sale.noBid })}</p>
         ) : (
           <p className={cx('sl__score num', sale.good > 0 && 'is-good')}>
             {sale.good > 0 && <BandIcon band="good" />}

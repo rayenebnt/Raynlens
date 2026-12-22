@@ -1,10 +1,10 @@
-import { afterChange, CARS, hallOver, isSealed, type Car, type City, type Hall, type House } from './data';
+import { afterChange, CARS, hallOver, isNoBid, type Car, type City, type Hall, type House } from './data';
 import { dubaiMidnight, dubaiWeekday } from './dubai';
 import { saleKeyOf } from './lot';
 
 // The sale calendar, from the collected lots (again after each change): each house's days apart. On Emirates Auction,
-// the days lots close online; on Marhaba, the days of a live sale in the hall; on Al Wataneya, the days sealed offers
-// close. Each groups its cars: how many, the good deals among them (sealed offers: the cars worth an offer), where they
+// the days lots close online; on Marhaba, the days of a live sale in the hall; on Al Wataneya, the days its vehicles
+// close. Each groups its cars: how many, the good deals among them (and those with no bid yet worth one), where they
 // are and when the first one closes or the sale starts.
 
 export interface Sale {
@@ -20,9 +20,8 @@ export interface Sale {
   last: number;
   /** A live sale in the hall: the first of the day, with its place. Null for lots that close online. */
   hall: Hall | null;
-  /** Sealed offers (Al Wataneya): no bid to follow, no deal to rate; `offers` counts the cars worth an offer. */
-  tender: boolean;
-  offers: number;
+  /** Al Wataneya: the cars with no bid yet, and so no verdict, that are worth a bid. */
+  noBid: number;
   cars: number;
   /** Cars with a resale value, and the good deals among them. */
   valued: number;
@@ -56,8 +55,7 @@ function saleOf(key: string, cars: Car[]): Sale {
     first: hall ? hall.at : Math.min(...ends),
     last: hall ? Math.max(...halls.map(hallOver)) : Math.max(...ends),
     hall,
-    tender: cars.some((c) => c.tender?.sealed),
-    offers: cars.filter((c) => isSealed(c) && c.later.maxBid > 0).length,
+    noBid: cars.filter((c) => isNoBid(c) && c.later.maxBid > 0).length,
     cars: cars.length,
     valued: cars.filter((c) => c.resale !== null).length,
     good: cars.filter((c) => c.band === 'good').length,
@@ -93,8 +91,8 @@ export const saleOn = (house: House, day: string): Sale | null => SALES.find((s)
 export const openSales = (now: number) => SALES.filter((s) => s.last > now);
 
 /**
- * A sale being played now: a sale in the hall from its start until it is surely over; lots, or sealed offers, that close
- * today, until the last one closes. Every other open sale is still to come.
+ * A sale being played now: a sale in the hall from its start until it is surely over; lots that close today, until the
+ * last one closes. Every other open sale is still to come.
  */
 export const isLiveSale = (s: Sale, now: number) => s.last > now && (s.hall ? now >= s.first : s.id === dayIdOf(now));
 
