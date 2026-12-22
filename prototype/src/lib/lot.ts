@@ -118,9 +118,12 @@ export function identicalTo(year: number, km: number) {
   return { y1: year - IDENTICAL_YEARS, y2: year + IDENTICAL_YEARS, k1, k2: k1 === KM_TOP ? null : k1 + KM_BAND };
 }
 
-/** The used-car sites whose asking prices the values compare with. */
-export type ResaleSource = 'cars24' | 'carswitch';
-export const RESALE_NAMES: Record<ResaleSource, string> = { cars24: 'Cars24', carswitch: 'CarSwitch' };
+/**
+ * The used-car sites whose asking prices the values compare with. ok.com republishes ads of other sites, some months after:
+ * they only fill in a forecast, for a model with too few cars for sale on the two others.
+ */
+export type ResaleSource = 'cars24' | 'carswitch' | 'okcom';
+export const RESALE_NAMES: Record<ResaleSource, string> = { cars24: 'Cars24', carswitch: 'CarSwitch', okcom: 'ok.com' };
 
 export interface Comparable {
   source: ResaleSource;
@@ -138,6 +141,8 @@ export interface Comparable {
   sold?: true;
   /** The same car under another name (an X-Trail beside a Rogue): the name the site gives it. */
   model?: string;
+  /** An ad of some months ago (ok.com): the day it was published. `adjusted` brings its price to today's too. */
+  posted?: string;
 }
 
 /**
@@ -179,6 +184,8 @@ export interface ForecastUsed {
   series?: true;
   /** Two prices only, more than twice apart: the lower one counts, not their middle. */
   lower?: true;
+  /** How many of its cars are ads of some months ago (Comparable.posted). */
+  old?: number;
 }
 
 export interface ResaleValue {

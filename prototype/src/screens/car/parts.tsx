@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import {
   adviceOf,
@@ -45,12 +45,12 @@ import { RollHide, useFx } from '../../components/fx';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from '../../components/average';
 import { Unlock } from './Unlock';
 import { againText, bandName, branchText, endedNoBid, endRead, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
-import { fcFrom, fcKm, forecastYears } from '../../lib/forecast';
+import { fcFrom, fcKm, forecastYears, sitesOf } from '../../lib/forecast';
 import { RESALE_NAMES, type AverageUsed, type ForecastUsed } from '../../lib/snapshot';
 import { sameAs } from '../../lib/same';
 
 // The pieces of the car analysis (screen 4), from the lot page at its auction house and the identical cars for sale on the
-// resale sites (Cars24, CarSwitch), or the closest ones.
+// resale sites (Cars24, CarSwitch), or the closest ones (ok.com's too).
 // Inside <Locked on>, the paid figures blur and the advice gives way to the free analysis and the offers (screen 5).
 // A car without a resale value has no analysis to lock, unless its max bid comes from other auctions (UsualVerdict): its
 // page shows the lot's facts, fees and deposit.
@@ -1142,6 +1142,7 @@ function ForecastHow({ car, forecast: fc }: { car: Valued; forecast: ForecastUse
           text={t('fc.how', { what, pct: f.share(fc.cut), low: '{low}', high: '{high}' })}
           parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
         />
+        {fc.old ? ` ${t('fc.howOld', { n: fc.old })}` : ''}
       </p>
     </>
   );
@@ -1205,7 +1206,7 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
               parts={AVERAGE_CREDIT}
             />
           ) : (
-            t('b.compsSrc')
+            t('b.compsSrc', { sites: sitesOf(car, t) })
           )}
         </p>
       </div>
@@ -1562,8 +1563,8 @@ export function Deposit({ car }: { car: Car }) {
   );
 }
 
-/** The cars for sale (Cars24, CarSwitch) this value comes from, the identical ones, or for a forecast the closest ones,
- *  closest first; each opens its listing. */
+/** The listings (Cars24, CarSwitch, ok.com) this value comes from, those of identical cars, or for a forecast the closest
+ *  ones, closest first; each opens its page. */
 export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; id?: string; all?: boolean }) {
   const { t } = useApp();
   const locked = useLocked();
@@ -1678,17 +1679,27 @@ const goneText = (c: Comp, t: T) => (c.sold ? t('b.compSold') : c.gone ? t('b.co
 
 export function CompRow({ c }: { c: Comp }) {
   const { t, f } = useApp();
-  // Its site and city; a listing that left the site says so. The same car under another name says that name first.
+  // Its site and city, its month when it is an old one; a listing that left the site says so. The same car under another
+  // name says that name first.
   const site = RESALE_NAMES[c.source];
   const name = [c.model, c.variant].filter(Boolean).join(' · ') || site;
-  const where = [site, c.city, goneText(c, t)].filter(Boolean).join(' · ');
+  const where = [site, c.city, c.posted && f.monthYear(Date.parse(c.posted)), goneText(c, t)].filter(Boolean);
   return (
     <tr className={cx(c.gone && 'is-gone')}>
       <td className="c-name">
         <Out className="c-link" href={c.url}>
-          <b>{name}</b>
+          <b>
+            <bdi>{name}</bdi>
+          </b>
         </Out>
-        {where && <small>{where}</small>}
+        <small>
+          {where.map((w, i) => (
+            <Fragment key={i}>
+              {i > 0 && ' · '}
+              <bdi>{w}</bdi>
+            </Fragment>
+          ))}
+        </small>
       </td>
       <td className="c-year num">{c.year}</td>
       <td className="c-km num">{f.km(c.km)}</td>

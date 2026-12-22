@@ -146,6 +146,8 @@ test('recent sales: resale listings that left the site, the reserved and sold on
     // CarSwitch marks a sold car "delisted"; the same word on Cars24 would mean nothing.
     listing('f', { source: 'carswitch', siteStatus: 'delisted', km: 120_000, price: 148_000 }),
     listing('g', { siteStatus: 'delisted', km: 130_000 }),
+    // An ad republished months ago says nothing of its car when it leaves ok.com.
+    listing('h', { source: 'okcom', siteStatus: 'republished', posted: '2026-06-01T00:00:00.000Z' }),
   ];
   const index = indexRecent([], listings, NOW);
   assert.deepEqual(index.totals, { results: 0, departures: 5, reserved: 1, sold: 1 });

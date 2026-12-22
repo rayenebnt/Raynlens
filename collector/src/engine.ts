@@ -15,7 +15,10 @@ import { dubaiDay, pullMarhaba as readMarhaba } from './marhaba.ts';
 import type { MhPull } from './marhaba.ts';
 import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
 import type { BidUpdate } from './normalize.ts';
+import { adsByCar, adsFor, readOkAds, readOkMap } from './okcom.ts';
+import type { OkAd } from './okcom.ts';
 import { readCells, readReport, REPORT_READER_VERSION } from './report.ts';
+import { carsShort } from './short.ts';
 import type { PullResult, ResalePull, Store } from './store.ts';
 import { awClosesDue, awKeepLastBids, pullWataneya as readWataneya, readAwCloses } from './wataneya.ts';
 import type { AwCloses, AwPull, AwSide } from './wataneya.ts';
@@ -63,6 +66,8 @@ export interface EngineState {
 
 // After a refusal (401/403), every request waits this long: we never try to get around it.
 const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
+/** ok.com's ads come one by one: the values are worked out again after this many of them that count. */
+const OK_TELL_EVERY = 25;
 /** How often the closes of Al Wataneya's cars are looked at: nothing is asked when none is near or just past. */
 const AW_CLOSES_EVERY_MS = 20_000;
 const SIDES: AwSide[] = ['before', 'after'];
@@ -113,6 +118,10 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   // The average prices by model, one file on a site of their own.
   let averagesPausedUntil = 0;
   let averagesTask: Promise<void> | null = null;
+  // ok.com's republished ads: its map, kept in memory between two readings, and the pages that did not hold their ad.
+  let okPausedUntil = 0;
+  let okTask: Promise<void> | null = null;
+  let okMap: { at: number; ids: Set<string>; byCar: Map<string, OkAd[]>; unread: Set<string> } | null = null;
   const timers: NodeJS.Timeout[] = [];
   let extraPull: NodeJS.Timeout | null = null;
   const counters = { details: 0, bids: 0, unknownBids: 0, reports: 0 };
@@ -275,6 +284,56 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       }
     })();
     return averagesTask;
+  }
+
+  /**
+   * Reads ok.com's ads for the cars to come that lack cars for sale to compare with (okcom.ts): its map once a day, then the
+   * page of each ad wanted, once. The values change as they come: told every OK_TELL_EVERY ads that count, and at the end.
+   */
+  function pullOk(): Promise<void> {
+    if (Date.now() < okPausedUntil) return Promise.resolve();
+    okTask ??= (async () => {
+      const t0 = Date.now();
+      let untold = 0;
+      const told = () => {
+        if (untold) tell(hooks.resale, 'okcom', { total: untold, added: untold, repriced: 0, gone: 0, complete: false });
+        untold = 0;
+      };
+      try {
+        if (!okMap || t0 - okMap.at >= config.okMapEverySec * 1000) {
+          const ads = await readOkMap();
+          okMap = { at: t0, ids: new Set(ads.map((ad) => ad.id)), byCar: adsByCar(ads), unread: new Set() };
+          const left = store.resaleLeft('okcom', okMap.ids, nowIso());
+          say(`ok.com: ${ads.length} republished ads in its map · ${left} of those kept left it (${Date.now() - t0} ms)`);
+        }
+        const read = store.resaleIds('okcom');
+        const { byCar, unread } = okMap;
+        const cars = carsShort(store, byCar);
+        const ads = adsFor(cars, byCar, { has: (id) => read.has(id) || unread.has(id) });
+        if (!ads.length || stopping) return;
+        say(`ok.com: ${cars.length} cars to come lack cars for sale to compare with · ${ads.length} ads to read for them`);
+        const res = await readOkAds(store, ads, {
+          skip: unread,
+          stopping: () => stopping,
+          each: (kept) => {
+            if (kept.price !== null) untold += 1;
+            if (untold >= OK_TELL_EVERY) told();
+          },
+        });
+        say(
+          `ok.com: ${res.read} ads read · ${res.priced} with a price that counts · ${res.missing} no longer there` +
+            `${res.left ? ` · ${res.left} left for later` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`,
+        );
+      } catch (err) {
+        okPausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
+        const refused = err instanceof Refused;
+        say(`${refused ? 'REFUSED' : 'error'} while reading ok.com: ${(err as Error).message}. Its reading waits 30 minutes.`);
+      } finally {
+        told();
+        okTask = null;
+      }
+    })();
+    return okTask;
   }
 
   /** Reads Marhaba's sales, its car lists when due, and the pages of its cars to come that are new, changed or due (marhaba.ts). */
@@ -510,6 +569,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     pullList,
     pullResale,
     pullAverages,
+    pullOk,
     pullMarhaba,
     pullWataneya,
     pullCloses,
@@ -525,7 +585,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     async run(): Promise<void> {
       say(
         `collector started · list every ${config.listEverySec} s · details refreshed every ${config.detailMaxAgeH} h · ` +
-          `Cars24 every ${config.resaleEverySec} s · CarSwitch every ${config.csEverySec} s · Marhaba every ${config.mhEverySec} s · Al Wataneya every ${config.awEverySec} s · ` +
+          `Cars24 every ${config.resaleEverySec} s · CarSwitch every ${config.csEverySec} s · ok.com for the cars that lack others · Marhaba every ${config.mhEverySec} s · Al Wataneya every ${config.awEverySec} s · ` +
           `database ${config.dbPath}`,
       );
       const lastBids = awKeepLastBids(store, new Date());
@@ -548,6 +608,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       // The average prices: looked at every hour, read when they are a week old.
       void pullAverages();
       timers.push(setInterval(() => void pullAverages(), 3_600_000));
+      // ok.com's ads, for the cars that lack others: looked at every half hour, as new cars come.
+      void pullOk();
+      timers.push(setInterval(() => void pullOk(), config.okEverySec * 1000));
       // Marhaba too, on its own schedule and at its own pace.
       const lastMh = Date.parse(store.lastMhPullAt() ?? '') || 0;
       const mhIn = Math.max(0, lastMh + config.mhEverySec * 1000 - Date.now());
@@ -574,12 +637,13 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         const n = (await readDetails(25)) || (await readReports(10));
         if (!n) await pause(Date.now() < pausedUntil ? 60_000 : 20_000);
       }
-      // A Marhaba, Al Wataneya or CarSwitch reading under way ends at its next page: the store must stay open until then.
+      // A Marhaba, Al Wataneya, CarSwitch or ok.com reading under way ends at its next page: the store must stay open until then.
       await mhTask;
       await awTask;
       await closesTask;
       await resaleTask;
       await averagesTask;
+      await okTask;
     },
 
     async stop(): Promise<void> {

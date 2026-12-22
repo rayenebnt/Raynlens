@@ -1,5 +1,5 @@
 import type { AveragePrice, AveragePrices } from './gccdeals.ts';
-import { RESALE_NAMES, soldOnSite } from './resale.ts';
+import { republished, RESALE_NAMES, soldOnSite } from './resale.ts';
 import type { ResaleListing, ResaleSource } from './resale.ts';
 import type { RepairRisk } from './repairs.ts';
 
@@ -17,7 +17,8 @@ import type { RepairRisk } from './repairs.ts';
  *
  * Without it either, or for a lot whose mileage is not known, the value is a forecast: the middle of the closest cars of its
  * model for sale, whatever their mileage and up to seven years apart, each brought to the lot's year and mileage, less a
- * margin of prudence (`closest`). With no car of the model for sale, there is no reliable price, and none is given.
+ * margin of prudence (`closest`). Ads of some months ago that ok.com republishes fill in there, their price brought to
+ * today's, for a model with too few cars for sale. With none at all, there is no reliable price, and none is given.
  */
 
 /**
@@ -80,6 +81,16 @@ export const PRUDENCE_NO_KM = 0.2;
 /** The range around the price the closest cars give, before the cut of prudence: seven in ten of the cars for sale ask that. */
 const CLOSEST_SPREAD = 0.2;
 /**
+ * What a republished ad (resale.ts) counts for, in a forecast only: `price`, the share of its price that the other sites ask
+ * for the same car, once it is brought to today at the rate of its make; `apart`, how much further it stands than a car for
+ * sale, on the scale of `closest` (three years); `days`, how old it can be.
+ *
+ * `price` is measured on 22 December 2026 on 629 cars for sale of 52 models that have republished ads too. On those cars the
+ * share that errs neither way is 0.89; on 723 cars open to bids, 0.91; on 124 whose auction ended, 0.87. The lowest is kept: a
+ * forecast had better be too low.
+ */
+const REPUBLISHED = { price: 0.87, apart: 2, days: 365 };
+/**
  * How prices fall by year of age and by 10,000 km, by where the make comes from. Measured on 22 December 2026 on 4,500 UAE
  * prices: a Toyota holds its price best, a European car loses it fastest. Two prices five to seven years apart are within
  * 17 % of each other for half of the cars with these, within 22 % with one rate for all.
@@ -130,6 +141,8 @@ export interface Comparable {
   sold?: true;
   /** The same car under another name (an X-Trail beside a Rogue): the name the site gives it. */
   model?: string;
+  /** A republished ad (resale.ts): the day it was published. Its price is that old, and `adjusted` brings it to today. */
+  posted?: string;
 }
 
 export type Confidence = 'high' | 'medium' | 'low';
@@ -191,6 +204,8 @@ export interface ForecastUsed {
   series?: true;
   /** Two prices only, more than twice apart: the lower one counts, not their middle. */
   lower?: true;
+  /** How many of its cars are republished ads, of some months ago (Comparable.posted). */
+  old?: number;
 }
 
 export interface ResaleValue {
@@ -215,6 +230,8 @@ export interface ResaleValue {
 /** The resale listings by car (carKey), ready for many lookups. */
 export interface ListingIndex {
   exact: Map<string, ResaleListing[]>;
+  /** The republished ads by car, apart: only a forecast counts with them. */
+  republished: Map<string, ResaleListing[]>;
   /** The cars of each series that have listings (seriesOf). */
   series: Map<string, string[]>;
   /** The average prices by car and year, and the day they were taken; none when they are not known, or too old. */
@@ -381,14 +398,18 @@ export function believable(km: number | null, year: number, now = new Date()): k
 /** The resale listings grouped by car, ready for many lookups, with the average prices of the models when they are known. */
 export function indexListings(listings: ResaleListing[], known: AveragePrices | null = null, now = new Date()): ListingIndex {
   const exact = new Map<string, ResaleListing[]>();
-  const listedBy: Record<ResaleSource, number> = { cars24: 0, carswitch: 0 };
+  const old = new Map<string, ResaleListing[]>();
+  const listedBy: Record<ResaleSource, number> = { cars24: 0, carswitch: 0, okcom: 0 };
   let listed = 0;
   for (const l of listings) {
     const k = carKey(l.make, listingModel(l), l.year);
     if (!k || l.price === null || l.year === null) continue;
-    const list = exact.get(k);
+    // Too old, or without its date: nothing says how far its price is from today's.
+    if (republished(l) && !(now.getTime() - Date.parse(l.posted ?? '') <= REPUBLISHED.days * 86_400_000)) continue;
+    const by = republished(l) ? old : exact;
+    const list = by.get(k);
     if (list) list.push(l);
-    else exact.set(k, [l]);
+    else by.set(k, [l]);
     if (!l.goneAt) {
       listed += 1;
       listedBy[l.source] += 1;
@@ -409,7 +430,7 @@ export function indexListings(listings: ResaleListing[], known: AveragePrices | 
       averages.set(k, years);
     }
   }
-  return { exact, series, averages, averagesDay: known?.day ?? '', listed, listedBy };
+  return { exact, republished: old, series, averages, averagesDay: known?.day ?? '', listed, listedBy };
 }
 
 /** The resale sites and the cars each has for sale, as the snapshot names them. */
@@ -524,6 +545,7 @@ const comparable = (l: ResaleListing & { year: number; km: number; price: number
   ...(l.goneAt ? { gone: true as const } : {}),
   ...(soldOnSite(l) ? { sold: true as const } : {}),
   ...(nameKey(l.make, listingModel(l)) !== own ? { model: displayModel(listingModel(l)) } : {}),
+  ...(republished(l) && l.posted ? { posted: l.posted.slice(0, 10) } : {}),
 });
 
 /** The listings of some cars built at most `years` years apart from a lot, whose mileage can be believed. */
@@ -532,6 +554,10 @@ const near = (listings: ResaleListing[], year: number, years: number, now: Date)
     (l): l is ResaleListing & { year: number; km: number; price: number } =>
       l.year !== null && l.price !== null && Math.abs(l.year - year) <= years && believable(l.km, l.year, now),
   );
+
+/** What a listing asks for its car today: a republished ad's price, less what the car lost since, and what it asks too much. */
+const priceNow = (k: string, l: ResaleListing & { price: number }, now: Date) =>
+  republished(l) ? l.price * REPUBLISHED.price * (1 - fallOf(k).year) ** ((now.getTime() - Date.parse(l.posted ?? '')) / 31_557_600_000) : l.price;
 
 /** What a value rests on: the prices, cheapest first, and where they come from. */
 interface Basis {
@@ -563,33 +589,45 @@ function identical(index: ListingIndex, k: string, own: string | null, year: num
 
 /**
  * A forecast: the closest cars of the model for sale, in years and in mileage (a year and a half weighs as much as 50,000 km),
- * whatever their mileage band; those of its series when there is none; and with fewer than two of them, the average price
- * of the model in the closest year it is known for. Null when there is nothing within CLOSEST_YEARS.
+ * whatever their mileage band, republished ads included, further away (REPUBLISHED); with fewer than two for sale, the average
+ * price of the model in the closest year it is known for; and when there is neither, the cars for sale of its series. Null
+ * when there is nothing within CLOSEST_YEARS.
  *
  * Measured on 22 December 2026 on the 3,700 cars for sale, their identical cars put aside: half of them ask a price within
  * 12 % of the middle of these, three in four within 22 %, nine in ten within 34 %, as close as an average price. Eight years
  * apart and more, half of them are 35 % off: such cars are not used. The cars whose auction ended reached the same share of
  * it as of a value from identical cars (0.60). Less PRUDENCE, one in eight only is worth 11 % less than the forecast, against
  * one in four for a value from identical cars.
+ *
+ * On 629 of these, of 52 models that have republished ads: with those ads alone, half are within 18 %, three in four within
+ * 29 %, nine in ten within 42 %. Beside cars for sale that are all four years away or more, they bring the forecast from
+ * within 17, 28 and 45 % to within 15, 27 and 41 %.
  */
 function closest(index: ListingIndex, k: string, own: string | null, year: number, km: number | null, factor: number, now: Date): Basis | null {
   const to = { year, km: km ?? usualKm(year, now.toISOString()) };
-  const far = (l: { year: number; km: number }) => Math.abs(l.year - year) / 1.5 + Math.abs(l.km - to.km) / 50_000;
+  const far = (l: { source: ResaleSource; year: number; km: number }) =>
+    Math.abs(l.year - year) / 1.5 + Math.abs(l.km - to.km) / 50_000 + (republished(l) ? REPUBLISHED.apart : 0);
   const pick = (listings: ResaleListing[]) =>
     near(listings, year, CLOSEST_YEARS, now)
       .sort((a, b) => far(a) - far(b))
       .slice(0, CLOSEST);
-  let cars = pick(index.exact.get(k) ?? []);
-  const average = cars.length < MIN_IDENTICAL ? averageOf(index, k, year, to.km, factor, CLOSEST_YEARS) : null;
+  let cars = pick([...(index.exact.get(k) ?? []), ...(index.republished.get(k) ?? [])]);
+  const average = cars.filter((l) => !republished(l)).length < MIN_IDENTICAL ? averageOf(index, k, year, to.km, factor, CLOSEST_YEARS) : null;
   const ofSeries = !cars.length && !average;
   if (ofSeries) cars = pick((index.series.get(seriesOf(k) ?? '') ?? []).flatMap((x) => index.exact.get(x) ?? []));
   if (!cars.length && !average) return null;
-  const comps = cars.map((l) => comparable(l, bring(k, l.price, l, to) * factor, own));
+  const comps = cars.map((l) => comparable(l, bring(k, priceNow(k, l, now), l, to) * factor, own));
+  const old = cars.filter(republished).length;
   return {
     prices: [...comps.map((c) => c.adjusted), ...(average ? [average.adjusted] : [])].sort((a, b) => a - b),
     comps,
     average,
-    forecast: { cut: km === null ? PRUDENCE_NO_KM : PRUDENCE, ...(km === null ? { km: to.km } : {}), ...(ofSeries ? { series: true as const } : {}) },
+    forecast: {
+      cut: km === null ? PRUDENCE_NO_KM : PRUDENCE,
+      ...(km === null ? { km: to.km } : {}),
+      ...(ofSeries ? { series: true as const } : {}),
+      ...(old > 0 ? { old } : {}),
+    },
   };
 }
 

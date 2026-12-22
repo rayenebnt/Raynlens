@@ -1,4 +1,4 @@
-// Text of the analysis with real data: the lot page's facts, its fees and deposit, the resale value from Cars24 and CarSwitch,
+// Text of the analysis with real data: the lot page's facts, its fees and deposit, the resale value from the resale sites,
 // and why a car has no value. Spread into the main dictionaries of i18n.ts.
 
 export const EN_R = {
@@ -33,9 +33,12 @@ export const EN_R = {
   'nv.odd_km':
     'Its odometer says {km}, for a car of {year}: it is almost new, or the odometer is wrong. No car like it is for sale: no resale value, and no max bid.',
   'nv.not_enough':
-    'No {name} from {y1} to {y2} is for sale on Cars24 or CarSwitch, and its average price is not known: no resale value, and no max bid.',
+    'No reliable listing of {name} from {y1} to {y2} on Cars24, CarSwitch or ok.com, and its average price is not known: no resale value, and no max bid.',
   'nv.next': 'Below: the details, the fees on top of the price and the deposit, from the lot page.',
-  'b.compsSrc': 'Asking prices on Cars24 and CarSwitch: a car often sells for less than its asking price, and a private sale usually goes lower.',
+  'b.compsSrc': 'Asking prices on {sites}: a car often sells for less than its asking price, and a private sale usually goes lower.',
+  'b.sites': 'Cars24 and CarSwitch',
+  'b.sitesAll': 'Cars24, CarSwitch and ok.com',
+  'b.sitesOld': 'ok.com',
   'b.compGone': 'No longer listed',
   'b.compSold': 'Sold',
   'th.adjusted': 'Adjusted',
@@ -227,7 +230,7 @@ export const EN_R = {
   'data.connecting': 'Connecting to the live bids…',
   'data.paused': 'Emirates Auction is not being read for now: data of {date}, {time} UAE time.',
   'data.lost': 'Connection to Raynlens lost: data of {time}. Reconnecting…',
-  'foot.live': 'Prototype with real data from Emirates Auction (followed live), Marhaba, Al Wataneya, Cars24 and CarSwitch. No payment is taken.',
+  'foot.live': 'Prototype with real data from Emirates Auction (followed live), Marhaba, Al Wataneya, Cars24, CarSwitch and ok.com. No payment is taken.',
   'car.seenLive': 'live',
   'car.gone': 'This lot has left the sale on {house}.',
   'cal.live': 'From the cars listed on Emirates Auction, Marhaba and Al Wataneya now. New cars come in every day.',
@@ -269,10 +272,13 @@ export const FR_R: Record<RKey, string> = {
   'nv.odd_km':
     "Son compteur indique {km}, pour une voiture de {year} : elle est presque neuve, ou son compteur est faux. Rien de comparable n'est en vente : pas de valeur de revente, ni d'enchère max.",
   'nv.not_enough':
-    "Aucune {name} de {y1} à {y2} n'est en vente sur Cars24 ou CarSwitch, et son prix moyen n'est pas connu : pas de valeur de revente, ni d'enchère max.",
+    "Aucune annonce fiable de {name} de {y1} à {y2} sur Cars24, CarSwitch ou ok.com, et son prix moyen n'est pas connu : pas de valeur de revente, ni d'enchère max.",
   'nv.next': "Ci-dessous : la fiche, les frais en plus du prix et le dépôt, d'après la page du lot.",
   'b.compsSrc':
-    'Prix demandés sur Cars24 et CarSwitch : une voiture se vend souvent moins cher que son prix affiché, et entre particuliers, encore plus bas.',
+    'Prix demandés sur {sites} : une voiture se vend souvent moins cher que son prix affiché, et entre particuliers, encore plus bas.',
+  'b.sites': 'Cars24 et CarSwitch',
+  'b.sitesAll': 'Cars24, CarSwitch et ok.com',
+  'b.sitesOld': 'ok.com',
   'b.compGone': 'Plus en vente',
   'b.compSold': 'Vendue',
   'th.adjusted': 'Ajusté',
@@ -465,7 +471,7 @@ export const FR_R: Record<RKey, string> = {
   'data.paused': "Emirates Auction n'est pas lu pour le moment : données du {date} à {time}, heure des Émirats.",
   'data.lost': 'Connexion à Raynlens perdue : données de {time}. Reconnexion…',
   'foot.live':
-    "Maquette avec les vraies données d'Emirates Auction (suivies en direct), de Marhaba, d'Al Wataneya, de Cars24 et de CarSwitch. Aucun paiement n'est encaissé.",
+    "Maquette avec les vraies données d'Emirates Auction (suivies en direct), de Marhaba, d'Al Wataneya, de Cars24, de CarSwitch et d'ok.com. Aucun paiement n'est encaissé.",
   'car.seenLive': 'en direct',
   'car.gone': 'Ce lot a quitté la vente sur {house}.',
   'cal.live': "D'après les voitures en vente en ce moment sur Emirates Auction, Marhaba et Al Wataneya. De nouvelles voitures arrivent chaque jour.",

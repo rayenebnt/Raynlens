@@ -5,7 +5,7 @@ Il tient à jour une copie locale des véhicules en vente sur Emirates Auction. 
 - la fiche de chaque voiture ;
 - les enchères en direct.
 
-Il lit aussi les annonces d'un site de revente, Cars24, pour estimer ce que chaque voiture vaut à la revente.
+Il lit aussi les annonces de trois sites de revente, Cars24, CarSwitch et ok.com, pour estimer ce que chaque voiture vaut à la revente.
 
 Il lit chaque site comme ses propres pages le font. Cette collecte repose sur l'accord des sites : gardez-le par écrit, en précisant ce qu'il couvre (collecte, conservation, affichage, photos).
 
@@ -61,17 +61,18 @@ Seul le montant est gardé, jamais le nom de l'enchérisseur. Al Wataneya doit e
 | --- | --- |
 | Cars24 | Il lit toutes les annonces chaque heure : environ 1 300 voitures, en 70 requêtes et moins de 2 minutes |
 | CarSwitch | Il lit toutes les annonces toutes les 4 heures : environ 2 600 voitures, une page toutes les 25 secondes, donc une lecture d'environ 50 minutes |
+| ok.com | Il ne lit que ce qui manque : les annonces des modèles aux enchères qui n'ont pas assez de voitures en vente sur les deux premiers, une page toutes les 10 secondes. Voir [plus bas](#les-annonces-dokcom) |
 | GCC Car Deals | Il lit une fois par semaine son fichier de données ouvertes : le prix moyen demandé aux Émirats, par modèle et par année (475 lignes, 31 marques). Licence CC BY 4.0 : son nom et un lien sont affichés partout où ce prix sert |
 | dubizzle | Rien : le site bloque les robots par une protection technique (Imperva) |
 | YallaMotor | Rien : le site bloque les robots par une protection technique (Cloudflare) |
 
 Le collecteur ne contourne pas ces protections. Pour lire dubizzle et YallaMotor, il faut que ces sites lui ouvrent un accès : une API, ou l'autorisation de son adresse IP. Il faut alors le faire tourner sur un serveur à adresse fixe.
 
-Pour chaque annonce Cars24, il garde :
+Pour chaque annonce, il garde :
 - la marque, le modèle, l'année, la version et le carburant ;
 - le kilométrage et les spécifications ;
 - le prix demandé et le prix barré ;
-- la ville, le lien et la photo.
+- la ville, le lien et la photo (ni photo ni prix barré pour CarSwitch et ok.com).
 
 Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaît du site est marquée `gone`, avec la date de son départ (`gone_at`).
 
@@ -96,9 +97,9 @@ Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaî
 
 **La prévision** (`src/compare.ts`, champ `resale.forecast`). C'est le dernier recours, pour que presque chaque voiture ait une enchère max. La page et l'extension la disent telle quelle : « Enchère max prévisionnelle », et « ≈ » devant le montant dans les listes.
 - **Les 4 annonces du modèle les plus proches** en âge et en kilométrage, à 7 ans d'écart au plus. Chacune est ramenée au lot au rythme de sa marque : 9 % par an et 1 % par tranche de 10 000 km pour Toyota et Lexus, 10 % et 2,5 % pour les autres marques d'Asie, 12 % et 2,5 % pour les américaines, 14 % et 2,5 % pour les européennes.
-- **Moins de deux annonces :** le prix moyen du modèle (GCC Car Deals) compte pour une annonce. Sans annonce ni prix moyen, les annonces de sa série servent (une C 200 pour une C 300). Si deux prix vont du simple à plus du double, le plus bas est gardé.
+- **Moins de deux voitures en vente :** le prix moyen du modèle (GCC Car Deals) compte pour une annonce, à côté de celles d'ok.com (plus bas). Sans annonce ni prix moyen, les annonces de sa série servent (une C 200 pour une C 300). Si deux prix vont du simple à plus du double, le plus bas est gardé.
 - **La prudence :** 10 % de moins ; 20 % sans kilométrage fiable, la voiture étant alors comptée au kilométrage habituel de son âge (10 000 km, plus 14 000 par an, 200 000 au plus). La confiance est toujours faible : jamais de « bonne affaire ».
-- **Pas de prévision** quand rien de son modèle ni de sa série n'est en vente à 7 ans près, et sans prix moyen.
+- **Pas de prévision** quand rien de son modèle ni de sa série n'est en vente à 7 ans près, sans annonce d'ok.com ni prix moyen.
 - **La précision mesurée** le 22 décembre 2026 sur 3 726 annonces dont on connaît le prix, avant la prudence : à moins de 12 % pour la moitié, 22 % pour trois sur quatre, 34 % pour neuf sur dix.
 
 **Le prix habituel aux enchères** (`src/recent.ts`, champ `recent.usual`). Une voiture sans annonce, sans prix moyen et sans prévision n'a pas de valeur de revente, donc pas de profit. Elle peut quand même avoir une enchère max : ce que des voitures identiques atteignent aux enchères ; à défaut, les 4 voitures du modèle les plus proches, à 5 ans d'écart au plus (`near`).
@@ -107,7 +108,20 @@ Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaî
 - **Pas de prix habituel** quand la plus haute de ces enchères dépasse le double de la plus basse, quand l'enchère du lot dépasse déjà ce double, après une inondation, ou avec un moteur qui ne démarre pas.
 - **La précision mesurée** le 22 décembre 2026, sur 77 voitures : à moins de 7 % de la dernière enchère pour la moitié, à moins de 18 % pour trois sur quatre, à moins de 36 % pour neuf sur dix.
 
-**La précision mesurée** (chaque annonce estimée à partir des autres, le 22 décembre 2026) : la moitié des prix tombent à moins de 9 % du prix demandé sous 200 000 km (1 785 annonces), et à moins de 13 % au-dessus (260 annonces), sans dérive vers le haut.
+**La précision mesurée** avec deux voitures identiques ou plus (chaque annonce estimée à partir des autres, le 22 décembre 2026) : la moitié des prix tombent à moins de 9 % du prix demandé sous 200 000 km (1 785 annonces), et à moins de 13 % au-dessus (260 annonces), sans dérive vers le haut.
+
+### Les annonces d'ok.com
+
+ok.com republie des annonces d'autres sites des Émirats, chacune sur sa page, avec sa date (`src/okcom.ts`). Elles servent à la prévision seulement, là où les voitures en vente manquent.
+
+- **Quelles annonces :** la carte du site (`ensitemap.xml`) nomme toutes ses pages, et le nom d'une page dit la voiture : `nissan-patrol-2014-…`. Toutes les 30 minutes, le collecteur cherche les voitures à venir qui manquent de voitures en vente (`src/short.ts`) : aucune annonce de leur modèle, un seul prix, ou des annonces à 4 ans d'écart ou plus. Il lit pour chacune jusqu'à 12 annonces, les années les plus proches d'abord, et la première de chaque voiture avant la deuxième des autres. Une page n'est lue qu'une fois.
+- **Ce qu'il garde :** la voiture, son kilométrage, le prix demandé, la ville, la date de l'annonce et le lien. Rien sur le vendeur, aucune photo.
+- **Avec précaution :** il lit d'abord les règles du site pour les robots (`robots.txt`) et les suit. Une page toutes les 10 secondes. Au premier refus, ou après 4 pages de suite sans leur annonce, il s'arrête pour 30 minutes.
+- **Laissées de côté :** les annonces déposées sur ok.com même, au prix souvent inventé ; les prix trop bas pour une voiture entière (une mensualité) ; les annonces de plus d'un an, ou sans date.
+- **Leur prix est ramené à celui d'aujourd'hui :** d'abord la baisse de la marque depuis la date de l'annonce (9 à 14 % par an), puis 87 % de ce prix : pour la même voiture, ok.com demande plus que Cars24 et CarSwitch.
+- **Leur place dans la prévision :** une annonce d'ok.com compte comme si elle était 3 ans plus loin qu'une voiture en vente. Elle n'entre donc parmi les 4 plus proches que si les voitures en vente sont peu nombreuses ou lointaines. Elle ne compte jamais comme une voiture identique, et ne dit rien des ventes récentes.
+- **La précision mesurée** le 22 décembre 2026 sur 629 voitures en vente de 52 modèles, avant la prudence. Avec les annonces d'ok.com seules : à moins de 18 % pour la moitié, 29 % pour trois sur quatre, 42 % pour neuf sur dix. Là où les voitures en vente sont toutes à 4 ans d'écart ou plus, elles ramènent la prévision de 17, 28 et 45 % à 15, 27 et 41 %.
+- **Ce que disent la page et l'extension :** « les 4 annonces du même modèle les plus proches (vieilles de quelques mois) », et la date de chaque annonce dans le détail du calcul.
 
 ## Réparations
 
@@ -211,6 +225,9 @@ npm test
 | `RESALE_EVERY_S` | 3600 | Intervalle entre deux lectures de Cars24, en secondes |
 | `CS_EVERY_S` | 14400 | Intervalle entre deux lectures complètes de CarSwitch, en secondes ; une lecture arrêtée avant la fin est refaite l'heure suivante |
 | `CS_GAP_MS` | 25000 | Écart entre deux pages de CarSwitch, en millisecondes : plus vite, le site répond par un contrôle anti-robot au bout de 25 à 30 pages |
+| `OK_EVERY_S` | 1800 | Intervalle entre deux recherches des voitures qui manquent d'annonces, en secondes ; les annonces d'ok.com qu'il leur faut sont lues à la suite |
+| `OK_GAP_MS` | 10000 | Écart entre deux pages d'ok.com, en millisecondes |
+| `OK_MAP_EVERY_H` | 24 | Intervalle entre deux lectures de la carte d'ok.com, en heures |
 | `AVG_EVERY_H` | 168 | Intervalle entre deux lectures des prix moyens de GCC Car Deals, en heures |
 | `AW_EVERY_S` | 1800 | Intervalle entre deux lectures d'Al Wataneya (listes, puis fiches dues), en secondes |
 | `AW_BID_EVERY_MIN` | 60 | Âge maximum de la fiche d'une voiture Al Wataneya en vente, pour son enchère la plus haute, en minutes ; moitié moins dans ses trois dernières heures |
@@ -241,6 +258,6 @@ La réponse brute du site est gardée avec chaque lot. Si le site change sa faç
 - **Changement du site :** si le site change de structure, la lecture peut demander une adaptation. Les tests couvrent la lecture des données.
 - **Ce que le site laisse vide :** le VIN et la finition ne sont jamais remplis ; le kilométrage et le carburant manquent souvent (« N/A »). Le collecteur ne peut pas les inventer.
 - **Acceptation du prix final :** les conditions des lots indiquent souvent « Conditional on provider's approval » : la vente au dernier prix dépend alors de l'accord du vendeur, et le site ne dit pas s'il l'a donné. Le champ `approved` du canal en direct est gardé, mais son sens n'est pas documenté.
-- **Prix de revente :** Cars24 affiche des prix demandés au détail, avec garantie, et non des prix de vente conclus. La valeur estimée est donc haute : un particulier ou un marchand revend souvent moins cher.
+- **Prix de revente :** les sites de revente affichent des prix demandés, et non des prix de vente conclus. La valeur estimée est donc haute : un particulier ou un marchand revend souvent moins cher.
 - **Couverture :** Cars24 vend surtout des voitures récentes (2018 à 2026), alors qu'Emirates Auction vend surtout des voitures de 2004 à 2016. Le 17 décembre 2026, 636 voitures sur 2 084 avaient une valeur (409 avec les anciennes règles) ; 585 sont des épaves ou sans papiers, environ 430 n'ont pas d'annonce à moins de quatre ans, et environ 420 sont des modèles absents de Cars24 (Nissan Tiida, Mitsubishi Lancer, Toyota Hilux…). Pour les voitures plus anciennes, il faudrait une autre source : dubizzle (fermé aux robots) ou une API de cotes sous licence, comme celle de GCC Car Deals.
 - **Fonctionnement en continu :** il faut une machine toujours allumée, par exemple un petit serveur. Le serveur Raynlens (`server/`) y fait tourner la collecte.

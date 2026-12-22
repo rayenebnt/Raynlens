@@ -339,6 +339,11 @@ const ORIGINS: [RegExp, string][] = [
 ];
 const originOf = (spec: string | null) => (!spec || /\bgcc\b/i.test(spec) ? null : (ORIGINS.find(([re]) => re.test(spec))?.[1] ?? nameCase(spec)));
 
+/** The cars known by a source: compare.ts carKey. */
+interface Names {
+  has(key: string): boolean;
+}
+
 /** Words that make a model another vehicle: a "Patrol Pickup" is no Patrol (an SUV), a "Hiace Cargo" no Hiace bus. */
 const BODY_WORDS = /^(pick-?up|pick|up|cab|chassis|van|cargo|bus|truck)$/i;
 /** Models that are pickups whatever follows: a "Navara Pickup" is a Navara. */
@@ -346,25 +351,28 @@ const PICKUPS = /^(hilux|navara|ranger|d-?max|l200|triton|tacoma|tundra|frontier
 
 /**
  * The model resale sites know: a "K5 GT-Line" is valued as a K5 when only K5s are for sale, or when an average price is
- * known for the K5 only. A word that names another vehicle is kept (a "Patrol Pickup" is not valued as a Patrol), unless
- * the model is a pickup by itself. The year tells a car known under another name from a given year (compare.ts carKey: a
- * Rogue from 2014 is an X-Trail).
+ * known for the K5 only; when neither knows it, as the republished ads name it. A word that names another vehicle is kept (a
+ * "Patrol Pickup" is not valued as a Patrol), unless the model is a pickup by itself. The year tells a car known under
+ * another name from a given year (compare.ts carKey: a Rogue from 2014 is an X-Trail).
  */
 export function modelFor(
-  index: { exact: { has(key: string): boolean }; averages?: { has(key: string): boolean } },
+  index: { exact: Names; averages?: Names; republished?: Names },
   make: string | null,
   model: string | null,
   year: number | null = null,
 ): string | null {
   if (!make || !model) return model;
   const words = model.split(/\s+/);
-  for (let n = words.length; n >= 1; n--) {
-    const m = words.slice(0, n).join(' ');
-    if (words.slice(n).some((w) => BODY_WORDS.test(w)) && !PICKUPS.test(m)) break;
-    const k = carKey(make, m, year);
-    if (k && (index.exact.has(k) || index.averages?.has(k))) return m;
-  }
-  return model;
+  const among = (known: (k: string) => boolean | undefined): string | null => {
+    for (let n = words.length; n >= 1; n--) {
+      const m = words.slice(0, n).join(' ');
+      if (words.slice(n).some((w) => BODY_WORDS.test(w)) && !PICKUPS.test(m)) break;
+      const k = carKey(make, m, year);
+      if (k && known(k)) return m;
+    }
+    return null;
+  };
+  return among((k) => index.exact.has(k) || index.averages?.has(k)) ?? among((k) => index.republished?.has(k)) ?? model;
 }
 
 /**

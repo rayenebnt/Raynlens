@@ -5,12 +5,23 @@ import { FORECAST_YEARS, type ForecastUsed } from './lot';
 // How a forecast is said, on the site and in the extension (texts in i18n-forecast.ts): what it rests on, what is taken off
 // it to be safe, and at what mileage the car is counted when its own is not known.
 
-/** The key of what a forecast rests on: `n` closest cars for sale, the average price of the model, or both. */
-const whatKey = (fc: ForecastUsed, n: number, average: boolean) => (fc.series ? 'fc.series' : !average ? 'fc.cars' : n ? 'fc.both' : 'fc.avg');
+/** What a forecast rests on: the `n` closest cars of the model, saying which are ads of some months ago, its average price,
+ *  or both. `{src}` stays, for the credit to take its place. */
+function whatOf(fc: ForecastUsed, n: number, average: boolean, t: T): string {
+  const old = fc.old ?? 0;
+  const cars = t(fc.series ? 'fc.series' : !old ? 'fc.cars' : old < n ? 'fc.carsMix' : 'fc.carsOld', { n, old });
+  return !average ? cars : t(n ? 'fc.both' : 'fc.avg', { cars, src: '{src}' });
+}
 
-/** « Forecast from the 4 cars of this model…, less 10% to be safe. »: `{src}` stays, for the credit to take its place. */
+/** « Forecast from the 4 cars of this model…, less 10% to be safe. » */
 export const fcFrom = (fc: ForecastUsed, n: number, average: boolean, t: T, f: Fmt) =>
-  t('fc.from', { what: t(whatKey(fc, n, average), { n, src: '{src}' }), pct: f.share(fc.cut) });
+  t('fc.from', { what: whatOf(fc, n, average, t), pct: f.share(fc.cut) });
+
+/** The sites whose asking prices a value with cars for sale rests on, as a sentence names them. */
+export const sitesOf = (car: Pick<Car, 'compsTotal' | 'forecast'>, t: T) => {
+  const old = car.forecast?.old ?? 0;
+  return t(!old ? 'b.sites' : old < car.compsTotal ? 'b.sitesAll' : 'b.sitesOld');
+};
 
 /** « Sold without a key…: counted at 122,000 km… »; empty when the car's own mileage counts. */
 export const fcKm = (fc: ForecastUsed, why: KmWhy, house: string, t: T, f: Fmt) =>
@@ -18,7 +29,7 @@ export const fcKm = (fc: ForecastUsed, why: KmWhy, house: string, t: T, f: Fmt) 
 
 /** The same in a few words, under the value: « forecast, 4 close listings · sold without a key ». */
 export function fcHint(car: Pick<Car, 'compsTotal' | 'km' | 'keys' | 'flags'> & { average: unknown }, fc: ForecastUsed, t: T): string {
-  const said = car.average ? t(car.compsTotal ? 'fc.hintBoth' : 'fc.hintAvg') : t('fc.hint', { n: car.compsTotal });
+  const said = t(!car.average ? 'fc.hint' : car.compsTotal ? 'fc.hintBoth' : 'fc.hintAvg', { n: car.compsTotal });
   return fc.km === undefined ? said : `${said} · ${t(`fc.hintKm.${kmWhyOf(car)}`)}`;
 }
 

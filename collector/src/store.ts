@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS resale (
   url TEXT NOT NULL,
   image TEXT,
   raw TEXT,                             -- the listing as the site sent it
+  posted_at TEXT,                       -- when the ad was published, for a site that says so
   first_seen_at TEXT NOT NULL,
   last_seen_at TEXT NOT NULL,
   changed_at TEXT NOT NULL,
@@ -328,6 +329,7 @@ interface ResaleRow {
   site_status: string | null;
   url: string;
   image: string | null;
+  posted_at: string | null;
   last_seen_at: string;
   changed_at: string;
   gone_at: string | null;
@@ -354,6 +356,7 @@ function toListings(rows: ResaleRow[]): ResaleListing[] {
     siteStatus: r.site_status,
     url: r.url,
     image: r.image,
+    ...(r.posted_at ? { posted: r.posted_at } : {}),
     ...(r.status === 'gone' ? { goneAt: r.gone_at, seenAt: r.last_seen_at } : {}),
   }));
 }
@@ -524,6 +527,7 @@ export function openStore(path: string) {
   };
   addColumn('mh_pulls', 'held', 'INTEGER NOT NULL DEFAULT 0');
   addColumn('resale_pulls', 'complete', 'INTEGER NOT NULL DEFAULT 1');
+  addColumn('resale', 'posted_at', 'TEXT');
   addColumn('mh_pulls', 'rerun', 'INTEGER NOT NULL DEFAULT 0');
   // A sale's run list (mhrun.ts): the PDF's path on Marhaba's file server, its rows (run number and the car's facts, no
   // VIN) as JSON, and when it was read.
@@ -568,9 +572,10 @@ export function openStore(path: string) {
     pull: db.prepare('INSERT INTO pulls (at, total, added, changed, moved, closed, withdrawn, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
     getResale: db.prepare('SELECT * FROM resale WHERE source = ? AND id = ?'),
     insertResale: db.prepare(`INSERT INTO resale (source, id, status, make, model, year, variant, fuel, km, price, price_before, specs, city,
-      site_status, url, image, raw, first_seen_at, last_seen_at, changed_at) VALUES (?, ?, 'listed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
+      site_status, url, image, raw, posted_at, first_seen_at, last_seen_at, changed_at)
+      VALUES (?, ?, 'listed', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     updateResale: db.prepare(`UPDATE resale SET status = 'listed', gone_at = NULL, make = ?, model = ?, year = ?, variant = ?, fuel = ?, km = ?,
-      price = ?, price_before = ?, specs = ?, city = ?, site_status = ?, url = ?, image = ?, raw = ?, last_seen_at = ?, changed_at = ?
+      price = ?, price_before = ?, specs = ?, city = ?, site_status = ?, url = ?, image = ?, raw = ?, posted_at = ?, last_seen_at = ?, changed_at = ?
       WHERE source = ? AND id = ?`),
     resalePrice: db.prepare('INSERT INTO resale_prices (source, id, at, price) VALUES (?, ?, ?, ?)'),
     resaleStatus: db.prepare('INSERT INTO resale_statuses (source, id, at, status) VALUES (?, ?, ?, ?)'),
@@ -884,7 +889,7 @@ export function openStore(path: string) {
         for (const { listing: l, raw } of items) {
           seen.add(l.id);
           const old = q.getResale.get(source, l.id) as unknown as ResaleRow | undefined;
-          const fields = [l.make, l.model, l.year, l.variant, l.fuel, l.km, l.price, l.priceBefore, l.specs, l.city, l.siteStatus, l.url, l.image, JSON.stringify(raw)] as const;
+          const fields = [l.make, l.model, l.year, l.variant, l.fuel, l.km, l.price, l.priceBefore, l.specs, l.city, l.siteStatus, l.url, l.image, JSON.stringify(raw), l.posted ?? null] as const;
           // Still in the site's search, but marked sold (soldOnSite): gone from the market, from the first reading that showed it so.
           const sold = soldOnSite(l);
           if (!old) {
@@ -931,6 +936,25 @@ export function openStore(path: string) {
 
     logResalePull(source: string, at: string, res: ResalePull, ms: number) {
       q.resalePull.run(source, at, res.total, res.added, res.repriced, res.gone, ms, res.complete ? 1 : 0);
+    },
+
+    /** The numbers of a resale site's listings held, whatever became of them. */
+    resaleIds(source: string): Set<string> {
+      return new Set((stmt('SELECT id FROM resale WHERE source = ?').all(source) as { id: string }[]).map((r) => r.id));
+    },
+
+    /**
+     * Marks the listings of a site as gone when they are not among those it still has; how many. When more than half of them
+     * would go at once, none does: the list is more likely cut short.
+     */
+    resaleLeft(source: string, still: { has(id: string): boolean }, now: string): number {
+      const listed = q.listedIds.all(source) as unknown as { id: string }[];
+      const left = listed.filter(({ id }) => !still.has(id));
+      if (left.length > listed.length * 0.5) return 0;
+      tx(() => {
+        for (const { id } of left) q.resaleGone.run(now, now, source, id);
+      });
+      return left.length;
     },
 
     /** Resale listings, as the collector keeps them. */

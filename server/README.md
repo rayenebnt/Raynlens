@@ -9,7 +9,7 @@ Le serveur fait tourner la collecte sans arrêt (celle du [collecteur](../collec
 - les photos des lots, chacune téléchargée une seule fois au format du site (`/photos/lot/…`) ;
 - un signe de vie pour l'hébergeur (`/health`).
 
-Le site et l'extension suivent ainsi la vente en direct, au lieu d'une copie figée des données. La base garde tout l'historique : chaque offre vue, chaque modification du site, les annonces Cars24 et leurs prix, le dernier prix de chaque lot terminé.
+Le site et l'extension suivent ainsi la vente en direct, au lieu d'une copie figée des données. La base garde tout l'historique : chaque offre vue, chaque modification du site, les annonces de revente et leurs prix, le dernier prix de chaque lot terminé.
 
 ## Lancer
 

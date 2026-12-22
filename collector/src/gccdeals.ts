@@ -1,6 +1,6 @@
 import { carKey, listingModel } from './compare.ts';
 import { getText } from './http.ts';
-import type { ResaleListing } from './resale.ts';
+import { republished, type ResaleListing } from './resale.ts';
 import type { Store } from './store.ts';
 
 /**
@@ -116,7 +116,7 @@ export function againstListings(prices: AveragePrice[], listings: ResaleListing[
   const asked = new Map<string, number[]>();
   for (const l of listings) {
     const k = carKey(l.make, listingModel(l), l.year);
-    if (!k || l.price === null) continue;
+    if (!k || l.price === null || republished(l)) continue;
     const key = `${k}|${l.year}`;
     const list = asked.get(key);
     if (list) list.push(l.price);

@@ -15,7 +15,7 @@
 // They give one figure of their own (`usual`): a car whose model is not for sale on the resale sites has no resale value, but
 // when identical cars, or others of its model, ended their auction lately, what they ended at says how high to bid for it. It
 // says nothing of a profit.
-import { soldOnSite, type ResaleListing } from './resale.ts';
+import { republished, soldOnSite, type ResaleListing } from './resale.ts';
 import {
   adjust,
   APART_MAX,
@@ -224,7 +224,8 @@ export function indexRecent(closed: LotRow[], listings: ResaleListing[], now = n
   for (const l of listings) {
     const k = carKey(l.make, listingModel(l), l.year);
     if (k) known.add(k);
-    if (!k || !l.goneAt || l.price === null || l.year === null || ms(l.goneAt) < since) continue;
+    // A republished ad that leaves its site says nothing of its car, sold or taken down elsewhere months ago.
+    if (!k || !l.goneAt || republished(l) || l.price === null || l.year === null || ms(l.goneAt) < since) continue;
     const reserved = l.siteStatus === 'RESERVED';
     const sold = soldOnSite(l);
     add(departures, k, {

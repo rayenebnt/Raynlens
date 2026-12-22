@@ -1,8 +1,8 @@
 // The cars of the sale, from the collected data (lib/snapshot.ts): the open lots of Emirates Auction, the cars of
 // Marhaba's live sales, to come, under way, and up to 30 days after, and Al Wataneya's vehicles on offer, with their
-// resale value from the identical cars for sale on Cars24 and CarSwitch. From the file beside the page, prices, bids and end times are those of the
-// moment the data were collected. From the Raynlens server, lib/live.ts keeps them current: it changes the lists below
-// in place, then the page draws them again (useData).
+// resale value from the listings of the resale sites. From the file beside the page, prices, bids and end times are those
+// of the moment the data were collected. From the Raynlens server, lib/live.ts keeps them current: it changes the lists
+// below in place, then the page draws them again (useData).
 
 import { snapshot, type Pub, type Snapshot, type SnapshotLot, type Teaser } from './snapshot';
 import { carAt, carOf, isListed, isValued, keyOf, sampleOf, withPub, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';

@@ -187,7 +187,7 @@ export const EN_A = {
   'me.numSub': 'Example: lot {id}, {name}.',
   'me.resale.t': 'Resale value',
   'me.resale.d':
-    "What the car should sell for once bought: the median asking price of identical cars for sale on Cars24 and CarSwitch, brought to the lot's year and mileage. Identical means the same make and model, built at most a year apart, in the same mileage group. At least two are needed: with fewer, Raynlens takes the average price of the model in the UAE, published by GCC Car Deals, with a low confidence. Without that average price or without a mileage to trust, it makes a forecast, said as such: the closest cars of the model for sale, less 10% to be safe.",
+    "What the car should sell for once bought: the median asking price of identical cars for sale on Cars24 and CarSwitch, brought to the lot's year and mileage. Identical means the same make and model, built at most a year apart, in the same mileage group. At least two are needed: with fewer, Raynlens takes the average price of the model in the UAE, published by GCC Car Deals, with a low confidence. Without that average price or without a mileage to trust, it makes a forecast, said as such: the closest cars of the model for sale, less 10% to be safe. Where they are lacking, ads a few months old fill in, their price lowered to today's level.",
   'me.resale.s': 'Here, from {n|one:# identical car|other:# identical cars}: {aed}.',
   'me.match.t': 'How we compare',
   'me.match.d': "Prices are brought to the lot's year and mileage: 12% a year, 1.5% per 10,000 km (15% at most). The mileage groups: 0 to 50,000 km, 50,000 to 100,000, 100,000 to 150,000, 150,000 to 200,000, then a single group from 200,000 km. A car sold under another name in another market is the same model: an American Nissan Rogue is the X‑Trail sold here, a Kia Sedona the Carnival. Listings sold in the last six months still count. Imported cars count 15% less.",
@@ -260,7 +260,7 @@ export const EN_A = {
   'me.src1d': 'Emirates Auction: every open lot, its bids, its page and its terms, read as they change; hammer prices are recorded from {date}. Marhaba and Al Wataneya: their sales, their cars and their terms, read every 30 minutes.',
   'me.src2t': 'Cars for sale',
   'me.src2d':
-    'The used cars for sale on Cars24 and CarSwitch in the UAE, with their asking price and mileage, read every hour on Cars24 and every four hours on CarSwitch; those sold in the last six months still count. More sites will follow.',
+    "The used cars for sale on Cars24 and CarSwitch in the UAE, with their asking price and mileage, read every hour on Cars24 and every four hours on CarSwitch; those sold in the last six months still count. For a model with too few of them, those of ok.com fill in: it republishes the ads of other UAE sites. They are a few months old, so their price is lowered to today's level.",
   'me.src3t': 'Terms and costs',
   'me.src3d': 'The fees, VAT, deposit and conditions of each lot, from its page. Transfer and transport are our estimates.',
   'me.indep': 'Raynlens is independent: no auction house pays us, and we sell no cars. Our numbers are estimates to help you decide. They do not replace an inspection of the car.',
@@ -450,7 +450,7 @@ export const FR_A: Record<AKey, string> = {
   'me.numSub': 'Exemple : lot {id}, {name}.',
   'me.resale.t': 'Valeur de revente',
   'me.resale.d':
-    "Le prix auquel la voiture devrait se revendre : la médiane des prix demandés pour les voitures identiques en vente sur Cars24 et CarSwitch, ramenés à l'année et au kilométrage du lot. Identique veut dire même marque et même modèle, à un an près, dans le même groupe de kilométrage. Il en faut au moins deux : sinon, Raynlens prend le prix moyen du modèle aux Émirats, publié par GCC Car Deals, avec une confiance faible. Sans ce prix moyen, ou sans kilométrage fiable, il fait une prévision, annoncée comme telle : les annonces du même modèle les plus proches, moins 10 % par prudence.",
+    "Le prix auquel la voiture devrait se revendre : la médiane des prix demandés pour les voitures identiques en vente sur Cars24 et CarSwitch, ramenés à l'année et au kilométrage du lot. Identique veut dire même marque et même modèle, à un an près, dans le même groupe de kilométrage. Il en faut au moins deux : sinon, Raynlens prend le prix moyen du modèle aux Émirats, publié par GCC Car Deals, avec une confiance faible. Sans ce prix moyen, ou sans kilométrage fiable, il fait une prévision, annoncée comme telle : les annonces du même modèle les plus proches, moins 10 % par prudence. S'il en manque, des annonces de quelques mois les complètent, leur prix baissé au niveau d'aujourd'hui.",
   'me.resale.s': 'Ici, à partir de {n|one:# voiture identique|other:# voitures identiques} : {aed}.',
   'me.match.t': 'Comment nous comparons',
   'me.match.d': "Les prix sont ramenés à l'année et au kilométrage du lot : 12 % par an, 1,5 % par 10 000 km (15 % au plus). Les groupes de kilométrage : de 0 à 50 000 km, de 50 000 à 100 000, de 100 000 à 150 000, de 150 000 à 200 000, puis un seul groupe à partir de 200 000 km. Une voiture vendue sous un autre nom dans un autre pays est le même modèle : un Nissan Rogue américain est le X‑Trail vendu ici, un Kia Sedona le Carnival. Les annonces vendues depuis moins de six mois comptent encore. Les voitures importées comptent 15 % de moins.",
@@ -523,7 +523,7 @@ export const FR_A: Record<AKey, string> = {
   'me.src1d': "Emirates Auction : chaque lot ouvert, ses enchères, sa page et ses conditions, relevés à chaque changement ; les prix d'adjudication sont relevés depuis le {date}. Marhaba et Al Wataneya : leurs ventes, leurs voitures et leurs conditions, relevées toutes les 30 minutes.",
   'me.src2t': 'Voitures en vente',
   'me.src2d':
-    "Les voitures d'occasion en vente sur Cars24 et CarSwitch aux Émirats, avec leur prix demandé et leur kilométrage, relevées toutes les heures sur Cars24 et toutes les quatre heures sur CarSwitch ; celles vendues depuis moins de six mois comptent encore. D'autres sites suivront.",
+    "Les voitures d'occasion en vente sur Cars24 et CarSwitch aux Émirats, avec leur prix demandé et leur kilométrage, relevées toutes les heures sur Cars24 et toutes les quatre heures sur CarSwitch ; celles vendues depuis moins de six mois comptent encore. Quand un modèle en manque, celles d'ok.com les complètent : il republie les annonces d'autres sites des Émirats. Elles ont quelques mois, leur prix est donc baissé au niveau d'aujourd'hui.",
   'me.src3t': 'Conditions et frais',
   'me.src3d': "Les frais, la TVA, le dépôt et les conditions de chaque lot, d'après sa page. Le transfert et le transport sont nos estimations.",
   'me.indep': "Raynlens est indépendant : aucune maison de ventes ne nous paie, et nous ne vendons aucune voiture. Nos chiffres sont des estimations pour vous aider à décider. Ils ne remplacent pas l'inspection de la voiture.",

@@ -62,6 +62,7 @@ test('the prices held against the cars for sale', () => {
   const read = readPrices(file(...filler(120)), NOW);
   assert.equal(againstListings(read.prices, ads), 1);
   assert.equal(againstListings(read.prices, ads.slice(0, 20)), null, 'too few to tell');
+  assert.equal(againstListings(read.prices, ads.map((l) => ({ ...l, source: 'okcom' }))), null, 'ads of some months ago say nothing of the prices of today');
   assert.equal(againstListings(readPrices(file(...filler(120, 30_000)), NOW).prices, ads), 3);
 });
 
@@ -132,6 +133,10 @@ test('the average price of a model known by another writing', () => {
   assert.equal(resaleValue(lot({ model: 'Rogue', specs: 'imported' }), index, NOW).none, null, 'an American Rogue is an X-Trail');
   assert.equal(modelFor(index, 'Kia', 'K5 GT-Line', 2021), 'K5');
   assert.equal(modelFor(index, 'Kia', 'K5 Pickup', 2021), 'K5 Pickup');
+  // The republished ads name a model only when neither the cars for sale nor the average prices do.
+  const old = indexListings([{ ...ad('o', 'KIA', 'K5 GT', 2021, 90_000, 40_000), source: 'okcom', posted: '2026-06-01T00:00:00.000Z' }], averages(price('kia', 'k5', 2021, 70_000)), NOW);
+  assert.equal(modelFor(old, 'Kia', 'K5 GT Line', 2021), 'K5');
+  assert.equal(modelFor({ exact: new Set<string>(), republished: old.republished }, 'Kia', 'K5 GT Line', 2021), 'K5 GT');
 });
 
 test('the file is read, kept, and asked again when it is due; a file that is wrong changes nothing', async () => {

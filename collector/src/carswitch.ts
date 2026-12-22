@@ -1,4 +1,6 @@
 import { getText, sleep } from './http.ts';
+import { objectAt, streamOf } from './pagedata.ts';
+import { uaeCity } from './resale.ts';
 import type { ResaleListing } from './resale.ts';
 
 /**
@@ -37,44 +39,6 @@ const KEPT = [
   'id', 'make', 'model', 'variant', 'year', 'mileage', 'price', 'crossedPrice', 'city', 'country', 'regionalSpecs', 'status',
   'listingType', 'engineSize', 'cylinders', 'carType',
 ] as const;
-
-/** The data the page streams to the browser (Next.js), in one piece: its `self.__next_f.push([1, "…"])` chunks. */
-function streamOf(html: string): string {
-  let out = '';
-  for (const m of html.matchAll(/self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g)) {
-    try {
-      out += JSON.parse(m[1] ?? '""') as string;
-    } catch {
-      // Not a chunk of text.
-    }
-  }
-  return out;
-}
-
-/** The JSON object that starts at `at`, or null. */
-function objectAt(text: string, at: number): unknown {
-  let depth = 0;
-  let inString = false;
-  for (let i = at; i < text.length; i += 1) {
-    const c = text[i];
-    if (inString) {
-      if (c === '\\') i += 1;
-      else if (c === '"') inString = false;
-    } else if (c === '"') inString = true;
-    else if (c === '{') depth += 1;
-    else if (c === '}') {
-      depth -= 1;
-      if (depth === 0) {
-        try {
-          return JSON.parse(text.slice(at, i + 1));
-        } catch {
-          return null;
-        }
-      }
-    }
-  }
-  return null;
-}
 
 /** The cars of a search page (each once: the page holds them twice), and how many the search finds in all. */
 export function carsOfPage(html: string): { cars: RawCarSwitchCar[]; total: number | null } {
@@ -149,19 +113,6 @@ export async function readCarSwitch(
   return { cars: [...cars.values()], total, pages, stoppedAt };
 }
 
-/** Its cities, as people write them. */
-const CITIES: Record<string, string> = {
-  dubai: 'Dubai',
-  abudhabi: 'Abu Dhabi',
-  sharjah: 'Sharjah',
-  ajman: 'Ajman',
-  alain: 'Al Ain',
-  rak: 'Ras Al Khaimah',
-  rasalkhaimah: 'Ras Al Khaimah',
-  fujairah: 'Fujairah',
-  ummalquwain: 'Umm Al Quwain',
-};
-
 const slug = (s: unknown): string | null => (typeof s === 'string' && /^[a-z0-9-]+$/i.test(s.trim()) ? s.trim().toLowerCase() : null);
 /** A make or model as the pages write it in their links ("land-rover", "range-rover-sport"), in plain words. */
 const words = (s: string) => s.replace(/-/g, ' ').toUpperCase();
@@ -191,7 +142,7 @@ export function fromCarSwitch(raw: RawCarSwitchCar): ResaleListing | null {
     price,
     priceBefore: before,
     specs: !specs ? null : specs === 'gcc' ? 'gcc' : 'imported',
-    city: city ? (CITIES[city.replace(/-/g, '')] ?? words(city)) : null,
+    city: city ? (uaeCity(city) ?? words(city)) : null,
     siteStatus: text(raw.status),
     url: `https://carswitch.com/${city ?? 'uae'}/used-car/${make}/${model}/${year ?? ''}/${id}`,
     image: null,

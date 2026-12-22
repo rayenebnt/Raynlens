@@ -26,6 +26,7 @@ export const config = {
   /**
    * CarSwitch's search pages, twenty-five seconds apart (CS_GAP_MS): read two seconds apart, the site answered a robot
    * check in place of its cars after some twenty-five to thirty pages in a few minutes, and the reading stopped there.
+   * ok.com's pages, ten seconds apart (OK_GAP_MS).
    */
   gapByHost: {
     'cdn.emiratesauction.com': num('EA_CDN_GAP_MS', 250),
@@ -35,6 +36,7 @@ export const config = {
     'alwataneya.ae': num('AW_GAP_MS', 2000),
     'prod-hcltx.et.ae': num('AW_GAP_MS', 2000),
     'carswitch.com': num('CS_GAP_MS', 25_000),
+    'ae.ok.com': num('OK_GAP_MS', 10_000),
   } as Record<string, number>,
   /** PROTOTYPE_DIR: the prototype that `npm run snapshot` feeds with the collected data. */
   prototypeDir: process.env.PROTOTYPE_DIR ?? fileURLToPath(new URL('../../prototype', import.meta.url)),
@@ -42,6 +44,10 @@ export const config = {
   resaleEverySec: num('RESALE_EVERY_S', 3600),
   /** CS_EVERY_S: how often CarSwitch is read again in full: at its slow pace, a reading takes about fifty minutes. */
   csEverySec: num('CS_EVERY_S', 4 * 3600),
+  /** OK_EVERY_S: how often the cars that lack cars for sale to compare with are looked at, and ok.com's ads read for them. */
+  okEverySec: num('OK_EVERY_S', 1800),
+  /** OK_MAP_EVERY_H: how often ok.com's map, which names all its ads, is read again. */
+  okMapEverySec: num('OK_MAP_EVERY_H', 24) * 3600,
   /** AVG_EVERY_H: how often the average prices by model are read again: one file, refreshed by hand every so often. */
   averagesEverySec: num('AVG_EVERY_H', 7 * 24) * 3600,
   /** EA_DETAIL_MAX_AGE_H: a lot's full details are read again after this many hours, even if nothing seems to change. */

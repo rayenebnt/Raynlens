@@ -4,7 +4,7 @@
 //   npm run once                      read the list once and stop
 //   npm run once -- --details=all     … and the details of every lot that needs them
 //   npm run once -- --live=120        … and listen to live bids for 2 minutes
-//   npm run once -- --resale          … and read the resale sites, and the average prices by model
+//   npm run once -- --resale          … and read the resale sites, the average prices by model, and ok.com's ads wanted
 //   npm run once -- --marhaba         … and read Marhaba's sales and car pages
 //   npm run once -- --wataneya        … and read Al Wataneya's lists and vehicles
 //   npm run marhaba                   read Marhaba alone (its sales, and the car pages new, changed or due)
@@ -38,6 +38,7 @@ async function runOnce() {
   if (args.resale) {
     await engine.pullResale(true);
     await engine.pullAverages(true);
+    await engine.pullOk();
   }
   if (args.marhaba) await engine.pullMarhaba();
   if (args.wataneya) await engine.pullWataneya();
