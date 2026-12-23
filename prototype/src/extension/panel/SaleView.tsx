@@ -1,7 +1,7 @@
-// A live sale of Marhaba, followed in the side panel: its cars in their run order, each with its max bid and what it
-// costs in all; the car selling now marked; the reader's own cars counted down. With Marhaba's live room open, the mark
-// and the amount follow the room on their own (Block): the room's run number and the car it names, matched to the sale
-// and to the car Raynlens has at that number. With the room open at someone else's only, the mark follows it all the same,
+// A sale in the hall (Marhaba's, Al Qaryah's), followed in the side panel: its cars in their run order, each with its max
+// bid and what it costs in all; the car selling now marked; the reader's own cars counted down. With the house's live room
+// open, the mark and the amount follow the room on their own (Block): the room's run number and the car it names, matched to
+// the sale and to the car Raynlens has at that number. With the room open at someone else's only, the mark follows it all the same,
 // through the Raynlens server (lib/halls.ts), and the reader types the amount. Else the reader moves the mark, a tap on the
 // car selling or a car at a time. It is kept per sale, so that the panel can be closed and opened again.
 
@@ -10,6 +10,8 @@ import { cx, useApp } from '../../lib/app';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, carAt, hallOver, hasAnalysis, isNoBid, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
 import { blockId, hallNow, useHalls, type HallNow } from '../../lib/halls';
+import { houseShort, pastEndText } from '../../lib/house';
+import type { House } from '../../lib/snapshot';
 import { spellingsOf } from '../../lib/makes';
 import { useEvery } from '../../lib/time';
 import { Icon, SpecsTag, VerdictTag } from '../../components/bits';
@@ -36,18 +38,18 @@ interface Around {
   id: number;
   at: number;
   endsAt: number;
+  endSaid: boolean;
   cars: number;
 }
 
-/** The Marhaba sales under way at `now` (past their announced end too, while they may run on) or starting within
- *  `within` ms, soonest first: number, start, end, and cars (as the sale's page counts them, else those Raynlens has).
- *  Not Al Qaryah's: the run order of most of their cars is not known, and nothing says which one is selling. */
-function salesAround(now: number, within: number): Around[] {
+/** A house's sales in the hall under way at `now` (past their announced end too, while they may run on) or starting within
+ *  `within` ms, soonest first: number, start, end, and cars (as the sale's page counts them, else those Raynlens has). */
+function salesAround(house: House, now: number, within: number): Around[] {
   const sales = new Map<number, Around & { had: number }>();
   for (const c of ALL_CARS) {
-    const h = c.house === 'mh' ? c.hall : null;
-    if (!h || hallOver(h) <= now || h.at > now + within) continue;
-    const s = sales.get(h.id) ?? { id: h.id, at: h.at, endsAt: h.endsAt, cars: h.cars ?? 0, had: 0 };
+    const h = c.house === house ? c.hall : null;
+    if (!h || h.undated || hallOver(h) <= now || h.at > now + within) continue;
+    const s = sales.get(h.id) ?? { id: h.id, at: h.at, endsAt: h.endsAt, endSaid: h.endSaid, cars: h.cars ?? 0, had: 0 };
     s.had += 1;
     sales.set(h.id, s);
   }
@@ -57,7 +59,7 @@ function salesAround(now: number, within: number): Around[] {
 /** How far ahead the panel offers to follow a sale. */
 const SOON_MS = 6 * 3_600_000;
 
-// ---------------------------------------------------------------- Marhaba's live room
+// ---------------------------------------------------------------- a house's live room
 
 /** Letters and digits only, in capitals: "Mercedes-Benz" and "MERCEDES BENZ" alike. */
 const bare = (s: string | null | undefined) =>
@@ -67,7 +69,7 @@ const bare = (s: string | null | undefined) =>
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
 
-/** The car a room names is this one: the same year, and its make (as Marhaba may write it) and model in the room's name. */
+/** The car a room names is this one: the same year, and its make (as the house may write it) and model in the room's name. */
 export function isRoomCar(c: Car, name: string | null, year: number | null): boolean {
   const n = bare(name);
   const makes = spellingsOf(c.make).map((m) => m.toUpperCase());
@@ -79,15 +81,19 @@ export function isRoomCar(c: Car, name: string | null, year: number | null): boo
 const ROOM_EARLY_MS = 3_600_000;
 
 /**
- * The sale a room is selling, and the car on its block when Raynlens has it: among Marhaba's sales under way, the one
- * with the car the room names, at the room's run number, else the only car of the sale of that name and year (a sale
- * whose run list Raynlens has not read yet, or whose order changed). For a car Raynlens does not have, the one sale under
- * way of the room's branch (or of a branch not known): only if there is one. Never a room in another currency than the
- * dirham. A translated page's names are not the room's: its branch is not compared.
+ * The sale a room is selling, and the car on its block when Raynlens has it: among the house's sales under way, the one with
+ * the car of the room's own number (Al Qaryah's lot), when it is at the room's run number or of the name it gives; else with
+ * the car the room names, at the room's run number, else the only car of the sale of that name and year (a sale whose run
+ * list Raynlens has not read yet, or whose order changed). For a car Raynlens does not have, the one sale under way of the
+ * room's branch (or of a branch not known): only if there is one. Never a room in another currency than the dirham. A
+ * translated page's names are not the room's: its branch is not compared.
  */
-export function saleOfRoom(room: Room, now: number, translated = false): { sale: number; car: Car | null } | null {
+export function saleOfRoom(house: House, room: Room, now: number, translated = false): { sale: number; car: Car | null } | null {
   if (room.aed === false || room.run === null) return null;
-  const sales = salesAround(now, ROOM_EARLY_MS);
+  const sales = salesAround(house, now, ROOM_EARLY_MS);
+  const own = room.lot === null ? undefined : ALL_CARS.find((c) => c.id === `${house}-${room.lot}`);
+  const its = own && sales.find((s) => s.id === own.hall?.id);
+  if (its && (runOf(own) === room.run || isRoomCar(own, room.name, room.year))) return { sale: its.id, car: own };
   const named = sales.flatMap((s) => {
     const alike = carsOfSale(s.id).filter((c) => isRoomCar(c, room.name, room.year));
     const car = alike.find((c) => runOf(c) === room.run) ?? (alike.length === 1 ? alike[0] : undefined);
@@ -112,18 +118,18 @@ export interface RoomView {
 }
 
 /** Each sale of the live room open beside the panel, as Raynlens follows it. */
-export function roomViews(page: { rooms: Room[]; translated: boolean }, now: number): RoomView[] {
+export function roomViews(house: House, page: { rooms: Room[]; translated: boolean }, now: number): RoomView[] {
   const out: RoomView[] = [];
   for (const room of page.rooms) {
-    const hit = saleOfRoom(room, now, page.translated);
+    const hit = saleOfRoom(house, room, now, page.translated);
     if (!hit || out.some((v) => v.sale === hit.sale)) continue;
-    const next = room.next.map((n) => `mh-${n}`);
+    const next = room.next.map((n) => `${house}-${n}`);
     const block: Block = { id: hit.car?.id ?? null, run: room.run, amount: room.amount, name: hit.car ? null : room.name, year: room.year, next };
     out.push(page.translated ? { sale: hit.sale, block: null, state: 'translated' } : { sale: hit.sale, block, state: 'on' });
   }
   // No car on any block: the room between two cars, or before its first; the one sale under way, if only one.
   if (!page.rooms.length) {
-    const live = salesAround(now, ROOM_EARLY_MS);
+    const live = salesAround(house, now, ROOM_EARLY_MS);
     if (live.length === 1) out.push({ sale: live[0]!.id, block: null, state: page.translated ? 'translated' : 'empty' });
   }
   return out;
@@ -295,18 +301,20 @@ export function SaleView({
             {t('x.sTitle')}
           </h1>
           <p className="xp-sub num">
-            {state === 'live' && now < hall.endsAt ? (
+            {state === 'live' && (now < hall.endsAt || from) ? (
               <span className="xp-live">
                 <i className="xp-dot" aria-hidden="true" />
-                {t('x.sLive', { start: f.time(hall.at), end: f.time(hall.endsAt) })}
+                {hall.endSaid && now < hall.endsAt ? t('x.sLive', { start: f.time(hall.at), end: f.time(hall.endsAt) }) : t('hb.from', { time: f.time(hall.at) })}
               </span>
             ) : state === 'live' ? (
-              // Past its announced end: it may still be running, or be over. No live mark.
-              t('h.saleRunsOn', { time: f.time(hall.endsAt) })
+              // Past its end, with nobody in its room: it may still be running, or be over. No live mark.
+              pastEndText(hall, t, f)
             ) : state === 'soon' ? (
               t('x.sSoon', { day: f.day(hall.at), time: f.time(hall.at) })
-            ) : (
+            ) : hall.endSaid ? (
               t('x.sOver', { day: f.day(hall.endsAt), time: f.time(hall.endsAt) })
+            ) : (
+              t('h.over')
             )}
             <span aria-hidden="true"> · </span>
             {t('x.sMeta', { n: hall.cars ?? cars.length })}
@@ -361,7 +369,9 @@ export function SaleView({
         </div>
       )}
       {(room !== 'translated' || from) && (
-        <p className="xs-how">{t(auto || other ? (block ? 'x.sAuto' : 'x.sHall') : room === 'empty' ? 'x.sRoomWait' : 'x.sManual')}</p>
+        <p className="xs-how">
+          {t(auto || other ? (block ? 'x.sAuto' : 'x.sHall') : room === 'empty' ? 'x.sRoomWait' : 'x.sManual', { house: houseShort(cars[0]!.house, t) })}
+        </p>
       )}
 
       <section className="xs-order" aria-labelledby="xs-order-t">
@@ -653,13 +663,13 @@ function Row({ car, current, past, sees, onPick }: { car: Car; current: boolean;
   );
 }
 
-/** On a Marhaba page while a sale is under way or about to start (that of `hall`, given a car's): the way to follow it
- *  in the panel. */
-export function SaleEntry({ hall }: { hall?: Hall }) {
+/** On a page of a house that sells in its hall, while a sale is under way or about to start (that of `hall`, given a car's):
+ *  the way to follow it in the panel. */
+export function SaleEntry({ house, hall }: { house: House; hall?: Hall }) {
   const { t, f } = useApp();
   const follow = useContext(FollowSale);
   const now = useEvery(60_000);
-  const sale = salesAround(now, SOON_MS).find((s) => !hall || s.id === hall.id);
+  const sale = salesAround(house, now, SOON_MS).find((s) => !hall || s.id === hall.id);
   if (!sale) return null;
   const live = sale.at <= now;
   return (
@@ -668,12 +678,12 @@ export function SaleEntry({ hall }: { hall?: Hall }) {
         {live && now < sale.endsAt ? (
           <span className="xp-live">
             <i className="xp-dot" aria-hidden="true" />
-            {t('x.sGoLive')}
+            {t('x.sGoLive', { house: houseShort(house, t) })}
           </span>
         ) : live ? (
-          t('h.saleRunsOn', { time: f.time(sale.endsAt) })
+          pastEndText(sale, t, f)
         ) : (
-          t('x.sGoSoon', { time: f.time(sale.at) })
+          t('x.sGoSoon', { house: houseShort(house, t), time: f.time(sale.at) })
         )}
       </h2>
       <p>{t('x.sGoText', { n: sale.cars })}</p>

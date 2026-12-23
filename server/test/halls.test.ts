@@ -74,6 +74,7 @@ function hallOf(fill: (store: Store) => void, from = START + 10 * MIN) {
 
 const block = (run: number, name: string, year: number, age = 0, over: Partial<Block> = {}): Block => ({
   branch: 'Sharjah Al Sajaa Branch',
+  lane: null,
   run,
   lot: null,
   name,
@@ -101,14 +102,16 @@ test('what a room says is read with care', () => {
       { run: 16, age: -1 },
       { run: 17, age: 0, year: 1200, name: 'x'.repeat(81), lot: 1.5, next: [12, 13, 12, 'x', -1, 14], whole: true },
       { run: 18, age: 0, next: [], whole: true },
+      { branch: 'ACA - Ind 2', lane: 'lane-a', run: 19, lot: 900001, age: 0 },
     ],
   });
   assert.deepEqual(said, {
     house: 'mh',
     blocks: [
-      { branch: 'Sharjah Al Sajaa Branch', run: 14, lot: null, name: 'NISSAN ROGUE', year: 2016, age: 1200, next: [], whole: false },
-      { branch: null, run: 17, lot: null, name: null, year: null, age: 0, next: [12, 13, 14], whole: true },
-      { branch: null, run: 18, lot: null, name: null, year: null, age: 0, next: [], whole: false },
+      { branch: 'Sharjah Al Sajaa Branch', lane: null, run: 14, lot: null, name: 'NISSAN ROGUE', year: 2016, age: 1200, next: [], whole: false },
+      { branch: null, lane: null, run: 17, lot: null, name: null, year: null, age: 0, next: [12, 13, 14], whole: true },
+      { branch: null, lane: null, run: 18, lot: null, name: null, year: null, age: 0, next: [], whole: false },
+      { branch: 'ACA - Ind 2', lane: 'lane-a', run: 19, lot: 900001, name: null, year: null, age: 0, next: [], whole: false },
     ],
   });
 });
@@ -337,34 +340,92 @@ test('a list that does not hold every car to come says nothing of the others', (
   store.close();
 });
 
+/** A car of Al Qaryah, in the sale of that evening. */
+const aqCar = (lot: number, run: number | null, name: [make: string, model: string, year: number] = ['JEEP', 'Cherokee', 2021]): AqCar => ({
+  lot,
+  run,
+  sale: { at: '2026-12-18T14:45:00.000Z', place: 'ACA - Ind 2', own: true },
+  year: name[2],
+  make: name[0],
+  model: name[1],
+  odometer: 40_000,
+  unit: 'km',
+  fuel: null,
+  body: 'SUV',
+  gearbox: null,
+  color: null,
+  keys: null,
+  damage: null,
+  state: [],
+  start: null,
+  prebid: null,
+  photos: 0,
+  photo: null,
+  url: null,
+});
+/** Its room: the place, a lane, the car's lot number; no list of the cars to come. */
+const aqBlock = (run: number, lot: number | null, name = 'Jeep Cherokee', year = 2021, over: Partial<Block> = {}) =>
+  block(run, name, year, 0, { branch: 'ACA - Ind 2', lane: 'lane-a', lot, ...over });
+
 test('Al Qaryah’s hall, whose room gives the car’s own number', () => {
-  const sale = { at: '2026-12-18T14:45:00.000Z', place: 'Al Sajaa', own: true };
-  const aq = (lot: number, run: number): AqCar => ({
-    lot,
-    run,
-    sale,
-    year: 2021,
-    make: 'JEEP',
-    model: 'Cherokee',
-    odometer: 40_000,
-    unit: 'km',
-    fuel: null,
-    body: 'SUV',
-    gearbox: null,
-    color: null,
-    keys: null,
-    damage: null,
-    state: [],
-    start: null,
-    prebid: null,
-    photos: 0,
-    photo: null,
-    url: null,
-  });
-  const { store, make } = hallOf((s) => s.keepAqCars([aq(900001, 5), aq(900002, 6)], BEFORE));
+  const { store, clock, make } = hallOf((s) => s.keepAqCars([aqCar(900001, 5), aqCar(900002, 6), aqCar(900003, 7), aqCar(900004, 12)], BEFORE));
+  const { halls, feed } = make();
+  const where = () => halls.now().map((x) => [x.house, x.run, x.id, x.next]);
+  assert.equal(halls.report('aq', [aqBlock(5, 900001)]), 1);
+  assert.deepEqual(where(), [['aq', 5, 900001, []]]);
+  // Sold or left aside, whichever: the room is at the next car, and so is the site. Three cars of the same name do not matter.
+  clock.at += MIN;
+  assert.equal(halls.report('aq', [aqBlock(6, 900002)]), 1);
+  assert.deepEqual(where(), [['aq', 6, 900002, []]]);
+  clock.at += 6_000;
+  halls.check();
+  assert.deepEqual(feed.snapshot().lots.filter((l) => l.sale?.done).map((l) => l.id), [900001]);
+  // The place of a car had changed since its card was read: its own number says which one it is.
+  clock.at += MIN;
+  halls.report('aq', [aqBlock(8, 900003)]);
+  assert.deepEqual(where(), [['aq', 8, 900003, []]]);
+  // A car the site does not have, then the last one.
+  clock.at += MIN;
+  assert.equal(halls.report('aq', [aqBlock(9, 900077, 'Ford Edge', 2019)]), 1);
+  assert.deepEqual(where(), [['aq', 9, null, []]]);
+  clock.at += MIN;
+  halls.report('aq', [aqBlock(12, 900004)]);
+  clock.at += 6_000;
+  halls.check();
+  assert.deepEqual(where(), [['aq', 12, 900004, []]]);
+  assert.deepEqual(feed.snapshot().lots.filter((l) => l.sale?.done).map((l) => l.id).sort(), [900001, 900002, 900003]);
+  halls.stop();
+  store.close();
+});
+
+test('a lot number that is still that of the car before', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars([aqCar(900001, 5), aqCar(900002, 6, ['FORD', 'Edge', 2019])], BEFORE));
   const { halls } = make();
-  assert.equal(halls.report('aq', [block(6, 'JEEP CHEROKEE', 2021, 0, { branch: null, lot: 900002 })]), 1);
-  assert.deepEqual(halls.now().map((x) => [x.house, x.run, x.id]), [['aq', 6, 900002]]);
+  halls.report('aq', [aqBlock(5, 900001)]);
+  clock.at += MIN;
+  halls.report('aq', [aqBlock(6, 900001, 'Ford Edge', 2019)]);
+  assert.deepEqual(at(halls.now()), [[20261218, 6, 900002, false]]);
+  // The next one is not on the site: not taken for the one before.
+  clock.at += MIN;
+  halls.report('aq', [aqBlock(7, 900002, 'Kia Sportage', 2020)]);
+  assert.deepEqual(at(halls.now()), [[20261218, 7, null, false]]);
+  halls.stop();
+  store.close();
+});
+
+test('a sale in two lanes at once: one is followed', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars([aqCar(900001, 5), aqCar(900002, 6), aqCar(900011, 5, ['FORD', 'Edge', 2019])], BEFORE));
+  const { halls } = make();
+  halls.report('aq', [aqBlock(5, 900001), aqBlock(5, 900011, 'Ford Edge', 2019, { lane: 'lane-b' })]);
+  assert.deepEqual(at(halls.now()), [[20261218, 5, 900001, false]]);
+  clock.at += MIN;
+  halls.report('aq', [aqBlock(9, 900011, 'Ford Edge', 2019, { lane: 'lane-b' }), aqBlock(6, 900002)]);
+  assert.deepEqual(at(halls.now()), [[20261218, 6, 900002, false]]);
+  // Nobody in the first lane any more: the other one is taken.
+  clock.at += NEWS_MS + 1_000;
+  halls.check();
+  halls.report('aq', [aqBlock(9, 900011, 'Ford Edge', 2019, { lane: 'lane-b' })]);
+  assert.deepEqual(at(halls.now()), [[20261218, 9, 900011, false]]);
   halls.stop();
   store.close();
 });

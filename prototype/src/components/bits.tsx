@@ -7,7 +7,7 @@ import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
 import { hallOver, maxBidOf } from '../lib/car';
 import { placeOf, useHalls } from '../lib/halls';
-import { bandName, byPages, HOUSE_MARK, houseName } from '../lib/house';
+import { bandName, byPages, HOUSE_MARK, houseName, pastEndText } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
@@ -405,8 +405,8 @@ export function HallTime({ hall, className }: { hall: Hall; className?: string }
   if (now >= hallOver(hall)) return <span className={cx('cd cd--closed', className)}>{t(hall.left !== null ? 'h.leftShort' : 'h.over')}</span>;
   if (now >= hall.endsAt)
     return (
-      <span className={cx('cd cd--soon', className)} title={t('h.saleRunsOn', { time: f.time(hall.endsAt) })}>
-        {t('h.runsOn')}
+      <span className={cx('cd cd--soon', className)} title={pastEndText(hall, t, f)}>
+        {t(hall.endSaid ? 'h.runsOn' : 'h.mayEnd')}
       </span>
     );
   if (now >= hall.at) return <span className={cx('cd cd--now', className)}>{t('h.now')}</span>;

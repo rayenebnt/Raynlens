@@ -5,7 +5,7 @@
 // auctions of other houses (Copart…), each car closing at its own time.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
-import { bidUnread, isOpen, isUsual, type Car, type House } from './car';
+import { bidUnread, isOpen, isUsual, type Car, type Hall, type House } from './car';
 import type { Fmt, T } from './i18n';
 
 export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl'];
@@ -92,6 +92,10 @@ export function lotText(c: Pick<Car, 'house' | 'num' | 'hall'>, t: T): string {
 
 /** "2nd time in a sale": a car offered for the nth time, back after earlier sales that did not sell it. */
 export const againText = (n: number, t: T) => (n === 2 ? t('h.again2') : n === 3 ? t('h.again3') : t('h.againN', { n }));
+
+/** A sale in the hall past its end: the one its house announces, or eight hours on when it gives none (HALL_HOURS). */
+export const pastEndText = (h: Pick<Hall, 'endsAt' | 'endSaid'>, t: T, f: Pick<Fmt, 'time'>): string =>
+  h.endSaid ? t('h.saleRunsOn', { time: f.time(h.endsAt) }) : t('h.mayEndNote');
 
 /** Where a live sale takes place: in the reader's language for a branch Raynlens knows, else as the house writes it. */
 export function branchText(branch: string | null, t: T): string | null {

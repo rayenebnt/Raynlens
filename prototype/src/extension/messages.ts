@@ -18,13 +18,18 @@ export interface Block {
   next?: string[];
 }
 
-/** A sale of Marhaba's live room, as its page shows it: the branch its header names; the car on the block, by its run
- *  number, and its name and year as the room writes them; the highest bid; the cars it lists next ("Upcoming Vehicles"),
- *  in their order. The amount is null when the room shows none, or in another currency than the dirham (Marhaba's sales in
- *  Oman are in rials: `aed` false). Nothing else of the room is read: neither who bids nor the visitor's own bids. */
+/** A sale of a house's live room (Marhaba's, Al Qaryah's), as its page shows it: the branch its header names; the car on the
+ *  block, by its run number, and its name and year as the room writes them; the highest bid; the cars it lists next (Marhaba's
+ *  "Upcoming Vehicles"), in their order. The amount is null when the room shows none, or in another currency than the dirham
+ *  (Marhaba's sales in Oman are in rials: `aed` false). Nothing else of the room is read: neither who bids nor the visitor's
+ *  own bids. */
 export interface Room {
   branch: string | null;
+  /** Al Qaryah: which of its lanes, "lane-a". */
+  lane: string | null;
   run: number | null;
+  /** The car's own number at the house, when the room gives it (Al Qaryah's lot number). */
+  lot: number | null;
   name: string | null;
   year: number | null;
   amount: number | null;
@@ -38,7 +43,7 @@ export interface Room {
 /** What the open page shows, as the content script reads it. Bids are in AED (on Marhaba, the starting price); null when
  *  not read. A Marhaba car's id is mh-<number>, as in the Raynlens data; an Al Qaryah car's is aq-<lot>, its bid the
  *  starting price; a PLC Auction car's is pl-<number>, its bid (in dollars there) or its fixed price. A Marhaba sale's page
- *  (/auctions/live/<id>) is a 'sale': the cars it shows, and the car on the block when it says. Marhaba's live room is a
+ *  (/auctions/live/<id>) is a 'sale': the cars it shows, and the car on the block when it says. A house's live room is a
  *  'room': each sale under way on it, and whether the browser translates the page (its text may then stop following the
  *  sale). `abroad`: PLC Auction's page of a car outside the Emirates, which Raynlens leaves alone. PLC Auction's addresses
  *  are given without the chassis number they may hold (pl.ts plShort). */

@@ -62,6 +62,7 @@ import {
   listOnly,
   lotText,
   noBidKey,
+  pastEndText,
   pendingKey,
   priceKey,
   whenRead,
@@ -367,7 +368,7 @@ function HallBox({ car }: { car: Car }) {
       ? t('h.saleAt', { day: f.day(h.at), time: f.time(h.at) })
       : now < h.endsAt
         ? t('h.saleNow')
-        : t('h.saleRunsOn', { time: f.time(h.endsAt) });
+        : pastEndText(h, t, f);
   // A countdown only in the last day before the sale; before that, the day and time.
   const soon = now < h.at && h.at - now < 86_400_000 && !place;
   return (

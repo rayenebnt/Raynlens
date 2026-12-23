@@ -47,8 +47,9 @@ export interface Photo {
 export interface Hall {
   id: number;
   at: number;
-  /** When the sale ends: as its page says, else HALL_HOURS after its start. */
+  /** When the sale ends: as its page says (`endSaid`), else HALL_HOURS after its start, which is never shown. */
   endsAt: number;
+  endSaid: boolean;
   /** "Sharjah Al Sajaa Branch", when the sale page says. */
   branch: string | null;
   /** The car's place in the run order, when the sale page shows it. */
@@ -307,6 +308,7 @@ function hallOf(l: SnapshotLot): Hall | null {
     id: s.id,
     at,
     endsAt: s.endsAt ? Date.parse(s.endsAt) : at + HALL_HOURS * HOUR,
+    endSaid: !!s.endsAt,
     branch: s.branch,
     run: s.run,
     cars: s.cars,

@@ -39,6 +39,19 @@ export function aqPageOf(url: string | null | undefined): AqPage | null {
   }
 }
 
+/** Its live room: /auction-join, for a sale and one of its lanes (?id=…&lane=…). Its page shows the car on the block and the
+ *  highest bid. */
+const ROOM_PATH = /^(?:\/ar)?\/auction-join\/?$/i;
+
+export function isAqRoom(url: string | null | undefined): boolean {
+  if (!isAqUrl(url)) return false;
+  try {
+    return ROOM_PATH.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
 /** The photo of a car, by its address: the site keeps them on a server of their own. What it shows until one is loaded, or in
  *  its place, is not one: a picture of the site itself, "default-…". The Raynlens server knows the photo server, and has the
  *  last word (collector/src/alqaryah.ts). */

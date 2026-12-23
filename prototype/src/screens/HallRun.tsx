@@ -72,7 +72,7 @@ function HallWait({ house }: { house: House }) {
     <p className="rwait">
       <Icon name="clock" size={18} />
       <span>
-        <b>{t('hb.wait')}</b> {t(house === 'mh' ? 'hb.waitD' : 'hb.waitAq', { house: houseShort(house, t) })}
+        <b>{t('hb.wait')}</b> {t('hb.waitD', { house: houseShort(house, t) })}
       </span>
     </p>
   );

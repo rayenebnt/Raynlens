@@ -3,7 +3,7 @@
 // lot's page (on Marhaba, its starting price), the verdict in a sentence and three figures at the price the page shows now
 // (max bid, total cost, profit), with a button to the full analysis in the side panel. Both are drawn in shadow roots, so
 // the site's styles and Raynlens's never meet, and the badges let every click through to the site. The figures come from the
-// data inside the extension, and nothing of the page is sent anywhere, but in Marhaba's live room, on Al Qaryah and on PLC
+// data inside the extension, and nothing of the page is sent anywhere, but in a house's live room, on Al Qaryah and on PLC
 // Auction. The cars that meet the reader's criteria (« Mes critères ») carry a mark under their badge, and a lot's box says
 // whether it meets them.
 //
@@ -15,7 +15,8 @@
 // The Raynlens server does not read Al Qaryah's site: the facts of the cars its page shows, their sale and the address of
 // their photo go to it (aq-read.ts: never the chassis number, nor anything of the visitor). It says what they are worth, and
 // keeps them for the Raynlens site. That site loads a car's photo only once it shows: at the reader's click, those of the
-// whole sale are brought into view, then sent too (addPhotos). PLC Auction's cars go the same way: those in the Emirates
+// whole sale are brought into view, then sent too (addPhotos). Its live room is read as Marhaba's is (aq-room.ts), and its
+// car on the block goes to the server the same way. PLC Auction's cars go the same way: those in the Emirates
 // only (pl-read.ts), and a small copy of the photo of those the Raynlens site has none of (pl-photos.ts); its pages of cars
 // elsewhere are left as they are.
 
@@ -23,14 +24,16 @@ import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
 import { awObjOf, isAwUrl } from './aw';
-import { aqKey, isAqUrl, MOST_CARS } from './aq';
+import { aqKey, isAqRoom, isAqUrl, MOST_CARS } from './aq';
 import { readAq, type AqRead } from './aq-read';
+import { hasAqRoom, isAqTranslated, readAqRooms } from './aq-room';
 import { groupsOf, passStrip } from './aq-strip';
 import { hallTeller, SURE_MS } from './hall';
 import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
 import { readPl, type PlRead, type PlSeen } from './pl-read';
 import { atPrebid, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type Message, type PageInfo, type PanelAsk, type Room } from './messages';
+import { latinDigits, roomAmount, wholeIn } from './room';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import { isEarlyBid, sayOf, type Band, type Usual } from '../lib/car';
@@ -541,24 +544,6 @@ function openCard(id: string) {
 
 // Marhaba's live room
 
-/** Arabic-Indic and Persian digits as Latin ones. */
-const latinDigits = (text: string) =>
-  text.replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[\u06f0-\u06f9]/g, (d) => String(d.charCodeAt(0) - 0x6f0));
-
-/** The one whole number of a text: "Run# 76", "Course n° 76" once the browser translates it. Null with none or several. */
-function wholeIn(text: string): number | null {
-  const groups = latinDigits(text).match(/\d+/g);
-  return groups?.length === 1 && groups[0].length <= 4 ? Number(groups[0]) : null;
-}
-
-/** An amount as the room writes it, in the visitor's own way of writing numbers (the site uses the browser's):
- *  "36,000", "36 000", "36.000", "36’000", "٣٦٬٠٠٠", "9500". Null for anything else, a decimal part included. */
-function roomAmount(text: string): number | null {
-  const t = latinDigits(text).trim();
-  if (!/^(?:\d{1,3}(?:[\s\u00a0\u202f,.'\u2019\u066c]\d{2,3})+|\d+)$/.test(t)) return null;
-  return Number(t.replace(/\D/g, ''));
-}
-
 const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 
 /** The title of the car on a room's block: a heading whose first piece is the button with its run number, then the
@@ -625,7 +610,9 @@ function readRooms(): Room[] {
     const aed = figure ? figure.previousElementSibling?.localName === 'svg' : null;
     return {
       branch,
+      lane: null,
       run: wholeIn(runText),
+      lot: null,
       name: (named ? named[1] : title) || null,
       year: named ? Number(named[2]) : null,
       amount: figure && aed ? roomAmount(figure.textContent ?? '') : null,
@@ -637,13 +624,15 @@ function readRooms(): Room[] {
 
 /** The browser translates the page: it then swaps the site's words for its own, and the site's later changes to them can
  *  go unseen. */
-const translated = () => /\btranslated-(?:ltr|rtl)\b/.test(document.documentElement.className) || !!document.querySelector('h3 > button font, h3 > font');
+const translated = () =>
+  /\btranslated-(?:ltr|rtl)\b/.test(document.documentElement.className) || (ON_AQ ? isAqTranslated(document) : !!document.querySelector('h3 > button font, h3 > font'));
 
-/** What a page with cars and no car of its own shows: a Marhaba sale's page or live room, a list, or nothing of
+/** What a page with cars and no car of its own shows: a house's live room, a Marhaba sale's page, a list, or nothing of
  *  Raynlens's. */
 function listed(url: string, cards: CardRead[]): PageInfo {
   const lots = cards.map(({ id, bid }) => ({ id, bid }));
   if (ON_MH && isMhRoom(url)) return { kind: 'room', url, rooms: readRooms(), translated: translated(), lots };
+  if (ON_AQ && (isAqRoom(url) || hasAqRoom(document))) return { kind: 'room', url, rooms: readAqRooms(document), translated: translated(), lots };
   const sale = ON_MH ? mhSaleIdOf(url) : null;
   if (sale !== null) return { kind: 'sale', url, sale, lots, block: null };
   if (ON_PL && pl.abroad) return { kind: 'other', url, abroad: true };
@@ -1595,7 +1584,7 @@ function scan() {
   drawBadges(cards);
   drawBox(id, read);
   page = id && read ? { kind: 'lot', url: addressOf(url), id, bid: read.bid, bids: read.bids } : listed(addressOf(url), cards);
-  if (page.kind === 'room' && !page.translated) tellHall('mh', page.rooms);
+  if (page.kind === 'room' && !page.translated) tellHall(ON_AQ ? 'aq' : 'mh', page.rooms);
   const now = JSON.stringify(page);
   if (now !== sent) {
     sent = now;

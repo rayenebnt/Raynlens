@@ -18,7 +18,7 @@ import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
 import { MineAlert } from '../../screens/list/Mine';
 import { BuyBox, wonDialog } from '../../screens/Bought';
-import { byPages, houseName, listOnly, lotText } from '../../lib/house';
+import { byPages, houseName, inHall, listOnly, lotText } from '../../lib/house';
 import type { House } from '../../lib/snapshot';
 import { EA_MOTORS, lotUrl } from '../ea';
 import { MH_CARS } from '../mh';
@@ -106,9 +106,9 @@ function Panel() {
   }, [url]);
   // A live sale followed from any page of the house: it stays in the panel until it is closed or the sale is over.
   const [followed, follow] = useFollowed();
-  // Marhaba's live room open beside the panel: its sale is followed on its own, unless the reader closed it.
+  // A house's live room open beside the panel: its sale is followed on its own, unless the reader closed it.
   const closed = useRef<number | null>(null);
-  const roomSale = here.page?.kind === 'room' ? (roomViews(here.page, Date.now())[0]?.sale ?? null) : null;
+  const roomSale = here.page?.kind === 'room' && here.house ? (roomViews(here.house, here.page, Date.now())[0]?.sale ?? null) : null;
   useEffect(() => {
     if (followed === null && roomSale !== null && closed.current !== roomSale) follow(roomSale);
   }, [roomSale, followed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -315,8 +315,8 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   const { t } = useApp();
   const sees = useSees();
   const p = here.page;
-  // Marhaba's live room: each sale it shows, the car on its block and the amount bid.
-  const rooms = p?.kind === 'room' ? roomViews(p, Date.now()) : [];
+  // A house's live room: each sale it shows, the car on its block and the amount bid.
+  const rooms = p?.kind === 'room' && here.house ? roomViews(here.house, p, Date.now()) : [];
   // A sale's page or its live room, or a sale followed from another page: the sale in its run order, the car selling
   // marked.
   if (followed !== null) {
@@ -378,7 +378,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   const summed = valued && hasSum(car);
   return (
     <>
-      {car.hall && <SaleEntry hall={car.hall} />}
+      {car.hall && <SaleEntry house={car.house} hall={car.hall} />}
       <Locked on={locked}>
         <article className={cx('car xp-car', locked && 'car--locked')} aria-labelledby="page-title">
           <header className="ctitle">
@@ -614,7 +614,7 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
   if (here.house && byPages(here.house) && !all.length) return <PageWait house={here.house} />;
   return (
     <>
-      {here.house === 'mh' && <SaleEntry />}
+      {here.house && inHall(here.house) && <SaleEntry house={here.house} />}
       <section className="xp-sec" aria-labelledby="page-title">
         <h1 className="xp-h" id="page-title" tabIndex={-1}>
           {t('x.listTitle')}
@@ -643,7 +643,7 @@ function BestView({ here }: { here: Here }) {
     .slice(0, 12);
   return (
     <>
-      {house === 'mh' && <SaleEntry />}
+      {inHall(house) && <SaleEntry house={house} />}
       <section className="xp-sec" aria-labelledby="best-title">
         <h2 className="xp-h" id="best-title">
           {t('pk.top')}

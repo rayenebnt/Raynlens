@@ -180,7 +180,7 @@ Fonctionnement :
 
 Elle marche aussi sur les pages de Marhaba, d'Al Wataneya, d'**Al Qaryah** et de **PLC Auction**. Ces deux dernières maisons sont à part, car le serveur ne lit pas leur site.
 
-Dans la **salle en direct de Marhaba**, quand le visiteur l'ouvre, elle lit la voiture qui passe (numéro, nom, année), les voitures annoncées ensuite et l'enchère, jamais qui enchérit. À chaque changement, elle dit la voiture et les suivantes au serveur (`hall.ts`, `POST /api/hall`), sans aucun montant : le site et le panneau avancent alors en même temps que la salle, pour tout le monde. Il faut donc au moins une personne dans la salle avec l'extension ; sans personne, le site le dit et garde l'ordre prévu.
+Dans la **salle en direct de Marhaba** ou **d'Al Qaryah**, quand le visiteur l'ouvre, elle lit la voiture qui passe (numéro de passage, nom, année) et l'enchère, jamais qui enchérit ; chez Marhaba, les voitures annoncées ensuite ; chez Al Qaryah (`aq-room.ts`), le numéro de lot, qui désigne la voiture à coup sûr. À chaque changement, elle dit la voiture et les suivantes au serveur (`hall.ts`, `POST /api/hall`), sans aucun montant : le site et le panneau avancent alors en même temps que la salle, pour tout le monde. Il faut donc au moins une personne dans la salle avec l'extension ; sans personne, le site le dit et garde l'ordre prévu. Une page traduite par le navigateur n'est pas suivie : elle peut rester figée sur une voiture.
 
 Sur les pages d'Al Qaryah :
 

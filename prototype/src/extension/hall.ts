@@ -1,6 +1,6 @@
 // The car on the block of each sale a house's live room shows, told to the Raynlens server at each change (server/src/halls.ts):
 // the Raynlens site then goes on to the next car at the same time as the hall, for everyone. Only the car is told: its run
-// number, its name and year, how long it has been there, and the numbers of the cars the room lists after it. Never the
+// and lot numbers, its name and year, how long it has been there, and the numbers of the cars the room lists after it. Never the
 // bids, nor who bids, nor anything of the visitor.
 
 import type { Room } from './messages';
@@ -8,7 +8,11 @@ import type { Room } from './messages';
 /** A room's block, as the server takes it (server/src/halls.ts Block). */
 export interface HallBlock {
   branch: string | null;
+  /** Of a sale with several lanes, the one the room is of. */
+  lane: string | null;
   run: number;
+  /** The car's own number at the house, when the room gives it. */
+  lot: number | null;
   name: string | null;
   year: number | null;
   /** Ms since the car came up, as far as this page saw. */
@@ -34,7 +38,7 @@ const STILL_MS = 6 * 60_000;
  * or came a while ago; else null. Not the sales in another currency than the dirham: they are not in the Emirates.
  */
 export function hallTeller() {
-  const seen = new Map<string, { car: string; since: number; bid: number | null; moved: number }>();
+  const seen = new Map<string, { car: string; lot: number | null; since: number; bid: number | null; moved: number }>();
   let told = '';
   let toldAt = 0;
   /** How many times the same was told. */
@@ -45,16 +49,20 @@ export function hallTeller() {
     look(rooms: Room[], now = Date.now()): HallBlock[] | null {
       const blocks = rooms.flatMap((r, i): HallBlock[] => {
         if (r.run === null || r.aed === false) return [];
-        const room = `${i} ${r.branch ?? ''}`;
+        const room = `${i} ${r.branch ?? ''} ${r.lane ?? ''}`;
         const car = `${r.run} ${r.name ?? ''} ${r.year ?? ''}`;
         const was = seen.get(room);
-        const here = was?.car === car ? was : { car, since: now, bid: r.amount, moved: now };
+        const here = was?.car === car ? was : { car, lot: r.lot, since: now, bid: r.amount, moved: now };
+        // The visitor opened another tab of the room: the car's number left the page, not the block.
+        here.lot = r.lot ?? here.lot;
         if (here.bid !== r.amount) {
           here.bid = r.amount;
           here.moved = now;
         }
         seen.set(room, here);
-        return now - here.moved > STILL_MS ? [] : [{ branch: r.branch, run: r.run, name: r.name, year: r.year, age: now - here.since, next: r.next, whole: r.whole }];
+        if (now - here.moved > STILL_MS) return [];
+        const { branch, lane, run, name, year, next, whole } = r;
+        return [{ branch, lane, run, lot: here.lot, name, year, age: now - here.since, next, whole }];
       });
       const what = JSON.stringify(blocks.map(({ age: _, ...b }) => b));
       if (!blocks.length || now < notBefore || (what === told && now - toldAt < (times === 1 ? SURE_MS : AGAIN_MS))) return null;

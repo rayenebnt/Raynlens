@@ -2,8 +2,8 @@
 // (../../prototype/src/extension/hall.ts) in the browser of someone who has that room open, told at once to everyone who
 // follows the site. As soon as the hall goes on to the next car, the site does too.
 //
-// Only where the sale stands is taken: the car's run number, its name and its year, and the numbers of the cars the room lists
-// after it, in their order. Never a bid, nor who bids, nor anything of the person whose room is read. With nobody in the room,
+// Only where the sale stands is taken: the car's run and lot numbers, its name and its year, and the numbers of the cars the
+// room lists after it, in their order. Never a bid, nor who bids, nor anything of the person whose room is read. With nobody in the room,
 // where the sale stands is not known, and the site says so: nothing is guessed from the time gone by.
 //
 // Several people may have the same room open, and one of their pages may have stopped moving: each says how long its car has
@@ -24,6 +24,8 @@ export type HallHouse = (typeof HALL_HOUSES)[number];
 export interface Block {
   /** The branch the room is of, as it names it: "Sharjah Al Sajaa Branch". */
   branch: string | null;
+  /** Al Qaryah: which of the sale's lanes the room is of, "lane-a". */
+  lane: string | null;
   run: number;
   /** The car's own number at the house, when the room shows it. */
   lot: number | null;
@@ -101,7 +103,17 @@ export function blocksOf(data: unknown): { house: HallHouse; blocks: Block[] } |
     if (run === null || age === null) return [];
     const next = Array.isArray(b.next) ? [...new Set(b.next.slice(0, MOST_NEXT).flatMap((n: unknown) => whole(n, 1, 1e12) ?? []))] : [];
     return [
-      { branch: text(b.branch), run, lot: whole(b.lot, 1, 1e12), name: text(b.name), year: whole(b.year, 1950, 2100), age, next, whole: b.whole === true && next.length > 0 },
+      {
+        branch: text(b.branch),
+        lane: text(b.lane),
+        run,
+        lot: whole(b.lot, 1, 1e12),
+        name: text(b.name),
+        year: whole(b.year, 1950, 2100),
+        age,
+        next,
+        whole: b.whole === true && next.length > 0,
+      },
     ];
   });
   return { house, blocks };
@@ -136,6 +148,8 @@ export function createHalls({
   interface At {
     house: HallHouse;
     sale: number;
+    /** Of a sale with several lanes at once, the one followed. */
+    lane: string | null;
     run: number;
     id: number | null;
     make: string | null;
@@ -181,11 +195,13 @@ export function createHalls({
 
   /**
    * The sale a room is selling, and the car on its block when the site has it. Among the house's sales under way: the car of
-   * the room's own number; else the sale of the cars the room lists next; else the one with the car it names (carIn). For a car
-   * the site does not have, the sale of the room's branch, or the only one under way.
+   * the room's own number, when the room's run number or name says the same (else its page still had the number of the car
+   * before); else the sale of the cars the room lists next; else the one with the car it names (carIn). For a car the site does
+   * not have, the sale of the room's branch, or the only one under way.
    */
   function find(house: HallHouse, b: Block, sales: Map<number, HallLot[]>): { sale: number; car: HallLot | null } | null {
-    if (b.lot !== null) for (const [sale, cars] of sales) for (const car of cars) if (car.id === b.lot) return { sale, car };
+    if (b.lot !== null)
+      for (const [sale, cars] of sales) for (const car of cars) if (car.id === b.lot && (car.sale.run === b.run || isNamed(car, b))) return { sale, car };
     if (b.next.length) {
       const listed = new Set(b.next);
       const of = [...sales].filter(([, cars]) => cars.some((l) => listed.has(l.id)));
@@ -273,7 +289,7 @@ export function createHalls({
       if (!last) continue;
       const since = Date.parse(last.sale.up!);
       const over = mhSaleOver(last.sale, last.sale.at);
-      halls.set(`${house}-${sale}`, { house, sale, run: last.sale.run!, id: last.id, make: null, year: null, since, seenAt: since, lost: true, over, next: [], whole: false });
+      halls.set(`${house}-${sale}`, { house, sale, lane: null, run: last.sale.run!, id: last.id, make: null, year: null, since, seenAt: since, lost: true, over, next: [], whole: false });
     }
 
   /** The cars that have stayed on their block since they came up, and the sales nobody has said anything of for a while. */
@@ -308,6 +324,8 @@ export function createHalls({
         taken += 1;
         const key = `${house}-${hit.sale}`;
         const x = halls.get(key);
+        // Another lane of the sale followed: its cars have their own numbers, from the first on.
+        if (x && !x.lost && x.lane !== null && b.lane !== null && x.lane !== b.lane) continue;
         const since = t - b.age;
         const id = hit.car?.id ?? null;
         if (hit.car && b.branch) {
@@ -341,6 +359,7 @@ export function createHalls({
         const fresh: At = {
           house,
           sale: hit.sale,
+          lane: b.lane,
           run: b.run,
           id,
           make: hit.car ? null : makeIn(b.name, sales),
