@@ -114,7 +114,7 @@ test('one identical car and the average price: halfway between them, or the lowe
   assert.deepEqual([apart.value, apart.notes, apart.count, apart.average?.adjusted], [36_000, ['closest'], 1, 100_000], 'one asks over twice the other');
   assert.equal(with1(210_000).value, 90_000);
   // Two identical cars: the average price no longer counts.
-  const two = indexListings([ad('a', 'NISSAN', 'PATROL', 2019, 120_000, 80_000), ad('b', 'NISSAN', 'PATROL', 2019, 120_000, 82_000)], known, NOW);
+  const two = indexListings([ad('a', 'NISSAN', 'PATROL', 2019, 120_000, 78_000), ad('b', 'NISSAN', 'PATROL', 2019, 120_000, 84_000)], known, NOW);
   const v2 = resaleValue(lot({ km: 120_000 }), two, NOW);
   assert.deepEqual([v2.value, v2.notes, v2.average], [81_000, ['few'], undefined]);
 });

@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { aqOnBlock, aqSameCar, aqSeenAgain, type AqCar } from './alqaryah.ts';
 import { plBidRead, plId, plSeenAgain, type PlCar } from './plc.ts';
-import { soldOnSite, type ResaleListing } from './resale.ts';
+import { sighted, soldOnSite, type ResaleListing } from './resale.ts';
 import { HISTORY_DAYS } from './compare.ts';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
 import type { AwReport } from './awreport.ts';
@@ -405,7 +405,8 @@ function toListings(rows: ResaleRow[]): ResaleListing[] {
     url: r.url,
     image: r.image,
     ...(r.posted_at ? { posted: r.posted_at } : {}),
-    ...(r.status === 'gone' ? { goneAt: r.gone_at, seenAt: r.last_seen_at } : {}),
+    ...(r.status === 'gone' ? { goneAt: r.gone_at } : {}),
+    ...(r.status === 'gone' || sighted(r) ? { seenAt: r.last_seen_at } : {}),
   }));
 }
 
@@ -1078,12 +1079,13 @@ export function openStore(path: string) {
 
     /**
      * The listings a resale value compares with: those on the sites, and those that left them in the last days (sold or
-     * taken down): their asking price was real, and the history makes the values firmer with time.
+     * taken down): their asking price was real, and the history makes the values firmer with time. Of a site that only the
+     * visitors of the extension see (sighted), those seen in the last days.
      */
     valueListings(days = HISTORY_DAYS, now = new Date()): ResaleListing[] {
       const since = new Date(now.getTime() - days * 86_400_000).toISOString();
-      const rows = stmt(`SELECT * FROM resale WHERE status = 'listed' OR (status = 'gone' AND gone_at >= ?) ORDER BY source, id`).all(since);
-      return toListings(rows as unknown as ResaleRow[]);
+      const rows = stmt(`SELECT * FROM resale WHERE status = 'listed' OR (status = 'gone' AND gone_at >= ?) ORDER BY source, id`).all(since) as unknown as ResaleRow[];
+      return toListings(rows.filter((r) => !sighted(r) || r.last_seen_at >= since));
     },
 
     /** Lots closed since a moment, the last closed first. */

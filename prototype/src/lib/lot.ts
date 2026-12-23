@@ -143,11 +143,18 @@ export function identicalTo(year: number, km: number) {
 }
 
 /**
- * The used-car sites whose asking prices the values compare with. ok.com republishes ads of other sites, some months after:
- * they only fill in a forecast, for a model with too few cars for sale on the two others.
+ * The used-car sites whose asking prices the values compare with. The ads of dubizzle and YallaMotor are those of the pages
+ * people open there with the extension. ok.com republishes ads of other sites, some months after: they only fill in a forecast,
+ * for a model with too few cars for sale on the others.
  */
-export type ResaleSource = 'cars24' | 'carswitch' | 'okcom';
-export const RESALE_NAMES: Record<ResaleSource, string> = { cars24: 'Cars24', carswitch: 'CarSwitch', okcom: 'ok.com' };
+export type ResaleSource = 'cars24' | 'carswitch' | 'dubizzle' | 'yallamotor' | 'okcom';
+export const RESALE_NAMES: Record<ResaleSource, string> = {
+  cars24: 'Cars24',
+  carswitch: 'CarSwitch',
+  dubizzle: 'dubizzle',
+  yallamotor: 'YallaMotor',
+  okcom: 'ok.com',
+};
 
 export interface Comparable {
   source: ResaleSource;
@@ -167,6 +174,10 @@ export interface Comparable {
   model?: string;
   /** An ad of some months ago (ok.com): the day it was published. `adjusted` brings its price to today's too. */
   posted?: string;
+  /** An ad read by the extension (dubizzle, YallaMotor): the day it was last seen for sale. */
+  seen?: string;
+  /** Not made for the Gulf: it sells for less, and `adjusted` brings its price to that of a car that is. */
+  imported?: true;
 }
 
 /**

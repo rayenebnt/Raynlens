@@ -14,6 +14,9 @@
 //                          the extension on a car's own page: one list, the same for all
 //   /api/sales             the sales in the hall to come and under way, for the extension to say when one starts: the same
 //                          for all
+//   /api/listings          (POST) the ads of a page of dubizzle or YallaMotor, as the extension reads them on the page its
+//                          visitor has open, sent with that code: kept as cars to compare with (ads.ts)
+//   /api/wanted            the models to look at first there, for the most cars of the sale to have a price: the same for all
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
@@ -29,12 +32,14 @@ import type { AddressInfo } from 'node:net';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
+import { adsOf } from '../../collector/src/ads.ts';
 import { aqCarsOf, aqPhotoOdd } from '../../collector/src/alqaryah.ts';
 import { plCarsOf } from '../../collector/src/plc.ts';
 import type { SnapshotLot } from '../../collector/src/view.ts';
 import { bodyOf, type AccountRoutes, type Reply } from './account-routes.ts';
 import type { Access, PubChange } from './access.ts';
 import type { Admin } from './admin.ts';
+import type { Ads } from './ads.ts';
 import type { Change, Feed, FeedEvent } from './feed.ts';
 import { blocksOf, type HallNow, type Halls } from './halls.ts';
 import { addressOf, hourly } from './limits.ts';
@@ -90,6 +95,10 @@ const HALL_BYTES = 30_000;
 /** How often an address may say it in an hour: at each new car, at each bid, once a second at most, and twice a minute; some
  *  people share an address. */
 const HALLS_PER_HOUR = 7_200;
+/** A page of ads, at most: 60 of them, with the longest addresses, come to two thirds of it. */
+const ADS_BYTES = 60_000;
+/** Pages of ads an address may send in an hour: one every six seconds. */
+const ADS_PER_HOUR = 600;
 
 const HEARTBEAT_MS = 20_000;
 const STATUS_MS = 30_000;
@@ -103,6 +112,8 @@ export interface WebOptions {
   photos: Photos;
   /** Where the sales in the hall stand. */
   halls?: Halls | null;
+  /** The ads the extension reads. */
+  ads?: Ads | null;
   /** The built site. */
   siteDir: string;
   /** Where the collection stands, for /api/status and the followers. */
@@ -180,6 +191,7 @@ export function createWeb(o: WebOptions) {
   const mayEstimate = hourly(ESTIMATES_PER_HOUR);
   const mayPicture = hourly(PHOTOS_PER_HOUR);
   const mayTell = hourly(HALLS_PER_HOUR);
+  const mayAdvertise = hourly(ADS_PER_HOUR);
   /** The shapes of the photo addresses not taken, told in the log already. */
   const odds = new Set<string>();
 
@@ -306,6 +318,30 @@ export function createWeb(o: WebOptions) {
    * which every plan sees.
    */
   const hallBids = (req: IncomingMessage, res: ServerResponse) => json(req, res, 200, { cars: o.halls?.bids() ?? {} });
+
+  /**
+   * The ads of the page of dubizzle or YallaMotor the extension's visitor has open. As the bids of a hall, they are taken only
+   * from those who have the site's access code: every car of the sale is valued with them. The answer says how many can serve
+   * (`taken`), and how many of these are new here, or ask another price (`fresh`).
+   */
+  async function adsSent(req: IncomingMessage, res: ServerResponse) {
+    const no = (status: number, error: string) => {
+      req.resume();
+      return json(req, res, status, { error });
+    };
+    if (!key || !o.ads) return no(404, 'not_found');
+    if (!mayAdvertise(addressOf(req))) return no(429, 'wait');
+    const body = Number(req.headers['content-length'] ?? 0) > ADS_BYTES ? null : await bodyOf(req, ADS_BYTES);
+    if (!body) return no(413, 'too_large');
+    let ads: ReturnType<typeof adsOf> = null;
+    try {
+      ads = adsOf(JSON.parse(body.toString('utf8')));
+    } catch {
+      // Not JSON: no ads.
+    }
+    if (!ads) return json(req, res, 400, { error: 'body' });
+    json(req, res, 200, { taken: ads.length, fresh: o.ads.take(ads) });
+  }
 
   function live(req: IncomingMessage, res: ServerResponse, url: URL) {
     res.writeHead(200, {
@@ -465,8 +501,9 @@ export function createWeb(o: WebOptions) {
     const estimating = req.method === 'POST' && p === '/api/estimate';
     const picturing = req.method === 'POST' && p.startsWith('/api/photo/');
     const telling = req.method === 'POST' && p === '/api/hall';
+    const advertising = req.method === 'POST' && p === '/api/listings';
     const posting = acc !== null && req.method === 'POST' && p.startsWith('/api/');
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing && !telling) {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing && !telling && !advertising) {
       req.resume();
       return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': TYPES['.txt']! }, 'Only GET and HEAD.\n');
     }
@@ -480,6 +517,7 @@ export function createWeb(o: WebOptions) {
     if (estimating) return estimate(req, res, url);
     if (picturing) return photoSent(req, res, p.slice('/api/photo/'.length));
     if (telling) return hallSaid(req, res);
+    if (advertising) return adsSent(req, res);
     if (key && (p === '/' || p === '/index.html') && url.searchParams.has('key')) return enter(req, res, url);
     // The site's own copy of the data, if it has one, would give them without the code.
     if (key && p.startsWith('/data/')) return send(req, res, 404, { 'Content-Type': TYPES['.txt']! }, 'Not found.\n');
@@ -499,6 +537,7 @@ export function createWeb(o: WebOptions) {
     if (p === '/api/live') return live(req, res, url);
     if (p === '/api/hall') return hallBids(req, res);
     if (p === '/api/sales') return json(req, res, 200, { sales: o.feed.hallSales() });
+    if (p === '/api/wanted') return json(req, res, 200, { wanted: o.feed.wanted() });
     if (p === '/api/status') return json(req, res, 200, o.status());
     if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not_found' });
     if (p.startsWith('/photos/lot/')) return photo(req, res, p.slice('/photos/lot/'.length));

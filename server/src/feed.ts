@@ -20,6 +20,7 @@ import {
   repairBookOf, repairPricesOf, saleSeen, tenderSalesOf,
 } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
+import { wantedAds, type Wanted } from './ads.ts';
 
 export type Change =
   | { type: 'bid'; id: number; price: number | null; bids: number; endsAt: string | null }
@@ -355,6 +356,11 @@ export function createFeed(
         )
         .filter((s) => mhSaleOver(s, s.at) > at)
         .sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
+    },
+
+    /** The ads that would help the most cars to come, the first first (ads.ts). */
+    wanted(): Wanted[] {
+      return wantedAds(lots.values(), index);
     },
 
     /** What is seen now of a house's cars in the hall (halls.ts), as the store knows it too. A car whose bid alone moved goes

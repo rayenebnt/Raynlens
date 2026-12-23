@@ -79,10 +79,10 @@ test('a forecast on one price, on another engine, on prices far apart, or on car
   const p = (id: string, year: number, price = 60_000, km = 100_000) => ad('carswitch', id, 'NISSAN', 'PATROL', year, km, price);
   assert.equal(short(), true);
   assert.equal(short(p('a', 2013)), true, 'one car');
-  assert.equal(short(p('a', 2013), p('b', 2013)), false);
+  assert.equal(short(p('a', 2013), p('b', 2013, 64_000)), false);
   assert.equal(short(p('a', 2013, 30_000), p('b', 2013, 90_000)), true, 'the lower of two prices');
   assert.equal(short(p('a', 2015), p('b', 2016)), false, 'three years');
-  assert.equal(short(p('a', 2016), p('b', 2016)), true, 'four years');
+  assert.equal(short(p('a', 2016), p('b', 2016, 64_000)), true, 'four years');
 });
 
 test('the republished ads held already do not count: all those worth reading for the car are read', () => {

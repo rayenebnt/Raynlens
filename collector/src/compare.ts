@@ -1,5 +1,5 @@
 import type { AveragePrice, AveragePrices } from './gccdeals.ts';
-import { republished, RESALE_NAMES, soldOnSite } from './resale.ts';
+import { republished, RESALE_NAMES, sighted, soldOnSite } from './resale.ts';
 import type { ResaleListing, ResaleSource } from './resale.ts';
 import type { RepairRisk } from './repairs.ts';
 
@@ -9,8 +9,8 @@ import type { RepairRisk } from './repairs.ts';
  * Identical: the same make and model, built the same year or one year apart, with a mileage in the same band: 50,000 km
  * wide under 200,000 km (0 to 49,999 km, 50,000 to 99,999 km, and so on), then a single one, 200,000 km and more. At least
  * two identical cars are needed. Each identical car's price is brought to the lot's year and mileage, then the value is the
- * median of those prices. Listings that left the site recently still count: their price was a real asking price. The rules
- * are simple on purpose, so that a buyer can check them by hand.
+ * median of those prices. Listings that left the site recently still count: their price was a real asking price. A car
+ * advertised on two sites counts once. The rules are simple on purpose, so that a buyer can check them by hand.
  *
  * With fewer than two, the average price of the model and year stands in for them, when it is known (gccdeals.ts): alone, or
  * halfway with the one identical car there is. Such a value is always of low confidence, and says what it rests on.
@@ -54,10 +54,21 @@ export const KM_MAX_YEAR = 125_000;
 export const YEARS = 1;
 /** Identical cars needed for a price. */
 export const MIN_IDENTICAL = 2;
-/** Comparables on resale sites are GCC cars: an imported car sells for less. */
+/** What an imported car sells for, beside the same one made for the Gulf. */
 export const IMPORTED_FACTOR = 0.85;
-/** Listings that left the site this many days ago at most still count as comparables; an average price is that old at most. */
+/**
+ * Listings that left the site this many days ago at most still count as comparables, as do those of a site that only the
+ * visitors of the extension see, from the last time they were seen (sighted); an average price is that old at most.
+ */
 export const HISTORY_DAYS = 180;
+/**
+ * Two ads of one model, year and mileage, to the kilometre, whose prices are within this share of each other are the same car,
+ * advertised twice: on 23 December 2026, 13 of 29 ads of dubizzle and YallaMotor were cars that Cars24 had for sale too.
+ */
+const SAME_PRICE = 0.05;
+const SITES = Object.keys(RESALE_NAMES) as ResaleSource[];
+/** Of two ads of one car, the first is kept: one still on its site, from the site named first; a republished one comes last. */
+const rank = (l: ResaleListing) => (republished(l) ? 200 : l.goneAt ? 100 : 0) + SITES.indexOf(l.source);
 /** Prices of like cars further apart than this, the highest over the lowest, say nothing sure. */
 export const APART_MAX = 2;
 /**
@@ -133,7 +144,7 @@ export interface Comparable {
   variant: string | null;
   city: string | null;
   price: number;
-  /** The price brought to the lot's year and mileage. */
+  /** The price brought to the lot's year, mileage and specs. */
   adjusted: number;
   url: string;
   /** No longer on the site: sold, or taken down; `sold` when the site marked it sold. */
@@ -143,6 +154,10 @@ export interface Comparable {
   model?: string;
   /** A republished ad (resale.ts): the day it was published. Its price is that old, and `adjusted` brings it to today. */
   posted?: string;
+  /** An ad that only the visitors of the extension see (resale.ts sighted): the day it was last seen for sale. */
+  seen?: string;
+  /** Not made for the Gulf: `adjusted` counts it at IMPORTED_FACTOR of a car that is. */
+  imported?: true;
 }
 
 export type Confidence = 'high' | 'medium' | 'low';
@@ -237,7 +252,7 @@ export interface ListingIndex {
   /** The average prices by car and year, and the day they were taken; none when they are not known, or too old. */
   averages: Map<string, Map<number, AveragePrice>>;
   averagesDay: string;
-  /** Listings still on the sites, in all and by site. */
+  /** Listings still on the sites, or seen there lately (sighted), in all and by site. */
   listed: number;
   listedBy: Record<ResaleSource, number>;
 }
@@ -297,6 +312,9 @@ const SAME_CAR: Record<string, { key: string; from?: number }> = {
   'MINI|COOPERCOUNTRYMAN': { key: 'MINI|COUNTRYMAN' },
   'MINI|COOPERCLUBMAN': { key: 'MINI|CLUBMAN' },
   'MINI|COOPERPACEMAN': { key: 'MINI|PACEMAN' },
+  'TOYOTA|YARISSEDAN': { key: 'TOYOTA|YARIS' },
+  'TOYOTA|YARISHATCHBACK': { key: 'TOYOTA|YARIS' },
+  'NISSAN|SUNNYCLASSIC': { key: 'NISSAN|SUNNY' },
 };
 
 /**
@@ -399,13 +417,23 @@ export function believable(km: number | null, year: number, now = new Date()): k
 export function indexListings(listings: ResaleListing[], known: AveragePrices | null = null, now = new Date()): ListingIndex {
   const exact = new Map<string, ResaleListing[]>();
   const old = new Map<string, ResaleListing[]>();
-  const listedBy: Record<ResaleSource, number> = { cars24: 0, carswitch: 0, okcom: 0 };
+  const listedBy: Record<ResaleSource, number> = { cars24: 0, carswitch: 0, dubizzle: 0, yallamotor: 0, okcom: 0 };
   let listed = 0;
-  for (const l of listings) {
+  /** The prices each car kept is advertised at, by its model, its year and its mileage. */
+  const kept = new Map<string, number[]>();
+  for (const l of [...listings].sort((a, b) => rank(a) - rank(b))) {
+    const { price } = l;
     const k = carKey(l.make, listingModel(l), l.year);
-    if (!k || l.price === null || l.year === null) continue;
+    if (!k || price === null || l.year === null) continue;
     // Too old, or without its date: nothing says how far its price is from today's.
     if (republished(l) && !(now.getTime() - Date.parse(l.posted ?? '') <= REPUBLISHED.days * 86_400_000)) continue;
+    if (l.km !== null) {
+      const car = `${k}|${l.year}|${l.km}`;
+      const prices = kept.get(car) ?? [];
+      // The price of a republished ad is some months old: whatever it is, that is the car.
+      if (prices.some((p) => republished(l) || Math.abs(p - price) <= SAME_PRICE * Math.max(p, price))) continue;
+      kept.set(car, [...prices, price]);
+    }
     const by = republished(l) ? old : exact;
     const list = by.get(k);
     if (list) list.push(l);
@@ -435,7 +463,7 @@ export function indexListings(listings: ResaleListing[], known: AveragePrices | 
 
 /** The resale sites and the cars each has for sale, as the snapshot names them. */
 export const resaleSourcesOf = (index: ListingIndex) =>
-  (Object.keys(RESALE_NAMES) as ResaleSource[]).map((s) => ({ name: RESALE_NAMES[s], listed: index.listedBy[s] }));
+  SITES.map((s) => ({ name: RESALE_NAMES[s], listed: index.listedBy[s] }));
 
 const NOT_RUNNING = /\b(scrap|no engine|without (documents|papers)|not working|parts only)\b/i;
 
@@ -546,6 +574,8 @@ const comparable = (l: ResaleListing & { year: number; km: number; price: number
   ...(soldOnSite(l) ? { sold: true as const } : {}),
   ...(nameKey(l.make, listingModel(l)) !== own ? { model: displayModel(listingModel(l)) } : {}),
   ...(republished(l) && l.posted ? { posted: l.posted.slice(0, 10) } : {}),
+  ...(sighted(l) && l.seenAt ? { seen: l.seenAt.slice(0, 10) } : {}),
+  ...(l.specs === 'imported' ? { imported: true as const } : {}),
 });
 
 /** The listings of some cars built at most `years` years apart from a lot, whose mileage can be believed. */
@@ -555,9 +585,11 @@ const near = (listings: ResaleListing[], year: number, years: number, now: Date)
       l.year !== null && l.price !== null && Math.abs(l.year - year) <= years && believable(l.km, l.year, now),
   );
 
+/** A listing's price, as if its car were made for the Gulf. */
+const gulf = (l: ResaleListing & { price: number }) => (l.specs === 'imported' ? l.price / IMPORTED_FACTOR : l.price);
 /** What a listing asks for its car today: a republished ad's price, less what the car lost since, and what it asks too much. */
 const priceNow = (k: string, l: ResaleListing & { price: number }, now: Date) =>
-  republished(l) ? l.price * REPUBLISHED.price * (1 - fallOf(k).year) ** ((now.getTime() - Date.parse(l.posted ?? '')) / 31_557_600_000) : l.price;
+  republished(l) ? gulf(l) * REPUBLISHED.price * (1 - fallOf(k).year) ** ((now.getTime() - Date.parse(l.posted ?? '')) / 31_557_600_000) : gulf(l);
 
 /** What a value rests on: the prices, cheapest first, and where they come from. */
 interface Basis {
@@ -572,7 +604,7 @@ function identical(index: ListingIndex, k: string, own: string | null, year: num
   const band = kmBand(km);
   const comps = near(index.exact.get(k) ?? [], year, YEARS, now)
     .filter((l) => kmBand(l.km) === band)
-    .map((l) => comparable(l, adjust(l.price, l.year, year, l.km, km) * factor, own))
+    .map((l) => comparable(l, adjust(gulf(l), l.year, year, l.km, km) * factor, own))
     .sort(
       (a, b) =>
         Math.abs(a.year - year) - Math.abs(b.year - year) ||

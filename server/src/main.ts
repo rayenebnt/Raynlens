@@ -14,6 +14,7 @@ import { createAccess } from './access.ts';
 import { createAccountRoutes } from './account-routes.ts';
 import { openAccounts } from './accounts.ts';
 import { ADMIN_KEY_MIN, createAdmin, takeImported } from './admin.ts';
+import { createAds } from './ads.ts';
 import { startBackups } from './backup.ts';
 import { accountsAsked, accountsMissing, config } from './config.ts';
 import { createFeed } from './feed.ts';
@@ -40,6 +41,7 @@ const photos = createPhotos(
 );
 const feed = createFeed(store, photos.spotOf, undefined, photos.spotOfMh, photos.spotOfAw, photos.spotOfAq, photos.spotOfPl);
 const halls = createHalls({ feed, store, log });
+const ads = createAds({ store, refresh: () => feed.refresh(true), log });
 
 const engine = config.collect
   ? createEngine(
@@ -112,6 +114,7 @@ const web = createWeb({
   feed,
   photos,
   halls,
+  ads,
   siteDir: config.siteDir,
   log,
   status: () => ({
@@ -163,6 +166,7 @@ const shutdown = (why: string) =>
     accountBackups?.stop();
     photos.stop();
     halls.stop();
+    ads.stop();
     feed.stop();
     await engine?.stop();
     await web.close();

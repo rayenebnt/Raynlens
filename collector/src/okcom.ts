@@ -1,7 +1,7 @@
 import { carKey, CLOSEST_YEARS } from './compare.ts';
 import { getText } from './http.ts';
 import { objectAt, streamOf } from './pagedata.ts';
-import { uaeCity } from './resale.ts';
+import { engineModel, leastPrice, plain, uaeCity } from './resale.ts';
 import type { ResaleListing } from './resale.ts';
 import { robotsAllow } from './robots.ts';
 import type { Store } from './store.ts';
@@ -59,7 +59,6 @@ export function adsOfMap(xml: string): OkAd[] {
 
 /** Makes of two words, which a page's name does not tell from the model. */
 const TWO_WORDS = ['mercedes-benz', 'land-rover', 'aston-martin', 'rolls-royce', 'alfa-romeo', 'great-wall'];
-const plain = (s: string) => s.replace(/-/g, ' ').toUpperCase();
 
 /** The car a page's name gives: make, model, year, then the version, the fuel, the gearbox and the driven wheels. */
 export function carOfName(name: string): Pick<OkAd, 'make' | 'model' | 'year'> | null {
@@ -67,29 +66,7 @@ export function carOfName(name: string): Pick<OkAd, 'make' | 'model' | 'year'> |
   // The first year after a model: a Peugeot 2008 of 2023 has two.
   const m = /^(.+?)-((?:19|20)\d{2})(?:-(.*))?$/.exec(name.slice(make.length + 1));
   if (!m || !/[a-z]/.test(make)) return null;
-  return { make: plain(make), model: plain(modelOf(make, m[1]!, m[3] ?? '')), year: Number(m[2]) };
-}
-
-/**
- * The model as the other sites write it, when ok.com keeps the engine in the version: a "C-Class" in "C 300 AMG" is a C 300, a
- * "GLB" in "AMG 35 4MATIC" a GLB 35, a "5 Series" in "530i" a 530i, an "RX" in "350 Premier" an RX 350.
- */
-function modelOf(make: string, model: string, version: string): string {
-  const words = version.split('-');
-  // The older Patrol, still sold beside the new one, is a model of its own (compare.ts listingModel).
-  if (make === 'nissan' && model === 'patrol' && words.includes('safari')) return 'patrol-safari';
-  if (make === 'mercedes-benz') {
-    const series = /^([a-z]{1,3})(?:-class)?$/.exec(model)?.[1];
-    // The Maybachs sell for far more than the car they share their number with.
-    if (!series || words.includes('maybach')) return model;
-    for (const w of words.slice(0, 3)) {
-      const engine = w.startsWith(series) ? w.slice(series.length) : w;
-      if (/^\d{2,3}$/.test(engine)) return `${series} ${engine}`;
-    }
-  }
-  if (make === 'bmw' && /^\d-series/.test(model)) return words.find((w) => /^m?\d{3}l?[ied]?$/.test(w)) ?? model.replace(/^(\d-series).*/, '$1');
-  if (make === 'lexus' && /^[a-z]{2}$/.test(model) && /^\d{3}[ht]?$/.test(words[0]!)) return `${model} ${words[0]}`;
-  return model;
+  return { make: plain(make), model: plain(engineModel(make, m[1]!, m[3] ?? '')), year: Number(m[2]) };
 }
 
 /** Every republished ad of the site's map, its rules allowing it: they are read first. */
@@ -139,12 +116,6 @@ export function amountOf(amount: string | null): number | null {
   const all = (amount ?? '').split('_').map(Number);
   return all.length <= 2 && all.every((n) => Number.isFinite(n) && n > 0) ? Math.round(all.reduce((sum, n) => sum + n, 0) / all.length) : null;
 }
-
-/**
- * The least a car for sale asks for, by its age: some ads give an instalment a month (3,000 AED for an X6 of 2020). Of 4,000
- * cars for sale in December 2026, the cheapest up to five years old asked 17,000 AED, up to twelve years 6,500, older 4,500.
- */
-const leastPrice = (age: number) => (age <= 5 ? 10_000 : age <= 12 ? 5_000 : 2_000);
 
 /** What follows the version in an ad's title, "Toyota Corolla 2014 2.0L XLI Petrol Auto FWD": its fuel, gearbox and driven wheels. */
 const TAIL = /\s*\b(Petrol|Diesel|Hybrid|Electric)\s+(?:Auto(?:matic)?|CVT|Manual)\s+(?:FWD|RWD|AWD|4WD)$/i;
