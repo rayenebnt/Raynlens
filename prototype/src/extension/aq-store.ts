@@ -108,7 +108,7 @@ const answerOf = (of: { key: string; k: Kept | undefined }[]): Estimated => ({
   pics: of.some(({ k }) => k?.pic !== undefined) ? of.flatMap(({ key, k }) => (k?.pic ? [key] : [])) : null,
 });
 
-async function estimate(cars: AqSeen[]): Promise<Estimated | null> {
+async function estimate(cars: AqSeen[], again: boolean): Promise<Estimated | null> {
   if (!EXTENSION_SERVER || !cars.length) return null;
   const token = await readSession().catch(() => '');
   const headers = { ...keyHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
@@ -123,7 +123,8 @@ async function estimate(cars: AqSeen[]): Promise<Estimated | null> {
     const known = whole(seen, had && (JSON.parse(had.facts) as AqSeen), now);
     return { key, had, seen: known, facts: JSON.stringify(known) };
   });
-  const due = all.filter((c) => !c.had || c.had.facts !== c.facts || now - c.had.at > FRESH_MS);
+  const lacks = (c: (typeof all)[number]) => c.had?.pic === false && c.seen.photo !== null;
+  const due = all.filter((c) => !c.had || c.had.facts !== c.facts || now - c.had.at > FRESH_MS || (again && lacks(c)));
   const next = { ...kept };
   for (let i = 0; i < due.length; i += AT_ONCE) {
     const some = due.slice(i, i + AT_ONCE);
@@ -150,10 +151,11 @@ async function estimate(cars: AqSeen[]): Promise<Estimated | null> {
 let turn: Promise<unknown> = Promise.resolve();
 /**
  * What these cars are worth, as lots of the data (what is not a car left out); null when nothing is known of them: no server
- * to ask, or no answer. One page of cars after another: two tabs never write over each other's.
+ * to ask, or no answer. One page of cars after another: two tabs never write over each other's. `again`: the photos its
+ * site lacks are sent once more, however recently they were.
  */
-export function estimated(cars: AqSeen[]): Promise<Estimated | null> {
-  const mine = turn.then(() => estimate(cars));
+export function estimated(cars: AqSeen[], again = false): Promise<Estimated | null> {
+  const mine = turn.then(() => estimate(cars, again));
   turn = mine.catch(() => {});
   return mine;
 }

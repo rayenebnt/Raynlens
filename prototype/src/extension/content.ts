@@ -1169,6 +1169,8 @@ const RETRY_MS = 30_000;
 const PHOTOS_MS = 3_000;
 /** The look at the page that sends those that wait. */
 let waiting = 0;
+/** The next question is the reader's own: it sends again the photos the site did not take. */
+let again = false;
 /** The answer to the last question asked. */
 let answer: Promise<void> = Promise.resolve();
 
@@ -1195,7 +1197,8 @@ function askWorth() {
   pictured = photos;
   pictures = now + PHOTOS_MS;
   const car = aq.car?.lot ?? null;
-  const ask: Message = { type: 'rl:estimate', cars };
+  const ask: Message = { type: 'rl:estimate', cars, ...(again ? { again } : {}) };
+  again = false;
   answer = (chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Lite | null>).then((d) => {
     if (!alive()) return;
     if (d) {
@@ -1322,8 +1325,11 @@ async function addPhotos() {
     });
     if (!left()) {
       const n = photosNow();
-      // The server did not answer the last time: asked again now, not when its pause ends.
-      if (n && n.seen > n.have) holds = 0;
+      // The server did not answer the last time, or did not take them: asked again now, not when its pause ends.
+      if (n && n.seen > n.have) {
+        holds = 0;
+        again = true;
+      }
       sendPhotos();
       if (!mine.stop) await answer;
     }

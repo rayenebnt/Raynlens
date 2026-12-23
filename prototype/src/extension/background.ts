@@ -85,7 +85,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     return true;
   }
   if (msg.type === 'rl:estimate' && Array.isArray(msg.cars)) {
-    estimated(msg.cars).then(
+    estimated(msg.cars, msg.again === true).then(
       (found) => reply(found && { ...liteOfLots(found.lots), ...(found.pics ? { pics: found.pics } : {}) }),
       () => reply(null),
     );
