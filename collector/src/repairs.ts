@@ -598,6 +598,9 @@ export function typicalOf(typical: TypicalRepairs, car: { make: string | null; m
 
 // ---------------------------------------------------------------- cars with declared damage, without a report (Marhaba)
 
+/** Damage said repaired already, whatever its place ("REPAIRED IN UAE", "FRONT REPAIRED"): nothing left to count. */
+export const REPAIRED = /^(?!.*\b(?:not|to\s+be)\b).*\brepaired\b/i;
+
 /**
  * The damage a house declares, worded as the US auctions word it ("Front End", "Minor Dent/Scratches"), and what such
  * damage usually takes: the parts at that end of the car, as a range of units since its extent is not known. Damage no
@@ -606,6 +609,7 @@ export function typicalOf(typical: TypicalRepairs, car: { make: string | null; m
  */
 const DAMAGE: { re: RegExp; found?: Found[]; risks?: RepairRisk[]; noted?: NotedWhy; heavy?: true; place?: true }[] = [
   { re: /\bnormal\s+w[ea]+re?\b|\bwear\b/i, noted: 'wear' },
+  { re: REPAIRED, noted: 'past' },
   { re: /\bburn|\bfire\b/i, heavy: true },
   { re: /\bbio-?hazard|\bchemical/i, heavy: true },
   { re: /\bstripped\b/i, heavy: true },

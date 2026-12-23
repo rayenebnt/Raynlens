@@ -2,17 +2,17 @@ import { useState } from 'react';
 import { CALENDAR_HREF, guideHref, METHOD_HREF, useApp } from '../lib/app';
 import { HOUSES, houseName, houseShort } from '../lib/house';
 import { AW_RULES, EA_RULES, GUIDE_READ, GUIDE_STEPS, GUIDE_TERMS, GUIDE_TRANSFER, GUIDE_VAT, MH_RULES, type GuideStep } from '../lib/guide';
-import type { House } from '../lib/snapshot';
+import type { SiteHouse } from '../lib/snapshot';
 import type { Fmt, Key, T } from '../lib/i18n';
 import { HouseMark, Icon } from '../components/bits';
 
 // The beginner's guide: buying a car at a UAE auction in five steps, before, during and after the sale. Under each step,
 // the rule of the house the reader picks, from the terms it publishes (lib/guide.ts). Everyone can read it.
 
-export function GuidePage({ house: start }: { house?: House }) {
+export function GuidePage({ house: start }: { house?: SiteHouse }) {
   const { t, f } = useApp();
-  const [house, setHouse] = useState<House>(start ?? 'ea');
-  const pick = (h: House) => {
+  const [house, setHouse] = useState<SiteHouse>(start ?? 'ea');
+  const pick = (h: SiteHouse) => {
     setHouse(h);
     // The address follows the house, to share its guide, without opening a new page.
     try {
@@ -105,7 +105,7 @@ function textOf(step: GuideStep, t: T, f: Fmt): string {
 }
 
 /** The house's own rule under a step, its figures in the reader's language. */
-function ruleOf(step: GuideStep, house: House, t: T, f: Fmt): string {
+function ruleOf(step: GuideStep, house: SiteHouse, t: T, f: Fmt): string {
   const aed = f.aed;
   const key = `gd.${step}.${house}` as Key;
   switch (step) {

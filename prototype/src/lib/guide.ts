@@ -1,7 +1,7 @@
 // The beginner's guide: each house's rules a first-time buyer needs, from the terms the house publishes. The sentences
 // are in i18n-guide.ts; the figures are here, so each one is written once and formatted in the reader's language.
 
-import type { House } from './snapshot';
+import type { SiteHouse } from './snapshot';
 import { STANDARD_DEPOSIT, TRANSFER, VAT_RATE } from './money';
 import { TENDER_DAYS } from './car';
 
@@ -9,7 +9,7 @@ import { TENDER_DAYS } from './car';
 export const GUIDE_READ = '2026-12-20';
 
 /** The page where each house publishes its terms. */
-export const GUIDE_TERMS: Record<House, string> = {
+export const GUIDE_TERMS: Record<SiteHouse, string> = {
   ea: 'https://www.emiratesauction.com/terms-and-conditions',
   mh: 'https://marhabaauctions.com/terms',
   aw: 'https://alwataneya.ae/seller-buyer/term',
@@ -48,6 +48,9 @@ export const MH_RULES = {
   storagePerDay: 25,
   tow: 50,
 };
+
+/** Al Qaryah's terms (extension only): part of the price the day the car is won, the rest within days, then storage by the day. */
+export const AQ_RULES = { downShare: 0.2, payDays: 5 };
 
 /** Al Wataneya's terms: deposit by band of offer, its fee for a car, 48 hours to pay, pick-up and papers. */
 export const AW_RULES = {

@@ -121,6 +121,7 @@ const WORDS: Record<string, Words> = {
   'minor dent': { fr: 'Petite bosse', ar: 'انبعاج بسيط' },
   'minor scratches': { fr: 'Petites rayures', ar: 'خدوش بسيطة' },
   'normal ware': { fr: 'Usure normale', ar: 'استهلاك عادي' },
+  'repaired in uae': { fr: 'Réparée aux Émirats', ar: 'أُصلحت في الإمارات' },
   'normal wear': { fr: 'Usure normale', ar: 'استهلاك عادي' },
   'water/flood': { fr: 'Eau, inondation', ar: 'مياه، غرق' },
   undercarriage: { fr: 'Dessous de caisse', ar: 'الهيكل السفلي' },
@@ -133,6 +134,7 @@ const WORDS: Record<string, Words> = {
   "conditional on provider's approval": { fr: "Soumise à l'accord du vendeur", ar: 'خاضع لموافقة المزوّد' },
   'to be sold as is where is': { fr: "Vendue en l'état, là où elle se trouve", ar: 'تباع بحالتها الراهنة وفي موقعها' },
   'buyer fee applies (amount not published)': { fr: 'Frais acheteur (montant non publié)', ar: 'تُطبَّق رسوم المشتري (القيمة غير منشورة)' },
+  'document fees apply (amount not published)': { fr: 'Frais de dossier (montant non publié)', ar: 'تُطبَّق رسوم المستندات (القيمة غير منشورة)' },
   '5% vat will be applied to final auction price': { fr: 'TVA de 5\u00a0% sur le prix final', ar: 'تطبق ضريبة القيمة المضافة \u20665%\u2069 على السعر النهائي' },
   'the vehicle will be delivered by the company recovery only according to the set prices.': {
     fr: 'Livrée uniquement par le dépanneur de la société, à ses tarifs',

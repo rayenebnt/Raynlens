@@ -161,6 +161,11 @@ export function createAccess(feed: Feed, now = () => Date.now()) {
       return l ? lotFor(l, viewNow(), new Set([key])) : undefined;
     },
 
+    /** A car the sale does not hold, estimated for the extension (feed.estimate): without its figures. */
+    estimated(l: SnapshotLot): PubLot {
+      return lotFor(l, viewNow(), new Set());
+    },
+
     /**
      * A change as a viewer without a paid plan gets it: lots without their figures, but those it may see (`open`); a bid
      * with what anyone may know of the car at its new price.

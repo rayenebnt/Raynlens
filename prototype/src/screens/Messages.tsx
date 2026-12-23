@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { isValued, SAMPLE_LOT, VALUED, type Valued } from '../lib/data';
+import { isValued, onSite, SAMPLE_LOT, VALUED, type Valued } from '../lib/data';
 import { DEFAULT_ALERTS, matchesOf } from '../lib/alerts';
 import { NO_CRITERIA } from '../lib/criteria';
 import { dubaiMidnight, noonOf, openSales, SALES } from '../lib/sales';
@@ -39,7 +39,7 @@ function useSamples() {
     const saleAt = noonOf(sale.id);
     const rule = DEFAULT_ALERTS.rules[0];
     // The examples follow lots online, whose bids move and close: Emirates Auction's.
-    const valued = VALUED.filter((c) => c.house === 'ea');
+    const valued = VALUED.filter(onSite).filter((c) => c.house === 'ea');
     const matches = matchesOf(rule, NO_CRITERIA).filter(isValued).filter((c) => c.house === 'ea');
     const best = [...valued].sort((a, b) => b.score - a.score);
     const match = matches[0] ?? best[0];

@@ -6,9 +6,12 @@ export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' 
 
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and
- * online), Al Wataneya (online, its vehicles closing together on a day).
+ * online), Al Wataneya (online, its vehicles closing together on a day). And Al Qaryah (live sales, in the hall and online):
+ * the extension alone knows it, on the pages its visitor opens there (extension/aq.ts).
  */
-export type House = 'ea' | 'mh' | 'aw';
+export type House = 'ea' | 'mh' | 'aw' | 'aq';
+/** The houses the site shows: their sales, filters, rules and purchases. */
+export type SiteHouse = Exclude<House, 'aq'>;
 
 /** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
 export interface HallSale {
@@ -32,6 +35,8 @@ export interface HallSale {
    * say. Absent while its sale is to come or under way, and when it is still listed.
    */
   left?: string;
+  /** Al Qaryah: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
+  undated?: true;
 }
 
 /**
@@ -352,7 +357,7 @@ export interface NotedLine extends Said {
 export interface Repairs {
   /**
    * report: from the lot's inspection report. typical: no report, the middle of inspected cars of its class and age.
-   * damage: from the damage the auction house declares (Marhaba).
+   * damage: from the damage the auction house declares (Marhaba, Al Qaryah).
    */
   basis: 'report' | 'typical' | 'damage';
   class: CarClass;
@@ -460,9 +465,9 @@ export interface SnapshotLot {
    * is over, its result not known. Absent from the file.
    */
   status?: 'open' | 'closed';
-  /** Marhaba: the live sale the car goes to. Its `endsAt` is the sale's start. */
+  /** Marhaba, Al Qaryah: the live sale the car goes to. Its `endsAt` is the sale's start. */
   sale?: HallSale;
-  /** Marhaba: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
+  /** Marhaba, Al Qaryah: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
   /** Al Wataneya: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
   tender?: Tender;

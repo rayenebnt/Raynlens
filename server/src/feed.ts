@@ -4,6 +4,7 @@
 //   lots   lots that appeared or changed (a description, a resale value, an inspection report read, a lot that closed),
 //          and lots to drop
 //   reload too much changed at once: read all the lots again
+import type { AqCar } from '../../collector/src/alqaryah.ts';
 import { indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
 import { keptAverages } from '../../collector/src/gccdeals.ts';
 import { recentOf, withRecent } from '../../collector/src/recent.ts';
@@ -11,7 +12,7 @@ import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AwShownCar, LotRow, Store } from '../../collector/src/store.ts';
-import { awShownLots, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf, tenderSalesOf } from '../../collector/src/view.ts';
+import { aqLotView, awShownLots, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf, tenderSalesOf } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 
 export type Change =
@@ -280,6 +281,18 @@ export function createFeed(
     /** A lot as the sale shows it now, by its key (lib/car.ts keyOf). */
     lot(key: string): SnapshotLot | undefined {
       return lots.get(key);
+    },
+
+    /**
+     * Cars of a house the server does not read (Al Qaryah), as the extension read them on the page its visitor has open: as
+     * lots, valued with what the sale's are valued with now. They join neither the sale nor the store, and nobody is told.
+     */
+    estimate(cars: AqCar[]): SnapshotLot[] {
+      const at = new Date(now());
+      return cars.flatMap((c) => {
+        const v = aqLotView(c, index, book, at);
+        return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
+      });
     },
 
     subscribe(listener: (e: FeedEvent) => void): () => void {

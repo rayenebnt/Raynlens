@@ -5,7 +5,7 @@
 
 import { cx, useApp } from '../../lib/app';
 import { basisOf, fixesOf, GONE, heavyOf, isEarly, isOpen, repairsSay, type Valued } from '../../lib/data';
-import { priceKey } from '../../lib/house';
+import { houseShort, priceKey } from '../../lib/house';
 import { costLines, outlayAt, TARGET_MARGIN, type CostKey, type CostLine } from '../../lib/money';
 import type { RepairLine } from '../../lib/snapshot';
 import { Hide, Tpl, useLocked } from '../../components/lock';
@@ -135,7 +135,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
           <small className="sum__sub">
             {r ? (
               <Tpl
-                text={t(repairsSay(r.basis, n, r.lines.length), { n, low: '{low}', high: '{high}' })}
+                text={t(repairsSay(r.basis, n, r.lines.length), { n, house: houseShort(car.house, t), low: '{low}', high: '{high}' })}
                 parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }}
               />
             ) : (

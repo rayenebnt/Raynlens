@@ -33,7 +33,9 @@
         "https://marhabaauctions.com/*",
         "https://www.marhabaauctions.com/*",
         "https://alwataneya.ae/*",
-        "https://www.alwataneya.ae/*"
+        "https://www.alwataneya.ae/*",
+        "https://alqaryahauction.com/*",
+        "https://www.alqaryahauction.com/*"
       ],
       "js": [
         "content.js"
@@ -51,7 +53,9 @@
     "https://marhabaauctions.com/*",
     "https://www.marhabaauctions.com/*",
     "https://alwataneya.ae/*",
-    "https://www.alwataneya.ae/*"
+    "https://www.alwataneya.ae/*",
+    "https://alqaryahauction.com/*",
+    "https://www.alqaryahauction.com/*"
   ],
   "web_accessible_resources": [
     {
@@ -63,7 +67,9 @@
         "https://marhabaauctions.com/*",
         "https://www.marhabaauctions.com/*",
         "https://alwataneya.ae/*",
-        "https://www.alwataneya.ae/*"
+        "https://www.alwataneya.ae/*",
+        "https://alqaryahauction.com/*",
+        "https://www.alqaryahauction.com/*"
       ]
     }
   ]

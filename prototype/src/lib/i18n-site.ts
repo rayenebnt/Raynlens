@@ -195,7 +195,7 @@ export const EN_S = {
   'faq.4.q': 'What is the free analysis?',
   'faq.4.a': 'When you sign up, you can open one full analysis of your choice, free. The verdicts of every car stay free.',
   'faq.5.q': 'Which cars do you cover?',
-  'faq.5.a': 'Cars sold on Emirates Auction, Marhaba and Al Wataneya, for now. No number plates, no real estate.',
+  'faq.5.a': 'Cars sold on Emirates Auction, Marhaba and Al Wataneya and, with the extension, on Al Qaryah. No number plates, no real estate.',
   'faq.6.q': 'How do I pay, and can I cancel?',
   'faq.6.a': 'By card on the website, or through the App Store or Google Play in the app. Passes are paid once. Pro and Merchant can be cancelled anytime.',
 
@@ -403,7 +403,7 @@ export const FR_S: Record<SKey, string> = {
   'faq.4.q': "Qu'est-ce que l'analyse gratuite ?",
   'faq.4.a': "À l'inscription, vous ouvrez une analyse complète au choix, gratuitement. Les verdicts de toutes les voitures restent gratuits.",
   'faq.5.q': 'Quelles voitures couvrez-vous ?',
-  'faq.5.a': "Les voitures vendues sur Emirates Auction, Marhaba et Al Wataneya, pour l'instant. Pas de plaques, pas d'immobilier.",
+  'faq.5.a': "Les voitures vendues sur Emirates Auction, Marhaba et Al Wataneya et, avec l'extension, sur Al Qaryah. Pas de plaques, pas d'immobilier.",
   'faq.6.q': 'Comment payer, et puis-je résilier ?',
   'faq.6.a': "Par carte sur le site, ou par l'App Store ou Google Play dans l'appli. Les pass se paient une fois. Le Pro et Marchand se résilient à tout moment.",
 

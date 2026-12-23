@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import type { AqCar } from '../../collector/src/alqaryah.ts';
 import type { ResaleValue } from '../../collector/src/compare.ts';
 import { fromListItem } from '../../collector/src/normalize.ts';
 import { openStore } from '../../collector/src/store.ts';
@@ -100,6 +101,8 @@ function testFeed(base: Snapshot) {
       return () => listeners.delete(l);
     },
     state: () => ({ run, seq, since, lots: lots.size }),
+    /** A car of Al Qaryah as the server would estimate it: the first lot's value, under its own number. */
+    estimate: (cars: AqCar[]): SnapshotLot[] => cars.map((c) => ({ ...lots.get('1')!, id: c.lot, house: 'aq' as const })),
     /** A change of the sale, as the collector would bring it. */
     emit(change: Change) {
       if (change.type === 'bid') {
@@ -157,10 +160,10 @@ const lotsAs = async (headers: Record<string, string> = {}) =>
   };
 
 /** Signs in with a code caught on its way: the session's cookie, or the extension's token. */
-async function signIn(email: string, kind: 'web' | 'ext' = 'web'): Promise<Record<string, string>> {
-  assert.equal((await post('/api/auth/start', { email, lang: 'fr' })).status, 200);
+async function signIn(email: string, kind: 'web' | 'ext' = 'web', from: Record<string, string> = {}): Promise<Record<string, string>> {
+  assert.equal((await post('/api/auth/start', { email, lang: 'fr' }, from)).status, 200);
   const code = codes.get(email)!;
-  const res = await post('/api/auth/verify', { email, code, lang: 'fr', kind });
+  const res = await post('/api/auth/verify', { email, code, lang: 'fr', kind }, from);
   assert.equal(res.status, 200);
   const data = (await res.json()) as { token?: string; account: { plan: string } };
   if (kind === 'ext') return { Authorization: `Bearer ${data.token}` };
@@ -350,6 +353,26 @@ test('a max bid that comes from other auctions: its amount for the free analysis
   // Paid: whole.
   accounts.addPass('cs_usual', accounts.accountFor('usual2@example.com', 'en').account.id, 'day', Date.now());
   assert.deepEqual(usualIn((await lotsAs(other)).lots).usual, USUAL);
+});
+
+test("Al Qaryah's cars, estimated for the extension: their figures for the paid plans only", async () => {
+  const estimate = async (headers: Record<string, string> = {}) => {
+    const res = await post('/api/estimate', { cars: [{ lot: 901, name: '2020 EXAMPLE Car' }] }, { Origin: `chrome-extension://${'a'.repeat(32)}`, ...headers });
+    assert.equal(res.status, 200);
+    return ((await res.json()) as { lots: PubLot[] }).lots[0]!;
+  };
+  const seen = await estimate();
+  assert.deepEqual([seen.house, seen.id, seen.resale.value, seen.resale.comps.length, seen.pub?.hidden], ['aq', 901, null, 0, true]);
+  // From an address of their own: the codes asked from one address are counted (last test).
+  const from = { 'X-Forwarded-For': '192.0.2.7' };
+  assert.equal((await estimate(await signIn('free-aq@example.com', 'ext', from))).resale.value, null, 'a free account sees no more');
+  const paid = await signIn('pro-aq@example.com', 'ext', from);
+  accounts.addPass('cs_aq', accounts.accountFor('pro-aq@example.com', 'en').account.id, 'day', Date.now());
+  const whole = await estimate(paid);
+  assert.deepEqual([whole.resale.value, whole.resale.comps.length, whole.pub], [VALUES['1'], 4, undefined]);
+  const noKey = await fetch(`${base}/api/estimate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(noKey.status, 401, 'the access code still holds');
+  assert.ok(!logs.some((l) => /EXAMPLE|901/.test(l)), 'nothing of it in the log');
 });
 
 test('the live changes: a bid with what anyone may know; the free car whole; a paid plan gets everything', async () => {

@@ -279,8 +279,10 @@ export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
   );
 }
 
-/** Before a max bid that is a forecast, in the lists: « max ≈ 12,000 ». */
-export const approx = (car: Pick<Car, 'forecast'>) => (car.forecast ? '\u2248\u00a0' : '');
+/** Before a max bid that is a forecast, in the lists: « max ≈ 12,000 ». And before that of a car of Al Qaryah known from its
+ *  card alone: its page declares its damage, typical repairs are counted until it is opened. */
+export const approx = (car: Pick<Car, 'forecast' | 'house' | 'repairs'>) =>
+  car.forecast || (car.house === 'aq' && car.repairs?.basis === 'typical') ? '\u2248\u00a0' : '';
 
 /**
  * A car's verdict in a list: its word, and under it the max bid (with no price yet, the highest bid to make), blurred while
@@ -382,6 +384,8 @@ function TenderTime({ endsAt, className }: { endsAt: number; className?: string 
 export function HallTime({ hall, className }: { hall: Hall; className?: string }) {
   const now = useNow();
   const { t, f } = useApp();
+  // A car of Al Qaryah read on its card, which gives no date.
+  if (hall.undated) return null;
   if (now >= hallOver(hall)) return <span className={cx('cd cd--closed', className)}>{t(hall.left !== null ? 'h.leftShort' : 'h.over')}</span>;
   if (now >= hall.endsAt)
     return (

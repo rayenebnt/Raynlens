@@ -15,6 +15,7 @@
 import type { IncomingMessage } from 'node:http';
 import { emailOf, FOUNDERS_MAX, langOf, type Account, type Accounts, type Kind, type Standing } from './accounts.ts';
 import type { Access, PubLot } from './access.ts';
+import { addressOf, HOUR, hourly } from './limits.ts';
 import type { Mailer } from './mail.ts';
 import { StripeError, type Stripe } from './stripe.ts';
 
@@ -23,7 +24,6 @@ const SESSION_MAX_AGE_S = 90 * 86_400;
 /** Per address of the network, in memory only: codes asked and codes tried in an hour. */
 const STARTS_PER_HOUR = 12;
 const TRIES_PER_HOUR = 40;
-const HOUR = 3_600_000;
 /** Where on the site a buyer goes back to: one of its addresses after the #. */
 const BACK = /^#[a-z0-9-]{1,60}$/i;
 
@@ -61,15 +61,6 @@ const cookieOf = (req: IncomingMessage, name: string): string | null => {
   return m?.[1] ? m[1] : null;
 };
 
-/** The address of the network a request comes from, through the host's proxy: its last hop. In memory only. */
-const addressOf = (req: IncomingMessage): string => {
-  const fwd = String(req.headers['x-forwarded-for'] ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return fwd.at(-1) ?? req.socket.remoteAddress ?? '?';
-};
-
 /** The body of a request, up to `max` bytes. */
 export async function bodyOf(req: IncomingMessage, max: number): Promise<Buffer | null> {
   const parts: Buffer[] = [];
@@ -86,20 +77,9 @@ export function createAccountRoutes(o: AccountRoutesOptions) {
   const now = o.now ?? Date.now;
   const site = new URL(o.publicUrl).origin;
   const https = site.startsWith('https:');
-  const hits = { start: new Map<string, number[]>(), verify: new Map<string, number[]>() };
-
-  /** Counts a request of this address; false past the hour's limit. */
-  function allow(kind: keyof typeof hits, address: string, max: number): boolean {
-    const at = now();
-    const map = hits[kind];
-    const recent = (map.get(address) ?? []).filter((t) => t > at - HOUR);
-    if (recent.length >= max) return false;
-    recent.push(at);
-    map.set(address, recent);
-    // The addresses of the hour past go.
-    if (map.size > 5_000) for (const [k, v] of map) if (!v.some((t) => t > at - HOUR)) map.delete(k);
-    return true;
-  }
+  /** The codes asked and tried by each address: false past the hour's limit. */
+  const mayStart = hourly(STARTS_PER_HOUR, now);
+  const mayTry = hourly(TRIES_PER_HOUR, now);
 
   const sessionCookie = (token: string, maxAge = SESSION_MAX_AGE_S) =>
     `${SESSION_COOKIE}=${token}; Path=/api; Max-Age=${maxAge}; HttpOnly; SameSite=Lax${https ? '; Secure' : ''}`;
@@ -243,7 +223,7 @@ export function createAccountRoutes(o: AccountRoutesOptions) {
     if (p === '/api/auth/start') {
       const email = emailOf(body.email);
       if (!email) return answer(400, { error: 'email' });
-      if (!allow('start', addressOf(req), STARTS_PER_HOUR)) return answer(429, { error: 'wait', wait: HOUR });
+      if (!mayStart(addressOf(req))) return answer(429, { error: 'wait', wait: HOUR });
       const made = o.accounts.newCode(email);
       if ('wait' in made) return answer(429, { error: 'wait', wait: made.wait });
       try {
@@ -259,7 +239,7 @@ export function createAccountRoutes(o: AccountRoutesOptions) {
     if (p === '/api/auth/verify') {
       const email = emailOf(body.email);
       if (!email || typeof body.code !== 'string') return answer(400, { error: 'code' });
-      if (!allow('verify', addressOf(req), TRIES_PER_HOUR)) return answer(429, { error: 'wait', wait: HOUR });
+      if (!mayTry(addressOf(req))) return answer(429, { error: 'wait', wait: HOUR });
       const check = o.accounts.checkCode(email, body.code);
       if (check !== 'ok') return answer(400, { error: check });
       const lang = langOf(body.lang);

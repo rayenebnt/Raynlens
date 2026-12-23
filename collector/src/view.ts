@@ -1,5 +1,7 @@
 // A lot as the site and the extension read it: its facts, its terms and its resale value, from the store's row.
 // `npm run snapshot` writes these for the prototype; the Raynlens server (../server) serves them live.
+import { AQ_LIST } from './alqaryah.ts';
+import type { AqCar } from './alqaryah.ts';
 import { carKey, notComparable, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
 import { dubaiAt, dubaiDay, MH_NAME } from './marhaba.ts';
@@ -8,7 +10,7 @@ import { runsOf } from './mhrun.ts';
 import { cityOf, isCar, specsOf } from './normalize.ts';
 import type { City, Fees, LotDetail, Specs } from './normalize.ts';
 import { PRICES, type RepairPrice } from './repair-prices.ts';
-import { classOf, COLLISION, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
+import { classOf, COLLISION, REPAIRED, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
 import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
 import type { RecentIndex, RecentSales } from './recent.ts';
 import type { Report } from './report.ts';
@@ -18,9 +20,10 @@ import type { AwShownCar, LotRow, MhRun, MhShownCar, Store } from './store.ts';
 
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and
- * online), Al Wataneya (online, its vehicles closing together on a day).
+ * online), Al Wataneya (online, its vehicles closing together on a day). And Al Qaryah (live sales, in the hall and online):
+ * the browser extension alone knows it, on the pages its visitor opens there (alqaryah.ts).
  */
-export type House = 'ea' | 'mh' | 'aw';
+export type House = 'ea' | 'mh' | 'aw' | 'aq';
 
 /** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
 export interface HallSale {
@@ -47,6 +50,8 @@ export interface HallSale {
    * not say. Absent while its sale is to come or under way, and when it is still listed.
    */
   left?: string;
+  /** Al Qaryah: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
+  undated?: true;
 }
 
 /**
@@ -123,9 +128,9 @@ export interface SnapshotLot {
    * Absent from the snapshot.
    */
   status?: 'open' | 'closed';
-  /** Marhaba: the live sale the car goes to. Its `endsAt` is the sale's start. */
+  /** Marhaba, Al Qaryah: the live sale the car goes to. Its `endsAt` is the sale's start. */
   sale?: HallSale;
-  /** Marhaba: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
+  /** Marhaba, Al Qaryah: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
   /** Al Wataneya: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
   tender?: Tender;
@@ -546,6 +551,99 @@ export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], 
     sales: sales
       .filter((s) => s.startsAt && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt })))
       .map((s) => ({ id: s.id, at: s.startsAt as string, endsAt: s.endsAt, branch: s.branch, cars: s.total, shown: shown.get(s.id) ?? 0 })),
+  };
+}
+
+// ---------------------------------------------------------------- Al Qaryah
+
+/**
+ * Al Qaryah's terms (its site): no commission published for the buyer, 5 % VAT on the price; storage from the sixth day, 35
+ * AED a day in one version of its terms and 50 in another: the higher one is kept.
+ */
+export const AQ_FEES: Fees = { admin: [], loading: null, possession: null, latePerDay: 50 };
+/** Its terms name "document fees" the buyer pays, without their amount. */
+export const DOC_FEE = 'Document fees apply (amount not published)';
+/** Where the start of a sale stands when it is not known (HallSale undated): the car then stays on sale. */
+const UNDATED_MS = 30 * 86_400_000;
+
+/**
+ * A car of Al Qaryah as the extension read it, valued as Marhaba's are; null when it is not a car. Its price is its starting
+ * price, or the highest bid placed online before the sale. Its page declares the damage, which gives its repairs; read on a
+ * card only, they are typical of inspected cars like it.
+ *
+ * Its pages do not say where a car comes from, and give every meter in miles, as an imported car's is. Raynlens takes their
+ * word: the car is valued as an imported one, which sells for less, but not shown as one (its `specs` stay unknown). Where
+ * the page is wrong, the value errs on the low side.
+ */
+export function aqLotView(c: AqCar, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date()): Omit<SnapshotLot, 'photo'> | null {
+  const make = nameCase(c.make);
+  const model = nameCase(c.model);
+  const body = nameCase(c.body);
+  const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
+  if (!isCar({ body, title, make, model })) return null;
+  const km = c.odometer && c.unit ? Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer) : null;
+  const valuedAs = c.unit === 'mi' ? ('imported' as const) : null;
+  const declared = c.damage ? damageRepairs(c.damage, c.state, { make, model, body }) : null;
+  const repairs = declared?.repairs ?? typicalOf(book.typical, { make, model, body, year: c.year }, now.getUTCFullYear());
+  const heavy = declared?.heavy ?? [];
+  // Damage repaired already ("REPAIRED IN UAE") is no repair to count, but the car's history all the same.
+  const flags = c.damage?.some((d) => COLLISION.test(d) || REPAIRED.test(d)) ? ['accident'] : [];
+  const price = Math.max(c.start ?? 0, c.prebid ?? 0);
+  const at = c.at ?? new Date(now.getTime() + UNDATED_MS).toISOString();
+  return {
+    id: c.lot,
+    house: 'aq',
+    title,
+    make,
+    model,
+    year: c.year,
+    km,
+    specs: null,
+    flags,
+    body,
+    fuel: nameCase(c.fuel),
+    gearbox: nameCase(c.gearbox),
+    color: nameCase(c.color),
+    keys: c.keys === true ? 'Yes' : c.keys === false ? 'No Keys' : null,
+    doors: null,
+    seats: null,
+    origin: null,
+    notes: [],
+    defects: heavy,
+    features: [],
+    conditions: [AS_IS, DOC_FEE],
+    price: price > 0 ? price : null,
+    bids: 0,
+    step: null,
+    endsAt: at,
+    yard: c.place,
+    // Both of its yards are there: Industrial Area 2 and Al Sajaa.
+    city: 'sharjah',
+    fees: AQ_FEES,
+    vat: true,
+    deposit: null,
+    photos: c.photos,
+    url: c.url ?? AQ_LIST,
+    report: null,
+    detailsAt: c.damage ? now.toISOString() : null,
+    resale: resaleValue(
+      { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: valuedAs, title, flags, notes: [], defects: heavy, risks: repairs?.risks ?? [] },
+      index,
+      now,
+    ),
+    repairs,
+    sale: {
+      id: 0,
+      at,
+      endsAt: null,
+      branch: c.place,
+      run: c.run,
+      cars: null,
+      start: c.start,
+      prebid: c.prebid,
+      ...(c.at ? {} : { undated: true as const }),
+    },
+    declared: { damage: c.damage ?? [], state: c.state },
   };
 }
 

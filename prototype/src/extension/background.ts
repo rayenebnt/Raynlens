@@ -1,25 +1,28 @@
 /// <reference types="chrome" />
 // The extension's service worker. It opens the side panel from the toolbar button, hands the content script the compact
 // data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and marks the toolbar button with the open lot's verdict. The data come from the Raynlens server when
-// the extension was built for one (RAYNLENS_SERVER), else from those it carries. Nothing about the reader leaves the
-// browser: the server is only asked for the lots of the sale.
+// the extension was built for one (RAYNLENS_SERVER), else from those it carries. Al Qaryah's cars are not among them: the
+// server is sent the facts of those a page shows, and says what they are worth (aq-store.ts). Nothing about the reader
+// leaves the browser: neither which lots of the sale they look at, nor anything an auction house's page says of them.
 
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
 import { AW_PAGES } from './aw';
-import { liteOf, markOn, type Lite } from './lite';
+import { AQ_PAGES, isAqUrl } from './aq';
+import { estimated, known } from './aq-store';
+import { liteOf, liteOfLots, markOn, type Lite } from './lite';
 import { askOf, ASK_KEY, isMessage, type PageInfo } from './messages';
-import { keepPlan, readSession, writeSession } from './keep';
+import { accountNow } from './account-now';
+import { readSession } from './keep';
 import { keyOf, type Band } from '../lib/car';
-import type { Plan } from '../lib/app';
-import { EXTENSION_SERVER, keyHeaders, type Snapshot, type SnapshotLot } from '../lib/snapshot';
+import { EXTENSION_SERVER, keyHeaders, type Snapshot } from '../lib/snapshot';
 
 // The toolbar button opens the panel beside the page.
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 
 chrome.runtime.onInstalled.addListener(() => {
   // The auction houses' pages already open get the marks now, without a reload.
-  void chrome.tabs.query({ url: [EA_PAGES, ...MH_PAGES, ...AW_PAGES] }).then((tabs) => {
+  void chrome.tabs.query({ url: [EA_PAGES, ...MH_PAGES, ...AW_PAGES, ...AQ_PAGES] }).then((tabs) => {
     for (const tab of tabs) {
       if (tab.id !== undefined) void chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
     }
@@ -48,23 +51,10 @@ async function readLots(token: string): Promise<Snapshot> {
   return (await res.json()) as Snapshot;
 }
 
-/**
- * With an account: the car of its free analysis comes whole, and the marks follow the plan the server knows, should it
- * have changed while the side panel was closed (a payment on the site, a subscription over, the session gone).
- */
+/** With an account: the car of its free analysis comes whole, and the marks follow the plan the server knows (accountNow). */
 async function withAccount(snap: Snapshot, headers: Record<string, string>): Promise<Snapshot> {
-  try {
-    const res = await fetch(`${EXTENSION_SERVER}api/account`, { cache: 'no-store', credentials: 'omit', headers });
-    if (!res.ok) return snap;
-    const r = (await res.json()) as { account: { plan: Plan; freeCar: string | null } | null; lot?: SnapshotLot | null };
-    if (!r.account) await writeSession('');
-    const plan: Plan = r.account?.plan ?? 'visitor';
-    await keepPlan(plan, r.account?.freeCar ?? null);
-    const open = r.account?.freeCar && r.lot ? r.lot : null;
-    return open ? { ...snap, lots: snap.lots.map((l) => (keyOf(l) === keyOf(open) ? open : l)) } : snap;
-  } catch {
-    return snap;
-  }
+  const open = (await accountNow(headers))?.lot;
+  return open ? { ...snap, lots: snap.lots.map((l) => (keyOf(l) === keyOf(open) ? open : l)) } : snap;
 }
 
 let lite: { at: number; token: string; data: Promise<Lite> } | null = null;
@@ -94,6 +84,13 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     getLite().then(reply, () => reply(null));
     return true;
   }
+  if (msg.type === 'rl:estimate' && Array.isArray(msg.cars)) {
+    estimated(msg.cars).then(
+      (lots) => reply(lots && liteOfLots(lots)),
+      () => reply(null),
+    );
+    return true;
+  }
   if (msg.type === 'rl:open-panel' && tabId !== undefined) {
     // What the panel shows as it opens (the form of a car won, « Mes achats »): left in the session, which it reads. Kept
     // a little while should the panel not open now: opened by hand, it shows it then.
@@ -119,10 +116,14 @@ const COLOR: Record<Band, string> = { good: '#45e0a0', fair: '#f08c2b', risky: '
 /** The verdict's shape, as everywhere in Raynlens: ▲ a good deal, ◆ fair, ▼ risky. */
 const SHAPE: Record<Exclude<Band, 'none'>, string> = { good: '\u25b2', fair: '\u25c6', risky: '\u25bc' };
 
+/** What the server already said of the cars of an Al Qaryah page. */
+const knownOf = async (page: PageInfo): Promise<Lite> =>
+  liteOfLots(await known(page.kind === 'lot' ? [page.id] : 'lots' in page ? page.lots.map((l) => l.id) : []));
+
 /** On a lot's page, its verdict on the toolbar button, by its shape and colour; on a list, a sale's page or its live room,
  *  how many good deals it shows. */
 async function showOnButton(tabId: number, page: PageInfo) {
-  const data = await getLite().catch(() => null);
+  const data = await (isAqUrl(page.url) ? knownOf(page) : getLite()).catch(() => null);
   let text = '';
   let band: Band = 'none';
   if (data && page.kind === 'lot') {

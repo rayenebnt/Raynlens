@@ -3,7 +3,7 @@
 // Saved in the browser with the account; nothing is sent to the house. The reminders a day before each deadline are
 // simulated (messages page).
 
-import { basisOf, type Car, type House, type Photo } from './car';
+import { basisOf, type Car, type Photo, type SiteHouse } from './car';
 import { outlayAt, TRANSFER, TRANSPORT_UNKNOWN } from './money';
 import { AW_RULES, EA_RULES, MH_RULES } from './guide';
 import { dubaiMidnight, dubaiWeekday } from './dubai';
@@ -16,7 +16,7 @@ const STEP_KEYS: StepKey[] = ['pay', 'collect', 'papers', 'transfer'];
 
 /** The car as it was when bought: the purchase stays once the car leaves the house's lists. */
 export interface BuyCar {
-  house: House;
+  house: SiteHouse;
   num: string;
   name: string;
   year: number | null;
@@ -53,7 +53,7 @@ export type Buys = Readonly<Record<string, Buy>>;
 /** The steps after the sale at each house, and the step each one waits for. Al Wataneya hands over the papers itself. */
 /** A step another one can wait for: the transfer comes last. */
 export type Before = Exclude<StepKey, 'transfer'>;
-const PLAN: Record<House, [StepKey, Before | null][]> = {
+const PLAN: Record<SiteHouse, [StepKey, Before | null][]> = {
   ea: [
     ['pay', null],
     ['collect', 'pay'],
@@ -73,7 +73,7 @@ const PLAN: Record<House, [StepKey, Before | null][]> = {
 };
 
 /** A car won at this price: its essentials, and the house's fees and VAT at that price. */
-export function buyOf(car: Car, price: number, at: number, done: Buy['done'] = {}): Buy {
+export function buyOf(car: Car & { house: SiteHouse }, price: number, at: number, done: Buy['done'] = {}): Buy {
   return {
     car: { house: car.house, num: car.num, name: car.name, year: car.year, url: car.url, photo: car.photo },
     price: Math.round(price),
@@ -97,7 +97,7 @@ export function afterOf(car: Car | undefined, price: number): number {
 export const canResell = (b: Buy) => b.done.collect !== undefined;
 
 /** A step to do again, and the steps that wait for it, in order. */
-export function undoFrom(house: House, key: StepKey): StepKey[] {
+export function undoFrom(house: SiteHouse, key: StepKey): StepKey[] {
   const out: StepKey[] = [key];
   for (const [k, needs] of PLAN[house]) if (needs && out.includes(needs) && !out.includes(k)) out.push(k);
   return out;
@@ -141,7 +141,7 @@ export function afterWorkingDays(ms: number, n: number): number {
 }
 
 /** A step's deadline, by its house's terms, from the result and the steps already done. */
-function dueOf(house: House, key: StepKey, b: Pick<Buy, 'at' | 'done'>): { due: number | null; timed: boolean } {
+function dueOf(house: SiteHouse, key: StepKey, b: Pick<Buy, 'at' | 'done'>): { due: number | null; timed: boolean } {
   const paid = b.done.pay ?? null;
   switch (key) {
     case 'pay':
@@ -205,7 +205,7 @@ export const lateDays = (due: number, now: number) => Math.max(1, Math.ceil((now
  * What a late step costs so far, by the house's terms: null when they set no fee for it. `lost`: past Marhaba's three
  * late days, the deposit is lost.
  */
-export function lateCost(house: House, key: StepKey, days: number): { aed: number; lost: boolean } | null {
+export function lateCost(house: SiteHouse, key: StepKey, days: number): { aed: number; lost: boolean } | null {
   if (key === 'pay') {
     if (house === 'ea') return { aed: days * EA_RULES.latePerDay, lost: false };
     if (house === 'aw') return { aed: days * AW_RULES.latePerDay, lost: false };
@@ -234,7 +234,7 @@ export const toDay = (ms: number) => new Date(ms + 4 * HOUR).toISOString().slice
 /** A date value read as noon of that day in Dubai; NaN when it is not one. */
 export const fromDay = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T12:00:00+04:00`) : NaN);
 
-const HOUSES: House[] = ['ea', 'mh', 'aw'];
+const HOUSES: SiteHouse[] = ['ea', 'mh', 'aw'];
 const AMOUNT = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n < 100_000_000;
 
 /** A saved resale, checked: null when it is not one. */
@@ -253,7 +253,7 @@ export function parseBuys(v: unknown): Buys {
     if (!x || typeof x !== 'object') continue;
     const b = x as Partial<Buy>;
     const c = b.car as Partial<BuyCar> | undefined;
-    if (!c || !HOUSES.includes(c.house as House) || typeof c.name !== 'string' || typeof c.num !== 'string') continue;
+    if (!c || !HOUSES.includes(c.house as SiteHouse) || typeof c.name !== 'string' || typeof c.num !== 'string') continue;
     if (typeof b.price !== 'number' || !(b.price > 0 && b.price < 100_000_000)) continue;
     if (typeof b.at !== 'number' || !Number.isFinite(b.at)) continue;
     const done: Partial<Record<StepKey, number>> = {};
@@ -264,7 +264,7 @@ export function parseBuys(v: unknown): Buys {
     const sold = parseResale(b.sold);
     out[id] = {
       car: {
-        house: c.house as House,
+        house: c.house as SiteHouse,
         num: c.num.slice(0, 40),
         name: c.name.slice(0, 120),
         year: typeof c.year === 'number' ? c.year : null,

@@ -178,6 +178,14 @@ Fonctionnement :
 - Tout ce qui est ajouté porte la marque Raynlens, dans ses couleurs, et la mention « Service indépendant, non affilié à Emirates Auction ».
 - Les repères lus sur les pages d'Emirates Auction sont en tête de `content.ts` : c'est là qu'il faut regarder si le site change.
 
+Elle marche aussi sur les pages de Marhaba, d'Al Wataneya et d'**Al Qaryah**. Cette dernière maison est à part, car le serveur ne lit pas son site :
+
+- L'extension lit la page que le visiteur a ouverte, dans son propre navigateur (`aq-read.ts`) : la voiture affichée et les cartes des autres voitures. Des faits sur la voiture seulement ; ni le numéro de châssis, ni rien du compte du visiteur, et elle ne touche jamais au bouton « Pre-Bid ».
+- Elle envoie ces faits au serveur (`POST /api/estimate`), qui rend leur analyse avec les mêmes règles que les autres maisons et n'en garde rien. Les réponses restent en mémoire du navigateur jusqu'à sa fermeture (`aq-store.ts`). Il faut donc une extension construite avec `RAYNLENS_SERVER`.
+- Une carte ne dit pas les dommages : la voiture reçoit alors des réparations habituelles, et son enchère max porte « ≈ ». La page de la voiture les déclare, et le chiffre se précise dès qu'on l'ouvre.
+- Un compteur en miles compte la voiture comme importée (15 % de moins) : la maison ne dit pas l'origine, la fiche le signale. Les frais de dossier, non publiés, ne sont pas comptés, et la fiche le dit aussi.
+- Ces voitures ne sont pas sur le site : ni suivi, ni alerte, ni comparaison, ni « Mes achats ».
+
 Accès, réservé aux abonnements :
 
 - **Sur le site**, la page `#extension` présente l'extension et sert de seule porte d'entrée. Avec Pro ou Marchand : « Ajouter à Chrome », puis l'état « connectée » avec l'adresse du compte, « Ouvrir Emirates Auction » et « Déconnecter » (sur téléphone : « M'envoyer le lien par e-mail »). Sinon : « Réservée aux abonnés Pro et Marchand », avec l'offre Pro, les formules et, pour un visiteur, « Se connecter ». Liens depuis l'accueil, le compte, les tarifs (carte Pro et comparatif) et le pied de page.
@@ -201,6 +209,6 @@ Le code :
 - `content.ts` et `content.css` : ce qui est ajouté sur les pages, dans des « shadow roots » pour que les styles du site et ceux de Raynlens ne se mélangent pas.
 - `background.ts` : charge les données (du serveur, ou celles de l'extension), met le score sur l'icône, ouvre le panneau.
 - `panel/` et `sidepanel.html` : le panneau latéral.
-- `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts` : les adresses d'Emirates Auction ; `messages.ts` : les messages entre la page, le panneau et l'extension.
+- `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts`, `mh.ts`, `aw.ts` et `aq.ts` : les adresses des maisons ; `messages.ts` : les messages entre la page, le panneau et l'extension.
 - `static/` : le manifeste, les icônes (refaites par `node scripts/extension-icons.mjs` si le logo change) et les noms de l'extension dans les trois langues.
 - `prototype/scripts/build-extension.mjs` : la construction.

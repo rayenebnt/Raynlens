@@ -4,7 +4,7 @@ import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, emailOf, isPro, SAMPLE_LOT,
 import { ACCOUNTS_ON } from '../../lib/account';
 import { EXTENSION_KEY, EXTENSION_SERVER } from '../../lib/snapshot';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
-import { atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isUsual, isValued, stopAt, VALUED, type Band, type Car } from '../../lib/data';
+import { atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isUsual, isValued, onSite, stopAt, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
 import { startMotion } from '../../lib/motion';
@@ -22,18 +22,20 @@ import { houseName, lotText } from '../../lib/house';
 import { EA_MOTORS, lotUrl } from '../ea';
 import { MH_CARS } from '../mh';
 import { AW_CARS } from '../aw';
+import { AQ_CARS, aqPageOf, isAqKey } from '../aq';
 import { carPageOf } from '../site';
 import { writeState } from '../state';
 import { askOf, ASK_KEY } from '../messages';
+import { AqCars, useAqCars, useCarBy } from './aqCars';
 import { usePage, type Here } from './usePage';
 import { FollowSale, roomViews, SaleEntry, SaleView, useFollowed, type Sees } from './SaleView';
 import { BackLink, BoughtView, BuysButton } from './Bought';
 import { CompareButton, CompareView } from '../../screens/Compare';
 import { RunBoard } from '../../screens/Run';
 
-// The side panel beside Emirates Auction or Marhaba Auctions: on a car's page, the full analysis at the price the page
+// The side panel beside the auction houses' sites: on a car's page, the full analysis at the price the page
 // shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on another site, the
-// way to both. While an Emirates Auction sale is under way, the site's board of the closes leads the lists (screens/Run). The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
+// way to them. While an Emirates Auction sale is under way, the site's board of the closes leads the lists (screens/Run). The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
 // it meets them. « Mes achats », from its head or from a lot's box: the cars won, each with its next deadline.
 
 /**
@@ -61,7 +63,9 @@ export function PanelApp() {
   useEffect(() => startMotion(), []);
   return (
     <AppProvider>
-      <Panel />
+      <AqCars.Provider value={useAqCars()}>
+        <Panel />
+      </AqCars.Provider>
     </AppProvider>
   );
 }
@@ -255,8 +259,9 @@ function Who() {
  *  site (lib/app.tsx canSee). */
 function useSees(): Sees {
   const { account } = useApp();
+  const carBy = useCarBy();
   return (id: string) => {
-    const car = CAR_BY_ID.get(id);
+    const car = carBy(id);
     return (isPro(account.plan) || id === SAMPLE_LOT || id === account.freeCar) && !(car && figuresOut(car));
   };
 }
@@ -349,8 +354,9 @@ const readOn = (base: Car, c: Car, onPage: number | null | undefined): Car =>
 function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number | null; bids: number | null }) {
   const { t } = useApp();
   const sees = useSees();
-  const base = CAR_BY_ID.get(id);
+  const base = useCarBy()(id);
   if (!base) {
+    if (isAqKey(id)) return <AqWait key={id} />;
     return (
       <>
         <Unknown />
@@ -358,7 +364,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
       </>
     );
   }
-  // A car of a live sale (Marhaba): its price before the sale, the starting price on its page or the online pre-bid.
+  // A car of a live sale (Marhaba, Al Qaryah): its price before the sale, the starting price on its page or the online pre-bid.
   const price = base.hall ? Math.max(bid ?? base.hall.start ?? 0, base.hall.prebid ?? 0) : (bid ?? base.bid);
   const car = readOn(base, carAt(base, price, bids ?? base.bids), bid);
   const valued = isValued(car);
@@ -370,7 +376,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   const summed = valued && hasSum(car);
   return (
     <>
-      {car.hall && <SaleEntry hall={car.hall} />}
+      {car.hall && onSite(car) && <SaleEntry hall={car.hall} />}
       <Locked on={locked}>
         <article className={cx('car xp-car', locked && 'car--locked')} aria-labelledby="page-title">
           <header className="ctitle">
@@ -388,7 +394,8 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
           <BuyBox car={car} />
           {valued ? <Verdict car={car} sum={summed} /> : atMax ? <NoBidVerdict car={atMax} /> : isUsual(car) ? <UsualVerdict car={car} /> : <NoValue car={car} />}
           {summed && <Sum car={car} />}
-          <Acts car={car} />
+          {/* A car of Al Qaryah is only known while its page is open: nothing to be told of it later, nor to compare. */}
+          {onSite(car) && <Acts car={car} />}
           <WatchOuts car={car} />
           {valued ? <Breakdown car={car} math={!summed} /> : atMax ? <Breakdown car={atMax} /> : <Costs car={car} />}
           <Details car={car} />
@@ -477,6 +484,29 @@ function Unknown() {
   );
 }
 
+/** On Al Qaryah: the server is estimating the cars of the page; past a few seconds, there is no estimate to show. */
+function AqWait() {
+  const { t } = useApp();
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const h = window.setTimeout(() => setLate(true), 5_000);
+    return () => window.clearTimeout(h);
+  }, []);
+  return late ? <AqNote>{t('aq.none')}</AqNote> : <p className="xp-wait">{t('x.wait')}</p>;
+}
+
+function AqNote({ children }: { children: string }) {
+  const { t } = useApp();
+  return (
+    <section className="xp-note">
+      <h1 className="xp-h" id="page-title" tabIndex={-1}>
+        {houseName('aq', t)}
+      </h1>
+      <p>{children}</p>
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- « Mes critères »
 
 /** The criteria in force in the panel's lists (true), or set aside: one switch for every list, kept while the panel is
@@ -561,14 +591,16 @@ const byVerdict = (a: Car, b: Car) => RANK[a.band] - RANK[b.band] || byEarly(a, 
 function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number | null }[] }) {
   const { t } = useApp();
   const mine = useMine();
+  const carBy = useCarBy();
   const all = lots
     .flatMap(({ id, bid }) => {
-      const c = CAR_BY_ID.get(id);
+      const c = carBy(id);
       return c ? [readOn(c, carAt(c, bid ?? c.bid), bid)] : [];
     })
     .sort(byVerdict);
   const cars = all.filter(mine.shows);
   const good = cars.filter((c) => c.band === 'good').length;
+  if (here.house === 'aq' && !all.length) return <AqWait />;
   return (
     <>
       {here.house === 'mh' && <SaleEntry />}
@@ -590,6 +622,8 @@ function BestView({ here }: { here: Here }) {
   const now = useNow();
   const mine = useMine();
   const house = here.house ?? 'ea';
+  // Raynlens only has the cars of the pages open there.
+  if (house === 'aq') return <AqNote>{t('aq.open', { house: houseName(house, t) })}</AqNote>;
   const best = VALUED.filter((c) => c.house === house && c.band === 'good' && !isEarly(c) && c.endsAt > now && mine.shows(c))
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 12);
@@ -612,7 +646,7 @@ function Rows({ here, cars }: { here: Here; cars: Car[] }) {
   return (
     <ul className="xrows">
       {cars.map((c) => (
-        <Row key={c.id} car={c} onOpen={() => here.go(carPageOf(c, here.arabic))} />
+        <Row key={c.id} car={c} onOpen={() => (c.house === 'aq' && !aqPageOf(c.url) ? here.openCard(c.id) : here.go(carPageOf(c, here.arabic)))} />
       ))}
     </ul>
   );
@@ -660,6 +694,9 @@ function OffSite({ here }: { here: Here }) {
       </button>
       <button type="button" className="btn" onClick={() => here.open(AW_CARS)}>
         {t('t.offGoAw')}
+      </button>
+      <button type="button" className="btn" onClick={() => here.open(AQ_CARS)}>
+        {t('aq.go')}
       </button>
     </section>
   );

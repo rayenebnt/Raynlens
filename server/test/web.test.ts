@@ -179,6 +179,76 @@ test('the photos: downloaded once, at the site shape, under an address that chan
   assert.equal((await raw('/photos/lot/..%2f..%2foutside.txt')).status, 404);
 });
 
+/** A car of Al Qaryah, as the extension reads it on the page its visitor has open. */
+const aqCar = (lot: number, over: Record<string, unknown> = {}) => ({
+  lot,
+  name: '2020 EXAMPLE Car',
+  odometer: 50_000,
+  unit: 'mi',
+  damage: ['Front End'],
+  state: [],
+  start: 12_000,
+  url: 'https://alqaryahauction.com/vehicle-details/example/car/2020-0123456789abcdef01234567',
+  ...over,
+});
+const ask = (body: string, headers: Record<string, string> = {}, at = base) =>
+  fetch(`${at}/api/estimate`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body });
+
+test("Al Qaryah's cars, read by the extension: estimated as lots, and nothing kept", async () => {
+  const before = { ...feed.state() };
+  const ext = `chrome-extension://${'a'.repeat(32)}`;
+  const res = await ask(JSON.stringify({ cars: [aqCar(701, { vin: 'SECRET-VIN', seller: 'SECRET-NAME' }), aqCar(702, { damage: null }), { lot: 'x' }] }), { Origin: ext });
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('access-control-allow-origin'), ext);
+  const text = await res.text();
+  assert.doesNotMatch(text, /SECRET/);
+  const { lots } = JSON.parse(text) as { lots: ReturnType<typeof feed.estimate> };
+  assert.deepEqual(lots.map((l) => [l.house, l.id, l.price, l.km, l.status, l.photo]), [
+    ['aq', 701, 12_000, 80_467, 'open', null],
+    ['aq', 702, 12_000, 80_467, 'open', null],
+  ]);
+  assert.deepEqual([lots[0]!.repairs?.basis, lots[0]!.sale?.undated], ['damage', true]);
+  assert.deepEqual([lots[0]!.resale.value, lots[0]!.resale.none], [null, 'not_enough'], 'no car for sale here to compare it with');
+  // Neither in the sale nor in the store, and the followers are told nothing.
+  assert.deepEqual(feed.state(), before);
+  assert.equal(feed.snapshot().lots.length, 2);
+  assert.equal(feed.lot('aq-701'), undefined);
+});
+
+test('an estimate asks for cars, a page of them at most', async () => {
+  for (const body of ['', 'cars', '[]', '{}', '{"cars":[]}', JSON.stringify({ cars: Array.from({ length: 151 }, (_, i) => aqCar(i + 1)) })]) {
+    const res = await ask(body);
+    assert.deepEqual([res.status, await res.json()], [400, { error: 'body' }], body.slice(0, 20));
+  }
+  assert.deepEqual(await (await ask('{"cars":[{"lot":"x"}]}')).json(), { lots: [] }, 'what is no car is left out');
+  const big = await ask(JSON.stringify({ cars: [aqCar(1)], more: 'x'.repeat(210_000) }));
+  assert.deepEqual([big.status, await big.json()], [413, { error: 'too_large' }]);
+  // Without the accounts, reading is all the other addresses take, and this one has nothing to read.
+  assert.equal((await raw('/api/estimate', 'PUT')).status, 405);
+  assert.equal((await raw('/api/estimate')).status, 404);
+  const pre = await raw('/api/estimate', 'OPTIONS', { Origin: `chrome-extension://${'a'.repeat(32)}` });
+  assert.match(String(pre.headers['access-control-allow-methods']), /POST/);
+  assert.match(String(pre.headers['access-control-allow-headers']), /Content-Type/);
+});
+
+test('estimates asked too often from one address of the network wait; the access code holds for them too', async () => {
+  const locked = createWeb({ key: 'K7QM-2XPF', feed, photos, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const at = await locked.listen(0, '127.0.0.1');
+  const there = `http://127.0.0.1:${at.port}`;
+  const body = JSON.stringify({ cars: [aqCar(1)] });
+  try {
+    assert.equal((await ask(body, {}, there)).status, 401);
+    const one = { 'X-Raynlens-Key': 'K7QM-2XPF', 'X-Forwarded-For': '192.0.2.1' };
+    const seen: number[] = [];
+    for (let i = 0; i < 12; i++) seen.push(...(await Promise.all(Array.from({ length: 51 }, () => ask(body, one, there).then(async (r) => (await r.text(), r.status))))));
+    assert.equal(seen.filter((s) => s === 200).length, 600);
+    assert.equal(seen.filter((s) => s === 429).length, 12);
+    assert.equal((await ask(body, { ...one, 'X-Forwarded-For': '192.0.2.2' }, there)).status, 200, 'another address does not wait');
+  } finally {
+    await locked.close();
+  }
+});
+
 test('with an access code, the data need it; the site keeps it in a cookie once typed in', async () => {
   mkdirSync(join(site, 'data'), { recursive: true });
   writeFileSync(join(site, 'data', 'lots.json'), '{"lots":[]}');

@@ -1,19 +1,23 @@
 /// <reference types="chrome" />
-// What Raynlens adds to the pages of Emirates Auction and of Marhaba Auctions: on the photo of each car of a list, its
+// What Raynlens adds to the pages of the auction houses: on the photo of each car of a list, its
 // verdict; under the bid of a lot's page (on Marhaba, its starting price), the verdict in a sentence and three figures at
 // the price the page shows now (max bid, total cost, profit), with a button to the full analysis in the side panel. Both are drawn in shadow roots, so the site's
-// styles and Raynlens's never meet, and the badges let every click through to the site. Nothing is sent anywhere: the
-// figures come from the data inside the extension. The cars that meet the reader's criteria (« Mes critères ») carry a
+// styles and Raynlens's never meet, and the badges let every click through to the site. Nothing of the page is sent
+// anywhere, but on Al Qaryah: the figures come from the data inside the extension. The cars that meet the reader's criteria (« Mes critères ») carry a
 // mark under their badge, and a lot's box says whether it meets them. On Marhaba, the page's address and starting price
 // are all it reads;
 // in its live room, the car on the block (its run number, name and year) and the highest bid, never who bids. On Al
 // Wataneya, the page's address and the highest bid a vehicle's page shows, never who made it: the box rates the car at
-// it or, with no bid yet, gives the highest bid to make.
+// it or, with no bid yet, gives the highest bid to make. Raynlens does not have Al Qaryah's cars: the facts of those its
+// page shows (aq-read.ts: never the chassis number, nor anything of the visitor) go to the Raynlens server, which says
+// what they are worth and keeps none of them.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
 import { awObjOf, isAwUrl } from './aw';
+import { aqKey, isAqUrl } from './aq';
+import { readAq, type AqRead } from './aq-read';
 import { atPrebid, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type Message, type PageInfo, type PanelAsk, type Room } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
@@ -24,7 +28,7 @@ import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { EXTENSION_SERVER, type House } from '../lib/snapshot';
 import { AVERAGES } from '../lib/lot';
 import { fcFrom, fcKm, forecastYears } from '../lib/forecast';
-import { houseName } from '../lib/house';
+import { houseName, houseShort } from '../lib/house';
 import { hasCriteria, missedOf, type Miss } from '../lib/criteria';
 import { isStill, ROLL_MS } from '../lib/fx';
 import { gainOf, nextOf, stepsOf } from '../lib/buys';
@@ -37,16 +41,18 @@ import { noteSeen } from './seen';
 const ON_MH = isMhUrl(location.href);
 /** The page is Al Wataneya's (readAwLot, readAwCards). */
 const ON_AW = isAwUrl(location.href);
+/** The page is Al Qaryah's: its cars are read all at once (lookAq), and their worth asked for (askWorth). */
+const ON_AQ = isAqUrl(location.href);
 /** The house whose site this is: the cars of its pages are its own. */
-const HOUSE: House = ON_MH ? 'mh' : ON_AW ? 'aw' : 'ea';
+const HOUSE: House = ON_MH ? 'mh' : ON_AW ? 'aw' : ON_AQ ? 'aq' : 'ea';
 /** An Al Wataneya vehicle by its page's address: the data say which car its id is; a vehicle they do not hold (not a car,
  *  or listed since) gets nothing. */
 const awKeyOf = (u: string) => {
   const obj = awObjOf(u);
   return obj ? (lite?.aw?.[obj] ?? null) : null;
 };
-/** The car an address opens, as the Raynlens data name it. */
-const carIdOf = (u: string) => (ON_MH ? mhLotIdOf(u) : ON_AW ? awKeyOf(u) : lotIdOf(u));
+/** The car an address opens, as the Raynlens data name it; on Al Qaryah, the car its page was last seen to be of. */
+const carIdOf = (u: string) => (ON_MH ? mhLotIdOf(u) : ON_AW ? awKeyOf(u) : ON_AQ ? (aq.car ? aqKey(aq.car.lot) : null) : lotIdOf(u));
 
 /** The site's box of the bid on a lot's page: current price, minimum step, number of bids. */
 const BID_BOX = '[data-onboarding="motorsdetails.bidding.info"]';
@@ -99,7 +105,7 @@ interface LotRead {
 }
 
 function readLot(id: string): LotRead {
-  return ON_MH ? readMhLot(id) : ON_AW ? readAwLot() : readEaLot();
+  return ON_MH ? readMhLot(id) : ON_AW ? readAwLot() : ON_AQ ? readAqLot() : readEaLot();
 }
 
 /** The page's largest photo shown: its gallery's main picture. */
@@ -165,7 +171,7 @@ interface CardRead {
 
 /** The cars a page shows with their photo: a list, the lots of a sale, the similar lots under a lot. */
 function readCards(current: string | null): CardRead[] {
-  return ON_MH ? readMhCards(current) : ON_AW ? readAwCards(current) : readEaCards(current);
+  return ON_MH ? readMhCards(current) : ON_AW ? readAwCards(current) : ON_AQ ? readAqCards() : readEaCards(current);
 }
 
 function readEaCards(current: string | null): CardRead[] {
@@ -367,6 +373,45 @@ function readAwCards(current: string | null): CardRead[] {
   return [...cards.values()];
 }
 
+// Al Qaryah
+
+/** What its page shows, as last looked at (aq-read.ts). */
+let aq: AqRead = { car: null, cards: [] };
+
+/** Looks at an Al Qaryah page: its car and its cards. The site shows the time left to the second: the hour worked out from it
+ *  stays the first one seen, unless the sale moves. */
+function lookAq() {
+  const was = aq.car;
+  aq = readAq(document, location.href);
+  const car = aq.car;
+  if (car?.at && was?.at && was.lot === car.lot && Math.abs(Date.parse(car.at) - Date.parse(was.at)) <= 5 * 60_000) car.at = was.at;
+}
+
+/** The thinnest column the box holds in, px. */
+const COLUMN = 280;
+
+/** An Al Qaryah car's page: its starting price. The box goes right under the bids' card, once the server has answered for this
+ *  car (askWorth); under the whole block, photos and card, when the window is too narrow for a box in the card's column. */
+function readAqLot(): LotRead {
+  const card = document.querySelector('.bid-info-card');
+  let spot = shown(card) && card.clientWidth >= COLUMN ? card : null;
+  for (let e = card; !spot && e && e !== document.body; e = e.parentElement) if (e.querySelector('.slider-details-wpr')) spot = e;
+  spot ??= document.querySelector('.p-slider');
+  return { bid: aq.car?.start ?? null, bids: null, spot: aq.car && aq.car.lot === told ? spot : null, narrow: false };
+}
+
+/** The cars of an Al Qaryah page with their photo. Those its carousel hides for now are marked too: it turns by itself. */
+const readAqCards = (): CardRead[] => aq.cards.map(({ seen, photo }) => ({ id: aqKey(seen.lot), bid: seen.start, photo }));
+
+/** From the side panel: the page of a car of the page's cards. The card has no address: its « Details » button opens it, as
+ *  the reader's click would; without one, the card is brought into view. */
+function openCard(id: string) {
+  lookAq();
+  const card = aq.cards.find((c) => aqKey(c.seen.lot) === id);
+  if (card?.open) card.open.click();
+  else card?.photo.scrollIntoView({ block: 'center', behavior: isStill() ? 'auto' : 'smooth' });
+}
+
 // Marhaba's live room
 
 /** Arabic-Indic and Persian digits as Latin ones. */
@@ -463,6 +508,7 @@ function listed(url: string, cards: CardRead[]): PageInfo {
 /** What the page shows, for the side panel and the toolbar button. */
 function pageNow(): PageInfo {
   const url = location.href;
+  if (ON_AQ) lookAq();
   const id = carIdOf(url);
   if (id) {
     const { bid, bids } = readLot(id);
@@ -684,8 +730,10 @@ function badgeUsual(id: string, usual: Usual, bid: number): string {
 }
 
 function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
-  // Before a max bid that is a forecast, as in the site's lists.
-  const about = lite?.lots[id]?.fc ? '\u2248\u00a0' : '';
+  // Before a max bid that is a forecast, as in the site's lists; and for a car of Al Qaryah whose card does not show its
+  // damage: typical repairs are counted, until its page is opened.
+  const lot = lite?.lots[id];
+  const about = lot?.fc || (ON_AQ && lot?.repairsFrom === 'typical') ? '\u2248\u00a0' : '';
   if (m.band === 'none') {
     return (
       `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t(`band.${unpriced ? UNPRICED[unpriced] : 'none'}`)}`)}">` +
@@ -941,7 +989,7 @@ function fromHtml(lot: LiteLot, m: Verdict): string {
         ? t('v.fewNote')
         : lot.why === 'average'
           ? t('av.note')
-          : t(`w.conf.${lot.why ?? 'other'}`, { c: lot.comps });
+          : t(`w.conf.${lot.why ?? 'other'}`, { c: lot.comps, house: houseShort(HOUSE, t) });
   const from = lot.fc
     ? fill(fcFrom(lot.fc, lot.comps, !!lot.avg, t, f), { src: AVERAGE_LINK })
     : lot.avg
@@ -954,9 +1002,11 @@ function fromHtml(lot: LiteLot, m: Verdict): string {
  * « Mes achats », under the box's head. Once the sale is over (the lot or the bids close, the live sale starts: the
  * site's car page asks from then too), « Did you win this car? » and the way to note it, in the side panel. Once noted,
  * the price, the next step and its deadline, late in red and due within a day in amber, always in words too; once resold,
- * the real gain. The rest of the box stays: during a live sale, its figures are still needed.
+ * the real gain. The rest of the box stays: during a live sale, its figures are still needed. Nothing on Al Qaryah: its cars
+ * are only known while their page is open.
  */
 function wonHtml(id: string, lot: LiteLot): string {
+  if (ON_AQ) return '';
   const b = state.buys[id];
   const now = Date.now();
   if (!b) {
@@ -1057,9 +1107,10 @@ function boxHtml(id: string, read: LotRead): string {
   let top: string;
   let button = '';
   if (!lot || !m) {
-    // A lot that came on sale after the data were collected.
+    // A lot that came on sale after the data were collected; on Al Qaryah, not a car, or no answer.
     const at = lite ? Date.parse(lite.at) : Date.now();
-    top = `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span></header><p class="say">${esc(t('x.unknown', { date: f.day(at), time: f.time(at) }))}</p>`;
+    const why = ON_AQ ? t('aq.none') : t('x.unknown', { date: f.day(at), time: f.time(at) });
+    top = `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span></header><p class="say">${esc(why)}</p>`;
   } else {
     const locked = (m.band !== 'none' || !!lot.usual) && !shows(id);
     top =
@@ -1092,6 +1143,41 @@ function drawBox(id: string | null, read: LotRead | null) {
   afterBox(host, id, lite && lot ? markOn(lite, lot, read.bid) : null);
 }
 
+// ---------------------------------------------------------------- Al Qaryah: what its cars are worth
+
+/** The cars last asked for, as sent, and until when their answer holds. */
+let asked = '';
+let holds = 0;
+/** The car of the page the server has answered for (its lot number), or could not: its box can show. */
+let told: number | null = null;
+/** Asked again after this long, should the resale prices have moved: the worker keeps its answers a few minutes (aq-store.ts). */
+const AGAIN_MS = 3 * 60_000;
+/** After no answer. */
+const RETRY_MS = 30_000;
+/** The most cars asked for at once (aq-store.ts): the page's own car first. */
+const AT_ONCE = 150;
+
+/** Asks the worker what the cars of an Al Qaryah page are worth, when they change or their answer is old. */
+function askWorth() {
+  const cars = [...(aq.car ? [aq.car] : []), ...aq.cards.map((c) => c.seen)].slice(0, AT_ONCE);
+  const facts = JSON.stringify(cars);
+  if (!cars.length || (facts === asked && Date.now() < holds)) return;
+  asked = facts;
+  holds = Date.now() + AGAIN_MS;
+  const car = aq.car?.lot ?? null;
+  const ask: Message = { type: 'rl:estimate', cars };
+  void (chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Lite | null>).then((d) => {
+    if (!alive()) return;
+    if (d) {
+      lite = d;
+      // The toolbar button and the side panel hear of the page again: they now know its cars.
+      sent = '';
+    } else if (asked === facts) holds = Date.now() + RETRY_MS;
+    told = car;
+    schedule();
+  });
+}
+
 // ---------------------------------------------------------------- following the page
 
 let url = '';
@@ -1106,6 +1192,10 @@ function scan() {
   if (location.href !== url) {
     url = location.href;
     hint = false;
+  }
+  if (ON_AQ) {
+    lookAq();
+    askWorth();
   }
   const id = carIdOf(url);
   // A lot looked at while it can still be bid on: once its sale is over, the panel's « Mes achats » asks whether it was won.
@@ -1163,6 +1253,11 @@ function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: 
 
 /** The compact data of the lots, again (the worker reads them from the server when its copy is old). */
 function readLiteAgain() {
+  if (ON_AQ) {
+    holds = 0;
+    schedule();
+    return;
+  }
   void (chrome.runtime.sendMessage(LITE).catch(() => null) as Promise<Lite | null>).then((d) => {
     if (!alive() || !d) return;
     lite = d;
@@ -1176,6 +1271,7 @@ function onMessage(msg: unknown, _sender: chrome.runtime.MessageSender, reply: (
     reply(page ?? pageNow());
     return false;
   }
+  if (ON_AQ && isMessage(msg) && msg.type === 'rl:open-card') openCard(msg.id);
   return false;
 }
 
@@ -1219,7 +1315,8 @@ async function start() {
   // A copy left by an earlier version of the extension steps aside: its marks go.
   for (const el of document.querySelectorAll(`[${OWNER}]`)) if (el.getAttribute(OWNER) !== token) el.remove();
   addFonts();
-  const [data, saved] = await Promise.all([chrome.runtime.sendMessage(LITE).catch(() => null) as Promise<Lite | null>, readState()]);
+  // Al Qaryah's cars are not in the data: those of its page are asked for as it is looked at.
+  const [data, saved] = await Promise.all([ON_AQ ? null : (chrome.runtime.sendMessage(LITE).catch(() => null) as Promise<Lite | null>), readState()]);
   if (!alive()) return;
   lite = data;
   setState(saved);
@@ -1231,8 +1328,8 @@ async function start() {
   poll = window.setInterval(() => (location.href !== url ? scan() : undefined), 700);
   // Time passing alone: a sale coming to its end, a deadline drawing near.
   tick = window.setInterval(schedule, 30_000);
-  // With the Raynlens server, the data again every few minutes: new lots, new values.
-  if (EXTENSION_SERVER) fresh = window.setInterval(readLiteAgain, 3 * 60_000);
+  // With the Raynlens server, the data again every few minutes: new lots, new values (askWorth does it on Al Qaryah).
+  if (EXTENSION_SERVER && !ON_AQ) fresh = window.setInterval(readLiteAgain, 3 * 60_000);
   scan();
 }
 

@@ -13,7 +13,7 @@ import type { House } from '../../lib/snapshot';
 export interface Here {
   /** null until the panel knows. */
   page: PageInfo | null;
-  /** The auction house whose site the page is on (Emirates Auction, Marhaba or Al Wataneya), else null. */
+  /** The auction house whose site the page is on (Emirates Auction, Marhaba, Al Wataneya or Al Qaryah), else null. */
   house: House | null;
   /** The site is read in Arabic: links open its Arabic pages. */
   arabic: boolean;
@@ -21,6 +21,8 @@ export interface Here {
   go(url: string): void;
   /** Opens an address in a new tab, leaving the reader's page alone. */
   open(url: string): void;
+  /** Opens the page of a car of Al Qaryah from its card on the page beside the panel: the card has no address. */
+  openCard(id: string): void;
 }
 
 const forced = Number(new URLSearchParams(location.search).get('tab')) || null;
@@ -102,6 +104,11 @@ export function usePage(): Here {
     else await chrome.tabs.update(id, { url });
   }, []);
 
+  const openCard = useCallback((id: string) => {
+    const ask: Message = { type: 'rl:open-card', id };
+    if (tabRef.current !== null) void chrome.tabs.sendMessage(tabRef.current, ask).catch(() => {});
+  }, []);
+
   const url = tab?.url ?? '';
   return {
     page,
@@ -109,5 +116,6 @@ export function usePage(): Here {
     arabic: isArabicPage(url),
     go: (u) => void go(u),
     open: (u) => void chrome.tabs.create({ url: u }),
+    openCard,
   };
 }

@@ -1,5 +1,7 @@
-// What the parts of the extension tell each other: the content script (on Emirates Auction and Marhaba), the service
-// worker and the side panel.
+// What the parts of the extension tell each other: the content script (on the auction houses' pages), the service worker
+// and the side panel.
+
+import type { AqSeen } from './aq-read';
 
 /** During a live sale, what a page says of it: the car on the block (its Raynlens id, else its run number) and the amount
  *  bid now, in AED. Null when the page does not say. A car Raynlens does not have comes with its name and year as the
@@ -27,7 +29,8 @@ export interface Room {
 }
 
 /** What the open page shows, as the content script reads it. Bids are in AED (on Marhaba, the starting price); null when
- *  not read. A Marhaba car's id is mh-<number>, as in the Raynlens data. A Marhaba sale's page (/auctions/live/<id>) is a
+ *  not read. A Marhaba car's id is mh-<number>, as in the Raynlens data; an Al Qaryah car's is aq-<lot>, its bid the
+ *  starting price. A Marhaba sale's page (/auctions/live/<id>) is a
  *  'sale': the cars it shows, and the car on the block when it says. Marhaba's live room is a 'room': each sale under way
  *  on it, and whether the browser translates the page (its text may then stop following the sale). */
 export type PageInfo =
@@ -56,6 +59,11 @@ export function askOf(v: unknown): (PanelAsk & { at: number }) | null {
 export type Message =
   /** Content script → worker: the compact data of every lot (lite.ts). */
   | { type: 'rl:lite' }
+  /** Content script → worker: what these cars of Al Qaryah are worth (aq-store.ts). Its answer is the compact data of
+   *  those cars alone, or null when there is none. */
+  | { type: 'rl:estimate'; cars: AqSeen[] }
+  /** Panel → content script: open the page of this car of Al Qaryah, from its card: the card has no address. */
+  | { type: 'rl:open-card'; id: string }
   /** Content script → worker: open the side panel beside this tab (a click on the Raynlens box), on what `ask` says. */
   | { type: 'rl:open-panel'; ask?: PanelAsk }
   /** Content script → worker and panel: the page changed; panel → content script: what does the page show? */

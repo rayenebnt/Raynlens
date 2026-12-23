@@ -1,16 +1,20 @@
 // The auction houses a car comes from: Emirates Auction, whose lots close online one by one; Marhaba, whose cars come up
 // one after another in a live sale, in the hall at Al Sajaa (Sharjah) and online at the same time; and Al Wataneya,
-// whose vehicles are sold online, closing together, each showing its highest bid.
+// whose vehicles are sold online, closing together, each showing its highest bid. Al Qaryah, live sales in the hall and
+// online as Marhaba's, is in the extension only.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
-import { bidUnread, hallOver, isUsual, type Car, type House } from './car';
+import { bidUnread, hallOver, isUsual, type Car, type House, type SiteHouse } from './car';
 import type { Fmt, T } from './i18n';
 
-export const HOUSES: House[] = ['ea', 'mh', 'aw'];
-export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW' };
-export const houseName = (h: House, t: T) => t(h === 'mh' ? 'h.mh' : h === 'aw' ? 'h.aw' : 'h.ea');
+export const HOUSES: SiteHouse[] = ['ea', 'mh', 'aw'];
+export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW', aq: 'AQ' };
+export const houseName = (h: House, t: T) => t(`h.${h}`);
 /** The name as a filter or a tag gives it: "Marhaba". */
-export const houseShort = (h: House, t: T) => t(h === 'mh' ? 'h.mhShort' : h === 'aw' ? 'h.awShort' : 'h.ea');
+export const houseShort = (h: House, t: T) => t(h === 'ea' ? 'h.ea' : `h.${h}Short`);
+
+/** The houses that give no inspection report: their pages declare the car's damage and state themselves. */
+export const declares = (h: House) => h === 'mh' || h === 'aq';
 
 /** When an Al Wataneya bid was read, in words: "at 15:05", with the day once that is not today. */
 export const whenRead = (ms: number, now: number, t: T, f: Pick<Fmt, 'day' | 'time'>): string =>
@@ -60,8 +64,8 @@ export function priceKey(
 }
 
 /**
- * The car's number as a buyer finds it at its house: the lot number on Emirates Auction and Al Wataneya; on Marhaba, its
- * place in the run order when the sale page gives it, else the number of its listing.
+ * The car's number as a buyer finds it at its house: the lot number on Emirates Auction, Al Wataneya and Al Qaryah; on
+ * Marhaba, its place in the run order when the sale page gives it, else the number of its listing.
  */
 export function lotText(c: Pick<Car, 'house' | 'num' | 'hall'>, t: T): string {
   if (c.house !== 'mh') return t('list.lot', { id: c.num });

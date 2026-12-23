@@ -3,6 +3,7 @@
 //   /api/lots              every car of the sale now (JSON, compressed)
 //   /api/live              the changes as they come (server-sent events), replayed from a cursor after a lost connection
 //   /api/status            where the collection stands
+//   /api/estimate          (POST) what cars read by the extension on a page of Al Qaryah are worth: answered, not kept
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
@@ -18,10 +19,12 @@ import type { AddressInfo } from 'node:net';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
-import type { AccountRoutes, Reply } from './account-routes.ts';
+import { aqCarsOf } from '../../collector/src/alqaryah.ts';
+import { bodyOf, type AccountRoutes, type Reply } from './account-routes.ts';
 import type { Access, PubChange } from './access.ts';
 import type { Admin } from './admin.ts';
 import type { Change, Feed, FeedEvent } from './feed.ts';
+import { addressOf, hourly } from './limits.ts';
 import type { Photos } from './photos.ts';
 
 const TYPES: Record<string, string> = {
@@ -59,6 +62,11 @@ const PAGE_POLICY =
 const LIVE_META = '<meta name="raynlens:api" content="api/">';
 /** Tells the site the accounts and payments are real (lib/account.ts reads it). */
 const ACCOUNTS_META = '<meta name="raynlens:accounts" content="on">';
+
+/** A page of cars to estimate, at most: 150 cars with all their facts come to half of it. */
+const ESTIMATE_BYTES = 200_000;
+/** Requests an address may make in an hour: a visitor opens a page every few seconds, at most. */
+const ESTIMATES_PER_HOUR = 600;
 
 const HEARTBEAT_MS = 20_000;
 const STATUS_MS = 30_000;
@@ -144,6 +152,7 @@ export function createWeb(o: WebOptions) {
   const lotsPacks = new Map<'all' | 'full' | 'locked', Packed>();
   const files = new Map<string, Packed & { mtime: number; type: string }>();
   const followers = new Set<ServerResponse>();
+  const mayEstimate = hourly(ESTIMATES_PER_HOUR);
 
   function send(req: IncomingMessage, res: ServerResponse, status: number, headers: Record<string, string>, body: Buffer | string = '') {
     const buf = typeof body === 'string' ? Buffer.from(body) : body;
@@ -176,6 +185,31 @@ export function createWeb(o: WebOptions) {
     if (req.headers['if-none-match'] === etag) return send(req, res, 304, base);
     const { body, encoding } = encoded(pack, String(req.headers['accept-encoding'] ?? ''));
     send(req, res, 200, { ...base, 'Content-Type': TYPES['.json']!, ...(encoding ? { 'Content-Encoding': encoding } : {}) }, body);
+  }
+
+  /**
+   * The cars the extension read on a page of Al Qaryah (collector alqaryah.ts), as the lots of /api/lots: with their
+   * figures, or without for a viewer who has no paid plan. Nothing of the request is kept, nor written in the log.
+   */
+  async function estimate(req: IncomingMessage, res: ServerResponse, url: URL) {
+    const no = (status: number, error: string) => {
+      req.resume();
+      return json(req, res, status, { error });
+    };
+    if (!mayEstimate(addressOf(req))) return no(429, 'wait');
+    if (Number(req.headers['content-length'] ?? 0) > ESTIMATE_BYTES) return no(413, 'too_large');
+    const body = await bodyOf(req, ESTIMATE_BYTES);
+    if (!body) return json(req, res, 413, { error: 'too_large' });
+    let cars: ReturnType<typeof aqCarsOf> = null;
+    try {
+      cars = aqCarsOf(JSON.parse(body.toString('utf8')));
+    } catch {
+      // Not JSON: no cars.
+    }
+    if (!cars) return json(req, res, 400, { error: 'body' });
+    const found = o.feed.estimate(cars);
+    const whole = !acc || acc.routes.viewerOf(req, url).full;
+    json(req, res, 200, { lots: whole ? found : found.map((l) => acc.access.estimated(l)) });
   }
 
   function live(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -322,14 +356,15 @@ export function createWeb(o: WebOptions) {
     if (req.method === 'OPTIONS' && url.pathname.startsWith('/api/')) {
       return send(req, res, 204, {
         ...corsFor(req),
-        'Access-Control-Allow-Methods': acc ? 'GET, HEAD, POST' : 'GET, HEAD',
-        'Access-Control-Allow-Headers': `Last-Event-ID, If-None-Match, X-Raynlens-Key${acc ? ', Content-Type, Authorization' : ''}`,
+        'Access-Control-Allow-Methods': 'GET, HEAD, POST',
+        'Access-Control-Allow-Headers': `Last-Event-ID, If-None-Match, X-Raynlens-Key, Content-Type${acc ? ', Authorization' : ''}`,
         'Access-Control-Max-Age': '86400',
       });
     }
     const p = url.pathname;
+    const estimating = req.method === 'POST' && p === '/api/estimate';
     const posting = acc !== null && req.method === 'POST' && p.startsWith('/api/');
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting) {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating) {
       req.resume();
       return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': TYPES['.txt']! }, 'Only GET and HEAD.\n');
     }
@@ -340,6 +375,7 @@ export function createWeb(o: WebOptions) {
       req.resume();
       return json(req, res, 401, { error: 'key' });
     }
+    if (estimating) return estimate(req, res, url);
     if (key && (p === '/' || p === '/index.html') && url.searchParams.has('key')) return enter(req, res, url);
     // The site's own copy of the data, if it has one, would give them without the code.
     if (key && p.startsWith('/data/')) return send(req, res, 404, { 'Content-Type': TYPES['.txt']! }, 'Not found.\n');

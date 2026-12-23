@@ -16,10 +16,10 @@ import {
   type CostBasis,
   type DepositRule,
 } from './money.ts';
-import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, ResaleValue, SnapshotLot, ValueNote } from './lot.ts';
+import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, ResaleValue, SiteHouse, SnapshotLot, ValueNote } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
 
-export type { House } from './lot.ts';
+export type { House, SiteHouse } from './lot.ts';
 
 export type Conf = Confidence;
 /** GCC, imported from the US, imported from elsewhere, or not said by the site. */
@@ -65,6 +65,8 @@ export interface Hall {
    * Null while it is still listed: its result is not known yet.
    */
   left: number | null;
+  /** The start is not known (Al Qaryah: a car read on its card, in a list): `at` is then some weeks away, never shown. */
+  undated: boolean;
 }
 
 /** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight. */
@@ -90,16 +92,17 @@ export interface Tender {
 export const TENDER_DAYS = { min: 4, max: 21 };
 
 export interface Car {
-  /** Unique across the houses: the lot number for Emirates Auction, mh-<number> for Marhaba, aw-<lot> for Al Wataneya. */
+  /** Unique across the houses: the lot number for Emirates Auction, mh-<number> for Marhaba, aw-<lot> for Al Wataneya,
+   *  aq-<lot> for Al Qaryah. */
   id: string;
   house: House;
   /** The car's number at its house. */
   num: string;
-  /** Its live sale (Marhaba); null for an online lot, which closes on its own (Emirates Auction). */
+  /** Its live sale (Marhaba, Al Qaryah); null for an online lot, which closes on its own (Emirates Auction). */
   hall: Hall | null;
   /** Its Al Wataneya sale. Null for any other house. */
   tender: Tender | null;
-  /** The damage and the state the house declares, as written (Marhaba). */
+  /** The damage and the state the house declares, as written (Marhaba, Al Qaryah). */
   declared: { damage: string[]; state: string[] } | null;
   /** Make and model: "Toyota Land Cruiser". */
   name: string;
@@ -223,6 +226,12 @@ export interface Valued extends Car {
 
 export const isValued = (c: Car): c is Valued => c.resale !== null;
 
+/**
+ * A car of a house the site shows. Those of Al Qaryah are known to the extension alone, for as long as it reads them on the
+ * page its reader has open: nothing there can be followed later (watchlist, alerts, comparison, purchases).
+ */
+export const onSite = <C extends Pick<Car, 'house'>>(c: C): c is C & { house: SiteHouse } => c.house !== 'aq';
+
 const HOUR = 3_600_000;
 /**
  * How long a live sale may run past the end its page announces: the cars come up at the auctioneer's pace, and an
@@ -292,6 +301,7 @@ function hallOf(l: SnapshotLot): Hall | null {
     prebid: s.prebid ?? null,
     passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start })),
     left: s.left ? Date.parse(s.left) : null,
+    undated: s.undated === true,
   };
 }
 function tenderOf(l: SnapshotLot): Tender | null {
@@ -507,8 +517,8 @@ export const byEarly = (a: Car, b: Car) => Number(isEarly(a)) - Number(isEarly(b
 /** The repairs a report is sure of: neither the diagnosis nor a point to check. */
 export const fixesOf = (r: Repairs) => r.lines.filter((l) => l.kind === 'fix' && l.op !== 'diagnosis').length;
 
-/** Marhaba: the damage it declares that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
-export const heavyOf = (c: Pick<Car, 'house' | 'defects'>) => (c.house === 'mh' ? c.defects : []);
+/** Marhaba, Al Qaryah: the damage they declare that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
+export const heavyOf = (c: Pick<Car, 'house' | 'defects'>) => (c.house === 'mh' || c.house === 'aq' ? c.defects : []);
 
 /**
  * Why a car is counted at the usual mileage for its age: its house says its meter is wrong, or gives a mileage that cannot
@@ -630,8 +640,10 @@ export type WatchKey =
   | 'insurance'
   | 'odometer'
   | 'accident'
+  | 'repaired'
   | 'us'
   | 'import'
+  | 'asImport'
   | 'noKeys'
   | 'noReport'
   | 'kmUnknown'
@@ -660,9 +672,13 @@ export function watchOuts(c: Car): Watch[] {
   if (c.defects.some((d) => /not working/i.test(d))) out.push({ key: 'notWorking', level: 'risky' });
   if (c.flags.includes('insurance_cancelled')) out.push({ key: 'insurance', level: 'fair' });
   if (c.flags.includes('wrong_odometer')) out.push({ key: 'odometer', level: 'fair' });
-  if (c.flags.includes('accident')) out.push({ key: 'accident', level: 'fair' });
+  // Damage its house declares as repaired already: said so, rather than an accident.
+  if (c.declared?.damage.some((x) => /\brepaired\b/i.test(x) && !/\bnot\b|\bto\s+be\b/i.test(x))) out.push({ key: 'repaired', level: 'fair' });
+  else if (c.flags.includes('accident')) out.push({ key: 'accident', level: 'fair' });
   if (c.specs === 'US') out.push({ key: 'us', level: 'risky' });
   if (c.specs === 'IMPORT') out.push({ key: 'import', level: 'fair' });
+  // Al Qaryah does not say where a car comes from: its meter in miles has it valued as an imported one.
+  if (c.specs === 'NA' && c.valueNotes.includes('imported')) out.push({ key: 'asImport', level: 'fair' });
   if (c.keys && /no keys/i.test(c.keys)) out.push({ key: 'noKeys', level: 'fair' });
   // Without a report, the repairs are those of inspected cars like it: the car itself is to be seen before bidding.
   if (c.repairs?.basis !== 'report') out.push({ key: 'noReport', level: 'fair' });

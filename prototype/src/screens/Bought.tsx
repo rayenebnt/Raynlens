@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { basisOf, CAR_BY_ID, GONE, isValued, type Car } from '../lib/data';
+import { basisOf, CAR_BY_ID, GONE, isValued, onSite, type Car, type SiteHouse } from '../lib/data';
 import { marginAt, profitAt } from '../lib/money';
 import { BOUGHT_HREF, cx, GUIDE_HREF, lotHref, SALE_HREF, useApp, type Dialog } from '../lib/app';
 import {
@@ -21,7 +21,6 @@ import { AW_RULES, EA_RULES, GUIDE_READ, GUIDE_TRANSFER, MH_RULES } from '../lib
 import { gainText, statusText, stepTitle } from '../lib/buy-words';
 import { useEvery } from '../lib/time';
 import type { Fmt, T } from '../lib/i18n';
-import type { House } from '../lib/snapshot';
 import { HouseMark, Icon } from '../components/bits';
 import { Sheet } from '../components/chrome';
 import { CarPhoto } from '../components/CarPhoto';
@@ -67,14 +66,14 @@ export function WonSheet({ id }: { id: string }) {
   const { on: fx } = useFx();
   const car = CAR_BY_ID.get(id);
   const old = buys[id];
-  const house: House = car?.house ?? old?.car.house ?? 'ea';
+  const house: SiteHouse = car && onSite(car) ? car.house : (old?.car.house ?? 'ea');
   const name = car?.name ?? old?.car.name ?? '';
   const [price, setPrice] = useState(() => (old ? String(old.price) : car?.house === 'ea' && car.bid > 0 ? String(car.bid) : ''));
   const [at, setAt] = useState(() => toField(old?.at ?? resultAt(car, Date.now())));
   const [bad, setBad] = useState<{ price: boolean; at: boolean }>({ price: false, at: false });
   const priceRef = useRef<HTMLInputElement>(null);
   const atRef = useRef<HTMLInputElement>(null);
-  if (!car && !old) return null;
+  if (car ? !onSite(car) : !old) return null;
   const lot = lotText({ house, num: car?.num ?? old!.car.num, hall: null }, t);
 
   const submit = (e: FormEvent) => {
@@ -354,7 +353,7 @@ export function SoldSheet({ id }: { id: string }) {
 
 
 /** The house's rule for a step, with its figures. */
-function ruleText(house: House, s: Step, t: T, f: Fmt): string {
+function ruleText(house: SiteHouse, s: Step, t: T, f: Fmt): string {
   switch (s.key) {
     case 'pay':
       if (house === 'mh') return t('by.rule.pay.mh', { d: MH_RULES.payDays, late: f.aed(MH_RULES.latePerDay), ld: MH_RULES.lateDays });
@@ -379,6 +378,7 @@ export function BuyBox({ car }: { car: Car }) {
   const { t, f, account, buys, open } = useApp();
   const now = useEvery(30_000);
   const b = buys[car.id];
+  if (!onSite(car)) return null;
   if (!b) {
     if (!canWin(car, now)) return null;
     return (

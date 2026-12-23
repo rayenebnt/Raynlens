@@ -20,6 +20,7 @@ import {
   isValued,
   kmWhyOf,
   maxBidOf,
+  onSite,
   TENDER_DAYS,
   SAID_ABOVE,
   sayOf,
@@ -44,7 +45,8 @@ import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from '../../components/average';
 import { Unlock } from './Unlock';
-import { againText, bandName, branchText, endedNoBid, endRead, houseName, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
+import { againText, bandName, branchText, declares, endedNoBid, endRead, houseName, houseShort, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
+import { AQ_RULES } from '../../lib/guide';
 import { fcFrom, fcKm, forecastYears, sitesOf } from '../../lib/forecast';
 import { RESALE_NAMES, type AverageUsed, type ForecastUsed } from '../../lib/snapshot';
 import { sameAs } from '../../lib/same';
@@ -172,7 +174,7 @@ export function LiveBox({ car }: { car: Car }) {
     return (
       <>
         <HallBox car={car} />
-        <HallAfter car={car} />
+        {onSite(car) && <HallAfter car={car} />}
         <HallPasses car={car} />
       </>
     );
@@ -289,7 +291,7 @@ function HallBox({ car }: { car: Car }) {
   const now = useNow();
   const h = car.hall!;
   const key = priceKey(car);
-  const note = key === 'h.prebid' ? 'h.prebidNote' : key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote';
+  const note = key === 'h.prebid' ? t('h.prebidNote') : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
   // Under way, and past its announced end while it may run on. Once it is over, when it was: the box below says what
   // became of the car.
   const when =
@@ -307,7 +309,7 @@ function HallBox({ car }: { car: Car }) {
         <dd>
           <PriceAmount car={car} />
           <small>
-            {t(note)}
+            {note}
             {car.bid > 0 && car.stepKnown && <span className="num"> · {t('h.step', { aed: f.aed(car.step) })}</span>}
           </small>
         </dd>
@@ -315,9 +317,15 @@ function HallBox({ car }: { car: Car }) {
       <div>
         <dt className="lbl">{soon ? t('h.startsIn') : t('h.saleLbl')}</dt>
         <dd>
-          {soon ? <Countdown endsAt={h.at} className="livebox__cd" /> : <CarTime car={car} className="livebox__cd" />}
+          {h.undated ? (
+            <b className="livebox__cd muted">—</b>
+          ) : soon ? (
+            <Countdown endsAt={h.at} className="livebox__cd" />
+          ) : (
+            <CarTime car={car} className="livebox__cd" />
+          )}
           <small className="num">
-            {when}
+            {h.undated ? t('h.undated') : when}
             {h.run && now < hallOver(h) ? ` · ${t('h.runOf', { n: h.run })}` : ''}
           </small>
         </dd>
@@ -472,7 +480,7 @@ export function CostFig({ car, parts = true }: { car: Car; parts?: boolean }) {
   const about = typical ? '\u2248\u00a0' : '';
   const fees = o.sale + o.road;
   const priceText = p.none ? t('tc.toAdd') : p.paid ? <Hide>{f.aed(p.price)}</Hide> : f.aed(p.price);
-  const note = heavy ? t('tc.repDamageHeavy', { words: heavyWords(car, lang) }) : !r ? t('tc.noRep') : null;
+  const note = heavy ? t('tc.repDamageHeavy', { words: heavyWords(car, lang), house: houseShort(car.house, t) }) : !r ? t('tc.noRep') : null;
   return (
     <div className="fig fig--cost">
       <dt>
@@ -718,7 +726,7 @@ export function UsualVerdict({ car, sum = false }: { car: Car & { usual: Usual }
 
 /** The reason a car has no resale value, in a sentence: with no car of its model for sale, which ones were looked for. */
 export function noValueText(car: Car, t: T, f: Fmt, lang: Lang): string {
-  if (car.none === 'not_comparable' && heavyOf(car).length > 0) return t('nv.heavyMh', { words: heavyWords(car, lang) });
+  if (car.none === 'not_comparable' && heavyOf(car).length > 0) return t('nv.heavyMh', { words: heavyWords(car, lang), house: houseShort(car.house, t) });
   if (car.none === 'odd_km' && car.year !== null && car.km !== null) return t('nv.odd_km', { km: f.km(car.km), year: car.year });
   if (car.none === 'not_enough' && car.year !== null) return t('nv.not_enough', { name: car.name, ...forecastYears(car.year) });
   return t(`nv.${car.none ?? 'unknown_car'}`);
@@ -875,7 +883,7 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'conf':
       // What made the confidence low: a forecast, an average price, two identical cars only, its mileage, or the car itself.
       return car.valueNotes.includes('flood') || car.valueNotes.includes('no_start')
-        ? t(car.house === 'mh' ? 'w.conf.declared' : 'w.conf.report')
+        ? t(declares(car.house) ? 'w.conf.declared' : 'w.conf.report', { house: houseShort(car.house, t) })
         : car.forecast
           ? t('vn.closest')
           : car.valueNotes.includes('average')
@@ -884,8 +892,13 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
               ? t('w.conf.d', { c: car.compsTotal })
               : t(car.valueNotes.includes('high_km') ? 'w.conf.km' : 'w.conf.other');
     case 'noReport':
-      if (car.repairs?.basis === 'damage') return t('w.noReport.damage');
+      if (car.repairs?.basis === 'damage') return t('w.noReport.damage', { house: houseShort(car.house, t) });
+      // A car of Al Qaryah known by its card only: its own page declares its damage.
+      if (car.house === 'aq' && !car.detailed) return t('aq.card', { house: houseShort(car.house, t) });
       return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
+    case 'asImport':
+    case 'repaired':
+      return t(`w.${w.key}.d`, { house: houseShort(car.house, t) });
     case 'early':
       return t(car.hall ? 'w.early.hall' : 'w.early.d');
     case 'over':
@@ -945,7 +958,7 @@ export function WatchOuts({ car }: { car: Car }) {
             {ok.map((k) => (
               <li key={k}>
                 <Icon name="check" size={16} />
-                {t(`ok.${k}`)}
+                {t(`ok.${k}`, { house: houseShort(car.house, t) })}
               </li>
             ))}
           </ul>
@@ -976,6 +989,7 @@ export function SiteWord({ lang, value }: { lang: Lang; value: string }) {
 /** The car's facts as the lot page gives them, with its notes, defects, features and sale conditions. */
 export function Facts({ car }: { car: Car }) {
   const { t, f, lang } = useApp();
+  const house = houseShort(car.house, t);
   const na = <span className="muted">{t('d.na')}</span>;
   const word = (v: string | null) => (v ? <SiteWord lang={lang} value={v} /> : na);
   const facts: [string, ReactNode][] = [
@@ -1055,10 +1069,12 @@ export function Facts({ car }: { car: Car }) {
             </Out>
           </p>
         ) : (
-          <p>{t(car.house === 'aw' ? 't.reportNone' : car.house === 'mh' ? 'd.reportNoneMh' : 'd.reportNone')}</p>
+          <p>{t(car.house === 'aw' ? 't.reportNone' : declares(car.house) ? 'd.reportNoneMh' : 'd.reportNone', { house })}</p>
         )}
         <p className="muted">
-          {car.detailed ? t(car.house === 'aw' ? 't.reportSrc' : car.house === 'mh' ? 'd.reportSrcMh' : 'd.reportSrc') : t(car.house === 'aw' ? 't.notRead' : 'd.notRead')}
+          {car.detailed
+            ? t(car.house === 'aw' ? 't.reportSrc' : declares(car.house) ? 'd.reportSrcMh' : 'd.reportSrc', { house })
+            : t(car.house === 'aw' ? 't.notRead' : car.house === 'aq' ? 'aq.card' : 'd.notRead', { house })}
         </p>
       </div>
     </>
@@ -1192,8 +1208,10 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
               <li key={n}>
                 {n === 'no_km'
                   ? car.forecast && fcKm(car.forecast, kmWhyOf(car), houseName(car.house, t), t, f)
-                  : // Marhaba declares a flood or an engine that does not start: no inspection saw it.
-                    t(car.house === 'mh' && (n === 'flood' || n === 'no_start') ? `vn.${n}.mh` : `vn.${n}`)}
+                  : n === 'imported' && car.specs === 'NA'
+                    ? t('vn.asImport')
+                    : // The house declares a flood or an engine that does not start: no inspection saw it.
+                      t(declares(car.house) && (n === 'flood' || n === 'no_start') ? `vn.${n}.mh` : `vn.${n}`, { house: houseShort(car.house, t) })}
               </li>
             ))}
           </ul>
@@ -1381,6 +1399,7 @@ function SaidAll({ said }: { said: { code: string; item: string; words: string }
  */
 export function RepairsBlock({ car }: { car: Car }) {
   const { t, f, lang } = useApp();
+  const house = houseShort(car.house, t);
   const r = car.repairs;
   const fixes = r?.lines.filter((l) => l.kind === 'fix') ?? [];
   const toCheck = r?.lines.filter((l) => l.kind === 'check') ?? [];
@@ -1394,12 +1413,12 @@ export function RepairsBlock({ car }: { car: Car }) {
   else if (r.basis === 'damage') {
     const n = fixes.filter((l) => l.op !== 'diagnosis').length;
     how = heavyOf(car).length ? (
-      t('rp.damageHeavy', { words: heavyWords(car, lang) })
+      t('rp.damageHeavy', { words: heavyWords(car, lang), house })
     ) : !r.lines.length ? (
-      t('rp.damageNone')
+      t('rp.damageNone', { house })
     ) : (
       <Tpl
-        text={t(n === 1 ? 'rp.damageOne' : 'rp.damage', { n, low: '{low}', high: '{high}' })}
+        text={t(n === 1 ? 'rp.damageOne' : 'rp.damage', { n, house, low: '{low}', high: '{high}' })}
         parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }}
       />
     );
@@ -1523,6 +1542,22 @@ export function Deposit({ car }: { car: Car }) {
   const { t, f } = useApp();
   const price = depositPrice(car);
   const r = car.depositRule;
+  // Al Qaryah: how much its deposit is, its site says; Raynlens knows what is to pay the day the car is won.
+  if (car.house === 'aq')
+    return (
+      <div className="deposit">
+        <div className="blk__head">
+          <h3 className="lbl">{t('b.payAqT')}</h3>
+          <b className="blk__v num">
+            <Hide>{f.aed(Math.round(price * AQ_RULES.downShare))}</Hide>
+          </b>
+        </div>
+        <p className="blk__how">
+          {t('b.payAq', { house: houseShort(car.house, t), pct: f.share(AQ_RULES.downShare), days: AQ_RULES.payDays, aed: f.aed(car.fees.latePerDay ?? 0) })}
+        </p>
+        <p className="blk__how">{t('b.depositAq', { house: houseShort(car.house, t) })}</p>
+      </div>
+    );
   return (
     <div className="deposit">
       <div className="blk__head">
@@ -1646,11 +1681,11 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
           </b>
         </li>
       ))}
-      {car.house === 'mh' && (
+      {declares(car.house) && (
         <li>
           <span>
             {t('fee.commission')}
-            <small>{t('fee.commissionNA')}</small>
+            <small>{t('fee.commissionNA', { house: houseShort(car.house, t) })}</small>
           </span>
           <b className="num muted">—</b>
         </li>
@@ -1660,6 +1695,15 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
           <span>
             {t('fee.buyerFee')}
             <small>{t('fee.buyerFeeNA')}</small>
+          </span>
+          <b className="num muted">—</b>
+        </li>
+      )}
+      {car.conditions.some((x) => /document fees apply/i.test(x)) && (
+        <li>
+          <span>
+            {t('fee.docFee')}
+            <small>{t('fee.docFeeNA', { house: houseShort(car.house, t) })}</small>
           </span>
           <b className="num muted">—</b>
         </li>

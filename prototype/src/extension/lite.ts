@@ -1,15 +1,15 @@
 // The few figures the content script needs for each lot, to mark the cars of an Emirates Auction or a Marhaba page at the
 // price the page shows now (on Al Wataneya, the highest bid; with none yet, at the max bid). The worker makes them from the
-// collected data with the site's own rules (lib/car.ts, lib/money.ts).
+// collected data, or for Al Qaryah from the server's estimates, with the site's own rules (lib/car.ts, lib/money.ts).
 
 import { adviceOf, bidUnread, carOf, isEarlyBid, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Conf, type KmWhy, type Usual } from '../lib/car';
 import { awObjOf } from './aw';
-import { endedNoBid } from '../lib/house';
+import { declares, endedNoBid } from '../lib/house';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
-import type { ForecastUsed, NoValue, Repairs, Snapshot, ValueNote } from '../lib/snapshot';
+import type { ForecastUsed, House, NoValue, Repairs, Snapshot, SnapshotLot, ValueNote } from '../lib/snapshot';
 
 /** Why a value is of low confidence, as the site says it: a forecast, an average price, few identical cars, its mileage,
- *  the inspection's or Marhaba's findings. */
+ *  the findings of the inspection or of the house (Marhaba, Al Qaryah). */
 export type LowWhy = 'forecast' | 'average' | 'few' | 'km' | 'report' | 'declared' | 'other';
 
 export interface LiteLot {
@@ -49,7 +49,7 @@ export interface LiteLot {
   /** Repairs counted, AED: from its inspection report ('report') or typical of inspected cars like it ('typical'). */
   repairs: number | null;
   repairsFrom: Repairs['basis'] | null;
-  /** Marhaba: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
+  /** Marhaba, Al Qaryah: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
   hall?: { start: number | null; prebid: number | null };
   /** Al Wataneya: its price is its highest bid. With none yet, no price to rate: it is marked at its max bid, the highest
    *  bid to make. */
@@ -62,8 +62,8 @@ export interface LiteLot {
   ends: number;
   /** Al Wataneya: its sale closed without a bid, nobody won it. */
   unsold?: true;
-  /** Marhaba and Al Wataneya: when its sale is over (the live sale, 2 h past its announced end; the bids' close). The
-   *  verdict then says so. Not for Emirates Auction: the page of a closed lot leads elsewhere. */
+  /** Marhaba, Al Qaryah and Al Wataneya: when its sale is over (the live sale, 2 h past its announced end; the bids'
+   *  close). The verdict then says so. Not for Emirates Auction: the page of a closed lot leads elsewhere. */
   over?: number;
   /**
    * The figures are left out (the server's data for an account without a subscription, lib/lot.ts Pub): the verdict is
@@ -75,7 +75,7 @@ export interface LiteLot {
 export interface Lite {
   /** When the data were collected. */
   at: string;
-  /** The example whose figures everyone sees. */
+  /** The example whose figures everyone sees; '' when it is not among these cars. */
   sample: string;
   /** Without the repairs, which each lot has its own. */
   bases: Omit<CostBasis, 'repairs'>[];
@@ -85,9 +85,9 @@ export interface Lite {
 }
 
 /** As the site explains a value of low confidence (screens/car/parts.tsx, watchText). */
-const lowWhy = (notes: ValueNote[], house: string): LowWhy =>
+const lowWhy = (notes: ValueNote[], house: House): LowWhy =>
   notes.includes('flood') || notes.includes('no_start')
-    ? house === 'mh'
+    ? declares(house)
       ? 'declared'
       : 'report'
     : notes.includes('closest')
@@ -100,7 +100,11 @@ const lowWhy = (notes: ValueNote[], house: string): LowWhy =>
             ? 'km'
             : 'other';
 
-export function liteOf(snap: Snapshot): Lite {
+/** The estimates of Al Qaryah's cars come without photos, and none of them is the example. */
+export const NO_SHEETS = { width: 0, height: 0, photoWidth: 0, photoHeight: 0 };
+export const liteOfLots = (lots: SnapshotLot[], at = new Date()): Lite => ({ ...liteOf({ at: at.toISOString(), lots, photoSheets: NO_SHEETS }), sample: '' });
+
+export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lite {
   const cars = snap.lots.map((l) => carOf(l, snap.photoSheets));
   const bases: Omit<CostBasis, 'repairs'>[] = [];
   const index = new Map<string, number>();

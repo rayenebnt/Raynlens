@@ -11,6 +11,7 @@ import { Locked } from '../components/lock';
 import { useSend } from '../components/motion';
 import { CostFig, MaxFig, ProfitFig, Say, ValueFrom } from './car/parts';
 import { AW_CARS } from '../extension/aw';
+import { AQ_CARS } from '../extension/aq';
 
 // The browser extension: what it shows on the auction houses' sites, and the way to add it. It comes with the subscriptions
 // (Pro and Merchant): their accounts add it from here, the other plans see what it takes. In the prototype, adding it is
@@ -438,6 +439,10 @@ function Houses() {
       </a>
       <a className="btn btn--block" href={AW_CARS} target="_blank" rel="noopener noreferrer">
         {t('t.offGoAw')}
+        <Icon name="ext" size={18} />
+      </a>
+      <a className="btn btn--block" href={AQ_CARS} target="_blank" rel="noopener noreferrer">
+        {t('aq.go')}
         <Icon name="ext" size={18} />
       </a>
     </>
