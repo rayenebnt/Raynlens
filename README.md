@@ -41,7 +41,7 @@ Les écrans :
 | 6. Tarifs : les 5 formules, Pro mis en avant, mensuel ou annuel, membres fondateurs, comparatif | `#pricing` | `src/screens/Pricing.tsx` |
 | 7. Voitures suivies : enchère actuelle, enchère max et temps restant, regroupées par heure de clôture | `#watchlist` | `src/screens/Watchlist.tsx` |
 | 8. Alertes (Pro) : dernières alertes, recherches enregistrées, rappels, alertes d'enchère par voiture | `#alerts` | `src/screens/Alerts.tsx` |
-| 9. Annonces comparables, dans l'analyse : les annonces de Cars24, de CarSwitch et d'ok.com qui donnent la valeur de revente | une analyse, en Pro | `src/screens/car/parts.tsx` |
+| 9. Annonces comparables, dans l'analyse : les annonces de Cars24, de CarSwitch, de dubizzle, de YallaMotor et d'ok.com qui donnent la valeur de revente, chacune avec son site | une analyse, en Pro | `src/screens/car/parts.tsx` |
 | 10. Mon compte : formule, renouvellement, changement de formule ou résiliation, factures, préférences | `#account` | `src/screens/Account.tsx` |
 | 11. Espace Marchand : équipe de 3 comptes, export des analyses en CSV ou Excel | `#merchant` | `src/screens/Merchant.tsx` |
 | 12. Méthode et précision : ce que veut dire chaque chiffre, et l'écart entre nos estimations et les prix finaux | `#method` | `src/screens/Method.tsx` |
@@ -153,7 +153,7 @@ Elles sont dans `src/lib/money.ts` et `src/lib/car.ts` (prototype), et dans `src
 
 - Frais = frais administratifs du lot selon la tranche de prix (TVA comprise) + TVA de 5 % sur le prix quand les conditions du lot la prévoient + frais de chargement du lot (et de mise en possession, s'il y en a) + transfert de propriété (850 AED, estimation) + transport du parc jusqu'à Dubaï (450 à 1 000 AED selon la ville, estimation) + réparations.
 - Réparations = ce que demande le rapport d'inspection du lot, chaque réparation au milieu de sa fourchette de prix publiés aux Émirats pour la catégorie de la voiture, plus un diagnostic quand quelque chose n'a pas été vérifié. Sans rapport : la médiane des voitures inspectées de la même catégorie et du même âge, indiquée comme telle. Des traces d'inondation ou un moteur qui n'a pas démarré font baisser la confiance. Détails dans [`collector/README.md`](collector/README.md#réparations).
-- Valeur de revente = la médiane des voitures identiques en vente sur Cars24 et CarSwitch : même modèle, un an d'écart au plus, même groupe de kilométrage. Il en faut au moins deux. En ligne ou parties du site depuis moins de 180 jours, elles sont ajustées à l'année (12 % par an) et au kilométrage du lot ; le résultat est arrondi à 500 AED. Avec moins de deux voitures identiques, le prix moyen du modèle aux Émirats, publié par GCC Car Deals (CC BY 4.0), prend le relais. Sinon, une prévision : les 4 annonces du modèle les plus proches en âge et en kilométrage, moins 10 % par prudence (20 % sans kilométrage fiable). Quand elles manquent, celles d'ok.com les complètent : elles ont quelques mois, et leur prix est ramené à celui d'aujourd'hui. Pour une prévision, la page dit « Enchère max prévisionnelle » et les listes « max ≈ ». Les règles détaillées et leur précision mesurée sont dans [`collector/README.md`](collector/README.md).
+- Valeur de revente = la médiane des voitures identiques en vente sur Cars24, CarSwitch, dubizzle et YallaMotor : même modèle, un an d'écart au plus, même groupe de kilométrage. Il en faut au moins deux. En ligne ou parties du site depuis moins de 180 jours, elles sont ajustées à l'année (12 % par an) et au kilométrage du lot, et une voiture importée est ramenée au prix d'une voiture GCC ; le résultat est arrondi à 500 AED. Avec moins de deux voitures identiques, le prix moyen du modèle aux Émirats, publié par GCC Car Deals (CC BY 4.0), prend le relais. Sinon, une prévision : les 4 annonces du modèle les plus proches en âge et en kilométrage, moins 10 % par prudence (20 % sans kilométrage fiable). Quand elles manquent, celles d'ok.com les complètent : elles ont quelques mois, et leur prix est ramené à celui d'aujourd'hui. Pour une prévision, la page dit « Enchère max prévisionnelle » et les listes « max ≈ ». Les règles détaillées et leur précision mesurée sont dans [`collector/README.md`](collector/README.md).
 - Confiance : élevée avec au moins 6 voitures identiques, moyenne avec 3 à 5, faible avec 2, avec un prix moyen ou avec une prévision ; un cran de moins pour une voiture importée ou après un accident ; faible quand le rapport d'inspection montre des traces d'inondation ou un moteur qui n'a pas démarré, et à partir de 300 000 km.
 - Profit estimé = valeur de revente − enchère actuelle − frais. Tant que l'enchère reste sous la moitié de l'enchère max, le profit n'est pas affiché (« Trop tôt »).
 - Enchère max = le prix le plus haut, par paliers d'enchère du lot, qui laisse encore 10 % de marge après frais.
@@ -214,6 +214,15 @@ Sur les pages de PLC Auction (`pl.ts`, `pl-read.ts`, `pl-words.ts`, `pl-store.ts
 - Ses adresses et ses titres contiennent souvent le numéro de châssis : il n'est ni gardé, ni envoyé. La voiture renvoie alors à la liste des enchères des Émirats, et non à sa page.
 - Le site montre les voitures aux enchères dont la fin est connue, puis pendant 30 jours. Le résultat des ventes n'est pas connu.
 
+**Sur dubizzle et YallaMotor** (`ads-page.ts`, `ads.ts`), elle lit les annonces de voitures d'occasion de la page que le visiteur ouvre, dans son propre navigateur : ces deux sites ne laissent entrer aucun programme. Elle les envoie au serveur (`POST /api/listings`), et elles rejoignent les voitures comparées, sur le site et dans l'extension, pour tout le monde.
+
+- **Des faits sur la voiture seulement** : marque, modèle, année, version, kilométrage, prix demandé, origine (GCC ou importée), carburant, ville et lien. Rien sur le vendeur, aucune photo, et aucun bouton de la page n'est touché.
+- **Aucune page ne s'ouvre ni ne se recharge d'elle-même.** Une liste suffit : ses 25 annonces environ sont lues d'un coup, sans les ouvrir. Un petit mot en bas de la page dit combien ont été ajoutées, puis s'en va.
+- **Le panneau dit quoi ouvrir d'abord** : les modèles qui manquent de voitures comparées parmi les ventes à venir (`GET /api/wanted`, la même liste pour tous). Un clic ouvre leurs annonces sur le site où l'on est. Un interrupteur arrête la lecture.
+- **Dans l'analyse d'une voiture sans assez de voitures comparées**, le panneau mène aux annonces du même modèle sur les deux sites (`lib/market.ts` connaît leurs adresses).
+- **Laissées de côté** : les voitures neuves, accidentées, vendues en pièces ou pour l'export seulement, les prix qui sont une mensualité, et les annonces sans année, sans kilométrage ou sans prix.
+- Rien ne dit au serveur qu'une annonce a disparu : elle compte donc 180 jours après la dernière fois qu'elle a été vue, et l'analyse donne ce jour (« Vue le 1 déc. »).
+
 Accès, réservé aux abonnements :
 
 - **Sur le site**, la page `#extension` présente l'extension et sert de seule porte d'entrée. Avec Pro ou Marchand : « Ajouter à Chrome », puis l'état « connectée » avec l'adresse du compte, « Ouvrir Emirates Auction » et « Déconnecter » (sur téléphone : « M'envoyer le lien par e-mail »). Sinon : « Réservée aux abonnés Pro et Marchand », avec l'offre Pro, les formules et, pour un visiteur, « Se connecter ». Liens depuis l'accueil, le compte, les tarifs (carte Pro et comparatif) et le pied de page.
@@ -234,10 +243,11 @@ Avec le serveur Raynlens, `RAYNLENS_SERVER=https://… npm run build:ext` constr
 
 Le code :
 
-- `content.ts` et `content.css` : ce qui est ajouté sur les pages, dans des « shadow roots » pour que les styles du site et ceux de Raynlens ne se mélangent pas.
+- `content.ts` et `content.css` : ce qui est ajouté sur les pages des maisons, dans des « shadow roots » (`own.ts`) pour que les styles du site et ceux de Raynlens ne se mélangent pas.
+- `ads-page.ts` et `ads-page.css` : les pages de dubizzle et de YallaMotor ; `ads.ts` : ce que disent leurs annonces, sans rien du navigateur (testé dans `server/test/ad-pages.test.ts`).
 - `background.ts` : charge les données (du serveur, ou celles de l'extension), met le score sur l'icône, ouvre le panneau.
 - `reminder.ts` : le rappel des ventes en salle (alarme et notifications du navigateur) ; `remind.ts` : quelle vente annoncer, quand et avec quels mots, sans rien du navigateur (testé dans `server/test/remind.test.ts`).
-- `panel/` et `sidepanel.html` : le panneau latéral.
+- `panel/` et `sidepanel.html` : le panneau latéral (`AdsView.tsx` sur dubizzle et YallaMotor).
 - `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts`, `mh.ts`, `aw.ts`, `aq.ts` et `pl.ts` : les adresses des maisons ; `messages.ts` : les messages entre la page, le panneau et l'extension.
 - `static/` : le manifeste, les icônes (refaites par `node scripts/extension-icons.mjs` si le logo change) et les noms de l'extension dans les trois langues.
 - `prototype/scripts/build-extension.mjs` : la construction.

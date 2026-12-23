@@ -2761,6 +2761,15 @@ svg {
   flex: none;
   color: var(--ink-2);
 }
+@media (min-width: 1100px) {
+  .c-name .c-link {
+    margin-inline-end: 6px;
+  }
+}
+/* what is said of a listing: a narrow column cuts between two facts, never inside one */
+.fact {
+  display: inline-block;
+}
 .tbl--comps .c-price {
   color: var(--ink-2);
   font-weight: 400;

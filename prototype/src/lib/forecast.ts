@@ -1,6 +1,6 @@
 import { kmWhyOf, type Car, type KmWhy } from './car';
 import type { Fmt, T } from './i18n';
-import { FORECAST_YEARS, type ForecastUsed } from './lot';
+import { FORECAST_YEARS, RESALE_NAMES, type ForecastUsed, type ResaleSource } from './lot';
 
 // How a forecast is said, on the site and in the extension (texts in i18n-forecast.ts): what it rests on, what is taken off
 // it to be safe, and at what mileage the car is counted when its own is not known.
@@ -17,10 +17,11 @@ function whatOf(fc: ForecastUsed, n: number, average: boolean, t: T): string {
 export const fcFrom = (fc: ForecastUsed, n: number, average: boolean, t: T, f: Fmt) =>
   t('fc.from', { what: whatOf(fc, n, average, t), pct: f.share(fc.cut) });
 
-/** The sites whose asking prices a value with cars for sale rests on, as a sentence names them. */
-export const sitesOf = (car: Pick<Car, 'compsTotal' | 'forecast'>, t: T) => {
-  const old = car.forecast?.old ?? 0;
-  return t(!old ? 'b.sites' : old < car.compsTotal ? 'b.sitesAll' : 'b.sitesOld');
+/** The sites whose asking prices a value rests on, as a sentence names them: those its compared cars come from. When the
+ *  server leaves these cars out (a viewer without a plan): the used-car sites of the UAE. */
+export const sitesOf = (car: Pick<Car, 'comps'>, t: T, f: Fmt) => {
+  const sites = (Object.keys(RESALE_NAMES) as ResaleSource[]).filter((s) => car.comps.some((c) => c.source === s));
+  return sites.length ? f.list(sites.map((s) => RESALE_NAMES[s])) : t('b.sites');
 };
 
 /** « Sold without a key…: counted at 122,000 km… »; empty when the car's own mileage counts. */

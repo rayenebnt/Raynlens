@@ -176,11 +176,12 @@ export interface Car {
   resale: number | null;
   low: number | null;
   high: number | null;
-  /** The closest comparables (eight at most). */
   /** How cars like it sold lately: at auction, and on the resale sites. Null when none did, or for a car that does not run. */
   recent: RecentSales | null;
+  /** The comparables its value rests on: the identical cars, or for a forecast, the closest ones. Left out by the server for a
+   *  viewer without a plan (Pub.hidden). */
   comps: Comp[];
-  /** All the comparables used: the identical cars, or for a forecast, the closest ones. */
+  /** How many they are, for everyone. */
   compsTotal: number;
   /** With fewer than two of them: the average price of its model, that the value rests on too. */
   average: AverageUsed | null;

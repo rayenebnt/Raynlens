@@ -5,7 +5,7 @@ Il tient à jour une copie locale des véhicules en vente sur Emirates Auction. 
 - la fiche de chaque voiture ;
 - les enchères en direct.
 
-Il lit aussi les annonces de trois sites de revente, Cars24, CarSwitch et ok.com, pour estimer ce que chaque voiture vaut à la revente.
+Il lit aussi les annonces de trois sites de revente, Cars24, CarSwitch et ok.com, pour estimer ce que chaque voiture vaut à la revente. Celles de dubizzle et de YallaMotor arrivent par l'extension.
 
 Il lit chaque site comme ses propres pages le font. Cette collecte repose sur l'accord des sites : gardez-le par écrit, en précisant ce qu'il couvre (collecte, conservation, affichage, photos).
 
@@ -63,25 +63,25 @@ Seul le montant est gardé, jamais le nom de l'enchérisseur. Al Wataneya doit e
 | CarSwitch | Il lit toutes les annonces toutes les 4 heures : environ 2 600 voitures, une page toutes les 25 secondes, donc une lecture d'environ 50 minutes |
 | ok.com | Il ne lit que ce qui manque : les annonces des modèles aux enchères qui n'ont pas assez de voitures en vente sur les deux premiers, une page toutes les 10 secondes. Voir [plus bas](#les-annonces-dokcom) |
 | GCC Car Deals | Il lit une fois par semaine son fichier de données ouvertes : le prix moyen demandé aux Émirats, par modèle et par année (475 lignes, 31 marques). Licence CC BY 4.0 : son nom et un lien sont affichés partout où ce prix sert |
-| dubizzle | Rien : le site bloque les robots par une protection technique (Imperva) |
-| YallaMotor | Rien : le site bloque les robots par une protection technique (Cloudflare) |
+| dubizzle, YallaMotor | Il ne les lit pas : ces sites bloquent les robots par une protection technique. L'extension envoie au serveur les annonces des pages que ses visiteurs y ouvrent. Voir [plus bas](#les-annonces-de-dubizzle-et-de-yallamotor) |
 
-Le collecteur ne contourne pas ces protections. Pour lire dubizzle et YallaMotor, il faut que ces sites lui ouvrent un accès : une API, ou l'autorisation de son adresse IP. Il faut alors le faire tourner sur un serveur à adresse fixe.
+Le collecteur ne contourne pas ces protections. Pour qu'il lise lui-même dubizzle et YallaMotor, il faut que ces sites lui ouvrent un accès : une API, ou l'autorisation de son adresse IP. Il faut alors le faire tourner sur un serveur à adresse fixe.
 
 Pour chaque annonce, il garde :
 - la marque, le modèle, l'année, la version et le carburant ;
 - le kilométrage et les spécifications ;
 - le prix demandé et le prix barré ;
-- la ville, le lien et la photo (ni photo ni prix barré pour CarSwitch et ok.com).
+- la ville, le lien et la photo (ni photo ni prix barré pour CarSwitch, ok.com, dubizzle et YallaMotor).
 
-Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaît du site est marquée `gone`, avec la date de son départ (`gone_at`).
+Chaque nouveau prix est noté (table `resale_prices`). Une annonce qui disparaît du site est marquée `gone`, avec la date de son départ (`gone_at`) ; celles de dubizzle et de YallaMotor gardent seulement le jour où elles ont été vues.
 
 **L'estimation de la valeur de revente** (`src/compare.ts`). Les règles sont simples, pour qu'un acheteur puisse les vérifier à la main :
 - **Le même modèle, quelle que soit l'écriture :** « Range Rover Vogue HSE » et « Range Rover », « Patrol Platinum LE » et « Patrol », « Land Cruiser Prado » et « Prado », « C 63 AMG » et « C 63 », « 740i » et « 740 » sont le même modèle. Les mots qui ne nomment qu'une version (Platinum, Hybrid, GXR, LTZ…) sont laissés de côté.
 - **Les voitures identiques seulement :** le même modèle, à un an près, dans le même groupe de kilométrage : de 0 à 50 000 km, de 50 000 à 100 000, de 100 000 à 150 000, de 150 000 à 200 000, puis un seul groupe à partir de 200 000 km. Il en faut au moins deux : sinon, le prix moyen du modèle, puis une prévision (voir plus bas). Au-dessus de 200 000 km, un seul groupe, parce que beaucoup de voitures aux enchères y sont et peu d'annonces (une sur sept).
-- **L'historique :** les annonces parties du site depuis moins de 180 jours comptent encore : leur prix demandé était réel. Elles passent après les annonces en ligne, et la page les marque « Plus en vente ».
+- **L'historique :** les annonces parties du site depuis moins de 180 jours comptent encore : leur prix demandé était réel. Elles passent après les annonces en ligne, et la page les marque « Plus en vente ». Une annonce de dubizzle ou de YallaMotor compte 180 jours après la dernière fois qu'elle a été vue, et la page donne ce jour.
 - **L'ajustement :** chaque prix est ramené à l'année et au kilométrage du lot : 12 % par année d'écart, 1,5 % par tranche de 10 000 km, 15 % au plus pour le kilométrage. Les 12 % sont mesurés sur Cars24 (le même modèle d'une année à l'autre perd 12,7 % par an en moyenne).
-- **La valeur :** c'est la médiane de ces prix. La fourchette va du quart le plus bas au quart le plus haut à partir de quatre voitures, du prix le plus bas au plus haut en dessous. Une voiture importée vaut 15 % de moins, car les annonces sont des voitures GCC.
+- **La valeur :** c'est la médiane de ces prix. La fourchette va du quart le plus bas au quart le plus haut à partir de quatre voitures, du prix le plus bas au plus haut en dessous.
+- **Les voitures importées :** elles valent 15 % de moins qu'une voiture GCC. Le prix d'une annonce de voiture importée est donc d'abord ramené à celui d'une voiture GCC (divisé par 0,85), et la valeur d'un lot importé est baissée de 15 %. La page le dit, et marque l'annonce « Importée ».
 - **La confiance** (haute, moyenne ou faible) : haute avec au moins 6 voitures identiques, moyenne avec 3 à 5, faible avec 2. Elle baisse d'un niveau pour une voiture importée ou un antécédent (accident, assurance annulée). Elle est faible après une inondation, avec un moteur qui ne démarre pas, et à partir de 300 000 km. Avec une confiance faible, le verdict ne va jamais jusqu'à « bonne affaire ».
 - **Pas de valeur** pour une épave, une voiture sans papiers, sans moteur ou qui ne fonctionne pas : elle ne se compare pas à une voiture qui roule. Ni pour une voiture de deux ans ou plus dont le compteur indique moins de 1 000 km (`odd_km`) : elle est presque neuve, ou son compteur est faux. Un kilométrage inconnu, signalé faux, ou une faute de frappe (plus d'un million de kilomètres, ou plus de 125 000 km par an depuis sa construction : les taxis et les camionnettes aux enchères vont jusqu'à 122 000) ne permet que la prévision. Une annonce de revente dans ce cas n'est comparée à aucune voiture.
 
@@ -122,6 +122,17 @@ ok.com republie des annonces d'autres sites des Émirats, chacune sur sa page, a
 - **Leur place dans la prévision :** une annonce d'ok.com compte comme si elle était 3 ans plus loin qu'une voiture en vente. Elle n'entre donc parmi les 4 plus proches que si les voitures en vente sont peu nombreuses ou lointaines. Elle ne compte jamais comme une voiture identique, et ne dit rien des ventes récentes.
 - **La précision mesurée** le 22 décembre 2026 sur 629 voitures en vente de 52 modèles, avant la prudence. Avec les annonces d'ok.com seules : à moins de 18 % pour la moitié, 29 % pour trois sur quatre, 42 % pour neuf sur dix. Là où les voitures en vente sont toutes à 4 ans d'écart ou plus, elles ramènent la prévision de 17, 28 et 45 % à 15, 27 et 41 %.
 - **Ce que disent la page et l'extension :** « les 4 annonces du même modèle les plus proches (vieilles de quelques mois) », et la date de chaque annonce dans le détail du calcul.
+
+### Les annonces de dubizzle et de YallaMotor
+
+L'extension lit les annonces de la page que son visiteur a ouverte sur ces sites, et les envoie au serveur (`POST /api/listings`, voir [`server/README.md`](../server/README.md)). `src/ads.ts` les contrôle une par une, et elles se rangent avec les autres (table `resale`).
+
+- **Elles comptent comme celles de Cars24 et de CarSwitch** : voitures identiques, puis prévision. Leur prix n'est pas corrigé : pour la même voiture, ces sites demandent à peu près autant.
+- **L'adresse de l'annonce dit la voiture** (marque, modèle, numéro). Une adresse qui n'est pas celle d'une annonce de voiture d'occasion des Émirats est refusée, comme un titre qui contient un numéro de téléphone.
+- **Ce qui est gardé :** l'année, le kilométrage, le prix demandé, la version, l'origine (GCC ou importée), le carburant, la ville, le lien et le jour où elle a été vue. Rien sur le vendeur, ni description, ni photo.
+- **Laissées de côté :** une voiture accidentée, vendue en pièces ou pour l'export seulement ; un prix trop bas pour une voiture entière (moins de 10 000 AED jusqu'à 5 ans, de 5 000 jusqu'à 12 ans, de 2 000 au-delà) ; un kilométrage qui n'est pas croyable.
+- **Une même voiture en vente sur plusieurs sites ne compte qu'une fois** : même année, même kilométrage, à peu près le même prix.
+- **Ce qui manque :** `resale.wants` dit, pour une voiture sans assez de voitures comparées, le nom du modèle à chercher ; le serveur en tire la liste des modèles à ouvrir d'abord (`GET /api/wanted`).
 
 ## Réparations
 
@@ -259,5 +270,5 @@ La réponse brute du site est gardée avec chaque lot. Si le site change sa faç
 - **Ce que le site laisse vide :** le VIN et la finition ne sont jamais remplis ; le kilométrage et le carburant manquent souvent (« N/A »). Le collecteur ne peut pas les inventer.
 - **Acceptation du prix final :** les conditions des lots indiquent souvent « Conditional on provider's approval » : la vente au dernier prix dépend alors de l'accord du vendeur, et le site ne dit pas s'il l'a donné. Le champ `approved` du canal en direct est gardé, mais son sens n'est pas documenté.
 - **Prix de revente :** les sites de revente affichent des prix demandés, et non des prix de vente conclus. La valeur estimée est donc haute : un particulier ou un marchand revend souvent moins cher.
-- **Couverture :** Cars24 vend surtout des voitures récentes (2018 à 2026), alors qu'Emirates Auction vend surtout des voitures de 2004 à 2016. Le 17 décembre 2026, 636 voitures sur 2 084 avaient une valeur (409 avec les anciennes règles) ; 585 sont des épaves ou sans papiers, environ 430 n'ont pas d'annonce à moins de quatre ans, et environ 420 sont des modèles absents de Cars24 (Nissan Tiida, Mitsubishi Lancer, Toyota Hilux…). Pour les voitures plus anciennes, il faudrait une autre source : dubizzle (fermé aux robots) ou une API de cotes sous licence, comme celle de GCC Car Deals.
+- **Couverture :** Cars24 vend surtout des voitures récentes (2018 à 2026), alors qu'Emirates Auction vend surtout des voitures de 2004 à 2016. Le 17 décembre 2026, 636 voitures sur 2 084 avaient une valeur (409 avec les anciennes règles) ; 585 sont des épaves ou sans papiers, environ 430 n'ont pas d'annonce à moins de quatre ans, et environ 420 sont des modèles absents de Cars24 (Nissan Tiida, Mitsubishi Lancer, Toyota Hilux…). Pour les voitures plus anciennes, les autres sources comptent : ok.com, et les annonces de dubizzle et de YallaMotor que l'extension envoie.
 - **Fonctionnement en continu :** il faut une machine toujours allumée, par exemple un petit serveur. Le serveur Raynlens (`server/`) y fait tourner la collecte.

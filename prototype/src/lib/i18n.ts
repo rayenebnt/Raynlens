@@ -69,7 +69,7 @@ const en = {
   'plan.label': 'Your account, {plan} plan',
   soon: 'Not in this prototype yet.',
   'foot.tag': 'Car auction insights',
-  'foot.legal': 'Indicative estimates. Independent service, not affiliated with auction houses.',
+  'foot.legal': 'Indicative estimates. Independent service, not affiliated with auction houses or used-car sites.',
   'foot.proto':
     'Prototype with real data from Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Cars24, CarSwitch and ok.com, collected on {date}. No payment is taken.',
 
@@ -187,7 +187,7 @@ const en = {
   'b.title': 'How we got these numbers',
   'b.resale': 'Resale value',
   'b.resaleHow':
-    "Median asking price of {n|one:# identical car|other:# identical cars} for sale on Cars24 and CarSwitch: {name} from {y1} to {y2}, {kms}. Each price is brought to this car's year and mileage. Range: {low} to {high}.",
+    "Median asking price of {n|one:# identical car|other:# identical cars} for sale on {sites}: {name} from {y1} to {y2}, {kms}. Each price is brought to this car's year and mileage. Range: {low} to {high}.",
   'b.compsCap': 'Identical cars for sale',
   'th.listing': 'Listing',
   'th.year': 'Year',
@@ -274,7 +274,7 @@ const fr: Record<Key, string> = {
   'plan.label': 'Votre compte, formule {plan}',
   soon: "Pas encore dans cette maquette.",
   'foot.tag': 'Car auction insights',
-  'foot.legal': 'Estimations indicatives. Service indépendant, non affilié aux maisons de vente.',
+  'foot.legal': "Estimations indicatives. Service indépendant, non affilié aux maisons de vente ni aux sites d'occasion.",
   'foot.proto':
     "Maquette avec les vraies données d'Emirates Auction, de Marhaba, d'Al Wataneya, d'Al Qaryah, de PLC Auction, de Cars24, de CarSwitch et d'ok.com, relevées le {date}. Aucun paiement n'est encaissé.",
 
@@ -392,7 +392,7 @@ const fr: Record<Key, string> = {
   'b.title': 'Le détail du calcul',
   'b.resale': 'Valeur de revente',
   'b.resaleHow':
-    "Médiane des prix demandés pour {n|one:# voiture identique|other:# voitures identiques} en vente sur Cars24 et CarSwitch : {name} de {y1} à {y2}, {kms}. Chaque prix est ramené à l'année et au kilométrage de celle-ci. Fourchette : {low} à {high}.",
+    "Médiane des prix demandés pour {n|one:# voiture identique|other:# voitures identiques} en vente sur {sites} : {name} de {y1} à {y2}, {kms}. Chaque prix est ramené à l'année et au kilométrage de celle-ci. Fourchette : {low} à {high}.",
   'b.compsCap': 'Voitures identiques en vente',
   'th.listing': 'Annonce',
   'th.year': 'Année',
@@ -507,6 +507,8 @@ export interface Fmt {
   spct(x: number): string;
   /** A signed number without its unit, for a table: +2,500 · −3,400 */
   signed(n: number): string;
+  /** Names, as a sentence lists them: Cars24, CarSwitch and dubizzle · Cars24, CarSwitch et dubizzle */
+  list(names: string[]): string;
 }
 
 /** An amount whose currency may go to the next line in a narrow column (« 14 755 » then « AED »), its figure never cut. */
@@ -527,6 +529,7 @@ export function makeFmt(lang: Lang): Fmt {
   const monf = new Intl.DateTimeFormat(LOCALE[lang], { month: 'short', timeZone: 'UTC' });
   const myf = new Intl.DateTimeFormat(LOCALE[lang], { month: 'long', year: 'numeric', timeZone: 'UTC' });
   const longf = new Intl.DateTimeFormat(LOCALE[lang], { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Asia/Dubai' });
+  const lf = new Intl.ListFormat(LOCALE[lang], { type: 'conjunction' });
   const noDot = (x: string) => x.replace(/\.$/, '');
   const signOf = (n: number, sign?: boolean) => (n < 0 ? '−' : sign && n > 0 ? '+' : '');
   // In Arabic, a signed number or a percentage stays left to right inside the sentence (an isolate),
@@ -555,6 +558,7 @@ export function makeFmt(lang: Lang): Fmt {
     month: (ms) => noDot(monf.format(new Date(ms))),
     monthYear: (ms) => myf.format(new Date(ms)),
     long: (ms) => longf.format(new Date(ms)),
+    list: (names) => lf.format(names),
     rate: (x) => (lang === 'fr' ? `${p1.format(x * 100)} %` : iso(`${p1.format(x * 100)}%`)),
     signed: (n) => {
       const s = signOf(n, true) + nf.format(Math.abs(Math.round(n)));

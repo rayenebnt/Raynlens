@@ -76,7 +76,7 @@ import { RESALE_NAMES, type AverageUsed, type ForecastUsed } from '../../lib/sna
 import { sameAs } from '../../lib/same';
 
 // The pieces of the car analysis (screen 4), from the lot page at its auction house and the identical cars for sale on the
-// resale sites (Cars24, CarSwitch), or the closest ones (ok.com's too).
+// resale sites (lib/lot.ts ResaleSource), or the closest ones (ok.com's too).
 // Inside <Locked on>, the paid figures blur and the advice gives way to the free analysis and the offers (screen 5).
 // A car without a resale value has no analysis to lock, unless its max bid comes from other auctions (UsualVerdict): its
 // page shows the lot's facts, fees and deposit.
@@ -1296,7 +1296,7 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
         ) : (
           <p className="blk__how">
             <Tpl
-              text={t('b.resaleHow', { n: car.compsTotal, ...sameAs(car, t, f), low: '{low}', high: '{high}' })}
+              text={t('b.resaleHow', { n: car.compsTotal, ...sameAs(car, t, f), sites: sitesOf(car, t, f), low: '{low}', high: '{high}' })}
               parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
             />
           </p>
@@ -1323,8 +1323,9 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
               parts={AVERAGE_CREDIT}
             />
           ) : (
-            t('b.compsSrc', { sites: sitesOf(car, t) })
+            t('b.compsSrc', { sites: sitesOf(car, t, f) })
           )}
+          {importedAmong(car, car.comps) && ` ${t('b.compImpHow')}`}
         </p>
       </div>
 
@@ -1709,8 +1710,8 @@ export function Deposit({ car }: { car: Car }) {
   );
 }
 
-/** The listings (Cars24, CarSwitch, ok.com) this value comes from, those of identical cars, or for a forecast the closest
- *  ones, closest first; each opens its page. */
+/** The listings this value comes from, those of identical cars, or for a forecast the closest ones, closest first; each opens
+ *  its page. */
 export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; id?: string; all?: boolean }) {
   const { t } = useApp();
   const locked = useLocked();
@@ -1735,7 +1736,7 @@ export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; 
         </thead>
         <tbody>
           {car.comps.slice(0, rows).map((c) => (
-            <CompRow key={c.id} c={c} />
+            <CompRow key={`${c.source}-${c.id}`} c={c} />
           ))}
         </tbody>
       </table>
@@ -1842,15 +1843,37 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
 }
 
 /** An identical car no longer for sale: marked sold by its site, or gone from it. */
-export const goneText = (c: Comp, t: T) => (c.sold ? t('b.compSold') : c.gone ? t('b.compGone') : null);
+const goneText = (c: Comp, t: T) => (c.sold ? t('b.compSold') : c.gone ? t('b.compGone') : null);
+
+/** Some of these compared cars were imported, and the auction's was not: their prices are brought up, which is to be said. An
+ *  imported auction car says so itself (its value's notes). */
+export const importedAmong = (car: Pick<Car, 'valueNotes'>, comps: Comp[]) => !car.valueNotes.includes('imported') && comps.some((c) => c.imported);
+
+/** Where a compared car is for sale, and what to know of its listing: its site and city, whether the car was imported, the
+ *  month of an old ad, the day an ad was last seen, whether it left its site. */
+export const listingOf = (c: Comp, t: T, f: Fmt): string[] =>
+  [
+    RESALE_NAMES[c.source],
+    c.city,
+    c.imported && t('b.compImported'),
+    c.posted && f.monthYear(Date.parse(c.posted)),
+    c.seen && t('b.compSeen', { day: f.date(c.seen) }),
+    goneText(c, t),
+  ].filter((x): x is string => !!x);
+
+/** Short facts on one line, that a narrow column cuts between two of them; each keeps its own direction. */
+export const InLine = ({ of }: { of: string[] }) =>
+  of.map((x, i) => (
+    <Fragment key={i}>
+      {i > 0 && ' · '}
+      <bdi className="fact">{x}</bdi>
+    </Fragment>
+  ));
 
 export function CompRow({ c }: { c: Comp }) {
   const { t, f } = useApp();
-  // Its site and city, its month when it is an old one; a listing that left the site says so. The same car under another
-  // name says that name first.
-  const site = RESALE_NAMES[c.source];
-  const name = [c.model, c.variant].filter(Boolean).join(' · ') || site;
-  const where = [site, c.city, c.posted && f.monthYear(Date.parse(c.posted)), goneText(c, t)].filter(Boolean);
+  // The same car under another name says that name first.
+  const name = [c.model, c.variant].filter(Boolean).join(' · ') || RESALE_NAMES[c.source];
   return (
     <tr className={cx(c.gone && 'is-gone')}>
       <td className="c-name">
@@ -1860,12 +1883,7 @@ export function CompRow({ c }: { c: Comp }) {
           </b>
         </Out>
         <small>
-          {where.map((w, i) => (
-            <Fragment key={i}>
-              {i > 0 && ' · '}
-              <bdi>{w}</bdi>
-            </Fragment>
-          ))}
+          <InLine of={listingOf(c, t, f)} />
         </small>
       </td>
       <td className="c-year num">{c.year}</td>

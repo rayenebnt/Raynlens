@@ -9,9 +9,8 @@ import { approx, BandChip, BandIcon, Icon, More, SpecsTag } from '../components/
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
 import { AVERAGE_CREDIT, basisText, CREDIT_KEYS } from '../components/average';
-import { goneText, heavyWords, MoreButton, Out, useMore } from './car/parts';
+import { heavyWords, importedAmong, InLine, listingOf, MoreButton, Out, useMore } from './car/parts';
 import { houseShort } from '../lib/house';
-import { RESALE_NAMES } from '../lib/lot';
 
 // The sale being played, lot by lot (lib/run.ts), shown two ways that go together:
 //   the band under the top bar, on every page but those where the board is: the next lots to close pass by, each at its
@@ -779,9 +778,9 @@ function LiveComps({ car }: { car: Car }) {
       {rows.length > 0 && (
         <ul className="rreps__list" id={id}>
           {rows.map((x) => {
-            const where = [x.model, x.variant, RESALE_NAMES[x.source], x.city, x.posted && f.monthYear(Date.parse(x.posted)), goneText(x, t)].filter(Boolean);
+            const names = [x.model, x.variant].filter((n): n is string => !!n);
             return (
-              <li key={x.id} className={cx(x.gone && 'is-gone')}>
+              <li key={`${x.source}-${x.id}`} className={cx(x.gone && 'is-gone')}>
                 <span>
                   <Out className="rcomps__link" href={x.url}>
                     <b className="num">
@@ -789,7 +788,7 @@ function LiveComps({ car }: { car: Car }) {
                     </b>
                   </Out>
                   <small>
-                    <bdi>{where.join(' · ')}</bdi>
+                    <InLine of={[...names, ...listingOf(x, t, f)]} />
                   </small>
                 </span>
                 <span className="rcomps__price num">
@@ -802,7 +801,12 @@ function LiveComps({ car }: { car: Car }) {
         </ul>
       )}
       <MoreButton more={more} controls={id} />
-      {rows.length > 0 && <p className="rreps__how">{t('run.compsHow')}</p>}
+      {rows.length > 0 && (
+        <p className="rreps__how">
+          {t('run.compsHow')}
+          {importedAmong(c, rows) && ` ${t('b.compImpHow')}`}
+        </p>
+      )}
       {c.average && (
         <p className="rreps__how">
           <Tpl text={t('av.foot', CREDIT_KEYS)} parts={AVERAGE_CREDIT} />
