@@ -523,6 +523,53 @@ svg {
   font-size: 11.5px;
 }
 
+/* Al Qaryah: while the photos of a sale are added, at the foot of the window (content.ts, drawBar). */
+.bar {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px 12px;
+  width: min(460px, 100vw - 32px);
+  min-height: 60px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+  font: 500 14.5px/1.35 var(--font);
+  text-align: start;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+  pointer-events: auto;
+}
+.bar .logo {
+  width: 24px;
+  height: 24px;
+}
+.bar__t {
+  margin: 0;
+}
+.bar progress {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 4px;
+  border: 0;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+  appearance: none;
+}
+.bar progress::-webkit-progress-bar {
+  background: var(--line);
+}
+.bar progress::-webkit-progress-value {
+  background: var(--accent);
+}
+.ph > svg {
+  align-self: center;
+  margin-top: 0;
+  color: var(--accent);
+}
+
 /* Under the photos of a narrower window, the box runs the page's width: the four figures side by side, and a button of
    its own size. */
 .box {

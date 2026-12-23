@@ -93,10 +93,39 @@ const PAGE = /^https:\/\/(?:www\.)?alqaryahauction\.com\/(?:ar\/)?vehicle-detail
 const SOON_MS = 90 * 86_400_000;
 const AGO_MS = 2 * 86_400_000;
 
-/** Its picture server. It holds each photo at any size: the size is part of the address, before the photo's own path. */
-const PHOTO = /^https:\/\/d38ysq0a2r9nxs\.cloudfront\.net\/(?:fit-in\/\d{2,4}x\d{2,4}\/)?(assets\/\d{4}\/\d{1,2}\/\d{1,2}\/[\w.-]{1,120}\.jpe?g)$/i;
+/** Its picture server. */
+export const AQ_PHOTOS = 'd38ysq0a2r9nxs.cloudfront.net';
+/**
+ * A photo there. It holds each one at any size: the size and the other settings are part of the address, before the photo's
+ * own path. The picture its site shows in place of a photo ("default-…") is none.
+ */
+const PHOTO = new RegExp(
+  `^https://${AQ_PHOTOS.replaceAll('.', '\\.')}/(?!.*(?:/\\.\\.?/|%2[ef]))` +
+    '(?:(?:(?:adaptive-|full-)?fit-in|smart|-?\\d{0,4}x-?\\d{0,4}|filters:[\\w:(),.%-]{1,120})/)*' +
+    "((?:[\\w.%()+~-]{1,80}/){0,8}(?!default)[\\w.%()+~-]{1,160}\\.jpe?g)$",
+  'i',
+);
 /** What tells a photo from another, whatever the size asked: its own path. */
 export const aqPhotoPath = (url: string): string => PHOTO.exec(url)?.[1] ?? url;
+
+/**
+ * The shape of the first photo address of a request that is not taken, to be told of it: its figures all alike, and no word
+ * that could be a chassis number. Null when all are taken.
+ */
+export function aqPhotoOdd(data: unknown): string | null {
+  const cars = (data as { cars?: unknown } | null)?.cars;
+  if (!Array.isArray(cars)) return null;
+  for (const v of cars.slice(0, AQ_MAX_CARS)) {
+    const photo = (v as { photo?: unknown } | null)?.photo;
+    if (typeof photo === 'string' && photo && !PHOTO.test(photo))
+      return photo
+        .slice(0, 200)
+        .replace(/[^\x21-\x7e]/g, '?')
+        .replace(/(?<![a-z0-9])(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{8,}(?![a-z0-9])/gi, 'x')
+        .replace(/\d/g, '9');
+  }
+  return null;
+}
 
 /** The sale as the extension sends it; null when it gives no date a sale can have. */
 function saleIn(v: unknown, now: number): AqSale | null {

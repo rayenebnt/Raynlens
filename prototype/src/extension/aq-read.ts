@@ -5,7 +5,7 @@
 // The labels are known in English. In another language (the site's Arabic pages, a page the browser translated), the rows
 // of the sheet are found by their place, once two of them are what the page's own data say (the lot number and the body).
 
-import { aqPageOf, isAqPhoto, type AqPage } from './aq';
+import { aqPageOf, aqPhotoOf, isAqPhoto, type AqPage } from './aq';
 
 /** The sale a car goes to. */
 export interface AqSale {
@@ -211,8 +211,8 @@ function startOf(left: string | undefined, date: string | undefined, now: number
 /** The address of the first of these pictures that is a car's photo: until it is loaded, another picture stands in. */
 function photoIn(images: Iterable<HTMLImageElement>): string | null {
   for (const image of images) {
-    const src = image.currentSrc || image.src;
-    if (isAqPhoto(src)) return src;
+    const photo = aqPhotoOf(image);
+    if (photo) return photo;
   }
   return null;
 }

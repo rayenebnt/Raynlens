@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCarOf, aqCarsOf, aqName, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
+import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCarOf, aqCarsOf, aqName, aqPhotoOdd, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
 import { indexListings } from '../src/compare.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { aqPhotoName } from '../src/sheets.ts';
@@ -129,7 +129,24 @@ test("the address of a car's photo, on the house's picture server only; another 
   assert.match(aqPhotoName(5, PHOTO), /^aq-5-[0-9a-f]{10}\.jpg$/);
   for (const photo of [
     PHOTO.replace('https:', 'http:'), PHOTO.replace('d38ysq0a2r9nxs', 'example'), PHOTO.replace('.jpeg', '.svg'), `${PHOTO}?x=1`, PHOTO.replace('/2026/', '/../'), 'data:image/jpeg;base64,AA', 7,
+    // What its site shows until a car's photo is loaded, or in its place.
+    'https://alqaryahauction.com/assets/images/default-car123.jpg', PHOTO.replace('100-myFile-200', 'default-car123'),
   ]) assert.equal(car({ photo }).photo, null, String(photo));
+  // The settings its picture server takes, whatever they are; the photo is the same.
+  for (const settings of ['320x240', 'fit-in/0x300', 'fit-in/400x225/filters:quality(80)', 'fit-in/400x225/filters:format(webp):quality(75)', '300x200/smart'])
+    assert.equal(aqPhotoName(5, car({ photo: PHOTO.replace('fit-in/1200x675', settings) }).photo!), aqPhotoName(5, PHOTO), settings);
+  // Another folder of it.
+  const other = PHOTO.replace('assets/2026/12/19/100-myFile-200.jpeg', 'uploads/cars/A%20car%20(2).JPG');
+  assert.equal(car({ photo: other }).photo, other);
+});
+
+test('a photo address that is not taken: only its shape is told', () => {
+  const of = (...photos: unknown[]) => aqPhotoOdd({ cars: photos.map((photo) => sent({ photo })) });
+  assert.equal(of(PHOTO, null, undefined, '', 7), null);
+  assert.equal(of(PHOTO, 'https://cdn.example/2026/12/100-myFile.png?v=2'), 'https://cdn.example/9999/99/999-myFile.png?v=9');
+  assert.equal(of('https://cdn.example/a/1HGCM82633A004352/front.webp'), 'https://cdn.example/a/x/front.webp');
+  assert.equal(of(`https://cdn.example/${'a'.repeat(400)}`)?.length, 200);
+  for (const data of [null, {}, { cars: 5 }, { cars: [null, 7, {}] }]) assert.equal(aqPhotoOdd(data), null);
 });
 
 test('the cars of a request', () => {

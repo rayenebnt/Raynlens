@@ -144,7 +144,7 @@ export function createPhotos(
     },
 
     /** Where the site finds the photo of a car of Al Qaryah, or null when none was seen. */
-    spotOfAq(car: AqKept): PhotoSpot | null {
+    spotOfAq(car: Pick<AqKept, 'lot' | 'photo'>): PhotoSpot | null {
       const name = car.photo ? aqPhotoName(car.lot, car.photo) : null;
       return name && !none.has(name) ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
     },

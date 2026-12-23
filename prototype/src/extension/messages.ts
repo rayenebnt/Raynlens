@@ -60,7 +60,7 @@ export type Message =
   /** Content script → worker: the compact data of every lot (lite.ts). */
   | { type: 'rl:lite' }
   /** Content script → worker: what these cars of Al Qaryah are worth (aq-store.ts). Its answer is the compact data of
-   *  those cars alone, or null when there is none. */
+   *  those cars alone, with the ones the site has a photo of, or null when there is none. */
   | { type: 'rl:estimate'; cars: AqSeen[] }
   /** Panel → content script: open the page of this car of Al Qaryah, from its card: the card has no address. */
   | { type: 'rl:open-card'; id: string }

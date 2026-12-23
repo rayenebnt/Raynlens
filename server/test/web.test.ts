@@ -235,8 +235,10 @@ test('an estimate asks for cars, a page of them at most', async () => {
 
 test("with the site's access code, the cars the extension reads are kept, and join the site's", async () => {
   const own = openStore(':memory:');
-  const sale = createFeed(own, () => null);
-  const locked = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const photoOf = (c: { lot: number; photo: string | null }) => (c.photo && !c.photo.includes('/13/') ? { sheet: `photos/lot/aq-${c.lot}.jpg`, x: 0, y: 0 } : null);
+  const sale = createFeed(own, () => null, undefined, undefined, undefined, photoOf);
+  const said: string[] = [];
+  const locked = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, siteDir: site, log: (m) => said.push(m), status: () => ({ ok: true }) });
   const at = await locked.listen(0, '127.0.0.1');
   const there = `http://127.0.0.1:${at.port}`;
   const told: unknown[] = [];
@@ -245,7 +247,9 @@ test("with the site's access code, the cars the extension reads are kept, and jo
     const cars = [aqCar(701, { vin: 'SECRET-VIN', sale: { at: new Date(Date.now() + 86_400_000).toISOString(), place: 'ACA - Ind 2', own: true } }), aqCar(702)];
     assert.equal((await ask(JSON.stringify({ cars }), {}, there)).status, 401);
     assert.equal(own.lastAqSeenAt(), null, 'without the code, nothing is kept');
-    assert.equal((await ask(JSON.stringify({ cars }), { 'X-Raynlens-Key': 'K7QM-2XPF' }, there)).status, 200);
+    const first = await ask(JSON.stringify({ cars }), { 'X-Raynlens-Key': 'K7QM-2XPF' }, there);
+    assert.equal(first.status, 200);
+    assert.deepEqual(((await first.json()) as { photos: number[] }).photos, [], 'none has a photo yet');
     const res = await fetch(`${there}/api/lots`, { headers: { 'X-Raynlens-Key': 'K7QM-2XPF' } });
     const text = await res.text();
     assert.doesNotMatch(text, /SECRET/);
@@ -253,6 +257,15 @@ test("with the site's access code, the cars the extension reads are kept, and jo
     assert.deepEqual(snap.lots.map((l) => [l.house, l.id]), [['aq', 701]], 'a car whose sale is not known waits');
     assert.deepEqual([snap.alqaryah?.cars, snap.alqaryah?.sales.length], [1, 1]);
     assert.equal(told.length, 1);
+    // Their photos, seen later: the answer says which cars the site has one of. The address of another host is not taken, its
+    // shape told once; a file found to be no photo does not count.
+    const photo = (path: string) => `https://d38ysq0a2r9nxs.cloudfront.net/fit-in/400x225/assets/2026/12/${path}.jpeg`;
+    const seen = [aqCar(701, { photo: photo('19/701') }), aqCar(702, { photo: photo('13/702') }), aqCar(703, { photo: 'https://cdn.example/703.png' }), aqCar(704)];
+    for (let i = 0; i < 2; i++) {
+      const again = await ask(JSON.stringify({ cars: seen }), { 'X-Raynlens-Key': 'K7QM-2XPF' }, there);
+      assert.deepEqual(((await again.json()) as { photos: number[] }).photos, [701]);
+    }
+    assert.deepEqual(said, ['web: a photo address of Al Qaryah that is not taken: https://cdn.example/999.png']);
   } finally {
     await locked.close();
     own.close();

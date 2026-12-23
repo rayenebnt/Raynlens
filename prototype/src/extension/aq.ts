@@ -39,10 +39,16 @@ export function aqPageOf(url: string | null | undefined): AqPage | null {
   }
 }
 
-/** A photo of its picture server, at any size, as the server takes it (collector/src/alqaryah.ts). The site shows another
- *  picture until a car's own is loaded. */
-const PHOTO = /^https:\/\/d38ysq0a2r9nxs\.cloudfront\.net\/(?:fit-in\/\d{2,4}x\d{2,4}\/)?assets\/\d{4}\/\d{1,2}\/\d{1,2}\/[\w.-]{1,120}\.jpe?g$/i;
-export const isAqPhoto = (url: unknown): url is string => typeof url === 'string' && PHOTO.test(url);
+/** The photo of a car, by its address: the site keeps them on a server of their own. What it shows until one is loaded, or in
+ *  its place, is not one: a picture of the site itself, "default-…". The Raynlens server knows the photo server, and has the
+ *  last word (collector/src/alqaryah.ts). */
+const PHOTO = /^https:\/\/(?!(?:www\.)?alqaryahauction\.com\/)[^\s"'<>\\]{1,400}$/i;
+export const isAqPhoto = (url: unknown): url is string => typeof url === 'string' && PHOTO.test(url) && !/\/default[^/]*$/i.test(url);
+/** The photo an image shows, or will once it is loaded: the site just gave it its address. Null when it is another picture. */
+export const aqPhotoOf = (image: HTMLImageElement): string | null => [image.currentSrc, image.src].find(isAqPhoto) ?? null;
+
+/** The most cars asked for at once: the whole of a large sale. */
+export const MOST_CARS = 600;
 
 /** The key of a car of Al Qaryah: aq-<its lot number>. */
 export const aqKey = (lot: number) => `aq-${lot}`;

@@ -82,6 +82,8 @@ export interface Lite {
   lots: Record<string, LiteLot>;
   /** Al Wataneya's id of each of its vehicles (its pages' ?obj=…), lower case: the key of the car in `lots`. */
   aw: Record<string, string>;
+  /** Al Qaryah: of the cars asked for, those the Raynlens site has a photo of, by key; left out when the server does not say. */
+  pics?: string[];
 }
 
 /** As the site explains a value of low confidence (screens/car/parts.tsx, watchText). */

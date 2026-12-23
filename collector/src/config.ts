@@ -28,6 +28,7 @@ export const config = {
    * check in place of its cars after some twenty-five to thirty pages in a few minutes, and the reading stopped there.
    * ok.com's pages, ten seconds apart (OK_GAP_MS).
    */
+  /** Al Qaryah's photo server (AQ_PHOTO_GAP_MS). */
   gapByHost: {
     'cdn.emiratesauction.com': num('EA_CDN_GAP_MS', 250),
     'marhabaauctions.com': num('MH_GAP_MS', 2000),
@@ -37,6 +38,7 @@ export const config = {
     'prod-hcltx.et.ae': num('AW_GAP_MS', 2000),
     'carswitch.com': num('CS_GAP_MS', 25_000),
     'ae.ok.com': num('OK_GAP_MS', 10_000),
+    'd38ysq0a2r9nxs.cloudfront.net': num('AQ_PHOTO_GAP_MS', 500),
   } as Record<string, number>,
   /** PROTOTYPE_DIR: the prototype that `npm run snapshot` feeds with the collected data. */
   prototypeDir: process.env.PROTOTYPE_DIR ?? fileURLToPath(new URL('../../prototype', import.meta.url)),

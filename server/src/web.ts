@@ -20,7 +20,7 @@ import type { AddressInfo } from 'node:net';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
-import { aqCarsOf } from '../../collector/src/alqaryah.ts';
+import { aqCarsOf, aqPhotoOdd } from '../../collector/src/alqaryah.ts';
 import { bodyOf, type AccountRoutes, type Reply } from './account-routes.ts';
 import type { Access, PubChange } from './access.ts';
 import type { Admin } from './admin.ts';
@@ -154,6 +154,8 @@ export function createWeb(o: WebOptions) {
   const files = new Map<string, Packed & { mtime: number; type: string }>();
   const followers = new Set<ServerResponse>();
   const mayEstimate = hourly(ESTIMATES_PER_HOUR);
+  /** The shapes of the photo addresses not taken, told in the log already. */
+  const odds = new Set<string>();
 
   function send(req: IncomingMessage, res: ServerResponse, status: number, headers: Record<string, string>, body: Buffer | string = '') {
     const buf = typeof body === 'string' ? Buffer.from(body) : body;
@@ -191,8 +193,9 @@ export function createWeb(o: WebOptions) {
   /**
    * The cars the extension read on a page of Al Qaryah (collector alqaryah.ts), as the lots of /api/lots: with their
    * figures, or without for a viewer who has no paid plan. A site with an access code lets in only those it was given to:
-   * the cars they send are kept, and join the site's (feed.estimate). From just anyone, on an open site, nothing is. Neither
-   * is written in the log.
+   * the cars they send are kept, and join the site's (feed.estimate), and the answer says which of them it has a photo of.
+   * From just anyone, on an open site, nothing is kept. Neither is written in the log, but the shape of a photo's address
+   * the site does not know (aqPhotoOdd), once.
    */
   async function estimate(req: IncomingMessage, res: ServerResponse, url: URL) {
     const no = (status: number, error: string) => {
@@ -204,15 +207,23 @@ export function createWeb(o: WebOptions) {
     const body = await bodyOf(req, ESTIMATE_BYTES);
     if (!body) return json(req, res, 413, { error: 'too_large' });
     let cars: ReturnType<typeof aqCarsOf> = null;
+    let odd: string | null = null;
     try {
-      cars = aqCarsOf(JSON.parse(body.toString('utf8')));
+      const data: unknown = JSON.parse(body.toString('utf8'));
+      cars = aqCarsOf(data);
+      odd = aqPhotoOdd(data);
     } catch {
       // Not JSON: no cars.
     }
     if (!cars) return json(req, res, 400, { error: 'body' });
-    const found = o.feed.estimate(cars, key !== '');
+    if (odd && !odds.has(odd) && odds.size < 20) {
+      odds.add(odd);
+      o.log(`web: a photo address of Al Qaryah that is not taken: ${odd}`);
+    }
+    const kept = key !== '';
+    const found = o.feed.estimate(cars, kept);
     const whole = !acc || acc.routes.viewerOf(req, url).full;
-    json(req, res, 200, { lots: whole ? found : found.map((l) => acc.access.estimated(l)) });
+    json(req, res, 200, { lots: whole ? found : found.map((l) => acc.access.estimated(l)), ...(kept ? { photos: o.feed.pictured(cars.map((c) => c.lot)) } : {}) });
   }
 
   function live(req: IncomingMessage, res: ServerResponse, url: URL) {

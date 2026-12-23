@@ -10,14 +10,16 @@
 // Wataneya, the page's address and the highest bid a vehicle's page shows, never who made it: the box rates the car at
 // it or, with no bid yet, gives the highest bid to make. The Raynlens server does not read Al Qaryah's site: the facts of
 // the cars its page shows, their sale and the address of their photo go to it (aq-read.ts: never the chassis number, nor
-// anything of the visitor). It says what they are worth, and keeps them for the Raynlens site.
+// anything of the visitor). It says what they are worth, and keeps them for the Raynlens site. That site loads a car's photo
+// only once it shows: at the reader's click, those of the whole sale are brought into view, then sent too (addPhotos).
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
 import { awObjOf, isAwUrl } from './aw';
-import { aqKey, isAqUrl } from './aq';
+import { aqKey, isAqUrl, MOST_CARS } from './aq';
 import { readAq, type AqRead } from './aq-read';
+import { groupsOf, passStrip } from './aq-strip';
 import { atPrebid, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type Message, type PageInfo, type PanelAsk, type Room } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
@@ -402,7 +404,7 @@ function readAqLot(): LotRead {
   return { bid: aq.car?.start ?? null, bids: null, spot: aq.car && aq.car.lot === told ? spot : null, narrow: false };
 }
 
-/** The cars of an Al Qaryah page with their photo. Those its carousel hides for now are marked too: it turns by itself. */
+/** The cars of an Al Qaryah page with their photo. Those its strip hides for now are marked too: its arrows bring them. */
 const readAqCards = (): CardRead[] => aq.cards.map(({ seen, photo }) => ({ id: aqKey(seen.lot), bid: seen.start, photo }));
 
 /** From the side panel: the page of a car of the page's cards. The card has no address: its « Details » button opens it, as
@@ -526,6 +528,7 @@ const OWNER = 'data-raynlens';
 const token = Math.random().toString(36).slice(2);
 const BADGE = 'raynlens-badge';
 const BOX = 'raynlens-box';
+const BAR = 'raynlens-bar';
 
 /** After the extension is reloaded or updated, the copy already in the page can no longer reach it. */
 const alive = () => {
@@ -589,6 +592,10 @@ const TROPHY_SVG =
   '<path d="M8 4.5h8v5a4 4 0 0 1-8 0z"/><path d="M8 6.5H5.5a2.5 2.5 0 0 0 2.6 3.4M16 6.5h2.5a2.5 2.5 0 0 1-2.6 3.4"/><path d="M12 13.5v3.5M8.5 19.5h7l-.8-2.5H9.3z"/></svg>';
 const NEXT_SVG =
   '<svg class="next" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>';
+/** Al Qaryah: the photos of a sale. */
+const PHOTO_SVG =
+  '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">' +
+  '<path d="M3.5 7.5h4l1.6-2.5h5.8l1.6 2.5h4v11.5h-17z"/><circle cx="12" cy="13" r="3.4"/></svg>';
 /** Same length and shape, made-up digits: the real figure is never in the page (components/lock.tsx). */
 const lookAlike = (s: string) => s.replace(/\d/g, (_, i: number) => '86429753'[i % 8]);
 /** A figure as the buyer may see it, escaped: as it is, or locked, a blurred look-alike that says it is hidden. */
@@ -857,6 +864,7 @@ function boxAfter(spot: Element, narrow: boolean): HTMLElement {
     const button = (e.target as Element).closest?.('button');
     if (!button) return;
     if (button.classList.contains('open')) openPanel();
+    else if (button.dataset.do === 'photos') void addPhotos();
     else if (button.dataset.ask === 'won' && button.dataset.car) openPanel({ kind: 'won', car: button.dataset.car });
     else if (button.dataset.ask === 'bought') openPanel({ kind: 'bought' });
   });
@@ -1128,7 +1136,7 @@ function boxHtml(id: string, read: LotRead): string {
   }
   return (
     `<section class="box is-${!m || m.noBid ? 'none' : m.band}${m && m.band !== 'none' && state.fx !== 'off' && isWin(id, m) ? ' is-glow' : ''}" ${langAttrs()} aria-label="${esc(t('x.boxLabel'))}">` +
-    `${top}${button}<p class="legal">${esc(t('x.legal'))}</p></section>`
+    `${top}${button}${photosHtml()}<p class="legal">${esc(t('x.legal'))}</p></section>`
   );
 }
 
@@ -1158,24 +1166,37 @@ const AGAIN_MS = 3 * 60_000;
 /** After no answer. */
 const RETRY_MS = 30_000;
 /** A list shows its photos as they come into view, and the strip under a car a few at each turn: they go together. */
-const PHOTOS_MS = 20_000;
-/** The most cars asked for at once (aq-store.ts): the page's own car first. */
-const AT_ONCE = 150;
+const PHOTOS_MS = 3_000;
+/** The look at the page that sends those that wait. */
+let waiting = 0;
+/** The answer to the last question asked. */
+let answer: Promise<void> = Promise.resolve();
 
-/** Asks the worker what the cars of an Al Qaryah page are worth, when they change, show their photo or their answer is old. */
+/** Asks the worker what the cars of an Al Qaryah page are worth, the page's own car first, when they change, show their photo
+ *  or their answer is old. */
 function askWorth() {
-  const cars = [...(aq.car ? [aq.car] : []), ...aq.cards.map((c) => c.seen)].slice(0, AT_ONCE);
+  const cars = [...(aq.car ? [aq.car] : []), ...aq.cards.map((c) => c.seen)].slice(0, MOST_CARS);
   const facts = JSON.stringify(cars, (key, value: unknown) => (key === 'photo' ? undefined : value));
   const photos = cars.map((c) => c.photo ?? '').join(' ');
   const now = Date.now();
-  if (!cars.length || (facts === asked && now < holds && (photos === pictured || now < pictures))) return;
+  if (!cars.length) return;
+  if (facts === asked && now < holds) {
+    if (photos === pictured) return;
+    if (now < pictures) {
+      waiting ||= window.setTimeout(() => {
+        waiting = 0;
+        schedule();
+      }, pictures - now);
+      return;
+    }
+  }
   asked = facts;
   holds = now + AGAIN_MS;
   pictured = photos;
   pictures = now + PHOTOS_MS;
   const car = aq.car?.lot ?? null;
   const ask: Message = { type: 'rl:estimate', cars };
-  void (chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Lite | null>).then((d) => {
+  answer = (chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Lite | null>).then((d) => {
     if (!alive()) return;
     if (d) {
       lite = d;
@@ -1185,6 +1206,138 @@ function askWorth() {
     told = car;
     schedule();
   });
+}
+
+/** Sends the photos seen so far, without waiting for more. */
+function sendPhotos() {
+  lookAq();
+  pictures = 0;
+  askWorth();
+}
+
+/** The page is left, or its tab hidden: the photos that wait go now. */
+function onHidden() {
+  if (document.hidden && alive()) sendPhotos();
+}
+
+// ---------------------------------------------------------------- Al Qaryah: the photos of a whole sale
+
+/** The photos being added: how many groups of the strip are done. Null when none are. */
+let run: { at: number; of: number; stop: boolean } | null = null;
+/** The last run on this page: how many photos the Raynlens site had before it, and whether it could not add those that show. */
+let ran: { from: number; failed: boolean } | null = null;
+
+/** Of the cars of the page that the Raynlens site can show: how many it has a photo of (`have`), how many of the others
+ *  show theirs on the page (`seen` counts both). Null on another page, or when the server does not say. */
+function photosNow(): { have: number; seen: number; of: number } | null {
+  if (!aq.car || !lite?.pics) return null;
+  const lots = lite.lots;
+  const has = new Set(lite.pics);
+  const cars = [aq.car, ...aq.cards.map((c) => c.seen)].filter((c) => lots[aqKey(c.lot)]);
+  const have = cars.filter((c) => has.has(aqKey(c.lot))).length;
+  return { have, seen: cars.filter((c) => c.photo !== null || has.has(aqKey(c.lot))).length, of: cars.length };
+}
+
+/** How a run ended, in words. */
+const ranText = (n: { have: number; of: number }) =>
+  n.have >= n.of ? t('aq.ph.done', { of: n.of }) : ran?.failed && n.have <= ran.from ? t('aq.ph.fail') : t('aq.ph.part', { n: n.have, of: n.of });
+
+/** Under the button of a car's box: how many of the sale's photos the Raynlens site has, and the way to add the others. */
+function photosHtml(): string {
+  const n = photosNow();
+  if (!n || (n.have >= n.of && !ran)) return '';
+  const line = (icon: string, text: string, button = '') =>
+    `<div class="won ph">${icon}<p class="won__t num" role="status">${esc(text)}</p>${button}</div>`;
+  if (run) return line(PHOTO_SVG, t('aq.ph.on'));
+  if (n.have >= n.of) return line(CHECK_SVG(18), ranText(n));
+  if (groupsOf(document).length < 2) return '';
+  const button = `<button class="won__do" type="button" data-do="photos">${PHOTO_SVG}${esc(t(ran ? 'aq.ph.again' : 'aq.ph.add'))}</button>`;
+  return line('', ran ? ranText(n) : t('aq.ph.have', { n: n.have, of: n.of }), button);
+}
+
+/** While they are added, at the foot of the window: how far it is, and the way to stop. */
+function drawBar() {
+  const old = document.querySelector<HTMLElement>(`${BAR}[${OWNER}="${token}"]`);
+  const n = photosNow();
+  if (!run || !n) return void old?.remove();
+  const host = old ?? document.createElement(BAR);
+  if (!old) {
+    host.setAttribute(OWNER, token);
+    fixStyle(host, {
+      display: 'flex',
+      position: 'fixed',
+      left: '0',
+      right: '0',
+      bottom: '24px',
+      'justify-content': 'center',
+      margin: '0',
+      padding: '0',
+      border: '0',
+      'z-index': '2147483000',
+      'pointer-events': 'none',
+    });
+    shadowOf(host).addEventListener('click', (e) => {
+      if (run && (e.target as Element).closest?.('button')) run.stop = true;
+    });
+    document.documentElement.append(host);
+  }
+  // What moves is written in place: a button drawn anew between press and release would miss the click.
+  paint(
+    host,
+    `<div class="bar" ${langAttrs()} role="group" aria-label="Raynlens">${LOGO_SVG}<p class="bar__t num"></p>` +
+      `<button class="won__do" type="button">${esc(t('aq.ph.stop'))}</button>` +
+      `<progress max="${run.of}" aria-label="${esc(t('aq.ph.on'))}"></progress></div>`,
+  );
+  const root = host.shadowRoot!;
+  root.querySelector('.bar__t')!.textContent = t('aq.ph.run', { n: n.seen, of: n.of });
+  root.querySelector('progress')!.value = run.at;
+}
+
+const onKey = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && run) run.stop = true;
+};
+
+/** At the reader's click: goes through the strip of the sale's cars so that the site loads their photos, sends them, comes
+ *  back to the button and says there how many the Raynlens site now has. */
+async function addPhotos() {
+  if (run || !aq.car) return;
+  const mine = { at: 0, of: Math.max(1, groupsOf(document).length), stop: false };
+  const here = location.href;
+  const left = () => !alive() || location.href !== here;
+  const from = photosNow()?.have ?? 0;
+  let went = false;
+  run = mine;
+  ran = null;
+  document.addEventListener('keydown', onKey, true);
+  scan();
+  try {
+    went = await passStrip({
+      stopped: () => mine.stop,
+      left,
+      step: (at, of) => {
+        mine.at = at;
+        mine.of = of;
+        schedule();
+      },
+    });
+    if (!left()) {
+      const n = photosNow();
+      // The server did not answer the last time: asked again now, not when its pause ends.
+      if (n && n.seen > n.have) holds = 0;
+      sendPhotos();
+      if (!mine.stop) await answer;
+    }
+  } finally {
+    run = null;
+    document.removeEventListener('keydown', onKey, true);
+  }
+  if (!alive()) return;
+  if (!left() && !mine.stop) {
+    const n = photosNow();
+    // No more than before is no failure when the site has shown all there is: some cars have no photo.
+    ran = { from, failed: !n || !(n.have > from || (went && n.seen <= n.have)) };
+  }
+  scan();
 }
 
 // ---------------------------------------------------------------- following the page
@@ -1201,10 +1354,12 @@ function scan() {
   if (location.href !== url) {
     url = location.href;
     hint = false;
+    ran = null;
   }
   if (ON_AQ) {
     lookAq();
     askWorth();
+    drawBar();
   }
   const id = carIdOf(url);
   // A lot looked at while it can still be bid on: once its sale is over, the panel's « Mes achats » asks whether it was won.
@@ -1285,12 +1440,15 @@ function onMessage(msg: unknown, _sender: chrome.runtime.MessageSender, reply: (
 }
 
 function stop() {
+  if (run) run.stop = true;
   observer.disconnect();
   window.removeEventListener('resize', schedule);
+  document.removeEventListener('visibilitychange', onHidden);
   window.clearInterval(poll);
   window.clearInterval(fresh);
   window.clearInterval(tick);
   window.clearTimeout(pending);
+  window.clearTimeout(waiting);
   for (const el of document.querySelectorAll(`[${OWNER}="${token}"]`)) el.remove();
   try {
     chrome.storage.onChanged.removeListener(onStorage);
@@ -1330,9 +1488,12 @@ async function start() {
   lite = data;
   setState(saved);
   chrome.storage.onChanged.addListener(onStorage);
-  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  // Al Qaryah's site gives a card its photo by a new address of the same image.
+  const photos = ON_AQ ? { attributes: true, attributeFilter: ['src'] } : {};
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true, ...photos });
   // A window made narrower or wider, as when the side panel opens or closes: the site shows its other layout.
   window.addEventListener('resize', schedule);
+  if (ON_AQ) document.addEventListener('visibilitychange', onHidden);
   // Pages that change without touching the page's content, and a last look in case a change was missed.
   poll = window.setInterval(() => (location.href !== url ? scan() : undefined), 700);
   // Time passing alone: a sale coming to its end, a deadline drawing near.

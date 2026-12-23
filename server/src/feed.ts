@@ -58,7 +58,7 @@ export function createFeed(
   now = () => new Date().toISOString(),
   mhPhotoOf: (car: MhCar) => PhotoSpot | null = () => null,
   awPhotoOf: (car: AwShownCar) => PhotoSpot | null = () => null,
-  aqPhotoOf: (car: AqKept) => PhotoSpot | null = () => null,
+  aqPhotoOf: (car: Pick<AqKept, 'lot' | 'photo'>) => PhotoSpot | null = () => null,
 ) {
   const since = now();
   // An id for this run of the server: a browser that followed another run reads all the lots again.
@@ -322,6 +322,14 @@ export function createFeed(
         const c = car.sale && mhSaleOver(null, car.sale.at) <= at.getTime() ? { ...car, sale: null } : car;
         const v = aqLotView(c, index, book, at, aqPassesOf(c, runs));
         return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
+      });
+    },
+
+    /** Of these cars of Al Qaryah, by lot number, those the site shows a photo of, or will once it is here. */
+    pictured(lots: number[]): number[] {
+      return lots.filter((lot) => {
+        const photo = store.aqPhotoOf(lot);
+        return photo !== null && aqPhotoOf({ lot, photo }) !== null;
       });
     },
 

@@ -103,6 +103,7 @@ function testFeed(base: Snapshot) {
     state: () => ({ run, seq, since, lots: lots.size }),
     /** A car of Al Qaryah as the server would estimate it: the first lot's value, under its own number. */
     estimate: (cars: AqCar[]): SnapshotLot[] => cars.map((c) => ({ ...lots.get('1')!, id: c.lot, house: 'aq' as const })),
+    pictured: (): number[] => [],
     /** A change of the sale, as the collector would bring it. */
     emit(change: Change) {
       if (change.type === 'bid') {
