@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { AqCar } from '../../collector/src/alqaryah.ts';
 import { fromDetail, fromListItem } from '../../collector/src/normalize.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
+import { PL_FEE, type PlCar } from '../../collector/src/plc.ts';
 import type { AwListed } from '../../collector/src/wataneya.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { RawDetail, RawListItem } from '../../collector/src/types.ts';
@@ -445,5 +446,68 @@ test('the cars of Al Qaryah the extension reads: kept, in the sale as aq-<lot> o
   at = '2027-01-24T08:00:00.000Z';
   feed.refresh();
   assert.equal(feed.lot('aq-2'), undefined);
+  store.close();
+});
+
+test('the cars of PLC Auction the extension reads: kept as pl-<number> once their end is known, but for those the site has or that have a fixed price', () => {
+  const store = openStore(':memory:');
+  store.applyList(reading(item(1), item(2)), T1);
+  let at = T1;
+  const open = () => createFeed(store, () => null, () => at);
+  const feed = open();
+  const events: FeedEvent[] = [];
+  feed.subscribe((e) => events.push(e));
+  const END = '2026-12-20T14:00:00.000Z';
+  const car = (from: number, ref: string, over: Partial<PlCar> = {}): PlCar => ({
+    from, ref, year: 2020, make: 'EXAMPLE', model: 'Car', km: 50_000, fuel: null, body: null, gearbox: null, color: null, keys: null, damage: null, state: [],
+    bid: 1_000, price: null, endsAt: END, over: false, house: null, place: 'Dubai', photos: 0, page: false, url: null, ...over,
+  });
+
+  // Asked without being kept: an answer, and nothing else.
+  assert.deepEqual(feed.estimatePl([car(41, '700001')]).map((l) => [l.house, l.ref, l.price, l.tender?.bidAt]), [['pl', '41-700001', 3_670, T1]]);
+  assert.deepEqual([events.length, feed.state().lots, store.lastPlSeenAt()], [0, 2, null]);
+
+  const cars = [
+    car(41, '700001', { page: true, damage: ['Front End'] }),
+    car(45, '700002', { endsAt: null }),
+    car(44, '1', { bid: 3_000 }),
+    car(44, '999'),
+    car(42, '700003', { bid: null, price: 12_000, endsAt: null }),
+  ];
+  const answer = feed.estimatePl(cars, true);
+  assert.deepEqual(answer.map((l) => [l.ref, l.price, l.same, l.fixed, l.status]), [
+    ['41-700001', 3_670, undefined, undefined, 'open'],
+    ['45-700002', 3_670, undefined, undefined, 'open'],
+    ['44-1', 11_020, '1', undefined, 'open'],
+    ['44-999', 3_670, undefined, undefined, 'open'],
+    ['42-700003', 44_070, undefined, true, 'open'],
+  ]);
+  // The lot the site has comes with its own page's facts and fees, and what PLC Auction adds; another year is another car.
+  assert.deepEqual([answer[2]!.title, answer[2]!.fees?.agent, answer[2]!.step], ['2020 Example Car 1', PL_FEE, 100]);
+  assert.equal(feed.estimatePl([car(44, '1', { year: 2015 })])[0]!.same, undefined);
+  assert.deepEqual(events.map((e) => e.change.type === 'lots' && [e.change.lots.map((l) => [l.house, l.ref, l.status]), e.change.drop]), [[[['pl', '41-700001', 'open']], []]]);
+  const snap = feed.snapshot();
+  assert.deepEqual(snap.lots.map((l) => [l.house, l.id]), [['ea', 1], ['ea', 2], ['pl', 41_000_700_001]]);
+  assert.deepEqual([snap.plc?.open, snap.plc?.closes], [1, [{ at: END, cars: 1 }]]);
+  assert.equal(snap.lots[0]?.price, 10_000, "Emirates Auction's own lot is left as it is");
+
+  // Its card says less than its page did: the answer has what is known of it, and the followers hear of the new bid alone.
+  events.length = 0;
+  const [again] = feed.estimatePl([car(41, '700001', { bid: 2_000 })], true);
+  assert.deepEqual([again!.repairs?.basis, again!.price], ['damage', 7_350]);
+  assert.deepEqual(events.map((e) => e.change.type === 'lots' && e.change.lots.map((l) => [l.ref, l.price])), [[['41-700001', 7_350]]]);
+  feed.refresh();
+  assert.equal(events.length, 1, 'nothing else moved');
+  // A server that starts again finds it in its store.
+  assert.equal(open().snapshot().lots.length, 3);
+
+  // Closed at its end; a month later, gone.
+  at = AFTER_END;
+  feed.refresh();
+  assert.equal(feed.lot('pl-41000700001')?.status, 'closed');
+  assert.deepEqual([feed.snapshot().plc?.open, feed.snapshot().plc?.closes], [0, []]);
+  at = '2027-01-21T08:00:00.000Z';
+  feed.refresh();
+  assert.equal(feed.lot('pl-41000700001'), undefined);
   store.close();
 });

@@ -23,6 +23,13 @@ export const TRANSPORT: Record<City, number> = {
 /** When the lot page does not name the yard. */
 export const TRANSPORT_UNKNOWN = 700;
 
+/** AED for one US dollar: the rate the dirham is held at since 1997. PLC Auction's prices and bids are in dollars. */
+export const AED_PER_USD = 3.6725;
+/** US dollars, to the 10 below, for an amount in AED: a max bid is never rounded up. */
+export const usdOf = (aed: number): number => Math.floor(aed / AED_PER_USD / 10) * 10;
+/** AED, to the nearest 10, for an amount in US dollars: as the server counts PLC Auction's bids (collector/src/plc.ts). */
+export const aedOf = (usd: number): number => Math.round((usd * AED_PER_USD) / 10) * 10;
+
 /** Emirates Auction's standard terms, for a lot whose page is not read yet: every lot read so far uses them. */
 export const STANDARD_FEES: Fees = {
   admin: [
@@ -70,7 +77,7 @@ export interface CostBasis {
   repairs: number | null;
 }
 
-export type CostKey = 'admin' | 'vat' | 'loading' | 'possession' | 'transfer' | 'transport' | 'repairs';
+export type CostKey = 'admin' | 'agent' | 'vat' | 'loading' | 'possession' | 'transfer' | 'transport' | 'repairs';
 export interface CostLine {
   key: CostKey;
   amount: number;
@@ -91,6 +98,8 @@ export function costLines(b: CostBasis, price: number): CostLine[] {
   const lines: CostLine[] = b.fees.admin.length
     ? [{ key: 'admin', amount: Math.round(adminFee(b.fees, price) * (1 + VAT_RATE)), estimate: false }]
     : [];
+  // What the company that bids for the buyer charges (PLC Auction).
+  if (b.fees.agent) lines.push({ key: 'agent', amount: b.fees.agent, estimate: false });
   if (b.vat) lines.push({ key: 'vat', amount: Math.round(price * VAT_RATE), estimate: false });
   if (b.fees.loading) lines.push({ key: 'loading', amount: b.fees.loading, estimate: false });
   if (b.fees.possession) lines.push({ key: 'possession', amount: b.fees.possession, estimate: false });
@@ -105,7 +114,7 @@ export const costsAt = (b: CostBasis, price: number) => costLines(b, price).redu
 /** What a buyer pays in all at a price: the price, the lot's fees and VAT, transfer and transport, and the repairs. */
 export interface Outlay {
   price: number;
-  /** The lot's own fees and VAT: administrative fee, VAT on the price, loading, possession. */
+  /** The lot's own fees and VAT: administrative fee, commission of the company that bids, VAT on the price, loading, possession. */
   sale: number;
   /** Transfer and transport: estimates. */
   road: number;
@@ -114,7 +123,7 @@ export interface Outlay {
   total: number;
 }
 
-const SALE: ReadonlySet<CostKey> = new Set(['admin', 'vat', 'loading', 'possession']);
+const SALE: ReadonlySet<CostKey> = new Set(['admin', 'agent', 'vat', 'loading', 'possession']);
 const ROAD: ReadonlySet<CostKey> = new Set(['transfer', 'transport']);
 
 export function outlayAt(b: CostBasis, price: number): Outlay {

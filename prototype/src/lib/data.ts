@@ -1,5 +1,5 @@
 // The cars of the sale, from the collected data (lib/snapshot.ts): the open lots of Emirates Auction, the cars of
-// Marhaba's and Al Qaryah's live sales, to come, under way, and up to 30 days after, and Al Wataneya's vehicles on offer,
+// Marhaba's and Al Qaryah's live sales, to come, under way, and up to 30 days after, and the cars of Al Wataneya and PLC Auction,
 // with their resale value from the listings of the resale sites. From the file beside the page, prices, bids and end times are those
 // of the moment the data were collected. From the Raynlens server, lib/live.ts keeps them current: it changes the lists
 // below in place, then the page draws them again (useData).
@@ -15,7 +15,7 @@ const SNAP = snapshot();
 
 /** When the data were collected. From the server: when it last read the sale (its bids come in between). */
 export let DATA_AT = Date.parse(SNAP.at);
-const sourcesOf = (s: Snapshot) => ({ auction: s.auction, marhaba: s.marhaba ?? null, wataneya: s.wataneya ?? null, alqaryah: s.alqaryah ?? null, resale: s.resale });
+const sourcesOf = (s: Snapshot) => ({ auction: s.auction, marhaba: s.marhaba ?? null, wataneya: s.wataneya ?? null, alqaryah: s.alqaryah ?? null, plc: s.plc ?? null, resale: s.resale });
 export let SOURCES = sourcesOf(SNAP);
 /** The repair prices the repairs come from, with their sources (the method page). */
 export let REPAIR_PRICES = SNAP.repairPrices;

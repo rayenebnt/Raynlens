@@ -18,15 +18,17 @@ import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
 import { MineAlert } from '../../screens/list/Mine';
 import { BuyBox, wonDialog } from '../../screens/Bought';
-import { houseName, lotText } from '../../lib/house';
+import { byPages, houseName, listOnly, lotText } from '../../lib/house';
+import type { House } from '../../lib/snapshot';
 import { EA_MOTORS, lotUrl } from '../ea';
 import { MH_CARS } from '../mh';
 import { AW_CARS } from '../aw';
 import { AQ_CARS, aqPageOf, isAqKey } from '../aq';
+import { isPlKey, PL_CARS } from '../pl';
 import { carPageOf } from '../site';
 import { writeState } from '../state';
 import { askOf, ASK_KEY } from '../messages';
-import { AqCars, useAqCars, useCarBy } from './aqCars';
+import { PageCars, useCarBy, usePageCars } from './pageCars';
 import { usePage, type Here } from './usePage';
 import { FollowSale, roomViews, SaleEntry, SaleView, useFollowed, type Sees } from './SaleView';
 import { BackLink, BoughtView, BuysButton } from './Bought';
@@ -63,9 +65,9 @@ export function PanelApp() {
   useEffect(() => startMotion(), []);
   return (
     <AppProvider>
-      <AqCars.Provider value={useAqCars()}>
+      <PageCars.Provider value={usePageCars()}>
         <Panel />
-      </AqCars.Provider>
+      </PageCars.Provider>
     </AppProvider>
   );
 }
@@ -160,7 +162,7 @@ function Panel() {
       const href = link.getAttribute('href') ?? '#';
       if (href === BOUGHT_HREF) return show(BOUGHT);
       if (href === COMPARE_HREF) return show(COMPARE);
-      const key = /^#lot-((?:mh-|aw-|aq-)?\d+)$/.exec(href)?.[1];
+      const key = /^#lot-((?:mh-|aw-|aq-|pl-)?\d+)$/.exec(href)?.[1];
       const car = key ? CAR_BY_ID.get(key) : undefined;
       const from = modeRef.current.kind;
       if (car && (from === 'bought' || from === 'compare')) show({ kind: 'car', id: car.id, from });
@@ -356,7 +358,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   const sees = useSees();
   const base = useCarBy()(id);
   if (!base) {
-    if (isAqKey(id)) return <AqWait key={id} />;
+    if (isAqKey(id) || isPlKey(id)) return <PageWait key={id} house={isAqKey(id) ? 'aq' : 'pl'} />;
     return (
       <>
         <Unknown />
@@ -389,12 +391,20 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
               <span>{lotText(car, t)}</span>
             </p>
             <CritFit car={car} />
+            {/* PLC Auction bids at Emirates Auction for this car: Raynlens has it under that house. */}
+            {car.same && (
+              <button type="button" className="link" onClick={() => here.open(`${SITE_URL}#lot-${car.same}`)}>
+                {t('pl.sameAs')}
+                <Icon name="ext" size={14} />
+              </button>
+            )}
           </header>
-          {car.hall || car.tender ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
+          {car.hall || car.tender || car.fixed ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
           <BuyBox car={car} />
           {valued ? <Verdict car={car} sum={summed} /> : atMax ? <NoBidVerdict car={atMax} /> : isUsual(car) ? <UsualVerdict car={car} /> : <NoValue car={car} />}
           {summed && <Sum car={car} />}
-          {/* A car of Al Qaryah whose sale is not known is not among the cars of the site: nothing to be told of it later, nor to compare. */}
+          {/* A car of Al Qaryah whose sale is not known, or of PLC Auction that the site leaves out (pageCars.ts), is not among
+              the cars of the site: nothing to be told of it later, nor to compare. */}
           {onSite(car) && <Acts car={car} />}
           <WatchOuts car={car} />
           {valued ? <Breakdown car={car} math={!summed} /> : atMax ? <Breakdown car={atMax} /> : <Costs car={car} />}
@@ -484,23 +494,24 @@ function Unknown() {
   );
 }
 
-/** On Al Qaryah: the server is estimating the cars of the page; past a few seconds, there is no estimate to show. */
-function AqWait() {
+/** On Al Qaryah and PLC Auction: the server is estimating the cars of the page; past a few seconds, there is no estimate to
+ *  show. */
+function PageWait({ house }: { house: House }) {
   const { t } = useApp();
   const [late, setLate] = useState(false);
   useEffect(() => {
     const h = window.setTimeout(() => setLate(true), 5_000);
     return () => window.clearTimeout(h);
   }, []);
-  return late ? <AqNote>{t('aq.none')}</AqNote> : <p className="xp-wait">{t('x.wait')}</p>;
+  return late ? <HouseNote house={house}>{t('aq.none')}</HouseNote> : <p className="xp-wait">{t('x.wait')}</p>;
 }
 
-function AqNote({ children }: { children: string }) {
+function HouseNote({ house, children }: { house: House; children: string }) {
   const { t } = useApp();
   return (
     <section className="xp-note">
       <h1 className="xp-h" id="page-title" tabIndex={-1}>
-        {houseName('aq', t)}
+        {houseName(house, t)}
       </h1>
       <p>{children}</p>
     </section>
@@ -600,7 +611,7 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
     .sort(byVerdict);
   const cars = all.filter(mine.shows);
   const good = cars.filter((c) => c.band === 'good').length;
-  if (here.house === 'aq' && !all.length) return <AqWait />;
+  if (here.house && byPages(here.house) && !all.length) return <PageWait house={here.house} />;
   return (
     <>
       {here.house === 'mh' && <SaleEntry />}
@@ -622,8 +633,11 @@ function BestView({ here }: { here: Here }) {
   const now = useNow();
   const mine = useMine();
   const house = here.house ?? 'ea';
+  // PLC Auction has cars of many countries: Raynlens leaves the others alone.
+  if (here.page?.kind === 'other' && here.page.abroad) return <HouseNote house={house}>{t('pl.abroad')}</HouseNote>;
   // Raynlens only has the cars of the pages opened there with the extension.
-  if (house === 'aq' && !ALL_CARS.some((c) => c.house === house)) return <AqNote>{t('aq.open', { house: houseName(house, t) })}</AqNote>;
+  if (byPages(house) && !ALL_CARS.some((c) => c.house === house))
+    return <HouseNote house={house}>{t(house === 'pl' ? 'pl.open' : 'aq.open', { house: houseName(house, t) })}</HouseNote>;
   const best = VALUED.filter((c) => c.house === house && c.band === 'good' && !isEarly(c) && c.endsAt > now && mine.shows(c))
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 12);
@@ -643,9 +657,10 @@ function BestView({ here }: { here: Here }) {
 }
 
 function Rows({ here, cars }: { here: Here; cars: Car[] }) {
-  // A car of Al Qaryah whose page has no known address: its card on the page opens it; elsewhere, the site's list has it.
-  const open = (c: Car) =>
-    c.house === 'aq' && !aqPageOf(c.url) && here.page?.kind === 'list' ? here.openCard(c.id) : here.go(carPageOf(c, here.arabic));
+  // A car of Al Qaryah or PLC Auction whose page has no known address: its card on the page opens it; elsewhere, the site's
+  // list has it.
+  const byCard = (c: Car) => (c.house === 'aq' ? !aqPageOf(c.url) : c.house === 'pl' && listOnly(c));
+  const open = (c: Car) => (byCard(c) && here.page?.kind === 'list' ? here.openCard(c.id) : here.go(carPageOf(c, here.arabic)));
   return (
     <ul className="xrows">
       {cars.map((c) => (
@@ -668,7 +683,7 @@ function Row({ car, onOpen }: { car: Car; onOpen(): void }) {
               <CarMeta car={car} />
             </span>
             <span className="xrow__bid num">
-              {priceLabel(car, t)} <b>{(car.hall || car.tender) && !car.bid ? '—' : f.aed(car.bid)}</b>
+              {priceLabel(car, t)} <b>{(car.hall || car.tender || car.fixed) && !car.bid ? '—' : f.aed(car.bid)}</b>
             </span>
           </span>
           <VerdictTag car={car} />
@@ -700,6 +715,9 @@ function OffSite({ here }: { here: Here }) {
       </button>
       <button type="button" className="btn" onClick={() => here.open(AQ_CARS)}>
         {t('aq.go')}
+      </button>
+      <button type="button" className="btn" onClick={() => here.open(PL_CARS)}>
+        {t('pl.go')}
       </button>
     </section>
   );

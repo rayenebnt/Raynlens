@@ -25,7 +25,9 @@ const RETRY_AFTER_MS = 10 * 60_000;
 const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
 
 const NAME = /^(?:(mh|aw|aq)-)?(\d+)-[0-9a-f]{10}\.jpg$/;
-const houseOf = (name: string) => (NAME.exec(name)?.[1] ?? 'ea') as House;
+/** The houses whose photos are kept here. */
+type PhotoHouse = Exclude<House, 'pl'>;
+const houseOf = (name: string) => (NAME.exec(name)?.[1] ?? 'ea') as PhotoHouse;
 
 /** What a file that is no JPEG photo is, by its first bytes: to be told of it. */
 function kindOf(data: Uint8Array): string {
@@ -59,8 +61,8 @@ export function createPhotos(
 ) {
   mkdirSync(dir, { recursive: true });
   const nameOf = (id: number, image: string) => `${id}-${createHash('sha256').update(image).digest('hex').slice(0, 10)}.jpg`;
-  /** Each house's photos: where one is, and the name it is kept under. */
-  const from: Record<House, { imageOf: (id: number) => string | null; nameOf: (id: number, image: string) => string }> = {
+  /** Each house's photos: where one is, and the name it is kept under. PLC Auction's cars come without theirs. */
+  const from: Record<PhotoHouse, { imageOf: (id: number) => string | null; nameOf: (id: number, image: string) => string }> = {
     ea: { imageOf, nameOf },
     mh: { imageOf: mhImageOf, nameOf: mhPhotoName },
     aw: { imageOf: awImageOf, nameOf: awPhotoName },

@@ -94,7 +94,7 @@ function Shell() {
       route.name === 'lot'
         ? `${CAR_BY_ID.get(route.id)?.name} · ${lotOf(route.id)}`
         : route.name === 'sale'
-          ? t(!route.house ? 'sale.nameAll' : inHall(route.house) ? 'sale.nameMh' : route.house === 'aw' ? 'sale.nameAw' : 'sale.name') +
+          ? t(!route.house ? 'sale.nameAll' : inHall(route.house) ? 'sale.nameMh' : route.house === 'ea' ? 'sale.name' : 'sale.nameAw') +
             (route.house && route.day ? `${lang === 'ar' ? '، ' : ', '}${f.day(noonOf(route.day))}` : '')
           : route.name === 'calendar'
             ? t('cal.title')

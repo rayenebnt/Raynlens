@@ -10,10 +10,13 @@ import { keptAverages } from '../../collector/src/gccdeals.ts';
 import { recentOf, withRecent } from '../../collector/src/recent.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
+import { PL_EA, plAuction, plId, plRef } from '../../collector/src/plc.ts';
+import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AqRun, AwShownCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf, tenderSalesOf,
+  aqLotView, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallSalesOf, lotView, mhSaleOver, mhShownLots, plLotView, plOfEa, plSalesOf, plShownLots,
+  repairBookOf, repairPricesOf, tenderSalesOf,
 } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 
@@ -22,7 +25,8 @@ export type Change =
   /**
    * `drop`: lots withdrawn before their end, or closed long enough ago to leave the sale; Emirates Auction's by their
    * number, Marhaba's as "mh-<number>" (sold, gone from its site, or their sale passed), Al Wataneya's as "aw-<lot>"
-   * (their offers closed a month ago), Al Qaryah's as "aq-<lot>" (their sale passed a month ago).
+   * (their offers closed a month ago), Al Qaryah's as "aq-<lot>" and PLC Auction's as "pl-<number>" (their sale passed a
+   * month ago).
    */
   | { type: 'lots'; lots: SnapshotLot[]; drop: (number | string)[] }
   | { type: 'reload' };
@@ -145,6 +149,18 @@ export function createFeed(
     }));
   }
 
+  /**
+   * PLC Auction's cars whose end is known: those on offer, and for a while those whose auction ended (plShownLots). As Al
+   * Qaryah's, they change as the extension reads its pages (estimatePl).
+   */
+  function plViews(among?: Set<number>): SnapshotLot[] {
+    return plShownLots(store, index, book, Date.parse(now()), among).map(({ view }) => ({
+      ...withRecent(view, recent),
+      photo: null,
+      status: view.status === 'closed' ? ('closed' as const) : ('open' as const),
+    }));
+  }
+
   /** Puts a lot's new view in place; true when it changed. */
   function put(v: SnapshotLot): boolean {
     const k = keyOf(v);
@@ -187,7 +203,7 @@ export function createFeed(
       if (row.status === 'open' && row.detail) counts.withDetails += 1;
       if (put(v)) changed.push(v);
     }
-    for (const v of [...mhViews(), ...awViews(), ...aqViews()]) {
+    for (const v of [...mhViews(), ...awViews(), ...aqViews(), ...plViews()]) {
       seen.add(keyOf(v));
       if (put(v)) changed.push(v);
     }
@@ -231,7 +247,7 @@ export function createFeed(
     if (row.status === 'open' && row.detail) counts.withDetails += 1;
     put(v);
   }
-  for (const v of [...mhViews(), ...awViews(), ...aqViews()]) put(v);
+  for (const v of [...mhViews(), ...awViews(), ...aqViews(), ...plViews()]) put(v);
 
   return {
     refresh,
@@ -268,6 +284,7 @@ export function createFeed(
       const mh = list.filter((l) => l.house === 'mh');
       const aw = list.filter((l) => l.house === 'aw');
       const aq = list.filter((l) => l.house === 'aq');
+      const pl = list.filter((l) => l.house === 'pl');
       const at = now();
       return {
         at: store.lastPullAt() ?? now(),
@@ -275,6 +292,7 @@ export function createFeed(
         marhaba: hallSalesOf(store.mhSales(), mh, store.lastMhPullAt(), Date.parse(at)),
         wataneya: tenderSalesOf(aw, store.awOpenCount(at), store.lastAwPullAt(), Date.parse(at)),
         alqaryah: aqSalesOf(aq, store.lastAqSeenAt(), Date.parse(at)),
+        plc: plSalesOf(pl, store.lastPlSeenAt(), Date.parse(at)),
         resale: resaleSourcesOf(index),
         photoSheets: ALONE,
         lots: list,
@@ -322,6 +340,28 @@ export function createFeed(
         const c = car.sale && mhSaleOver(null, car.sale.at) <= at.getTime() ? { ...car, sale: null } : car;
         const v = aqLotView(c, index, book, at, aqPassesOf(c, runs));
         return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
+      });
+    },
+
+    /**
+     * The same for the cars of PLC Auction. It sells cars of other houses: one of Emirates Auction's is given as that lot is
+     * known here, with PLC Auction's fee, and never kept, as the site has it already; nor is a dealer's car, sold at a fixed
+     * price. The others join the cars of the site once the end of their auction is known.
+     */
+    estimatePl(cars: PlCar[], keep = false): SnapshotLot[] {
+      const at = new Date(now());
+      const known = new Map<string, PlCar & { bidAt: string | null }>();
+      if (keep) {
+        const own = cars.filter((c) => plAuction(c) && c.from !== PL_EA);
+        for (const c of store.keepPlCars(own, at.toISOString())) known.set(plRef(c), c);
+        const changed = plViews(new Set(own.map(plId))).filter(put);
+        if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
+      }
+      return cars.flatMap((car) => {
+        const ea = car.from === PL_EA ? lots.get(String(Number(car.ref))) : undefined;
+        if (ea && (ea.year === null || car.year === null || ea.year === car.year)) return [plOfEa(car, ea)];
+        const v = plLotView(known.get(plRef(car)) ?? { ...car, bidAt: car.bid === null ? null : at.toISOString() }, index, book, at);
+        return v ? [{ ...withRecent(v, recent), photo: null, status: v.status === 'closed' ? ('closed' as const) : ('open' as const) }] : [];
       });
     },
 

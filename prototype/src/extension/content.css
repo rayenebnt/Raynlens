@@ -421,8 +421,11 @@ svg {
 .is-thin {
   color: var(--fair);
 }
-.fig__plus {
+.fig__plus,
+/* The max bid in US dollars, as PLC Auction's site takes it. */
+.fig__usd {
   display: block;
+  margin-top: 3px;
   color: var(--ink-2);
   font-size: 12px;
   font-weight: 500;

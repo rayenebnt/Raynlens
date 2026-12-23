@@ -35,6 +35,8 @@ export interface Fees {
   loading: number | null;
   possession: number | null;
   latePerDay: number | null;
+  /** What the company that bids for the buyer charges for the car (PLC Auction), on top of the fees above. */
+  agent?: number;
 }
 
 /** What the page of a lot adds. */

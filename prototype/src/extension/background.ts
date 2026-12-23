@@ -1,15 +1,19 @@
 /// <reference types="chrome" />
 // The extension's service worker. It opens the side panel from the toolbar button, hands the content script the compact
 // data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and marks the toolbar button with the open lot's verdict. The data come from the Raynlens server when
-// the extension was built for one (RAYNLENS_SERVER), else from those it carries. On Al Qaryah's pages, the server is sent
-// the facts of the cars they show, says what they are worth and keeps them (aq-store.ts). Nothing about the reader
-// leaves the browser: neither which lots of the sale they look at, nor anything an auction house's page says of them.
+// the extension was built for one (RAYNLENS_SERVER), else from those it carries. On the pages of Al Qaryah and PLC Auction,
+// the server is sent the facts of the cars they show, says what they are worth and keeps them (aq-store.ts, pl-store.ts).
+// Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor anything an auction house's
+// page says of them.
 
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
 import { AW_PAGES } from './aw';
 import { AQ_PAGES, isAqUrl } from './aq';
-import { estimated, known } from './aq-store';
+import { isPlUrl, PL_PAGES } from './pl';
+import * as aqStore from './aq-store';
+import * as plStore from './pl-store';
+import type { Estimated } from './estimates';
 import { liteOf, liteOfLots, markOn, type Lite } from './lite';
 import { askOf, ASK_KEY, isMessage, type PageInfo } from './messages';
 import { accountNow } from './account-now';
@@ -22,7 +26,7 @@ void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 
 chrome.runtime.onInstalled.addListener(() => {
   // The auction houses' pages already open get the marks now, without a reload.
-  void chrome.tabs.query({ url: [EA_PAGES, ...MH_PAGES, ...AW_PAGES, ...AQ_PAGES] }).then((tabs) => {
+  void chrome.tabs.query({ url: [EA_PAGES, ...MH_PAGES, ...AW_PAGES, ...AQ_PAGES, ...PL_PAGES] }).then((tabs) => {
     for (const tab of tabs) {
       if (tab.id !== undefined) void chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
     }
@@ -85,8 +89,9 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     return true;
   }
   if (msg.type === 'rl:estimate' && Array.isArray(msg.cars)) {
-    estimated(msg.cars, msg.again === true).then(
-      (found) => reply(found && { ...liteOfLots(found.lots), ...(found.pics ? { pics: found.pics } : {}) }),
+    const found: Promise<Estimated | null> = msg.house === 'pl' ? plStore.estimated(msg.cars) : aqStore.estimated(msg.cars, msg.again === true);
+    found.then(
+      (e) => reply(e && { ...liteOfLots(e.lots), ...(e.pics ? { pics: e.pics } : {}) }),
       () => reply(null),
     );
     return true;
@@ -116,14 +121,15 @@ const COLOR: Record<Band, string> = { good: '#45e0a0', fair: '#f08c2b', risky: '
 /** The verdict's shape, as everywhere in Raynlens: ▲ a good deal, ◆ fair, ▼ risky. */
 const SHAPE: Record<Exclude<Band, 'none'>, string> = { good: '\u25b2', fair: '\u25c6', risky: '\u25bc' };
 
-/** What the server already said of the cars of an Al Qaryah page. */
-const knownOf = async (page: PageInfo): Promise<Lite> =>
-  liteOfLots(await known(page.kind === 'lot' ? [page.id] : 'lots' in page ? page.lots.map((l) => l.id) : []));
+/** What the server already said of the cars of a page of Al Qaryah or PLC Auction. */
+const knownOf = async (page: PageInfo, store: typeof aqStore | typeof plStore): Promise<Lite> =>
+  liteOfLots(await store.known(page.kind === 'lot' ? [page.id] : 'lots' in page ? page.lots.map((l) => l.id) : []));
 
 /** On a lot's page, its verdict on the toolbar button, by its shape and colour; on a list, a sale's page or its live room,
  *  how many good deals it shows. */
 async function showOnButton(tabId: number, page: PageInfo) {
-  const data = await (isAqUrl(page.url) ? knownOf(page) : getLite()).catch(() => null);
+  const store = isAqUrl(page.url) ? aqStore : isPlUrl(page.url) ? plStore : null;
+  const data = await (store ? knownOf(page, store) : getLite()).catch(() => null);
   let text = '';
   let band: Band = 'none';
   if (data && page.kind === 'lot') {

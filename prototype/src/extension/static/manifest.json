@@ -35,7 +35,9 @@
         "https://alwataneya.ae/*",
         "https://www.alwataneya.ae/*",
         "https://alqaryahauction.com/*",
-        "https://www.alqaryahauction.com/*"
+        "https://www.alqaryahauction.com/*",
+        "https://plc.auction/*",
+        "https://www.plc.auction/*"
       ],
       "js": [
         "content.js"
@@ -55,7 +57,9 @@
     "https://alwataneya.ae/*",
     "https://www.alwataneya.ae/*",
     "https://alqaryahauction.com/*",
-    "https://www.alqaryahauction.com/*"
+    "https://www.alqaryahauction.com/*",
+    "https://plc.auction/*",
+    "https://www.plc.auction/*"
   ],
   "web_accessible_resources": [
     {
@@ -69,7 +73,9 @@
         "https://alwataneya.ae/*",
         "https://www.alwataneya.ae/*",
         "https://alqaryahauction.com/*",
-        "https://www.alqaryahauction.com/*"
+        "https://www.alqaryahauction.com/*",
+        "https://plc.auction/*",
+        "https://www.plc.auction/*"
       ]
     }
   ]

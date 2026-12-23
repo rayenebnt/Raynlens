@@ -15,6 +15,7 @@ import { basisText } from '../../components/average';
 /** The short name of each cost, for the details under its line. */
 const FEE_SHORT = {
   admin: 'cx.admin',
+  agent: 'cx.agent',
   vat: 'cx.vat',
   loading: 'fee.loading',
   possession: 'fee.possession',
@@ -22,7 +23,7 @@ const FEE_SHORT = {
   transport: 'fee.transport',
   repairs: 'fee.repairs',
 } as const;
-const SALE: CostKey[] = ['admin', 'vat', 'loading', 'possession'];
+const SALE: CostKey[] = ['admin', 'agent', 'vat', 'loading', 'possession'];
 const ROAD: CostKey[] = ['transfer', 'transport'];
 
 /** A repair's units: ×4, ×1–2; nothing for one. */
@@ -56,15 +57,17 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
   const typical = r?.basis === 'typical';
   const at = GONE.has(car.id)
     ? 'tc.atLast'
-    : early
-      ? 'tc.atMax'
-      : car.hall
-        ? priceKey(car) === 'h.prebid'
-          ? 'tc.atPrebid'
-          : 'tc.atStart'
-        : isOpen(car, Date.now())
-          ? 'tc.at'
-          : 'tc.atLast';
+    : car.fixed
+      ? 'pl.costsAt'
+      : early
+        ? 'tc.atMax'
+        : car.hall
+          ? priceKey(car) === 'h.prebid'
+            ? 'tc.atPrebid'
+            : 'tc.atStart'
+          : isOpen(car, Date.now())
+            ? 'tc.at'
+            : 'tc.atLast';
   const priceText = early ? <Hide>{f.aed(price)}</Hide> : f.aed(price);
   const n = r ? fixesOf(r) : 0;
   const parts = (keys: CostKey[]) => {
@@ -101,7 +104,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
           <i className="sum__op" aria-hidden="true">
             −
           </i>
-          <span className="sum__name">{t('tc.price')}</span>
+          <span className="sum__name">{t(car.fixed ? 'pl.fixed' : 'tc.price')}</span>
           <b className="sum__v num">{priceText}</b>
         </li>
         {o.sale > 0 && (
@@ -109,7 +112,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
             <i className="sum__op" aria-hidden="true">
               −
             </i>
-            <span className="sum__name">{t(lines.some((x) => x.key === 'vat') ? 'cx.sale' : 'cx.saleOnly')}</span>
+            <span className="sum__name">{t(car.fixed ? 'pl.sale' : lines.some((x) => x.key === 'vat') ? 'cx.sale' : 'cx.saleOnly')}</span>
             <b className="sum__v num">
               <Hide>{f.aed(o.sale)}</Hide>
             </b>

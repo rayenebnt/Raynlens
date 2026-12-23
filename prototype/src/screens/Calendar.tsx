@@ -2,7 +2,7 @@ import { DATA_AT } from '../lib/data';
 import { useLive } from '../lib/live';
 import { cx, saleDayHref, useApp } from '../lib/app';
 import { branchText, houseName } from '../lib/house';
-import { carsOfSale, dubaiMidnight, dubaiWeekday, isLiveSale, noonOf, openSales, type Sale } from '../lib/sales';
+import { carsOfSale, dubaiMidnight, dubaiWeekday, isLiveSale, noonOf, openSales, toBid, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandIcon, Countdown, HouseMark, Icon, WayTags } from '../components/bits';
 import { dealsOf } from '../lib/gain';
@@ -65,7 +65,7 @@ export function Calendar() {
           {onNow.length ? (
             <ul className="sales">
               {onNow.map((s) => (
-                <SaleItem key={s.key} sale={s} day={dayOf(s)} live level={3} />
+                <SaleItem key={s.key} sale={s} day={dayOf(s)} now={now} live level={3} />
               ))}
             </ul>
           ) : (
@@ -90,7 +90,7 @@ export function Calendar() {
                 </h3>
                 <ul className="sales" aria-labelledby={`calg-${w}`}>
                   {sales.map((s) => (
-                    <SaleItem key={s.key} sale={s} day={dayOf(s)} live={false} level={4} />
+                    <SaleItem key={s.key} sale={s} day={dayOf(s)} now={now} live={false} level={4} />
                   ))}
                 </ul>
               </div>
@@ -148,7 +148,7 @@ function NoLive({ next, day }: { next?: Sale; day: number }) {
  * One sale: its day, its house, how bids are made (online, or in person in the hall), when it starts or closes, its
  * good deals, and the way to its cars, which says how many. `level`: the rank of its title under the part's and the week's.
  */
-function SaleItem({ sale, day, live, level }: { sale: Sale; day: number; live: boolean; level: 3 | 4 }) {
+function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; now: number; live: boolean; level: 3 | 4 }) {
   const { t, f } = useApp();
   const at = noonOf(sale.id);
   const d = f.dayParts(at);
@@ -158,6 +158,7 @@ function SaleItem({ sale, day, live, level }: { sale: Sale; day: number; live: b
   // A sale in the hall: its branch, as the house names it; online lots: the emirates of their yards.
   const branch = hall && branchText(hall.branch, t);
   const where = branch ? [branch] : sale.cities.slice(0, 3).map((c) => t(`city.${c}`));
+  const worth = sale.good === 0 ? toBid(sale, now) : 0;
 
   return (
     <li className={cx('sl', live && 'is-live')}>
@@ -197,10 +198,10 @@ function SaleItem({ sale, day, live, level }: { sale: Sale; day: number; live: b
             t('cal.closesFrom', { time: f.time(sale.first) })
           )}
         </p>
-        {sale.good === 0 && sale.noBid > 0 ? (
+        {worth > 0 ? (
           // No price yet (Al Wataneya before the first bids, a live sale before its starting prices): no deal to rate, but
           // the cars worth a bid.
-          <p className="sl__score num">{t('t.calNoBid', { n: sale.noBid })}</p>
+          <p className="sl__score num">{t('t.calNoBid', { n: worth })}</p>
         ) : (
           <p className={cx('sl__score num', sale.good > 0 && 'is-good')}>
             {sale.good > 0 && <BandIcon band="good" />}

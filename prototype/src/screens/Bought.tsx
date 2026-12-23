@@ -17,7 +17,7 @@ import {
   type Step,
   type StepState,
 } from '../lib/buys';
-import { AQ_RULES, AW_RULES, EA_RULES, GUIDE_READ, GUIDE_TRANSFER, MH_RULES } from '../lib/guide';
+import { AQ_RULES, AW_RULES, EA_RULES, GUIDE_READ, GUIDE_TRANSFER, MH_RULES, PL_RULES } from '../lib/guide';
 import { gainText, statusText, stepTitle } from '../lib/buy-words';
 import { useEvery } from '../lib/time';
 import type { Fmt, T } from '../lib/i18n';
@@ -159,7 +159,7 @@ export function WonSheet({ id }: { id: string }) {
             }}
           />
           <p className="field__h" id="won-at-h">
-            {t(`by.atD.${house}`, { h: house === 'aw' ? AW_RULES.payHours : EA_RULES.payHours, d: house === 'aq' ? AQ_RULES.payDays : MH_RULES.payDays })}
+            {t(`by.atD.${house}`, { h: house === 'aw' ? AW_RULES.payHours : EA_RULES.payHours, d: (house === 'aq' ? AQ_RULES : house === 'pl' ? PL_RULES : MH_RULES).payDays })}
           </p>
           {bad.at && (
             <p className="fielderr" id="won-at-err" role="alert">
@@ -358,11 +358,13 @@ function ruleText(house: House, s: Step, t: T, f: Fmt): string {
       if (house === 'mh') return t('by.rule.pay.mh', { d: MH_RULES.payDays, late: f.aed(MH_RULES.latePerDay), ld: MH_RULES.lateDays });
       if (house === 'aw') return t('by.rule.pay.aw', { h: AW_RULES.payHours, late: f.aed(AW_RULES.latePerDay) });
       if (house === 'aq') return t('by.rule.pay.aq', { pct: f.share(AQ_RULES.downShare), d: AQ_RULES.payDays });
+      if (house === 'pl') return t('by.rule.pay.pl', { d: PL_RULES.payDays });
       return t('by.rule.pay.ea', { h: EA_RULES.payHours, late: f.aed(EA_RULES.latePerDay) });
     case 'collect':
       if (house === 'mh') return t('by.rule.collect.mh', { d: MH_RULES.collectDays, store: f.aed(MH_RULES.storagePerDay), tow: f.aed(MH_RULES.tow) });
       if (house === 'aw') return t('by.rule.collect.aw', { d: AW_RULES.collectDays, park: f.aed(AW_RULES.parkPerDay) });
       if (house === 'aq') return t('by.rule.collect.aq', { d: AQ_RULES.collectDays, store: f.aed(AQ_RULES.storagePerDay) });
+      if (house === 'pl') return t('by.rule.collect.pl');
       return t('by.rule.collect.ea', { late: f.aed(EA_RULES.latePerDay) });
     case 'papers':
       return t('by.rule.papers.aw', { docs: AW_RULES.docsDays });

@@ -217,6 +217,45 @@ test("Al Qaryah's cars, read by the extension: estimated as lots, and nothing ke
   assert.equal(feed.snapshot().alqaryah, undefined);
 });
 
+/** A car of PLC Auction, as the extension reads it on the page its visitor has open. */
+const plCar = (over: Record<string, unknown> = {}) => ({
+  from: 41,
+  ref: '12345678',
+  name: '2020 EXAMPLE Car',
+  km: 50_000,
+  damage: ['Front End'],
+  bid: 1_000,
+  endsAt: new Date(Date.now() + 86_400_000).toISOString(),
+  house: 'Copart',
+  place: 'Dubai',
+  page: true,
+  url: 'https://plc.auction/auction/lot/example-car-2020-41-12345678',
+  ...over,
+});
+
+test("PLC Auction's cars, read by the extension: those of the Emirates estimated as lots, and nothing kept on an open site", async () => {
+  const before = { ...feed.state() };
+  const cars = [plCar({ vin: 'SECRET-VIN', user: 'SECRET-NAME' }), plCar({ from: 1, ref: '87654321' }), plCar({ from: 44, ref: '0001', url: null }), { ref: 'x' }];
+  const res = await ask(JSON.stringify({ house: 'pl', cars }), { Origin: `chrome-extension://${'a'.repeat(32)}` });
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  assert.doesNotMatch(text, /SECRET/);
+  const { lots, photos } = JSON.parse(text) as { lots: ReturnType<typeof feed.estimatePl>; photos?: unknown };
+  assert.deepEqual(lots.map((l) => [l.house, l.ref, l.price, l.km, l.status, l.photo && l.photo.sheet.split('-')[0], l.same]), [
+    ['pl', '41-12345678', 3_670, 50_000, 'open', null, undefined],
+    // One of Emirates Auction's, which the site has.
+    ['pl', '44-0001', 3_670, 50_000, lots[1]?.status, 'photos/lot/1', '1'],
+  ]);
+  assert.equal(photos, undefined);
+  assert.deepEqual([feed.state(), feed.snapshot().plc], [before, undefined]);
+  for (const body of ['{"house":"pl"}', '{"house":"pl","cars":[]}', JSON.stringify({ house: 'pl', cars: Array.from({ length: 151 }, () => plCar()) })])
+    assert.equal((await ask(body)).status, 400);
+  assert.deepEqual(await (await ask('{"house":"pl","cars":[{"ref":"x"}]}')).json(), { lots: [] });
+  // Al Qaryah's cars have no house in their request: one of theirs is none of PLC Auction's, and the other way round.
+  assert.deepEqual(await (await ask(JSON.stringify({ house: 'pl', cars: [aqCar(1)] }))).json(), { lots: [] });
+  assert.deepEqual(await (await ask(JSON.stringify({ cars: [plCar()] }))).json(), { lots: [] });
+});
+
 test('an estimate asks for cars, a page of them at most', async () => {
   for (const body of ['', 'cars', '[]', '{}', '{"cars":[]}', JSON.stringify({ cars: Array.from({ length: 151 }, (_, i) => aqCar(i + 1)) })]) {
     const res = await ask(body);
@@ -266,6 +305,15 @@ test("with the site's access code, the cars the extension reads are kept, and jo
       assert.deepEqual(((await again.json()) as { photos: number[] }).photos, [701]);
     }
     assert.deepEqual(said, ['web: a photo address of Al Qaryah that is not taken: https://cdn.example/999.png']);
+    // PLC Auction's the same way: one the site has no lot of joins it.
+    assert.equal((await ask(JSON.stringify({ house: 'pl', cars: [plCar()] }), {}, there)).status, 401);
+    assert.equal(own.lastPlSeenAt(), null, 'without the code, nothing is kept');
+    const kept = await ask(JSON.stringify({ house: 'pl', cars: [plCar({ vin: 'SECRET-VIN' })] }), { 'X-Raynlens-Key': 'K7QM-2XPF' }, there);
+    assert.deepEqual(((await kept.json()) as { photos: number[] }).photos, []);
+    const now = await (await fetch(`${there}/api/lots`, { headers: { 'X-Raynlens-Key': 'K7QM-2XPF' } })).text();
+    assert.doesNotMatch(now, /SECRET/);
+    const plc = JSON.parse(now) as ReturnType<typeof sale.snapshot>;
+    assert.deepEqual([plc.lots.map((l) => [l.house, l.id]), plc.plc?.open], [[['aq', 701], ['pl', 41_012_345_678]], 1]);
   } finally {
     await locked.close();
     own.close();

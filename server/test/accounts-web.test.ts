@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { AqCar } from '../../collector/src/alqaryah.ts';
+import type { PlCar } from '../../collector/src/plc.ts';
 import type { ResaleValue } from '../../collector/src/compare.ts';
 import { fromListItem } from '../../collector/src/normalize.ts';
 import { openStore } from '../../collector/src/store.ts';
@@ -104,6 +105,8 @@ function testFeed(base: Snapshot) {
     /** A car of Al Qaryah as the server would estimate it: the first lot's value, under its own number. */
     estimate: (cars: AqCar[]): SnapshotLot[] => cars.map((c) => ({ ...lots.get('1')!, id: c.lot, house: 'aq' as const })),
     pictured: (): number[] => [],
+    /** The same for a car of PLC Auction. */
+    estimatePl: (cars: PlCar[]): SnapshotLot[] => cars.map((c) => ({ ...lots.get('1')!, id: Number(c.ref), house: 'pl' as const, ref: `${c.from}-${c.ref}` })),
     /** A change of the sale, as the collector would bring it. */
     emit(change: Change) {
       if (change.type === 'bid') {
@@ -373,6 +376,14 @@ test("Al Qaryah's cars, estimated for the extension: their figures for the paid 
   assert.deepEqual([whole.resale.value, whole.resale.comps.length, whole.pub], [VALUES['1'], 4, undefined]);
   const noKey = await fetch(`${base}/api/estimate`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
   assert.equal(noKey.status, 401, 'the access code still holds');
+  // PLC Auction's the same way.
+  const plc = async (headers: Record<string, string> = {}) => {
+    const res = await post('/api/estimate', { house: 'pl', cars: [{ from: 41, ref: '9010', name: '2020 EXAMPLE Car' }] }, { Origin: `chrome-extension://${'a'.repeat(32)}`, ...headers });
+    return ((await res.json()) as { lots: PubLot[] }).lots[0]!;
+  };
+  const [some, all] = [await plc(), await plc(paid)];
+  assert.deepEqual([some.house, some.ref, some.resale.value, some.pub?.hidden], ['pl', '41-9010', null, true]);
+  assert.deepEqual([all.resale.value, all.pub], [VALUES['1'], undefined]);
   assert.ok(!logs.some((l) => /EXAMPLE|901/.test(l)), 'nothing of it in the log');
 });
 

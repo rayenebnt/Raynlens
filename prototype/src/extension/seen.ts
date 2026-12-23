@@ -9,7 +9,7 @@ const DAY = 86_400_000;
 /** A lot looked at is kept a month; the last sixty only. */
 const KEEP_MS = 30 * DAY;
 const MAX = 60;
-const KEY = /^(?:(?:mh|aw|aq)-)?\d+$/;
+const KEY = /^(?:(?:mh|aw|aq|pl)-)?\d+$/;
 
 /** Car key → when its page was last looked at. */
 export type Seen = Record<string, number>;

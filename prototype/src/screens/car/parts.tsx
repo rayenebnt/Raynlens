@@ -18,6 +18,8 @@ import {
   isUsual,
   isUsualEarly,
   isValued,
+  declares,
+  hasEnd,
   kmWhyOf,
   maxBidOf,
   onSite,
@@ -32,7 +34,7 @@ import {
   type Valued,
   type Watch,
 } from '../../lib/data';
-import { TARGET_MARGIN, costLines, outlayAt, type CostKey } from '../../lib/money';
+import { TARGET_MARGIN, costLines, outlayAt, usdOf, type CostKey } from '../../lib/money';
 import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
@@ -49,11 +51,13 @@ import {
   againText,
   bandName,
   branchText,
-  declares,
+  byPages,
+  closedKey,
   endedNoBid,
   endRead,
   houseName,
   houseShort,
+  inHall,
   listOnly,
   lotText,
   noBidKey,
@@ -61,7 +65,7 @@ import {
   priceKey,
   whenRead,
 } from '../../lib/house';
-import { AQ_RULES } from '../../lib/guide';
+import { AQ_RULES, PL_RULES } from '../../lib/guide';
 import { fcFrom, fcKm, forecastYears, sitesOf } from '../../lib/forecast';
 import { RESALE_NAMES, type AverageUsed, type ForecastUsed } from '../../lib/snapshot';
 import { sameAs } from '../../lib/same';
@@ -114,9 +118,10 @@ export function HouseStrip({ car }: { car: Car }) {
     if (h.run) parts.push(t('h.run', { n: h.run }));
     if (h.passes.length) parts.push(againText(h.passes.length + 1, t));
   } else if (car.tender) {
-    // Al Wataneya: online, its vehicles closing together on a day.
-    parts.push(t('t.closesOn', { day: f.day(car.endsAt), time: f.time(car.endsAt) }));
+    // Online, the bids closing at a time. At PLC Auction, the house that sells the car: it bids there for its buyers.
+    if (hasEnd(car)) parts.push(t('t.closesOn', { day: f.day(car.endsAt), time: f.time(car.endsAt) }));
     if (car.city) parts.push(t(`city.${car.city}`));
+    if (car.from) parts.push(t('pl.soldBy', { house: car.from }));
     if (car.tender.government) parts.push(t('t.gov'));
   } else {
     parts.push(t('h.eaWhat'));
@@ -185,7 +190,15 @@ export function Photo({ car }: { car: Car }) {
 
 /** "At the current bid of …", or for a live sale at the price its house gives: its starting price or an online pre-bid. */
 const costsAtKey = (car: Car) =>
-  car.hall ? (priceKey(car) === 'h.prebid' ? 'b.costsAtPrebid' : 'b.costsAtStart') : isOpen(car, Date.now()) ? 'b.costsAt' : 'tc.atLast';
+  car.fixed
+    ? 'pl.costsAt'
+    : car.hall
+      ? priceKey(car) === 'h.prebid'
+        ? 'b.costsAtPrebid'
+        : 'b.costsAtStart'
+      : isOpen(car, Date.now())
+        ? 'b.costsAt'
+        : 'tc.atLast';
 
 export function LiveBox({ car }: { car: Car }) {
   const { t, f } = useApp();
@@ -205,6 +218,19 @@ export function LiveBox({ car }: { car: Car }) {
         <TenderBox car={car} />
         <TenderAfter car={car} />
       </>
+    );
+  // PLC Auction, in the extension: no auction, so no bid to follow and no end.
+  if (car.fixed)
+    return (
+      <dl className="livebox">
+        <div>
+          <dt className="lbl">{t('pl.fixed')}</dt>
+          <dd>
+            <b className="num">{car.bid > 0 ? f.aed(car.bid) : '\u2014'}</b>
+            <small>{t(!isOpen(car, Date.now()) ? 'pl.sold' : car.bid > 0 ? 'pl.noBids' : 'pl.noPrice')}</small>
+          </dd>
+        </div>
+      </dl>
     );
   return (
     <dl className="livebox">
@@ -230,13 +256,15 @@ export function LiveBox({ car }: { car: Car }) {
 }
 
 /**
- * Al Wataneya: the highest bid, as Raynlens last read it (its bids are not followed live, so when it was read), or none
- * yet; then when the vehicles close together, or when bids open for a vehicle still to come.
+ * Al Wataneya, PLC Auction: the highest bid, as Raynlens last read it (their bids are not followed live, so when it was
+ * read), or none yet; then when the bids close, or when they open for a vehicle still to come. A car of PLC Auction seen in a
+ * list that does not say its end (in the extension) has none to give.
  */
 function TenderBox({ car }: { car: Car }) {
   const { t, f } = useApp();
   const now = useNow();
   const s = car.tender!;
+  const end = hasEnd(car);
   const opens = s.upcoming && s.opens !== null && s.opens > now ? s.opens : null;
   const over = now >= car.endsAt;
   // How far to trust it: never read; read with none, and when; read, and it may have risen since, up to the close.
@@ -262,10 +290,16 @@ function TenderBox({ car }: { car: Car }) {
             <b className="livebox__cd num">{f.day(opens)}</b>
           ) : over ? (
             <span className="cd cd--closed livebox__cd">{t('t.over')}</span>
-          ) : (
+          ) : end ? (
             <CarTime car={car} className="livebox__cd" />
+          ) : (
+            <b className="muted">{'\u2014'}</b>
           )}
-          <small className="num">{t(over ? 't.closedOn' : 'car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
+          {end ? (
+            <small className="num">{t(over ? 't.closedOn' : 'car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
+          ) : (
+            !over && <small>{t('pl.noEnd')}</small>
+          )}
         </dd>
       </div>
     </dl>
@@ -275,7 +309,7 @@ function TenderBox({ car }: { car: Car }) {
 /**
  * Al Wataneya once its bids closed. It publishes no result: it approves the highest bid, then tells the bidders. While
  * the vehicle stays on its lists, that is still to come; once it leaves them, Al Wataneya does not say whether it was
- * sold. With no bid at all, there is nothing to approve.
+ * sold. With no bid at all, there is nothing to approve. PLC Auction: what became of the car is not known.
  */
 function TenderAfter({ car }: { car: Car }) {
   const { t, f } = useApp();
@@ -284,21 +318,25 @@ function TenderAfter({ car }: { car: Car }) {
   if (now < car.endsAt) return null;
   const none = endedNoBid(car);
   const left = s.left !== null;
-  const title = t(none ? 't.none' : left ? 't.left' : 't.review');
+  const title = t(none ? 't.none' : closedKey(car));
   return (
     <section className="hpass" aria-label={title}>
       <p className="hpass__t">
-        <Icon name={left || none ? 'gavel' : 'clock'} size={16} />
+        <Icon name={left || none || car.house === 'pl' ? 'gavel' : 'clock'} size={16} />
         <b>{title}</b>
       </p>
-      <p className="hpass__d">
-        {none
-          ? t('t.noneNote', { day: f.day(car.endsAt) })
-          : left
-            ? t('t.leftNote', { day: f.day(s.left!) })
-            : t('t.reviewNote', { day: f.day(car.endsAt), min: TENDER_DAYS.min, max: TENDER_DAYS.max })}
-      </p>
-      <small>{t('t.keptNote')}</small>
+      {hasEnd(car) && (
+        <p className="hpass__d">
+          {none
+            ? t('t.noneNote', { day: f.day(car.endsAt) })
+            : car.house === 'pl'
+              ? t('pl.overNote', { day: f.day(car.endsAt) })
+              : left
+                ? t('t.leftNote', { day: f.day(s.left!) })
+                : t('t.reviewNote', { day: f.day(car.endsAt), min: TENDER_DAYS.min, max: TENDER_DAYS.max })}
+        </p>
+      )}
+      {onSite(car) && <small>{t('t.keptNote')}</small>}
     </section>
   );
 }
@@ -469,22 +507,26 @@ export function priceOfCost(car: Car) {
     car.atMax && car.later && car.later.maxBid > 0 ? car.later.maxBid : isUsualEarly(car) && isOpen(car, Date.now()) ? car.usual.maxBid : null;
   // No price yet, and no bid worth making or no value to say it: the costs that do not depend on the price, and the bid to
   // add.
-  const none = (!!car.hall || !!car.tender) && !car.bid && max === null;
+  const none = (!!car.hall || !!car.tender || car.fixed) && !car.bid && max === null;
   const price = max ?? (early && isValued(car) ? car.maxBid : car.bid);
   const at =
     max !== null
-      ? 'fig.atMax'
+      ? car.fixed
+        ? 'pl.atMax'
+        : 'fig.atMax'
       : GONE.has(car.id)
         ? 'fig.atLast'
         : early
           ? 'fig.atMax'
-          : car.hall
-            ? priceKey(car) === 'h.prebid'
-              ? 'fig.atPrebid'
-              : 'fig.atStart'
-            : isOpen(car, Date.now())
-              ? 'fig.at'
-              : 'fig.atLast';
+          : car.fixed
+            ? 'pl.at'
+            : car.hall
+              ? priceKey(car) === 'h.prebid'
+                ? 'fig.atPrebid'
+                : 'fig.atStart'
+              : isOpen(car, Date.now())
+                ? 'fig.at'
+                : 'fig.atLast';
   return { price, at, none, paid: early || max !== null } as const;
 }
 
@@ -513,7 +555,7 @@ export function CostFig({ car, parts = true }: { car: Car; parts?: boolean }) {
       </dt>
       <dd className="fig__v num">
         <Hide>{about + f.aed(o.total)}</Hide>
-        {p.none && <small className="fig__plus">{t('tc.plusPrice')}</small>}
+        {p.none && <small className="fig__plus">{t(car.fixed ? 'pl.plus' : 'tc.plusPrice')}</small>}
       </dd>
       {parts && (
         <dd className="fig__more">
@@ -540,7 +582,11 @@ export function CostFig({ car, parts = true }: { car: Car; parts?: boolean }) {
   );
 }
 
-/** The first figure: how high to bid. It says so when it is a forecast, or comes from other auctions. */
+/** The name of a car's max bid: a forecast says it is one; for a car sold at a fixed price, the most to pay for it. */
+export const maxKey = (c: { fixed?: boolean; forecast?: unknown }) => (c.fixed ? (c.forecast ? 'pl.maxFc' : 'pl.max') : c.forecast ? 'fc.max' : 'v.maxBid');
+
+/** The first figure: how high to bid. It says so when it is a forecast, or comes from other auctions. At PLC Auction, whose
+ *  bids are in US dollars, in dollars too. */
 export function MaxFig({ car }: { car: Car }) {
   const { t, f } = useApp();
   const max = maxBidOf(car) ?? 0;
@@ -548,10 +594,17 @@ export function MaxFig({ car }: { car: Car }) {
   return (
     <div className="fig fig--max">
       <dt>
-        <span className="fig__k">{t(car.forecast ? 'fc.max' : 'v.maxBid')}</span>
+        <span className="fig__k">{t(maxKey(car))}</span>
         {!none && <small className="fig__h">{t(isUsual(car) ? 'us.hint' : 'fig.maxHint')}</small>}
       </dt>
-      <dd className="fig__v num">{none ? '\u2014' : <Hide>{f.aed(max)}</Hide>}</dd>
+      <dd className="fig__v num">
+        {none ? '\u2014' : <Hide>{f.aed(max)}</Hide>}
+        {!none && car.house === 'pl' && (
+          <small className="fig__usd">
+            <Tpl text={t('pl.usd', { usd: '{usd}' })} parts={{ usd: <Hide>{f.num(usdOf(max))}</Hide> }} />
+          </small>
+        )}
+      </dd>
     </div>
   );
 }
@@ -629,7 +682,7 @@ function SeeCalc() {
 export function Say({ car }: { car: Valued }) {
   const { t, f } = useApp();
   const now = useNow();
-  const say = sayOf(adviceOf(car), car.bid, car.maxBid, !!car.hall, car.repairs?.basis ?? null, !isOpen(car, now));
+  const say = sayOf(adviceOf(car), car.bid, car.maxBid, !!car.hall, car.repairs?.basis ?? null, !isOpen(car, now), car.fixed);
   return (
     <p className={cx('say', say.stop && 'is-stop')}>
       {say.stop && <Icon name="stop" size={20} />}
@@ -670,7 +723,7 @@ export function Verdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
 }
 
 /**
- * In place of the verdict, for a car with no price yet, an Al Wataneya vehicle with no bid or a car of Marhaba without a
+ * In place of the verdict, for a car with no price yet, a car of an online sale with no bid or a car of Marhaba without a
  * starting price: no price to judge, so the highest bid to make, what the car costs at it and the profit it leaves if it
  * wins. `car` is the car at that bid (atMaxBid).
  */
@@ -680,12 +733,12 @@ export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean 
   const now = useNow();
   const open = isOpen(car, now);
   const over = car.hall ? 'h.advOver' : 't.advOver';
-  const adv = car.hall ? 'h.adv' : bidUnread(car) ? 't.advUnread' : 't.adv';
+  const adv = car.fixed ? 'pl.adv' : car.hall ? 'h.adv' : bidUnread(car) ? 't.advUnread' : 't.adv';
   return (
     <section className="verdict is-none verdict--offer" aria-labelledby="v-title">
       <header className="verdict__head">
         <h2 className="lbl" id="v-title">
-          {t('t.vTitle')}
+          {t(car.fixed ? 'pl.max' : 't.vTitle')}
         </h2>
         <BandChip band="none" label={t(noBidKey(car))} />
       </header>
@@ -698,8 +751,8 @@ export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean 
       <ValueFrom car={car} more={!sum} />
       {locked ? (
         <Unlock car={car} />
-      ) : !car.hall ? (
-        <p className="verdict__next">{t('t.rules', { min: TENDER_DAYS.min, max: TENDER_DAYS.max })}</p>
+      ) : car.fixed ? null : !car.hall ? (
+        <p className="verdict__next">{car.house === 'pl' ? t('pl.rules') : t('t.rules', { min: TENDER_DAYS.min, max: TENDER_DAYS.max })}</p>
       ) : (
         open && <p className="verdict__next">{t('h.advNext')}</p>
       )}
@@ -730,7 +783,7 @@ export function UsualVerdict({ car, sum = false }: { car: Car & { usual: Usual }
       {!locked && (
         <p className={cx('say', past && 'is-stop')}>
           {past && <Icon name="stop" size={20} />}
-          <span>{past ? t(car.hall ? 'us.overHall' : 'us.over', { aed: f.aed(car.bid - maxBid) }) : t(open ? 'us.say' : 'us.ended', { aed: f.aed(maxBid) })}</span>
+          <span>{past ? t(car.fixed ? 'pl.usOver' : car.hall ? 'us.overHall' : 'us.over', { aed: f.aed(car.bid - maxBid) }) : t(open ? 'us.say' : 'us.ended', { aed: f.aed(maxBid) })}</span>
         </p>
       )}
       <dl className="figs">
@@ -907,7 +960,7 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'conf':
       // What made the confidence low: a forecast, an average price, two identical cars only, its mileage, or the car itself.
       return car.valueNotes.includes('flood') || car.valueNotes.includes('no_start')
-        ? t(declares(car.house) ? 'w.conf.declared' : 'w.conf.report', { house: houseShort(car.house, t) })
+        ? t(declares(car) ? 'w.conf.declared' : 'w.conf.report', { house: houseShort(car.house, t) })
         : car.forecast
           ? t('vn.closest')
           : car.valueNotes.includes('average')
@@ -917,8 +970,8 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
               : t(car.valueNotes.includes('high_km') ? 'w.conf.km' : 'w.conf.other');
     case 'noReport':
       if (car.repairs?.basis === 'damage') return t('w.noReport.damage', { house: houseShort(car.house, t) });
-      // A car of Al Qaryah known by its card only: its own page declares its damage.
-      if (car.house === 'aq' && !car.detailed) return t('aq.card', { house: houseShort(car.house, t) });
+      // A car of Al Qaryah or PLC Auction known by its card only: its own page declares its damage.
+      if (byPages(car.house) && !car.detailed) return t('aq.card', { house: houseShort(car.house, t) });
       return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
     case 'asImport':
     case 'repaired':
@@ -1093,12 +1146,12 @@ export function Facts({ car }: { car: Car }) {
             </Out>
           </p>
         ) : (
-          <p>{t(car.house === 'aw' ? 't.reportNone' : declares(car.house) ? 'd.reportNoneMh' : 'd.reportNone', { house })}</p>
+          <p>{t(car.house === 'aw' ? 't.reportNone' : declares(car) ? 'd.reportNoneMh' : 'd.reportNone', { house })}</p>
         )}
         <p className="muted">
           {car.detailed
-            ? t(car.house === 'aw' ? 't.reportSrc' : declares(car.house) ? 'd.reportSrcMh' : 'd.reportSrc', { house })
-            : t(car.house === 'aw' ? 't.notRead' : car.house === 'aq' ? 'aq.card' : 'd.notRead', { house })}
+            ? t(car.house === 'aw' ? 't.reportSrc' : declares(car) ? 'd.reportSrcMh' : 'd.reportSrc', { house })
+            : t(car.house === 'aw' ? 't.notRead' : byPages(car.house) ? 'aq.card' : 'd.notRead', { house })}
         </p>
       </div>
     </>
@@ -1235,7 +1288,7 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
                   : n === 'imported' && car.specs === 'NA'
                     ? t('vn.asImport')
                     : // The house declares a flood or an engine that does not start: no inspection saw it.
-                      t(declares(car.house) && (n === 'flood' || n === 'no_start') ? `vn.${n}.mh` : `vn.${n}`, { house: houseShort(car.house, t) })}
+                      t(declares(car) && (n === 'flood' || n === 'no_start') ? `vn.${n}.mh` : `vn.${n}`, { house: houseShort(car.house, t) })}
               </li>
             ))}
           </ul>
@@ -1289,7 +1342,7 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
                   </dd>
                 </div>
                 <div>
-                  <dt>− {t(atMax ? 'm.maxBid' : car.hall ? priceKey(car) : 'm.bid')}</dt>
+                  <dt>− {t(car.fixed ? (atMax ? 'pl.max' : 'pl.fixed') : atMax ? 'm.maxBid' : car.hall ? priceKey(car) : 'm.bid')}</dt>
                   <dd>{atMax ? <Hide>{f.aed(-price)}</Hide> : f.aed(-price)}</dd>
                 </div>
                 <div>
@@ -1582,6 +1635,18 @@ export function Deposit({ car }: { car: Car }) {
         <p className="blk__how">{t('b.depositAq', { house: houseShort(car.house, t) })}</p>
       </div>
     );
+  // PLC Auction: its deposit depends on the car, whose page gives it. None is said for a car sold without an auction.
+  if (car.fixed) return null;
+  if (car.house === 'pl')
+    return (
+      <div className="deposit">
+        <div className="blk__head">
+          <h3 className="lbl">{t('b.deposit')}</h3>
+        </div>
+        <p className="blk__how">{t('pl.deposit')}</p>
+        <p className="blk__how">{t('pl.pay', { d: PL_RULES.payDays })}</p>
+      </div>
+    );
   return (
     <div className="deposit">
       <div className="blk__head">
@@ -1664,15 +1729,16 @@ export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; 
   );
 }
 
-const COST_LABEL: Record<CostKey, 'fee.admin' | 'fee.vat' | 'fee.loading' | 'fee.possession' | 'fee.transfer' | 'fee.transport' | 'fee.repairs'> = {
+const COST_LABEL = {
   admin: 'fee.admin',
+  agent: 'fee.agent',
   vat: 'fee.vat',
   loading: 'fee.loading',
   possession: 'fee.possession',
   transfer: 'fee.transfer',
   transport: 'fee.transport',
   repairs: 'fee.repairs',
-};
+} as const satisfies Record<CostKey, string>;
 
 /** The fees on top of the price: the lot's own fees and VAT, then the estimates. The repairs have their block above. */
 export function CostsList({ car, price }: { car: Car; price: number }) {
@@ -1681,17 +1747,19 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
   const hint = (k: CostKey) =>
     k === 'admin'
       ? t(car.house === 'aw' ? 't.adminHint' : 'fee.adminHint')
-      : k === 'vat'
-        ? t('fee.vatHint')
-        : k === 'transfer'
-          ? t('fee.transferHint')
-          : k === 'transport'
-            ? car.city === null
-              ? t('fee.transportNA')
-              : car.city === 'dubai'
-                ? t('fee.transportLocal')
-                : t('fee.transportHint', { city: t(`city.${car.city}`) })
-            : t('fee.termsHint');
+      : k === 'agent'
+        ? t('fee.agentHint')
+        : k === 'vat'
+          ? t('fee.vatHint')
+          : k === 'transfer'
+            ? t('fee.transferHint')
+            : k === 'transport'
+              ? car.city === null
+                ? t('fee.transportNA')
+                : car.city === 'dubai'
+                  ? t('fee.transportLocal')
+                  : t('fee.transportHint', { city: t(`city.${car.city}`) })
+              : t('fee.termsHint');
   return (
     <ul className="costs">
       {lines.map((x) => (
@@ -1705,7 +1773,16 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
           </b>
         </li>
       ))}
-      {declares(car.house) && (
+      {car.conditions.some((x) => /selling house's own fee applies/i.test(x)) && (
+        <li>
+          <span>
+            {t('fee.sellerFee')}
+            <small>{t('fee.sellerFeeNA')}</small>
+          </span>
+          <b className="num muted">—</b>
+        </li>
+      )}
+      {inHall(car.house) && (
         <li>
           <span>
             {t('fee.commission')}

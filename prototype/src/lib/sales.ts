@@ -1,4 +1,4 @@
-import { afterChange, CARS, hallOver, isNoBid, type Car, type City, type Hall, type House } from './data';
+import { afterChange, CARS, hallOver, isNoBid, isOpen, type Car, type City, type Hall, type House } from './data';
 import { dubaiMidnight, dubaiWeekday } from './dubai';
 import { saleKeyOf } from './lot';
 
@@ -20,8 +20,6 @@ export interface Sale {
   last: number;
   /** A live sale in the hall: the first of the day, with its place. Null for lots that close online. */
   hall: Hall | null;
-  /** The cars with no price yet, and so no verdict, that are worth a bid (lib/car.ts isNoBid). */
-  noBid: number;
   cars: number;
   /** Cars with a resale value, and the good deals among them. */
   valued: number;
@@ -55,8 +53,6 @@ function saleOf(key: string, cars: Car[]): Sale {
     first: hall ? hall.at : Math.min(...ends),
     last: hall ? Math.max(...halls.map(hallOver)) : Math.max(...ends),
     hall,
-    // In a live sale, a few cars without a starting price say nothing of the others: counted when none has a price yet.
-    noBid: hall && cars.some((c) => c.bid > 0) ? 0 : cars.filter((c) => isNoBid(c) && c.later.maxBid > 0).length,
     cars: cars.length,
     valued: cars.filter((c) => c.resale !== null).length,
     good: cars.filter((c) => c.band === 'good').length,
@@ -84,6 +80,16 @@ afterChange(group);
 
 /** The cars of a sale. */
 export const carsOfSale = (s: Sale) => byKey.get(s.key) ?? [];
+
+/**
+ * How many cars of a sale have no price yet, and so no verdict, but are worth a bid (lib/car.ts isNoBid) and can still
+ * be bought. In a live sale, a few cars without a starting price say nothing of the others: counted when none has one.
+ */
+export function toBid(s: Sale, now: number): number {
+  const cars = carsOfSale(s);
+  if (s.hall && cars.some((c) => c.bid > 0)) return 0;
+  return cars.filter((c) => isNoBid(c) && c.later.maxBid > 0 && isOpen(c, now)).length;
+}
 
 /** One house's sale on one day (yyyy-mm-dd in Dubai), while its cars are in the data. */
 export const saleOn = (house: House, day: string): Sale | null => SALES.find((s) => s.key === `${house}-${day}`) ?? null;

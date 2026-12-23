@@ -9,6 +9,8 @@ import type { MhCar, MhSale } from './marhaba.ts';
 import { runsOf } from './mhrun.ts';
 import { cityOf, isCar, specsOf } from './normalize.ts';
 import type { City, Fees, LotDetail, Specs } from './normalize.ts';
+import { aedOf, PL_FEE, PL_LIST, PL_NAME, plAuction, plId, plRef } from './plc.ts';
+import type { PlCar } from './plc.ts';
 import { PRICES, type RepairPrice } from './repair-prices.ts';
 import { classOf, COLLISION, REPAIRED, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
 import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
@@ -16,14 +18,15 @@ import type { RecentIndex, RecentSales } from './recent.ts';
 import type { Report } from './report.ts';
 import { AW_NAME, awBidOf, awBody, awPageOf, isAwCar } from './wataneya.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
-import type { AqKept, AqRun, AwShownCar, LotRow, MhRun, MhShownCar, Store } from './store.ts';
+import type { AqKept, AqRun, AwShownCar, LotRow, MhRun, MhShownCar, PlKept, Store } from './store.ts';
 
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba and Al Qaryah (live sales, in the
- * hall and online), Al Wataneya (online, its vehicles closing together on a day). The collector reads the first three; Al
- * Qaryah's cars come from the browser extension, off the pages opened there (alqaryah.ts).
+ * hall and online), Al Wataneya (online, its vehicles closing together on a day), PLC Auction (online, each car closing at
+ * its own time; it bids for its customers at other houses). The collector reads the first three; the cars of Al Qaryah and
+ * of PLC Auction come from the browser extension, off the pages opened there (alqaryah.ts, plc.ts).
  */
-export type House = 'ea' | 'mh' | 'aw' | 'aq';
+export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl';
 
 /** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
 export interface HallSale {
@@ -55,9 +58,10 @@ export interface HallSale {
 }
 
 /**
- * An Al Wataneya sale: online, its vehicles closing together ("silent auctions": no auctioneer), each vehicle's page
- * showing its highest bid. The vehicle goes to the highest bid once Al Wataneya approves it (in 4 to 21 working days),
- * and the results go to the bidders only.
+ * An online sale whose bids Raynlens reads now and then, not as they come. Al Wataneya's: its vehicles close together
+ * ("silent auctions": no auctioneer), each vehicle's page showing its highest bid; the vehicle goes to that bid once Al
+ * Wataneya approves it (in 4 to 21 working days), and the results go to the bidders only. PLC Auction's: each car closes at
+ * its own time, its bid read when the extension saw its page.
  */
 export interface Tender {
   /** UTC: when bids opened, or open. */
@@ -68,7 +72,7 @@ export interface Tender {
   min: number | null;
   /** A government vehicle. */
   government: boolean;
-  /** UTC: when its highest bid (the lot's price) was last read; null when it never was. */
+  /** UTC: when its highest bid (the lot's price) was last read; null when it never was. At its end or later: its last bid. */
   bidAt?: string | null;
   /** UTC: when the vehicle left Al Wataneya's lists after its close. Absent while it is listed. */
   left?: string;
@@ -130,10 +134,17 @@ export interface SnapshotLot {
   status?: 'open' | 'closed';
   /** Marhaba, Al Qaryah: the live sale the car goes to. Its `endsAt` is the sale's start. */
   sale?: HallSale;
-  /** Marhaba, Al Qaryah: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
+  /** Marhaba, Al Qaryah, PLC Auction: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
-  /** Al Wataneya: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
+  /** Al Wataneya, PLC Auction: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
   tender?: Tender;
+  /** PLC Auction: its own name for the car ("41-12345678"), and the house that sells it ("Copart"). */
+  ref?: string;
+  from?: string;
+  /** PLC Auction, in the extension only: the car is on the site as another house's lot, under this key. */
+  same?: string;
+  /** PLC Auction, in the extension only: sold at a fixed price, which is its price here. No auction. */
+  fixed?: true;
   /** How cars like it sold lately (recent.ts): absent when none did, or when it is no running car. */
   recent?: RecentSales;
 }
@@ -152,10 +163,10 @@ export interface HallSales {
   sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number }[];
 }
 
-/** Al Wataneya's sales: its vehicles on offer, and when their offers close. */
+/** The online sales of Al Wataneya, or of PLC Auction: the vehicles on offer, and when their bids close. */
 export interface TenderSales {
   name: string;
-  /** When Al Wataneya was last read. */
+  /** When the house was last read. */
   at: string | null;
   /** Vehicles on offer, of every kind (cars, motorbikes, buses, trucks). */
   open: number;
@@ -175,6 +186,8 @@ export interface Snapshot {
   wataneya?: TenderSales;
   /** Al Qaryah Auctions, once some of its cars were read. */
   alqaryah?: HallSales;
+  /** PLC Auction, once some of its cars were read. */
+  plc?: TenderSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];
@@ -825,15 +838,142 @@ export function awShownLots(
   });
 }
 
-/** Al Wataneya's sales at `now`: its vehicles on offer, and the closing times to come with the cars shown. */
-export function tenderSalesOf(lots: Pick<SnapshotLot, 'endsAt' | 'status'>[], open: number, at: string | null, now: number): TenderSales {
+/** Al Wataneya's sales at `now`: its vehicles on offer, and the closing times to come with the cars shown. PLC Auction's too. */
+export function tenderSalesOf(lots: Pick<SnapshotLot, 'endsAt' | 'status'>[], open: number, at: string | null, now: number, name = AW_NAME): TenderSales {
   const closes = new Map<string, number>();
   for (const l of lots) if (l.endsAt && Date.parse(l.endsAt) > now) closes.set(l.endsAt, (closes.get(l.endsAt) ?? 0) + 1);
   return {
-    name: AW_NAME,
+    name,
     at,
     open,
     cars: lots.filter((l) => l.endsAt && Date.parse(l.endsAt) > now).length,
     closes: [...closes].sort(([a], [b]) => a.localeCompare(b)).map(([at, cars]) => ({ at, cars })),
+  };
+}
+
+// ---------------------------------------------------------------- PLC Auction
+
+/**
+ * PLC Auction's terms (its site): 500 US dollars a car, whatever its price, on top of what the house that sells it charges,
+ * which its pages do not say. 5 % VAT is counted on the price, as at the houses it buys from.
+ */
+export const PL_FEES: Fees = { admin: [], loading: null, possession: null, latePerDay: null, agent: PL_FEE };
+export const SALE_FEE = "The selling house's own fee applies (amount not published)";
+
+/**
+ * A car of PLC Auction as the extension read it, valued as the other houses' are; null when it is not a car. Its price is its
+ * bid, in dirhams (null before the first), or for a dealer's car the price it is sold at. The damage it is declared with
+ * gives its repairs; when that is not known, they are typical of inspected cars like it.
+ */
+export function plLotView(
+  c: PlCar & { bidAt?: string | null; pageAt?: string | null },
+  index: ListingIndex,
+  book: RepairBook = NO_BOOK,
+  now = new Date(),
+): Omit<SnapshotLot, 'photo'> | null {
+  const make = nameCase(c.make);
+  const model = nameCase(c.model);
+  const body = nameCase(c.body);
+  const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
+  if (!isCar({ body, title, make, model })) return null;
+  const km = c.km || null;
+  const declared = c.damage ? damageRepairs(c.damage, c.state, { make, model, body }) : null;
+  const repairs = declared?.repairs ?? typicalOf(book.typical, { make, model, body, year: c.year }, now.getUTCFullYear());
+  const heavy = declared?.heavy ?? [];
+  const flags = c.damage?.some((d) => COLLISION.test(d) || REPAIRED.test(d)) ? ['accident'] : [];
+  const auction = plAuction(c);
+  const usd = auction ? c.bid : c.price;
+  const closed = c.over || (auction && c.endsAt !== null && Date.parse(c.endsAt) <= now.getTime());
+  return {
+    id: plId(c),
+    house: 'pl',
+    title,
+    make,
+    model,
+    year: c.year,
+    km,
+    specs: null,
+    flags,
+    body,
+    fuel: nameCase(c.fuel),
+    gearbox: nameCase(c.gearbox),
+    color: nameCase(c.color),
+    keys: c.keys === true ? 'Yes' : c.keys === false ? 'No Keys' : null,
+    doors: null,
+    seats: null,
+    origin: null,
+    notes: [],
+    defects: heavy,
+    features: [],
+    conditions: auction ? [AS_IS, SALE_FEE] : [AS_IS],
+    price: usd ? aedOf(usd) : null,
+    bids: 0,
+    step: null,
+    endsAt: auction ? c.endsAt : null,
+    yard: c.place,
+    city: cityOf(c.place),
+    fees: PL_FEES,
+    vat: true,
+    deposit: null,
+    photos: c.photos,
+    url: c.url ?? PL_LIST,
+    report: null,
+    detailsAt: c.page ? (c.pageAt ?? now.toISOString()) : null,
+    resale: resaleValue(
+      { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: null, title, flags, notes: [], defects: heavy, risks: repairs?.risks ?? [] },
+      index,
+      now,
+    ),
+    repairs,
+    ...(closed ? { status: 'closed' as const } : {}),
+    ...(auction ? { tender: { opens: null, upcoming: false, min: null, government: false, bidAt: c.bidAt ?? null } } : { fixed: true as const }),
+    declared: { damage: c.damage ?? [], state: c.state },
+    ref: plRef(c),
+    ...(c.house ? { from: c.house } : {}),
+  };
+}
+
+/** How long a car stays on the site after its auction ended. */
+export const PL_AFTER_DAYS = 30;
+
+/**
+ * The cars of PLC Auction the site shows at `now`, as lots without their photo: those whose end is known, up to PL_AFTER_DAYS
+ * after it. `among`: only these, by their number on the site.
+ */
+export function plShownLots(
+  store: Pick<Store, 'plShownCars'>,
+  index: ListingIndex,
+  book: RepairBook,
+  now: number,
+  among?: Set<number>,
+): { car: PlKept; view: Omit<SnapshotLot, 'photo'> }[] {
+  return store.plShownCars(new Date(now - PL_AFTER_DAYS * DAY_MS).toISOString()).flatMap((c) => {
+    if (among && !among.has(plId(c))) return [];
+    const view = plLotView(c, index, book, new Date(now));
+    return view ? [{ car: c, view }] : [];
+  });
+}
+
+/** PLC Auction's sales at `now`: its cars on the site, and their closing times to come; undefined before the first is read. */
+export function plSalesOf(lots: Pick<SnapshotLot, 'endsAt' | 'status'>[], at: string | null, now: number): TenderSales | undefined {
+  return at ? tenderSalesOf(lots, lots.filter((l) => l.status !== 'closed').length, at, now, PL_NAME) : undefined;
+}
+
+/**
+ * A car PLC Auction sells for Emirates Auction, whose lot the site has (`own`): everything that is known of it there, sold by
+ * PLC Auction, whose fee comes on top. For the extension: on the site, the car stays Emirates Auction's.
+ */
+export function plOfEa(c: PlCar, own: SnapshotLot): SnapshotLot {
+  return {
+    ...own,
+    id: plId(c),
+    house: 'pl',
+    price: c.bid !== null && c.bid > 0 ? aedOf(c.bid) : own.price,
+    fees: { ...(own.fees ?? PL_FEES), agent: PL_FEE },
+    deposit: null,
+    url: c.url ?? PL_LIST,
+    ref: plRef(c),
+    from: c.house ?? undefined,
+    same: String(own.id),
   };
 }

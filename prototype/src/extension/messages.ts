@@ -2,6 +2,7 @@
 // and the side panel.
 
 import type { AqSeen } from './aq-read';
+import type { PlSeen } from './pl-read';
 
 /** During a live sale, what a page says of it: the car on the block (its Raynlens id, else its run number) and the amount
  *  bid now, in AED. Null when the page does not say. A car Raynlens does not have comes with its name and year as the
@@ -30,15 +31,17 @@ export interface Room {
 
 /** What the open page shows, as the content script reads it. Bids are in AED (on Marhaba, the starting price); null when
  *  not read. A Marhaba car's id is mh-<number>, as in the Raynlens data; an Al Qaryah car's is aq-<lot>, its bid the
- *  starting price. A Marhaba sale's page (/auctions/live/<id>) is a
- *  'sale': the cars it shows, and the car on the block when it says. Marhaba's live room is a 'room': each sale under way
- *  on it, and whether the browser translates the page (its text may then stop following the sale). */
+ *  starting price; a PLC Auction car's is pl-<number>, its bid (in dollars there) or its fixed price. A Marhaba sale's page
+ *  (/auctions/live/<id>) is a 'sale': the cars it shows, and the car on the block when it says. Marhaba's live room is a
+ *  'room': each sale under way on it, and whether the browser translates the page (its text may then stop following the
+ *  sale). `abroad`: PLC Auction's page of a car outside the Emirates, which Raynlens leaves alone. PLC Auction's addresses
+ *  are given without the chassis number they may hold (pl.ts plShort). */
 export type PageInfo =
   | { kind: 'lot'; url: string; id: string; bid: number | null; bids: number | null }
   | { kind: 'list'; url: string; lots: { id: string; bid: number | null }[] }
   | { kind: 'sale'; url: string; sale: number; lots: { id: string; bid: number | null }[]; block: Block | null }
   | { kind: 'room'; url: string; rooms: Room[]; translated: boolean; lots: { id: string; bid: number | null }[] }
-  | { kind: 'other'; url: string };
+  | { kind: 'other'; url: string; abroad?: true };
 
 /** What a click in a lot's box asks the side panel to show as it opens: the form of a car won, or « Mes achats ». */
 export type PanelAsk = { kind: 'won'; car: string } | { kind: 'bought' };
@@ -52,7 +55,7 @@ export function askOf(v: unknown): (PanelAsk & { at: number }) | null {
   const a = v as { kind?: unknown; car?: unknown; at?: unknown };
   if (typeof a.at !== 'number' || !Number.isFinite(a.at)) return null;
   if (a.kind === 'bought') return { kind: 'bought', at: a.at };
-  if (a.kind === 'won' && typeof a.car === 'string' && /^(?:(?:mh|aw|aq)-)?\d+$/.test(a.car)) return { kind: 'won', car: a.car, at: a.at };
+  if (a.kind === 'won' && typeof a.car === 'string' && /^(?:(?:mh|aw|aq|pl)-)?\d+$/.test(a.car)) return { kind: 'won', car: a.car, at: a.at };
   return null;
 }
 
@@ -62,8 +65,11 @@ export type Message =
   /** Content script → worker: what these cars of Al Qaryah are worth (aq-store.ts). Its answer is the compact data of
    *  those cars alone, with the ones the site has a photo of, or null when there is none. `again`: the reader asks for the
    *  photos the site lacks, even those sent a moment ago. */
-  | { type: 'rl:estimate'; cars: AqSeen[]; again?: boolean }
-  /** Panel → content script: open the page of this car of Al Qaryah, from its card: the card has no address. */
+  | { type: 'rl:estimate'; house?: undefined; cars: AqSeen[]; again?: boolean }
+  /** The same for these cars of PLC Auction (pl-store.ts), whose photos the site does not have. */
+  | { type: 'rl:estimate'; house: 'pl'; cars: PlSeen[] }
+  /** Panel → content script: open the page of this car of Al Qaryah or PLC Auction, from its card: the card has no address,
+   *  or one with the chassis number. */
   | { type: 'rl:open-card'; id: string }
   /** Content script → worker: open the side panel beside this tab (a click on the Raynlens box), on what `ask` says. */
   | { type: 'rl:open-panel'; ask?: PanelAsk }

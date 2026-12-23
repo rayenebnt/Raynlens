@@ -1649,8 +1649,11 @@ svg {
   color: var(--risky-ink);
 }
 /* A car with no price yet: the total of what does not depend on it, then the bid to add, smaller. */
-.fig__plus {
+.fig__plus,
+/* The max bid in US dollars, as PLC Auction's site takes it. */
+.fig__usd {
   display: block;
+  margin-top: 3px;
   color: var(--ink-2);
   font-size: 12.5px;
   font-weight: 500;

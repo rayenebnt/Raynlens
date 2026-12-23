@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { carKeyOf, houseOfUrl, isArabicPage } from '../site';
 import { mhSaleIdOf } from '../mh';
 import { awObjOf } from '../aw';
+import { inUae, plPageOf } from '../pl';
 import { CARS } from '../../lib/data';
 import { isMessage, type Message, type PageInfo } from '../messages';
 import type { House } from '../../lib/snapshot';
@@ -13,7 +14,7 @@ import type { House } from '../../lib/snapshot';
 export interface Here {
   /** null until the panel knows. */
   page: PageInfo | null;
-  /** The auction house whose site the page is on (Emirates Auction, Marhaba, Al Wataneya or Al Qaryah), else null. */
+  /** The auction house whose site the page is on (lib/house.ts HOUSES), else null. */
   house: House | null;
   /** The site is read in Arabic: links open its Arabic pages. */
   arabic: boolean;
@@ -21,7 +22,8 @@ export interface Here {
   go(url: string): void;
   /** Opens an address in a new tab, leaving the reader's page alone. */
   open(url: string): void;
-  /** Opens the page of a car of Al Qaryah from its card on the page beside the panel: the card has no address. */
+  /** Opens the page of a car of Al Qaryah or PLC Auction from its card on the page beside the panel: the card has no
+   *  address, or one with the chassis number, which stays on the page. */
   openCard(id: string): void;
 }
 
@@ -42,6 +44,8 @@ function fromUrl(url: string): PageInfo {
   const id = carKeyOf(url, awObjOf(url) ? awKeys() : {});
   if (id) return { kind: 'lot', url, id, bid: null, bids: null };
   const sale = mhSaleIdOf(url);
+  const pl = plPageOf(url);
+  if (pl && !inUae(pl.from)) return { kind: 'other', url, abroad: true };
   return sale !== null ? { kind: 'sale', url, sale, lots: [], block: null } : { kind: 'other', url };
 }
 

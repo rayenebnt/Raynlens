@@ -82,18 +82,18 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
             )}
           </nav>
           <p className="kicker m-only">
-            <span className="lbl">{sale ? `${houseName(sale.house, t)} · ${date}` : say('sale.kickerAll', { ea: 'sale.kicker', mh: 'sale.kickerMh', aw: 'sale.kickerAw', aq: 'sale.kickerAq' })}</span>
+            <span className="lbl">{sale ? `${houseName(sale.house, t)} · ${date}` : say('sale.kickerAll', { ea: 'sale.kicker', mh: 'sale.kickerMh', aw: 'sale.kickerAw', aq: 'sale.kickerAq', pl: 'sale.kickerPl' })}</span>
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           <h1 id="page-title" tabIndex={-1}>
-            {say('sale.nameAll', { ea: 'sale.name', mh: 'sale.nameMh', aw: 'sale.nameAw', aq: 'sale.nameMh' })}
+            {say('sale.nameAll', { ea: 'sale.name', mh: 'sale.nameMh', aw: 'sale.nameAw', aq: 'sale.nameMh', pl: 'sale.nameAw' })}
           </h1>
           {/* One house: how its bids are made, plainly (online; or in person in the hall, and online). */}
           {one && (
             <WayTags hall={inHall(one)} className="shead__ways" />
           )}
           <p className="shead__meta d-only">
-            {say('sale.metaAll', { ea: 'sale.meta', mh: 'sale.metaMh', aw: 'sale.metaAw', aq: 'sale.metaAq' })}
+            {say('sale.metaAll', { ea: 'sale.meta', mh: 'sale.metaMh', aw: 'sale.metaAw', aq: 'sale.metaAq', pl: 'sale.metaPl' })}
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           <p className={cx('shead__data', state === 'lost' && 'is-lost')}>
@@ -122,8 +122,9 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
 
 /**
  * How fresh the figures are: the moment of the file, or the page live with the server (lib/live.ts). Emirates Auction's
- * bids come as they are made; Al Wataneya's are read every hour, Marhaba's cars every half hour, and Al Qaryah's when one
- * of its pages is opened with the extension, which their own lists say in place of Emirates Auction's line.
+ * bids come as they are made; Al Wataneya's are read every hour, Marhaba's cars every half hour, and those of Al Qaryah and
+ * PLC Auction when one of their pages is opened with the extension, which their own lists say in place of Emirates Auction's
+ * line.
  */
 function DataLine({ house, cars }: { house: House | null; cars: Car[] }) {
   const { t, f } = useApp();
@@ -143,6 +144,7 @@ function DataLine({ house, cars }: { house: House | null; cars: Car[] }) {
       }
       if (house === 'mh') return t('data.mh');
       if (house === 'aq') return SOURCES.alqaryah?.at ? t('data.aq', { when: whenRead(Date.parse(SOURCES.alqaryah.at), now, t, f) }) : t('data.aqWait');
+      if (house === 'pl') return SOURCES.plc?.at ? t('data.pl', { when: whenRead(Date.parse(SOURCES.plc.at), now, t, f) }) : t('data.plWait');
       return lastBidAt ? t('data.live', { time: f.time(lastBidAt) }) : t('data.liveWait');
     };
     return (

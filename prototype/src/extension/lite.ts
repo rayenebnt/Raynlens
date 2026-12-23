@@ -1,12 +1,13 @@
 // The few figures the content script needs for each lot, to mark the cars of an Emirates Auction or a Marhaba page at the
 // price the page shows now (on Al Wataneya, the highest bid; with none yet, at the max bid). The worker makes them from the
-// collected data, or for Al Qaryah from the server's estimates, with the site's own rules (lib/car.ts, lib/money.ts).
+// collected data, or for Al Qaryah and PLC Auction from the server's estimates, with the site's own rules (lib/car.ts,
+// lib/money.ts).
 
-import { adviceOf, bidUnread, carOf, isEarlyBid, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Conf, type KmWhy, type Usual } from '../lib/car';
+import { adviceOf, bidUnread, carOf, declares, hasEnd, isEarlyBid, keyOf, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Car, type Conf, type KmWhy, type Usual } from '../lib/car';
 import { awObjOf } from './aw';
-import { declares, endedNoBid } from '../lib/house';
+import { endedNoBid } from '../lib/house';
 import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
-import type { ForecastUsed, House, NoValue, Repairs, Snapshot, SnapshotLot, ValueNote } from '../lib/snapshot';
+import type { ForecastUsed, NoValue, Repairs, Snapshot, SnapshotLot } from '../lib/snapshot';
 
 /** Why a value is of low confidence, as the site says it: a forecast, an average price, few identical cars, its mileage,
  *  the findings of the inspection or of the house (Marhaba, Al Qaryah). */
@@ -51,9 +52,11 @@ export interface LiteLot {
   repairsFrom: Repairs['basis'] | null;
   /** Marhaba, Al Qaryah: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
   hall?: { start: number | null; prebid: number | null };
-  /** Al Wataneya: its price is its highest bid. With none yet, no price to rate: it is marked at its max bid, the highest
-   *  bid to make. */
+  /** Al Wataneya, PLC Auction: its price is its highest bid. With none yet, no price to rate: it is marked at its max bid,
+   *  the highest bid to make. */
   aw?: true;
+  /** PLC Auction: sold at a fixed price, its bid here. Marked at its max price when that is not known. */
+  fixed?: true;
   /** Al Wataneya: Raynlens has not read its highest bid yet. Unless its page shows it, nothing can be said of its bids,
    *  not even that there are none. */
   unread?: true;
@@ -62,8 +65,11 @@ export interface LiteLot {
   ends: number;
   /** Al Wataneya: its sale closed without a bid, nobody won it. */
   unsold?: true;
-  /** Marhaba, Al Qaryah and Al Wataneya: when its sale is over (the live sale, 2 h past its announced end; the bids'
-   *  close). The verdict then says so. Not for Emirates Auction: the page of a closed lot leads elsewhere. */
+  /** PLC Auction: a car the Raynlens site leaves out (Emirates Auction's own, there under that house; one at a fixed price;
+   *  one whose end is not known): it cannot be noted won, nor followed. */
+  apart?: true;
+  /** All but Emirates Auction: when its sale is over (the live sale, 2 h past its announced end; the bids' close). The
+   *  verdict then says so. Not for Emirates Auction: the page of a closed lot leads elsewhere. */
   over?: number;
   /**
    * The figures are left out (the server's data for an account without a subscription, lib/lot.ts Pub): the verdict is
@@ -84,12 +90,14 @@ export interface Lite {
   aw: Record<string, string>;
   /** Al Qaryah: of the cars asked for, those the Raynlens site has a photo of, by key; left out when the server does not say. */
   pics?: string[];
+  /** PLC Auction: the key of each of the cars asked for, by its name there ("41-12345678"). */
+  refs?: Record<string, string>;
 }
 
 /** As the site explains a value of low confidence (screens/car/parts.tsx, watchText). */
-const lowWhy = (notes: ValueNote[], house: House): LowWhy =>
+const lowWhy = ({ valueNotes: notes, ...c }: Pick<Car, 'valueNotes' | 'house' | 'same'>): LowWhy =>
   notes.includes('flood') || notes.includes('no_start')
-    ? declares(house)
+    ? declares(c)
       ? 'declared'
       : 'report'
     : notes.includes('closest')
@@ -102,9 +110,12 @@ const lowWhy = (notes: ValueNote[], house: House): LowWhy =>
             ? 'km'
             : 'other';
 
-/** The estimates of Al Qaryah's cars come without a photo sheet, and none of them is the example. */
+/** The estimates of the cars of a page come without a photo sheet, and none of them is the example. */
 export const NO_SHEETS = { width: 0, height: 0, photoWidth: 0, photoHeight: 0 };
-export const liteOfLots = (lots: SnapshotLot[], at = new Date()): Lite => ({ ...liteOf({ at: at.toISOString(), lots, photoSheets: NO_SHEETS }), sample: '' });
+export function liteOfLots(lots: SnapshotLot[], at = new Date()): Lite {
+  const refs = Object.fromEntries(lots.flatMap((l) => (l.house === 'pl' && l.ref ? [[l.ref, keyOf(l)]] : [])));
+  return { ...liteOf({ at: at.toISOString(), lots, photoSheets: NO_SHEETS }), sample: '', refs };
+}
 
 export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lite {
   const cars = snap.lots.map((l) => carOf(l, snap.photoSheets));
@@ -135,7 +146,7 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       comps: c.compsTotal,
       ...(c.average ? { avg: true as const } : {}),
       ...(c.forecast ? { fc: c.forecast } : {}),
-      ...((c.conf ?? c.later?.conf) === 'low' ? { why: lowWhy(c.valueNotes, c.house) } : {}),
+      ...((c.conf ?? c.later?.conf) === 'low' ? { why: lowWhy(c) } : {}),
       maxBid: c.maxBid ?? c.later?.maxBid ?? null,
       ...(c.usual ? { usual: c.usual } : {}),
       none: c.none,
@@ -149,9 +160,11 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       repairsFrom: c.repairs?.basis ?? null,
       ...(c.hall ? { hall: { start: c.hall.start, prebid: c.hall.prebid } } : {}),
       ...(c.tender ? { aw: true as const } : {}),
+      ...(c.fixed ? { fixed: true as const } : {}),
       ...(bidUnread(c) ? { unread: true as const } : {}),
       ends: c.hall ? c.hall.at : c.endsAt,
       ...(endedNoBid(c) ? { unsold: true as const } : {}),
+      ...(c.house === 'pl' && (c.same || c.fixed || !hasEnd(c)) ? { apart: true as const } : {}),
       ...(c.house !== 'ea' ? { over: openUntil(c) } : {}),
       ...(c.pub?.hidden ? { pub: { band: c.pub.band, early: c.pub.early } } : {}),
     };
@@ -174,8 +187,8 @@ export type Mark =
       advice: Advice;
       /** The bid is still far below the max bid: no profit to promise yet. */
       early: boolean;
-      /** No price yet (Marhaba without a starting price, Al Wataneya without a bid): the verdict is the max bid, at which
-       *  `bid` is; its score means nothing to show. */
+      /** No price yet (Marhaba without a starting price, Al Wataneya without a bid, a fixed price not read): the verdict is
+       *  the max bid, at which `bid` is; its score means nothing to show. */
       noBid?: true;
       /** With noBid: its highest bid is unknown, read neither by Raynlens nor on the page. */
       unread?: true;
@@ -208,7 +221,7 @@ export function markAt(lite: Lite, lot: LiteLot, price: number, unread = false):
   if (lot.resale === null || lot.conf === null || lot.maxBid === null || !terms) return { band: 'none', bid: price };
   // Without its figures: the server's verdict.
   if (lot.pub?.band === 'none') return { band: 'none', bid: price };
-  const noBid = (!!lot.hall || !!lot.aw) && price <= 0;
+  const noBid = (!!lot.hall || !!lot.aw || !!lot.fixed) && price <= 0;
   const bid = noBid ? Math.max(0, lot.maxBid) : price;
   const basis: CostBasis = { ...terms, repairs: lot.repairs };
   const margin = marginAt(basis, lot.resale, bid);
@@ -224,8 +237,8 @@ export function markAt(lite: Lite, lot: LiteLot, price: number, unread = false):
     maxBid,
     profit: profitAt(basis, lot.resale, bid),
     margin,
-    advice: adviceOf({ maxBid, bid, band, conf: lot.conf, margin }),
-    early: lot.pub ? lot.pub.early : !noBid && isEarlyBid(bid, maxBid),
+    advice: adviceOf({ maxBid, bid, band, conf: lot.conf, margin, fixed: lot.fixed }),
+    early: lot.pub ? lot.pub.early : !noBid && !lot.fixed && isEarlyBid(bid, maxBid),
     ...(noBid ? { noBid: true as const, ...(unread ? { unread: true as const } : {}) } : {}),
   };
 }

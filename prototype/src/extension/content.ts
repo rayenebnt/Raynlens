@@ -1,17 +1,19 @@
 /// <reference types="chrome" />
 // What Raynlens adds to the pages of the auction houses: on the photo of each car of a list, its
 // verdict; under the bid of a lot's page (on Marhaba, its starting price), the verdict in a sentence and three figures at
-// the price the page shows now (max bid, total cost, profit), with a button to the full analysis in the side panel. Both are drawn in shadow roots, so the site's
-// styles and Raynlens's never meet, and the badges let every click through to the site. Nothing of the page is sent
-// anywhere, but on Al Qaryah: the figures come from the data inside the extension. The cars that meet the reader's criteria (« Mes critères ») carry a
-// mark under their badge, and a lot's box says whether it meets them. On Marhaba, the page's address and starting price
-// are all it reads;
+// the price the page shows now (max bid, total cost, profit), with a button to the full analysis in the side panel. Both
+// are drawn in shadow roots, so the site's styles and Raynlens's never meet, and the badges let every click through to the
+// site. Nothing of the page is sent anywhere, but on Al Qaryah and PLC Auction: the figures come from the data inside the
+// extension. The cars that meet the reader's criteria (« Mes critères ») carry a mark under their badge, and a lot's box says
+// whether it meets them. On Marhaba, the page's address and starting price are all it reads;
 // in its live room, the car on the block (its run number, name and year) and the highest bid, never who bids. On Al
 // Wataneya, the page's address and the highest bid a vehicle's page shows, never who made it: the box rates the car at
 // it or, with no bid yet, gives the highest bid to make. The Raynlens server does not read Al Qaryah's site: the facts of
 // the cars its page shows, their sale and the address of their photo go to it (aq-read.ts: never the chassis number, nor
 // anything of the visitor). It says what they are worth, and keeps them for the Raynlens site. That site loads a car's photo
-// only once it shows: at the reader's click, those of the whole sale are brought into view, then sent too (addPhotos).
+// only once it shows: at the reader's click, those of the whole sale are brought into view, then sent too (addPhotos). PLC
+// Auction's cars go the same way, without their photos: those in the Emirates only (pl-read.ts); its pages of cars elsewhere
+// are left as they are.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
@@ -20,13 +22,15 @@ import { awObjOf, isAwUrl } from './aw';
 import { aqKey, isAqUrl, MOST_CARS } from './aq';
 import { readAq, type AqRead } from './aq-read';
 import { groupsOf, passStrip } from './aq-strip';
+import { isDealer, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
+import { readPl, type PlRead, type PlSeen } from './pl-read';
 import { atPrebid, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type Message, type PageInfo, type PanelAsk, type Room } from './messages';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import { isEarlyBid, sayOf, type Band, type Usual } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
-import { outlayAt, TARGET_MARGIN } from '../lib/money';
+import { aedOf, outlayAt, TARGET_MARGIN, usdOf } from '../lib/money';
 import { EXTENSION_SERVER, type House } from '../lib/snapshot';
 import { AVERAGES } from '../lib/lot';
 import { fcFrom, fcKm, forecastYears } from '../lib/forecast';
@@ -45,16 +49,30 @@ const ON_MH = isMhUrl(location.href);
 const ON_AW = isAwUrl(location.href);
 /** The page is Al Qaryah's: its cars are read all at once (lookAq), and their worth asked for (askWorth). */
 const ON_AQ = isAqUrl(location.href);
+/** The page is PLC Auction's: read and asked for in the same way (lookPl), the cars in the Emirates only. */
+const ON_PL = isPlUrl(location.href);
+/** The cars of the page are not in the data inside the extension: the server says what they are worth. */
+const ASKS = ON_AQ || ON_PL;
 /** The house whose site this is: the cars of its pages are its own. */
-const HOUSE: House = ON_MH ? 'mh' : ON_AW ? 'aw' : ON_AQ ? 'aq' : 'ea';
+const HOUSE: House = ON_MH ? 'mh' : ON_AW ? 'aw' : ON_AQ ? 'aq' : ON_PL ? 'pl' : 'ea';
 /** An Al Wataneya vehicle by its page's address: the data say which car its id is; a vehicle they do not hold (not a car,
  *  or listed since) gets nothing. */
 const awKeyOf = (u: string) => {
   const obj = awObjOf(u);
   return obj ? (lite?.aw?.[obj] ?? null) : null;
 };
-/** The car an address opens, as the Raynlens data name it; on Al Qaryah, the car its page was last seen to be of. */
-const carIdOf = (u: string) => (ON_MH ? mhLotIdOf(u) : ON_AW ? awKeyOf(u) : ON_AQ ? (aq.car ? aqKey(aq.car.lot) : null) : lotIdOf(u));
+/** The car an address opens, as the Raynlens data name it; on Al Qaryah and PLC Auction, the car its page was last seen to
+ *  be of. */
+const carIdOf = (u: string) =>
+  ON_MH
+    ? mhLotIdOf(u)
+    : ON_AW
+      ? awKeyOf(u)
+      : ON_AQ
+        ? aq.car && aqKey(aq.car.lot)
+        : ON_PL
+          ? pl.car && plIdOf(pl.car)
+          : lotIdOf(u);
 
 /** The site's box of the bid on a lot's page: current price, minimum step, number of bids. */
 const BID_BOX = '[data-onboarding="motorsdetails.bidding.info"]';
@@ -107,7 +125,7 @@ interface LotRead {
 }
 
 function readLot(id: string): LotRead {
-  return ON_MH ? readMhLot(id) : ON_AW ? readAwLot() : ON_AQ ? readAqLot() : readEaLot();
+  return ON_MH ? readMhLot(id) : ON_AW ? readAwLot() : ON_AQ ? readAqLot() : ON_PL ? readPlLot() : readEaLot();
 }
 
 /** The page's largest photo shown: its gallery's main picture. */
@@ -173,7 +191,7 @@ interface CardRead {
 
 /** The cars a page shows with their photo: a list, the lots of a sale, the similar lots under a lot. */
 function readCards(current: string | null): CardRead[] {
-  return ON_MH ? readMhCards(current) : ON_AW ? readAwCards(current) : ON_AQ ? readAqCards() : readEaCards(current);
+  return ON_MH ? readMhCards(current) : ON_AW ? readAwCards(current) : ON_AQ ? readAqCards() : ON_PL ? readPlCards() : readEaCards(current);
 }
 
 function readEaCards(current: string | null): CardRead[] {
@@ -401,15 +419,85 @@ function readAqLot(): LotRead {
   let spot = shown(card) && card.clientWidth >= COLUMN ? card : null;
   for (let e = card; !spot && e && e !== document.body; e = e.parentElement) if (e.querySelector('.slider-details-wpr')) spot = e;
   spot ??= document.querySelector('.p-slider');
-  return { bid: aq.car?.start ?? null, bids: null, spot: aq.car && aq.car.lot === told ? spot : null, narrow: false };
+  return { bid: aq.car?.start ?? null, bids: null, spot: aq.car && aqKey(aq.car.lot) === told ? spot : null, narrow: false };
 }
 
 /** The cars of an Al Qaryah page with their photo. Those its strip hides for now are marked too: its arrows bring them. */
 const readAqCards = (): CardRead[] => aq.cards.map(({ seen, photo }) => ({ id: aqKey(seen.lot), bid: seen.start, photo }));
 
-/** From the side panel: the page of a car of the page's cards. The card has no address: its « Details » button opens it, as
- *  the reader's click would; without one, the card is brought into view. */
+// PLC Auction
+
+/** What its page shows, as last looked at (pl-read.ts). */
+let pl: PlRead = { car: null, abroad: false, spot: null, cards: [] };
+/** When each car's auction ends, as first seen on this page, by the car's name there (plRef). */
+const plEnds = new Map<string, string>();
+/** Two ends as close as this are the same one: worked out from the time left, it moves a little from one look to the next. */
+const SAME_END_MS = 2 * 60_000;
+
+/** Looks at a PLC Auction page: its car and its cards, those in the Emirates. */
+function lookPl() {
+  pl = readPl(document, location.href);
+  for (const seen of [...(pl.car ? [pl.car] : []), ...pl.cards.map((c) => c.seen)]) {
+    if (!seen.endsAt) continue;
+    const was = plEnds.get(plRef(seen));
+    if (was && Math.abs(Date.parse(seen.endsAt) - Date.parse(was)) <= SAME_END_MS) seen.endsAt = was;
+    else plEnds.set(plRef(seen), seen.endsAt);
+  }
+}
+
+/** A car's key in the Raynlens data: the one the server gave it, else what its number there says. */
+const plIdOf = (seen: PlSeen) => lite?.refs?.[plRef(seen)] ?? plKey(seen) ?? PL_WAIT;
+
+/** What the page shows of a car's price, in dirhams: its bid, 0 with none yet, or its fixed price. Null when it does not say;
+ *  and for a car of Emirates Auction's with no bid on this page, that house's own bid holds. */
+function plPrice(seen: PlSeen): number | null {
+  const usd = isDealer(seen.from) ? seen.price : seen.bid;
+  return usd === null || (usd === 0 && seen.from === PL_EA) ? null : aedOf(usd);
+}
+
+/** A block that lays its parts out side by side: the box, put between them, would push one of them away. */
+function isRow(e: Element): boolean {
+  const s = getComputedStyle(e);
+  return s.display.endsWith('flex') ? s.flexDirection.startsWith('row') : s.display.endsWith('grid') && s.gridTemplateColumns.split(' ').length > 1;
+}
+
+/** Where the box goes: right under the card of the car's bid, the first around it wide enough for the box; else under the
+ *  photos, as when the page keeps that card at the edge of the window. Never between two parts side by side: under both. */
+function plSpot(): Element | null {
+  let spot = plSpotIn();
+  while (spot?.parentElement && spot.parentElement !== document.body && isRow(spot.parentElement)) spot = spot.parentElement;
+  return spot;
+}
+function plSpotIn(): Element | null {
+  let card = shown(pl.spot) ? cardAround(pl.spot) : null;
+  while (card && card.getBoundingClientRect().width < COLUMN) card = card.parentElement && cardAround(card.parentElement);
+  let held = false;
+  for (let e: Element | null = card; e; e = e.parentElement) held ||= getComputedStyle(e).position === 'fixed';
+  if (card && !held && card.getBoundingClientRect().height <= window.innerHeight * 1.5) return card;
+  const photo = mainPhoto();
+  return photo && galleryOf(photo);
+}
+
+/** The page of a car in the Emirates on PLC Auction: its bid, or its fixed price. The box shows once the server has answered. */
+function readPlLot(): LotRead {
+  const { car } = pl;
+  return { bid: car && plPrice(car), bids: null, spot: car && plRef(car) === told ? plSpot() : null, narrow: false };
+}
+
+const readPlCards = (): CardRead[] => pl.cards.map(({ seen, photo }) => ({ id: plIdOf(seen), bid: plPrice(seen), photo }));
+
+/** From the side panel: the page of a car of the page's cards. Al Qaryah's cards have no address: the « Details » button of
+ *  one opens it, as the reader's click would; without one, the card is brought into view. PLC Auction's have a link, whose
+ *  address may hold the chassis number: it is followed here, and goes nowhere else. */
 function openCard(id: string) {
+  if (ON_PL) {
+    lookPl();
+    const link = pl.cards.find((c) => plIdOf(c.seen) === id)?.link;
+    // A link that opens a new tab, clicked by a script: the browser would stop it.
+    if (link?.target === '_blank') location.assign(link.href);
+    else link?.click();
+    return;
+  }
   lookAq();
   const card = aq.cards.find((c) => aqKey(c.seen.lot) === id);
   if (card?.open) card.open.click();
@@ -506,14 +594,19 @@ function listed(url: string, cards: CardRead[]): PageInfo {
   if (ON_MH && isMhRoom(url)) return { kind: 'room', url, rooms: readRooms(), translated: translated(), lots };
   const sale = ON_MH ? mhSaleIdOf(url) : null;
   if (sale !== null) return { kind: 'sale', url, sale, lots, block: null };
+  if (ON_PL && pl.abroad) return { kind: 'other', url, abroad: true };
   return lots.length ? { kind: 'list', url, lots } : { kind: 'other', url };
 }
 
+/** The page's address as the rest of the extension hears of it: PLC Auction's without the chassis number it may hold. */
+const addressOf = (u: string) => (ON_PL ? plShort(u) : u);
+
 /** What the page shows, for the side panel and the toolbar button. */
 function pageNow(): PageInfo {
-  const url = location.href;
   if (ON_AQ) lookAq();
-  const id = carIdOf(url);
+  if (ON_PL) lookPl();
+  const id = carIdOf(location.href);
+  const url = addressOf(location.href);
   if (id) {
     const { bid, bids } = readLot(id);
     return { kind: 'lot', url, id, bid, bids };
@@ -717,6 +810,12 @@ function badgeBefore(photo: Element): HTMLElement {
  */
 type Unpriced = 'no_price' | 'no_bid' | 'unread' | null;
 const UNPRICED = { no_price: 'noPrice', no_bid: 'noBid', unread: 'unread' } as const;
+/** The word of such a car, or « no score » for a car without a value; `short` as the badge has room for it. PLC Auction: the
+ *  fixed price of a car, when it could not be read. */
+const wordOf = (lot: LiteLot | undefined, word: 'noPrice' | 'noBid' | 'unread' | 'none', short = false) =>
+  lot?.fixed && word !== 'none' ? t('pl.noPrice') : t(`${short ? 'bandShort' : 'band'}.${word}`);
+/** The name of its max bid; of a car sold at a fixed price, its max price. */
+const maxName = (lot: LiteLot | undefined) => t(lot?.fixed ? 'pl.max' : 'v.maxBid');
 function badgeHtml(id: string, m: Mark, unpriced: Unpriced = null, fits = false, usual?: Usual): string {
   const crit = fits
     ? `<div class="crit" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t('xc.fits')}`)}">${CHECK_SVG(11)}<span class="crit__lb">${esc(t('xc.badge'))}</span></div>`
@@ -729,7 +828,7 @@ function badgeHtml(id: string, m: Mark, unpriced: Unpriced = null, fits = false,
 function badgeUsual(id: string, usual: Usual, bid: number): string {
   const max = shows(id) ? usual.maxBid : null;
   const past = max !== null && bid > max;
-  const said = [`Raynlens · ${t('us.band')}`, max === null ? '' : `${t('v.maxBid')} ${f.aed(max)}`].filter(Boolean).join(' · ');
+  const said = [`Raynlens · ${t('us.band')}`, max === null ? '' : `${maxName(lite?.lots[id])} ${f.aed(max)}`].filter(Boolean).join(' · ');
   return (
     `<div class="badge is-${past ? 'risky' : 'none'}" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
     `<span class="badge__sc">${bandSvg(past ? 'risky' : 'none')}</span><span class="badge__lb">${esc(t('us.band'))}</span>` +
@@ -739,29 +838,30 @@ function badgeUsual(id: string, usual: Usual, bid: number): string {
 }
 
 function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
-  // Before a max bid that is a forecast, as in the site's lists; and for a car of Al Qaryah whose card does not show its
-  // damage: typical repairs are counted, until its page is opened.
+  // Before a max bid that is a forecast, as in the site's lists; and for a car of Al Qaryah or PLC Auction whose card does not
+  // show its damage: typical repairs are counted, until its page is opened.
   const lot = lite?.lots[id];
-  const about = lot?.fc || (ON_AQ && lot?.repairsFrom === 'typical') ? '\u2248\u00a0' : '';
+  const about = lot?.fc || (ASKS && lot?.repairsFrom === 'typical') ? '\u2248\u00a0' : '';
   if (m.band === 'none') {
+    const word = unpriced ? UNPRICED[unpriced] : 'none';
     return (
-      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t(`band.${unpriced ? UNPRICED[unpriced] : 'none'}`)}`)}">` +
-      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(`bandShort.${unpriced ? UNPRICED[unpriced] : 'none'}`))}</span></div>`
+      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${wordOf(lot, word)}`)}">` +
+      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(wordOf(lot, word, true))}</span></div>`
     );
   }
   const max = shows(id) && m.maxBid > 0 ? m.maxBid : null;
   // No price yet: no score, the highest bid to make.
   if (m.noBid) {
-    const word = m.unread ? 'unread' : lite?.lots[id]?.hall ? 'noPrice' : 'noBid';
-    const said = [`Raynlens · ${t(`band.${word}`)}`, max === null ? '' : `${t('v.maxBid')} ${about}${f.aed(max)}`].filter(Boolean).join(' · ');
+    const word = m.unread ? 'unread' : lot?.hall ? 'noPrice' : 'noBid';
+    const said = [`Raynlens · ${wordOf(lot, word)}`, max === null ? '' : `${maxName(lot)} ${about}${f.aed(max)}`].filter(Boolean).join(' · ');
     return (
       `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
-      `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(t(`bandShort.${word}`))}</span>` +
+      `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(wordOf(lot, word, true))}</span>` +
       (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(about + f.num(max))}</span>`) +
       `</div>`
     );
   }
-  const label = [`Raynlens · ${t(`band.${m.band}`)}`, max === null ? '' : `${t('v.maxBid')} ${about}${f.aed(max)}`].filter(Boolean).join(' · ');
+  const label = [`Raynlens · ${t(`band.${m.band}`)}`, max === null ? '' : `${maxName(lot)} ${about}${f.aed(max)}`].filter(Boolean).join(' · ');
   // With the effects on, a good deal on a value of some confidence gets a green edge.
   const glow = state.fx !== 'off' && m.band === 'good' && m.conf !== 'low' ? ' is-glow' : '';
   return (
@@ -899,23 +999,40 @@ const STOP_SVG =
 
 type Verdict = Exclude<Mark, { band: 'none' }>;
 
-/** Marhaba's live sale or Al Wataneya's bids over: nothing left to do. */
+/** Its live sale, or its bids (Al Wataneya, PLC Auction), over: nothing left to do. */
 const isOver = (lot: LiteLot) => lot.over !== undefined && Date.now() >= lot.over;
 /** The word for a car with no price to judge, as on the site (lib/house.ts noBidKey). */
 const noBidWord = (lot: LiteLot, unread: boolean) =>
-  lot.hall ? t(isOver(lot) ? 'bandShort.noPrice' : 'band.noPrice') : t(unread ? 'band.unread' : isOver(lot) ? 'bandShort.noBid' : 'band.noBid');
+  lot.fixed
+    ? t('pl.noPrice')
+    : lot.hall
+      ? t(isOver(lot) ? 'bandShort.noPrice' : 'band.noPrice')
+      : t(unread ? 'band.unread' : isOver(lot) ? 'bandShort.noBid' : 'band.noBid');
 
 /** The price the figures are made at, as on the site: the max bid while the bid is still far below it, or with no price
  *  yet, else the bid. `none`: no price yet (nor a max bid to make), the costs that do not depend on it. */
 function priceOfBox(lot: LiteLot, m: Mark, onPage: number | null) {
   const valued = m.band !== 'none';
   const noBid = valued && !!m.noBid;
-  // A max bid that comes from other auctions, while the car is on sale and its bid is far below it.
-  const usual = !valued && lot.usual && !isOver(lot) && isEarlyBid(m.bid, lot.usual.maxBid) ? lot.usual.maxBid : null;
-  const none = (!!lot.hall || !!lot.aw) && m.bid <= 0 && usual === null;
+  // A max bid that comes from other auctions, while the car is on sale and its bid is far below it. A fixed price is the one
+  // to pay, once known.
+  const usual = !valued && lot.usual && !isOver(lot) && !(lot.fixed && m.bid > 0) && isEarlyBid(m.bid, lot.usual.maxBid) ? lot.usual.maxBid : null;
+  const none = (!!lot.hall || !!lot.aw || !!lot.fixed) && m.bid <= 0 && usual === null;
   const early = usual ?? (valued && m.early ? m.maxBid : null);
   const atMax = noBid || early !== null;
-  const at = atMax ? 'fig.atMax' : !lot.hall ? (isOver(lot) ? 'fig.atLast' : 'fig.at') : atPrebid(lot, onPage) ? 'fig.atPrebid' : 'fig.atStart';
+  const at = lot.fixed
+    ? atMax
+      ? 'pl.atMax'
+      : 'pl.at'
+    : atMax
+      ? 'fig.atMax'
+      : !lot.hall
+        ? isOver(lot)
+          ? 'fig.atLast'
+          : 'fig.at'
+        : atPrebid(lot, onPage)
+          ? 'fig.atPrebid'
+          : 'fig.atStart';
   return { none, price: early ?? m.bid, at, paid: atMax } as const;
 }
 
@@ -925,10 +1042,13 @@ const figHtml = (cls: string, label: string, hint: string, value: string, more =
   `<dd class="fig__v num">${value}</dd>${more}</div>`;
 
 /** The highest bid to make: it still leaves a 10 % margin, or it is what the same cars reach at auction (`hint`). It says so
- *  when it is a forecast. */
+ *  when it is a forecast; for a car sold at a fixed price, it is the most to pay. On PLC Auction, whose bids are in US
+ *  dollars, in dollars too. */
 function maxHtml(lot: LiteLot, max: number, locked: boolean, hint: 'fig.maxHint' | 'us.hint' = 'fig.maxHint'): string {
   const none = max <= 0;
-  return figHtml('fig--max', t(lot.fc ? 'fc.max' : 'v.maxBid'), none ? '' : esc(t(hint)), none ? '\u2014' : hider(locked)(f.aed(max)));
+  const name = t(lot.fixed ? (lot.fc ? 'pl.maxFc' : 'pl.max') : lot.fc ? 'fc.max' : 'v.maxBid');
+  const usd = ON_PL ? `<small class="fig__usd">${fill(t('pl.usd', { usd: '{usd}' }), { usd: hider(locked)(f.num(usdOf(max))) })}</small>` : '';
+  return figHtml('fig--max', name, none ? '' : esc(t(hint)), none ? '\u2014' : hider(locked)(f.aed(max)) + usd);
 }
 
 /** What the buyer pays in all if they win the lot, and under it its three parts, the repairs among them. */
@@ -942,7 +1062,7 @@ function costFigHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | nu
   const from = lot.repairs !== null ? lot.repairsFrom : null;
   const about = from === 'typical' ? '\u2248\u00a0' : '';
   const priceText = p.none ? esc(t('tc.toAdd')) : p.paid ? hide(f.aed(p.price)) : esc(f.aed(p.price));
-  const total = hide(about + f.aed(o.total)) + (p.none ? `<small class="fig__plus">${esc(t('tc.plusPrice'))}</small>` : '');
+  const total = hide(about + f.aed(o.total)) + (p.none ? `<small class="fig__plus">${esc(t(lot.fixed ? 'pl.plus' : 'tc.plusPrice'))}</small>` : '');
   const part = (cls: string, name: string, value: string) => `<li class="${cls}"><span>${esc(name)}</span><b class="num">${value}</b></li>`;
   const parts =
     `<dd class="fig__more"><ul class="fig__parts">` +
@@ -973,10 +1093,10 @@ function sayHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
   // Over, the verdict was that of the last price seen.
   const over = isOver(lot);
   if (m.noBid) {
-    const adv = lot.hall ? 'h.adv' : m.unread ? 't.advUnread' : 't.adv';
+    const adv = lot.fixed ? 'pl.adv' : lot.hall ? 'h.adv' : m.unread ? 't.advUnread' : 't.adv';
     return `<p class="say">${esc(over ? t(lot.hall ? 'h.advOver' : 't.advOver') : m.maxBid <= 0 ? t('t.advNone') : t(adv, { max: f.aed(m.maxBid) }))}</p>`;
   }
-  const s = sayOf(m.advice, m.bid, m.maxBid, !!lot.hall, lot.repairsFrom, over);
+  const s = sayOf(m.advice, m.bid, m.maxBid, !!lot.hall, lot.repairsFrom, over, !!lot.fixed);
   const text = esc(t(s.key, { aed: f.aed(s.aed) }));
   return s.stop ? `<p class="say is-stop">${STOP_SVG}<span>${text}</span></p>` : `<p class="say">${text}</p>`;
 }
@@ -1018,7 +1138,7 @@ function wonHtml(id: string, lot: LiteLot): string {
   const b = state.buys[id];
   const now = Date.now();
   if (!b) {
-    if (now < lot.ends || lot.unsold) return '';
+    if (now < lot.ends || lot.unsold || lot.apart) return '';
     return (
       `<div class="won"><p class="won__t">${esc(t('by.wonQ'))}</p>` +
       `<button class="won__do" type="button" data-ask="won" data-car="${esc(id)}">${TROPHY_SVG}${esc(t('by.iWon'))}</button></div>`
@@ -1078,7 +1198,7 @@ function usualHtml(id: string, lot: LiteLot, usual: Usual, m: Mark, onPage: numb
   const say = locked
     ? `<p class="say">${esc(t('us.lockX'))}</p>`
     : past
-      ? `<p class="say is-stop">${STOP_SVG}<span>${esc(t(lot.hall ? 'us.overHall' : 'us.over', { aed: f.aed(m.bid - usual.maxBid) }))}</span></p>`
+      ? `<p class="say is-stop">${STOP_SVG}<span>${esc(t(lot.fixed ? 'pl.usOver' : lot.hall ? 'us.overHall' : 'us.over', { aed: f.aed(m.bid - usual.maxBid) }))}</span></p>`
       : `<p class="say">${esc(t(over ? 'us.ended' : 'us.say', { aed: f.aed(usual.maxBid) }))}</p>`;
   return (
     headHtml(t('us.band'), 'none') +
@@ -1115,9 +1235,9 @@ function boxHtml(id: string, read: LotRead): string {
   let top: string;
   let button = '';
   if (!lot || !m) {
-    // A lot that came on sale after the data were collected; on Al Qaryah, not a car, or no answer.
+    // A lot that came on sale after the data were collected; on Al Qaryah and PLC Auction, not a car, or no answer.
     const at = lite ? Date.parse(lite.at) : Date.now();
-    const why = ON_AQ ? t('aq.none') : t('x.unknown', { date: f.day(at), time: f.time(at) });
+    const why = ASKS ? t('aq.none') : t('x.unknown', { date: f.day(at), time: f.time(at) });
     top = `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span></header><p class="say">${esc(why)}</p>`;
   } else {
     const locked = (m.band !== 'none' || !!lot.usual) && !shows(id);
@@ -1151,22 +1271,23 @@ function drawBox(id: string | null, read: LotRead | null) {
   afterBox(host, id, lite && lot ? markOn(lite, lot, read.bid) : null);
 }
 
-// ---------------------------------------------------------------- Al Qaryah: what its cars are worth
+// ---------------------------------------------------------------- Al Qaryah, PLC Auction: what their cars are worth
 
-/** The cars last asked for, without their photos, and until when their answer holds. */
+/** The cars last asked for, without what moves at any moment (their photos, their bids), and until when their answer holds. */
 let asked = '';
 let holds = 0;
-/** The photos sent with them, and until when new ones wait. */
-let pictured = '';
-let pictures = 0;
-/** The car of the page the server has answered for (its lot number), or could not: its box can show. */
-let told: number | null = null;
-/** Asked again after this long, should the resale prices have moved: the worker keeps its answers a few minutes (aq-store.ts). */
+/** What moves, as sent with them, and until when the news of it waits. */
+let moving = '';
+let moves = 0;
+/** The car of the page the server has answered for (its key; on PLC Auction, its name there), or could not: its box can show. */
+let told: string | null = null;
+/** Asked again after this long, should the resale prices have moved: the worker keeps its answers a few minutes (estimates.ts). */
 const AGAIN_MS = 3 * 60_000;
 /** After no answer. */
 const RETRY_MS = 30_000;
-/** A list shows its photos as they come into view, and the strip under a car a few at each turn: they go together. */
-const PHOTOS_MS = 3_000;
+/** What moves goes together: Al Qaryah's photos, which a list shows as they come into view, and the strip under a car a few at
+ *  each turn; PLC Auction's bids, which the box follows by itself: the Raynlens site hears of them. */
+const MOVES_MS = ON_PL ? 20_000 : 3_000;
 /** The look at the page that sends those that wait. */
 let waiting = 0;
 /** The next question is the reader's own: it sends again the photos the site did not take. */
@@ -1174,30 +1295,41 @@ let again = false;
 /** The answer to the last question asked. */
 let answer: Promise<void> = Promise.resolve();
 
-/** Asks the worker what the cars of an Al Qaryah page are worth, the page's own car first, when they change, show their photo
- *  or their answer is old. */
-function askWorth() {
+/** What the page asks: the cars it shows, its own first; what moves of them; and which car its box is of. */
+function worthAsk(): { ask: Message & { type: 'rl:estimate' }; moves: string; car: string | null } {
+  if (ON_PL) {
+    const cars = [...(pl.car ? [pl.car] : []), ...pl.cards.map((c) => c.seen)].slice(0, PL_MOST);
+    return { ask: { type: 'rl:estimate', house: 'pl', cars }, moves: cars.map((c) => c.bid ?? '').join(' '), car: pl.car && plRef(pl.car) };
+  }
   const cars = [...(aq.car ? [aq.car] : []), ...aq.cards.map((c) => c.seen)].slice(0, MOST_CARS);
-  const facts = JSON.stringify(cars, (key, value: unknown) => (key === 'photo' ? undefined : value));
-  const photos = cars.map((c) => c.photo ?? '').join(' ');
+  return {
+    ask: { type: 'rl:estimate', cars, ...(again ? { again } : {}) },
+    moves: cars.map((c) => c.photo ?? '').join(' '),
+    car: aq.car && aqKey(aq.car.lot),
+  };
+}
+
+/** Asks the worker what the cars of a page of Al Qaryah or PLC Auction are worth, when they change, show their photo, get a
+ *  bid, or their answer is old. */
+function askWorth() {
+  const { ask, moves: moved, car } = worthAsk();
+  const facts = JSON.stringify(ask.cars, (key, value: unknown) => (key === 'photo' || key === 'bid' ? undefined : value));
   const now = Date.now();
-  if (!cars.length) return;
+  if (!ask.cars.length) return;
   if (facts === asked && now < holds) {
-    if (photos === pictured) return;
-    if (now < pictures) {
+    if (moved === moving) return;
+    if (now < moves) {
       waiting ||= window.setTimeout(() => {
         waiting = 0;
         schedule();
-      }, pictures - now);
+      }, moves - now);
       return;
     }
   }
   asked = facts;
   holds = now + AGAIN_MS;
-  pictured = photos;
-  pictures = now + PHOTOS_MS;
-  const car = aq.car?.lot ?? null;
-  const ask: Message = { type: 'rl:estimate', cars, ...(again ? { again } : {}) };
+  moving = moved;
+  moves = now + MOVES_MS;
   again = false;
   answer = (chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Lite | null>).then((d) => {
     if (!alive()) return;
@@ -1211,16 +1343,17 @@ function askWorth() {
   });
 }
 
-/** Sends the photos seen so far, without waiting for more. */
-function sendPhotos() {
-  lookAq();
-  pictures = 0;
+/** Sends the photos seen so far, or the last bids, without waiting for more. */
+function sendNow() {
+  if (ON_PL) lookPl();
+  else lookAq();
+  moves = 0;
   askWorth();
 }
 
-/** The page is left, or its tab hidden: the photos that wait go now. */
+/** The page is left, or its tab hidden: what waits goes now. */
 function onHidden() {
-  if (document.hidden && alive()) sendPhotos();
+  if (document.hidden && alive()) sendNow();
 }
 
 // ---------------------------------------------------------------- Al Qaryah: the photos of a whole sale
@@ -1330,7 +1463,7 @@ async function addPhotos() {
         holds = 0;
         again = true;
       }
-      sendPhotos();
+      sendNow();
       if (!mine.stop) await answer;
     }
   } finally {
@@ -1367,10 +1500,14 @@ function scan() {
     askWorth();
     drawBar();
   }
+  if (ON_PL) {
+    lookPl();
+    askWorth();
+  }
   const id = carIdOf(url);
   // A lot looked at while it can still be bid on: once its sale is over, the panel's « Mes achats » asks whether it was won.
   const lot = id ? lite?.lots[id] : undefined;
-  if (id && lot && id !== noted) {
+  if (id && lot && !lot.apart && id !== noted) {
     noted = id;
     if (Date.now() < lot.ends + (lot.hall ? HALL_MS : 0)) void noteSeen(id);
   }
@@ -1378,7 +1515,7 @@ function scan() {
   const cards = readCards(id);
   drawBadges(cards);
   drawBox(id, read);
-  page = id && read ? { kind: 'lot', url, id, bid: read.bid, bids: read.bids } : listed(url, cards);
+  page = id && read ? { kind: 'lot', url: addressOf(url), id, bid: read.bid, bids: read.bids } : listed(addressOf(url), cards);
   const now = JSON.stringify(page);
   if (now !== sent) {
     sent = now;
@@ -1423,7 +1560,7 @@ function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: 
 
 /** The compact data of the lots, again (the worker reads them from the server when its copy is old). */
 function readLiteAgain() {
-  if (ON_AQ) {
+  if (ASKS) {
     holds = 0;
     schedule();
     return;
@@ -1441,7 +1578,7 @@ function onMessage(msg: unknown, _sender: chrome.runtime.MessageSender, reply: (
     reply(page ?? pageNow());
     return false;
   }
-  if (ON_AQ && isMessage(msg) && msg.type === 'rl:open-card') openCard(msg.id);
+  if (ASKS && isMessage(msg) && msg.type === 'rl:open-card') openCard(msg.id);
   return false;
 }
 
@@ -1450,6 +1587,7 @@ function stop() {
   observer.disconnect();
   window.removeEventListener('resize', schedule);
   document.removeEventListener('visibilitychange', onHidden);
+  document.removeEventListener('load', schedule, true);
   window.clearInterval(poll);
   window.clearInterval(fresh);
   window.clearInterval(tick);
@@ -1488,8 +1626,8 @@ async function start() {
   // A copy left by an earlier version of the extension steps aside: its marks go.
   for (const el of document.querySelectorAll(`[${OWNER}]`)) if (el.getAttribute(OWNER) !== token) el.remove();
   addFonts();
-  // Al Qaryah's cars are not in the data: those of its page are asked for as it is looked at.
-  const [data, saved] = await Promise.all([ON_AQ ? null : (chrome.runtime.sendMessage(LITE).catch(() => null) as Promise<Lite | null>), readState()]);
+  // The cars of Al Qaryah and PLC Auction are not in the data: those of their pages are asked for as they are looked at.
+  const [data, saved] = await Promise.all([ASKS ? null : (chrome.runtime.sendMessage(LITE).catch(() => null) as Promise<Lite | null>), readState()]);
   if (!alive()) return;
   lite = data;
   setState(saved);
@@ -1499,13 +1637,15 @@ async function start() {
   observer.observe(document.body, { childList: true, subtree: true, characterData: true, ...photos });
   // A window made narrower or wider, as when the side panel opens or closes: the site shows its other layout.
   window.addEventListener('resize', schedule);
-  if (ON_AQ) document.addEventListener('visibilitychange', onHidden);
+  if (ASKS) document.addEventListener('visibilitychange', onHidden);
+  // PLC Auction: a card's photo is told from its icons by its size, known once it is there.
+  if (ON_PL) document.addEventListener('load', schedule, true);
   // Pages that change without touching the page's content, and a last look in case a change was missed.
   poll = window.setInterval(() => (location.href !== url ? scan() : undefined), 700);
   // Time passing alone: a sale coming to its end, a deadline drawing near.
   tick = window.setInterval(schedule, 30_000);
-  // With the Raynlens server, the data again every few minutes: new lots, new values (askWorth does it on Al Qaryah).
-  if (EXTENSION_SERVER && !ON_AQ) fresh = window.setInterval(readLiteAgain, 3 * 60_000);
+  // With the Raynlens server, the data again every few minutes: new lots, new values (askWorth does it where it asks).
+  if (EXTENSION_SERVER && !ASKS) fresh = window.setInterval(readLiteAgain, 3 * 60_000);
   scan();
 }
 

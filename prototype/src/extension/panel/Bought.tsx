@@ -122,7 +122,7 @@ function Ended() {
   const ended = (c: Car) =>
     c.hall
       ? t('xb.end.mh', { day: f.day(c.hall.at) })
-      : t(c.house === 'aw' ? 'xb.end.aw' : 'xb.end.ea', { day: f.day(c.endsAt), time: f.time(c.endsAt) });
+      : t(c.tender ? 'xb.end.aw' : 'xb.end.ea', { day: f.day(c.endsAt), time: f.time(c.endsAt) });
   return (
     <section className="xb-ended" aria-labelledby="xb-ended-t">
       <h2 className="xs-h" id="xb-ended-t">

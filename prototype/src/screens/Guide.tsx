@@ -1,7 +1,20 @@
 import { useState } from 'react';
 import { CALENDAR_HREF, guideHref, METHOD_HREF, useApp } from '../lib/app';
 import { HOUSES, houseName, houseShort } from '../lib/house';
-import { AQ_RULES, AW_RULES, EA_RULES, GUIDE_READ, GUIDE_STEPS, GUIDE_TERMS, GUIDE_TRANSFER, GUIDE_VAT, MH_RULES, type GuideStep } from '../lib/guide';
+import {
+  AQ_RULES,
+  AW_RULES,
+  EA_RULES,
+  GUIDE_READ,
+  GUIDE_SEARCHED,
+  GUIDE_STEPS,
+  GUIDE_TERMS,
+  GUIDE_TRANSFER,
+  GUIDE_VAT,
+  MH_RULES,
+  PL_RULES,
+  type GuideStep,
+} from '../lib/guide';
 import type { House } from '../lib/snapshot';
 import type { Fmt, Key, T } from '../lib/i18n';
 import { HouseMark, Icon } from '../components/bits';
@@ -76,7 +89,7 @@ export function GuidePage({ house: start }: { house?: House }) {
         </ol>
         <footer className="gdfoot">
           <p className="gdsrc">
-            {t(house === 'aq' ? 'gd.srcAq' : 'gd.src', { house: houseName(house, t), date: f.long(Date.parse(`${GUIDE_READ[house]}T12:00:00+04:00`)) })}{' '}
+            {t(GUIDE_SEARCHED.has(house) ? 'gd.srcAq' : 'gd.src', { house: houseName(house, t), date: f.long(Date.parse(`${GUIDE_READ[house]}T12:00:00+04:00`)) })}{' '}
             <a className="link gdsrc__a" href={GUIDE_TERMS[house]} target="_blank" rel="noopener noreferrer">
               {t('gd.terms')}
               <Icon name="ext" size={14} />
@@ -125,7 +138,7 @@ function ruleOf(step: GuideStep, house: House, t: T, f: Fmt): string {
           online: aed(MH_RULES.onlineDeposit),
           onlineMax: aed(MH_RULES.onlineMax),
         });
-      if (house === 'aq') return t(key);
+      if (house === 'aq' || house === 'pl') return t(key);
       return t(key, {
         tiers: AW_RULES.tiers
           .map((x) => (x.upTo === null ? t('t.tierAbove', { dep: aed(x.deposit) }) : t('t.tierUpTo', { dep: aed(x.deposit), upTo: aed(x.upTo) })))
@@ -141,11 +154,13 @@ function ruleOf(step: GuideStep, house: House, t: T, f: Fmt): string {
       if (house === 'ea') return t(key, { h: EA_RULES.payHours, late: aed(EA_RULES.latePerDay), fine: f.share(EA_RULES.fine) });
       if (house === 'mh') return t(key, { d: MH_RULES.payDays, late: aed(MH_RULES.latePerDay), ld: MH_RULES.lateDays });
       if (house === 'aq') return t(key, { pct: f.share(AQ_RULES.downShare), d: AQ_RULES.payDays });
+      if (house === 'pl') return t(key, { d: PL_RULES.payDays, fee: aed(PL_RULES.fee) });
       return t(key, { h: AW_RULES.payHours, fee: aed(AW_RULES.fee), late: aed(AW_RULES.latePerDay), fine: f.share(AW_RULES.fine) });
     case 'collect':
       if (house === 'ea') return t(key, { late: aed(EA_RULES.latePerDay) });
       if (house === 'mh') return t(key, { d: MH_RULES.collectDays, store: aed(MH_RULES.storagePerDay), tow: aed(MH_RULES.tow) });
       if (house === 'aq') return t(key, { d: AQ_RULES.collectDays, store: aed(AQ_RULES.storagePerDay) });
+      if (house === 'pl') return t(key);
       return t(key, { d: AW_RULES.collectDays, park: aed(AW_RULES.parkPerDay), docs: AW_RULES.docsDays, tr: AW_RULES.transferDays });
   }
 }

@@ -6,10 +6,12 @@ export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' 
 
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and
- * online), Al Wataneya (online, its vehicles closing together on a day), Al Qaryah (live sales, in the hall and online:
- * its cars are read on its pages opened with the extension, extension/aq.ts, and the server keeps them for the site).
+ * online), Al Wataneya (online, its vehicles closing together on a day), Al Qaryah (live sales, in the hall and online),
+ * PLC Auction (online, each car closing at its own time: it bids for its customers at other houses). The cars of the last
+ * two are read on their pages opened with the extension (extension/aq.ts, extension/pl.ts), and the server keeps them for
+ * the site.
  */
-export type House = 'ea' | 'mh' | 'aw' | 'aq';
+export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl';
 
 /** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
 export interface HallSale {
@@ -38,9 +40,10 @@ export interface HallSale {
 }
 
 /**
- * An Al Wataneya sale: online, its vehicles closing together ("silent auctions": no auctioneer), each vehicle's page
- * showing its highest bid. The vehicle goes to the highest bid once Al Wataneya approves it (in 4 to 21 working days),
- * and the results go to the bidders only.
+ * An online sale whose bids Raynlens reads now and then, not as they come. Al Wataneya's: its vehicles close together
+ * ("silent auctions": no auctioneer), each vehicle's page showing its highest bid; the vehicle goes to that bid once Al
+ * Wataneya approves it (in 4 to 21 working days), and the results go to the bidders only. PLC Auction's: each car closes at
+ * its own time, its bid read when the extension saw its page.
  */
 export interface Tender {
   /** UTC: when bids opened, or open. */
@@ -57,10 +60,10 @@ export interface Tender {
   left?: string;
 }
 
-/** Al Wataneya's sales: its vehicles on offer, and when their offers close. */
+/** The online sales of Al Wataneya, or of PLC Auction: the vehicles on offer, and when their bids close. */
 export interface TenderSales {
   name: string;
-  /** When Al Wataneya was last read. */
+  /** When the house was last read. */
   at: string | null;
   /** Vehicles on offer, of every kind (cars, motorbikes, buses, trucks). */
   open: number;
@@ -97,6 +100,8 @@ export interface Fees {
   loading: number | null;
   possession: number | null;
   latePerDay: number | null;
+  /** What the company that bids for the buyer charges for the car (PLC Auction), on top of the fees above. */
+  agent?: number;
 }
 
 export type Confidence = 'high' | 'medium' | 'low';
@@ -468,10 +473,17 @@ export interface SnapshotLot {
   status?: 'open' | 'closed';
   /** Marhaba, Al Qaryah: the live sale the car goes to. Its `endsAt` is the sale's start. */
   sale?: HallSale;
-  /** Marhaba, Al Qaryah: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
+  /** Marhaba, Al Qaryah, PLC Auction: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
-  /** Al Wataneya: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
+  /** Al Wataneya, PLC Auction: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
   tender?: Tender;
+  /** PLC Auction: its own name for the car ("41-12345678"), and the house that sells it ("Copart"). */
+  ref?: string;
+  from?: string;
+  /** PLC Auction, in the extension: the car is on the site as another house's lot, under this key. */
+  same?: string;
+  /** PLC Auction, in the extension: sold at a fixed price, which is its price here. No auction. */
+  fixed?: true;
   /** How cars like it sold lately; absent when none did, or when it is no running car. */
   recent?: RecentSales;
   /**
@@ -522,6 +534,8 @@ export interface Snapshot {
   wataneya?: TenderSales;
   /** Al Qaryah Auctions, once some of its cars were read. */
   alqaryah?: HallSales;
+  /** PLC Auction, once some of its cars were read. */
+  plc?: TenderSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];

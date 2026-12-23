@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { aqSameCar, aqSeenAgain, type AqCar } from './alqaryah.ts';
+import { plBidRead, plId, plSeenAgain, type PlCar } from './plc.ts';
 import { soldOnSite, type ResaleListing } from './resale.ts';
 import { HISTORY_DAYS } from './compare.ts';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
@@ -273,6 +274,19 @@ CREATE TABLE IF NOT EXISTS aq_runs (
   start_bid INTEGER,
   PRIMARY KEY (lot, sale_at)
 );
+-- PLC Auction (plc.ts): its cars at auction in the Emirates as the extension read them on the pages opened there, their own
+-- facts only (no VIN, nothing about anyone).
+CREATE TABLE IF NOT EXISTS pl_cars (
+  id INTEGER PRIMARY KEY,               -- its number on the site (plId)
+  ends_at TEXT,                         -- UTC: when its auction ends; null: not known
+  car TEXT NOT NULL,                    -- PlCar, JSON
+  first_seen_at TEXT NOT NULL,
+  seen_at TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  bid_at TEXT,                          -- the last time its bid was read
+  page_at TEXT                          -- the last time its own page was read
+);
+CREATE INDEX IF NOT EXISTS pl_cars_end ON pl_cars(ends_at);
 `;
 
 export interface LotRow {
@@ -420,7 +434,7 @@ const LOT_COLUMNS = `id, status, title, year, make, model, trim, vin, odometer_k
 
 /** How often a car's own page confirmed the sale a list had given it, or not: { right, wrong } (keepAqCars). */
 const AQ_LISTS = 'aq.lists';
-/** The page of a car of Al Qaryah stays open while it is looked at, and is read again and again: noted once an hour. */
+/** The page of a car stays open while it is looked at, and is read again and again: noted once an hour. */
 const AQ_PAGE_MS = 3_600_000;
 
 const text = (v: unknown): string | null => (v === null || v === undefined ? null : typeof v === 'string' ? v : JSON.stringify(v));
@@ -463,6 +477,9 @@ export interface AqRun {
   at: string;
   start: number | null;
 }
+
+/** A car of PLC Auction as kept: its facts, when its bid was last read, and when its own page was. */
+export type PlKept = PlCar & { bidAt: string | null; pageAt: string | null };
 
 /** An Al Wataneya vehicle on offer, to tell whether its data are due. */
 export interface AwDue {
@@ -702,6 +719,12 @@ export function openStore(path: string) {
     dropAqRun: db.prepare('DELETE FROM aq_runs WHERE lot = ? AND sale_at >= ?'),
     dropAqRuns: db.prepare('DELETE FROM aq_runs WHERE lot = ?'),
     aqRuns: db.prepare('SELECT lot, sale_at, start_bid FROM aq_runs ORDER BY lot, sale_at'),
+    getPlCar: db.prepare('SELECT car, first_seen_at, changed_at, bid_at, page_at FROM pl_cars WHERE id = ?'),
+    savePlCar: db.prepare(`INSERT INTO pl_cars (id, ends_at, car, first_seen_at, seen_at, changed_at, bid_at, page_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET ends_at = excluded.ends_at, car = excluded.car, seen_at = excluded.seen_at,
+        changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at`),
+    plShown: db.prepare('SELECT car, bid_at, page_at FROM pl_cars WHERE ends_at >= ? ORDER BY ends_at, id'),
+    lastPlSeen: db.prepare('SELECT max(seen_at) AS at FROM pl_cars'),
   };
 
   // Update statements differ by the fields that changed: keep each one once prepared.
@@ -1468,6 +1491,45 @@ export function openStore(path: string) {
     /** When a car of Al Qaryah was last read. */
     lastAqSeenAt(): string | null {
       return (q.lastAqSeen.get() as { at: string | null }).at;
+    },
+
+    // ---------------------------------------------------------------- PLC Auction
+
+    /**
+     * Keeps the cars of PLC Auction the extension read on a page, each with what was known of it (plc.ts plSeenAgain). Its
+     * number there names one car for good. Gives them back as they stand now.
+     */
+    keepPlCars(cars: PlCar[], at: string): PlKept[] {
+      const now = Date.parse(at);
+      return tx(() =>
+        cars.map((seen): PlKept => {
+          const id = plId(seen);
+          const row = q.getPlCar.get(id) as { car: string; first_seen_at: string; changed_at: string; bid_at: string | null; page_at: string | null } | undefined;
+          const was = row ? (JSON.parse(row.car) as PlCar) : null;
+          const read = plBidRead({ ...seen, endsAt: seen.endsAt ?? was?.endsAt ?? null }, at);
+          const car = was ? plSeenAgain(was, read ? seen : { ...seen, bid: null }, at) : read ? seen : { ...seen, bid: null };
+          const json = JSON.stringify(car);
+          const same = row?.car === json;
+          const bidAt = read ? at : (row?.bid_at ?? null);
+          const pageAt = !seen.page ? (row?.page_at ?? null) : same && row?.page_at && now - Date.parse(row.page_at) < AQ_PAGE_MS ? row.page_at : at;
+          q.savePlCar.run(id, car.endsAt, json, row?.first_seen_at ?? at, at, same && row ? row.changed_at : at, bidAt, pageAt);
+          return { ...car, bidAt, pageAt };
+        }),
+      );
+    },
+
+    /** The cars of PLC Auction whose auction ends at this moment or later, or ended then: the soonest first. */
+    plShownCars(from: string): PlKept[] {
+      return (q.plShown.all(from) as { car: string; bid_at: string | null; page_at: string | null }[]).map((r) => ({
+        ...(JSON.parse(r.car) as PlCar),
+        bidAt: r.bid_at,
+        pageAt: r.page_at,
+      }));
+    },
+
+    /** When a car of PLC Auction was last read. */
+    lastPlSeenAt(): string | null {
+      return (q.lastPlSeen.get() as { at: string | null }).at;
     },
 
     close() {

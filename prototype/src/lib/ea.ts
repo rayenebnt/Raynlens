@@ -108,6 +108,7 @@ const WORDS: Record<string, Words> = {
   china: { fr: 'Chine', ar: 'الصين' },
   // Marhaba: the damage and the state it declares
   'front end': { fr: 'Avant', ar: 'الواجهة الأمامية' },
+  front: { fr: 'Avant', ar: 'الأمام' },
   'rear end': { fr: 'Arrière', ar: 'الواجهة الخلفية' },
   rear: { fr: 'Arrière', ar: 'الخلف' },
   'front & rear': { fr: 'Avant et arrière', ar: 'الأمام والخلف' },
@@ -130,10 +131,25 @@ const WORDS: Record<string, Words> = {
   'no start': { fr: 'Ne démarre pas', ar: 'لا تشتغل' },
   ready: { fr: 'Prête', ar: 'جاهزة' },
   others: { fr: 'Autres', ar: 'أخرى' },
+  // PLC Auction: the same, in its own words
+  minor: { fr: 'Léger', ar: 'بسيط' },
+  'run and drive': { fr: 'Démarre et roule', ar: 'تعمل وتسير' },
+  'engine start program': { fr: 'Le moteur démarre', ar: 'المحرك يشتغل' },
+  starts: { fr: 'Démarre', ar: 'تشتغل' },
+  stationary: { fr: "À l'arrêt", ar: 'متوقفة' },
+  hail: { fr: 'Grêle', ar: 'بَرَد' },
+  vandalism: { fr: 'Vandalisme', ar: 'تخريب' },
+  mechanical: { fr: 'Mécanique', ar: 'أعطال ميكانيكية' },
+  'top/roof': { fr: 'Toit', ar: 'السقف' },
+  rollover: { fr: 'Tonneau', ar: 'انقلاب' },
+  burn: { fr: 'Incendie', ar: 'حريق' },
+  'burn - engine': { fr: 'Incendie du moteur', ar: 'حريق في المحرك' },
+  'burn - interior': { fr: "Incendie de l'intérieur", ar: 'حريق في المقصورة' },
   // the sale's conditions
   "conditional on provider's approval": { fr: "Soumise à l'accord du vendeur", ar: 'خاضع لموافقة المزوّد' },
   'to be sold as is where is': { fr: "Vendue en l'état, là où elle se trouve", ar: 'تباع بحالتها الراهنة وفي موقعها' },
   'buyer fee applies (amount not published)': { fr: 'Frais acheteur (montant non publié)', ar: 'تُطبَّق رسوم المشتري (القيمة غير منشورة)' },
+  "the selling house's own fee applies (amount not published)": { fr: 'Commission de la maison qui vend (montant non publié)', ar: 'تُطبَّق عمولة الجهة البائعة (القيمة غير منشورة)' },
   'document fees apply (amount not published)': { fr: 'Frais de dossier (montant non publié)', ar: 'تُطبَّق رسوم المستندات (القيمة غير منشورة)' },
   '5% vat will be applied to final auction price': { fr: 'TVA de 5\u00a0% sur le prix final', ar: 'تطبق ضريبة القيمة المضافة \u20665%\u2069 على السعر النهائي' },
   'the vehicle will be delivered by the company recovery only according to the set prices.': {

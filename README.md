@@ -178,16 +178,27 @@ Fonctionnement :
 - Tout ce qui est ajouté porte la marque Raynlens, dans ses couleurs, et la mention « Service indépendant, non affilié à Emirates Auction ».
 - Les repères lus sur les pages d'Emirates Auction sont en tête de `content.ts` : c'est là qu'il faut regarder si le site change.
 
-Elle marche aussi sur les pages de Marhaba, d'Al Wataneya et d'**Al Qaryah**. Cette dernière maison est à part, car le serveur ne lit pas son site :
+Elle marche aussi sur les pages de Marhaba, d'Al Wataneya, d'**Al Qaryah** et de **PLC Auction**. Ces deux dernières maisons sont à part, car le serveur ne lit pas leur site.
+
+Sur les pages d'Al Qaryah :
 
 - L'extension lit la page que le visiteur a ouverte, dans son propre navigateur (`aq-read.ts`) : la voiture affichée et les cartes des autres voitures. Des faits sur la voiture, sa vente et l'adresse de sa photo seulement ; ni le numéro de châssis, ni rien du compte du visiteur, et elle ne touche jamais au bouton « Pre-Bid ».
-- Elle envoie ces faits au serveur (`POST /api/estimate`), qui rend leur analyse avec les mêmes règles que les autres maisons. Les réponses restent en mémoire du navigateur jusqu'à sa fermeture (`aq-store.ts`). Il faut donc une extension construite avec `RAYNLENS_SERVER`.
+- Elle envoie ces faits au serveur (`POST /api/estimate`), qui rend leur analyse avec les mêmes règles que les autres maisons. Les réponses restent en mémoire du navigateur jusqu'à sa fermeture (`estimates.ts`, `aq-store.ts`). Il faut donc une extension construite avec `RAYNLENS_SERVER`.
 - **Ces voitures arrivent ainsi sur le site** : le serveur garde celles qu'une extension munie du code d'accès (`RAYNLENS_KEY`) lui envoie, et montre celles dont la vente est connue. Seule la page d'une voiture dit sa vente ; la bande de voitures en bas de cette page est celle de la même vente. Ouvrir une voiture suffit donc pour toute la vente. Une liste du site d'Al Qaryah ne dit pas la date : elle ne fait que compléter les voitures déjà connues (prix de départ, ordre de passage, photo).
 - **Les photos de la vente** : ce site ne charge la photo d'une voiture qu'une fois sa carte à l'écran, et sa bande n'en montre que quelques-unes à la fois. L'encadré Raynlens dit combien de photos de la vente sont sur le site, avec le bouton « Ajouter les photos » (`aq-strip.ts`) : à ce clic, la bande défile une fois, chaque adresse de photo part vers le serveur, puis la page revient où elle était. Rien ne défile sans ce clic. « Arrêter » ou Échap l'interrompt, et un onglet caché le met en pause.
 - L'heure de la vente vient du temps restant affiché. Le site d'Al Qaryah compte ce temps sur l'horloge de celui qui regarde, sans tenir compte du fuseau : l'extension retrouve l'heure des Émirats, où que soit le visiteur.
 - Une carte ne dit pas les dommages : la voiture reçoit alors des réparations habituelles, et son enchère max porte « ≈ ». La page de la voiture les déclare, et le chiffre se précise dès qu'on l'ouvre.
 - Un compteur en miles compte la voiture comme importée (15 % de moins) : la maison ne dit pas l'origine, la fiche le signale. Les frais de dossier, non publiés, ne sont pas comptés, et la fiche le dit aussi.
 - Une fois la vente connue, la voiture se suit, se compare et se note achetée comme les autres. Ce qu'elle est devenue après la vente n'est pas connu, sauf si elle revient dans une autre.
+
+Sur les pages de PLC Auction (`pl.ts`, `pl-read.ts`, `pl-store.ts`), le système est le même : la page ouverte par le visiteur, des faits sur la voiture seulement, et la même demande au serveur. Ce qui change :
+
+- **Les voitures des Émirats seulement.** L'adresse d'une voiture dit d'où elle vient : les numéros 40 à 49 sont ceux des Émirats. Sur la page d'une voiture d'un autre pays, l'extension ne lit rien et n'ajoute rien ; le panneau le dit.
+- **PLC Auction enchérit pour ses clients chez une autre maison**, que la fiche nomme (« vendue par Copart »). Les voitures d'Emirates Auction sont reconnues par leur numéro de lot : l'encadré donne l'analyse de ce lot avec la commission de PLC Auction en plus, et le site ne les montre pas deux fois.
+- **Des voitures à prix fixe** y sont aussi en vente : l'encadré dit alors « Prix max » au lieu de « Enchère max ». Elles ne vont pas sur le site, et ne servent jamais de prix de comparaison.
+- Ses prix sont en dollars : ils sont comptés en dirhams (3,6725 pour un dollar), et l'enchère max est aussi donnée en dollars.
+- Ses adresses et ses titres contiennent souvent le numéro de châssis : il n'est ni gardé, ni envoyé. La voiture renvoie alors à la liste des enchères des Émirats, et non à sa page.
+- Le site montre les voitures aux enchères dont la fin est connue, puis pendant 30 jours. Leurs photos n'y sont pas. Le résultat des ventes n'est pas connu.
 
 Accès, réservé aux abonnements :
 
@@ -212,6 +223,6 @@ Le code :
 - `content.ts` et `content.css` : ce qui est ajouté sur les pages, dans des « shadow roots » pour que les styles du site et ceux de Raynlens ne se mélangent pas.
 - `background.ts` : charge les données (du serveur, ou celles de l'extension), met le score sur l'icône, ouvre le panneau.
 - `panel/` et `sidepanel.html` : le panneau latéral.
-- `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts`, `mh.ts`, `aw.ts` et `aq.ts` : les adresses des maisons ; `messages.ts` : les messages entre la page, le panneau et l'extension.
+- `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts`, `mh.ts`, `aw.ts`, `aq.ts` et `pl.ts` : les adresses des maisons ; `messages.ts` : les messages entre la page, le panneau et l'extension.
 - `static/` : le manifeste, les icônes (refaites par `node scripts/extension-icons.mjs` si le logo change) et les noms de l'extension dans les trois langues.
 - `prototype/scripts/build-extension.mjs` : la construction.

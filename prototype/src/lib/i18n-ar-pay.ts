@@ -36,7 +36,7 @@ export const AR_PAY: Record<PayKey, string> = {
   'rx.deleteSub': 'أوقف اشتراكك أولاً من «إدارة اشتراكي». يمكنك حذف الحساب بعد انتهاء الفترة المدفوعة.',
   'rx.deletePass': 'يتوقف تصريحك أيضاً، دون استرداد.',
   'rx.deleted': 'تم حذف الحساب.',
-  'rx.foot': 'بيانات حقيقية من Emirates Auction (متابعة مباشرة) وMarhaba وAl Wataneya وAl Qaryah وCars24 وCarSwitch وok.com. المدفوعات عبر Stripe.',
+  'rx.foot': 'بيانات حقيقية من Emirates Auction (متابعة مباشرة) وMarhaba وAl Wataneya وAl Qaryah وPLC Auction وCars24 وCarSwitch وok.com. المدفوعات عبر Stripe.',
   'rx.who': 'تم تسجيل الدخول: {email}',
   'xs.real.d': 'ثم سجّل الدخول في الإضافة باستخدام {email}: يصلك رمز عبر البريد الإلكتروني.',
   'xs.real.s2': 'ثم سجّل الدخول فيها ببريد حسابك الإلكتروني: يصلك رمز.',

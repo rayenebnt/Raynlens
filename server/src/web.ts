@@ -3,8 +3,8 @@
 //   /api/lots              every car of the sale now (JSON, compressed)
 //   /api/live              the changes as they come (server-sent events), replayed from a cursor after a lost connection
 //   /api/status            where the collection stands
-//   /api/estimate          (POST) what cars read by the extension on a page of Al Qaryah are worth: answered, and kept for
-//                          the site when the request carries the site's access code
+//   /api/estimate          (POST) what cars read by the extension on a page of Al Qaryah or PLC Auction are worth: answered,
+//                          and kept for the site when the request carries the site's access code
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
@@ -21,6 +21,8 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { aqCarsOf, aqPhotoOdd } from '../../collector/src/alqaryah.ts';
+import { plCarsOf } from '../../collector/src/plc.ts';
+import type { SnapshotLot } from '../../collector/src/view.ts';
 import { bodyOf, type AccountRoutes, type Reply } from './account-routes.ts';
 import type { Access, PubChange } from './access.ts';
 import type { Admin } from './admin.ts';
@@ -191,11 +193,12 @@ export function createWeb(o: WebOptions) {
   }
 
   /**
-   * The cars the extension read on a page of Al Qaryah (collector alqaryah.ts), as the lots of /api/lots: with their
-   * figures, or without for a viewer who has no paid plan. A site with an access code lets in only those it was given to:
-   * the cars they send are kept, and join the site's (feed.estimate), and the answer says which of them it has a photo of.
-   * From just anyone, on an open site, nothing is kept. Neither is written in the log, but the shape of a photo's address
-   * the site does not know (aqPhotoOdd), once.
+   * The cars the extension read on a page of Al Qaryah (collector alqaryah.ts), or of PLC Auction (plc.ts) when the request
+   * says so (`house: 'pl'`), as the lots of /api/lots: with their figures, or without for a viewer who has no paid plan. A
+   * site with an access code lets in only those it was given to: the cars they send are kept, and join the site's
+   * (feed.estimate, feed.estimatePl), and the answer says which of them it has a photo of. From just anyone, on an open
+   * site, nothing is kept. Neither is written in the log, but the shape of a photo's address the site does not know
+   * (aqPhotoOdd), once.
    */
   async function estimate(req: IncomingMessage, res: ServerResponse, url: URL) {
     const no = (status: number, error: string) => {
@@ -206,24 +209,28 @@ export function createWeb(o: WebOptions) {
     if (Number(req.headers['content-length'] ?? 0) > ESTIMATE_BYTES) return no(413, 'too_large');
     const body = await bodyOf(req, ESTIMATE_BYTES);
     if (!body) return json(req, res, 413, { error: 'too_large' });
-    let cars: ReturnType<typeof aqCarsOf> = null;
-    let odd: string | null = null;
+    let data: unknown = null;
     try {
-      const data: unknown = JSON.parse(body.toString('utf8'));
-      cars = aqCarsOf(data);
-      odd = aqPhotoOdd(data);
+      data = JSON.parse(body.toString('utf8'));
     } catch {
       // Not JSON: no cars.
     }
+    const kept = key !== '';
+    const whole = !acc || acc.routes.viewerOf(req, url).full;
+    const shown = (found: SnapshotLot[]) => (whole ? found : found.map((l) => acc.access.estimated(l)));
+    if ((data as { house?: unknown } | null)?.house === 'pl') {
+      const cars = plCarsOf(data);
+      if (!cars) return json(req, res, 400, { error: 'body' });
+      return json(req, res, 200, { lots: shown(o.feed.estimatePl(cars, kept)), ...(kept ? { photos: [] } : {}) });
+    }
+    const cars = aqCarsOf(data);
     if (!cars) return json(req, res, 400, { error: 'body' });
+    const odd = aqPhotoOdd(data);
     if (odd && !odds.has(odd) && odds.size < 20) {
       odds.add(odd);
       o.log(`web: a photo address of Al Qaryah that is not taken: ${odd}`);
     }
-    const kept = key !== '';
-    const found = o.feed.estimate(cars, kept);
-    const whole = !acc || acc.routes.viewerOf(req, url).full;
-    json(req, res, 200, { lots: whole ? found : found.map((l) => acc.access.estimated(l)), ...(kept ? { photos: o.feed.pictured(cars.map((c) => c.lot)) } : {}) });
+    json(req, res, 200, { lots: shown(o.feed.estimate(cars, kept)), ...(kept ? { photos: o.feed.pictured(cars.map((c) => c.lot)) } : {}) });
   }
 
   function live(req: IncomingMessage, res: ServerResponse, url: URL) {

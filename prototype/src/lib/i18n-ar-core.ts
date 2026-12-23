@@ -9,6 +9,7 @@ import type { XKey } from './i18n-fx';
 import type { RpKey } from './i18n-rep';
 import type { HKey } from './i18n-house';
 import type { TKey } from './i18n-tender';
+import type { PlKey } from './i18n-pl';
 import type { RunKey } from './i18n-run';
 import type { SimpleKey } from './i18n-simple';
 import type { CritKey } from './i18n-crit';
@@ -20,7 +21,7 @@ import type { UsKey } from './i18n-usual';
 import type { AvKey } from './i18n-average';
 import type { FcKey } from './i18n-forecast';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | RunKey | SimpleKey | CritKey | GdKey | ByKey | CmpKey | PayKey | UsKey | AvKey | FcKey>, string> = {
+export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | PlKey | RunKey | SimpleKey | CritKey | GdKey | ByKey | CmpKey | PayKey | UsKey | AvKey | FcKey>, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',
@@ -39,7 +40,7 @@ export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | X
   'foot.tag': 'Car auction insights',
   'foot.legal': 'تقديرات استرشادية. خدمة مستقلة غير تابعة لشركات المزادات.',
   'foot.proto':
-    'نموذج أولي ببيانات حقيقية من الإمارات للمزادات ومرحبا للمزادات والوطنية للمزادات والقرية للمزادات وCars24 وCarSwitch وok.com، جُمعت في {date}. لا تُحصَّل أي مدفوعات.',
+    'نموذج أولي ببيانات حقيقية من الإمارات للمزادات ومرحبا للمزادات والوطنية للمزادات والقرية للمزادات وPLC Auction وCars24 وCarSwitch وok.com، جُمعت في {date}. لا تُحصَّل أي مدفوعات.',
 
   'sale.crumb': 'المزادات',
   'sale.name': 'مزاد سيارات إلكتروني',

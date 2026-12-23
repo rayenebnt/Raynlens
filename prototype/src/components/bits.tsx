@@ -6,7 +6,7 @@ import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
 import { hallOver, maxBidOf } from '../lib/car';
-import { bandName, HOUSE_MARK, houseName } from '../lib/house';
+import { bandName, byPages, HOUSE_MARK, houseName } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
@@ -279,10 +279,10 @@ export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
   );
 }
 
-/** Before a max bid that is a forecast, in the lists: « max ≈ 12,000 ». And before that of a car of Al Qaryah known from its
- *  card alone: its page declares its damage, typical repairs are counted until it is opened. */
+/** Before a max bid that is a forecast, in the lists: « max ≈ 12,000 ». And before that of a car of Al Qaryah or PLC Auction
+ *  known from its card alone: its page declares its damage, typical repairs are counted until it is opened. */
 export const approx = (car: Pick<Car, 'forecast' | 'house' | 'repairs'>) =>
-  car.forecast || (car.house === 'aq' && car.repairs?.basis === 'typical') ? '\u2248\u00a0' : '';
+  car.forecast || (byPages(car.house) && car.repairs?.basis === 'typical') ? '\u2248\u00a0' : '';
 
 /**
  * A car's verdict in a list: its word, and under it the max bid (with no price yet, the highest bid to make), blurred while

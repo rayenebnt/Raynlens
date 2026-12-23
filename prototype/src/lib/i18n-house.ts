@@ -109,8 +109,8 @@ export const EN_H = {
   'fd.hall.d': '{name} · {lot}, {house}. {price} {bid}, max bid {max}.',
   // the sale list and the calendar
   'sale.nameAll': 'Cars at auction',
-  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya · Al Qaryah',
-  'sale.metaAll': 'Online: Emirates Auction, Al Wataneya · In person and online: Marhaba, Al Qaryah',
+  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya · Al Qaryah · PLC Auction',
+  'sale.metaAll': 'Online: Emirates Auction, Al Wataneya, PLC Auction · In person and online: Marhaba, Al Qaryah',
   'sale.nameMh': 'Car sale in the hall',
   'sale.kickerMh': 'Marhaba · In person and online',
   'sale.metaMh': 'Marhaba Auctions · in person in the hall at Al Sajaa (Sharjah), and online · the cars come up one by one',
@@ -212,7 +212,7 @@ export const EN_H = {
   // The method page: recent sales (screens/Method.tsx)
   'me.recent.t': 'Recent sales',
   'me.recent.d':
-    'Cars identical to this one (the same model, built at most a year apart, with a similar mileage) and what became of them. At auction: the cars of Emirates Auction and Al Wataneya, with their last bid as Raynlens read it at the close; the seller still has to approve the sale. Raynlens does not know the prices reached at Marhaba and Al Qaryah. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with; they give the max bid only when fewer than two identical cars are for sale.',
+    'Cars identical to this one (the same model, built at most a year apart, with a similar mileage) and what became of them. At auction: the cars of Emirates Auction and Al Wataneya, with their last bid as Raynlens read it at the close; the seller still has to approve the sale. Raynlens does not know the prices reached at Marhaba, Al Qaryah and PLC Auction. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with; they give the max bid only when fewer than two identical cars are for sale.',
   'me.recent.s':
     'Here: {r|zero:no auction result yet|one:# auction result|other:# auction results} and {d|zero:no resale listing gone yet|one:# resale listing gone|other:# resale listings gone}.',
 } as const;
@@ -319,8 +319,8 @@ export const FR_H: Record<HKey, string> = {
   'fd.hall.t': `Vente en salle dans {n}${NB}min`,
   'fd.hall.d': '{name} · {lot}, {house}. {price} {bid}, enchère max {max}.',
   'sale.nameAll': 'Voitures aux enchères',
-  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya · Al Qaryah',
-  'sale.metaAll': 'En ligne : Emirates Auction, Al Wataneya · En présentiel et en ligne : Marhaba, Al Qaryah',
+  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya · Al Qaryah · PLC Auction',
+  'sale.metaAll': 'En ligne : Emirates Auction, Al Wataneya, PLC Auction · En présentiel et en ligne : Marhaba, Al Qaryah',
   'sale.nameMh': 'Vente de voitures en salle',
   'sale.kickerMh': 'Marhaba · En présentiel et en ligne',
   'sale.metaMh': "Marhaba Auctions · en présentiel dans la salle d'Al Sajaa (Sharjah), et en ligne · les voitures passent une par une",
@@ -421,7 +421,7 @@ export const FR_H: Record<HKey, string> = {
   // La page Méthode : ventes récentes (screens/Method.tsx)
   'me.recent.t': 'Ventes récentes',
   'me.recent.d':
-    "Des voitures identiques à celle-ci (même modèle, à un an près, de kilométrage comparable) et ce qu'elles sont devenues. Aux enchères : les voitures d'Emirates Auction et d'Al Wataneya, avec leur dernière enchère lue par Raynlens à la clôture ; la vente reste soumise à l'accord du vendeur. Raynlens ne connaît pas les prix atteints chez Marhaba et Al Qaryah. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer ; elles ne donnent l'enchère max que s'il y a moins de deux voitures identiques en vente.",
+    "Des voitures identiques à celle-ci (même modèle, à un an près, de kilométrage comparable) et ce qu'elles sont devenues. Aux enchères : les voitures d'Emirates Auction et d'Al Wataneya, avec leur dernière enchère lue par Raynlens à la clôture ; la vente reste soumise à l'accord du vendeur. Raynlens ne connaît pas les prix atteints chez Marhaba, Al Qaryah et PLC Auction. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer ; elles ne donnent l'enchère max que s'il y a moins de deux voitures identiques en vente.",
   'me.recent.s':
     "Ici : {r|zero:aucun résultat d'enchères pour l'instant|one:# résultat d'enchères|other:# résultats d'enchères} et {d|zero:aucune annonce de revente partie|one:# annonce de revente partie|other:# annonces de revente parties}.",
 };

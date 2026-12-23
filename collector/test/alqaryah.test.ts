@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCarOf, aqCarsOf, aqName, aqPhotoOdd, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
+import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCarOf, aqCarsOf, aqPhotoOdd, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
 import { indexListings } from '../src/compare.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { aqPhotoName } from '../src/sheets.ts';
+import { nameOf } from '../src/sent.ts';
 import { openStore } from '../src/store.ts';
 import { AQ_FEES, aqLotView, aqSalesOf, aqShownLots, DOC_FEE, repairBookOf } from '../src/view.ts';
 
@@ -63,10 +64,10 @@ const book = repairBookOf(new Map(), []);
 const view = (c: AqCar) => aqLotView(c, index, book, new Date(NOW))!;
 
 test("a car's name: its year, its make of one or two words, its model", () => {
-  assert.deepEqual(aqName('2023 TESLA Model 3'), { year: 2023, make: 'TESLA', model: 'Model 3' });
-  assert.deepEqual(aqName('2019 LAND ROVER Range Rover Velar'), { year: 2019, make: 'LAND ROVER', model: 'Range Rover Velar' });
-  assert.deepEqual(aqName('MERCEDES-BENZ E 250'), { year: null, make: 'MERCEDES-BENZ', model: 'E 250' });
-  assert.equal(aqName('2020 TOYOTA'), null, 'no model, no car');
+  assert.deepEqual(nameOf('2023 TESLA Model 3'), { year: 2023, make: 'TESLA', model: 'Model 3' });
+  assert.deepEqual(nameOf('2019 LAND ROVER Range Rover Velar'), { year: 2019, make: 'LAND ROVER', model: 'Range Rover Velar' });
+  assert.deepEqual(nameOf('MERCEDES-BENZ E 250'), { year: null, make: 'MERCEDES-BENZ', model: 'E 250' });
+  assert.equal(nameOf('2020 TOYOTA'), null, 'no model, no car');
 });
 
 test('what the extension sends is checked field by field', () => {

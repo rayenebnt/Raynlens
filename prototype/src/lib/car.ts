@@ -73,8 +73,9 @@ export interface Hall {
 export const HALL_HOURS = 8;
 
 /**
- * An Al Wataneya sale: online, the vehicles closing together, each one's page showing its highest bid; the vehicle goes to
- * the highest bid once Al Wataneya approves it (in 4 to 21 working days), the results sent to the bidders only. Times in ms.
+ * An online sale whose bids are read now and then. Al Wataneya's: the vehicles closing together, each one's page showing its
+ * highest bid; the vehicle goes to the highest bid once Al Wataneya approves it (in 4 to 21 working days), the results sent
+ * to the bidders only. PLC Auction's: each car closes at its own time, its bid read when its page is opened. Times in ms.
  */
 export interface Tender {
   opens: number | null;
@@ -91,18 +92,31 @@ export interface Tender {
 /** How long Al Wataneya takes to approve the highest bid, in working days. */
 export const TENDER_DAYS = { min: 4, max: 21 };
 
+/**
+ * When a car whose end is not known closes: far away, never to be shown (hasEnd). In the extension only, for a car of PLC
+ * Auction seen in a list that does not say it, or sold at a fixed price. When its page says it is over, long ago (0).
+ */
+const NO_END = Date.UTC(2100, 0, 1);
+export const hasEnd = (c: Pick<Car, 'endsAt'>) => c.endsAt > 0 && c.endsAt < NO_END;
+
 export interface Car {
   /** Unique across the houses: the lot number for Emirates Auction, mh-<number> for Marhaba, aw-<lot> for Al Wataneya,
-   *  aq-<lot> for Al Qaryah. */
+   *  aq-<lot> for Al Qaryah, pl-<number> for PLC Auction. */
   id: string;
   house: House;
   /** The car's number at its house. */
   num: string;
   /** Its live sale (Marhaba, Al Qaryah); null for an online lot, which closes on its own (Emirates Auction). */
   hall: Hall | null;
-  /** Its Al Wataneya sale. Null for any other house. */
+  /** Its sale at Al Wataneya or PLC Auction. Null for any other house. */
   tender: Tender | null;
-  /** The damage and the state the house declares, as written (Marhaba, Al Qaryah). */
+  /** PLC Auction: its name there ("41-12345678"), the house that sells it, and the key of that house's lot on the site. */
+  ref: string | null;
+  from: string | null;
+  same: string | null;
+  /** Sold at a fixed price, without an auction (PLC Auction, in the extension): its bid is that price. */
+  fixed: boolean;
+  /** The damage and the state the house declares, as written (Marhaba, Al Qaryah, PLC Auction). */
   declared: { damage: string[]; state: string[] } | null;
   /** Make and model: "Toyota Land Cruiser". */
   name: string;
@@ -326,6 +340,13 @@ function photoOf(spot: PhotoSpot, sheets: PhotoSheets): Photo {
  *  length of real ones. */
 const standInPrice = (bid: number | null) => Math.round((Math.max(bid ?? 0, 20_000) * 1.3) / 500) * 500;
 
+/** A lot's number as its house writes it. PLC Auction names a car by the house that sells it and its lot number there
+ *  ("41-12345678"), or by a long series of letters and figures: its end tells it. */
+function numOf(l: SnapshotLot): string {
+  const own = l.ref?.slice(l.ref.indexOf('-') + 1);
+  return !own ? String(l.id) : /^\d{1,12}$/.test(own) ? own : `…${own.slice(-6)}`;
+}
+
 /** The max bid of a lot without a resale value, in steps of its bids; null when no identical cars say it. */
 function usualOf(l: SnapshotLot, step: number): Usual | null {
   const u = l.recent?.usual;
@@ -359,13 +380,17 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
   const tender = tenderOf(l);
   // A car of a live sale with no price yet, or an Al Wataneya vehicle with no bid yet: a score at a price of nothing would
   // say nothing. The value waits for the first price, and gives the highest bid to make.
-  const unpriced = (hall !== null || tender !== null) && l.price === null;
+  const unpriced = (hall !== null || tender !== null || l.fixed === true) && l.price === null;
   const car: Car = {
     id: keyOf(l),
     house: l.house ?? 'ea',
-    num: String(l.id),
+    num: numOf(l),
     hall,
     tender,
+    ref: l.ref ?? null,
+    from: l.from ?? null,
+    same: l.same ?? null,
+    fixed: l.fixed === true,
     declared: l.declared ?? null,
     name,
     title: l.title,
@@ -391,7 +416,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     bids: l.bids,
     step,
     stepKnown: l.step !== null && l.step !== undefined,
-    endsAt: l.endsAt ? Date.parse(l.endsAt) : 0,
+    endsAt: l.endsAt ? Date.parse(l.endsAt) : l.house === 'pl' && l.status !== 'closed' ? NO_END : 0,
     photo: l.photo ? photoOf(l.photo, sheets) : null,
     photos: l.photos,
     url: l.url,
@@ -498,10 +523,11 @@ function atPrice(c: Car, bid: number): Car {
  * profit at that bid would be the best case of an opening bid. The site then shows no profit for it, only the max bid.
  */
 export const isEarlyBid = (bid: number, maxBid: number) => maxBid > 0 && bid < maxBid * 0.5;
-export const isEarly = (c: Car) => (c.pub?.hidden ? c.pub.early && isValued(c) : isValued(c) && isEarlyBid(c.bid, c.maxBid));
+export const isEarly = (c: Car) => (c.pub?.hidden ? c.pub.early && isValued(c) : !c.fixed && isValued(c) && isEarlyBid(c.bid, c.maxBid));
 
-/** The same for a car whose max bid comes from identical cars at auction (isUsual): its costs are counted at that bid. */
-export const isUsualEarly = (c: Car): c is Car & { usual: Usual } => isUsual(c) && isEarlyBid(c.bid, c.usual.maxBid);
+/** The same for a car whose max bid comes from identical cars at auction (isUsual): its costs are counted at that bid. A
+ *  fixed price is the one to pay, once known. */
+export const isUsualEarly = (c: Car): c is Car & { usual: Usual } => !(c.fixed && c.bid > 0) && isUsual(c) && isEarlyBid(c.bid, c.usual.maxBid);
 /** The bid has gone past that max bid. Not said when the server left the amount out. */
 export const isPastUsual = (c: Car) => isUsual(c) && !c.usual.hidden && c.bid > c.usual.maxBid;
 
@@ -511,8 +537,11 @@ export const byEarly = (a: Car, b: Car) => Number(isEarly(a)) - Number(isEarly(b
 /** The repairs a report is sure of: neither the diagnosis nor a point to check. */
 export const fixesOf = (r: Repairs) => r.lines.filter((l) => l.kind === 'fix' && l.op !== 'diagnosis').length;
 
-/** Marhaba, Al Qaryah: the damage they declare that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
-export const heavyOf = (c: Pick<Car, 'house' | 'defects'>) => (c.house === 'mh' || c.house === 'aq' ? c.defects : []);
+/** The house gives no inspection report: its page declares the car's damage and state itself (Marhaba, Al Qaryah, PLC Auction
+ *  but for the cars of Emirates Auction, which come with what their own lot page says). */
+export const declares = (c: Pick<Car, 'house' | 'same'>) => c.house === 'mh' || c.house === 'aq' || (c.house === 'pl' && c.same === null);
+/** The damage such a house declares that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
+export const heavyOf = (c: Pick<Car, 'house' | 'defects' | 'same'>) => (declares(c) ? c.defects : []);
 
 /**
  * Why a car is counted at the usual mileage for its age: its house says its meter is wrong, or gives a mileage that cannot
@@ -562,12 +591,13 @@ export function sampleOf(cars: Car[]): string {
 
 export type Advice = 'over' | 'loss' | 'good' | 'thin' | 'unsure' | 'early';
 /** What the verdict tells a buyer: from a car, or from the few figures the extension keeps of it (extension/lite.ts). */
-export function adviceOf(c: Pick<Valued, 'maxBid' | 'bid' | 'band' | 'conf' | 'margin'>): Advice {
+export function adviceOf(c: Pick<Valued, 'maxBid' | 'bid' | 'band' | 'conf' | 'margin'> & { fixed?: boolean }): Advice {
   if (c.maxBid <= 0) return 'loss';
   if (c.bid > c.maxBid) return 'over';
   // A wide margin on a few comparables: the value itself is the doubt.
   if (c.band !== 'good' && c.conf === 'low' && c.margin >= TARGET_MARGIN) return 'unsure';
-  if (isEarlyBid(c.bid, c.maxBid)) return 'early';
+  // A fixed price, however low, is the price: no bid will raise it.
+  if (!c.fixed && isEarlyBid(c.bid, c.maxBid)) return 'early';
   return c.band === 'good' ? 'good' : 'thin';
 }
 
@@ -585,6 +615,12 @@ export type SayKey =
   | 'say.earlyHall'
   | 'say.ended'
   | 'say.endedHall'
+  | 'pl.say.good'
+  | 'pl.say.thin'
+  | 'pl.say.atMax'
+  | 'pl.say.over'
+  | 'pl.say.unsure'
+  | 'pl.say.ended'
   | 'adv.loss'
   | 'adv.lossRep'
   | 'adv.lossTyp';
@@ -592,7 +628,8 @@ export type SayKey =
 /**
  * The sentence for an advice, and the amount it says: the room left before the max bid, or how far above it the price
  * already is. A car of a live sale (`hall`) is judged at its starting price: the bidding is still to come, at the sale.
- * Once the sale is over (`over`), nothing is left to do: the verdict was that of the last price seen.
+ * Once the sale is over (`over`), nothing is left to do: the verdict was that of the last price seen. A car sold without an
+ * auction (`fixed`, PLC Auction): its price is to take or to leave.
  */
 export function sayOf(
   advice: Advice,
@@ -601,20 +638,22 @@ export function sayOf(
   hall: boolean,
   repairs: Repairs['basis'] | null,
   over = false,
+  fixed = false,
 ): { key: SayKey; aed: number; stop: boolean } {
-  if (over) return { key: hall ? 'say.endedHall' : 'say.ended', aed: 0, stop: false };
+  if (over) return { key: fixed ? 'pl.say.ended' : hall ? 'say.endedHall' : 'say.ended', aed: 0, stop: false };
   const room = maxBid - bid;
   switch (advice) {
     case 'loss':
       return { key: repairs === 'report' ? 'adv.lossRep' : repairs === 'typical' ? 'adv.lossTyp' : 'adv.loss', aed: 0, stop: false };
     case 'over':
-      return { key: hall ? 'say.overHall' : 'say.over', aed: -room, stop: true };
+      return { key: fixed ? 'pl.say.over' : hall ? 'say.overHall' : 'say.over', aed: -room, stop: true };
     case 'unsure':
-      return { key: 'say.unsure', aed: 0, stop: false };
+      return { key: fixed ? 'pl.say.unsure' : 'say.unsure', aed: 0, stop: false };
     case 'early':
       return { key: hall ? 'say.earlyHall' : 'say.early', aed: 0, stop: false };
     default:
-      if (room <= 0) return { key: 'say.atMax', aed: 0, stop: false };
+      if (room <= 0) return { key: fixed ? 'pl.say.atMax' : 'say.atMax', aed: 0, stop: false };
+      if (fixed) return { key: advice === 'good' ? 'pl.say.good' : 'pl.say.thin', aed: room, stop: false };
       return { key: advice === 'good' ? (hall ? 'say.goodHall' : 'say.good') : hall ? 'say.thinHall' : 'say.thin', aed: room, stop: false };
   }
 }

@@ -21,7 +21,9 @@ import { openStore } from './store.ts';
 import type { LotRow } from './store.ts';
 import { lastFollowedSale, tapeOf } from './tape.ts';
 import type { SaleTape } from './tape.ts';
-import { aqSalesOf, aqShownLots, awShownLots, detailOf, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf, tenderSalesOf } from './view.ts';
+import {
+  aqSalesOf, aqShownLots, awShownLots, detailOf, hallSalesOf, lotView, mhSaleOver, mhShownLots, plSalesOf, plShownLots, repairBookOf, repairPricesOf, tenderSalesOf,
+} from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
 const { values: args } = parseArgs({ options: { 'no-photos': { type: 'boolean', default: false } } });
@@ -53,6 +55,8 @@ const mhViewed = mhShownLots(store, index, now);
 const awViewed = awShownLots(store, index, book, now);
 // Al Qaryah: the cars the extension read, whose sale is known (aqShownLots).
 const aqViewed = aqShownLots(store, index, book, now);
+// PLC Auction: the cars the extension read, whose end is known (plShownLots).
+const plViewed = plShownLots(store, index, book, now);
 // The last sale the collector followed live, for the site to play again when it cannot follow one (public/data/tape.json).
 const followed = lastFollowedSale(store, now);
 const taped = followed ? tapeOf(store, followed.day, followed.rows, (row, at) => lotView(row, index, book, at)) : null;
@@ -146,7 +150,7 @@ async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>
 
 // How cars identical to each lot sold lately: auctions that ended with a bid, resale listings that left their site.
 const recentIndex = recentOf(store, new Date(now), listings);
-const base: Omit<SnapshotLot, 'photo'>[] = [...viewed, ...mhViewed, ...awViewed, ...aqViewed].map((x) => withRecent(x.view, recentIndex));
+const base: Omit<SnapshotLot, 'photo'>[] = [...viewed, ...mhViewed, ...awViewed, ...aqViewed, ...plViewed].map((x) => withRecent(x.view, recentIndex));
 const cache = join(dirname(config.dbPath), 'photos');
 mkdirSync(cache, { recursive: true });
 /** An Emirates Auction lot's photo: its first front view, never a photo of its VIN (eaPhotos). */
@@ -208,12 +212,14 @@ const lots: SnapshotLot[] = base.map((l) => {
 const mhLots = lots.filter((l) => l.house === 'mh');
 const awLots = lots.filter((l) => l.house === 'aw');
 const aqLots = lots.filter((l) => l.house === 'aq');
+const plLots = lots.filter((l) => l.house === 'pl');
 const snapshot: Snapshot = {
   at,
   auction: { name: 'Emirates Auction', open: open.length, cars: rows.length, withDetails: rows.filter((r) => r.detail).length },
   marhaba: hallSalesOf(mhSales, mhLots, store.lastMhPullAt(), now),
   wataneya: tenderSalesOf(awLots, store.awOpenCount(at), store.lastAwPullAt(), now),
   alqaryah: aqSalesOf(aqLots, store.lastAqSeenAt(), now),
+  plc: plSalesOf(plLots, store.lastPlSeenAt(), now),
   resale: resaleSourcesOf(index),
   photoSheets: SHEETS,
   lots,
@@ -254,6 +260,7 @@ for (const [house, list] of [
   ['Marhaba', mhLots],
   ['Al Wataneya', awLots],
   ['Al Qaryah', aqLots],
+  ['PLC Auction', plLots],
 ] as const) {
   const valued = list.filter((l) => l.resale.value !== null);
   const why = (k: string) => list.filter((l) => l.resale.none === k).length;

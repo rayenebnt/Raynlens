@@ -2,11 +2,13 @@
 // are in i18n-guide.ts; the figures are here, so each one is written once and formatted in the reader's language.
 
 import type { House } from './snapshot';
-import { STANDARD_DEPOSIT, TRANSFER, VAT_RATE } from './money';
+import { AED_PER_USD, STANDARD_DEPOSIT, TRANSFER, VAT_RATE } from './money';
 import { TENDER_DAYS } from './car';
 
-/** When the terms below were read: on the houses' own sites; Al Qaryah's in what a web search shows of them. */
-export const GUIDE_READ: Record<House, string> = { ea: '2026-12-20', mh: '2026-12-20', aw: '2026-12-20', aq: '2026-12-23' };
+/** When the terms below were read: on the houses' own sites; Al Qaryah's and PLC Auction's in what a web search shows of them
+ *  (GUIDE_SEARCHED). */
+export const GUIDE_READ: Record<House, string> = { ea: '2026-12-20', mh: '2026-12-20', aw: '2026-12-20', aq: '2026-12-23', pl: '2026-12-23' };
+export const GUIDE_SEARCHED: ReadonlySet<House> = new Set(['aq', 'pl']);
 
 /** The page where each house publishes its terms. */
 export const GUIDE_TERMS: Record<House, string> = {
@@ -14,6 +16,7 @@ export const GUIDE_TERMS: Record<House, string> = {
   mh: 'https://marhabaauctions.com/terms',
   aw: 'https://alwataneya.ae/seller-buyer/term',
   aq: 'https://alqaryahauction.com/terms-and-conditions',
+  pl: 'https://plc.auction/terms',
 };
 
 /** Emirates Auction's terms: deposit by transfer or card, payment after the seller's approval, late days. */
@@ -58,6 +61,9 @@ export const AQ_RULES = {
   /** Per day, once those are past: 35 AED in one version of its terms, 50 in another. */
   storagePerDay: 50,
 };
+
+/** PLC Auction's terms: its commission for each car, in AED (500 US dollars), and the working days to pay its invoice. */
+export const PL_RULES = { fee: Math.round(500 * AED_PER_USD), payDays: 3 };
 
 /** Al Wataneya's terms: deposit by band of offer, its fee for a car, 48 hours to pay, pick-up and papers. */
 export const AW_RULES = {
