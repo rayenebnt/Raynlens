@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { carKeyOf, houseOfUrl, isArabicPage } from '../site';
 import { mhSaleIdOf } from '../mh';
 import { awObjOf } from '../aw';
-import { inUae, plPageOf } from '../pl';
+import { plPageOf, uaeByNumber } from '../pl';
 import { CARS } from '../../lib/data';
 import { isMessage, type Message, type PageInfo } from '../messages';
 import type { House } from '../../lib/snapshot';
@@ -45,7 +45,7 @@ function fromUrl(url: string): PageInfo {
   if (id) return { kind: 'lot', url, id, bid: null, bids: null };
   const sale = mhSaleIdOf(url);
   const pl = plPageOf(url);
-  if (pl && !inUae(pl.from)) return { kind: 'other', url, abroad: true };
+  if (pl && uaeByNumber(pl.from) === false) return { kind: 'other', url, abroad: true };
   return sale !== null ? { kind: 'sale', url, sale, lots: [], block: null } : { kind: 'other', url };
 }
 

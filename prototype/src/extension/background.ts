@@ -2,7 +2,8 @@
 // The extension's service worker. It opens the side panel from the toolbar button, hands the content script the compact
 // data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and marks the toolbar button with the open lot's verdict. The data come from the Raynlens server when
 // the extension was built for one (RAYNLENS_SERVER), else from those it carries. On the pages of Al Qaryah and PLC Auction,
-// the server is sent the facts of the cars they show, says what they are worth and keeps them (aq-store.ts, pl-store.ts).
+// the server is sent the facts of the cars they show, says what they are worth and keeps them (aq-store.ts, pl-store.ts), with
+// their photos (Al Qaryah's by their address; PLC Auction's as small copies, pl-photos.ts).
 // Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor anything an auction house's
 // page says of them.
 
@@ -13,6 +14,7 @@ import { AQ_PAGES, isAqUrl } from './aq';
 import { isPlUrl, PL_PAGES } from './pl';
 import * as aqStore from './aq-store';
 import * as plStore from './pl-store';
+import { sendPhotos } from './pl-photos';
 import type { Estimated } from './estimates';
 import { liteOf, liteOfLots, markOn, type Lite } from './lite';
 import { askOf, ASK_KEY, isMessage, type PageInfo } from './messages';
@@ -91,7 +93,11 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
   if (msg.type === 'rl:estimate' && Array.isArray(msg.cars)) {
     const found: Promise<Estimated | null> = msg.house === 'pl' ? plStore.estimated(msg.cars) : aqStore.estimated(msg.cars, msg.again === true);
     found.then(
-      (e) => reply(e && { ...liteOfLots(e.lots), ...(e.pics ? { pics: e.pics } : {}) }),
+      (e) => {
+        reply(e && { ...liteOfLots(e.lots), ...(e.pics ? { pics: e.pics } : {}) });
+        const shown = msg.house === 'pl' ? (msg.photos ?? {}) : {};
+        sendPhotos((e?.wants ?? []).flatMap((l) => (l.ref && shown[l.ref] ? [{ id: l.id, url: shown[l.ref]! }] : [])));
+      },
       () => reply(null),
     );
     return true;

@@ -4,7 +4,7 @@ import { isArabicPage, isEaUrl, lotIdOf, lotUrl } from './ea';
 import { isMhUrl, mhLotIdOf } from './mh';
 import { awObjOf, isAwUrl } from './aw';
 import { isAqUrl } from './aq';
-import { inUae, isPlUrl, plKey, plPageOf } from './pl';
+import { isPlUrl, plKey, plPageOf, uaeByNumber } from './pl';
 import type { House } from '../lib/snapshot';
 
 /** The house whose site an address is on, or null. */
@@ -19,7 +19,7 @@ export const houseOfUrl = (url: string | null | undefined): House | null =>
 export const carKeyOf = (url: string | null | undefined, aw: Record<string, string> = {}): string | null => {
   const obj = awObjOf(url);
   const pl = plPageOf(url);
-  return lotIdOf(url) ?? mhLotIdOf(url) ?? (obj ? (aw[obj] ?? null) : pl && inUae(pl.from) ? plKey(pl) : null);
+  return lotIdOf(url) ?? mhLotIdOf(url) ?? (obj ? (aw[obj] ?? null) : pl && uaeByNumber(pl.from) ? plKey(pl) : null);
 };
 
 /** A car's page on its house's site: Emirates Auction's in the language the reader uses there. */

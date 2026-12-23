@@ -28,10 +28,12 @@ export const PL_FEE = Math.round(500 * AED_PER_USD);
 /** Where it has a car from, by the number its addresses give. A car of Emirates Auction keeps its lot number there. */
 export const PL_COPART = 41;
 export const PL_EA = 44;
-/** Dealers' cars at a fixed price: no auction. */
+export const PL_KHALEEJ = 48;
+/** Dealers' cars, always at a fixed price. */
 const DEALERS: ReadonlySet<number> = new Set([42, 43]);
-/** The numbers in the forties are the Emirates'; the others are other countries (01 the United States, 11 South Korea…). */
-const inUae = (from: number | null): from is number => from !== null && from >= 40 && from <= 49;
+/** The country the page says a car is in, by its flag or its place (pl-read.ts): only the Emirates'. The number of where it
+ *  comes from does not say it for all of them (52, PLC Auction's own cars, are in several countries). */
+const UAE = 'AE';
 
 /** A car of PLC Auction as its page, or its card in a list, shows it. */
 export interface PlCar {
@@ -54,7 +56,7 @@ export interface PlCar {
   state: string[];
   /** US dollars: the current bid, 0 when there is none yet; null when it is not known. */
   bid: number | null;
-  /** US dollars: the price of a car sold without an auction. */
+  /** US dollars: the price of a car sold without an auction; of one at auction, the price it can be bought at now. */
   price: number | null;
   /** UTC: when its auction ends. */
   endsAt: string | null;
@@ -73,8 +75,14 @@ export interface PlCar {
 
 /** The car's name at PLC Auction: "41-12345678". */
 export const plRef = (c: Pick<PlCar, 'from' | 'ref'>): string => `${c.from}-${c.ref}`;
-/** It is sold at auction; else at a fixed price. */
-export const plAuction = (c: Pick<PlCar, 'from'>): boolean => !DEALERS.has(c.from);
+/** It is sold at auction; else at a fixed price: a dealer's car, or one with a price and neither a bid nor an end
+ *  (pl.ts isFixed in the extension says the same). */
+export const plAuction = (c: Pick<PlCar, 'from' | 'bid' | 'price' | 'endsAt'>): boolean =>
+  !DEALERS.has(c.from) && (c.price === null || c.bid !== null || c.endsAt !== null);
+/** Raynlens keeps it: at auction, and no other house of the site has it. Said to be over, it may show its price alone: it is
+ *  kept too, for the auction it was seen at before. */
+export const plKeeps = (c: Pick<PlCar, 'from' | 'bid' | 'price' | 'endsAt' | 'over'>): boolean =>
+  c.from !== PL_EA && !DEALERS.has(c.from) && (c.over || plAuction(c));
 
 /**
  * The car's number on the site, whose keys hold a number (server feed.ts keyOf): that of the lot, after the number of where it
@@ -92,7 +100,8 @@ const PAGE = /^https:\/\/plc\.auction\/(?:[a-z]{2}\/)?auction\/lot\/(?:([a-z0-9-
 const CHASSIS = /^(?=.*\d.*\d.*\d)[a-z0-9]{7,}$/;
 /** Copart shows the first eleven characters of a chassis number only, those every car of a model, a year and a plant shares. */
 const SHARED = 11;
-/** An auction that ends further away than this, or ended longer ago, is a page misread. */
+/** An auction that ends further away than this, or ended longer ago, has no end yet, or its page was misread: the site writes
+ *  a day of another year until it knows (pl-read.ts says the same). */
 const SOON_MS = 90 * 86_400_000;
 const AGO_MS = 30 * 86_400_000;
 
@@ -107,7 +116,7 @@ const endOf = (v: unknown, now: number): string | null => {
   return at > now - AGO_MS && at < now + SOON_MS ? new Date(at).toISOString() : null;
 };
 
-const HOUSES: Readonly<Record<number, string>> = { [PL_COPART]: 'Copart', [PL_EA]: 'Emirates Auction' };
+const HOUSES: Readonly<Record<number, string>> = { [PL_COPART]: 'Copart', [PL_EA]: 'Emirates Auction', [PL_KHALEEJ]: 'Khaleej Auction' };
 
 /** Makes its site misspells. */
 const SPELLED: Readonly<Record<string, string>> = { INFINITY: 'Infiniti' };
@@ -126,7 +135,7 @@ export function plCarOf(v: unknown, now: number): PlCar | null {
   const ref = typeof o.ref === 'string' && REF.test(o.ref) ? o.ref : null;
   const name = words(o.name, 80);
   const named = name ? nameOf(name) : null;
-  if (!inUae(from) || ref === null || !named) return null;
+  if (o.country !== UAE || from === null || ref === null || !named) return null;
   return {
     from,
     ref,

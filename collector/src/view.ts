@@ -877,7 +877,9 @@ export function plLotView(
   const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
   if (!isCar({ body, title, make, model })) return null;
   const km = c.km || null;
-  const declared = c.damage ? damageRepairs(c.damage, c.state, { make, model, body }) : null;
+  const said = c.damage ? damageRepairs(c.damage, c.state, { make, model, body }) : null;
+  // Damage in words Raynlens does not know, and no other: what it takes is not known, rather than nothing.
+  const declared = said && said.unknown.length && said.unknown.length === c.damage?.length ? null : said;
   const repairs = declared?.repairs ?? typicalOf(book.typical, { make, model, body, year: c.year }, now.getUTCFullYear());
   const heavy = declared?.heavy ?? [];
   const flags = c.damage?.some((d) => COLLISION.test(d) || REPAIRED.test(d)) ? ['accident'] : [];

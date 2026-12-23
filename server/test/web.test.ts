@@ -220,6 +220,7 @@ test("Al Qaryah's cars, read by the extension: estimated as lots, and nothing ke
 /** A car of PLC Auction, as the extension reads it on the page its visitor has open. */
 const plCar = (over: Record<string, unknown> = {}) => ({
   from: 41,
+  country: 'AE',
   ref: '12345678',
   name: '2020 EXAMPLE Car',
   km: 50_000,
@@ -235,7 +236,7 @@ const plCar = (over: Record<string, unknown> = {}) => ({
 
 test("PLC Auction's cars, read by the extension: those of the Emirates estimated as lots, and nothing kept on an open site", async () => {
   const before = { ...feed.state() };
-  const cars = [plCar({ vin: 'SECRET-VIN', user: 'SECRET-NAME' }), plCar({ from: 1, ref: '87654321' }), plCar({ from: 44, ref: '0001', url: null }), { ref: 'x' }];
+  const cars = [plCar({ vin: 'SECRET-VIN', user: 'SECRET-NAME' }), plCar({ from: 1, ref: '87654321', country: 'US' }), plCar({ from: 44, ref: '0001', url: null }), { ref: 'x' }];
   const res = await ask(JSON.stringify({ house: 'pl', cars }), { Origin: `chrome-extension://${'a'.repeat(32)}` });
   assert.equal(res.status, 200);
   const text = await res.text();
@@ -275,7 +276,7 @@ test('an estimate asks for cars, a page of them at most', async () => {
 test("with the site's access code, the cars the extension reads are kept, and join the site's", async () => {
   const own = openStore(':memory:');
   const photoOf = (c: { lot: number; photo: string | null }) => (c.photo && !c.photo.includes('/13/') ? { sheet: `photos/lot/aq-${c.lot}.jpg`, x: 0, y: 0 } : null);
-  const sale = createFeed(own, () => null, undefined, undefined, undefined, photoOf);
+  const sale = createFeed(own, () => null, undefined, undefined, undefined, photoOf, photos.spotOfPl);
   const said: string[] = [];
   const locked = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, siteDir: site, log: (m) => said.push(m), status: () => ({ ok: true }) });
   const at = await locked.listen(0, '127.0.0.1');
@@ -309,11 +310,35 @@ test("with the site's access code, the cars the extension reads are kept, and jo
     assert.equal((await ask(JSON.stringify({ house: 'pl', cars: [plCar()] }), {}, there)).status, 401);
     assert.equal(own.lastPlSeenAt(), null, 'without the code, nothing is kept');
     const kept = await ask(JSON.stringify({ house: 'pl', cars: [plCar({ vin: 'SECRET-VIN' })] }), { 'X-Raynlens-Key': 'K7QM-2XPF' }, there);
-    assert.deepEqual(((await kept.json()) as { photos: number[] }).photos, []);
+    const answer = (await kept.json()) as { photos?: number[]; wants: number[] };
+    assert.deepEqual([answer.photos, answer.wants], [undefined, [41_012_345_678]], 'the site wants its photo');
     const now = await (await fetch(`${there}/api/lots`, { headers: { 'X-Raynlens-Key': 'K7QM-2XPF' } })).text();
     assert.doesNotMatch(now, /SECRET/);
     const plc = JSON.parse(now) as ReturnType<typeof sale.snapshot>;
     assert.deepEqual([plc.lots.map((l) => [l.house, l.id]), plc.plc?.open], [[['aq', 701], ['pl', 41_012_345_678]], 1]);
+
+    // The extension then sends it a small copy of the photo its visitor sees: with the code only, and for a car of the site.
+    const code = { 'X-Raynlens-Key': 'K7QM-2XPF' };
+    const send = (car: string, body: Uint8Array | string = new Uint8Array(JPEG), headers: Record<string, string> = code) =>
+      fetch(`${there}/api/photo/${car}`, { method: 'POST', body, headers: { 'Content-Type': 'image/jpeg', ...headers } });
+    assert.equal((await send('pl-41012345678', undefined, {})).status, 401);
+    for (const car of ['pl-41012345679', 'aq-701', '1', 'pl-', 'pl-41012345678.jpg']) assert.equal((await send(car)).status, 404, car);
+    assert.equal((await send('pl-41012345678', new Uint8Array(200_001))).status, 413);
+    assert.equal((await send('pl-41012345678', '<svg xmlns="http://www.w3.org/2000/svg"/>')).status, 415);
+    const lotOf = () => sale.lot('pl-41012345678')!;
+    assert.equal(lotOf().photo, null);
+    const heard: string[] = [];
+    const quiet = sale.subscribe((e) => heard.push(JSON.stringify(e.change)));
+    assert.deepEqual([(await send('pl-41012345678')).status, heard.length], [200, 1]);
+    const { sheet } = lotOf().photo!;
+    assert.match(sheet, /^photos\/lot\/pl-41012345678-[0-9a-f]{10}\.jpg$/);
+    const served = await fetch(`${there}/${sheet}`);
+    assert.deepEqual([served.status, served.headers.get('content-type')], [200, 'image/jpeg']);
+    // The first one stays, and the site wants no other.
+    assert.deepEqual([(await send('pl-41012345678')).status, lotOf().photo!.sheet, heard.length], [200, sheet, 1]);
+    quiet();
+    const again = await ask(JSON.stringify({ house: 'pl', cars: [plCar()] }), code, there);
+    assert.deepEqual(((await again.json()) as { wants: number[] }).wants, []);
   } finally {
     await locked.close();
     own.close();

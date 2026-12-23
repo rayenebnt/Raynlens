@@ -76,9 +76,10 @@ export function fitPhoto(src: Rgba): Rgba {
   return out;
 }
 
-/** One photo alone at the site's shape, as the Raynlens server serves it. Throws when the photo does not decode. */
-export function fitJpeg(bytes: Uint8Array): Uint8Array {
-  const photo = fitPhoto(jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: 20 }));
+/** One photo alone at the site's shape, as the Raynlens server serves it. Throws when the photo does not decode, or is larger
+ *  than `most` million pixels. */
+export function fitJpeg(bytes: Uint8Array, most = 20): Uint8Array {
+  const photo = fitPhoto(jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: most }));
   return new Uint8Array(jpeg.encode(photo, QUALITY).data);
 }
 

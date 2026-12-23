@@ -59,7 +59,8 @@
     "https://alqaryahauction.com/*",
     "https://www.alqaryahauction.com/*",
     "https://plc.auction/*",
-    "https://www.plc.auction/*"
+    "https://www.plc.auction/*",
+    "https://img.plc.auction/*"
   ],
   "web_accessible_resources": [
     {

@@ -10,7 +10,7 @@ import { keptAverages } from '../../collector/src/gccdeals.ts';
 import { recentOf, withRecent } from '../../collector/src/recent.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
-import { PL_EA, plAuction, plId, plRef } from '../../collector/src/plc.ts';
+import { PL_EA, plId, plKeeps, plRef } from '../../collector/src/plc.ts';
 import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AqRun, AwShownCar, LotRow, Store } from '../../collector/src/store.ts';
@@ -63,6 +63,7 @@ export function createFeed(
   mhPhotoOf: (car: MhCar) => PhotoSpot | null = () => null,
   awPhotoOf: (car: AwShownCar) => PhotoSpot | null = () => null,
   aqPhotoOf: (car: Pick<AqKept, 'lot' | 'photo'>) => PhotoSpot | null = () => null,
+  plPhotoOf: (id: number) => PhotoSpot | null = () => null,
 ) {
   const since = now();
   // An id for this run of the server: a browser that followed another run reads all the lots again.
@@ -156,7 +157,7 @@ export function createFeed(
   function plViews(among?: Set<number>): SnapshotLot[] {
     return plShownLots(store, index, book, Date.parse(now()), among).map(({ view }) => ({
       ...withRecent(view, recent),
-      photo: null,
+      photo: plPhotoOf(view.id),
       status: view.status === 'closed' ? ('closed' as const) : ('open' as const),
     }));
   }
@@ -352,7 +353,7 @@ export function createFeed(
       const at = new Date(now());
       const known = new Map<string, PlCar & { bidAt: string | null }>();
       if (keep) {
-        const own = cars.filter((c) => plAuction(c) && c.from !== PL_EA);
+        const own = cars.filter(plKeeps);
         for (const c of store.keepPlCars(own, at.toISOString())) known.set(plRef(c), c);
         const changed = plViews(new Set(own.map(plId))).filter(put);
         if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
@@ -371,6 +372,17 @@ export function createFeed(
         const photo = store.aqPhotoOf(lot);
         return photo !== null && aqPhotoOf({ lot, photo }) !== null;
       });
+    },
+
+    /** Of these cars of PLC Auction, those the site shows without a photo, by their number on it: the extension sends theirs. */
+    unpictured(cars: PlCar[]): number[] {
+      return cars.map(plId).filter((id) => lots.get(`pl-${id}`)?.photo === null);
+    },
+
+    /** The photo of a car of PLC Auction was kept: the site shows it. */
+    photoKept(id: number): void {
+      const changed = plViews(new Set([id])).filter(put);
+      if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
     },
 
     subscribe(listener: (e: FeedEvent) => void): () => void {

@@ -191,14 +191,17 @@ Sur les pages d'Al Qaryah :
 - Un compteur en miles compte la voiture comme importée (15 % de moins) : la maison ne dit pas l'origine, la fiche le signale. Les frais de dossier, non publiés, ne sont pas comptés, et la fiche le dit aussi.
 - Une fois la vente connue, la voiture se suit, se compare et se note achetée comme les autres. Ce qu'elle est devenue après la vente n'est pas connu, sauf si elle revient dans une autre.
 
-Sur les pages de PLC Auction (`pl.ts`, `pl-read.ts`, `pl-store.ts`), le système est le même : la page ouverte par le visiteur, des faits sur la voiture seulement, et la même demande au serveur. Ce qui change :
+Sur les pages de PLC Auction (`pl.ts`, `pl-read.ts`, `pl-words.ts`, `pl-store.ts`), le système est le même : la page ouverte par le visiteur, des faits sur la voiture seulement, et la même demande au serveur. Ce qui change :
 
-- **Les voitures des Émirats seulement.** L'adresse d'une voiture dit d'où elle vient : les numéros 40 à 49 sont ceux des Émirats. Sur la page d'une voiture d'un autre pays, l'extension ne lit rien et n'ajoute rien ; le panneau le dit.
+- **Les voitures des Émirats seulement.** La page dit où est la voiture ; à défaut, son adresse le dit (les numéros 40 à 49 sont ceux des Émirats). Sur la page d'une voiture d'un autre pays, l'extension ne lit rien et n'ajoute rien ; le panneau le dit.
+- **Une page de la liste suffit** : ses 30 voitures sont lues d'un coup, sans les ouvrir. La page d'une voiture ajoute ce que la liste ne dit pas (dommages, moteur, boîte…).
+- **Les photos** : le serveur n'en demande aucune à PLC Auction. Il dit de quelles voitures le site n'a pas la photo (`wants`), et l'extension lui envoie une petite copie de celles que la page affiche, une à la fois et une seule fois par voiture (`pl-photos.ts`). Si leur serveur en refuse une, elle n'en demande plus pendant 30 minutes.
+- Leur site est en onze langues : les mots de la page (dommages, couleur, boîte…) sont ramenés à ceux que Raynlens connaît (`pl-words.ts`), et ce que la page garde caché ou verrouillé n'est pas lu.
 - **PLC Auction enchérit pour ses clients chez une autre maison**, que la fiche nomme (« vendue par Copart »). Les voitures d'Emirates Auction sont reconnues par leur numéro de lot : l'encadré donne l'analyse de ce lot avec la commission de PLC Auction en plus, et le site ne les montre pas deux fois.
 - **Des voitures à prix fixe** y sont aussi en vente : l'encadré dit alors « Prix max » au lieu de « Enchère max ». Elles ne vont pas sur le site, et ne servent jamais de prix de comparaison.
 - Ses prix sont en dollars : ils sont comptés en dirhams (3,6725 pour un dollar), et l'enchère max est aussi donnée en dollars.
 - Ses adresses et ses titres contiennent souvent le numéro de châssis : il n'est ni gardé, ni envoyé. La voiture renvoie alors à la liste des enchères des Émirats, et non à sa page.
-- Le site montre les voitures aux enchères dont la fin est connue, puis pendant 30 jours. Leurs photos n'y sont pas. Le résultat des ventes n'est pas connu.
+- Le site montre les voitures aux enchères dont la fin est connue, puis pendant 30 jours. Le résultat des ventes n'est pas connu.
 
 Accès, réservé aux abonnements :
 

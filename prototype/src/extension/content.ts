@@ -12,8 +12,8 @@
 // the cars its page shows, their sale and the address of their photo go to it (aq-read.ts: never the chassis number, nor
 // anything of the visitor). It says what they are worth, and keeps them for the Raynlens site. That site loads a car's photo
 // only once it shows: at the reader's click, those of the whole sale are brought into view, then sent too (addPhotos). PLC
-// Auction's cars go the same way, without their photos: those in the Emirates only (pl-read.ts); its pages of cars elsewhere
-// are left as they are.
+// Auction's cars go the same way: those in the Emirates only (pl-read.ts), and a small copy of the photo of those the
+// Raynlens site has none of (pl-photos.ts); its pages of cars elsewhere are left as they are.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
@@ -22,7 +22,7 @@ import { awObjOf, isAwUrl } from './aw';
 import { aqKey, isAqUrl, MOST_CARS } from './aq';
 import { readAq, type AqRead } from './aq-read';
 import { groupsOf, passStrip } from './aq-strip';
-import { isDealer, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
+import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
 import { readPl, type PlRead, type PlSeen } from './pl-read';
 import { atPrebid, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type Message, type PageInfo, type PanelAsk, type Room } from './messages';
@@ -122,6 +122,8 @@ interface LotRead {
   spot: Element | null;
   /** The page is in its narrower layout. */
   narrow: boolean;
+  /** `spot` is the last part of the card around the bid: the box ends the card, for want of room under it. */
+  within?: boolean;
 }
 
 function readLot(id: string): LotRead {
@@ -428,7 +430,7 @@ const readAqCards = (): CardRead[] => aq.cards.map(({ seen, photo }) => ({ id: a
 // PLC Auction
 
 /** What its page shows, as last looked at (pl-read.ts). */
-let pl: PlRead = { car: null, abroad: false, spot: null, cards: [] };
+let pl: PlRead = { car: null, abroad: false, spots: [], picture: null, cards: [] };
 /** When each car's auction ends, as first seen on this page, by the car's name there (plRef). */
 const plEnds = new Map<string, string>();
 /** Two ends as close as this are the same one: worked out from the time left, it moves a little from one look to the next. */
@@ -451,7 +453,7 @@ const plIdOf = (seen: PlSeen) => lite?.refs?.[plRef(seen)] ?? plKey(seen) ?? PL_
 /** What the page shows of a car's price, in dirhams: its bid, 0 with none yet, or its fixed price. Null when it does not say;
  *  and for a car of Emirates Auction's with no bid on this page, that house's own bid holds. */
 function plPrice(seen: PlSeen): number | null {
-  const usd = isDealer(seen.from) ? seen.price : seen.bid;
+  const usd = isFixed(seen) ? seen.price : seen.bid;
   return usd === null || (usd === 0 && seen.from === PL_EA) ? null : aedOf(usd);
 }
 
@@ -461,27 +463,55 @@ function isRow(e: Element): boolean {
   return s.display.endsWith('flex') ? s.flexDirection.startsWith('row') : s.display.endsWith('grid') && s.gridTemplateColumns.split(' ').length > 1;
 }
 
-/** Where the box goes: right under the card of the car's bid, the first around it wide enough for the box; else under the
- *  photos, as when the page keeps that card at the edge of the window. Never between two parts side by side: under both. */
-function plSpot(): Element | null {
-  let spot = plSpotIn();
-  while (spot?.parentElement && spot.parentElement !== document.body && isRow(spot.parentElement)) spot = spot.parentElement;
-  return spot;
+/** What is put under a block stays in the column the block is in, by the width of the window it was tried at. A block as tall as
+ *  its column pushes it out of there, over the rest of the page; so does one kept in view as the page moves under it. */
+const rooms = new WeakMap<Element, { width: number; room: boolean }>();
+function hasRoom(block: Element): boolean {
+  const had = rooms.get(block);
+  if (had?.width === window.innerWidth) return had.room;
+  const column = block.parentElement;
+  let room = !!column && getComputedStyle(block).position !== 'sticky';
+  if (room && column) {
+    const probe = document.createElement('div');
+    fixStyle(probe, { display: 'block', flex: 'none', height: '40px', margin: '0' });
+    block.after(probe);
+    room = probe.getBoundingClientRect().bottom <= column.getBoundingClientRect().bottom + 1;
+    probe.remove();
+  }
+  rooms.set(block, { width: window.innerWidth, room });
+  return room;
 }
-function plSpotIn(): Element | null {
-  let card = shown(pl.spot) ? cardAround(pl.spot) : null;
-  while (card && card.getBoundingClientRect().width < COLUMN) card = card.parentElement && cardAround(card.parentElement);
-  let held = false;
-  for (let e: Element | null = card; e; e = e.parentElement) held ||= getComputedStyle(e).position === 'fixed';
-  if (card && !held && card.getBoundingClientRect().height <= window.innerHeight * 1.5) return card;
-  const photo = mainPhoto();
-  return photo && galleryOf(photo);
+
+/** Where the box goes: right under the card of the car's bid, the first around it wide enough for the box; else under the
+ *  photos, as when the page keeps that card at the edge of the window. Never between two parts side by side: under both. In
+ *  the card itself, at its end, when there is no room under it. */
+function plSpot(): { spot: Element | null; within: boolean } {
+  let spot = plCard() ?? null;
+  if (!spot) {
+    const photo = mainPhoto();
+    spot = photo && galleryOf(photo);
+  }
+  while (spot?.parentElement && spot.parentElement !== document.body && isRow(spot.parentElement)) spot = spot.parentElement;
+  if (!spot || hasRoom(spot) || isRow(spot)) return { spot, within: false };
+  const last = [...spot.children].filter((e) => e.localName !== BOX && shown(e)).pop();
+  return last && hasRoom(last) ? { spot: last, within: true } : { spot, within: false };
+}
+/** The card of the car's bid, or of its price. The page has one for each of its layouts, and shows some of them. */
+function plCard(): Element | undefined {
+  return pl.spots.filter(shown).flatMap((spot) => {
+    let card = cardAround(spot);
+    while (card && card.getBoundingClientRect().width < COLUMN) card = card.parentElement && cardAround(card.parentElement);
+    let held = false;
+    for (let e: Element | null = card; e; e = e.parentElement) held ||= getComputedStyle(e).position === 'fixed';
+    return card && !held && card.getBoundingClientRect().height <= window.innerHeight * 1.5 ? card : [];
+  })[0];
 }
 
 /** The page of a car in the Emirates on PLC Auction: its bid, or its fixed price. The box shows once the server has answered. */
 function readPlLot(): LotRead {
   const { car } = pl;
-  return { bid: car && plPrice(car), bids: null, spot: car && plRef(car) === told ? plSpot() : null, narrow: false };
+  const at = car && plRef(car) === told ? plSpot() : { spot: null, within: false };
+  return { bid: car && plPrice(car), bids: null, narrow: false, ...at };
 }
 
 const readPlCards = (): CardRead[] => pl.cards.map(({ seen, photo }) => ({ id: plIdOf(seen), bid: plPrice(seen), photo }));
@@ -943,19 +973,20 @@ function fitBadges(drawn: [Element, Element][]) {
 
 /** Spaced like the site's own cards: under the photos, set in like them; in the column of the bid, by the column's gap or
  *  else by a margin. */
-function marginAfter(spot: Element, narrow: boolean): string {
+function marginAfter(spot: Element, { narrow, within }: LotRead): string {
   if (narrow) return '16px 16px 0';
+  if (within) return '0 16px 16px';
   const column = spot.parentElement ? getComputedStyle(spot.parentElement) : null;
   return column && /flex|grid/.test(column.display) && parseFloat(column.rowGap) > 0 ? '0' : '16px 0 0';
 }
 
-function boxAfter(spot: Element, narrow: boolean): HTMLElement {
+function boxAfter(spot: Element, read: LotRead): HTMLElement {
   const old = document.querySelector<HTMLElement>(`${BOX}[${OWNER}="${token}"]`);
   if (old && old.previousElementSibling === spot) return old;
   old?.remove();
   const host = document.createElement(BOX);
   host.setAttribute(OWNER, token);
-  fixStyle(host, { display: 'block', margin: marginAfter(spot, narrow), padding: '0', border: '0' });
+  fixStyle(host, { display: 'block', margin: marginAfter(spot, read), padding: '0', border: '0' });
   // Beside the photos in a row: the box has no width of its own (it sizes its figures to its width), so it takes the room left.
   const row = spot.parentElement ? getComputedStyle(spot.parentElement) : null;
   if (row && /flex/.test(row.display) && row.flexDirection.startsWith('row')) fixStyle(host, { flex: '1 1 320px', 'min-width': '0' });
@@ -1265,7 +1296,7 @@ function drawBox(id: string | null, read: LotRead | null) {
     document.querySelector(`${BOX}[${OWNER}="${token}"]`)?.remove();
     return;
   }
-  const host = boxAfter(read.spot, read.narrow);
+  const host = boxAfter(read.spot, read);
   if (!paint(host, boxHtml(id, read))) return;
   const lot = lite?.lots[id];
   afterBox(host, id, lite && lot ? markOn(lite, lot, read.bid) : null);
@@ -1286,7 +1317,7 @@ const AGAIN_MS = 3 * 60_000;
 /** After no answer. */
 const RETRY_MS = 30_000;
 /** What moves goes together: Al Qaryah's photos, which a list shows as they come into view, and the strip under a car a few at
- *  each turn; PLC Auction's bids, which the box follows by itself: the Raynlens site hears of them. */
+ *  each turn; PLC Auction's bids, which the box follows by itself: the Raynlens site hears of them, and gets the photos. */
 const MOVES_MS = ON_PL ? 20_000 : 3_000;
 /** The look at the page that sends those that wait. */
 let waiting = 0;
@@ -1299,7 +1330,13 @@ let answer: Promise<void> = Promise.resolve();
 function worthAsk(): { ask: Message & { type: 'rl:estimate' }; moves: string; car: string | null } {
   if (ON_PL) {
     const cars = [...(pl.car ? [pl.car] : []), ...pl.cards.map((c) => c.seen)].slice(0, PL_MOST);
-    return { ask: { type: 'rl:estimate', house: 'pl', cars }, moves: cars.map((c) => c.bid ?? '').join(' '), car: pl.car && plRef(pl.car) };
+    const shown = [...(pl.car ? [{ seen: pl.car, picture: pl.picture }] : []), ...pl.cards];
+    const photos = Object.fromEntries(shown.flatMap(({ seen, picture }) => (picture ? [[plRef(seen), picture]] : [])));
+    return {
+      ask: { type: 'rl:estimate', house: 'pl', cars, photos },
+      moves: [Object.keys(photos).length, ...cars.map((c) => c.bid ?? '')].join(' '),
+      car: pl.car && plRef(pl.car),
+    };
   }
   const cars = [...(aq.car ? [aq.car] : []), ...aq.cards.map((c) => c.seen)].slice(0, MOST_CARS);
   return {

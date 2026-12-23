@@ -137,3 +137,36 @@ test("Al Qaryah's photos, at the size its pages show; a refusal by its photo ser
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the photos of PLC Auction's cars come from the extension: the first one stays, and that house is never asked for one", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'raynlens-photos-'));
+  try {
+    const asked: string[] = [];
+    const download = async (url: string) => {
+      asked.push(url);
+      return { status: 200, data: painted(carLike(GRID_W * GRID_H)) };
+    };
+    const open = () => createPhotos(dir, () => 'https://cdn.example/7/[w]x[h].jpg', () => {}, download);
+    const id = 41_000_700_001;
+    const photos = open();
+    assert.equal(photos.spotOfPl(id), null);
+    assert.equal(photos.keepPl(id, new Uint8Array([0x89, 0x50, 0x4e, 0x47])), false, 'a picture that is no JPEG is not kept');
+    assert.equal(photos.spotOfPl(id), null);
+    assert.equal(photos.keepPl(id, painted(carLike(GRID_W * GRID_H))), true);
+    const { sheet } = photos.spotOfPl(id)!;
+    const name = sheet.slice('photos/lot/'.length);
+    assert.match(name, /^pl-41000700001-[0-9a-f]{10}\.jpg$/);
+    assert.ok(await photos.get(name));
+    assert.equal(photos.keepPl(id, painted(COMING_SOON)), true);
+    assert.equal(photos.spotOfPl(id)!.sheet, sheet);
+    // After a restart it is still there; another name is no photo, and nothing is asked for.
+    const again = open();
+    assert.equal(again.spotOfPl(id)!.sheet, sheet);
+    assert.equal(await again.get('pl-41000700001-0123456789.jpg'), null);
+    again.prefetch([sheet, 'photos/lot/pl-41000700002-0123456789.jpg']);
+    await new Promise((ok) => setTimeout(ok, 20));
+    assert.deepEqual([asked, again.stats().sent, photos.stats().sent], [[], 0, 1]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

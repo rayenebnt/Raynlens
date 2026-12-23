@@ -12,13 +12,29 @@ export const PL_PAGES = ORIGINS.map((o) => `${o}/*`);
 /** Where to start on the site: its cars at auction in the Emirates. */
 export const PL_CARS = `${PL_ORIGIN}/auction/from-ae/sale-type-auction`;
 
+/** The address of a photo at its own photo server, whatever its shape: the extension takes no photo of its pages from
+ *  anywhere else (a car of Emirates Auction's shows that house's own). */
+export const isPlPhoto = (url: unknown): url is string =>
+  typeof url === 'string' && url.length <= 500 && url.startsWith('https://img.plc.auction/') && !/\s|placeholder|\.(?:svg|gif)(?:[?#]|$)/i.test(url);
+
 export const isPlUrl = (url: string | null | undefined): url is string => !!url && ORIGINS.some((o) => url === o || url.startsWith(`${o}/`));
 
-/** Where the site has a car from, by the number its address gives: those in the forties are the Emirates', the others are
- *  other countries (01 the United States, 11 South Korea…). */
-export const inUae = (from: number) => from >= 40 && from <= 49;
-/** Dealers' cars, sold at a fixed price: no auction (collector/src/plc.ts says the same). */
+/** The country of the cars Raynlens looks at, as the site writes it beside them: its flag, or « AE, Dubai ». */
+export const PL_UAE = 'AE';
+/** Where the site has a car from, by the number its address gives. These sell cars of the Emirates only… */
+const EMIRATES: ReadonlySet<number> = new Set([41, 42, 43, 44, 45, 47, 48]);
+/** … and these, cars of another country only (01 the United States, 11 South Korea…). */
+const ELSEWHERE: ReadonlySet<number> = new Set([1, 2, 4, 11, 12, 33]);
+/** What that number alone says: a car of the Emirates, or not; null for the others (52, PLC Auction's own cars), whose page
+ *  says where each one is. */
+export const uaeByNumber = (from: number): boolean | null => (EMIRATES.has(from) ? true : ELSEWHERE.has(from) ? false : null);
+
+/** Dealers' cars, always at a fixed price. */
 export const isDealer = (from: number) => from === 42 || from === 43;
+/** A car sold at a fixed price, without an auction: a dealer's, or one with a price and neither a bid nor an end
+ *  (collector/src/plc.ts plAuction says the same). A car at auction can have a price too, to be bought at once. */
+export const isFixed = (c: { from: number; bid: number | null; price: number | null; endsAt: string | null }) =>
+  isDealer(c.from) || (c.price !== null && c.bid === null && c.endsAt === null);
 
 /** A car's page, in any language: /auction/lot/<make>-<model>-<year>-<chassis number>-<where from>-<number>, what comes
  *  before the last two not always there. */

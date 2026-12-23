@@ -107,6 +107,7 @@ function testFeed(base: Snapshot) {
     pictured: (): number[] => [],
     /** The same for a car of PLC Auction. */
     estimatePl: (cars: PlCar[]): SnapshotLot[] => cars.map((c) => ({ ...lots.get('1')!, id: Number(c.ref), house: 'pl' as const, ref: `${c.from}-${c.ref}` })),
+    unpictured: () => [],
     /** A change of the sale, as the collector would bring it. */
     emit(change: Change) {
       if (change.type === 'bid') {
@@ -378,7 +379,7 @@ test("Al Qaryah's cars, estimated for the extension: their figures for the paid 
   assert.equal(noKey.status, 401, 'the access code still holds');
   // PLC Auction's the same way.
   const plc = async (headers: Record<string, string> = {}) => {
-    const res = await post('/api/estimate', { house: 'pl', cars: [{ from: 41, ref: '9010', name: '2020 EXAMPLE Car' }] }, { Origin: `chrome-extension://${'a'.repeat(32)}`, ...headers });
+    const res = await post('/api/estimate', { house: 'pl', cars: [{ from: 41, ref: '9010', country: 'AE', name: '2020 EXAMPLE Car' }] }, { Origin: `chrome-extension://${'a'.repeat(32)}`, ...headers });
     return ((await res.json()) as { lots: PubLot[] }).lots[0]!;
   };
   const [some, all] = [await plc(), await plc(paid)];

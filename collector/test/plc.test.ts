@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexListings } from '../src/compare.ts';
-import { AED_PER_USD, aedOf, PL_FEE, PL_LIST, PL_MAX_CARS, PL_NAME, plAuction, plBidRead, plCarOf, plCarsOf, plId, plRef, plSeenAgain, type PlCar } from '../src/plc.ts';
+import { AED_PER_USD, aedOf, PL_FEE, PL_LIST, PL_MAX_CARS, PL_NAME, plAuction, plBidRead, plCarOf, plCarsOf, plId, plKeeps, plRef, plSeenAgain, type PlCar } from '../src/plc.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { openStore } from '../src/store.ts';
 import { PL_FEES, plLotView, plOfEa, plSalesOf, plShownLots, repairBookOf, SALE_FEE, type SnapshotLot } from '../src/view.ts';
@@ -17,6 +17,7 @@ const SAT = '2026-12-26T14:00:00.000Z';
 const sent = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   from: 41,
   ref: '12345678',
+  country: 'AE',
   name: '2020 Toyota Corolla',
   km: 80_000,
   fuel: 'Gasoline',
@@ -65,11 +66,13 @@ const index = indexListings([1, 2, 3, 4].map((i) => listing(i)), null, new Date(
 const book = repairBookOf(new Map(), []);
 const view = (c: Parameters<typeof plLotView>[0], now = NOW) => plLotView(c, index, book, new Date(now))!;
 
-test('only the cars of the Emirates', () => {
-  for (const from of [41, 42, 43, 44, 45, 47]) assert.equal(car({ from, url: null })?.from, from);
-  // The United States, South Korea, Austria, and what is no number of its addresses.
-  for (const from of [1, 2, 4, 11, 12, 33, 39, 50, 0, 141, '41', null, undefined]) assert.equal(plCarOf(sent({ from }), NOW), null, String(from));
-  assert.deepEqual(plCarsOf({ cars: [sent({ from: 1 }), sent()] }, NOW)?.map(plRef), ['41-12345678']);
+test('only the cars the page shows in the Emirates', () => {
+  // Wherever PLC Auction has them from: its own (52) are in several countries.
+  for (const from of [41, 42, 43, 44, 45, 47, 48, 52]) assert.equal(car({ from, url: null })?.from, from);
+  for (const country of ['US', 'PL', 'ae', 'UAE', '', 41, true, null, undefined]) assert.equal(plCarOf(sent({ from: 52, url: null, country }), NOW), null, String(country));
+  // What is no number of its addresses.
+  for (const from of [0, 141, '41', null, undefined]) assert.equal(plCarOf(sent({ from }), NOW), null, String(from));
+  assert.deepEqual(plCarsOf({ cars: [sent({ country: 'US' }), sent()] }, NOW)?.map(plRef), ['41-12345678']);
 });
 
 test('what the extension sends is checked field by field', () => {
@@ -108,6 +111,7 @@ test('what the extension sends is checked field by field', () => {
   assert.deepEqual(car({ damage: ['Front End', 'Front End', '-', 7, 'Minor Dent/Scratches'] }).damage, ['Front End', 'Minor Dent/Scratches']);
   assert.deepEqual([car({ name: '2021 Infinity QX80' }).make, car({ name: '2021 INFINITI QX80' }).make], ['Infiniti', 'INFINITI']);
   // The house that sells the car: known by its number; the words of the page for the others.
+  assert.deepEqual([car({ from: 48, url: null, house: null }).house, car({ from: 52, url: null, house: null }).house], ['Khaleej Auction', null]);
   assert.deepEqual([car({ from: 44, url: null }).house, car({ from: 45, url: null, house: 'Some Auctions' }).house, car({ from: 45, url: null, house: undefined }).house], ['Emirates Auction', 'Some Auctions', null]);
 });
 
@@ -192,6 +196,26 @@ test("a dealer's car has a fixed price and no auction", () => {
   assert.equal(view({ ...c, over: true }).status, 'closed');
 });
 
+test('a car at auction with a price to buy it at once, and one with that price alone', () => {
+  const both = car({ price: 9_000 });
+  assert.deepEqual([plAuction(both), plKeeps(both)], [true, true]);
+  const l = view(both);
+  assert.deepEqual([l.fixed, l.price, l.endsAt], [undefined, 3_670, WED], 'its bid, not that price');
+  // Before the first bid, and with a bid whose end is not known.
+  assert.equal(plAuction(car({ bid: null, price: 9_000 })), true);
+  assert.equal(plAuction(car({ endsAt: null, price: 9_000 })), true);
+  const alone = car({ from: 52, url: null, bid: null, endsAt: null, price: 9_000 });
+  assert.deepEqual([plAuction(alone), plKeeps(alone)], [false, false]);
+  assert.deepEqual([view(alone).fixed, view(alone).price], [true, 33_050]);
+  // Said to be sold, its card shows that price alone: the car kept from its auction is over, by now.
+  const sold = card({ bid: null, endsAt: null, price: 9_000, over: true });
+  assert.equal(plKeeps(sold), true);
+  const known = plSeenAgain(car(), sold, AT);
+  assert.deepEqual([known.over, known.endsAt, known.bid, view(known).status, view(known).fixed], [true, AT, 1_000, 'closed', undefined]);
+  // Never a dealer's car, nor one of Emirates Auction's: the site has it already.
+  assert.deepEqual([42, 43, 44].map((from) => plKeeps(car({ from, url: null, over: true }))), [false, false, false]);
+});
+
 test('its repairs come from the damage its page declares; a card may not know it', () => {
   const none = view(car());
   assert.deepEqual([none.repairs?.basis, none.repairs?.cost, none.defects, none.flags], ['damage', 0, [], []]);
@@ -203,6 +227,9 @@ test('its repairs come from the damage its page declares; a card may not know it
   const unknown = view(card());
   assert.equal(unknown.detailsAt, null);
   assert.notEqual(unknown.repairs?.basis, 'damage');
+  // Words no rule knows: what they take is not known, as when nothing is said. Beside words that are known, those count.
+  assert.notEqual(view(car({ damage: ['REJECTED REPAINT JOB'] })).repairs?.basis, 'damage');
+  assert.equal(view(car({ damage: ['REJECTED REPAINT JOB', 'Front End'] })).repairs?.cost, front.repairs!.cost);
   const burnt = view(car({ damage: ['Burn'] }));
   assert.deepEqual([burnt.defects, burnt.resale.value, burnt.resale.none], [['Burn'], null, 'not_comparable']);
 });

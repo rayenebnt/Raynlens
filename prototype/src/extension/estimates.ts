@@ -21,7 +21,7 @@ export interface Kind<Seen> {
   nameOf(seen: Seen): string;
   /** The same, of a lot the server answers. */
   lotName(lot: SnapshotLot): string;
-  /** The page shows the car's photo, which the Raynlens site then keeps; left out at a house whose photos it does not have. */
+  /** The page shows the car's photo, whose address goes with its facts; left out at a house whose photos go apart (`wants`). */
   hasPhoto?(seen: Seen): boolean;
   /** What a page shows of a car, with what was known of it. */
   whole(seen: Seen, was: Seen, now: number): Seen;
@@ -38,6 +38,8 @@ interface Kept {
   lot: SnapshotLot | null;
   /** The Raynlens site has a photo of it; left out when the server does not say. */
   pic?: boolean;
+  /** The Raynlens site shows it without a photo, and takes one from the extension (pl-photos.ts). */
+  want?: true;
 }
 interface Store {
   /** The account they were estimated for: the server leaves the figures out for some plans. */
@@ -60,10 +62,11 @@ const KEEP = 900;
 /** As many as the server takes at once (collector/src/alqaryah.ts AQ_MAX_CARS, plc.ts PL_MAX_CARS). */
 const AT_ONCE = 150;
 
-/** What the server answers: the cars as lots, and which of them its site has a photo of (their numbers). */
+/** What the server answers: the cars as lots, and which of them its site has a photo of, or wants one of (their numbers). */
 interface Answer {
   lots: SnapshotLot[];
   photos?: number[];
+  wants?: number[];
 }
 
 async function ask(request: unknown, headers: Record<string, string>): Promise<Answer | null> {
@@ -82,14 +85,17 @@ async function ask(request: unknown, headers: Record<string, string>): Promise<A
   }
 }
 
-/** Cars as estimated: their lots, and those the Raynlens site has a photo of, by key; null when the server does not say. */
+/** Cars as estimated: their lots, and those the Raynlens site has a photo of, by key; null when the server does not say.
+ *  `wants`: the lots it wants a photo of. */
 export interface Estimated {
   lots: SnapshotLot[];
   pics: string[] | null;
+  wants: SnapshotLot[];
 }
 const answerOf = (of: (Kept | undefined)[]): Estimated => ({
   lots: of.flatMap((k) => k?.lot ?? []),
   pics: of.some((k) => k?.pic !== undefined) ? of.flatMap((k) => (k?.pic && k.lot ? [keyOf(k.lot)] : [])) : null,
+  wants: of.flatMap((k) => (k?.want && k.lot) || []),
 });
 
 export function estimates<Seen>(kind: Kind<Seen>) {
@@ -123,9 +129,10 @@ export function estimates<Seen>(kind: Kind<Seen>) {
       if (!answer) break;
       const lots = new Map(answer.lots.map((l) => [kind.lotName(l), l]));
       const pics = kind.hasPhoto && answer.photos && new Set(answer.photos);
+      const wants = new Set(answer.wants);
       for (const c of some) {
         const lot = lots.get(c.name) ?? null;
-        next[c.name] = { facts: c.facts, at: now, lot, ...(pics ? { pic: lot !== null && pics.has(lot.id) } : {}) };
+        next[c.name] = { facts: c.facts, at: now, lot, ...(pics ? { pic: lot !== null && pics.has(lot.id) } : {}), ...(lot && wants.has(lot.id) ? { want: true } : {}) };
       }
     }
     const known = all.map(({ name }) => ({ name, k: next[name] as Kept | undefined }));

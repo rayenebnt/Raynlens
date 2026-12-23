@@ -4,7 +4,9 @@
 // view, never a photo of its VIN, as the prototype's snapshot does (eaPhotos). Marhaba's photos are named mh-<car>-<hash>.jpg;
 // until a car's photos come, Marhaba shows a red "Coming Soon" card, which is no photo of the car: it is not served, and
 // a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg, Al Qaryah's
-// aq-<lot>-<hash>.jpg; one that is not a JPEG photo is not served either, and a file <name>.none says so.
+// aq-<lot>-<hash>.jpg; one that is not a JPEG photo is not served either, and a file <name>.none says so. PLC Auction's are
+// not asked of it: the extension sends a small copy of those its visitor's page shows (keepPl), named pl-<car>-<hash>.jpg,
+// the hash that of the photo itself.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -24,10 +26,10 @@ const RETRY_AFTER_MS = 10 * 60_000;
 /** After a refusal (401/403), no photo is asked of that house for this long: we never try to get around it. */
 const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
 
-const NAME = /^(?:(mh|aw|aq)-)?(\d+)-[0-9a-f]{10}\.jpg$/;
-/** The houses whose photos are kept here. */
-type PhotoHouse = Exclude<House, 'pl'>;
-const houseOf = (name: string) => (NAME.exec(name)?.[1] ?? 'ea') as PhotoHouse;
+const NAME = /^(?:(mh|aw|aq|pl)-)?(\d+)-[0-9a-f]{10}\.jpg$/;
+const houseOf = (name: string) => (NAME.exec(name)?.[1] ?? 'ea') as House;
+/** The largest photo the extension sends is well under this, in millions of pixels. */
+const SENT_MP = 2;
 
 /** What a file that is no JPEG photo is, by its first bytes: to be told of it. */
 function kindOf(data: Uint8Array): string {
@@ -60,14 +62,18 @@ export function createPhotos(
   aqImageOf: (lot: number) => string | null = () => null,
 ) {
   mkdirSync(dir, { recursive: true });
-  const nameOf = (id: number, image: string) => `${id}-${createHash('sha256').update(image).digest('hex').slice(0, 10)}.jpg`;
-  /** Each house's photos: where one is, and the name it is kept under. PLC Auction's cars come without theirs. */
-  const from: Record<PhotoHouse, { imageOf: (id: number) => string | null; nameOf: (id: number, image: string) => string }> = {
+  const hashOf = (of: string | Uint8Array) => createHash('sha256').update(of).digest('hex').slice(0, 10);
+  const nameOf = (id: number, image: string) => `${id}-${hashOf(image)}.jpg`;
+  /** Each house's photos: where one is, and the name it is kept under. PLC Auction is never asked for one. */
+  const from: Record<House, { imageOf: (id: number) => string | null; nameOf: (id: number, image: string) => string }> = {
     ea: { imageOf, nameOf },
     mh: { imageOf: mhImageOf, nameOf: mhPhotoName },
     aw: { imageOf: awImageOf, nameOf: awPhotoName },
     aq: { imageOf: aqImageOf, nameOf: aqPhotoName },
+    pl: { imageOf: () => null, nameOf },
   };
+  /** The photos of PLC Auction's cars the extension sent, by the car's number on the site. */
+  const sent = new Map(readdirSync(dir).flatMap((f) => (houseOf(f) === 'pl' ? [[Number(NAME.exec(f)![2]), f] as const] : [])));
   /** The Marhaba photos found to be the "Coming Soon" card. */
   const soon = new Set(readdirSync(dir).flatMap((f) => (f.endsWith('.jpg.soon') ? [f.slice(0, -'.soon'.length)] : [])));
   /** The photos of Al Wataneya and Al Qaryah that are no JPEG photo: their vehicle shows none. */
@@ -82,7 +88,7 @@ export function createPhotos(
   let queue: string[] = [];
   let queued = new Set<string>();
   let working = false;
-  const counts = { downloaded: 0, failed: 0, soon: 0, none: 0 };
+  const counts = { downloaded: 0, failed: 0, soon: 0, none: 0, sent: 0 };
 
   async function fetchOne(name: string, url: string): Promise<Uint8Array | null> {
     try {
@@ -167,6 +173,30 @@ export function createPhotos(
     spotOfAq(car: Pick<AqKept, 'lot' | 'photo'>): PhotoSpot | null {
       const name = car.photo ? aqPhotoName(car.lot, car.photo) : null;
       return name && !none.has(name) ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
+    },
+
+    /** Where the site finds the photo of a car of PLC Auction, or null when none was sent. */
+    spotOfPl(id: number): PhotoSpot | null {
+      const name = sent.get(id);
+      return name ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
+    },
+
+    /** Keeps the photo of a car of PLC Auction the extension sent: the first one stays. False when it is no JPEG photo. */
+    keepPl(id: number, data: Uint8Array): boolean {
+      if (sent.has(id)) return true;
+      let fit: Uint8Array;
+      try {
+        fit = fitJpeg(data, SENT_MP);
+      } catch {
+        return false;
+      }
+      const name = `pl-${id}-${hashOf(fit)}.jpg`;
+      const file = join(dir, name);
+      writeFileSync(`${file}.part`, fit);
+      renameSync(`${file}.part`, file);
+      sent.set(id, name);
+      counts.sent += 1;
+      return true;
     },
 
     /**

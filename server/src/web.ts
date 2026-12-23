@@ -5,6 +5,8 @@
 //   /api/status            where the collection stands
 //   /api/estimate          (POST) what cars read by the extension on a page of Al Qaryah or PLC Auction are worth: answered,
 //                          and kept for the site when the request carries the site's access code
+//   /api/photo/pl-<car>    (POST) the photo of a car of PLC Auction the site shows without one, sent by the extension with
+//                          that code
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
@@ -70,6 +72,10 @@ const ACCOUNTS_META = '<meta name="raynlens:accounts" content="on">';
 const ESTIMATE_BYTES = 200_000;
 /** Requests an address may make in an hour: a visitor opens a page every few seconds, at most. */
 const ESTIMATES_PER_HOUR = 600;
+/** A photo the extension sends, at most: it makes them small (prototype src/extension/pl-photos.ts). */
+const PHOTO_BYTES = 200_000;
+/** Photos an address may send in an hour: forty pages of thirty cars. */
+const PHOTOS_PER_HOUR = 1_200;
 
 const HEARTBEAT_MS = 20_000;
 const STATUS_MS = 30_000;
@@ -156,6 +162,7 @@ export function createWeb(o: WebOptions) {
   const files = new Map<string, Packed & { mtime: number; type: string }>();
   const followers = new Set<ServerResponse>();
   const mayEstimate = hourly(ESTIMATES_PER_HOUR);
+  const mayPicture = hourly(PHOTOS_PER_HOUR);
   /** The shapes of the photo addresses not taken, told in the log already. */
   const odds = new Set<string>();
 
@@ -196,9 +203,9 @@ export function createWeb(o: WebOptions) {
    * The cars the extension read on a page of Al Qaryah (collector alqaryah.ts), or of PLC Auction (plc.ts) when the request
    * says so (`house: 'pl'`), as the lots of /api/lots: with their figures, or without for a viewer who has no paid plan. A
    * site with an access code lets in only those it was given to: the cars they send are kept, and join the site's
-   * (feed.estimate, feed.estimatePl), and the answer says which of them it has a photo of. From just anyone, on an open
-   * site, nothing is kept. Neither is written in the log, but the shape of a photo's address the site does not know
-   * (aqPhotoOdd), once.
+   * (feed.estimate, feed.estimatePl), and the answer says which of them it has a photo of (`photos`), or lacks one of
+   * (`wants`, PLC Auction's: the extension then sends it, photoSent). From just anyone, on an open site, nothing is kept.
+   * Neither is written in the log, but the shape of a photo's address the site does not know (aqPhotoOdd), once.
    */
   async function estimate(req: IncomingMessage, res: ServerResponse, url: URL) {
     const no = (status: number, error: string) => {
@@ -221,7 +228,7 @@ export function createWeb(o: WebOptions) {
     if ((data as { house?: unknown } | null)?.house === 'pl') {
       const cars = plCarsOf(data);
       if (!cars) return json(req, res, 400, { error: 'body' });
-      return json(req, res, 200, { lots: shown(o.feed.estimatePl(cars, kept)), ...(kept ? { photos: [] } : {}) });
+      return json(req, res, 200, { lots: shown(o.feed.estimatePl(cars, kept)), ...(kept ? { wants: o.feed.unpictured(cars) } : {}) });
     }
     const cars = aqCarsOf(data);
     if (!cars) return json(req, res, 400, { error: 'body' });
@@ -231,6 +238,26 @@ export function createWeb(o: WebOptions) {
       o.log(`web: a photo address of Al Qaryah that is not taken: ${odd}`);
     }
     json(req, res, 200, { lots: shown(o.feed.estimate(cars, kept)), ...(kept ? { photos: o.feed.pictured(cars.map((c) => c.lot)) } : {}) });
+  }
+
+  /**
+   * The photo of a car of PLC Auction, as the extension sends it: a small copy of the one the page of its visitor shows. Taken
+   * from those who have the site's access code, for a car the site shows without one; kept at the site's shape, as any other.
+   */
+  async function photoSent(req: IncomingMessage, res: ServerResponse, car: string) {
+    const no = (status: number, error: string) => {
+      req.resume();
+      return json(req, res, status, { error });
+    };
+    const lot = key && /^pl-\d{1,16}$/.test(car) ? o.feed.lot(car) : undefined;
+    if (!lot) return no(404, 'not_found');
+    if (!mayPicture(addressOf(req))) return no(429, 'wait');
+    if (Number(req.headers['content-length'] ?? 0) > PHOTO_BYTES) return no(413, 'too_large');
+    const body = await bodyOf(req, PHOTO_BYTES);
+    if (!body) return json(req, res, 413, { error: 'too_large' });
+    if (!o.photos.keepPl(lot.id, body)) return json(req, res, 415, { error: 'photo' });
+    o.feed.photoKept(lot.id);
+    json(req, res, 200, { kept: true });
   }
 
   function live(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -384,8 +411,9 @@ export function createWeb(o: WebOptions) {
     }
     const p = url.pathname;
     const estimating = req.method === 'POST' && p === '/api/estimate';
+    const picturing = req.method === 'POST' && p.startsWith('/api/photo/');
     const posting = acc !== null && req.method === 'POST' && p.startsWith('/api/');
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating) {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing) {
       req.resume();
       return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': TYPES['.txt']! }, 'Only GET and HEAD.\n');
     }
@@ -397,6 +425,7 @@ export function createWeb(o: WebOptions) {
       return json(req, res, 401, { error: 'key' });
     }
     if (estimating) return estimate(req, res, url);
+    if (picturing) return photoSent(req, res, p.slice('/api/photo/'.length));
     if (key && (p === '/' || p === '/index.html') && url.searchParams.has('key')) return enter(req, res, url);
     // The site's own copy of the data, if it has one, would give them without the code.
     if (key && p.startsWith('/data/')) return send(req, res, 404, { 'Content-Type': TYPES['.txt']! }, 'Not found.\n');

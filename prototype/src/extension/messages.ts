@@ -66,8 +66,9 @@ export type Message =
    *  those cars alone, with the ones the site has a photo of, or null when there is none. `again`: the reader asks for the
    *  photos the site lacks, even those sent a moment ago. */
   | { type: 'rl:estimate'; house?: undefined; cars: AqSeen[]; again?: boolean }
-  /** The same for these cars of PLC Auction (pl-store.ts), whose photos the site does not have. */
-  | { type: 'rl:estimate'; house: 'pl'; cars: PlSeen[] }
+  /** The same for these cars of PLC Auction (pl-store.ts). `photos`: the addresses the page shows their photos from, by the
+   *  car's name there; the worker alone uses them (pl-photos.ts), the server is not told of them. */
+  | { type: 'rl:estimate'; house: 'pl'; cars: PlSeen[]; photos: Record<string, string> }
   /** Panel → content script: open the page of this car of Al Qaryah or PLC Auction, from its card: the card has no address,
    *  or one with the chassis number. */
   | { type: 'rl:open-card'; id: string }
