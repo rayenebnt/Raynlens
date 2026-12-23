@@ -23,9 +23,10 @@ const YALLA = /^https:\/\/uae\.yallamotor\.com\/used-cars\/([a-z0-9-]{1,40})\/([
 
 /** A mobile number of the UAE in an ad's title, which its address repeats. */
 const MOBILE = /5[024568]\d{7}/;
-/** What an ad's title says of a car that no price of a running one compares with; "no accident" and the like are left alone. */
+/** What an ad's title says of a car that no price of a running one sold in the Emirates compares with; "no accident" and the
+ *  like are left alone. */
 const UNFIT =
-  /(?<!\b(?:no|not|non|never|without|zero|0)-)\b(?:damaged|salvage|scrap|flooded|write-?off|total-loss|spare-parts|(?:for|only)-parts|parts-only|not-(?:working|running)|(?:with|minor|small|big|major)-accident|accident-(?:car|damage))\b/;
+  /(?<!\b(?:no|not|non|never|without|zero|0)-)\b(?:damaged|salvage|scrap|flooded|write-?off|total-loss|spare-parts|(?:for|only)-parts|parts-only|not-(?:working|running)|(?:with|minor|small|big|major)-accident|accident-(?:car|damage)|for-export|export-only|only-export)\b/;
 
 /** What an ad's address says. */
 interface Address {

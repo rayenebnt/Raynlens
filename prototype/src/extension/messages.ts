@@ -1,6 +1,7 @@
 // What the parts of the extension tell each other: the content script (on the auction houses' pages), the service worker
 // and the side panel.
 
+import type { AdSeen, AdSite, AdsTaken } from './ads';
 import type { AqSeen } from './aq-read';
 import type { HallBlock } from './hall';
 import type { PlSeen } from './pl-read';
@@ -19,6 +20,16 @@ export interface Block {
   next?: string[];
 }
 
+/** A page of dubizzle or YallaMotor (ads-page.ts): what became of its ads. `none`: it shows none; `reading`: the server has them
+ *  and has not answered yet; `down`: it does not answer; `off`: the reader turned their reading off. With them, what the server
+ *  said of them, all told. */
+export interface AdsPage extends AdsTaken {
+  kind: 'ads';
+  url: string;
+  site: AdSite;
+  state: 'off' | 'none' | 'reading' | 'done' | 'down';
+}
+
 /** What the open page shows, as the content script reads it. Bids are in AED (on Marhaba, the starting price); null when
  *  not read. A Marhaba car's id is mh-<number>, as in the Raynlens data; an Al Qaryah car's is aq-<lot>, its bid the
  *  starting price; a PLC Auction car's is pl-<number>, its bid (in dollars there) or its fixed price. A Marhaba sale's page
@@ -32,6 +43,7 @@ export type PageInfo =
   | { kind: 'list'; url: string; lots: { id: string; bid: number | null }[] }
   | { kind: 'sale'; url: string; sale: number; lots: { id: string; bid: number | null }[]; block: Block | null; abroad?: true }
   | { kind: 'room'; url: string; rooms: Room[]; translated: boolean; lots: { id: string; bid: number | null }[] }
+  | AdsPage
   | { kind: 'other'; url: string; abroad?: true };
 
 /** What a click in a lot's box asks the side panel to show as it opens: the form of a car won, or « Mes achats ». */
@@ -78,6 +90,9 @@ export type Message =
   /** Content script → worker: the last bids seen in the halls, for the box on a car's own page. Its answer: a HallBid by car
    *  (its key), those on a block or that came up these last minutes, or null when the server does not answer. */
   | { type: 'rl:hall-bids' }
+  /** Content script → worker: the ads of the page of dubizzle or YallaMotor (ads.ts), for the Raynlens server. Its answer: what the
+   *  server says of them (AdsTaken), or null when it does not answer. */
+  | { type: 'rl:ads'; ads: AdSeen[] }
   /** Content script → worker: answer in this long (ms). A tab that is not in view has its own timers held back. */
   | { type: 'rl:wake'; ms: number }
   /** Content script → worker: open the side panel beside this tab (a click on the Raynlens box), on what `ask` says. */

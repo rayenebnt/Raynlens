@@ -2,8 +2,8 @@
 //   npm run build:ext                                        the extension reads the data it carries
 //   RAYNLENS_SERVER=https://… npm run build:ext              it reads the Raynlens server's, live (../server)
 //   … RAYNLENS_KEY=… npm run build:ext                       with the server's access code, which it sends
-// Three builds share the site's code: the side panel (a React page), the content script (one classic script, its
-// styles inside) and the service worker. The collected data and Rubik come along: without a server, or when it does not
+// Four builds share the site's code: the side panel (a React page), the content script of the auction houses' pages, that of
+// dubizzle's and YallaMotor's (each one classic script, its styles inside) and the service worker. The collected data and Rubik come along: without a server, or when it does not
 // answer, the extension reads those.
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -73,17 +73,19 @@ await build({
   },
 });
 
-// The content script: Chrome runs it as a classic script, so everything goes in one file.
-await build({
-  ...shared,
-  root,
-  publicDir: false,
-  build: {
-    outDir: out,
-    emptyOutDir: false,
-    lib: { entry: path.join(src, 'content.ts'), formats: ['iife'], name: 'raynlens', fileName: () => 'content.js' },
-  },
-});
+// The content scripts: Chrome runs each as a classic script, so everything goes in one file.
+for (const script of ['content', 'ads-page']) {
+  await build({
+    ...shared,
+    root,
+    publicDir: false,
+    build: {
+      outDir: out,
+      emptyOutDir: false,
+      lib: { entry: path.join(src, `${script}.ts`), formats: ['iife'], name: 'raynlens', fileName: () => `${script}.js` },
+    },
+  });
+}
 
 // The service worker.
 await build({

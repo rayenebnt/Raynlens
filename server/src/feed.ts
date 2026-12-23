@@ -360,7 +360,7 @@ export function createFeed(
 
     /** The ads that would help the most cars to come, the first first (ads.ts). */
     wanted(): Wanted[] {
-      return wantedAds(lots.values(), index);
+      return wantedAds(lots.values());
     },
 
     /** What is seen now of a house's cars in the hall (halls.ts), as the store knows it too. A car whose bid alone moved goes

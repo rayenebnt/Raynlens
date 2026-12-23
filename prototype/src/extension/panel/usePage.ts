@@ -7,6 +7,7 @@ import { carKeyOf, houseOfUrl, isArabicPage } from '../site';
 import { mhSaleIdOf } from '../mh';
 import { awObjOf } from '../aw';
 import { plPageOf, uaeByNumber } from '../pl';
+import { adPageOf, adSiteOf } from '../ads';
 import { CARS } from '../../lib/data';
 import { isMessage, type Message, type PageInfo } from '../messages';
 import type { House } from '../../lib/snapshot';
@@ -41,6 +42,8 @@ const awKeys = () => {
 
 /** Without an answer from the page (it is still loading), what its address says. */
 function fromUrl(url: string): PageInfo {
+  const site = adSiteOf(url);
+  if (site) return { kind: 'ads', url, site, state: adPageOf(url) === 'other' ? 'none' : 'reading', taken: 0, fresh: 0 };
   const id = carKeyOf(url, awObjOf(url) ? awKeys() : {});
   if (id) return { kind: 'lot', url, id, bid: null, bids: null };
   const sale = mhSaleIdOf(url);
@@ -62,11 +65,12 @@ export function usePage(): Here {
       found = undefined;
     }
     const id = found?.id ?? null;
-    // Without access to a page (not an auction house's site), the browser does not give its address.
+    // Without access to a page (neither an auction house's site, nor dubizzle or YallaMotor), the browser does not give its
+    // address.
     const url = found?.url ?? '';
     tabRef.current = id;
     setTab(id === null ? null : { id, url });
-    if (id === null || !houseOfUrl(url)) return setPage({ kind: 'other', url });
+    if (id === null || !(houseOfUrl(url) || adSiteOf(url))) return setPage({ kind: 'other', url });
     const ask: Message = { type: 'rl:page' };
     try {
       const answer: unknown = await chrome.tabs.sendMessage(id, ask);

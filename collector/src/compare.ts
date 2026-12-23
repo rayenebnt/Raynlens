@@ -240,6 +240,9 @@ export interface ResaleValue {
   average?: AverageUsed;
   /** The value is a forecast. */
   forecast?: ForecastUsed;
+  /** More ads of its model would serve this car: that model, as the sites of the UAE name it (an American Rogue is an
+   *  X-Trail there). */
+  wants?: string;
 }
 
 /** The resale listings by car (carKey), ready for many lookups. */
@@ -663,6 +666,16 @@ function closest(index: ListingIndex, k: string, own: string | null, year: numbe
   };
 }
 
+/** A model as the sites of the UAE name it: by the ads found under the car's key when they are of another name, and without
+ *  the words that only name a version ("Palisade SEL"). */
+function soldAs(index: ListingIndex, k: string, make: string, model: string): string {
+  const ad = nameKey(make, model) === k ? undefined : (index.exact.get(k) ?? index.republished.get(k))?.[0];
+  const words = (ad ? displayModel(ad.model) : model).trim().split(/\s+/);
+  const all = nameKey(make, words.join(' '));
+  const n = words.findIndex((_, i) => nameKey(make, words.slice(0, i + 1).join(' ')) === all);
+  return words.slice(0, n + 1).join(' ');
+}
+
 export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date()): ResaleValue {
   const empty = (none: NoValue): ResaleValue => ({ value: null, low: null, high: null, count: 0, conf: null, none, notes: [], comps: [] });
   const k = carKey(lot.make, lot.model, lot.year);
@@ -678,7 +691,8 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
   const factor = lot.specs === 'imported' ? IMPORTED_FACTOR : 1;
   const own = nameKey(lot.make, lot.model);
   const basis = (km !== null && identical(index, k, own, lot.year, km, factor, now)) || closest(index, k, own, lot.year, km, factor, now);
-  if (!basis) return empty('not_enough');
+  const wants = soldAs(index, k, lot.make!, lot.model!);
+  if (!basis) return { ...empty('not_enough'), wants };
   const { prices, comps, average, forecast } = basis;
   const n = comps.length;
   const [lowest = 0] = prices;
@@ -700,7 +714,7 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
     high = round500(Math.max(highest, middle * (1 + AVERAGE_SPREAD)));
   }
   // Worth less than the steps values are given in.
-  if (value <= 0) return empty('not_enough');
+  if (value <= 0) return { ...empty('not_enough'), wants };
 
   const notes: ValueNote[] = [];
   let conf: Confidence = forecast ? 'low' : n >= 6 ? 'high' : n >= 3 ? 'medium' : 'low';
@@ -729,5 +743,13 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
     notes.push('no_start');
     conf = 'low';
   }
-  return { value, low, high, count: n, conf, none: null, notes, comps, ...(average ? { average } : {}), ...(forecast ? { forecast: { ...forecast, ...(toLower ? { lower: true as const } : {}) } } : {}) };
+  // Two identical cars would take the place of a forecast or of an average price. Without a mileage none is identical, and
+  // only a car built within a year would bring the forecast closer.
+  const waits = (forecast || average) && (km !== null || !comps.some((c) => Math.abs(c.year - lot.year!) <= YEARS));
+  return {
+    value, low, high, count: n, conf, none: null, notes, comps,
+    ...(average ? { average } : {}),
+    ...(forecast ? { forecast: { ...forecast, ...(toLower ? { lower: true as const } : {}) } } : {}),
+    ...(waits ? { wants } : {}),
+  };
 }

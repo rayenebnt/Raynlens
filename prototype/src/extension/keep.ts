@@ -19,6 +19,11 @@ export const SALES_KEY = 'rl.sales';
 /** Those already told (remind.ts Told). */
 export const TOLD_KEY = 'rl.told';
 
+/** The ads of dubizzle and YallaMotor (ads-page.ts): true once the reader turned their reading off, in the panel. */
+export const ADS_OFF_KEY = 'rl.adsOff';
+/** The models whose list was opened there beside the panel, by site, and when (panel/AdsView.tsx). */
+export const ADS_OPENED_KEY = 'rl.adsOpened';
+
 /**
  * The extension's session with the account, from a log-in in the side panel (lib/snapshot.ts): kept apart from the state,
  * which the content script reads. The panel and the worker send it to the Raynlens server, nowhere else.

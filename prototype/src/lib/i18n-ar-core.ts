@@ -21,8 +21,9 @@ import type { UsKey } from './i18n-usual';
 import type { AvKey } from './i18n-average';
 import type { FcKey } from './i18n-forecast';
 import type { RmKey } from './i18n-remind';
+import type { AdKey } from './i18n-ads';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | PlKey | RunKey | SimpleKey | CritKey | GdKey | ByKey | CmpKey | PayKey | UsKey | AvKey | FcKey | RmKey>, string> = {
+export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | PlKey | RunKey | SimpleKey | CritKey | GdKey | ByKey | CmpKey | PayKey | UsKey | AvKey | FcKey | RmKey | AdKey>, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',

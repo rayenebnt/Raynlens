@@ -35,10 +35,11 @@ import { BackLink, BoughtView, BuysButton } from './Bought';
 import { CompareButton, CompareView } from '../../screens/Compare';
 import { RunBoard } from '../../screens/Run';
 import { Reminder } from './Reminder';
+import { AdsLinks, AdsView, AdsWay } from './AdsView';
 
 // The side panel beside the auction houses' sites: on a car's page, the full analysis at the price the page
-// shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on another site, the
-// way to them. While an Emirates Auction sale is under way, the site's board of the closes leads the lists (screens/Run). The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
+// shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on dubizzle and YallaMotor,
+// what their ads bring; on another site, the way to them all. While an Emirates Auction sale is under way, the site's board of the closes leads the lists (screens/Run). The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
 // it meets them. « Mes achats », from its head or from a lot's box: the cars won, each with its next deadline. At its
 // foot, the reminder of the sales in the hall.
 
@@ -234,7 +235,7 @@ function Panel() {
       <Reminder />
       <footer className="xp-foot">
         <p className="num">{state === 'live' ? t('x.dataLive') : t('x.dataAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</p>
-        <p>{t('x.legal')}</p>
+        <p>{t(here.page?.kind === 'ads' ? 'ad.legal' : 'x.legal')}</p>
         <Who />
       </footer>
       <Dialogs />
@@ -329,6 +330,7 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
     return <SaleView sale={followed} block={block} room={room?.state} sees={sees} onClose={onUnfollow} />;
   }
   if (!p) return <p className="xp-wait">{t('x.wait')}</p>;
+  if (p.kind === 'ads') return <AdsView key={p.site} here={here} page={p} />;
   if (!here.house) return <OffSite here={here} />;
   // Marhaba's sales in Oman are in rials: their cars are not on Raynlens, nor is their room followed.
   const abroad =
@@ -425,6 +427,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
           {/* A car of Al Qaryah whose sale is not known, or of PLC Auction that the site leaves out (pageCars.ts), is not among
               the cars of the site: nothing to be told of it later, nor to compare. */}
           {onSite(car) && <Acts car={car} />}
+          <AdsWay here={here} car={car} />
           <WatchOuts car={car} />
           {valued ? <Breakdown car={car} math={!summed} /> : atMax ? <Breakdown car={atMax} /> : <Costs car={car} />}
           <Details car={car} />
@@ -738,6 +741,7 @@ function OffSite({ here }: { here: Here }) {
       <button type="button" className="btn" onClick={() => here.open(PL_CARS)}>
         {t('pl.go')}
       </button>
+      <AdsLinks here={here} />
     </section>
   );
 }

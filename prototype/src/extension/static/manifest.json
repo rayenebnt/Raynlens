@@ -43,6 +43,24 @@
         "content.js"
       ],
       "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://uae.dubizzle.com/*",
+        "https://dubai.dubizzle.com/*",
+        "https://abudhabi.dubizzle.com/*",
+        "https://sharjah.dubizzle.com/*",
+        "https://alain.dubizzle.com/*",
+        "https://ajman.dubizzle.com/*",
+        "https://rak.dubizzle.com/*",
+        "https://uaq.dubizzle.com/*",
+        "https://fujairah.dubizzle.com/*",
+        "https://uae.yallamotor.com/*"
+      ],
+      "js": [
+        "ads-page.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "permissions": [
@@ -62,7 +80,17 @@
     "https://www.alqaryahauction.com/*",
     "https://plc.auction/*",
     "https://www.plc.auction/*",
-    "https://img.plc.auction/*"
+    "https://img.plc.auction/*",
+    "https://uae.dubizzle.com/*",
+    "https://dubai.dubizzle.com/*",
+    "https://abudhabi.dubizzle.com/*",
+    "https://sharjah.dubizzle.com/*",
+    "https://alain.dubizzle.com/*",
+    "https://ajman.dubizzle.com/*",
+    "https://rak.dubizzle.com/*",
+    "https://uaq.dubizzle.com/*",
+    "https://fujairah.dubizzle.com/*",
+    "https://uae.yallamotor.com/*"
   ],
   "web_accessible_resources": [
     {

@@ -5,15 +5,17 @@
 // the server is sent the facts of the cars they show, says what they are worth and keeps them (aq-store.ts, pl-store.ts), with
 // their photos (Al Qaryah's by their address; PLC Auction's as small copies, pl-photos.ts).
 // In a house's live room, the server is told which car is on the block, the highest bid on it, and the next ones, for its site
-// to follow the hall (hall.ts); as a sale in the hall starts, a notification leads to that room (reminder.ts). Nothing about
-// the reader leaves the browser: neither which lots of the sale they look at, nor anything an auction house's page says of
-// them.
+// to follow the hall (hall.ts); as a sale in the hall starts, a notification leads to that room (reminder.ts). On dubizzle and
+// YallaMotor, the server is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with
+// them. Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor anything a site's page
+// says of them.
 
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
 import { AW_PAGES } from './aw';
 import { AQ_PAGES, isAqUrl } from './aq';
 import { isPlUrl, PL_PAGES } from './pl';
+import { AD_PAGES, type AdSeen, type AdsTaken } from './ads';
 import * as aqStore from './aq-store';
 import * as plStore from './pl-store';
 import { sendPhotos } from './pl-photos';
@@ -33,13 +35,16 @@ void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 startReminder();
 
 chrome.runtime.onInstalled.addListener(() => {
-  // The auction houses' pages already open get the marks now, without a reload.
-  void chrome.tabs.query({ url: [EA_PAGES, ...MH_PAGES, ...AW_PAGES, ...AQ_PAGES, ...PL_PAGES] }).then((tabs) => {
-    for (const tab of tabs) {
-      if (tab.id !== undefined) void chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] }).catch(() => {});
-    }
-  });
+  // The pages already open are read now, without a reload: the auction houses', then those of dubizzle and YallaMotor.
+  void runOn([EA_PAGES, ...MH_PAGES, ...AW_PAGES, ...AQ_PAGES, ...PL_PAGES], 'content.js');
+  void runOn(AD_PAGES, 'ads-page.js');
 });
+
+async function runOn(pages: string[], file: string) {
+  for (const { id } of await chrome.tabs.query({ url: pages })) {
+    if (id !== undefined) void chrome.scripting.executeScript({ target: { tabId: id }, files: [file] }).catch(() => {});
+  }
+}
 
 /** The server's lots are read again at most this often; the bids of an open page come from the page itself. */
 const FRESH_MS = 60_000;
@@ -107,6 +112,20 @@ async function tellHall(house: 'mh' | 'aq', page: string, blocks: HallBlock[], t
   return true;
 }
 
+/** Gives the server the ads of a page of dubizzle or YallaMotor; what it says of them, or null when it does not answer. */
+async function tellAds(ads: AdSeen[]): Promise<AdsTaken | null> {
+  if (!EXTENSION_SERVER) return null;
+  const res = await fetch(`${EXTENSION_SERVER}api/listings`, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'omit',
+    headers: { ...keyHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ads }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  return res.ok ? ((await res.json()) as AdsTaken) : null;
+}
+
 /** The last bids seen in the halls, by car, from the server; null when it does not answer. The same question whatever the page
  *  that asks: which car it is of stays here. */
 async function hallBids(): Promise<Record<string, HallBid> | null> {
@@ -141,6 +160,10 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
   }
   if (msg.type === 'rl:hall' && tabId !== undefined && Array.isArray(msg.blocks)) {
     tellHall(msg.house, msg.page, msg.blocks, tabId).then(reply, () => reply(false));
+    return true;
+  }
+  if (msg.type === 'rl:ads' && Array.isArray(msg.ads)) {
+    tellAds(msg.ads).then(reply, () => reply(null));
     return true;
   }
   if (msg.type === 'rl:hall-bids') {
@@ -185,7 +208,7 @@ const knownOf = async (page: PageInfo, store: typeof aqStore | typeof plStore): 
  *  how many good deals it shows. */
 async function showOnButton(tabId: number, page: PageInfo) {
   const store = isAqUrl(page.url) ? aqStore : isPlUrl(page.url) ? plStore : null;
-  const data = await (store ? knownOf(page, store) : getLite()).catch(() => null);
+  const data = page.kind === 'ads' ? null : await (store ? knownOf(page, store) : getLite()).catch(() => null);
   let text = '';
   let band: Band = 'none';
   if (data && page.kind === 'lot') {

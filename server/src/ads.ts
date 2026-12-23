@@ -4,11 +4,9 @@
 //
 // The values they move go out together, a little after the first page: whoever goes through twenty pages in a row has every
 // car of the sale valued again a few times, not twenty.
-import { carKey, displayModel, nameKey } from '../../collector/src/compare.ts';
-import type { ListingIndex } from '../../collector/src/compare.ts';
+import { carKey } from '../../collector/src/compare.ts';
 import type { ResaleListing } from '../../collector/src/resale.ts';
 import type { Store } from '../../collector/src/store.ts';
-import { modelFor } from '../../collector/src/view.ts';
 import type { SnapshotLot } from '../../collector/src/view.ts';
 
 /** The values are worked out again this long after the first ads that change them. */
@@ -66,37 +64,19 @@ export interface Wanted {
 
 /**
  * What to look at first on dubizzle and YallaMotor, for the extension to say there, the same for all: the models of the most
- * cars to come that wait for ads. One car alone is left to who looks at it: its own page leads to those of its model.
+ * cars to come that wait for ads (compare.ts ResaleValue.wants). One car alone is left to who looks at it: the side panel
+ * leads from it to the ads of its model.
  */
-export function wantedAds(lots: Iterable<SnapshotLot>, index: ListingIndex, most = 24): Wanted[] {
+export function wantedAds(lots: Iterable<SnapshotLot>, most = 24): Wanted[] {
   const waiting = new Map<string, Wanted>();
-  for (const l of lots) {
-    if (!l.make || l.year === null || !waits(l, l.year)) continue;
-    const model = l.house === 'ea' ? l.model : modelFor(index, l.make, l.model, l.year);
-    const k = carKey(l.make, model, l.year);
-    if (!k || !model) continue;
-    const of = waiting.get(k) ?? { ...nameOf(index, k, l.make, model), from: Infinity, to: 0, cars: 0 };
-    waiting.set(k, { ...of, from: Math.min(of.from, l.year - 1), to: Math.max(of.to, l.year + 1), cars: of.cars + 1 });
+  for (const { make, year, status, resale } of lots) {
+    const k = resale.wants && status !== 'closed' ? carKey(make, resale.wants, year) : null;
+    if (!k || !make || year === null) continue;
+    const of = waiting.get(k) ?? { make, model: resale.wants!, from: Infinity, to: 0, cars: 0 };
+    waiting.set(k, { ...of, from: Math.min(of.from, year - 1), to: Math.max(of.to, year + 1), cars: of.cars + 1 });
   }
   return [...waiting.values()]
     .filter((w) => w.cars > 1)
     .sort((a, b) => b.cars - a.cars)
     .slice(0, most);
-}
-
-/**
- * A car to come that ads of its model would serve (compare.ts): it has no price, or a forecast for want of two identical cars.
- * Without a mileage no car is identical to it, and only one built within a year would bring its forecast closer.
- */
-function waits({ status, km, resale: { none, notes, comps } }: SnapshotLot, year: number): boolean {
-  if (status === 'closed') return false;
-  if (none === 'not_enough') return true;
-  if (!notes.includes('closest') && !notes.includes('average')) return false;
-  return (km !== null && !notes.includes('no_km')) || !comps.some((c) => Math.abs(c.year - year) <= 1);
-}
-
-/** A car as the sites of the UAE name it: an American Rogue is an X-Trail there. */
-function nameOf(index: ListingIndex, k: string, make: string, model: string): { make: string; model: string } {
-  const ad = (index.exact.get(k) ?? index.republished.get(k))?.[0];
-  return { make, model: ad && nameKey(make, model) !== k ? displayModel(ad.model) : model };
 }

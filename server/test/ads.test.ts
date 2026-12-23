@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { indexListings } from '../../collector/src/compare.ts';
 import { fromDetail, fromListItem } from '../../collector/src/normalize.ts';
 import type { ResaleListing } from '../../collector/src/resale.ts';
 import { openStore } from '../../collector/src/store.ts';
@@ -53,30 +52,19 @@ test('the ads of several pages change the values once, a little after the first'
 
 test('the models to look at first: those of the most cars to come that wait for ads', () => {
   let id = 0;
-  const lot = (make: string, model: string, year: number, over: { resale?: object } & Partial<Omit<SnapshotLot, 'resale'>> = {}) =>
-    ({ id: ++id, house: 'ea', make, model, year, km: 120_000, status: 'open', ...over, resale: { none: null, notes: ['closest'], comps: [], ...over.resale } }) as unknown as SnapshotLot;
-  const index = indexListings([listing('x', { make: 'NISSAN', model: 'X TRAIL' }), listing('q', { make: 'INFINITI', model: 'QX70' })], null, new Date(NOW));
+  const lot = (make: string, year: number, wants?: string, status = 'open') => ({ id: ++id, make, year, status, resale: { ...(wants ? { wants } : {}) } }) as unknown as SnapshotLot;
   const lots = [
-    lot('Nissan', 'Sunny', 2013), lot('Nissan', 'Sunny', 2013), lot('Nissan', 'Sunny', 2020),
-    // A Rogue is an X-Trail here, from 2014 on; an FX35 a QX70.
-    lot('Nissan', 'Rogue', 2016), lot('Nissan', 'X-Trail', 2016), lot('Nissan', 'Rogue', 2010),
-    lot('Infiniti', 'FX35', 2012, { resale: { none: 'not_enough', notes: [] } }), lot('Infiniti', 'FX35', 2014, { resale: { notes: ['average'] } }),
-    // Without a mileage, a car built within a year is the closest there is; one built three years apart is not.
-    lot('Toyota', 'Yaris', 2008, { km: null, resale: { notes: ['closest', 'no_km'], comps: [{ year: 2011 }] } }),
-    lot('Toyota', 'Yaris', 2010, { km: null, resale: { notes: ['closest', 'no_km'], comps: [{ year: 2011 }] } }),
-    lot('Toyota', 'Yaris', 2014, { km: null, resale: { none: 'not_enough', notes: ['no_km'] } }),
-    // Two identical cars already, no price for such a car, its sale over; and one alone of its model.
-    lot('Kia', 'Optima', 2016, { resale: { notes: ['few'] } }), lot('Kia', 'Optima', 2016, { resale: { none: 'not_comparable', notes: [] } }),
-    lot('Kia', 'Optima', 2016, { status: 'closed' }), lot('Kia', 'Optima', 2016),
+    lot('Nissan', 2016, 'X Trail'), lot('Nissan', 2016, 'X-Trail'),
+    lot('Nissan', 2013, 'Sunny'), lot('Nissan', 2013, 'SUNNY'), lot('Nissan', 2020, 'Sunny'),
+    // Two identical cars already, its sale over; and one alone of its model.
+    lot('Kia', 2016), lot('Kia', 2016, 'Optima', 'closed'), lot('Kia', 2016, 'Optima'),
   ];
-  assert.deepEqual(wantedAds(lots, index), [
+  assert.deepEqual(wantedAds(lots), [
     { make: 'Nissan', model: 'Sunny', from: 2012, to: 2021, cars: 3 },
     { make: 'Nissan', model: 'X Trail', from: 2015, to: 2017, cars: 2 },
-    { make: 'Infiniti', model: 'QX70', from: 2011, to: 2015, cars: 2 },
-    { make: 'Toyota', model: 'Yaris', from: 2007, to: 2015, cars: 2 },
   ]);
-  assert.equal(wantedAds(lots, index, 1).length, 1);
-  assert.deepEqual(wantedAds([], index), []);
+  assert.equal(wantedAds(lots, 1).length, 1);
+  assert.deepEqual(wantedAds([]), []);
 });
 
 test("the ads of a page are sent by the extension with the access code, and give the sale's cars a price", async () => {

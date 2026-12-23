@@ -246,6 +246,83 @@
   margin-top: 8px;
 }
 
+/* dubizzle and YallaMotor (AdsView.tsx): what their page gave, the models to open first, the switch; and the way there */
+.xp-ads {
+  display: grid;
+  gap: 20px;
+}
+.xp-ads__said {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.xp-ads__said .ic {
+  flex: none;
+  margin-top: 1px;
+  color: var(--good);
+}
+.xp-ads__said b {
+  color: var(--good);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.xp-ads__t,
+.xp-way__t {
+  font: var(--w-title) 16px/1.25 var(--f-title);
+}
+.xp-ads .xrow > .ic {
+  color: var(--ink-2);
+}
+.xp-ads__seen {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-inline-start: 6px;
+  color: var(--good);
+}
+.xp-ads__all {
+  display: grid;
+  justify-items: start;
+  gap: 4px;
+}
+.xp-ads__sw {
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+.xp-way,
+.xp-off__ads {
+  display: grid;
+  gap: 8px;
+}
+.xp-way {
+  padding: 14px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r);
+}
+.xp-way p {
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.xp-way__go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+.xp-off__ads {
+  justify-items: center;
+  width: 100%;
+  margin-top: 16px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+.xp-off__ads .btn {
+  margin-top: 0;
+}
+
 /* the reminder of the sales in the hall (Reminder.tsx): its text lines up with its title, past the bell */
 .xp-rem {
   padding: 10px 16px 14px;

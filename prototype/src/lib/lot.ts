@@ -237,6 +237,8 @@ export interface ResaleValue {
   average?: AverageUsed;
   /** The value is a forecast. */
   forecast?: ForecastUsed;
+  /** More ads of its model would serve this car: that model, as the sites of the UAE name it. */
+  wants?: string;
 }
 
 /**

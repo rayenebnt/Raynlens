@@ -44,7 +44,7 @@ test("an ad's address says its site, its number, its car and its city", () => {
 test("an ad's title, in its address: no phone number, and no car that does not run", () => {
   const kept = (title: string) => addressOf(dz(1, 'nissan/altima', title)) !== null;
   for (const t of ['altima-sv-2019-150000-km-gcc', 'no-accident-full-service-history-2-631', 'accident-free', 'zero-accident-car', 'not-damaged', '%D9%86%D9%8A%D8%B3%D8%A7%D9%86', '']) assert.ok(kept(t), t);
-  for (const t of ['call-0501234567', 'call-050-123-45-67', 'whatsapp-971-55-1234567', 'damaged-front', 'for-parts-only', 'altima-with-accident', 'salvage-title', 'not-running-engine-ok']) assert.ok(!kept(t), t);
+  for (const t of ['call-0501234567', 'call-050-123-45-67', 'whatsapp-971-55-1234567', 'damaged-front', 'for-parts-only', 'altima-with-accident', 'salvage-title', 'not-running-engine-ok', 'gcc-spec-export-only', 'for-export']) assert.ok(!kept(t), t);
 });
 
 test('an ad as the collector keeps it', () => {

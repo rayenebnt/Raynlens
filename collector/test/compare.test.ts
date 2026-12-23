@@ -313,6 +313,23 @@ test('listings that left the site still count, after those on it', () => {
   assert.deepEqual(v.comps.map((c) => [c.id, c.gone ?? false]), [['b', false], ['c', false], ['a', true]]);
 });
 
+test('the model whose ads would serve a car: said while it waits for two identical ones', () => {
+  const ads = [car('a', 2019, 100_000, 60_000), car('x', 2019, 100_000, 50_000, 'NISSAN', 'X TRAIL'), car('q', 2013, 100_000, 50_000, 'INFINITI', 'QX70')];
+  const of = (over: Partial<LotToValue>, more: ResaleListing[] = []) => resaleValue(lot(over), indexListings([...ads, ...more]), NOW).wants;
+  assert.equal(of({}), 'Patrol', 'a forecast');
+  assert.equal(of({}, [car('b', 2019, 110_000, 58_000)]), undefined, 'two identical cars');
+  assert.equal(of({ make: 'Hyundai', model: 'Palisade SEL' }), 'Palisade', 'no price, and no word that only names a version');
+  assert.equal(of({ make: 'Range Rover', model: 'HSE' }), 'HSE');
+  // As the sites of the UAE name it.
+  assert.equal(of({ model: 'Rogue SV', year: 2016 }), 'X Trail');
+  assert.equal(of({ make: 'Infiniti', model: 'FX35', year: 2012 }), 'QX70');
+  // Without a mileage, no car is identical: one built within a year is the closest there is.
+  assert.equal(of({ km: null }), undefined);
+  assert.equal(of({ km: null, year: 2016 }), 'Patrol');
+  // No ad would give these a price.
+  assert.deepEqual([of({ flags: ['salvage'] }), of({ model: null }), of({ km: 300 })], [undefined, undefined, undefined]);
+});
+
 test('no value: unknown car, or not a running car', () => {
   const index = indexListings([car('a', 2019, 100_000, 145_000), car('b', 2019, 100_000, 155_000)]);
   assert.equal(resaleValue(lot({ model: null }), index).none, 'unknown_car');

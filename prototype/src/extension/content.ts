@@ -33,6 +33,7 @@ import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from
 import { readPl, type PlRead, type PlSeen } from './pl-read';
 import { hallPriceIs, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type HallBid, type Message, type PageInfo, type PanelAsk } from './messages';
+import { alive, OWNER, shadowOf, token } from './own';
 import { latinDigits, roomAmount, wholeIn, type Room } from './room';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
@@ -666,21 +667,9 @@ function pageNow(): PageInfo {
 
 // ---------------------------------------------------------------- this copy of the script
 
-/** Every element this script adds carries it, with the copy's own token. */
-const OWNER = 'data-raynlens';
-const token = Math.random().toString(36).slice(2);
 const BADGE = 'raynlens-badge';
 const BOX = 'raynlens-box';
 const BAR = 'raynlens-bar';
-
-/** After the extension is reloaded or updated, the copy already in the page can no longer reach it. */
-const alive = () => {
-  try {
-    return !!chrome.runtime?.id;
-  } catch {
-    return false;
-  }
-};
 
 let lite: Lite | null = null;
 let state: ExtState = parseState({});
@@ -756,19 +745,6 @@ const fill = (text: string, holes: Record<string, string>) =>
 
 function fixStyle(el: HTMLElement, styles: Record<string, string>) {
   for (const [name, value] of Object.entries(styles)) el.style.setProperty(name, value, 'important');
-}
-
-function shadowOf(host: HTMLElement): ShadowRoot {
-  const root = host.attachShadow({ mode: 'open' });
-  try {
-    const sheet = new CSSStyleSheet();
-    sheet.replaceSync(css);
-    root.adoptedStyleSheets = [sheet];
-  } catch {
-    root.append(Object.assign(document.createElement('style'), { textContent: css }));
-  }
-  root.append(document.createElement('div'));
-  return root;
 }
 
 /** Writes a mark's markup, only when it changed; says whether it did. */
@@ -848,7 +824,7 @@ function badgeBefore(photo: Element): HTMLElement {
   host.setAttribute(OWNER, token);
   // An empty box at the photo's top corner: the badge hangs from it, over the photo, without moving anything.
   fixStyle(host, { display: 'block', position: 'relative', width: '0', height: '0', margin: '0', padding: '0', border: '0', 'z-index': '5', 'pointer-events': 'none' });
-  shadowOf(host);
+  shadowOf(host, css);
   photo.before(host);
   return host;
 }
@@ -1010,7 +986,7 @@ function boxAfter(spot: Element, read: LotRead): HTMLElement {
   // Beside the photos in a row: the box has no width of its own (it sizes its figures to its width), so it takes the room left.
   const row = spot.parentElement ? getComputedStyle(spot.parentElement) : null;
   if (row && /flex/.test(row.display) && row.flexDirection.startsWith('row')) fixStyle(host, { flex: '1 1 320px', 'min-width': '0' });
-  const root = shadowOf(host);
+  const root = shadowOf(host, css);
   root.addEventListener('click', (e) => {
     const button = (e.target as Element).closest?.('button');
     if (!button) return;
@@ -1474,7 +1450,7 @@ function drawBar() {
       'z-index': '2147483000',
       'pointer-events': 'none',
     });
-    shadowOf(host).addEventListener('click', (e) => {
+    shadowOf(host, css).addEventListener('click', (e) => {
       if (run && (e.target as Element).closest?.('button')) run.stop = true;
     });
     document.documentElement.append(host);

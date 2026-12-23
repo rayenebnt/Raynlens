@@ -186,6 +186,8 @@ export interface Car {
   average: AverageUsed | null;
   /** Its value, and so its max bid, is a forecast from the closest cars of its model (lib/lot.ts). */
   forecast: ForecastUsed | null;
+  /** More ads of its model would give it a value, or a surer one: that model, as the sites of the UAE name it. */
+  wants: string | null;
   conf: Conf | null;
   valueNotes: ValueNote[];
   none: NoValue | null;
@@ -454,6 +456,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     compsTotal: r.count,
     average: r.average ?? null,
     forecast: r.forecast ?? null,
+    wants: r.wants ? makeModel(l.make ?? '', r.wants).model : null,
     conf: null,
     valueNotes: r.notes,
     none: unpriced && r.value !== null ? (tender ? 'no_bid' : 'no_price') : (r.none ?? 'not_enough'),
