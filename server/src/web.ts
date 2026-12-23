@@ -7,8 +7,11 @@
 //                          and kept for the site when the request carries the site's access code
 //   /api/photo/pl-<car>    (POST) the photo of a car of PLC Auction the site shows without one, sent by the extension with
 //                          that code
-//   /api/hall              (POST) the car on the block of a sale in the hall, as the extension reads it in the live room its
-//                          visitor has open, sent with that code: told at once to all who follow (/api/live)
+//   /api/hall              (POST) the car on the block of a sale in the hall and the highest bid on it, as the extension reads
+//                          them in the live room its visitor has open, sent with that code: told at once to all who follow
+//                          (/api/live)
+//   /api/hall              (GET) the last bids seen in the halls, on the cars that came up these last minutes, for the box of
+//                          the extension on a car's own page: one list, the same for all
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
@@ -73,16 +76,18 @@ const ACCOUNTS_META = '<meta name="raynlens:accounts" content="on">';
 
 /** A page of cars to estimate, at most: 150 cars with all their facts come to half of it. */
 const ESTIMATE_BYTES = 200_000;
-/** Requests an address may make in an hour: a visitor opens a page every few seconds, at most. */
-const ESTIMATES_PER_HOUR = 600;
+/** Requests an address may make in an hour: a visitor opens a page every few seconds, at most, and a page of PLC Auction tells
+ *  its bids as they move, every five seconds at most. */
+const ESTIMATES_PER_HOUR = 1_200;
 /** A photo the extension sends, at most: it makes them small (prototype src/extension/pl-photos.ts). */
 const PHOTO_BYTES = 200_000;
 /** Photos an address may send in an hour: forty pages of thirty cars. */
 const PHOTOS_PER_HOUR = 1_200;
 /** What a live room shows, at most: a car on each of its few blocks, and the numbers of those to come. */
 const HALL_BYTES = 30_000;
-/** How often an address may say it in an hour: at each new car, and twice a minute; some people share an address. */
-const HALLS_PER_HOUR = 1_800;
+/** How often an address may say it in an hour: at each new car, at each bid, once a second at most, and twice a minute; some
+ *  people share an address. */
+const HALLS_PER_HOUR = 7_200;
 
 const HEARTBEAT_MS = 20_000;
 const STATUS_MS = 30_000;
@@ -271,8 +276,8 @@ export function createWeb(o: WebOptions) {
   }
 
   /**
-   * The car on the block of a sale in the hall, from the extension of someone who has its live room open. As the cars of Al
-   * Qaryah, it is taken only from those who have the site's access code: it is shown to everyone.
+   * The car on the block of a sale in the hall and the highest bid on it, from the extension of someone who has its live room
+   * open. As the cars of Al Qaryah, they are taken only from those who have the site's access code: they are shown to everyone.
    */
   async function hallSaid(req: IncomingMessage, res: ServerResponse) {
     const no = (status: number, error: string) => {
@@ -290,8 +295,15 @@ export function createWeb(o: WebOptions) {
       // Not JSON: nothing said.
     }
     if (!said) return json(req, res, 400, { error: 'body' });
-    json(req, res, 200, { taken: o.halls.report(said.house, said.blocks) });
+    json(req, res, 200, { taken: o.halls.report(said.house, said.blocks, said.page) });
   }
+
+  /**
+   * The last bids seen in the halls (halls.ts, bids), for the box the extension lays on a car's own page, which asks again as
+   * long as that car's sale goes on. The same answer to all: which car the page is of is not said here. The amounts alone,
+   * which every plan sees.
+   */
+  const hallBids = (req: IncomingMessage, res: ServerResponse) => json(req, res, 200, { cars: o.halls?.bids() ?? {} });
 
   function live(req: IncomingMessage, res: ServerResponse, url: URL) {
     res.writeHead(200, {
@@ -483,6 +495,7 @@ export function createWeb(o: WebOptions) {
     }
     if (p === '/api/lots') return lots(req, res, url);
     if (p === '/api/live') return live(req, res, url);
+    if (p === '/api/hall') return hallBids(req, res);
     if (p === '/api/status') return json(req, res, 200, o.status());
     if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not_found' });
     if (p.startsWith('/photos/lot/')) return photo(req, res, p.slice('/photos/lot/'.length));

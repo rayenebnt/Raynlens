@@ -7,7 +7,7 @@ import type { AwData, AwListed } from '../src/wataneya.ts';
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.AW_GAP_MS = '1';
 process.env.RETRY_MS = '1';
-const { awBidOf, awCloseDue, awClosesDue, awKeepLastBids, awMovedClose, awPageOf, awShape, awToldBid, pullWataneya, readAwCloses } = await import(
+const { awBidDue, awBidOf, awBidsDue, awCloseDue, awClosesDue, awKeepLastBids, awMovedClose, awPageOf, awShape, awToldBid, pullWataneya, readAwBids, readAwCloses } = await import(
   '../src/wataneya.ts'
 );
 const { openStore } = await import('../src/store.ts');
@@ -487,6 +487,100 @@ test('a site that fails for its closed cars does not hold back those about to cl
     );
   } finally {
     s.done();
+    store.close();
+  }
+});
+
+test("a car's highest bid is read again every ten minutes in its last three hours, every five in the last half hour", () => {
+  const car = (dataAt: string | null) => ({ endsAt: END, dataAt });
+  assert.equal(awBidDue(car(at(-240)), 20, ms(-181)), false, 'not in its last three hours yet');
+  assert.equal(awBidDue(car(at(-240)), 20, ms(-180)), true);
+  assert.equal(awBidDue(car(null), 20, ms(-180)), true);
+  assert.equal(awBidDue(car(at(-100)), 20, ms(-90.1)), false);
+  assert.equal(awBidDue(car(at(-100)), 20, ms(-90)), true);
+  assert.equal(awBidDue(car(at(-31)), 20, ms(-26)), true, 'its last half hour');
+  assert.equal(awBidDue(car(at(-31)), 20, ms(-26.1)), false);
+  assert.equal(awBidDue(car(at(-10)), 20, ms(0)), false, 'never once closed');
+  // Two hundred cars to read take ten minutes: they come round every twenty.
+  assert.equal(awBidDue(car(at(-100)), 200, ms(-81)), false);
+  assert.equal(awBidDue(car(at(-100)), 200, ms(-80)), true);
+  // Asked for, and told nothing: its turn comes again as if it had been read.
+  assert.equal(awBidDue(car(at(-100)), 20, ms(-85), ms(-90)), false);
+  assert.equal(awBidDue(car(at(-100)), 20, ms(-80), ms(-90)), true);
+});
+
+test('the bids of the last hours are read car after car, the amount only, and each one that goes up is told at once', async () => {
+  const store = openStore(':memory:');
+  store.saveAwList([listed(700001), listed(700002), listed(700003, { endsAt: at(24 * 60) })], at(-200), true);
+  for (const lot of [700001, 700002, 700003]) store.saveAwData(lot, data(), at(-200));
+  store.setMeta('aw_data_from', DATA);
+  const bids = new Map([[700001, '20000.0'], [700002, '20000.0']]);
+  const site = closing(at(-120), (lot) => answer({ max_bid_amount: bids.get(lot) }));
+  const asked = new Map<number, number>();
+  const seen: (number | null)[] = [];
+  const first = (lot: number) => awBidOf(store.awShownCars(at(-3000)).find((c) => c.listed.lot === lot)!).amount;
+  const read = () => readAwBids(store, { now: site.now, asked, onUp: () => seen.push(first(700001)) });
+  try {
+    assert.deepEqual(awBidsDue(store, ms(-120)).map((k) => k.lot), [700001, 700002], 'the one that closes tomorrow waits');
+    assert.deepEqual(await read(), { read: 2, up: 0, mute: 0, failed: 0, stopped: null });
+    assert.deepEqual(site.asked, [700001, 700002]);
+    assert.equal((await read()).read, 0, 'just read');
+    site.wait(10);
+    bids.set(700001, '23500.0');
+    const again = await read();
+    assert.deepEqual([again.read, again.up], [2, 1]);
+    assert.deepEqual(seen, [23_500], 'known when it is told');
+    const kept = JSON.stringify(store.awShownCars(at(-3000)));
+    assert.ok(!kept.includes('SECRET'), 'no owner, no chassis number, no bidder');
+  } finally {
+    site.done();
+    store.close();
+  }
+});
+
+test('an answer that lost its bid, or that fails, erases nothing and waits for its turn; three failures in a row stop the reading; a refusal is thrown', async () => {
+  const store = openStore(':memory:');
+  const lots = [700001, 700002, 700003, 700004, 700005];
+  store.saveAwList(lots.map((n) => listed(n)), at(-200), true);
+  for (const n of lots) store.saveAwData(n, data(), at(-200));
+  store.setMeta('aw_data_from', DATA);
+  let say = (lot: number): string | number => (lot === 700001 ? answer({ max_bid_amount: '0.0' }) : lot === 700002 ? 500 : answer({ max_bid_amount: '21000.0' }));
+  const site = closing(at(-120), (lot) => say(lot));
+  const asked = new Map<number, number>();
+  const amount = (lot: number) => awBidOf(store.awShownCars(at(-3000)).find((c) => c.listed.lot === lot)!).amount;
+  try {
+    const res = await readAwBids(store, { now: site.now, asked });
+    assert.deepEqual([res.read, res.up, res.mute, res.failed, res.stopped], [4, 3, 1, 1, null]);
+    assert.deepEqual([amount(700001), amount(700002), amount(700003)], [20_000, 20_000, 21_000]);
+    assert.equal((await readAwBids(store, { now: site.now, asked })).read, 0, 'they wait as the others');
+    site.wait(11);
+    say = () => 500;
+    const down = await readAwBids(store, { now: site.now, asked });
+    assert.equal(down.failed, 3);
+    assert.ok(down.stopped);
+    site.wait(11);
+    say = () => 403;
+    await assert.rejects(readAwBids(store, { now: site.now, asked }), /403/);
+    assert.equal(amount(700003), 21_000);
+  } finally {
+    site.done();
+    store.close();
+  }
+});
+
+test('the closes due come before the bids to read again', async () => {
+  const store = openStore(':memory:');
+  store.saveAwList([listed(700001), listed(700002, { endsAt: at(60) })], at(-200), true);
+  for (const n of [700001, 700002]) store.saveAwData(n, data(), at(-200));
+  store.setMeta('aw_data_from', DATA);
+  const site = closing(at(-1), () => answer());
+  try {
+    const between = async () => void (await readAwCloses(store, { now: site.now }));
+    const res = await readAwBids(store, { now: site.now, between });
+    assert.deepEqual(site.asked, [700001, 700002], 'the one that closes in a minute, once, then the other');
+    assert.equal(res.read, 1);
+  } finally {
+    site.done();
     store.close();
   }
 });

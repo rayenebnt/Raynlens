@@ -1,16 +1,18 @@
-// Where each sale in the hall stands: the car on its block, as the extension reads it in the live room of the house
-// (../../prototype/src/extension/hall.ts) in the browser of someone who has that room open, told at once to everyone who
-// follows the site. As soon as the hall goes on to the next car, the site does too.
+// Where each sale in the hall stands: the car on its block and the highest bid on it, as the extension reads them in the live
+// room of the house (../../prototype/src/extension/hall.ts) in the browser of someone who has that room open, told at once to
+// everyone who follows the site. As soon as a bid is called, or the hall goes on to the next car, the site shows it too.
 //
-// Only where the sale stands is taken: the car's run and lot numbers, its name and its year, and the numbers of the cars the
-// room lists after it, in their order. Never a bid, nor who bids, nor anything of the person whose room is read. With nobody in the room,
-// where the sale stands is not known, and the site says so: nothing is guessed from the time gone by.
+// Only where the sale stands is taken: the car's run and lot numbers, its name and its year, the amount of the highest bid, and
+// the numbers of the cars the room lists after it, in their order. Never who bids, nor anything of the person whose room is
+// read. With nobody in the room, where the sale stands is not known, and the site says so: nothing is guessed from the time
+// gone by.
 //
-// Several people may have the same room open, and one of their pages may have stopped moving: each says how long its car has
-// been on the block, and the last car to come up is the one that counts.
+// Several people may have the same room open, and one of their pages may have stopped moving, or lag behind: each says how
+// long its car has been on the block, and its bid at that amount. The last car to come up is the one that counts; the bids are
+// those of one page, until another shows a higher one, moved later, or that page says nothing any more (hear).
 //
-// What is seen of each car stays with it: its run number and when it came up, then, once the hall has gone on or the room no
-// longer lists it, that its turn is over. The site then stops offering it.
+// What is seen of each car stays with it: its run number, when it came up and the last bid on it, then, once the hall has gone
+// on or the room no longer lists it, that its turn is over. The site then stops offering it.
 import { mhSaleOver } from '../../collector/src/view.ts';
 import type { HallSale, SnapshotLot } from '../../collector/src/view.ts';
 import type { HallCar, Store } from '../../collector/src/store.ts';
@@ -34,6 +36,10 @@ export interface Block {
   year: number | null;
   /** How long it has been on the block, as far as the sender saw (ms). */
   age: number;
+  /** AED: the highest bid on it, the amount only, and how long the room has shown it (ms). Null when the room shows none, or
+   *  still that of the car before, and from an extension that does not say it yet. */
+  bid: number | null;
+  bidAge: number;
   /** The cars to come after it, by their own numbers at the house, in the order the room lists them; empty when it does not. */
   next: number[];
   /** The room says that these are all the cars to come. */
@@ -48,9 +54,11 @@ export interface HallNow {
   run: number;
   /** That car, by its number at the house; null when the site does not have it. */
   id: number | null;
-  /** Then its make, one the site knows, and its year. */
+  /** Then its make, one the site knows, its year, and the highest bid on it (AED). The bids on a car the site has come with
+   *  the car (feed.ts, 'hallbid'). */
   make: string | null;
   year: number | null;
+  bid: number | null;
   /** UTC: when it came up. */
   since: string;
   /** Nobody has said where the sale stands for a while: it may have gone on since. */
@@ -59,8 +67,23 @@ export interface HallNow {
   next: number[];
 }
 
+/** The last bid seen on a car in the hall (null before the first), whether it is on the block now, as someone in the room says,
+ *  and whether its turn is over. */
+export interface HallBid {
+  bid: number | null;
+  on: boolean;
+  done: boolean;
+}
+
+/** A car's last bid is among those of the hall (bids) this long after its turn, for the pages that follow it to have it. */
+const LATELY_MS = 10 * 60_000;
 /** Cars listed after the one on the block, at most: a sale of a whole day has some five hundred. */
 const MOST_NEXT = 900;
+/** A bid in dirhams, at most: no car of these sales comes near it. */
+const MOST_BID = 10_000_000;
+/** The page whose bids are followed is gone after this long without a word: it says something every half minute (hall.ts), once a
+ *  minute when its tab is hidden. */
+const SILENT_MS = 70_000;
 
 /** Without news for this long, where a sale stands is not known any more. A room says it every half minute at least
  *  (hall.ts), once a minute when its tab is hidden. */
@@ -91,9 +114,10 @@ const bare = (s: string | null | undefined) =>
 const whole = (v: unknown, min: number, max: number): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null);
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() && v.length <= 80 ? v.trim() : null);
 
-/** What the extension sends: a house, and the car on each block its room shows. Null for anything else. */
-export function blocksOf(data: unknown): { house: HallHouse; blocks: Block[] } | null {
-  const o = data as { house?: unknown; blocks?: unknown } | null;
+/** What the extension sends: a house, the car on each block its room shows, and the name that page goes by, one drawn at
+ *  random as it opens, to tell it from another's. Null for anything else. */
+export function blocksOf(data: unknown): { house: HallHouse; page: string; blocks: Block[] } | null {
+  const o = data as { house?: unknown; page?: unknown; blocks?: unknown } | null;
   const house = HALL_HOUSES.find((h) => h === o?.house);
   if (!house || !Array.isArray(o?.blocks) || !o.blocks.length || o.blocks.length > 8) return null;
   const blocks = o.blocks.flatMap((x: unknown): Block[] => {
@@ -102,6 +126,7 @@ export function blocksOf(data: unknown): { house: HallHouse; blocks: Block[] } |
     const age = typeof b.age === 'number' && b.age >= 0 ? Math.min(b.age, 12 * HOUR) : null;
     if (run === null || age === null) return [];
     const next = Array.isArray(b.next) ? [...new Set(b.next.slice(0, MOST_NEXT).flatMap((n: unknown) => whole(n, 1, 1e12) ?? []))] : [];
+    const bid = whole(b.bid, 1, MOST_BID);
     return [
       {
         branch: text(b.branch),
@@ -111,12 +136,15 @@ export function blocksOf(data: unknown): { house: HallHouse; blocks: Block[] } |
         name: text(b.name),
         year: whole(b.year, 1950, 2100),
         age,
+        bid,
+        // A bid on this car came after the car. Without its age, it has stood as long as the car: any other counts more.
+        bidAge: bid !== null && typeof b.bidAge === 'number' && b.bidAge >= 0 ? Math.min(b.bidAge, age) : age,
         next,
         whole: b.whole === true && next.length > 0,
       },
     ];
   });
-  return { house, blocks };
+  return { house, page: typeof o.page === 'string' && /^[a-z0-9]{1,32}$/.test(o.page) ? o.page : '', blocks };
 }
 
 type HallLot = SnapshotLot & { sale: HallSale };
@@ -155,6 +183,12 @@ export function createHalls({
     make: string | null;
     year: number | null;
     since: number;
+    /** The highest bid on it, and when it moved to that amount; null while no room has shown one. */
+    bid: number | null;
+    bidSince: number;
+    /** The page whose bids are followed, and when it last said something. */
+    page: string;
+    pageAt: number;
     /** When a room last showed it. */
     seenAt: number;
     lost: boolean;
@@ -238,26 +272,48 @@ export function createHalls({
   }
 
   /**
-   * What the car on the block, once it has stayed there a little (until now, or until the next one), says of every car of its
-   * sale: its own run number and when it came up; those to come; and those whose turn is over: seen on the block before it,
-   * no longer in the room's whole list, or well before it in the run order. The store keeps it, and the site hears it.
+   * Takes the bid a page shows on the car of its room's block; true when it moved. The page followed counts whatever it shows:
+   * a bid may go down, the auctioneer starting lower or taking one back. Another one lags behind it or runs ahead: it counts
+   * when its bid is higher and moved later, or once the page followed is gone. It is then the one followed.
+   */
+  function hear(x: At, b: Block, page: string, t: number): boolean {
+    const followed = page === x.page;
+    if (followed) x.pageAt = t;
+    if (b.bid === null || b.bid === x.bid) return false;
+    const since = t - b.bidAge;
+    if (!followed && x.bid !== null && t - x.pageAt <= SILENT_MS && (b.bid < x.bid || since <= x.bidSince)) return false;
+    x.bid = b.bid;
+    x.bidSince = since;
+    x.page = page;
+    x.pageAt = t;
+    return true;
+  }
+
+  /**
+   * What the car on the block says of every car of its sale. At once, the last bid on it. Once it has stayed there a little
+   * (until now, or until the next one), its own run number and when it came up; those to come; and those whose turn is over:
+   * seen on the block before it, no longer in the room's whole list, or well before it in the run order. The store keeps it,
+   * and the site hears it.
    */
   function settle(x: At, cars: HallLot[] | undefined, until = now()): void {
-    if (!cars || x.lost || until - x.since < SETTLED_MS) return;
+    if (!cars || x.lost) return;
+    const settled = until - x.since >= SETTLED_MS;
     const t = new Date(now()).toISOString();
     const up = new Date(x.since).toISOString();
     const coming = new Set(x.next);
     const left = (cars[0]!.sale.cars ?? cars.length) - x.run;
     const whole = x.whole && x.next.length >= left * WHOLE_SHARE - WHOLE_LESS;
     const changed = cars.flatMap(({ id, sale: s }): HallCar[] => {
-      const was = { run: s.run, up: s.up ?? null, done: s.done ?? null };
-      const is =
-        id === x.id
-          ? { run: x.run, up, done: null }
+      const was = { run: s.run, up: s.up ?? null, done: s.done ?? null, bid: s.bid ?? null };
+      const bid = id === x.id ? (x.bid ?? was.bid) : was.bid;
+      const is = !settled
+        ? { ...was, bid }
+        : id === x.id
+          ? { run: x.run, up, done: null, bid }
           : coming.has(id)
             ? { ...was, done: null }
             : { ...was, done: was.done ?? (was.up ? up : whole || (s.run !== null && s.run < x.run - NEAR) ? t : null) };
-      return is.run === was.run && is.up === was.up && is.done === was.done ? [] : [{ sale: x.sale, car: id, ...is }];
+      return is.run === was.run && is.up === was.up && is.done === was.done && is.bid === was.bid ? [] : [{ sale: x.sale, car: id, ...is }];
     });
     if (!changed.length) return;
     store.saveHallCars(x.house, changed, t);
@@ -268,8 +324,38 @@ export function createHalls({
     const t = now();
     return [...halls.values()]
       .filter((x) => x.over > t)
-      .map(({ house, sale, run, id, make, year, since, lost, next }) => ({ house, sale, run, id, make, year, since: new Date(since).toISOString(), lost, next }));
+      .map(({ house, sale, run, id, make, year, bid, since, lost, next }) => ({
+        house,
+        sale,
+        run,
+        id,
+        make,
+        year,
+        bid: id === null ? bid : null,
+        since: new Date(since).toISOString(),
+        lost,
+        next,
+      }));
   }
+
+  /**
+   * The last bids seen on the cars on a block now, and on those that came up these last minutes, by the cars' keys on the site
+   * (lib/car.ts keyOf): for the box the extension lays on a car's own page. One list, the same for all who ask: each page
+   * finds its car there by itself, and the server is not told which one its reader looks at.
+   */
+  function bids(): Record<string, HallBid> {
+    const t = now();
+    const going = [...halls.values()].filter((x) => x.over > t);
+    const on = new Set(going.flatMap((x) => (x.lost || x.id === null ? [] : [`${x.house}-${x.id}`])));
+    const out: Record<string, HallBid> = {};
+    for (const house of new Set(going.map((x) => x.house)))
+      for (const { id, sale: s } of feed.hallCars(house)) {
+        const key = `${house}-${id}`;
+        if (on.has(key) || (s?.up && t - Date.parse(s.done ?? s.up) < LATELY_MS)) out[key] = { bid: s?.bid ?? null, on: on.has(key), done: !!s?.done };
+      }
+    return out;
+  }
+
   function tell(): void {
     const now_ = list();
     for (const l of listeners) {
@@ -289,7 +375,11 @@ export function createHalls({
       if (!last) continue;
       const since = Date.parse(last.sale.up!);
       const over = mhSaleOver(last.sale, last.sale.at);
-      halls.set(`${house}-${sale}`, { house, sale, lane: null, run: last.sale.run!, id: last.id, make: null, year: null, since, seenAt: since, lost: true, over, next: [], whole: false });
+      const bid = last.sale.bid ?? null;
+      halls.set(`${house}-${sale}`, {
+        house, sale, lane: null, run: last.sale.run!, id: last.id, make: null, year: null, since, bid, bidSince: since, page: '', pageAt: 0, seenAt: since, lost: true, over,
+        next: [], whole: false,
+      });
     }
 
   /** The cars that have stayed on their block since they came up, and the sales nobody has said anything of for a while. */
@@ -312,8 +402,8 @@ export function createHalls({
   timer.unref();
 
   return {
-    /** What a room shows now. Returns how many of its blocks are of a sale the site has. */
-    report(house: HallHouse, blocks: Block[]): number {
+    /** What a room shows now, on the page of that name (blocksOf). Returns how many of its blocks are of a sale the site has. */
+    report(house: HallHouse, blocks: Block[], page = ''): number {
       const t = now();
       const sales = underWay(house);
       let taken = 0;
@@ -346,6 +436,8 @@ export function createHalls({
             changed = true;
           }
           if (b.next.length) x.whole = b.whole;
+          // The site hears of a bid with its car (settle); on a car it does not have, with where the sale stands.
+          if (hear(x, b, page, t) && x.id === null) changed = true;
           settle(x, cars);
           continue;
         }
@@ -365,6 +457,10 @@ export function createHalls({
           make: hit.car ? null : makeIn(b.name, sales),
           year: hit.car ? null : b.year,
           since,
+          bid: b.bid,
+          bidSince: t - b.bidAge,
+          page,
+          pageAt: t,
           seenAt: t,
           lost: false,
           over: mhSaleOver(s, s.at),
@@ -383,6 +479,8 @@ export function createHalls({
 
     /** Where each sale under way stands. */
     now: list,
+
+    bids,
 
     subscribe(listener: (halls: HallNow[]) => void): () => void {
       listeners.add(listener);

@@ -98,11 +98,19 @@ export function takeAll(s: Snapshot): void {
 
 /**
  * Lots that appeared or changed (a description, a resale value, a close), and lots that left the sale: Emirates Auction's
- * by their number, the other houses' by their key (mh-<number>, aw-<lot>, aq-<lot>).
+ * by their number, the other houses' by their key (mh-<number>, aw-<lot>, aq-<lot>). Returns the cars whose bid went up with
+ * it, online or in the hall.
  */
-export function takeLots(lots: SnapshotLot[], drop: (number | string)[]): void {
-  for (const l of lots) next.set(keyOf(l), carOf(l, sheets));
+export function takeLots(lots: SnapshotLot[], drop: (number | string)[]): string[] {
+  const moved: string[] = [];
+  for (const l of lots) {
+    const c = carOf(l, sheets);
+    const was = next.get(c.id);
+    if (was && (c.hall ? c.hall.bid !== null && c.hall.bid !== was.hall?.bid : was.bid > 0 && c.bid > was.bid)) moved.push(c.id);
+    next.set(c.id, c);
+  }
   for (const id of drop) next.delete(String(id));
+  return moved;
 }
 
 /**
@@ -118,6 +126,19 @@ export function takeBid(id: number, price: number | null, bids: number, endsAt: 
   const ends = endsAt ? Date.parse(endsAt) : c.endsAt;
   next.set(c.id, ends === moved.endsAt ? moved : { ...moved, endsAt: ends });
   return price !== null && price !== c.bid;
+}
+
+/**
+ * A new bid in the hall on the car on the block (Marhaba, Al Qaryah), as the live room shows it to whoever has it open with the
+ * extension: the car's figures at that price. `pub` as for takeBid. True when its price moved.
+ */
+export function takeHallBid(id: string, bid: number, pub?: Pub): boolean {
+  const c = next.get(id);
+  if (!c?.hall) return false;
+  let moved: Car = { ...carAt(c, bid), hall: { ...c.hall, bid } };
+  if (pub) moved = withPub({ ...moved, pub: c.pub?.hidden ? { ...pub, hidden: true } : pub });
+  next.set(id, moved);
+  return bid !== c.bid;
 }
 
 /** The counters' totals changed (the server sends them as the deals move). */

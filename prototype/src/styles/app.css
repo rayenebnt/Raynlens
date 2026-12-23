@@ -3138,6 +3138,11 @@ svg {
   background: var(--accent);
   vertical-align: 1px;
 }
+/* On the block: two words in some languages, wider than the column. */
+.row__time .cd--now {
+  white-space: normal;
+  line-height: 1.25;
+}
 /* A lot or an offer that has closed: "Closed" says it all, without "Ends in" under it. */
 .row__time:has(> .cd--closed) small {
   display: none;

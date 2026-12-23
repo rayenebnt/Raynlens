@@ -169,7 +169,7 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
   // A car resold counts with its real gain.
   const wonSum = won.reduce((s, c) => s + (gainOf(buys[c.id]) ?? profitAt(basisOf(c), c.resale, buys[c.id].price)), 0);
   const resold = won.some((c) => buys[c.id].sold);
-  // Kept: the last bid seen went above the max. A live sale's final price is called in the hall: Raynlens does not see it.
+  // Kept: the last bid seen went above the max. Not for a live sale: the last bid seen in the hall may not be the final one.
   const kept = seen.filter((c): c is Valued => isValued(c) && !c.hall && !isOpen(c, now) && buys[c.id] === undefined && c.bid > c.maxBid);
   const keptSum = kept.reduce((s, c) => s + (c.bid - c.maxBid), 0);
   if (!deals.length && !won.length && !kept.length) return null;

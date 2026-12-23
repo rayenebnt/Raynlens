@@ -288,7 +288,7 @@ CREATE TABLE IF NOT EXISTS pl_cars (
 );
 CREATE INDEX IF NOT EXISTS pl_cars_end ON pl_cars(ends_at);
 -- What was seen of each car while its sale was held in the hall (../server/src/halls.ts): its run number on the block, when
--- it came up, and since when its turn is over. Nothing about the bids, nor about anyone.
+-- it came up, since when its turn is over, and the highest bid seen on it, the amount only. Nothing about anyone.
 CREATE TABLE IF NOT EXISTS hall_cars (
   house TEXT NOT NULL,
   sale INTEGER NOT NULL,
@@ -296,6 +296,7 @@ CREATE TABLE IF NOT EXISTS hall_cars (
   run INTEGER,                          -- null: not seen on the block
   up TEXT,                              -- UTC
   done TEXT,                            -- UTC; null while it is on the block, or still to come
+  bid INTEGER,                          -- AED: the last bid seen there; null when none was
   at TEXT NOT NULL,                     -- UTC: when one of these last changed
   PRIMARY KEY (house, sale, car)
 );
@@ -483,7 +484,7 @@ export type MhShownCar = MhCar & { readAt: string; goneAt: string | null; leftAt
 /**
  * What was seen of a car while its sale was held in the hall: its run number on the block and when it came up (null when it
  * was not seen there), and since when its turn is over: sold, not sold or withdrawn, nothing says which. Null while it is on
- * the block or still to come. UTC.
+ * the block or still to come. UTC. `bid`: the last bid seen on it there (AED), the amount only; null when none was.
  */
 export interface HallCar {
   sale: number;
@@ -491,6 +492,7 @@ export interface HallCar {
   run: number | null;
   up: string | null;
   done: string | null;
+  bid: number | null;
 }
 
 /** A sale as kept: as its page gave it last, and its run list's path and rows when one was read. */
@@ -613,6 +615,7 @@ export function openStore(path: string) {
   // Where a sale is held (1: in Oman, its prices in rials), as its page says; and the currency its run list is priced in.
   addColumn('mh_sales', 'abroad', 'INTEGER');
   addColumn('mh_sales', 'run_list_currency', 'TEXT');
+  addColumn('hall_cars', 'bid', 'INTEGER');
   // Each Marhaba car's sale as its page gave it last, for the cars read before their passes were kept.
   db.exec(`INSERT OR IGNORE INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at)
     SELECT id, sale_day, sale_id, json_extract(car, '$.startBid'), json_extract(car, '$.prebid'), first_seen_at, read_at
@@ -762,8 +765,8 @@ export function openStore(path: string) {
         changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at`),
     plShown: db.prepare('SELECT car, bid_at, page_at FROM pl_cars WHERE ends_at >= ? ORDER BY ends_at, id'),
     lastPlSeen: db.prepare('SELECT max(seen_at) AS at FROM pl_cars'),
-    saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
-    hallCars: db.prepare('SELECT sale, car, run, up, done FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
+    saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, bid, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
+    hallCars: db.prepare('SELECT sale, car, run, up, done, bid FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
   };
 
   // Update statements differ by the fields that changed: keep each one once prepared.
@@ -1596,7 +1599,7 @@ export function openStore(path: string) {
     saveHallCars(house: string, cars: HallCar[], at: string): void {
       db.exec('BEGIN');
       try {
-        for (const c of cars) q.saveHallCar.run(house, c.sale, c.car, c.run, c.up, c.done, at);
+        for (const c of cars) q.saveHallCar.run(house, c.sale, c.car, c.run, c.up, c.done, c.bid, at);
         db.exec('COMMIT');
       } catch (err) {
         db.exec('ROLLBACK');

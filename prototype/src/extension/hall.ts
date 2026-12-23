@@ -1,9 +1,10 @@
-// The car on the block of each sale a house's live room shows, told to the Raynlens server at each change (server/src/halls.ts):
-// the Raynlens site then goes on to the next car at the same time as the hall, for everyone. Only the car is told: its run
-// and lot numbers, its name and year, how long it has been there, and the numbers of the cars the room lists after it. Never the
-// bids, nor who bids, nor anything of the visitor.
+// The car on the block of each sale a house's live room shows, and the highest bid on it, told to the Raynlens server at each
+// change (server/src/halls.ts): the Raynlens site then shows the hall's price, and goes on to the next car, at the same time as
+// the hall, for everyone. Only that is told: the car's run and lot numbers, its name and year, how long it has been there, the
+// amount of the highest bid, and the numbers of the cars the room lists after it. Never who bids, nor the visitor's own bids,
+// nor anything else of the visitor.
 
-import type { Room } from './messages';
+import type { Room } from './room.ts';
 
 /** A room's block, as the server takes it (server/src/halls.ts Block). */
 export interface HallBlock {
@@ -17,6 +18,10 @@ export interface HallBlock {
   year: number | null;
   /** Ms since the car came up, as far as this page saw. */
   age: number;
+  /** The highest bid on it (AED), and ms since the room shows it. Null when the room shows none, or still that of the car
+   *  before. */
+  bid: number | null;
+  bidAge: number;
   /** The cars to come after it, by their numbers at the house, in the room's order; `whole`: as many as the room counts. */
   next: number[];
   whole: boolean;
@@ -24,52 +29,96 @@ export interface HallBlock {
 
 /** Told again this often while nothing changes: the server then knows that a room is still open (NEWS_MS there). */
 const AGAIN_MS = 25_000;
-/** The first time a little sooner: a car out of its order (back, or far ahead) is only taken once it has stayed there (ODD_MS
- *  there). The page is looked at again then (SURE_MS). */
-export const SURE_MS = 10_500;
+/** A new car, a second time a little sooner: one out of its order (back, or far ahead) is only taken once it has stayed there
+ *  (ODD_MS there). */
+const SURE_MS = 10_500;
+/** Bids alone, no more often than this: several called in a second are told as one, the last. A new car never waits. */
+const BID_MS = 1_000;
+/** An amount lower than the last bid counts once it has stayed this long: at the hammer, a room may show the first price of the
+ *  next car a moment before that car. */
+const LOWER_MS = 2_000;
 /** The server did not hear: told again after this long, then after twice as long each time, up to the longest. */
 const RETRY_MS = 3_000;
 const RETRY_MOST = 30_000;
 /** A room where neither the car nor the bid has moved for this long may have stopped following its sale: not told any more. */
 const STILL_MS = 6 * 60_000;
 
+/** What this page has seen of a room's block. */
+interface Here {
+  car: string;
+  lot: number | null;
+  since: number;
+  /** The amount the room shows, and since when; `before`: it is still that of the car before. */
+  amount: number | null;
+  moved: number;
+  before: boolean;
+  /** The highest bid on this car, and since when the room has shown it. */
+  bid: number | null;
+  bidSince: number;
+}
+
+/** What to tell the server now, null when there is nothing new; and in how long (ms) to look again, should the page not change
+ *  before: something waits to be told. */
+export interface HallLook {
+  tell: HallBlock[] | null;
+  again: number | null;
+}
+
 /**
- * Follows the rooms of a page and gives, at each look, what to tell the server now: the car on each block when one changed
- * or came a while ago; else null. Not the sales in another currency than the dirham: they are not in the Emirates.
+ * Follows the rooms of a page and gives, at each look, what to tell the server now: the car on each block and its bid, when one
+ * changed or was told a while ago. Not the sales in another currency than the dirham: they are not in the Emirates.
  */
 export function hallTeller() {
-  const seen = new Map<string, { car: string; lot: number | null; since: number; bid: number | null; moved: number }>();
-  let told = '';
+  const seen = new Map<string, Here>();
+  /** What was told last, the bids apart, and when; and when the cars were first told as they are. */
+  let cars = '';
+  let bids = '';
   let toldAt = 0;
-  /** How many times the same was told. */
-  let times = 0;
+  let carsAt = 0;
   let retry = 0;
   let notBefore = 0;
   return {
-    look(rooms: Room[], now = Date.now()): HallBlock[] | null {
+    look(rooms: Room[], now = Date.now()): HallLook {
+      /** When a lower amount will have stayed long enough. */
+      let lowerAt = Infinity;
       const blocks = rooms.flatMap((r, i): HallBlock[] => {
         if (r.run === null || r.aed === false) return [];
         const room = `${i} ${r.branch ?? ''} ${r.lane ?? ''}`;
         const car = `${r.run} ${r.name ?? ''} ${r.year ?? ''}`;
         const was = seen.get(room);
-        const here = was?.car === car ? was : { car, lot: r.lot, since: now, bid: r.amount, moved: now };
+        // At the change of cars, the last bid of the one before may still show; an amount that had just dropped is the new car's.
+        const before = !!was && was.amount === r.amount && (was.before || was.amount === was.bid);
+        const here: Here = was?.car === car ? was : { car, lot: r.lot, since: now, amount: r.amount, moved: now, before, bid: null, bidSince: now };
         // The visitor opened another tab of the room: the car's number left the page, not the block.
         here.lot = r.lot ?? here.lot;
-        if (here.bid !== r.amount) {
-          here.bid = r.amount;
+        if (here.amount !== r.amount) {
+          here.amount = r.amount;
           here.moved = now;
+          here.before = false;
+        }
+        if (here.amount !== null && !here.before && here.amount !== here.bid) {
+          if (here.bid === null || here.amount > here.bid || now - here.moved >= LOWER_MS) {
+            here.bid = here.amount;
+            here.bidSince = here.moved;
+          } else lowerAt = Math.min(lowerAt, here.moved + LOWER_MS);
         }
         seen.set(room, here);
         if (now - here.moved > STILL_MS) return [];
         const { branch, lane, run, name, year, next, whole } = r;
-        return [{ branch, lane, run, lot: here.lot, name, year, age: now - here.since, next, whole }];
+        return [{ branch, lane, run, lot: here.lot, name, year, age: now - here.since, bid: here.bid, bidAge: now - here.bidSince, next, whole }];
       });
-      const what = JSON.stringify(blocks.map(({ age: _, ...b }) => b));
-      if (!blocks.length || now < notBefore || (what === told && now - toldAt < (times === 1 ? SURE_MS : AGAIN_MS))) return null;
-      times = what === told ? times + 1 : 1;
-      told = what;
+      if (!blocks.length) return { tell: null, again: null };
+      const carsNow = JSON.stringify(blocks.map(({ age: _, bid: __, bidAge: ___, ...b }) => b));
+      const bidsNow = blocks.map((b) => b.bid).join();
+      const due =
+        carsNow !== cars ? now : bidsNow !== bids ? toldAt + BID_MS : toldAt < carsAt + SURE_MS ? carsAt + SURE_MS : toldAt + AGAIN_MS;
+      const at = Math.max(due, notBefore);
+      if (now < at) return { tell: null, again: Math.min(at, lowerAt) - now };
+      if (carsNow !== cars) carsAt = now;
+      cars = carsNow;
+      bids = bidsNow;
       toldAt = now;
-      return blocks;
+      return { tell: blocks, again: Math.min(now < carsAt + SURE_MS ? carsAt + SURE_MS : now + AGAIN_MS, lowerAt) - now };
     },
     /** The server heard the last one. */
     heard(): void {
@@ -77,7 +126,7 @@ export function hallTeller() {
     },
     /** It did not: it is told again, but not before this long (ms). */
     missed(now = Date.now()): number {
-      told = '';
+      cars = '';
       retry = Math.min(retry ? retry * 2 : RETRY_MS, RETRY_MOST);
       notBefore = now + retry;
       return retry;

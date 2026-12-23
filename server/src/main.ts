@@ -56,6 +56,7 @@ const engine = config.collect
         marhaba: () => feed.refresh(),
         wataneya: () => feed.refresh(),
         closes: () => feed.refresh(),
+        awBid: () => feed.awBid(),
       },
       log,
     )

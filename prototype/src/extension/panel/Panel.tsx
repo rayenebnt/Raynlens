@@ -381,8 +381,9 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
       </>
     );
   }
-  // A car of a live sale (Marhaba, Al Qaryah): its price before the sale, the starting price on its page or the online pre-bid.
-  const price = base.hall ? Math.max(bid ?? base.hall.start ?? 0, base.hall.prebid ?? 0) : (bid ?? base.bid);
+  // A car of a live sale (Marhaba, Al Qaryah): its bid in the hall once one was seen; before the sale, the starting price on
+  // its page or the online pre-bid.
+  const price = base.hall ? (base.hall.bid ?? Math.max(bid ?? base.hall.start ?? 0, base.hall.prebid ?? 0)) : (bid ?? base.bid);
   const car = readOn(base, carAt(base, price, bids ?? base.bids), bid);
   const valued = isValued(car);
   // No price yet: the verdict is the highest bid to make, and the costs are counted at it.

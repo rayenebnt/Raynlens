@@ -374,7 +374,7 @@ test('a reading keeps the vehicles, reads their data and reports once, and close
   assert.deepEqual(after.map((c) => [c.listed.lot, c.status]).sort(), [[111559, 'closed'], [111600, 'closed']]);
 });
 
-test("a vehicle's data are read again every hour while it is on offer, every half hour in its last three hours", () => {
+test("a vehicle's data are read again every hour while it is on offer", () => {
   const at = (iso: string) => Date.parse(iso);
   const what = { make: 'Toyota', model: 'Corolla', body: 'Light', buyerFee: 750 };
   const car = (dataAt: string | null, upcoming = false) => ({ endsAt: '2026-12-22T17:00:00.000Z', dataAt, upcoming, ...what });
@@ -382,8 +382,7 @@ test("a vehicle's data are read again every hour while it is on offer, every hal
   assert.equal(due(car(null), '2026-12-22T08:00:00Z'), true, 'never read');
   assert.equal(due(car('2026-12-22T08:00:00Z'), '2026-12-22T08:40:00Z'), false);
   assert.equal(due(car('2026-12-22T08:00:00Z'), '2026-12-22T08:55:00Z'), true, 'an hour, read a little early');
-  assert.equal(due(car('2026-12-22T14:30:00Z'), '2026-12-22T14:45:00Z'), false);
-  assert.equal(due(car('2026-12-22T14:30:00Z'), '2026-12-22T14:55:00Z'), true, 'half an hour in its last three hours');
+  assert.equal(due(car('2026-12-22T14:30:00Z'), '2026-12-22T14:55:00Z'), false, 'its last hours: its bid is read on its own (awcloses.test.ts)');
   assert.equal(due(car('2026-12-22T16:40:00Z'), '2026-12-22T17:00:00Z'), false, 'never once closed');
   assert.equal(due(car(null), '2026-12-22T17:30:00Z'), false);
   assert.equal(due(car('2026-12-22T08:00:00Z', true), '2026-12-22T10:00:00Z'), false, 'offers not open yet: a day');

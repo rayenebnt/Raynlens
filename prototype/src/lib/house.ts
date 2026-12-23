@@ -6,6 +6,7 @@
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
 import { bidUnread, isOpen, isUsual, type Car, type Hall, type House } from './car';
+import { placeOf } from './hall-now';
 import type { Fmt, T } from './i18n';
 
 export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl'];
@@ -66,19 +67,30 @@ export const endRead = (c: Pick<Car, 'tender' | 'endsAt'>) => !!c.tender && c.te
 export const endedNoBid = (c: Pick<Car, 'bid' | 'tender' | 'endsAt'>) => !c.bid && endRead(c);
 
 /**
+ * What the price of a car of a live sale is: the highest bid in the hall while it is on the block, the last one seen there
+ * once its turn is over or when nobody follows the hall any more, a bid placed online before the sale, or its starting price.
+ */
+export type HallPrice = 'bid' | 'last' | 'prebid' | 'start';
+export function hallPriceOf(c: Pick<Car, 'id' | 'house' | 'hall'>): HallPrice {
+  const h = c.hall;
+  if (h && h.bid !== null) return placeOf(c)?.is === 'now' ? 'bid' : 'last';
+  return h && h.prebid !== null && h.prebid >= (h.start ?? 0) ? 'prebid' : 'start';
+}
+const HALL_PRICE = { bid: 'hb.bid', last: 'hb.lastBid', prebid: 'h.prebid', start: 'h.start' } as const satisfies Record<HallPrice, string>;
+
+/**
  * What a car's price is: its current bid online (on Al Wataneya and PLC Auction, the highest bid, or none yet while its sale
- * is open, and its last one when read after the close); before a live sale, its starting price or a bid placed online.
+ * is open, and its last one when read after the close); in a live sale, see hallPriceOf.
  */
 export function priceKey(
-  c: Pick<Car, 'hall' | 'bid' | 'tender' | 'endsAt'>,
-): 'list.bids' | 'h.start' | 'h.prebid' | 'h.noStart' | 't.high' | 't.last' | 't.noBid' {
+  c: Pick<Car, 'id' | 'house' | 'hall' | 'bid' | 'tender' | 'endsAt'>,
+): 'list.bids' | (typeof HALL_PRICE)[HallPrice] | 'h.noStart' | 't.high' | 't.last' | 't.noBid' {
   if (c.tender) {
     if (c.bid > 0 && endRead(c)) return 't.last';
     return c.bid > 0 || c.tender.bidAt === null || Date.now() >= c.endsAt ? 't.high' : 't.noBid';
   }
   if (!c.hall) return 'list.bids';
-  if (!c.bid) return 'h.noStart';
-  return c.hall.prebid !== null && c.hall.prebid >= (c.hall.start ?? 0) ? 'h.prebid' : 'h.start';
+  return c.bid ? HALL_PRICE[hallPriceOf(c)] : 'h.noStart';
 }
 
 /**

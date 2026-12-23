@@ -4,6 +4,8 @@ import type { AqCar } from '../../collector/src/alqaryah.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import { openStore, type Store } from '../../collector/src/store.ts';
 import { createFeed } from '../src/feed.ts';
+import { hallTeller } from '../../prototype/src/extension/hall.ts';
+import type { Room } from '../../prototype/src/extension/room.ts';
 import { blocksOf, createHalls, NEWS_MS, type Block, type HallNow } from '../src/halls.ts';
 
 const BEFORE = '2026-12-18T10:00:00.000Z';
@@ -80,6 +82,8 @@ const block = (run: number, name: string, year: number, age = 0, over: Partial<B
   name,
   year,
   age,
+  bid: null,
+  bidAge: age,
   next: [],
   whole: false,
   ...over,
@@ -96,24 +100,231 @@ test('what a room says is read with care', () => {
   assert.equal(blocksOf({ house: 'mh', blocks: Array(9).fill({ run: 1, age: 0 }) }), null);
   const said = blocksOf({
     house: 'mh',
+    page: 'k3x9ab',
     blocks: [
-      { branch: ' Sharjah Al Sajaa Branch ', run: 14, name: 'NISSAN ROGUE', year: 2016, age: 1200, bid: 15_000, bidder: 'someone' },
+      { branch: ' Sharjah Al Sajaa Branch ', run: 14, name: 'NISSAN ROGUE', year: 2016, age: 1200, bid: 15_000, bidAge: 300, bidder: 'someone', mine: 14_000 },
       { run: '15', age: 0 },
       { run: 16, age: -1 },
-      { run: 17, age: 0, year: 1200, name: 'x'.repeat(81), lot: 1.5, next: [12, 13, 12, 'x', -1, 14], whole: true },
-      { run: 18, age: 0, next: [], whole: true },
-      { branch: 'ACA - Ind 2', lane: 'lane-a', run: 19, lot: 900001, age: 0 },
+      { run: 17, age: 0, year: 1200, name: 'x'.repeat(81), lot: 1.5, next: [12, 13, 12, 'x', -1, 14], whole: true, bid: '15000', bidAge: 0 },
+      { run: 18, age: 500, next: [], whole: true, bid: 0 },
+      { branch: 'ACA - Ind 2', lane: 'lane-a', run: 19, lot: 900001, age: 700, bid: 21_000, bidAge: 90_000 },
     ],
   });
   assert.deepEqual(said, {
     house: 'mh',
+    page: 'k3x9ab',
     blocks: [
-      { branch: 'Sharjah Al Sajaa Branch', lane: null, run: 14, lot: null, name: 'NISSAN ROGUE', year: 2016, age: 1200, next: [], whole: false },
-      { branch: null, lane: null, run: 17, lot: null, name: null, year: null, age: 0, next: [12, 13, 14], whole: true },
-      { branch: null, lane: null, run: 18, lot: null, name: null, year: null, age: 0, next: [], whole: false },
-      { branch: 'ACA - Ind 2', lane: 'lane-a', run: 19, lot: 900001, name: null, year: null, age: 0, next: [], whole: false },
+      { branch: 'Sharjah Al Sajaa Branch', lane: null, run: 14, lot: null, name: 'NISSAN ROGUE', year: 2016, age: 1200, bid: 15_000, bidAge: 300, next: [], whole: false },
+      { branch: null, lane: null, run: 17, lot: null, name: null, year: null, age: 0, bid: null, bidAge: 0, next: [12, 13, 14], whole: true },
+      { branch: null, lane: null, run: 18, lot: null, name: null, year: null, age: 500, bid: null, bidAge: 500, next: [], whole: false },
+      { branch: 'ACA - Ind 2', lane: 'lane-a', run: 19, lot: 900001, name: null, year: null, age: 700, bid: 21_000, bidAge: 700, next: [], whole: false },
     ],
   });
+  // Without a name, or one no page draws: the pages are not told apart.
+  assert.equal(blocksOf({ house: 'aq', page: 'a name <b>', blocks: [{ run: 1, age: 0 }] })?.page, '');
+  assert.equal(blocksOf({ house: 'aq', blocks: [{ run: 1, age: 0, bid: 20_000_000 }] })?.blocks[0]?.bid, null, 'no car of these sales comes near it');
+});
+
+/** What the followers of the site hear of the bids of the hall, alone or with the rest of the car: the car and the amount. */
+function bidsOf(feed: ReturnType<typeof createFeed>) {
+  const heard: [string, number][] = [];
+  const last = new Map<string, number>();
+  const hear = (id: string, bid: number | undefined) => {
+    if (bid === undefined || last.get(id) === bid) return;
+    last.set(id, bid);
+    heard.push([id, bid]);
+  };
+  feed.subscribe(({ change: c }) => {
+    if (c.type === 'hallbid') hear(c.id, c.bid);
+    else if (c.type === 'lots') for (const l of c.lots) hear(`${l.house}-${l.id}`, l.sale?.bid);
+  });
+  return heard;
+}
+
+test('the pages of the cars themselves find the last bids of the hall in one list, the same for all', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls } = make();
+  assert.deepEqual(halls.bids(), {}, 'nobody in the room yet');
+  halls.report('mh', [block(14, 'NISSAN ROGUE', 2016)], 'a');
+  assert.deepEqual(halls.bids(), { 'mh-1': { bid: null, on: true, done: false } });
+  clock.at += 30_000;
+  halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, 30_000, { bid: 12_000, bidAge: 0 })], 'a');
+  assert.deepEqual(halls.bids(), { 'mh-1': { bid: 12_000, on: true, done: false } });
+
+  // The next one: the car before it stays a while, with its last bid.
+  clock.at += 20_000;
+  halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014)], 'a');
+  clock.at += 6_000;
+  halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 6_000, { bid: 9_000, bidAge: 0 })], 'a');
+  assert.deepEqual(halls.bids(), { 'mh-1': { bid: 12_000, on: false, done: true }, 'mh-2': { bid: 9_000, on: true, done: false } });
+  clock.at += 10 * MIN;
+  halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 10 * MIN + 6_000, { bid: 9_000, bidAge: 10 * MIN })], 'a');
+  assert.deepEqual(halls.bids(), { 'mh-2': { bid: 9_000, on: true, done: false } });
+
+  // The room says nothing any more: whether that car is still on the block is not known.
+  clock.at += 3 * MIN;
+  halls.check();
+  assert.deepEqual(halls.bids(), {});
+  halls.stop();
+  store.close();
+});
+
+test('the highest bid of the hall goes to all at once, and stays with the car once its turn is over', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls, feed, told } = make();
+  const heard = bidsOf(feed);
+  const bidOf = (id: number) => feed.snapshot().lots.find((l) => l.id === id)?.sale?.bid ?? null;
+  const rogue = (age: number, bid: number | null, bidAge = 0) => halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, age, { bid, bidAge })], 'a');
+
+  // Nobody has bid yet, then each bid as it is called: heard at once, before the car has settled on its block.
+  rogue(0, null);
+  assert.deepEqual([bidOf(1), heard], [null, []]);
+  clock.at += 1_000;
+  rogue(1_000, 12_500);
+  clock.at += 1_000;
+  rogue(2_000, 13_000);
+  assert.deepEqual([bidOf(1), heard], [13_000, [['mh-1', 12_500], ['mh-1', 13_000]]]);
+  assert.equal(told.length, 1, 'where the sale stands has not changed');
+  // The same said again: nothing new. Then the car settles: its place, with its bid.
+  clock.at += 9_000;
+  rogue(11_000, 13_000, 9_000);
+  assert.equal(heard.length, 2);
+  const settled = feed.snapshot().lots.find((l) => l.id === 1)!.sale!;
+  assert.deepEqual([settled.run, !!settled.up, settled.bid], [14, true, 13_000]);
+  // The auctioneer takes a bid back; the room shows none for a moment.
+  clock.at += 1_000;
+  rogue(12_000, 12_800);
+  rogue(12_000, null);
+  assert.equal(bidOf(1), 12_800);
+
+  // The next car: the last bid seen stays with the one before, read again or not, and whoever starts the server again.
+  clock.at += 5_000;
+  halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 0, { bid: null })], 'a');
+  clock.at += 6_000;
+  halls.check();
+  feed.refresh();
+  const after = feed.snapshot().lots.find((l) => l.id === 1)!.sale!;
+  assert.deepEqual([!!after.done, after.bid, bidOf(2)], [true, 12_800, null]);
+  halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 6_000, { bid: 9_000 })], 'a');
+  halls.stop();
+  const again = make();
+  assert.deepEqual(again.feed.snapshot().lots.map((l) => [l.id, l.sale?.bid ?? null]).sort(), [[1, 12_800], [2, 9_000], [3, null]]);
+  // An extension that does not say the bids yet: the last one known stays.
+  again.halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 9_000)]);
+  assert.equal(again.feed.snapshot().lots.find((l) => l.id === 2)?.sale?.bid, 9_000);
+  again.halls.stop();
+  store.close();
+});
+
+test('several people in the same room: the bids do not go back and forth between a page and one that lags behind it', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls, feed } = make();
+  const heard = bidsOf(feed);
+  /** When the car came up, and each page's bid with when that page showed it. */
+  const up = clock.at;
+  const says = (page: string, bid: number, shownAt: number) =>
+    halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, clock.at - up, { bid, bidAge: clock.at - shownAt })], page);
+  says('a', 12_000, up);
+  clock.at = up + 5_000;
+  says('a', 12_500, up + 5_000);
+  // The other page still shows the bid before, whenever it says so.
+  says('b', 12_000, up + 300);
+  clock.at = up + 6_000;
+  says('b', 12_000, up + 300);
+  // It gets there; then it is the first one with the next bid.
+  says('b', 12_500, up + 6_000);
+  clock.at = up + 9_000;
+  says('b', 13_000, up + 8_900);
+  says('a', 12_500, up + 5_000);
+  assert.deepEqual(heard.map(([, bid]) => bid), [12_000, 12_500, 13_000]);
+  // A bid taken back, on the page followed: the other one, which has not seen it yet, changes nothing.
+  clock.at = up + 12_000;
+  says('a', 13_000, up + 9_200);
+  says('b', 12_750, up + 12_000);
+  says('a', 13_000, up + 9_200);
+  assert.equal(heard.at(-1)![1], 12_750);
+  // The page followed is closed: after a while without a word, the other one counts, whatever it shows.
+  clock.at = up + 12_000 + 71_000;
+  says('a', 12_600, up + 40_000);
+  assert.equal(heard.at(-1)![1], 12_600);
+  // On the next car, its bids, never those a stuck page still shows of the car before.
+  clock.at += 10_000;
+  halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 0, { bid: 8_000 })], 'a');
+  says('b', 12_750, up + 12_000);
+  assert.deepEqual(heard.at(-1), ['mh-2', 8_000]);
+  assert.equal(feed.snapshot().lots.find((l) => l.id === 1)?.sale?.bid, 12_600);
+  halls.stop();
+  store.close();
+});
+
+test('the bids on a car the site does not have come with where the sale stands', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls, feed, told } = make();
+  const heard = bidsOf(feed);
+  halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, 0, { bid: 12_000 })], 'a');
+  assert.equal(told.at(-1)![0]!.bid, null, 'the car the site has carries its own');
+  clock.at += MIN;
+  halls.report('mh', [block(15, 'NISSAN PATROL', 2021, 0, { bid: 90_000 })], 'a');
+  clock.at += 1_000;
+  halls.report('mh', [block(15, 'NISSAN PATROL', 2021, 1_000, { bid: 91_000 })], 'a');
+  assert.deepEqual(told.slice(-2).map((h) => [h[0]!.id, h[0]!.bid]), [[null, 90_000], [null, 91_000]]);
+  assert.deepEqual(heard, [['mh-1', 12_000]]);
+  halls.stop();
+  store.close();
+});
+
+test('from the room to the site: a bid a second at most, the last one always, and none of the car before', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls, feed } = make();
+  const heard = bidsOf(feed);
+  const teller = hallTeller();
+  let sent = 0;
+  const room = (run: number, name: string, year: number, amount: number | null): Room => ({
+    branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, next: [], whole: false,
+  });
+  /** The page as it stands, looked at whenever the extension says, until so long after. */
+  const show = (r: Room, ms: number) => {
+    const end = clock.at + ms;
+    for (;;) {
+      const { tell, again } = teller.look([r], clock.at);
+      if (tell) {
+        sent += 1;
+        const said = blocksOf(JSON.parse(JSON.stringify({ house: 'mh', page: 'a', blocks: tell })))!;
+        halls.report(said.house, said.blocks, said.page);
+      }
+      if (again === null || clock.at + again > end) break;
+      clock.at += Math.max(1, again);
+    }
+    clock.at = end;
+  };
+  show(room(14, 'NISSAN ROGUE', 2016, 12_000), 4_000);
+  // Three bids within a second: told as one, the last.
+  show(room(14, 'NISSAN ROGUE', 2016, 12_500), 300);
+  show(room(14, 'NISSAN ROGUE', 2016, 13_000), 300);
+  show(room(14, 'NISSAN ROGUE', 2016, 13_500), 5_000);
+  assert.deepEqual(heard, [['mh-1', 12_000], ['mh-1', 12_500], ['mh-1', 13_500]]);
+  // The next car, while the room still shows the last bid of the one before; then its own.
+  show(room(15, 'TOYOTA CAMRY', 2014, 13_500), 800);
+  assert.equal(feed.snapshot().lots.find((l) => l.id === 2)?.sale?.bid ?? null, null);
+  show(room(15, 'TOYOTA CAMRY', 2014, 8_000), 6_000);
+  assert.deepEqual(heard.at(-1), ['mh-2', 8_000]);
+  // At the hammer, the first price of the next car shows a moment before that car: not a bid on this one.
+  show(room(15, 'TOYOTA CAMRY', 2014, 5_000), 400);
+  show(room(16, 'HONDA CIVIC', 2019, 5_000), 6_000);
+  assert.deepEqual(heard.slice(-2), [['mh-2', 8_000], ['mh-3', 5_000]]);
+  halls.check();
+  assert.deepEqual(feed.snapshot().lots.map((l) => [l.id, l.sale?.run, l.sale?.bid]).sort(), [[1, 14, 13_500], [2, 15, 8_000], [3, 16, 5_000]]);
+  // Nobody bids for a while: the room is said to be open now and then, and no more.
+  const before = sent;
+  show(room(16, 'HONDA CIVIC', 2019, 5_000), 2 * MIN);
+  assert.ok(sent - before >= 4 && sent - before <= 6, `${sent - before} times in two minutes`);
+  // A room that has not moved for long may have stopped following its sale.
+  show(room(16, 'HONDA CIVIC', 2019, 5_000), 10 * MIN);
+  assert.ok(clock.at - Date.parse(halls.now()[0]!.since) > 10 * MIN);
+  halls.check();
+  assert.equal(halls.now()[0]!.lost, true);
+  halls.stop();
+  store.close();
 });
 
 test('the site follows the hall from one car to the next, as soon as the block changes', () => {

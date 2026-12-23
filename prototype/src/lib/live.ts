@@ -1,5 +1,5 @@
-// Follows the Raynlens server, when it serves the page: each new bid, the lots that appear or change, and where its
-// collection stands. The lots come first with the number of their last change (lib/snapshot.ts); the page then asks for
+// Follows the Raynlens server, when it serves the page: each new bid, online or in a hall that is followed, the lots that
+// appear or change, and where its collection stands. The lots come first with the number of their last change (lib/snapshot.ts); the page then asks for
 // the changes after it, as server-sent events, and puts them in the lists of lib/data.ts. It draws them at most once a
 // second, all together, so that the figures of one drawing always agree.
 //
@@ -10,8 +10,8 @@
 // ('reload') when it sees it first, the page itself after logging in or out, a payment or the free analysis (renewLive).
 
 import { useSyncExternalStore } from 'react';
-import { publish, takeAll, takeBid, takeDataAt, takeLots, takeTeaser } from './data';
-import { loseHalls, takeHalls, type HallNow } from './halls';
+import { publish, takeAll, takeBid, takeDataAt, takeHallBid, takeLots, takeTeaser } from './data';
+import { loseHalls, takeHalls, type HallNow } from './hall-now';
 import { ACCOUNTS_ON, readAccount } from './account';
 import { apiBase, keyParam, readLive, snapshot, type Pub, type SnapshotLot, type Teaser } from './snapshot';
 
@@ -199,6 +199,12 @@ export function startLive(): () => void {
         if (takeBid(d.id, d.price, d.bids, d.endsAt, d.pub)) moved.add(String(d.id));
       });
     });
+    es.addEventListener('hallbid', (e) => {
+      const d = JSON.parse(e.data) as { id: string; bid: number; pub?: Pub };
+      take(e.lastEventId, () => {
+        if (takeHallBid(d.id, d.bid, d.pub)) moved.add(d.id);
+      });
+    });
     // The counters' totals, to a viewer without a paid plan, when they change.
     es.addEventListener('teaser', (e) => {
       try {
@@ -210,7 +216,9 @@ export function startLive(): () => void {
     });
     es.addEventListener('lots', (e) => {
       const d = JSON.parse(e.data) as { lots: SnapshotLot[]; drop: (number | string)[] };
-      take(e.lastEventId, () => takeLots(d.lots, d.drop));
+      take(e.lastEventId, () => {
+        for (const id of takeLots(d.lots, d.drop)) moved.add(id);
+      });
     });
     // Where the sales in the hall stand, whole each time: drawn at once, the page goes on with the hall.
     es.addEventListener('halls', (e) => {

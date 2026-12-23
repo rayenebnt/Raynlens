@@ -1,20 +1,21 @@
 import { useRef } from 'react';
 import { cx, lotHref, useApp } from '../lib/app';
-import { atMaxBid, CAR_BY_ID, hallOver, isNoBid, maxBidOf, type Car, type Hall, type House } from '../lib/data';
+import { atMaxBid, CAR_BY_ID, hallOver, isNoBid, isUsual, isValued, maxBidOf, type Car, type Hall, type House } from '../lib/data';
 import { blockId, hallNow, placeOf, useHalls, type HallNow } from '../lib/halls';
 import { branchText, houseShort, priceKey } from '../lib/house';
 import { carsOfSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
-import { Icon, More, SpecsTag } from '../components/bits';
+import { BidNow, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Locked } from '../components/lock';
 import { PriceAmount } from './list/model';
-import { LiveBand, LivePay, LiveRepairs, LiveTiles, MiniVerdict, useFlip } from './Run';
+import { LiveBand, LiveGauge, LivePay, LiveRepairs, LiveTiles, MiniVerdict, useFlip } from './Run';
 
-// A sale in the hall, car by car, at the same time as the hall (lib/halls.ts): the car on the block, large, as the live
-// board shows the lot closing (Run.tsx); then the next three; then those that came up, folded. The bids are called in the
-// hall, which the site does not follow: the card gives what the car costs in all at its max bid, and the profit it leaves
-// there. On the sales page, for each sale whose hall is followed; on a sale's page, a line in its place says when it is not.
+// A sale in the hall, car by car, at the same time as the hall (lib/hall-now.ts): the car on the block, large, as the live
+// board shows the lot closing (Run.tsx), its bid as it is called in the hall, what it costs in all and the profit it leaves
+// at it; then the next three; then those that came up, folded, with the last bid seen on each. Before a bid is seen, the
+// card counts at the max bid. On the sales page, for each sale whose hall is followed; on a sale's page, a line in its
+// place says when it is not.
 
 const NEXT_ROWS = 3;
 const DONE_ROWS = 5;
@@ -113,6 +114,7 @@ function HallBoard({ house, hall, cars, state }: { house: House; hall: Hall; car
   const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
   const next = comingOf(state, cars);
   const passed = passedOf(cars, halls);
+  const bids = passed.some((c) => c.hall!.bid !== null);
   const nextRef = useRef<HTMLOListElement>(null);
   const doneRef = useRef<HTMLOListElement>(null);
   useFlip(nextRef, 10);
@@ -161,10 +163,10 @@ function HallBoard({ house, hall, cars, state }: { house: House; hall: Hall; car
         <More label={t('hb.doneShow')} hide={t('hb.doneHide')} className="rdone">
           <ol className="rrows rrows--done" ref={doneRef}>
             {passed.map((c) => (
-              <HallRow key={c.id} k={c.id} car={c} run={c.hall?.run ?? null} when={f.time(c.hall!.up!)} passed />
+              <HallRow key={c.id} k={c.id} car={c} run={c.hall?.run ?? null} when={f.time(c.hall!.up!)} passed bids={bids} />
             ))}
           </ol>
-          <p className="rlist__note">{t('hb.doneNote')}</p>
+          <p className="rlist__note">{t(bids ? 'hb.doneBids' : 'hb.doneNote')}</p>
         </More>
       )}
     </section>
@@ -200,10 +202,10 @@ function Since({ state }: { state: HallNow }) {
   );
 }
 
-/** The car on the block. */
+/** The car on the block: its figures at the bid in the hall; at its max bid while no bid was seen. */
 function BlockCard({ id, car, state }: { id: string; car: Car; state: HallNow }) {
   const { t, f, canSee } = useApp();
-  // With no price before the sale, its figures are those of its max bid.
+  const bid = car.hall?.bid ?? null;
   const shown = isNoBid(car) ? atMaxBid(car) : car;
   const max = maxBidOf(car);
   return (
@@ -233,14 +235,13 @@ function BlockCard({ id, car, state }: { id: string; car: Car; state: HallNow })
           <div className="rnow__top">
             <div className="rnow__fig">
               <p className="lbl">{t(priceKey(car))}</p>
-              <p className="rnow__bid num">
-                <PriceAmount car={car} />
-              </p>
-              <p className="rnow__n">{t('hb.inHall')}</p>
+              <p className="rnow__bid num">{bid !== null ? <BidNow amount={bid} /> : <PriceAmount car={car} />}</p>
+              <p className="rnow__n">{t(bid === null ? 'hb.inHall' : state.lost ? 'hb.lastNote' : 'hb.bidNote')}</p>
             </div>
             <Since state={state} />
           </div>
-          {max !== null && max > 0 && <LivePay car={shown} atMax />}
+          {(bid !== null || (max !== null && max > 0)) && <LivePay car={shown} atMax={bid === null} />}
+          {bid !== null && (isValued(car) || isUsual(car)) && <LiveGauge car={car} closed={state.lost} />}
           <LiveTiles car={shown} />
         </div>
         <LiveRepairs car={car} />
@@ -249,7 +250,7 @@ function BlockCard({ id, car, state }: { id: string; car: Car; state: HallNow })
   );
 }
 
-/** On the block, a car the site does not have: its run number, and its make and year when the room gives them. */
+/** On the block, a car the site does not have: its run number, its make and year when the room gives them, and its bid. */
 function OtherCard({ id, state }: { id: string; state: HallNow }) {
   const { t } = useApp();
   const name = state.make ?? t('hb.car', { n: state.run });
@@ -265,7 +266,16 @@ function OtherCard({ id, state }: { id: string; state: HallNow }) {
       </div>
       <div className="rnow__main">
         <div className="rnow__top">
-          <span />
+          {state.bid !== null ? (
+            <div className="rnow__fig">
+              <p className="lbl">{t(state.lost ? 'hb.lastBid' : 'hb.bid')}</p>
+              <p className="rnow__bid num">
+                <BidNow amount={state.bid} />
+              </p>
+            </div>
+          ) : (
+            <span />
+          )}
           <Since state={state} />
         </div>
       </div>
@@ -273,12 +283,28 @@ function OtherCard({ id, state }: { id: string; state: HallNow }) {
   );
 }
 
-/** A car to come (in so many cars) or that came up (at what time), with its verdict and its max bid. */
-function HallRow({ k, car: c, run, when, passed = false }: { k: string; car: Car | null; run: number | null; when: string; passed?: boolean }) {
-  const { t, canSee } = useApp();
+/** A car to come (in so many cars) or that came up (at what time), with its verdict and its max bid. `bids`: the last bid seen
+ *  on each has its column, as on the board of an online sale. */
+function HallRow({
+  k,
+  car: c,
+  run,
+  when,
+  passed = false,
+  bids = false,
+}: {
+  k: string;
+  car: Car | null;
+  run: number | null;
+  when: string;
+  passed?: boolean;
+  bids?: boolean;
+}) {
+  const { t, f, canSee } = useApp();
+  const bid = c?.hall?.bid ?? null;
   return (
     <Locked on={!!c && !canSee(c.id)}>
-      <li className={cx('rrow rrow--hall', passed && 'is-closed')} data-k={k}>
+      <li className={cx('rrow', !bids && 'rrow--hall', passed && 'is-closed')} data-k={k}>
         <span className="rrow__when num">{when}</span>
         <span className="rrow__img">{c && <CarPhoto car={c} />}</span>
         <span className="rrow__name">
@@ -291,6 +317,12 @@ function HallRow({ k, car: c, run, when, passed = false }: { k: string; car: Car
             t('hb.car', { n: run ?? '–' })
           )}
         </span>
+        {bids && (
+          <span className="rrow__bid num">
+            {bid !== null && <span className="sr">{t('hb.lastBid')} </span>}
+            {bid !== null ? f.aed(bid) : '—'}
+          </span>
+        )}
         {c ? <MiniVerdict car={isNoBid(c) ? atMaxBid(c) : c} unknown={!c.bid} words /> : <span className="rmv is-none">{t('hb.unknownShort')}</span>}
       </li>
     </Locked>

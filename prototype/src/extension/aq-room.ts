@@ -6,8 +6,7 @@
 // row under the lot number's. No button of the room is ever touched.
 
 import { meterIn, word, type AqSeen } from './aq-read';
-import type { Room } from './messages';
-import { latinDigits, roomAmount, wholeIn } from './room';
+import { latinDigits, roomAmount, wholeIn, type Room } from './room';
 
 const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 

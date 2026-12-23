@@ -20,7 +20,7 @@ import type { OkAd } from './okcom.ts';
 import { readCells, readReport, REPORT_READER_VERSION } from './report.ts';
 import { carsShort } from './short.ts';
 import type { PullResult, ResalePull, Store } from './store.ts';
-import { awClosesDue, awKeepLastBids, pullWataneya as readWataneya, readAwCloses } from './wataneya.ts';
+import { awBidsDue, awClosesDue, awKeepLastBids, pullWataneya as readWataneya, readAwBids, readAwCloses } from './wataneya.ts';
 import type { AwCloses, AwPull, AwSide } from './wataneya.ts';
 
 /** What the engine tells its owner, once the store holds it. A hook that throws is written in the log and changes nothing. */
@@ -43,6 +43,8 @@ export interface Hooks {
   wataneya?: (res: AwPull) => void;
   /** Its cars about to close, or just closed, were read for their last bid. */
   closes?: (res: AwCloses) => void;
+  /** The highest bid of one of its cars went up, read again in its last hours. */
+  awBid?: () => void;
 }
 
 export type Log = (msg: string) => void;
@@ -71,6 +73,8 @@ const OK_TELL_EVERY = 25;
 /** How often the closes of Al Wataneya's cars are looked at: nothing is asked when none is near or just past. */
 const AW_CLOSES_EVERY_MS = 20_000;
 const SIDES: AwSide[] = ['before', 'after'];
+/** After a reading of its cars' bids that the site did not answer, the next one waits. */
+const AW_BIDS_WAIT_MS = 5 * 60_000;
 
 const nowIso = () => new Date().toISOString();
 
@@ -114,6 +118,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let closesTask: Promise<void> | null = null;
   /** After a reading of closes that ended on a failure, the next one waits, each side of the closes on its own (readCloses). */
   const closesWait: Record<AwSide, { until: number; failed: number }> = { before: { until: 0, failed: 0 }, after: { until: 0, failed: 0 } };
+  /** When the bid of each car near its close was last asked for, and until when the next reading of the bids waits (readBids). */
+  const bidsAsked = new Map<number, number>();
+  let bidsWait = 0;
   let lastAwAt: string | null = store.lastAwPullAt();
   // The average prices by model, one file on a site of their own.
   let averagesPausedUntil = 0;
@@ -409,12 +416,32 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     tell(hooks.closes, res);
   }
 
-  /** The same between two readings of Al Wataneya: within one, they come before each vehicle. */
+  /** Reads again the highest bids of the cars that close within three hours, when due (wataneya.ts readAwBids). */
+  async function readBids(): Promise<void> {
+    const t0 = Date.now();
+    if (t0 < bidsWait || !awBidsDue(store, t0, bidsAsked).length) return;
+    const res = await readAwBids(store, {
+      say,
+      asked: bidsAsked,
+      between: readCloses,
+      onUp: () => tell(hooks.awBid),
+      // An ordinary reading waits for this one to end: it goes on after it.
+      stopping: () => stopping || awTask !== null,
+    });
+    if (res.stopped) bidsWait = Date.now() + AW_BIDS_WAIT_MS;
+    say(
+      `wataneya bids: ${res.read} cars read near their close · ${res.up} went up${res.mute ? ` · ${res.mute} told nothing` : ''}` +
+        `${res.failed ? ` · ${res.failed} failed${res.stopped ? `, stopped: ${res.stopped}` : ''}` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`,
+    );
+  }
+
+  /** The closes due, then the bids to read again, between two readings of Al Wataneya: within one, the closes come before each vehicle. */
   function pullCloses(): Promise<void> {
     if (awTask || Date.now() < awPausedUntil) return Promise.resolve();
     closesTask ??= (async () => {
       try {
         await readCloses();
+        await readBids();
       } catch (err) {
         awFailed(err);
       } finally {

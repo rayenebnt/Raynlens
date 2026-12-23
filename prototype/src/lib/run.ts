@@ -3,9 +3,10 @@
 // ends current). Without the server, a replay: the Emirates Auction sale the collector last followed, from its bids and
 // ends as they were recorded (data/tape.json, written with the snapshot), at their own pace, labelled as such.
 //
-// Only Emirates Auction publishes its bids as they come. Marhaba sells in its hall, and its live room needs an account: the
-// site follows the car on its block, as the extension sees it in the room of whoever has one open (lib/halls.ts), not its
-// bids. Al Wataneya shows each vehicle's highest bid on its own page only, which Raynlens reads every hour.
+// Only Emirates Auction publishes its bids as they come. Marhaba and Al Qaryah sell in their halls, and their live rooms need
+// an account: the site follows the car on the block and its bid, as the extension sees them in the room of whoever has one
+// open (lib/hall-now.ts, screens/HallRun.tsx). Al Wataneya shows each vehicle's highest bid on its own page only, which Raynlens
+// reads every hour, then every few minutes before its close.
 
 import { useRef, useSyncExternalStore } from 'react';
 import { carAt, carOf, type Car } from './car';

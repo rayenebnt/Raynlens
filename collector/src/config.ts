@@ -66,7 +66,7 @@ export const config = {
   awEverySec: num('AW_EVERY_S', 1800),
   /** AW_MAX_AGE_H: the data of a vehicle whose offers are not open yet are read again after this many hours (new photos, a report). */
   awMaxAgeH: num('AW_MAX_AGE_H', 24),
-  /** AW_BID_EVERY_MIN: the data of a vehicle on offer, and so its highest bid, are read again after this many minutes; half as long in its last three hours. */
+  /** AW_BID_EVERY_MIN: the data of a vehicle on offer, and so its highest bid, are read again after this many minutes; more often in its last three hours (wataneya.ts awBidDue). */
   awBidEveryMin: num('AW_BID_EVERY_MIN', 60),
   /** EA_DB: the SQLite database file. */
   dbPath: process.env.EA_DB ?? fileURLToPath(new URL('../data/emirates-auction.db', import.meta.url)),

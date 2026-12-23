@@ -1,5 +1,27 @@
-// What the readers of the houses' live rooms share (Marhaba's in content.ts, Al Qaryah's in aq-room.ts): the figures of a
-// page, in the digits and the way of writing numbers of whoever has it open.
+// What the readers of the houses' live rooms share (Marhaba's in content.ts, Al Qaryah's in aq-room.ts): what is read of a
+// room, and the figures of a page, in the digits and the way of writing numbers of whoever has it open.
+
+/** A sale of a house's live room (Marhaba's, Al Qaryah's), as its page shows it: the branch its header names; the car on the
+ *  block, by its run number, and its name and year as the room writes them; the highest bid; the cars it lists next (Marhaba's
+ *  "Upcoming Vehicles"), in their order. The amount is null when the room shows none, or in another currency than the dirham
+ *  (Marhaba's sales in Oman are in rials: `aed` false). Nothing else of the room is read: neither who bids nor the visitor's
+ *  own bids. */
+export interface Room {
+  branch: string | null;
+  /** Al Qaryah: which of its lanes, "lane-a". */
+  lane: string | null;
+  run: number | null;
+  /** The car's own number at the house, when the room gives it (Al Qaryah's lot number). */
+  lot: number | null;
+  name: string | null;
+  year: number | null;
+  amount: number | null;
+  /** The room's amounts are in dirhams; false in another currency; null when no amount could be read. */
+  aed: boolean | null;
+  /** The cars to come, by their numbers at the house (that of their page); `whole`: as many as the room counts. */
+  next: number[];
+  whole: boolean;
+}
 
 /** Arabic-Indic and Persian digits as Latin ones. */
 export const latinDigits = (text: string) =>

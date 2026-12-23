@@ -83,11 +83,12 @@ export const carsOfSale = (s: Sale) => byKey.get(s.key) ?? [];
 
 /**
  * How many cars of a sale have no price yet, and so no verdict, but are worth a bid (lib/car.ts isNoBid) and can still
- * be bought. In a live sale, a few cars without a starting price say nothing of the others: counted when none has one.
+ * be bought. In a live sale, a few cars without a starting price say nothing of the others: counted when none has one (a bid
+ * in the hall, once the sale goes, is not one).
  */
 export function toBid(s: Sale, now: number): number {
   const cars = carsOfSale(s);
-  if (s.hall && cars.some((c) => c.bid > 0)) return 0;
+  if (s.hall && cars.some((c) => c.bid > 0 && c.hall?.bid == null)) return 0;
   return cars.filter((c) => isNoBid(c) && c.later.maxBid > 0 && isOpen(c, now)).length;
 }
 

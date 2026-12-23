@@ -8,9 +8,10 @@
 //                      main photo, and the minimum and highest bids when the auction shows them
 //   a vehicle's data   its own facts (body, fuel, cylinders, doors, colour), the buyer's fee and VAT, its photos, the
 //                      link of its report, and its highest bid: read once, again when the lists show a change, then
-//                      every day; those of a car, the only kind the site shows, every hour while it is on offer, every
-//                      half hour in its last three hours (awDataDue), and in the last minutes before its close and just
-//                      after it (awCloseDue), as its last bid is given nowhere else
+//                      every day; those of a car, the only kind the site shows, every hour while it is on offer
+//                      (awDataDue), every ten minutes in its last three hours, then every five in the last half hour
+//                      (awBidDue), and in the last minutes before its close and just after it (awCloseDue), as its last
+//                      bid is given nowhere else
 //   its report         a Tasjeel inspection, when Al Wataneya published one rather than its generic certificate: read
 //                      once (awreport.ts)
 //
@@ -331,7 +332,7 @@ export interface AwOptions {
   now?: () => Date;
   /** The data of a vehicle whose offers are not open yet, or that is no car, are read again after this many hours. */
   maxAgeH?: number;
-  /** The data of a car on offer are read again after this many minutes; half as long in its last three hours. */
+  /** The data of a car on offer are read again after this many minutes; its bid more often in its last three hours (readAwBids). */
   bidEveryMin?: number;
   /** Vehicles whose data are read at most. */
   limit?: number;
@@ -341,21 +342,19 @@ export interface AwOptions {
   between?: () => Promise<void>;
 }
 
-/** A vehicle's last three hours, when its data are read twice as often. */
-export const AW_LAST_HOURS_MS = 3 * 3_600_000;
 /** How much sooner than its time a vehicle's data are read: readings come every half hour, and one just short of the hour would wait for the next. */
 const AW_EARLY_MS = 10 * 60_000;
 
 /**
- * Whether a vehicle's data are due at `now`: never read; a car on offer read more than `bidEveryMin` ago (half that in its
- * last three hours), for its highest bid; read more than `maxAgeH` ago when its offers are not open yet, for new photos or
- * a report, or when it is no car, as the site does not show it. Never once its offers closed.
+ * Whether a vehicle's data are due at `now`: never read; a car on offer read more than `bidEveryMin` ago, for its highest
+ * bid; read more than `maxAgeH` ago when its offers are not open yet, for new photos or a report, or when it is no car, as
+ * the site does not show it. Never once its offers closed.
  */
 export function awDataDue(k: Omit<AwDue, 'lot' | 'objectId' | 'auctionId'>, now: number, bidEveryMin: number, maxAgeH: number): boolean {
   const ends = k.endsAt === null ? Number.NaN : Date.parse(k.endsAt);
   if (!(ends > now)) return false;
   if (k.dataAt === null) return true;
-  const every = k.upcoming || !isAwCar(k, k) ? maxAgeH * 3_600_000 : bidEveryMin * 60_000 * (ends - now <= AW_LAST_HOURS_MS ? 0.5 : 1);
+  const every = k.upcoming || !isAwCar(k, k) ? maxAgeH * 3_600_000 : bidEveryMin * 60_000;
   return now - Date.parse(k.dataAt) >= every - Math.min(AW_EARLY_MS, every / 3);
 }
 
@@ -428,10 +427,10 @@ export function awCloseDue(k: Pick<AwClose, 'endsAt' | 'dataAt' | 'told' | 'trie
   return now >= Math.max(ends + AW_AFTER_MS + k.tries * AW_AGAIN_MS, again) ? 'after' : null;
 }
 
-/** The cars whose close is to be read at `now`: those about to close first, as they cannot wait, then those that closed. */
-export function awClosesDue(store: Pick<Store, 'awClosing'>, now: number): { car: AwClose; when: AwSide }[] {
-  const cars = store
-    .awClosing(new Date(now - AW_AFTER_MAX_MS).toISOString(), new Date(now + AW_LAST_MINUTES_MS).toISOString())
+/** The cars that close, or closed, between two times. */
+const closing = (store: Pick<Store, 'awClosing'>, from: number, to: number): AwClose[] =>
+  store
+    .awClosing(new Date(from).toISOString(), new Date(to).toISOString())
     .filter((c) => isAwCar(c.listed, c.data))
     .map((c): AwClose => ({
       lot: c.listed.lot,
@@ -444,6 +443,34 @@ export function awClosesDue(store: Pick<Store, 'awClosing'>, now: number): { car
       tries: c.result?.tries ?? 0,
       triedAt: c.result?.triedAt ?? null,
     }));
+
+/** A car's last three hours, and its last half hour: how often its highest bid is then read again. */
+export const AW_LAST_HOURS_MS = 3 * 3_600_000;
+const AW_LAST_HOURS_EVERY_MS = 10 * 60_000;
+const AW_LAST_HALF_HOUR_MS = 30 * 60_000;
+const AW_LAST_HALF_HOUR_EVERY_MS = 5 * 60_000;
+
+/**
+ * Whether the highest bid of a car on offer is to be read again at `now`, so that it follows the sale: every ten minutes in
+ * its last three hours, every five in its last half hour; less often when so many `cars` close in these three hours that
+ * reading them all would take more than half of the time. `asked`: when it was last asked for, whatever the answer told.
+ */
+export function awBidDue(k: Pick<AwClose, 'endsAt' | 'dataAt'>, cars: number, now: number, asked = 0): boolean {
+  const left = Date.parse(k.endsAt) - now;
+  if (!(left > 0 && left <= AW_LAST_HOURS_MS)) return false;
+  const every = Math.max(left <= AW_LAST_HALF_HOUR_MS ? AW_LAST_HALF_HOUR_EVERY_MS : AW_LAST_HOURS_EVERY_MS, 2 * cars * AW_READ_MS);
+  return now - Math.max(asked, k.dataAt === null ? 0 : Date.parse(k.dataAt)) >= every;
+}
+
+/** The cars whose highest bid is to be read again at `now`: those that close first, first. */
+export function awBidsDue(store: Pick<Store, 'awClosing'>, now: number, asked: ReadonlyMap<number, number> = new Map()): AwClose[] {
+  const cars = closing(store, now, now + AW_LAST_HOURS_MS);
+  return cars.filter((k) => awBidDue(k, cars.length, now, asked.get(k.lot)));
+}
+
+/** The cars whose close is to be read at `now`: those about to close first, as they cannot wait, then those that closed. */
+export function awClosesDue(store: Pick<Store, 'awClosing'>, now: number): { car: AwClose; when: AwSide }[] {
+  const cars = closing(store, now - AW_AFTER_MAX_MS, now + AW_LAST_MINUTES_MS);
   const together = new Map<string, number>();
   for (const k of cars) together.set(k.endsAt, (together.get(k.endsAt) ?? 0) + 1);
   return cars
@@ -718,8 +745,83 @@ export function awKeepLastBids(store: Pick<Store, 'awShownCars' | 'saveAwResult'
   return kept;
 }
 
+/** What a reading of the bids found (readAwBids). */
+export interface AwBids {
+  /** Cars read, those among them whose highest bid went up, and those whose answer told none. */
+  read: number;
+  up: number;
+  mute: number;
+  /** Requests that failed, and why the reading was given up, the site not answering. */
+  failed: number;
+  stopped: string | null;
+}
+
+/**
+ * Reads again the highest bids that are due (awBidsDue), until none is: the amount only, never who made it. Between two
+ * readings of the lists, so that a sale's bids are followed on the site in its last hours. The closes due come first, before
+ * each car (`between`). `asked`: when each car was last asked for, kept by the caller from one reading to the next: one that
+ * fails or tells nothing waits for its turn, as any other. `onUp`: called at each bid that went up.
+ */
+export async function readAwBids(
+  store: Store,
+  o: Pick<AwOptions, 'now' | 'stopping' | 'between' | 'say'> & { asked?: Map<number, number>; onUp?: () => void } = {},
+): Promise<AwBids> {
+  const now = o.now ?? (() => new Date());
+  const stopping = o.stopping ?? (() => false);
+  const asked = o.asked ?? new Map<number, number>();
+  const res: AwBids = { read: 0, up: 0, mute: 0, failed: 0, stopped: null };
+  const reports = { reports: 0 };
+  let from = store.meta(DATA_FROM);
+  let sure = false;
+  let row = 0;
+  const next = () => awBidsDue(store, now().getTime(), asked)[0];
+  for (let car = next(); car && !stopping(); car = next()) {
+    await o.between?.();
+    if (stopping()) break;
+    // Its close came meanwhile, or was just read with those due.
+    if (Date.parse(car.endsAt) <= now().getTime() || store.awDataAtOf(car.lot) !== car.dataAt) continue;
+    const at = now().toISOString();
+    asked.set(car.lot, Date.parse(at));
+    let answer: unknown = null;
+    try {
+      if (from) answer = await askData(from, car, VEHICLE);
+      if (!sure && !readData(answer)) {
+        // No vehicle in the first answer: that address may be an old one. The car's page gives it.
+        const fresh = await dataResourceOf(store, car, VEHICLE);
+        if (fresh && fresh !== from) answer = await askData(fresh, car, VEHICLE);
+        from = fresh ?? from;
+      }
+    } catch (err) {
+      if (err instanceof Refused) throw err;
+      res.failed += 1;
+      if (++row < AW_FAILS) continue;
+      res.stopped = (err as Error).message;
+      break;
+    }
+    sure = true;
+    row = 0;
+    res.read += 1;
+    const data = readData(answer);
+    const bid = awToldBid(data, car.known);
+    // Never an answer that lost the bid it had.
+    if (!data || bid === undefined) {
+      res.mute += 1;
+      continue;
+    }
+    keepData(store, car, data, at);
+    if ((bid ?? 0) > (car.known ?? 0)) {
+      res.up += 1;
+      o.onUp?.();
+    }
+    await keepReport(store, car.lot, data, reports, () => now().toISOString(), o.say ?? (() => undefined)).catch((err: unknown) => {
+      if (err instanceof Refused) throw err;
+    });
+  }
+  return res;
+}
+
 /** Reads a vehicle's report, when its data name one that was not read yet. */
-async function keepReport(store: Store, lot: number, data: AwData, res: AwPull, iso: () => string, say: (msg: string) => void): Promise<void> {
+async function keepReport(store: Store, lot: number, data: AwData, res: Pick<AwPull, 'reports'>, iso: () => string, say: (msg: string) => void): Promise<void> {
   if (!data.report) return;
   const kept = store.awReportOf(lot);
   if (kept && kept.url === data.report && kept.reader >= AW_REPORT_READER_VERSION) return;

@@ -25,6 +25,7 @@ import {
   onSite,
   TENDER_DAYS,
   SAID_ABOVE,
+  judgedIn,
   sayOf,
   stopAt,
   watchOuts,
@@ -56,6 +57,7 @@ import {
   closedKey,
   endedNoBid,
   endRead,
+  hallPriceOf,
   houseName,
   houseShort,
   inHall,
@@ -66,6 +68,7 @@ import {
   pendingKey,
   priceKey,
   whenRead,
+  type HallPrice,
 } from '../../lib/house';
 import { AQ_RULES, PL_RULES } from '../../lib/guide';
 import { fcFrom, fcKm, forecastYears, sitesOf } from '../../lib/forecast';
@@ -190,14 +193,15 @@ export function Photo({ car }: { car: Car }) {
 
 // ---------------------------------------------------------------- bid and countdown
 
-/** "At the current bid of …", or for a live sale at the price its house gives: its starting price or an online pre-bid. */
+/** "At the current bid of …"; for a live sale, at the bid in the hall, the last one seen there, or the price its house gives
+ *  before it: its starting price or an online pre-bid. */
+const HALL_COSTS_AT = { bid: 'b.costsAt', last: 'tc.atLast', prebid: 'b.costsAtPrebid', start: 'b.costsAtStart' } as const satisfies Record<HallPrice, string>;
+const HALL_WIN_AT = { bid: 'fig.at', last: 'fig.atLast', prebid: 'fig.atPrebid', start: 'fig.atStart' } as const satisfies Record<HallPrice, string>;
 const costsAtKey = (car: Car) =>
   car.fixed
     ? 'pl.costsAt'
     : car.hall
-      ? priceKey(car) === 'h.prebid'
-        ? 'b.costsAtPrebid'
-        : 'b.costsAtStart'
+      ? HALL_COSTS_AT[hallPriceOf(car)]
       : isOpen(car, Date.now())
         ? 'b.costsAt'
         : 'tc.atLast';
@@ -344,16 +348,19 @@ function TenderAfter({ car }: { car: Car }) {
 }
 
 /**
- * A car of a live sale: its price before the sale (the starting price, or a bid placed online), and when the sale starts.
- * In the hall the bids are not followed: the car comes up at its turn, the cars one after another. While the hall is
- * followed (lib/halls.ts), where the car stands in it: on the block, or so many cars before it.
+ * A car of a live sale: its price before the sale (the starting price, or a bid placed online), and when the sale starts:
+ * the car comes up at its turn, the cars one after another. While the hall is followed (lib/hall-now.ts), where the car stands
+ * in it, on the block or so many cars before it, and its bid as it is called there; then the last one seen.
  */
 function HallBox({ car }: { car: Car }) {
   const { t, f } = useApp();
   const now = useNow();
   const h = car.hall!;
   const key = priceKey(car);
-  const note = key === 'h.prebid' ? t('h.prebidNote') : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
+  const note =
+    key === 'hb.bid' || key === 'hb.lastBid' || key === 'h.prebid'
+      ? t(key === 'hb.bid' ? 'hb.bidNote' : key === 'hb.lastBid' ? 'hb.lastNote' : 'h.prebidNote')
+      : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
   const halls = useHalls();
   const place = now < hallOver(h) ? placeOf(car, halls) : null;
   const at = hallNow(car.house, h, halls);
@@ -379,7 +386,7 @@ function HallBox({ car }: { car: Car }) {
           <PriceAmount car={car} />
           <small>
             {note}
-            {car.bid > 0 && car.stepKnown && <span className="num"> · {t('h.step', { aed: f.aed(car.step) })}</span>}
+            {car.bid > 0 && car.stepKnown && key !== 'hb.lastBid' && <span className="num"> · {t('h.step', { aed: f.aed(car.step) })}</span>}
           </small>
         </dd>
       </div>
@@ -538,9 +545,7 @@ export function priceOfCost(car: Car) {
           : car.fixed
             ? 'pl.at'
             : car.hall
-              ? priceKey(car) === 'h.prebid'
-                ? 'fig.atPrebid'
-                : 'fig.atStart'
+              ? HALL_WIN_AT[hallPriceOf(car)]
               : isOpen(car, Date.now())
                 ? 'fig.at'
                 : 'fig.atLast';
@@ -699,7 +704,7 @@ function SeeCalc() {
 export function Say({ car }: { car: Valued }) {
   const { t, f } = useApp();
   const now = useNow();
-  const say = sayOf(adviceOf(car), car.bid, car.maxBid, !!car.hall, car.repairs?.basis ?? null, !isOpen(car, now), car.fixed);
+  const say = sayOf(adviceOf(car), car.bid, car.maxBid, judgedIn(car.hall), car.repairs?.basis ?? null, !isOpen(car, now), car.fixed);
   return (
     <p className={cx('say', say.stop && 'is-stop')}>
       {say.stop && <Icon name="stop" size={20} />}
@@ -800,7 +805,7 @@ export function UsualVerdict({ car, sum = false }: { car: Car & { usual: Usual }
       {!locked && (
         <p className={cx('say', past && 'is-stop')}>
           {past && <Icon name="stop" size={20} />}
-          <span>{past ? t(car.fixed ? 'pl.usOver' : car.hall ? 'us.overHall' : 'us.over', { aed: f.aed(car.bid - maxBid) }) : t(open ? 'us.say' : 'us.ended', { aed: f.aed(maxBid) })}</span>
+          <span>{past ? t(car.fixed ? 'pl.usOver' : judgedIn(car.hall) === 'before' ? 'us.overHall' : 'us.over', { aed: f.aed(car.bid - maxBid) }) : t(open ? 'us.say' : 'us.ended', { aed: f.aed(maxBid) })}</span>
         </p>
       )}
       <dl className="figs">

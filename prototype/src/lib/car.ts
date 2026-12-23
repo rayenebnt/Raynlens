@@ -71,6 +71,11 @@ export interface Hall {
   /** When the car came up on the block, and since when its turn is over, as seen in the live room (lib/lot.ts); else null. */
   up: number | null;
   done: number | null;
+  /**
+   * The highest bid on it in the hall: now, while it is on the block; the last one seen there, once its turn is over or when
+   * nobody follows the hall any more. Null when nobody saw one. Once there is one, it is the car's price (Car.bid).
+   */
+  bid: number | null;
 }
 
 /** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight. */
@@ -319,8 +324,11 @@ function hallOf(l: SnapshotLot): Hall | null {
     undated: s.undated === true,
     up: s.up ? Date.parse(s.up) : null,
     done: s.done ? Date.parse(s.done) : null,
+    bid: s.bid ?? null,
   };
 }
+/** A lot's price: the highest bid on it in the hall once one was seen, else as its house gives it. */
+const priceOf = (l: SnapshotLot): number | null => l.sale?.bid ?? l.price;
 function tenderOf(l: SnapshotLot): Tender | null {
   const s = l.tender;
   if (!s) return null;
@@ -360,7 +368,7 @@ function numOf(l: SnapshotLot): string {
 function usualOf(l: SnapshotLot, step: number): Usual | null {
   const u = l.recent?.usual;
   if (!u || l.resale.none !== 'not_enough') return null;
-  const maxBid = u.price === null ? standInPrice(l.price) : Math.floor(u.price / step) * step;
+  const maxBid = u.price === null ? standInPrice(priceOf(l)) : Math.floor(u.price / step) * step;
   return maxBid > 0 ? { maxBid, count: u.count, near: !!u.near?.length, hidden: u.price === null } : null;
 }
 
@@ -376,7 +384,8 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
         ...(l.deposit.tiers?.length ? { tiers: l.deposit.tiers } : {}),
       }
     : STANDARD_DEPOSIT;
-  const bid = l.price ?? 0;
+  const price = priceOf(l);
+  const bid = price ?? 0;
   const step = l.step ?? 100;
   const repairs = l.repairs ?? null;
   const basis: CostBasis = { fees, vat, city: l.city, repairs: repairs?.cost ?? null };
@@ -389,7 +398,7 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
   const tender = tenderOf(l);
   // A car of a live sale with no price yet, or an Al Wataneya vehicle with no bid yet: a score at a price of nothing would
   // say nothing. The value waits for the first price, and gives the highest bid to make.
-  const unpriced = (hall !== null || tender !== null || l.fixed === true) && l.price === null;
+  const unpriced = (hall !== null || tender !== null || l.fixed === true) && price === null;
   const car: Car = {
     id: keyOf(l),
     house: l.house ?? 'ea',
@@ -500,7 +509,7 @@ export function withPub(c: Car): Car {
  * length of real ones. Nothing is read from it: the verdict, the confidence and the early bid are the server's.
  */
 function standIn(l: SnapshotLot, p: Pub): ResaleValue {
-  const v = standInPrice(l.price);
+  const v = standInPrice(priceOf(l));
   const average = l.resale.average && { average: { ...l.resale.average, price: v, adjusted: v } };
   return { ...l.resale, value: v, low: Math.round(v * 0.92), high: Math.round(v * 1.08), conf: p.conf ?? 'medium', none: null, comps: [], ...average };
 }
@@ -622,6 +631,7 @@ export type SayKey =
   | 'say.thinHall'
   | 'say.overHall'
   | 'say.earlyHall'
+  | 'say.earlyBlock'
   | 'say.ended'
   | 'say.endedHall'
   | 'pl.say.good'
@@ -634,36 +644,41 @@ export type SayKey =
   | 'adv.lossRep'
   | 'adv.lossTyp';
 
+/** What a car of a live sale is judged at: its price before the sale (its bidding is still to come), or a bid in the hall. */
+export const judgedIn = (h: Pick<Hall, 'bid'> | null): 'before' | 'block' | null => (h === null ? null : h.bid === null ? 'before' : 'block');
+
 /**
  * The sentence for an advice, and the amount it says: the room left before the max bid, or how far above it the price
- * already is. A car of a live sale (`hall`) is judged at its starting price: the bidding is still to come, at the sale.
- * Once the sale is over (`over`), nothing is left to do: the verdict was that of the last price seen. A car sold without an
- * auction (`fixed`, PLC Auction): its price is to take or to leave.
+ * already is. A car of a live sale (`hall`, see judgedIn) is judged at its starting price before it: the bidding is still to
+ * come, at the sale; then at the bid in the hall, which climbs in moments, not over hours. Once the sale is over (`over`),
+ * nothing is left to do: the verdict was that of the last price seen. A car sold without an auction (`fixed`, PLC Auction):
+ * its price is to take or to leave.
  */
 export function sayOf(
   advice: Advice,
   bid: number,
   maxBid: number,
-  hall: boolean,
+  hall: 'before' | 'block' | null,
   repairs: Repairs['basis'] | null,
   over = false,
   fixed = false,
 ): { key: SayKey; aed: number; stop: boolean } {
-  if (over) return { key: fixed ? 'pl.say.ended' : hall ? 'say.endedHall' : 'say.ended', aed: 0, stop: false };
+  const before = hall === 'before';
+  if (over) return { key: fixed ? 'pl.say.ended' : before ? 'say.endedHall' : 'say.ended', aed: 0, stop: false };
   const room = maxBid - bid;
   switch (advice) {
     case 'loss':
       return { key: repairs === 'report' ? 'adv.lossRep' : repairs === 'typical' ? 'adv.lossTyp' : 'adv.loss', aed: 0, stop: false };
     case 'over':
-      return { key: fixed ? 'pl.say.over' : hall ? 'say.overHall' : 'say.over', aed: -room, stop: true };
+      return { key: fixed ? 'pl.say.over' : before ? 'say.overHall' : 'say.over', aed: -room, stop: true };
     case 'unsure':
       return { key: fixed ? 'pl.say.unsure' : 'say.unsure', aed: 0, stop: false };
     case 'early':
-      return { key: hall ? 'say.earlyHall' : 'say.early', aed: 0, stop: false };
+      return { key: before ? 'say.earlyHall' : hall === 'block' ? 'say.earlyBlock' : 'say.early', aed: 0, stop: false };
     default:
       if (room <= 0) return { key: fixed ? 'pl.say.atMax' : 'say.atMax', aed: 0, stop: false };
       if (fixed) return { key: advice === 'good' ? 'pl.say.good' : 'pl.say.thin', aed: room, stop: false };
-      return { key: advice === 'good' ? (hall ? 'say.goodHall' : 'say.good') : hall ? 'say.thinHall' : 'say.thin', aed: room, stop: false };
+      return { key: advice === 'good' ? (before ? 'say.goodHall' : 'say.good') : before ? 'say.thinHall' : 'say.thin', aed: room, stop: false };
   }
 }
 

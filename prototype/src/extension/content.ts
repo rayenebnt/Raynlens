@@ -28,12 +28,12 @@ import { aqKey, isAqRoom, isAqUrl, MOST_CARS } from './aq';
 import { readAq, type AqRead, type AqSeen } from './aq-read';
 import { hasAqRoom, isAqTranslated, readAqRooms, readAqSheets } from './aq-room';
 import { groupsOf, passStrip } from './aq-strip';
-import { hallTeller, SURE_MS } from './hall';
+import { hallTeller } from './hall';
 import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
 import { readPl, type PlRead, type PlSeen } from './pl-read';
-import { atPrebid, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
-import { isMessage, type Message, type PageInfo, type PanelAsk, type Room } from './messages';
-import { latinDigits, roomAmount, wholeIn } from './room';
+import { hallPriceIs, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
+import { isMessage, type HallBid, type Message, type PageInfo, type PanelAsk } from './messages';
+import { latinDigits, roomAmount, wholeIn, type Room } from './room';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import { isEarlyBid, sayOf, type Band, type Usual } from '../lib/car';
@@ -1081,9 +1081,7 @@ function priceOfBox(lot: LiteLot, m: Mark, onPage: number | null) {
         ? isOver(lot)
           ? 'fig.atLast'
           : 'fig.at'
-        : atPrebid(lot, onPage)
-          ? 'fig.atPrebid'
-          : 'fig.atStart';
+        : ({ last: 'fig.atLast', prebid: 'fig.atPrebid', start: 'fig.atStart' } as const)[hallPriceIs(lot, onPage)];
   return { none, price: early ?? m.bid, at, paid: atMax } as const;
 }
 
@@ -1138,6 +1136,9 @@ function profitHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
   return figHtml('fig--profit', t('v.profit'), hint, value);
 }
 
+/** A car of a live sale at its price before the sale: no bid of it was seen in the hall. */
+const beforeHall = (lot: LiteLot) => !!lot.hall && lot.hall.bid === undefined;
+
 /** The verdict in a sentence, as on the site; above the max bid, a red stop. Locked, what opens the figures. */
 function sayHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
   if (locked) return `<p class="say">${esc(t('x.lockLead'))}</p>`;
@@ -1147,7 +1148,7 @@ function sayHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
     const adv = lot.fixed ? 'pl.adv' : lot.hall ? 'h.adv' : m.unread ? 't.advUnread' : 't.adv';
     return `<p class="say">${esc(over ? t(lot.hall ? 'h.advOver' : 't.advOver') : m.maxBid <= 0 ? t('t.advNone') : t(adv, { max: f.aed(m.maxBid) }))}</p>`;
   }
-  const s = sayOf(m.advice, m.bid, m.maxBid, !!lot.hall, lot.repairsFrom, over, !!lot.fixed);
+  const s = sayOf(m.advice, m.bid, m.maxBid, !lot.hall ? null : beforeHall(lot) ? 'before' : 'block', lot.repairsFrom, over, !!lot.fixed);
   const text = esc(t(s.key, { aed: f.aed(s.aed) }));
   return s.stop ? `<p class="say is-stop">${STOP_SVG}<span>${text}</span></p>` : `<p class="say">${text}</p>`;
 }
@@ -1181,7 +1182,8 @@ function fromHtml(lot: LiteLot, m: Verdict): string {
 
 /**
  * « Mes achats », under the box's head. Once the sale is over (the lot or the bids close, the live sale starts: the
- * site's car page asks from then too), « Did you win this car? » and the way to note it, in the side panel. Once noted,
+ * site's car page asks from then too; not while the car is on the block of its hall), « Did you win this car? » and the
+ * way to note it, in the side panel. Once noted,
  * the price, the next step and its deadline, late in red and due within a day in amber, always in words too; once resold,
  * the real gain. The rest of the box stays: during a live sale, its figures are still needed.
  */
@@ -1189,7 +1191,7 @@ function wonHtml(id: string, lot: LiteLot): string {
   const b = state.buys[id];
   const now = Date.now();
   if (!b) {
-    if (now < lot.ends || lot.unsold || lot.apart) return '';
+    if (now < lot.ends || lot.unsold || lot.apart || (hallOn.on && hallOn.id === id)) return '';
     return (
       `<div class="won"><p class="won__t">${esc(t('by.wonQ'))}</p>` +
       `<button class="won__do" type="button" data-ask="won" data-car="${esc(id)}">${TROPHY_SVG}${esc(t('by.iWon'))}</button></div>`
@@ -1249,7 +1251,7 @@ function usualHtml(id: string, lot: LiteLot, usual: Usual, m: Mark, onPage: numb
   const say = locked
     ? `<p class="say">${esc(t('us.lockX'))}</p>`
     : past
-      ? `<p class="say is-stop">${STOP_SVG}<span>${esc(t(lot.fixed ? 'pl.usOver' : lot.hall ? 'us.overHall' : 'us.over', { aed: f.aed(m.bid - usual.maxBid) }))}</span></p>`
+      ? `<p class="say is-stop">${STOP_SVG}<span>${esc(t(lot.fixed ? 'pl.usOver' : beforeHall(lot) ? 'us.overHall' : 'us.over', { aed: f.aed(m.bid - usual.maxBid) }))}</span></p>`
       : `<p class="say">${esc(t(over ? 'us.ended' : 'us.say', { aed: f.aed(usual.maxBid) }))}</p>`;
   return (
     headHtml(t('us.band'), 'none') +
@@ -1338,7 +1340,7 @@ const AGAIN_MS = 3 * 60_000;
 const RETRY_MS = 30_000;
 /** What moves goes together: Al Qaryah's photos, which a list shows as they come into view, and the strip under a car a few at
  *  each turn; PLC Auction's bids, which the box follows by itself: the Raynlens site hears of them, and gets the photos. */
-const MOVES_MS = ON_PL ? 20_000 : 3_000;
+const MOVES_MS = ON_PL ? 5_000 : 3_000;
 /** The look at the page that sends those that wait. */
 let waiting = 0;
 /** The next question is the reader's own: it sends again the photos the site did not take. */
@@ -1409,9 +1411,11 @@ function sendNow() {
   askWorth();
 }
 
-/** The page is left, or its tab hidden: what waits goes now. */
-function onHidden() {
-  if (document.hidden && alive()) sendNow();
+/** The page is left, or its tab hidden: what waits goes now. Back in view: what it says may have moved meanwhile. */
+function onSeen() {
+  if (!alive()) return;
+  if (!document.hidden) schedule();
+  else if (ASKS) sendNow();
 }
 
 // ---------------------------------------------------------------- Al Qaryah: the photos of a whole sale
@@ -1546,20 +1550,90 @@ let noted = '';
 /** A car of a hall sale is noted until the end of its sale's day: it may still be bid on in the room. */
 const HALL_MS = 12 * 3_600_000;
 
-/** The car on the block of each sale of a live room, for the Raynlens server: at each change, and now and then while it
- *  stays there. Not while the browser translates the page, whose words may no longer follow the sale. */
+/** When the page is to be looked at again, whether it changes or not. */
+let againAt = 0;
+
+/** Looks at the page again in this long, unless it is to be sooner already. In a tab that is not in view, the browser holds
+ *  its timers back, up to a minute: the worker's keep the time for it, the hall does not wait. */
+function lookAgain(ms: number) {
+  const now = Date.now();
+  if (againAt > now && againAt <= now + ms) return;
+  const at = now + ms;
+  againAt = at;
+  const due = () => {
+    if (againAt !== at) return;
+    againAt = 0;
+    scan();
+  };
+  const here = () => void window.setTimeout(due, Math.max(0, at - Date.now()));
+  if (!document.hidden) return here();
+  const wake: Message = { type: 'rl:wake', ms };
+  try {
+    void (chrome.runtime.sendMessage(wake) as Promise<unknown>).then(due, here);
+  } catch {
+    // The extension went away between two looks: the next one stops.
+  }
+}
+
+/** The car on the block of each sale of a live room and its highest bid, for the Raynlens server: at each change, and now and
+ *  then while nothing moves. Not while the browser translates the page, whose words may no longer follow the sale. */
 const teller = hallTeller();
 function tellHall(house: 'mh' | 'aq', rooms: Room[]) {
-  const blocks = EXTENSION_SERVER ? teller.look(rooms) : null;
-  if (!blocks) return;
-  const news: Message = { type: 'rl:hall', house, blocks };
-  const missed = () => void window.setTimeout(schedule, teller.missed() + 50);
-  window.setTimeout(schedule, SURE_MS);
+  if (!EXTENSION_SERVER) return;
+  const { tell, again } = teller.look(rooms);
+  if (again !== null) lookAgain(again);
+  if (!tell) return;
+  const news: Message = { type: 'rl:hall', house, page: token, blocks: tell };
+  const missed = () => lookAgain(teller.missed() + 50);
   try {
     void (chrome.runtime.sendMessage(news) as Promise<unknown>).then((heard) => (heard === true ? teller.heard() : missed()), missed);
   } catch {
     // The extension went away between two looks: the next one stops.
   }
+}
+
+/** The page of a car whose sale goes on in the hall: its bid is asked for again this often, on the block, before its turn, and
+ *  once its turn is over (the hall may come back to it). */
+const ON_BLOCK_MS = 2_000;
+const TO_COME_MS = 5_000;
+const CAME_UP_MS = 60_000;
+/** The car whose bid is asked for, the bid as last said, whether it was then on the block, and until when that answer holds. */
+let hallOn: { id: string; bid: number | null; on: boolean; until: number } = { id: '', bid: null, on: false, until: 0 };
+
+/** The bid seen in the hall on a car, in the data its box is drawn from. */
+function seeBid(id: string, bid: number) {
+  const lot = lite?.lots[id];
+  if (lite && lot?.hall) lite = { ...lite, lots: { ...lite.lots, [id]: { ...lot, hall: { ...lot.hall, bid } } } };
+}
+
+/** The box on that page follows the hall too: the server says the last bid seen on the car (from whoever has the room open),
+ *  as long as its sale goes on and the page is in view. */
+function followHall(id: string, lot: LiteLot) {
+  const now = Date.now();
+  if (!EXTENSION_SERVER || !lot.hall || lot.apart || document.hidden || now < lot.ends || isOver(lot)) return;
+  if (hallOn.id !== id) hallOn = { id, bid: null, on: false, until: 0 };
+  // The data of the lots were read again: they may be a minute behind, or ahead.
+  if (hallOn.bid !== null && lot.hall.bid !== hallOn.bid) {
+    seeBid(id, hallOn.bid);
+    hallOn.until = Math.min(hallOn.until, now);
+  }
+  if (now < hallOn.until) return lookAgain(hallOn.until - now);
+  // Until the answer, which says when to ask again.
+  hallOn.until = now + RETRY_MS;
+  const ask: Message = { type: 'rl:hall-bids' };
+  void (chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Record<string, HallBid> | null>).then((cars) => {
+    if (!alive() || hallOn.id !== id) return;
+    const d = cars?.[id];
+    if (d && d.bid !== null && d.bid !== hallOn.bid) {
+      hallOn.bid = d.bid;
+      seeBid(id, d.bid);
+    }
+    hallOn.on = !!d?.on;
+    // Not among them: its turn has not come, or came a while ago, its last bid being then in the data of the lots.
+    const over = d ? d.done : !!lite?.lots[id]?.hall?.bid;
+    hallOn.until = Date.now() + (!cars ? RETRY_MS : d?.on ? ON_BLOCK_MS : over ? CAME_UP_MS : TO_COME_MS);
+    scan();
+  });
 }
 
 /** When the page was last looked at. */
@@ -1589,6 +1663,7 @@ function scan() {
     noted = id;
     if (Date.now() < lot.ends + (lot.hall ? HALL_MS : 0)) void noteSeen(id);
   }
+  if (id && lot?.hall) followHall(id, lot);
   const read = id ? readLot(id) : null;
   const cards = readCards(id);
   drawBadges(cards);
@@ -1620,9 +1695,12 @@ const ours = (n: Node) => n instanceof Element && n.hasAttribute(OWNER);
 /** The site changes its prices and pages in place: look again after each change, except our own marks coming and going. */
 const observer = new MutationObserver((records) => {
   if (records.every((r) => r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every(ours))) return;
-  // A live room in a tab that is not in view: the browser slows its timers down, up to a minute; the hall does not wait.
-  if (document.hidden && page?.kind === 'room' && Date.now() - looked > 1_000) scan();
-  else schedule();
+  // A live room in a tab that is not in view: at once, or a second after the last look.
+  if (document.hidden && page?.kind === 'room') {
+    const since = Date.now() - looked;
+    if (since >= 1_000) scan();
+    else lookAgain(1_000 - since);
+  } else schedule();
 });
 let poll = 0;
 let fresh = 0;
@@ -1667,7 +1745,7 @@ function stop() {
   if (run) run.stop = true;
   observer.disconnect();
   window.removeEventListener('resize', schedule);
-  document.removeEventListener('visibilitychange', onHidden);
+  document.removeEventListener('visibilitychange', onSeen);
   document.removeEventListener('load', schedule, true);
   window.clearInterval(poll);
   window.clearInterval(fresh);
@@ -1718,7 +1796,7 @@ async function start() {
   observer.observe(document.body, { childList: true, subtree: true, characterData: true, ...photos });
   // A window made narrower or wider, as when the side panel opens or closes: the site shows its other layout.
   window.addEventListener('resize', schedule);
-  if (ASKS) document.addEventListener('visibilitychange', onHidden);
+  document.addEventListener('visibilitychange', onSeen);
   // PLC Auction: a card's photo is told from its icons by its size, known once it is there.
   if (ON_PL) document.addEventListener('load', schedule, true);
   // Pages that change without touching the page's content, and a last look in case a change was missed.

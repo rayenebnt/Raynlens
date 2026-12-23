@@ -5,7 +5,7 @@
 
 import { cx, useApp } from '../../lib/app';
 import { basisOf, fixesOf, GONE, heavyOf, isEarly, isOpen, repairsSay, type Valued } from '../../lib/data';
-import { houseShort, priceKey } from '../../lib/house';
+import { hallPriceOf, houseShort, type HallPrice } from '../../lib/house';
 import { costLines, outlayAt, TARGET_MARGIN, type CostKey, type CostLine } from '../../lib/money';
 import type { RepairLine } from '../../lib/snapshot';
 import { Hide, Tpl, useLocked } from '../../components/lock';
@@ -42,6 +42,9 @@ export const hasSum = (car: Valued) => !(car.hall && !car.bid && !isEarly(car)) 
  * The sum. With `box`, the repairs are listed as the extension's box lists them, the others left to the full analysis;
  * without, every one.
  */
+/** The price the sum of a car of a live sale is made at. */
+const HALL_AT = { bid: 'tc.at', last: 'tc.atLast', prebid: 'tc.atPrebid', start: 'tc.atStart' } as const satisfies Record<HallPrice, string>;
+
 export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
@@ -62,9 +65,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
       : early
         ? 'tc.atMax'
         : car.hall
-          ? priceKey(car) === 'h.prebid'
-            ? 'tc.atPrebid'
-            : 'tc.atStart'
+          ? HALL_AT[hallPriceOf(car)]
           : isOpen(car, Date.now())
             ? 'tc.at'
             : 'tc.atLast';

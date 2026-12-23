@@ -51,7 +51,7 @@ export interface LiteLot {
   repairs: number | null;
   repairsFrom: Repairs['basis'] | null;
   /** Marhaba, Al Qaryah: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
-  hall?: { start: number | null; prebid: number | null };
+  hall?: { start: number | null; prebid: number | null; bid?: number };
   /** Al Wataneya, PLC Auction: its price is its highest bid. With none yet, no price to rate: it is marked at its max bid,
    *  the highest bid to make. */
   aw?: true;
@@ -158,7 +158,7 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       basis: i,
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
-      ...(c.hall ? { hall: { start: c.hall.start, prebid: c.hall.prebid } } : {}),
+      ...(c.hall ? { hall: { start: c.hall.start, prebid: c.hall.prebid, ...(c.hall.bid !== null ? { bid: c.hall.bid } : {}) } } : {}),
       ...(c.tender ? { aw: true as const } : {}),
       ...(c.fixed ? { fixed: true as const } : {}),
       ...(bidUnread(c) ? { unread: true as const } : {}),
@@ -195,17 +195,21 @@ export type Mark =
     };
 
 /**
- * The price of a car of a live sale, before it: the starting price the page shows (else the one collected), or the
- * highest bid placed online when it is higher. 0 when there is none yet.
+ * The price of a car of a live sale: the last bid seen in the hall, once there is one; before the sale, the starting price
+ * the page shows (else the one collected), or the highest bid placed online when it is higher. 0 when there is none yet.
  */
-export const hallPrice = (lot: LiteLot, start: number | null) => Math.max(start ?? lot.hall?.start ?? 0, lot.hall?.prebid ?? 0);
+export const hallPrice = (lot: LiteLot, start: number | null) => lot.hall?.bid ?? Math.max(start ?? lot.hall?.start ?? 0, lot.hall?.prebid ?? 0);
 
-/** That price is the online pre-bid, not the starting price. */
-export const atPrebid = (lot: LiteLot, start: number | null) => (lot.hall?.prebid ?? 0) > 0 && (lot.hall?.prebid ?? 0) >= (start ?? lot.hall?.start ?? 0);
+/** What that price is. */
+export function hallPriceIs(lot: LiteLot, start: number | null): 'last' | 'prebid' | 'start' {
+  if (lot.hall?.bid !== undefined) return 'last';
+  const prebid = lot.hall?.prebid ?? 0;
+  return prebid > 0 && prebid >= (start ?? lot.hall?.start ?? 0) ? 'prebid' : 'start';
+}
 
 /**
  * The price to mark a car at: the bid its page shows (else the one collected; on Al Wataneya, the highest bid, 0 with none
- * yet); for a live sale, its price before it.
+ * yet); for a live sale, its price before it, then the last bid seen in the hall.
  */
 export const priceOn = (lot: LiteLot, onPage: number | null) => (lot.hall ? hallPrice(lot, onPage) : (onPage ?? lot.bid));
 

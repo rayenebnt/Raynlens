@@ -25,16 +25,25 @@ import { HouseMark, Icon } from '../components/bits';
 import { Sheet } from '../components/chrome';
 import { CarPhoto } from '../components/CarPhoto';
 import { Roll, useFx } from '../components/fx';
+import { placeOf, useHalls } from '../lib/halls';
 import { endedNoBid, houseName, lotText } from '../lib/house';
 import { Out } from './car/parts';
 
 // « Mes achats »: a car won is noted with its price and the day the house gave the result; then each step after the
 // sale (pay, collect, papers, transfer) shows its deadline by the house's terms (lib/buys.ts), what it costs when late,
-// and a « Done » button. The car page asks « Did you win this car? » once its sale is over, or under way in the hall.
+// and a « Done » button. The car page asks « Did you win this car? » once its sale is over, or under way in the hall unless
+// its turn there is known to be now or still to come.
 // Once collected, the car can be noted resold: its real gain shows on the car, and their total above the cars.
 
-/** Whether the car can have been won by now: its lot or its bids closed, unless known to have had none, or its live sale started. */
-export const canWin = (c: Car, now: number) => GONE.has(c.id) || (c.hall ? now >= c.hall.at : now >= c.endsAt && !endedNoBid(c));
+/** On the block of its hall, or to come there: nobody has won it yet. Not known when nobody follows the hall. */
+const toSell = (c: Car) => {
+  const p = placeOf(c)?.is;
+  return p === 'now' || p === 'next';
+};
+/** Whether the car can have been won by now: its lot or its bids closed, unless known to have had none, or its live sale
+ *  started, unless its turn is known not to be over. */
+export const canWin = (c: Car, now: number) =>
+  GONE.has(c.id) || (c.hall ? now >= c.hall.at && !toSell(c) : now >= c.endsAt && !endedNoBid(c));
 
 /** What « I won it » opens: the sign-up first for a visitor, the car's price and result for an account. */
 export const wonDialog = (id: string, visitor: boolean): Dialog => (visitor ? { kind: 'signup', car: id, why: 'buy' } : { kind: 'won', car: id });
@@ -380,6 +389,7 @@ function ruleText(house: House, s: Step, t: T, f: Fmt): string {
 export function BuyBox({ car }: { car: Car }) {
   const { t, f, account, buys, open } = useApp();
   const now = useEvery(30_000);
+  useHalls();
   const b = buys[car.id];
   if (!onSite(car)) return null;
   if (!b) {

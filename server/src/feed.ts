@@ -1,9 +1,10 @@
 // The cars of the sale as the site reads them, kept current as the collector learns more. Each change gets a number, so
 // that a browser can follow them one by one, and catch up after losing its connection for a moment:
-//   bid    a new bid on a lot: its price, its number of bids and its end, which a late bid pushes back
-//   lots   lots that appeared or changed (a description, a resale value, an inspection report read, a lot that closed),
-//          and lots to drop
-//   reload too much changed at once: read all the lots again
+//   bid      a new bid on a lot: its price, its number of bids and its end, which a late bid pushes back
+//   hallbid  a new bid on the car on the block of a sale in the hall (halls.ts): the amount
+//   lots     lots that appeared or changed (a description, a resale value, an inspection report read, a lot that closed),
+//            and lots to drop
+//   reload   too much changed at once: read all the lots again
 import type { AqCar } from '../../collector/src/alqaryah.ts';
 import { indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
 import { keptAverages } from '../../collector/src/gccdeals.ts';
@@ -22,6 +23,8 @@ import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 
 export type Change =
   | { type: 'bid'; id: number; price: number | null; bids: number; endsAt: string | null }
+  /** `id`: the car's key (keyOf); `bid`: AED (HallSale.bid). */
+  | { type: 'hallbid'; id: string; bid: number }
   /**
    * `drop`: lots withdrawn before their end, or closed long enough ago to leave the sale; Emirates Auction's by their
    * number, Marhaba's as "mh-<number>" (sold, gone from its site, or their sale passed), Al Wataneya's as "aw-<lot>"
@@ -262,6 +265,12 @@ export function createFeed(
       touch(id);
     },
 
+    /** The highest bid of a car of Al Wataneya went up: its cars alone are looked at again. */
+    awBid(): void {
+      const changed = awViews().filter(put);
+      if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
+    },
+
     /** A bid from the live channel, already in the store. Lots the sale does not show (not cars, not known yet) are left. */
     bid(b: BidUpdate): void {
       const lot = lots.get(String(b.id));
@@ -323,13 +332,20 @@ export function createFeed(
       return [...lots.values()].filter((l) => l.house === house && l.sale);
     },
 
-    /** What is seen now of a house's cars in the hall (halls.ts), as the store knows it too. */
+    /** What is seen now of a house's cars in the hall (halls.ts), as the store knows it too. A car whose bid alone moved goes
+     *  out as that bid: during a sale, that is most of what happens. */
     seenInHall(house: 'mh' | 'aq', cars: HallCar[]): void {
       const changed = cars.flatMap((c) => {
-        const lot = lots.get(`${house}-${c.car}`);
-        if (lot?.sale?.id !== c.sale) return [];
-        const v = { ...lot, sale: saleSeen(lot.sale, c) };
-        return put(v) ? [v] : [];
+        const id = `${house}-${c.car}`;
+        const lot = lots.get(id);
+        const was = lot?.sale;
+        if (was?.id !== c.sale) return [];
+        const sale = saleSeen(was, c);
+        const v = { ...lot!, sale };
+        if (!put(v)) return [];
+        if (!sale.bid || sale.bid === was.bid || sale.run !== was.run || sale.up !== was.up || sale.done !== was.done) return [v];
+        emit({ type: 'hallbid', id, bid: sale.bid });
+        return [];
       });
       if (changed.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
       else if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });

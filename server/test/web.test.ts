@@ -356,8 +356,8 @@ test('estimates asked too often from one address of the network wait; the access
     assert.equal((await ask(body, {}, there)).status, 401);
     const one = { 'X-Raynlens-Key': 'K7QM-2XPF', 'X-Forwarded-For': '192.0.2.1' };
     const seen: number[] = [];
-    for (let i = 0; i < 12; i++) seen.push(...(await Promise.all(Array.from({ length: 51 }, () => ask(body, one, there).then(async (r) => (await r.text(), r.status))))));
-    assert.equal(seen.filter((s) => s === 200).length, 600);
+    for (let i = 0; i < 12; i++) seen.push(...(await Promise.all(Array.from({ length: 101 }, () => ask(body, one, there).then(async (r) => (await r.text(), r.status))))));
+    assert.equal(seen.filter((s) => s === 200).length, 1_200);
     assert.equal(seen.filter((s) => s === 429).length, 12);
     assert.equal((await ask(body, { ...one, 'X-Forwarded-For': '192.0.2.2' }, there)).status, 200, 'another address does not wait');
   } finally {
@@ -378,13 +378,20 @@ test('the car on the block of a hall is sent by the extension with the access co
   const tell = (body: string, headers: Record<string, string> = { 'X-Raynlens-Key': 'K7QM-2XPF' }) =>
     fetch(`${there}/api/hall`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', ...headers } });
   const said = JSON.stringify({ house: 'aq', blocks: [{ run: 5, lot: 900001, age: 12_000 }] });
+  const bid = JSON.stringify({ house: 'aq', page: 'k3x9ab', blocks: [{ run: 5, lot: 900001, age: 13_000, bid: 21_500, bidAge: 100 }] });
   const ctl = new AbortController();
   try {
     assert.equal((await tell(said, {})).status, 401);
     assert.equal((await tell('{')).status, 400);
     assert.equal((await tell(JSON.stringify({ house: 'ea', blocks: [{ run: 5, age: 0 }] }))).status, 400);
     assert.equal((await tell(JSON.stringify({ house: 'aq', blocks: 'x'.repeat(31_000) }))).status, 413);
-    assert.equal((await fetch(`${there}/api/hall`, { headers: { 'X-Raynlens-Key': 'K7QM-2XPF' } })).status, 404);
+    // What the boxes on the cars' own pages ask for: one list, the same for all, for who has the access code.
+    const seen = async (headers: Record<string, string> = { 'X-Raynlens-Key': 'K7QM-2XPF' }) => {
+      const r = await fetch(`${there}/api/hall`, { headers });
+      return [r.status, r.headers.get('cache-control'), await r.json()];
+    };
+    assert.deepEqual(await seen({}), [401, 'no-store', { error: 'key' }]);
+    assert.deepEqual(await seen(), [200, 'no-store', { cars: {} }]);
 
     const live = await fetch(`${there}/api/live?key=K7QM-2XPF`, { signal: ctl.signal });
     const reader = live.body!.getReader();
@@ -396,7 +403,14 @@ test('the car on the block of a hall is sent by the extension with the access co
     await until(/event: halls\ndata: \{"halls":\[\]\}\n\n/);
     const res = await tell(said);
     assert.deepEqual([res.status, await res.json()], [200, { taken: 1 }]);
+    assert.deepEqual((await seen())[2], { cars: { 'aq-900001': { bid: null, on: true, done: false } } });
     await until(/event: halls\ndata: \{"halls":\[\{"house":"aq",.*"run":5,"id":900001,.*"lost":false,"next":\[\]\}\]\}\n\n/);
+    // Its bids go to the same followers, and to who comes after.
+    assert.equal((await tell(bid)).status, 200);
+    await until(/event: hallbid\ndata: \{"id":"aq-900001","bid":21500\}\n\n/);
+    const lots = (await (await fetch(`${there}/api/lots?key=K7QM-2XPF`)).json()) as { lots: { id: number; sale?: { bid?: number } }[] };
+    assert.equal(lots.lots.find((l) => l.id === 900001)?.sale?.bid, 21_500);
+    assert.deepEqual((await seen())[2], { cars: { 'aq-900001': { bid: 21_500, on: true, done: false } } });
     // A room of no sale the site has: nothing changes.
     assert.deepEqual(await (await tell(JSON.stringify({ house: 'mh', blocks: [{ run: 5, age: 0 }] }))).json(), { taken: 0 });
   } finally {

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import type { Band, Car, Hall, House, Specs } from '../lib/data';
 import { cx, useApp } from '../lib/app';
 import { clock, useNow } from '../lib/time';
@@ -471,6 +471,30 @@ export function BidAmount({ car, as: As = 'b', className, loose }: { car: Car; a
     <As key={car.bid} className={cx(className, freshBid(car.id) && 'fresh')}>
       {loose ? looseAed(f.aed(car.bid)) : f.aed(car.bid)}
     </As>
+  );
+}
+
+/**
+ * The bid on the car on the block of a hall: lit a moment each time it moves, with how much the last one added, as on the
+ * board of an online sale (screens/Run.tsx). One per car: give it the car's key.
+ */
+export function BidNow({ amount }: { amount: number }) {
+  const { f } = useApp();
+  const seen = useRef<{ amount: number; before: number | null }>({ amount, before: null });
+  if (seen.current.amount !== amount) seen.current = { amount, before: seen.current.amount };
+  const { before } = seen.current;
+  // New elements at each new amount, so that the light starts again.
+  return (
+    <>
+      <b key={amount} className={cx('num', before !== null && 'fresh')}>
+        {f.aed(amount)}
+      </b>
+      {before !== null && amount > before && (
+        <span key={`+${amount}`} className="rup num">
+          {f.signed(amount - before)}
+        </span>
+      )}
+    </>
   );
 }
 

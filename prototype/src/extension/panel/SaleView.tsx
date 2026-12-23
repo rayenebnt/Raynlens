@@ -1,9 +1,9 @@
 // A sale in the hall (Marhaba's, Al Qaryah's), followed in the side panel: its cars in their run order, each with its max
 // bid and what it costs in all; the car selling now marked; the reader's own cars counted down. With the house's live room
 // open, the mark and the amount follow the room on their own (Block): the room's run number and the car it names, matched to
-// the sale and to the car Raynlens has at that number. With the room open at someone else's only, the mark follows it all the same,
-// through the Raynlens server (lib/halls.ts), and the reader types the amount. Else the reader moves the mark, a tap on the
-// car selling or a car at a time. It is kept per sale, so that the panel can be closed and opened again.
+// the sale and to the car Raynlens has at that number. With the room open at someone else's only, both follow it all the same,
+// through the Raynlens server (lib/hall-now.ts). Else the reader moves the mark, a tap on the car selling or a car at a time,
+// and types the amount. The mark is kept per sale, so that the panel can be closed and opened again.
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
@@ -14,10 +14,11 @@ import { houseShort, pastEndText } from '../../lib/house';
 import type { House } from '../../lib/snapshot';
 import { spellingsOf } from '../../lib/makes';
 import { useEvery } from '../../lib/time';
-import { Icon, SpecsTag, VerdictTag } from '../../components/bits';
+import { BidNow, Icon, SpecsTag, VerdictTag } from '../../components/bits';
 import { Locked } from '../../components/lock';
 import { LiveBand, LiveComps, LiveGauge, LivePay, LiveRepairs, LiveTiles } from '../../screens/Run';
-import type { Block, Room } from '../messages';
+import type { Block } from '../messages';
+import type { Room } from '../room';
 
 /** Whether the figures of a car show to the reader (their plan, the example, the free analysis's car). */
 export type Sees = (id: string) => boolean;
@@ -200,11 +201,12 @@ function carOfBlock(cars: Car[], block: Block | null): Car | null {
   return block.run !== null ? (cars.find((c) => runOf(c) === block.run) ?? null) : null;
 }
 
-/** The car on the block as the Raynlens server says it, from the room someone else has open: no amount with it, and of a car
- *  Raynlens does not have, its make at most. Null while nobody follows the hall. */
+/** The car on the block as the Raynlens server says it, from the room someone else has open: its amount comes with the car
+ *  itself (Hall.bid), but for a car Raynlens does not have, of which it gives the make at most. Null while nobody follows the
+ *  hall. */
 const blockTold = (h: HallNow | null): Block | null =>
   h && !h.lost
-    ? { id: blockId(h), run: h.run, amount: null, name: h.id === null ? (h.make ?? '') : null, year: h.year, next: h.next.map((n) => `${h.house}-${n}`) }
+    ? { id: blockId(h), run: h.run, amount: h.bid, name: h.id === null ? (h.make ?? '') : null, year: h.year, next: h.next.map((n) => `${h.house}-${n}`) }
     : null;
 
 // ---------------------------------------------------------------- the view
@@ -243,6 +245,9 @@ export function SaleView({
   // A car the room shows that Raynlens does not have: its run number marks the order, without figures.
   const other = from && !auto && from.run !== null && (from.id !== null || from.name != null) ? from : null;
   const current = auto ?? (other ? null : (cars.find((c) => c.id === manual) ?? null));
+  // The amount on its own: from the room beside the panel, else from the one open at someone else's.
+  const told = auto ? (block ? block.amount : (auto.hall?.bid ?? null)) : null;
+  const follows = !!auto && (!!block || told !== null);
   // The room's run number first: the page says where the sale is, whatever the run list read before it.
   const nowRun = auto ? (from?.run ?? runOf(auto)) : current ? runOf(current) : (other?.run ?? null);
   const standing = standingOf(from, current, nowRun);
@@ -341,8 +346,8 @@ export function SaleView({
         <Selling
           car={current}
           run={auto ? (from?.run ?? null) : null}
-          amount={auto && block ? block.amount : typed?.id === current.id ? typed.amount : null}
-          onType={auto && block ? undefined : (amount) => setTyped(amount === null ? null : { id: current.id, amount })}
+          amount={follows ? told : typed?.id === current.id ? typed.amount : null}
+          onType={follows ? undefined : (amount) => setTyped(amount === null ? null : { id: current.id, amount })}
           sees={sees}
           auto={!!auto}
         />
@@ -370,7 +375,7 @@ export function SaleView({
       )}
       {(room !== 'translated' || from) && (
         <p className="xs-how">
-          {t(auto || other ? (block ? 'x.sAuto' : 'x.sHall') : room === 'empty' ? 'x.sRoomWait' : 'x.sManual', { house: houseShort(cars[0]!.house, t) })}
+          {t(auto || other ? (block || follows || other?.amount != null ? 'x.sAuto' : 'x.sHall') : room === 'empty' ? 'x.sRoomWait' : 'x.sManual', { house: houseShort(cars[0]!.house, t) })}
         </p>
       )}
 
@@ -471,7 +476,7 @@ function Mine({ cars, current, nowRun, standing }: { cars: Car[]; current: Car |
 
 /**
  * The car selling now, as the site's live card shows the lot closing (screens/Run.tsx): its verdict at the amount bid; the
- * amount, as the room says it or as the reader types it (`onType`, when the page does not say); what the car costs in all
+ * amount, as the room says it or as the reader types it (`onType`, when no room says it); what the car costs in all
  * at it and the profit it leaves; where the amount stands against the max bid; the three figures the verdict rests on;
  * its repairs one by one; the cars for sale it is compared with. With no amount yet, the cost and the profit at the max
  * bid. Locked, nothing moves with a typed amount but the amount itself: the verdict is the one before the sale, and no
@@ -532,7 +537,9 @@ function Selling({
             amount !== null && (
               <div className="rnow__fig">
                 <p className="lbl">{t('x.sNow')}</p>
-                <p className="rnow__bid num">{f.aed(amount)}</p>
+                <p className="rnow__bid num">
+                  <BidNow key={car.id} amount={amount} />
+                </p>
               </div>
             )
           )}
@@ -550,7 +557,7 @@ function Selling({
 /** On the room's block, a car Raynlens does not have: its run number, its name and year as the room writes them, the
  *  amount bid; no max bid, no total cost. */
 function Elsewhere({ block }: { block: Block }) {
-  const { t, f } = useApp();
+  const { t } = useApp();
   return (
     <article className="rnow is-bare xs-sell" aria-labelledby="xs-sell-t" aria-live="polite">
       <div className="rnow__car">
@@ -570,7 +577,9 @@ function Elsewhere({ block }: { block: Block }) {
         {block.amount !== null && (
           <div className="rnow__fig">
             <p className="lbl">{t('x.sNow')}</p>
-            <p className="rnow__bid num">{f.aed(block.amount)}</p>
+            <p className="rnow__bid num">
+              <BidNow key={block.run} amount={block.amount} />
+            </p>
           </div>
         )}
         <p className="xs-sell__none">{t('x.sGhost')}</p>

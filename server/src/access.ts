@@ -14,8 +14,9 @@ import { ALONE, keyOf, type Change, type Feed, type FeedEvent } from './feed.ts'
 
 /** A lot as a viewer without a paid plan gets it: with what anyone may know of its analysis, maybe without its figures. */
 export type PubLot = SnapshotLot & { pub?: Pub };
-/** A change as such a viewer gets it: a bid with what anyone may know of the car at its new price. */
-export type PubChange = Exclude<Change, { type: 'bid' }> | (Extract<Change, { type: 'bid' }> & { pub?: Pub });
+/** A change as such a viewer gets it: a bid, online or in the hall, with what anyone may know of the car at its new price. */
+type Bid = Extract<Change, { type: 'bid' | 'hallbid' }>;
+export type PubChange = Exclude<Change, Bid> | (Bid & { pub?: Pub });
 
 /** The lot without the amount of its usual price at auction, a max bid too: how many cars it rests on stays. */
 const withoutUsual = (l: SnapshotLot): SnapshotLot =>
@@ -177,7 +178,7 @@ export function createAccess(feed: Feed, now = () => Date.now()) {
       const v = viewNow();
       let out: PubChange;
       if (e.change.type === 'lots') out = { ...e.change, lots: e.change.lots.map((l) => lotFor(l, v, open)) };
-      else if (e.change.type === 'bid') {
+      else if (e.change.type === 'bid' || e.change.type === 'hallbid') {
         const l = feed.lot(String(e.change.id));
         out = l ? { ...e.change, pub: v.pubs.get(keyOf(l)) ?? carPub(l) } : e.change;
       } else out = e.change;

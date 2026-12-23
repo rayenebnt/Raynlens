@@ -46,7 +46,7 @@ Il lit chaque site comme ses propres pages le font. Cette collecte repose sur l'
 
 Il note aussi, champ par champ, chaque modification faite par le site (table `changes`) et chaque enchère vue (table `bids`). Le site ne publie pas les prix d'adjudication passés des voitures : cet historique se construit à partir du jour où le collecteur tourne.
 
-**Al Wataneya** (`src/wataneya.ts`) n'a pas de canal en direct. Le collecteur lit ses listes toutes les 30 minutes, et la fiche de chaque voiture toutes les heures (toutes les 30 minutes dans ses trois dernières heures) ; celle des motos, bus et camions, que Raynlens n'affiche pas, une fois par jour. Une voiture qui ne répond pas attend la lecture suivante ; après cinq de suite, la lecture s'arrête là et garde ce qu'elle a lu. Le site ne publie aucun résultat, alors chaque voiture est relue autour de sa clôture :
+**Al Wataneya** (`src/wataneya.ts`) n'a pas de canal en direct. Le collecteur lit ses listes toutes les 30 minutes, et la fiche de chaque voiture toutes les heures ; celle des motos, bus et camions, que Raynlens n'affiche pas, une fois par jour. Dans les trois dernières heures d'une voiture, il relit son enchère la plus haute toutes les 10 minutes, puis toutes les 5 minutes dans la dernière demi-heure (`readAwBids`) : moins souvent quand beaucoup de voitures ferment ensemble, pour ne jamais lire plus de la moitié du temps, et toujours deux secondes entre deux demandes. Une voiture qui ne répond pas attend la lecture suivante ; après cinq de suite, la lecture s'arrête là et garde ce qu'elle a lu. Le site ne publie aucun résultat, alors chaque voiture est relue autour de sa clôture :
 - **juste avant,** dans ses dernières minutes, au plus tard que le permet le nombre de voitures qui ferment ensemble ;
 - **juste après,** une minute après la clôture, pour sa dernière enchère. Si la réponse ne dit rien (plus de fiche, plus de montant), deux nouvelles demandes suivent, à dix minutes d'écart ;
 - **une enchère déjà lue n'est jamais effacée :** la réponse d'après ne compte que si elle dit au moins autant. Le 22 décembre 2026, le site a remis le montant à zéro dès la clôture, pour toutes les voitures : c'est donc l'enchère lue juste avant qui reste, et la page dit « au moins » ;
@@ -230,7 +230,7 @@ npm test
 | `OK_MAP_EVERY_H` | 24 | Intervalle entre deux lectures de la carte d'ok.com, en heures |
 | `AVG_EVERY_H` | 168 | Intervalle entre deux lectures des prix moyens de GCC Car Deals, en heures |
 | `AW_EVERY_S` | 1800 | Intervalle entre deux lectures d'Al Wataneya (listes, puis fiches dues), en secondes |
-| `AW_BID_EVERY_MIN` | 60 | Âge maximum de la fiche d'une voiture Al Wataneya en vente, pour son enchère la plus haute, en minutes ; moitié moins dans ses trois dernières heures |
+| `AW_BID_EVERY_MIN` | 60 | Âge maximum de la fiche d'une voiture Al Wataneya en vente, pour son enchère la plus haute, en minutes ; toutes les 10 puis 5 minutes dans ses trois dernières heures |
 | `AW_MAX_AGE_H` | 24 | Âge maximum d'une fiche Al Wataneya dont les enchères ne sont pas encore ouvertes, ou qui n'est pas une voiture, en heures |
 | `RETRY_MS` | 2000 | Première attente après une requête qui échoue, en millisecondes ; les suivantes sont plus longues |
 | `EA_CDN_GAP_MS` | 250 | Écart minimum entre deux téléchargements de photos, en millisecondes |
