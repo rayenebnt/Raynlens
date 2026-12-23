@@ -16,6 +16,14 @@ function saleOf(was: AqSale | null, seen: AqSale | null, now: number): AqSale | 
   return seen.own || !was.own || (Date.parse(was.at) <= now && seen.at > was.at) ? seen : was;
 }
 
+const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** The same car under its number: its own page may word its name longer than its card, or its meter may have been corrected
+ *  (as the server tells them, collector/src/alqaryah.ts aqSameCar). A name starts with the year. */
+function sameCar(a: AqSeen, b: AqSeen): boolean {
+  const [x, y] = [flat(a.name), flat(b.name)];
+  return x.startsWith(y) || y.startsWith(x) || (!!a.odometer && a.odometer === b.odometer && x.slice(0, 4) === y.slice(0, 4));
+}
+
 export const { estimated, known } = estimates<AqSeen>({
   store: AQ_STORE,
   most: MOST_CARS,
@@ -25,10 +33,11 @@ export const { estimated, known } = estimates<AqSeen>({
   /** What only its own page says (its damage, its remarks), its sale, its photo, which a list shows as it comes into view.
    *  Not when they differ: another car under the same number. */
   whole: (seen, was, now) =>
-    was.name !== seen.name || was.odometer !== seen.odometer
+    !sameCar(was, seen)
       ? seen
       : {
           ...(seen.damage !== null || was.damage === null ? seen : was),
+          ...(seen.odometer !== null ? { odometer: seen.odometer, unit: seen.unit } : { odometer: was.odometer, unit: was.unit }),
           start: seen.start ?? was.start,
           state: seen.state.length ? seen.state : was.state,
           sale: saleOf(was.sale, seen.sale, now),

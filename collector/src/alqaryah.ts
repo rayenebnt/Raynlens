@@ -156,9 +156,16 @@ export function aqCarsOf(data: unknown, now = Date.now()): AqCar[] | null {
 }
 
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
-/** The same car seen twice under a number: the same name, and the same meter when both show it. */
-export const aqSameCar = (a: AqCar, b: AqCar): boolean =>
-  a.year === b.year && flat(a.make + a.model) === flat(b.make + b.model) && (a.odometer === null || b.odometer === null || a.odometer === b.odometer);
+/**
+ * The same car seen twice under a number. Its own page may word its name longer than its card does ("Cherokee Latitude",
+ * "Cherokee"), and its meter may have been corrected: with the year, either the name or the meter is enough.
+ */
+export function aqSameCar(a: AqCar, b: AqCar): boolean {
+  if (a.year !== null && b.year !== null && a.year !== b.year) return false;
+  if (a.odometer && a.odometer === b.odometer) return true;
+  const [x, y] = [flat(a.make + a.model), flat(b.make + b.model)];
+  return x.startsWith(y) || y.startsWith(x);
+}
 
 /** Of the sale known and the one just read, the car's: its own page has the last word, until that sale has begun. */
 function saleNow(was: AqSale | null, seen: AqSale | null, now: number): AqSale | null {
@@ -178,10 +185,13 @@ export function aqSeenAgain(was: AqCar, seen: AqCar, now: number): AqCar {
   const less = most === seen ? was : seen;
   const sale = saleNow(was.sale, seen.sale, now);
   const moved = sale !== null && was.sale !== null && sale.at !== was.sale.at;
+  // The meter as it was read last.
+  const meter = seen.odometer !== null ? seen : was;
   return {
     ...most,
-    odometer: most.odometer ?? less.odometer,
-    unit: most.unit ?? less.unit,
+    year: most.year ?? less.year,
+    odometer: meter.odometer,
+    unit: meter.unit,
     fuel: most.fuel ?? less.fuel,
     body: most.body ?? less.body,
     gearbox: most.gearbox ?? less.gearbox,

@@ -239,7 +239,29 @@ test('a car seen again: its card never takes away what its page said', () => {
   // Another car under the same number is not this one.
   const other = card({ name: '2018 HONDA Civic', odometer: 90_000 });
   assert.deepEqual(aqSeenAgain(page, other, NOW), other);
-  assert.deepEqual(aqSeenAgain(page, card({ odometer: 50_001 }), NOW).damage, null);
+  assert.deepEqual(aqSeenAgain(page, card({ name: '2018 HONDA Civic', odometer: page.odometer }), NOW).damage, null, 'another year');
+});
+
+test('the same car under two names: its page words it longer than its card, or its meter was corrected', () => {
+  const page = car({ name: '2021 JEEP Cherokee Latitude', odometer: 30_000, damage: ['Front End'] });
+  const short = card({ name: '2021 JEEP Cherokee', odometer: 30_000, sale: null });
+  assert.deepEqual(aqSeenAgain(page, short, NOW), page, 'its card takes nothing away');
+  assert.deepEqual(aqSeenAgain(short, page, NOW).damage, ['Front End']);
+  assert.equal(aqSeenAgain(short, page, NOW).model, page.model);
+  // The meter as it was read last, with its unit; two wordings, one meter.
+  const mended = aqSeenAgain(page, card({ name: '2021 JEEP Cherokee', odometer: 31_000, sale: null }), NOW);
+  assert.deepEqual([mended.odometer, mended.unit, mended.damage, mended.sale?.at], [31_000, 'mi', ['Front End'], WED]);
+  assert.deepEqual(aqSeenAgain(page, card({ name: '2021 JEEP KL Limited', odometer: 30_000, sale: null }), NOW).damage, ['Front End']);
+  assert.equal(aqSeenAgain(page, card({ name: '2021 JEEP Compass', odometer: 12_000, sale: null }), NOW).sale, null, 'neither is the same: another car');
+
+  // On the site, it stays in its sale when a list without a date shows it again.
+  const store = openStore(':memory:');
+  const later = '2026-12-23T14:20:00.000Z';
+  store.keepAqCars([card({ name: '2021 JEEP Cherokee', odometer: 30_000 })], '2026-12-23T08:00:00.000Z');
+  store.keepAqCars([car({ name: '2021 JEEP Cherokee Latitude', odometer: 30_000, damage: ['Front End'], sale: null })], later);
+  store.keepAqCars([short], later);
+  assert.deepEqual(aqShownLots(store, index, book, Date.parse(later)).map(({ view: v }) => [v.sale?.at, v.declared?.damage]), [[WED, ['Front End']]]);
+  store.close();
 });
 
 test('the cars kept: their sale, the sales before it, their photo', () => {
