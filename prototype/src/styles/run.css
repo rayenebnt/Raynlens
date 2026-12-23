@@ -916,6 +916,27 @@ body:has(.rband) .tape {
   .rnow__bid {
     font-size: 32px;
   }
+  /* no room beside the bid: what the last one added comes beside its name, so that nothing under it moves */
+  .rnow__top .rnow__fig:has(.rup) {
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 8px;
+  }
+  .rnow__top .rnow__fig:has(.rup) > .lbl {
+    white-space: nowrap;
+  }
+  .rnow__top .rnow__bid:has(> .rup) {
+    display: contents;
+  }
+  .rnow__top .rnow__bid > :not(.rup),
+  .rnow__top .rnow__fig:has(.rup) > .rnow__n {
+    grid-column: 1 / -1;
+  }
+  .rnow__top .rnow__bid > .rup {
+    grid-area: 1 / 2;
+    align-self: center;
+    margin-block: -4px;
+    font-size: 13px;
+  }
   .rnow__cd {
     font-size: 26px;
   }
@@ -960,6 +981,12 @@ body:has(.rband) .tape {
   .rreps__list li {
     padding: 8px 10px;
     font-size: 13.5px;
+  }
+}
+/* the smallest phones: no room for it beside the name either; the bid still lights up */
+@container rlive (max-width: 325px) {
+  .rnow__top .rnow__bid > .rup {
+    display: none;
   }
 }
 @media (max-width: 719px) {
