@@ -9,6 +9,8 @@ import { bidUnread, isOpen, isUsual, type Car, type Hall, type House } from './c
 import { placeOf } from './hall-now';
 import type { Fmt, T } from './i18n';
 
+export { branchText } from './branch';
+
 export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl'];
 export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW', aq: 'AQ', pl: 'PL' };
 export const houseName = (h: House, t: T) => t(`h.${h}`);
@@ -108,12 +110,3 @@ export const againText = (n: number, t: T) => (n === 2 ? t('h.again2') : n === 3
 /** A sale in the hall past its end: the one its house announces, or eight hours on when it gives none (HALL_HOURS). */
 export const pastEndText = (h: Pick<Hall, 'endsAt' | 'endSaid'>, t: T, f: Pick<Fmt, 'time'>): string =>
   h.endSaid ? t('h.saleRunsOn', { time: f.time(h.endsAt) }) : t('h.mayEndNote');
-
-/** Where a live sale takes place: in the reader's language for a branch Raynlens knows, else as the house writes it. */
-export function branchText(branch: string | null, t: T): string | null {
-  if (!branch) return null;
-  if (/saj+a'?a/i.test(branch)) return t('h.sajaa');
-  // Al Qaryah's other yard, in Industrial Area 2: "ACA - Ind 2".
-  if (/\bind(?:ustrial)?\b(?:\s*area)?\s*(?:no\.?\s*)?2\b/i.test(branch)) return t('h.ind2');
-  return branch.replace(/\s+branch$/i, '');
-}

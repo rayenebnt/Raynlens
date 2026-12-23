@@ -4,9 +4,7 @@ import type { HKey } from './i18n-house';
 export const AR_H: Record<HKey, string> = {
   'h.ea': 'الإمارات للمزادات',
   'h.mh': 'مرحبا للمزادات',
-  'h.mhShort': 'مرحبا',
   'h.aq': 'القرية للمزادات',
-  'h.aqShort': 'القرية',
   'h.label': 'دار المزاد',
   'h.lbl': 'الدار',
   'h.all': 'الكل',
@@ -38,8 +36,6 @@ export const AR_H: Record<HKey, string> = {
   'cal.liveNext': 'التالي: {house}، {when}.',
   'cal.liveNextAt': 'التالي: {house}، {day} الساعة {time}.',
   'list.saleNone': 'لم تعد في هذا المزاد سيارات ضمن هذه البيانات.',
-  'h.sajaa': 'الصجعة (الشارقة)',
-  'h.ind2': 'الصناعية 2 (الشارقة)',
   'h.oman': 'ساحة في عُمان',
   'mh.oman': 'تقيم مرحبا هذا المزاد في عُمان وبالريال: لا يتابع Raynlens إلا مزادات الإمارات.',
   'h.dayTime': '{day}، {time}',

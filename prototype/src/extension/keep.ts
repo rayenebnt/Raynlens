@@ -1,8 +1,23 @@
 /// <reference types="chrome" />
 // What the extension keeps in its storage, under these names, without the rest of the app: the worker loads it alone.
 
+import { browserLang, LANGS, type Lang } from '../lib/lang';
+
 /** The reader's choices the content script needs (state.ts). */
 export const STATE_KEY = 'rl.state';
+
+/** The language chosen in the panel; before it was ever opened, the browser's. */
+export async function readLang(): Promise<Lang> {
+  const lang = ((await chrome.storage.local.get(STATE_KEY)) as Record<string, { lang?: unknown } | undefined>)[STATE_KEY]?.lang;
+  return LANGS.includes(lang as Lang) ? (lang as Lang) : browserLang();
+}
+
+/** The reminder of the sales in the hall (reminder.ts): true once the reader turned it off, in the panel. */
+export const REMIND_OFF_KEY = 'rl.remindOff';
+/** Those sales, as the server last listed them: the panel says the next one. */
+export const SALES_KEY = 'rl.sales';
+/** Those already told (remind.ts Told). */
+export const TOLD_KEY = 'rl.told';
 
 /**
  * The extension's session with the account, from a log-in in the side panel (lib/snapshot.ts): kept apart from the state,

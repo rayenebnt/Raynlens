@@ -48,7 +48,9 @@
   "permissions": [
     "sidePanel",
     "storage",
-    "scripting"
+    "scripting",
+    "notifications",
+    "alarms"
   ],
   "host_permissions": [
     "https://www.emiratesauction.com/*",

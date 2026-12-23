@@ -12,6 +12,8 @@
 //                          (/api/live)
 //   /api/hall              (GET) the last bids seen in the halls, on the cars that came up these last minutes, for the box of
 //                          the extension on a car's own page: one list, the same for all
+//   /api/sales             the sales in the hall to come and under way, for the extension to say when one starts: the same
+//                          for all
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
@@ -496,6 +498,7 @@ export function createWeb(o: WebOptions) {
     if (p === '/api/lots') return lots(req, res, url);
     if (p === '/api/live') return live(req, res, url);
     if (p === '/api/hall') return hallBids(req, res);
+    if (p === '/api/sales') return json(req, res, 200, { sales: o.feed.hallSales() });
     if (p === '/api/status') return json(req, res, 200, o.status());
     if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not_found' });
     if (p.startsWith('/photos/lot/')) return photo(req, res, p.slice('/photos/lot/'.length));

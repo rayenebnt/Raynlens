@@ -22,6 +22,7 @@ import { EN_PAY, FR_PAY } from './i18n-pay';
 import { EN_USUAL, FR_USUAL } from './i18n-usual';
 import { EN_AVERAGE, FR_AVERAGE } from './i18n-average';
 import { EN_FORECAST, FR_FORECAST } from './i18n-forecast';
+import { EN_RM, FR_RM } from './i18n-remind';
 import { AR_CORE } from './i18n-ar-core';
 import { AR_S } from './i18n-ar-site';
 import { AR_P } from './i18n-ar-pro';
@@ -43,9 +44,10 @@ import { AR_PAY } from './i18n-ar-pay';
 import { AR_USUAL } from './i18n-ar-usual';
 import { AR_AVERAGE } from './i18n-ar-average';
 import { AR_FORECAST } from './i18n-ar-forecast';
+import { AR_RM } from './i18n-ar-remind';
+import { filler, frenchText, LOCALE, type Lang, type Vars } from './lang';
 
-export type Lang = 'en' | 'fr' | 'ar';
-export const LANGS: Lang[] = ['en', 'fr', 'ar'];
+export { LANGS, type Lang, type Vars } from './lang';
 export const isRtl = (lang: Lang) => lang === 'ar';
 
 const en = {
@@ -247,6 +249,7 @@ const en = {
   ...EN_USUAL,
   ...EN_AVERAGE,
   ...EN_FORECAST,
+  ...EN_RM,
 } as const;
 
 export type Key = keyof typeof en;
@@ -450,55 +453,26 @@ const fr: Record<Key, string> = {
   ...FR_USUAL,
   ...FR_AVERAGE,
   ...FR_FORECAST,
+  ...FR_RM,
 };
 
-// French: "e-mail" never breaks after its hyphen (a word joiner holds the two halves),
-// and : ; ? ! never start a line (a no-break space holds them to the word before).
-const french = Object.fromEntries(
-  Object.entries(fr).map(([k, v]) => [
-    k,
-    v
-      .replace(/([Ee])-mail/g, '$1-\u2060mail')
-      .replace(/ ([:;?!»])/g, '\u00a0$1')
-      .replace(/« /g, '«\u00a0'),
-  ]),
-) as Record<Key, string>;
+const french = Object.fromEntries(Object.entries(fr).map(([k, v]) => [k, frenchText(v)])) as Record<Key, string>;
 
 // Arabic: one file per English source (core, site, Pro). A percentage written in a sentence
 // ("10%") is isolated so it reads left to right, like the formatted ones (Fmt.pct).
 const arabic = Object.fromEntries(
-  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP, ...AR_H, ...AR_T, ...AR_PL, ...AR_RUN, ...AR_SIMPLE, ...AR_CRIT, ...AR_GD, ...AR_BY, ...AR_CMP, ...AR_PAY, ...AR_USUAL, ...AR_AVERAGE, ...AR_FORECAST }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
+  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP, ...AR_H, ...AR_T, ...AR_PL, ...AR_RUN, ...AR_SIMPLE, ...AR_CRIT, ...AR_GD, ...AR_BY, ...AR_CMP, ...AR_PAY, ...AR_USUAL, ...AR_AVERAGE, ...AR_FORECAST, ...AR_RM }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
 ) as Record<Key, string>;
 
-export type Vars = Record<string, string | number>;
 export type T = (key: Key, vars?: Vars) => string;
-
-/** {n|one:…|two:…|few:…|many:…|other:…}: the form for the count n, # standing for n.
- *  A zero form, where a string has one, is used for 0 in every language ("no good deals"). */
-const PLURAL = /\{(\w+)\|([^{}]*)\}/g;
 
 export function makeT(lang: Lang): T {
   const dict: Record<Key, string> = lang === 'fr' ? french : lang === 'ar' ? arabic : en;
-  const rules = new Intl.PluralRules(LOCALE[lang]);
-  return (key, vars) => {
-    const s = dict[key] ?? en[key];
-    if (!vars) return s;
-    return s
-      .replace(PLURAL, (_, k: string, body: string) => {
-        const v = vars[k] ?? '';
-        const forms = new Map(body.split('|').map((p) => [p.slice(0, p.indexOf(':')), p.slice(p.indexOf(':') + 1)]));
-        const n = typeof v === 'number' ? v : Number(String(v).replace(/[^\d.]/g, ''));
-        const form = n === 0 && forms.has('zero') ? 'zero' : rules.select(n);
-        return (forms.get(form) ?? forms.get('other') ?? '').replace(/#/g, String(v));
-      })
-      .replace(/\{(\w+)\}/g, (_, k: string) => String(vars[k] ?? ''));
-  };
+  const fill = filler(lang);
+  return (key, vars) => fill(dict[key] ?? en[key], vars);
 }
 
 // ---------------------------------------------------------------- numbers and dates
-
-// Arabic as written in the UAE, with Latin digits.
-const LOCALE: Record<Lang, string> = { en: 'en-GB', fr: 'fr-FR', ar: 'ar-AE-u-nu-latn' };
 
 export interface Fmt {
   num(n: number): string;

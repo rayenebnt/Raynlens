@@ -34,6 +34,17 @@ export type Change =
   | { type: 'lots'; lots: SnapshotLot[]; drop: (number | string)[] }
   | { type: 'reload' };
 
+/** A sale in the hall to come or under way (times in UTC). */
+export interface HallSaleAhead {
+  house: 'mh' | 'aq';
+  id: number;
+  at: string;
+  /** The end its house announces, if any. */
+  endsAt: string | null;
+  branch: string | null;
+  cars: number;
+}
+
 export interface FeedEvent {
   /** `run.seq`: the server's run, then the change's number in it. */
   id: string;
@@ -330,6 +341,20 @@ export function createFeed(
     /** The cars of a house that sells in the hall, with their sale. */
     hallCars(house: 'mh' | 'aq'): SnapshotLot[] {
       return [...lots.values()].filter((l) => l.house === house && l.sale);
+    },
+
+    /** The sales in the hall to come and under way, the first to start first, for the extension's reminder. `cars`: in the
+     *  sale, as its house says, else those the site has. */
+    hallSales(): HallSaleAhead[] {
+      const at = Date.parse(now());
+      const mh = hallSalesOf(store.mhSales(), this.hallCars('mh'), store.lastMhPullAt(), at);
+      const aq = aqSalesOf(this.hallCars('aq'), store.lastAqSeenAt(), at);
+      return (['mh', 'aq'] as const)
+        .flatMap((house) =>
+          ((house === 'mh' ? mh : aq)?.sales ?? []).map(({ id, at, endsAt, branch, cars, shown }) => ({ house, id, at, endsAt, branch, cars: cars ?? shown })),
+        )
+        .filter((s) => mhSaleOver(s, s.at) > at)
+        .sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
     },
 
     /** What is seen now of a house's cars in the hall (halls.ts), as the store knows it too. A car whose bid alone moved goes

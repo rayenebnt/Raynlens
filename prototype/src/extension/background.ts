@@ -5,8 +5,9 @@
 // the server is sent the facts of the cars they show, says what they are worth and keeps them (aq-store.ts, pl-store.ts), with
 // their photos (Al Qaryah's by their address; PLC Auction's as small copies, pl-photos.ts).
 // In a house's live room, the server is told which car is on the block, the highest bid on it, and the next ones, for its site
-// to follow the hall (hall.ts). Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor
-// anything an auction house's page says of them.
+// to follow the hall (hall.ts); as a sale in the hall starts, a notification leads to that room (reminder.ts). Nothing about
+// the reader leaves the browser: neither which lots of the sale they look at, nor anything an auction house's page says of
+// them.
 
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
@@ -22,11 +23,14 @@ import { liteOf, liteOfLots, markOn, type Lite } from './lite';
 import { askOf, ASK_KEY, isMessage, type HallBid, type PageInfo } from './messages';
 import { accountNow } from './account-now';
 import { readSession } from './keep';
+import { followed, startReminder } from './reminder';
 import { keyOf, type Band } from '../lib/car';
 import { EXTENSION_SERVER, keyHeaders, type Snapshot } from '../lib/snapshot';
 
 // The toolbar button opens the panel beside the page.
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+
+startReminder();
 
 chrome.runtime.onInstalled.addListener(() => {
   // The auction houses' pages already open get the marks now, without a reload.
@@ -85,8 +89,9 @@ async function getLite(): Promise<Lite> {
   return data;
 }
 
-/** Tells the server which car is on each block of a live room, and its highest bid; true once it heard. */
-async function tellHall(house: 'mh' | 'aq', page: string, blocks: HallBlock[]): Promise<boolean> {
+/** Tells the server which car is on each block of a live room, and its highest bid; true once it heard. A room of a sale the
+ *  site has is followed from now on. */
+async function tellHall(house: 'mh' | 'aq', page: string, blocks: HallBlock[], tabId: number): Promise<boolean> {
   if (!EXTENSION_SERVER) return false;
   const res = await fetch(`${EXTENSION_SERVER}api/hall`, {
     method: 'POST',
@@ -96,7 +101,10 @@ async function tellHall(house: 'mh' | 'aq', page: string, blocks: HallBlock[]): 
     body: JSON.stringify({ house, page, blocks }),
     signal: AbortSignal.timeout(10_000),
   });
-  return res.ok;
+  if (!res.ok) return false;
+  const { taken } = (await res.json().catch(() => ({}))) as { taken?: number };
+  if (taken) followed(house, tabId);
+  return true;
 }
 
 /** The last bids seen in the halls, by car, from the server; null when it does not answer. The same question whatever the page
@@ -132,7 +140,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     return true;
   }
   if (msg.type === 'rl:hall' && tabId !== undefined && Array.isArray(msg.blocks)) {
-    tellHall(msg.house, msg.page, msg.blocks).then(reply, () => reply(false));
+    tellHall(msg.house, msg.page, msg.blocks, tabId).then(reply, () => reply(false));
     return true;
   }
   if (msg.type === 'rl:hall-bids') {

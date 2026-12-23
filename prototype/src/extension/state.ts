@@ -3,7 +3,7 @@
 // them (it holds the account, as the site does) and copies them here, in the extension's storage, so the marks on the
 // auction houses' pages follow at once.
 
-import { LANGS, type Lang } from '../lib/i18n';
+import { browserLang, LANGS, type Lang } from '../lib/lang';
 import type { Fx, Plan } from '../lib/app';
 import { parseCriteria, type Criteria } from '../lib/criteria';
 import { parseBuys, type Buys } from '../lib/buys';
@@ -26,12 +26,6 @@ import { STATE_KEY } from './keep';
 export { readSession, SESSION_KEY, STATE_KEY, writeSession } from './keep';
 
 const PLANS: Plan[] = ['visitor', 'free', 'day', 'week', 'pro', 'merchant'];
-
-/** The browser's language when it is one of Raynlens's, else English. */
-export function browserLang(): Lang {
-  const l = (navigator.language || 'en').slice(0, 2).toLowerCase();
-  return LANGS.includes(l as Lang) ? (l as Lang) : 'en';
-}
 
 /** The extension comes with the subscriptions, added from the site: it opens signed out until the person connects their
  *  account. The panel's switch shows the plans. */
