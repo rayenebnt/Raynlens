@@ -135,6 +135,13 @@ test("the address of a car's photo, on the house's picture server only; another 
   // The settings its picture server takes, whatever they are; the photo is the same.
   for (const settings of ['320x240', 'fit-in/0x300', 'fit-in/400x225/filters:quality(80)', 'fit-in/400x225/filters:format(webp):quality(75)', '300x200/smart'])
     assert.equal(aqPhotoName(5, car({ photo: PHOTO.replace('fit-in/1200x675', settings) }).photo!), aqPhotoName(5, PHOTO), settings);
+  // Most of its photos are named without a file type; the day of the folder may have one figure.
+  for (const photo of [PHOTO.replace('.jpeg', ''), PHOTO.replace('1200x675', '400x300').replace('/19/100-myFile-200.jpeg', '/9/1700000000001-myFile-1700000000002')])
+    assert.equal(car({ photo }).photo, photo);
+  assert.notEqual(aqPhotoName(5, PHOTO.replace('.jpeg', '')), aqPhotoName(5, PHOTO.replace('-200.jpeg', '-201')));
+  // An address of it that names no photo.
+  for (const photo of ['', '/', '/fit-in/400x300', '/fit-in/400x300/', '/assets/2026/12/19', '/assets/2026/12/19/', '/assets/2026/12/19/default-car1234567'])
+    assert.equal(car({ photo: `https://d38ysq0a2r9nxs.cloudfront.net${photo}` }).photo, null, photo);
   // Another folder of it.
   const other = PHOTO.replace('assets/2026/12/19/100-myFile-200.jpeg', 'uploads/cars/A%20car%20(2).JPG');
   assert.equal(car({ photo: other }).photo, other);

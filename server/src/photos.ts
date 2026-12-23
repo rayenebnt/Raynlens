@@ -27,6 +27,16 @@ const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
 const NAME = /^(?:(mh|aw|aq)-)?(\d+)-[0-9a-f]{10}\.jpg$/;
 const houseOf = (name: string) => (NAME.exec(name)?.[1] ?? 'ea') as House;
 
+/** What a file that is no JPEG photo is, by its first bytes: to be told of it. */
+function kindOf(data: Uint8Array): string {
+  const head = Buffer.from(data.subarray(0, 12)).toString('latin1');
+  if (head.startsWith('\x89PNG')) return 'PNG';
+  if (head.startsWith('RIFF') && head.endsWith('WEBP')) return 'WebP';
+  if (head.slice(4, 8) === 'ftyp') return 'HEIC or AVIF';
+  if (head.startsWith('\xff\xd8')) return 'a JPEG that does not decode';
+  return 'another kind of file';
+}
+
 /**
  * The address of the photo shown for an Emirates Auction lot: the first front view of its page; else, before the page is
  * read, the list's photo, unless the page titles it as one that shows the VIN.
@@ -64,6 +74,8 @@ export function createPhotos(
   const failedAt = new Map<string, number>();
   /** The houses whose photo server refused one, and until when none is asked of them. */
   const paused = new Map<House, number>();
+  /** The kinds of files that are no JPEG photo, by house: each is told once. */
+  const told = new Set<string>();
   let stopping = false;
   let queue: string[] = [];
   let queued = new Set<string>();
@@ -80,7 +92,13 @@ export function createPhotos(
         fit = fitJpeg(data);
       } catch (err) {
         // Not a JPEG photo (another format, or a document): it would fail again.
-        if (houseOf(name) !== 'aw' && houseOf(name) !== 'aq') throw err;
+        const house = houseOf(name);
+        if (house !== 'aw' && house !== 'aq') throw err;
+        const kind = `${house}: ${kindOf(data)}`;
+        if (!told.has(kind)) {
+          told.add(kind);
+          say(`photos: a file that is no JPEG photo is not shown (${kind})`);
+        }
         writeFileSync(`${file}.none`, '');
         none.add(name);
         counts.none += 1;

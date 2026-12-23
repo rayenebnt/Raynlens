@@ -105,7 +105,8 @@ test("Al Qaryah's photos, at the size its pages show; a refusal by its photo ser
       if (url === cars.get(3)) throw new Refused('403');
       return { status: 200, data: painted(carLike(GRID_W * GRID_H)) };
     };
-    const open = () => createPhotos(dir, () => 'https://cdn.example/7/[w]x[h].jpg', () => {}, download, undefined, undefined, (lot) => cars.get(lot) ?? null);
+    const says: string[] = [];
+    const open = () => createPhotos(dir, () => 'https://cdn.example/7/[w]x[h].jpg', (msg) => says.push(msg), download, undefined, undefined, (lot) => cars.get(lot) ?? null);
     const photos = open();
     const nameOf = (lot: number, photo: string | null = cars.get(lot)!) => photos.spotOfAq({ lot, photo } as AqKept)?.sheet.slice('photos/lot/'.length) ?? null;
     const one = nameOf(1)!;
@@ -122,6 +123,7 @@ test("Al Qaryah's photos, at the size its pages show; a refusal by its photo ser
     const two = nameOf(2)!;
     assert.equal(await photos.get(two), null);
     assert.equal(nameOf(2), null, 'no photo to show');
+    assert.deepEqual(says, ['photos: a file that is no JPEG photo is not shown (aq: another kind of file)']);
     assert.equal(open().spotOfAq({ lot: 2, photo: cars.get(2)! } as AqKept), null, 'known after a restart too');
 
     assert.equal(await photos.get(nameOf(3)!), null);

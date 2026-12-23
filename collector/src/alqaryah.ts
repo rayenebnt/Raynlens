@@ -97,12 +97,13 @@ const AGO_MS = 2 * 86_400_000;
 export const AQ_PHOTOS = 'd38ysq0a2r9nxs.cloudfront.net';
 /**
  * A photo there. It holds each one at any size: the size and the other settings are part of the address, before the photo's
- * own path. The picture its site shows in place of a photo ("default-…") is none.
+ * own path. Most are named without a file type ("…-myFile-…"), some end in .jpeg; what they are shows once downloaded. The
+ * picture its site shows in place of a photo ("default-…") is none.
  */
 const PHOTO = new RegExp(
   `^https://${AQ_PHOTOS.replaceAll('.', '\\.')}/(?!.*(?:/\\.\\.?/|%2[ef]))` +
     '(?:(?:(?:adaptive-|full-)?fit-in|smart|-?\\d{0,4}x-?\\d{0,4}|filters:[\\w:(),.%-]{1,120})/)*' +
-    "((?:[\\w.%()+~-]{1,80}/){0,8}(?!default)[\\w.%()+~-]{1,160}\\.jpe?g)$",
+    "((?:[\\w.%()+~-]{1,80}/){0,8}(?!default)(?:[\\w.%()+~-]{1,160}\\.(?:jpe?g|png|webp)|[\\w%()+~-]{12,160}))$",
   'i',
 );
 /** What tells a photo from another, whatever the size asked: its own path. */
