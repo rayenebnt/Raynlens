@@ -423,6 +423,40 @@ test('the car on the block of a hall is sent by the extension with the access co
   assert.equal((await fetch(`${base}/api/hall`, { method: 'POST', body: said })).status, 404);
 });
 
+test('the sales in the hall to come are listed for the extension, the same for all, with the access code', async () => {
+  const at = Date.now();
+  const own = openStore(':memory:');
+  const iso = (min: number) => new Date(at + min * 60_000).toISOString();
+  own.keepAqCars([aqCarOf(aqCar(900001, { run: 5, sale: { at: iso(-60), place: 'ACA - Ind 2', own: true } }), at)!], iso(-120));
+  const sale = (id: number, start: number, over: { endsAt?: string | null; abroad?: boolean } = {}) =>
+    own.saveMhSale({ id, startsAt: iso(start), endsAt: null, branch: 'Sharjah Al Sajaa Branch', total: 80, runs: {}, ...over }, iso(-600));
+  sale(901, 30);
+  sale(1870, -90, { endsAt: iso(120) });
+  sale(1874, -14 * 60);
+  sale(1875, 90, { abroad: true });
+  const locked = createWeb({ key: 'K7QM-2XPF', feed: createFeed(own, () => null), photos, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const { port } = await locked.listen(0, '127.0.0.1');
+  const ask = (headers: Record<string, string>) => fetch(`http://127.0.0.1:${port}/api/sales`, { headers });
+  try {
+    assert.equal((await ask({})).status, 401);
+    const r = await ask({ 'X-Raynlens-Key': 'K7QM-2XPF' });
+    assert.deepEqual([r.status, r.headers.get('cache-control')], [200, 'no-store']);
+    const { sales } = (await r.json()) as { sales: { house: string; id: number; at: string; endsAt: string | null; branch: string; cars: number }[] };
+    // The first to start first; not the one long over, nor the one held abroad.
+    assert.deepEqual(
+      sales.map((s) => [s.house, s.id === 901 || s.id === 1870 ? s.id : 'its day', s.at, s.endsAt, s.branch, s.cars]),
+      [
+        ['mh', 1870, iso(-90), iso(120), 'Sharjah Al Sajaa Branch', 80],
+        ['aq', 'its day', sales[1]?.at, null, 'ACA - Ind 2', 1],
+        ['mh', 901, iso(30), null, 'Sharjah Al Sajaa Branch', 80],
+      ],
+    );
+  } finally {
+    await locked.close();
+    own.close();
+  }
+});
+
 test('with an access code, the data need it; the site keeps it in a cookie once typed in', async () => {
   mkdirSync(join(site, 'data'), { recursive: true });
   writeFileSync(join(site, 'data', 'lots.json'), '{"lots":[]}');

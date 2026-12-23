@@ -246,6 +246,30 @@
   margin-top: 8px;
 }
 
+/* the reminder of the sales in the hall (Reminder.tsx): its text lines up with its title, past the bell */
+.xp-rem {
+  padding: 10px 16px 14px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.xp-rem p {
+  padding-inline-start: 28px;
+}
+.xp-rem .ic {
+  flex: none;
+  color: var(--ink-2);
+}
+.xp-rem__next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: baseline;
+}
+.xp-rem__hint {
+  margin-top: 8px;
+}
+
 .xp-foot {
   display: grid;
   gap: 4px;

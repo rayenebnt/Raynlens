@@ -8,9 +8,9 @@ export const EN_RM = {
   'h.aqShort': 'Al Qaryah',
   'h.sajaa': 'Al Sajaa (Sharjah)',
   'h.ind2': 'Industrial Area 2 (Sharjah)',
-  // the notification: its title as the sale starts, or once it is under way
-  'rm.starts': '{house}: the hall sale is starting',
-  'rm.on': '{house}: hall sale under way',
+  // the notification: its title as the sale starts, or once it is under way (short: a browser cuts it at about 40 letters)
+  'rm.starts': '{house}: the sale is starting',
+  'rm.on': '{house}: sale under way',
   // its first line
   'rm.cars': '{n|one:# car|other:# cars}',
   'rm.since': 'Since {time}, UAE time',
@@ -36,8 +36,8 @@ export const FR_RM: Record<RmKey, string> = {
   'h.aqShort': 'Al Qaryah',
   'h.sajaa': 'Al Sajaa (Sharjah)',
   'h.ind2': 'Zone industrielle 2 (Sharjah)',
-  'rm.starts': '{house} : la vente en salle commence',
-  'rm.on': '{house} : vente en salle en cours',
+  'rm.starts': '{house} : la vente commence',
+  'rm.on': '{house} : vente en cours',
   'rm.cars': '{n|one:# voiture|other:# voitures}',
   'rm.since': 'Depuis {time}, heure des Émirats',
   'rm.goMh': 'Cliquez pour ouvrir la salle, puis laissez la page ouverte.',

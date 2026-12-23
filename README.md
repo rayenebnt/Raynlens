@@ -182,6 +182,13 @@ Elle marche aussi sur les pages de Marhaba, d'Al Wataneya, d'**Al Qaryah** et de
 
 Dans la **salle en direct de Marhaba** ou **d'Al Qaryah**, quand le visiteur l'ouvre, elle lit la voiture qui passe (numéro de passage, nom, année) et l'enchère, jamais qui enchérit ; chez Marhaba, les voitures annoncées ensuite ; chez Al Qaryah (`aq-room.ts`), le numéro de lot, qui désigne la voiture à coup sûr, et ce que sa fiche déclare (dommages, compteur…) : le serveur chiffre alors chaque réparation, pour tout le monde. À chaque changement, elle dit la voiture, son enchère (le montant seulement) et les voitures suivantes au serveur (`hall.ts`, `POST /api/hall`) : le site et le panneau avancent alors en même temps que la salle, prix compris, pour tout le monde. Il faut donc au moins une personne dans la salle avec l'extension ; sans personne, le site le dit et garde l'ordre prévu. Une page traduite par le navigateur n'est pas suivie : elle peut rester figée sur une voiture.
 
+**Un rappel au début de chaque vente en salle** (`reminder.ts`, `remind.ts`) : l'extension demande au serveur les ventes en salle à venir (`GET /api/sales`, la même demande pour tout le monde), tous les quarts d'heure et à l'heure de chacune. Quand une vente de Marhaba ou d'Al Qaryah commence, le navigateur affiche une notification. Un clic ouvre le site de la maison ; aucune page ne s'ouvre d'elle-même.
+
+- Le navigateur doit être ouvert. S'il l'est seulement plus tard, la vente est encore annoncée pendant 3 heures, « en cours ».
+- La notification reste affichée jusqu'au clic. Elle s'en va aussi dès que l'extension suit la salle dans un onglet, que le navigateur ne met alors plus en veille pour économiser la mémoire.
+- Une vente reportée d'au moins 30 minutes est annoncée à nouveau. Une vente d'Al Qaryah n'est connue qu'une fois ses voitures ajoutées au site.
+- En bas du panneau : un interrupteur, la prochaine vente et « Voir un exemple ». Il faut une extension construite avec `RAYNLENS_SERVER`.
+
 Dans le panneau, la voiture en vente montre aussi **ses réparations une par une**, avec leur prix, et **les voitures en vente auxquelles elle est comparée** : année, kilométrage, prix demandé, prix ajusté et lien vers l'annonce. Sans rapport ni dommage déclaré, ce sont les réparations les plus fréquentes des voitures inspectées de la même catégorie et du même âge, et le panneau le dit. Le tableau d'une vente d'Emirates Auction montre les mêmes lignes.
 
 Sur les pages d'Al Qaryah :
@@ -229,6 +236,7 @@ Le code :
 
 - `content.ts` et `content.css` : ce qui est ajouté sur les pages, dans des « shadow roots » pour que les styles du site et ceux de Raynlens ne se mélangent pas.
 - `background.ts` : charge les données (du serveur, ou celles de l'extension), met le score sur l'icône, ouvre le panneau.
+- `reminder.ts` : le rappel des ventes en salle (alarme et notifications du navigateur) ; `remind.ts` : quelle vente annoncer, quand et avec quels mots, sans rien du navigateur (testé dans `server/test/remind.test.ts`).
 - `panel/` et `sidepanel.html` : le panneau latéral.
 - `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts`, `mh.ts`, `aw.ts`, `aq.ts` et `pl.ts` : les adresses des maisons ; `messages.ts` : les messages entre la page, le panneau et l'extension.
 - `static/` : le manifeste, les icônes (refaites par `node scripts/extension-icons.mjs` si le logo change) et les noms de l'extension dans les trois langues.

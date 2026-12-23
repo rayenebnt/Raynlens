@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+  dueOf, isOn, LATE_MS, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesOf, toldWith, type HallSaleAhead, type Told,
+} from '../../prototype/src/extension/remind.ts';
+
+// The extension's reminder of the sales in the hall: which sale is told, when, and in which words. What the browser does with
+// them is in prototype/src/extension/reminder.ts.
+
+const MIN = 60_000;
+const HOUR = 60 * MIN;
+/** 17:00 in the UAE. */
+const START = Date.parse('2027-01-14T13:00:00.000Z');
+
+const sale = (over: Partial<HallSaleAhead> = {}): HallSaleAhead => ({ house: 'mh', id: 901, at: START, endsAt: null, branch: 'Sharjah Al Sajaa Branch', cars: 120, ...over });
+
+test('the sales the server lists are read with care, the first to start first', () => {
+  assert.deepEqual(salesOf(null), []);
+  assert.deepEqual(salesOf({ sales: [] }), []);
+  const said = { house: 'mh', id: 901, at: '2027-01-14T13:00:00.000Z', endsAt: '2027-01-14T18:00:00.000Z', branch: 'Sharjah Al Sajaa Branch', cars: 120 };
+  assert.deepEqual(
+    salesOf([
+      { ...said, id: 902, at: '2027-01-15T14:45:00.000Z', endsAt: null, branch: null, cars: null },
+      said,
+      null,
+      'mh',
+      { ...said, house: 'ea' },
+      { ...said, id: '903' },
+      { ...said, at: 'soon' },
+      { ...said, house: 'aq', id: 20270114, at: '2027-01-14T06:00:00.000Z', endsAt: '2027-01-14T05:00:00.000Z', branch: 'x'.repeat(200), cars: -4 },
+    ]),
+    [
+      { house: 'aq', id: 20270114, at: Date.parse('2027-01-14T06:00:00.000Z'), endsAt: null, branch: 'x'.repeat(60), cars: 0 },
+      sale({ endsAt: Date.parse('2027-01-14T18:00:00.000Z') }),
+      sale({ id: 902, at: Date.parse('2027-01-15T14:45:00.000Z'), branch: null, cars: 0 }),
+    ],
+  );
+});
+
+test('a sale is told once, as it starts; later too, while there is still time to go', () => {
+  const s = sale();
+  const none: Told = {};
+  assert.deepEqual(dueOf([s], none, START - 1), []);
+  assert.deepEqual(dueOf([s], none, START), [s]);
+  assert.deepEqual(dueOf([s], none, START + LATE_MS - 1), [s], 'the browser was closed until now');
+  assert.deepEqual(dueOf([s], none, START + LATE_MS), []);
+  assert.deepEqual(dueOf([sale({ endsAt: START + HOUR })], none, START + HOUR), [], 'its house said it would be over');
+  assert.deepEqual([isOn(s, START - 1), isOn(s, START), isOn(s, START + LATE_MS)], [false, true, false]);
+
+  const told = toldWith(none, [s], START);
+  assert.deepEqual(told, { 'mh-901': START });
+  assert.deepEqual(dueOf([s], told, START + 20 * MIN), []);
+  // Another house, another sale the same day: each its own.
+  const others = [sale({ house: 'aq', id: 901 }), sale({ id: 902 })];
+  assert.deepEqual(dueOf([s, ...others], told, START), others);
+});
+
+test('a sale put off is told again at its new hour; an hour read a little differently is not', () => {
+  const told = toldWith({}, [sale()], START);
+  assert.deepEqual(dueOf([sale({ at: START + 5 * MIN })], told, START + 10 * MIN), []);
+  const later = sale({ at: START + 2 * HOUR });
+  assert.deepEqual(dueOf([later], told, START + 10 * MIN), [], 'not before');
+  assert.deepEqual(dueOf([later], told, later.at), [later]);
+  assert.deepEqual(toldWith(told, [later], later.at), { 'mh-901': later.at });
+});
+
+test('what was told is forgotten after two days', () => {
+  const told = toldWith({}, [sale()], START);
+  assert.deepEqual(toldWith(told, [], START + 47 * HOUR), told);
+  const next = sale({ house: 'aq', id: 20270116, at: START + 48 * HOUR });
+  assert.deepEqual(toldWith(told, [next], next.at), { [saleKey(next)]: next.at });
+});
+
+test('the next look comes as the next sale starts, or in a quarter of an hour', () => {
+  assert.equal(nextLook([], START), START + LOOK_MS);
+  assert.equal(nextLook([sale()], START - 24 * HOUR), START - 24 * HOUR + LOOK_MS);
+  assert.equal(nextLook([sale({ at: START + HOUR }), sale()], START - 4 * MIN), START);
+  assert.equal(nextLook([sale()], START), START + LOOK_MS, 'the one just started is behind');
+  assert.equal(nextSale([sale(), sale({ id: 902, at: START + HOUR })], START)?.id, 902);
+  assert.equal(nextSale([sale()], START), null);
+});
+
+test("the notification says the house, the sale and what to do, in the reader's language", () => {
+  const plain = (s: string) => s.replace(/[\u00a0\u202f\u2060]/g, ' ');
+  const note = (s: HallSaleAhead, lang: 'en' | 'fr' | 'ar', now = s.at, sample = false) => {
+    const { title, message, button } = noteOf(s, lang, now, sample);
+    return [plain(title), ...plain(message).split('\n'), plain(button)];
+  };
+  assert.deepEqual(note(sale(), 'en'), [
+    'Marhaba: the sale is starting',
+    '120 cars · Al Sajaa (Sharjah)',
+    'Click to open the live room, then leave the page open.',
+    'Open the live room',
+  ]);
+  assert.deepEqual(note(sale({ house: 'aq', id: 20270114, branch: 'ACA - Ind 2', cars: 1 }), 'fr'), [
+    'Al Qaryah : la vente commence',
+    '1 voiture · Zone industrielle 2 (Sharjah)',
+    'Cliquez pour ouvrir le site, puis « Auctions » et « Join Live Auction ». Laissez la salle ouverte.',
+    'Ouvrir le site',
+  ]);
+  assert.deepEqual(note(sale({ cars: 3 }), 'ar').slice(0, 2), ['مرحبا: بدأ المزاد', '3 سيارات · الصجعة (الشارقة)']);
+  // Told late: since when, in the UAE's time.
+  assert.deepEqual(note(sale(), 'fr', START + 40 * MIN).slice(0, 2), ['Marhaba : vente en cours', 'Depuis 17:00, heure des Émirats · Al Sajaa (Sharjah)']);
+  // Neither its cars nor its place known: only what to do.
+  assert.deepEqual(note(sale({ cars: 0, branch: null }), 'en').slice(1), ['Click to open the live room, then leave the page open.', 'Open the live room']);
+  assert.equal(note(sale(), 'fr', START, true)[0], 'Exemple · Marhaba : la vente commence');
+});
