@@ -1181,9 +1181,9 @@ const FIRST_ROWS = 5;
 /** Rows of the comparables left to see in a locked analysis. */
 const LOCKED_ROWS = 3;
 
-export function useMore(total: number) {
+export function useMore(total: number, first = FIRST_ROWS) {
   const [all, setAll] = useState(false);
-  return { all, rows: all ? total : Math.min(total, FIRST_ROWS), toggle: () => setAll(!all), extra: total - FIRST_ROWS };
+  return { all, rows: all ? total : Math.min(total, first), toggle: () => setAll(!all), extra: total - first };
 }
 
 export function MoreButton({ more, controls }: { more: ReturnType<typeof useMore>; controls: string }) {
@@ -1837,7 +1837,7 @@ export function CostsList({ car, price }: { car: Car; price: number }) {
 }
 
 /** An identical car no longer for sale: marked sold by its site, or gone from it. */
-const goneText = (c: Comp, t: T) => (c.sold ? t('b.compSold') : c.gone ? t('b.compGone') : null);
+export const goneText = (c: Comp, t: T) => (c.sold ? t('b.compSold') : c.gone ? t('b.compGone') : null);
 
 export function CompRow({ c }: { c: Comp }) {
   const { t, f } = useApp();

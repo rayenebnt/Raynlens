@@ -44,5 +44,7 @@ export const { estimated, known } = estimates<AqSeen>({
           run: seen.run ?? was.run,
           photo: seen.photo ?? was.photo,
           url: seen.url ?? was.url,
+          // Of this very look: a card seen after the room says its sale and its price again.
+          room: seen.room,
         },
 });

@@ -43,6 +43,8 @@ export interface AqSeen {
   /** The address of its main photo, once the page has loaded it. */
   photo: string | null;
   url: string | null;
+  /** Read in the live room (aq-room.ts): its sheet there completes what the server knows of the car, by its number. */
+  room?: true;
 }
 
 /** A car of a list: what its card says, its photo, and the way to its page (its card has no address, only a button). */
@@ -64,7 +66,7 @@ const tidy = (e: Element | null | undefined) =>
     .replace(/\s+/g, ' ')
     .trim();
 /** A word of the page, or null when it says nothing. */
-const word = (s: string | null | undefined) => (s && !/^(?:n\/?a|none|null|-+)$/i.test(s) ? s : null);
+export const word = (s: string | null | undefined) => (s && !/^(?:n\/?a|none|null|-+)$/i.test(s) ? s : null);
 /** "38500", "38,500", "AED 38,500": the one amount of a text. Null with none or several. */
 function amountIn(text: string): number | null {
   const found = text.replace(/[,\u066c]/g, '').match(/\d+(?:\.\d+)?/g);
@@ -72,7 +74,7 @@ function amountIn(text: string): number | null {
   return n > 0 && n < 50_000_000 ? n : null;
 }
 /** "26129 mi": the figure of a meter and its unit. */
-function meterIn(text: string): Pick<AqSeen, 'odometer' | 'unit'> | null {
+export function meterIn(text: string): Pick<AqSeen, 'odometer' | 'unit'> | null {
   const m = /^([\d,.\u066c]+)\s*(mi|miles?|ميل|أميال|km|kms|كم|كيلومتر)\.?$/i.exec(text);
   if (!m) return null;
   const odometer = Number(m[1].replace(/\D/g, ''));

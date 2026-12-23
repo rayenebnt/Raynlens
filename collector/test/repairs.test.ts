@@ -167,6 +167,32 @@ test('lots without a report get the median of inspected cars like them', () => {
   assert.equal(typicalRepairs([])('A', 3), null);
 });
 
+test('lots without a report: what inspected cars like them needed most often', () => {
+  // Twelve cars: tyres on nine, a bumper on six, a gearbox on two only, an oil leak on four.
+  const samples: RepairSample[] = Array.from({ length: TYPICAL_MIN }, (_, i) => ({
+    cls: 'A' as const,
+    age: 12,
+    cost: 5000,
+    fixes: [
+      ...(i < 9 ? [{ op: 'tyre' as const, cost: i < 8 ? 1350 : 2700 }] : []),
+      ...(i < 6 ? [{ op: 'bumper' as const, cost: 900 }] : []),
+      ...(i < 2 ? [{ op: 'gearbox' as const, cost: 3100 }] : []),
+      ...(i < 4 ? [{ op: 'oil_leak' as const, cost: 900 }] : []),
+    ],
+  }));
+  const r = typicalOf(typicalRepairs(samples), { ...SUNNY, year: 2014 }, 2026);
+  assert.deepEqual(r?.usual, [
+    { op: 'tyre', share: 0.75, cost: 1350 },
+    { op: 'bumper', share: 0.5, cost: 900 },
+    { op: 'oil_leak', share: 0.33, cost: 900 },
+  ]);
+  assert.deepEqual(r?.lines, [], 'they are not its own repairs');
+  // Nothing known of what each car needed: the figure alone.
+  const bare = typicalOf(typicalRepairs(samples.map(({ fixes: _, ...s }) => s)), { ...SUNNY, year: 2014 }, 2026);
+  assert.equal(bare?.cost, 5000);
+  assert.equal(bare && 'usual' in bare, false);
+});
+
 test('declared damage: each place a phrase names counts, both sides take two panels, heavy damage has no price', () => {
   const car = { make: 'Nissan', model: 'Rogue', body: 'SUV' };
   const qty = (damage: string[]) => Object.fromEntries(damageRepairs(damage, ['RUN & DRIVE'], car).repairs.lines.map((l) => [l.op, l.qty]));

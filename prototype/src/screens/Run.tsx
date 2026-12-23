@@ -8,9 +8,10 @@ import { isFresh, isPushed, setRunPaused, useRun, useRunPaused, type Run, type R
 import { approx, BandChip, BandIcon, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
-import { basisText } from '../components/average';
-import { heavyWords } from './car/parts';
+import { AVERAGE_CREDIT, basisText, CREDIT_KEYS } from '../components/average';
+import { goneText, heavyWords, MoreButton, Out, useMore } from './car/parts';
 import { houseShort } from '../lib/house';
+import { RESALE_NAMES } from '../lib/lot';
 
 // The sale being played, lot by lot (lib/run.ts), shown two ways that go together:
 //   the band under the top bar, on every page but those where the board is: the next lots to close pass by, each at its
@@ -547,7 +548,8 @@ function NowCard({ lot, at, live, panel, H }: { lot: RunLot; at: number; live: b
           {!lot.unknown && (isValued(c) || isUsual(c)) && <LiveGauge car={c} closed={lot.closed} />}
           <LiveTiles car={c} />
         </div>
-        <LiveRepairs car={c} />
+        <LiveRepairs key={c.id} car={c} full={!!panel} />
+        {panel && <LiveComps key={`${c.id} comps`} car={c} />}
       </article>
     </Locked>
   );
@@ -668,16 +670,56 @@ export function LiveTiles({ car: c }: { car: Car }) {
   );
 }
 
-/** The repairs counted in the cost, one by one with what each costs; past four, the first three and how many more. */
-export function LiveRepairs({ car: c }: { car: Car }) {
+/**
+ * The repairs counted in the cost, one by one with what each costs; past four, the first three and how many more. `full`,
+ * in the side panel, whose card has no link to the car's analysis: a button shows them all; a car without a report nor
+ * declared damage gets the repairs inspected cars like it needed most often, said so; nothing to repair, said too.
+ */
+export function LiveRepairs({ car: c, full = false }: { car: Car; full?: boolean }) {
   const { t, f } = useApp();
-  const fixes = heavyOf(c).length ? [] : (c.repairs?.lines ?? []).filter((l) => l.kind === 'fix' && l.cost > 0);
-  if (!fixes.length) return null;
-  const shown = fixes.length > REPS_SHOWN ? REPS_SHOWN - 1 : fixes.length;
+  const r = heavyOf(c).length ? null : c.repairs;
+  const fixes = (r?.lines ?? []).filter((l) => l.kind === 'fix' && l.cost > 0);
+  const more = useMore(fixes.length, REPS_SHOWN);
+  const id = `live-reps-${c.id}`;
+  if (!fixes.length) {
+    if (!full || !r) return null;
+    if (r.usual?.length)
+      return (
+        <div className="rreps">
+          <p className="lbl">{t('run.usual')}</p>
+          <p className="rreps__how">{t('run.usualHow', { n: r.of ?? 0 })}</p>
+          <ul className="rreps__list">
+            {r.usual.map((u) => (
+              <li key={u.op}>
+                <span>
+                  {t(`rp.op.${u.op}`)}
+                  <small>{t('run.usualOf', { n: Math.max(1, Math.min(u.share < 1 ? 9 : 10, Math.round(u.share * 10))) })}</small>
+                </span>
+                <b className="num">
+                  <Hide>{`≈ ${f.aed(u.cost)}`}</Hide>
+                </b>
+              </li>
+            ))}
+          </ul>
+        </div>
+      );
+    if (r.lines.length || r.basis === 'typical') return null;
+    return (
+      <div className="rreps">
+        <p className="lbl">{t('run.reps')}</p>
+        <p className="rreps__how">
+          {r.basis === 'damage'
+            ? t('rp.damageNone', { house: houseShort(c.house, t) })
+            : t('rp.howNone', { date: r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—' })}
+        </p>
+      </div>
+    );
+  }
+  const shown = full ? more.rows : fixes.length > REPS_SHOWN ? REPS_SHOWN - 1 : fixes.length;
   return (
     <div className="rreps">
       <p className="lbl">{t('run.reps')}</p>
-      <ul className="rreps__list">
+      <ul className="rreps__list" id={id}>
         {fixes.slice(0, shown).map((l) => (
           <li key={l.op}>
             <span>{t(`rp.op.${l.op}`)}</span>
@@ -686,8 +728,76 @@ export function LiveRepairs({ car: c }: { car: Car }) {
             </b>
           </li>
         ))}
-        {shown < fixes.length && <li className="is-more">{t('run.repsMore', { n: fixes.length - shown })}</li>}
+        {!full && shown < fixes.length && <li className="is-more">{t('run.repsMore', { n: fixes.length - shown })}</li>}
       </ul>
+      {full && <MoreButton more={more} controls={id} />}
+    </div>
+  );
+}
+
+/** The compared cars shown at once in the live card: a forecast rests on the four closest. */
+const COMPS_SHOWN = 4;
+
+/**
+ * The cars for sale its resale value comes from, the closest first: their year and mileage, where each is for sale, the
+ * price asked and that price brought to this car's year and mileage. Each opens its listing. When the average price of the
+ * model counts, its credit.
+ */
+export function LiveComps({ car }: { car: Car }) {
+  const { t, f } = useApp();
+  const locked = useLocked();
+  const c = isValued(car) ? car : null;
+  const more = useMore(c?.comps.length ?? 0, COMPS_SHOWN);
+  const id = `live-comps-${car.id}`;
+  if (!c) return null;
+  const title = t(!c.compsTotal ? 'av.srcT' : c.forecast ? 'fc.compsCap' : 'b.compsCap');
+  if (locked)
+    return c.compsTotal ? (
+      <div className="rreps rcomps">
+        <p className="lbl">{title}</p>
+        <p className="lockline">
+          <Icon name="lock" size={16} />
+          {t(c.forecast ? 'fc.lockComps' : 'lock.comps', { n: c.compsTotal })}
+        </p>
+      </div>
+    ) : null;
+  const rows = c.comps.slice(0, more.rows);
+  if (!rows.length && !c.average) return null;
+  return (
+    <div className="rreps rcomps">
+      <p className="lbl">{title}</p>
+      {rows.length > 0 && (
+        <ul className="rreps__list" id={id}>
+          {rows.map((x) => {
+            const where = [x.model, x.variant, RESALE_NAMES[x.source], x.city, x.posted && f.monthYear(Date.parse(x.posted)), goneText(x, t)].filter(Boolean);
+            return (
+              <li key={x.id} className={cx(x.gone && 'is-gone')}>
+                <span>
+                  <Out className="rcomps__link" href={x.url}>
+                    <b className="num">
+                      <bdi>{x.year}</bdi> · <bdi>{f.km(x.km)}</bdi>
+                    </b>
+                  </Out>
+                  <small>
+                    <bdi>{where.join(' · ')}</bdi>
+                  </small>
+                </span>
+                <span className="rcomps__price num">
+                  <b>{f.aed(x.price)}</b>
+                  {x.adjusted !== x.price && <small>{t('run.adj', { aed: f.aed(x.adjusted) })}</small>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <MoreButton more={more} controls={id} />
+      {rows.length > 0 && <p className="rreps__how">{t('run.compsHow')}</p>}
+      {c.average && (
+        <p className="rreps__how">
+          <Tpl text={t('av.foot', CREDIT_KEYS)} parts={AVERAGE_CREDIT} />
+        </p>
+      )}
     </div>
   );
 }

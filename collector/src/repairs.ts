@@ -61,6 +61,17 @@ export interface Repairs {
   risks: RepairRisk[];
   /** With basis 'typical': the number of inspected cars the figures come from. */
   of?: number;
+  /** With basis 'typical': what those cars needed most often, the most frequent first. */
+  usual?: UsualRepair[];
+}
+
+/** A repair inspected cars of a class and age often need. */
+export interface UsualRepair {
+  op: RepairOp;
+  /** The part of those cars that needed it, 0 to 1. */
+  share: number;
+  /** AED: what it comes to on them, the middle one. */
+  cost: number;
 }
 
 // ---------------------------------------------------------------- the class of a car
@@ -539,11 +550,12 @@ export function repairsOf(report: Report, car: { make: string | null; model: str
 
 // ---------------------------------------------------------------- lots without a report
 
-/** An inspected car: its class, its age at the inspection and what its repairs come to. */
+/** An inspected car: its class, its age at the inspection, what its repairs come to, and those counted, one by one. */
 export interface RepairSample {
   cls: CarClass;
   age: number | null;
   cost: number;
+  fixes?: { op: RepairOp; cost: number }[];
 }
 
 /** Age bands, in years: up to 4, 5 to 9, 10 to 14, 15 and more. */
@@ -560,31 +572,65 @@ function quantile(sorted: number[], q: number): number {
   return a + (b - a) * (pos - Math.floor(pos));
 }
 
-export type TypicalRepairs = (cls: CarClass, age: number | null) => { cost: number; low: number; high: number; of: number } | null;
+/** A repair is told as usual when at least this part of those cars needed it; at most this many, those that weigh the most. */
+const USUAL_SHARE = 0.25;
+const USUAL_MOST = 4;
+
+/** What the cars of a group needed most often: by how much each repair weighs in what they cost, then the most frequent first. */
+function usualOf(group: RepairSample[]): UsualRepair[] {
+  const costs = new Map<RepairOp, number[]>();
+  for (const s of group) {
+    for (const { op, cost } of s.fixes ?? []) {
+      const list = costs.get(op);
+      if (list) list.push(cost);
+      else costs.set(op, [cost]);
+    }
+  }
+  return [...costs]
+    .map(([op, list]) => ({
+      op,
+      share: Math.round((list.length / group.length) * 100) / 100,
+      cost: round50(quantile(list.sort((a, b) => a - b), 0.5)),
+    }))
+    .filter((u) => u.share >= USUAL_SHARE)
+    .sort((a, b) => b.share * b.cost - a.share * a.cost)
+    .slice(0, USUAL_MOST)
+    .sort((a, b) => b.share - a.share || b.cost - a.cost);
+}
+
+export type TypicalRepairs = (cls: CarClass, age: number | null) => { cost: number; low: number; high: number; of: number; usual: UsualRepair[] } | null;
 
 /**
- * What cars like a lot without a report need, from the inspected ones: the median of their repairs, and its middle half
- * as the range. The same class and age band when there are enough of them, else the same class, else every inspected car.
+ * What cars like a lot without a report need, from the inspected ones: the median of their repairs, its middle half as the
+ * range, and the repairs they needed most often. The same class and age band when there are enough of them, else the same
+ * class, else every inspected car.
  */
 export function typicalRepairs(samples: RepairSample[]): TypicalRepairs {
-  const groups = new Map<string, number[]>();
-  const add = (k: string, cost: number) => {
+  const groups = new Map<string, RepairSample[]>();
+  const add = (k: string, s: RepairSample) => {
     const g = groups.get(k);
-    if (g) g.push(cost);
-    else groups.set(k, [cost]);
+    if (g) g.push(s);
+    else groups.set(k, [s]);
   };
   for (const s of samples) {
-    add('all', s.cost);
-    add(s.cls, s.cost);
+    add('all', s);
+    add(s.cls, s);
     const band = bandOf(s.age);
-    if (band !== null) add(`${s.cls}:${band}`, s.cost);
+    if (band !== null) add(`${s.cls}:${band}`, s);
   }
-  for (const g of groups.values()) g.sort((a, b) => a - b);
+  // Each group's figures, worked out once: many lots share them.
+  const known = new Map<RepairSample[], NonNullable<ReturnType<TypicalRepairs>>>();
   return (cls, age) => {
     const band = bandOf(age);
     const g = [band !== null ? groups.get(`${cls}:${band}`) : undefined, groups.get(cls), groups.get('all')].find((x) => x && x.length >= TYPICAL_MIN);
     if (!g) return null;
-    return { cost: round50(quantile(g, 0.5)), low: round50(quantile(g, 0.25)), high: round50(quantile(g, 0.75)), of: g.length };
+    let t = known.get(g);
+    if (!t) {
+      const costs = g.map((s) => s.cost).sort((a, b) => a - b);
+      t = { cost: round50(quantile(costs, 0.5)), low: round50(quantile(costs, 0.25)), high: round50(quantile(costs, 0.75)), of: g.length, usual: usualOf(g) };
+      known.set(g, t);
+    }
+    return t;
   };
 }
 
@@ -593,7 +639,8 @@ export function typicalOf(typical: TypicalRepairs, car: { make: string | null; m
   const cls = classOf(car);
   const t = typical(cls, car.year === null ? null : year - car.year);
   if (!t) return null;
-  return { basis: 'typical', class: cls, inspectedAt: null, cost: t.cost, low: t.low, high: t.high, lines: [], noted: [], risks: [], of: t.of };
+  const { cost, low, high, of, usual } = t;
+  return { basis: 'typical', class: cls, inspectedAt: null, cost, low, high, lines: [], noted: [], risks: [], of, ...(usual.length ? { usual } : {}) };
 }
 
 // ---------------------------------------------------------------- cars with declared damage, without a report (Marhaba)

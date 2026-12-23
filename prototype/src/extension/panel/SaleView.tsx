@@ -16,7 +16,7 @@ import { spellingsOf } from '../../lib/makes';
 import { useEvery } from '../../lib/time';
 import { Icon, SpecsTag, VerdictTag } from '../../components/bits';
 import { Locked } from '../../components/lock';
-import { LiveBand, LiveGauge, LivePay, LiveRepairs, LiveTiles } from '../../screens/Run';
+import { LiveBand, LiveComps, LiveGauge, LivePay, LiveRepairs, LiveTiles } from '../../screens/Run';
 import type { Block, Room } from '../messages';
 
 /** Whether the figures of a car show to the reader (their plan, the example, the free analysis's car). */
@@ -473,8 +473,9 @@ function Mine({ cars, current, nowRun, standing }: { cars: Car[]; current: Car |
  * The car selling now, as the site's live card shows the lot closing (screens/Run.tsx): its verdict at the amount bid; the
  * amount, as the room says it or as the reader types it (`onType`, when the page does not say); what the car costs in all
  * at it and the profit it leaves; where the amount stands against the max bid; the three figures the verdict rests on;
- * its repairs one by one. With no amount yet, the cost and the profit at the max bid. Locked, nothing moves with a typed
- * amount but the amount itself: the verdict is the one before the sale, and no figure turns at the max bid.
+ * its repairs one by one; the cars for sale it is compared with. With no amount yet, the cost and the profit at the max
+ * bid. Locked, nothing moves with a typed amount but the amount itself: the verdict is the one before the sale, and no
+ * figure turns at the max bid.
  */
 function Selling({
   car,
@@ -539,7 +540,8 @@ function Selling({
           {(isValued(v) || isUsual(v)) && amount !== null && <LiveGauge car={v} />}
           <LiveTiles car={v} />
         </div>
-        <LiveRepairs car={car} />
+        <LiveRepairs key={car.id} car={car} full />
+        <LiveComps key={`${car.id} comps`} car={car} />
       </article>
     </Locked>
   );

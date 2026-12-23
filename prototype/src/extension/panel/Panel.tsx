@@ -314,6 +314,7 @@ const lockNote = () => <LockNote />;
 function View({ here, followed, onUnfollow }: { here: Here; followed: number | null; onUnfollow(): void }) {
   const { t } = useApp();
   const sees = useSees();
+  const carBy = useCarBy();
   const p = here.page;
   // A house's live room: each sale it shows, the car on its block and the amount bid.
   const rooms = p?.kind === 'room' && here.house ? roomViews(here.house, p, Date.now()) : [];
@@ -326,6 +327,20 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   }
   if (!p) return <p className="xp-wait">{t('x.wait')}</p>;
   if (!here.house) return <OffSite here={here} />;
+  // Marhaba's sales in Oman are in rials: their cars are not on Raynlens, nor is their room followed.
+  const abroad =
+    p.kind === 'room'
+      ? !rooms.length && p.rooms.some((r) => r.aed === false)
+      : p.kind === 'lot'
+        ? p.abroad && !carBy(p.id)
+        : p.kind === 'sale' && p.abroad && !ALL_CARS.some((c) => c.hall?.id === p.sale);
+  if (abroad)
+    return (
+      <>
+        <HouseNote house={here.house}>{t('mh.oman')}</HouseNote>
+        <BestView here={here} />
+      </>
+    );
   if (p.kind === 'sale') return <SaleView sale={p.sale} block={p.block} sees={sees} />;
   if (p.kind === 'room') {
     const room = rooms[0];

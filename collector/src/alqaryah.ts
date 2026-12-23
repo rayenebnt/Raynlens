@@ -60,6 +60,8 @@ export interface AqCar {
   photo: string | null;
   /** Its own page, when it is known. */
   url: string | null;
+  /** Read in the live room, while it was on the block (aqOnBlock): never kept. */
+  room?: true;
 }
 
 /** A car's own page there, in English or Arabic: /vehicle-details/<make>/<model>/<year>-<its id>. */
@@ -140,6 +142,7 @@ export function aqCarOf(v: unknown, now: number): AqCar | null {
     photos: whole(o.photos, 0, 500) ?? 0,
     photo: typeof o.photo === 'string' && PHOTO.test(o.photo) ? o.photo : null,
     url: typeof o.url === 'string' && PAGE.test(o.url) ? o.url : null,
+    ...(o.room === true ? { room: true as const } : {}),
   };
 }
 
@@ -173,6 +176,26 @@ function saleNow(was: AqSale | null, seen: AqSale | null, now: number): AqSale |
   if (seen.own || !was.own) return seen;
   // Its page gave a sale that has begun, and a later one lists it: it is back.
   return Date.parse(was.at) <= now && seen.at > was.at ? seen : was;
+}
+
+/**
+ * A car on the block of the live room, whose sheet there says its damage. It is known by its number alone: that sheet
+ * completes what is known of the car; its name, its sale, its place in the run order and its prices stay as they were.
+ */
+export function aqOnBlock(was: AqCar, seen: AqCar): AqCar {
+  const meter = seen.odometer !== null ? seen : was;
+  return {
+    ...was,
+    odometer: meter.odometer,
+    unit: meter.unit,
+    fuel: seen.fuel ?? was.fuel,
+    body: seen.body ?? was.body,
+    gearbox: seen.gearbox ?? was.gearbox,
+    color: seen.color ?? was.color,
+    keys: seen.keys ?? was.keys,
+    damage: seen.damage ?? was.damage,
+    state: seen.state.length ? seen.state : was.state,
+  };
 }
 
 /**

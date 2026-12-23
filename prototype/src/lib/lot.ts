@@ -384,6 +384,15 @@ export interface Repairs {
   risks: RepairRisk[];
   /** With basis typical: the inspected cars the figures come from. */
   of?: number;
+  /** With basis typical: what those cars needed most often, the most frequent first. */
+  usual?: UsualRepair[];
+}
+
+/** A repair inspected cars of a class and age often need: the part of them that needed it (0 to 1), and what it comes to. */
+export interface UsualRepair {
+  op: RepairOp;
+  share: number;
+  cost: number;
 }
 
 export interface PriceSource {

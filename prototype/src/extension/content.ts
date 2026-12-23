@@ -25,8 +25,8 @@ import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
 import { awObjOf, isAwUrl } from './aw';
 import { aqKey, isAqRoom, isAqUrl, MOST_CARS } from './aq';
-import { readAq, type AqRead } from './aq-read';
-import { hasAqRoom, isAqTranslated, readAqRooms } from './aq-room';
+import { readAq, type AqRead, type AqSeen } from './aq-read';
+import { hasAqRoom, isAqTranslated, readAqRooms, readAqSheets } from './aq-room';
 import { groupsOf, passStrip } from './aq-strip';
 import { hallTeller, SURE_MS } from './hall';
 import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
@@ -315,6 +315,13 @@ function readMhLot(id: string): LotRead {
   return { bid, bids: null, spot: mhBlock(pick.el) ?? cardAround(pick.el) ?? pick.el, narrow: false };
 }
 
+/** Marhaba's sign of the rial, the currency of its sales in Oman: a picture, when the dirham's is drawn. */
+const RIAL = 'img[alt="OMR"], img[src*="omr-symbol"]';
+/** The car of the page is priced in rials: the signs in links to other cars are theirs. */
+const carInRials = () => [...document.querySelectorAll(RIAL)].some((sign) => shown(sign) && !sign.closest(MH_LINK));
+/** So are most of the cars a page shows. */
+const listInRials = (cards: CardRead[]) => cards.filter((c) => c.photo.closest(MH_LINK)?.querySelector(RIAL)).length * 2 > cards.length;
+
 /** The cars a Marhaba page shows with their photo: its lists, a sale's cars, the similar cars under a car. */
 function readMhCards(current: string | null): CardRead[] {
   const cards = new Map<string, CardRead>();
@@ -407,12 +414,15 @@ function readAwCards(current: string | null): CardRead[] {
 
 /** What its page shows, as last looked at (aq-read.ts). */
 let aq: AqRead = { car: null, cards: [] };
+/** In its live room, what the page says of the car on each block (aq-room.ts). */
+let onBlock: AqSeen[] = [];
 
 /** Looks at an Al Qaryah page: its car and its cards. The site shows the time left to the second: the hour worked out from it
  *  stays the first one seen, unless the sale moves. */
 function lookAq() {
   const was = aq.car;
   aq = readAq(document, location.href);
+  onBlock = readAqSheets(document);
   const { car, cards } = aq;
   if (!car?.sale || !was?.sale || was.lot !== car.lot) return;
   if (Math.abs(Date.parse(car.sale.at) - Date.parse(was.sale.at)) > 5 * 60_000) return;
@@ -627,6 +637,9 @@ function readRooms(): Room[] {
 const translated = () =>
   /\btranslated-(?:ltr|rtl)\b/.test(document.documentElement.className) || (ON_AQ ? isAqTranslated(document) : !!document.querySelector('h3 > button font, h3 > font'));
 
+/** A car's own page. */
+const lotPage = (url: string, id: string, { bid, bids }: LotRead): PageInfo => ({ kind: 'lot', url, id, bid, bids, ...(ON_MH && carInRials() && { abroad: true }) });
+
 /** What a page with cars and no car of its own shows: a house's live room, a Marhaba sale's page, a list, or nothing of
  *  Raynlens's. */
 function listed(url: string, cards: CardRead[]): PageInfo {
@@ -634,7 +647,7 @@ function listed(url: string, cards: CardRead[]): PageInfo {
   if (ON_MH && isMhRoom(url)) return { kind: 'room', url, rooms: readRooms(), translated: translated(), lots };
   if (ON_AQ && (isAqRoom(url) || hasAqRoom(document))) return { kind: 'room', url, rooms: readAqRooms(document), translated: translated(), lots };
   const sale = ON_MH ? mhSaleIdOf(url) : null;
-  if (sale !== null) return { kind: 'sale', url, sale, lots, block: null };
+  if (sale !== null) return { kind: 'sale', url, sale, lots, block: null, ...(listInRials(cards) && { abroad: true }) };
   if (ON_PL && pl.abroad) return { kind: 'other', url, abroad: true };
   return lots.length ? { kind: 'list', url, lots } : { kind: 'other', url };
 }
@@ -648,11 +661,7 @@ function pageNow(): PageInfo {
   if (ON_PL) lookPl();
   const id = carIdOf(location.href);
   const url = addressOf(location.href);
-  if (id) {
-    const { bid, bids } = readLot(id);
-    return { kind: 'lot', url, id, bid, bids };
-  }
-  return listed(url, readCards(null));
+  return id ? lotPage(url, id, readLot(id)) : listed(url, readCards(null));
 }
 
 // ---------------------------------------------------------------- this copy of the script
@@ -1349,7 +1358,8 @@ function worthAsk(): { ask: Message & { type: 'rl:estimate' }; moves: string; ca
       car: pl.car && plRef(pl.car),
     };
   }
-  const cars = [...(aq.car ? [aq.car] : []), ...aq.cards.map((c) => c.seen)].slice(0, MOST_CARS);
+  const cards = aq.cards.map((c) => c.seen).filter((c) => !onBlock.some((b) => b.lot === c.lot));
+  const cars = [...(aq.car ? [aq.car] : []), ...onBlock, ...cards].slice(0, MOST_CARS);
   return {
     ask: { type: 'rl:estimate', cars, ...(again ? { again } : {}) },
     moves: cars.map((c) => c.photo ?? '').join(' '),
@@ -1583,7 +1593,7 @@ function scan() {
   const cards = readCards(id);
   drawBadges(cards);
   drawBox(id, read);
-  page = id && read ? { kind: 'lot', url: addressOf(url), id, bid: read.bid, bids: read.bids } : listed(addressOf(url), cards);
+  page = id && read ? lotPage(addressOf(url), id, read) : listed(addressOf(url), cards);
   if (page.kind === 'room' && !page.translated) tellHall(ON_AQ ? 'aq' : 'mh', page.rooms);
   const now = JSON.stringify(page);
   if (now !== sent) {

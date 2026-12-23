@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { aqSameCar, aqSeenAgain, type AqCar } from './alqaryah.ts';
+import { aqOnBlock, aqSameCar, aqSeenAgain, type AqCar } from './alqaryah.ts';
 import { plBidRead, plId, plSeenAgain, type PlCar } from './plc.ts';
 import { soldOnSite, type ResaleListing } from './resale.ts';
 import { HISTORY_DAYS } from './compare.ts';
@@ -1492,11 +1492,16 @@ export function openStore(path: string) {
         const kept = cars.map((seen): AqKept => {
           const row = q.getAqCar.get(seen.lot) as { car: string; first_seen_at: string; changed_at: string; page_at: string | null } | undefined;
           const before = row ? (JSON.parse(row.car) as AqCar) : null;
+          // In the live room, a car the store does not have: its sale is not told, it is not kept.
+          if (seen.room && !before) {
+            const { room: _, ...car } = seen;
+            return { ...car, pageAt: null };
+          }
           // Another car under the same number: nothing of the one before is its own.
-          const was = before && aqSameCar(before, seen) ? before : null;
+          const was = before && (seen.room || aqSameCar(before, seen)) ? before : null;
           if (before && !was) q.dropAqRuns.run(seen.lot);
           if (was?.sale && !was.sale.own && was.sale.at > at && seen.sale?.own) lists[was.sale.at === seen.sale.at ? 'right' : 'wrong'] += 1;
-          const car = was ? aqSeenAgain(was, seen, now) : seen;
+          const car = !was ? seen : seen.room ? aqOnBlock(was, seen) : aqSeenAgain(was, seen, now);
           const json = JSON.stringify(car);
           const same = was !== null && row?.car === json;
           // Its page read again with nothing new: the hour of the last reading is near enough.

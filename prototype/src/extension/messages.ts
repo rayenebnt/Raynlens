@@ -45,12 +45,13 @@ export interface Room {
  *  starting price; a PLC Auction car's is pl-<number>, its bid (in dollars there) or its fixed price. A Marhaba sale's page
  *  (/auctions/live/<id>) is a 'sale': the cars it shows, and the car on the block when it says. A house's live room is a
  *  'room': each sale under way on it, and whether the browser translates the page (its text may then stop following the
- *  sale). `abroad`: PLC Auction's page of a car outside the Emirates, which Raynlens leaves alone. PLC Auction's addresses
- *  are given without the chassis number they may hold (pl.ts plShort). */
+ *  sale). `abroad`: a car or a sale outside the Emirates, which Raynlens leaves alone: PLC Auction's cars of other
+ *  countries, Marhaba's sales in Oman, priced in rials. PLC Auction's addresses are given without the chassis number they
+ *  may hold (pl.ts plShort). */
 export type PageInfo =
-  | { kind: 'lot'; url: string; id: string; bid: number | null; bids: number | null }
+  | { kind: 'lot'; url: string; id: string; bid: number | null; bids: number | null; abroad?: true }
   | { kind: 'list'; url: string; lots: { id: string; bid: number | null }[] }
-  | { kind: 'sale'; url: string; sale: number; lots: { id: string; bid: number | null }[]; block: Block | null }
+  | { kind: 'sale'; url: string; sale: number; lots: { id: string; bid: number | null }[]; block: Block | null; abroad?: true }
   | { kind: 'room'; url: string; rooms: Room[]; translated: boolean; lots: { id: string; bid: number | null }[] }
   | { kind: 'other'; url: string; abroad?: true };
 

@@ -238,7 +238,9 @@ export function repairBookOf(reports: Map<number, Report>, reported: LotRow[]): 
     const lot = { make: l.make, model: l.model, year: l.year, km: l.odometer_km, specs: null, title: l.title, flags: JSON.parse(l.flags) as string[], notes: d?.notes ?? [], defects: d?.defects ?? [], risks: r.risks };
     if (notComparable(lot) || !isCar({ body: car.body, title: l.title, make: l.make, model: l.model })) return [];
     const inspected = report.inspectedAt ? Number(report.inspectedAt.slice(0, 4)) : null;
-    return [{ cls: classOf(car), age: l.year !== null && inspected !== null ? inspected - l.year : null, cost: r.cost }];
+    // The garage's own look is no repair of the car.
+    const fixes = r.lines.filter((x) => x.kind === 'fix' && x.cost > 0 && x.op !== 'diagnosis').map(({ op, cost }) => ({ op, cost }));
+    return [{ cls: classOf(car), age: l.year !== null && inspected !== null ? inspected - l.year : null, cost: r.cost, fixes }];
   });
   return { reports, typical: typicalRepairs(samples), inspected: samples.length };
 }

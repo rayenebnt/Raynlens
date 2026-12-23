@@ -317,3 +317,23 @@ test("a list's date is believed until the cars' own pages say otherwise", () => 
   assert.deepEqual(aqShownLots(store, index, book, NOW).map((x) => x.car.lot), [1, 2, 3], 'the lists mix the sales: only the pages are believed');
   store.close();
 });
+
+test('the car on the block of the live room: its sheet there gives its damage, the rest stays as it was known', () => {
+  const store = openStore(':memory:');
+  store.keepAqCars([card({ lot: 1, name: '2021 JEEP Cherokee', odometer: 30_000, run: 7, start: 20_000 })], '2026-12-23T08:00:00.000Z');
+  // The room names the car shorter, and says neither its sale nor its prices.
+  const seen = aqCarOf({ lot: 1, name: '2021 Jeep Cherokee Limited', odometer: 30_100, unit: 'km', damage: ['FRONT END'], state: ['Run and Drive'], run: 7, room: true }, Date.parse('2026-12-23T14:00:00.000Z'))!;
+  const known = store.keepAqCars([seen], '2026-12-23T14:00:00.000Z')[0]!;
+  assert.deepEqual([known.damage, known.state, known.odometer], [['FRONT END'], ['Run and Drive'], 30_100]);
+  assert.deepEqual([known.make, known.model, known.start, known.run, known.sale?.at], ['JEEP', 'Cherokee', 20_000, 7, WED]);
+  assert.equal('room' in known, false, 'the look itself is not kept');
+  assert.equal(view(known).repairs?.basis, 'damage');
+  // A card seen later knows nothing of the damage: it stays.
+  const after = store.keepAqCars([card({ lot: 1, name: '2021 JEEP Cherokee', odometer: 30_000, run: 7 })], '2026-12-23T14:05:00.000Z')[0]!;
+  assert.deepEqual(after.damage, ['FRONT END']);
+  // A car the store does not have is answered, not kept: its sale is not told there.
+  const other = store.keepAqCars([{ ...seen, lot: 2 }], '2026-12-23T14:10:00.000Z')[0]!;
+  assert.deepEqual([other.lot, other.sale, 'room' in other], [2, null, false]);
+  assert.equal(store.aqShownCars('2026-12-23T00:00:00.000Z').some((c) => c.lot === 2), false);
+  store.close();
+});
