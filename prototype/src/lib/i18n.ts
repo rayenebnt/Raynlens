@@ -377,7 +377,7 @@ const fr: Record<Key, string> = {
   'd.reportNone': "Pas de rapport d'inspection sur la page du lot.",
 
   'city.dubai': 'Dubaï',
-  'city.sharjah': 'Charjah',
+  'city.sharjah': 'Sharjah',
   'city.abudhabi': 'Abou Dabi',
 
   'b.title': 'Le détail du calcul',

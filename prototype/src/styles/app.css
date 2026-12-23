@@ -2621,7 +2621,9 @@ svg {
   place-items: center;
   color: var(--ink-2);
   font-size: 12px;
+  line-height: 1.35;
   letter-spacing: 0.02em;
+  text-align: center;
 }
 
 /* ---------------------------------------------------------------- no resale value: a neutral grey, never a verdict colour */
