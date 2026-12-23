@@ -16,7 +16,7 @@ import { spellingsOf } from '../../lib/makes';
 import { useEvery } from '../../lib/time';
 import { BidNow, Icon, SpecsTag, VerdictTag } from '../../components/bits';
 import { Locked } from '../../components/lock';
-import { LiveBand, LiveComps, LiveGauge, LivePay, LiveRepairs, LiveTiles } from '../../screens/Run';
+import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles } from '../../screens/Run';
 import type { Block } from '../messages';
 import type { Room } from '../room';
 
@@ -547,8 +547,7 @@ function Selling({
           {(isValued(v) || isUsual(v)) && amount !== null && <LiveGauge car={v} />}
           <LiveTiles car={v} />
         </div>
-        <LiveRepairs key={car.id} car={car} full />
-        <LiveComps key={`${car.id} comps`} car={car} />
+        <LiveDetail car={car} />
       </article>
     </Locked>
   );

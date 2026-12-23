@@ -50,7 +50,6 @@ export const AR_RUN: Record<RunKey, string> = {
   'run.rep.typical': 'بلا تقرير: المعتاد لسيارات مثلها',
   'run.rep.damage': 'حسب الأضرار المُعلنة',
   'run.reps': 'تفاصيل الإصلاحات',
-  'run.repsMore': '{n|one:وإصلاح آخر|two:وإصلاحان آخران|few:و# إصلاحات أخرى|many:و# إصلاحاً آخر|other:و# إصلاح آخر}',
   'run.usual': 'الإصلاحات الشائعة',
   'run.usualHow': 'لا يوجد تقرير فحص. أكثر ما احتاجته السيارات المفحوصة المشابهة لها ({n}):',
   'run.usualOf': '{n|one:سيارة واحدة|two:سيارتان|few:# سيارات|many:# سيارة|other:# سيارة} من كل 10',

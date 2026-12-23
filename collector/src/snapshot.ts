@@ -228,8 +228,8 @@ const snapshot: Snapshot = {
 };
 mkdirSync(join(out, 'data'), { recursive: true });
 writeFileSync(join(out, 'data', 'lots.json'), JSON.stringify(snapshot));
-// The sale played again: what its lots show while their bids move, without the lists the car pages give (no car page
-// opens for them).
+// The sale played again: what its lots show while their bids move, the cars they are compared with included, without the
+// other lists the car pages give (no car page opens for them).
 const tapeFile = join(out, 'data', 'tape.json');
 if (taped) {
   const tape: SaleTape = {
@@ -238,7 +238,6 @@ if (taped) {
       ...l,
       features: [],
       conditions: [],
-      resale: { ...l.resale, comps: [] },
       // The board shows each repair with its cost (prototype/src/screens/Run.tsx); the report's own words, and what it notes
       // without counting it, show on car pages only.
       repairs: l.repairs && { ...l.repairs, lines: l.repairs.lines.map((x) => ({ ...x, said: [] })), noted: [] },

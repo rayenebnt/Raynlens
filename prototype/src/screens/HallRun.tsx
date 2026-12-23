@@ -9,7 +9,7 @@ import { BidNow, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Locked } from '../components/lock';
 import { PriceAmount } from './list/model';
-import { LiveBand, LiveGauge, LivePay, LiveRepairs, LiveTiles, MiniVerdict, useFlip } from './Run';
+import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles, MiniVerdict, useFlip } from './Run';
 
 // A sale in the hall, car by car, at the same time as the hall (lib/hall-now.ts): the car on the block, large, as the live
 // board shows the lot closing (Run.tsx), its bid as it is called in the hall, what it costs in all and the profit it leaves
@@ -244,7 +244,7 @@ function BlockCard({ id, car, state }: { id: string; car: Car; state: HallNow })
           {bid !== null && (isValued(car) || isUsual(car)) && <LiveGauge car={car} closed={state.lost} />}
           <LiveTiles car={shown} />
         </div>
-        <LiveRepairs car={car} />
+        <LiveDetail car={car} />
       </article>
     </Locked>
   );

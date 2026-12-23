@@ -17,8 +17,9 @@ import { RESALE_NAMES } from '../lib/lot';
 //   the band under the top bar, on every page but those where the board is: the next lots to close pass by, each at its
 //   bid, with its time left; a click on it opens the board;
 //   the board, on the sales page and on the page of the sale played live: the lot closing now, large, with what it costs
-//   in all at its bid and the profit it leaves, then the next three, then those that just closed, folded. The extension's
-//   side panel shows the same board beside Emirates Auction, and the large card's parts for the car on Marhaba's block.
+//   in all at its bid and the profit it leaves, its repairs and the cars it is compared with, then the next three, then
+//   those that just closed, folded. The extension's side panel shows the same board beside Emirates Auction, and the large
+//   card's parts for the car on the block of a hall.
 // On a phone, the band takes the place of the profit strip (fx.css): never two strips one over the other (run.css).
 // Live from the server during an Emirates Auction sale; without it, the replay of the last sale recorded, said so. A sale
 // in the hall has its own board, made of the same parts (HallRun.tsx).
@@ -487,8 +488,9 @@ function Board({ run, panel }: { run: Run; panel?: InPanel }) {
 /**
  * The lot closing now, large. On one side, the car and its verdict; on the other, its bid and the time left, then what it
  * costs in all at that price and the profit it leaves, where the bid stands against the max bid, and the three figures
- * the verdict rests on: resale value, max bid, repairs. Its repairs one by one across the bottom. While the bid is far
- * below the max bid, the cost and the profit are those of the max bid, said so (lib/car.ts isEarly).
+ * the verdict rests on: resale value, max bid, repairs. Under them, its repairs one by one and the cars it is compared
+ * with. While the bid is far below the max bid, the cost and the profit are those of the max bid, said so (lib/car.ts
+ * isEarly).
  */
 function NowCard({ lot, at, live, panel, H }: { lot: RunLot; at: number; live: boolean; panel?: InPanel; H: 'h3' | 'h4' }) {
   const { t, f, canSee } = useApp();
@@ -548,8 +550,7 @@ function NowCard({ lot, at, live, panel, H }: { lot: RunLot; at: number; live: b
           {!lot.unknown && (isValued(c) || isUsual(c)) && <LiveGauge car={c} closed={lot.closed} />}
           <LiveTiles car={c} />
         </div>
-        <LiveRepairs key={c.id} car={c} full={!!panel} />
-        {panel && <LiveComps key={`${c.id} comps`} car={c} />}
+        <LiveDetail car={c} />
       </article>
     </Locked>
   );
@@ -670,19 +671,30 @@ export function LiveTiles({ car: c }: { car: Car }) {
   );
 }
 
+/** What the figures rest on, under the card: the repairs one by one, and the cars it is compared with; side by side where
+ *  there is room for both (run.css). */
+export function LiveDetail({ car }: { car: Car }) {
+  return (
+    <div className="rnow__more" key={car.id}>
+      <LiveRepairs car={car} />
+      <LiveComps car={car} />
+    </div>
+  );
+}
+
 /**
- * The repairs counted in the cost, one by one with what each costs; past four, the first three and how many more. `full`,
- * in the side panel, whose card has no link to the car's analysis: a button shows them all; a car without a report nor
- * declared damage gets the repairs inspected cars like it needed most often, said so; nothing to repair, said too.
+ * The repairs counted in the cost, one by one with what each costs, four at once: a button shows the others. A car without
+ * a report nor declared damage gets the repairs inspected cars like it needed most often, said so; nothing to repair, said
+ * too.
  */
-export function LiveRepairs({ car: c, full = false }: { car: Car; full?: boolean }) {
+function LiveRepairs({ car: c }: { car: Car }) {
   const { t, f } = useApp();
   const r = heavyOf(c).length ? null : c.repairs;
   const fixes = (r?.lines ?? []).filter((l) => l.kind === 'fix' && l.cost > 0);
   const more = useMore(fixes.length, REPS_SHOWN);
   const id = `live-reps-${c.id}`;
   if (!fixes.length) {
-    if (!full || !r) return null;
+    if (!r) return null;
     if (r.usual?.length)
       return (
         <div className="rreps">
@@ -715,12 +727,11 @@ export function LiveRepairs({ car: c, full = false }: { car: Car; full?: boolean
       </div>
     );
   }
-  const shown = full ? more.rows : fixes.length > REPS_SHOWN ? REPS_SHOWN - 1 : fixes.length;
   return (
     <div className="rreps">
       <p className="lbl">{t('run.reps')}</p>
       <ul className="rreps__list" id={id}>
-        {fixes.slice(0, shown).map((l) => (
+        {fixes.slice(0, more.rows).map((l) => (
           <li key={l.op}>
             <span>{t(`rp.op.${l.op}`)}</span>
             <b className="num">
@@ -728,9 +739,8 @@ export function LiveRepairs({ car: c, full = false }: { car: Car; full?: boolean
             </b>
           </li>
         ))}
-        {!full && shown < fixes.length && <li className="is-more">{t('run.repsMore', { n: fixes.length - shown })}</li>}
       </ul>
-      {full && <MoreButton more={more} controls={id} />}
+      <MoreButton more={more} controls={id} />
     </div>
   );
 }
@@ -743,7 +753,7 @@ const COMPS_SHOWN = 4;
  * price asked and that price brought to this car's year and mileage. Each opens its listing. When the average price of the
  * model counts, its credit.
  */
-export function LiveComps({ car }: { car: Car }) {
+function LiveComps({ car }: { car: Car }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const c = isValued(car) ? car : null;

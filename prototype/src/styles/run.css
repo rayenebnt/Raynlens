@@ -652,10 +652,21 @@ body:has(.rband) .tape {
 .rtile .rtile__v.is-none {
   color: var(--ink-2);
 }
-/* its repairs one by one, across the card */
-.rreps {
+/* what the figures rest on, across the card: its repairs one by one and the cars it is compared with, side by side where
+   there is room for both; one alone takes the whole width */
+.rnow__more {
   grid-column: 1 / -1;
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: start;
+  gap: 16px 26px;
+}
+.rnow__more:empty {
+  display: none;
+}
+.rreps {
+  display: grid;
+  align-content: start;
   gap: 6px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
@@ -685,10 +696,6 @@ body:has(.rband) .tape {
 .rreps__list b {
   font-weight: 600;
   white-space: nowrap;
-}
-.rreps__list .is-more {
-  color: var(--ink-2);
-  font-size: 13px;
 }
 .rreps .rreps__how {
   color: var(--ink-2);
