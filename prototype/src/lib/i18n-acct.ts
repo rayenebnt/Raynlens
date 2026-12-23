@@ -257,7 +257,7 @@ export const EN_A = {
 
   'me.srcT': 'Sources and independence',
   'me.src1t': 'Auction houses',
-  'me.src1d': 'Emirates Auction: every open lot, its bids, its page and its terms, read as they change; hammer prices are recorded from {date}. Marhaba and Al Wataneya: their sales, their cars and their terms, read every 30 minutes.',
+  'me.src1d': 'Emirates Auction: every open lot, its bids, its page and its terms, read as they change; hammer prices are recorded from {date}. Marhaba and Al Wataneya: their sales, their cars and their terms, read every 30 minutes. Al Qaryah: the facts and photos of its cars, read when one of its pages is opened with the extension.',
   'me.src2t': 'Cars for sale',
   'me.src2d':
     "The used cars for sale on Cars24 and CarSwitch in the UAE, with their asking price and mileage, read every hour on Cars24 and every four hours on CarSwitch; those sold in the last six months still count. For a model with too few of them, those of ok.com fill in: it republishes the ads of other UAE sites. They are a few months old, so their price is lowered to today's level.",
@@ -520,7 +520,7 @@ export const FR_A: Record<AKey, string> = {
 
   'me.srcT': 'Sources et indépendance',
   'me.src1t': 'Maisons de vente',
-  'me.src1d': "Emirates Auction : chaque lot ouvert, ses enchères, sa page et ses conditions, relevés à chaque changement ; les prix d'adjudication sont relevés depuis le {date}. Marhaba et Al Wataneya : leurs ventes, leurs voitures et leurs conditions, relevées toutes les 30 minutes.",
+  'me.src1d': "Emirates Auction : chaque lot ouvert, ses enchères, sa page et ses conditions, relevés à chaque changement ; les prix d'adjudication sont relevés depuis le {date}. Marhaba et Al Wataneya : leurs ventes, leurs voitures et leurs conditions, relevées toutes les 30 minutes. Al Qaryah : les faits et les photos de ses voitures, relevés quand une de ses pages est ouverte avec l'extension.",
   'me.src2t': 'Voitures en vente',
   'me.src2d':
     "Les voitures d'occasion en vente sur Cars24 et CarSwitch aux Émirats, avec leur prix demandé et leur kilométrage, relevées toutes les heures sur Cars24 et toutes les quatre heures sur CarSwitch ; celles vendues depuis moins de six mois comptent encore. Quand un modèle en manque, celles d'ok.com les complètent : il republie les annonces d'autres sites des Émirats. Elles ont quelques mois, leur prix est donc baissé au niveau d'aujourd'hui.",

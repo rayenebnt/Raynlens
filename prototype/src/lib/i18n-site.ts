@@ -163,7 +163,7 @@ export const EN_S = {
 
   // home
   'h.title': 'Know the right price before you bid.',
-  'h.lead': 'For every car on Emirates Auction, Marhaba and Al Wataneya, Raynlens estimates the resale value from the cars for sale in the UAE and adds every cost of the lot. Then it tells you how high to bid and still make a profit.',
+  'h.lead': 'Emirates Auction, Marhaba, Al Wataneya, Al Qaryah: for each car, Raynlens estimates the resale value from the cars for sale in the UAE and adds every cost of the lot. Then it tells you how high to bid and still make a profit.',
   'h.cta': 'Sign up free',
   'h.cta2': "See today's sale",
   'h.note': '1 full analysis free at signup · No card needed',
@@ -172,7 +172,7 @@ export const EN_S = {
   'h.exLot': 'Lot {id} · {city}',
   'how.t': 'How it works',
   'how.1.t': 'Pick a sale',
-  'how.1.d': 'Every upcoming car sale on Emirates Auction, Marhaba and Al Wataneya, with its date and number of cars.',
+  'how.1.d': 'The upcoming car sales of Emirates Auction, Marhaba, Al Wataneya and Al Qaryah, with their date and number of cars.',
   'how.2.t': 'Read the verdict, then the analysis',
   'how.2.d': 'Every car gets a free verdict: good deal, fair or risky. The analysis gives the max bid, the profit and every cost.',
   'how.3.t': 'Bid with a limit',
@@ -184,7 +184,7 @@ export const EN_S = {
   'ins.d': 'One inspection checks one car. For {aed} a month, Pro gives you the numbers of every car, in every sale.',
   'ins.cta': 'See Pro',
   'faq.t': 'Questions',
-  'faq.1.q': 'Is Raynlens part of Emirates Auction, Marhaba or Al Wataneya?',
+  'faq.1.q': 'Is Raynlens part of Emirates Auction, Marhaba, Al Wataneya or Al Qaryah?',
   'faq.1.a': 'No. Raynlens is an independent service, not affiliated with any auction house. You bid on the auction house site, as usual.',
   'faq.2.q': 'Where do the estimates come from?',
   'faq.2.a':
@@ -195,14 +195,14 @@ export const EN_S = {
   'faq.4.q': 'What is the free analysis?',
   'faq.4.a': 'When you sign up, you can open one full analysis of your choice, free. The verdicts of every car stay free.',
   'faq.5.q': 'Which cars do you cover?',
-  'faq.5.a': 'Cars sold on Emirates Auction, Marhaba and Al Wataneya and, with the extension, on Al Qaryah. No number plates, no real estate.',
+  'faq.5.a': 'Cars sold on Emirates Auction, Marhaba, Al Wataneya and Al Qaryah. No number plates, no real estate.',
   'faq.6.q': 'How do I pay, and can I cancel?',
   'faq.6.a': 'By card on the website, or through the App Store or Google Play in the app. Passes are paid once. Pro and Merchant can be cancelled anytime.',
 
   // calendar
   'cal.crumb': 'Auction sales',
   'cal.title': 'Auction sales',
-  'cal.lead': 'Every car sale of Emirates Auction, Marhaba and Al Wataneya: live now, then to come. Open one to see its cars.',
+  'cal.lead': 'The car sales of Emirates Auction, Marhaba, Al Wataneya and Al Qaryah: live now, then to come. Open one to see its cars.',
   'cal.cars': 'Cars',
   'cal.thisWeek': 'This week',
   'cal.nextWeek': 'Next week',
@@ -215,7 +215,7 @@ export const EN_S = {
   'cal.see': 'See the {n} cars',
   'cal.closesIn': 'Next lot closes in',
   'cal.none': 'No sale to come in these data.',
-  'cal.note': 'From the cars listed on Emirates Auction, Marhaba and Al Wataneya on {date}. New cars come in every day.',
+  'cal.note': 'From the cars listed on Emirates Auction, Marhaba, Al Wataneya and Al Qaryah on {date}. New cars come in every day.',
   'kind.online': 'Online car sale',
 } as const;
 
@@ -371,7 +371,7 @@ export const FR_S: Record<SKey, string> = {
   'pr.pay.line': 'Paiement par carte, Visa ou Mastercard. Les pass se paient une fois, sans renouvellement ; le Pro et Marchand se résilient à tout moment depuis votre compte.',
 
   'h.title': "Connaissez le bon prix avant d'enchérir.",
-  'h.lead': "Pour chaque voiture d'Emirates Auction, de Marhaba et d'Al Wataneya, Raynlens estime la valeur de revente d'après les voitures en vente aux Émirats et ajoute tous les frais du lot. Puis il vous dit jusqu'où enchérir en gardant un profit.",
+  'h.lead': "Emirates Auction, Marhaba, Al Wataneya, Al Qaryah : pour chaque voiture, Raynlens estime la valeur de revente d'après les voitures en vente aux Émirats et ajoute tous les frais du lot. Puis il vous dit jusqu'où enchérir en gardant un profit.",
   'h.cta': "S'inscrire gratuitement",
   'h.cta2': 'Voir la vente du jour',
   'h.note': "1 analyse complète offerte à l'inscription · Sans carte bancaire",
@@ -380,7 +380,7 @@ export const FR_S: Record<SKey, string> = {
   'h.exLot': 'Lot {id} · {city}',
   'how.t': 'Comment ça marche',
   'how.1.t': 'Choisissez une vente',
-  'how.1.d': "Toutes les ventes de voitures à venir d'Emirates Auction, de Marhaba et d'Al Wataneya, avec leur date et leur nombre de voitures.",
+  'how.1.d': "Les ventes de voitures à venir d'Emirates Auction, de Marhaba, d'Al Wataneya et d'Al Qaryah, avec leur date et leur nombre de voitures.",
   'how.2.t': "Lisez le verdict, puis l'analyse",
   'how.2.d': "Chaque voiture reçoit un verdict gratuit : bonne affaire, correcte ou risquée. L'analyse donne l'enchère max, le profit et tous les frais.",
   'how.3.t': 'Enchérissez avec une limite',
@@ -392,7 +392,7 @@ export const FR_S: Record<SKey, string> = {
   'ins.d': 'Une inspection vérifie une voiture. Pour {aed} par mois, le Pro vous donne les chiffres de toutes les voitures, dans toutes les ventes.',
   'ins.cta': 'Voir le Pro',
   'faq.t': 'Questions fréquentes',
-  'faq.1.q': "Raynlens fait-il partie d'Emirates Auction, de Marhaba ou d'Al Wataneya ?",
+  'faq.1.q': "Raynlens fait-il partie d'Emirates Auction, de Marhaba, d'Al Wataneya ou d'Al Qaryah ?",
   'faq.1.a': "Non. Raynlens est un service indépendant, non affilié aux maisons de vente. Vous enchérissez sur le site de la maison de vente, comme d'habitude.",
   'faq.2.q': "D'où viennent les estimations ?",
   'faq.2.a':
@@ -403,13 +403,13 @@ export const FR_S: Record<SKey, string> = {
   'faq.4.q': "Qu'est-ce que l'analyse gratuite ?",
   'faq.4.a': "À l'inscription, vous ouvrez une analyse complète au choix, gratuitement. Les verdicts de toutes les voitures restent gratuits.",
   'faq.5.q': 'Quelles voitures couvrez-vous ?',
-  'faq.5.a': "Les voitures vendues sur Emirates Auction, Marhaba et Al Wataneya et, avec l'extension, sur Al Qaryah. Pas de plaques, pas d'immobilier.",
+  'faq.5.a': "Les voitures vendues sur Emirates Auction, Marhaba, Al Wataneya et Al Qaryah. Pas de plaques, pas d'immobilier.",
   'faq.6.q': 'Comment payer, et puis-je résilier ?',
   'faq.6.a': "Par carte sur le site, ou par l'App Store ou Google Play dans l'appli. Les pass se paient une fois. Le Pro et Marchand se résilient à tout moment.",
 
   'cal.crumb': 'Ventes aux enchères',
   'cal.title': 'Ventes aux enchères',
-  'cal.lead': "Toutes les ventes de voitures d'Emirates Auction, de Marhaba et d'Al Wataneya : en direct, puis à venir. Ouvrez-en une pour voir ses voitures.",
+  'cal.lead': "Les ventes de voitures d'Emirates Auction, de Marhaba, d'Al Wataneya et d'Al Qaryah : en direct, puis à venir. Ouvrez-en une pour voir ses voitures.",
   'cal.cars': 'Voitures',
   'cal.thisWeek': 'Cette semaine',
   'cal.nextWeek': 'La semaine prochaine',
@@ -422,6 +422,6 @@ export const FR_S: Record<SKey, string> = {
   'cal.see': 'Voir les {n} voitures',
   'cal.closesIn': 'Prochain lot dans',
   'cal.none': 'Aucune vente à venir dans ces données.',
-  'cal.note': "D'après les voitures en vente sur Emirates Auction, Marhaba et Al Wataneya le {date}. De nouvelles voitures arrivent chaque jour.",
+  'cal.note': "D'après les voitures en vente sur Emirates Auction, Marhaba, Al Wataneya et Al Qaryah le {date}. De nouvelles voitures arrivent chaque jour.",
   'kind.online': 'Vente de voitures en ligne',
 };

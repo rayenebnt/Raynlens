@@ -1,6 +1,6 @@
 // The cars of the sale, from the collected data (lib/snapshot.ts): the open lots of Emirates Auction, the cars of
-// Marhaba's live sales, to come, under way, and up to 30 days after, and Al Wataneya's vehicles on offer, with their
-// resale value from the listings of the resale sites. From the file beside the page, prices, bids and end times are those
+// Marhaba's and Al Qaryah's live sales, to come, under way, and up to 30 days after, and Al Wataneya's vehicles on offer,
+// with their resale value from the listings of the resale sites. From the file beside the page, prices, bids and end times are those
 // of the moment the data were collected. From the Raynlens server, lib/live.ts keeps them current: it changes the lists
 // below in place, then the page draws them again (useData).
 
@@ -15,7 +15,8 @@ const SNAP = snapshot();
 
 /** When the data were collected. From the server: when it last read the sale (its bids come in between). */
 export let DATA_AT = Date.parse(SNAP.at);
-export let SOURCES = { auction: SNAP.auction, marhaba: SNAP.marhaba ?? null, wataneya: SNAP.wataneya ?? null, resale: SNAP.resale };
+const sourcesOf = (s: Snapshot) => ({ auction: s.auction, marhaba: s.marhaba ?? null, wataneya: s.wataneya ?? null, alqaryah: s.alqaryah ?? null, resale: s.resale });
+export let SOURCES = sourcesOf(SNAP);
 /** The repair prices the repairs come from, with their sources (the method page). */
 export let REPAIR_PRICES = SNAP.repairPrices;
 /** The recent sales the cars are compared with, in all (the method page); null in files written before them. */
@@ -35,12 +36,18 @@ export const RECORDING_SINCE = Date.parse('2026-12-16T00:00:00+04:00');
 /** The cars of the sale, the soonest to close first: open, or over for less than two days before the data (car.ts isListed). */
 export const CARS: Car[] = [];
 /**
- * Every car of the data: the sale's, and Marhaba's cars kept after their sale, up to 30 days, until they come back in a
- * sale or leave Marhaba's lists. The watchlist follows them.
+ * Every car of the data: the sale's, and those of a live sale kept after it, up to 30 days, until they come back in a sale
+ * or leave the house's lists. The watchlist follows them.
  */
 export const ALL_CARS: Car[] = [];
 /** Every car of the visit by lot: those that left the sale since the page opened stay, so their pages still read. */
 export const CAR_BY_ID = new Map<string, Car>();
+/**
+ * A car of the data: the site has its page, and it can be followed, compared, noted as won. In the extension, a car of Al
+ * Qaryah may be known by its estimate alone (extension/aq.ts): a list gives no date, and the server keeps the cars only
+ * when it knows their sale.
+ */
+export const onSite = (c: Pick<Car, 'id'>): boolean => CAR_BY_ID.has(c.id);
 export const VALUED: Valued[] = [];
 /** The lots that left the data during the visit (withdrawn, closed two days ago, or a month after a live sale). */
 export const GONE = new Set<string>();
@@ -84,14 +91,14 @@ export function takeAll(s: Snapshot): void {
   for (const l of openLots()) if (next.has(keyOf(l))) next.set(keyOf(l), carOf(l, sheets));
   TEASER = s.teaser ?? null;
   DATA_AT = Date.parse(s.at);
-  SOURCES = { auction: s.auction, marhaba: s.marhaba ?? null, wataneya: s.wataneya ?? null, resale: s.resale };
+  SOURCES = sourcesOf(s);
   REPAIR_PRICES = s.repairPrices;
   RECENT_TOTALS = s.recentTotals ?? null;
 }
 
 /**
  * Lots that appeared or changed (a description, a resale value, a close), and lots that left the sale: Emirates Auction's
- * by their number, Marhaba's and Al Wataneya's by their key (mh-<number>, aw-<lot>).
+ * by their number, the other houses' by their key (mh-<number>, aw-<lot>, aq-<lot>).
  */
 export function takeLots(lots: SnapshotLot[], drop: (number | string)[]): void {
   for (const l of lots) next.set(keyOf(l), carOf(l, sheets));

@@ -5,7 +5,17 @@
 // The labels are known in English. In another language (the site's Arabic pages, a page the browser translated), the rows
 // of the sheet are found by their place, once two of them are what the page's own data say (the lot number and the body).
 
-import { aqPageOf, type AqPage } from './aq';
+import { aqPageOf, isAqPhoto, type AqPage } from './aq';
+
+/** The sale a car goes to. */
+export interface AqSale {
+  /** UTC: when it starts. */
+  at: string;
+  /** "ACA - Ind 2". */
+  place: string | null;
+  /** The car's own page says so; else the page of another car does, which shows it among the cars of its sale. */
+  own: boolean;
+}
 
 /** A car as the extension sends it to the server, which checks each field again (collector/src/alqaryah.ts). */
 export interface AqSeen {
@@ -25,11 +35,13 @@ export interface AqSeen {
   state: string[];
   start: number | null;
   prebid: number | null;
-  /** When its sale starts (UTC), from the time left its page shows. */
-  at: string | null;
-  place: string | null;
+  /** Null when the page does not say: the site's list of cars gives no date. */
+  sale: AqSale | null;
+  /** Its place in the run order: "20 (lane-a)". */
   run: number | null;
   photos: number;
+  /** The address of its main photo, once the page has loaded it. */
+  photo: string | null;
   url: string | null;
 }
 
@@ -89,6 +101,7 @@ interface AqData {
   fuel: string | null;
   gearbox: string | null;
   meter: Pick<AqSeen, 'odometer' | 'unit'> | null;
+  photo: string | null;
 }
 function dataOf(doc: Document, page: AqPage): AqData | null {
   for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
@@ -110,6 +123,7 @@ function dataOf(doc: Document, page: AqPage): AqData | null {
         fuel: text(car.fuelType),
         gearbox: text(car.vehicleTransmission),
         meter: Number.isInteger(value) && value >= 0 && unit ? { odometer: value, unit } : null,
+        photo: [car.image].flat().find(isAqPhoto) ?? null,
       };
     } catch {
       // Not data: the page's own words, then.
@@ -118,7 +132,7 @@ function dataOf(doc: Document, page: AqPage): AqData | null {
   return null;
 }
 
-type Field = 'run' | 'lot' | 'keys' | 'body' | 'gearbox' | 'fuel' | 'color' | 'damage1' | 'damage2' | 'remarks' | 'start' | 'prebid' | 'left' | 'place';
+type Field = 'run' | 'lot' | 'keys' | 'body' | 'gearbox' | 'fuel' | 'color' | 'damage1' | 'damage2' | 'remarks' | 'start' | 'prebid' | 'date' | 'left' | 'place';
 /** The rows read, by their label. */
 const LABELS: Record<string, Field> = {
   'sequence no': 'run',
@@ -133,6 +147,7 @@ const LABELS: Record<string, Field> = {
   remarks: 'remarks',
   'starting bid': 'start',
   'current pre-bid': 'prebid',
+  'sale date': 'date',
   'time left': 'left',
   location: 'place',
 };
@@ -165,12 +180,41 @@ function rowsOf(root: Element, data: AqData | null): Partial<Record<Field, strin
   return out;
 }
 
-/** "0d 17h 3m 48s" from now, to five minutes: the hour of the sale stays the same from one look to the next. */
-function startOf(left: string | undefined, now: number): string | null {
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** "Dec 23, 2026" as "2026-12-23"; null when it is written another way. */
+function dayOf(text: string | undefined): string | null {
+  const [, m, d, y] = /^([a-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})$/i.exec(text ?? '') ?? [];
+  const month = m ? MONTHS.indexOf(m.toLowerCase()) + 1 : 0;
+  return month ? `${y}-${String(month).padStart(2, '0')}-${d.padStart(2, '0')}` : null;
+}
+
+/** The Emirates' clock, all year. */
+const DUBAI_MS = 4 * 3_600_000;
+/**
+ * When the sale starts (UTC), from the time left its page shows: "0d 17h 3m 48s". The site keeps the hour of its sales
+ * without a time zone (17:15, in the Emirates) and counts down to it on the clock of whoever looks. What that clock will
+ * say when the count ends is the hour meant, whatever the visitor's country. To five minutes: it stays the same from one
+ * look to the next. Null once the count is over, and when it ends on another day than the sale's, as its page writes it.
+ */
+function startOf(left: string | undefined, date: string | undefined, now: number): string | null {
   const [d, h, m, s, more] = (left?.match(/\d+/g) ?? []).map(Number);
-  if (s === undefined || more !== undefined || d > 60 || h > 23 || m > 59 || s > 59) return null;
+  if (s === undefined || more !== undefined || d > 60 || h > 23 || m > 59 || s > 59 || /[-\u2212]/.test(left ?? '')) return null;
+  const ms = (((d * 24 + h) * 60 + m) * 60 + s) * 1000;
+  if (!ms) return null;
   const step = 5 * 60_000;
-  return new Date(Math.round((now + (((d * 24 + h) * 60 + m) * 60 + s) * 1000) / step) * step).toISOString();
+  // That clock, written as if it were UTC.
+  const clock = Math.round((now + ms - new Date(now + ms).getTimezoneOffset() * 60_000) / step) * step;
+  const day = dayOf(date);
+  return !day || new Date(clock).toISOString().startsWith(day) ? new Date(clock - DUBAI_MS).toISOString() : null;
+}
+
+/** The address of the first of these pictures that is a car's photo: until it is loaded, another picture stands in. */
+function photoIn(images: Iterable<HTMLImageElement>): string | null {
+  for (const image of images) {
+    const src = image.currentSrc || image.src;
+    if (isAqPhoto(src)) return src;
+  }
+  return null;
 }
 
 /** The name with letters Raynlens can look for: the page's, its data's, else its address's (an Arabic page). */
@@ -182,9 +226,11 @@ const LOT = /^\d{1,8}$/;
 function carOfPage(doc: Document, page: AqPage, now: number): AqSeen | null {
   const root = doc.querySelector('app-vehicle-details') ?? doc.querySelector('.vehicle-details-wpr');
   if (!root) return null;
-  const data = dataOf(doc, page);
-  const rows = rowsOf(root, data);
-  const lot = rows.lot !== undefined ? (LOT.test(rows.lot) ? Number(rows.lot) : null) : (data?.lot ?? null);
+  const said = dataOf(doc, page);
+  const rows = rowsOf(root, said);
+  const lot = rows.lot !== undefined ? (LOT.test(rows.lot) ? Number(rows.lot) : null) : (said?.lot ?? null);
+  // While the site moves to another car, its data may be the new one's and its rows still the old one's.
+  const data = said && (said.lot === null || said.lot === lot) ? said : null;
   const slug = [page.year, page.make, page.model].filter(Boolean).join(' ');
   const title = tidy(root.querySelector('.vehicle-details-heading h1') ?? root.querySelector('h1'));
   const name = [title, data?.name, slug].find(latin);
@@ -192,6 +238,8 @@ function carOfPage(doc: Document, page: AqPage, now: number): AqSeen | null {
   const facts = factsIn(root.querySelector('.info-details-wpr') ?? root);
   const bids = root.querySelector('.bid-info-card');
   const declared = [rows.damage1, rows.damage2, rows.remarks];
+  const at = startOf(rows.left ?? tidy(bids?.parentElement?.querySelector('.card:not(.bid-info-card) span.text-danger')), rows.date, now);
+  const place = word(rows.place) ?? word(tidy(root.querySelector('.vehicle-details-heading ul.product-details > li:first-child .product-title-info-value')));
   return {
     lot,
     name,
@@ -206,11 +254,11 @@ function carOfPage(doc: Document, page: AqPage, now: number): AqSeen | null {
     // In another language, the first amount of the bids' card is the starting price (the dirham's sign is drawn before it).
     start: rows.start !== undefined ? amountIn(rows.start) : amountIn(tidy(bids?.querySelector('span.text-danger'))),
     prebid: rows.prebid !== undefined ? amountIn(rows.prebid) : null,
-    at: startOf(rows.left ?? tidy(bids?.parentElement?.querySelector('.card:not(.bid-info-card) span.text-danger')), now),
-    place: word(rows.place) ?? word(tidy(root.querySelector('.vehicle-details-heading ul.product-details > li:first-child .product-title-info-value'))),
+    sale: at ? { at, place, own: true } : null,
     run: rows.run !== undefined ? amountIn(rows.run) : null,
     photos: root.querySelectorAll('.slider-thumbnail img').length,
-    // While the site moves to another car, the address is the new one's and the page still the old one's.
+    photo: data?.photo ?? photoIn(root.querySelectorAll<HTMLImageElement>('.slider-thumbnail img, .slider-details-wpr img')),
+    // The address, likewise, may already be the new car's.
     url: data || flat(name) === flat(slug) ? page.url : null,
   };
 }
@@ -218,9 +266,21 @@ function carOfPage(doc: Document, page: AqPage, now: number): AqSeen | null {
 /** The button of a card that opens the car's page: never the one that bids. */
 const DETAILS = /^(?:details|تفاصيل|التفاصيل)$/i;
 
+/** What a line of a card starts with, before its value: "Lot No:". */
+const labelOf = (e: Element | null | undefined) => (e?.firstChild?.textContent ?? '').trim();
+
+/** "SEQ No : 49 (lane-a)", on the cards of the site's list. */
+function runIn(item: Element): number | null {
+  const line = [...item.querySelectorAll('h4, h5, h6, p, li, div, span')].find((e) => /^seq/i.test(labelOf(e)));
+  const [, run] = /^seq[a-z]*\W*(?:no)?\W*(\d{1,4})\b/i.exec(tidy(line)) ?? [];
+  return Number(run) || null;
+}
+
 function cardOf(item: Element): AqCard | null {
-  // Its lot number is in the first line under the price; the second one is a chassis number, left alone.
-  const lot = tidy(item.querySelector('ul.product-details > li:first-child .product-title-info-value'));
+  // Its lot number has a line of its own under the price, the first one; the next is a chassis number, left alone.
+  const lines = [...item.querySelectorAll('ul.product-details > li')];
+  const line = lines.find((li) => /^lot\b/i.test(labelOf(li.querySelector('.product-title-info')))) ?? lines[0];
+  const lot = tidy(line?.querySelector('.product-title-info-value'));
   const name = tidy(item.querySelector('.product-title'));
   const photo = item.querySelector<HTMLImageElement>('.product-image img');
   if (!LOT.test(lot) || !latin(name) || !photo) return null;
@@ -237,10 +297,10 @@ function cardOf(item: Element): AqCard | null {
       state: item.querySelector('ul.product-discription img[src*="run-and-drive"]') ? ['RUN & DRIVE'] : [],
       start: amountIn(tidy(item.querySelector('.product-title-info-highlited'))),
       prebid: null,
-      at: null,
-      place: null,
-      run: null,
+      sale: null,
+      run: runIn(item),
       photos: 0,
+      photo: photoIn([photo]),
       url: null,
     },
     photo,
@@ -261,7 +321,10 @@ export function readAq(doc: Document, url: string, now = Date.now()): AqRead {
   if (car && own) {
     // Its card says whether it runs, which its page does not.
     car.state = own.seen.state;
+    car.photo ??= own.seen.photo;
     cards.delete(car.lot);
   }
+  // Under a car, the site shows the others of its sale.
+  if (car?.sale) for (const { seen } of cards.values()) seen.sale = { ...car.sale, own: false };
   return { car, cards: [...cards.values()] };
 }

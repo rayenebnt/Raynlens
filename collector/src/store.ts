@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
+import { aqSameCar, aqSeenAgain, type AqCar } from './alqaryah.ts';
 import { soldOnSite, type ResaleListing } from './resale.ts';
 import { HISTORY_DAYS } from './compare.ts';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
@@ -253,6 +254,25 @@ CREATE TABLE IF NOT EXISTS mh_runs (
   read_at TEXT NOT NULL,
   PRIMARY KEY (car_id, sale_day)
 );
+-- Al Qaryah Auctions (alqaryah.ts): its cars as the extension read them on the pages opened there, their own facts only
+-- (no VIN, nothing about anyone).
+CREATE TABLE IF NOT EXISTS aq_cars (
+  lot INTEGER PRIMARY KEY,
+  sale_at TEXT,                         -- UTC: when its sale starts; null: not known
+  car TEXT NOT NULL,                    -- AqCar, JSON
+  first_seen_at TEXT NOT NULL,
+  seen_at TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  page_at TEXT                          -- the last time its own page was read
+);
+CREATE INDEX IF NOT EXISTS aq_cars_sale ON aq_cars(sale_at);
+-- Each sale one of them was in, by its start, with its starting price as last read before that sale.
+CREATE TABLE IF NOT EXISTS aq_runs (
+  lot INTEGER NOT NULL,
+  sale_at TEXT NOT NULL,
+  start_bid INTEGER,
+  PRIMARY KEY (lot, sale_at)
+);
 `;
 
 export interface LotRow {
@@ -398,6 +418,11 @@ const DETAIL_FIELDS: (keyof LotDetail)[] = [
 const LOT_COLUMNS = `id, status, title, year, make, model, trim, vin, odometer_km, specs, flags, price, bids, min_increment, ends_at, approved,
   url, image, detail, first_seen_at, last_seen_at, changed_at, detail_at, last_bid_at, closed_at, final_price`;
 
+/** How often a car's own page confirmed the sale a list had given it, or not: { right, wrong } (keepAqCars). */
+const AQ_LISTS = 'aq.lists';
+/** The page of a car of Al Qaryah stays open while it is looked at, and is read again and again: noted once an hour. */
+const AQ_PAGE_MS = 3_600_000;
+
 const text = (v: unknown): string | null => (v === null || v === undefined ? null : typeof v === 'string' ? v : JSON.stringify(v));
 
 /** What the store knows of a Marhaba car, to tell which pages to read again. */
@@ -430,6 +455,14 @@ export interface MhRun {
 export type MhShownCar = MhCar & { readAt: string; goneAt: string | null; leftAt: string | null };
 /** A sale as kept: as its page gave it last, and its run list's path and rows when one was read. */
 export type MhSaleKept = MhSale & { readAt: string; runList: string | null; runRows: MhRunRow[] };
+
+/** A car of Al Qaryah as kept: its facts, and when its own page was last read. */
+export type AqKept = AqCar & { pageAt: string | null };
+/** A sale one of them was in. */
+export interface AqRun {
+  at: string;
+  start: number | null;
+}
 
 /** An Al Wataneya vehicle on offer, to tell whether its data are due. */
 export interface AwDue {
@@ -658,6 +691,17 @@ export function openStore(path: string) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     lastAwPull: db.prepare('SELECT at FROM aw_pulls ORDER BY at DESC LIMIT 1'),
     awPhoto: db.prepare(`SELECT coalesce(json_extract(listed, '$.photo'), json_extract(data, '$.photos[0]')) AS photo FROM aw_cars WHERE lot = ?`),
+    getAqCar: db.prepare('SELECT car, first_seen_at, changed_at, page_at FROM aq_cars WHERE lot = ?'),
+    saveAqCar: db.prepare(`INSERT INTO aq_cars (lot, sale_at, car, first_seen_at, seen_at, changed_at, page_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(lot) DO UPDATE SET sale_at = excluded.sale_at, car = excluded.car, first_seen_at = excluded.first_seen_at,
+        seen_at = excluded.seen_at, changed_at = excluded.changed_at, page_at = excluded.page_at`),
+    aqShown: db.prepare('SELECT car, page_at FROM aq_cars WHERE sale_at >= ? ORDER BY sale_at, lot'),
+    lastAqSeen: db.prepare('SELECT max(seen_at) AS at FROM aq_cars'),
+    aqPhoto: db.prepare(`SELECT json_extract(car, '$.photo') AS photo FROM aq_cars WHERE lot = ?`),
+    saveAqRun: db.prepare('INSERT INTO aq_runs (lot, sale_at, start_bid) VALUES (?, ?, ?) ON CONFLICT(lot, sale_at) DO UPDATE SET start_bid = excluded.start_bid'),
+    dropAqRun: db.prepare('DELETE FROM aq_runs WHERE lot = ? AND sale_at >= ?'),
+    dropAqRuns: db.prepare('DELETE FROM aq_runs WHERE lot = ?'),
+    aqRuns: db.prepare('SELECT lot, sale_at, start_bid FROM aq_runs ORDER BY lot, sale_at'),
   };
 
   // Update statements differ by the fields that changed: keep each one once prepared.
@@ -686,6 +730,11 @@ export function openStore(path: string) {
   }
 
   const getLot = (id: number) => q.getLot.get(id) as unknown as LotRow | undefined;
+
+  const aqLists = (): { right: number; wrong: number } => {
+    const row = q.getMeta.get(AQ_LISTS) as { value: string } | undefined;
+    return row ? (JSON.parse(row.value) as { right: number; wrong: number }) : { right: 0, wrong: 0 };
+  };
 
   return {
     db,
@@ -1348,6 +1397,77 @@ export function openStore(path: string) {
     /** The address of an Al Wataneya vehicle's main photo. */
     awPhotoOf(lot: number): string | null {
       return (q.awPhoto.get(lot) as { photo: string | null } | undefined)?.photo ?? null;
+    },
+
+    // ---------------------------------------------------------------- Al Qaryah Auctions
+
+    /**
+     * Keeps the cars of Al Qaryah the extension read on a page, each with what was known of it (alqaryah.ts aqSeenAgain), and
+     * the sales it was in: one it was taken out of before it began does not count. Gives them back as they stand now.
+     *
+     * A list dates its cars by the page it is on. Whenever a car's own page then says its sale, the list was right or not:
+     * both are counted (AQ_LISTS), for aqShownCars to tell whether the lists can be believed.
+     */
+    keepAqCars(cars: AqCar[], at: string): AqKept[] {
+      const now = Date.parse(at);
+      return tx(() => {
+        const lists = aqLists();
+        const checked = lists.right + lists.wrong;
+        const kept = cars.map((seen): AqKept => {
+          const row = q.getAqCar.get(seen.lot) as { car: string; first_seen_at: string; changed_at: string; page_at: string | null } | undefined;
+          const before = row ? (JSON.parse(row.car) as AqCar) : null;
+          // Another car under the same number: nothing of the one before is its own.
+          const was = before && aqSameCar(before, seen) ? before : null;
+          if (before && !was) q.dropAqRuns.run(seen.lot);
+          if (was?.sale && !was.sale.own && was.sale.at > at && seen.sale?.own) lists[was.sale.at === seen.sale.at ? 'right' : 'wrong'] += 1;
+          const car = was ? aqSeenAgain(was, seen, now) : seen;
+          const json = JSON.stringify(car);
+          const same = was !== null && row?.car === json;
+          // Its page read again with nothing new: the hour of the last reading is near enough.
+          const pageAt = !seen.damage ? (was ? (row?.page_at ?? null) : null) : same && row.page_at && now - Date.parse(row.page_at) < AQ_PAGE_MS ? row.page_at : at;
+          q.saveAqCar.run(car.lot, car.sale?.at ?? null, json, was && row ? row.first_seen_at : at, at, same ? row.changed_at : at, pageAt);
+          if (car.sale) {
+            if (was?.sale && was.sale.at !== car.sale.at) q.dropAqRun.run(car.lot, at);
+            if (car.sale.at > at || !was?.sale) q.saveAqRun.run(car.lot, car.sale.at, car.start);
+          }
+          return { ...car, pageAt };
+        });
+        if (lists.right + lists.wrong > checked) q.setMeta.run(AQ_LISTS, JSON.stringify(lists));
+        return kept;
+      });
+    },
+
+    /**
+     * The cars of Al Qaryah whose sale starts at this moment or later, or started then. Those dated by a list alone are left
+     * out once the lists were found wrong more than a few times: their sale is then not known.
+     */
+    aqShownCars(from: string): AqKept[] {
+      const { right, wrong } = aqLists();
+      const believed = wrong < 2 || wrong * 5 < right;
+      return (q.aqShown.all(from) as { car: string; page_at: string | null }[])
+        .map((r) => ({ ...(JSON.parse(r.car) as AqCar), pageAt: r.page_at }))
+        .filter((c) => believed || c.sale?.own);
+    },
+
+    /** Every car's sales, the earliest first. */
+    aqRuns(): Map<number, AqRun[]> {
+      const out = new Map<number, AqRun[]>();
+      for (const r of q.aqRuns.all() as { lot: number; sale_at: string; start_bid: number | null }[]) {
+        const runs = out.get(r.lot) ?? [];
+        runs.push({ at: r.sale_at, start: r.start_bid });
+        out.set(r.lot, runs);
+      }
+      return out;
+    },
+
+    /** The address of the main photo of a car of Al Qaryah. */
+    aqPhotoOf(lot: number): string | null {
+      return (q.aqPhoto.get(lot) as { photo: string | null } | undefined)?.photo ?? null;
+    },
+
+    /** When a car of Al Qaryah was last read. */
+    lastAqSeenAt(): string | null {
+      return (q.lastAqSeen.get() as { at: string | null }).at;
     },
 
     close() {

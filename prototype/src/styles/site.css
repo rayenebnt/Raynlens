@@ -1334,7 +1334,7 @@
 }
 .gdseg {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0;
 }
 .gdseg button {
@@ -1490,15 +1490,13 @@
   }
 }
 @media (max-width: 479px) {
-  /* three houses on a phone: the marker above the name */
+  /* four houses on a phone: two by two */
+  .gdseg {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .gdseg button {
-    flex-direction: column;
-    gap: 4px;
     padding: 8px 4px;
     font-size: 13px;
-  }
-  .gdseg .hs {
-    margin: 0;
   }
   .gdstep__h {
     padding: 10px 12px;

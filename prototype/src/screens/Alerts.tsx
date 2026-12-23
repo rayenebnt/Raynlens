@@ -126,6 +126,7 @@ function FeedRow({ item, now, isNew }: { item: FeedItem; now: number; isNew: boo
     name: c.name,
     id: c.num,
     lot: lotText(c, t),
+    house: houseShort(c.house, t),
     price: c.hall ? t(priceKey(c)) : '',
     year: c.year ?? '',
     bid: f.aed(c.bid),

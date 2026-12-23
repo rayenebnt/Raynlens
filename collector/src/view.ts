@@ -1,6 +1,6 @@
 // A lot as the site and the extension read it: its facts, its terms and its resale value, from the store's row.
 // `npm run snapshot` writes these for the prototype; the Raynlens server (../server) serves them live.
-import { AQ_LIST } from './alqaryah.ts';
+import { AQ_LIST, AQ_NAME } from './alqaryah.ts';
 import type { AqCar } from './alqaryah.ts';
 import { carKey, notComparable, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
@@ -16,12 +16,12 @@ import type { RecentIndex, RecentSales } from './recent.ts';
 import type { Report } from './report.ts';
 import { AW_NAME, awBidOf, awBody, awPageOf, isAwCar } from './wataneya.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
-import type { AwShownCar, LotRow, MhRun, MhShownCar, Store } from './store.ts';
+import type { AqKept, AqRun, AwShownCar, LotRow, MhRun, MhShownCar, Store } from './store.ts';
 
 /**
- * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and
- * online), Al Wataneya (online, its vehicles closing together on a day). And Al Qaryah (live sales, in the hall and online):
- * the browser extension alone knows it, on the pages its visitor opens there (alqaryah.ts).
+ * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba and Al Qaryah (live sales, in the
+ * hall and online), Al Wataneya (online, its vehicles closing together on a day). The collector reads the first three; Al
+ * Qaryah's cars come from the browser extension, off the pages opened there (alqaryah.ts).
  */
 export type House = 'ea' | 'mh' | 'aw' | 'aq';
 
@@ -50,7 +50,7 @@ export interface HallSale {
    * not say. Absent while its sale is to come or under way, and when it is still listed.
    */
   left?: string;
-  /** Al Qaryah: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
+  /** Al Qaryah, in the extension: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
   undated?: true;
 }
 
@@ -138,14 +138,17 @@ export interface SnapshotLot {
   recent?: RecentSales;
 }
 
-/** Marhaba's sales to come, with the cars each has. */
+/** The live sales to come of a house (Marhaba, Al Qaryah), with the cars each has. */
 export interface HallSales {
   name: string;
-  /** When Marhaba was last read. */
+  /** When the house was last read. */
   at: string | null;
   /** Its cars on the site whose sale is not over. */
   cars: number;
-  /** The sales to come and under way. `cars`: in the sale, as its page says; `shown`: those Raynlens shows (cars, with a known sale). */
+  /**
+   * The sales to come and under way. `cars`: in the sale, as its page says (Al Qaryah's do not); `shown`: those Raynlens shows
+   * (cars, with a known sale).
+   */
   sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number }[];
 }
 
@@ -170,6 +173,8 @@ export interface Snapshot {
   marhaba?: HallSales;
   /** Al Wataneya Auctions, when it was read. */
   wataneya?: TenderSales;
+  /** Al Qaryah Auctions, once some of its cars were read. */
+  alqaryah?: HallSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];
@@ -538,14 +543,14 @@ export function mhShownLots(
   });
 }
 
-/** Marhaba's sales to come and under way at `now`, with the number of their cars the site shows. */
-export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number): HallSales {
+/** A house's live sales to come and under way at `now`, with the number of their cars the site shows. */
+export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number, name = MH_NAME): HallSales {
   const notOver = (s: { at: string; endsAt: string | null }) => mhSaleOver(s, s.at) > now;
   const shown = new Map<number, number>();
   for (const l of lots) if (l.sale) shown.set(l.sale.id, (shown.get(l.sale.id) ?? 0) + 1);
   const today = dubaiAt(dubaiDay(new Date(now)), '00:00') as string;
   return {
-    name: MH_NAME,
+    name,
     at,
     cars: lots.filter((l) => l.sale && notOver(l.sale)).length,
     sales: sales
@@ -565,6 +570,8 @@ export const AQ_FEES: Fees = { admin: [], loading: null, possession: null, lateP
 export const DOC_FEE = 'Document fees apply (amount not published)';
 /** Where the start of a sale stands when it is not known (HallSale undated): the car then stays on sale. */
 const UNDATED_MS = 30 * 86_400_000;
+/** A sale of Al Qaryah by its day in Dubai: it holds one a day at most, and gives them no number. 20261223. */
+const aqSaleId = (at: string): number => Number(dubaiDay(new Date(at)).replaceAll('-', ''));
 
 /**
  * A car of Al Qaryah as the extension read it, valued as Marhaba's are; null when it is not a car. Its price is its starting
@@ -575,7 +582,13 @@ const UNDATED_MS = 30 * 86_400_000;
  * word: the car is valued as an imported one, which sells for less, but not shown as one (its `specs` stay unknown). Where
  * the page is wrong, the value errs on the low side.
  */
-export function aqLotView(c: AqCar, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date()): Omit<SnapshotLot, 'photo'> | null {
+export function aqLotView(
+  c: AqCar & { pageAt?: string | null },
+  index: ListingIndex,
+  book: RepairBook = NO_BOOK,
+  now = new Date(),
+  passes: NonNullable<HallSale['passes']> = [],
+): Omit<SnapshotLot, 'photo'> | null {
   const make = nameCase(c.make);
   const model = nameCase(c.model);
   const body = nameCase(c.body);
@@ -589,7 +602,8 @@ export function aqLotView(c: AqCar, index: ListingIndex, book: RepairBook = NO_B
   // Damage repaired already ("REPAIRED IN UAE") is no repair to count, but the car's history all the same.
   const flags = c.damage?.some((d) => COLLISION.test(d) || REPAIRED.test(d)) ? ['accident'] : [];
   const price = Math.max(c.start ?? 0, c.prebid ?? 0);
-  const at = c.at ?? new Date(now.getTime() + UNDATED_MS).toISOString();
+  const at = c.sale?.at ?? new Date(now.getTime() + UNDATED_MS).toISOString();
+  const place = c.sale?.place ?? null;
   return {
     id: c.lot,
     house: 'aq',
@@ -616,7 +630,7 @@ export function aqLotView(c: AqCar, index: ListingIndex, book: RepairBook = NO_B
     bids: 0,
     step: null,
     endsAt: at,
-    yard: c.place,
+    yard: place,
     // Both of its yards are there: Industrial Area 2 and Al Sajaa.
     city: 'sharjah',
     fees: AQ_FEES,
@@ -625,7 +639,7 @@ export function aqLotView(c: AqCar, index: ListingIndex, book: RepairBook = NO_B
     photos: c.photos,
     url: c.url ?? AQ_LIST,
     report: null,
-    detailsAt: c.damage ? now.toISOString() : null,
+    detailsAt: c.damage ? (c.pageAt ?? now.toISOString()) : null,
     resale: resaleValue(
       { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: valuedAs, title, flags, notes: [], defects: heavy, risks: repairs?.risks ?? [] },
       index,
@@ -633,18 +647,50 @@ export function aqLotView(c: AqCar, index: ListingIndex, book: RepairBook = NO_B
     ),
     repairs,
     sale: {
-      id: 0,
+      id: c.sale ? aqSaleId(at) : 0,
       at,
       endsAt: null,
-      branch: c.place,
+      branch: place,
       run: c.run,
       cars: null,
       start: c.start,
       prebid: c.prebid,
-      ...(c.at ? {} : { undated: true as const }),
+      ...(passes.length ? { passes } : {}),
+      ...(c.sale ? {} : { undated: true as const }),
     },
     declared: { damage: c.damage ?? [], state: c.state },
   };
+}
+
+/** The earlier sales a car of Al Qaryah was in, and came back from not sold, the earliest first. */
+export const aqPassesOf = (c: AqCar, runs: Map<number, AqRun[]>): AqRun[] => (runs.get(c.lot) ?? []).filter((r) => c.sale !== null && r.at < c.sale.at);
+
+/**
+ * The cars of Al Qaryah the site shows at `now`, as lots without their photo: those whose sale is known, from the first
+ * page that says it until MH_AFTER_DAYS after that sale, as Marhaba's are. Nothing says which were sold. `among`: only
+ * these lots.
+ */
+export function aqShownLots(
+  store: Pick<Store, 'aqShownCars' | 'aqRuns'>,
+  index: ListingIndex,
+  book: RepairBook,
+  now: number,
+  among?: Set<number>,
+): { car: AqKept; view: Omit<SnapshotLot, 'photo'> }[] {
+  const runs = store.aqRuns();
+  return store.aqShownCars(new Date(now - (MH_AFTER_DAYS + 1) * DAY_MS).toISOString()).flatMap((c) => {
+    if (!c.sale || (among && !among.has(c.lot)) || now - mhSaleOver(null, c.sale.at) > MH_AFTER_DAYS * DAY_MS) return [];
+    const view = aqLotView(c, index, book, new Date(now), aqPassesOf(c, runs));
+    return view ? [{ car: c, view }] : [];
+  });
+}
+
+/** Al Qaryah's sales to come and under way at `now`, as the cars read say; undefined before the first. */
+export function aqSalesOf(lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number): HallSales | undefined {
+  if (!at) return undefined;
+  const sales = new Map<number, MhSale>();
+  for (const { sale } of lots) if (sale && !sales.has(sale.id)) sales.set(sale.id, { id: sale.id, startsAt: sale.at, endsAt: null, branch: sale.branch, total: null, runs: {} });
+  return hallSalesOf([...sales.values()].sort((a, b) => a.id - b.id), lots, at, now, AQ_NAME);
 }
 
 // ---------------------------------------------------------------- Al Wataneya

@@ -11,8 +11,10 @@ import { recentOf, withRecent } from '../../collector/src/recent.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
-import type { AwShownCar, LotRow, Store } from '../../collector/src/store.ts';
-import { aqLotView, awShownLots, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf, tenderSalesOf } from '../../collector/src/view.ts';
+import type { AqKept, AqRun, AwShownCar, LotRow, Store } from '../../collector/src/store.ts';
+import {
+  aqLotView, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallSalesOf, lotView, mhSaleOver, mhShownLots, repairBookOf, repairPricesOf, tenderSalesOf,
+} from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 
 export type Change =
@@ -20,7 +22,7 @@ export type Change =
   /**
    * `drop`: lots withdrawn before their end, or closed long enough ago to leave the sale; Emirates Auction's by their
    * number, Marhaba's as "mh-<number>" (sold, gone from its site, or their sale passed), Al Wataneya's as "aw-<lot>"
-   * (their offers closed a month ago).
+   * (their offers closed a month ago), Al Qaryah's as "aq-<lot>" (their sale passed a month ago).
    */
   | { type: 'lots'; lots: SnapshotLot[]; drop: (number | string)[] }
   | { type: 'reload' };
@@ -56,6 +58,7 @@ export function createFeed(
   now = () => new Date().toISOString(),
   mhPhotoOf: (car: MhCar) => PhotoSpot | null = () => null,
   awPhotoOf: (car: AwShownCar) => PhotoSpot | null = () => null,
+  aqPhotoOf: (car: AqKept) => PhotoSpot | null = () => null,
 ) {
   const since = now();
   // An id for this run of the server: a browser that followed another run reads all the lots again.
@@ -110,7 +113,7 @@ export function createFeed(
     return mhShownLots(store, index, at).map(({ car, view }) => ({
       ...withRecent(view, recent),
       photo: mhPhotoOf(car),
-      status: view.sale && mhSaleOver(view.sale, view.sale.at) <= at ? ('closed' as const) : ('open' as const),
+      status: hallStatus(view, at),
     }));
   }
 
@@ -123,6 +126,22 @@ export function createFeed(
       ...withRecent(view, recent),
       photo: awPhotoOf(car),
       status: view.status === 'closed' ? ('closed' as const) : ('open' as const),
+    }));
+  }
+
+  /** A car of a live sale closes once its sale is surely over: its result is not known. */
+  const hallStatus = (v: Pick<SnapshotLot, 'sale'>, at: number) => (v.sale && mhSaleOver(v.sale, v.sale.at) <= at ? ('closed' as const) : ('open' as const));
+
+  /**
+   * Al Qaryah's cars whose sale is known: those to come and under way, and for a while those whose sale is over (aqShownLots).
+   * They change as the extension reads its pages (estimate); nothing moves between two but the time, which closes them.
+   */
+  function aqViews(among?: Set<number>): SnapshotLot[] {
+    const at = Date.parse(now());
+    return aqShownLots(store, index, book, at, among).map(({ car, view }) => ({
+      ...withRecent(view, recent),
+      photo: aqPhotoOf(car),
+      status: hallStatus(view, at),
     }));
   }
 
@@ -168,7 +187,7 @@ export function createFeed(
       if (row.status === 'open' && row.detail) counts.withDetails += 1;
       if (put(v)) changed.push(v);
     }
-    for (const v of [...mhViews(), ...awViews()]) {
+    for (const v of [...mhViews(), ...awViews(), ...aqViews()]) {
       seen.add(keyOf(v));
       if (put(v)) changed.push(v);
     }
@@ -212,7 +231,7 @@ export function createFeed(
     if (row.status === 'open' && row.detail) counts.withDetails += 1;
     put(v);
   }
-  for (const v of [...mhViews(), ...awViews()]) put(v);
+  for (const v of [...mhViews(), ...awViews(), ...aqViews()]) put(v);
 
   return {
     refresh,
@@ -248,12 +267,14 @@ export function createFeed(
       const ea = list.filter((l) => l.house === 'ea');
       const mh = list.filter((l) => l.house === 'mh');
       const aw = list.filter((l) => l.house === 'aw');
+      const aq = list.filter((l) => l.house === 'aq');
       const at = now();
       return {
         at: store.lastPullAt() ?? now(),
         auction: { name: 'Emirates Auction', open: counts.open, cars: ea.filter((l) => l.status !== 'closed').length, withDetails: counts.withDetails },
         marhaba: hallSalesOf(store.mhSales(), mh, store.lastMhPullAt(), Date.parse(at)),
         wataneya: tenderSalesOf(aw, store.awOpenCount(at), store.lastAwPullAt(), Date.parse(at)),
+        alqaryah: aqSalesOf(aq, store.lastAqSeenAt(), Date.parse(at)),
         resale: resaleSourcesOf(index),
         photoSheets: ALONE,
         lots: list,
@@ -285,12 +306,21 @@ export function createFeed(
 
     /**
      * Cars of a house the server does not read (Al Qaryah), as the extension read them on the page its visitor has open: as
-     * lots, valued with what the sale's are valued with now. They join neither the sale nor the store, and nobody is told.
+     * lots, valued with what the sale's are valued with now. `keep`: they are kept in the store too, with what was known of
+     * them, and those whose sale is known join the cars of the site. Else nothing of them is kept, and nobody is told.
      */
-    estimate(cars: AqCar[]): SnapshotLot[] {
+    estimate(cars: AqCar[], keep = false): SnapshotLot[] {
       const at = new Date(now());
-      return cars.flatMap((c) => {
-        const v = aqLotView(c, index, book, at);
+      const seen: AqCar[] = keep ? store.keepAqCars(cars, at.toISOString()) : cars;
+      if (keep) {
+        const changed = aqViews(new Set(seen.map((c) => c.lot))).filter(put);
+        if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
+      }
+      const runs = keep ? store.aqRuns() : new Map<number, AqRun[]>();
+      return seen.flatMap((car) => {
+        // On a page after its last known sale, and the page does not say the next one: on offer, without a date.
+        const c = car.sale && mhSaleOver(null, car.sale.at) <= at.getTime() ? { ...car, sale: null } : car;
+        const v = aqLotView(c, index, book, at, aqPassesOf(c, runs));
         return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
       });
     },

@@ -138,7 +138,7 @@ export const EN_REP = {
   'me.rep.note':
     'AED, parts and labour, at independent garages (not dealers). Low end: the simpler repair or cheaper parts; high end: the full replacement or genuine parts. Prices as published: some garages include the 5% VAT, others add it.',
   'me.src4t': 'Inspections and repairs',
-  'me.src4d': "The inspection report each lot page links (Car Check on Emirates Auction, Al Wataneya's own when it publishes one), read once; on Marhaba, the damage its page declares; the repair prices that UAE garages, tyre and parts sellers publish.",
+  'me.src4d': "The inspection report each lot page links (Car Check on Emirates Auction, Al Wataneya's own when it publishes one), read once; on Marhaba and Al Qaryah, the damage their pages declare; the repair prices that UAE garages, tyre and parts sellers publish.",
   // The sum in the extension's box: the resale value, less the price, the fees and the repairs, gives the profit.
   'cx.title': 'The sum',
   'cx.sale': 'Auction fees and VAT',
@@ -291,7 +291,7 @@ export const FR_REP: Record<RpKey, string> = {
   'me.rep.note':
     "AED, pièces et main-d'œuvre, en garage indépendant (pas en concession). Bas de la fourchette : la réparation la plus simple ou les pièces les moins chères ; haut : le remplacement complet ou les pièces d'origine. Prix tels que publiés : certains garages incluent la TVA de 5 %, d'autres l'ajoutent.",
   'me.src4t': 'Inspections et réparations',
-  'me.src4d': "Le rapport d'inspection auquel renvoie chaque page de lot (Car Check sur Emirates Auction, celui d'Al Wataneya quand elle en publie un), lu une fois ; sur Marhaba, les dommages que déclare sa page ; les prix de réparation que publient des garages et des vendeurs de pneus et de pièces aux Émirats.",
+  'me.src4d': "Le rapport d'inspection auquel renvoie chaque page de lot (Car Check sur Emirates Auction, celui d'Al Wataneya quand elle en publie un), lu une fois ; sur Marhaba et Al Qaryah, les dommages que déclarent leurs pages ; les prix de réparation que publient des garages et des vendeurs de pneus et de pièces aux Émirats.",
   'cx.title': 'Le calcul',
   'cx.sale': "Frais de l'enchère et TVA",
   'cx.saleOnly': "Frais de l'enchère",

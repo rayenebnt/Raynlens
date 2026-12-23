@@ -16,10 +16,10 @@ import {
   type CostBasis,
   type DepositRule,
 } from './money.ts';
-import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, ResaleValue, SiteHouse, SnapshotLot, ValueNote } from './lot.ts';
+import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, ResaleValue, SnapshotLot, ValueNote } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
 
-export type { House, SiteHouse } from './lot.ts';
+export type { House } from './lot.ts';
 
 export type Conf = Confidence;
 /** GCC, imported from the US, imported from elsewhere, or not said by the site. */
@@ -225,12 +225,6 @@ export interface Valued extends Car {
 }
 
 export const isValued = (c: Car): c is Valued => c.resale !== null;
-
-/**
- * A car of a house the site shows. Those of Al Qaryah are known to the extension alone, for as long as it reads them on the
- * page its reader has open: nothing there can be followed later (watchlist, alerts, comparison, purchases).
- */
-export const onSite = <C extends Pick<Car, 'house'>>(c: C): c is C & { house: SiteHouse } => c.house !== 'aq';
 
 const HOUR = 3_600_000;
 /**

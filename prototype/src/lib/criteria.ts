@@ -1,4 +1,4 @@
-import type { Car, City, SiteHouse } from './data';
+import type { Car, City, House } from './data';
 import { makeName } from './makes';
 
 // What a person looks for, kept with their account: the car lists open with it. In the prototype it is kept in the
@@ -10,7 +10,7 @@ export interface Criteria {
   /** The emirates where the cars wait; none: anywhere. A car whose place is not given stays in the list. */
   cities: City[];
   /** The auction houses; none: every house. */
-  houses: SiteHouse[];
+  houses: House[];
   makes: string[];
   /** The oldest model year. */
   yearMin: number | null;
@@ -39,8 +39,7 @@ export function missedOf(car: CriteriaCar, c: Criteria): Miss[] {
   const out: Miss[] = [];
   if (c.budgetMax != null && car.bid > c.budgetMax) out.push('budgetMax');
   if (c.cities.length && car.city !== null && !c.cities.includes(car.city)) out.push('cities');
-  // Al Qaryah is not among the houses one can choose: its cars are only seen on its own pages.
-  if (c.houses.length && car.house !== 'aq' && !c.houses.includes(car.house)) out.push('houses');
+  if (c.houses.length && !c.houses.includes(car.house)) out.push('houses');
   if (c.makes.length && !c.makes.includes(car.make)) out.push('makes');
   if (c.yearMin != null && (car.year === null || car.year < c.yearMin)) out.push('yearMin');
   if (c.kmMax != null && (car.km === null || car.km > c.kmMax)) out.push('kmMax');
@@ -52,7 +51,7 @@ export function missedOf(car: CriteriaCar, c: Criteria): Miss[] {
 export const fitsCriteria = (car: CriteriaCar, c: Criteria): boolean => missedOf(car, c).length === 0;
 
 export const CITY_IDS: City[] = ['dubai', 'abudhabi', 'sharjah', 'alain', 'ajman', 'uaq', 'rak', 'fujairah'];
-const HOUSE_IDS: SiteHouse[] = ['ea', 'mh', 'aw'];
+const HOUSE_IDS: House[] = ['ea', 'mh', 'aw', 'aq'];
 
 const whole = (v: unknown, min: number, max: number): number | null =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null;

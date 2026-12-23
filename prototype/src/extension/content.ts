@@ -8,9 +8,9 @@
 // are all it reads;
 // in its live room, the car on the block (its run number, name and year) and the highest bid, never who bids. On Al
 // Wataneya, the page's address and the highest bid a vehicle's page shows, never who made it: the box rates the car at
-// it or, with no bid yet, gives the highest bid to make. Raynlens does not have Al Qaryah's cars: the facts of those its
-// page shows (aq-read.ts: never the chassis number, nor anything of the visitor) go to the Raynlens server, which says
-// what they are worth and keeps none of them.
+// it or, with no bid yet, gives the highest bid to make. The Raynlens server does not read Al Qaryah's site: the facts of
+// the cars its page shows, their sale and the address of their photo go to it (aq-read.ts: never the chassis number, nor
+// anything of the visitor). It says what they are worth, and keeps them for the Raynlens site.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
@@ -383,8 +383,10 @@ let aq: AqRead = { car: null, cards: [] };
 function lookAq() {
   const was = aq.car;
   aq = readAq(document, location.href);
-  const car = aq.car;
-  if (car?.at && was?.at && was.lot === car.lot && Math.abs(Date.parse(car.at) - Date.parse(was.at)) <= 5 * 60_000) car.at = was.at;
+  const { car, cards } = aq;
+  if (!car?.sale || !was?.sale || was.lot !== car.lot) return;
+  if (Math.abs(Date.parse(car.sale.at) - Date.parse(was.sale.at)) > 5 * 60_000) return;
+  for (const { sale } of [car, ...cards.map((c) => c.seen)]) if (sale) sale.at = was.sale.at;
 }
 
 /** The thinnest column the box holds in, px. */
@@ -1002,11 +1004,9 @@ function fromHtml(lot: LiteLot, m: Verdict): string {
  * « Mes achats », under the box's head. Once the sale is over (the lot or the bids close, the live sale starts: the
  * site's car page asks from then too), « Did you win this car? » and the way to note it, in the side panel. Once noted,
  * the price, the next step and its deadline, late in red and due within a day in amber, always in words too; once resold,
- * the real gain. The rest of the box stays: during a live sale, its figures are still needed. Nothing on Al Qaryah: its cars
- * are only known while their page is open.
+ * the real gain. The rest of the box stays: during a live sale, its figures are still needed.
  */
 function wonHtml(id: string, lot: LiteLot): string {
-  if (ON_AQ) return '';
   const b = state.buys[id];
   const now = Date.now();
   if (!b) {
@@ -1145,25 +1145,34 @@ function drawBox(id: string | null, read: LotRead | null) {
 
 // ---------------------------------------------------------------- Al Qaryah: what its cars are worth
 
-/** The cars last asked for, as sent, and until when their answer holds. */
+/** The cars last asked for, without their photos, and until when their answer holds. */
 let asked = '';
 let holds = 0;
+/** The photos sent with them, and until when new ones wait. */
+let pictured = '';
+let pictures = 0;
 /** The car of the page the server has answered for (its lot number), or could not: its box can show. */
 let told: number | null = null;
 /** Asked again after this long, should the resale prices have moved: the worker keeps its answers a few minutes (aq-store.ts). */
 const AGAIN_MS = 3 * 60_000;
 /** After no answer. */
 const RETRY_MS = 30_000;
+/** A list shows its photos as they come into view, and the strip under a car a few at each turn: they go together. */
+const PHOTOS_MS = 20_000;
 /** The most cars asked for at once (aq-store.ts): the page's own car first. */
 const AT_ONCE = 150;
 
-/** Asks the worker what the cars of an Al Qaryah page are worth, when they change or their answer is old. */
+/** Asks the worker what the cars of an Al Qaryah page are worth, when they change, show their photo or their answer is old. */
 function askWorth() {
   const cars = [...(aq.car ? [aq.car] : []), ...aq.cards.map((c) => c.seen)].slice(0, AT_ONCE);
-  const facts = JSON.stringify(cars);
-  if (!cars.length || (facts === asked && Date.now() < holds)) return;
+  const facts = JSON.stringify(cars, (key, value: unknown) => (key === 'photo' ? undefined : value));
+  const photos = cars.map((c) => c.photo ?? '').join(' ');
+  const now = Date.now();
+  if (!cars.length || (facts === asked && now < holds && (photos === pictured || now < pictures))) return;
   asked = facts;
-  holds = Date.now() + AGAIN_MS;
+  holds = now + AGAIN_MS;
+  pictured = photos;
+  pictures = now + PHOTOS_MS;
   const car = aq.car?.lot ?? null;
   const ask: Message = { type: 'rl:estimate', cars };
   void (chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Lite | null>).then((d) => {

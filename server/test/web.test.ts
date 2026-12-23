@@ -194,10 +194,11 @@ const aqCar = (lot: number, over: Record<string, unknown> = {}) => ({
 const ask = (body: string, headers: Record<string, string> = {}, at = base) =>
   fetch(`${at}/api/estimate`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body });
 
-test("Al Qaryah's cars, read by the extension: estimated as lots, and nothing kept", async () => {
+test("Al Qaryah's cars, read by the extension: estimated as lots, and nothing kept on an open site", async () => {
   const before = { ...feed.state() };
   const ext = `chrome-extension://${'a'.repeat(32)}`;
-  const res = await ask(JSON.stringify({ cars: [aqCar(701, { vin: 'SECRET-VIN', seller: 'SECRET-NAME' }), aqCar(702, { damage: null }), { lot: 'x' }] }), { Origin: ext });
+  const sale = { at: new Date(Date.now() + 86_400_000).toISOString(), place: 'ACA - Ind 2', own: true };
+  const res = await ask(JSON.stringify({ cars: [aqCar(701, { vin: 'SECRET-VIN', seller: 'SECRET-NAME' }), aqCar(702, { damage: null, sale }), { lot: 'x' }] }), { Origin: ext });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('access-control-allow-origin'), ext);
   const text = await res.text();
@@ -207,12 +208,13 @@ test("Al Qaryah's cars, read by the extension: estimated as lots, and nothing ke
     ['aq', 701, 12_000, 80_467, 'open', null],
     ['aq', 702, 12_000, 80_467, 'open', null],
   ]);
-  assert.deepEqual([lots[0]!.repairs?.basis, lots[0]!.sale?.undated], ['damage', true]);
+  assert.deepEqual([lots[0]!.repairs?.basis, lots[0]!.sale?.undated, lots[1]!.sale?.undated], ['damage', true, undefined]);
   assert.deepEqual([lots[0]!.resale.value, lots[0]!.resale.none], [null, 'not_enough'], 'no car for sale here to compare it with');
   // Neither in the sale nor in the store, and the followers are told nothing.
   assert.deepEqual(feed.state(), before);
   assert.equal(feed.snapshot().lots.length, 2);
-  assert.equal(feed.lot('aq-701'), undefined);
+  assert.equal(feed.lot('aq-702'), undefined);
+  assert.equal(feed.snapshot().alqaryah, undefined);
 });
 
 test('an estimate asks for cars, a page of them at most', async () => {
@@ -229,6 +231,32 @@ test('an estimate asks for cars, a page of them at most', async () => {
   const pre = await raw('/api/estimate', 'OPTIONS', { Origin: `chrome-extension://${'a'.repeat(32)}` });
   assert.match(String(pre.headers['access-control-allow-methods']), /POST/);
   assert.match(String(pre.headers['access-control-allow-headers']), /Content-Type/);
+});
+
+test("with the site's access code, the cars the extension reads are kept, and join the site's", async () => {
+  const own = openStore(':memory:');
+  const sale = createFeed(own, () => null);
+  const locked = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const at = await locked.listen(0, '127.0.0.1');
+  const there = `http://127.0.0.1:${at.port}`;
+  const told: unknown[] = [];
+  sale.subscribe((e) => told.push(e.change));
+  try {
+    const cars = [aqCar(701, { vin: 'SECRET-VIN', sale: { at: new Date(Date.now() + 86_400_000).toISOString(), place: 'ACA - Ind 2', own: true } }), aqCar(702)];
+    assert.equal((await ask(JSON.stringify({ cars }), {}, there)).status, 401);
+    assert.equal(own.lastAqSeenAt(), null, 'without the code, nothing is kept');
+    assert.equal((await ask(JSON.stringify({ cars }), { 'X-Raynlens-Key': 'K7QM-2XPF' }, there)).status, 200);
+    const res = await fetch(`${there}/api/lots`, { headers: { 'X-Raynlens-Key': 'K7QM-2XPF' } });
+    const text = await res.text();
+    assert.doesNotMatch(text, /SECRET/);
+    const snap = JSON.parse(text) as ReturnType<typeof sale.snapshot>;
+    assert.deepEqual(snap.lots.map((l) => [l.house, l.id]), [['aq', 701]], 'a car whose sale is not known waits');
+    assert.deepEqual([snap.alqaryah?.cars, snap.alqaryah?.sales.length], [1, 1]);
+    assert.equal(told.length, 1);
+  } finally {
+    await locked.close();
+    own.close();
+  }
 });
 
 test('estimates asked too often from one address of the network wait; the access code holds for them too', async () => {

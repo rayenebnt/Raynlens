@@ -100,7 +100,7 @@ const lowWhy = (notes: ValueNote[], house: House): LowWhy =>
             ? 'km'
             : 'other';
 
-/** The estimates of Al Qaryah's cars come without photos, and none of them is the example. */
+/** The estimates of Al Qaryah's cars come without a photo sheet, and none of them is the example. */
 export const NO_SHEETS = { width: 0, height: 0, photoWidth: 0, photoHeight: 0 };
 export const liteOfLots = (lots: SnapshotLot[], at = new Date()): Lite => ({ ...liteOf({ at: at.toISOString(), lots, photoSheets: NO_SHEETS }), sample: '' });
 

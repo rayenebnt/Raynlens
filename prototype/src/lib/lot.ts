@@ -6,12 +6,10 @@ export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' 
 
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and
- * online), Al Wataneya (online, its vehicles closing together on a day). And Al Qaryah (live sales, in the hall and online):
- * the extension alone knows it, on the pages its visitor opens there (extension/aq.ts).
+ * online), Al Wataneya (online, its vehicles closing together on a day), Al Qaryah (live sales, in the hall and online:
+ * its cars are read on its pages opened with the extension, extension/aq.ts, and the server keeps them for the site).
  */
 export type House = 'ea' | 'mh' | 'aw' | 'aq';
-/** The houses the site shows: their sales, filters, rules and purchases. */
-export type SiteHouse = Exclude<House, 'aq'>;
 
 /** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
 export interface HallSale {
@@ -35,7 +33,7 @@ export interface HallSale {
    * say. Absent while its sale is to come or under way, and when it is still listed.
    */
   left?: string;
-  /** Al Qaryah: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
+  /** Al Qaryah, in the extension: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
   undated?: true;
 }
 
@@ -72,10 +70,13 @@ export interface TenderSales {
   closes: { at: string; cars: number }[];
 }
 
-/** Marhaba's sales to come and under way. `cars`: in the sale, as its page says; `shown`: those Raynlens shows. */
+/**
+ * The live sales of a house (Marhaba, Al Qaryah), to come and under way. `cars`: in the sale, as its page says (Al Qaryah's
+ * do not); `shown`: those Raynlens shows.
+ */
 export interface HallSales {
   name: string;
-  /** When Marhaba was last read. */
+  /** When the house was last read. */
   at: string | null;
   /** Its cars on the site whose sale is not over. */
   cars: number;
@@ -519,6 +520,8 @@ export interface Snapshot {
   marhaba?: HallSales;
   /** Al Wataneya Auctions, when it was read. */
   wataneya?: TenderSales;
+  /** Al Qaryah Auctions, once some of its cars were read. */
+  alqaryah?: HallSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];

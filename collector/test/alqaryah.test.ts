@@ -1,12 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AQ_LIST, AQ_MAX_CARS, aqCarOf, aqCarsOf, aqName, type AqCar } from '../src/alqaryah.ts';
+import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCarOf, aqCarsOf, aqName, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
 import { indexListings } from '../src/compare.ts';
 import type { ResaleListing } from '../src/resale.ts';
-import { AQ_FEES, aqLotView, DOC_FEE, repairBookOf } from '../src/view.ts';
+import { aqPhotoName } from '../src/sheets.ts';
+import { openStore } from '../src/store.ts';
+import { AQ_FEES, aqLotView, aqSalesOf, aqShownLots, DOC_FEE, repairBookOf } from '../src/view.ts';
 
 const NOW = Date.parse('2026-12-20T08:00:00.000Z');
 const PAGE = 'https://alqaryahauction.com/vehicle-details/toyota/corolla/2020-0123456789abcdef01234567';
+const PHOTO = 'https://d38ysq0a2r9nxs.cloudfront.net/fit-in/1200x675/assets/2026/12/19/100-myFile-200.jpeg';
+/** Two of its sales, at 17:15 in Dubai. */
+const WED = '2026-12-23T13:15:00.000Z';
+const SAT = '2026-12-26T13:15:00.000Z';
+const at = (sale: string, own = true) => ({ at: sale, place: 'ACA - Ind 2', own });
 
 /** A car as the extension sends it from its own page. */
 const sent = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -23,10 +30,10 @@ const sent = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   state: [],
   start: 12_000,
   prebid: null,
-  at: '2026-12-23T16:15:00.000Z',
-  place: 'ACA - Ind 2',
+  sale: at(WED),
   run: 20,
   photos: 12,
+  photo: PHOTO,
   url: PAGE,
   ...over,
 });
@@ -79,10 +86,10 @@ test('what the extension sends is checked field by field', () => {
     state: [],
     start: 12_000,
     prebid: null,
-    at: '2026-12-23T16:15:00.000Z',
-    place: 'ACA - Ind 2',
+    sale: { at: WED, place: 'ACA - Ind 2', own: true },
     run: 20,
     photos: 12,
+    photo: PHOTO,
     url: PAGE,
   });
   for (const bad of [null, 'text', {}, sent({ lot: '123456' }), sent({ lot: 0 }), sent({ name: null }), sent({ name: 'TOYOTA' })]) assert.equal(aqCarOf(bad, NOW), null);
@@ -95,8 +102,8 @@ test('what the extension sends is checked field by field', () => {
 test('nothing private gets through, whatever field it comes in', () => {
   const SECRET = ['1HGCM82633A004352', '1HGCM*******04352', '+971 50 000 0000', '0500000000', 'secret@example.com', 'https://example.com/me', 'Dubai plate A 12345', 'PLATE 777'];
   for (const s of SECRET) {
-    const c = aqCarOf(sent({ fuel: s, body: s, gearbox: s, color: s, place: s, damage: [s, `Front End ${s}`], state: [s] }), NOW)!;
-    assert.deepEqual([c.fuel, c.body, c.gearbox, c.color, c.place, c.damage, c.state], [null, null, null, null, null, [], []], s);
+    const c = aqCarOf(sent({ fuel: s, body: s, gearbox: s, color: s, sale: { ...at(WED), place: s }, damage: [s, `Front End ${s}`], state: [s] }), NOW)!;
+    assert.deepEqual([c.fuel, c.body, c.gearbox, c.color, c.sale?.place, c.damage, c.state], [null, null, null, null, null, [], []], s);
     assert.equal(aqCarOf(sent({ name: `2020 TOYOTA Corolla ${s}` }), NOW), null, s);
   }
   // Fields it does not know are not there at all.
@@ -108,7 +115,21 @@ test("the address of the car's own page, and the date of its sale, or nothing", 
   assert.equal(car({ url: PAGE.replace('.com/', '.com/ar/') }).url, PAGE.replace('.com/', '.com/ar/'));
   for (const url of ['https://example.com/vehicle-details/a/b/2020-0123456789abcdef01234567', 'javascript:alert(1)', 'https://alqaryahauction.com/vehicle', `${PAGE}?a=1`, `${PAGE}"x`, 7])
     assert.equal(car({ url }).url, null, String(url));
-  for (const at of ['2020-01-01T00:00:00.000Z', '2028-01-01T00:00:00.000Z', 'tomorrow', 5]) assert.equal(car({ at }).at, null, String(at));
+  for (const day of ['2020-01-01T00:00:00.000Z', '2028-01-01T00:00:00.000Z', 'tomorrow', 5]) assert.equal(car({ sale: { ...at(WED), at: day } }).sale, null, String(day));
+  for (const sale of [undefined, WED, [], {}]) assert.equal(car({ sale }).sale, null);
+  assert.equal(car({ sale: { at: WED } }).sale?.own, false, 'its own page does not say so: a list does');
+});
+
+test("the address of a car's photo, on the house's picture server only; another size is the same photo", () => {
+  const small = PHOTO.replace('1200x675', '320x240');
+  assert.equal(car({ photo: small }).photo, small);
+  assert.equal(aqPhotoName(5, small), aqPhotoName(5, PHOTO));
+  assert.equal(aqPhotoName(5, PHOTO.replace('fit-in/1200x675/', '')), aqPhotoName(5, PHOTO));
+  assert.notEqual(aqPhotoName(5, PHOTO.replace('-200', '-201')), aqPhotoName(5, PHOTO));
+  assert.match(aqPhotoName(5, PHOTO), /^aq-5-[0-9a-f]{10}\.jpg$/);
+  for (const photo of [
+    PHOTO.replace('https:', 'http:'), PHOTO.replace('d38ysq0a2r9nxs', 'example'), PHOTO.replace('.jpeg', '.svg'), `${PHOTO}?x=1`, PHOTO.replace('/2026/', '/../'), 'data:image/jpeg;base64,AA', 7,
+  ]) assert.equal(car({ photo }).photo, null, String(photo));
 });
 
 test('the cars of a request', () => {
@@ -133,12 +154,13 @@ test('a meter in miles: turned into km, valued as an imported car, not shown as 
 
 test('its price, its sale and its costs', () => {
   const l = view(car());
-  assert.deepEqual([l.price, l.sale?.start, l.sale?.prebid, l.sale?.at, l.endsAt, l.sale?.run, l.sale?.undated], [12_000, 12_000, null, '2026-12-23T16:15:00.000Z', '2026-12-23T16:15:00.000Z', 20, undefined]);
+  assert.deepEqual([l.price, l.sale?.start, l.sale?.prebid, l.sale?.at, l.endsAt, l.sale?.run, l.sale?.undated], [12_000, 12_000, null, WED, WED, 20, undefined]);
+  assert.deepEqual([l.sale?.id, l.sale?.branch, l.sale?.endsAt, l.sale?.cars], [20261223, 'ACA - Ind 2', null, null]);
   assert.equal(view(car({ prebid: 15_500 })).price, 15_500, 'the highest bid placed online before the sale');
   assert.equal(view(car({ start: null })).price, null);
   assert.deepEqual([l.fees, l.vat, l.deposit, l.url], [AQ_FEES, true, null, PAGE]);
   assert.ok(l.conditions.includes(DOC_FEE), 'a fee its terms name, without its amount');
-  const card = view(car({ damage: null, at: null, url: null }));
+  const card = view(car({ damage: null, sale: null, url: null }));
   assert.equal(card.sale?.undated, true, 'a card gives no date');
   assert.ok(Date.parse(card.endsAt!) > NOW, 'the car is still for sale');
   assert.equal(card.url, AQ_LIST);
@@ -168,4 +190,83 @@ test('its repairs come from the damage its page declares; a card does not know i
 
 test('what is no car gets no view', () => {
   assert.equal(aqLotView(car({ name: '2019 YAMAHA R1', body: 'MOTORCYCLE' }), index, book, new Date(NOW)), null);
+});
+
+/** A car as its card in the list of another car's page shows it. */
+const card = (over: Record<string, unknown> = {}) =>
+  car({ fuel: null, body: null, gearbox: null, color: null, keys: null, damage: null, run: null, photos: 0, photo: null, url: null, sale: at(WED, false), ...over });
+
+test('a car seen again: its card never takes away what its page said', () => {
+  const page = car({ damage: ['Front End'], state: ['Run and Drive'], prebid: 13_000 });
+  const again = aqSeenAgain(page, card({ start: 14_000, state: ['Stationary'], sale: at(WED, false) }), NOW);
+  assert.deepEqual(again, { ...page, start: 14_000, state: ['Stationary'] });
+  // The other way round, the page adds to the card.
+  const { sale, ...known } = aqSeenAgain(card({ start: 9_000 }), page, NOW);
+  assert.deepEqual({ ...known, sale }, page);
+  // Its own page has the last word on its sale; a later list only once that sale has begun.
+  const later = card({ sale: at(SAT, false), start: null });
+  assert.equal(aqSeenAgain(page, later, NOW).sale?.at, WED);
+  const back = aqSeenAgain(page, later, Date.parse(WED) + 3_600_000);
+  assert.deepEqual([back.sale?.at, back.start, back.prebid, back.run], [SAT, null, null, null], 'its price and place are those of the new sale');
+  assert.deepEqual([back.damage, back.photo, back.url], [['Front End'], PHOTO, PAGE], 'the car is the same');
+  assert.equal(aqSeenAgain(page, car({ sale: at(SAT) }), NOW).sale?.at, SAT, 'its page moved it');
+  assert.equal(aqSeenAgain(page, card({ sale: null }), NOW).sale?.at, WED, 'a list without a date takes none away');
+  // Another car under the same number is not this one.
+  const other = card({ name: '2018 HONDA Civic', odometer: 90_000 });
+  assert.deepEqual(aqSeenAgain(page, other, NOW), other);
+  assert.deepEqual(aqSeenAgain(page, card({ odometer: 50_001 }), NOW).damage, null);
+});
+
+test('the cars kept: their sale, the sales before it, their photo', () => {
+  const store = openStore(':memory:');
+  const time = (iso: string) => Date.parse(iso);
+  const shown = (now: string) => aqShownLots(store, index, book, time(now));
+  const SEEN = '2026-12-23T08:00:00.000Z';
+  const kept = store.keepAqCars([car({ lot: 1 }), card({ lot: 2, start: 20_000 }), card({ lot: 3, sale: null })], SEEN);
+  assert.deepEqual(kept.map((c) => [c.lot, c.pageAt]), [[1, SEEN], [2, null], [3, null]]);
+  assert.deepEqual(shown(SEEN).map(({ view: v }) => [v.id, v.price, v.detailsAt, v.sale?.id]), [[1, 12_000, SEEN, 20261223], [2, 20_000, null, 20261223]], 'a car without a sale waits');
+  assert.equal(store.lastAqSeenAt(), SEEN);
+  assert.deepEqual([store.aqPhotoOf(1), store.aqPhotoOf(2), store.aqPhotoOf(9)], [PHOTO, null, null]);
+  // Its page looked at for a while says the same: nothing moves.
+  store.keepAqCars([car({ lot: 1 })], '2026-12-23T08:20:00.000Z');
+  assert.equal(shown(SEEN)[0]?.view.detailsAt, SEEN);
+
+  const sales = (now: string) => aqSalesOf(shown(now).map((x) => x.view), store.lastAqSeenAt(), time(now))!;
+  assert.deepEqual(sales(SEEN), {
+    name: AQ_NAME,
+    at: '2026-12-23T08:20:00.000Z',
+    cars: 2,
+    sales: [{ id: 20261223, at: WED, endsAt: null, branch: 'ACA - Ind 2', cars: null, shown: 2 }],
+  });
+  // After the sale the cars stay a month, whatever became of them; the sale is no longer to come the day after.
+  assert.equal(shown('2026-12-25T08:00:00.000Z').length, 2);
+  assert.deepEqual([sales('2026-12-25T08:00:00.000Z').cars, sales('2026-12-25T08:00:00.000Z').sales], [0, []]);
+  assert.equal(shown('2027-01-25T08:00:00.000Z').length, 0);
+
+  // Car 2 is back in the next sale, dearer or not: the site says it was in one before.
+  store.keepAqCars([card({ lot: 2, start: 17_000, sale: at(SAT, false) })], '2026-12-24T08:00:00.000Z');
+  const back = shown('2026-12-24T08:00:00.000Z').find((x) => x.car.lot === 2)!.view;
+  assert.deepEqual([back.sale?.at, back.price, back.sale?.passes], [SAT, 17_000, [{ at: WED, start: 20_000 }]]);
+  // Taken out of a sale before it began: that one does not count.
+  store.keepAqCars([car({ lot: 2, sale: at('2026-12-28T13:15:00.000Z') })], '2026-12-24T09:00:00.000Z');
+  assert.deepEqual(store.aqRuns().get(2)?.map((r) => r.at), [WED, '2026-12-28T13:15:00.000Z']);
+  // Another car under the same number has no past.
+  store.keepAqCars([card({ lot: 2, name: '2018 HONDA Civic', sale: at(SAT, false) })], '2026-12-24T10:00:00.000Z');
+  assert.deepEqual(store.aqRuns().get(2)?.map((r) => r.at), [SAT]);
+  assert.deepEqual(aqSalesOf([], null, NOW), undefined, 'nothing read yet');
+  store.close();
+});
+
+test("a list's date is believed until the cars' own pages say otherwise", () => {
+  const store = openStore(':memory:');
+  const T = '2026-12-20T08:00:00.000Z';
+  const cars = [1, 2, 3, 4, 5, 6, 7, 8].map((lot) => card({ lot }));
+  store.keepAqCars(cars, T);
+  const count = () => aqShownLots(store, index, book, NOW).length;
+  store.keepAqCars([car({ lot: 1 })], T);
+  store.keepAqCars([car({ lot: 2, sale: at(SAT) })], T);
+  assert.equal(count(), 8, 'one car moved to another sale says nothing of the others');
+  store.keepAqCars([car({ lot: 3, sale: at(SAT) })], T);
+  assert.deepEqual(aqShownLots(store, index, book, NOW).map((x) => x.car.lot), [1, 2, 3], 'the lists mix the sales: only the pages are believed');
+  store.close();
 });

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppProvider, SALE_HREF, useApp, useRoute } from './lib/app';
 import { CAR_BY_ID } from './lib/data';
-import { lotText } from './lib/house';
+import { inHall, lotText } from './lib/house';
 import { noonOf } from './lib/sales';
 import { startLive, useLive } from './lib/live';
 import { BottomNav, Footer, TopBar, ToastView } from './components/chrome';
@@ -94,7 +94,7 @@ function Shell() {
       route.name === 'lot'
         ? `${CAR_BY_ID.get(route.id)?.name} · ${lotOf(route.id)}`
         : route.name === 'sale'
-          ? t(route.house === 'mh' ? 'sale.nameMh' : route.house === 'aw' ? 'sale.nameAw' : route.house === 'ea' ? 'sale.name' : 'sale.nameAll') +
+          ? t(!route.house ? 'sale.nameAll' : inHall(route.house) ? 'sale.nameMh' : route.house === 'aw' ? 'sale.nameAw' : 'sale.name') +
             (route.house && route.day ? `${lang === 'ar' ? '، ' : ', '}${f.day(noonOf(route.day))}` : '')
           : route.name === 'calendar'
             ? t('cal.title')

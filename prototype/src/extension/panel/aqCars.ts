@@ -1,6 +1,7 @@
 /// <reference types="chrome" />
-// Al Qaryah's cars in the panel: those the worker had estimated on the pages open in this session (aq-store.ts). They are
-// not in the data: the panel keeps them apart, so none of its lists of the sales, nor what the reader follows, holds one.
+// Al Qaryah's cars in the panel: those the worker had estimated on the pages open in this session (aq-store.ts). Once their
+// sale is known, they are in the data too, a moment later; the others are only known here, so none of the panel's lists of
+// the sales, nor what the reader follows, holds one.
 
 import { createContext, useContext, useEffect, useState } from 'react';
 import { AQ_STORE, aqLots } from '../aq-store';
@@ -30,8 +31,13 @@ export function useAqCars(): Cars {
 
 export const AqCars = createContext<Cars>(NONE);
 
-/** A car by its key: of the data, or of Al Qaryah's pages. */
+/** A car by its key: of the data, or of Al Qaryah's pages; of these, when they show again a car whose sale in the data has begun. */
 export function useCarBy(): (id: string) => Car | undefined {
   const aq = useContext(AqCars);
-  return (id) => CAR_BY_ID.get(id) ?? aq.get(id);
+  return (id) => {
+    const kept = CAR_BY_ID.get(id);
+    const seen = aq.get(id);
+    const again = !!kept?.hall && !!seen?.hall && kept.hall.at <= Date.now() && seen.hall.at > kept.hall.at;
+    return kept && !again ? kept : (seen ?? kept);
+  };
 }

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CAR_BY_ID, figuresOut, onSite, publish, SAMPLE_LOT, SAMPLE_WATCH, stopAt, takeLots, type House, type SiteHouse } from './data';
+import { CAR_BY_ID, figuresOut, publish, SAMPLE_LOT, SAMPLE_WATCH, stopAt, takeLots, type House } from './data';
 import {
   AccountError,
   ACCOUNTS_ON,
@@ -211,7 +211,7 @@ function startBuys(): Buys {
   const old: Record<string, unknown> = {};
   for (const [id, price] of Object.entries(wins)) {
     const car = CAR_BY_ID.get(id);
-    if (car && onSite(car) && typeof price === 'number' && price > 0 && price < 100_000_000) old[id] = buyOf(car, price, car.endsAt);
+    if (car && typeof price === 'number' && price > 0 && price < 100_000_000) old[id] = buyOf(car, price, car.endsAt);
   }
   return parseBuys(old);
 }
@@ -649,7 +649,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const car = CAR_BY_ID.get(id);
         const old = buys[id];
         // A car that left the data keeps its fees: they cannot be worked out again. Its resale stays.
-        if (car && onSite(car)) keepBuys({ ...buys, [id]: { ...buyOf(car, price, at, old?.done), ...(old?.sold ? { sold: old.sold } : {}) } });
+        if (car) keepBuys({ ...buys, [id]: { ...buyOf(car, price, at, old?.done), ...(old?.sold ? { sold: old.sold } : {}) } });
         else if (old) keepBuys({ ...buys, [id]: { ...old, price: Math.round(price), at } });
       },
       markStep: (id, step, done, at) => {
@@ -708,7 +708,8 @@ export function useApp(): AppValue {
 
 // ---------------------------------------------------------------- routes
 // #home, #calendar, #sale, #sale-2026-12-18 (the cars closing that day), #sale-mh-2026-12-18 (one house's cars that day),
-// #lot-588657 (Emirates Auction), #lot-mh-4327 (Marhaba), #lot-aw-111559 (Al Wataneya), #pricing, #watchlist, #alerts,
+// #lot-588657 (Emirates Auction), #lot-mh-4327 (Marhaba), #lot-aw-111559 (Al Wataneya), #lot-aq-204100 (Al Qaryah), #pricing,
+// #watchlist, #alerts,
 // #account, #merchant, #method, #welcome, #extension, #guide (#guide-mh: open on one house's rules), #bought (the
 // watchlist's « Achetées »: the cars won), #compare (the cars side by side),
 // #messages, and #messages-wa or #messages-invite to open one channel or one email.
@@ -727,16 +728,16 @@ export type Route =
   | { name: 'method' }
   | { name: 'welcome' }
   | { name: 'extension' }
-  | { name: 'guide'; house?: SiteHouse }
+  | { name: 'guide'; house?: House }
   | { name: 'messages'; msg?: string }
   | { name: 'compare' }
   | { name: 'lot'; id: string };
 
 function parse(hash: string): Route {
-  const lot = /^#?lot-((?:mh-|aw-)?\d+)(?:-[a-d])?$/.exec(hash);
+  const lot = /^#?lot-((?:mh-|aw-|aq-)?\d+)(?:-[a-d])?$/.exec(hash);
   if (lot && CAR_BY_ID.has(lot[1])) return { name: 'lot', id: lot[1] };
   if (/^#?sale(?:-[a-d])?$/.test(hash)) return { name: 'sale' };
-  const day = /^#?sale-(?:(ea|mh|aw)-)?(\d{4}-\d{2}-\d{2})$/.exec(hash);
+  const day = /^#?sale-(?:(ea|mh|aw|aq)-)?(\d{4}-\d{2}-\d{2})$/.exec(hash);
   if (day) return { name: 'sale', day: day[2], house: day[1] as House | undefined };
   if (hash === '#calendar') return { name: 'calendar' };
   if (hash === '#pricing') return { name: 'pricing' };
@@ -749,8 +750,8 @@ function parse(hash: string): Route {
   if (hash === '#welcome') return { name: 'welcome' };
   if (hash === '#extension') return { name: 'extension' };
   if (hash === COMPARE_HREF) return { name: 'compare' };
-  const guide = /^#guide(?:-(ea|mh|aw))?$/.exec(hash);
-  if (guide) return { name: 'guide', house: guide[1] as SiteHouse | undefined };
+  const guide = /^#guide(?:-(ea|mh|aw|aq))?$/.exec(hash);
+  if (guide) return { name: 'guide', house: guide[1] as House | undefined };
   const msg = /^#messages(?:-([a-z]+))?$/.exec(hash);
   if (msg) return { name: 'messages', msg: msg[1] };
   return { name: 'home' };
@@ -784,7 +785,7 @@ export const WELCOME_HREF = '#welcome';
 export const EXTENSION_HREF = '#extension';
 export const GUIDE_HREF = '#guide';
 /** The beginner's guide, open on one house's rules. */
-export const guideHref = (house?: SiteHouse) => (house ? `#guide-${house}` : GUIDE_HREF);
+export const guideHref = (house?: House) => (house ? `#guide-${house}` : GUIDE_HREF);
 export const MESSAGES_HREF = '#messages';
 /** « Comparer des voitures »: the cars chosen, side by side. */
 export const COMPARE_HREF = '#compare';

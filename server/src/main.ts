@@ -35,8 +35,9 @@ const photos = createPhotos(
   undefined,
   (id) => store.mhPhotoOf(id),
   (lot) => store.awPhotoOf(lot),
+  (lot) => store.aqPhotoOf(lot),
 );
-const feed = createFeed(store, photos.spotOf, undefined, photos.spotOfMh, photos.spotOfAw);
+const feed = createFeed(store, photos.spotOf, undefined, photos.spotOfMh, photos.spotOfAw, photos.spotOfAq);
 
 const engine = config.collect
   ? createEngine(

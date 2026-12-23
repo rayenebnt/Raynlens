@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import jpeg from 'jpeg-js';
+import { aqPhotoPath } from './alqaryah.ts';
 
 /** Where a lot's photo is: its sheet, as the prototype fetches it, and the photo's top left corner in it (pixels). */
 export interface PhotoSpot {
@@ -202,6 +203,11 @@ export function mhPhotoName(id: number, url: string): string {
 /** The name an Al Wataneya vehicle's photo is kept under, from its address: a new photo gets a new name. */
 export function awPhotoName(lot: number, url: string): string {
   return `aw-${lot}-${createHash('sha256').update(url).digest('hex').slice(0, 10)}.jpg`;
+}
+
+/** The name the photo of a car of Al Qaryah is kept under: the same photo at another size keeps its name. */
+export function aqPhotoName(lot: number, url: string): string {
+  return `aq-${lot}-${createHash('sha256').update(aqPhotoPath(url)).digest('hex').slice(0, 10)}.jpg`;
 }
 
 /** Emirates Auction's titles of the photos that show a car's chassis number (VIN): its plate, and the keys' tag. */

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { AqCar } from '../../collector/src/alqaryah.ts';
 import { fromDetail, fromListItem } from '../../collector/src/normalize.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { AwListed } from '../../collector/src/wataneya.ts';
@@ -386,5 +387,63 @@ test("an Al Wataneya car's last bid, once read, is its price, and a recent sale 
   assert.deepEqual(car(900_000_000_002)?.recent?.results.map((r) => [r.house, r.price, r.atLeast]), [['aw', 7_900, undefined]]);
   assert.equal(car(900_000_000_001)?.recent, undefined, 'its own last bid is no sale of a car like it');
   assert.equal(feed.snapshot().recentTotals?.results, 1);
+  store.close();
+});
+
+test('the cars of Al Qaryah the extension reads: kept, in the sale as aq-<lot> once their sale is known, closed after it', () => {
+  const store = openStore(':memory:');
+  let at = '2026-12-23T08:00:00.000Z';
+  const photo = (c: { lot: number; photo: string | null }) => (c.photo ? { sheet: `photos/lot/aq-${c.lot}.jpg`, x: 0, y: 0 } : null);
+  const open = () => createFeed(store, () => null, () => at, undefined, undefined, photo);
+  const feed = open();
+  const events: FeedEvent[] = [];
+  feed.subscribe((e) => events.push(e));
+  const car = (lot: number, over: Partial<AqCar> = {}): AqCar => ({
+    lot, year: 2020, make: 'EXAMPLE', model: 'Car', odometer: 50_000, unit: 'mi', fuel: null, body: null, gearbox: null, color: null, keys: null, damage: null,
+    state: [], start: 12_000, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: 'ACA - Ind 2', own: false }, run: null, photos: 0, photo: null, url: null, ...over,
+  });
+
+  // Asked without being kept: an answer, and nothing else.
+  assert.equal(feed.estimate([car(1)]).length, 1);
+  assert.deepEqual([events.length, feed.state().lots, store.lastAqSeenAt()], [0, 0, null]);
+
+  const page = car(1, { damage: ['Front End'], photo: 'https://example.com/1.jpeg', run: 4 });
+  const answer = feed.estimate([page, car(2), car(3, { sale: null })], true);
+  assert.deepEqual(answer.map((l) => [l.id, l.sale?.at, l.sale?.undated]), [
+    [1, '2026-12-23T13:15:00.000Z', undefined],
+    [2, '2026-12-23T13:15:00.000Z', undefined],
+    [3, answer[2]!.sale!.at, true],
+  ]);
+  assert.deepEqual(events.map((e) => e.change.type === 'lots' && [e.change.lots.map((l) => [l.house, l.id, l.photo?.sheet ?? null, l.status]), e.change.drop]), [
+    [[['aq', 1, 'photos/lot/aq-1.jpg', 'open'], ['aq', 2, null, 'open']], []],
+  ]);
+  assert.deepEqual(feed.snapshot().alqaryah?.sales.map((s) => [s.id, s.shown]), [[20261223, 2]]);
+
+  // Its card says less than its page did: the answer has what is known of it, and the followers hear of the new price alone.
+  events.length = 0;
+  const [again] = feed.estimate([car(1), car(2, { start: 15_000 })], true);
+  assert.deepEqual([again!.repairs?.basis, again!.sale?.run], ['damage', 4]);
+  assert.deepEqual(events.map((e) => e.change.type === 'lots' && e.change.lots.map((l) => [l.id, l.price])), [[[2, 15_000]]]);
+  feed.refresh();
+  assert.equal(events.length, 1, 'nothing else moved');
+  // A server that starts again finds them in its store.
+  assert.equal(open().snapshot().lots.length, 2);
+
+  // Under way until the sale is surely over, then closed; a month later, gone.
+  at = '2026-12-23T23:00:00.000Z';
+  feed.refresh();
+  assert.deepEqual(feed.snapshot().lots.map((l) => l.status), ['open', 'open']);
+  at = '2026-12-24T08:00:00.000Z';
+  feed.refresh();
+  assert.deepEqual(feed.snapshot().lots.map((l) => l.status), ['closed', 'closed']);
+  // Seen again on a list that gives no date: on offer, its next sale not known; the site still says the last one is over.
+  assert.deepEqual(feed.estimate([car(1, { sale: null })], true).map((l) => [l.status, l.sale?.undated]), [['open', true]]);
+  assert.equal(feed.lot('aq-1')?.status, 'closed');
+  // Then in a later one.
+  feed.estimate([car(1, { sale: { at: '2026-12-26T13:15:00.000Z', place: null, own: false } })], true);
+  assert.deepEqual([feed.lot('aq-1')?.status, feed.lot('aq-1')?.sale?.passes?.length], ['open', 1]);
+  at = '2027-01-24T08:00:00.000Z';
+  feed.refresh();
+  assert.equal(feed.lot('aq-2'), undefined);
   store.close();
 });

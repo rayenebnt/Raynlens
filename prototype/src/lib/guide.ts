@@ -1,18 +1,19 @@
 // The beginner's guide: each house's rules a first-time buyer needs, from the terms the house publishes. The sentences
 // are in i18n-guide.ts; the figures are here, so each one is written once and formatted in the reader's language.
 
-import type { SiteHouse } from './snapshot';
+import type { House } from './snapshot';
 import { STANDARD_DEPOSIT, TRANSFER, VAT_RATE } from './money';
 import { TENDER_DAYS } from './car';
 
-/** When the terms below were read on the houses' sites. */
-export const GUIDE_READ = '2026-12-20';
+/** When the terms below were read: on the houses' own sites; Al Qaryah's in what a web search shows of them. */
+export const GUIDE_READ: Record<House, string> = { ea: '2026-12-20', mh: '2026-12-20', aw: '2026-12-20', aq: '2026-12-23' };
 
 /** The page where each house publishes its terms. */
-export const GUIDE_TERMS: Record<SiteHouse, string> = {
+export const GUIDE_TERMS: Record<House, string> = {
   ea: 'https://www.emiratesauction.com/terms-and-conditions',
   mh: 'https://marhabaauctions.com/terms',
   aw: 'https://alwataneya.ae/seller-buyer/term',
+  aq: 'https://alqaryahauction.com/terms-and-conditions',
 };
 
 /** Emirates Auction's terms: deposit by transfer or card, payment after the seller's approval, late days. */
@@ -49,8 +50,14 @@ export const MH_RULES = {
   tow: 50,
 };
 
-/** Al Qaryah's terms (extension only): part of the price the day the car is won, the rest within days, then storage by the day. */
-export const AQ_RULES = { downShare: 0.2, payDays: 5 };
+/** Al Qaryah's terms: part of the price the day the car is won, the rest and the pick-up within days of the sale. */
+export const AQ_RULES = {
+  downShare: 0.2,
+  payDays: 5,
+  collectDays: 5,
+  /** Per day, once those are past: 35 AED in one version of its terms, 50 in another. */
+  storagePerDay: 50,
+};
 
 /** Al Wataneya's terms: deposit by band of offer, its fee for a car, 48 hours to pay, pick-up and papers. */
 export const AW_RULES = {

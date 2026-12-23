@@ -1,6 +1,6 @@
-// Al Qaryah Auctions as the extension sees it: its address, and how a car's page is named. Raynlens does not read this
-// site: the extension reads the facts of the cars on the page its visitor has open (aq-read.ts), and asks the Raynlens
-// server what they are worth.
+// Al Qaryah Auctions as the extension sees it: its address, and how a car's page is named. The Raynlens server does not
+// read this site: the extension reads the facts of the cars on the page its visitor has open (aq-read.ts), and sends them
+// to the server, which says what they are worth and shows them on the Raynlens site.
 
 export const AQ_ORIGIN = 'https://alqaryahauction.com';
 const ORIGINS = [AQ_ORIGIN, 'https://www.alqaryahauction.com'];
@@ -38,6 +38,11 @@ export function aqPageOf(url: string | null | undefined): AqPage | null {
     return null;
   }
 }
+
+/** A photo of its picture server, at any size, as the server takes it (collector/src/alqaryah.ts). The site shows another
+ *  picture until a car's own is loaded. */
+const PHOTO = /^https:\/\/d38ysq0a2r9nxs\.cloudfront\.net\/(?:fit-in\/\d{2,4}x\d{2,4}\/)?assets\/\d{4}\/\d{1,2}\/\d{1,2}\/[\w.-]{1,120}\.jpe?g$/i;
+export const isAqPhoto = (url: unknown): url is string => typeof url === 'string' && PHOTO.test(url);
 
 /** The key of a car of Al Qaryah: aq-<its lot number>. */
 export const aqKey = (lot: number) => `aq-${lot}`;

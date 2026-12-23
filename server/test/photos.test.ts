@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { COMING_SOON, GRID_H, GRID_W } from '../../collector/src/sheets.ts';
-import type { LotRow } from '../../collector/src/store.ts';
+import { Refused } from '../../collector/src/http.ts';
+import type { AqKept, LotRow } from '../../collector/src/store.ts';
 import { carLike, painted } from '../../collector/test/pictures.ts';
 import { createPhotos, eaImageOf } from '../src/photos.ts';
 
@@ -83,6 +84,53 @@ test('an Emirates Auction lot shows its first front view, never its VIN plate, e
     const old = createPhotos(dir, () => plate, () => {}, download).spotOf(row)!;
     assert.equal(await photos.get(old.sheet.slice('photos/lot/'.length)), null);
     assert.equal(asked.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Al Qaryah's photos, at the size its pages show; a refusal by its photo server stops its own only", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'raynlens-photos-'));
+  try {
+    const at = (size: string, n: number) => `https://d38ysq0a2r9nxs.cloudfront.net/fit-in/${size}/assets/2026/12/19/${n}.jpeg`;
+    const cars = new Map([
+      [1, at('1200x675', 1)],
+      [2, at('1200x675', 2)],
+      [3, at('1200x675', 3)],
+    ]);
+    const asked: string[] = [];
+    const download = async (url: string) => {
+      asked.push(url);
+      if (url === cars.get(2)) return { status: 200, data: new TextEncoder().encode('no photo') };
+      if (url === cars.get(3)) throw new Refused('403');
+      return { status: 200, data: painted(carLike(GRID_W * GRID_H)) };
+    };
+    const open = () => createPhotos(dir, () => 'https://cdn.example/7/[w]x[h].jpg', () => {}, download, undefined, undefined, (lot) => cars.get(lot) ?? null);
+    const photos = open();
+    const nameOf = (lot: number, photo: string | null = cars.get(lot)!) => photos.spotOfAq({ lot, photo } as AqKept)?.sheet.slice('photos/lot/'.length) ?? null;
+    const one = nameOf(1)!;
+    assert.match(one, /^aq-1-[0-9a-f]{10}\.jpg$/);
+    assert.ok(await photos.get(one));
+    assert.deepEqual(asked, [cars.get(1)]);
+    assert.equal(nameOf(1, null), null);
+    // Seen at another size: the photo kept already.
+    cars.set(1, at('400x300', 1));
+    assert.equal(nameOf(1), one);
+    assert.ok(await photos.get(one));
+    assert.equal(asked.length, 1);
+
+    const two = nameOf(2)!;
+    assert.equal(await photos.get(two), null);
+    assert.equal(nameOf(2), null, 'no photo to show');
+    assert.equal(open().spotOfAq({ lot: 2, photo: cars.get(2)! } as AqKept), null, 'known after a restart too');
+
+    assert.equal(await photos.get(nameOf(3)!), null);
+    assert.ok(photos.stats().pausedUntil);
+    cars.set(4, at('1200x675', 4));
+    assert.equal(await photos.get(nameOf(4)!), null, 'nothing more is asked of it for a while');
+    assert.equal(asked.includes(cars.get(4)!), false);
+    const ea = photos.spotOf({ id: 7, image: 'https://cdn.example/7/[w]x[h].jpg', detail: null } as unknown as LotRow)!;
+    assert.ok(await photos.get(ea.sheet.slice('photos/lot/'.length)), 'the other houses go on');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

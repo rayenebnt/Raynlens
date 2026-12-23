@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { basisOf, CAR_BY_ID, GONE, isValued, onSite, type Car, type SiteHouse } from '../lib/data';
+import { basisOf, CAR_BY_ID, GONE, isValued, onSite, type Car, type House } from '../lib/data';
 import { marginAt, profitAt } from '../lib/money';
 import { BOUGHT_HREF, cx, GUIDE_HREF, lotHref, SALE_HREF, useApp, type Dialog } from '../lib/app';
 import {
@@ -17,7 +17,7 @@ import {
   type Step,
   type StepState,
 } from '../lib/buys';
-import { AW_RULES, EA_RULES, GUIDE_READ, GUIDE_TRANSFER, MH_RULES } from '../lib/guide';
+import { AQ_RULES, AW_RULES, EA_RULES, GUIDE_READ, GUIDE_TRANSFER, MH_RULES } from '../lib/guide';
 import { gainText, statusText, stepTitle } from '../lib/buy-words';
 import { useEvery } from '../lib/time';
 import type { Fmt, T } from '../lib/i18n';
@@ -66,14 +66,14 @@ export function WonSheet({ id }: { id: string }) {
   const { on: fx } = useFx();
   const car = CAR_BY_ID.get(id);
   const old = buys[id];
-  const house: SiteHouse = car && onSite(car) ? car.house : (old?.car.house ?? 'ea');
+  const house: House = car?.house ?? old?.car.house ?? 'ea';
   const name = car?.name ?? old?.car.name ?? '';
   const [price, setPrice] = useState(() => (old ? String(old.price) : car?.house === 'ea' && car.bid > 0 ? String(car.bid) : ''));
   const [at, setAt] = useState(() => toField(old?.at ?? resultAt(car, Date.now())));
   const [bad, setBad] = useState<{ price: boolean; at: boolean }>({ price: false, at: false });
   const priceRef = useRef<HTMLInputElement>(null);
   const atRef = useRef<HTMLInputElement>(null);
-  if (car ? !onSite(car) : !old) return null;
+  if (!car && !old) return null;
   const lot = lotText({ house, num: car?.num ?? old!.car.num, hall: null }, t);
 
   const submit = (e: FormEvent) => {
@@ -159,7 +159,7 @@ export function WonSheet({ id }: { id: string }) {
             }}
           />
           <p className="field__h" id="won-at-h">
-            {t(`by.atD.${house}`, { h: house === 'aw' ? AW_RULES.payHours : EA_RULES.payHours, d: MH_RULES.payDays })}
+            {t(`by.atD.${house}`, { h: house === 'aw' ? AW_RULES.payHours : EA_RULES.payHours, d: house === 'aq' ? AQ_RULES.payDays : MH_RULES.payDays })}
           </p>
           {bad.at && (
             <p className="fielderr" id="won-at-err" role="alert">
@@ -351,17 +351,18 @@ export function SoldSheet({ id }: { id: string }) {
 
 // ---------------------------------------------------------------- the words of a step
 
-
 /** The house's rule for a step, with its figures. */
-function ruleText(house: SiteHouse, s: Step, t: T, f: Fmt): string {
+function ruleText(house: House, s: Step, t: T, f: Fmt): string {
   switch (s.key) {
     case 'pay':
       if (house === 'mh') return t('by.rule.pay.mh', { d: MH_RULES.payDays, late: f.aed(MH_RULES.latePerDay), ld: MH_RULES.lateDays });
       if (house === 'aw') return t('by.rule.pay.aw', { h: AW_RULES.payHours, late: f.aed(AW_RULES.latePerDay) });
+      if (house === 'aq') return t('by.rule.pay.aq', { pct: f.share(AQ_RULES.downShare), d: AQ_RULES.payDays });
       return t('by.rule.pay.ea', { h: EA_RULES.payHours, late: f.aed(EA_RULES.latePerDay) });
     case 'collect':
       if (house === 'mh') return t('by.rule.collect.mh', { d: MH_RULES.collectDays, store: f.aed(MH_RULES.storagePerDay), tow: f.aed(MH_RULES.tow) });
       if (house === 'aw') return t('by.rule.collect.aw', { d: AW_RULES.collectDays, park: f.aed(AW_RULES.parkPerDay) });
+      if (house === 'aq') return t('by.rule.collect.aq', { d: AQ_RULES.collectDays, store: f.aed(AQ_RULES.storagePerDay) });
       return t('by.rule.collect.ea', { late: f.aed(EA_RULES.latePerDay) });
     case 'papers':
       return t('by.rule.papers.aw', { docs: AW_RULES.docsDays });
@@ -493,6 +494,8 @@ export function BoughtList({ photos = true }: { photos?: boolean }) {
     );
   const sold = ids.filter((id) => buys[id].sold);
   const total = sold.reduce((s, id) => s + (gainOf(buys[id]) ?? 0), 0);
+  // The day the oldest of these houses' terms was read.
+  const read = ids.map((id) => GUIDE_READ[buys[id].car.house]).sort()[0];
   return (
     <>
       {sold.length > 0 && (
@@ -518,7 +521,7 @@ export function BoughtList({ photos = true }: { photos?: boolean }) {
         ))}
       </ul>
       <p className="buys__terms">
-        {t('by.terms', { date: f.long(Date.parse(`${GUIDE_READ}T12:00:00+04:00`)) })}{' '}
+        {t('by.terms', { date: f.long(Date.parse(`${read}T12:00:00+04:00`)) })}{' '}
         <a className="link" href={GUIDE_HREF}>
           {t('gd.link')}
         </a>

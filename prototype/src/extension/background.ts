@@ -1,8 +1,8 @@
 /// <reference types="chrome" />
 // The extension's service worker. It opens the side panel from the toolbar button, hands the content script the compact
 // data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and marks the toolbar button with the open lot's verdict. The data come from the Raynlens server when
-// the extension was built for one (RAYNLENS_SERVER), else from those it carries. Al Qaryah's cars are not among them: the
-// server is sent the facts of those a page shows, and says what they are worth (aq-store.ts). Nothing about the reader
+// the extension was built for one (RAYNLENS_SERVER), else from those it carries. On Al Qaryah's pages, the server is sent
+// the facts of the cars they show, says what they are worth and keeps them (aq-store.ts). Nothing about the reader
 // leaves the browser: neither which lots of the sale they look at, nor anything an auction house's page says of them.
 
 import { EA_PAGES } from './ea';

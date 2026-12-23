@@ -38,11 +38,12 @@ interface Around {
 }
 
 /** The Marhaba sales under way at `now` (past their announced end too, while they may run on) or starting within
- *  `within` ms, soonest first: number, start, end, and cars (as the sale's page counts them, else those Raynlens has). */
+ *  `within` ms, soonest first: number, start, end, and cars (as the sale's page counts them, else those Raynlens has).
+ *  Not Al Qaryah's: the run order of most of their cars is not known, and nothing says which one is selling. */
 function salesAround(now: number, within: number): Around[] {
   const sales = new Map<number, Around & { had: number }>();
   for (const c of ALL_CARS) {
-    const h = c.hall;
+    const h = c.house === 'mh' ? c.hall : null;
     if (!h || hallOver(h) <= now || h.at > now + within) continue;
     const s = sales.get(h.id) ?? { id: h.id, at: h.at, endsAt: h.endsAt, cars: h.cars ?? 0, had: 0 };
     s.had += 1;

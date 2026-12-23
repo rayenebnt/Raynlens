@@ -4,7 +4,7 @@
 
 import { dayOfDue, lateCost, lateDays, type Buy, type Step, type StepState } from './buys';
 import { MH_RULES } from './guide';
-import type { SiteHouse } from './car';
+import type { House } from './car';
 import type { Fmt, T } from './i18n';
 
 /** The real gain, or the loss, in words. */
@@ -13,7 +13,7 @@ export const gainText = (gain: number, t: T, f: Fmt) => (gain >= 0 ? t('rs.gain'
 export const stepTitle = (s: Step, b: Buy, t: T, f: Fmt) => (s.key === 'pay' ? t('by.step.pay', { aed: f.aed(b.price + b.fees) }) : t(`by.step.${s.key}`));
 
 /** Where a step stands, in words: its deadline, how late it is and what that costs, when it was done, or what it waits for. */
-export function statusText(house: SiteHouse, s: Step, state: StepState, now: number, t: T, f: Fmt): string | null {
+export function statusText(house: House, s: Step, state: StepState, now: number, t: T, f: Fmt): string | null {
   switch (state) {
     case 'done':
       return t(s.key === 'papers' ? 'by.gotOn' : 'by.doneOn', { day: f.day(s.done!) });

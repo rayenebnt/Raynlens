@@ -1,8 +1,8 @@
-import { CARS, DATA_AT, hallOver, isOpen, type Car, type House } from '../lib/data';
+import { CARS, DATA_AT, hallOver, isOpen, SOURCES, type Car, type House } from '../lib/data';
 import { useLive } from '../lib/live';
 import { CALENDAR_HREF, cx, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
-import { houseName, whenRead } from '../lib/house';
+import { houseName, inHall, whenRead } from '../lib/house';
 import { dayIdOf, isLiveSale, noonOf, saleOn } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { Countdown, HallTime, WayTags } from '../components/bits';
@@ -47,13 +47,13 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
   const theSale = sale && saleOn(sale.house, sale.day);
   // A sale's date, as the sales page gives it: in the path on a computer, above the title on a phone.
   const date = sale && f.day(noonOf(sale.day));
-  const say = (all: Key, ea: Key, mh: Key, aw: Key) => t(one === 'mh' ? mh : one === 'aw' ? aw : one === 'ea' ? ea : all);
+  const say = (all: Key, each: Record<House, Key>) => t(one ? each[one] : all);
   // A sale: "Live" while it is being played, as on the sales page (a sale in the hall under way, lots closing today). The
   // whole list: the bids on Emirates Auction, and the page with them; with the server, only while the page follows the
-  // sale. Marhaba's bids are called in the hall, which Raynlens does not follow; Al Wataneya shows each vehicle's highest
-  // bid on its own page only, which Raynlens reads every hour. The pill keeps its room when it hides, and the data line
-  // the room of its longest texts (LiveRoom): the head does not move when the connection state changes.
-  const live = sale ? !!theSale && isLiveSale(theSale, now) : (state === 'file' || state === 'live') && one !== 'mh' && one !== 'aw';
+  // sale. Marhaba's and Al Qaryah's bids are called in the hall, which Raynlens does not follow; Al Wataneya shows each
+  // vehicle's highest bid on its own page only, which Raynlens reads every hour. The pill keeps its room when it hides, and
+  // the data line the room of its longest texts (LiveRoom): the head does not move when the connection state changes.
+  const live = sale ? !!theSale && isLiveSale(theSale, now) : (state === 'file' || state === 'live') && (!one || one === 'ea');
   return (
     <section className="shead" aria-labelledby="page-title">
       <div className="wrap shead__in">
@@ -82,18 +82,18 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
             )}
           </nav>
           <p className="kicker m-only">
-            <span className="lbl">{sale ? `${houseName(sale.house, t)} · ${date}` : say('sale.kickerAll', 'sale.kicker', 'sale.kickerMh', 'sale.kickerAw')}</span>
+            <span className="lbl">{sale ? `${houseName(sale.house, t)} · ${date}` : say('sale.kickerAll', { ea: 'sale.kicker', mh: 'sale.kickerMh', aw: 'sale.kickerAw', aq: 'sale.kickerAq' })}</span>
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           <h1 id="page-title" tabIndex={-1}>
-            {say('sale.nameAll', 'sale.name', 'sale.nameMh', 'sale.nameAw')}
+            {say('sale.nameAll', { ea: 'sale.name', mh: 'sale.nameMh', aw: 'sale.nameAw', aq: 'sale.nameMh' })}
           </h1>
           {/* One house: how its bids are made, plainly (online; or in person in the hall, and online). */}
           {one && (
-            <WayTags hall={one === 'mh'} className="shead__ways" />
+            <WayTags hall={inHall(one)} className="shead__ways" />
           )}
           <p className="shead__meta d-only">
-            {say('sale.metaAll', 'sale.meta', 'sale.metaMh', 'sale.metaAw')}
+            {say('sale.metaAll', { ea: 'sale.meta', mh: 'sale.metaMh', aw: 'sale.metaAw', aq: 'sale.metaAq' })}
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           <p className={cx('shead__data', state === 'lost' && 'is-lost')}>
@@ -110,9 +110,9 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
             <dd className="num">{f.num(cars.length)}</dd>
           </div>
           <div className="stats__next">
-            {/* A sale in the hall: when it starts, or that it is under way; Marhaba's every sale: the next one. */}
-            <dt className="lbl">{t(one === 'mh' ? (sale ? 'stat.saleStart' : 'stat.nextSale') : 'stat.next')}</dt>
-            <dd>{one === 'mh' ? <NextSale cars={cars} /> : <NextClose cars={cars} />}</dd>
+            {/* A sale in the hall: when it starts, or that it is under way; every sale of such a house: the next one. */}
+            <dt className="lbl">{t(inHall(one) ? (sale ? 'stat.saleStart' : 'stat.nextSale') : 'stat.next')}</dt>
+            <dd>{inHall(one) ? <NextSale cars={cars} /> : <NextClose cars={cars} />}</dd>
           </div>
         </dl>
       </div>
@@ -122,10 +122,10 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
 
 /**
  * How fresh the figures are: the moment of the file, or the page live with the server (lib/live.ts). Emirates Auction's
- * bids come as they are made; Al Wataneya's are read every hour and Marhaba's cars every half hour, which their own
- * lists say in place of Emirates Auction's line.
+ * bids come as they are made; Al Wataneya's are read every hour, Marhaba's cars every half hour, and Al Qaryah's when one
+ * of its pages is opened with the extension, which their own lists say in place of Emirates Auction's line.
  */
-function DataLine({ house, cars }: { house: House | null | undefined; cars: Car[] }) {
+function DataLine({ house, cars }: { house: House | null; cars: Car[] }) {
   const { t, f } = useApp();
   const now = useEvery(60_000);
   const { state, lastBidAt } = useLive();
@@ -135,21 +135,19 @@ function DataLine({ house, cars }: { house: House | null | undefined; cars: Car[
         <span>{t('data.at', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</span> <span className="d-only">{t('data.still')}</span>
       </>
     );
-  if (state === 'live' || (state === 'paused' && (house === 'aw' || house === 'mh'))) {
-    const read = house === 'aw' ? Math.max(0, ...cars.map((c) => c.tender?.bidAt ?? 0)) : 0;
-    const line =
-      house === 'aw'
-        ? read
-          ? t('data.aw', { when: whenRead(read, now, t, f) })
-          : t('data.awWait')
-        : house === 'mh'
-          ? t('data.mh')
-          : lastBidAt
-            ? t('data.live', { time: f.time(lastBidAt) })
-            : t('data.liveWait');
+  if (state === 'live' || (state === 'paused' && house && house !== 'ea')) {
+    const line = (): string => {
+      if (house === 'aw') {
+        const read = Math.max(0, ...cars.map((c) => c.tender?.bidAt ?? 0));
+        return read ? t('data.aw', { when: whenRead(read, now, t, f) }) : t('data.awWait');
+      }
+      if (house === 'mh') return t('data.mh');
+      if (house === 'aq') return SOURCES.alqaryah?.at ? t('data.aq', { when: whenRead(Date.parse(SOURCES.alqaryah.at), now, t, f) }) : t('data.aqWait');
+      return lastBidAt ? t('data.live', { time: f.time(lastBidAt) }) : t('data.liveWait');
+    };
     return (
       <>
-        <span>{line}</span>{' '}
+        <span>{line()}</span>{' '}
         <span className="d-only">{t('data.liveNote')}</span>
       </>
     );

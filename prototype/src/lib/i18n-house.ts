@@ -1,5 +1,5 @@
-// Text of the auction houses: where each car is sold, the house filter, Marhaba's live sales (in the hall and online,
-// at the same time) and Marhaba's terms. Spread into the main dictionaries of i18n.ts.
+// Text of the auction houses: where each car is sold, the house filter, the live sales of Marhaba and Al Qaryah (in the
+// hall and online, at the same time) and their terms. Spread into the main dictionaries of i18n.ts.
 
 const NB = '\u00a0';
 
@@ -44,10 +44,14 @@ export const EN_H = {
   'cal.liveNextAt': 'Next: {house}, {day} at {time}.',
   'list.saleNone': 'This sale has no car left in these data.',
   'h.sajaa': 'Al Sajaa (Sharjah)',
+  'h.ind2': 'Industrial Area 2 (Sharjah)',
   'h.oman': 'Yard in Oman',
   'h.dayTime': '{day}, {time}',
   'h.see': 'See the listing',
   'h.seeOn': 'See the listing on {house}',
+  // a car whose own page is not known, only its card in a list: that list
+  'h.list': 'See their cars',
+  'h.listOn': 'See the cars of {house} on its site',
   // a car of a live sale
   'h.now': 'Selling now',
   'h.over': 'Sale over',
@@ -68,6 +72,9 @@ export const EN_H = {
   'h.pending': 'Sale over · result to come',
   'h.pendingNote':
     'The sale of {day} is over. Marhaba does not publish its results: if the car comes back in a later sale, Raynlens shows it here with its new date.',
+  'h.pendingAq': 'Sale over · result not known',
+  'h.pendingNoteAq':
+    'The sale of {day} is over, and Raynlens does not know its result. If the car comes back in a later sale, it shows here with its new date.',
   'h.left': 'No longer for sale at Marhaba',
   'h.leftOn': 'No longer for sale at Marhaba since {day}',
   'h.leftNote': "It left Marhaba's lists on {day}: sold or withdrawn, Marhaba does not say which.",
@@ -85,6 +92,7 @@ export const EN_H = {
   'h.startUp': 'Starting price {aed} higher now',
   'h.startSame': 'Same starting price as then',
   'h.beforeNote': 'It came back in a later sale. Marhaba does not publish the bids it reached.',
+  'h.beforeNoteAq': 'It came back in a later sale. Raynlens does not know the bids it reached.',
   'tc.repDamageHeavy': 'No inspection report: {house} declares heavy damage ({words}) that no repair price covers.',
   'rp.damageHeavy': 'No inspection report: {house} declares heavy damage ({words}) that no repair price covers. See the car before bidding.',
   'nv.heavyMh': '{house} declares heavy damage ({words}): the prices of cars that run do not apply.',
@@ -98,14 +106,16 @@ export const EN_H = {
   'd.reportNoneMh': '{house} gives no inspection report: its page declares the damage and the state.',
   'd.reportSrcMh': "From the car's page on {house}.",
   'fd.hall.t': 'Hall sale in {n} min',
-  'fd.hall.d': '{name} · {lot}, Marhaba. {price} {bid}, max bid {max}.',
+  'fd.hall.d': '{name} · {lot}, {house}. {price} {bid}, max bid {max}.',
   // the sale list and the calendar
   'sale.nameAll': 'Cars at auction',
-  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya',
-  'sale.metaAll': 'Emirates Auction, online · Marhaba, in person and online · Al Wataneya, online',
+  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya · Al Qaryah',
+  'sale.metaAll': 'Online: Emirates Auction, Al Wataneya · In person and online: Marhaba, Al Qaryah',
   'sale.nameMh': 'Car sale in the hall',
   'sale.kickerMh': 'Marhaba · In person and online',
   'sale.metaMh': 'Marhaba Auctions · in person in the hall at Al Sajaa (Sharjah), and online · the cars come up one by one',
+  'sale.kickerAq': 'Al Qaryah · In person and online',
+  'sale.metaAq': 'Al Qaryah Auctions · in person in the hall in Sharjah, and online · the cars come up one by one',
   'stat.nextSale': 'Next sale',
   'stat.saleStart': 'Sale starts',
   'cal.startsAt': 'Starts at {time}',
@@ -154,8 +164,8 @@ export const EN_H = {
   'b.payAqT': 'To pay the day you win',
   'b.payAq': '{house} asks for {pct} of the price the day you win, and the rest within {days} days. After that, storage costs up to {aed} a day.',
   'b.depositAq': "Bidding also takes a deposit: its amount is on {house}'s site.",
-  'aq.card': "Open the car's page on {house}: Raynlens then counts the damage it declares.",
-  // The extension on Al Qaryah's site, whose cars Raynlens only knows from the page open.
+  'aq.card': 'Seen in a list only: its page on {house} says its damage. Open it with the extension, and Raynlens counts it.',
+  // The extension on Al Qaryah's site: Raynlens knows its cars from the pages opened with it.
   'aq.go': 'Open Al Qaryah Auctions',
   'aq.open': 'Open a list of cars or a car on {house}: its figures show here.',
   'aq.none': 'No estimate: Raynlens only values cars, or its server is not answering. Reload the page to try again.',
@@ -192,7 +202,7 @@ export const EN_H = {
   // The method page: recent sales (screens/Method.tsx)
   'me.recent.t': 'Recent sales',
   'me.recent.d':
-    'Cars identical to this one (the same model, built at most a year apart, with a similar mileage) and what became of them. At auction: the cars of Emirates Auction and Al Wataneya, with their last bid as Raynlens read it at the close; the seller still has to approve the sale, and Marhaba publishes no prices. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with; they give the max bid only when fewer than two identical cars are for sale.',
+    'Cars identical to this one (the same model, built at most a year apart, with a similar mileage) and what became of them. At auction: the cars of Emirates Auction and Al Wataneya, with their last bid as Raynlens read it at the close; the seller still has to approve the sale. Raynlens does not know the prices reached at Marhaba and Al Qaryah. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with; they give the max bid only when fewer than two identical cars are for sale.',
   'me.recent.s':
     'Here: {r|zero:no auction result yet|one:# auction result|other:# auction results} and {d|zero:no resale listing gone yet|one:# resale listing gone|other:# resale listings gone}.',
 } as const;
@@ -237,10 +247,13 @@ export const FR_H: Record<HKey, string> = {
   'cal.liveNextAt': 'Prochaine : {house}, {day} à {time}.',
   'list.saleNone': "Cette vente n'a plus de voiture dans ces données.",
   'h.sajaa': 'Al Sajaa (Sharjah)',
+  'h.ind2': 'Zone industrielle 2 (Sharjah)',
   'h.oman': 'Parc en Oman',
   'h.dayTime': '{day}, {time}',
   'h.see': "Voir l'annonce",
   'h.seeOn': "Voir l'annonce sur {house}",
+  'h.list': 'Voir leurs voitures',
+  'h.listOn': 'Voir les voitures sur le site : {house}',
   'h.now': 'En cours',
   'h.over': 'Vente terminée',
   'h.runsOn': 'Fin prévue passée',
@@ -260,6 +273,9 @@ export const FR_H: Record<HKey, string> = {
   'h.pending': 'Vente terminée · résultat en attente',
   'h.pendingNote':
     "La vente du {day} est terminée. Marhaba ne publie pas ses résultats : si la voiture revient dans une vente suivante, Raynlens l'affiche ici avec sa nouvelle date.",
+  'h.pendingAq': 'Vente terminée · résultat non connu',
+  'h.pendingNoteAq':
+    "La vente du {day} est terminée, et Raynlens n'en connaît pas le résultat. Si la voiture revient dans une vente suivante, elle s'affiche ici avec sa nouvelle date.",
   'h.left': 'Plus en vente chez Marhaba',
   'h.leftOn': 'Plus en vente chez Marhaba depuis le {day}',
   'h.leftNote': 'Elle a quitté les listes de Marhaba le {day} : vendue ou retirée, Marhaba ne le précise pas.',
@@ -277,6 +293,7 @@ export const FR_H: Record<HKey, string> = {
   'h.startUp': 'Mise à prix plus haute de {aed} cette fois',
   'h.startSame': 'Même mise à prix cette fois',
   'h.beforeNote': "Elle est revenue dans une vente suivante. Marhaba ne publie pas les enchères qu'elle a atteintes.",
+  'h.beforeNoteAq': "Elle est revenue dans une vente suivante. Raynlens ne connaît pas les enchères qu'elle a atteintes.",
   'tc.repDamageHeavy': "Sans rapport d'inspection : {house} déclare des dégâts lourds ({words}) qu'aucun prix de réparation ne couvre.",
   'rp.damageHeavy': "Sans rapport d'inspection : {house} déclare des dégâts lourds ({words}) qu'aucun prix de réparation ne couvre. Voyez la voiture avant d'enchérir.",
   'nv.heavyMh': "{house} déclare des dégâts lourds ({words}) : les prix des voitures qui roulent ne s'appliquent pas.",
@@ -290,13 +307,15 @@ export const FR_H: Record<HKey, string> = {
   'd.reportNoneMh': "{house} ne donne pas de rapport d'inspection : sa page déclare les dommages et l'état.",
   'd.reportSrcMh': 'Selon la page de la voiture sur {house}.',
   'fd.hall.t': `Vente en salle dans {n}${NB}min`,
-  'fd.hall.d': '{name} · {lot}, Marhaba. {price} {bid}, enchère max {max}.',
+  'fd.hall.d': '{name} · {lot}, {house}. {price} {bid}, enchère max {max}.',
   'sale.nameAll': 'Voitures aux enchères',
-  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya',
-  'sale.metaAll': 'Emirates Auction, en ligne · Marhaba, en présentiel et en ligne · Al Wataneya, en ligne',
+  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya · Al Qaryah',
+  'sale.metaAll': 'En ligne : Emirates Auction, Al Wataneya · En présentiel et en ligne : Marhaba, Al Qaryah',
   'sale.nameMh': 'Vente de voitures en salle',
   'sale.kickerMh': 'Marhaba · En présentiel et en ligne',
   'sale.metaMh': "Marhaba Auctions · en présentiel dans la salle d'Al Sajaa (Sharjah), et en ligne · les voitures passent une par une",
+  'sale.kickerAq': 'Al Qaryah · En présentiel et en ligne',
+  'sale.metaAq': 'Al Qaryah Auctions · en présentiel en salle à Sharjah, et en ligne · les voitures passent une par une',
   'stat.nextSale': 'Prochaine vente',
   'stat.saleStart': 'Début de la vente',
   'cal.startsAt': 'Début à {time}',
@@ -345,7 +364,7 @@ export const FR_H: Record<HKey, string> = {
   'b.payAqT': 'À payer le jour où vous gagnez',
   'b.payAq': "{house} demande {pct} du prix le jour où vous gagnez, et le reste sous {days} jours. Ensuite, le gardiennage coûte jusqu'à {aed} par jour.",
   'b.depositAq': 'Il faut aussi une caution pour enchérir : son montant est sur le site de la maison.',
-  'aq.card': 'Ouvrez la page de la voiture sur {house} : Raynlens compte alors les dommages qui y sont déclarés.',
+  'aq.card': "Vue dans une liste seulement : sa page sur {house} dit ses dommages. Ouvrez-la avec l'extension, et Raynlens les compte.",
   'aq.go': 'Ouvrir Al Qaryah Auctions',
   'aq.open': "Ouvrez une liste de voitures ou une voiture sur {house} : l'analyse s'affiche ici.",
   'aq.none': "Pas d'estimation : Raynlens n'estime que les voitures, ou son serveur ne répond pas. Rechargez la page pour réessayer.",
@@ -383,7 +402,7 @@ export const FR_H: Record<HKey, string> = {
   // La page Méthode : ventes récentes (screens/Method.tsx)
   'me.recent.t': 'Ventes récentes',
   'me.recent.d':
-    "Des voitures identiques à celle-ci (même modèle, à un an près, de kilométrage comparable) et ce qu'elles sont devenues. Aux enchères : les voitures d'Emirates Auction et d'Al Wataneya, avec leur dernière enchère lue par Raynlens à la clôture ; la vente reste soumise à l'accord du vendeur, et Marhaba ne publie aucun prix. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer ; elles ne donnent l'enchère max que s'il y a moins de deux voitures identiques en vente.",
+    "Des voitures identiques à celle-ci (même modèle, à un an près, de kilométrage comparable) et ce qu'elles sont devenues. Aux enchères : les voitures d'Emirates Auction et d'Al Wataneya, avec leur dernière enchère lue par Raynlens à la clôture ; la vente reste soumise à l'accord du vendeur. Raynlens ne connaît pas les prix atteints chez Marhaba et Al Qaryah. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer ; elles ne donnent l'enchère max que s'il y a moins de deux voitures identiques en vente.",
   'me.recent.s':
     "Ici : {r|zero:aucun résultat d'enchères pour l'instant|one:# résultat d'enchères|other:# résultats d'enchères} et {d|zero:aucune annonce de revente partie|one:# annonce de revente partie|other:# annonces de revente parties}.",
 };

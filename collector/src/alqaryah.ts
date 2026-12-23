@@ -1,8 +1,9 @@
 /**
- * Al Qaryah Auctions (alqaryahauction.com): live sales in Sharjah, in the hall and online. Raynlens does not read its site.
- * The browser extension reads the facts of the cars on the page its visitor has open there, and asks the Raynlens server
- * what they are worth. This is what it sends: checked here, field by field, valued as the cars of the other houses are
- * (view.ts aqLotView), answered, and not kept.
+ * Al Qaryah Auctions (alqaryahauction.com): live sales in Sharjah, in the hall and online. Its site lets no program in, and
+ * Raynlens does not read it. The browser extension reads the facts of the cars on the page its visitor has open there, and
+ * asks the Raynlens server what they are worth. This is what it sends: checked here, field by field, and valued as the cars
+ * of the other houses are (view.ts aqLotView). Sent with the site's access code, a car is kept too (store.ts keepAqCars):
+ * once its sale is known, it joins the cars of the site.
  *
  * Facts of the cars only: words that look like a chassis number, a phone number or an address are turned down, whatever
  * field they come in.
@@ -14,6 +15,16 @@ const AQ_ORIGIN = 'https://alqaryahauction.com';
 export const AQ_LIST = `${AQ_ORIGIN}/vehicle`;
 /** Cars asked for at once, at most: one of its pages shows a whole sale, 120 cars or so. */
 export const AQ_MAX_CARS = 150;
+
+/** The sale a car goes to. */
+export interface AqSale {
+  /** UTC: when it starts. */
+  at: string;
+  /** Where: "ACA - Ind 2". */
+  place: string | null;
+  /** The car's own page says so. Else the page of another car does, which shows it among the cars of its sale. */
+  own: boolean;
+}
 
 /** A car of Al Qaryah as its page, or its card in a list, shows it. */
 export interface AqCar {
@@ -39,13 +50,13 @@ export interface AqCar {
   /** AED: the starting price, and the highest bid placed online before the sale. */
   start: number | null;
   prebid: number | null;
-  /** UTC: when its sale starts, when its page says. */
-  at: string | null;
-  /** Where it is sold: "ACA - Ind 2". */
-  place: string | null;
+  /** Its sale, when it is known. */
+  sale: AqSale | null;
   /** Its place in the run order ("Sequence No"). */
   run: number | null;
   photos: number;
+  /** The address of its main photo, on the house's picture server. */
+  photo: string | null;
   /** Its own page, when it is known. */
   url: string | null;
 }
@@ -82,6 +93,20 @@ const PAGE = /^https:\/\/(?:www\.)?alqaryahauction\.com\/(?:ar\/)?vehicle-detail
 const SOON_MS = 90 * 86_400_000;
 const AGO_MS = 2 * 86_400_000;
 
+/** Its picture server. It holds each photo at any size: the size is part of the address, before the photo's own path. */
+const PHOTO = /^https:\/\/d38ysq0a2r9nxs\.cloudfront\.net\/(?:fit-in\/\d{2,4}x\d{2,4}\/)?(assets\/\d{4}\/\d{1,2}\/\d{1,2}\/[\w.-]{1,120}\.jpe?g)$/i;
+/** What tells a photo from another, whatever the size asked: its own path. */
+export const aqPhotoPath = (url: string): string => PHOTO.exec(url)?.[1] ?? url;
+
+/** The sale as the extension sends it; null when it gives no date a sale can have. */
+function saleIn(v: unknown, now: number): AqSale | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  const at = typeof o.at === 'string' ? Date.parse(o.at) : NaN;
+  if (!(at > now - AGO_MS && at < now + SOON_MS)) return null;
+  return { at: new Date(at).toISOString(), place: words(o.place, 60), own: o.own === true };
+}
+
 /** One car the extension sent; null when it is not one. */
 export function aqCarOf(v: unknown, now: number): AqCar | null {
   if (!v || typeof v !== 'object') return null;
@@ -91,7 +116,6 @@ export function aqCarOf(v: unknown, now: number): AqCar | null {
   const named = name ? aqName(name) : null;
   if (lot === null || !named) return null;
   const odometer = whole(o.odometer, 0, 2_000_000);
-  const at = typeof o.at === 'string' ? Date.parse(o.at) : NaN;
   return {
     lot,
     ...named,
@@ -106,10 +130,10 @@ export function aqCarOf(v: unknown, now: number): AqCar | null {
     state: wordsOf(o.state, 40),
     start: whole(o.start, 1, 50_000_000),
     prebid: whole(o.prebid, 1, 50_000_000),
-    at: at > now - AGO_MS && at < now + SOON_MS ? new Date(at).toISOString() : null,
-    place: words(o.place, 60),
+    sale: saleIn(o.sale, now),
     run: whole(o.run, 1, 9_999),
     photos: whole(o.photos, 0, 500) ?? 0,
+    photo: typeof o.photo === 'string' && PHOTO.test(o.photo) ? o.photo : null,
     url: typeof o.url === 'string' && PAGE.test(o.url) ? o.url : null,
   };
 }
@@ -124,4 +148,47 @@ export function aqCarsOf(data: unknown, now = Date.now()): AqCar[] | null {
     if (car) seen.set(car.lot, car);
   }
   return [...seen.values()];
+}
+
+const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** The same car seen twice under a number: the same name, and the same meter when both show it. */
+export const aqSameCar = (a: AqCar, b: AqCar): boolean =>
+  a.year === b.year && flat(a.make + a.model) === flat(b.make + b.model) && (a.odometer === null || b.odometer === null || a.odometer === b.odometer);
+
+/** Of the sale known and the one just read, the car's: its own page has the last word, until that sale has begun. */
+function saleNow(was: AqSale | null, seen: AqSale | null, now: number): AqSale | null {
+  if (!was || !seen) return seen ?? was;
+  if (seen.own || !was.own) return seen;
+  // Its page gave a sale that has begun, and a later one lists it: it is back.
+  return Date.parse(was.at) <= now && seen.at > was.at ? seen : was;
+}
+
+/**
+ * What is known of a car seen again. Its card says less than its own page: what the page said stays, with the price and the
+ * state seen last. In another sale, its run number and its online bid start anew. Another car under the same number takes its place.
+ */
+export function aqSeenAgain(was: AqCar, seen: AqCar, now: number): AqCar {
+  if (!aqSameCar(was, seen)) return seen;
+  const most = seen.damage !== null || was.damage === null ? seen : was;
+  const less = most === seen ? was : seen;
+  const sale = saleNow(was.sale, seen.sale, now);
+  const moved = sale !== null && was.sale !== null && sale.at !== was.sale.at;
+  return {
+    ...most,
+    odometer: most.odometer ?? less.odometer,
+    unit: most.unit ?? less.unit,
+    fuel: most.fuel ?? less.fuel,
+    body: most.body ?? less.body,
+    gearbox: most.gearbox ?? less.gearbox,
+    color: most.color ?? less.color,
+    keys: most.keys ?? less.keys,
+    state: seen.state.length ? seen.state : was.state,
+    start: seen.start ?? (moved ? null : was.start),
+    prebid: seen.prebid ?? (moved ? null : was.prebid),
+    sale,
+    run: seen.run ?? (moved ? null : was.run),
+    photos: Math.max(seen.photos, was.photos),
+    photo: seen.photo ?? was.photo,
+    url: seen.url ?? was.url,
+  };
 }

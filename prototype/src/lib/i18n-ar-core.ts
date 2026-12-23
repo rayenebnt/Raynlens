@@ -39,7 +39,7 @@ export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | X
   'foot.tag': 'Car auction insights',
   'foot.legal': 'تقديرات استرشادية. خدمة مستقلة غير تابعة لشركات المزادات.',
   'foot.proto':
-    'نموذج أولي ببيانات حقيقية من الإمارات للمزادات ومرحبا للمزادات والوطنية للمزادات وCars24 وCarSwitch وok.com، جُمعت في {date}. لا تُحصَّل أي مدفوعات.',
+    'نموذج أولي ببيانات حقيقية من الإمارات للمزادات ومرحبا للمزادات والوطنية للمزادات والقرية للمزادات وCars24 وCarSwitch وok.com، جُمعت في {date}. لا تُحصَّل أي مدفوعات.',
 
   'sale.crumb': 'المزادات',
   'sale.name': 'مزاد سيارات إلكتروني',

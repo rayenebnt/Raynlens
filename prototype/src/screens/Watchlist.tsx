@@ -3,6 +3,7 @@ import { profitAt } from '../lib/money';
 import { dealsOf, totalOf } from '../lib/gain';
 import { ALERTS_HREF, BOUGHT_HREF, COMPARE_HREF, cx, isPro, SALE_HREF, useApp, WATCHLIST_HREF } from '../lib/app';
 import { gainOf, nextOf, remindersOf, stepsOf } from '../lib/buys';
+import { pendingKey } from '../lib/house';
 import { useEvery } from '../lib/time';
 import { Icon } from '../components/bits';
 import { Locked, useLocked } from '../components/lock';
@@ -294,13 +295,13 @@ function RowFx({ car }: { car: Car }) {
     );
   }
 
-  // Over: a live sale's last price is not known here, only that the sale ended and whether the car left Marhaba's lists;
+  // Over: a live sale's last price is not known here, only that the sale ended and, at Marhaba, whether the car left its lists;
   // Al Wataneya publishes no result, only whether the vehicle left its lists.
   const kept = !!paid && !car.hall && car.bid > paid.maxBid;
   const text = car.hall
     ? afterSale(car.hall, now) === 'left'
       ? t('h.leftOn', { day: f.day(car.hall.left!) })
-      : t('h.pending')
+      : t(pendingKey(car.house))
     : car.tender
       ? t(car.tender.left !== null ? 't.left' : 't.review')
       : kept

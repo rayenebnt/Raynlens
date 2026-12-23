@@ -45,7 +45,22 @@ import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from '../../components/average';
 import { Unlock } from './Unlock';
-import { againText, bandName, branchText, declares, endedNoBid, endRead, houseName, houseShort, lotText, noBidKey, priceKey, whenRead } from '../../lib/house';
+import {
+  againText,
+  bandName,
+  branchText,
+  declares,
+  endedNoBid,
+  endRead,
+  houseName,
+  houseShort,
+  listOnly,
+  lotText,
+  noBidKey,
+  pendingKey,
+  priceKey,
+  whenRead,
+} from '../../lib/house';
 import { AQ_RULES } from '../../lib/guide';
 import { fcFrom, fcKm, forecastYears, sitesOf } from '../../lib/forecast';
 import { RESALE_NAMES, type AverageUsed, type ForecastUsed } from '../../lib/snapshot';
@@ -116,8 +131,14 @@ export function HouseStrip({ car }: { car: Car }) {
         <WayTags hall={!!h} />
         <span className="hstrip__d">{said.charAt(0).toLocaleUpperCase() + said.slice(1)}</span>
       </p>
-      <a className="hstrip__a" href={car.url} target="_blank" rel="noopener noreferrer" aria-label={t('h.seeOn', { house: houseName(car.house, t) })}>
-        {t('h.see')}
+      <a
+        className="hstrip__a"
+        href={car.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={t(listOnly(car) ? 'h.listOn' : 'h.seeOn', { house: houseName(car.house, t) })}
+      >
+        {t(listOnly(car) ? 'h.list' : 'h.see')}
         <Icon name="ext" size={14} />
       </a>
     </div>
@@ -151,7 +172,7 @@ export function Photo({ car }: { car: Car }) {
           </span>
         )}
       </div>
-      {car.photos > 0 && (
+      {car.photos > 0 && !listOnly(car) && (
         <Out className="link gal__all" href={car.url}>
           {t('car.allPhotos', { n: car.photos, house: houseName(car.house, t) })}
         </Out>
@@ -162,7 +183,7 @@ export function Photo({ car }: { car: Car }) {
 
 // ---------------------------------------------------------------- bid and countdown
 
-/** "At the current bid of …", or for a live sale at the price Marhaba gives: its starting price or an online pre-bid. */
+/** "At the current bid of …", or for a live sale at the price its house gives: its starting price or an online pre-bid. */
 const costsAtKey = (car: Car) =>
   car.hall ? (priceKey(car) === 'h.prebid' ? 'b.costsAtPrebid' : 'b.costsAtStart') : isOpen(car, Date.now()) ? 'b.costsAt' : 'tc.atLast';
 
@@ -336,7 +357,8 @@ function HallBox({ car }: { car: Car }) {
 
 /**
  * A car whose live sale is over. Marhaba publishes no result: while the car stays on its lists, its result is still to
- * come (back in a later sale, it shows again here with its new date); once it leaves them, it was sold or withdrawn.
+ * come (back in a later sale, it shows again here with its new date); once it leaves them, it was sold or withdrawn. What
+ * became of a car of Al Qaryah is not known, unless it comes back in a later sale.
  */
 function HallAfter({ car }: { car: Car }) {
   const { t, f } = useApp();
@@ -344,14 +366,16 @@ function HallAfter({ car }: { car: Car }) {
   const h = car.hall!;
   const after = afterSale(h, now);
   if (!after) return null;
-  const title = t(after === 'left' ? 'h.left' : 'h.pending');
+  const title = t(after === 'left' ? 'h.left' : pendingKey(car.house));
   return (
     <section className="hpass" aria-label={title}>
       <p className="hpass__t">
         <Icon name={after === 'left' ? 'gavel' : 'clock'} size={16} />
         <b>{title}</b>
       </p>
-      <p className="hpass__d">{after === 'left' ? t('h.leftNote', { day: f.day(h.left!) }) : t('h.pendingNote', { day: f.day(h.at) })}</p>
+      <p className="hpass__d">
+        {after === 'left' ? t('h.leftNote', { day: f.day(h.left!) }) : t(car.house === 'aq' ? 'h.pendingNoteAq' : 'h.pendingNote', { day: f.day(h.at) })}
+      </p>
       <small>{t('h.keptNote')}</small>
     </section>
   );
@@ -359,7 +383,7 @@ function HallAfter({ car }: { car: Car }) {
 
 /**
  * A car back in a sale after an earlier one: when it was offered and not sold, at what starting price, and how its
- * starting price moved since. Its final bids are not known: Marhaba does not publish them.
+ * starting price moved since. Its final bids are not known: Marhaba does not publish them, nor do Al Qaryah's pages say.
  */
 function HallPasses({ car }: { car: Car }) {
   const { t, f } = useApp();
@@ -383,7 +407,7 @@ function HallPasses({ car }: { car: Car }) {
           {moved < 0 ? t('h.startDown', { aed: f.aed(-moved) }) : moved > 0 ? t('h.startUp', { aed: f.aed(moved) }) : t('h.startSame')}
         </p>
       )}
-      <small>{t('h.beforeNote')}</small>
+      <small>{t(car.house === 'aq' ? 'h.beforeNoteAq' : 'h.beforeNote')}</small>
     </section>
   );
 }

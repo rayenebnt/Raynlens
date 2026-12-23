@@ -1,4 +1,4 @@
-import { atMaxBid, CAR_BY_ID, hasAnalysis, isNoBid, isUsual, isValued, onSite } from '../lib/data';
+import { atMaxBid, CAR_BY_ID, hasAnalysis, isNoBid, isUsual, isValued } from '../lib/data';
 import { cx, guideHref, isPaid, SAMPLE_LOT, useApp } from '../lib/app';
 import { Icon } from '../components/bits';
 import { Locked } from '../components/lock';
@@ -51,7 +51,7 @@ export function CarPage({ id }: { id: string }) {
               <HouseStrip car={car} />
               <p className="hguide">
                 {t('gd.carFirst', { house: houseShort(car.house, t) })}{' '}
-                <a className="link" href={guideHref(onSite(car) ? car.house : undefined)}>
+                <a className="link" href={guideHref(car.house)}>
                   {t('gd.firstCta')}
                 </a>
               </p>

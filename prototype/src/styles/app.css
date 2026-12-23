@@ -2674,6 +2674,12 @@ svg {
   margin-top: 10px;
   font-size: 13px;
 }
+@media (max-width: 1099px) {
+  /* the photo is as wide as the screen: its link stays in line with the text */
+  .gal__all {
+    margin-inline: 16px;
+  }
+}
 .verdict__next {
   color: var(--ink-2);
   font-size: 13px;

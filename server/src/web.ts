@@ -3,7 +3,8 @@
 //   /api/lots              every car of the sale now (JSON, compressed)
 //   /api/live              the changes as they come (server-sent events), replayed from a cursor after a lost connection
 //   /api/status            where the collection stands
-//   /api/estimate          (POST) what cars read by the extension on a page of Al Qaryah are worth: answered, not kept
+//   /api/estimate          (POST) what cars read by the extension on a page of Al Qaryah are worth: answered, and kept for
+//                          the site when the request carries the site's access code
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
@@ -189,7 +190,9 @@ export function createWeb(o: WebOptions) {
 
   /**
    * The cars the extension read on a page of Al Qaryah (collector alqaryah.ts), as the lots of /api/lots: with their
-   * figures, or without for a viewer who has no paid plan. Nothing of the request is kept, nor written in the log.
+   * figures, or without for a viewer who has no paid plan. A site with an access code lets in only those it was given to:
+   * the cars they send are kept, and join the site's (feed.estimate). From just anyone, on an open site, nothing is. Neither
+   * is written in the log.
    */
   async function estimate(req: IncomingMessage, res: ServerResponse, url: URL) {
     const no = (status: number, error: string) => {
@@ -207,7 +210,7 @@ export function createWeb(o: WebOptions) {
       // Not JSON: no cars.
     }
     if (!cars) return json(req, res, 400, { error: 'body' });
-    const found = o.feed.estimate(cars);
+    const found = o.feed.estimate(cars, key !== '');
     const whole = !acc || acc.routes.viewerOf(req, url).full;
     json(req, res, 200, { lots: whole ? found : found.map((l) => acc.access.estimated(l)) });
   }

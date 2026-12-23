@@ -1,20 +1,27 @@
 // The auction houses a car comes from: Emirates Auction, whose lots close online one by one; Marhaba, whose cars come up
-// one after another in a live sale, in the hall at Al Sajaa (Sharjah) and online at the same time; and Al Wataneya,
-// whose vehicles are sold online, closing together, each showing its highest bid. Al Qaryah, live sales in the hall and
-// online as Marhaba's, is in the extension only.
+// one after another in a live sale, in the hall at Al Sajaa (Sharjah) and online at the same time; Al Wataneya, whose
+// vehicles are sold online, closing together, each showing its highest bid; and Al Qaryah, whose live sales go as
+// Marhaba's, in one of its two halls in Sharjah and online.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
-import { bidUnread, hallOver, isUsual, type Car, type House, type SiteHouse } from './car';
+import { bidUnread, hallOver, isUsual, type Car, type House } from './car';
 import type { Fmt, T } from './i18n';
 
-export const HOUSES: SiteHouse[] = ['ea', 'mh', 'aw'];
+export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq'];
 export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW', aq: 'AQ' };
 export const houseName = (h: House, t: T) => t(`h.${h}`);
 /** The name as a filter or a tag gives it: "Marhaba". */
 export const houseShort = (h: House, t: T) => t(h === 'ea' ? 'h.ea' : `h.${h}Short`);
 
+/** The houses whose cars come up one after another in a live sale, in the hall and online. The others sell online. */
+export const inHall = (h: House | null) => h === 'mh' || h === 'aq';
 /** The houses that give no inspection report: their pages declare the car's damage and state themselves. */
 export const declares = (h: House) => h === 'mh' || h === 'aq';
+/** Al Qaryah's list of cars: the address of a car whose own page is not known (its card was seen in a list). */
+const AQ_LIST = 'https://alqaryahauction.com/vehicle';
+export const listOnly = (c: Pick<Car, 'house' | 'url'>) => c.house === 'aq' && c.url === AQ_LIST;
+/** A live sale over: what its house lets know of a car's result. Marhaba takes it off its lists; Al Qaryah's say nothing. */
+export const pendingKey = (h: House) => (h === 'aq' ? 'h.pendingAq' : 'h.pending');
 
 /** When an Al Wataneya bid was read, in words: "at 15:05", with the day once that is not today. */
 export const whenRead = (ms: number, now: number, t: T, f: Pick<Fmt, 'day' | 'time'>): string =>
@@ -72,12 +79,14 @@ export function lotText(c: Pick<Car, 'house' | 'num' | 'hall'>, t: T): string {
   return c.hall?.run ? t('h.run', { n: c.hall.run }) : t('h.ref', { id: c.num });
 }
 
-/** Where a live sale takes place: in the reader's language for a branch Raynlens knows, else as the house writes it. */
 /** "2nd time in a sale": a car offered for the nth time, back after earlier sales that did not sell it. */
 export const againText = (n: number, t: T) => (n === 2 ? t('h.again2') : n === 3 ? t('h.again3') : t('h.againN', { n }));
 
+/** Where a live sale takes place: in the reader's language for a branch Raynlens knows, else as the house writes it. */
 export function branchText(branch: string | null, t: T): string | null {
   if (!branch) return null;
   if (/saj+a'?a/i.test(branch)) return t('h.sajaa');
+  // Al Qaryah's other yard, in Industrial Area 2: "ACA - Ind 2".
+  if (/\bind(?:ustrial)?\b(?:\s*area)?\s*(?:no\.?\s*)?2\b/i.test(branch)) return t('h.ind2');
   return branch.replace(/\s+branch$/i, '');
 }

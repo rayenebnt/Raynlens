@@ -3,27 +3,29 @@
 // photo, the address changes too, so a browser may keep a photo for good. An Emirates Auction lot shows its first front
 // view, never a photo of its VIN, as the prototype's snapshot does (eaPhotos). Marhaba's photos are named mh-<car>-<hash>.jpg;
 // until a car's photos come, Marhaba shows a red "Coming Soon" card, which is no photo of the car: it is not served, and
-// a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg; one that
-// is not a JPEG photo is not served either, and a file <name>.none says so.
+// a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg, Al Qaryah's
+// aq-<lot>-<hash>.jpg; one that is not a JPEG photo is not served either, and a file <name>.none says so.
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { getBytes, Refused } from '../../collector/src/http.ts';
 import { photoAt } from '../../collector/src/normalize.ts';
-import { awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName } from '../../collector/src/sheets.ts';
+import { aqPhotoName, awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName } from '../../collector/src/sheets.ts';
 import type { PhotoSpot } from '../../collector/src/sheets.ts';
-import type { AwShownCar, LotRow } from '../../collector/src/store.ts';
+import type { AqKept, AwShownCar, LotRow } from '../../collector/src/store.ts';
 import { detailOf } from '../../collector/src/view.ts';
+import type { House } from '../../collector/src/view.ts';
 
 /** The size asked to the photo server: it keeps the photo's own shape inside (320 x 180), which fitJpeg cuts out. */
 const ASK_W = 320;
 const ASK_H = 240;
 /** A photo that failed is not asked again before this. */
 const RETRY_AFTER_MS = 10 * 60_000;
-/** After a refusal (401/403), no photo is asked for this long: we never try to get around it. */
+/** After a refusal (401/403), no photo is asked of that house for this long: we never try to get around it. */
 const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
 
-const NAME = /^(mh-|aw-)?(\d+)-([0-9a-f]{10})\.jpg$/;
+const NAME = /^(?:(mh|aw|aq)-)?(\d+)-[0-9a-f]{10}\.jpg$/;
+const houseOf = (name: string) => (NAME.exec(name)?.[1] ?? 'ea') as House;
 
 /**
  * The address of the photo shown for an Emirates Auction lot: the first front view of its page; else, before the page is
@@ -34,7 +36,7 @@ export const eaImageOf = (row: LotRow): string | null => eaPhotos(row.id, row.im
 /**
  * `imageOf`: the photo address of an Emirates Auction lot (eaImageOf), with [w] and [h] to fill in. `mhImageOf`: the address of a
  * Marhaba car's main photo, at the size Marhaba keeps it. `awImageOf`: the address of an Al Wataneya vehicle's main
- * photo, at its full size.
+ * photo, at its full size. `aqImageOf`: the address of the main photo of a car of Al Qaryah, at a size its pages show.
  */
 export function createPhotos(
   dir: string,
@@ -43,17 +45,25 @@ export function createPhotos(
   download = getBytes,
   mhImageOf: (id: number) => string | null = () => null,
   awImageOf: (lot: number) => string | null = () => null,
+  aqImageOf: (lot: number) => string | null = () => null,
 ) {
   mkdirSync(dir, { recursive: true });
-  const hashOf = (image: string) => createHash('sha256').update(image).digest('hex').slice(0, 10);
-  const nameOf = (id: number, image: string) => `${id}-${hashOf(image)}.jpg`;
+  const nameOf = (id: number, image: string) => `${id}-${createHash('sha256').update(image).digest('hex').slice(0, 10)}.jpg`;
+  /** Each house's photos: where one is, and the name it is kept under. */
+  const from: Record<House, { imageOf: (id: number) => string | null; nameOf: (id: number, image: string) => string }> = {
+    ea: { imageOf, nameOf },
+    mh: { imageOf: mhImageOf, nameOf: mhPhotoName },
+    aw: { imageOf: awImageOf, nameOf: awPhotoName },
+    aq: { imageOf: aqImageOf, nameOf: aqPhotoName },
+  };
   /** The Marhaba photos found to be the "Coming Soon" card. */
   const soon = new Set(readdirSync(dir).flatMap((f) => (f.endsWith('.jpg.soon') ? [f.slice(0, -'.soon'.length)] : [])));
-  /** The Al Wataneya photos that are no JPEG photo: their vehicle shows none. */
+  /** The photos of Al Wataneya and Al Qaryah that are no JPEG photo: their vehicle shows none. */
   const none = new Set(readdirSync(dir).flatMap((f) => (f.endsWith('.jpg.none') ? [f.slice(0, -'.none'.length)] : [])));
   const loading = new Map<string, Promise<Uint8Array | null>>();
   const failedAt = new Map<string, number>();
-  let pausedUntil = 0;
+  /** The houses whose photo server refused one, and until when none is asked of them. */
+  const paused = new Map<House, number>();
   let stopping = false;
   let queue: string[] = [];
   let queued = new Set<string>();
@@ -70,13 +80,13 @@ export function createPhotos(
         fit = fitJpeg(data);
       } catch (err) {
         // Not a JPEG photo (another format, or a document): it would fail again.
-        if (!name.startsWith('aw-')) throw err;
+        if (houseOf(name) !== 'aw' && houseOf(name) !== 'aq') throw err;
         writeFileSync(`${file}.none`, '');
         none.add(name);
         counts.none += 1;
         return null;
       }
-      if (name.startsWith('mh-') && isComingSoon(fit)) {
+      if (houseOf(name) === 'mh' && isComingSoon(fit)) {
         writeFileSync(`${file}.soon`, '');
         soon.add(name);
         counts.soon += 1;
@@ -90,8 +100,8 @@ export function createPhotos(
       counts.failed += 1;
       failedAt.set(name, Date.now());
       if (err instanceof Refused) {
-        pausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
-        say(`photos: REFUSED by a photo server (${err.message}); no photo is asked for 30 minutes`);
+        paused.set(houseOf(name), Date.now() + PAUSE_AFTER_REFUSAL_MS);
+        say(`photos: REFUSED by a photo server (${err.message}); none is asked of that house (${houseOf(name)}) for 30 minutes`);
       }
       return null;
     }
@@ -133,6 +143,12 @@ export function createPhotos(
       return name && !none.has(name) ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
     },
 
+    /** Where the site finds the photo of a car of Al Qaryah, or null when none was seen. */
+    spotOfAq(car: AqKept): PhotoSpot | null {
+      const name = car.photo ? aqPhotoName(car.lot, car.photo) : null;
+      return name && !none.has(name) ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
+    },
+
     /**
      * The photo at an address the site was given (`<lot>-<hash>.jpg`), downloaded first when it is not kept yet.
      * Null when the name is not a lot's photo now, or when it cannot be had.
@@ -143,10 +159,11 @@ export function createPhotos(
       const file = join(dir, name);
       if (existsSync(file)) return readFileSync(file);
       if (soon.has(name) || none.has(name)) return null;
-      const house = m[1] === 'mh-' ? 'mh' : m[1] === 'aw-' ? 'aw' : 'ea';
-      const image = house === 'mh' ? mhImageOf(Number(m[2])) : house === 'aw' ? awImageOf(Number(m[2])) : imageOf(Number(m[2]));
-      if (!image || hashOf(image) !== m[3]) return null;
-      if (Date.now() < pausedUntil || Date.now() - (failedAt.get(name) ?? 0) < RETRY_AFTER_MS) return null;
+      const house = houseOf(name);
+      const id = Number(m[2]);
+      const image = from[house].imageOf(id);
+      if (!image || from[house].nameOf(id, image) !== name) return null;
+      if (Date.now() < (paused.get(house) ?? 0) || Date.now() - (failedAt.get(name) ?? 0) < RETRY_AFTER_MS) return null;
       let p = loading.get(name);
       if (!p) {
         p = fetchOne(name, house === 'ea' ? photoAt(image, ASK_W, ASK_H) : image).finally(() => loading.delete(name));
@@ -167,7 +184,8 @@ export function createPhotos(
     },
 
     stats() {
-      return { ...counts, waiting: queue.length, pausedUntil: pausedUntil > Date.now() ? new Date(pausedUntil).toISOString() : null };
+      const until = Math.max(0, ...paused.values());
+      return { ...counts, waiting: queue.length, pausedUntil: until > Date.now() ? new Date(until).toISOString() : null };
     },
 
     stop(): void {

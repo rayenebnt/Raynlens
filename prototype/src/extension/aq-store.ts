@@ -1,10 +1,11 @@
 /// <reference types="chrome" />
 // What the cars of Al Qaryah read on the visitor's pages are worth: asked of the Raynlens server by the worker, a page of
-// cars at a time, and kept for the browser's session only, where the side panel finds them too. The server is sent the
-// facts of the cars (aq-read.ts), and keeps none of them.
+// cars at a time. The answers are kept for the browser's session only, where the side panel finds them too. The server is
+// sent the facts of the cars, their sale and the address of their photo (aq-read.ts), never anything of the visitor: it
+// keeps them, and shows on the Raynlens site those whose sale it knows.
 
 import { aqKey } from './aq';
-import type { AqSeen } from './aq-read';
+import type { AqSale, AqSeen } from './aq-read';
 import { accountNow } from './account-now';
 import { readSession } from './keep';
 import { EXTENSION_SERVER, keyHeaders, type SnapshotLot } from '../lib/snapshot';
@@ -13,10 +14,9 @@ export const AQ_STORE = 'rl.aq';
 
 /** A car estimated. */
 interface Kept {
-  /** The facts its estimate rests on, as sent. */
+  /** What is known of it (AqSeen), as sent: its estimate rests on it. As text, for the browser's storage changes the order
+   *  of an object's fields: the same facts would look new. */
   facts: string;
-  /** What its own page said (its damage, its remarks), once it was opened: its card, which says less, then gets it too. */
-  page: AqSeen | null;
   /** When it was estimated, ms. */
   at: number;
   /** Its estimate, as a lot of the data; null when it is not a car. */
@@ -48,10 +48,30 @@ const KEEP = 400;
 /** As many as the server takes at once (collector/src/alqaryah.ts AQ_MAX_CARS). */
 const AT_ONCE = 150;
 
-/** What a card says, with what the car's own page said before it. Not when they differ: another car under the same number. */
-function whole(seen: AqSeen, page: AqSeen | null): AqSeen {
-  if (seen.damage !== null || !page || page.name !== seen.name || page.odometer !== seen.odometer) return seen;
-  return { ...page, start: seen.start ?? page.start, state: seen.state.length ? seen.state : page.state };
+/** A sale begun this long ago is over: a car a page shows then is on offer in another one. */
+const OVER_MS = 12 * 3_600_000;
+/** Of the sale known and the one just read, the car's: its own page has the last word, until that sale has begun. */
+function saleOf(was: AqSale | null, seen: AqSale | null, now: number): AqSale | null {
+  if (!was || Date.parse(was.at) + OVER_MS <= now) return seen;
+  if (!seen) return was;
+  return seen.own || !was.own || (Date.parse(was.at) <= now && seen.at > was.at) ? seen : was;
+}
+
+/**
+ * What a page shows of a car, with what was known of it: its damage and its remarks, which only its own page says, its
+ * sale, its photo, which a list shows as it comes into view. Not when they differ: another car under the same number.
+ */
+function whole(seen: AqSeen, was: AqSeen | undefined, now: number): AqSeen {
+  if (!was || was.name !== seen.name || was.odometer !== seen.odometer) return seen;
+  return {
+    ...(seen.damage !== null || was.damage === null ? seen : was),
+    start: seen.start ?? was.start,
+    state: seen.state.length ? seen.state : was.state,
+    sale: saleOf(was.sale, seen.sale, now),
+    run: seen.run ?? was.run,
+    photo: seen.photo ?? was.photo,
+    url: seen.url ?? was.url,
+  };
 }
 
 async function ask(cars: AqSeen[], headers: Record<string, string>): Promise<SnapshotLot[] | null> {
@@ -82,8 +102,8 @@ async function estimate(cars: AqSeen[]): Promise<SnapshotLot[] | null> {
   const all = cars.slice(0, AT_ONCE).map((seen) => {
     const key = aqKey(seen.lot);
     const had = kept[key];
-    const facts = whole(seen, had?.page ?? null);
-    return { key, had, seen: facts, page: facts.damage !== null ? facts : null, facts: JSON.stringify(facts) };
+    const known = whole(seen, had && (JSON.parse(had.facts) as AqSeen), now);
+    return { key, had, seen: known, facts: JSON.stringify(known) };
   });
   const due = all.filter((c) => !c.had || c.had.facts !== c.facts || now - c.had.at > FRESH_MS);
   if (!due.length) return all.flatMap((c) => c.had?.lot ?? []);
@@ -95,7 +115,7 @@ async function estimate(cars: AqSeen[]): Promise<SnapshotLot[] | null> {
   const out: SnapshotLot[] = [];
   for (const c of all) {
     const asked = due.includes(c);
-    const k: Kept = asked || !c.had ? { facts: c.facts, page: c.page, at: now, lot: byKey.get(c.key) ?? null } : c.had;
+    const k: Kept = asked || !c.had ? { facts: c.facts, at: now, lot: byKey.get(c.key) ?? null } : c.had;
     // Written anew at the end: the last asked for are the last to go.
     delete next[c.key];
     next[c.key] = k;
