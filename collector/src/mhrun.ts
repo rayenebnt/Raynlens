@@ -49,6 +49,8 @@ export function readJoin(html: string): Map<number, string> {
 }
 
 const AED = /^AED\s*([\d,]+)$/i;
+/** An amount with the code of its currency: "AED 8,500", "OMR 1,200". */
+const PRICED = /^([A-Z]{3})\s+[\d,]+(?:\.\d+)?$/i;
 /** The end of a VIN as the lists print it: letters and digits, at least one digit. */
 const VIN_END = /^(?=[A-Z0-9]*\d)[A-Z0-9]{5,8}$/i;
 /** A whole VIN, wherever it would be: never kept. */
@@ -99,6 +101,21 @@ export function rowsOfLines(lines: string[][]): MhRunRow[] {
   return rows;
 }
 
+/**
+ * The currency a list prices its cars in, by most of its rows: AED, or OMR for a sale Marhaba holds in Oman, whose rows are
+ * never read (their prices are not in dirhams). Null when no row shows a price.
+ */
+export function currencyOf(lines: string[][]): string | null {
+  const count = new Map<string, number>();
+  for (const cells of lines) {
+    if (cells.length < 4 || !/^\d{1,4}$/.test(cells[0] ?? '')) continue;
+    // The code and the amount in one cell or in two.
+    const code = (PRICED.exec(cells.at(-1) ?? '') ?? PRICED.exec(cells.slice(-2).join(' ')))?.[1]?.toUpperCase();
+    if (code) count.set(code, (count.get(code) ?? 0) + 1);
+  }
+  return [...count].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+
 const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
 
 /** The day the list's title gives ("Auction List Friday December 18th - 7:00 PM"), as month and day: it names no year. */
@@ -121,7 +138,7 @@ function linesOf(cells: Cell[]): string[][] {
 }
 
 /** The words a list's header may hold: the only ones the log repeats. */
-const HEADER = /^(?:run|no|sr|lot|item|year|make|model|car|vehicle|name|colou?r|vin|chassis|price|start|starting|bid|reserve|aed|auction|list|time|yard|location|branch|km|miles|mileage|odometer|date|status)$/i;
+const HEADER = /^(?:run|no|sr|lot|item|year|make|model|car|vehicle|name|colou?r|vin|chassis|price|start|starting|bid|reserve|aed|omr|auction|list|time|yard|location|branch|km|miles|mileage|odometer|date|status)$/i;
 
 /**
  * How a list's first lines are written, when no row of it reads: for the log, so that its new order can be learnt. Each cell
@@ -139,12 +156,23 @@ export const shapeOf = (lines: string[][], most = 9): string[] =>
       .join(' | '),
   );
 
-/** A run list: the day its title gives, and its rows; `shape`: how it is written, when none of its lines reads as a row. */
-export async function readRunList(pdf: Uint8Array): Promise<{ day: { month: number; day: number } | null; rows: MhRunRow[]; shape: string[] }> {
+/** A run list: the day its title gives, the currency of its prices, and its rows, none for another currency than the dirham;
+ *  `shape`: how it is written, when none of its lines reads as a row. */
+export interface MhRunList {
+  day: { month: number; day: number } | null;
+  currency: string | null;
+  rows: MhRunRow[];
+  shape: string[];
+}
+
+export async function readRunList(pdf: Uint8Array): Promise<MhRunList> {
   const lines = linesOf(await cellsOf(pdf));
   const title = lines.slice(0, 5).find((l) => /auction list|run list/i.test(l.join(' ')));
-  const rows = rowsOfLines(lines);
-  return { day: title ? dayOfTitle(title.join(' ')) : null, rows, shape: rows.length ? [] : lines.length ? shapeOf(lines) : ['no text'] };
+  const currency = currencyOf(lines);
+  const abroad = currency !== null && currency !== 'AED';
+  const rows = abroad ? [] : rowsOfLines(lines);
+  const shape = rows.length || abroad ? [] : lines.length ? shapeOf(lines) : ['no text'];
+  return { day: title ? dayOfTitle(title.join(' ')) : null, currency, rows, shape };
 }
 
 /** A car as the run list is matched with it: its own facts, as its page gives them. */

@@ -22,7 +22,7 @@
 // (config.ts).
 import { config } from './config.ts';
 import { getBytes, getText } from './http.ts';
-import { readJoin, readRunList, runListUrl } from './mhrun.ts';
+import { readJoin, readRunList, runListUrl, type MhRunList } from './mhrun.ts';
 import type { MhKnown, Store } from './store.ts';
 
 export const MH_BASE = 'https://marhabaauctions.com';
@@ -45,6 +45,8 @@ export interface MhSale {
   total: number | null;
   /** The run order of the cars the page shows first (twelve at most), and the yard each stands in, by car. */
   runs: Record<string, { run: number | null; yard: string | null }>;
+  /** Held in Oman, its prices in rials: Raynlens leaves it aside. Null when nothing says where. */
+  abroad?: boolean | null;
 }
 
 export interface MhCar {
@@ -203,6 +205,17 @@ export function dubaiAt(day: string | null, time: string | null): string | null 
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
+/** Whether a row of a sale's page is of a car sold in Oman, as Marhaba's own pages tell it: by its market or its currency, else
+ *  by the step of its bids (50 in rials, 500 in dirhams). Null when the row says none of them. */
+function soldAbroad(row: Obj): boolean | null {
+  const market = str(row.market_region)?.toLowerCase();
+  const currency = str(row.display_currency)?.toUpperCase();
+  if (market === 'oman' || currency === 'OMR') return true;
+  if (market || currency) return false;
+  const step = num(row.bid_increment);
+  return step === 50 ? true : step === 500 ? false : null;
+}
+
 /** A sale's page: when it is, where, how many cars, and the order of the first ones; and whether its live room is open
  *  (`live`: a car it shows is in the live auction), when the page shows the room's state rather than the sale's. */
 export function readSale(id: number, html: string): MhSale & { live: boolean } {
@@ -225,6 +238,7 @@ export function readSale(id: number, html: string): MhSale & { live: boolean } {
   const total = /"totalCount":(\d+)/.exec(data);
   const runs: MhSale['runs'] = {};
   let live = false;
+  const places: boolean[] = [];
   const items = valueOf(data, 'initialData');
   if (Array.isArray(items)) {
     for (const it of items) {
@@ -232,9 +246,13 @@ export function readSale(id: number, html: string): MhSale & { live: boolean } {
       const car = idOf(it.permalink);
       if (car !== null) runs[String(car)] = { run: num(it.orderNo), yard: str(it.warehouse_name) };
       if (String(it.is_in_live) === '1') live = true;
+      const place = car === null ? null : soldAbroad(it);
+      if (place !== null) places.push(place);
     }
   }
-  return { id, startsAt, endsAt, branch, total: total ? Number(total[1]) : null, runs, live };
+  // By most of its cars: a sale in the UAE may hold a few that wait in Marhaba's yard in Oman.
+  const abroad = places.length ? places.filter(Boolean).length * 2 > places.length : null;
+  return { id, startsAt, endsAt, branch, total: total ? Number(total[1]) : null, runs, abroad, live };
 }
 
 /**
@@ -257,6 +275,7 @@ export function keptSale(read: MhSale & { live?: boolean }, before: MhSale | und
     branch: sale.branch ?? before.branch,
     total: before.total ?? sale.total,
     runs: Object.keys(before.runs).length ? before.runs : sale.runs,
+    abroad: before.abroad ?? sale.abroad,
   };
 }
 
@@ -518,21 +537,22 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
   // sale runs, in case this version of Raynlens can read it.
   for (const s of kept.values()) {
     const begun = s.startsAt ? now().getTime() - Date.parse(s.startsAt) : -1;
-    if (s.runList && !s.runRows.length && begun >= 0 && begun < RUNNING_MS && !runLists.has(s.id)) runLists.set(s.id, s.runList);
+    if (s.runList && !s.runRows.length && !s.abroad && begun >= 0 && begun < RUNNING_MS && !runLists.has(s.id)) runLists.set(s.id, s.runList);
   }
   for (const [saleId, path] of runLists) {
     if (stopping()) return res;
     const sale = kept.get(saleId);
-    if (!sale?.startsAt || (sale.runList === path && sale.runRows.length > 0)) continue;
+    if (!sale?.startsAt || (sale.runList === path && (sale.runRows.length > 0 || sale.abroad))) continue;
     const pdf = await getBytes(runListUrl(path));
     if (!pdf.data) continue;
     // A file that does not read as a run list gives no rows.
-    const list = await readRunList(pdf.data).catch((err: unknown) => ({ day: null, rows: [], shape: [`not read: ${(err as Error).message}`] }));
+    const list: MhRunList = await readRunList(pdf.data).catch((err: unknown) => ({ day: null, currency: null, rows: [], shape: [`not read: ${(err as Error).message}`] }));
     const [, month, day] = dubaiDay(new Date(sale.startsAt)).split('-').map(Number);
     const sameDay = !list.day || (list.day.month === month && list.day.day === day);
-    store.saveMhRunList(saleId, path, sameDay ? list.rows : [], iso());
+    const currency = sameDay ? list.currency : null;
+    store.saveMhRunList(saleId, path, sameDay ? list.rows : [], currency, iso());
     res.runLists += 1;
-    say(`marhaba: run list of sale ${saleId}, ${sameDay ? `${list.rows.length} cars` : 'of another day, left aside'}`);
+    say(`marhaba: run list of sale ${saleId}, ${!sameDay ? 'of another day, left aside' : currency && currency !== 'AED' ? `in ${currency}: held abroad, left aside` : `${list.rows.length} cars`}`);
     if (list.shape.length) say(`marhaba: that list is written in a way that is not known: ${list.shape.join(' // ')}`);
   }
 

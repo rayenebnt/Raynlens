@@ -610,10 +610,21 @@ export function openStore(path: string) {
   addColumn('mh_sales', 'run_list', 'TEXT');
   addColumn('mh_sales', 'run_rows', "TEXT NOT NULL DEFAULT '[]'");
   addColumn('mh_sales', 'run_list_at', 'TEXT');
+  // Where a sale is held (1: in Oman, its prices in rials), as its page says; and the currency its run list is priced in.
+  addColumn('mh_sales', 'abroad', 'INTEGER');
+  addColumn('mh_sales', 'run_list_currency', 'TEXT');
   // Each Marhaba car's sale as its page gave it last, for the cars read before their passes were kept.
   db.exec(`INSERT OR IGNORE INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at)
     SELECT id, sale_day, sale_id, json_extract(car, '$.startBid'), json_extract(car, '$.prebid'), first_seen_at, read_at
     FROM mh_cars WHERE sale_day IS NOT NULL`);
+  // The sales from before that was kept: in Oman when the bids of most of their cars go up by 50, the step in rials (500 in
+  // dirhams). Those whose page was never read, known by their cars only, are noted too: the prices their cars had are not
+  // told as dirhams.
+  const inRials = (least: number) => `SELECT r.sale_id FROM mh_runs r JOIN mh_cars c ON c.id = r.car_id WHERE r.sale_id > 0
+    GROUP BY r.sale_id HAVING COUNT(*) >= ${least} AND AVG(COALESCE(json_extract(c.car, '$.step'), 0) = 50) > 0.5`;
+  db.exec(`UPDATE mh_sales SET abroad = 1 WHERE abroad IS NULL AND run_list_currency IS NULL AND run_rows = '[]' AND id IN (${inRials(5)});
+    INSERT OR IGNORE INTO mh_sales (id, abroad, first_seen_at, read_at)
+    SELECT sale_id, 1, MIN(first_seen_at), MAX(read_at) FROM mh_runs WHERE sale_id IN (${inRials(1)}) GROUP BY sale_id`);
 
   // Values compare with cars for sale in the UAE only. A short trial read CarSwitch's Saudi site (December 2026): its
   // listings go, with their prices, statuses and readings, so that none ever counts as a car of the UAE.
@@ -671,11 +682,11 @@ export function openStore(path: string) {
     keptReports: db.prepare('SELECT lot_id, cells FROM reports WHERE cells IS NOT NULL AND reader < ?'),
     rereadReport: db.prepare('UPDATE reports SET status = ?, inspected_at = ?, items = ?, reader = ? WHERE lot_id = ?'),
     reports: db.prepare(`SELECT lot_id, inspected_at, items FROM reports WHERE status = 'read'`),
-    saveMhSale: db.prepare(`INSERT INTO mh_sales (id, starts_at, ends_at, branch, total, runs, first_seen_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    saveMhSale: db.prepare(`INSERT INTO mh_sales (id, starts_at, ends_at, branch, total, runs, abroad, first_seen_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET starts_at = excluded.starts_at, ends_at = excluded.ends_at, branch = excluded.branch, total = excluded.total,
-        runs = excluded.runs, read_at = excluded.read_at`),
-    mhSales: db.prepare('SELECT id, starts_at, ends_at, branch, total, runs, read_at, run_list, run_rows FROM mh_sales ORDER BY starts_at, id'),
-    saveMhRunList: db.prepare('UPDATE mh_sales SET run_list = ?, run_rows = ?, run_list_at = ? WHERE id = ?'),
+        runs = excluded.runs, abroad = COALESCE(excluded.abroad, abroad), read_at = excluded.read_at`),
+    mhSales: db.prepare('SELECT id, starts_at, ends_at, branch, total, runs, abroad, read_at, run_list, run_rows, run_list_currency FROM mh_sales ORDER BY starts_at, id'),
+    saveMhRunList: db.prepare('UPDATE mh_sales SET run_list = ?, run_rows = ?, run_list_currency = ?, run_list_at = ? WHERE id = ?'),
     mhKnown: db.prepare(`SELECT id, lastmod, read_at, sale_id, sale_day, json_extract(car, '$.saleTime') AS sale_time, sold, gone_at FROM mh_cars`),
     getMhCar: db.prepare('SELECT car, changed_at FROM mh_cars WHERE id = ?'),
     insertMhCar: db.prepare(`INSERT INTO mh_cars (id, sale_id, sale_day, sold, car, lastmod, first_seen_at, read_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
@@ -1154,12 +1165,24 @@ export function openStore(path: string) {
     // ---------------------------------------------------------------- Marhaba Auctions
 
     saveMhSale(s: MhSale, now: string): void {
-      q.saveMhSale.run(s.id, s.startsAt, s.endsAt, s.branch, s.total, JSON.stringify(s.runs), now, now);
+      q.saveMhSale.run(s.id, s.startsAt, s.endsAt, s.branch, s.total, JSON.stringify(s.runs), s.abroad == null ? null : Number(s.abroad), now, now);
     },
 
     /** Every sale read, the soonest first, with its run list when one was read. */
     mhSales(): MhSaleKept[] {
-      type Row = { id: number; starts_at: string | null; ends_at: string | null; branch: string | null; total: number | null; runs: string; read_at: string; run_list: string | null; run_rows: string };
+      type Row = {
+        id: number;
+        starts_at: string | null;
+        ends_at: string | null;
+        branch: string | null;
+        total: number | null;
+        runs: string;
+        abroad: number | null;
+        read_at: string;
+        run_list: string | null;
+        run_rows: string;
+        run_list_currency: string | null;
+      };
       return (q.mhSales.all() as Row[]).map((r) => ({
         id: r.id,
         startsAt: r.starts_at,
@@ -1167,15 +1190,17 @@ export function openStore(path: string) {
         branch: r.branch,
         total: r.total,
         runs: JSON.parse(r.runs) as MhSale['runs'],
+        // The run list's currency is the sale's own; without one, as its page says.
+        abroad: r.run_list_currency ? r.run_list_currency !== 'AED' : r.abroad === null ? null : r.abroad === 1,
         readAt: r.read_at,
         runList: r.run_list,
         runRows: JSON.parse(r.run_rows) as MhRunRow[],
       }));
     },
 
-    /** Keeps a sale's run list: where it is, and its rows (none when it was not the sale's). */
-    saveMhRunList(saleId: number, path: string, rows: MhRunRow[], at: string): void {
-      q.saveMhRunList.run(path, JSON.stringify(rows), at, saleId);
+    /** Keeps a sale's run list: where it is, its rows and their currency (none when it was not the sale's). */
+    saveMhRunList(saleId: number, path: string, rows: MhRunRow[], currency: string | null, at: string): void {
+      q.saveMhRunList.run(path, JSON.stringify(rows), currency, at, saleId);
     },
 
     mhKnown(): Map<number, MhKnown> {

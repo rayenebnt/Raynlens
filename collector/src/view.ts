@@ -494,11 +494,11 @@ export function mhLotView(
 
 /**
  * The earlier sales a Marhaba car was in and came back from, not sold, the earliest first: when each began (its sale's
- * start, else noon in Dubai on its day) and the car's starting price in it.
+ * start, else noon in Dubai on its day) and the car's starting price in it. Not those held in Oman, priced in rials.
  */
 export function mhPassesOf(c: Pick<MhCar, 'id' | 'saleDay'>, runs: Map<number, MhRun[]>, sales: Map<number, MhSale>): NonNullable<HallSale['passes']> {
   return (runs.get(c.id) ?? [])
-    .filter((r) => c.saleDay !== null && r.saleDay < c.saleDay)
+    .filter((r) => c.saleDay !== null && r.saleDay < c.saleDay && !(r.saleId !== null && sales.get(r.saleId)?.abroad))
     .map((r) => ({
       at: (r.saleId !== null ? sales.get(r.saleId)?.startsAt : null) ?? (dubaiAt(r.saleDay, '12:00') as string),
       start: positive(r.startBid),
@@ -548,7 +548,8 @@ function seenInHall<T extends { view: Omit<SnapshotLot, 'photo'> }>(cars: T[], s
  * its announced end while it may run on: mhSaleOver), the cars coming up one after another until then, and MH_AFTER_DAYS
  * more when nothing says it was sold: the site then shows its
  * sale as over and the result as not known, or that it left Marhaba's site or lists (sold or withdrawn). A car put in a
- * later sale is shown in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is not shown.
+ * later sale is shown in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is not shown;
+ * nor is a car of a sale held in Oman, priced in rials.
  */
 export function mhShownLots(
   store: Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns' | 'hallCars'>,
@@ -568,6 +569,7 @@ export function mhShownLots(
   const runs = store.mhRuns();
   const shown = cars.flatMap((c) => {
     const sale = c.saleId === null ? null : (sales.get(c.saleId) ?? null);
+    if (sale?.abroad) return [];
     // As mhLotView counts it: the sale's start, else the car's own day and time.
     const at = sale ? (sale.startsAt ?? (c.saleTime ? dubaiAt(c.saleDay, c.saleTime) : null)) : null;
     if (!at) return [];
@@ -585,7 +587,7 @@ export function mhShownLots(
   return seenInHall(shown, store, 'mh', now);
 }
 
-/** A house's live sales to come and under way at `now`, with the number of their cars the site shows. */
+/** A house's live sales to come and under way at `now`, in the UAE, with the number of their cars the site shows. */
 export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number, name = MH_NAME): HallSales {
   const notOver = (s: { at: string; endsAt: string | null }) => mhSaleOver(s, s.at) > now;
   const shown = new Map<number, number>();
@@ -596,7 +598,7 @@ export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], 
     at,
     cars: lots.filter((l) => l.sale && notOver(l.sale)).length,
     sales: sales
-      .filter((s) => s.startsAt && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt })))
+      .filter((s) => !s.abroad && s.startsAt && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt })))
       .map((s) => ({ id: s.id, at: s.startsAt as string, endsAt: s.endsAt, branch: s.branch, cars: s.total, shown: shown.get(s.id) ?? 0 })),
   };
 }

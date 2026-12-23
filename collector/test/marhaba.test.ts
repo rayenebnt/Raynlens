@@ -156,6 +156,22 @@ test('a sale page without its end or its branch', () => {
   assert.equal(readSale(1, '<html>Coming soon</html>').startsAt, null);
 });
 
+test('a sale page tells a sale held in Oman by most of its cars: their market, their currency, or the step of their bids', () => {
+  const abroad = (...rows: Record<string, unknown>[]) => {
+    const items = rows.map((r, i) => ({ _id: `r${i}`, permalink: `2016-nissan-rogue-${12345 + i}`, orderNo: i + 1, ...r }));
+    return readSale(1875, salePage('<span>Sun, 20 Dec 2026</span><span>05:00 PM (UAE)</span>', `{"totalCount":80,"initialData":${JSON.stringify(items)}}`)).abroad;
+  };
+  const oman = { market_region: 'Oman', display_currency: 'OMR', bid_increment: 50 };
+  const uae = { market_region: 'uae', display_currency: 'AED', bid_increment: 500 };
+  assert.equal(abroad(oman, oman, uae), true);
+  assert.equal(abroad(uae, uae, oman), false, 'a sale in the UAE with a car that waits in Oman');
+  assert.equal(abroad({ display_currency: 'OMR', bid_increment: 500 }), true);
+  assert.equal(abroad({ market_region: 'uae', bid_increment: 50 }), false, 'the step only counts when the row says nothing else');
+  assert.equal(abroad({ bid_increment: 50 }, { bid_increment: 50 }, { bid_increment: 500 }), true);
+  assert.equal(abroad({}), null, 'nothing says where');
+  assert.equal(abroad(), null, 'the page of a sale under way shows no car');
+});
+
 test('once a sale has begun or its live room is open, its page leaves the time, the count and the run order read before', () => {
   const before = {
     id: 1874,
@@ -164,6 +180,7 @@ test('once a sale has begun or its live room is open, its page leaves the time, 
     branch: 'Sharjah Al Sajaa Branch',
     total: 154,
     runs: { '66695': { run: 1, yard: null }, '91750': { run: 2, yard: null } },
+    abroad: false,
   };
   const rows = (live: string) =>
     `[{"_id":"a","permalink":"2018-kia-rio-66695","orderNo":1,"is_in_live":"0"},{"_id":"b","permalink":"2017-nissan-altima-91750","orderNo":2,"is_in_live":"${live}"}]`;
@@ -676,6 +693,98 @@ test('a run list with no row Raynlens can read is read again while its sale runs
     assert.ok(!later.seen.includes(file));
   } finally {
     store.close();
+  }
+});
+
+test('a sale held in Oman is left aside with its cars, until they come back in a sale in the UAE', async () => {
+  const { hallSalesOf, mhShownLots } = await import('../src/view.ts');
+  const { indexListings } = await import('../src/compare.ts');
+  const { runListPdf } = await import('./pdfs.ts');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'mh-oman-'));
+  const db = join(dir, 'a.db');
+  const index = indexListings([]);
+  const rogue = '2016-nissan-rogue-12345';
+  const named = Array.from({ length: 6 }, (_, i) => `2016-nissan-rogue-${12345 + i}`);
+  const list = (day: string): Site['list'] => named.map((permalink) => ({ permalink, day }));
+  /** The six cars, in the sale of that number and day. */
+  const cars = (sale: number, day: string, over: Record<string, unknown>): Site['cars'] =>
+    Object.fromEntries(named.map((p) => [p, { html: page(p, { auction_index: sale, auction_date: day, ...over }), lastmod: `${day}T00:00:00.000Z` }]));
+  const rows = (o: Record<string, unknown>) => JSON.stringify(named.map((permalink, i) => ({ _id: `o${i}`, permalink, orderNo: i + 1, ...o })));
+  const sales = (data: string) => ({ ...SALES, 1874: salePage('<span>Fri, 18 Dec 2026</span><span>06:45 PM - 02:00 AM (UAE)</span>', data) });
+  const linked = '<html><body><a href="/auctions/live/1874">View Vehicles</a><a href="/auctions/view-run-list?file=uploads%2Fauction%2FRun1874.pdf&amp;title=Run">Run List</a></body></html>';
+  const file = 'https://cdn.marhabaauctions.com/uploads/auction/Run1874.pdf';
+  const inRials = runListPdf('Auction List Friday December 18th - 7:00 PM', [[1, 2016, 'NISSAN', 'ROGUE', 'WHITE', '000002', 'OMR 1,250']]);
+  let store = openStore(db);
+  const look = (iso: string) => {
+    const lots = mhShownLots(store, index, Date.parse(iso)).map(({ view }) => view);
+    return { cars: lots.length, passes: lots.map((l) => l.sale?.passes?.length ?? 0), sales: hallSalesOf(store.mhSales(), lots, null, Date.parse(iso)).sales.map((s) => s.id) };
+  };
+  try {
+    // Its page says nothing of the place: shown, until its run list turns out to be in rials.
+    const quiet = { cars: cars(1874, '2026-12-18', { bid_starting: 1250 }), list: list('2026-12-18'), sales: sales(`{"totalCount":6,"initialData":${rows({})}}`) };
+    await readAt(store, quiet, '2026-12-18T09:00:00.000Z');
+    assert.deepEqual(look('2026-12-18T10:00:00.000Z'), { cars: 6, passes: [0, 0, 0, 0, 0, 0], sales: [1874, 1875] });
+    const priced = { ...quiet, files: { [`${B}/auctions/live/join`]: linked, [file]: inRials } };
+    const read = await readAt(store, priced, '2026-12-18T10:30:00.000Z');
+    assert.equal(read.res.runLists, 1);
+    assert.deepEqual(look('2026-12-18T11:00:00.000Z'), { cars: 0, passes: [], sales: [1875] });
+    const again = await readAt(store, priced, '2026-12-18T11:00:00.000Z');
+    assert.ok(!again.seen.includes(file), 'its list has nothing more to give');
+
+    // A sale read before Raynlens kept the place, its page and its list saying nothing: by the step of its cars' bids.
+    store.db.exec('UPDATE mh_sales SET abroad = NULL, run_list_currency = NULL');
+    assert.equal(look('2026-12-18T11:00:00.000Z').cars, 6);
+    store.close();
+    store = openStore(db);
+    assert.deepEqual(look('2026-12-18T11:00:00.000Z'), { cars: 0, passes: [], sales: [1875] });
+
+    // Its page says it is in the UAE after all, before it begins: taken.
+    await readAt(store, { ...quiet, sales: sales(`{"totalCount":6,"initialData":${rows({ market_region: 'uae' })}}`) }, '2026-12-18T12:00:00.000Z');
+    assert.equal(look('2026-12-18T12:00:00.000Z').cars, 6);
+    await readAt(store, { ...quiet, sales: sales(`{"totalCount":6,"initialData":${rows({ market_region: 'oman' })}}`) }, '2026-12-18T12:30:00.000Z');
+    assert.equal(look('2026-12-18T12:30:00.000Z').cars, 0);
+
+    // Not sold there, the cars come back in a sale in the UAE: shown, their price in rials never told as an earlier one.
+    const uae = salePage('<span>Sun, 20 Dec 2026</span><span>05:00 PM (UAE)</span>', `{"totalCount":80,"initialData":${rows({ market_region: 'uae', display_currency: 'AED' })}}`);
+    const back = { cars: cars(1875, '2026-12-20', { bid_starting: 14500 }), list: list('2026-12-20'), sales: { ...quiet.sales, 1875: uae } };
+    await readAt(store, back, '2026-12-19T12:00:00.000Z');
+    assert.deepEqual(look('2026-12-19T12:30:00.000Z'), { cars: 6, passes: [0, 0, 0, 0, 0, 0], sales: [1875] });
+    assert.equal(mhShownLots(store, index, Date.parse('2026-12-19T12:30:00.000Z')).find(({ view }) => view.url.endsWith(rogue))?.view.price, 14500);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the price a car had in rials, in a sale known by its cars only, is not told as an earlier one', async () => {
+  const { mhShownLots } = await import('../src/view.ts');
+  const { indexListings } = await import('../src/compare.ts');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'mh-oman-'));
+  let store = openStore(join(dir, 'a.db'));
+  const passes = () => mhShownLots(store, indexListings([]), Date.parse('2026-12-18T12:00:00.000Z')).map(({ view }) => view.sale?.passes ?? []);
+  try {
+    // Offered in rials on the 10th, in a sale whose page was never read; then in a sale in the UAE, its step left as it was.
+    const at = (sale: number, day: string, start: number) => {
+      const car = readCar(carPage({ auction_index: sale, auction_date: day, bid_starting: start }), '2016-nissan-rogue-12345');
+      assert.ok(car);
+      store.saveMhCar(car, null, `${day}T06:00:00.000Z`);
+    };
+    at(901, '2026-12-10', 1250);
+    at(1874, '2026-12-18', 14500);
+    store.saveMhSale({ id: 1874, startsAt: '2026-12-18T14:45:00.000Z', endsAt: null, branch: null, total: 154, runs: {}, abroad: false }, '2026-12-18T06:00:00.000Z');
+    assert.deepEqual(passes(), [[{ at: '2026-12-10T08:00:00.000Z', start: 1250 }]]);
+    store.close();
+    store = openStore(join(dir, 'a.db'));
+    assert.deepEqual(passes(), [[]]);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 

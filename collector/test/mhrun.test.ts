@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dayOfTitle, readJoin, readRunList, rowsOfLines, runsOf, type RunCar } from '../src/mhrun.ts';
+import { currencyOf, dayOfTitle, readJoin, readRunList, rowsOfLines, runsOf, type RunCar } from '../src/mhrun.ts';
 import { pdfOf, runListPdf, runListPdfMakeFirst } from './pdfs.ts';
 
 test('the join page gives each sale its run list, from Marhaba’s sale files only', () => {
@@ -84,6 +84,19 @@ test('a run list PDF reads as its day and its rows', async () => {
     { run: 3, year: 2019, car: 'LAND ROVER RANGE ROVER DYNAMIC SE WHITE', start: 58500 },
   ]);
   assert.doesNotMatch(JSON.stringify(list), /000001|A00002|000003/);
+});
+
+test('a run list priced in rials, of a sale held in Oman: its currency, and none of its rows', async () => {
+  const pdf = runListPdf('Auction List Wednesday December 16th - 6:00 PM', [
+    [1, 2018, 'KIA', 'RIO', 'WHITE', '000001', 'OMR 850'],
+    [2, 2017, 'NISSAN', 'ALTIMA', 'WHITE', 'A00002', 'OMR 1,250'],
+    [3, 2019, 'LAND ROVER', 'RANGE ROVER DYNAMIC SE', 'WHITE', '000003', 'OMR 5,800'],
+  ]);
+  assert.deepEqual(await readRunList(pdf), { day: { month: 12, day: 16 }, currency: 'OMR', rows: [], shape: [] });
+  const row = (price: string[]) => ['1', '2018', 'KIA', 'RIO', 'WHITE', '000001', ...price];
+  assert.equal(currencyOf([['LOT', 'YEAR', 'MAKE', 'MODEL', 'COLOUR', 'VIN', 'STARTING BID'], row(['OMR', '1,250'])]), 'OMR', 'the code and the amount in two cells');
+  assert.equal(currencyOf([row(['AED 8500']), row(['AED 0']), row(['OMR 850'])]), 'AED', 'by most of its rows');
+  assert.equal(currencyOf([row([]), ['Auction List', 'Friday']]), null);
 });
 
 test('a run list PDF in the other order reads as its day and its rows', async () => {
