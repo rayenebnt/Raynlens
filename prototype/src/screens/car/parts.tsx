@@ -41,6 +41,7 @@ import { useLive } from '../../lib/live';
 import type { Fmt, Lang, T } from '../../lib/i18n';
 import { BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, SpecsTag, WayTags } from '../../components/bits';
 import { PriceAmount } from '../list/model';
+import { hallNow, placeOf, useHalls } from '../../lib/halls';
 import { useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
@@ -343,7 +344,8 @@ function TenderAfter({ car }: { car: Car }) {
 
 /**
  * A car of a live sale: its price before the sale (the starting price, or a bid placed online), and when the sale starts.
- * In the hall the bids are not followed: the car comes up at its turn, the cars one after another.
+ * In the hall the bids are not followed: the car comes up at its turn, the cars one after another. While the hall is
+ * followed (lib/halls.ts), where the car stands in it: on the block, or so many cars before it.
  */
 function HallBox({ car }: { car: Car }) {
   const { t, f } = useApp();
@@ -351,16 +353,23 @@ function HallBox({ car }: { car: Car }) {
   const h = car.hall!;
   const key = priceKey(car);
   const note = key === 'h.prebid' ? t('h.prebidNote') : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
-  // Under way, and past its announced end while it may run on. Once it is over, when it was: the box below says what
-  // became of the car.
+  const halls = useHalls();
+  const place = now < hallOver(h) ? placeOf(car, halls) : null;
+  const at = hallNow(car.house, h, halls);
+  // Under way, and past its announced end while it may run on. Once it is over, or the car's own turn, when it was: the box
+  // below says what became of the car.
   const when =
-    now < h.at || now >= hallOver(h)
+    place?.is === 'now'
+      ? t('hb.boxNow')
+      : place?.is === 'next' && at
+        ? t('hb.boxNext', { n: at.run })
+        : now < h.at || now >= hallOver(h) || place?.is === 'past'
       ? t('h.saleAt', { day: f.day(h.at), time: f.time(h.at) })
       : now < h.endsAt
         ? t('h.saleNow')
         : t('h.saleRunsOn', { time: f.time(h.endsAt) });
   // A countdown only in the last day before the sale; before that, the day and time.
-  const soon = now < h.at && h.at - now < 86_400_000;
+  const soon = now < h.at && h.at - now < 86_400_000 && !place;
   return (
     <dl className="livebox">
       <div>
@@ -385,7 +394,7 @@ function HallBox({ car }: { car: Car }) {
           )}
           <small className="num">
             {h.undated ? t('h.undated') : when}
-            {h.run && now < hallOver(h) ? ` · ${t('h.runOf', { n: h.run })}` : ''}
+            {h.run && now < hallOver(h) && place?.is !== 'now' && place?.is !== 'past' ? ` · ${t('h.runOf', { n: h.run })}` : ''}
           </small>
         </dd>
       </div>
@@ -394,9 +403,10 @@ function HallBox({ car }: { car: Car }) {
 }
 
 /**
- * A car whose live sale is over. Marhaba publishes no result: while the car stays on its lists, its result is still to
- * come (back in a later sale, it shows again here with its new date); once it leaves them, it was sold or withdrawn. What
- * became of a car of Al Qaryah is not known, unless it comes back in a later sale.
+ * A car whose live sale is over, or whose turn in it is (seen in its hall). Marhaba publishes no result: while the car
+ * stays on its lists, its result is still to come (back in a later sale, it shows again here with its new date); once it
+ * leaves them, it was sold or withdrawn. What became of a car of Al Qaryah is not known, unless it comes back in a later
+ * sale.
  */
 function HallAfter({ car }: { car: Car }) {
   const { t, f } = useApp();
@@ -404,7 +414,7 @@ function HallAfter({ car }: { car: Car }) {
   const h = car.hall!;
   const after = afterSale(h, now);
   if (!after) return null;
-  const title = t(after === 'left' ? 'h.left' : pendingKey(car.house));
+  const title = t(after === 'left' ? 'h.left' : after === 'past' ? 'hb.past' : pendingKey(car.house));
   return (
     <section className="hpass" aria-label={title}>
       <p className="hpass__t">
@@ -412,7 +422,13 @@ function HallAfter({ car }: { car: Car }) {
         <b>{title}</b>
       </p>
       <p className="hpass__d">
-        {after === 'left' ? t('h.leftNote', { day: f.day(h.left!) }) : t(car.house === 'aq' ? 'h.pendingNoteAq' : 'h.pendingNote', { day: f.day(h.at) })}
+        {after === 'left'
+          ? t('h.leftNote', { day: f.day(h.left!) })
+          : after === 'past'
+            ? h.up !== null
+              ? t('hb.pastAt', { time: f.time(h.up) })
+              : t('hb.pastGone')
+            : t(car.house === 'aq' ? 'h.pendingNoteAq' : 'h.pendingNote', { day: f.day(h.at) })}
       </p>
       <small>{t('h.keptNote')}</small>
     </section>

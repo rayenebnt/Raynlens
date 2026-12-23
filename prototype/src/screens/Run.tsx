@@ -19,7 +19,8 @@ import { houseShort } from '../lib/house';
 //   in all at its bid and the profit it leaves, then the next three, then those that just closed, folded. The extension's
 //   side panel shows the same board beside Emirates Auction, and the large card's parts for the car on Marhaba's block.
 // On a phone, the band takes the place of the profit strip (fx.css): never two strips one over the other (run.css).
-// Live from the server during an Emirates Auction sale; without it, the replay of the last sale recorded, said so.
+// Live from the server during an Emirates Auction sale; without it, the replay of the last sale recorded, said so. A sale
+// in the hall has its own board, made of the same parts (HallRun.tsx).
 
 /** The sale's clock, to the second, in Dubai. */
 const SECONDS = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Dubai' });
@@ -95,14 +96,13 @@ function Pushed({ lot, at, short = false }: { lot: RunLot; at: number; short?: b
 /**
  * The verdict in short: the band at this bid and the max bid; nothing to judge without a resale value, only the max bid
  * when it comes from other auctions, red once the bid is above it. With `words`, the band and the lack of a value are said
- * in words too (the board's rows); the band under the top bar keeps the signs alone.
+ * in words too (the boards' rows); the band under the top bar keeps the signs alone. `unknown`: its price is not known.
  */
-function MiniVerdict({ lot, words = false }: { lot: RunLot; words?: boolean }) {
+export function MiniVerdict({ car: c, unknown = false, words = false }: { car: Car; unknown?: boolean; words?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
-  const c = lot.car;
   if (isUsual(c)) {
-    const past = !lot.unknown && !locked && isPastUsual(c);
+    const past = !unknown && !locked && isPastUsual(c);
     return (
       <span className={cx('rmv num', past ? 'is-risky' : 'is-none')}>
         <BandIcon band={past ? 'risky' : 'none'} />
@@ -118,7 +118,7 @@ function MiniVerdict({ lot, words = false }: { lot: RunLot; words?: boolean }) {
         <span className={words ? undefined : 'sr'}>{t('band.none')}</span>
       </span>
     );
-  const band = lot.unknown ? null : c.bid > c.maxBid ? 'risky' : c.band;
+  const band = unknown ? null : c.bid > c.maxBid ? 'risky' : c.band;
   return (
     <span className={cx('rmv num', band && `is-${band}`)}>
       {band && <BandIcon band={band} />}
@@ -364,7 +364,7 @@ function Tick({ lot, at, k }: { lot: RunLot; at: number; k?: number }) {
           )}
         </span>
       </span>
-      {!lot.closed && <MiniVerdict lot={lot} />}
+      {!lot.closed && <MiniVerdict car={c} unknown={lot.unknown} />}
     </>
   );
   return (
@@ -716,7 +716,7 @@ function Row({ lot, at, live, panel }: { lot: RunLot; at: number; live: boolean;
           {lot.closed && !lot.unknown && <span className="sr">{t('run.lastBidT')} </span>}
           <Bid lot={lot} at={at} />
         </span>
-        <MiniVerdict lot={lot} words />
+        <MiniVerdict car={c} unknown={lot.unknown} words />
       </li>
     </Locked>
   );
@@ -727,7 +727,7 @@ function Row({ lot, at, live, panel }: { lot: RunLot; at: number; live: boolean;
  * given (px: from below, positive; from above, negative). Nothing moves for whoever asked for less motion, nor in a list
  * out of sight (folded): it shows where it is once opened.
  */
-function useFlip(list: RefObject<HTMLOListElement | null>, from: number) {
+export function useFlip(list: RefObject<HTMLOListElement | null>, from: number) {
   const tops = useRef(new Map<string, number>());
   useLayoutEffect(() => {
     const el = list.current;

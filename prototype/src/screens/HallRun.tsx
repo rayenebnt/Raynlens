@@ -1,0 +1,298 @@
+import { useRef } from 'react';
+import { cx, lotHref, useApp } from '../lib/app';
+import { atMaxBid, CAR_BY_ID, hallOver, isNoBid, maxBidOf, type Car, type Hall, type House } from '../lib/data';
+import { blockId, hallNow, placeOf, useHalls, type HallNow } from '../lib/halls';
+import { branchText, houseShort, priceKey } from '../lib/house';
+import { carsOfSale, type Sale } from '../lib/sales';
+import { useEvery, useNow } from '../lib/time';
+import { Icon, More, SpecsTag } from '../components/bits';
+import { CarPhoto } from '../components/CarPhoto';
+import { Locked } from '../components/lock';
+import { PriceAmount } from './list/model';
+import { LiveBand, LivePay, LiveRepairs, LiveTiles, MiniVerdict, useFlip } from './Run';
+
+// A sale in the hall, car by car, at the same time as the hall (lib/halls.ts): the car on the block, large, as the live
+// board shows the lot closing (Run.tsx); then the next three; then those that came up, folded. The bids are called in the
+// hall, which the site does not follow: the card gives what the car costs in all at its max bid, and the profit it leaves
+// there. On the sales page, for each sale whose hall is followed; on a sale's page, a line in its place says when it is not.
+
+const NEXT_ROWS = 3;
+const DONE_ROWS = 5;
+
+/** 0:42, 12:05: since when the car is on the block. */
+function sinceText(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+interface Session {
+  hall: Hall;
+  cars: Car[];
+  /** Where it stands, once a room of it was seen. */
+  state: HallNow | null;
+}
+
+/** The sales under way in a house's hall that day, the first to start first; before its time, one whose hall already goes. */
+function sessionsOf(sale: Sale, halls: ReadonlyMap<string, HallNow>, now: number): Session[] {
+  const out = new Map<number, Session>();
+  for (const c of carsOfSale(sale)) {
+    if (!c.hall) continue;
+    const s = out.get(c.hall.id) ?? { hall: c.hall, cars: [], state: hallNow(sale.house, c.hall, halls) };
+    s.cars.push(c);
+    out.set(c.hall.id, s);
+  }
+  return [...out.values()]
+    .filter((s) => now < hallOver(s.hall) && (s.hall.at <= now || (s.state !== null && !s.state.lost)))
+    .sort((a, b) => a.hall.at - b.hall.at || a.hall.id - b.hall.id);
+}
+
+/** The run number on the block of a sale whose hall is followed now; null when none is. */
+export function useRunNow(sale: Sale): number | null {
+  const halls = useHalls();
+  const now = useEvery(20_000);
+  return sessionsOf(sale, halls, now).find((s) => s.state && !s.state.lost)?.state?.run ?? null;
+}
+
+/** The boards of a house's sales in the hall that day. `wait`: a line for a sale under way whose hall nobody follows. */
+export function HallBoards({ sale, wait = false }: { sale: Sale; wait?: boolean }) {
+  const halls = useHalls();
+  const now = useEvery(20_000);
+  const sessions = sessionsOf(sale, halls, now).filter((s) => s.state !== null || wait);
+  if (!sessions.length) return null;
+  // One line is enough, however many of the day's sales wait.
+  const quiet = sessions.every((s) => s.state === null);
+  const boards = quiet ? <HallWait house={sale.house} /> : sessions.map((s) => s.state && <HallBoard key={s.hall.id} house={sale.house} hall={s.hall} cars={s.cars} state={s.state} />);
+  return wait ? <div className="wrap rboard-wrap rboards">{boards}</div> : <>{boards}</>;
+}
+
+/** Nobody has the sale's live room open with the extension: the order is the planned one, and how the page would follow. */
+function HallWait({ house }: { house: House }) {
+  const { t } = useApp();
+  return (
+    <p className="rwait">
+      <Icon name="clock" size={18} />
+      <span>
+        <b>{t('hb.wait')}</b> {t(house === 'mh' ? 'hb.waitD' : 'hb.waitAq', { house: houseShort(house, t) })}
+      </span>
+    </p>
+  );
+}
+
+interface Coming {
+  key: string;
+  car: Car | null;
+  run: number | null;
+  /** So many cars after the one on the block. */
+  n: number;
+}
+
+/** The next cars: as the room lists them, else in the planned run order. */
+function comingOf(state: HallNow, cars: Car[]): Coming[] {
+  if (state.next.length)
+    return state.next.slice(0, NEXT_ROWS).map((num, i) => {
+      const key = `${state.house}-${num}`;
+      return { key, car: CAR_BY_ID.get(key) ?? null, run: state.run + i + 1, n: i + 1 };
+    });
+  return cars
+    .flatMap((car) => (car.hall?.run && car.hall.run > state.run && car.hall.done === null ? [{ key: car.id, car, run: car.hall.run, n: car.hall.run - state.run }] : []))
+    .sort((a, b) => a.n - b.n)
+    .slice(0, NEXT_ROWS);
+}
+
+/** Those that came up, as far as they were seen on the block, the last one first. */
+const passedOf = (cars: Car[], halls: ReadonlyMap<string, HallNow>): Car[] =>
+  cars
+    .filter((c) => c.hall?.up != null && placeOf(c, halls)?.is === 'past')
+    .sort((a, b) => b.hall!.up! - a.hall!.up!)
+    .slice(0, DONE_ROWS);
+
+function HallBoard({ house, hall, cars, state }: { house: House; hall: Hall; cars: Car[]; state: HallNow }) {
+  const { t, f } = useApp();
+  const halls = useHalls();
+  const id = blockId(state);
+  const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
+  const next = comingOf(state, cars);
+  const passed = passedOf(cars, halls);
+  const nextRef = useRef<HTMLOListElement>(null);
+  const doneRef = useRef<HTMLOListElement>(null);
+  useFlip(nextRef, 10);
+  useFlip(doneRef, -10);
+  const key = `hb-${house}-${hall.id}`;
+  const branch = branchText(hall.branch, t);
+  const total = hall.cars !== null && hall.cars >= state.run ? hall.cars : null;
+  return (
+    <section className="rboard" aria-labelledby={`${key}-t`}>
+      <header className="rboard__head">
+        <div className="rboard__title">
+          <p className={cx('rstate', state.lost ? 'is-replay' : 'is-live')}>
+            <span className={state.lost ? 'rstate__rec' : 'live'} aria-hidden="true" />
+            {t(state.lost ? 'hb.lost' : 'run.live')}
+          </p>
+          <h3 className="rboard__t" id={`${key}-t`}>
+            {t('hb.board', { house: houseShort(house, t), day: f.day(hall.at) })}
+          </h3>
+          <p className="rboard__house num">
+            {t('hb.from', { time: f.time(hall.at) })}
+            {branch && ` · ${branch}`}
+          </p>
+        </div>
+        <p className="rboard__clock num">{total !== null ? t('hb.placeOf', { n: state.run, total }) : t('hb.place', { n: state.run })}</p>
+      </header>
+      {car ? <BlockCard key={car.id} id={key} car={car} state={state} /> : <OtherCard key={state.run} id={key} state={state} />}
+      {state.lost && (
+        <p className="rwait is-in">
+          <Icon name="clock" size={18} />
+          <span>{t('hb.lostNote')}</span>
+        </p>
+      )}
+      {next.length > 0 && (
+        <section className="rlist" aria-labelledby={`${key}-next`}>
+          <h4 className="rlist__t lbl" id={`${key}-next`}>
+            {t('run.then')}
+          </h4>
+          <ol className="rrows rrows--next" ref={nextRef}>
+            {next.map((c) => (
+              <HallRow key={c.key} k={c.key} car={c.car} run={c.run} when={state.lost ? t('hb.place', { n: c.run ?? '–' }) : t('hb.in', { n: c.n })} />
+            ))}
+          </ol>
+        </section>
+      )}
+      {passed.length > 0 && (
+        <More label={t('hb.doneShow')} hide={t('hb.doneHide')} className="rdone">
+          <ol className="rrows rrows--done" ref={doneRef}>
+            {passed.map((c) => (
+              <HallRow key={c.id} k={c.id} car={c} run={c.hall?.run ?? null} when={f.time(c.hall!.up!)} passed />
+            ))}
+          </ol>
+          <p className="rlist__note">{t('hb.doneNote')}</p>
+        </More>
+      )}
+    </section>
+  );
+}
+
+/** What the card says above the car's name: on the block now, or the last car seen there; read out at each new car. */
+function Kicker({ state, name }: { state: HallNow; name: string }) {
+  const { t, f } = useApp();
+  const words = state.lost ? t('hb.last', { time: f.time(Date.parse(state.since)) }) : t('hb.now');
+  return (
+    <p className="rnow__k" role="status">
+      <span className="rnow__dot" aria-hidden="true" />
+      {words}
+      <span className="sr">: {name}</span>
+    </p>
+  );
+}
+
+/** Since when it is on the block. */
+function Since({ state }: { state: HallNow }) {
+  const { t } = useApp();
+  const now = useNow();
+  if (state.lost) return null;
+  const ms = now - Date.parse(state.since);
+  return (
+    <div className="rnow__fig rnow__fig--end">
+      <p className="lbl">{t('hb.since')}</p>
+      <p className="rnow__cd num">
+        <time dateTime={`PT${Math.max(0, Math.floor(ms / 1000))}S`}>{sinceText(ms)}</time>
+      </p>
+    </div>
+  );
+}
+
+/** The car on the block. */
+function BlockCard({ id, car, state }: { id: string; car: Car; state: HallNow }) {
+  const { t, f, canSee } = useApp();
+  // With no price before the sale, its figures are those of its max bid.
+  const shown = isNoBid(car) ? atMaxBid(car) : car;
+  const max = maxBidOf(car);
+  return (
+    <Locked on={!canSee(car.id)}>
+      <article className={cx('rnow', state.lost ? 'is-closed' : 'is-now')} aria-labelledby={`${id}-now`}>
+        <div className="rnow__car">
+          <div className="rnow__img">
+            <CarPhoto car={car} hero />
+          </div>
+          <Kicker state={state} name={car.title} />
+          <h4 className="rnow__name" id={`${id}-now`}>
+            {car.name}
+            {car.year !== null && <span className="rnow__yr num"> {car.year}</span>}
+          </h4>
+          <p className="rnow__specs">
+            {car.km !== null && <span className="num">{f.km(car.km)}</span>}
+            <SpecsTag specs={car.specs} />
+            <span className="num">{t('h.run', { n: state.run })}</span>
+          </p>
+          <LiveBand car={car} />
+          <a className="rnow__see" href={lotHref(car.id)}>
+            {t('run.see')}
+            <Icon name="right" size={16} />
+          </a>
+        </div>
+        <div className="rnow__main">
+          <div className="rnow__top">
+            <div className="rnow__fig">
+              <p className="lbl">{t(priceKey(car))}</p>
+              <p className="rnow__bid num">
+                <PriceAmount car={car} />
+              </p>
+              <p className="rnow__n">{t('hb.inHall')}</p>
+            </div>
+            <Since state={state} />
+          </div>
+          {max !== null && max > 0 && <LivePay car={shown} atMax />}
+          <LiveTiles car={shown} />
+        </div>
+        <LiveRepairs car={car} />
+      </article>
+    </Locked>
+  );
+}
+
+/** On the block, a car the site does not have: its run number, and its make and year when the room gives them. */
+function OtherCard({ id, state }: { id: string; state: HallNow }) {
+  const { t } = useApp();
+  const name = state.make ?? t('hb.car', { n: state.run });
+  return (
+    <article className={cx('rnow rnow--other', state.lost ? 'is-closed' : 'is-now')} aria-labelledby={`${id}-now`}>
+      <div className="rnow__car">
+        <Kicker state={state} name={name} />
+        <h4 className="rnow__name" id={`${id}-now`}>
+          {name}
+          {state.year !== null && <span className="rnow__yr num"> {state.year}</span>}
+        </h4>
+        <p className="rnow__specs">{t('hb.unknown')}</p>
+      </div>
+      <div className="rnow__main">
+        <div className="rnow__top">
+          <span />
+          <Since state={state} />
+        </div>
+      </div>
+    </article>
+  );
+}
+
+/** A car to come (in so many cars) or that came up (at what time), with its verdict and its max bid. */
+function HallRow({ k, car: c, run, when, passed = false }: { k: string; car: Car | null; run: number | null; when: string; passed?: boolean }) {
+  const { t, canSee } = useApp();
+  return (
+    <Locked on={!!c && !canSee(c.id)}>
+      <li className={cx('rrow rrow--hall', passed && 'is-closed')} data-k={k}>
+        <span className="rrow__when num">{when}</span>
+        <span className="rrow__img">{c && <CarPhoto car={c} />}</span>
+        <span className="rrow__name">
+          {c ? (
+            <a href={lotHref(c.id)}>
+              {c.name}
+              {c.year !== null && <span className="rrow__yr num"> {c.year}</span>}
+            </a>
+          ) : (
+            t('hb.car', { n: run ?? '–' })
+          )}
+        </span>
+        {c ? <MiniVerdict car={isNoBid(c) ? atMaxBid(c) : c} unknown={!c.bid} words /> : <span className="rmv is-none">{t('hb.unknownShort')}</span>}
+      </li>
+    </Locked>
+  );
+}

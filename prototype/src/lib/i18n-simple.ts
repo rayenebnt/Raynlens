@@ -49,6 +49,7 @@ export const EN_SIMPLE = {
   'so.eaLater': 'Emirates Auction gives each lot its closing time an hour before the sale, at {time}. Until then, by name.',
   'so.later': 'Their place in the sale is not known yet: sorted by name.',
   'so.over': 'Already over',
+  'so.passed': 'Came up or withdrawn',
 };
 
 export type SimpleKey = keyof typeof EN_SIMPLE;
@@ -91,4 +92,5 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'so.eaLater': "Emirates Auction donne l'heure de fermeture de chaque lot une heure avant la vente, à {time}. D'ici là, par nom.",
   'so.later': "Leur ordre de passage n'est pas encore connu : rangées par nom.",
   'so.over': 'Déjà terminées',
+  'so.passed': 'Déjà passées ou retirées',
 };

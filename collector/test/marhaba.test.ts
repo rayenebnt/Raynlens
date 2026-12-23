@@ -678,3 +678,48 @@ test('a run list with no row Raynlens can read is read again while its sale runs
     store.close();
   }
 });
+
+test('a car seen in the hall during its sale: its place on the block, when it came up, and that its turn is over', async () => {
+  const { mhShownLots } = await import('../src/view.ts');
+  const { indexListings } = await import('../src/compare.ts');
+  const store = openStore(':memory:');
+  const index = indexListings([]);
+  const T = '2026-12-18T10:00:00.000Z';
+  try {
+    store.saveMhSale({ id: 1874, startsAt: '2026-12-18T14:45:00.000Z', endsAt: null, branch: null, total: 154, runs: { '12345': { run: 7, yard: null } } }, T);
+    const rogue = readCar(carPage(), '2016-nissan-rogue-12345');
+    const camry = readCar(carPage({ permalink: '2014-toyota-camry-23456', make_title: 'TOYOTA', model_title: 'CAMRY' }), '2014-toyota-camry-23456');
+    assert.ok(rogue && camry);
+    for (const c of [rogue, camry]) store.saveMhCar(c, null, T);
+    const seen = () => {
+      const lots = mhShownLots(store, index, Date.parse('2026-12-18T15:20:00.000Z')).map(({ view }) => view);
+      return lots.map(({ id, sale }) => [id, sale?.run, sale?.up ?? null, sale?.done ?? null]).sort();
+    };
+    store.saveHallCars('mh', [{ sale: 1874, car: 12345, run: 9, up: '2026-12-18T15:10:00.000Z', done: null }], '2026-12-18T15:10:05.000Z');
+    // The same number in another house's hall, and in another sale: not this one.
+    store.saveHallCars('aq', [{ sale: 1874, car: 23456, run: 11, up: '2026-12-18T15:14:00.000Z', done: null }], '2026-12-18T15:14:05.000Z');
+    store.saveHallCars('mh', [{ sale: 1875, car: 23456, run: 12, up: '2026-12-18T15:14:00.000Z', done: null }], '2026-12-18T15:14:05.000Z');
+    assert.deepEqual(seen(), [
+      [12345, 9, '2026-12-18T15:10:00.000Z', null],
+      [23456, null, null, null],
+    ]);
+    // The hall went on to the next car, and no longer lists the other one, which was not seen on the block: no place, no time.
+    store.saveHallCars(
+      'mh',
+      [
+        { sale: 1874, car: 12345, run: 9, up: '2026-12-18T15:10:00.000Z', done: '2026-12-18T15:12:00.000Z' },
+        { sale: 1874, car: 23456, run: null, up: null, done: '2026-12-18T15:12:05.000Z' },
+      ],
+      '2026-12-18T15:12:05.000Z',
+    );
+    assert.deepEqual(seen(), [
+      [12345, 9, '2026-12-18T15:10:00.000Z', '2026-12-18T15:12:00.000Z'],
+      [23456, null, null, '2026-12-18T15:12:05.000Z'],
+    ]);
+    // The house puts it back in its list: it is for sale again.
+    store.saveHallCars('mh', [{ sale: 1874, car: 23456, run: null, up: null, done: null }], '2026-12-18T15:15:00.000Z');
+    assert.deepEqual(seen()[1], [23456, null, null, null]);
+  } finally {
+    store.close();
+  }
+});

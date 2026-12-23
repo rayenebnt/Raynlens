@@ -8,12 +8,13 @@ import { BandIcon, Countdown, HouseMark, Icon, WayTags } from '../components/bit
 import { dealsOf } from '../lib/gain';
 import { useFx } from '../components/fx';
 import { GainTape, TotalOf } from './Gain';
+import { HallBoards, useRunNow } from './HallRun';
 import { RunBoard } from './Run';
 
 // Screen 2: the sales, from the collected lots. First those being played now: a Marhaba sale under way in its hall, the
-// Emirates Auction lots and the Al Wataneya offers that close today. Then those to come, by week. Each says plainly
-// whether bids are made online or in person, in the hall, and opens its cars. A sale moves from one part to the other by
-// the clock.
+// Emirates Auction lots and the Al Wataneya offers that close today; above them, the live boards, lot by lot (Run.tsx) and
+// car by car (HallRun.tsx). Then those to come, by week. Each says plainly whether bids are made online or in person, in
+// the hall, and opens its cars. A sale moves from one part to the other by the clock.
 
 type Week = 'thisWeek' | 'nextWeek' | 'later';
 const DAY = 86_400_000;
@@ -62,6 +63,7 @@ export function Calendar() {
             <p className="calsec__d">{t('cal.liveD')}</p>
           </header>
           <RunBoard />
+          {onNow.map((s) => s.hall && <HallBoards key={s.key} sale={s} />)}
           {onNow.length ? (
             <ul className="sales">
               {onNow.map((s) => (
@@ -185,7 +187,7 @@ function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; no
         <p className="sl__time num">
           {hall ? (
             live ? (
-              <span className="cd cd--now">{t('cal.now')}</span>
+              <SellingNow sale={sale} />
             ) : (
               t('cal.startsAt', { time: f.time(hall.at) })
             )
@@ -233,6 +235,13 @@ function DayGain({ sale }: { sale: Sale }) {
       <span>{t('gain.day')}</span>
     </p>
   );
+}
+
+/** A sale under way in the hall: the car on its block, by its place, when the hall is followed. */
+function SellingNow({ sale }: { sale: Sale }) {
+  const { t } = useApp();
+  const run = useRunNow(sale);
+  return <span className="cd cd--now">{run !== null ? t('hb.runNow', { n: run }) : t('cal.now')}</span>;
 }
 
 /** The next lot of the day to close. */

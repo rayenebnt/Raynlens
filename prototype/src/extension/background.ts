@@ -4,8 +4,9 @@
 // the extension was built for one (RAYNLENS_SERVER), else from those it carries. On the pages of Al Qaryah and PLC Auction,
 // the server is sent the facts of the cars they show, says what they are worth and keeps them (aq-store.ts, pl-store.ts), with
 // their photos (Al Qaryah's by their address; PLC Auction's as small copies, pl-photos.ts).
-// Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor anything an auction house's
-// page says of them.
+// In a house's live room, the server is told which car is on the block, and the next ones, for its site to follow the hall
+// (hall.ts). Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor anything an auction
+// house's page says of them.
 
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
@@ -15,6 +16,7 @@ import { isPlUrl, PL_PAGES } from './pl';
 import * as aqStore from './aq-store';
 import * as plStore from './pl-store';
 import { sendPhotos } from './pl-photos';
+import type { HallBlock } from './hall';
 import type { Estimated } from './estimates';
 import { liteOf, liteOfLots, markOn, type Lite } from './lite';
 import { askOf, ASK_KEY, isMessage, type PageInfo } from './messages';
@@ -83,6 +85,20 @@ async function getLite(): Promise<Lite> {
   return data;
 }
 
+/** Tells the server which car is on each block of a live room; true once it heard. */
+async function tellHall(house: 'mh' | 'aq', blocks: HallBlock[]): Promise<boolean> {
+  if (!EXTENSION_SERVER) return false;
+  const res = await fetch(`${EXTENSION_SERVER}api/hall`, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'omit',
+    headers: { ...keyHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ house, blocks }),
+    signal: AbortSignal.timeout(10_000),
+  });
+  return res.ok;
+}
+
 chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
   if (!isMessage(msg)) return false;
   const tabId = sender.tab?.id;
@@ -100,6 +116,10 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
       },
       () => reply(null),
     );
+    return true;
+  }
+  if (msg.type === 'rl:hall' && tabId !== undefined && Array.isArray(msg.blocks)) {
+    tellHall(msg.house, msg.blocks).then(reply, () => reply(false));
     return true;
   }
   if (msg.type === 'rl:open-panel' && tabId !== undefined) {

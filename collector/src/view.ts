@@ -18,7 +18,7 @@ import type { RecentIndex, RecentSales } from './recent.ts';
 import type { Report } from './report.ts';
 import { AW_NAME, awBidOf, awBody, awPageOf, isAwCar } from './wataneya.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
-import type { AqKept, AqRun, AwShownCar, LotRow, MhRun, MhShownCar, PlKept, Store } from './store.ts';
+import type { AqKept, AqRun, AwShownCar, HallCar, LotRow, MhRun, MhShownCar, PlKept, Store } from './store.ts';
 
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba and Al Qaryah (live sales, in the
@@ -55,6 +55,14 @@ export interface HallSale {
   left?: string;
   /** Al Qaryah, in the extension: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
   undated?: true;
+  /** UTC: when the car came up on the block, as seen in the house's live room. Absent when nobody saw it there. */
+  up?: string;
+  /**
+   * UTC: since when its turn in the sale is over, as seen there: the hall went on to the next car, or the room no longer lists
+   * it (sold, not sold or withdrawn: nothing says which). Absent while it is on the block or still to come, and when nobody
+   * saw it.
+   */
+  done?: string;
 }
 
 /**
@@ -515,6 +523,26 @@ export const MH_OVERRUN_HOURS = 2;
 export const mhSaleOver = (sale: Pick<MhSale, 'endsAt'> | null, at: string): number =>
   Date.parse(mhSaleEnd(sale, at)) + MH_OVERRUN_HOURS * 3_600_000;
 
+/** A car's sale with what was seen of the car there (server/src/halls.ts): its run number on the block, whatever the run list
+ *  said before, when it came up, and since when its turn is over. */
+export const saleSeen = ({ up: _, done: __, ...sale }: HallSale, seen: Pick<HallCar, 'run' | 'up' | 'done'>): HallSale => ({
+  ...sale,
+  run: seen.run ?? sale.run,
+  ...(seen.up ? { up: seen.up } : {}),
+  ...(seen.done ? { done: seen.done } : {}),
+});
+
+/** The cars of a house, each with what was seen of it in the hall. */
+function seenInHall<T extends { view: Omit<SnapshotLot, 'photo'> }>(cars: T[], store: Pick<Store, 'hallCars'>, house: House, now: number): T[] {
+  const seen = new Map(store.hallCars(house, new Date(now - (MH_AFTER_DAYS + 2) * DAY_MS).toISOString()).map((c) => [`${c.sale}-${c.car}`, c]));
+  if (!seen.size) return cars;
+  return cars.map((c) => {
+    const { sale, id } = c.view;
+    const s = sale && seen.get(`${sale.id}-${id}`);
+    return s ? { ...c, view: { ...c.view, sale: saleSeen(sale, s) } } : c;
+  });
+}
+
 /**
  * Marhaba's cars the site shows at `now`, as lots without their photo. A car stays until its sale is surely over (past
  * its announced end while it may run on: mhSaleOver), the cars coming up one after another until then, and MH_AFTER_DAYS
@@ -523,7 +551,7 @@ export const mhSaleOver = (sale: Pick<MhSale, 'endsAt'> | null, at: string): num
  * later sale is shown in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is not shown.
  */
 export function mhShownLots(
-  store: Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns'>,
+  store: Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns' | 'hallCars'>,
   index: ListingIndex,
   now: number,
 ): { car: MhShownCar; view: Omit<SnapshotLot, 'photo'> }[] {
@@ -538,7 +566,7 @@ export function mhShownLots(
     }),
   );
   const runs = store.mhRuns();
-  return cars.flatMap((c) => {
+  const shown = cars.flatMap((c) => {
     const sale = c.saleId === null ? null : (sales.get(c.saleId) ?? null);
     // As mhLotView counts it: the sale's start, else the car's own day and time.
     const at = sale ? (sale.startsAt ?? (c.saleTime ? dubaiAt(c.saleDay, c.saleTime) : null)) : null;
@@ -554,6 +582,7 @@ export function mhShownLots(
     const view = mhLotView(c, sale, index, mhPassesOf(c, runs, sales), left);
     return view ? [{ car: c, view }] : [];
   });
+  return seenInHall(shown, store, 'mh', now);
 }
 
 /** A house's live sales to come and under way at `now`, with the number of their cars the site shows. */
@@ -684,18 +713,19 @@ export const aqPassesOf = (c: AqCar, runs: Map<number, AqRun[]>): AqRun[] => (ru
  * these lots.
  */
 export function aqShownLots(
-  store: Pick<Store, 'aqShownCars' | 'aqRuns'>,
+  store: Pick<Store, 'aqShownCars' | 'aqRuns' | 'hallCars'>,
   index: ListingIndex,
   book: RepairBook,
   now: number,
   among?: Set<number>,
 ): { car: AqKept; view: Omit<SnapshotLot, 'photo'> }[] {
   const runs = store.aqRuns();
-  return store.aqShownCars(new Date(now - (MH_AFTER_DAYS + 1) * DAY_MS).toISOString()).flatMap((c) => {
+  const shown = store.aqShownCars(new Date(now - (MH_AFTER_DAYS + 1) * DAY_MS).toISOString()).flatMap((c) => {
     if (!c.sale || (among && !among.has(c.lot)) || now - mhSaleOver(null, c.sale.at) > MH_AFTER_DAYS * DAY_MS) return [];
     const view = aqLotView(c, index, book, new Date(now), aqPassesOf(c, runs));
     return view ? [{ car: c, view }] : [];
   });
+  return seenInHall(shown, store, 'aq', now);
 }
 
 /** Al Qaryah's sales to come and under way at `now`, as the cars read say; undefined before the first. */

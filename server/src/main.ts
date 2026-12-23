@@ -17,6 +17,7 @@ import { ADMIN_KEY_MIN, createAdmin, takeImported } from './admin.ts';
 import { startBackups } from './backup.ts';
 import { accountsAsked, accountsMissing, config } from './config.ts';
 import { createFeed } from './feed.ts';
+import { createHalls } from './halls.ts';
 import { logMailer, resendMailer } from './mail.ts';
 import { createPhotos, eaImageOf } from './photos.ts';
 import { createStripe, isLiveKey } from './stripe.ts';
@@ -38,6 +39,7 @@ const photos = createPhotos(
   (lot) => store.aqPhotoOf(lot),
 );
 const feed = createFeed(store, photos.spotOf, undefined, photos.spotOfMh, photos.spotOfAw, photos.spotOfAq, photos.spotOfPl);
+const halls = createHalls({ feed, store, log });
 
 const engine = config.collect
   ? createEngine(
@@ -108,6 +110,7 @@ const web = createWeb({
   accounts: routes && access ? { routes, access } : null,
   feed,
   photos,
+  halls,
   siteDir: config.siteDir,
   log,
   status: () => ({
@@ -158,6 +161,7 @@ const shutdown = (why: string) =>
     backups.stop();
     accountBackups?.stop();
     photos.stop();
+    halls.stop();
     feed.stop();
     await engine?.stop();
     await web.close();

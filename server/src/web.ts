@@ -7,6 +7,8 @@
 //                          and kept for the site when the request carries the site's access code
 //   /api/photo/pl-<car>    (POST) the photo of a car of PLC Auction the site shows without one, sent by the extension with
 //                          that code
+//   /api/hall              (POST) the car on the block of a sale in the hall, as the extension reads it in the live room its
+//                          visitor has open, sent with that code: told at once to all who follow (/api/live)
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
@@ -29,6 +31,7 @@ import { bodyOf, type AccountRoutes, type Reply } from './account-routes.ts';
 import type { Access, PubChange } from './access.ts';
 import type { Admin } from './admin.ts';
 import type { Change, Feed, FeedEvent } from './feed.ts';
+import { blocksOf, type HallNow, type Halls } from './halls.ts';
 import { addressOf, hourly } from './limits.ts';
 import type { Photos } from './photos.ts';
 
@@ -76,6 +79,10 @@ const ESTIMATES_PER_HOUR = 600;
 const PHOTO_BYTES = 200_000;
 /** Photos an address may send in an hour: forty pages of thirty cars. */
 const PHOTOS_PER_HOUR = 1_200;
+/** What a live room shows, at most: a car on each of its few blocks, and the numbers of those to come. */
+const HALL_BYTES = 30_000;
+/** How often an address may say it in an hour: at each new car, and twice a minute; some people share an address. */
+const HALLS_PER_HOUR = 1_800;
 
 const HEARTBEAT_MS = 20_000;
 const STATUS_MS = 30_000;
@@ -87,6 +94,8 @@ export interface WebOptions {
   key?: string;
   feed: Feed;
   photos: Photos;
+  /** Where the sales in the hall stand. */
+  halls?: Halls | null;
   /** The built site. */
   siteDir: string;
   /** Where the collection stands, for /api/status and the followers. */
@@ -163,6 +172,7 @@ export function createWeb(o: WebOptions) {
   const followers = new Set<ServerResponse>();
   const mayEstimate = hourly(ESTIMATES_PER_HOUR);
   const mayPicture = hourly(PHOTOS_PER_HOUR);
+  const mayTell = hourly(HALLS_PER_HOUR);
   /** The shapes of the photo addresses not taken, told in the log already. */
   const odds = new Set<string>();
 
@@ -260,6 +270,29 @@ export function createWeb(o: WebOptions) {
     json(req, res, 200, { kept: true });
   }
 
+  /**
+   * The car on the block of a sale in the hall, from the extension of someone who has its live room open. As the cars of Al
+   * Qaryah, it is taken only from those who have the site's access code: it is shown to everyone.
+   */
+  async function hallSaid(req: IncomingMessage, res: ServerResponse) {
+    const no = (status: number, error: string) => {
+      req.resume();
+      return json(req, res, status, { error });
+    };
+    if (!key || !o.halls) return no(404, 'not_found');
+    if (!mayTell(addressOf(req))) return no(429, 'wait');
+    const body = Number(req.headers['content-length'] ?? 0) > HALL_BYTES ? null : await bodyOf(req, HALL_BYTES);
+    if (!body) return no(413, 'too_large');
+    let said: ReturnType<typeof blocksOf> = null;
+    try {
+      said = blocksOf(JSON.parse(body.toString('utf8')));
+    } catch {
+      // Not JSON: nothing said.
+    }
+    if (!said) return json(req, res, 400, { error: 'body' });
+    json(req, res, 200, { taken: o.halls.report(said.house, said.blocks) });
+  }
+
   function live(req: IncomingMessage, res: ServerResponse, url: URL) {
     res.writeHead(200, {
       ...SAFE,
@@ -280,6 +313,8 @@ export function createWeb(o: WebOptions) {
       if (!res.writableEnded) res.write(text);
     };
     const status = () => write(`event: status\ndata: ${JSON.stringify(o.status())}\n\n`);
+    // Where the sales in the hall stand: all of them each time, first of all to who just came.
+    const halls = (now: HallNow[]) => write(`event: halls\ndata: ${JSON.stringify({ halls: now })}\n\n`);
     // Who follows: with accounts, a viewer without a paid plan gets the changes without the figures (src/access.ts).
     let viewer = acc ? acc.routes.viewerOf(req, url) : null;
     const locked = () => acc !== null && viewer !== null && !viewer.full;
@@ -304,12 +339,14 @@ export function createWeb(o: WebOptions) {
     const missed = cursor ? o.feed.after(cursor) : null;
     if (missed === null) write(eventText({ id: o.feed.cursor, change: { type: 'reload' } }));
     else for (const e of missed) out(e);
+    if (o.halls) halls(o.halls.now());
     status();
     tease();
     const unsubscribe = o.feed.subscribe((e) => {
       out(e);
       tease();
     });
+    const leaveHalls = o.halls?.subscribe(halls);
     const beat = setInterval(() => write(': still here\n\n'), HEARTBEAT_MS);
     const tell = setInterval(() => {
       status();
@@ -326,6 +363,7 @@ export function createWeb(o: WebOptions) {
     }, STATUS_MS);
     const done = () => {
       unsubscribe();
+      leaveHalls?.();
       clearInterval(beat);
       clearInterval(tell);
       followers.delete(res);
@@ -412,8 +450,9 @@ export function createWeb(o: WebOptions) {
     const p = url.pathname;
     const estimating = req.method === 'POST' && p === '/api/estimate';
     const picturing = req.method === 'POST' && p.startsWith('/api/photo/');
+    const telling = req.method === 'POST' && p === '/api/hall';
     const posting = acc !== null && req.method === 'POST' && p.startsWith('/api/');
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing) {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing && !telling) {
       req.resume();
       return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': TYPES['.txt']! }, 'Only GET and HEAD.\n');
     }
@@ -426,6 +465,7 @@ export function createWeb(o: WebOptions) {
     }
     if (estimating) return estimate(req, res, url);
     if (picturing) return photoSent(req, res, p.slice('/api/photo/'.length));
+    if (telling) return hallSaid(req, res);
     if (key && (p === '/' || p === '/index.html') && url.searchParams.has('key')) return enter(req, res, url);
     // The site's own copy of the data, if it has one, would give them without the code.
     if (key && p.startsWith('/data/')) return send(req, res, 404, { 'Content-Type': TYPES['.txt']! }, 'Not found.\n');

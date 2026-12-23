@@ -1,19 +1,23 @@
 /// <reference types="chrome" />
-// What Raynlens adds to the pages of the auction houses: on the photo of each car of a list, its
-// verdict; under the bid of a lot's page (on Marhaba, its starting price), the verdict in a sentence and three figures at
-// the price the page shows now (max bid, total cost, profit), with a button to the full analysis in the side panel. Both
-// are drawn in shadow roots, so the site's styles and Raynlens's never meet, and the badges let every click through to the
-// site. Nothing of the page is sent anywhere, but on Al Qaryah and PLC Auction: the figures come from the data inside the
-// extension. The cars that meet the reader's criteria (« Mes critères ») carry a mark under their badge, and a lot's box says
-// whether it meets them. On Marhaba, the page's address and starting price are all it reads;
-// in its live room, the car on the block (its run number, name and year) and the highest bid, never who bids. On Al
-// Wataneya, the page's address and the highest bid a vehicle's page shows, never who made it: the box rates the car at
-// it or, with no bid yet, gives the highest bid to make. The Raynlens server does not read Al Qaryah's site: the facts of
-// the cars its page shows, their sale and the address of their photo go to it (aq-read.ts: never the chassis number, nor
-// anything of the visitor). It says what they are worth, and keeps them for the Raynlens site. That site loads a car's photo
-// only once it shows: at the reader's click, those of the whole sale are brought into view, then sent too (addPhotos). PLC
-// Auction's cars go the same way: those in the Emirates only (pl-read.ts), and a small copy of the photo of those the
-// Raynlens site has none of (pl-photos.ts); its pages of cars elsewhere are left as they are.
+// What Raynlens adds to the pages of the auction houses: on the photo of each car of a list, its verdict; under the bid of a
+// lot's page (on Marhaba, its starting price), the verdict in a sentence and three figures at the price the page shows now
+// (max bid, total cost, profit), with a button to the full analysis in the side panel. Both are drawn in shadow roots, so
+// the site's styles and Raynlens's never meet, and the badges let every click through to the site. The figures come from the
+// data inside the extension, and nothing of the page is sent anywhere, but in Marhaba's live room, on Al Qaryah and on PLC
+// Auction. The cars that meet the reader's criteria (« Mes critères ») carry a mark under their badge, and a lot's box says
+// whether it meets them.
+//
+// On Marhaba, the page's address and starting price are all it reads; in its live room, the car on the block (its run
+// number, name and year), the cars listed after it, and the highest bid, never who bids. Which car is on the block and which
+// come next go to the Raynlens server, so that its site follows the hall (hall.ts).
+// On Al Wataneya, the page's address and the highest bid a vehicle's page shows, never who made it: the box rates the car at
+// it or, with no bid yet, gives the highest bid to make.
+// The Raynlens server does not read Al Qaryah's site: the facts of the cars its page shows, their sale and the address of
+// their photo go to it (aq-read.ts: never the chassis number, nor anything of the visitor). It says what they are worth, and
+// keeps them for the Raynlens site. That site loads a car's photo only once it shows: at the reader's click, those of the
+// whole sale are brought into view, then sent too (addPhotos). PLC Auction's cars go the same way: those in the Emirates
+// only (pl-read.ts), and a small copy of the photo of those the Raynlens site has none of (pl-photos.ts); its pages of cars
+// elsewhere are left as they are.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
@@ -22,6 +26,7 @@ import { awObjOf, isAwUrl } from './aw';
 import { aqKey, isAqUrl, MOST_CARS } from './aq';
 import { readAq, type AqRead } from './aq-read';
 import { groupsOf, passStrip } from './aq-strip';
+import { hallTeller, SURE_MS } from './hall';
 import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
 import { readPl, type PlRead, type PlSeen } from './pl-read';
 import { atPrebid, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
@@ -578,10 +583,24 @@ function bidFigures(root: Element): HTMLElement[] {
 /** The header of a room: the branch's name, beside its auction and run lists. */
 const ROOM_HEAD = 'h2 a[href*="/auctions/view-run-list"], h2 a[href*="/auctions/view-auction-list"]';
 
+/** The cars a room lists after the one on its block, in its order ("Upcoming Vehicles", and how many): links to their pages,
+ *  each with its place on its photo. A car that leaves the sale leaves the list. */
+function upcomingIn(room: Element): { next: number[]; whole: boolean } {
+  const out = new Set<number>();
+  for (const link of room.querySelectorAll<HTMLAnchorElement>(MH_LINK)) {
+    const id = mhLotIdOf(link.href);
+    const place = id && [...link.querySelectorAll('span')].some((el) => /^\d{1,4}$/.test(latinDigits(el.textContent ?? '').trim()));
+    if (place) out.add(Number(id.slice('mh-'.length)));
+  }
+  const title = [...room.querySelectorAll('h2, h3, h4')].find((el) => /^\s*upcoming vehicles\b/i.test(el.textContent ?? ''));
+  const count = /(\d{1,4})\s*$/.exec(latinDigits(title?.parentElement?.textContent ?? ''));
+  return { next: [...out], whole: out.size > 0 && !!count && Number(count[1]) === out.size };
+}
+
 /**
  * Each sale the live room shows: the car on the block (run number, name, year) and its highest bid, in dirhams only (the
- * dirham's sign is drawn; another currency's is a picture, as Oman's rial). Up from the car's title, the room's bid,
- * then its header: never past a box that holds another sale's title.
+ * dirham's sign is drawn; another currency's is a picture, as Oman's rial), and the cars to come. Up from the car's title,
+ * the room's bid, then its header: never past a box that holds another sale's title.
  */
 function readRooms(): Room[] {
   const heads = blockHeads();
@@ -591,8 +610,10 @@ function readRooms(): Room[] {
     const named = /^(.*?)\s*\b((?:19|20)\d\d)$/.exec(latinDigits(title));
     let figures: HTMLElement[] = [];
     let branch: string | null = null;
+    let room: Element = h;
     for (let up = h.parentElement; up && up !== document.body; up = up.parentElement) {
       if (heads.some((other) => other !== h && up.contains(other))) break;
+      room = up;
       if (!figures.length) figures = bidFigures(up);
       const head = up.querySelector(ROOM_HEAD)?.closest('h2');
       if (head) {
@@ -609,6 +630,7 @@ function readRooms(): Room[] {
       year: named ? Number(named[2]) : null,
       amount: figure && aed ? roomAmount(figure.textContent ?? '') : null,
       aed,
+      ...upcomingIn(room),
     };
   });
 }
@@ -1525,7 +1547,27 @@ let noted = '';
 /** A car of a hall sale is noted until the end of its sale's day: it may still be bid on in the room. */
 const HALL_MS = 12 * 3_600_000;
 
+/** The car on the block of each sale of a live room, for the Raynlens server: at each change, and now and then while it
+ *  stays there. Not while the browser translates the page, whose words may no longer follow the sale. */
+const teller = hallTeller();
+function tellHall(house: 'mh' | 'aq', rooms: Room[]) {
+  const blocks = EXTENSION_SERVER ? teller.look(rooms) : null;
+  if (!blocks) return;
+  const news: Message = { type: 'rl:hall', house, blocks };
+  const missed = () => void window.setTimeout(schedule, teller.missed() + 50);
+  window.setTimeout(schedule, SURE_MS);
+  try {
+    void (chrome.runtime.sendMessage(news) as Promise<unknown>).then((heard) => (heard === true ? teller.heard() : missed()), missed);
+  } catch {
+    // The extension went away between two looks: the next one stops.
+  }
+}
+
+/** When the page was last looked at. */
+let looked = 0;
+
 function scan() {
+  looked = Date.now();
   if (!alive()) return stop();
   if (location.href !== url) {
     url = location.href;
@@ -1553,6 +1595,7 @@ function scan() {
   drawBadges(cards);
   drawBox(id, read);
   page = id && read ? { kind: 'lot', url: addressOf(url), id, bid: read.bid, bids: read.bids } : listed(addressOf(url), cards);
+  if (page.kind === 'room' && !page.translated) tellHall('mh', page.rooms);
   const now = JSON.stringify(page);
   if (now !== sent) {
     sent = now;
@@ -1578,7 +1621,9 @@ const ours = (n: Node) => n instanceof Element && n.hasAttribute(OWNER);
 /** The site changes its prices and pages in place: look again after each change, except our own marks coming and going. */
 const observer = new MutationObserver((records) => {
   if (records.every((r) => r.type === 'childList' && [...r.addedNodes, ...r.removedNodes].every(ours))) return;
-  schedule();
+  // A live room in a tab that is not in view: the browser slows its timers down, up to a minute; the hall does not wait.
+  if (document.hidden && page?.kind === 'room' && Date.now() - looked > 1_000) scan();
+  else schedule();
 });
 let poll = 0;
 let fresh = 0;

@@ -287,6 +287,19 @@ CREATE TABLE IF NOT EXISTS pl_cars (
   page_at TEXT                          -- the last time its own page was read
 );
 CREATE INDEX IF NOT EXISTS pl_cars_end ON pl_cars(ends_at);
+-- What was seen of each car while its sale was held in the hall (../server/src/halls.ts): its run number on the block, when
+-- it came up, and since when its turn is over. Nothing about the bids, nor about anyone.
+CREATE TABLE IF NOT EXISTS hall_cars (
+  house TEXT NOT NULL,
+  sale INTEGER NOT NULL,
+  car INTEGER NOT NULL,
+  run INTEGER,                          -- null: not seen on the block
+  up TEXT,                              -- UTC
+  done TEXT,                            -- UTC; null while it is on the block, or still to come
+  at TEXT NOT NULL,                     -- UTC: when one of these last changed
+  PRIMARY KEY (house, sale, car)
+);
+CREATE INDEX IF NOT EXISTS hall_cars_at ON hall_cars(house, at);
 `;
 
 export interface LotRow {
@@ -467,6 +480,19 @@ export interface MhRun {
 
 /** A Marhaba car as the site may show it: when its page was read, left the site, and when it left Marhaba's lists. */
 export type MhShownCar = MhCar & { readAt: string; goneAt: string | null; leftAt: string | null };
+/**
+ * What was seen of a car while its sale was held in the hall: its run number on the block and when it came up (null when it
+ * was not seen there), and since when its turn is over: sold, not sold or withdrawn, nothing says which. Null while it is on
+ * the block or still to come. UTC.
+ */
+export interface HallCar {
+  sale: number;
+  car: number;
+  run: number | null;
+  up: string | null;
+  done: string | null;
+}
+
 /** A sale as kept: as its page gave it last, and its run list's path and rows when one was read. */
 export type MhSaleKept = MhSale & { readAt: string; runList: string | null; runRows: MhRunRow[] };
 
@@ -725,6 +751,8 @@ export function openStore(path: string) {
         changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at`),
     plShown: db.prepare('SELECT car, bid_at, page_at FROM pl_cars WHERE ends_at >= ? ORDER BY ends_at, id'),
     lastPlSeen: db.prepare('SELECT max(seen_at) AS at FROM pl_cars'),
+    saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    hallCars: db.prepare('SELECT sale, car, run, up, done FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
   };
 
   // Update statements differ by the fields that changed: keep each one once prepared.
@@ -1530,6 +1558,25 @@ export function openStore(path: string) {
     /** When a car of PLC Auction was last read. */
     lastPlSeenAt(): string | null {
       return (q.lastPlSeen.get() as { at: string | null }).at;
+    },
+
+    // ---------------------------------------------------------------- the sales in the hall
+
+    /** What is seen now of cars of a house's sales in the hall: each takes the place of what was known of it in that sale. */
+    saveHallCars(house: string, cars: HallCar[], at: string): void {
+      db.exec('BEGIN');
+      try {
+        for (const c of cars) q.saveHallCar.run(house, c.sale, c.car, c.run, c.up, c.done, at);
+        db.exec('COMMIT');
+      } catch (err) {
+        db.exec('ROLLBACK');
+        throw err;
+      }
+    },
+
+    /** What was seen of a house's cars in its sales in the hall, for those whose place there changed since then. */
+    hallCars(house: string, since: string): HallCar[] {
+      return q.hallCars.all(house, since) as unknown as HallCar[];
     },
 
     close() {

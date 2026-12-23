@@ -1,13 +1,15 @@
 // A live sale of Marhaba, followed in the side panel: its cars in their run order, each with its max bid and what it
 // costs in all; the car selling now marked; the reader's own cars counted down. With Marhaba's live room open, the mark
 // and the amount follow the room on their own (Block): the room's run number and the car it names, matched to the sale
-// and to the car Raynlens has at that number. Else the reader moves the mark, a tap on the car selling or a car at a
-// time. It is kept per sale, so that the panel can be closed and opened again.
+// and to the car Raynlens has at that number. With the room open at someone else's only, the mark follows it all the same,
+// through the Raynlens server (lib/halls.ts), and the reader types the amount. Else the reader moves the mark, a tap on the
+// car selling or a car at a time. It is kept per sale, so that the panel can be closed and opened again.
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, carAt, hallOver, hasAnalysis, isNoBid, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
+import { blockId, hallNow, useHalls, type HallNow } from '../../lib/halls';
 import { spellingsOf } from '../../lib/makes';
 import { useEvery } from '../../lib/time';
 import { Icon, SpecsTag, VerdictTag } from '../../components/bits';
@@ -115,7 +117,8 @@ export function roomViews(page: { rooms: Room[]; translated: boolean }, now: num
   for (const room of page.rooms) {
     const hit = saleOfRoom(room, now, page.translated);
     if (!hit || out.some((v) => v.sale === hit.sale)) continue;
-    const block: Block = { id: hit.car?.id ?? null, run: room.run, amount: room.amount, name: hit.car ? null : room.name, year: room.year };
+    const next = room.next.map((n) => `mh-${n}`);
+    const block: Block = { id: hit.car?.id ?? null, run: room.run, amount: room.amount, name: hit.car ? null : room.name, year: room.year, next };
     out.push(page.translated ? { sale: hit.sale, block: null, state: 'translated' } : { sale: hit.sale, block, state: 'on' });
   }
   // No car on any block: the room between two cars, or before its first; the one sale under way, if only one.
@@ -187,9 +190,16 @@ function writeMark(sale: number, id: string | null) {
 function carOfBlock(cars: Car[], block: Block | null): Car | null {
   if (!block) return null;
   if (block.id) return cars.find((c) => c.id === block.id) ?? null;
-  if (block.name) return null;
+  if (block.name != null) return null;
   return block.run !== null ? (cars.find((c) => runOf(c) === block.run) ?? null) : null;
 }
+
+/** The car on the block as the Raynlens server says it, from the room someone else has open: no amount with it, and of a car
+ *  Raynlens does not have, its make at most. Null while nobody follows the hall. */
+const blockTold = (h: HallNow | null): Block | null =>
+  h && !h.lost
+    ? { id: blockId(h), run: h.run, amount: null, name: h.id === null ? (h.make ?? '') : null, year: h.year, next: h.next.map((n) => `${h.house}-${n}`) }
+    : null;
 
 // ---------------------------------------------------------------- the view
 
@@ -212,6 +222,7 @@ export function SaleView({
 }) {
   const { t, f, watched, criteria } = useApp();
   const now = useEvery(30_000);
+  const halls = useHalls();
   const cars = carsOfSale(sale);
   // « Mes critères » (none for a visitor): a tab of the run order once there are some.
   const withCrit = hasCriteria(criteria);
@@ -220,12 +231,15 @@ export function SaleView({
   const [typed, setTyped] = useState<{ id: string; amount: number } | null>(null);
   useEffect(() => setManual(readMarks()[sale] ?? null), [sale]);
 
-  const auto = carOfBlock(cars, block);
+  // The room open beside the panel first; else the one open at someone else's.
+  const from = block ?? (cars[0]?.hall ? blockTold(hallNow(cars[0].house, cars[0].hall, halls)) : null);
+  const auto = carOfBlock(cars, from);
   // A car the room shows that Raynlens does not have: its run number marks the order, without figures.
-  const other = !auto && block?.name && block.run !== null ? block : null;
+  const other = from && !auto && from.run !== null && (from.id !== null || from.name != null) ? from : null;
   const current = auto ?? (other ? null : (cars.find((c) => c.id === manual) ?? null));
   // The room's run number first: the page says where the sale is, whatever the run list read before it.
-  const nowRun = auto ? (block?.run ?? runOf(auto)) : current ? runOf(current) : (other?.run ?? null);
+  const nowRun = auto ? (from?.run ?? runOf(auto)) : current ? runOf(current) : (other?.run ?? null);
+  const standing = standingOf(from, current, nowRun);
   const at = current ? cars.indexOf(current) : -1;
   const move = (id: string | null) => {
     setManual(id);
@@ -239,7 +253,8 @@ export function SaleView({
   // The run order scrolls on its own, the car selling near its top (the one before it in sight): the panel itself stays
   // on the car selling.
   const listRef = useRef<HTMLOListElement>(null);
-  const anchor = current ?? (nowRun !== null ? cars.find((c) => (runOf(c) ?? 0) > nowRun) : undefined);
+  const ordered = nowRun === null ? cars : [...cars].sort((a, b) => standing.rank(a) - standing.rank(b));
+  const anchor = current ?? (nowRun !== null ? ordered.find((c) => standing.ahead(c) !== null) : undefined);
   useEffect(() => {
     const list = listRef.current;
     const row = anchor ? list?.querySelector<HTMLElement>(`#xs-${CSS.escape(anchor.id)}`) : null;
@@ -264,13 +279,13 @@ export function SaleView({
   }
 
   const state = now < hall.at ? 'soon' : now < hallOver(hall) ? 'live' : 'over';
-  const good = cars.filter((c) => c.band === 'good');
-  const mine = cars.filter((c) => watched.has(c.id));
-  const fit = withCrit ? cars.filter((c) => fitsCriteria(c, criteria)) : [];
+  const good = ordered.filter((c) => c.band === 'good');
+  const mine = ordered.filter((c) => watched.has(c.id));
+  const fit = withCrit ? ordered.filter((c) => fitsCriteria(c, criteria)) : [];
   // Criteria cleared while their tab is open: back to every car.
   const shown: Show = show === 'crit' && !withCrit ? 'all' : show;
-  const rows = shown === 'good' ? good : shown === 'mine' ? mine : shown === 'crit' ? fit : cars;
-  const noRun = cars.filter((c) => runOf(c) === null).length;
+  const rows = shown === 'good' ? good : shown === 'mine' ? mine : shown === 'crit' ? fit : ordered;
+  const noRun = cars.filter(standing.unknown).length;
 
   return (
     <section className="xs" aria-labelledby="page-title">
@@ -310,16 +325,16 @@ export function SaleView({
           {t('x.sTranslated')}
         </p>
       )}
-      <Mine cars={cars} current={current} nowRun={nowRun} />
+      <Mine cars={ordered} current={current} nowRun={nowRun} standing={standing} />
 
       {other ? (
         <Elsewhere block={other} />
       ) : current ? (
         <Selling
           car={current}
-          run={auto ? (block?.run ?? null) : null}
-          amount={auto ? (block?.amount ?? null) : typed?.id === current.id ? typed.amount : null}
-          onType={auto ? undefined : (amount) => setTyped(amount === null ? null : { id: current.id, amount })}
+          run={auto ? (from?.run ?? null) : null}
+          amount={auto && block ? block.amount : typed?.id === current.id ? typed.amount : null}
+          onType={auto && block ? undefined : (amount) => setTyped(amount === null ? null : { id: current.id, amount })}
           sees={sees}
           auto={!!auto}
         />
@@ -345,7 +360,9 @@ export function SaleView({
           </button>
         </div>
       )}
-      {room !== 'translated' && <p className="xs-how">{t(auto || other ? 'x.sAuto' : room === 'empty' ? 'x.sRoomWait' : 'x.sManual')}</p>}
+      {(room !== 'translated' || from) && (
+        <p className="xs-how">{t(auto || other ? (block ? 'x.sAuto' : 'x.sHall') : room === 'empty' ? 'x.sRoomWait' : 'x.sManual')}</p>
+      )}
 
       <section className="xs-order" aria-labelledby="xs-order-t">
         <h2 className="xs-h" id="xs-order-t">
@@ -368,7 +385,7 @@ export function SaleView({
         {rows.length ? (
           <ol className="xs-rows" ref={listRef}>
             {rows.map((c) => (
-              <Row key={c.id} car={c} current={c.id === current?.id} past={isPast(c, nowRun)} sees={sees} onPick={() => move(c.id)} />
+              <Row key={c.id} car={c} current={c.id === current?.id} past={standing.past(c)} sees={sees} onPick={() => move(c.id)} />
             ))}
           </ol>
         ) : (
@@ -380,34 +397,57 @@ export function SaleView({
   );
 }
 
-/** Come up before the car selling now (`now`, its run number). */
-const isPast = (c: Car, now: number | null) => {
-  const run = runOf(c);
-  return run !== null && now !== null && run < now;
-};
+/** Where the cars of a sale stand from the car on its block. */
+interface Standing {
+  /** How many cars until this one; null when it is not to come, or its place is not known. */
+  ahead(c: Car): number | null;
+  /** It came up already, or was withdrawn. */
+  past(c: Car): boolean;
+  /** Neither: its place is not known. */
+  unknown(c: Car): boolean;
+  /** Its place in the list: those past, the one on the block, those to come, then the others. */
+  rank(c: Car): number;
+}
+
+/** By the room's own list of the cars to come when it is known, which leaves out those withdrawn; else by the run numbers,
+ *  from the one on the block (`nowRun`). */
+function standingOf(from: Block | null, current: Car | null, nowRun: number | null): Standing {
+  const nth = new Map(from?.next?.map((id, i) => [id, i + 1]));
+  const ahead = (c: Car): number | null => {
+    const n = nth.get(c.id);
+    const run = runOf(c);
+    if (c.id === current?.id) return null;
+    return n ?? (run !== null && nowRun !== null && run > nowRun && c.hall?.done == null ? run - nowRun : null);
+  };
+  const past = (c: Car): boolean => {
+    const run = runOf(c);
+    return c.id !== current?.id && ahead(c) === null && ((run !== null && nowRun !== null && run < nowRun) || c.hall?.done != null);
+  };
+  return {
+    ahead,
+    past,
+    unknown: (c) => c.id !== current?.id && runOf(c) === null && ahead(c) === null && !past(c),
+    rank: (c) => (c.id === current?.id ? 0 : past(c) ? (runOf(c) ?? 0) - 1e6 : (ahead(c) ?? 1e6)),
+  };
+}
 
 /** The reader's own cars of the sale: the next one, counted from the car selling now (`nowRun`, its run number, whether
  *  Raynlens has the car or not). */
-function Mine({ cars, current, nowRun }: { cars: Car[]; current: Car | null; nowRun: number | null }) {
+function Mine({ cars, current, nowRun, standing }: { cars: Car[]; current: Car | null; nowRun: number | null; standing: Standing }) {
   const { t, watched } = useApp();
   const mine = cars.filter((c) => watched.has(c.id));
   const now = nowRun;
   if (!mine.length) return <p className="xs-mine">{t('x.sMineNone')}</p>;
   const selling = current && watched.has(current.id) ? current : null;
-  const ahead = mine.filter((c) => {
-    const run = runOf(c);
-    return run !== null && c !== selling && (now === null || run > now);
-  });
-  const next = ahead[0];
-  const noRun = mine.filter((c) => runOf(c) === null).length;
+  const next = mine.find((c) => c !== selling && (now === null ? runOf(c) !== null && !standing.past(c) : standing.ahead(c) !== null));
+  const n = next && standing.ahead(next);
+  const run = next && (runOf(next) ?? (n && now !== null ? now + n : '–'));
+  const noRun = mine.filter(standing.unknown).length;
   let text: string;
-  if (selling) text = t('x.sMineNow', { run: runOf(selling) ?? '–', name: selling.name });
+  if (selling) text = t('x.sMineNow', { run: runOf(selling) ?? now ?? '–', name: selling.name });
   else if (!next) text = t(noRun === mine.length ? 'x.sMineNoRunAll' : 'x.sMineDone');
-  else if (now === null) text = t('x.sNextAt', { run: runOf(next) ?? '–', name: next.name });
-  else {
-    const n = (runOf(next) ?? 0) - now;
-    text = n === 1 ? t('x.sNextAfter', { run: runOf(next) ?? '–', name: next.name }) : t('x.sNextIn', { n, run: runOf(next) ?? '–', name: next.name });
-  }
+  else if (!n) text = t('x.sNextAt', { run: run ?? '–', name: next.name });
+  else text = t(n === 1 ? 'x.sNextAfter' : 'x.sNextIn', { n, run: run ?? '–', name: next.name });
   return (
     <p className={cx('xs-mine', (selling || next) && 'is-on')} role="status">
       <Icon name="star" size={16} filled />
@@ -509,7 +549,7 @@ function Elsewhere({ block }: { block: Block }) {
         <div className="xs-sell__hd">
           <span className="xs-sell__run num">{block.run ?? '–'}</span>
           <h2 className="rnow__name" id="xs-sell-t">
-            {readable(block.name ?? '')}
+            {readable(block.name || t('hb.car', { n: block.run ?? '–' }))}
             {block.year != null && <span className="rnow__yr num"> {block.year}</span>}
           </h2>
         </div>

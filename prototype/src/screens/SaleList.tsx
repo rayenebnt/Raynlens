@@ -9,6 +9,7 @@ import { Countdown, HallTime, WayTags } from '../components/bits';
 import { ListSheets, useListModel, type ListUi, type SaleScope } from './list/model';
 import { ListPicks } from './list/ListPicks';
 import { GainTape } from './Gain';
+import { HallBoards } from './HallRun';
 import { RunBoard } from './Run';
 
 export { START_UI, type ListUi, type SaleScope } from './list/model';
@@ -27,6 +28,7 @@ export function SaleList({ ui, setUi, sale }: { ui: ListUi; setUi(ui: ListUi): v
       {sale ? theSale && <GainTape scope={theSale} /> : <GainTape scope="all" />}
       <SaleHead houses={m.ui.filters.houses} sale={sale} />
       {sale?.house === 'ea' && <RunBoard day={sale.day} />}
+      {theSale?.hall && <HallBoards sale={theSale} wait />}
       <ListPicks m={m} />
       <ListSheets m={m} />
     </main>
@@ -50,9 +52,10 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
   const say = (all: Key, each: Record<House, Key>) => t(one ? each[one] : all);
   // A sale: "Live" while it is being played, as on the sales page (a sale in the hall under way, lots closing today). The
   // whole list: the bids on Emirates Auction, and the page with them; with the server, only while the page follows the
-  // sale. Marhaba's and Al Qaryah's bids are called in the hall, which Raynlens does not follow; Al Wataneya shows each
-  // vehicle's highest bid on its own page only, which Raynlens reads every hour. The pill keeps its room when it hides, and
-  // the data line the room of its longest texts (LiveRoom): the head does not move when the connection state changes.
+  // sale. Marhaba's and Al Qaryah's bids are called in the hall: Raynlens follows its cars, not its bids (HallRun.tsx); Al
+  // Wataneya shows each vehicle's highest bid on its own page only, which Raynlens reads every hour. The pill keeps its room
+  // when it hides, and the data line the room of its longest texts (LiveRoom): the head does not move when the connection
+  // state changes.
   const live = sale ? !!theSale && isLiveSale(theSale, now) : (state === 'file' || state === 'live') && (!one || one === 'ea');
   return (
     <section className="shead" aria-labelledby="page-title">

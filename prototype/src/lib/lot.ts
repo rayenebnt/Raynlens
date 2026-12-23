@@ -37,6 +37,14 @@ export interface HallSale {
   left?: string;
   /** Al Qaryah, in the extension: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
   undated?: true;
+  /** UTC: when the car came up on the block, as seen in the house's live room (lib/halls.ts). Absent when nobody saw it there. */
+  up?: string;
+  /**
+   * UTC: since when its turn in the sale is over, as seen there: the hall went on to the next car, or the room no longer lists
+   * it (sold, not sold or withdrawn: nothing says which). Absent while it is on the block or still to come, and when nobody
+   * saw it.
+   */
+  done?: string;
 }
 
 /**

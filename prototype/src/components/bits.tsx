@@ -6,6 +6,7 @@ import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
 import { hallOver, maxBidOf } from '../lib/car';
+import { placeOf, useHalls } from '../lib/halls';
 import { bandName, byPages, HOUSE_MARK, houseName } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
@@ -365,11 +366,11 @@ export function Countdown({ endsAt, className }: { endsAt: number; className?: s
 
 /**
  * When a car can be bought: the time left before its lot closes (online); for a car of a live sale, the day and time
- * the sale starts, then "selling now" while it runs (the cars come up one by one), "past its planned end" while it may
- * run on, then "sale over".
+ * the sale starts, then where it stands in it when its hall is followed (HallPlace), else that the sale is under way (the
+ * cars come up one by one), "past its planned end" while it may run on, then "sale over".
  */
-export function CarTime({ car, className }: { car: Pick<Car, 'hall' | 'endsAt' | 'tender'>; className?: string }) {
-  if (car.hall) return <HallTime hall={car.hall} className={className} />;
+export function CarTime({ car, className }: { car: Pick<Car, 'id' | 'house' | 'hall' | 'endsAt' | 'tender'>; className?: string }) {
+  if (car.hall) return <HallPlace car={car} hall={car.hall} className={className} />;
   return car.tender ? <TenderTime endsAt={car.endsAt} className={className} /> : <Countdown endsAt={car.endsAt} className={className} />;
 }
 
@@ -381,6 +382,21 @@ function TenderTime({ endsAt, className }: { endsAt: number; className?: string 
   return <Countdown endsAt={endsAt} className={className} />;
 }
 
+/** A car of a live sale at its place in the hall, when it is followed (lib/halls.ts): selling now, so many cars before it, or
+ *  its turn over. Else as its sale (HallTime). */
+function HallPlace({ car, hall, className }: { car: Pick<Car, 'id' | 'house' | 'hall'>; hall: Hall; className?: string }) {
+  const { t, f } = useApp();
+  const now = useNow();
+  const place = placeOf(car, useHalls());
+  if (!place || now >= hallOver(hall)) return <HallTime hall={hall} className={className} />;
+  if (place.is === 'now') return <span className={cx('cd cd--now', className)}>{t('hb.now')}</span>;
+  if (place.is === 'next') return <span className={cx('cd num', place.n <= SOON_CARS && 'cd--soon', className)}>{t('hb.in', { n: place.n })}</span>;
+  return <span className={cx('cd cd--closed num', className)}>{place.at !== null ? t('hb.at', { time: f.time(place.at) }) : t('hb.gone')}</span>;
+}
+/** So few cars before it: soon its turn, a quarter of an hour or so. */
+const SOON_CARS = 5;
+
+/** A sale in the hall: when it starts, that it is under way, or over. */
 export function HallTime({ hall, className }: { hall: Hall; className?: string }) {
   const now = useNow();
   const { t, f } = useApp();

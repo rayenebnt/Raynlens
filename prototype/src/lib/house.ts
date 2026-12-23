@@ -5,7 +5,7 @@
 // auctions of other houses (Copart…), each car closing at its own time.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
-import { bidUnread, hallOver, isUsual, type Car, type House } from './car';
+import { bidUnread, isOpen, isUsual, type Car, type House } from './car';
 import type { Fmt, T } from './i18n';
 
 export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl'];
@@ -43,7 +43,7 @@ export const whenRead = (ms: number, now: number, t: T, f: Pick<Fmt, 'day' | 'ti
  */
 export const noBidKey = (c: Pick<Car, 'hall' | 'tender' | 'bid' | 'atMax' | 'endsAt' | 'fixed'>) => {
   if (c.fixed) return 'pl.noPrice';
-  if (c.hall) return Date.now() >= hallOver(c.hall) ? 'bandShort.noPrice' : 'band.noPrice';
+  if (c.hall) return isOpen(c, Date.now()) ? 'band.noPrice' : 'bandShort.noPrice';
   return bidUnread(c) ? 'band.unread' : Date.now() >= c.endsAt ? 'bandShort.noBid' : 'band.noBid';
 };
 

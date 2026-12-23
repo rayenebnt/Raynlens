@@ -5,10 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { gunzipSync } from 'node:zlib';
+import { aqCarOf } from '../../collector/src/alqaryah.ts';
 import { fromListItem } from '../../collector/src/normalize.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { RawListItem } from '../../collector/src/types.ts';
 import { createFeed } from '../src/feed.ts';
+import { createHalls } from '../src/halls.ts';
 import { createPhotos } from '../src/photos.ts';
 import { createWeb } from '../src/web.ts';
 
@@ -361,6 +363,50 @@ test('estimates asked too often from one address of the network wait; the access
   } finally {
     await locked.close();
   }
+});
+
+test('the car on the block of a hall is sent by the extension with the access code, and told to all who follow', async () => {
+  const at = Date.now();
+  const own = openStore(':memory:');
+  const start = new Date(at - 60 * 60_000).toISOString();
+  own.keepAqCars([aqCarOf(aqCar(900001, { run: 5, sale: { at: start, place: 'Al Sajaa', own: true } }), at)!], start);
+  const sale = createFeed(own, () => null);
+  const halls = createHalls({ feed: sale, store: own, log: () => {} });
+  const locked = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, halls, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const { port } = await locked.listen(0, '127.0.0.1');
+  const there = `http://127.0.0.1:${port}`;
+  const tell = (body: string, headers: Record<string, string> = { 'X-Raynlens-Key': 'K7QM-2XPF' }) =>
+    fetch(`${there}/api/hall`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', ...headers } });
+  const said = JSON.stringify({ house: 'aq', blocks: [{ run: 5, lot: 900001, age: 12_000 }] });
+  const ctl = new AbortController();
+  try {
+    assert.equal((await tell(said, {})).status, 401);
+    assert.equal((await tell('{')).status, 400);
+    assert.equal((await tell(JSON.stringify({ house: 'ea', blocks: [{ run: 5, age: 0 }] }))).status, 400);
+    assert.equal((await tell(JSON.stringify({ house: 'aq', blocks: 'x'.repeat(31_000) }))).status, 413);
+    assert.equal((await fetch(`${there}/api/hall`, { headers: { 'X-Raynlens-Key': 'K7QM-2XPF' } })).status, 404);
+
+    const live = await fetch(`${there}/api/live?key=K7QM-2XPF`, { signal: ctl.signal });
+    const reader = live.body!.getReader();
+    const dec = new TextDecoder();
+    let text = '';
+    const until = async (re: RegExp) => {
+      while (!re.test(text)) text += dec.decode((await reader.read()).value);
+    };
+    await until(/event: halls\ndata: \{"halls":\[\]\}\n\n/);
+    const res = await tell(said);
+    assert.deepEqual([res.status, await res.json()], [200, { taken: 1 }]);
+    await until(/event: halls\ndata: \{"halls":\[\{"house":"aq",.*"run":5,"id":900001,.*"lost":false,"next":\[\]\}\]\}\n\n/);
+    // A room of no sale the site has: nothing changes.
+    assert.deepEqual(await (await tell(JSON.stringify({ house: 'mh', blocks: [{ run: 5, age: 0 }] }))).json(), { taken: 0 });
+  } finally {
+    ctl.abort();
+    halls.stop();
+    await locked.close();
+    own.close();
+  }
+  // Without an access code, a server takes nothing.
+  assert.equal((await fetch(`${base}/api/hall`, { method: 'POST', body: said })).status, 404);
 });
 
 test('with an access code, the data need it; the site keeps it in a cookie once typed in', async () => {

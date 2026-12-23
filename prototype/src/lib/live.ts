@@ -11,6 +11,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { publish, takeAll, takeBid, takeDataAt, takeLots, takeTeaser } from './data';
+import { loseHalls, takeHalls, type HallNow } from './halls';
 import { ACCOUNTS_ON, readAccount } from './account';
 import { apiBase, keyParam, readLive, snapshot, type Pub, type SnapshotLot, type Teaser } from './snapshot';
 
@@ -211,10 +212,19 @@ export function startLive(): () => void {
       const d = JSON.parse(e.data) as { lots: SnapshotLot[]; drop: (number | string)[] };
       take(e.lastEventId, () => takeLots(d.lots, d.drop));
     });
+    // Where the sales in the hall stand, whole each time: drawn at once, the page goes on with the hall.
+    es.addEventListener('halls', (e) => {
+      try {
+        takeHalls((JSON.parse(e.data) as { halls: HallNow[] }).halls);
+      } catch {
+        /* not one */
+      }
+    });
     es.addEventListener('reload', () => readAgain());
     es.addEventListener('status', (e) => onStatus(e.data));
     es.onerror = () => {
       if (stopped) return;
+      loseHalls();
       set({ state: 'lost' });
       // Closed for good (the server answered with an error): open again a little later, from the last change taken.
       if (es.readyState === EventSource.CLOSED) {

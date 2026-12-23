@@ -1,0 +1,382 @@
+// Where each sale in the hall stands: the car on its block, as the extension reads it in the live room of the house
+// (../../prototype/src/extension/hall.ts) in the browser of someone who has that room open, told at once to everyone who
+// follows the site. As soon as the hall goes on to the next car, the site does too.
+//
+// Only where the sale stands is taken: the car's run number, its name and its year, and the numbers of the cars the room lists
+// after it, in their order. Never a bid, nor who bids, nor anything of the person whose room is read. With nobody in the room,
+// where the sale stands is not known, and the site says so: nothing is guessed from the time gone by.
+//
+// Several people may have the same room open, and one of their pages may have stopped moving: each says how long its car has
+// been on the block, and the last car to come up is the one that counts.
+//
+// What is seen of each car stays with it: its run number and when it came up, then, once the hall has gone on or the room no
+// longer lists it, that its turn is over. The site then stops offering it.
+import { mhSaleOver } from '../../collector/src/view.ts';
+import type { HallSale, SnapshotLot } from '../../collector/src/view.ts';
+import type { HallCar, Store } from '../../collector/src/store.ts';
+import type { Feed } from './feed.ts';
+
+/** The houses that sell in the hall. */
+export const HALL_HOUSES = ['mh', 'aq'] as const;
+export type HallHouse = (typeof HALL_HOUSES)[number];
+
+/** The car on a block, as a room shows it. */
+export interface Block {
+  /** The branch the room is of, as it names it: "Sharjah Al Sajaa Branch". */
+  branch: string | null;
+  run: number;
+  /** The car's own number at the house, when the room shows it. */
+  lot: number | null;
+  /** The car as the room names it ("TOYOTA CAMRY"), and its year. */
+  name: string | null;
+  year: number | null;
+  /** How long it has been on the block, as far as the sender saw (ms). */
+  age: number;
+  /** The cars to come after it, by their own numbers at the house, in the order the room lists them; empty when it does not. */
+  next: number[];
+  /** The room says that these are all the cars to come. */
+  whole: boolean;
+}
+
+/** Where a sale stands, as the site is told (../../prototype/src/lib/halls.ts). */
+export interface HallNow {
+  house: HallHouse;
+  sale: number;
+  /** The run number of the car on the block. */
+  run: number;
+  /** That car, by its number at the house; null when the site does not have it. */
+  id: number | null;
+  /** Then its make, one the site knows, and its year. */
+  make: string | null;
+  year: number | null;
+  /** UTC: when it came up. */
+  since: string;
+  /** Nobody has said where the sale stands for a while: it may have gone on since. */
+  lost: boolean;
+  /** The cars to come after it, by their numbers at the house, in their order; empty when the room does not list them. */
+  next: number[];
+}
+
+/** Cars listed after the one on the block, at most: a sale of a whole day has some five hundred. */
+const MOST_NEXT = 900;
+
+/** Without news for this long, where a sale stands is not known any more. A room says it every half minute at least
+ *  (hall.ts), once a minute when its tab is hidden. */
+export const NEWS_MS = 100_000;
+/** A car stays on the block this long at least: before, its number and its name may not have changed together. */
+const SETTLED_MS = 5_000;
+/** The list of the cars to come is whole when it holds at least this share of the cars left in the sale, but a few: some are
+ *  withdrawn. Else a car that is not in it may still be to come. */
+const WHOLE_SHARE = 0.7;
+const WHOLE_LESS = 3;
+/** Without that list, a car's turn is over once the hall is this far past its place: the run order may have moved a little. */
+const NEAR = 3;
+/** The cars come up in their run order, one missing now and then. Another move (back, or far ahead) must last this long. */
+const STEP = 10;
+const ODD_MS = 10_000;
+/** How long before its announced start a sale's room may open. */
+const EARLY_MS = 3_600_000;
+const HOUR = 3_600_000;
+
+/** Letters and digits only, in capitals: "Mercedes-Benz" and "MERCEDES BENZ" alike. */
+const bare = (s: string | null | undefined) =>
+  (s ?? '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+
+const whole = (v: unknown, min: number, max: number): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null);
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() && v.length <= 80 ? v.trim() : null);
+
+/** What the extension sends: a house, and the car on each block its room shows. Null for anything else. */
+export function blocksOf(data: unknown): { house: HallHouse; blocks: Block[] } | null {
+  const o = data as { house?: unknown; blocks?: unknown } | null;
+  const house = HALL_HOUSES.find((h) => h === o?.house);
+  if (!house || !Array.isArray(o?.blocks) || !o.blocks.length || o.blocks.length > 8) return null;
+  const blocks = o.blocks.flatMap((x: unknown): Block[] => {
+    const b = (x ?? {}) as Record<string, unknown>;
+    const run = whole(b.run, 1, 3_000);
+    const age = typeof b.age === 'number' && b.age >= 0 ? Math.min(b.age, 12 * HOUR) : null;
+    if (run === null || age === null) return [];
+    const next = Array.isArray(b.next) ? [...new Set(b.next.slice(0, MOST_NEXT).flatMap((n: unknown) => whole(n, 1, 1e12) ?? []))] : [];
+    return [
+      { branch: text(b.branch), run, lot: whole(b.lot, 1, 1e12), name: text(b.name), year: whole(b.year, 1950, 2100), age, next, whole: b.whole === true && next.length > 0 },
+    ];
+  });
+  return { house, blocks };
+}
+
+type HallLot = SnapshotLot & { sale: HallSale };
+
+/** The cars to come of a room further on in the sale: some of those there were before, and no other. */
+function isAfter(next: number[], before: number[]): boolean {
+  const was = new Set(before);
+  return next.length > 0 && next.length < before.length && next.every((n) => was.has(n));
+}
+
+/** The car a room names is this one: the same year, and its make and model in the room's name. */
+function isNamed(l: SnapshotLot, b: Block): boolean {
+  const n = bare(b.name);
+  const make = bare(l.make);
+  return !!n && !!make && b.year !== null && l.year === b.year && n.includes(make) && n.includes(bare(l.model));
+}
+
+export function createHalls({
+  feed,
+  store,
+  log,
+  now = Date.now,
+}: {
+  feed: Pick<Feed, 'hallCars' | 'seenInHall'>;
+  store: Pick<Store, 'saveHallCars'>;
+  log: (msg: string) => void;
+  now?: () => number;
+}) {
+  interface At {
+    house: HallHouse;
+    sale: number;
+    run: number;
+    id: number | null;
+    make: string | null;
+    year: number | null;
+    since: number;
+    /** When a room last showed it. */
+    seenAt: number;
+    lost: boolean;
+    /** When the sale is surely over. */
+    over: number;
+    next: number[];
+    whole: boolean;
+  }
+  const halls = new Map<string, At>();
+  /** The sales a branch's room was seen selling, by the cars known there: `<house> <branch>`. */
+  const branches = new Map<string, Set<number>>();
+  const listeners = new Set<(halls: HallNow[]) => void>();
+
+  /** The cars of a house's sales under way, its room open already or not, by sale. */
+  function underWay(house: HallHouse): Map<number, HallLot[]> {
+    const t = now();
+    const out = new Map<number, HallLot[]>();
+    for (const l of feed.hallCars(house)) {
+      const s = l.sale;
+      if (!s || s.undated || Date.parse(s.at) - EARLY_MS > t || mhSaleOver(s, s.at) <= t) continue;
+      const cars = out.get(s.id);
+      if (cars) cars.push(l as HallLot);
+      else out.set(s.id, [l as HallLot]);
+    }
+    return out;
+  }
+
+  /** The car of a sale that a block names: at the block's run number; else the one the room had next; else the only one of
+   *  that name, when its place in the run order is not known, or was a few places away before the house changed its list. */
+  function carIn(sale: number, cars: HallLot[], house: HallHouse, b: Block): HallLot | null {
+    const alike = cars.filter((l) => isNamed(l, b));
+    const was = halls.get(`${house}-${sale}`);
+    const soon = was && (was.run === b.run ? was.id : was.next.find((n) => alike.some((l) => l.id === n)));
+    const only = alike.length === 1 ? alike[0]! : null;
+    const near = only && (only.sale.run === null || Math.abs(only.sale.run - b.run) <= 3) ? only : null;
+    return alike.find((l) => l.sale.run === b.run) ?? alike.find((l) => l.id === soon) ?? near;
+  }
+
+  /**
+   * The sale a room is selling, and the car on its block when the site has it. Among the house's sales under way: the car of
+   * the room's own number; else the sale of the cars the room lists next; else the one with the car it names (carIn). For a car
+   * the site does not have, the sale of the room's branch, or the only one under way.
+   */
+  function find(house: HallHouse, b: Block, sales: Map<number, HallLot[]>): { sale: number; car: HallLot | null } | null {
+    if (b.lot !== null) for (const [sale, cars] of sales) for (const car of cars) if (car.id === b.lot) return { sale, car };
+    if (b.next.length) {
+      const listed = new Set(b.next);
+      const of = [...sales].filter(([, cars]) => cars.some((l) => listed.has(l.id)));
+      if (of.length === 1) return { sale: of[0]![0], car: carIn(of[0]![0], of[0]![1], house, b) };
+    }
+    const named = [...sales].flatMap(([sale, cars]) => {
+      const car = carIn(sale, cars, house, b);
+      return car ? [{ sale, car }] : [];
+    });
+    if (named.length === 1) return named[0]!;
+    const branch = bare(b.branch);
+    // The sales of that branch's room; of two at once, the one whose last car came up just before this one.
+    const mine = [...(branches.get(`${house} ${branch}`) ?? [])].filter((sale) => sales.has(sale));
+    const next = mine.filter((sale) => {
+      const run = halls.get(`${house}-${sale}`)?.run ?? -STEP * 2;
+      return b.run >= run && b.run <= run + STEP;
+    });
+    const sale = mine.length === 1 ? mine[0] : next.length === 1 ? next[0] : undefined;
+    if (named.length > 1) return named.find((x) => x.sale === sale) ?? null;
+    if (mine.length) return sale === undefined ? null : { sale, car: null };
+    const here = [...sales].filter(([, cars]) => {
+      const of = bare(cars[0]?.sale.branch);
+      return !branch || !of || of === branch;
+    });
+    return here.length === 1 ? { sale: here[0]![0], car: null } : null;
+  }
+
+  /** The make at the start of a room's name, among those the site knows: the rest of what a room says is never shown. */
+  function makeIn(name: string | null, sales: Map<number, HallLot[]>): string | null {
+    const n = bare(name);
+    let found: string | null = null;
+    for (const cars of sales.values()) for (const { make } of cars) if (make && bare(make) && n.startsWith(bare(make)) && make.length > (found?.length ?? 0)) found = make;
+    return found;
+  }
+
+  /**
+   * What the car on the block, once it has stayed there a little (until now, or until the next one), says of every car of its
+   * sale: its own run number and when it came up; those to come; and those whose turn is over: seen on the block before it,
+   * no longer in the room's whole list, or well before it in the run order. The store keeps it, and the site hears it.
+   */
+  function settle(x: At, cars: HallLot[] | undefined, until = now()): void {
+    if (!cars || x.lost || until - x.since < SETTLED_MS) return;
+    const t = new Date(now()).toISOString();
+    const up = new Date(x.since).toISOString();
+    const coming = new Set(x.next);
+    const left = (cars[0]!.sale.cars ?? cars.length) - x.run;
+    const whole = x.whole && x.next.length >= left * WHOLE_SHARE - WHOLE_LESS;
+    const changed = cars.flatMap(({ id, sale: s }): HallCar[] => {
+      const was = { run: s.run, up: s.up ?? null, done: s.done ?? null };
+      const is =
+        id === x.id
+          ? { run: x.run, up, done: null }
+          : coming.has(id)
+            ? { ...was, done: null }
+            : { ...was, done: was.done ?? (was.up ? up : whole || (s.run !== null && s.run < x.run - NEAR) ? t : null) };
+      return is.run === was.run && is.up === was.up && is.done === was.done ? [] : [{ sale: x.sale, car: id, ...is }];
+    });
+    if (!changed.length) return;
+    store.saveHallCars(x.house, changed, t);
+    feed.seenInHall(x.house, changed);
+  }
+
+  function list(): HallNow[] {
+    const t = now();
+    return [...halls.values()]
+      .filter((x) => x.over > t)
+      .map(({ house, sale, run, id, make, year, since, lost, next }) => ({ house, sale, run, id, make, year, since: new Date(since).toISOString(), lost, next }));
+  }
+  function tell(): void {
+    const now_ = list();
+    for (const l of listeners) {
+      try {
+        l(now_);
+      } catch {
+        // A follower that fails is the web server's to drop; the others still hear it.
+      }
+    }
+  }
+
+  // The server starts during a sale: the last car it saw there, and that where the sale stands is not known any more until a
+  // room says it.
+  for (const house of HALL_HOUSES)
+    for (const [sale, cars] of underWay(house)) {
+      const last = cars.reduce<HallLot | null>((m, l) => (l.sale.up && l.sale.run !== null && l.sale.up > (m?.sale.up ?? '') ? l : m), null);
+      if (!last) continue;
+      const since = Date.parse(last.sale.up!);
+      const over = mhSaleOver(last.sale, last.sale.at);
+      halls.set(`${house}-${sale}`, { house, sale, run: last.sale.run!, id: last.id, make: null, year: null, since, seenAt: since, lost: true, over, next: [], whole: false });
+    }
+
+  /** The cars that have stayed on their block since they came up, and the sales nobody has said anything of for a while. */
+  function check(): void {
+    const t = now();
+    let changed = false;
+    const sales = new Map(HALL_HOUSES.map((house) => [house, [...halls.values()].some((x) => x.house === house && !x.lost) ? underWay(house) : null]));
+    for (const [key, x] of halls) {
+      if (x.over <= t) {
+        halls.delete(key);
+        changed = true;
+      } else if (!x.lost && t - x.seenAt > NEWS_MS) {
+        x.lost = true;
+        changed = true;
+      } else settle(x, sales.get(x.house)?.get(x.sale));
+    }
+    if (changed) tell();
+  }
+  const timer = setInterval(check, 10_000);
+  timer.unref();
+
+  return {
+    /** What a room shows now. Returns how many of its blocks are of a sale the site has. */
+    report(house: HallHouse, blocks: Block[]): number {
+      const t = now();
+      const sales = underWay(house);
+      let taken = 0;
+      let changed = false;
+      for (const b of blocks) {
+        const hit = find(house, b, sales);
+        if (!hit) continue;
+        taken += 1;
+        const key = `${house}-${hit.sale}`;
+        const x = halls.get(key);
+        const since = t - b.age;
+        const id = hit.car?.id ?? null;
+        if (hit.car && b.branch) {
+          const of = `${house} ${bare(b.branch)}`;
+          branches.set(of, (branches.get(of) ?? new Set()).add(hit.sale));
+        }
+        const cars = sales.get(hit.sale)!;
+        if (x && x.run === b.run && (x.id === id || id === null || x.id === null)) {
+          x.seenAt = t;
+          if (x.lost || (id !== null && x.id === null)) {
+            x.lost = false;
+            x.id ??= id;
+            changed = true;
+          }
+          // A car to come left the list, or changed places.
+          if (b.next.length && b.next.join() !== x.next.join()) {
+            x.next = b.next;
+            changed = true;
+          }
+          if (b.next.length) x.whole = b.whole;
+          settle(x, cars);
+          continue;
+        }
+        // Another car than the one already here, up before it: a room that no longer moves.
+        if (x && since < x.since) continue;
+        // Back, or far ahead: a page just opened may show an old car for a moment. Not when the cars passed over have left the
+        // room's list: they were withdrawn.
+        if (x && !x.lost && (b.run < x.run || (b.run > x.run + STEP && !isAfter(b.next, x.next))) && b.age < ODD_MS) continue;
+        if (x) settle(x, cars, since);
+        const s = cars[0]!.sale;
+        const fresh: At = {
+          house,
+          sale: hit.sale,
+          run: b.run,
+          id,
+          make: hit.car ? null : makeIn(b.name, sales),
+          year: hit.car ? null : b.year,
+          since,
+          seenAt: t,
+          lost: false,
+          over: mhSaleOver(s, s.at),
+          next: b.next,
+          whole: b.whole,
+        };
+        if (!x) log(`halls: the ${house} sale ${hit.sale} is followed from its room, at run ${b.run}`);
+        halls.set(key, fresh);
+        // The feed may have new lots in place of these since: read again.
+        settle(fresh, underWay(house).get(hit.sale));
+        changed = true;
+      }
+      if (changed) tell();
+      return taken;
+    },
+
+    /** Where each sale under way stands. */
+    now: list,
+
+    subscribe(listener: (halls: HallNow[]) => void): () => void {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+
+    /** Looks at once for sales without news (every ten seconds otherwise). */
+    check,
+
+    stop(): void {
+      clearInterval(timer);
+    },
+  };
+}
+
+export type Halls = ReturnType<typeof createHalls>;

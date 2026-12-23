@@ -13,10 +13,10 @@ import type { BidUpdate } from '../../collector/src/normalize.ts';
 import { PL_EA, plId, plKeeps, plRef } from '../../collector/src/plc.ts';
 import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
-import type { AqKept, AqRun, AwShownCar, LotRow, Store } from '../../collector/src/store.ts';
+import type { AqKept, AqRun, AwShownCar, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
   aqLotView, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallSalesOf, lotView, mhSaleOver, mhShownLots, plLotView, plOfEa, plSalesOf, plShownLots,
-  repairBookOf, repairPricesOf, tenderSalesOf,
+  repairBookOf, repairPricesOf, saleSeen, tenderSalesOf,
 } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 
@@ -316,6 +316,23 @@ export function createFeed(
       const first = kept[0]?.seq ?? seq + 1;
       if (from < first - 1) return null;
       return kept.filter((e) => e.seq > from);
+    },
+
+    /** The cars of a house that sells in the hall, with their sale. */
+    hallCars(house: 'mh' | 'aq'): SnapshotLot[] {
+      return [...lots.values()].filter((l) => l.house === house && l.sale);
+    },
+
+    /** What is seen now of a house's cars in the hall (halls.ts), as the store knows it too. */
+    seenInHall(house: 'mh' | 'aq', cars: HallCar[]): void {
+      const changed = cars.flatMap((c) => {
+        const lot = lots.get(`${house}-${c.car}`);
+        if (lot?.sale?.id !== c.sale) return [];
+        const v = { ...lot, sale: saleSeen(lot.sale, c) };
+        return put(v) ? [v] : [];
+      });
+      if (changed.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
+      else if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
     },
 
     /** A lot as the sale shows it now, by its key (lib/car.ts keyOf). */

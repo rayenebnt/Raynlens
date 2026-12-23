@@ -39,4 +39,5 @@ export const AR_SIMPLE: Record<SimpleKey, string> = {
   'so.eaLater': 'تحدد Emirates Auction وقت إغلاق كل لوت قبل المزاد بساعة، عند {time}. حتى ذلك الحين، حسب الاسم.',
   'so.later': 'ترتيبها في المزاد غير معروف بعد: مرتبة حسب الاسم.',
   'so.over': 'انتهت',
+  'so.passed': 'عُرضت أو سُحبت',
 };

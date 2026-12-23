@@ -23,7 +23,7 @@ function short({ year, resale: r }: Pick<SnapshotLot, 'year' | 'resale'>): boole
  * republished ads held already do not count: a car keeps its place until all those worth reading for it are read.
  */
 export function carsShort(
-  store: Pick<Store, 'lots' | 'valueListings' | 'meta' | 'reports' | 'reportedLots' | 'mhShownCars' | 'mhSales' | 'mhRuns' | 'awShownCars'>,
+  store: Pick<Store, 'lots' | 'valueListings' | 'meta' | 'reports' | 'reportedLots' | 'mhShownCars' | 'hallCars' | 'mhSales' | 'mhRuns' | 'awShownCars'>,
   known: { has(key: string): boolean },
   now = new Date(),
 ): ShortCar[] {

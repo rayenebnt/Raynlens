@@ -768,6 +768,45 @@ body:has(.rband) .tape {
 .rrow.is-closed {
   color: var(--ink-2);
 }
+/* a sale in the hall: "In 3 cars" in place of a time left, and no bid; a car the site does not have, without its figures */
+.rrow--hall {
+  grid-template-columns: 8.4em 48px minmax(0, 1fr) auto;
+}
+.rrow--hall .rrow__when {
+  color: var(--ink-2);
+}
+.rnow--other {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.rboards {
+  display: grid;
+  gap: 16px;
+}
+/* a line in place of the board, or under its card: nobody follows the hall */
+.rwait {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.rwait .ic {
+  flex: none;
+  margin-top: 1px;
+}
+.rwait b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.rwait.is-in {
+  background: var(--bg);
+}
 .rrow.is-closed .rrow__img {
   opacity: 0.6;
 }
@@ -900,6 +939,12 @@ body:has(.rband) .tape {
     grid-column: 3 / -1;
     justify-self: start;
     margin-top: -6px;
+  }
+  .rrow--hall {
+    grid-template-columns: 7.4em 44px minmax(0, 1fr);
+  }
+  .rrow--hall .rmv {
+    grid-column: 3;
   }
   .rrow.is-bare {
     grid-template-columns: 4.2em minmax(0, 1fr) auto;

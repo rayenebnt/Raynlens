@@ -2,23 +2,26 @@
 // and the side panel.
 
 import type { AqSeen } from './aq-read';
+import type { HallBlock } from './hall';
 import type { PlSeen } from './pl-read';
 
 /** During a live sale, what a page says of it: the car on the block (its Raynlens id, else its run number) and the amount
  *  bid now, in AED. Null when the page does not say. A car Raynlens does not have comes with its name and year as the
- *  page writes them: it is then never taken for the car Raynlens has at its run number. */
+ *  page writes them: it is then never taken for the car Raynlens has at its run number. `next`: the cars to come after it,
+ *  by their Raynlens ids, in the hall's order, when it is known. */
 export interface Block {
   id: string | null;
   run: number | null;
   amount: number | null;
   name?: string | null;
   year?: number | null;
+  next?: string[];
 }
 
 /** A sale of Marhaba's live room, as its page shows it: the branch its header names; the car on the block, by its run
- *  number, and its name and year as the room writes them; the highest bid. The amount is null when the room shows none,
- *  or in another currency than the dirham (Marhaba's sales in Oman are in rials: `aed` false). Nothing else of the room
- *  is read: neither who bids nor the visitor's own bids. */
+ *  number, and its name and year as the room writes them; the highest bid; the cars it lists next ("Upcoming Vehicles"),
+ *  in their order. The amount is null when the room shows none, or in another currency than the dirham (Marhaba's sales in
+ *  Oman are in rials: `aed` false). Nothing else of the room is read: neither who bids nor the visitor's own bids. */
 export interface Room {
   branch: string | null;
   run: number | null;
@@ -27,6 +30,9 @@ export interface Room {
   amount: number | null;
   /** The room's amounts are in dirhams; false in another currency; null when no amount could be read. */
   aed: boolean | null;
+  /** The cars to come, by their numbers at the house (that of their page); `whole`: as many as the room counts. */
+  next: number[];
+  whole: boolean;
 }
 
 /** What the open page shows, as the content script reads it. Bids are in AED (on Marhaba, the starting price); null when
@@ -72,6 +78,9 @@ export type Message =
   /** Panel → content script: open the page of this car of Al Qaryah or PLC Auction, from its card: the card has no address,
    *  or one with the chassis number. */
   | { type: 'rl:open-card'; id: string }
+  /** Content script → worker: the car on the block of each sale the live room shows, for the Raynlens server (hall.ts). Its
+   *  answer: whether the server heard it. */
+  | { type: 'rl:hall'; house: 'mh' | 'aq'; blocks: HallBlock[] }
   /** Content script → worker: open the side panel beside this tab (a click on the Raynlens box), on what `ask` says. */
   | { type: 'rl:open-panel'; ask?: PanelAsk }
   /** Content script → worker and panel: the page changed; panel → content script: what does the page show? */

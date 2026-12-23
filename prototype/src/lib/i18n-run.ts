@@ -2,6 +2,8 @@
 // of the last sale recorded. Shown two ways: a band that scrolls under the top bar, and the board of the closes. Spread
 // into the main dictionaries of i18n.ts.
 
+const NB = '\u00a0';
+
 export const EN_RUN = {
   'run.live': 'Live',
   'run.replay': 'Replay',
@@ -58,6 +60,36 @@ export const EN_RUN = {
   'run.doneNote': 'The last bid seen: Emirates Auction does not say whether the car was sold.',
   'run.none': 'No lot left to close in this sale.',
   'run.toBoard': 'See all closing lots',
+
+  // a sale in the hall, car by car (lib/halls.ts, screens/HallRun.tsx)
+  'hb.board': '{house} hall sale, {day}',
+  'hb.from': 'Started at {time}',
+  'hb.now': 'Selling now',
+  'hb.last': 'Last car seen, at {time}',
+  'hb.since': 'On the block for',
+  'hb.place': `No.${NB}{n}`,
+  'hb.placeOf': `No.${NB}{n} of {total}`,
+  'hb.in': '{n|one:Next|other:In # cars}',
+  'hb.at': 'Came up at {time}',
+  'hb.gone': 'Came up or withdrawn',
+  'hb.inHall': 'The bidding is in the hall',
+  'hb.lost': 'Not followed right now',
+  'hb.lostNote': 'Nobody follows this sale in its live room right now: the next cars are those of the planned order.',
+  'hb.wait': 'The hall is not followed yet.',
+  'hb.waitD': 'As soon as someone opens the live sale on the {house} site with the Raynlens extension, the car selling shows here, for everyone. Until then, the planned order.',
+  'hb.waitAq': "Raynlens cannot follow {house}'s hall yet: this is the planned order.",
+  'hb.car': `Car no.${NB}{n}`,
+  'hb.unknown': 'Raynlens does not have this car.',
+  'hb.unknownShort': 'Not on Raynlens',
+  'hb.doneShow': 'See the cars that came up',
+  'hb.doneHide': 'Hide the cars that came up',
+  'hb.doneNote': 'Raynlens does not know whether they were sold, nor for how much.',
+  'hb.runNow': `No.${NB}{n} is selling`,
+  'hb.boxNow': 'It is on the block in the hall',
+  'hb.boxNext': `The hall is at no.${NB}{n}`,
+  'hb.past': 'Came up · result not known',
+  'hb.pastAt': 'It came up in the hall at {time}, then the sale went on. Raynlens does not know whether it was sold.',
+  'hb.pastGone': "The hall no longer lists it: it came up, or was withdrawn. Raynlens does not know which.",
 };
 
 export type RunKey = keyof typeof EN_RUN;
@@ -118,4 +150,33 @@ export const FR_RUN: Record<RunKey, string> = {
   'run.doneNote': 'Dernière enchère vue : Emirates Auction ne dit pas si la voiture a été vendue.',
   'run.none': 'Plus aucun lot à clôturer dans cette vente.',
   'run.toBoard': 'Voir toutes les clôtures',
+
+  'hb.board': 'Vente en salle {house}, {day}',
+  'hb.from': 'Commencée à {time}',
+  'hb.now': 'Passe maintenant',
+  'hb.last': 'Dernière voiture vue, à {time}',
+  'hb.since': 'Passe depuis',
+  'hb.place': `N°${NB}{n}`,
+  'hb.placeOf': `N°${NB}{n} sur {total}`,
+  'hb.in': '{n|one:La suivante|other:Dans # voitures}',
+  'hb.at': 'Passée à {time}',
+  'hb.gone': 'Passée ou retirée',
+  'hb.inHall': 'Les enchères se font en salle',
+  'hb.lost': 'Pas suivie en ce moment',
+  'hb.lostNote': "Personne ne suit cette vente dans la salle en ce moment : les prochaines voitures sont celles de l'ordre prévu.",
+  'hb.wait': "La salle n'est pas encore suivie.",
+  'hb.waitD': "Dès qu'une personne ouvre la vente en direct sur le site de {house} avec l'extension Raynlens, la voiture qui passe s'affiche ici, pour tout le monde. En attendant, voici l'ordre prévu.",
+  'hb.waitAq': "Raynlens ne peut pas encore suivre la salle d'{house} : voici l'ordre prévu.",
+  'hb.car': `Voiture n°${NB}{n}`,
+  'hb.unknown': "Raynlens n'a pas cette voiture.",
+  'hb.unknownShort': 'Pas sur Raynlens',
+  'hb.doneShow': 'Voir les voitures déjà passées',
+  'hb.doneHide': 'Masquer les voitures passées',
+  'hb.doneNote': 'Raynlens ne sait pas si elles ont été vendues, ni à quel prix.',
+  'hb.runNow': `Le n°${NB}{n} passe`,
+  'hb.boxNow': 'Elle est dans la salle en ce moment',
+  'hb.boxNext': `La salle en est au n°${NB}{n}`,
+  'hb.past': 'Déjà passée · résultat non connu',
+  'hb.pastAt': "Elle est passée en salle à {time}, puis la vente a continué. Raynlens ne sait pas si elle a été vendue.",
+  'hb.pastGone': "La salle ne l'annonce plus : elle est passée, ou a été retirée. Raynlens ne sait pas laquelle des deux.",
 };

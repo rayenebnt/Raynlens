@@ -180,6 +180,8 @@ Fonctionnement :
 
 Elle marche aussi sur les pages de Marhaba, d'Al Wataneya, d'**Al Qaryah** et de **PLC Auction**. Ces deux dernières maisons sont à part, car le serveur ne lit pas leur site.
 
+Dans la **salle en direct de Marhaba**, quand le visiteur l'ouvre, elle lit la voiture qui passe (numéro, nom, année), les voitures annoncées ensuite et l'enchère, jamais qui enchérit. À chaque changement, elle dit la voiture et les suivantes au serveur (`hall.ts`, `POST /api/hall`), sans aucun montant : le site et le panneau avancent alors en même temps que la salle, pour tout le monde. Il faut donc au moins une personne dans la salle avec l'extension ; sans personne, le site le dit et garde l'ordre prévu.
+
 Sur les pages d'Al Qaryah :
 
 - L'extension lit la page que le visiteur a ouverte, dans son propre navigateur (`aq-read.ts`) : la voiture affichée et les cartes des autres voitures. Des faits sur la voiture, sa vente et l'adresse de sa photo seulement ; ni le numéro de châssis, ni rien du compte du visiteur, et elle ne touche jamais au bouton « Pre-Bid ».

@@ -3,6 +3,7 @@ import { profitAt } from '../lib/money';
 import { dealsOf, totalOf } from '../lib/gain';
 import { ALERTS_HREF, BOUGHT_HREF, COMPARE_HREF, cx, isPro, SALE_HREF, useApp, WATCHLIST_HREF } from '../lib/app';
 import { gainOf, nextOf, remindersOf, stepsOf } from '../lib/buys';
+import { rankOf, useHalls } from '../lib/halls';
 import { closedKey, pendingKey } from '../lib/house';
 import { useEvery } from '../lib/time';
 import { Icon } from '../components/bits';
@@ -17,11 +18,13 @@ import { gainText, statusText, stepTitle } from '../lib/buy-words';
 // Its second tab, « Achetées » (#bought), holds the cars won and their deadlines (Bought.tsx).
 
 const HOUR = 3_600_000;
-const byEnd = (a: Car, b: Car) => a.endsAt - b.endsAt;
+/** The soonest to close first; in a sale in the hall that is followed, in its order from the car on the block. */
+const byEnd = (a: Car, b: Car) => a.endsAt - b.endsAt || (rankOf(a) < rankOf(b) ? -1 : rankOf(b) < rankOf(a) ? 1 : 0);
 
 export function Watchlist({ tab }: { tab?: 'bought' }) {
   const { t, watched, buys } = useApp();
   const now = useEvery(15_000);
+  useHalls();
   const bought = tab === 'bought';
   const due = remindersOf(buys, now).length;
   // Marhaba's cars stay after their sale, up to 30 days, with what became of them (car.ts afterSale).
@@ -295,13 +298,15 @@ function RowFx({ car }: { car: Car }) {
     );
   }
 
-  // Over: a live sale's last price is not known here, only that the sale ended and, at Marhaba, whether the car left its lists;
+  // Over: a live sale's last price is not known here, only that the sale, or the car's turn in it, ended and, at Marhaba,
+  // whether the car left its lists;
   // Al Wataneya publishes no result, only whether the vehicle left its lists; PLC Auction's is not known.
   const kept = !!paid && !car.hall && car.bid > paid.maxBid;
+  const after = car.hall && afterSale(car.hall, now);
   const text = car.hall
-    ? afterSale(car.hall, now) === 'left'
+    ? after === 'left'
       ? t('h.leftOn', { day: f.day(car.hall.left!) })
-      : t(pendingKey(car.house))
+      : t(after === 'past' ? 'hb.past' : pendingKey(car.house))
     : car.tender
       ? t(closedKey(car))
       : kept

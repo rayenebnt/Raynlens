@@ -67,6 +67,9 @@ export interface Hall {
   left: number | null;
   /** The start is not known (Al Qaryah: a car read on its card, in a list): `at` is then some weeks away, never shown. */
   undated: boolean;
+  /** When the car came up on the block, and since when its turn is over, as seen in the live room (lib/lot.ts); else null. */
+  up: number | null;
+  done: number | null;
 }
 
 /** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight. */
@@ -274,11 +277,12 @@ export const figuresOut = (c: Pick<Car, 'pub' | 'usual'>) => c.pub?.hidden === t
  */
 export const bidUnread = (c: Pick<Car, 'tender' | 'bid' | 'atMax'>) =>
   !!c.tender && c.tender.bidAt === null && (c.atMax === true || !(c.bid > 0));
-/** Until when the car can still be bought: its lot's close, or the end of its live sale, which may run on. */
-export const openUntil = (c: Pick<Car, 'hall' | 'endsAt'>) => (c.hall ? hallOver(c.hall) : c.endsAt);
+/** Until when the car can still be bought: its lot's close; in a live sale, its turn when it was seen to be over, else the end
+ *  of the sale, which may run on. */
+export const openUntil = (c: Pick<Car, 'hall' | 'endsAt'>) => (c.hall ? (c.hall.done ?? hallOver(c.hall)) : c.endsAt);
 export const isOpen = (c: Pick<Car, 'hall' | 'endsAt'>, now: number) => openUntil(c) > now;
-/** A car of a live sale whose sale has started and is not surely over: it comes up at some point of the sale. */
-export const isSelling = (c: Pick<Car, 'hall'>, now: number) => !!c.hall && c.hall.at <= now && now < hallOver(c.hall);
+/** A car of a live sale whose sale has started and is not surely over, its turn neither: it comes up at some point of the sale. */
+export const isSelling = (c: Pick<Car, 'hall' | 'endsAt'>, now: number) => !!c.hall && c.hall.at <= now && isOpen(c, now);
 
 /**
  * How long a lot or a live sale's car stays in the sale's lists once over: Emirates Auction's closed lots with their
@@ -289,10 +293,11 @@ export const CLOSED_LISTED_MS = 48 * HOUR;
 /** In the sale's lists at that moment: open, or over for less than two days. */
 export const isListed = (c: Pick<Car, 'hall' | 'endsAt'>, at: number) => openUntil(c) + CLOSED_LISTED_MS > at;
 /**
- * A car of a live sale once its sale is surely over: its result still to come, or it left Marhaba's lists. Null before,
- * the time the sale may run past its announced end included.
+ * A car of a live sale once its sale is surely over: its result still to come, or it left Marhaba's lists. Before that, the
+ * time the sale may run past its announced end included, null, unless its own turn was seen to be over ('past').
  */
-export const afterSale = (h: Hall, now: number): 'pending' | 'left' | null => (now < hallOver(h) ? null : h.left !== null ? 'left' : 'pending');
+export const afterSale = (h: Hall, now: number): 'pending' | 'left' | 'past' | null =>
+  now < hallOver(h) ? (h.done !== null ? 'past' : null) : h.left !== null ? 'left' : 'pending';
 
 function hallOf(l: SnapshotLot): Hall | null {
   const s = l.sale;
@@ -310,6 +315,8 @@ function hallOf(l: SnapshotLot): Hall | null {
     passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start })),
     left: s.left ? Date.parse(s.left) : null,
     undated: s.undated === true,
+    up: s.up ? Date.parse(s.up) : null,
+    done: s.done ? Date.parse(s.done) : null,
   };
 }
 function tenderOf(l: SnapshotLot): Tender | null {
