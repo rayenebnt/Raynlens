@@ -1158,14 +1158,19 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 26px;
-  padding-inline: 8px;
+  /* taller when its words take two lines, on a phone */
+  min-height: 26px;
+  padding: 3px 8px;
   border: 1px solid;
   border-radius: var(--r-chip);
   font-size: 12px;
   font-weight: 600;
+  line-height: 1.3;
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+.bchip .bandicon {
+  flex: none;
 }
 .spec {
   display: inline-block;

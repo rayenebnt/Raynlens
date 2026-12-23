@@ -106,7 +106,8 @@ export function MiniVerdict({ car: c, unknown = false, words = false }: { car: C
     return (
       <span className={cx('rmv num', past ? 'is-risky' : 'is-none')}>
         <BandIcon band={past ? 'risky' : 'none'} />
-        {words && <span>{t('us.band')} ·</span>}
+        {words && <span>{t('us.band')}</span>}
+        {words && <span className="rmv__dot">·</span>}
         <Hide>{t('run.max', { aed: f.aed(c.usual.maxBid) })}</Hide>
       </span>
     );
@@ -122,7 +123,8 @@ export function MiniVerdict({ car: c, unknown = false, words = false }: { car: C
   return (
     <span className={cx('rmv num', band && `is-${band}`)}>
       {band && <BandIcon band={band} />}
-      {words && band && <span>{t(`band.${band}`)} ·</span>}
+      {words && band && <span>{t(`band.${band}`)}</span>}
+      {words && band && <span className="rmv__dot">·</span>}
       <Hide>{t('run.max', { aed: approx(c) + f.aed(c.maxBid) })}</Hide>
     </span>
   );
