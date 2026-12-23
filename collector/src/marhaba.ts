@@ -30,6 +30,8 @@ export const MH_NAME = 'Marhaba Auctions';
 
 /** The only photo addresses kept: the car photos on Marhaba's photo server. */
 const PHOTO = /^https:\/\/api\.marhabaauctions\.com\/[\w.-]+\.(?:jpe?g|png|webp)$/i;
+/** How long a sale runs, at most (view.ts MH_SALE_HOURS and MH_OVERRUN_HOURS). */
+const RUNNING_MS = 10 * 3_600_000;
 
 export interface MhSale {
   id: number;
@@ -512,6 +514,12 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
   const runLists = readJoin((await getText(`${MH_BASE}/auctions/live/join`)).data ?? '');
   res.runListsLinked = runLists.size;
   const kept = new Map(store.mhSales().map((s) => [s.id, s]));
+  // The page drops a sale's link once the sale begins: a list that gave no rows is read again from where it was, while the
+  // sale runs, in case this version of Raynlens can read it.
+  for (const s of kept.values()) {
+    const begun = s.startsAt ? now().getTime() - Date.parse(s.startsAt) : -1;
+    if (s.runList && !s.runRows.length && begun >= 0 && begun < RUNNING_MS && !runLists.has(s.id)) runLists.set(s.id, s.runList);
+  }
   for (const [saleId, path] of runLists) {
     if (stopping()) return res;
     const sale = kept.get(saleId);
@@ -519,12 +527,13 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     const pdf = await getBytes(runListUrl(path));
     if (!pdf.data) continue;
     // A file that does not read as a run list gives no rows.
-    const list = await readRunList(pdf.data).catch(() => ({ day: null, rows: [] }));
+    const list = await readRunList(pdf.data).catch((err: unknown) => ({ day: null, rows: [], shape: [`not read: ${(err as Error).message}`] }));
     const [, month, day] = dubaiDay(new Date(sale.startsAt)).split('-').map(Number);
     const sameDay = !list.day || (list.day.month === month && list.day.day === day);
     store.saveMhRunList(saleId, path, sameDay ? list.rows : [], iso());
     res.runLists += 1;
     say(`marhaba: run list of sale ${saleId}, ${sameDay ? `${list.rows.length} cars` : 'of another day, left aside'}`);
+    if (list.shape.length) say(`marhaba: that list is written in a way that is not known: ${list.shape.join(' // ')}`);
   }
 
   // The car lists, every two hours: the cars on offer, and the day of their sale.

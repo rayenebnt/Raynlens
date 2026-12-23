@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dayOfTitle, readJoin, readRunList, rowsOfLines, runsOf, type RunCar } from '../src/mhrun.ts';
-import { runListPdf, runListPdfMakeFirst } from './pdfs.ts';
+import { pdfOf, runListPdf, runListPdfMakeFirst } from './pdfs.ts';
 
 test('the join page gives each sale its run list, from Marhaba’s sale files only', () => {
   const html = `<html><body>
@@ -141,4 +141,21 @@ test('a row finds its car by the car’s facts, cars alike by their starting pri
   assert.deepEqual([...runsOf([rows[1]!], [car(102, 2017, 'NISSAN', 'ALTIMA', 'WHITE', 7500), car(109, 2017, 'NISSAN', 'ALTIMA', 'WHITE', 7500)])], []);
   // A car without its colour is never guessed.
   assert.deepEqual([...runsOf([rows[0]!], [{ ...car(101, 2018, 'KIA', 'RIO', 'WHITE', 8500), color: null }])], []);
+});
+
+test('a list written in another way gives no rows, and only how it is written, never what it says', async () => {
+  const pdf = pdfOf([
+    { x: 60, y: 800, text: 'Auction List Friday December 18th - 7:00 PM' },
+    { x: 60, y: 780, text: 'Run' },
+    { x: 100, y: 780, text: 'VIN' },
+    { x: 200, y: 780, text: 'Price' },
+    { x: 60, y: 760, text: '#1' },
+    { x: 100, y: 760, text: 'JTDBE000000000001' },
+    { x: 200, y: 760, text: 'Toyota Camry' },
+  ]);
+  const list = await readRunList(pdf);
+  assert.deepEqual(list.rows, []);
+  assert.deepEqual(list.day, { month: 12, day: 18 });
+  assert.deepEqual(list.shape, ['Auction List Aaaaaa Aaaaaaaa 99aa - 9:99', 'Run | VIN | Price', '#9 | AAAAA999999999999 | Aaaaaa Aaaaa']);
+  assert.deepEqual((await readRunList(pdfOf([]))).shape, ['no text']);
 });

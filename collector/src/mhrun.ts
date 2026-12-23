@@ -120,11 +120,31 @@ function linesOf(cells: Cell[]): string[][] {
   return lines.map((l) => l.sort((a, b) => a[1] - b[1]).map((c) => c[3]));
 }
 
-/** A run list: the day its title gives, and its rows. */
-export async function readRunList(pdf: Uint8Array): Promise<{ day: { month: number; day: number } | null; rows: MhRunRow[] }> {
+/** The words a list's header may hold: the only ones the log repeats. */
+const HEADER = /^(?:run|no|sr|lot|item|year|make|model|car|vehicle|name|colou?r|vin|chassis|price|start|starting|bid|reserve|aed|auction|list|time|yard|location|branch|km|miles|mileage|odometer|date|status)$/i;
+
+/**
+ * How a list's first lines are written, when no row of it reads: for the log, so that its new order can be learnt. Each cell
+ * by its shape alone, a letter as "a" (a capital as "A") and a figure as "9", but the words of a header: never what it says,
+ * which may be a VIN.
+ */
+export const shapeOf = (lines: string[][], most = 9): string[] =>
+  lines.slice(0, most).map((line) =>
+    line
+      .map((cell) =>
+        cell
+          .slice(0, 40)
+          .replace(/[\p{L}\p{N}]+/gu, (w) => (HEADER.test(w) ? w : w.replace(/./gu, (c) => (/\p{Lu}/u.test(c) ? 'A' : /\p{L}/u.test(c) ? 'a' : '9')))),
+      )
+      .join(' | '),
+  );
+
+/** A run list: the day its title gives, and its rows; `shape`: how it is written, when none of its lines reads as a row. */
+export async function readRunList(pdf: Uint8Array): Promise<{ day: { month: number; day: number } | null; rows: MhRunRow[]; shape: string[] }> {
   const lines = linesOf(await cellsOf(pdf));
   const title = lines.slice(0, 5).find((l) => /auction list|run list/i.test(l.join(' ')));
-  return { day: title ? dayOfTitle(title.join(' ')) : null, rows: rowsOfLines(lines) };
+  const rows = rowsOfLines(lines);
+  return { day: title ? dayOfTitle(title.join(' ')) : null, rows, shape: rows.length ? [] : lines.length ? shapeOf(lines) : ['no text'] };
 }
 
 /** A car as the run list is matched with it: its own facts, as its page gives them. */

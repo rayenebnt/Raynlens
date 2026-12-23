@@ -651,3 +651,30 @@ test('a sale’s run list, linked from the join page, gives its cars their run n
     store.close();
   }
 });
+
+test('a run list with no row Raynlens can read is read again while its sale runs, though the join page no longer links it', async () => {
+  const { openStore } = await import('../src/store.ts');
+  const { pdfOf, runListPdf } = await import('./pdfs.ts');
+  const store = openStore(':memory:');
+  const cars: Site['cars'] = { '2016-nissan-rogue-12345': { html: page('2016-nissan-rogue-12345'), lastmod: '2026-12-17T00:00:00.000Z' } };
+  const list: Site['list'] = [{ permalink: '2016-nissan-rogue-12345', day: '2026-12-18' }];
+  const linked = '<html><body><a href="/auctions/live/1874">View Vehicles</a><a href="/auctions/view-run-list?file=uploads%2Fauction%2FRun1874.pdf&amp;title=Run">Run List</a></body></html>';
+  const file = 'https://cdn.marhabaauctions.com/uploads/auction/Run1874.pdf';
+  const site = (join: string, pdf: Uint8Array) => ({ cars, list, sales: SALES, files: { [`${B}/auctions/live/join`]: join, [file]: pdf } });
+  const odd = pdfOf([{ x: 60, y: 800, text: 'A list of cars' }]);
+  const plain = runListPdf('Auction List Friday December 18th - 7:00 PM', [[7, 2016, 'NISSAN', 'ROGUE', 'WHITE', '000002', 'AED 0']]);
+  const rows = () => store.mhSales().find((s) => s.id === 1874)?.runRows.map((r) => r.run);
+  try {
+    await readAt(store, site(linked, odd), '2026-12-18T14:00:00.000Z');
+    assert.deepEqual(rows(), []);
+    // The sale runs, the link is gone: the file is read again, where it was.
+    const during = await readAt(store, site('<html></html>', plain), '2026-12-18T16:00:00.000Z');
+    assert.equal(during.res.runListsLinked, 0);
+    assert.deepEqual(rows(), [7]);
+    // Read: not again.
+    const later = await readAt(store, site('<html></html>', plain), '2026-12-18T16:30:00.000Z');
+    assert.ok(!later.seen.includes(file));
+  } finally {
+    store.close();
+  }
+});
