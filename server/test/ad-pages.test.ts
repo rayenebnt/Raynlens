@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { addressOf } from '../../collector/src/ads.ts';
-import { AD_CARS, AD_PAGES, adKey, adPageOf, adSiteOf, dubizzleAds, exportOnly, ldOf, modelOf, numberIn, specsOf, yallaAds } from '../../prototype/src/extension/ads.ts';
-import type { DzCard } from '../../prototype/src/extension/ads.ts';
+import { AD_CARS, AD_PAGES, adKey, adPageOf, adSiteOf, dubizzleAds, exportOnly, ldOf, modelOf, noneOf, numberIn, specsOf, yallaAds } from '../../prototype/src/extension/ads.ts';
+import type { AdsPage, DzCard } from '../../prototype/src/extension/ads.ts';
 import { marketPages } from '../../prototype/src/lib/market.ts';
 
 const hex = (n: number) => n.toString(16).padStart(32, '0');
@@ -48,6 +48,16 @@ test('the pages of the two sites: their used cars, a list or one car', () => {
   };
   assert.deepEqual(manifest.content_scripts.find((c) => c.js.includes('ads-page.js'))?.matches, AD_PAGES);
   assert.deepEqual(manifest.host_permissions.filter((p) => AD_PAGES.includes(p)), AD_PAGES);
+});
+
+test('a page read that has no ad of the model asked', () => {
+  const page = (over: Partial<AdsPage> = {}): AdsPage => ({ kind: 'ads', url: AD_CARS.yallamotor, site: 'yallamotor', state: 'done', doc: 'one', taken: 20, fresh: 0, ...over });
+  assert.equal(noneOf(page()), false);
+  assert.equal(noneOf(page({ state: 'none', taken: 0 })), true);
+  assert.equal(noneOf(page({ state: 'missing', taken: 0 })), true);
+  // YallaMotor shows all its cars in place of a model it has none of.
+  const all = `${AD_CARS.yallamotor}?filters=nissan%2Faltima%2Fyr_2018_2020&message=no_results`;
+  assert.deepEqual([noneOf(page({ url: all })), adPageOf(all), modelOf(all)], [true, 'list', null]);
 });
 
 test('a number, as a page or the browser that translates it writes it', () => {
@@ -106,13 +116,26 @@ test('the page of a model on each site', () => {
   assert.deepEqual(of('Nissan', 'X Trail', 2016, 2016), ['/motors/used-cars/nissan/x-trail/s/year/2016/', '/used-cars/nissan/x-trail/yr_2016_2016']);
   const names = (make: string, model: string) => of(make, model).map((u) => u.split('/').slice(-3).filter((s) => s && !s.startsWith('yr_')).slice(-2).join('/'));
   const cases: [string, string, string, string?][] = [
-    ['Mercedes', 'C200', 'mercedes-benz/c-class'], ['Mercedes Benz', 'AMG G63', 'mercedes-benz/g-class'], ['Mercedes-Benz', 'GLC-300', 'mercedes-benz/glc-class'], ['Mercedes', 'ML 350', 'mercedes-benz/m-class'],
+    ['Mercedes', 'C200', 'mercedes-benz/c-class'], ['Mercedes Benz', 'AMG G63', 'mercedes-benz/g-class', 'mercedes-benz/g-63-amg'], ['Mercedes-Benz', 'GLC-300', 'mercedes-benz/glc-class'], ['Mercedes', 'ML 350', 'mercedes-benz/m-class'],
     ['BMW', '320 I', 'bmw/3-series'], ['BMW', '7 Series 750LI', 'bmw/7-series'], ['BMW', 'X5 XDRIVE35I', 'bmw/x5'], ['BMW', 'M5', 'bmw/m5'], ['BMW', 'M340I', 'bmw/3-series'],
-    ['Lexus', 'IS 250', 'lexus/is-series'], ['Lexus', 'ES 350', 'lexus/es-series', 'lexus/es-350'], ['Lexus', 'RX 450H', 'lexus/rx-series', 'lexus/rx-450'],
+    // The bodies and the AMG 63 that YallaMotor keeps apart, or names without their class.
+    ['BMW', '430I', 'bmw/4-series', 'bmw/4-series-coupe'], ['BMW', '6 Series', 'bmw/6-series', 'bmw/6-series-sedan'], ['BMW', 'M6', 'bmw/m6', 'bmw/m6-coupe'], ['BMW', 'M235i', 'bmw/2-series', 'bmw/2-series-coupe'],
+    ['Mercedes', 'GLA 45', 'mercedes-benz/gla-class', 'mercedes-benz/gla'], ['Mercedes', 'GLS-CLASS', 'mercedes-benz/gls-class', 'mercedes-benz/gls'], ['Mercedes', 'GLE', 'mercedes-benz/gle-class'],
+    ['Mercedes', 'C63 S AMG', 'mercedes-benz/c-class', 'mercedes-benz/c-63-amg'], ['Mercedes', 'GLC 63', 'mercedes-benz/glc-class'], ['Mercedes', 'EQE 350', 'mercedes-benz/eqe'], ['Mercedes', 'EQC', 'mercedes-benz/eqc'],
+    ['Mercedes', 'Vito', 'mercedes-benz/vito'], ['Mercedes', 'Sprinter', 'mercedes-benz/sprinter'], ['Mercedes', 'CLA 250', 'mercedes-benz/cla-class'],
+    ['Lexus', 'IS 250', 'lexus/is-series'], ['Lexus', 'ES 350', 'lexus/es-series', 'lexus/es-350'], ['Lexus', 'LS 460 L', 'lexus/ls-series', 'lexus/ls-460'],
+    ['Lexus', 'RX 450H', 'lexus/rx-series'], ['Lexus', 'RX 400', 'lexus/rx-series'], ['Lexus', 'ES 300', 'lexus/es-series'], ['Lexus', 'CT 200', 'lexus/ct-series', 'lexus/ct-200h'], ['Lexus', 'TX 500H', 'lexus/tx'],
     ['Range Rover', 'Sport', 'land-rover/range-rover-sport'], ['Land Rover', 'Range Rover Vogue HSE', 'land-rover/range-rover'], ['Range Rover', 'HSE', 'land-rover/range-rover'], ['Land Rover', 'Defender 110', 'land-rover/defender'],
     ['Toyota', 'RAV4', 'toyota/rav-4', 'toyota/rav4'], ['Toyota', 'RAV 4', 'toyota/rav-4', 'toyota/rav4'], ['Toyota', 'Prado', 'toyota/prado', 'toyota/land-cruiser-prado'],
-    ['Ford', 'F 150', 'ford/f-series-pickup', 'ford/f-150'], ['Infiniti', 'FX35', 'infiniti/fx45fx35', 'infiniti/fx35'], ['Mitsubishi', 'L 200', 'mitsubishi/l200'], ['Mazda', 'CX 9', 'mazda/cx-9'], ['Mazda', '3', 'mazda/3'],
+    ['Ford', 'F 150', 'ford/f-150'], ['Ford', 'F150', 'ford/f-150'], ['Infiniti', 'FX35', 'infiniti/fx45fx35', 'infiniti/fx-35'], ['Infiniti', 'G 25 S', 'infiniti/gseries', 'infiniti/g25-sedan'],
+    ['Infiniti', 'G37 Sedan', 'infiniti/gseries', 'infiniti/g37'], ['Infiniti', 'QX-80', 'infiniti/qx80'], ['Infiniti', 'Q 50', 'infiniti/q50'], ['Mitsubishi', 'L 200', 'mitsubishi/l200'],
+    // As the auction houses misspell them or cut them short.
+    ['Chevrolet', 'Cruize', 'chevrolet/cruze'], ['Mitsubishi', 'Pick Up', 'mitsubishi/l200'], ['Lincoln', 'Town', 'lincoln/town-car'], ['Jaguar', 'XJL Portfolio', 'jaguar/xj'], ['Kia', 'K7', 'kia/cadenza'],
+    ['Toyota', 'GR86', 'toyota/86'], ['Toyota', '4 Runner', 'toyota/4runner'], ['Chrysler', '300', 'chrysler/300', 'chrysler/300c'], ['Chrysler', 'Pacifica Touring L', 'chrysler/pacifica'],
+    ['Jeep', 'Wrangler Unlimited', 'jeep/wrangler', 'jeep/wrangler-unlimited'], ['Subaru', 'WRX-STI', 'subaru/wrx', 'subaru/impreza-wrx-sti'], ['Peugeot', '307', 'peugeot/307', 'peugeot/-307'],
+    ['MG', 'MG 1', 'mg/one'], ['MG', '6', 'mg/6', 'mg/-6'], ['Mazda', 'CX 9', 'mazda/cx-9'], ['Mazda', '3', 'mazda/3'],
     ['Porsche', '911 Turbo S', 'porsche/911'], ['Audi', 'A8 L', 'audi/a8'], ['Volvo', 'XC 90', 'volvo/xc90'], ['MG', 'MG 5', 'mg/5'], ['Kia', 'Grand Carnival', 'kia/carnival'], ['Nissan', '350 Z', 'nissan/350z'], ['Tesla', 'Model 3', 'tesla/model-3'],
   ];
   for (const [make, model, dz, ym = dz] of cases) assert.deepEqual(names(make, model), [dz, ym], `${make} ${model}`);
+  assert.equal(of('Lexus', 'ES 300', 2002, 2004)[1], '/used-cars/lexus/es-300/yr_2002_2004', 'it was no hybrid then');
 });

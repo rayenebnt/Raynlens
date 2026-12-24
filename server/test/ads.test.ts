@@ -109,7 +109,7 @@ test('all the pages to open: a model a year at a time, those that serve the most
     { make: 'Ford', model: 'Edge', year: 2018, cars: 1 },
   ]);
   assert.equal(later.reduce((n, p) => n + p.cars, 0), cars, 'each car once');
-  assert.deepEqual(wantedPages(lots, AT, 2).later.length, 2);
+  assert.deepEqual(wantedPages(lots, AT, { most: 2 }).later.length, 2);
   assert.deepEqual(wantedPages([], AT), { cars: 0, pages: [], later: [] });
 });
 
@@ -150,6 +150,20 @@ test('the cars with no price at all come first, then those sold today or tomorro
   assert.deepEqual([weak('2027-01-12T19:00:00Z'), weak('2027-01-12T20:30:00Z')], [1, 0]);
   const old = wantedPages([lot('Kia', 2006, 'Rio', 'open', none, soon), lot('Ford', 2007, 'Edge', 'open', none)], AT);
   assert.deepEqual([old.pages.map((p) => p.year), old.later.map((p) => p.year)], [[2007], [2006]]);
+});
+
+test('the models never seen for sale come last: the run brings ads from its first pages', () => {
+  const none = { value: null, comps: [] };
+  const lots = [
+    lot('Kia', 2015, 'Rare', 'open', none, '2027-01-11T14:00:00Z'), lot('Kia', 2016, 'Rare', 'open', none),
+    lot('Ford', 2018, 'Edge', 'open', none), lot('Ford', 2016, 'Figo', 'open', { comps: [1] }, '2027-01-11T14:00:00Z'),
+    lot('Honda', 2020, 'Odd'), lot('Honda', 2021, 'Odd'), lot('Honda', 2012, 'Civic'),
+  ];
+  const names = (l: { model: string }[]) => l.map((p) => p.model);
+  const { cars, pages, later } = wantedPages(lots, AT, { seen: (make, model, year) => make !== 'Nissan' && !['Rare', 'Odd'].includes(model) && year > 2000 });
+  assert.deepEqual([cars, names(pages), names(later)], [7, ['Edge', 'Figo', 'Rare'], ['Civic', 'Odd']]);
+  assert.deepEqual(Object.keys(pages[0]!), ['make', 'model', 'year', 'cars']);
+  assert.deepEqual(names(wantedPages(lots, AT).pages), ['Rare', 'Edge', 'Figo'], 'nothing known of it: by need alone');
 });
 
 test("the ads of a page are sent by the extension with the access code, and give the sale's cars a price", async () => {

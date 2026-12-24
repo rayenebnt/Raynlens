@@ -80,6 +80,8 @@ export function engineModel(make: string, model: string, version: string): strin
   const words = version.split('-');
   // The older Patrol, still sold beside the new one, is a model of its own (compare.ts listingModel).
   if (make === 'nissan' && model === 'patrol' && words.includes('safari')) return 'patrol-safari';
+  // So is the WRX STI, which sells for more than the WRX.
+  if (make === 'subaru' && model === 'wrx' && words.includes('sti')) return 'wrx-sti';
   if (make === 'bmw' && /^\d-series/.test(model)) return words.find((w) => /^m?\d{3}l?[ied]?$/.test(w)) ?? model.replace(/^(\d-series).*/, '$1');
   const { name, engine } = SERIES[make] ?? {};
   const filed = name?.exec(model)?.[1];

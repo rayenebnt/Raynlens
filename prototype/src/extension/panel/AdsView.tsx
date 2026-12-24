@@ -13,10 +13,10 @@ import { carName, makeModel } from '../../lib/makes';
 import { marketPages, type MarketPages } from '../../lib/market';
 import { EXTENSION_SERVER, keyHeaders, RESALE_NAMES } from '../../lib/snapshot';
 import { useNow } from '../../lib/time';
-import { AD_CARS, adPageOf, modelOf, type AdSite, type AdsPage } from '../ads';
+import { AD_CARS, adPageOf, modelOf, noneOf, type AdSite, type AdsPage } from '../ads';
 import { listOf, type ToGather } from '../gather';
 import { ADS_OFF_KEY, ADS_OPENED_KEY } from '../keep';
-import { Gather } from './Gather';
+import { Gather, useGathersIn } from './Gather';
 import type { Here } from './usePage';
 
 /** A model whose ads would serve this many auction cars, built in these years (server/src/ads.ts wantedAds). */
@@ -106,11 +106,13 @@ export function AdsView({ here, page }: { here: Here; page: AdsPage }) {
   const { t } = useApp();
   const lacking = useWanted(page);
   const kept = useKept();
+  const gathers = useGathersIn(here.tab);
   // The model the reader clicked, and the page they were on then.
   const [asked, ask] = useState<{ key: string | null; from: string } | null>(null);
-  // The list of a model is open, by whatever way: its ads were read, or it has none. A site may show another page for a model
-  // it does not have: the click counts then.
-  const there = page.state === 'done' || page.state === 'none' ? [openedKey(page.site, page.url), asked && asked.from !== page.url ? asked.key : null] : [];
+  // The list of a model is open, by whatever way: its ads were read, or it has none, or no page. A site may show another page
+  // for a model it does not have: the click counts then.
+  const read = page.state === 'done' || page.state === 'none' || page.state === 'missing';
+  const there = read ? [openedKey(page.site, page.url), asked && asked.from !== page.url ? asked.key : null] : [];
   const news = kept && !kept.off ? there.filter((k): k is string => !!k && !(k in kept.opened)) : [];
   useEffect(() => {
     if (kept && news.length) void chrome.storage.local.set({ [ADS_OPENED_KEY]: { ...kept.opened, ...Object.fromEntries(news.map((k) => [k, Date.now()])) } });
@@ -127,9 +129,11 @@ export function AdsView({ here, page }: { here: Here; page: AdsPage }) {
         ? t('ad.down')
         : page.state === 'refused'
           ? t('ad.refused', { site })
-          : page.taken
-            ? t('ad.read', { n: page.taken })
-            : t(adPageOf(page.url) === 'other' ? 'ad.none' : 'ad.zero');
+          : page.state === 'missing'
+            ? t('ad.missing', { site })
+            : page.taken
+              ? t('ad.read', { n: page.taken })
+              : t(adPageOf(page.url) === 'other' ? 'ad.none' : 'ad.zero');
   const done = !off && page.state === 'done' && page.taken > 0;
   const models = (lacking?.wanted ?? []).map((w) => {
     const { make, model } = makeModel(w.make, w.model);
@@ -151,6 +155,7 @@ export function AdsView({ here, page }: { here: Here; page: AdsPage }) {
           {done && <Icon name="check" size={18} />}
           <span>
             {said} {done && page.fresh > 0 && <b className="num">{t('ad.new', { n: page.fresh })}</b>}
+            {!off && read && gathers && noneOf(page) && t('ga.next')}
           </span>
         </p>
       </header>

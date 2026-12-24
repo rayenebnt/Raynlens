@@ -14,14 +14,16 @@ export const EN_GA = {
   'ga.nothing': 'Every useful page was opened in the last three days.',
   // while it goes on
   'ga.onT': 'Getting the ads',
-  'ga.on': '{p|one:# page|other:# pages} opened · {n|one:# ad|other:# ads} added',
+  'ga.on': '{p|zero:Opening the first page|one:# page opened|other:# pages opened} · {n|zero:no new ad yet|one:# ad added|other:# ads added}',
+  // beside a page that gives nothing
+  'ga.next': 'Raynlens goes on to the next one by itself.',
   'ga.left': 'About {n|one:# minute|other:# minutes} left. Leave {s|one:the tab|other:the two tabs} open.',
   'ga.stop': 'Stop',
   'ga.line': 'Getting the ads: {n|one:# page|other:# pages} opened',
   // after ({a}, {b}: the auction cars that wait for ads, as it began and now)
   'ga.doneT': 'All done',
   'ga.overT': 'Stopped',
-  'ga.added': '{n|one:# ad added|other:# ads added}.',
+  'ga.added': '{n|zero:No new ad this time|one:# ad added|other:# ads added}.',
   'ga.cars': 'Auction cars short of ads: {a} before, {b} now.',
   'ga.again': 'Go on',
   // a site that gives no more pages
@@ -45,13 +47,15 @@ export const FR_GA: Record<GaKey, string> = {
   'ga.more': 'Continuer avec les autres voitures',
   'ga.nothing': 'Toutes les pages utiles ont été ouvertes ces trois derniers jours.',
   'ga.onT': 'Récupération en cours',
-  'ga.on': '{p|one:# page ouverte|other:# pages ouvertes} · {n|one:# annonce ajoutée|other:# annonces ajoutées}',
+  'ga.on':
+    "{p|zero:Ouverture de la première page|one:# page ouverte|other:# pages ouvertes} · {n|zero:aucune nouvelle annonce pour l'instant|one:# annonce ajoutée|other:# annonces ajoutées}",
+  'ga.next': 'Raynlens passe tout seul à la suivante.',
   'ga.left': 'Encore {n|one:# minute|other:# minutes} environ. Laissez {s|one:l\'onglet ouvert|other:les deux onglets ouverts}.',
   'ga.stop': 'Arrêter',
   'ga.line': 'Récupération des annonces : {n|one:# page ouverte|other:# pages ouvertes}',
   'ga.doneT': 'Récupération terminée',
   'ga.overT': 'Récupération arrêtée',
-  'ga.added': '{n|one:# annonce ajoutée|other:# annonces ajoutées}.',
+  'ga.added': '{n|zero:Aucune nouvelle annonce cette fois|one:# annonce ajoutée|other:# annonces ajoutées}.',
   'ga.cars': "Voitures sans assez d'annonces : {a} avant, {b} maintenant.",
   'ga.again': 'Reprendre',
   'ga.check': '{site} demande une vérification. Ouvrez le site vous-même, puis relancez.',

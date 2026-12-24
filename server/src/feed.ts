@@ -6,7 +6,7 @@
 //            and lots to drop
 //   reload   too much changed at once: read all the lots again
 import type { AqCar } from '../../collector/src/alqaryah.ts';
-import { indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
+import { carKey, indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
 import { keptAverages } from '../../collector/src/gccdeals.ts';
 import { recentOf, withRecent } from '../../collector/src/recent.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
@@ -360,7 +360,11 @@ export function createFeed(
 
     /** The ads that would help the most cars to come, the first first (ads.ts). */
     wanted(): { wanted: Wanted[] } & WantedPages {
-      return { wanted: wantedAds(lots.values()), ...wantedPages(lots.values(), new Date(now())) };
+      const seen = (make: string, model: string, year: number) => {
+        const k = carKey(make, model, year);
+        return !!k && (index.exact.has(k) || index.republished.has(k));
+      };
+      return { wanted: wantedAds(lots.values()), ...wantedPages(lots.values(), new Date(now()), { seen }) };
     },
 
     /** What is seen now of a house's cars in the hall (halls.ts), as the store knows it too. A car whose bid alone moved goes

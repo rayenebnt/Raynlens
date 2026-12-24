@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  addressOn, AGAIN_MS, begin, DOWN_MS, goingOn, heard, lately, LATE_MS, leftOn, listOf, nextLookAt, nextOn, overAt, PACE_MOST_MS, PACE_MS, paceFor, REST_MS,
-  restOf, slower, totalOf, waited, type Gathered, type Gathering, type GatherPage, type SiteRun,
+  addressOn, AGAIN_MS, begin, DOWN_MS, goingOn, heard, lately, LATE_MS, leftOn, listOf, NO_PAGE_MS, nextLookAt, nextOn, overAt, PACE_MOST_MS, PACE_MS, paceFor,
+  readOf, REST_MS, restOf, slower, totalOf, waited, type Gathered, type Gathering, type GatherPage, type SiteRun,
 } from '../../prototype/src/extension/gather.ts';
 import type { AdSite, AdsPage } from '../../prototype/src/extension/ads.ts';
 
@@ -60,6 +60,31 @@ test('a page opened lately is left alone, then opened again after three days', (
   const url = addressOn('dubizzle', SUNNY);
   assert.deepEqual(lately({ [url]: NOW - 1_000, old: NOW - AGAIN_MS, odd: 'x', ahead: NOW + 1 }, NOW), { [url]: NOW - 1_000 });
   assert.deepEqual(lately(undefined, NOW), {});
+  // One that gave nothing, until then; the computer's clock may have been put back since.
+  const rare = { until: NOW + NO_PAGE_MS };
+  assert.deepEqual(lately({ [url]: rare, over: { until: NOW }, far: { until: NOW + NO_PAGE_MS + 1 }, odd: { until: 'x' }, nil: null }, NOW), { [url]: rare });
+});
+
+test('what is kept of a page once read: a model that is not there is left for longer', () => {
+  assert.equal(readOf(news(), NOW), NOW);
+  assert.equal(readOf(news({ fresh: 0 }), NOW), NOW, 'its ads were known already');
+  assert.deepEqual(readOf(news({ state: 'missing', taken: 0, fresh: 0 }), NOW), { until: NOW + NO_PAGE_MS });
+  assert.deepEqual(readOf(news({ state: 'none', taken: 0, fresh: 0 }), NOW), { until: NOW + AGAIN_MS });
+  assert.deepEqual(readOf(news({ url: 'https://uae.yallamotor.com/used-cars?filters=nissan%2Fsunny&message=no_results' }), NOW), { until: NOW + AGAIN_MS }, 'its ads are of other cars');
+  for (const state of ['reading', 'down', 'off', 'refused'] as const) assert.equal(readOf(news({ state, taken: 0, fresh: 0 }), NOW), null, state);
+});
+
+test('a page that one site does not have is for the other, once the reader goes on', () => {
+  const opened: Gathered = { [addressOn('yallamotor', SUNNY)]: { until: NOW + NO_PAGE_MS }, [addressOn('yallamotor', ALTIMA)]: NOW - 60_000 };
+  assert.equal(nextOn('yallamotor', { ...LIST, all: false }, opened, NOW)?.model, 'Tiida');
+  assert.equal(nextOn('dubizzle', { ...LIST, all: false }, opened, NOW)?.model, 'Tiida', 'each once: the run stays short');
+  const last = { ...opened, [addressOn('yallamotor', TIIDA)]: NOW };
+  assert.equal(nextOn('dubizzle', { ...LIST, all: false }, last, NOW), null);
+  // At once: nothing is to come of it. The two others were just read, and their values may not follow yet.
+  assert.equal(nextOn('dubizzle', { ...LIST, all: true }, last, NOW)?.model, 'Sunny');
+  assert.equal(nextOn('yallamotor', { ...LIST, all: true }, last, NOW)?.model, 'Patrol');
+  assert.equal(leftOn([{ site: 'dubizzle', pace: PACE_MS.dubizzle }], { pages: [SUNNY], later: [], all: true }, last, NOW).pages, 1);
+  assert.equal(leftOn([{ site: 'yallamotor', pace: PACE_MS.yallamotor }], { pages: [SUNNY], later: [], all: true }, last, NOW).pages, 0);
 });
 
 test('what a page says of itself', () => {
@@ -82,8 +107,9 @@ test('what a page says of itself', () => {
 test('a site whose pages show no car, one after the other, is left; a car starts the count again', () => {
   const none = news({ state: 'none', taken: 0, fresh: 0 });
   let site = asked();
-  for (let i = 0; i < 24; i++) site = { ...heard(site, { ...none, doc: `d${i}` }), page: 'x' };
-  assert.deepEqual([site.empty, site.end], [24, null]);
+  // Whether they are not there, or have none.
+  for (let i = 0; i < 39; i++) site = { ...heard(site, { ...none, state: i % 2 ? 'none' : 'missing', doc: `d${i}` }), page: 'x' };
+  assert.deepEqual([site.pages, site.empty, site.end], [39, 39, null]);
   assert.equal(heard(site, news({ doc: 'full' })).empty, 0);
   assert.equal(heard(site, { ...none, doc: 'last' }).end, 'empty');
 });

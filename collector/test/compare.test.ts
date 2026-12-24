@@ -78,6 +78,15 @@ test('the same car under another name, from the year it is the same car', () => 
   assert.equal(carKey('Mitsubishi', 'Pajero Sport', 2012), carKey('MITSUBISHI', 'MONTERO SPORT', 2012));
   assert.equal(carKey('RAM', '1500 Classic', 2019), carKey('DODGE', 'RAM', 2019));
   assert.equal(carKey('Nissan', 'Versa', 2010), 'NISSAN|VERSA', 'the first Versa was a Tiida');
+  // As the auction houses misspell them or cut them short.
+  const same: [string, string, string][] = [
+    ['Chevrolet', 'Cruize', 'Cruze'], ['Mitsubishi', 'Pick Up', 'L200'], ['Mitsubishi', 'Pickup', 'L 200'], ['Infiniti', 'G 25 S', 'G25'], ['Infiniti', 'G37 Sedan', 'G37'],
+    ['Jaguar', 'XJL Portfolio', 'XJ'], ['Lincoln', 'Town', 'Town Car'], ['Toyota', 'GR86', '86'], ['Kia', 'K7', 'Cadenza'], ['Audi', 'A8 L', 'A8'], ['Lexus', 'LS 460 L', 'LS460'],
+    ['Lexus', 'CT 200', 'CT 200h'], ['Chrysler', 'Pacifica Touring L', 'Pacifica'], ['Subaru', 'Impreza WRX STI', 'WRX STI'], ['MG', 'MG 1', 'One'], ['Mercedes', 'EQC', 'EQC 400'],
+  ];
+  for (const [make, model, name] of same) assert.equal(carKey(make, model, 2016), carKey(make, name, 2016), `${make} ${model}`);
+  assert.notEqual(carKey('Subaru', 'WRX STI', 2016), carKey('Subaru', 'WRX', 2016), 'the STI is a car of its own');
+  assert.notEqual(carKey('Nissan', 'Pickup', 2016), carKey('Mitsubishi', 'Pickup', 2016));
   const index = indexListings([car('a', 2016, 80_000, 45_000, 'NISSAN', 'X-TRAIL'), car('b', 2017, 90_000, 48_000, 'NISSAN', 'ROGUE')]);
   const v = resaleValue(lot({ make: 'Nissan', model: 'Rogue', year: 2016, km: 85_000, specs: 'imported' }), index);
   assert.deepEqual(v.comps.map((c) => [c.id, c.model]), [['a', 'X-Trail'], ['b', undefined]], 'X-Trails and Rogues sold here are the same car');

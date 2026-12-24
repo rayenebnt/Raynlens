@@ -52,6 +52,12 @@ function useGathering(): Kept | null {
   return kept;
 }
 
+/** Whether it goes on, with this tab as one of its own: the next page then comes by itself. */
+export function useGathersIn(tab: number | null): boolean {
+  const g = useGathering()?.g;
+  return !!g && g.over === null && tab !== null && SITES.some((s) => !g.sites[s].end && g.sites[s].tab === tab);
+}
+
 /** A time to come is a guess: to five minutes, past twenty. */
 const about = (minutes: number) => (minutes > 20 ? Math.round(minutes / 5) * 5 : Math.max(1, minutes));
 

@@ -50,12 +50,26 @@ const sheetNow = (): DzCard => ({
   abroad: exportOnly(textOf(document, 'overview-target_market-value')),
 });
 
-/** How the site answered for the page: refused, too often asked, or out of order; or it has no such page. */
+/** Where the visitor is; a page may write its scroll after the #. */
+const hereNow = () => location.href.split('#')[0]!;
+
+/** How the site answered for the page it came with: refused, too often asked, or out of order; or it has no such page. */
+const CAME = hereNow();
 const { responseStatus: status = 0 } = (performance.getEntriesByType('navigation')[0] ?? {}) as Partial<PerformanceNavigationTiming>;
 const turnedDown = status === 401 || status === 403 || status === 429 || status >= 500;
 const noSuchPage = status === 404 || status === 410;
 /** The site did not give its page: it refuses it, or asks for a check first. Its own pages of used cars all lead to others. */
 const refused = () => turnedDown || (!noSuchPage && adPageOf(url) !== 'other' && !document.querySelector('a[href*="/used-cars"]'));
+
+/** The page says in large that it is not there, whatever its answer was; the browser that translates it leaves the number. */
+function says404(): boolean {
+  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (texts.nextNode()) {
+    const { data, parentElement: of } = texts.currentNode as Text;
+    if (/^\s*404\s*$/.test(data) && of && parseFloat(getComputedStyle(of).fontSize) >= 40) return true;
+  }
+  return false;
+}
 
 function adsNow(): AdSeen[] {
   const kind = adPageOf(location.href);
@@ -80,8 +94,6 @@ const told = new Set<string>();
 /** What it said of the ads of each page, by its address: those it takes, and how many were new in all. A page is told once,
  *  then again when it shows others. */
 const said = new Map<string, AdsTaken>();
-/** Where the visitor is; a page may write its scroll after the #. */
-const hereNow = () => location.href.split('#')[0]!;
 let off = false;
 /** The server is being told; it did not answer, and is left alone until then. */
 let telling = false;
@@ -175,7 +187,10 @@ function look() {
   // The page whole, for the server to count its ads; those it has not at the front.
   if (ads.length && !done && !telling && !resting) void tell([...untold, ...ads.filter(isTold)].slice(0, MOST));
   const settled = Date.now() - since >= SETTLE_MS || turnedDown || adPageOf(url) === 'other';
-  page = pageNow(off ? 'off' : done ? 'done' : ads.length ? (resting ? 'down' : 'reading') : settled ? (refused() ? 'refused' : 'none') : 'reading');
+  // Its answer says it at once; what the page shows, once it is there.
+  const missing = () => adPageOf(url) !== 'other' && ((noSuchPage && url === CAME) || (settled && !turnedDown && says404()));
+  const empty = () => (missing() ? 'missing' : !settled ? 'reading' : refused() ? 'refused' : 'none');
+  page = pageNow(off ? 'off' : done ? 'done' : ads.length ? (resting ? 'down' : 'reading') : empty());
   const now = JSON.stringify(page);
   if (now === sent) return;
   sent = now;
@@ -244,7 +259,7 @@ if (SITE && EXTENSION_SERVER) {
     begun = true;
   };
   const later = () => window.setTimeout(begin, 800);
-  if (turnedDown) begin();
+  if (turnedDown || noSuchPage) begin();
   else if (document.readyState === 'complete') later();
   else {
     window.addEventListener('load', later, { once: true });

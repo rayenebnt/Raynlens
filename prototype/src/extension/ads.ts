@@ -29,15 +29,16 @@ export interface AdsTaken {
   fresh: number;
 }
 
-/** A page of dubizzle or YallaMotor (ads-page.ts): what became of its ads. `none`: it shows none; `refused`: the site did not
- *  give its page, or asks for a check first; `reading`: the server has them and has not answered yet; `down`: it does not
- *  answer; `off`: the reader turned their reading off. With them, what the server said of them, all told. `doc`: a name drawn
- *  at random as the page opened, to tell it from the one before in the same tab (gather.ts). */
+/** A page of dubizzle or YallaMotor (ads-page.ts): what became of its ads. `none`: it shows none; `missing`: the site has no
+ *  such page, and says so (« 404 »); `refused`: it did not give its page, or asks for a check first; `reading`: the server has
+ *  the ads and has not answered yet; `down`: it does not answer; `off`: the reader turned their reading off. With them, what
+ *  the server said of them, all told. `doc`: a name drawn at random as the page opened, to tell it from the one before in the
+ *  same tab (gather.ts). */
 export interface AdsPage extends AdsTaken {
   kind: 'ads';
   url: string;
   site: AdSite;
-  state: 'off' | 'none' | 'refused' | 'reading' | 'done' | 'down';
+  state: 'off' | 'none' | 'missing' | 'refused' | 'reading' | 'done' | 'down';
   doc: string;
 }
 
@@ -74,6 +75,10 @@ export function adPageOf(url: string | null | undefined): 'list' | 'car' | 'othe
 /** The model a list of used cars is of, as its address says it ("nissan/sunny"); null for a car, or for more than a model. */
 export const modelOf = (url: string | null | undefined) =>
   adPageOf(url) === 'list' ? (/\/used-cars\/([^/]+\/(?!(?:yr|s)[_/])[^/]+)/.exec(at(url)!.pathname)?.[1] ?? null) : null;
+
+/** Once read, the page of a model has no ad of it: the site has no such page, or shows none that serves; or it shows its list of
+ *  all the cars in its place, as YallaMotor does for a model it has none of. */
+export const noneOf = (page: AdsPage): boolean => page.state === 'missing' || !page.taken || at(page.url)?.searchParams.get('message') === 'no_results';
 
 // ---------------------------------------------------------------- what they write for the search engines
 

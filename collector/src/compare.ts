@@ -285,8 +285,9 @@ const versionWord = (w: string) => VERSION_WORDS.has(w) || /^MY\d{2}$/.test(w) |
 /**
  * The same car under another name: the name of another market (an American Nissan Rogue is the X-Trail sold here, a Kia
  * Sedona the Carnival, a Korean Hyundai Avante the Elantra), the name its maker gave it later (an Infiniti FX35 is a QX70
- * since 2014), or the name a site writes in full (a Mini "Cooper Countryman" is the Countryman). `from`: the first year the
- * two are the same car (the first Rogue was another car).
+ * since 2014), the name a site writes in full (a Mini "Cooper Countryman" is the Countryman), or the one an auction house
+ * cuts short or misspells (a "Cruize", a Lincoln "Town"). `from`: the first year the two are the same car (the first Rogue
+ * was another car).
  */
 const SAME_CAR: Record<string, { key: string; from?: number }> = {
   'NISSAN|ROGUE': { key: 'NISSAN|XTRAIL', from: 2014 },
@@ -318,6 +319,27 @@ const SAME_CAR: Record<string, { key: string; from?: number }> = {
   'TOYOTA|YARISSEDAN': { key: 'TOYOTA|YARIS' },
   'TOYOTA|YARISHATCHBACK': { key: 'TOYOTA|YARIS' },
   'NISSAN|SUNNYCLASSIC': { key: 'NISSAN|SUNNY' },
+  'CHEVROLET|CRUIZE': { key: 'CHEVROLET|CRUZE' },
+  // The only pickup Mitsubishi sells here, and the only electric SUV of its size at Mercedes.
+  'MITSUBISHI|PICKUP': { key: 'MITSUBISHI|L200' },
+  'MERCEDESBENZ|EQC': { key: 'MERCEDESBENZ|EQC400' },
+  'KIA|K7': { key: 'KIA|CADENZA' },
+  'INFINITI|G25S': { key: 'INFINITI|G25' },
+  'INFINITI|G25SEDAN': { key: 'INFINITI|G25' },
+  'INFINITI|G37S': { key: 'INFINITI|G37' },
+  'INFINITI|G37SEDAN': { key: 'INFINITI|G37' },
+  'JAGUAR|XJL': { key: 'JAGUAR|XJ' },
+  'JAGUAR|XJLPORTFOLIO': { key: 'JAGUAR|XJ' },
+  'AUDI|A8L': { key: 'AUDI|A8' },
+  'LEXUS|LS460L': { key: 'LEXUS|LS460' },
+  'LEXUS|CT200': { key: 'LEXUS|CT200H' },
+  'LINCOLN|TOWN': { key: 'LINCOLN|TOWNCAR' },
+  'CHRYSLER|PACIFICATOURINGL': { key: 'CHRYSLER|PACIFICA' },
+  'TOYOTA|GT86': { key: 'TOYOTA|86' },
+  'TOYOTA|GR86': { key: 'TOYOTA|86' },
+  'SUBARU|IMPREZAWRX': { key: 'SUBARU|WRX' },
+  'SUBARU|IMPREZAWRXSTI': { key: 'SUBARU|WRXSTI' },
+  'MG|1': { key: 'MG|ONE' },
 };
 
 /**

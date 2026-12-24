@@ -13,6 +13,8 @@ import { isMessage, type Message, type PageInfo } from '../messages';
 import type { House } from '../../lib/snapshot';
 
 export interface Here {
+  /** The browser's number of the tab beside the panel; null until the panel knows. */
+  tab: number | null;
   /** null until the panel knows. */
   page: PageInfo | null;
   /** The auction house whose site the page is on (lib/house.ts HOUSES), else null. */
@@ -119,6 +121,7 @@ export function usePage(): Here {
 
   const url = tab?.url ?? '';
   return {
+    tab: tab?.id ?? null,
     page,
     house: houseOfUrl(url),
     arabic: isArabicPage(url),

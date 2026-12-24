@@ -7,7 +7,7 @@
 
 import { ADS_OFF_KEY, GATHERED_KEY, GATHERING_KEY, PACES_KEY, RESTING_KEY } from './keep';
 import {
-  addressOn, AGAIN_MS, begin, heard, lately, LIST_MS, listOf, MISSED_MS, nextLookAt, nextOn, overAt, PAGES_MOST, REST_MS, SITES, slower, waited,
+  addressOn, begin, heard, lately, LIST_MS, listOf, MISSED_MS, nextLookAt, nextOn, overAt, PAGES_MOST, readOf, REST_MS, SITES, slower, waited,
   type Gathered, type Gathering, type Paces, type Resting, type SiteEnd, type SiteRun, type ToGather,
 } from './gather';
 import { adPageOf, type AdSite, type AdsPage } from './ads';
@@ -55,7 +55,7 @@ async function go(g: Gathering): Promise<void> {
     const { page: asked } = g.sites[site];
     let run = waited(g.sites[site], Date.now());
     // It did not come: it may be opened again another time.
-    if (asked !== null && run.page === null) opened[asked] = Date.now() - AGAIN_MS + MISSED_MS;
+    if (asked !== null && run.page === null) opened[asked] = { until: Date.now() + MISSED_MS };
     if (!run.end && run.page === null) {
       // What the ads of the other site already serve may be off the list by now, and the cars of a new sale on it.
       if (!nextOn(site, g, opened, Date.now()) && Date.now() - g.listed > LISTED_MS) g = await listed(g);
@@ -151,13 +151,16 @@ export function gathered(tabId: number, news: AdsPage): void {
   void inTurn(async () => {
     const g = await now();
     const site = g?.over === null ? SITES.find((s) => g.sites[s].tab === tabId) : undefined;
-    if (!g || !site) {
-      if (news.state !== 'done' || adPageOf(news.url) !== 'list') return;
+    const was = g && site ? g.sites[site] : null;
+    const run = was && heard(was, news);
+    // The page asked for may have led to another: what is read is kept under the address asked for.
+    const url = was && run !== was ? was.page : adPageOf(news.url) === 'list' ? news.url : null;
+    const read = readOf(news, Date.now());
+    if (url && read !== null) {
       const opened = lately((await chrome.storage.local.get(GATHERED_KEY))[GATHERED_KEY], Date.now());
-      return chrome.storage.local.set({ [GATHERED_KEY]: { ...opened, [news.url]: Date.now() } });
+      await chrome.storage.local.set({ [GATHERED_KEY]: { ...opened, [url]: read } });
     }
-    const run = heard(g.sites[site], news);
-    if (run !== g.sites[site]) await go(put(g, site, run));
+    if (g && site && run && run !== was) await go(put(g, site, run));
   });
 }
 

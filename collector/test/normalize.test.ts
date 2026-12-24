@@ -195,6 +195,9 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     lot('2018 Toyota Hiace', 'Toyota', 'Hiace'),
     lot('2014 Nissan Urvan', 'Nissan', 'Urvan'),
     lot('2019 Chevrolet Silverado 2500HD', 'Chevrolet', 'Silverado'),
+    lot('2021 Peugeot 3008', 'Peugeot', '3008'),
+    lot('2016 Ford Transit Cargo', 'Ford', 'Transit Cargo'),
+    lot('2015 Mercedes C 250', 'Mercedes', 'C 250'),
   ])
     assert.equal(isCar(l), true, l.title);
   for (const l of [
@@ -212,6 +215,11 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     lot('2014 Iveco Daily', 'Iveco', 'Daily'),
     lot('Caravan - Scrap no document', 'Caravan'),
     lot('2018 Harley Davidson', 'Harley Davidson'),
+    lot('2015 Honda CBR 600', 'Honda', 'CBR 600'),
+    lot('2008 Suzuki GSX-R', 'Suzuki', 'GSX-R'),
+    lot('2010 Mercedes 1844', 'Mercedes', '1844'),
+    lot('2012 Ford Cargo 1826', 'Ford', 'Cargo 1826'),
+    lot('Electric Stacker', 'Electric Stacker'),
   ])
     assert.equal(isCar(l), false, l.title);
 });

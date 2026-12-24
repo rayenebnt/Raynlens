@@ -4,13 +4,14 @@
 // the others apart, `later`. Once the reader asks for it, each site gets a tab of its own, aside, where its pages come one
 // after the other, at its own pace, and are read as those the reader opens (ads-page.ts). The sites share the pages that
 // matter: each is opened once, on whichever is free. Then the reader may go on with the rest (`all`): the pages one site had
-// too little for, on the other; and those for `later`, once each too.
+// too little for, on the other; and those for `later`, once each too. A page that a site does not have, or that shows no car
+// there, is remembered: it is not opened again for days.
 //
 // Nothing is clicked on the pages. A site that refuses one, or asks for a check, is left alone at once, for hours; the next
 // time, its pages come half as often.
 
 import { marketPages } from '../lib/market.ts';
-import type { AdSite, AdsPage } from './ads.ts';
+import { noneOf, type AdSite, type AdsPage } from './ads.ts';
 
 /** A model and a year whose ads would serve this many of the auctions' cars (server/src/ads.ts WantedPage). */
 export interface GatherPage {
@@ -38,14 +39,15 @@ export const PACE_MOST_MS = 60_000;
 export const LATE_MS = 45_000;
 export const DOWN_MS = 4 * 60_000;
 /** Pages in a row that do not come, or that show no car, before the site is left: YallaMotor's stall now and then, and the
- *  cars with no price are often of a model that is rare. */
+ *  models never seen for sale come one after the other, at the end of the list. */
 const LATE_MOST = 5;
-const EMPTY_MOST = 25;
+const EMPTY_MOST = 40;
 /** The pages of a site in one go; the reader may ask for more. */
 export const PAGES_MOST = 400;
-/** A page opened is not opened again for this long: its ads hardly change in the meantime. One that did not come may be, the
- *  next time the reader asks, this long after. */
+/** A page opened is not opened again for this long: its ads hardly change in the meantime. One the site does not have is left
+ *  for longer; one that did not come may be opened the next time the reader asks, this long after. */
 export const AGAIN_MS = 3 * 86_400_000;
+export const NO_PAGE_MS = 14 * 86_400_000;
 export const MISSED_MS = 30 * 60_000;
 /** A site that refused a page after it gave some is left alone for this long. */
 export const REST_MS = 6 * 3_600_000;
@@ -98,8 +100,9 @@ export interface Gathering {
   sites: Record<AdSite, SiteRun>;
 }
 
-/** When each page was last opened, by its address. */
-export type Gathered = Record<string, number>;
+/** The pages opened lately, by their address: when, for one whose ads Raynlens has; for one that gave nothing, how long that
+ *  site is not asked for it again: the other may have what it lacks. */
+export type Gathered = Record<string, number | { until: number }>;
 /** The sites left alone after a refusal, and until when. */
 export type Resting = Partial<Record<AdSite, number>>;
 /** How far apart their pages come since. */
@@ -112,9 +115,22 @@ export const addressOn = (site: AdSite, { make, model, year }: GatherPage): stri
 
 export const otherOf = (site: AdSite): AdSite => (site === 'dubizzle' ? 'yallamotor' : 'dubizzle');
 
-/** What the extension keeps of the pages it opened, those of long ago left out. */
+/** What the extension keeps of the pages it opened, those that may be opened again left out. */
 export const lately = (kept: unknown, now: number): Gathered =>
-  Object.fromEntries(Object.entries(kept && typeof kept === 'object' ? (kept as Gathered) : {}).filter(([, at]) => typeof at === 'number' && now - at < AGAIN_MS && at <= now));
+  Object.fromEntries(
+    Object.entries(kept && typeof kept === 'object' ? (kept as Gathered) : {}).filter(([, was]) => {
+      if (typeof was === 'number') return was <= now && now - was < AGAIN_MS;
+      const until = was && typeof was === 'object' ? was.until : null;
+      return typeof until === 'number' && until > now && until - now <= NO_PAGE_MS;
+    }),
+  );
+
+/** What to keep of a page now that it is read; null while it is not, or when the site did not give it. */
+export function readOf(news: AdsPage, now: number): Gathered[string] | null {
+  if (news.state === 'missing') return { until: now + NO_PAGE_MS };
+  if (news.state !== 'done' && news.state !== 'none') return null;
+  return noneOf(news) ? { until: now + AGAIN_MS } : now;
+}
 
 /** A site left alone still, and until when; null when it may be opened. The computer's clock may have been put back since. */
 export const restOf = (kept: unknown, site: AdSite, now: number): number | null => {
@@ -153,14 +169,23 @@ const FOLLOWED_MS = 5 * 60_000;
 
 type Listed = Pick<Gathering, 'pages' | 'later' | 'all'>;
 
+/** Neither site opened it lately. */
+const isFresh = (p: GatherPage, opened: Gathered) => SITES.every((s) => !(addressOn(s, p) in opened));
+
+/** The other site opened it, this one did not: whether its cars wait all the same is known once the values followed (`sure`),
+ *  at once when it gave nothing there. Null when it is not so. */
+function otherHad(site: AdSite, p: GatherPage, opened: Gathered, now: number): { sure: boolean } | null {
+  const there = opened[addressOn(otherOf(site), p)];
+  if (there === undefined || addressOn(site, p) in opened) return null;
+  return { sure: typeof there !== 'number' || now - there >= FOLLOWED_MS };
+}
+
 /** The next page to open on a site: the first that matters and that neither opened lately. When the reader goes on with the
- *  rest: then the first the other opened, whose cars wait all the same now that the values followed; then those for later that
- *  neither opened. Null when none is left. */
+ *  rest: then the first the other had too little for, or nothing; then those for later that neither opened. Null when none is
+ *  left. */
 export function nextOn(site: AdSite, { pages, later, all }: Listed, opened: Gathered, now: number): GatherPage | null {
-  const other = otherOf(site);
-  const fresh = (p: GatherPage) => !(addressOn(site, p) in opened) && !(addressOn(other, p) in opened);
-  const again = (p: GatherPage) => !(addressOn(site, p) in opened) && now - (opened[addressOn(other, p)] ?? now) >= FOLLOWED_MS;
-  return pages.find(fresh) ?? (all ? (pages.find(again) ?? later.find(fresh)) : null) ?? null;
+  const fresh = (p: GatherPage) => isFresh(p, opened);
+  return pages.find(fresh) ?? (all ? (pages.find((p) => otherHad(site, p, opened, now)?.sure) ?? later.find(fresh)) : null) ?? null;
 }
 
 /** What the page of a site's tab says of itself (ads-page.ts): read, the next one may come. */
@@ -169,7 +194,7 @@ export function heard(site: SiteRun, news: AdsPage): SiteRun {
   if (news.state === 'down') return site.down ? site : { ...site, down: true };
   if (news.state === 'off') return { ...site, end: 'stopped' };
   if (news.state === 'refused') return { ...site, end: 'refused' };
-  const empty = news.taken ? 0 : site.empty + 1;
+  const empty = noneOf(news) ? site.empty + 1 : 0;
   return {
     ...site, page: null, doc: news.doc, down: false, late: 0, empty,
     pages: site.pages + 1, ads: site.ads + news.fresh, end: empty >= EMPTY_MOST ? 'empty' : null,
@@ -200,15 +225,15 @@ export type Going = readonly { site: AdSite; pace: number }[];
  * nothing left. The sites go on side by side, each at its pace, as nextOn has them.
  */
 export function leftOn(going: Going, { pages, later, all }: Listed, opened: Gathered, now: number): { pages: number; minutes: number } {
-  const fresh = (p: GatherPage) => SITES.every((s) => !(addressOn(s, p) in opened));
+  const fresh = (p: GatherPage) => isFresh(p, opened);
   let first = pages.filter(fresh).length;
   let last = all ? later.filter(fresh).length : 0;
   const again: Record<AdSite, number> = { dubizzle: 0, yallamotor: 0 };
   if (all) {
     for (const p of pages) {
       for (const s of SITES) {
-        const there = opened[addressOn(otherOf(s), p)];
-        if (there !== undefined && !(addressOn(s, p) in opened)) again[s] += now - there < FOLLOWED_MS ? TWICE : 1;
+        const had = otherHad(s, p, opened, now);
+        if (had) again[s] += had.sure ? 1 : TWICE;
       }
     }
   }

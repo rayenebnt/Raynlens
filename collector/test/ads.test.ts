@@ -90,6 +90,10 @@ test('the model as the other sites write it, the engine being in the trim', () =
     ['ford/f-series-pickup', 'F150 Lariat', 'F 150'],
     ['toyota/land-cruiser', 'GXR', 'LAND CRUISER'],
     ['nissan/patrol', 'Super Safari', 'PATROL SAFARI'],
+    ['subaru/wrx', 'STI', 'WRX STI'],
+    ['subaru/wrx', 'Premium', 'WRX'],
+    ['mercedes-benz/gla', 'GLA 250 4MATIC', 'GLA 250'],
+    ['bmw/4-series-coupe', '430i M Sport', '430I'],
   ];
   for (const [path, trim, model] of cars) assert.equal(of(path, trim), model, `${path} ${trim}`);
   assert.equal(engineModel('lexus', 'es-350', ''), 'es-350', 'YallaMotor files the Lexus by engine');
