@@ -108,11 +108,14 @@ export const restOf = (kept: unknown, site: AdSite, now: number): number | null 
 
 const none: SiteRun = { tab: null, page: null, at: 0, doc: '', down: false, pages: 0, ads: 0, late: 0, empty: 0, end: null };
 
-/** The reader asks for all the ads: on both sites, but one that is left alone. `list`: null when the server does not answer. */
+/** The reader asks for all the ads: on both sites, but one that is left alone. They take turns, so that their pages do not load
+ *  at the same time. `list`: null when the server does not answer. */
 export function begin(list: ToGather | null, rest: unknown, now: number): Gathering {
   const site = (s: AdSite): SiteRun => ({ ...none, end: list === null ? 'server' : restOf(rest, s, now) !== null ? 'refused' : null });
   const { cars, pages } = list ?? { cars: 0, pages: [] };
-  return overAt({ from: now, over: null, waited: cars, cars, pages, listed: list ? now : 0, sites: { dubizzle: site('dubizzle'), yallamotor: site('yallamotor') } }, now);
+  const dubizzle = site('dubizzle');
+  const yallamotor = { ...site('yallamotor'), at: dubizzle.end ? 0 : now - PACE_MS / 2 };
+  return overAt({ from: now, over: null, waited: cars, cars, pages, listed: list ? now : 0, sites: { dubizzle, yallamotor } }, now);
 }
 
 /** Over once both sites are. */

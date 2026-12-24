@@ -97,6 +97,10 @@ test('when to look at a site again', () => {
 test('it begins on both sites, but one that refused a page lately, and ends when both do', () => {
   const g = begin(LIST, null, NOW);
   assert.deepEqual([g.over, g.waited, g.cars, g.sites.dubizzle.end, g.sites.yallamotor.end], [null, 9, 9, null, null]);
+  // In turn: the second site half a pace after the first, at once when it is alone.
+  assert.ok(nextLookAt(g.sites.dubizzle)! <= NOW);
+  assert.equal(nextLookAt(g.sites.yallamotor), NOW + PACE_MS / 2);
+  assert.ok(nextLookAt(begin(LIST, { dubizzle: NOW + 60_000 }, NOW).sites.yallamotor)! <= NOW);
   const rest = { yallamotor: NOW + 60_000 };
   assert.equal(restOf(rest, 'yallamotor', NOW), NOW + 60_000);
   assert.equal(restOf(rest, 'dubizzle', NOW), null);
