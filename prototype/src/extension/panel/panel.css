@@ -269,7 +269,7 @@
   font-weight: 600;
   white-space: nowrap;
 }
-/* the one button that gathers them all (Gather.tsx): before, while it goes on, and after; on the other sites, a line */
+/* the one button that gathers them (Gather.tsx): before, while it goes on, and after; on the other sites, a line */
 .xp-ga {
   display: grid;
   gap: 10px;

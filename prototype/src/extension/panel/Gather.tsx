@@ -1,15 +1,15 @@
 /// <reference types="chrome" />
-// The one button that gathers the ads of dubizzle and YallaMotor for all the auction cars that wait for some (../gather.ts), in
-// the panel: what it does and about how long it takes; while it goes on (../gatherer.ts), the pages opened, the ads added and
-// the way to stop it; then what it brought. A line tells of it on the other sites' pages.
+// The one button that gathers the ads of dubizzle and YallaMotor for the auction cars that wait for some (../gather.ts), in the
+// panel: what it does and about how long it takes; while it goes on (../gatherer.ts), the pages opened, the ads added and the
+// way to stop it; then what it brought, and the way to go on with the other cars. A line tells of it on the other sites' pages.
 
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/bits';
 import { useApp } from '../../lib/app';
 import { EXTENSION_SERVER, RESALE_NAMES } from '../../lib/snapshot';
 import { useEvery } from '../../lib/time';
-import { lately, leftOn, paceOf, restOf, SITES, totalOf, type Gathered, type Gathering, type ToGather } from '../gather';
-import { ADS_OFF_KEY, GATHERED_KEY, GATHERING_KEY, RESTING_KEY } from '../keep';
+import { goingOn, lately, leftOn, paceFor, restOf, SITES, totalOf, type Gathered, type Gathering, type ToGather } from '../gather';
+import { ADS_OFF_KEY, GATHERED_KEY, GATHERING_KEY, PACES_KEY, RESTING_KEY } from '../keep';
 import type { Message } from '../messages';
 
 /** What it brought is told for this long once it is over. */
@@ -17,11 +17,13 @@ const TOLD_MS = 30 * 60_000;
 /** A click the worker says nothing of may be made again after this long: it may wait for the server until then. */
 const ASKED_MS = 12_000;
 
-/** Where it stands, as the worker keeps it; the pages opened lately, the sites left alone, and whether the reading is off. */
+/** Where it stands, as the worker keeps it; the pages opened lately, the sites left alone after a refusal and how far apart
+ *  their pages come since, and whether the reading is off. */
 interface Kept {
   g: Gathering | null;
   opened: Gathered;
   rest: unknown;
+  paces: unknown;
   off: boolean;
 }
 
@@ -31,11 +33,11 @@ function useGathering(): Kept | null {
     let on = true;
     const read = async () => {
       const [local, session] = await Promise.all([
-        chrome.storage.local.get([GATHERED_KEY, RESTING_KEY, ADS_OFF_KEY]),
+        chrome.storage.local.get([GATHERED_KEY, RESTING_KEY, PACES_KEY, ADS_OFF_KEY]),
         chrome.storage.session.get(GATHERING_KEY),
       ]);
       const g = (session[GATHERING_KEY] as Gathering | undefined) ?? null;
-      if (on) setKept({ g, opened: lately(local[GATHERED_KEY], Date.now()), rest: local[RESTING_KEY], off: local[ADS_OFF_KEY] === true });
+      if (on) setKept({ g, opened: lately(local[GATHERED_KEY], Date.now()), rest: local[RESTING_KEY], paces: local[PACES_KEY], off: local[ADS_OFF_KEY] === true });
     };
     const onChange = (changes: Record<string, unknown>) => {
       if ([GATHERED_KEY, RESTING_KEY, ADS_OFF_KEY, GATHERING_KEY].some((k) => k in changes)) void read().catch(() => {});
@@ -53,10 +55,10 @@ function useGathering(): Kept | null {
 /** A time to come is a guess: to five minutes, past twenty. */
 const about = (minutes: number) => (minutes > 20 ? Math.round(minutes / 5) * 5 : Math.max(1, minutes));
 
-/** The tabs open in the panel's own window. */
-async function ask(on: boolean) {
+/** The tabs open in the panel's own window. `all`: the other cars too, not only those that matter first. */
+async function ask(on: boolean, all = false) {
   const { id } = await chrome.windows.getCurrent();
-  const m: Message = { type: 'rl:gather', on, window: id };
+  const m: Message = { type: 'rl:gather', on, all, window: id };
   void chrome.runtime.sendMessage(m).catch(() => {});
 }
 
@@ -76,12 +78,12 @@ export function Gather({ list }: { list: (ToGather & { at: number }) | null }) {
   }, [asked]);
   const g = last && (last.over === null || now - last.over < TOLD_MS) ? last : null;
   if (!EXTENSION_SERVER || !kept || kept.off) return null;
-  const { opened, rest } = kept;
+  const { opened, rest, paces } = kept;
 
   if (g && g.over === null) {
-    const { sites, pace } = paceOf(g, now);
+    const going = goingOn(g, now);
     const done = totalOf(g);
-    const left = leftOn(sites, g.pages, opened, now, pace);
+    const left = leftOn(going, g, opened, now);
     const all = done.pages + left.pages;
     return (
       <section className="xp-ga is-on" aria-labelledby="xp-ga-t">
@@ -93,7 +95,7 @@ export function Gather({ list }: { list: (ToGather & { at: number }) | null }) {
         </span>
         <p className="xp-ga__n num">{t('ga.on', { p: f.num(done.pages), n: f.num(done.ads) })}</p>
         <Sites g={g} rest={rest} now={now} />
-        <p className="xp-ga__sub">{t('ga.left', { n: about(left.minutes), s: sites.length })}</p>
+        <p className="xp-ga__sub">{t('ga.left', { n: about(left.minutes), s: going.length })}</p>
         <button type="button" className="btn btn--line" onClick={() => void ask(false)}>
           {t('ga.stop')}
         </button>
@@ -103,11 +105,14 @@ export function Gather({ list }: { list: (ToGather & { at: number }) | null }) {
 
   // Over, or not asked for yet: the latest list, the worker's or the panel's.
   const from = last && last.listed > (list?.at ?? 0) ? last : list;
-  const sites = SITES.filter((s) => restOf(rest, s, now) === null);
-  const left = from && leftOn(sites, from.pages, opened, now);
-  // What it brought: nothing to tell of when it never read a page.
+  const going = SITES.filter((s) => restOf(rest, s, now) === null).map((s) => ({ site: s, pace: paceFor(paces, s) }));
+  // The pages that matter first; once they were all opened, the rest.
+  const first = from && leftOn(going, { ...from, all: false }, opened, now);
+  const all = first?.pages === 0;
+  const left = from && all ? leftOn(going, { ...from, all }, opened, now) : first;
+  // What it brought: nothing to tell of when it never read a page. A site is done when no page was left to open.
   const told = g && totalOf(g).pages > 0 ? g : null;
-  const whole = told !== null && SITES.every((s) => told.sites[s].end === 'done');
+  const whole = told !== null && SITES.some((s) => told.sites[s].end === 'done');
   if (!g && !from) return null;
   return (
     <section className="xp-ga" aria-labelledby="xp-ga-t">
@@ -121,26 +126,24 @@ export function Gather({ list }: { list: (ToGather & { at: number }) | null }) {
           {told.cars < told.waited && t('ga.cars', { a: f.num(told.waited), b: f.num(told.cars) })}
         </p>
       ) : (
-        <p className="xp-ga__sub">{t('ga.d')}</p>
+        <p className="xp-ga__sub">{t(!all || !going.length ? 'ga.d' : left?.pages ? 'ga.upto' : 'ga.nothing')}</p>
       )}
       <Sites g={g} rest={rest} now={now} />
-      {left && left.pages > 0 && sites.length > 0 ? (
+      {left && left.pages > 0 && (
         <>
           <button
             type="button"
-            className="btn btn--pri"
+            className={`btn ${all ? 'btn--line' : 'btn--pri'}`}
             disabled={asked}
             onClick={() => {
               setAsked(true);
-              void ask(true);
+              void ask(true, all);
             }}
           >
-            {t(told && !whole ? 'ga.again' : 'ga.go')}
+            {t(all ? 'ga.more' : told && !whole ? 'ga.again' : 'ga.go')}
           </button>
-          <p className="xp-ga__sub">{t('ga.time', { n: about(left.minutes), s: sites.length })}</p>
+          <p className="xp-ga__sub">{t('ga.time', { n: about(left.minutes), s: going.length })}</p>
         </>
-      ) : (
-        !told && left?.pages === 0 && sites.length > 0 && <p className="xp-ga__sub">{t('ga.nothing')}</p>
       )}
     </section>
   );

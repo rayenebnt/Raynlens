@@ -7,7 +7,7 @@
 // In a house's live room, the server is told which car is on the block, the highest bid on it, the next ones and the sale's
 // pauses, for its site to follow the hall (hall.ts); as a sale in the hall starts, a notification leads to that room
 // (reminder.ts). On dubizzle and YallaMotor, the server is sent what the ads of the open page say of their cars (ads.ts), to
-// compare the auctions' cars with them; once the reader asks for them all in one click, the pages open one after the other in
+// compare the auctions' cars with them; once the reader asks for those missing in one click, the pages open one after the other in
 // tabs of their own (gatherer.ts). Nothing about the reader leaves the browser: neither which lots of the sale they look at,
 // nor anything a site's page says of them.
 
@@ -194,7 +194,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     }
     return true;
   }
-  if (msg.type === 'rl:gather') gather(msg.on === true, typeof msg.window === 'number' ? msg.window : undefined);
+  if (msg.type === 'rl:gather') gather(msg.on === true, msg.all === true, typeof msg.window === 'number' ? msg.window : undefined);
   if (msg.type === 'rl:page' && msg.page && tabId !== undefined) {
     if (msg.page.kind === 'ads') gathered(tabId, msg.page);
     void showOnButton(tabId, msg.page);

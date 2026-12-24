@@ -4,7 +4,7 @@
 // itself. Pages that show no used cars are left alone.
 //
 // It only reads: nothing is clicked, and nothing is looked at of the visitor, nor of who sells. The side panel turns it off.
-// The pages come from the visitor, or from the worker once they asked for all the ads in one click (gatherer.ts), which this
+// The pages come from the visitor, or from the worker once they asked for the ads in one click (gatherer.ts), which this
 // script tells when the page is read, and when the site did not give it.
 
 import css from './ads-page.css?inline';

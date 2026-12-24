@@ -5,12 +5,12 @@
 // (ads-page.ts), never sooner than its pace. The button stops it, and so does closing its tabs. Where it stands is kept in the
 // browser's session, for the panel to show it and for the worker, which the browser puts to sleep, to go on from there.
 
-import { ADS_OFF_KEY, GATHERED_KEY, GATHERING_KEY, RESTING_KEY } from './keep';
+import { ADS_OFF_KEY, GATHERED_KEY, GATHERING_KEY, PACES_KEY, RESTING_KEY } from './keep';
 import {
-  addressOn, begin, heard, lately, LIST_MS, listOf, nextLookAt, nextOn, overAt, PACE_MS, PAGES_MOST, REST_MS, SITES, waited,
-  type Gathered, type Gathering, type Resting, type SiteEnd, type SiteRun, type ToGather,
+  addressOn, AGAIN_MS, begin, heard, lately, LIST_MS, listOf, MISSED_MS, nextLookAt, nextOn, overAt, PAGES_MOST, REST_MS, SITES, slower, waited,
+  type Gathered, type Gathering, type Paces, type Resting, type SiteEnd, type SiteRun, type ToGather,
 } from './gather';
-import type { AdSite, AdsPage } from './ads';
+import { adPageOf, type AdSite, type AdsPage } from './ads';
 import { EXTENSION_SERVER, keyHeaders } from '../lib/snapshot';
 
 /** It wakes a worker put to sleep, should a page say nothing. */
@@ -45,32 +45,40 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** Goes on from there: gives up a page that does not come, opens the next one of each site when its time has come, closes the
  *  tab of a site that is over, and says when to look again. */
 async function go(g: Gathering): Promise<void> {
-  const local = await chrome.storage.local.get([GATHERED_KEY, RESTING_KEY]);
+  const local = await chrome.storage.local.get([GATHERED_KEY, RESTING_KEY, PACES_KEY]);
   const opened = lately(local[GATHERED_KEY], Date.now());
   const rest: Resting = { ...(local[RESTING_KEY] as Resting | undefined) };
+  const paces: Paces = { ...(local[PACES_KEY] as Paces | undefined) };
   const tabs: number[] = [];
   if (g.over === null && Date.now() - g.listed > LIST_MS) g = await listed(g);
   for (const site of SITES) {
+    const { page: asked } = g.sites[site];
     let run = waited(g.sites[site], Date.now());
-    if (!run.end && run.page === null && run.at + PACE_MS <= Date.now()) {
-      // What the other site's ads already serve may be off the list by now, and the cars of a new sale on it.
-      if (!nextOn(site, g.pages, opened) && Date.now() - g.listed > LISTED_MS) g = await listed(g);
-      const page = run.pages < PAGES_MOST ? nextOn(site, g.pages, opened) : null;
-      run = page ? await open(run, addressOn(site, page), g, opened) : { ...run, end: 'done' };
+    // It did not come: it may be opened again another time.
+    if (asked !== null && run.page === null) opened[asked] = Date.now() - AGAIN_MS + MISSED_MS;
+    if (!run.end && run.page === null) {
+      // What the ads of the other site already serve may be off the list by now, and the cars of a new sale on it.
+      if (!nextOn(site, g, opened, Date.now()) && Date.now() - g.listed > LISTED_MS) g = await listed(g);
+      const page = run.pages < PAGES_MOST ? nextOn(site, g, opened, Date.now()) : null;
+      if (!page) run = { ...run, end: 'done' };
+      else if (run.at + run.pace <= Date.now()) run = await open(run, addressOn(site, page), g, opened);
     }
     if (run.end) {
       // Its last page was not read: it is still to be opened.
       if (run.page) delete opened[run.page];
       if (run.tab !== null) {
         tabs.push(run.tab);
-        if (run.end === 'refused' && run.pages) rest[site] = Date.now() + REST_MS;
+        if (run.end === 'refused' && run.pages) {
+          rest[site] = Date.now() + REST_MS;
+          paces[site] = slower(run.pace);
+        }
       }
       run = { ...run, tab: null, page: null };
     }
     g = put(g, site, run);
   }
   g = overAt(g, Date.now());
-  await chrome.storage.local.set({ [GATHERED_KEY]: opened, [RESTING_KEY]: rest });
+  await chrome.storage.local.set({ [GATHERED_KEY]: opened, [RESTING_KEY]: rest, [PACES_KEY]: paces });
   await keep(g);
   for (const tab of tabs) await chrome.tabs.remove(tab).catch(() => {});
   await watch(g);
@@ -126,24 +134,28 @@ async function end(why: SiteEnd): Promise<void> {
   await go(SITES.reduce((of, s) => (of.sites[s].end ? of : put(of, s, { ...of.sites[s], end: why })), g));
 }
 
-/** The panel's button: all the ads, in tabs of this window; or stop. */
-export function gather(on: boolean, window?: number): void {
+/** The panel's button: the ads that matter first, or all of them, in tabs of this window; or stop. */
+export function gather(on: boolean, all: boolean, window?: number): void {
   void inTurn(async () => {
     if (!on) return end('stopped');
     const g = await now();
     if (g?.over === null) return;
-    const [list, local] = await Promise.all([readList(), chrome.storage.local.get([RESTING_KEY, ADS_OFF_KEY])]);
+    const [list, local] = await Promise.all([readList(), chrome.storage.local.get([RESTING_KEY, PACES_KEY, ADS_OFF_KEY])]);
     if (local[ADS_OFF_KEY] === true) return;
-    await go({ ...begin(list, local[RESTING_KEY], Date.now()), ...(window === undefined ? {} : { window }) });
+    await go({ ...begin(list, { rest: local[RESTING_KEY], paces: local[PACES_KEY], all }, Date.now()), ...(window === undefined ? {} : { window }) });
   });
 }
 
-/** What a page of the two sites says of itself, in whatever tab. */
+/** What a page of the two sites says of itself, in whatever tab. A list the reader opened there is not opened again either. */
 export function gathered(tabId: number, news: AdsPage): void {
   void inTurn(async () => {
     const g = await now();
     const site = g?.over === null ? SITES.find((s) => g.sites[s].tab === tabId) : undefined;
-    if (!g || !site) return;
+    if (!g || !site) {
+      if (news.state !== 'done' || adPageOf(news.url) !== 'list') return;
+      const opened = lately((await chrome.storage.local.get(GATHERED_KEY))[GATHERED_KEY], Date.now());
+      return chrome.storage.local.set({ [GATHERED_KEY]: { ...opened, [news.url]: Date.now() } });
+    }
     const run = heard(g.sites[site], news);
     if (run !== g.sites[site]) await go(put(g, site, run));
   });

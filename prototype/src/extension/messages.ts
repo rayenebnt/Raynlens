@@ -83,9 +83,9 @@ export type Message =
   /** Content script → worker: the ads of the page of dubizzle or YallaMotor (ads.ts), for the Raynlens server. Its answer: what the
    *  server says of them (AdsTaken), or null when it does not answer. */
   | { type: 'rl:ads'; ads: AdSeen[] }
-  /** Panel → worker: gather all the ads the auctions' cars wait for, on dubizzle and YallaMotor, in tabs of this window
-   *  (gather.ts), or stop. */
-  | { type: 'rl:gather'; on: boolean; window?: number }
+  /** Panel → worker: gather the ads the auctions' cars wait for, on dubizzle and YallaMotor, in tabs of this window, those that
+   *  matter first or `all` of them (gather.ts); or stop. */
+  | { type: 'rl:gather'; on: boolean; all?: boolean; window?: number }
   /** Content script → worker: answer in this long (ms). A tab that is not in view has its own timers held back. */
   | { type: 'rl:wake'; ms: number }
   /** Content script → worker: open the side panel beside this tab (a click on the Raynlens box), on what `ask` says. */
