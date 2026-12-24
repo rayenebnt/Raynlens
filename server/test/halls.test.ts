@@ -5,7 +5,7 @@ import type { MhCar } from '../../collector/src/marhaba.ts';
 import { openStore, type Store } from '../../collector/src/store.ts';
 import { createFeed } from '../src/feed.ts';
 import { hallTeller } from '../../prototype/src/extension/hall.ts';
-import type { Room } from '../../prototype/src/extension/room.ts';
+import { countdownIn, isPrayer, pauseEnd, type Pause, type Room } from '../../prototype/src/extension/room.ts';
 import { blocksOf, createHalls, NEWS_MS, type Block, type HallNow } from '../src/halls.ts';
 
 const BEFORE = '2026-12-18T10:00:00.000Z';
@@ -110,6 +110,12 @@ test('what a room says is read with care', () => {
       { branch: 'ACA - Ind 2', lane: 'lane-a', run: 19, lot: 900001, age: 700, bid: 21_000, bidAge: 90_000 },
     ],
   });
+  const paused = (pause: unknown) => blocksOf({ house: 'mh', blocks: [{ run: 1, age: 0, pause }] })!.blocks[0]!;
+  assert.equal('pause' in paused(undefined), false, 'an extension that does not say it yet');
+  assert.equal('pause' in paused('Prayer Break'), false);
+  assert.equal(paused(null).pause, null);
+  assert.deepEqual(paused({ prayer: true, left: 750_000, age: 1_500, words: 'Prayer Break' }).pause, { prayer: true, left: 750_000, age: 1_500 });
+  assert.deepEqual(paused({ prayer: 'yes', left: -1, age: 'x' }).pause, { prayer: false, left: null, age: 0 });
   assert.deepEqual(said, {
     house: 'mh',
     page: 'k3x9ab',
@@ -280,7 +286,7 @@ test('from the room to the site: a bid a second at most, the last one always, an
   const teller = hallTeller();
   let sent = 0;
   const room = (run: number, name: string, year: number, amount: number | null): Room => ({
-    branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, next: [], whole: false,
+    branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, next: [], whole: false, pause: null,
   });
   /** The page as it stands, looked at whenever the extension says, until so long after. */
   const show = (r: Room, ms: number) => {
@@ -432,6 +438,158 @@ test('with nobody in the room any more, where the sale stands is not known, and 
   again.halls.check();
   assert.deepEqual(again.told.at(-1), []);
   assert.equal(again.halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014)]), 0, 'and no room can bring it back');
+  store.close();
+});
+
+test('a pause as a room words it, and the end its countdown gives', () => {
+  for (const words of ['Prayer Break', 'PRAYER TIME', 'Break for salah', 'استراحة الصلاة']) assert.equal(isPrayer(words), true, words);
+  for (const words of ['Lunch Break', 'Auction Paused', 'Short spray', '']) assert.equal(isPrayer(words), false, words);
+  assert.equal(countdownIn('12:30'), 750_000);
+  assert.equal(countdownIn(' ١٢:٣٠ '), 750_000);
+  assert.equal(countdownIn('75:00'), 75 * MIN);
+  for (const text of ['8', '08:60', '01:12:30', 'Resume In: 12:30', '']) assert.equal(countdownIn(text), null, text);
+
+  const t = START;
+  const end = pauseEnd(null, 750_000, t)!;
+  assert.equal(end, t + 750_000);
+  // Read again and again, a little sooner or later: the same end.
+  assert.equal(pauseEnd(end, 749_000, t + 1_900), end);
+  assert.equal(pauseEnd(end, 742_000, t + 7_100), end);
+  assert.equal(pauseEnd(end, 722_000, t + 80_000), end, 'the countdown of a hidden tab runs late');
+  // The house changes it.
+  assert.equal(pauseEnd(end, 20 * MIN, t + MIN), t + 21 * MIN);
+  assert.equal(pauseEnd(end, 60_000, t + MIN), t + 2 * MIN);
+  // The last ten seconds, then the room turns round from ten to one: the end stays, and passes.
+  assert.equal(pauseEnd(end, 4_000, end - 4_000), end);
+  assert.equal(pauseEnd(end, 9_000, end + 3 * MIN), end);
+  // A pause with no end shows that countdown too: it says nothing.
+  assert.equal(pauseEnd(null, 7_000, t), null);
+  assert.equal(pauseEnd(end, 7_000, t + MIN), null, 'the end known before is not that one any more');
+  // A new end after the one that passed.
+  assert.equal(pauseEnd(end, 5 * MIN, end + MIN), end + 6 * MIN);
+});
+
+/** The pauses the site was told, as [for the prayer, minutes until the end], null while the sale goes on. */
+const pausesOf = (told: HallNow[][], from: number) =>
+  told.map((h) => h[0]?.pause ?? null).map((p) => p && [p.prayer, p.until === null ? null : Math.round((Date.parse(p.until) - from) / 1_000)]);
+
+test('a pause of the sale, from the room to the site: at once, with its end, and the sale is not lost meanwhile', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls, told } = make();
+  const teller = hallTeller();
+  const from = clock.at;
+  const show = (run: number, name: string, year: number, amount: number | null, pause: Pause | null, ms: number) => {
+    const r: Room = { branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, next: [], whole: false, pause };
+    const end = clock.at + ms;
+    for (;;) {
+      const { tell, again } = teller.look([r], clock.at);
+      if (tell) {
+        const said = blocksOf(JSON.parse(JSON.stringify({ house: 'mh', page: 'a', blocks: tell })))!;
+        halls.report(said.house, said.blocks, said.page);
+      }
+      halls.check();
+      if (again === null || clock.at + again > end) break;
+      clock.at += Math.max(1, again);
+    }
+    clock.at = end;
+    halls.check();
+  };
+  show(14, 'NISSAN ROGUE', 2016, 12_000, null, MIN);
+  assert.deepEqual(pausesOf(told, from).at(-1), null);
+  const events = told.length;
+  // Fifteen minutes: longer than a still room is believed.
+  const until = clock.at + 15 * MIN;
+  show(14, 'NISSAN ROGUE', 2016, 12_000, { prayer: true, until }, 14 * MIN);
+  assert.equal(told.length, events + 1, 'said once, however long it lasts');
+  assert.deepEqual(pausesOf(told, from).at(-1), [true, 16 * 60]);
+  assert.equal(halls.now()[0]!.lost, false);
+  // The room is a little late to resume; then the sale goes on with the same car.
+  show(14, 'NISSAN ROGUE', 2016, 12_000, { prayer: true, until }, 3 * MIN);
+  assert.equal(told.length, events + 1);
+  show(14, 'NISSAN ROGUE', 2016, 12_000, null, 1_000);
+  assert.deepEqual(pausesOf(told, from).at(-1), null);
+  assert.equal(told.length, events + 2);
+  assert.equal(halls.now()[0]!.lost, false);
+
+  // A pause without an end, then one that a page forgot to leave: after a while it is not believed any more.
+  show(15, 'TOYOTA CAMRY', 2014, 8_000, { prayer: false, until: null }, 20 * MIN);
+  assert.deepEqual([pausesOf(told, from).at(-1), halls.now()[0]!.lost, halls.now()[0]!.id], [[false, null], false, 2]);
+  show(15, 'TOYOTA CAMRY', 2014, 8_000, { prayer: false, until: null }, 40 * MIN);
+  assert.deepEqual([halls.now()[0]!.pause, halls.now()[0]!.lost], [null, true]);
+  halls.stop();
+  store.close();
+});
+
+test('a pause seen by several people: one page cannot bring it back, nor end it before the others', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls, told } = make();
+  const from = clock.at;
+  const say = (page: string, pause: Block['pause'], over: Partial<Block> = {}, run = 14) =>
+    halls.report('mh', [run === 14 ? block(14, 'NISSAN ROGUE', 2016, clock.at - from, { ...(pause !== undefined && { pause }), ...over }) : block(run, 'TOYOTA CAMRY', 2014, 0, { ...(pause !== undefined && { pause }), ...over })], page);
+  const now = () => pausesOf([halls.now()], from)[0];
+  say('a', null);
+  say('b', null);
+  clock.at += MIN;
+  say('a', { prayer: true, left: 10 * MIN, age: 0 });
+  assert.deepEqual(now(), [true, 660]);
+  // Another page has not shown it yet, a third has an extension that knows nothing of pauses, a fourth reads its end late.
+  say('b', null);
+  say('old', undefined, { bid: 9_000, bidAge: 500 });
+  assert.deepEqual(now(), [true, 660], 'a bid of the last second before it');
+  const events = told.length;
+  clock.at += 2_000;
+  say('b', { prayer: true, left: 10 * MIN, age: 0 });
+  say('c', { prayer: true, left: null, age: 0 });
+  say('d', { prayer: true, left: 11 * MIN, age: 0 });
+  assert.deepEqual([now(), told.length], [[true, 660], events]);
+  // The house makes it longer.
+  clock.at += MIN;
+  say('b', { prayer: true, left: 20 * MIN, age: MIN });
+  assert.deepEqual(now(), [true, 122 + 20 * 60]);
+  // It resumes: the first page to say so is believed, one that stopped following the sale is not listened to.
+  clock.at += 3 * MIN;
+  say('a', null);
+  assert.equal(now(), null);
+  say('d', { prayer: true, left: 7 * MIN, age: 4 * MIN });
+  assert.equal(now(), null);
+  assert.equal(told.length, events + 2);
+
+  // The next pause; everyone leaves the room: it lasts until the end it gave, then nobody follows the sale.
+  clock.at += 30 * MIN;
+  say('a', { prayer: false, left: 5 * MIN, age: 0 });
+  clock.at += 3 * MIN;
+  halls.check();
+  assert.deepEqual([halls.now()[0]!.lost, halls.now()[0]!.pause?.prayer], [true, false]);
+  clock.at += 3 * MIN;
+  halls.check();
+  assert.deepEqual([halls.now()[0]!.lost, halls.now()[0]!.pause], [true, null]);
+
+  // Again; the page is opened anew after it: its word counts once the first is gone. So does a bid made since, or the next car,
+  // even from an extension that knows nothing of pauses.
+  say('a', { prayer: true, left: 30 * MIN, age: 0 });
+  clock.at += 20_000;
+  say('e', null);
+  assert.notEqual(now(), null);
+  clock.at += 80_000;
+  say('e', null);
+  assert.equal(now(), null);
+  clock.at += MIN;
+  say('a', { prayer: true, left: 30 * MIN, age: 0 });
+  clock.at += MIN;
+  say('old', undefined, { bid: 9_500, bidAge: 1_000 });
+  assert.equal(now(), null);
+  clock.at += MIN;
+  say('a', { prayer: true, left: 30 * MIN, age: 0 });
+  clock.at += MIN;
+  say('old', undefined, {}, 15);
+  assert.deepEqual([now(), halls.now()[0]!.id], [null, 2]);
+  // The next car shows during the pause: it goes on.
+  clock.at += MIN;
+  halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, MIN, { pause: { prayer: true, left: 10 * MIN, age: 0 } })], 'a');
+  clock.at += 20_000;
+  halls.report('mh', [block(16, 'HONDA CIVIC', 2019, 0, { pause: { prayer: true, left: 10 * MIN - 20_000, age: 20_000 } })], 'a');
+  assert.deepEqual([halls.now()[0]!.id, halls.now()[0]!.pause?.prayer], [3, true]);
+  halls.stop();
   store.close();
 });
 

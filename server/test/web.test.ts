@@ -404,7 +404,7 @@ test('the car on the block of a hall is sent by the extension with the access co
     const res = await tell(said);
     assert.deepEqual([res.status, await res.json()], [200, { taken: 1 }]);
     assert.deepEqual((await seen())[2], { cars: { 'aq-900001': { bid: null, on: true, done: false } } });
-    await until(/event: halls\ndata: \{"halls":\[\{"house":"aq",.*"run":5,"id":900001,.*"lost":false,"next":\[\]\}\]\}\n\n/);
+    await until(/event: halls\ndata: \{"halls":\[\{"house":"aq",.*"run":5,"id":900001,.*"lost":false,"next":\[\],"pause":null\}\]\}\n\n/);
     // Its bids go to the same followers, and to who comes after.
     assert.equal((await tell(bid)).status, 200);
     await until(/event: hallbid\ndata: \{"id":"aq-900001","bid":21500\}\n\n/);

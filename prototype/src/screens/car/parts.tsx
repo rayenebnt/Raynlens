@@ -41,8 +41,9 @@ import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import type { Fmt, Lang, T } from '../../lib/i18n';
 import { BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, SpecsTag, WayTags } from '../../components/bits';
+import { pauseShort } from '../HallPause';
 import { PriceAmount } from '../list/model';
-import { hallNow, placeOf, useHalls } from '../../lib/halls';
+import { hallNow, pauseNow, placeOf, useHalls } from '../../lib/halls';
 import { useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
@@ -364,18 +365,20 @@ function HallBox({ car }: { car: Car }) {
   const halls = useHalls();
   const place = now < hallOver(h) ? placeOf(car, halls) : null;
   const at = hallNow(car.house, h, halls);
+  const pause = place && place.is !== 'past' ? pauseNow(at, now) : null;
   // Under way, and past its announced end while it may run on. Once it is over, or the car's own turn, when it was: the box
   // below says what became of the car.
-  const when =
-    place?.is === 'now'
+  const when = pause
+    ? pauseShort(pause, now, t, f)
+    : place?.is === 'now'
       ? t('hb.boxNow')
       : place?.is === 'next' && at
         ? t('hb.boxNext', { n: at.run })
         : now < h.at || now >= hallOver(h) || place?.is === 'past'
-      ? t('h.saleAt', { day: f.day(h.at), time: f.time(h.at) })
-      : now < h.endsAt
-        ? t('h.saleNow')
-        : pastEndText(h, t, f);
+          ? t('h.saleAt', { day: f.day(h.at), time: f.time(h.at) })
+          : now < h.endsAt
+            ? t('h.saleNow')
+            : pastEndText(h, t, f);
   // A countdown only in the last day before the sale; before that, the day and time.
   const soon = now < h.at && h.at - now < 86_400_000 && !place;
   return (

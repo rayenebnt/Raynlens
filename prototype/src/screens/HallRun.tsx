@@ -1,30 +1,25 @@
 import { useRef } from 'react';
 import { cx, lotHref, useApp } from '../lib/app';
 import { atMaxBid, CAR_BY_ID, hallOver, isNoBid, isUsual, isValued, maxBidOf, type Car, type Hall, type House } from '../lib/data';
-import { blockId, hallNow, placeOf, useHalls, type HallNow } from '../lib/halls';
+import { blockId, hallNow, pauseNow, placeOf, useHalls, type HallNow, type HallPause } from '../lib/halls';
 import { branchText, houseShort, priceKey } from '../lib/house';
 import { carsOfSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BidNow, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Locked } from '../components/lock';
+import { minutesOf, PauseNote, ResumeIn } from './HallPause';
 import { PriceAmount } from './list/model';
 import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles, MiniVerdict, useFlip } from './Run';
 
 // A sale in the hall, car by car, at the same time as the hall (lib/hall-now.ts): the car on the block, large, as the live
 // board shows the lot closing (Run.tsx), its bid as it is called in the hall, what it costs in all and the profit it leaves
 // at it; then the next three; then those that came up, folded, with the last bid seen on each. Before a bid is seen, the
-// card counts at the max bid. On the sales page, for each sale whose hall is followed; on a sale's page, a line in its
-// place says when it is not.
+// card counts at the max bid. During a pause of the hall, when it resumes takes the place of the time on the block. On the
+// sales page, for each sale whose hall is followed; on a sale's page, a line in its place says when it is not.
 
 const NEXT_ROWS = 3;
 const DONE_ROWS = 5;
-
-/** 0:42, 12:05: since when the car is on the block. */
-function sinceText(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-}
 
 interface Session {
   hall: Hall;
@@ -47,11 +42,12 @@ function sessionsOf(sale: Sale, halls: ReadonlyMap<string, HallNow>, now: number
     .sort((a, b) => a.hall.at - b.hall.at || a.hall.id - b.hall.id);
 }
 
-/** The run number on the block of a sale whose hall is followed now; null when none is. */
-export function useRunNow(sale: Sale): number | null {
+/** The run number on the block of a sale whose hall is followed now, null when none is; and the pause that sale is in. */
+export function useRunNow(sale: Sale): { run: number | null; pause: HallPause | null } {
   const halls = useHalls();
-  const now = useEvery(20_000);
-  return sessionsOf(sale, halls, now).find((s) => s.state && !s.state.lost)?.state?.run ?? null;
+  const now = useEvery(5_000);
+  const states = sessionsOf(sale, halls, now).flatMap((s) => s.state ?? []);
+  return { run: states.find((s) => !s.lost)?.run ?? null, pause: states.map((s) => pauseNow(s, now)).find(Boolean) ?? null };
 }
 
 /** The boards of a house's sales in the hall that day. `wait`: a line for a sale under way whose hall nobody follows. */
@@ -110,6 +106,7 @@ const passedOf = (cars: Car[], halls: ReadonlyMap<string, HallNow>): Car[] =>
 function HallBoard({ house, hall, cars, state }: { house: House; hall: Hall; cars: Car[]; state: HallNow }) {
   const { t, f } = useApp();
   const halls = useHalls();
+  const pause = pauseNow(state, useEvery(5_000));
   const id = blockId(state);
   const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
   const next = comingOf(state, cars);
@@ -126,9 +123,9 @@ function HallBoard({ house, hall, cars, state }: { house: House; hall: Hall; car
     <section className="rboard" aria-labelledby={`${key}-t`}>
       <header className="rboard__head">
         <div className="rboard__title">
-          <p className={cx('rstate', state.lost ? 'is-replay' : 'is-live')}>
-            <span className={state.lost ? 'rstate__rec' : 'live'} aria-hidden="true" />
-            {t(state.lost ? 'hb.lost' : 'run.live')}
+          <p className={cx('rstate', pause ? 'is-pause' : state.lost ? 'is-replay' : 'is-live')}>
+            {pause ? <Icon name="pause" size={14} /> : <span className={state.lost ? 'rstate__rec' : 'live'} aria-hidden="true" />}
+            {t(pause ? 'hb.paused' : state.lost ? 'hb.lost' : 'run.live')}
           </p>
           <h3 className="rboard__t" id={`${key}-t`}>
             {t('hb.board', { house: houseShort(house, t), day: f.day(hall.at) })}
@@ -140,8 +137,9 @@ function HallBoard({ house, hall, cars, state }: { house: House; hall: Hall; car
         </div>
         <p className="rboard__clock num">{total !== null ? t('hb.placeOf', { n: state.run, total }) : t('hb.place', { n: state.run })}</p>
       </header>
-      {car ? <BlockCard key={car.id} id={key} car={car} state={state} /> : <OtherCard key={state.run} id={key} state={state} />}
-      {state.lost && (
+      {pause && <PauseNote pause={pause} />}
+      {car ? <BlockCard key={car.id} id={key} car={car} state={state} pause={pause} /> : <OtherCard key={state.run} id={key} state={state} pause={pause} />}
+      {state.lost && !pause && (
         <p className="rwait is-in">
           <Icon name="clock" size={18} />
           <span>{t('hb.lostNote')}</span>
@@ -174,9 +172,9 @@ function HallBoard({ house, hall, cars, state }: { house: House; hall: Hall; car
 }
 
 /** What the card says above the car's name: on the block now, or the last car seen there; read out at each new car. */
-function Kicker({ state, name }: { state: HallNow; name: string }) {
+function Kicker({ state, pause, name }: { state: HallNow; pause: HallPause | null; name: string }) {
   const { t, f } = useApp();
-  const words = state.lost ? t('hb.last', { time: f.time(Date.parse(state.since)) }) : t('hb.now');
+  const words = state.lost ? t('hb.last', { time: f.time(Date.parse(state.since)) }) : t(pause ? 'hb.paused' : 'hb.now');
   return (
     <p className="rnow__k" role="status">
       <span className="rnow__dot" aria-hidden="true" />
@@ -186,36 +184,40 @@ function Kicker({ state, name }: { state: HallNow; name: string }) {
   );
 }
 
-/** Since when it is on the block. */
-function Since({ state }: { state: HallNow }) {
+/** Since when it is on the block; during a pause, when the sale resumes. */
+function Since({ state, pause }: { state: HallNow; pause: HallPause | null }) {
   const { t } = useApp();
   const now = useNow();
+  if (pause) return <ResumeIn pause={pause} />;
   if (state.lost) return null;
   const ms = now - Date.parse(state.since);
   return (
     <div className="rnow__fig rnow__fig--end">
       <p className="lbl">{t('hb.since')}</p>
       <p className="rnow__cd num">
-        <time dateTime={`PT${Math.max(0, Math.floor(ms / 1000))}S`}>{sinceText(ms)}</time>
+        <time dateTime={`PT${Math.max(0, Math.floor(ms / 1000))}S`}>{minutesOf(ms)}</time>
       </p>
     </div>
   );
 }
 
+/** How the card stands out: the car on the block, the one of a pause, or the last one seen. */
+const cardClass = (state: HallNow, pause: HallPause | null) => (pause ? 'is-paused' : state.lost ? 'is-closed' : 'is-now');
+
 /** The car on the block: its figures at the bid in the hall; at its max bid while no bid was seen. */
-function BlockCard({ id, car, state }: { id: string; car: Car; state: HallNow }) {
+function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: HallNow; pause: HallPause | null }) {
   const { t, f, canSee } = useApp();
   const bid = car.hall?.bid ?? null;
   const shown = isNoBid(car) ? atMaxBid(car) : car;
   const max = maxBidOf(car);
   return (
     <Locked on={!canSee(car.id)}>
-      <article className={cx('rnow', state.lost ? 'is-closed' : 'is-now')} aria-labelledby={`${id}-now`}>
+      <article className={cx('rnow', cardClass(state, pause))} aria-labelledby={`${id}-now`}>
         <div className="rnow__car">
           <div className="rnow__img">
             <CarPhoto car={car} hero />
           </div>
-          <Kicker state={state} name={car.title} />
+          <Kicker state={state} pause={pause} name={car.title} />
           <h4 className="rnow__name" id={`${id}-now`}>
             {car.name}
             {car.year !== null && <span className="rnow__yr num"> {car.year}</span>}
@@ -238,7 +240,7 @@ function BlockCard({ id, car, state }: { id: string; car: Car; state: HallNow })
               <p className="rnow__bid num">{bid !== null ? <BidNow amount={bid} /> : <PriceAmount car={car} />}</p>
               <p className="rnow__n">{t(bid === null ? 'hb.inHall' : state.lost ? 'hb.lastNote' : 'hb.bidNote')}</p>
             </div>
-            <Since state={state} />
+            <Since state={state} pause={pause} />
           </div>
           {(bid !== null || (max !== null && max > 0)) && <LivePay car={shown} atMax={bid === null} />}
           {bid !== null && (isValued(car) || isUsual(car)) && <LiveGauge car={car} closed={state.lost} />}
@@ -251,13 +253,13 @@ function BlockCard({ id, car, state }: { id: string; car: Car; state: HallNow })
 }
 
 /** On the block, a car the site does not have: its run number, its make and year when the room gives them, and its bid. */
-function OtherCard({ id, state }: { id: string; state: HallNow }) {
+function OtherCard({ id, state, pause }: { id: string; state: HallNow; pause: HallPause | null }) {
   const { t } = useApp();
   const name = state.make ?? t('hb.car', { n: state.run });
   return (
-    <article className={cx('rnow rnow--other', state.lost ? 'is-closed' : 'is-now')} aria-labelledby={`${id}-now`}>
+    <article className={cx('rnow rnow--other', cardClass(state, pause))} aria-labelledby={`${id}-now`}>
       <div className="rnow__car">
-        <Kicker state={state} name={name} />
+        <Kicker state={state} pause={pause} name={name} />
         <h4 className="rnow__name" id={`${id}-now`}>
           {name}
           {state.year !== null && <span className="rnow__yr num"> {state.year}</span>}
@@ -276,7 +278,7 @@ function OtherCard({ id, state }: { id: string; state: HallNow }) {
           ) : (
             <span />
           )}
-          <Since state={state} />
+          <Since state={state} pause={pause} />
         </div>
       </div>
     </article>

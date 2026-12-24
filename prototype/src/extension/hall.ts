@@ -1,8 +1,8 @@
 // The car on the block of each sale a house's live room shows, and the highest bid on it, told to the Raynlens server at each
 // change (server/src/halls.ts): the Raynlens site then shows the hall's price, and goes on to the next car, at the same time as
 // the hall, for everyone. Only that is told: the car's run and lot numbers, its name and year, how long it has been there, the
-// amount of the highest bid, and the numbers of the cars the room lists after it. Never who bids, nor the visitor's own bids,
-// nor anything else of the visitor.
+// amount of the highest bid, the numbers of the cars the room lists after it, and that the sale is paused, until when. Never
+// who bids, nor the visitor's own bids, nor anything else of the visitor.
 
 import type { Room } from './room.ts';
 
@@ -25,6 +25,9 @@ export interface HallBlock {
   /** The cars to come after it, by their numbers at the house, in the room's order; `whole`: as many as the room counts. */
   next: number[];
   whole: boolean;
+  /** The sale is paused: for the prayer or not, for how long still (ms; null when the room does not say), and since how long
+   *  this page has seen it. */
+  pause: { prayer: boolean; left: number | null; age: number } | null;
 }
 
 /** Told again this often while nothing changes: the server then knows that a room is still open (NEWS_MS there). */
@@ -42,12 +45,16 @@ const RETRY_MS = 3_000;
 const RETRY_MOST = 30_000;
 /** A room where neither the car nor the bid has moved for this long may have stopped following its sale: not told any more. */
 const STILL_MS = 6 * 60_000;
+/** But nothing moves during a pause: that time counts from its end, or from this long after it began when the room gives none. */
+const PAUSE_MOST = 45 * 60_000;
 
 /** What this page has seen of a room's block. */
 interface Here {
   car: string;
   lot: number | null;
   since: number;
+  /** The last moment nothing was to move there: the sale was paused. */
+  rested: number;
   /** The amount the room shows, and since when; `before`: it is still that of the car before. */
   amount: number | null;
   moved: number;
@@ -70,6 +77,8 @@ export interface HallLook {
  */
 export function hallTeller() {
   const seen = new Map<string, Here>();
+  /** Since when each room shows its pause. */
+  const pauses = new Map<string, number>();
   /** What was told last, the bids apart, and when; and when the cars were first told as they are. */
   let cars = '';
   let bids = '';
@@ -81,6 +90,8 @@ export function hallTeller() {
     look(rooms: Room[], now = Date.now()): HallLook {
       /** When a lower amount will have stayed long enough. */
       let lowerAt = Infinity;
+      /** What is told at once when it changes: the cars, and the pauses. */
+      const facts: unknown[] = [];
       const blocks = rooms.flatMap((r, i): HallBlock[] => {
         if (r.run === null || r.aed === false) return [];
         const room = `${i} ${r.branch ?? ''} ${r.lane ?? ''}`;
@@ -88,7 +99,7 @@ export function hallTeller() {
         const was = seen.get(room);
         // At the change of cars, the last bid of the one before may still show; an amount that had just dropped is the new car's.
         const before = !!was && was.amount === r.amount && (was.before || was.amount === was.bid);
-        const here: Here = was?.car === car ? was : { car, lot: r.lot, since: now, amount: r.amount, moved: now, before, bid: null, bidSince: now };
+        const here: Here = was?.car === car ? was : { car, lot: r.lot, since: now, rested: 0, amount: r.amount, moved: now, before, bid: null, bidSince: now };
         // The visitor opened another tab of the room: the car's number left the page, not the block.
         here.lot = r.lot ?? here.lot;
         if (here.amount !== r.amount) {
@@ -103,12 +114,20 @@ export function hallTeller() {
           } else lowerAt = Math.min(lowerAt, here.moved + LOWER_MS);
         }
         seen.set(room, here);
-        if (now - here.moved > STILL_MS) return [];
+        const paused = r.pause ? (pauses.get(room) ?? now) : null;
+        if (paused === null) pauses.delete(room);
+        else {
+          pauses.set(room, paused);
+          here.rested = Math.min(now, r.pause!.until ?? paused + PAUSE_MOST);
+        }
+        if (now - Math.max(here.moved, here.rested) > STILL_MS) return [];
         const { branch, lane, run, name, year, next, whole } = r;
-        return [{ branch, lane, run, lot: here.lot, name, year, age: now - here.since, bid: here.bid, bidAge: now - here.bidSince, next, whole }];
+        const pause = r.pause && paused !== null ? { prayer: r.pause.prayer, left: r.pause.until && Math.max(0, r.pause.until - now), age: now - paused } : null;
+        facts.push({ branch, lane, run, lot: here.lot, name, year, next, whole, pause: r.pause });
+        return [{ branch, lane, run, lot: here.lot, name, year, age: now - here.since, bid: here.bid, bidAge: now - here.bidSince, next, whole, pause }];
       });
       if (!blocks.length) return { tell: null, again: null };
-      const carsNow = JSON.stringify(blocks.map(({ age: _, bid: __, bidAge: ___, ...b }) => b));
+      const carsNow = JSON.stringify(facts);
       const bidsNow = blocks.map((b) => b.bid).join();
       const due =
         carsNow !== cars ? now : bidsNow !== bids ? toldAt + BID_MS : toldAt < carsAt + SURE_MS ? carsAt + SURE_MS : toldAt + AGAIN_MS;

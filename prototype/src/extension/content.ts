@@ -34,7 +34,7 @@ import { readPl, type PlRead, type PlSeen } from './pl-read';
 import { hallPriceIs, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type HallBid, type Message, type PageInfo, type PanelAsk } from './messages';
 import { alive, OWNER, shadowOf, token } from './own';
-import { latinDigits, roomAmount, wholeIn, type Room } from './room';
+import { countdownIn, isPrayer, latinDigits, pauseEnd, roomAmount, wholeIn, type Pause, type Room } from './room';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import { isEarlyBid, sayOf, type Band, type Usual } from '../lib/car';
@@ -593,14 +593,30 @@ function upcomingIn(room: Element): { next: number[]; whole: boolean } {
   return { next: [...out], whole: out.size > 0 && !!count && Number(count[1]) === out.size };
 }
 
+/** The end of each room's pause as last read, by the room's place on the page. */
+const pauseEnds = new Map<number, number | null>();
+
+/** The pause a room shows over its bid: what it is for ("Prayer Break"), then "Resume In:" and a countdown. */
+function pauseIn(room: Element, i: number, now = Date.now()): Pause | null {
+  for (const el of room.querySelectorAll<HTMLElement>('p + div')) {
+    const left = countdownIn(tidy(el.textContent));
+    if (left === null || !/^resumes? in\b/i.test(tidy(el.previousElementSibling?.textContent)) || !shown(el)) continue;
+    const until = pauseEnd(pauseEnds.get(i) ?? null, left, now);
+    pauseEnds.set(i, until);
+    return { prayer: isPrayer(tidy(el.parentElement?.parentElement?.querySelector('h1, h2, h3')?.textContent)), until };
+  }
+  pauseEnds.delete(i);
+  return null;
+}
+
 /**
  * Each sale the live room shows: the car on the block (run number, name, year) and its highest bid, in dirhams only (the
- * dirham's sign is drawn; another currency's is a picture, as Oman's rial), and the cars to come. Up from the car's title,
- * the room's bid, then its header: never past a box that holds another sale's title.
+ * dirham's sign is drawn; another currency's is a picture, as Oman's rial), the cars to come, and its pause. Up from the car's
+ * title, the room's bid, then its header: never past a box that holds another sale's title.
  */
 function readRooms(): Room[] {
   const heads = blockHeads();
-  return heads.map((h) => {
+  return heads.map((h, i) => {
     const runText = h.firstElementChild?.textContent ?? '';
     const title = tidy((h.textContent ?? '').replace(runText, ' '));
     const named = /^(.*?)\s*\b((?:19|20)\d\d)$/.exec(latinDigits(title));
@@ -629,6 +645,7 @@ function readRooms(): Room[] {
       amount: figure && aed ? roomAmount(figure.textContent ?? '') : null,
       aed,
       ...upcomingIn(room),
+      pause: pauseIn(room, i),
     };
   });
 }

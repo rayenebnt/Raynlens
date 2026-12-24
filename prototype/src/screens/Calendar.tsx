@@ -8,6 +8,7 @@ import { BandIcon, Countdown, HouseMark, Icon, WayTags } from '../components/bit
 import { dealsOf } from '../lib/gain';
 import { useFx } from '../components/fx';
 import { GainTape, TotalOf } from './Gain';
+import { pauseShort } from './HallPause';
 import { HallBoards, useRunNow } from './HallRun';
 import { RunBoard } from './Run';
 
@@ -237,10 +238,11 @@ function DayGain({ sale }: { sale: Sale }) {
   );
 }
 
-/** A sale under way in the hall: the car on its block, by its place, when the hall is followed. */
+/** A sale under way in the hall: the car on its block, by its place, when the hall is followed; or its pause. */
 function SellingNow({ sale }: { sale: Sale }) {
-  const { t } = useApp();
-  const run = useRunNow(sale);
+  const { t, f } = useApp();
+  const { run, pause } = useRunNow(sale);
+  if (pause) return <span className="cd cd--soon num">{pauseShort(pause, Date.now(), t, f)}</span>;
   return <span className="cd cd--now">{run !== null ? t('hb.runNow', { n: run }) : t('cal.now')}</span>;
 }
 

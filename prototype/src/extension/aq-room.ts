@@ -6,7 +6,7 @@
 // row under the lot number's. No button of the room is ever touched.
 
 import { meterIn, word, type AqSeen } from './aq-read';
-import { latinDigits, roomAmount, wholeIn, type Room } from './room';
+import { isPrayer, latinDigits, roomAmount, wholeIn, type Pause, type Room } from './room';
 
 const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 
@@ -39,6 +39,12 @@ function lotIn(room: Element): number | null {
   return /^\d{1,8}$/.test(lot) && Number(lot) > 0 ? Number(lot) : null;
 }
 
+/** During a pause, its card takes the place of the bid's, and gives no end. */
+function pauseIn(room: Element): Pause | null {
+  const card = room.querySelector('.bid-info.pause-bid');
+  return card?.getClientRects().length ? { prayer: isPrayer(tidy(card.textContent)), until: null } : null;
+}
+
 /** The car on the block of each lane the room shows. */
 export function readAqRooms(doc: Document): Room[] {
   return [...doc.querySelectorAll(HEAD)].flatMap((head): Room[] => {
@@ -64,6 +70,7 @@ export function readAqRooms(doc: Document): Room[] {
         // The room lists the cars to come in another tab: every car of a sale has its place in the run order already.
         next: [],
         whole: false,
+        pause: pauseIn(room),
       },
     ];
   });

@@ -6,7 +6,7 @@ import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
 import { hallOver, maxBidOf } from '../lib/car';
-import { placeOf, useHalls } from '../lib/halls';
+import { hallNow, pauseNow, placeOf, useHalls } from '../lib/halls';
 import { bandName, byPages, HOUSE_MARK, houseName, pastEndText } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
@@ -389,6 +389,7 @@ function HallPlace({ car, hall, className }: { car: Pick<Car, 'id' | 'house' | '
   const now = useNow();
   const place = placeOf(car, useHalls());
   if (!place || now >= hallOver(hall)) return <HallTime hall={hall} className={className} />;
+  if (place.is === 'now' && pauseNow(hallNow(car.house, hall), now)) return <span className={cx('cd cd--soon', className)}>{t('hb.paused')}</span>;
   if (place.is === 'now') return <span className={cx('cd cd--now', className)}>{t('hb.now')}</span>;
   if (place.is === 'next') return <span className={cx('cd num', place.n <= SOON_CARS && 'cd--soon', className)}>{t('hb.in', { n: place.n })}</span>;
   return <span className={cx('cd cd--closed num', className)}>{place.at !== null ? t('hb.at', { time: f.time(place.at) }) : t('hb.gone')}</span>;

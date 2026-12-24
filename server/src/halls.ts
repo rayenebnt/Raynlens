@@ -2,14 +2,15 @@
 // room of the house (../../prototype/src/extension/hall.ts) in the browser of someone who has that room open, told at once to
 // everyone who follows the site. As soon as a bid is called, or the hall goes on to the next car, the site shows it too.
 //
-// Only where the sale stands is taken: the car's run and lot numbers, its name and its year, the amount of the highest bid, and
-// the numbers of the cars the room lists after it, in their order. Never who bids, nor anything of the person whose room is
-// read. With nobody in the room, where the sale stands is not known, and the site says so: nothing is guessed from the time
+// Only where the sale stands is taken: the car's run and lot numbers, its name and its year, the amount of the highest bid, the
+// numbers of the cars the room lists after it, in their order, and that the sale is paused, for the prayer or not, until when.
+// Never who bids, nor anything of the person whose room is read. With nobody in the room, where the sale stands is not known, and the site says so: nothing is guessed from the time
 // gone by.
 //
 // Several people may have the same room open, and one of their pages may have stopped moving, or lag behind: each says how
 // long its car has been on the block, and its bid at that amount. The last car to come up is the one that counts; the bids are
-// those of one page, until another shows a higher one, moved later, or that page says nothing any more (hear).
+// those of one page, until another shows a higher one, moved later, or that page says nothing any more (hear). A pause ends
+// when a page that showed it says so, or with a bid made since (rest).
 //
 // What is seen of each car stays with it: its run number, when it came up and the last bid on it, then, once the hall has gone
 // on or the room no longer lists it, that its turn is over. The site then stops offering it.
@@ -44,6 +45,9 @@ export interface Block {
   next: number[];
   /** The room says that these are all the cars to come. */
   whole: boolean;
+  /** The sale is paused: for the prayer or not, for how long still (ms; null when the room does not say), and how long the
+   *  sender has seen it. Null while the sale goes on; absent from an extension that does not say it yet. */
+  pause?: { prayer: boolean; left: number | null; age: number } | null;
 }
 
 /** Where a sale stands, as the site is told (../../prototype/src/lib/halls.ts). */
@@ -65,6 +69,9 @@ export interface HallNow {
   lost: boolean;
   /** The cars to come after it, by their numbers at the house, in their order; empty when the room does not list them. */
   next: number[];
+  /** The sale is paused: for the prayer or not, and when it resumes (UTC), null when the room does not say. With nobody in the
+   *  room any more (`lost`), as it last said, until then. Null while the sale goes on. */
+  pause: { prayer: boolean; until: string | null } | null;
 }
 
 /** The last bid seen on a car in the hall (null before the first), whether it is on the block now, as someone in the room says,
@@ -99,6 +106,13 @@ const NEAR = 3;
 /** The cars come up in their run order, one missing now and then. Another move (back, or far ahead) must last this long. */
 const STEP = 10;
 const ODD_MS = 10_000;
+/** A pause, at most: what a page says beyond is not taken. */
+const PAUSE_MOST = 4 * 3_600_000;
+/** Two pages give the end of a pause a little sooner or later: they read it on a countdown, which runs late in a hidden tab. */
+const SOONER_MS = 10_000;
+const LATER_MS = 75_000;
+/** A bid made this long after a pause began says that it is over: one made just before may still be on its way. */
+const RESUMED_MS = 15_000;
 /** How long before its announced start a sale's room may open. */
 const EARLY_MS = 3_600_000;
 const HOUR = 3_600_000;
@@ -114,6 +128,15 @@ const bare = (s: string | null | undefined) =>
 const whole = (v: unknown, min: number, max: number): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null);
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() && v.length <= 80 ? v.trim() : null);
 
+/** The pause a page says: none (null), or nothing about it (undefined). */
+function pauseOf(v: unknown): Block['pause'] {
+  if (v === null) return null;
+  if (typeof v !== 'object') return undefined;
+  const { prayer, left, age } = v as Record<string, unknown>;
+  const ms = (x: unknown) => (typeof x === 'number' && x >= 0 && x <= PAUSE_MOST ? x : null);
+  return { prayer: prayer === true, left: ms(left), age: ms(age) ?? 0 };
+}
+
 /** What the extension sends: a house, the car on each block its room shows, and the name that page goes by, one drawn at
  *  random as it opens, to tell it from another's. Null for anything else. */
 export function blocksOf(data: unknown): { house: HallHouse; page: string; blocks: Block[] } | null {
@@ -127,6 +150,7 @@ export function blocksOf(data: unknown): { house: HallHouse; page: string; block
     if (run === null || age === null) return [];
     const next = Array.isArray(b.next) ? [...new Set(b.next.slice(0, MOST_NEXT).flatMap((n: unknown) => whole(n, 1, 1e12) ?? []))] : [];
     const bid = whole(b.bid, 1, MOST_BID);
+    const pause = pauseOf(b.pause);
     return [
       {
         branch: text(b.branch),
@@ -141,6 +165,7 @@ export function blocksOf(data: unknown): { house: HallHouse; page: string; block
         bidAge: bid !== null && typeof b.bidAge === 'number' && b.bidAge >= 0 ? Math.min(b.bidAge, age) : age,
         next,
         whole: b.whole === true && next.length > 0,
+        ...(pause !== undefined && { pause }),
       },
     ];
   });
@@ -196,6 +221,11 @@ export function createHalls({
     over: number;
     next: number[];
     whole: boolean;
+    /** Its pause: when it began, when it ends (null: not said) by the page that said it, the pages that show it, and when one
+     *  last did. */
+    pause: { prayer: boolean; since: number; until: number | null; by: string; pages: Set<string>; at: number } | null;
+    /** When the sale last came out of one: a page that still shows a pause begun before no longer follows it. */
+    woke: number;
   }
   const halls = new Map<string, At>();
   /** The sales a branch's room was seen selling, by the cars known there: `<house> <branch>`. */
@@ -290,6 +320,44 @@ export function createHalls({
   }
 
   /**
+   * Takes what a page says of a pause; true when it began, ended, or has another end. It is over when a page that showed it no
+   * longer does, or any page once those are gone; and with a bid made since, or a car come up since (`moved`), on a page that
+   * shows none.
+   */
+  function rest(x: At, b: Block, page: string, t: number, moved: boolean): boolean {
+    const was = x.pause;
+    if (b.pause) {
+      const { prayer, left, age } = b.pause;
+      const since = t - age;
+      if (since <= x.woke) return false;
+      const until = left === null ? null : t + left;
+      if (was) {
+        was.pages.add(page);
+        was.at = t;
+        const followed = page === was.by;
+        const near =
+          until === was.until ||
+          (until === null
+            ? !followed
+            : was.until !== null &&
+              // Past its end, it is as good as over: nothing new.
+              (until <= t + SOONER_MS
+                ? was.until <= t + SOONER_MS
+                : was.until > t && until >= was.until - SOONER_MS && until <= was.until + LATER_MS));
+        if (near && (prayer === was.prayer || !followed)) return false;
+      }
+      x.pause = { prayer, since: Math.min(since, was?.since ?? since), until, by: page, pages: was?.pages ?? new Set([page]), at: t };
+      return true;
+    }
+    if (!was) return false;
+    const seen = b.pause === null && (was.pages.has(page) || t - was.at > SILENT_MS);
+    if (!seen && !(moved && t - b.bidAge > was.since + RESUMED_MS)) return false;
+    x.pause = null;
+    x.woke = t;
+    return true;
+  }
+
+  /**
    * What the car on the block says of every car of its sale. At once, the last bid on it. Once it has stayed there a little
    * (until now, or until the next one), its own run number and when it came up; those to come; and those whose turn is over:
    * seen on the block before it, no longer in the room's whole list, or well before it in the run order. The store keeps it,
@@ -324,7 +392,7 @@ export function createHalls({
     const t = now();
     return [...halls.values()]
       .filter((x) => x.over > t)
-      .map(({ house, sale, run, id, make, year, bid, since, lost, next }) => ({
+      .map(({ house, sale, run, id, make, year, bid, since, lost, next, pause }) => ({
         house,
         sale,
         run,
@@ -335,6 +403,7 @@ export function createHalls({
         since: new Date(since).toISOString(),
         lost,
         next,
+        pause: pause && { prayer: pause.prayer, until: pause.until === null ? null : new Date(pause.until).toISOString() },
       }));
   }
 
@@ -378,7 +447,7 @@ export function createHalls({
       const bid = last.sale.bid ?? null;
       halls.set(`${house}-${sale}`, {
         house, sale, lane: null, run: last.sale.run!, id: last.id, make: null, year: null, since, bid, bidSince: since, page: '', pageAt: 0, seenAt: since, lost: true, over,
-        next: [], whole: false,
+        next: [], whole: false, pause: null, woke: 0,
       });
     }
 
@@ -395,6 +464,11 @@ export function createHalls({
         x.lost = true;
         changed = true;
       } else settle(x, sales.get(x.house)?.get(x.sale));
+      // Nobody in the room any more: a pause lasts until the end it gave.
+      if (x.lost && x.pause && (x.pause.until ?? 0) <= t) {
+        x.pause = null;
+        changed = true;
+      }
     }
     if (changed) tell();
   }
@@ -437,7 +511,9 @@ export function createHalls({
           }
           if (b.next.length) x.whole = b.whole;
           // The site hears of a bid with its car (settle); on a car it does not have, with where the sale stands.
-          if (hear(x, b, page, t) && x.id === null) changed = true;
+          const bid = hear(x, b, page, t);
+          if (bid && x.id === null) changed = true;
+          if (rest(x, b, page, t, bid)) changed = true;
           settle(x, cars);
           continue;
         }
@@ -466,7 +542,10 @@ export function createHalls({
           over: mhSaleOver(s, s.at),
           next: b.next,
           whole: b.whole,
+          pause: x?.pause ?? null,
+          woke: x?.woke ?? 0,
         };
+        rest(fresh, b, page, t, true);
         if (!x) log(`halls: the ${house} sale ${hit.sale} is followed from its room, at run ${b.run}`);
         halls.set(key, fresh);
         // The feed may have new lots in place of these since: read again.

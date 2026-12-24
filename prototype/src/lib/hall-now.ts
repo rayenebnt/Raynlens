@@ -26,6 +26,14 @@ export interface HallNow {
   lost: boolean;
   /** The cars to come after it, by their numbers at the house, in their order; empty when the room does not list them. */
   next: number[];
+  /** The sale is paused: for the prayer or not, and when it resumes (UTC), null when the room does not say. */
+  pause?: { prayer: boolean; until: string | null } | null;
+}
+
+/** A pause of a sale in the hall: for the prayer, or for another reason, and when it ends (ms; null when it is not said). */
+export interface HallPause {
+  prayer: boolean;
+  until: number | null;
 }
 
 let halls: ReadonlyMap<string, HallNow> = new Map();
@@ -57,6 +65,14 @@ export function onHalls(cb: () => void): () => void {
 
 /** Where the sale of a car stands; null when no room of it was ever seen. */
 export const hallNow = (house: House, hall: Pick<Hall, 'id'>, all = halls): HallNow | null => all.get(keyOfHall(house, hall.id)) ?? null;
+
+/** The pause that sale is in now. With nobody in its room any more, what the room last said of it holds until the end it gave. */
+export function pauseNow(h: HallNow | null, now: number): HallPause | null {
+  const p = h?.pause;
+  if (!p) return null;
+  const until = p.until === null ? null : Date.parse(p.until);
+  return h.lost && (until ?? 0) <= now ? null : { prayer: p.prayer, until };
+}
 
 /** The car on the block of that sale, by its key; null when the site does not have it. */
 export const blockId = (h: HallNow): string | null => (h.id === null ? null : `${h.house}-${h.id}`);

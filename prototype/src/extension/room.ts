@@ -1,5 +1,5 @@
 // What the readers of the houses' live rooms share (Marhaba's in content.ts, Al Qaryah's in aq-room.ts): what is read of a
-// room, and the figures of a page, in the digits and the way of writing numbers of whoever has it open.
+// room, its pauses, and the figures of a page, in the digits and the way of writing numbers of whoever has it open.
 
 /** A sale of a house's live room (Marhaba's, Al Qaryah's), as its page shows it: the branch its header names; the car on the
  *  block, by its run number, and its name and year as the room writes them; the highest bid; the cars it lists next (Marhaba's
@@ -21,6 +21,39 @@ export interface Room {
   /** The cars to come, by their numbers at the house (that of their page); `whole`: as many as the room counts. */
   next: number[];
   whole: boolean;
+  /** The sale is paused; null while it goes on. */
+  pause: Pause | null;
+}
+
+/** A pause of a sale, as its room says it: for the prayer, or for another reason (the house's own words stay on its page), and
+ *  when it ends, on this computer's clock (ms); null when the room gives no end. */
+export interface Pause {
+  prayer: boolean;
+  until: number | null;
+}
+
+/** The house's words for a pause, "Prayer Break": it is one for the prayer. */
+export const isPrayer = (words: string) => /\b(?:pray(?:er|ers|ing)?|salah|salat|salaat|namaz)\b/i.test(words) || /صلاة|الصلوات/.test(words);
+
+/** A countdown in minutes and seconds, "12:30", in ms. Null for anything else. */
+export function countdownIn(text: string): number | null {
+  const m = /^(\d{1,3}):([0-5]\d)$/.exec(latinDigits(text).trim());
+  return m ? (Number(m[1]) * 60 + Number(m[2])) * 1000 : null;
+}
+
+/** A room with no end to give, or past the one it gave, shows a countdown that turns round from 10 seconds: it says nothing. */
+const LOOP_MS = 10_000;
+/** The same end is read a little sooner or later from one look to the next; much later while the room's tab is hidden, whose
+ *  countdown then moves once a minute only. */
+const SOONER_MS = 5_000;
+const LATER_MS = 65_000;
+
+/** When a pause ends, from what its countdown shows now (`left`, ms; null without one) and the end known so far. That one stays
+ *  as long as the countdown agrees with it. */
+export function pauseEnd(known: number | null, left: number | null, now: number): number | null {
+  if (left === null || left <= LOOP_MS) return known !== null && known <= now + LOOP_MS + SOONER_MS ? known : null;
+  const end = now + left;
+  return known !== null && known > now && end >= known - SOONER_MS && end <= known + LATER_MS ? known : end;
 }
 
 /** Arabic-Indic and Persian digits as Latin ones. */
