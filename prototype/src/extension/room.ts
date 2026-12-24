@@ -11,7 +11,8 @@ export interface Room {
   /** Al Qaryah: which of its lanes, "lane-a". */
   lane: string | null;
   run: number | null;
-  /** The car's own number at the house, when the room gives it (Al Qaryah's lot number). */
+  /** The car's own number at the house, when it is known: Al Qaryah's lot number, which its page gives; at Marhaba, that of the
+   *  car's page, which the list of the cars to come had until the car came up (lib/block.ts cameUp). */
   lot: number | null;
   name: string | null;
   year: number | null;

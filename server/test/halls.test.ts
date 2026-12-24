@@ -6,6 +6,7 @@ import { openStore, type Store } from '../../collector/src/store.ts';
 import { createFeed } from '../src/feed.ts';
 import { hallTeller } from '../../prototype/src/extension/hall.ts';
 import { countdownIn, isPrayer, pauseEnd, type Pause, type Room } from '../../prototype/src/extension/room.ts';
+import { cameUp } from '../../prototype/src/lib/block.ts';
 import { blocksOf, createHalls, NEWS_MS, type Block, type HallNow } from '../src/halls.ts';
 
 const BEFORE = '2026-12-18T10:00:00.000Z';
@@ -652,6 +653,68 @@ test('the cars the room lists next: their order for everyone, the sale it is, an
   store.close();
 });
 
+test('a car the site does not have, and another of its name and year in the sale: never taken for it', () => {
+  // Three Altimas of 2018 on the site: one passed long ago, one comes much later, one next. The house added others to the sale
+  // last, which the site does not have: 91, 92 and 93.
+  const cars = [car(1, 2018, 'NISSAN', 'ALTIMA'), car(2, 2016, 'NISSAN', 'ROGUE'), car(3, 2018, 'NISSAN', 'ALTIMA'), car(4, 2018, 'NISSAN', 'ALTIMA'), car(5, 2020, 'KIA', 'RIO')];
+  const { store, clock, make } = hallOf((s) => saleOf(s, 1874, cars, {}, undefined, 20));
+  const { halls } = make();
+  const where = () => at(halls.now()).map(([, run, id]) => [run, id]);
+  const altima = (run: number, next: number[], over: Partial<Block> = {}) => {
+    clock.at += MIN;
+    halls.report('mh', [block(run, 'NISSAN ALTIMA', 2018, 0, { next, ...over })]);
+    clock.at += 6_000;
+    halls.check();
+    return where();
+  };
+  assert.deepEqual(altima(10, [2, 91, 3, 92, 4, 5]), [[10, 1]], 'the only one no longer to come');
+  clock.at += MIN;
+  halls.report('mh', [block(11, 'NISSAN ROGUE', 2016, 0, { next: [91, 3, 92, 4, 5] })]);
+  assert.deepEqual(where(), [[11, 2]]);
+  // A car of the name of one passed, and of two to come: by the number that left the list, it is none of them.
+  assert.deepEqual(altima(12, [3, 92, 4, 5]), [[12, null]]);
+  // Then one the site has, one it does not, just after it, and one it has again.
+  assert.deepEqual(altima(13, [92, 4, 5]), [[13, 3]]);
+  assert.deepEqual(altima(14, [4, 5]), [[14, null]]);
+  // One added at the last moment, never listed: no number, and nothing to be taken for.
+  assert.deepEqual(altima(15, [4, 5]), [[15, null]]);
+  // The page may give the number itself, and another one be a car behind.
+  assert.deepEqual(altima(16, [5], { lot: 4 }), [[16, 4]]);
+  assert.deepEqual(altima(17, [5], { lot: 93 }), [[17, null]]);
+  halls.stop();
+  store.close();
+});
+
+test('the server just started: the car of that name whose turn may have come, not one that passed or is far in the order', () => {
+  const cars = [car(1, 2018, 'NISSAN', 'ALTIMA'), car(2, 2018, 'NISSAN', 'ALTIMA'), car(3, 2020, 'KIA', 'RIO')];
+  const { store, clock, make } = hallOf((s) => saleOf(s, 1874, cars, { '1': 3, '2': 40, '3': 90 }, undefined, 100));
+  const { halls } = make();
+  halls.report('mh', [block(20, 'NISSAN ALTIMA', 2018)]);
+  assert.deepEqual(at(halls.now()), [[1874, 20, null, false]]);
+  clock.at += MIN;
+  halls.report('mh', [block(21, 'KIA RIO', 2020)]);
+  assert.deepEqual(at(halls.now()), [[1874, 21, null, false]]);
+  // Two places from its own: the house changed its order.
+  clock.at += 20 * MIN;
+  halls.report('mh', [block(38, 'NISSAN ALTIMA', 2018, 11_000)]);
+  assert.deepEqual(at(halls.now()), [[1874, 38, 2, false]]);
+  halls.stop();
+  store.close();
+});
+
+test('the number of the car that came up, by the list it left', () => {
+  assert.equal(cameUp([5, 6, 7, 8], [6, 7, 8], 1), 5);
+  assert.equal(cameUp([5, 6, 7, 8], [8], 3), 7, 'three cars later');
+  assert.equal(cameUp([5], [], 1), 5, 'the last one');
+  assert.equal(cameUp([5, 6, 7], [5, 6, 7], 1), null, 'a car never listed');
+  assert.equal(cameUp([5, 6, 7], [7], 1), null, 'another withdrawn at the same moment: which one?');
+  assert.equal(cameUp([5, 6, 7], [9, 10], 1), null, 'another sale');
+  assert.equal(cameUp([], [6, 7], 1), null, 'nothing known before');
+  assert.equal(cameUp([5, 6, 7], [6, 7], 0), null);
+  assert.equal(cameUp([6, 7], [5, 6, 7], -1), null, 'back to the car before');
+  assert.equal(cameUp([5, 6, 7], [6, 9, 7], 1), 5, 'one added further on');
+});
+
 test('a car whose turn is over is no longer offered: the hall went on, or the room no longer lists it', () => {
   const { store, clock, make } = hallOf((s) =>
     saleOf(s, 1874, [car(1, 2016, 'NISSAN', 'ROGUE'), car(2, 2014, 'TOYOTA', 'CAMRY'), car(3, 2019, 'HONDA', 'CIVIC'), car(4, 2020, 'KIA', 'RIO'), car(5, 2012, 'FORD', 'FOCUS')], { '1': 14 }, undefined, 18),
@@ -778,6 +841,10 @@ test('a lot number that is still that of the car before', () => {
   clock.at += MIN;
   halls.report('aq', [aqBlock(7, 900002, 'Kia Sportage', 2020)]);
   assert.deepEqual(at(halls.now()), [[20261218, 7, null, false]]);
+  // Nor when it has its name and year too.
+  clock.at += MIN;
+  halls.report('aq', [aqBlock(8, 900002, 'Ford Edge', 2019)]);
+  assert.deepEqual(at(halls.now()), [[20261218, 8, null, false]]);
   halls.stop();
   store.close();
 });

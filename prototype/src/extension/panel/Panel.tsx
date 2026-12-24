@@ -7,6 +7,7 @@ import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isUsual, isValued, onSite, stopAt, VALUED, type Band, type Car } from '../../lib/data';
 import { useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
+import { useHalls } from '../../lib/halls';
 import { startMotion } from '../../lib/motion';
 import { Countdown, Icon, LangToggle, Logo, VerdictTag } from '../../components/bits';
 import { Locked, LockSr, useLocked } from '../../components/lock';
@@ -112,7 +113,8 @@ function Panel() {
   const [followed, follow] = useFollowed();
   // A house's live room open beside the panel: its sale is followed on its own, unless the reader closed it.
   const closed = useRef<number | null>(null);
-  const roomSale = here.page?.kind === 'room' && here.house ? (roomViews(here.house, here.page, Date.now())[0]?.sale ?? null) : null;
+  const halls = useHalls();
+  const roomSale = here.page?.kind === 'room' && here.house ? (roomViews(here.house, here.page, Date.now(), halls)[0]?.sale ?? null) : null;
   useEffect(() => {
     if (followed === null && roomSale !== null && closed.current !== roomSale) follow(roomSale);
   }, [roomSale, followed]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -325,7 +327,8 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   const carBy = useCarBy();
   const p = here.page;
   // A house's live room: each sale it shows, the car on its block and the amount bid.
-  const rooms = p?.kind === 'room' && here.house ? roomViews(here.house, p, Date.now()) : [];
+  const halls = useHalls();
+  const rooms = p?.kind === 'room' && here.house ? roomViews(here.house, p, Date.now(), halls) : [];
   // A sale's page or its live room, or a sale followed from another page: the sale in its run order, the car selling
   // marked.
   if (followed !== null) {

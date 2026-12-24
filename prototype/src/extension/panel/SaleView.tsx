@@ -1,18 +1,18 @@
 // A sale in the hall (Marhaba's, Al Qaryah's), followed in the side panel: its cars in their run order, each with its max
 // bid and what it costs in all; the car selling now marked; the reader's own cars counted down. With the house's live room
-// open, the mark and the amount follow the room on their own (Block): the room's run number and the car it names, matched to
-// the sale and to the car Raynlens has at that number. With the room open at someone else's only, both follow it all the same,
+// open, the mark and the amount follow the room on their own (Block): the car on its block, matched to the one Raynlens has, or
+// to none (lib/block.ts). With the room open at someone else's only, both follow it all the same,
 // through the Raynlens server (lib/hall-now.ts). Else the reader moves the mark, a tap on the car selling or a car at a time,
 // and types the amount. The mark is kept per sale, so that the panel can be closed and opened again.
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
+import { carOnBlock } from '../../lib/block';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, carAt, hallOver, hasAnalysis, isNoBid, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
 import { blockId, hallNow, pauseNow, useHalls, type HallNow, type HallPause } from '../../lib/halls';
 import { houseShort, pastEndText } from '../../lib/house';
 import type { House } from '../../lib/snapshot';
-import { spellingsOf } from '../../lib/makes';
 import { useEvery } from '../../lib/time';
 import { BidNow, Icon, SpecsTag, VerdictTag } from '../../components/bits';
 import { Locked } from '../../components/lock';
@@ -71,43 +71,57 @@ const bare = (s: string | null | undefined) =>
     .toUpperCase()
     .replace(/[^A-Z0-9]/g, '');
 
-/** The car a room names is this one: the same year, and its make (as the house may write it) and model in the room's name. */
-export function isRoomCar(c: Car, name: string | null, year: number | null): boolean {
-  const n = bare(name);
-  const makes = spellingsOf(c.make).map((m) => m.toUpperCase());
-  const model = bare(c.model);
-  return !!n && year !== null && c.year === year && makes.some((m) => !!m && n.includes(m)) && (!model || n.includes(model));
-}
+/** A car's number at its house. */
+const numberOf = (c: Car) => Number(c.id.slice(c.house.length + 1));
+
+/** The only one of a list; undefined with none or several. */
+const only = <X,>(list: X[]): X | undefined => (list.length === 1 ? list[0] : undefined);
 
 /** How long before its announced start a sale's room may open. */
 const ROOM_EARLY_MS = 3_600_000;
 
 /**
- * The sale a room is selling, and the car on its block when Raynlens has it: among the house's sales under way, the one with
- * the car of the room's own number (Al Qaryah's lot), when it is at the room's run number or of the name it gives; else with
- * the car the room names, at the room's run number, else the only car of the sale of that name and year (a sale whose run
- * list Raynlens has not read yet, or whose order changed). For a car Raynlens does not have, the one sale under way of the
- * room's branch (or of a branch not known): only if there is one. Never a room in another currency than the dirham. A
- * translated page's names are not the room's: its branch is not compared.
+ * The sale a room is selling, and the car on its block when Raynlens has it (lib/block.ts), by the same rule as the server's
+ * (server/src/halls.ts), which may know the car's number from another reader's room (`halls`). Among the house's sales under
+ * way: the one with the car of the room's own number; else the one of the cars the room lists next; else the one with the car
+ * it names. For a car Raynlens does not have, the one sale under way of the room's branch (or of a branch not known): only if
+ * there is one. Never a room in another currency than the dirham. A translated page's names are not the room's: its branch is
+ * not compared.
  */
-export function saleOfRoom(house: House, room: Room, now: number, translated = false): { sale: number; car: Car | null } | null {
-  if (room.aed === false || room.run === null) return null;
-  const sales = salesAround(house, now, ROOM_EARLY_MS);
-  const own = room.lot === null ? undefined : ALL_CARS.find((c) => c.id === `${house}-${room.lot}`);
-  const its = own && sales.find((s) => s.id === own.hall?.id);
-  if (its && (runOf(own) === room.run || isRoomCar(own, room.name, room.year))) return { sale: its.id, car: own };
-  const named = sales.flatMap((s) => {
-    const alike = carsOfSale(s.id).filter((c) => isRoomCar(c, room.name, room.year));
-    const car = alike.find((c) => runOf(c) === room.run) ?? (alike.length === 1 ? alike[0] : undefined);
-    return car ? [{ sale: s.id, car }] : [];
+export function saleOfRoom(house: House, room: Room, now: number, translated: boolean, halls: ReadonlyMap<string, HallNow>): { sale: number; car: Car | null } | null {
+  const { run } = room;
+  if (room.aed === false || run === null) return null;
+  const sales = salesAround(house, now, ROOM_EARLY_MS).map((s) => {
+    const cars = carsOfSale(s.id);
+    const told = hallNow(house, s, halls);
+    const car = carOnBlock(
+      house,
+      cars,
+      (c) => {
+        const id = numberOf(c);
+        const { make, model, year } = c;
+        // The car the server last saw on the block came up at that place, whether its own data say so yet or not.
+        return told?.id === id
+          ? { id, make, model, year, run: told.run, up: true, done: c.hall?.done != null }
+          : { id, make, model, year, run: runOf(c), up: c.hall?.up != null, done: c.hall?.done != null };
+      },
+      { ...room, run, lot: room.lot ?? (told?.run === run ? told.id : null) },
+    );
+    return { sale: s.id, cars, car };
   });
-  if (named.length) return named.length === 1 ? named[0]! : null;
+  const next = new Set(room.next.map((n) => `${house}-${n}`));
+  const its = sales.find((s) => s.car && numberOf(s.car) === room.lot) ?? only(sales.filter((s) => s.cars.some((c) => next.has(c.id))));
+  if (its) return its;
+  const named = sales.filter((s) => s.car);
+  if (named.length) return only(named) ?? null;
   const branch = translated ? '' : bare(room.branch);
-  const here = sales.filter((s) => {
-    const b = bare(carsOfSale(s.id)[0]?.hall?.branch);
-    return !branch || !b || b === branch;
-  });
-  return here.length === 1 ? { sale: here[0]!.id, car: null } : null;
+  const here = only(
+    sales.filter((s) => {
+      const b = bare(s.cars[0]?.hall?.branch);
+      return !branch || !b || b === branch;
+    }),
+  );
+  return here ? { sale: here.sale, car: null } : null;
 }
 
 /** What the live room open beside the panel says of a sale: the car on its block and the amount ('on'); nothing to trust
@@ -120,14 +134,14 @@ export interface RoomView {
   pause: HallPause | null;
 }
 
-/** Each sale of the live room open beside the panel, as Raynlens follows it. */
-export function roomViews(house: House, page: { rooms: Room[]; translated: boolean }, now: number): RoomView[] {
+/** Each sale of the live room open beside the panel, as Raynlens follows it; `halls`: what the server says of each. */
+export function roomViews(house: House, page: { rooms: Room[]; translated: boolean }, now: number, halls: ReadonlyMap<string, HallNow>): RoomView[] {
   const out: RoomView[] = [];
   for (const room of page.rooms) {
-    const hit = saleOfRoom(house, room, now, page.translated);
+    const hit = saleOfRoom(house, room, now, page.translated, halls);
     if (!hit || out.some((v) => v.sale === hit.sale)) continue;
     const next = room.next.map((n) => `${house}-${n}`);
-    const block: Block = { id: hit.car?.id ?? null, run: room.run, amount: room.amount, name: hit.car ? null : room.name, year: room.year, next };
+    const block: Block = { id: hit.car?.id ?? null, run: room.run, amount: room.amount, name: hit.car ? null : (room.name ?? ''), year: room.year, next };
     out.push(page.translated ? { sale: hit.sale, block: null, state: 'translated', pause: null } : { sale: hit.sale, block, state: 'on', pause: room.pause ?? null });
   }
   // No car on any block: the room between two cars, or before its first; the one sale under way, if only one.
@@ -194,14 +208,8 @@ function writeMark(sale: number, id: string | null) {
   }
 }
 
-/** The car the page says is selling: by its id; else by its run number, unless the page names a car Raynlens does not
- *  have (then none: never another car of the same number). */
-function carOfBlock(cars: Car[], block: Block | null): Car | null {
-  if (!block) return null;
-  if (block.id) return cars.find((c) => c.id === block.id) ?? null;
-  if (block.name != null) return null;
-  return block.run !== null ? (cars.find((c) => runOf(c) === block.run) ?? null) : null;
-}
+/** The car selling, as the room says it; null when Raynlens does not have it: never another car of the same number or name. */
+const carOfBlock = (cars: Car[], block: Block | null): Car | null => (block?.id ? (cars.find((c) => c.id === block.id) ?? null) : null);
 
 /** The car on the block as the Raynlens server says it, from the room someone else has open: its amount comes with the car
  *  itself (Hall.bid), but for a car Raynlens does not have, of which it gives the make at most. Null while nobody follows the
@@ -247,7 +255,7 @@ export function SaleView({
   const pause = room?.state === 'on' ? room.pause : pauseNow(hallAt, now);
   const auto = carOfBlock(cars, from);
   // A car the room shows that Raynlens does not have: its run number marks the order, without figures.
-  const other = from && !auto && from.run !== null && (from.id !== null || from.name != null) ? from : null;
+  const other = from && !auto && from.run !== null ? from : null;
   const current = auto ?? (other ? null : (cars.find((c) => c.id === manual) ?? null));
   // The amount on its own: from the room beside the panel, else from the one open at someone else's.
   const told = auto ? (block ? block.amount : (auto.hall?.bid ?? null)) : null;

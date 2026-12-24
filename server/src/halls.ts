@@ -17,6 +17,7 @@
 import { mhSaleOver } from '../../collector/src/view.ts';
 import type { HallSale, SnapshotLot } from '../../collector/src/view.ts';
 import type { HallCar, Store } from '../../collector/src/store.ts';
+import { cameUp, carOnBlock } from '../../prototype/src/lib/block.ts';
 import type { Feed } from './feed.ts';
 
 /** The houses that sell in the hall. */
@@ -30,7 +31,8 @@ export interface Block {
   /** Al Qaryah: which of the sale's lanes the room is of, "lane-a". */
   lane: string | null;
   run: number;
-  /** The car's own number at the house, when the room shows it. */
+  /** The car's own number at the house, when the room gives it: on its page (Al Qaryah), or by its list of the cars to come,
+   *  which the car has just left (Marhaba). */
   lot: number | null;
   /** The car as the room names it ("TOYOTA CAMRY"), and its year. */
   name: string | null;
@@ -180,13 +182,6 @@ function isAfter(next: number[], before: number[]): boolean {
   return next.length > 0 && next.length < before.length && next.every((n) => was.has(n));
 }
 
-/** The car a room names is this one: the same year, and its make and model in the room's name. */
-function isNamed(l: SnapshotLot, b: Block): boolean {
-  const n = bare(b.name);
-  const make = bare(l.make);
-  return !!n && !!make && b.year !== null && l.year === b.year && n.includes(make) && n.includes(bare(l.model));
-}
-
 export function createHalls({
   feed,
   store,
@@ -205,6 +200,8 @@ export function createHalls({
     lane: string | null;
     run: number;
     id: number | null;
+    /** Its number at the house, whether the site has it or not; null when it is not known. */
+    lot: number | null;
     make: string | null;
     year: number | null;
     since: number;
@@ -246,26 +243,35 @@ export function createHalls({
     return out;
   }
 
-  /** The car of a sale that a block names: at the block's run number; else the one the room had next; else the only one of
-   *  that name, when its place in the run order is not known, or was a few places away before the house changed its list. */
+  /** The number at the house of the car on a block: as the room gives it, else by the cars it listed to come before. */
+  function lotOf(was: At | undefined, b: Block): number | null {
+    return b.lot ?? (!was ? null : was.run === b.run ? was.lot : cameUp(was.next, b.next, b.run - was.run));
+  }
+
+  /** The car of a sale that is on a block; null when the site does not have it (../../prototype/src/lib/block.ts). */
   function carIn(sale: number, cars: HallLot[], house: HallHouse, b: Block): HallLot | null {
-    const alike = cars.filter((l) => isNamed(l, b));
     const was = halls.get(`${house}-${sale}`);
-    const soon = was && (was.run === b.run ? was.id : was.next.find((n) => alike.some((l) => l.id === n)));
-    const only = alike.length === 1 ? alike[0]! : null;
-    const near = only && (only.sale.run === null || Math.abs(only.sale.run - b.run) <= 3) ? only : null;
-    return alike.find((l) => l.sale.run === b.run) ?? alike.find((l) => l.id === soon) ?? near;
+    return carOnBlock(
+      house,
+      cars,
+      // The car last seen on the block came up at that place, whether that is kept of it yet or not (settle).
+      ({ id, make, model, year, sale: s }) =>
+        was?.id === id ? { id, make, model, year, run: was.run, up: true, done: !!s.done } : { id, make, model, year, run: s.run, up: !!s.up, done: !!s.done },
+      { ...b, lot: lotOf(was, b) },
+    );
   }
 
   /**
-   * The sale a room is selling, and the car on its block when the site has it. Among the house's sales under way: the car of
-   * the room's own number, when the room's run number or name says the same (else its page still had the number of the car
-   * before); else the sale of the cars the room lists next; else the one with the car it names (carIn). For a car the site does
-   * not have, the sale of the room's branch, or the only one under way.
+   * The sale a room is selling, and the car on its block when the site has it (carIn). Among the house's sales under way: the
+   * one with the car of the room's own number; else the one of the cars the room lists next; else the one with the car it
+   * names. For a car the site does not have, the sale of the room's branch, or the only one under way.
    */
   function find(house: HallHouse, b: Block, sales: Map<number, HallLot[]>): { sale: number; car: HallLot | null } | null {
     if (b.lot !== null)
-      for (const [sale, cars] of sales) for (const car of cars) if (car.id === b.lot && (car.sale.run === b.run || isNamed(car, b))) return { sale, car };
+      for (const [sale, cars] of sales) {
+        const car = cars.some((l) => l.id === b.lot) ? carIn(sale, cars, house, b) : null;
+        if (car?.id === b.lot) return { sale, car };
+      }
     if (b.next.length) {
       const listed = new Set(b.next);
       const of = [...sales].filter(([, cars]) => cars.some((l) => listed.has(l.id)));
@@ -446,7 +452,7 @@ export function createHalls({
       const over = mhSaleOver(last.sale, last.sale.at);
       const bid = last.sale.bid ?? null;
       halls.set(`${house}-${sale}`, {
-        house, sale, lane: null, run: last.sale.run!, id: last.id, make: null, year: null, since, bid, bidSince: since, page: '', pageAt: 0, seenAt: since, lost: true, over,
+        house, sale, lane: null, run: last.sale.run!, id: last.id, lot: last.id, make: null, year: null, since, bid, bidSince: since, page: '', pageAt: 0, seenAt: since, lost: true, over,
         next: [], whole: false, pause: null, woke: 0,
       });
     }
@@ -499,6 +505,7 @@ export function createHalls({
         const cars = sales.get(hit.sale)!;
         if (x && x.run === b.run && (x.id === id || id === null || x.id === null)) {
           x.seenAt = t;
+          x.lot = id ?? lotOf(x, b);
           if (x.lost || (id !== null && x.id === null)) {
             x.lost = false;
             x.id ??= id;
@@ -530,6 +537,7 @@ export function createHalls({
           lane: b.lane,
           run: b.run,
           id,
+          lot: id ?? lotOf(x, b),
           make: hit.car ? null : makeIn(b.name, sales),
           year: hit.car ? null : b.year,
           since,

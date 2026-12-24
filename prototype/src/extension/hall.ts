@@ -12,7 +12,7 @@ export interface HallBlock {
   /** Of a sale with several lanes, the one the room is of. */
   lane: string | null;
   run: number;
-  /** The car's own number at the house, when the room gives it. */
+  /** The car's own number at the house, when it is known. */
   lot: number | null;
   name: string | null;
   year: number | null;

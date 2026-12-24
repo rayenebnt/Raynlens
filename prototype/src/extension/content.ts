@@ -37,6 +37,7 @@ import { alive, OWNER, shadowOf, token } from './own';
 import { countdownIn, isPrayer, latinDigits, pauseEnd, roomAmount, wholeIn, type Pause, type Room } from './room';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
+import { cameUp } from '../lib/block';
 import { isEarlyBid, sayOf, type Band, type Usual } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
 import { aedOf, outlayAt, TARGET_MARGIN, usdOf } from '../lib/money';
@@ -593,6 +594,22 @@ function upcomingIn(room: Element): { next: number[]; whole: boolean } {
   return { next: [...out], whole: out.size > 0 && !!count && Number(count[1]) === out.size };
 }
 
+/** The car on each room's block as last read, its number at the house, and the cars then to come, by the room's place on the
+ *  page. */
+const lastBlocks = new Map<number, { car: string; run: number; lot: number | null; next: number[] }>();
+
+/** The number at the house of the car on a room's block, which its title does not give: that of the car which left the list of
+ *  the cars to come as this one came up. Null on a page just opened, until the next car. */
+function numberIn(i: number, run: number | null, title: string, next: number[]): number | null {
+  if (run === null) return null;
+  const car = `${run} ${title}`;
+  const was = lastBlocks.get(i);
+  const same = was?.car === car;
+  const lot = !was ? null : same ? was.lot : cameUp(was.next, next, run - was.run);
+  lastBlocks.set(i, { car, run, lot, next: same && !next.length ? was.next : next });
+  return lot;
+}
+
 /** The end of each room's pause as last read, by the room's place on the page. */
 const pauseEnds = new Map<number, number | null>();
 
@@ -635,16 +652,18 @@ function readRooms(): Room[] {
     }
     const figure = figures.length === 1 ? figures[0] : null;
     const aed = figure ? figure.previousElementSibling?.localName === 'svg' : null;
+    const run = wholeIn(runText);
+    const coming = upcomingIn(room);
     return {
       branch,
       lane: null,
-      run: wholeIn(runText),
-      lot: null,
+      run,
+      lot: numberIn(i, run, title, coming.next),
       name: (named ? named[1] : title) || null,
       year: named ? Number(named[2]) : null,
       amount: figure && aed ? roomAmount(figure.textContent ?? '') : null,
       aed,
-      ...upcomingIn(room),
+      ...coming,
       pause: pauseIn(room, i),
     };
   });
