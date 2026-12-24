@@ -133,6 +133,7 @@ export const EN_H = {
   'rp.damageNone': 'No inspection report, and {house} declares no damage to repair. See the car before bidding.',
   'rp.said.damage': 'Declared damage',
   'rp.said.state': 'Declared state',
+  'rp.said.usual': 'Not declared, but usual',
   'w.noReport.damage': '{house} gives no inspection report: the repairs come from the damage it declares, not from an inspection. See the car before bidding.',
   'w.repaired.t': 'Already repaired',
   'w.repaired.d': '{house} says the car was damaged, then repaired. Check the body and the chassis before bidding.',
@@ -164,6 +165,7 @@ export const EN_H = {
   'b.payAq': '{house} asks for {pct} of the price the day you win, and the rest within {days} days. After that, storage costs up to {aed} a day.',
   'b.depositAq': "Bidding also takes a deposit: its amount is on {house}'s site.",
   'aq.card': 'Seen in a list only: its page on {house} says its damage. Open it with the extension, and Raynlens counts it.',
+  'mh.listed': "Seen in {house}'s list only, which gives its main damage alone: it may have more. See the car before bidding.",
   // The extension on Al Qaryah's site: Raynlens knows its cars from the pages opened with it.
   'aq.go': 'Open Al Qaryah Auctions',
   'aq.open': 'Open a list of cars or a car on {house}: its figures show here.',
@@ -342,6 +344,7 @@ export const FR_H: Record<HKey, string> = {
   'rp.damageNone': "Sans rapport d'inspection, et {house} ne déclare aucun dommage à réparer. Voyez la voiture avant d'enchérir.",
   'rp.said.damage': 'Dommage déclaré',
   'rp.said.state': 'État déclaré',
+  'rp.said.usual': 'Non déclaré, mais habituel',
   'w.noReport.damage':
     "{house} ne donne pas de rapport d'inspection : les réparations viennent des dommages qu'elle déclare, pas d'une inspection. Voyez la voiture avant d'enchérir.",
   'w.repaired.t': 'Déjà réparée',
@@ -373,6 +376,7 @@ export const FR_H: Record<HKey, string> = {
   'b.payAq': "{house} demande {pct} du prix le jour où vous gagnez, et le reste sous {days} jours. Ensuite, le gardiennage coûte jusqu'à {aed} par jour.",
   'b.depositAq': 'Il faut aussi une caution pour enchérir : son montant est sur le site de la maison.',
   'aq.card': "Vue dans une liste seulement : sa page sur {house} dit ses dommages. Ouvrez-la avec l'extension, et Raynlens les compte.",
+  'mh.listed': "Vue dans la liste de {house} seulement, qui ne donne que son dommage principal : elle peut en avoir d'autres. Voyez-la avant d'enchérir.",
   'aq.go': 'Ouvrir Al Qaryah Auctions',
   'aq.open': "Ouvrez une liste de voitures ou une voiture sur {house} : l'analyse s'affiche ici.",
   'aq.none': "Pas d'estimation : Raynlens n'estime que les voitures, ou son serveur ne répond pas. Rechargez la page pour réessayer.",

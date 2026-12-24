@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { AqCar } from '../../collector/src/alqaryah.ts';
-import type { MhCar } from '../../collector/src/marhaba.ts';
+import { mhInRoom, type MhCar } from '../../collector/src/marhaba.ts';
 import { openStore, type Store } from '../../collector/src/store.ts';
 import { createFeed } from '../src/feed.ts';
 import { hallTeller, lightKeeper } from '../../prototype/src/extension/hall.ts';
@@ -64,10 +64,10 @@ function hallOf(fill: (store: Store) => void, from = START + 10 * MIN) {
   fill(store);
   const clock = { at: from };
   const now = () => clock.at;
-  const make = () => {
+  const make = (lacks?: (house: string, sale: number, cars: number[]) => void) => {
     const feed = createFeed(store, () => null, () => new Date(clock.at).toISOString());
     const log: string[] = [];
-    const halls = createHalls({ feed, store, log: (m) => log.push(m), now });
+    const halls = createHalls({ feed, store, log: (m) => log.push(m), lacks, now });
     const told: HallNow[][] = [];
     halls.subscribe((h) => told.push(h));
     return { feed, halls, log, told };
@@ -93,6 +93,56 @@ const at = (h: HallNow[]) => h.map((x) => [x.sale, x.run, x.id, x.lost]);
 
 const three = (store: Store) =>
   saleOf(store, 1874, [car(1, 2016, 'NISSAN', 'ROGUE'), car(2, 2014, 'TOYOTA', 'CAMRY'), car(3, 2019, 'HONDA', 'CIVIC')], { '1': 14, '2': 15 });
+
+test('the cars a room shows and the site lacks are told, unless it shows mostly those of another sale', () => {
+  const { store, clock, make } = hallOf(three);
+  const lacked: unknown[] = [];
+  const { halls } = make((...x) => lacked.push(x));
+  const say = (run: number, name: string, year: number, next: number[], after = 0) => {
+    clock.at += after;
+    halls.report('mh', [block(run, name, year, 0, { next, whole: true })], 'a');
+    return lacked.splice(0);
+  };
+  try {
+    assert.deepEqual(say(14, 'NISSAN ROGUE', 2016, [2, 3]), [], 'all there');
+    assert.deepEqual(say(14, 'NISSAN ROGUE', 2016, [2, 3, 91], 1000), [['mh', 1874, [91]]]);
+    assert.deepEqual(say(14, 'NISSAN ROGUE', 2016, [2, 3, 91], 30_000), [], 'told a moment ago');
+    assert.deepEqual(say(14, 'NISSAN ROGUE', 2016, [2, 3, 91], 30_000), [['mh', 1874, [91]]], 'a minute later, still not there');
+    assert.deepEqual(say(14, 'NISSAN ROGUE', 2016, [2, 3, 91, 92], 1000), [['mh', 1874, [91, 92]]], 'one more');
+    assert.deepEqual(say(14, 'NISSAN ROGUE', 2016, [2, 3, 91, 92, 93], 1000), [], 'mostly cars of no sale it has: perhaps another one');
+    // The car on the block, by its place in the list before.
+    assert.deepEqual(say(15, 'TOYOTA CAMRY', 2014, [91, 3], 20_000), [['mh', 1874, [91]]]);
+    assert.deepEqual(say(16, 'KIA RIO', 2020, [3], 60_000), [['mh', 1874, [91]]]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a car the room shows, known in another sale, joins the sale at once, and is followed as it comes up', () => {
+  const { store, clock, make } = hallOf((s) => {
+    three(s);
+    s.saveMhSale({ id: 1875, startsAt: '2026-12-20T14:45:00.000Z', endsAt: null, branch: null, total: 40, runs: {} }, BEFORE);
+    s.saveMhCar({ ...car(4, 2020, 'KIA', 'RIO', 1875), saleDay: '2026-12-20' }, null, BEFORE);
+  });
+  const { feed, halls } = make((_, sale, cars) => {
+    if (mhInRoom(store, sale, cars, new Date(clock.at).toISOString()).filed) feed.refresh();
+  });
+  const sales = () => feed.hallCars('mh').map((l) => [l.id, l.sale?.id]);
+  try {
+    assert.deepEqual(sales(), [[1, 1874], [2, 1874], [3, 1874], [4, 1875]]);
+    halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, 0, { next: [2, 3, 4], whole: true })], 'a');
+    assert.deepEqual(sales(), [[1, 1874], [2, 1874], [3, 1874], [4, 1874]]);
+    for (const [run, name, year, next] of [[15, 'TOYOTA CAMRY', 2014, [3, 4]], [16, 'HONDA CIVIC', 2019, [4]], [17, 'KIA RIO', 2020, []]] as const) {
+      clock.at += 60_000;
+      halls.report('mh', [block(run, name, year, 0, { next: [...next], whole: true })], 'a');
+    }
+    assert.deepEqual(at(halls.now()), [[1874, 17, 4, false]]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
 
 test('what a room says is read with care', () => {
   assert.equal(blocksOf(null), null);

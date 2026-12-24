@@ -4,7 +4,7 @@ import { AQ_LIST, AQ_NAME } from './alqaryah.ts';
 import type { AqCar } from './alqaryah.ts';
 import { carKey, notComparable, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
-import { dubaiAt, dubaiDay, MH_NAME } from './marhaba.ts';
+import { dubaiAt, dubaiDay, MH_NAME, MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver } from './marhaba.ts';
 import type { MhCar, MhSale } from './marhaba.ts';
 import { runsOf } from './mhrun.ts';
 import { cityOf, isCar, specsOf } from './normalize.ts';
@@ -19,6 +19,8 @@ import type { Report } from './report.ts';
 import { AW_NAME, awBidOf, awBody, awPageOf, isAwCar } from './wataneya.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
 import type { AqKept, AqRun, AwShownCar, HallCar, LotRow, MhRun, MhShownCar, PlKept, Store } from './store.ts';
+
+export { MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver };
 
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba and Al Qaryah (live sales, in the
@@ -426,6 +428,9 @@ export function modelFor(
   return among((k) => index.exact.has(k) || index.averages?.has(k)) ?? among((k) => index.republished?.has(k)) ?? model;
 }
 
+/** The second damage most of Marhaba's cars declare, in its words, and what says that it is the main one already. */
+const MH_LIGHT_DAMAGE = 'Minor Dent/Scratches';
+const LIGHT = /\bminor\b|\bdents?\b|\bscratch/i;
 /**
  * A Marhaba car as the site reads it, without its photo; null when it is not a car, or its sale is not known. Its price
  * is its starting bid, or the highest bid placed online before the sale; its end is the start of its sale. Its repairs
@@ -452,7 +457,10 @@ export function mhLotView(
   const yard = nameCase(run?.yard ?? null);
   const specs = mhSpecs(c.spec);
   const km = c.odometer && c.odometer > 0 && c.unit ? Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer) : null;
-  const { repairs, heavy } = damageRepairs(c.damage, c.tags, { make, model, body });
+  // The lists give a car's main damage alone. Most pages declare a second one, light dents nearly always: a car known by the
+  // lists only counts them too, as not declared, and its repairs come far closer to what its page would say.
+  const usual = c.listed && c.damage.length === 1 && !LIGHT.test(c.damage[0]!) ? [MH_LIGHT_DAMAGE] : [];
+  const { repairs, heavy } = damageRepairs(c.damage, c.tags, { make, model, body }, usual);
   const flags = c.damage.some((d) => COLLISION.test(d)) ? ['accident'] : [];
   const price = Math.max(c.startBid ?? 0, c.prebid ?? 0);
   return {
@@ -490,7 +498,8 @@ export function mhLotView(
     photos: c.photos.length,
     url: c.url,
     report: null,
-    detailsAt: c.readAt ?? null,
+    // Known by Marhaba's lists alone: its page is not read (marhaba.ts listed).
+    detailsAt: c.listed ? null : (c.readAt ?? null),
     resale: resaleValue(
       { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: specs === 'us' ? 'imported' : specs, title, flags, notes: [], defects: heavy, risks: repairs.risks },
       index,
@@ -527,23 +536,9 @@ export function mhPassesOf(c: Pick<MhCar, 'id' | 'saleDay'>, runs: Map<number, M
     }));
 }
 
-/** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight (the site's HALL_HOURS). */
-export const MH_SALE_HOURS = 8;
 /** How long a car stays on the site after its sale when nothing says what became of it. */
 export const MH_AFTER_DAYS = 30;
 const DAY_MS = 86_400_000;
-
-/** UTC: when a sale ends, as its page says, else MH_SALE_HOURS after its start. */
-export const mhSaleEnd = (sale: Pick<MhSale, 'endsAt'> | null, at: string): string =>
-  sale?.endsAt ?? new Date(Date.parse(at) + MH_SALE_HOURS * 3_600_000).toISOString();
-/**
- * How long a sale may run past the end its page announces (the site's HALL_OVERRUN_MS): the cars come up at the
- * auctioneer's pace, and an evening sale of 150 cars can end later than planned. Marhaba does not say when it ended.
- */
-export const MH_OVERRUN_HOURS = 2;
-/** UTC ms: when a sale is surely over: its end (mhSaleEnd), and the time it may run past it. */
-export const mhSaleOver = (sale: Pick<MhSale, 'endsAt'> | null, at: string): number =>
-  Date.parse(mhSaleEnd(sale, at)) + MH_OVERRUN_HOURS * 3_600_000;
 
 /** What was seen of a house's cars in its halls lately (store.ts hallCars), by sale and car: "1874-12345". */
 export type SeenInHall = Map<string, HallCar>;
@@ -585,8 +580,9 @@ function withSeen<T extends { view: Omit<SnapshotLot, 'photo'> }>(cars: T[], see
  * its announced end while it may run on: mhSaleOver), the cars coming up one after another until then, and MH_AFTER_DAYS
  * more when nothing says it was sold: the site then shows its
  * sale as over and the result as not known, or that it left Marhaba's site or lists (sold or withdrawn). A car put in a
- * later sale is shown in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is not shown;
- * nor is a car of a sale held in Oman, priced in rials.
+ * later sale is shown in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is not shown,
+ * while one that left since stays among the others of its sale, sold or not; nor is a car of a sale held in Oman shown,
+ * priced in rials.
  */
 export function mhShownLots(
   store: Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns' | 'hallCars'>,
@@ -611,14 +607,10 @@ export function mhShownLots(
     // As mhLotView counts it: the sale's start, else the car's own day and time.
     const at = sale ? (sale.startsAt ?? (c.saleTime ? dubaiAt(c.saleDay, c.saleTime) : null)) : null;
     if (!at) return [];
+    if (c.goneAt && c.goneAt < at) return [];
     const end = mhSaleOver(sale, at);
-    let left: string | null = null;
-    if (now < end) {
-      if (c.goneAt) return [];
-    } else {
-      if (now - end > MH_AFTER_DAYS * DAY_MS || (c.goneAt && c.goneAt < at)) return [];
-      left = [c.goneAt, c.leftAt].filter((x): x is string => x !== null).sort()[0] ?? null;
-    }
+    if (now - end > MH_AFTER_DAYS * DAY_MS) return [];
+    const left = now < end ? null : ([c.goneAt, c.leftAt].filter((x): x is string => x !== null).sort()[0] ?? null);
     const view = mhLotView(c, sale, index, mhPassesOf(c, runs, sales, seen), left);
     return view ? [{ car: c, view }] : [];
   });

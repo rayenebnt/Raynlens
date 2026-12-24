@@ -123,6 +123,8 @@ const SOONER_MS = 10_000;
 const LATER_MS = 75_000;
 /** A bid made this long after a pause began says that it is over: one made just before may still be on its way. */
 const RESUMED_MS = 15_000;
+/** The cars a room shows and the site lacks are told again after this long. */
+const LACKS_MS = 60_000;
 /** How long before its announced start a sale's room may open. */
 const EARLY_MS = 3_600_000;
 const HOUR = 3_600_000;
@@ -196,11 +198,15 @@ export function createHalls({
   feed,
   store,
   log,
+  lacks,
   now = Date.now,
 }: {
   feed: Pick<Feed, 'hallCars' | 'seenInHall'>;
   store: Pick<Store, 'saveHallCars'>;
   log: (msg: string) => void;
+  /** Hears of the cars the room of a sale shows, on its block or to come, that the site does not have in that sale: by their
+   *  numbers at the house, at once, then every LACKS_MS while the site still lacks them. */
+  lacks?: (house: HallHouse, sale: number, cars: number[]) => void;
   now?: () => number;
 }) {
   interface At {
@@ -313,6 +319,25 @@ export function createHalls({
       return !branch || !of || of === branch;
     });
     return here.length === 1 ? { sale: here[0]![0], car: null } : null;
+  }
+
+  const lacking = new Map<string, { cars: string; at: number }>();
+  /**
+   * Tells the cars a room shows that the site does not have in its sale (lacks): most of what it shows is of that sale, else
+   * the room may be of another one. `lot`: the car on its block, when the site does not have it and its number is known.
+   */
+  function look(house: HallHouse, sale: number, cars: HallLot[], next: number[], lot: number | null, t: number): void {
+    if (!lacks) return;
+    const here = new Set(cars.map((l) => l.id));
+    const shown = lot === null ? next : [lot, ...next];
+    const absent = shown.filter((id) => !here.has(id));
+    if (!absent.length || absent.length * 2 > shown.length) return;
+    const key = `${house}-${sale}`;
+    const was = lacking.get(key);
+    const said = absent.join();
+    if (was && was.cars === said && t - was.at < LACKS_MS) return;
+    lacking.set(key, { cars: said, at: t });
+    lacks(house, sale, absent);
   }
 
   /** The make at the start of a room's name, among those the site knows: the rest of what a room says is never shown. */
@@ -544,6 +569,7 @@ export function createHalls({
           branches.set(of, (branches.get(of) ?? new Set()).add(hit.sale));
         }
         const cars = sales.get(hit.sale)!;
+        look(house, hit.sale, cars, b.next, id === null ? lotOf(x, b) : null, t);
         if (x && x.run === b.run && (x.id === id || id === null || x.id === null)) {
           x.seenAt = t;
           x.lot = id ?? lotOf(x, b);

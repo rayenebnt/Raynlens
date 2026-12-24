@@ -695,12 +695,13 @@ export const COLLISION = /\bfront|\brear\b|\bback\b|\bside\b|\bdoors?\b|\broof\b
 /**
  * The repairs of a car without a report, from the damage and the state its house declares, priced for its class; and the
  * damage no price covers (`heavy`). Declared damage that no rule knows is left out of the figures: the site shows it as
- * declared all the same.
+ * declared all the same. `usual`: damage not declared, but that most cars like it have, counted and said as such.
  */
 export function damageRepairs(
   damage: string[],
   state: string[],
   car: { make: string | null; model: string | null; body: string | null },
+  usual: string[] = [],
 ): { repairs: Repairs; heavy: string[]; unknown: string[] } {
   const cls = classOf(car);
   const heavy: string[] = [];
@@ -719,8 +720,12 @@ export function damageRepairs(
     seen.qty = ADDS_UP.has(f.op) ? [seen.qty[0] + f.qty[0], seen.qty[1] + f.qty[1]] : [Math.max(seen.qty[0], f.qty[0]), Math.max(seen.qty[1], f.qty[1])];
     if (!seen.said.some((x) => x.words === said.words)) seen.said.push(said);
   };
-  for (const d of damage) {
-    const said = { code: 'damage', item: 'Declared damage', words: d };
+  const all = [
+    ...damage.map((words) => ({ code: 'damage', item: 'Declared damage', words })),
+    ...usual.map((words) => ({ code: 'usual', item: 'Not declared, but usual', words })),
+  ];
+  for (const said of all) {
+    const d = said.words;
     const first = DAMAGE.find((r) => r.re.test(d));
     if (!first) {
       unknown.push(d);

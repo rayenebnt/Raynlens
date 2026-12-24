@@ -56,7 +56,8 @@ export const config = {
   detailMaxAgeH: num('EA_DETAIL_MAX_AGE_H', 24),
   /** MH_EVERY_S: how often Marhaba's sales, and the pages of its cars to come that are new or changed, are read. */
   mhEverySec: num('MH_EVERY_S', 1800),
-  /** MH_LIST_EVERY_H: how often Marhaba's car lists (/vehicles, about 70 pages) are read: the cars on offer, and their sale day. */
+  /** MH_LIST_EVERY_H: how often Marhaba's car lists (/vehicles, about 75 pages) are read: the cars on offer, and their sale day.
+   *  More often around each sale in the hall (marhaba.ts listsDue). */
   mhListEveryH: num('MH_LIST_EVERY_H', 2),
   /** MH_LIST_MAX_PAGES: list pages read at most in one reading. */
   mhListMaxPages: num('MH_LIST_MAX_PAGES', 150),

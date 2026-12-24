@@ -11,7 +11,7 @@ import { averagesDue, pullAverages as readAverages } from './gccdeals.ts';
 import { getBytes, Refused, sleep } from './http.ts';
 import { startLive } from './live.ts';
 import type { Live } from './live.ts';
-import { dubaiDay, pullMarhaba as readMarhaba } from './marhaba.ts';
+import { dubaiDay, listsDue, pullMarhaba as readMarhaba } from './marhaba.ts';
 import type { MhPull } from './marhaba.ts';
 import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
 import type { BidUpdate } from './normalize.ts';
@@ -37,8 +37,8 @@ export interface Hooks {
   averages?: () => void;
   /** A lot's inspection report was read. */
   report?: (id: number) => void;
-  /** Marhaba's sales and car pages were read. */
-  marhaba?: (res: MhPull) => void;
+  /** Marhaba was read; or its lists were, and its cars' pages are still being. */
+  marhaba?: () => void;
   /** Al Wataneya's lists and vehicles were read. */
   wataneya?: (res: AwPull) => void;
   /** Its cars about to close, or just closed, were read for their last bid. */
@@ -73,6 +73,9 @@ const OK_TELL_EVERY = 25;
 /** How often the closes of Al Wataneya's cars are looked at: nothing is asked when none is near or just past. */
 const AW_CLOSES_EVERY_MS = 20_000;
 const SIDES: AwSide[] = ['before', 'after'];
+/** Marhaba's lists, due around a sale in the hall or asked for by its live room, are not read sooner than this after a reading
+ *  began, one that failed included. */
+const MH_AGAIN_MS = 10 * 60_000;
 /** After a reading of its cars' bids that the site did not answer, the next one waits. */
 const AW_BIDS_WAIT_MS = 5 * 60_000;
 
@@ -111,6 +114,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   // Marhaba is another site, with its own pause after a refusal; one reading at a time, which can take minutes.
   let mhPausedUntil = 0;
   let mhTask: Promise<MhPull | null> | null = null;
+  let mhBeganAt = 0;
+  /** The cars of its live rooms its lists were read for: once for each, as nothing says that they will show it. */
+  const mhAsked = new Set<number>();
   let lastMhAt: string | null = store.lastMhPullAt();
   // Al Wataneya too: its own pause after a refusal, one reading at a time, of its lists and vehicles or of its closes.
   let awPausedUntil = 0;
@@ -343,13 +349,15 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     return okTask;
   }
 
-  /** Reads Marhaba's sales, its car lists when due, and the pages of its cars to come that are new, changed or due (marhaba.ts). */
-  function pullMarhaba(limit?: number): Promise<MhPull | null> {
+  /** Reads Marhaba's sales, its car lists when due (or `lists`), and the pages of its cars to come that are new, changed or due
+   *  (marhaba.ts). */
+  function pullMarhaba({ limit, lists }: { limit?: number; lists?: boolean } = {}): Promise<MhPull | null> {
     if (Date.now() < mhPausedUntil) return Promise.resolve(null);
     mhTask ??= (async () => {
       const t0 = Date.now();
+      mhBeganAt = t0;
       try {
-        const res = await readMarhaba(store, { say, limit, stopping: () => stopping });
+        const res = await readMarhaba(store, { say, limit, lists, stopping: () => stopping, onFiled: () => tell(hooks.marhaba) });
         const at = nowIso();
         store.logMhPull(at, res, Date.now() - t0);
         lastMhAt = at;
@@ -357,13 +365,15 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
           `marhaba: ${res.sales} sales · ${res.listed} car pages listed · ${res.read} read · ${res.added} new · ${res.changed} changed · ` +
             `${res.gone} gone · ${res.upcoming} cars to come` +
             (res.listPages ? ` · lists: ${res.listPages} pages, ${res.listCars} cars, ${res.listLeft} left them` : '') +
+            (res.filed ? ` · ${res.filed} put in their sale by the lists` : '') +
+            (res.unsure ? ` · ${res.unsure} on a day with several sales, in none for now` : '') +
             (res.rerun ? ` · ${res.rerun} back in a later sale` : '') +
             ` · run lists: ${res.runListsLinked} linked, ${res.runLists} read` +
             ` · ${res.held} changed pages left alone, their sale begun or the car sold` +
             (res.late ? ` · WARNING ${res.late} pages turned out to be of a sale begun` : '') +
             `${res.left ? ` · ${res.left} pages left for later` : ''} (${Math.round((Date.now() - t0) / 1000)} s)`,
         );
-        tell(hooks.marhaba, res);
+        tell(hooks.marhaba);
         return res;
       } catch (err) {
         if (err instanceof Refused) {
@@ -378,6 +388,20 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       }
     })();
     return mhTask;
+  }
+
+  /** Around a sale in the hall, Marhaba is read when its lists are due for it (listsDue), whatever its half hour. */
+  function marhabaAround() {
+    if (!mhTask && Date.now() - mhBeganAt >= MH_AGAIN_MS && listsDue(store.lastMhListReadAt(), store.mhSales(), Date.now())) void pullMarhaba();
+  }
+
+  /** The live room of a sale of Marhaba shows these cars, not known here: it has just added them, and its lists may hold them. */
+  function marhabaLists(cars: number[]) {
+    const asked = cars.filter((id) => !mhAsked.has(id));
+    if (!asked.length || mhTask || Date.now() < mhPausedUntil || Date.now() - mhBeganAt < MH_AGAIN_MS) return;
+    for (const id of asked) mhAsked.add(id);
+    say(`marhaba: its live room shows ${asked.length} cars Raynlens does not know: the lists are read again`);
+    void pullMarhaba({ lists: true });
   }
 
   function awFailed(err: unknown) {
@@ -598,6 +622,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     pullAverages,
     pullOk,
     pullMarhaba,
+    marhabaAround,
+    marhabaLists,
     pullWataneya,
     pullCloses,
     readDetails,
@@ -648,6 +674,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
           timers.push(setInterval(() => void pullMarhaba(), config.mhEverySec * 1000));
         }, mhIn),
       );
+      timers.push(setInterval(marhabaAround, 60_000));
       // Al Wataneya, the same way.
       const lastAw = Date.parse(store.lastAwPullAt() ?? '') || 0;
       const awIn = Math.max(0, lastAw + config.awEverySec * 1000 - Date.now());

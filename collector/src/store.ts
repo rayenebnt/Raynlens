@@ -179,8 +179,8 @@ CREATE TABLE IF NOT EXISTS mh_pulls (
   upcoming INTEGER NOT NULL,
   ms INTEGER NOT NULL
 );
--- The cars Marhaba's lists show (/vehicles, about 70 pages): the cars on offer, and the day of their sale. Nothing else
--- of the lists is kept.
+-- The cars Marhaba's lists show (/vehicles, about 75 pages): the cars on offer, and the day of their sale. What else the
+-- lists say of a car is kept in mh_cars, until its page is read (marhaba.ts, fileListed).
 CREATE TABLE IF NOT EXISTS mh_list (
   id INTEGER PRIMARY KEY,
   permalink TEXT NOT NULL,
@@ -466,6 +466,10 @@ export interface MhKnown {
   saleTime: string | null;
   sold: boolean;
   gone: boolean;
+  /** Known by the lists alone, its page never read. */
+  listed: boolean;
+  /** What put it in its sale, and when, when its page did not (MhCar filed). */
+  filed: MhCar['filed'] | null;
 }
 
 /** A car as Marhaba's lists showed it at their last reading. */
@@ -699,10 +703,14 @@ export function openStore(path: string) {
         runs = excluded.runs, abroad = COALESCE(excluded.abroad, abroad), read_at = excluded.read_at`),
     mhSales: db.prepare('SELECT id, starts_at, ends_at, branch, total, runs, abroad, read_at, run_list, run_rows, run_list_currency FROM mh_sales ORDER BY starts_at, id'),
     saveMhRunList: db.prepare('UPDATE mh_sales SET run_list = ?, run_rows = ?, run_list_currency = ?, run_list_at = ? WHERE id = ?'),
-    mhKnown: db.prepare(`SELECT id, lastmod, read_at, sale_id, sale_day, json_extract(car, '$.saleTime') AS sale_time, sold, gone_at FROM mh_cars`),
-    getMhCar: db.prepare('SELECT car, changed_at FROM mh_cars WHERE id = ?'),
+    mhKnown: db.prepare(
+      `SELECT id, lastmod, read_at, sale_id, sale_day, json_extract(car, '$.saleTime') AS sale_time, sold, gone_at, json_extract(car, '$.listed') AS listed,
+        json_extract(car, '$.filed.by') AS filed_by, json_extract(car, '$.filed.at') AS filed_at FROM mh_cars`,
+    ),
+    getMhCar: db.prepare('SELECT car, changed_at, gone_at FROM mh_cars WHERE id = ?'),
     insertMhCar: db.prepare(`INSERT INTO mh_cars (id, sale_id, sale_day, sold, car, lastmod, first_seen_at, read_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     updateMhCar: db.prepare(`UPDATE mh_cars SET sale_id = ?, sale_day = ?, sold = ?, car = ?, lastmod = ?, read_at = ?, changed_at = ?, gone_at = NULL WHERE id = ?`),
+    fileMhCar: db.prepare('UPDATE mh_cars SET sale_id = ?, sale_day = ?, car = ?, read_at = COALESCE(?, read_at), changed_at = ?, gone_at = NULL WHERE id = ?'),
     mhCarGone: db.prepare('UPDATE mh_cars SET gone_at = ?, changed_at = ? WHERE id = ? AND gone_at IS NULL'),
     mhCars: db.prepare(`SELECT car, read_at FROM mh_cars WHERE gone_at IS NULL AND sold = 0 AND sale_day >= ? ORDER BY sale_day, id`),
     mhShownCars: db.prepare(
@@ -1226,13 +1234,32 @@ export function openStore(path: string) {
         sale_time: string | null;
         sold: number;
         gone_at: string | null;
+        listed: number | null;
+        filed_by: 'lists' | 'room' | null;
+        filed_at: string | null;
       }[];
       return new Map(
         rows.map((r) => [
           r.id,
-          { lastmod: r.lastmod, readAt: r.read_at, saleId: r.sale_id, saleDay: r.sale_day, saleTime: r.sale_time, sold: r.sold === 1, gone: r.gone_at !== null },
+          {
+            lastmod: r.lastmod,
+            readAt: r.read_at,
+            saleId: r.sale_id,
+            saleDay: r.sale_day,
+            saleTime: r.sale_time,
+            sold: r.sold === 1,
+            gone: r.gone_at !== null,
+            listed: r.listed === 1,
+            filed: r.filed_by && r.filed_at ? { by: r.filed_by, at: r.filed_at } : null,
+          },
         ]),
       );
+    },
+
+    /** A car as it is kept. */
+    mhCar(id: number): MhCar | null {
+      const row = q.getMhCar.get(id) as { car: string } | undefined;
+      return row ? (JSON.parse(row.car) as MhCar) : null;
     },
 
     /** Keeps a car as its page gives it now, and its sale among its passes: 'added', 'changed', or 'same' when nothing changed. */
@@ -1247,6 +1274,24 @@ export function openStore(path: string) {
       const changed = row.car !== json;
       q.updateMhCar.run(c.saleId, c.saleDay, c.sold ? 1 : 0, json, lastmod, now, changed ? now : row.changed_at, c.id);
       return changed ? 'changed' : 'same';
+    },
+
+    /**
+     * Keeps a car as Marhaba's lists or its live room place it (marhaba.ts, fileListed and mhInRoom), and its sale among its
+     * passes. What is known of its page does not change: the day it last changed, and when it was read; for a car the lists
+     * alone know, when they were.
+     */
+    fileMhCar(c: MhCar, now: string): 'added' | 'changed' | 'same' {
+      const json = JSON.stringify(c);
+      const row = q.getMhCar.get(c.id) as { car: string; gone_at: string | null } | undefined;
+      if (c.saleDay) q.saveMhRun.run(c.id, c.saleDay, c.saleId, c.startBid, c.prebid, now, now);
+      if (!row) {
+        q.insertMhCar.run(c.id, c.saleId, c.saleDay, c.sold ? 1 : 0, json, null, now, now, now);
+        return 'added';
+      }
+      if (row.car === json && row.gone_at === null) return 'same';
+      q.fileMhCar.run(c.saleId, c.saleDay, json, c.listed ? now : null, now, c.id);
+      return 'changed';
     },
 
     /** Forgets a sale a car was put in and taken out of before it began: it was not a pass. */

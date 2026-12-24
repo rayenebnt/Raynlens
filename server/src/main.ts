@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { config as collector } from '../../collector/src/config.ts';
 import { createEngine, log } from '../../collector/src/engine.ts';
+import { mhInRoom } from '../../collector/src/marhaba.ts';
 import { openStore } from '../../collector/src/store.ts';
 import { createAccess } from './access.ts';
 import { createAccountRoutes } from './account-routes.ts';
@@ -40,7 +41,21 @@ const photos = createPhotos(
   (lot) => store.aqPhotoOf(lot),
 );
 const feed = createFeed(store, photos.spotOf, undefined, photos.spotOfMh, photos.spotOfAw, photos.spotOfAq, photos.spotOfPl);
-const halls = createHalls({ feed, store, log });
+const halls = createHalls({
+  feed,
+  store,
+  log,
+  // Marhaba puts cars in a sale until its last hour, and after: its live room shows them before anything else does.
+  lacks: (house, sale, cars) => {
+    if (house !== 'mh') return;
+    const { filed, unknown } = mhInRoom(store, sale, cars, new Date().toISOString());
+    if (filed) {
+      log(`marhaba: ${filed} cars put in sale ${sale}, where its live room shows them`);
+      setImmediate(() => feed.refresh());
+    }
+    if (unknown.length) engine?.marhabaLists(unknown);
+  },
+});
 const ads = createAds({ store, refresh: () => feed.refresh(true), log });
 
 const engine = config.collect
