@@ -188,8 +188,10 @@
   width: max-content;
   will-change: transform;
 }
-/* less motion asked: the same lots, standing still, to scroll by hand */
+/* less motion asked: the same lots, standing still, to scroll by hand (positioned: the texts for screen readers inside must
+   not widen the page) */
 .rband__list {
+  position: relative;
   overflow-x: auto;
   scrollbar-width: thin;
 }
@@ -891,6 +893,11 @@ body:has(.rband) .tape {
 .rlight.is-green .rlight__dot {
   border-color: var(--good);
   background: var(--good);
+}
+/* a car back in a sale: the amount that was not enough the last time */
+.rlight__last {
+  display: block;
+  margin-top: 2px;
 }
 /* a pause of the hall, and when the sale resumes */
 .rbreak {

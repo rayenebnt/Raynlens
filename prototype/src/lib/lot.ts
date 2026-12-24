@@ -13,6 +13,13 @@ export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' 
  */
 export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl';
 
+/** An earlier sale of a car: when it began, the car's starting price in it, and what its hall showed of the car there when somebody
+ *  followed it: the last bid seen and the light, as in HallSale. */
+export interface HallPass extends Pick<HallSale, 'bid' | 'green' | 'greenBid'> {
+  at: string;
+  start: number | null;
+}
+
 /** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
 export interface HallSale {
   id: number;
@@ -28,8 +35,8 @@ export interface HallSale {
   /** AED: the starting price the house sets, and the highest bid placed online before the sale; null when none. */
   start: number | null;
   prebid: number | null;
-  /** The earlier sales the car was in and came back from, not sold, the earliest first: when each began, and its starting price. */
-  passes?: { at: string; start: number | null }[];
+  /** The earlier sales the car was in and came back from, not sold, the earliest first. */
+  passes?: HallPass[];
   /**
    * UTC: when the car left Marhaba's site or its lists, for a car whose sale is over: sold or withdrawn, Marhaba does not
    * say. Absent while its sale is to come or under way, and when it is still listed.

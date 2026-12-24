@@ -40,6 +40,13 @@ export interface Photo {
   height: number;
 }
 
+/** An earlier sale of a car: when it began (ms), the car's starting price in it, and as in Hall, the last bid seen on it in the
+ *  hall there, its light, and the bid as it turned green. Null when nobody saw them. */
+export interface HallTurn extends Pick<Hall, 'bid' | 'green' | 'greenBid'> {
+  at: number;
+  start: number | null;
+}
+
 /**
  * A live sale at the auction house, in the hall and online at the same time (Marhaba): the cars come up one after
  * another, in their run order, from its start. Times in ms.
@@ -59,8 +66,8 @@ export interface Hall {
   /** The starting price the house sets, and the highest bid placed online before the sale (AED). */
   start: number | null;
   prebid: number | null;
-  /** The earlier sales the car was in and came back from, not sold, the earliest first: when each began, its starting price. */
-  passes: { at: number; start: number | null }[];
+  /** The earlier sales the car was in and came back from, not sold, the earliest first. */
+  passes: HallTurn[];
   /**
    * Once its sale is over: when the car left Marhaba's site or its lists, sold or withdrawn (Marhaba does not say which).
    * Null while it is still listed: its result is not known yet.
@@ -331,7 +338,7 @@ function hallOf(l: SnapshotLot): Hall | null {
     cars: s.cars,
     start: s.start ?? null,
     prebid: s.prebid ?? null,
-    passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start })),
+    passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start, bid: p.bid ?? null, green: p.green ?? null, greenBid: p.greenBid ?? null })),
     left: s.left ? Date.parse(s.left) : null,
     undated: s.undated === true,
     up: s.up ? Date.parse(s.up) : null,
@@ -356,6 +363,47 @@ export function hallEndOf(c: Pick<Car, 'house' | 'hall'>, now: number): HallEnd 
   if (isOpening(c.house, h.bid)) return 'none';
   return h.green === null ? null : h.green ? 'green' : 'red';
 }
+
+/**
+ * How far a car went in the hall at an earlier sale, as its room showed it:
+ *   green  the light was green: the seller took the bid it turned green at
+ *   more   the bids stopped at the last one seen, with no green light seen
+ *   none   nobody bid
+ * Null when nobody saw it there, or when what was seen says none of these: Al Qaryah's rooms do not tell a bid at the starting
+ * price from that price.
+ */
+export type HallTurnEnd = 'green' | 'more' | 'none';
+export function turnOf(house: House, p: HallTurn): HallTurnEnd | null {
+  if (p.bid === null) return null;
+  if (p.green) return 'green';
+  if (isOpening(house, p.bid)) return 'none';
+  return house === 'aq' && p.start !== null && p.bid <= p.start ? null : 'more';
+}
+
+/**
+ * What the seller of a car back in a sale expects for it, as far as the halls of its earlier sales showed (turnOf): the amount
+ * the light turned green at the last time; else the highest one that was not enough since then: probably more than it. Null
+ * when nobody saw it there, or nobody bid. The seller's minimum itself is never told by the houses.
+ */
+export interface Expects {
+  is: 'green' | 'more';
+  /** AED. */
+  aed: number;
+}
+export function expectsOf(c: Pick<Car, 'house' | 'hall'>): Expects | null {
+  let more: Expects | null = null;
+  for (const p of [...(c.hall?.passes ?? [])].reverse()) {
+    const is = turnOf(c.house, p);
+    if (is === 'green') return more ?? { is, aed: p.greenBid ?? p.bid! };
+    if (is === 'more' && p.bid! > (more?.aed ?? 0)) more = { is, aed: p.bid! };
+  }
+  return more;
+}
+/** The same while it helps: the car can still be bought, its light is not green, and the bids in the hall are not there yet. */
+export const expectsNow = (c: Pick<Car, 'house' | 'hall' | 'endsAt'>, now: number, bid = c.hall?.bid ?? null): Expects | null => {
+  const e = c.hall && !c.hall.green && isOpen(c, now) ? expectsOf(c) : null;
+  return e && (bid ?? 0) < e.aed ? e : null;
+};
 
 /** A lot's price: the highest bid on it in the hall once one was seen, else as its house gives it. */
 const priceOf = (l: SnapshotLot): number | null => l.sale?.bid ?? l.price;

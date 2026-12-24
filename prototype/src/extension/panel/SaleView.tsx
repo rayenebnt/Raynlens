@@ -9,7 +9,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
 import { carOnBlock } from '../../lib/block';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
-import { ALL_CARS, atMaxBid, carAt, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
+import { ALL_CARS, atMaxBid, carAt, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
 import { blockId, hallNow, pauseNow, useHalls, type HallNow, type HallPause } from '../../lib/halls';
 import { houseShort, pastEndText } from '../../lib/house';
 import type { House } from '../../lib/snapshot';
@@ -566,7 +566,7 @@ function Selling({
               </div>
             )
           )}
-          <HallLight green={green} at={car.hall?.greenBid ?? null} />
+          <HallLight green={green} at={car.hall?.greenBid ?? null} last={green ? null : expectsNow(car, Date.now(), amount)} />
           {(amount !== null || max !== null) && <LivePay car={v} atMax={amount === null} />}
           {(isValued(v) || isUsual(v)) && amount !== null && <LiveGauge car={v} />}
           <LiveTiles car={v} />

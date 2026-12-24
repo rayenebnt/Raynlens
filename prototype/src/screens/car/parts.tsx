@@ -10,6 +10,7 @@ import {
   DATA_AT,
   depositAt,
   depositPrice,
+  expectsNow,
   GONE,
   hallEndOf,
   heavyOf,
@@ -30,10 +31,12 @@ import {
   judgedIn,
   sayOf,
   stopAt,
+  turnOf,
   watchOuts,
   winKeyOf,
   type Car,
   type Comp,
+  type HallTurn,
   type Usual,
   type Valued,
   type Watch,
@@ -43,7 +46,7 @@ import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import type { Fmt, Lang, T } from '../../lib/i18n';
-import { BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, SpecsTag, WayTags } from '../../components/bits';
+import { approx, BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, SpecsTag, WayTags } from '../../components/bits';
 import { HallLight } from '../HallLight';
 import { pauseShort, resumeText } from '../HallPause';
 import { PriceAmount } from '../list/model';
@@ -483,25 +486,52 @@ function HallAfter({ car }: { car: Car }) {
   );
 }
 
+/** An earlier sale of a car, in one line: how far the bids went in its hall when somebody saw it there, else the starting price
+ *  it was not sold at. */
+function passText(house: Car['house'], p: HallTurn, t: T, f: Fmt): string {
+  const day = f.day(p.at);
+  const is = turnOf(house, p);
+  if (is === 'green') return t('ask.dayGreen', { day, aed: f.aed(p.greenBid ?? p.bid!) });
+  if (is === 'none') return t('ask.dayNone', { day });
+  if (is === 'more') return t(p.green === false ? 'ask.dayRed' : 'ask.dayMore', { day, aed: f.aed(p.bid!) });
+  return p.start !== null ? t('h.unsoldAt', { day, aed: f.aed(p.start) }) : t('h.unsoldOn', { day });
+}
+
 /**
- * A car back in a sale after an earlier one: when it was offered and not sold, at what starting price, and how its
- * starting price moved since. Its final bids are not known: Marhaba does not publish them, nor do Al Qaryah's pages say.
+ * A car back in a sale after earlier ones. First, while it can be bought, what its seller probably expects, as the halls of
+ * those sales showed it (lib/car.ts expectsNow), and whether the max bid goes that far; then each of those sales, and without
+ * anything seen there, how its starting price moved since: Marhaba does not publish the last bids, nor do Al Qaryah's pages.
  */
 function HallPasses({ car }: { car: Car }) {
   const { t, f } = useApp();
+  const now = useNow();
+  const locked = useLocked();
   const h = car.hall!;
   const last = h.passes[h.passes.length - 1];
   if (!last) return null;
-  const moved = last.start !== null && h.start !== null ? h.start - last.start : null;
+  const again = againText(h.passes.length + 1, t);
+  const asks = expectsNow(car, now);
+  const seen = h.passes.some((p) => turnOf(car.house, p));
+  const max = maxBidOf(car) ?? 0;
+  const enough = asks && (asks.is === 'green' ? max >= asks.aed : max > asks.aed);
+  const moved = !seen && last.start !== null && h.start !== null ? h.start - last.start : null;
   return (
-    <section className="hpass" aria-label={againText(h.passes.length + 1, t)}>
+    <section className="hpass" aria-label={again}>
       <p className="hpass__t">
         <Icon name="gavel" size={16} />
-        <b>{againText(h.passes.length + 1, t)}</b>
+        <b className="num">{asks ? t(`ask.${asks.is}`, { aed: f.aed(asks.aed) }) : again}</b>
       </p>
+      {/* Locked, not said: it would tell how far the max bid goes. */}
+      {asks && max > 0 && !locked && (
+        <p className={cx('hpass__m hpass__m--max num', enough ? 'is-good' : 'is-fair')}>
+          <BandIcon band={enough ? 'good' : 'fair'} />
+          {t(enough ? 'ask.over' : 'ask.under', { max: approx(car) + f.aed(max) })}
+        </p>
+      )}
+      {asks && <p className="hpass__d">{again}</p>}
       <ul className="hpass__l num">
         {h.passes.map((p) => (
-          <li key={p.at}>{p.start !== null ? t('h.unsoldAt', { day: f.day(p.at), aed: f.aed(p.start) }) : t('h.unsoldOn', { day: f.day(p.at) })}</li>
+          <li key={p.at}>{passText(car.house, p, t, f)}</li>
         ))}
       </ul>
       {moved !== null && (
@@ -509,7 +539,7 @@ function HallPasses({ car }: { car: Car }) {
           {moved < 0 ? t('h.startDown', { aed: f.aed(-moved) }) : moved > 0 ? t('h.startUp', { aed: f.aed(moved) }) : t('h.startSame')}
         </p>
       )}
-      <small>{t(car.house === 'aq' ? 'h.beforeNoteAq' : 'h.beforeNote')}</small>
+      <small>{t(seen ? 'ask.note' : car.house === 'aq' ? 'h.beforeNoteAq' : 'h.beforeNote')}</small>
     </section>
   );
 }

@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { cx, lotHref, useApp } from '../lib/app';
-import { atMaxBid, CAR_BY_ID, hallOver, isNoBid, isOpening, isUsual, isValued, maxBidOf, type Car, type Hall, type House } from '../lib/data';
+import { atMaxBid, CAR_BY_ID, expectsNow, hallOver, isNoBid, isOpening, isUsual, isValued, maxBidOf, type Car, type Hall, type House } from '../lib/data';
 import { blockId, hallNow, pauseNow, placeOf, useHalls, type HallNow, type HallPause } from '../lib/halls';
 import { branchText, houseShort, priceKey } from '../lib/house';
 import { carsOfSale, type Sale } from '../lib/sales';
@@ -246,7 +246,7 @@ function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: Hal
             </div>
             <Since state={state} pause={pause} />
           </div>
-          {!state.lost && <HallLight green={car.hall?.green ?? null} at={car.hall?.greenBid ?? null} />}
+          {!state.lost && <HallLight green={car.hall?.green ?? null} at={car.hall?.greenBid ?? null} last={expectsNow(car, Date.now())} />}
           {(bid !== null || (max !== null && max > 0)) && <LivePay car={shown} atMax={bid === null} />}
           {bid !== null && (isValued(car) || isUsual(car)) && <LiveGauge car={car} closed={state.lost} />}
           <LiveTiles car={shown} />

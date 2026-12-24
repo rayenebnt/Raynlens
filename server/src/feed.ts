@@ -16,10 +16,10 @@ import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AqRun, AwShownCar, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallSalesOf, lotView, mhSaleOver, mhShownLots, plLotView, plOfEa, plSalesOf, plShownLots,
+  aqLotView, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallSalesOf, hallSeen, lotView, mhSaleOver, mhShownLots, plLotView, plOfEa, plSalesOf, plShownLots,
   repairBookOf, repairPricesOf, saleSeen, tenderSalesOf,
 } from '../../collector/src/view.ts';
-import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
+import type { SeenInHall, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { wantedAds, wantedPages, type Wanted, type WantedPages } from './ads.ts';
 
 export type Change =
@@ -405,10 +405,11 @@ export function createFeed(
         if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
       }
       const runs = keep ? store.aqRuns() : new Map<number, AqRun[]>();
+      const inHall: SeenInHall = keep ? hallSeen(store, 'aq', at.getTime()) : new Map();
       return seen.flatMap((car) => {
         // On a page after its last known sale, and the page does not say the next one: on offer, without a date.
         const c = car.sale && mhSaleOver(null, car.sale.at) <= at.getTime() ? { ...car, sale: null } : car;
-        const v = aqLotView(c, index, book, at, aqPassesOf(c, runs));
+        const v = aqLotView(c, index, book, at, aqPassesOf(c, runs, inHall));
         return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
       });
     },

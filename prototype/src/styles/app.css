@@ -1601,6 +1601,22 @@ svg {
   font-size: 13px;
   font-weight: 600;
 }
+/* what the seller probably expects against the max bid: enough, or not */
+.hpass__m--max {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.hpass__m--max svg {
+  flex: none;
+  margin-top: 2px;
+}
+.hpass__m--max.is-good svg {
+  color: var(--good);
+}
+.hpass__m--max.is-fair svg {
+  color: var(--fair);
+}
 /* a car whose live sale is over: its result still to come, or gone from Marhaba's lists */
 .hpass__d {
   margin: 0;

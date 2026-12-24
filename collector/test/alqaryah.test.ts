@@ -294,6 +294,9 @@ test('the cars kept: their sale, the sales before it, their photo', () => {
   store.keepAqCars([card({ lot: 2, start: 17_000, sale: at(SAT, false) })], '2026-12-24T08:00:00.000Z');
   const back = shown('2026-12-24T08:00:00.000Z').find((x) => x.car.lot === 2)!.view;
   assert.deepEqual([back.sale?.at, back.price, back.sale?.passes], [SAT, 17_000, [{ at: WED, start: 20_000 }]]);
+  // Somebody had followed that sale in its room: how far the bids went, without the seller's yes.
+  store.saveHallCars('aq', [{ sale: 20261223, car: 2, run: 8, up: WED, done: WED, bid: 21_500, green: false, greenBid: null }], '2026-12-24T08:00:00.000Z');
+  assert.deepEqual(shown('2026-12-24T08:00:00.000Z').find((x) => x.car.lot === 2)!.view.sale?.passes, [{ at: WED, start: 20_000, bid: 21_500, green: false }]);
   // Taken out of a sale before it began: that one does not count.
   store.keepAqCars([car({ lot: 2, sale: at('2026-12-28T13:15:00.000Z') })], '2026-12-24T09:00:00.000Z');
   assert.deepEqual(store.aqRuns().get(2)?.map((r) => r.at), [WED, '2026-12-28T13:15:00.000Z']);

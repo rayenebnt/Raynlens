@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { SeenInHall } from '../src/view.ts';
 
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.MH_GAP_MS = '1';
@@ -567,9 +568,51 @@ test('a car back in a sale shows its earlier sales, not the one it is in', async
     ],
   ]);
   const sales = new Map([[1874, { id: 1874, startsAt: '2026-12-18T14:45:00.000Z', endsAt: null, branch: null, total: 154, runs: {} }]]);
-  assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-20' }, runs, sales), [{ at: '2026-12-18T14:45:00.000Z', start: 45500 }]);
-  assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-20' }, runs, new Map()), [{ at: '2026-12-18T08:00:00.000Z', start: 45500 }], 'its sale not read: noon in Dubai');
-  assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-18' }, runs, sales), [], 'in its first sale: none');
+  const none: SeenInHall = new Map();
+  assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-20' }, runs, sales, none), [{ at: '2026-12-18T14:45:00.000Z', start: 45500 }]);
+  assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-20' }, runs, new Map(), none), [{ at: '2026-12-18T08:00:00.000Z', start: 45500 }], 'its sale not read: noon in Dubai');
+  assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-18' }, runs, sales, none), [], 'in its first sale: none');
+});
+
+test('a car back in a sale says how far the bids went in the hall before, and whether its light was green', async () => {
+  const { mhShownLots } = await import('../src/view.ts');
+  const { indexListings } = await import('../src/compare.ts');
+  const store = openStore(':memory:');
+  const saved = (sale: number, day: string, start: number, at: string) => {
+    const car = readCar(carPage({ auction_index: sale, auction_date: day, bid_starting: start }), '2016-nissan-rogue-12345');
+    assert.ok(car);
+    store.saveMhCar(car, null, at);
+  };
+  const passes = (now: string) => mhShownLots(store, indexListings([]), Date.parse(now)).map(({ view }) => view.sale?.passes ?? []);
+  const DAYS: [number, string][] = [
+    [1870, '2026-12-16T14:45:00.000Z'],
+    [1874, '2026-12-18T14:45:00.000Z'],
+    [1875, '2026-12-20T14:45:00.000Z'],
+  ];
+  try {
+    for (const [id, startsAt] of DAYS) store.saveMhSale({ id, startsAt, endsAt: null, branch: null, total: 154, runs: {}, abroad: false }, '2026-12-15T06:00:00.000Z');
+    // Nobody followed the first hall. In the second one the bids stopped at 14,500 with no green light.
+    saved(1870, '2026-12-16', 12_000, '2026-12-15T06:00:00.000Z');
+    saved(1874, '2026-12-18', 11_000, '2026-12-17T06:00:00.000Z');
+    store.saveHallCars(
+      'mh',
+      [{ sale: 1874, car: 12345, run: 9, up: '2026-12-18T15:10:00.000Z', done: '2026-12-18T15:12:00.000Z', bid: 14_500, green: false, greenBid: null }],
+      '2026-12-18T15:12:05.000Z',
+    );
+    const first = { at: '2026-12-16T14:45:00.000Z', start: 12_000 };
+    assert.deepEqual(passes('2026-12-18T16:00:00.000Z'), [[first]], 'its turn in the sale it is in is no earlier one');
+    saved(1875, '2026-12-20', 13_000, '2026-12-19T06:00:00.000Z');
+    const second = { at: '2026-12-18T14:45:00.000Z', start: 11_000, bid: 14_500, green: false };
+    assert.deepEqual(passes('2026-12-19T07:00:00.000Z'), [[first, second]]);
+    // Another house's car of the same numbers says nothing of this one.
+    store.saveHallCars('aq', [{ sale: 1870, car: 12345, run: 3, up: null, done: '2026-12-16T15:12:00.000Z', bid: 9_000, green: true, greenBid: 9_000 }], '2026-12-16T15:12:05.000Z');
+    assert.deepEqual(passes('2026-12-19T07:00:00.000Z'), [[first, second]]);
+    // The light had turned green there, at a bid somebody saw.
+    store.saveHallCars('mh', [{ sale: 1870, car: 12345, run: 3, up: null, done: '2026-12-16T15:12:00.000Z', bid: 16_000, green: true, greenBid: 15_500 }], '2026-12-16T15:12:05.000Z');
+    assert.deepEqual(passes('2026-12-19T07:00:00.000Z'), [[{ ...first, bid: 16_000, green: true, greenBid: 15_500 }, second]]);
+  } finally {
+    store.close();
+  }
 });
 
 test('a car stays on the site through its sale, then 30 days with its sale over, unless it was withdrawn before', async () => {
