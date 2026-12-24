@@ -702,6 +702,30 @@ test('the last car of a sale: the only one the room still listed, whatever numbe
   }
 });
 
+test('the last car of a sale, though the one before it was never seen, or showed no list', () => {
+  for (const before of [[], [block(15, 'TOYOTA CAMRY', 2014)]]) {
+    const { store, clock, make } = hallOf(three);
+    const { feed, halls } = make();
+    const over = () => feed.hallCars('mh').some((l) => l.sale!.over);
+    try {
+      halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, 0, { next: [2, 3], whole: true })], 'a');
+      quiet(clock, halls, ENDED_MS * 2);
+      assert.equal(over(), false);
+      for (const b of before) {
+        halls.report('mh', [b], 'a');
+        quiet(clock, halls, ENDED_MS * 2);
+        assert.equal(over(), false, 'one car is still to come, though its room no longer shows the list');
+      }
+      halls.report('mh', [block(16, 'HONDA CIVIC', 2019)], 'a');
+      quiet(clock, halls, ENDED_MS * 2);
+      assert.equal(over(), true);
+    } finally {
+      halls.stop();
+      store.close();
+    }
+  }
+});
+
 test('the server starts again while the last car is on the block: whether others are to come is not known until its room says it again', () => {
   const { store, clock, make } = hallOf((s) => saleOf(s, 1874, [car(1, 2016, 'NISSAN', 'ROGUE'), car(3, 2019, 'HONDA', 'CIVIC')], { '1': 14, '3': 16 }, undefined, 16));
   const first = make();

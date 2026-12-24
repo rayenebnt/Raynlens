@@ -246,8 +246,8 @@ export function createHalls({
     ended: number | null;
     next: number[];
     whole: boolean;
-    /** It was the only car still to come, by the room's whole list, before it came up. */
-    alone: boolean;
+    /** The place of the sale's last car, by the last whole list a room gave of the cars to come. Null before one. */
+    last: number | null;
     /** A room showed it since the server started: before that, whether others were still to come is not known. */
     told: boolean;
     /** Its pause: when it began, when it ends (null: not said) by the page that said it, the pages that show it, and when one
@@ -468,12 +468,12 @@ export function createHalls({
     feed.seenInHall(x.house, changed);
   }
 
-  /** The car on the block is the last of its sale: its room lists nobody after it, and it was the only one left, or has the last
-   *  place there, by the cars its house counts and by those the site has: a house adds some to a sale without counting them. Never
-   *  without a list or a count: a house may not give them. */
+  /** The car on the block is the last of its sale: its room lists nobody after it, and it has the last place there, by the last
+   *  whole list, or by the cars its house counts and those the site has: a house adds some to a sale without counting them.
+   *  Never without a list or a count: a house may not give them. */
   const isLast = (x: At, cars: HallLot[]) => {
     const total = cars[0]!.sale.cars;
-    return x.told && !x.next.length && (x.alone || (total !== null && x.run >= Math.max(total, cars.length)));
+    return x.told && !x.next.length && ((x.last !== null && x.run >= x.last) || (total !== null && x.run >= Math.max(total, cars.length)));
   };
 
   /** The sale was seen to end at that time (null: it goes on after all). The store keeps it, and the site hears it. */
@@ -547,7 +547,7 @@ export function createHalls({
         house, sale, lane: null, run: last.sale.run!, id: last.id, lot: last.id, make: null, year: null, since, bid, bidSince: since, page: '', pageAt: 0, seenAt: since, lost: true, over,
         ended: last.sale.over ? Date.parse(last.sale.over) : null,
         green: last.sale.green ?? null, greenBid: last.sale.greenBid ?? null, lit: new Set(), litAt: 0,
-        next: [], whole: false, alone: false, told: false, pause: null, woke: 0,
+        next: [], whole: false, last: null, told: false, pause: null, woke: 0,
       });
     }
 
@@ -626,6 +626,7 @@ export function createHalls({
             changed = true;
           }
           if (b.next.length) x.whole = b.whole;
+          if (b.whole) x.last = b.run + b.next.length;
           // The site hears of a bid with its car (settle); on a car it does not have, with where the sale stands.
           const bid = hear(x, b, page, t);
           const light = shine(x, b, page, t);
@@ -666,7 +667,7 @@ export function createHalls({
           ended: null,
           next: b.next,
           whole: b.whole,
-          alone: !!x && x.whole && x.next.length === 1 && b.run === x.run + 1,
+          last: b.whole ? b.run + b.next.length : x && x.lane === b.lane ? x.last : null,
           told: true,
           pause: x?.pause ?? null,
           woke: x?.woke ?? 0,
