@@ -702,7 +702,7 @@ test('the last car of a sale: the only one the room still listed, whatever numbe
   }
 });
 
-test('the server starts again while the last car is on the block: it listens for a while before it says that the sale ended', () => {
+test('the server starts again while the last car is on the block: whether others are to come is not known until its room says it again', () => {
   const { store, clock, make } = hallOf((s) => saleOf(s, 1874, [car(1, 2016, 'NISSAN', 'ROGUE'), car(3, 2019, 'HONDA', 'CIVIC')], { '1': 14, '3': 16 }, undefined, 16));
   const first = make();
   first.halls.report('mh', [block(16, 'HONDA CIVIC', 2019, 0, { bid: 9_000 })], 'a');
@@ -713,8 +713,8 @@ test('the server starts again while the last car is on the block: it listens for
   const { feed, halls, log } = make();
   const civic = () => feed.hallCars('mh')[1]!;
   try {
-    quiet(clock, halls, MIN);
-    assert.equal(civic().status, 'open', 'its room may still be open: this server has only just started');
+    quiet(clock, halls, ENDED_MS * 2);
+    assert.equal(civic().status, 'open');
     halls.report('mh', [block(16, 'HONDA CIVIC', 2019, ENDED_MS, { bid: 9_500, bidAge: 0 })], 'a');
     assert.equal(civic().sale!.bid, 9_500);
     const last = new Date(clock.at).toISOString();
@@ -727,6 +727,26 @@ test('the server starts again while the last car is on the block: it listens for
     assert.deepEqual(at(halls.now()), [[1874, 16, 3, false]]);
     quiet(clock, halls, ENDED_MS * 2);
     assert.equal(civic().status, 'open', 'cars are still to come, though this one has the last place the house announced');
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a house that counts fewer cars than it puts in its sale: the sale does not end at that count', () => {
+  const { store, clock, make } = hallOf((s) =>
+    saleOf(s, 1874, [car(1, 2016, 'NISSAN', 'ROGUE'), car(2, 2014, 'TOYOTA', 'CAMRY'), car(3, 2019, 'HONDA', 'CIVIC')], { '1': 1, '2': 2 }, undefined, 2),
+  );
+  const { feed, halls } = make();
+  const over = () => feed.hallCars('mh').some((l) => l.sale!.over);
+  try {
+    // A room that shows no list of the cars to come.
+    halls.report('mh', [block(2, 'TOYOTA CAMRY', 2014)], 'a');
+    quiet(clock, halls, ENDED_MS * 2);
+    assert.equal(over(), false, 'two cars by its house, but the site has three');
+    halls.report('mh', [block(3, 'HONDA CIVIC', 2019)], 'a');
+    quiet(clock, halls, ENDED_MS * 2);
+    assert.equal(over(), true);
   } finally {
     halls.stop();
     store.close();

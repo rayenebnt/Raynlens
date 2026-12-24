@@ -248,14 +248,14 @@ export function createHalls({
     whole: boolean;
     /** It was the only car still to come, by the room's whole list, before it came up. */
     alone: boolean;
+    /** A room showed it since the server started: before that, whether others were still to come is not known. */
+    told: boolean;
     /** Its pause: when it began, when it ends (null: not said) by the page that said it, the pages that show it, and when one
      *  last did. */
     pause: { prayer: boolean; since: number; until: number | null; by: string; pages: Set<string>; at: number } | null;
     /** When the sale last came out of one: a page that still shows a pause begun before no longer follows it. */
     woke: number;
   }
-  /** When this server started to listen: it heard nothing of what was said before. */
-  const from = now();
   const halls = new Map<string, At>();
   /** The sales a branch's room was seen selling, by the cars known there: `<house> <branch>`. */
   const branches = new Map<string, Set<number>>();
@@ -469,8 +469,12 @@ export function createHalls({
   }
 
   /** The car on the block is the last of its sale: its room lists nobody after it, and it was the only one left, or has the last
-   *  place in the sale, as the house counts its cars (`total`). Never without either: a house may not say them. */
-  const isLast = (x: At, total: number | null) => !x.next.length && (x.alone || (total !== null && x.run >= total));
+   *  place there, by the cars its house counts and by those the site has: a house adds some to a sale without counting them. Never
+   *  without a list or a count: a house may not give them. */
+  const isLast = (x: At, cars: HallLot[]) => {
+    const total = cars[0]!.sale.cars;
+    return x.told && !x.next.length && (x.alone || (total !== null && x.run >= Math.max(total, cars.length)));
+  };
 
   /** The sale was seen to end at that time (null: it goes on after all). The store keeps it, and the site hears it. */
   function end(x: At, at: number | null): void {
@@ -543,7 +547,7 @@ export function createHalls({
         house, sale, lane: null, run: last.sale.run!, id: last.id, lot: last.id, make: null, year: null, since, bid, bidSince: since, page: '', pageAt: 0, seenAt: since, lost: true, over,
         ended: last.sale.over ? Date.parse(last.sale.over) : null,
         green: last.sale.green ?? null, greenBid: last.sale.greenBid ?? null, lit: new Set(), litAt: 0,
-        next: [], whole: false, alone: false, pause: null, woke: 0,
+        next: [], whole: false, alone: false, told: false, pause: null, woke: 0,
       });
     }
 
@@ -567,7 +571,7 @@ export function createHalls({
         changed = true;
       }
       const cars = sales.get(x.house)?.get(x.sale);
-      if (cars && x.ended === null && !x.pause && t - Math.max(x.seenAt, from) > ENDED_MS && isLast(x, cars[0]!.sale.cars)) {
+      if (cars && x.ended === null && !x.pause && t - x.seenAt > ENDED_MS && isLast(x, cars)) {
         end(x, x.seenAt);
         changed = true;
       }
@@ -609,6 +613,7 @@ export function createHalls({
             changed = true;
           }
           x.seenAt = t;
+          x.told = true;
           x.lot = id ?? lotOf(x, b);
           if (x.lost || (id !== null && x.id === null)) {
             x.lost = false;
@@ -662,6 +667,7 @@ export function createHalls({
           next: b.next,
           whole: b.whole,
           alone: !!x && x.whole && x.next.length === 1 && b.run === x.run + 1,
+          told: true,
           pause: x?.pause ?? null,
           woke: x?.woke ?? 0,
         };
