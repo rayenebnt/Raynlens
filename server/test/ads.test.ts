@@ -67,7 +67,10 @@ test('while more ads come, the values are worked out no more often than set', as
 });
 
 let id = 0;
-const lot = (make: string, year: number, wants?: string, status = 'open') => ({ id: ++id, make, year, status, resale: { ...(wants ? { wants } : {}) } }) as unknown as SnapshotLot;
+/** One beside four cars for sale, sold in a week, unless said otherwise. */
+const lot = (make: string, year: number, wants?: string, status = 'open', resale: object = {}, endsAt = '2027-01-17T10:00:00Z') =>
+  ({ id: ++id, make, year, status, endsAt, resale: { value: 20_000, comps: [1, 2, 3, 4], ...(wants ? { wants } : {}), ...resale } }) as unknown as SnapshotLot;
+const AT = new Date('2027-01-10T10:00:00Z');
 
 test('the models to look at first: those of the most cars to come that wait for ads', () => {
   const lots = [
@@ -95,18 +98,53 @@ test('all the pages to open: a model a year at a time, those that serve the most
     // One car alone of its model counts too; not one that needs no ads, nor one whose sale is over.
     lot('Ford', 2018, 'Edge'), lot('Ford', 2018), lot('Ford', 2018, 'Figo', 'closed'),
   ];
-  const { cars, pages } = wantedPages(lots);
+  const { cars, pages, later } = wantedPages(lots, AT);
   assert.equal(cars, 11);
-  assert.deepEqual(pages, [
+  assert.deepEqual(pages, [], 'all have a value that holds, and are sold in a week');
+  assert.deepEqual(later, [
     { make: 'Nissan', model: 'Sunny', year: 2013, cars: 5 },
     { make: 'Kia', model: 'Optima', year: 2016, cars: 2 },
     { make: 'Honda', model: 'Civic', year: 2011, cars: 2 },
     { make: 'Nissan', model: 'Sunny', year: 2020, cars: 1 },
     { make: 'Ford', model: 'Edge', year: 2018, cars: 1 },
   ]);
-  assert.equal(pages.reduce((n, p) => n + p.cars, 0), cars, 'each car once');
-  assert.deepEqual(wantedPages(lots, 2).pages.length, 2);
-  assert.deepEqual(wantedPages([]), { cars: 0, pages: [] });
+  assert.equal(later.reduce((n, p) => n + p.cars, 0), cars, 'each car once');
+  assert.deepEqual(wantedPages(lots, AT, 2).later.length, 2);
+  assert.deepEqual(wantedPages([], AT), { cars: 0, pages: [], later: [] });
+});
+
+test('the cars with no price at all come first, then those sold today or tomorrow on a weak one; the others apart', () => {
+  const none = { value: null, comps: [] };
+  const soon = '2027-01-11T14:00:00Z';
+  const lots = [
+    // Beside four cars, or sold in a week: they may wait.
+    lot('Honda', 2012, 'Civic', 'open', {}, soon), lot('Honda', 2020, 'Accord', 'open', { comps: [1] }),
+    // Tomorrow, on an average price or beside two cars.
+    lot('Ford', 2018, 'Edge', 'open', { average: { price: 1 } }, soon), lot('Ford', 2010, 'Figo', 'open', { comps: [1, 2] }, soon), lot('Ford', 2011, 'Figo'),
+    // No price: in a week, then tomorrow.
+    lot('Kia', 2015, 'Optima', 'open', none), lot('Kia', 2016, 'Optima', 'open', none), lot('Kia', 2008, 'Rio', 'open', none, soon),
+    // The page of the car with no price serves as many of the others as it can; one more serves those left.
+    lot('Nissan', 2015, 'Sunny', 'open', none), lot('Nissan', 2013, 'Sunny'), lot('Nissan', 2013, 'Sunny'), lot('Nissan', 2012, 'Sunny'), lot('Nissan', 2012, 'Sunny'), lot('Nissan', 2012, 'Sunny'),
+  ];
+  assert.deepEqual(wantedPages(lots, AT), {
+    cars: 14,
+    pages: [
+      { make: 'Kia', model: 'Rio', year: 2008, cars: 1 },
+      { make: 'Nissan', model: 'Sunny', year: 2014, cars: 3 },
+      { make: 'Kia', model: 'Optima', year: 2016, cars: 2 },
+      { make: 'Ford', model: 'Figo', year: 2010, cars: 2 },
+      { make: 'Ford', model: 'Edge', year: 2018, cars: 1 },
+    ],
+    later: [
+      { make: 'Nissan', model: 'Sunny', year: 2012, cars: 3 },
+      { make: 'Honda', model: 'Accord', year: 2020, cars: 1 },
+      { make: 'Honda', model: 'Civic', year: 2012, cars: 1 },
+    ],
+  });
+  // Tomorrow is the Emirates': it is the 11th there already, four hours before.
+  const late = new Date('2027-01-10T21:00:00Z');
+  const weak = (endsAt: string) => wantedPages([lot('Kia', 2015, 'Optima', 'open', { comps: [] }, endsAt)], late).pages.length;
+  assert.deepEqual([weak('2027-01-12T19:00:00Z'), weak('2027-01-12T20:30:00Z')], [1, 0]);
 });
 
 test("the ads of a page are sent by the extension with the access code, and give the sale's cars a price", async () => {
@@ -138,6 +176,7 @@ test("the ads of a page are sent by the extension with the access code, and give
       wanted: [{ make: 'Nissan', model: 'Altima', from: 2018, to: 2020, cars: 2 }],
       cars: 2,
       pages: [{ make: 'Nissan', model: 'Altima', year: 2019, cars: 2 }],
+      later: [],
     });
     for (const bad of ['{', { ads: [] }, { cars: [] }]) assert.equal((await send(bad)).status, 400);
     assert.equal((await send({ ads: ['x'.repeat(61_000)] })).status, 413);
@@ -151,7 +190,7 @@ test("the ads of a page are sent by the extension with the access code, and give
     const comps = [['dubizzle', '2026-12-23'], ['dubizzle', '2026-12-23']];
     assert.deepEqual(resale, [[700001, 41_000, ['few'], comps], [700002, 41_000, ['few'], comps]]);
     assert.deepEqual(data.resale.find((s: { name: string }) => s.name === 'dubizzle'), { name: 'dubizzle', listed: 2 });
-    assert.deepEqual((await get('wanted')).data, { wanted: [], cars: 0, pages: [] });
+    assert.deepEqual((await get('wanted')).data, { wanted: [], cars: 0, pages: [], later: [] });
     assert.deepEqual(await (await send({ ads: [page(1, 40_000, 80_000)] })).json(), { taken: 1, fresh: 0 });
   } finally {
     ads.stop();

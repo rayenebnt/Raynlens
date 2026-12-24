@@ -16,8 +16,8 @@
 //                          for all
 //   /api/listings          (POST) the ads of a page of dubizzle or YallaMotor, as the extension reads them on the page its
 //                          visitor has open, sent with that code: kept as cars to compare with (ads.ts)
-//   /api/wanted            the models to look at first there, for the most cars of the sale to have a price, then all the
-//                          pages its one button opens, and how many cars wait for them: the same for all
+//   /api/wanted            the models to look at first there, for the most cars of the sale to have a price, then the pages
+//                          its one button opens, those that matter first, and how many cars wait for them: the same for all
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY

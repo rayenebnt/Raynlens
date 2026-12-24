@@ -6,6 +6,7 @@
 // The values they move go out together, a little after the first page, then every two minutes while more come: whoever goes
 // through twenty pages in a row has every car of the sale valued again a few times, not twenty.
 import { carKey } from '../../collector/src/compare.ts';
+import { dubaiDay } from '../../collector/src/marhaba.ts';
 import type { ResaleListing } from '../../collector/src/resale.ts';
 import type { Store } from '../../collector/src/store.ts';
 import type { SnapshotLot } from '../../collector/src/view.ts';
@@ -84,15 +85,29 @@ export interface WantedPage {
   cars: number;
 }
 
-/** The models of the cars to come that wait for ads (compare.ts ResaleValue.wants), with how many wait by year. */
-function waiting(lots: Iterable<SnapshotLot>): { make: string; model: string; years: Map<number, number>; cars: number }[] {
-  const models = new Map<string, { make: string; model: string; years: Map<number, number>; cars: number }>();
-  for (const { make, year, status, resale } of lots) {
+/** The pages to open, and how many cars wait for them. `pages`: for the cars that need ads the most (needOf), those first;
+ *  `later`: for the others, whose value the ads would only make surer. */
+export interface WantedPages {
+  cars: number;
+  pages: WantedPage[];
+  later: WantedPage[];
+}
+
+interface Waiting {
+  make: string;
+  model: string;
+  cars: SnapshotLot[];
+}
+
+/** The cars to come that wait for ads (compare.ts ResaleValue.wants), by model. */
+function waiting(lots: Iterable<SnapshotLot>): Waiting[] {
+  const models = new Map<string, Waiting>();
+  for (const lot of lots) {
+    const { make, year, status, resale } = lot;
     const k = resale.wants && status !== 'closed' ? carKey(make, resale.wants, year) : null;
     if (!k || !make || year === null) continue;
-    const of = models.get(k) ?? { make, model: resale.wants!, years: new Map<number, number>(), cars: 0 };
-    of.years.set(year, (of.years.get(year) ?? 0) + 1);
-    of.cars += 1;
+    const of = models.get(k) ?? { make, model: resale.wants!, cars: [] };
+    of.cars.push(lot);
     models.set(k, of);
   }
   return [...models.values()];
@@ -105,32 +120,56 @@ function waiting(lots: Iterable<SnapshotLot>): { make: string; model: string; ye
  */
 export function wantedAds(lots: Iterable<SnapshotLot>, most = 24): Wanted[] {
   return waiting(lots)
-    .filter((w) => w.cars > 1)
-    .sort((a, b) => b.cars - a.cars)
+    .filter((w) => w.cars.length > 1)
+    .sort((a, b) => b.cars.length - a.cars.length)
     .slice(0, most)
-    .map(({ make, model, years, cars }) => ({ make, model, from: Math.min(...years.keys()) - 1, to: Math.max(...years.keys()) + 1, cars }));
+    .map(({ make, model, cars }) => {
+      const years = cars.map((c) => c.year!);
+      return { make, model, from: Math.min(...years) - 1, to: Math.max(...years) + 1, cars: cars.length };
+    });
+}
+
+/** A forecast beside this many cars holds nearly as well as beside identical ones (compare.ts CLOSEST). */
+const ENOUGH = 4;
+
+/** How much a car needs ads: it has no value at all, and is sold today or tomorrow (3), or later (2); it is sold by then on an
+ *  average price, or beside too few cars (1). The others may wait (0). */
+function needOf({ endsAt, resale }: SnapshotLot, tomorrow: string): number {
+  const soon = !!endsAt && dubaiDay(new Date(endsAt)) <= tomorrow;
+  if (resale.value === null) return soon ? 3 : 2;
+  return soon && (!!resale.average || (resale.comps?.length ?? 0) < ENOUGH) ? 1 : 0;
 }
 
 /**
  * All there is to look at there, for the extension's one button (../../prototype/src/extension/gather.ts), the same for all:
- * the cars that wait, and the pages to open for them, those that serve the most first. A list of these sites shows some
- * twenty ads: a model is taken a year at a time, as a car is compared with those built a year apart at most.
+ * the cars that wait, and the pages to open for them. A list of these sites shows some twenty ads: a model is taken a year at
+ * a time, as a car is compared with those built a year apart at most.
  */
-export function wantedPages(lots: Iterable<SnapshotLot>, most = 800): { cars: number; pages: WantedPage[] } {
+export function wantedPages(lots: Iterable<SnapshotLot>, now: Date, most = 800): WantedPages {
+  const tomorrow = dubaiDay(new Date(now.getTime() + 86_400_000));
   const models = waiting(lots);
-  const pages = models.flatMap(({ make, model, years }) => {
-    const left = new Map(years);
-    const own = (y: number) => left.get(y) ?? 0;
-    const served = (y: number) => own(y - 1) + own(y) + own(y + 1);
-    const taken: WantedPage[] = [];
-    while (left.size) {
-      // The year that serves the most of those left; as many: the one more of them were built in, then the latest, of which
-      // more are for sale.
-      const [year] = [...new Set([...left.keys()].flatMap((y) => [y - 1, y, y + 1]))].sort((a, b) => served(b) - served(a) || own(b) - own(a) || b - a);
-      taken.push({ make, model, year: year!, cars: served(year!) });
-      for (const y of [year! - 1, year!, year! + 1]) left.delete(y);
+  const taken = models.flatMap(({ make, model, cars }) => {
+    let left = cars.map((c) => ({ year: c.year!, need: needOf(c, tomorrow) }));
+    const pages: (WantedPage & { need: number })[] = [];
+    while (left.length) {
+      // The cars that need ads first, then the others. The year that serves the most of them, then of all; as many: the one
+      // more of them were built in, then the latest, of which more are for sale.
+      const first = left.some((c) => c.need) ? left.filter((c) => c.need) : left;
+      const near = (of: typeof left, y: number, apart = 1) => of.filter((c) => Math.abs(c.year - y) <= apart);
+      const order = (a: number, b: number) =>
+        near(first, b).length - near(first, a).length || near(left, b).length - near(left, a).length || near(first, b, 0).length - near(first, a, 0).length || b - a;
+      const year = [...new Set(first.flatMap((c) => [c.year - 1, c.year, c.year + 1]))].sort(order)[0]!;
+      const served = near(left, year);
+      pages.push({ make, model, year, cars: served.length, need: Math.max(...served.map((c) => c.need)) });
+      left = left.filter((c) => !served.includes(c));
     }
-    return taken;
+    return pages;
   });
-  return { cars: models.reduce((n, m) => n + m.cars, 0), pages: pages.sort((a, b) => b.cars - a.cars).slice(0, most) };
+  taken.sort((a, b) => b.need - a.need || b.cars - a.cars || b.year - a.year);
+  const list = (of: typeof taken) => of.slice(0, most).map(({ need: _, ...page }) => page);
+  return {
+    cars: models.reduce((n, m) => n + m.cars.length, 0),
+    pages: list(taken.filter((p) => p.need > 0)),
+    later: list(taken.filter((p) => p.need === 0)),
+  };
 }

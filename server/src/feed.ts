@@ -20,7 +20,7 @@ import {
   repairBookOf, repairPricesOf, saleSeen, tenderSalesOf,
 } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
-import { wantedAds, wantedPages, type Wanted, type WantedPage } from './ads.ts';
+import { wantedAds, wantedPages, type Wanted, type WantedPages } from './ads.ts';
 
 export type Change =
   | { type: 'bid'; id: number; price: number | null; bids: number; endsAt: string | null }
@@ -359,8 +359,8 @@ export function createFeed(
     },
 
     /** The ads that would help the most cars to come, the first first (ads.ts). */
-    wanted(): { wanted: Wanted[]; cars: number; pages: WantedPage[] } {
-      return { wanted: wantedAds(lots.values()), ...wantedPages(lots.values()) };
+    wanted(): { wanted: Wanted[] } & WantedPages {
+      return { wanted: wantedAds(lots.values()), ...wantedPages(lots.values(), new Date(now())) };
     },
 
     /** What is seen now of a house's cars in the hall (halls.ts), as the store knows it too. A car whose bid alone moved goes
