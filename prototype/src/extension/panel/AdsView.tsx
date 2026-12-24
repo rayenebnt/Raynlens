@@ -1,10 +1,10 @@
 /// <reference types="chrome" />
-// The side panel beside dubizzle and YallaMotor: what became of the ads of the page (ads-page.ts), the models whose ads would
-// give the most auction cars a price, each a click away, and the switch that turns the reading off. From an auction car that
-// waits for ads, and from any other site, the way there.
+// The side panel beside dubizzle and YallaMotor: what became of the ads of the page (ads-page.ts), the one button that gathers
+// them all (Gather.tsx), the models whose ads would give the most auction cars a price, each a click away, and the switch that
+// turns the reading off. From an auction car that waits for ads, and from any other site, the way there.
 
 import { useEffect, useState } from 'react';
-import { Icon } from '../../components/bits';
+import { Icon, More } from '../../components/bits';
 import { useLocked } from '../../components/lock';
 import { useApp } from '../../lib/app';
 import { isOpen } from '../../lib/car';
@@ -13,9 +13,10 @@ import { carName, makeModel } from '../../lib/makes';
 import { marketPages, type MarketPages } from '../../lib/market';
 import { EXTENSION_SERVER, keyHeaders, RESALE_NAMES } from '../../lib/snapshot';
 import { useNow } from '../../lib/time';
-import { AD_CARS, adPageOf, modelOf, type AdSite } from '../ads';
+import { AD_CARS, adPageOf, modelOf, type AdSite, type AdsPage } from '../ads';
+import { listOf, type ToGather } from '../gather';
 import { ADS_OFF_KEY, ADS_OPENED_KEY } from '../keep';
-import type { AdsPage } from '../messages';
+import { Gather } from './Gather';
 import type { Here } from './usePage';
 
 /** A model whose ads would serve this many auction cars, built in these years (server/src/ads.ts wantedAds). */
@@ -31,35 +32,48 @@ interface Wanted {
 const ROWS = 5;
 /** A model opened on a site is told for this long: its ads hardly change in the meantime. */
 const OPENED_MS = 3 * 86_400_000;
-/** The cars' values follow the ads of a page after half a minute (server/src/ads.ts): what they still lack is asked then. */
-const AGAIN_MS = 40_000;
+/** The cars' values follow the ads of a page after half a minute, two when others were just worked out (server/src/ads.ts): what
+ *  they still lack is asked then. */
+const AGAIN_MS = [40_000, 160_000];
+/** The server has not answered: it is asked again this often. */
+const ASK_MS = 30_000;
 
-/** What the server counts now, the same for everyone; null when it does not answer. */
-async function wantedNow(): Promise<Wanted[] | null> {
+/** What the server counts: the models to open first, and all there is to gather, with when it said so. */
+interface Lacking {
+  wanted: Wanted[];
+  all: (ToGather & { at: number }) | null;
+}
+
+/** What it counts now, the same for everyone; null when it does not answer. */
+async function wantedNow(): Promise<Lacking | null> {
   try {
     const res = await fetch(`${EXTENSION_SERVER}api/wanted`, { cache: 'no-store', credentials: 'omit', headers: keyHeaders(), signal: AbortSignal.timeout(10_000) });
-    return res.ok ? ((await res.json()) as { wanted: Wanted[] }).wanted : null;
+    if (!res.ok) return null;
+    const answer = (await res.json()) as { wanted: Wanted[] };
+    const all = listOf(answer);
+    return { wanted: answer.wanted, all: all && { ...all, at: Date.now() } };
   } catch {
     return null;
   }
 }
 
-/** The models to open first; null until the server has said. Asked again after each page that brought new ads (`fresh`). */
-function useWanted(page: AdsPage): Wanted[] | null {
-  const [wanted, setWanted] = useState<Wanted[] | null>(null);
+/** The same, kept; null until the server has said. Asked again after each page that brought new ads (`fresh`). */
+function useWanted(page?: AdsPage): Lacking | null {
+  const [wanted, setWanted] = useState<Lacking | null>(null);
   const known = wanted !== null;
-  const news = page.fresh ? `${page.url} ${page.fresh}` : '';
+  const news = page?.fresh ? `${page.url} ${page.fresh}` : '';
   useEffect(() => {
     let on = true;
     const read = () => void wantedNow().then((w) => on && w && setWanted(w));
-    // Not said yet: asked again on each page.
     if (!known) read();
-    const h = news ? window.setTimeout(read, AGAIN_MS) : 0;
+    const ask = known ? 0 : window.setInterval(read, ASK_MS);
+    const hs = news ? AGAIN_MS.map((ms) => window.setTimeout(read, ms)) : [];
     return () => {
       on = false;
-      window.clearTimeout(h);
+      window.clearInterval(ask);
+      for (const h of hs) window.clearTimeout(h);
     };
-  }, [news, known || page.url]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [news, known]);
   return wanted;
 }
 
@@ -90,7 +104,7 @@ function useKept(): { off: boolean; opened: Opened } | null {
 
 export function AdsView({ here, page }: { here: Here; page: AdsPage }) {
   const { t } = useApp();
-  const wanted = useWanted(page);
+  const lacking = useWanted(page);
   const kept = useKept();
   // The model the reader clicked, and the page they were on then.
   const [asked, ask] = useState<{ key: string | null; from: string } | null>(null);
@@ -111,11 +125,13 @@ export function AdsView({ here, page }: { here: Here; page: AdsPage }) {
       ? t('x.wait')
       : page.state === 'down'
         ? t('ad.down')
-        : page.taken
-          ? t('ad.read', { n: page.taken })
-          : t(adPageOf(page.url) === 'other' ? 'ad.none' : 'ad.zero');
+        : page.state === 'refused'
+          ? t('ad.refused', { site })
+          : page.taken
+            ? t('ad.read', { n: page.taken })
+            : t(adPageOf(page.url) === 'other' ? 'ad.none' : 'ad.zero');
   const done = !off && page.state === 'done' && page.taken > 0;
-  const models = (wanted ?? []).map((w) => {
+  const models = (lacking?.wanted ?? []).map((w) => {
     const { make, model } = makeModel(w.make, w.model);
     const url = marketPages(w.make, w.model, w.from, w.to)[page.site];
     const key = openedKey(page.site, url);
@@ -138,9 +154,9 @@ export function AdsView({ here, page }: { here: Here; page: AdsPage }) {
           </span>
         </p>
       </header>
-      {!off && wanted && (
-        <div>
-          <h2 className="xp-ads__t">{t('ad.firstT')}</h2>
+      <Gather list={lacking?.all ?? null} />
+      {!off && lacking && (
+        <More label={t('ga.own')} hide={t('ga.own')}>
           <p className="xp-sub">{t(models.length ? 'ad.firstD' : 'ad.enough')}</p>
           {models.length > 0 && (
             <ul className="xrows">
@@ -165,7 +181,7 @@ export function AdsView({ here, page }: { here: Here; page: AdsPage }) {
               ))}
             </ul>
           )}
-        </div>
+        </More>
       )}
       <p className="xp-ads__all">
         <button type="button" className="link" onClick={() => here.go(AD_CARS[page.site])}>
@@ -225,10 +241,12 @@ export function AdsWay({ here, car }: { here: Here; car: Car }) {
 /** On any other site, under the auction houses. */
 export function AdsLinks({ here }: { here: Here }) {
   const { t } = useApp();
+  const lacking = useWanted();
   if (!EXTENSION_SERVER) return null;
   return (
     <div className="xp-off__ads">
       <h2 className="xp-way__t">{t('ad.goT')}</h2>
+      <Gather list={lacking?.all ?? null} />
       <p>{t('ad.none')}</p>
       <Go here={here} pages={AD_CARS} />
     </div>

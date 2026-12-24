@@ -3,13 +3,14 @@
 // server through the worker, which compares the auctions' cars with them; a note says how many were added, then goes by
 // itself. Pages that show no used cars are left alone.
 //
-// It only reads: nothing is clicked, opened nor reloaded, and nothing is looked at of the visitor, nor of who sells. The side
-// panel turns it off.
+// It only reads: nothing is clicked, and nothing is looked at of the visitor, nor of who sells. The side panel turns it off.
+// The pages come from the visitor, or from the worker once they asked for all the ads in one click (gatherer.ts), which this
+// script tells when the page is read, and when the site did not give it.
 
 import css from './ads-page.css?inline';
-import { adKey, adPageOf, adSiteOf, dubizzleAds, exportOnly, ldOf, yallaAds, type AdSeen, type AdsTaken, type DzCard } from './ads';
+import { adKey, adPageOf, adSiteOf, dubizzleAds, exportOnly, ldOf, yallaAds, type AdSeen, type AdsPage, type AdsTaken, type DzCard } from './ads';
 import { ADS_OFF_KEY, readLang } from './keep';
-import { isMessage, type AdsPage, type Message } from './messages';
+import { isMessage, type Message } from './messages';
 import { alive, OWNER, shadowOf, token } from './own';
 import { AR_AD } from '../lib/i18n-ar-ads';
 import { EN_AD, FR_AD } from '../lib/i18n-ads';
@@ -48,6 +49,13 @@ const sheetNow = (): DzCard => ({
   fuel: textOf(document, 'overview-fuel_type-value'),
   abroad: exportOnly(textOf(document, 'overview-target_market-value')),
 });
+
+/** How the site answered for the page: refused, too often asked, or out of order; or it has no such page. */
+const { responseStatus: status = 0 } = (performance.getEntriesByType('navigation')[0] ?? {}) as Partial<PerformanceNavigationTiming>;
+const turnedDown = status === 401 || status === 403 || status === 429 || status >= 500;
+const noSuchPage = status === 404 || status === 410;
+/** The site did not give its page: it refuses it, or asks for a check first. Its own pages of used cars all lead to others. */
+const refused = () => turnedDown || (!noSuchPage && adPageOf(url) !== 'other' && !document.querySelector('a[href*="/used-cars"]'));
 
 function adsNow(): AdSeen[] {
   const kind = adPageOf(location.href);
@@ -149,7 +157,7 @@ let poll = 0;
 
 /** What the page shows, as the side panel reads it. */
 function pageNow(state: AdsPage['state']): AdsPage {
-  return { kind: 'ads', url: hereNow(), site: SITE!, state, ...(said.get(hereNow()) ?? { taken: 0, fresh: 0 }) };
+  return { kind: 'ads', url: hereNow(), site: SITE!, state, doc: token, ...(said.get(hereNow()) ?? { taken: 0, fresh: 0 }) };
 }
 
 function look() {
@@ -166,8 +174,8 @@ function look() {
   const resting = Date.now() < restUntil;
   // The page whole, for the server to count its ads; those it has not at the front.
   if (ads.length && !done && !telling && !resting) void tell([...untold, ...ads.filter(isTold)].slice(0, MOST));
-  const settled = Date.now() - since >= SETTLE_MS || adPageOf(url) === 'other';
-  page = pageNow(off ? 'off' : done ? 'done' : ads.length ? (resting ? 'down' : 'reading') : settled ? 'none' : 'reading');
+  const settled = Date.now() - since >= SETTLE_MS || turnedDown || adPageOf(url) === 'other';
+  page = pageNow(off ? 'off' : done ? 'done' : ads.length ? (resting ? 'down' : 'reading') : settled ? (refused() ? 'refused' : 'none') : 'reading');
   const now = JSON.stringify(page);
   if (now === sent) return;
   sent = now;
@@ -229,8 +237,17 @@ async function start() {
 
 if (SITE && EXTENSION_SERVER) {
   chrome.runtime.onMessage.addListener(onMessage);
-  // Once the page is built, so that nothing upsets it while it starts.
-  const later = () => window.setTimeout(() => void start(), 800);
-  if (document.readyState === 'complete') later();
-  else window.addEventListener('load', later, { once: true });
+  // Once the page is built, so that nothing upsets it while it starts; one that never ends to load is read all the same.
+  let begun = false;
+  const begin = () => {
+    if (!begun) void start();
+    begun = true;
+  };
+  const later = () => window.setTimeout(begin, 800);
+  if (turnedDown) begin();
+  else if (document.readyState === 'complete') later();
+  else {
+    window.addEventListener('load', later, { once: true });
+    window.setTimeout(begin, 10_000);
+  }
 }

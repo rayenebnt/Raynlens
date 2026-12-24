@@ -23,6 +23,11 @@ export const TOLD_KEY = 'rl.told';
 export const ADS_OFF_KEY = 'rl.adsOff';
 /** The models whose list was opened there beside the panel, by site, and when (panel/AdsView.tsx). */
 export const ADS_OPENED_KEY = 'rl.adsOpened';
+/** The one button that gathers them all (gatherer.ts): the pages it opened, and when (gather.ts Gathered); the sites it leaves
+ *  alone after a refusal (Resting); and, in the session's storage, where it stands (Gathering). */
+export const GATHERED_KEY = 'rl.gathered';
+export const RESTING_KEY = 'rl.resting';
+export const GATHERING_KEY = 'rl.gathering';
 
 /**
  * The extension's session with the account, from a log-in in the side panel (lib/snapshot.ts): kept apart from the state,

@@ -217,8 +217,10 @@ Sur les pages de PLC Auction (`pl.ts`, `pl-read.ts`, `pl-words.ts`, `pl-store.ts
 **Sur dubizzle et YallaMotor** (`ads-page.ts`, `ads.ts`), elle lit les annonces de voitures d'occasion de la page que le visiteur ouvre, dans son propre navigateur : ces deux sites ne laissent entrer aucun programme. Elle les envoie au serveur (`POST /api/listings`), et elles rejoignent les voitures comparées, sur le site et dans l'extension, pour tout le monde.
 
 - **Des faits sur la voiture seulement** : marque, modèle, année, version, kilométrage, prix demandé, origine (GCC ou importée), carburant, ville et lien. Rien sur le vendeur, aucune photo, et aucun bouton de la page n'est touché.
-- **Aucune page ne s'ouvre ni ne se recharge d'elle-même.** Une liste suffit : ses 25 annonces environ sont lues d'un coup, sans les ouvrir. Un petit mot en bas de la page dit combien ont été ajoutées, puis s'en va.
-- **Le panneau dit quoi ouvrir d'abord** : les modèles qui manquent de voitures comparées parmi les ventes à venir (`GET /api/wanted`, la même liste pour tous). Un clic ouvre leurs annonces sur le site où l'on est. Un interrupteur arrête la lecture.
+- **Une liste suffit** : ses 25 annonces environ sont lues d'un coup, sans les ouvrir. Un petit mot en bas de la page dit combien ont été ajoutées, puis s'en va.
+- **Un seul bouton du panneau récupère toutes les annonces utiles** (`gatherer.ts`, `gather.ts`). Après ce clic, l'extension ouvre un onglet à part pour chaque site et y passe les pages une par une (un modèle, une année), à 8 secondes d'écart au moins, celles qui servent à le plus de voitures à venir d'abord (`GET /api/wanted`, la même liste pour tous). Le panneau montre où elle en est. Le bouton « Arrêter », ou fermer les onglets, y met fin.
+- **Un site qui refuse une page, ou qui demande une vérification, est laissé aussitôt**, et pour six heures s'il avait déjà donné des pages. Une page ouverte ne l'est plus pendant trois jours. Sans le clic, aucune page ne s'ouvre ni ne se recharge d'elle-même.
+- **On peut aussi choisir ses modèles** : le panneau propose ceux qui manquent le plus de voitures comparées, et un clic ouvre leurs annonces sur le site où l'on est. Un interrupteur arrête la lecture.
 - **Dans l'analyse d'une voiture sans assez de voitures comparées**, le panneau mène aux annonces du même modèle sur les deux sites (`lib/market.ts` connaît leurs adresses).
 - **Laissées de côté** : les voitures neuves, accidentées, vendues en pièces ou pour l'export seulement, les prix qui sont une mensualité, et les annonces sans année, sans kilométrage ou sans prix.
 - Rien ne dit au serveur qu'une annonce a disparu : elle compte donc 180 jours après la dernière fois qu'elle a été vue, et l'analyse donne ce jour (« Vue le 1 déc. »).
@@ -245,9 +247,10 @@ Le code :
 
 - `content.ts` et `content.css` : ce qui est ajouté sur les pages des maisons, dans des « shadow roots » (`own.ts`) pour que les styles du site et ceux de Raynlens ne se mélangent pas.
 - `ads-page.ts` et `ads-page.css` : les pages de dubizzle et de YallaMotor ; `ads.ts` : ce que disent leurs annonces, sans rien du navigateur (testé dans `server/test/ad-pages.test.ts`).
+- `gatherer.ts` : le bouton qui récupère toutes leurs annonces (onglets, minuterie) ; `gather.ts` : quelle page ouvrir ensuite et quand s'arrêter, sans rien du navigateur (testé dans `server/test/gather.test.ts`).
 - `background.ts` : charge les données (du serveur, ou celles de l'extension), met le score sur l'icône, ouvre le panneau.
 - `reminder.ts` : le rappel des ventes en salle (alarme et notifications du navigateur) ; `remind.ts` : quelle vente annoncer, quand et avec quels mots, sans rien du navigateur (testé dans `server/test/remind.test.ts`).
-- `panel/` et `sidepanel.html` : le panneau latéral (`AdsView.tsx` sur dubizzle et YallaMotor).
+- `panel/` et `sidepanel.html` : le panneau latéral (`AdsView.tsx` et `Gather.tsx` sur dubizzle et YallaMotor).
 - `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts`, `mh.ts`, `aw.ts`, `aq.ts` et `pl.ts` : les adresses des maisons ; `messages.ts` : les messages entre la page, le panneau et l'extension.
 - `static/` : le manifeste, les icônes (refaites par `node scripts/extension-icons.mjs` si le logo change) et les noms de l'extension dans les trois langues.
 - `prototype/scripts/build-extension.mjs` : la construction.

@@ -1,8 +1,8 @@
 /**
  * The used cars for sale on dubizzle and YallaMotor. Their sites let no program in, and Raynlens does not read them: as at Al
- * Qaryah and PLC Auction (alqaryah.ts, plc.ts), the browser extension reads the ads of the page its visitor has open there.
- * This is what it sends, checked here field by field. Each ad is kept beside those of the sites the collector reads (store.ts
- * applyResale), as a car to compare with, and refreshed when it is seen again.
+ * Qaryah and PLC Auction (alqaryah.ts, plc.ts), the browser extension reads the ads of the pages its visitor opens there, by
+ * hand or all in one click. This is what it sends, checked here field by field. Each ad is kept beside those of the sites the
+ * collector reads (store.ts applyResale), as a car to compare with, and refreshed when it is seen again.
  *
  * Facts of the cars only (sent.ts): an ad's address says its make, its model, its city and its number, and nothing is asked
  * about its seller, nor its title, its description or its photos.

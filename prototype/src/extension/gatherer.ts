@@ -1,0 +1,169 @@
+/// <reference types="chrome" />
+// The one button that gathers the ads of dubizzle and YallaMotor (gather.ts), in the browser. Once the reader asks for it in
+// the panel, the worker asks the Raynlens server for the pages to open, the same list for everyone, and opens them in two tabs
+// aside, one for each site, where the reader sees them go by. The next page of a site comes when the one before is read
+// (ads-page.ts), never sooner than its pace. The button stops it, and so does closing its tabs. Where it stands is kept in the
+// browser's session, for the panel to show it and for the worker, which the browser puts to sleep, to go on from there.
+
+import { ADS_OFF_KEY, GATHERED_KEY, GATHERING_KEY, RESTING_KEY } from './keep';
+import {
+  addressOn, begin, heard, lately, LIST_MS, listOf, nextLookAt, nextOn, overAt, PACE_MS, PAGES_MOST, REST_MS, SITES, waited,
+  type Gathered, type Gathering, type Resting, type SiteEnd, type SiteRun, type ToGather,
+} from './gather';
+import type { AdSite, AdsPage } from './ads';
+import { EXTENSION_SERVER, keyHeaders } from '../lib/snapshot';
+
+/** It wakes a worker put to sleep, should a page say nothing. */
+const ALARM = 'rl.gather';
+/** A list this fresh is not asked again, should it hold nothing more for a site. */
+const LISTED_MS = 20_000;
+
+async function readList(): Promise<ToGather | null> {
+  try {
+    const res = await fetch(`${EXTENSION_SERVER}api/wanted`, {
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: keyHeaders(),
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok ? listOf(await res.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
+const now = async (): Promise<Gathering | null> => ((await chrome.storage.session.get(GATHERING_KEY))[GATHERING_KEY] as Gathering | undefined) ?? null;
+const keep = (g: Gathering) => chrome.storage.session.set({ [GATHERING_KEY]: g });
+const put = (g: Gathering, site: AdSite, run: SiteRun): Gathering => ({ ...g, sites: { ...g.sites, [site]: run } });
+
+/** One thing at a time: what a page says, a tab closed and the clock each read where it stands, then write it. */
+let last: Promise<void> = Promise.resolve();
+const inTurn = (f: () => Promise<void>): Promise<void> => (last = last.then(f).catch(() => {}));
+
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+/** Goes on from there: gives up a page that does not come, opens the next one of each site when its time has come, closes the
+ *  tab of a site that is over, and says when to look again. */
+async function go(g: Gathering): Promise<void> {
+  const local = await chrome.storage.local.get([GATHERED_KEY, RESTING_KEY]);
+  const opened = lately(local[GATHERED_KEY], Date.now());
+  const rest: Resting = { ...(local[RESTING_KEY] as Resting | undefined) };
+  const tabs: number[] = [];
+  if (g.over === null && Date.now() - g.listed > LIST_MS) g = await listed(g);
+  for (const site of SITES) {
+    let run = waited(g.sites[site], Date.now());
+    if (!run.end && run.page === null && run.at + PACE_MS <= Date.now()) {
+      // What the other site's ads already serve may be off the list by now, and the cars of a new sale on it.
+      if (!nextOn(site, g.pages, opened) && Date.now() - g.listed > LISTED_MS) g = await listed(g);
+      const page = run.pages < PAGES_MOST ? nextOn(site, g.pages, opened) : null;
+      run = page ? await open(run, addressOn(site, page), g, opened) : { ...run, end: 'done' };
+    }
+    if (run.end) {
+      // Its last page was not read: it is still to be opened.
+      if (run.page) delete opened[run.page];
+      if (run.tab !== null) {
+        tabs.push(run.tab);
+        if (run.end === 'refused' && run.pages) rest[site] = Date.now() + REST_MS;
+      }
+      run = { ...run, tab: null, page: null };
+    }
+    g = put(g, site, run);
+  }
+  g = overAt(g, Date.now());
+  await chrome.storage.local.set({ [GATHERED_KEY]: opened, [RESTING_KEY]: rest });
+  await keep(g);
+  for (const tab of tabs) await chrome.tabs.remove(tab).catch(() => {});
+  await watch(g);
+}
+
+/** The list as it is now; the one before when the server does not answer. */
+async function listed(g: Gathering): Promise<Gathering> {
+  const list = await readList();
+  return { ...g, ...(list ?? {}), listed: Date.now() };
+}
+
+/** Opens a page in the site's tab, a new one at first, aside, without a sound. */
+async function open(run: SiteRun, url: string, g: Gathering, opened: Gathered): Promise<SiteRun> {
+  let at = Date.now();
+  let tab = run.tab;
+  try {
+    tab ??= (await chrome.tabs.create({ url: 'about:blank', active: false, ...(g.window === undefined ? {} : { windowId: g.window }) })).id ?? null;
+    if (tab === null) return { ...run, end: 'stopped' };
+    at = Date.now();
+    await chrome.tabs.update(tab, { url, autoDiscardable: false, muted: true });
+  } catch {
+    return { ...run, tab, end: 'stopped' };
+  }
+  opened[url] = at;
+  return { ...run, tab, page: url, at, down: false };
+}
+
+/** Looks again when the next page is due, or when one has not come; once it is over, a last time, for the cars its last ads
+ *  served. */
+async function watch(g: Gathering): Promise<void> {
+  clearTimeout(timer);
+  if (g.over !== null) {
+    await chrome.alarms.create(ALARM, { when: Date.now() + LIST_MS });
+    return;
+  }
+  await chrome.alarms.create(ALARM, { periodInMinutes: 0.5 });
+  const next = Math.min(...SITES.map((s) => nextLookAt(g.sites[s]) ?? Infinity));
+  timer = setTimeout(() => void inTurn(look), Math.min(Math.max(next - Date.now(), 0), 25_000));
+}
+
+async function look(): Promise<void> {
+  const g = await now();
+  if (!g) return void (await chrome.alarms.clear(ALARM));
+  if (g.over === null) return go(g);
+  // Over: the cars that still wait, now that the values followed.
+  await keep(await listed(g));
+}
+
+/** Both sites over at once, for the same reason, and their tabs closed. */
+async function end(why: SiteEnd): Promise<void> {
+  const g = await now();
+  if (!g || g.over !== null) return;
+  await go(SITES.reduce((of, s) => (of.sites[s].end ? of : put(of, s, { ...of.sites[s], end: why })), g));
+}
+
+/** The panel's button: all the ads, in tabs of this window; or stop. */
+export function gather(on: boolean, window?: number): void {
+  void inTurn(async () => {
+    if (!on) return end('stopped');
+    const g = await now();
+    if (g?.over === null) return;
+    const [list, local] = await Promise.all([readList(), chrome.storage.local.get([RESTING_KEY, ADS_OFF_KEY])]);
+    if (local[ADS_OFF_KEY] === true) return;
+    await go({ ...begin(list, local[RESTING_KEY], Date.now()), ...(window === undefined ? {} : { window }) });
+  });
+}
+
+/** What a page of the two sites says of itself, in whatever tab. */
+export function gathered(tabId: number, news: AdsPage): void {
+  void inTurn(async () => {
+    const g = await now();
+    const site = g?.over === null ? SITES.find((s) => g.sites[s].tab === tabId) : undefined;
+    if (!g || !site) return;
+    const run = heard(g.sites[site], news);
+    if (run !== g.sites[site]) await go(put(g, site, run));
+  });
+}
+
+/** In the worker, as it starts. */
+export function startGatherer(): void {
+  if (!EXTENSION_SERVER) return;
+  chrome.alarms.onAlarm.addListener((alarm) => {
+    if (alarm.name === ALARM) void inTurn(look);
+  });
+  // The reader closes one of its tabs: that site is over.
+  chrome.tabs.onRemoved.addListener((id) => {
+    void inTurn(async () => {
+      const g = await now();
+      const site = g?.over === null ? SITES.find((s) => g.sites[s].tab === id) : undefined;
+      if (g && site) await go(put(g, site, { ...g.sites[site], tab: null, end: 'stopped' }));
+    });
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes[ADS_OFF_KEY]?.newValue === true) void inTurn(() => end('stopped'));
+  });
+}

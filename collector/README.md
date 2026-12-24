@@ -63,7 +63,7 @@ Seul le montant est gardé, jamais le nom de l'enchérisseur. Al Wataneya doit e
 | CarSwitch | Il lit toutes les annonces toutes les 4 heures : environ 2 600 voitures, une page toutes les 25 secondes, donc une lecture d'environ 50 minutes |
 | ok.com | Il ne lit que ce qui manque : les annonces des modèles aux enchères qui n'ont pas assez de voitures en vente sur les deux premiers, une page toutes les 10 secondes. Voir [plus bas](#les-annonces-dokcom) |
 | GCC Car Deals | Il lit une fois par semaine son fichier de données ouvertes : le prix moyen demandé aux Émirats, par modèle et par année (475 lignes, 31 marques). Licence CC BY 4.0 : son nom et un lien sont affichés partout où ce prix sert |
-| dubizzle, YallaMotor | Il ne les lit pas : ces sites bloquent les robots par une protection technique. L'extension envoie au serveur les annonces des pages que ses visiteurs y ouvrent. Voir [plus bas](#les-annonces-de-dubizzle-et-de-yallamotor) |
+| dubizzle, YallaMotor | Il ne les lit pas : ces sites bloquent les robots par une protection technique. L'extension envoie au serveur les annonces des pages que ses visiteurs y ouvrent, une par une ou toutes d'un clic. Voir [plus bas](#les-annonces-de-dubizzle-et-de-yallamotor) |
 
 Le collecteur ne contourne pas ces protections. Pour qu'il lise lui-même dubizzle et YallaMotor, il faut que ces sites lui ouvrent un accès : une API, ou l'autorisation de son adresse IP. Il faut alors le faire tourner sur un serveur à adresse fixe.
 
@@ -125,14 +125,14 @@ ok.com republie des annonces d'autres sites des Émirats, chacune sur sa page, a
 
 ### Les annonces de dubizzle et de YallaMotor
 
-L'extension lit les annonces de la page que son visiteur a ouverte sur ces sites, et les envoie au serveur (`POST /api/listings`, voir [`server/README.md`](../server/README.md)). `src/ads.ts` les contrôle une par une, et elles se rangent avec les autres (table `resale`).
+L'extension lit les annonces des pages que son visiteur ouvre sur ces sites, une par une ou toutes d'un clic, et les envoie au serveur (`POST /api/listings`, voir [`server/README.md`](../server/README.md)). `src/ads.ts` les contrôle une par une, et elles se rangent avec les autres (table `resale`).
 
 - **Elles comptent comme celles de Cars24 et de CarSwitch** : voitures identiques, puis prévision. Leur prix n'est pas corrigé : pour la même voiture, ces sites demandent à peu près autant.
 - **L'adresse de l'annonce dit la voiture** (marque, modèle, numéro). Une adresse qui n'est pas celle d'une annonce de voiture d'occasion des Émirats est refusée, comme un titre qui contient un numéro de téléphone.
 - **Ce qui est gardé :** l'année, le kilométrage, le prix demandé, la version, l'origine (GCC ou importée), le carburant, la ville, le lien et le jour où elle a été vue. Rien sur le vendeur, ni description, ni photo.
 - **Laissées de côté :** une voiture accidentée, vendue en pièces ou pour l'export seulement ; un prix trop bas pour une voiture entière (moins de 10 000 AED jusqu'à 5 ans, de 5 000 jusqu'à 12 ans, de 2 000 au-delà) ; un kilométrage qui n'est pas croyable.
 - **Une même voiture en vente sur plusieurs sites ne compte qu'une fois** : même année, même kilométrage, à peu près le même prix.
-- **Ce qui manque :** `resale.wants` dit, pour une voiture sans assez de voitures comparées, le nom du modèle à chercher ; le serveur en tire la liste des modèles à ouvrir d'abord (`GET /api/wanted`).
+- **Ce qui manque :** `resale.wants` dit, pour une voiture sans assez de voitures comparées, le nom du modèle à chercher ; le serveur en tire la liste des modèles et des pages à ouvrir d'abord (`GET /api/wanted`).
 
 ## Réparations
 

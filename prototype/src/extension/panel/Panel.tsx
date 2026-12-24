@@ -36,12 +36,13 @@ import { CompareButton, CompareView } from '../../screens/Compare';
 import { RunBoard } from '../../screens/Run';
 import { Reminder } from './Reminder';
 import { AdsLinks, AdsView, AdsWay } from './AdsView';
+import { GatherLine } from './Gather';
 
 // The side panel beside the auction houses' sites: on a car's page, the full analysis at the price the page
 // shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on dubizzle and YallaMotor,
 // what their ads bring; on another site, the way to them all. While an Emirates Auction sale is under way, the site's board of the closes leads the lists (screens/Run). The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
 // it meets them. « Mes achats », from its head or from a lot's box: the cars won, each with its next deadline. At its
-// foot, the reminder of the sales in the hall.
+// foot, the reminder of the sales in the hall, and the ads being gathered on the two sites, on the pages of the others.
 
 /**
  * The Raynlens site, for what the panel does not show (plans, account, method): the server's, when the extension was built
@@ -187,6 +188,8 @@ function Panel() {
 
   const inBought = mode.kind === 'bought' || (mode.kind === 'car' && mode.from === 'bought');
   const inCompare = mode.kind === 'compare' || (mode.kind === 'car' && mode.from === 'compare');
+  // The ads being gathered have their card there.
+  const gatherCard = mode.kind === 'page' && followed === null && here.page !== null && (here.page.kind === 'ads' || !here.house);
   return (
     <div className="xp">
       <header className="xp-top">
@@ -232,6 +235,7 @@ function Panel() {
           </LockSr.Provider>
         </UnlockAs.Provider>
       </main>
+      {!gatherCard && <GatherLine />}
       <Reminder />
       <footer className="xp-foot">
         <p className="num">{state === 'live' ? t('x.dataLive') : t('x.dataAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</p>

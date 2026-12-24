@@ -144,8 +144,8 @@ export function identicalTo(year: number, km: number) {
 
 /**
  * The used-car sites whose asking prices the values compare with. The ads of dubizzle and YallaMotor are those of the pages
- * people open there with the extension. ok.com republishes ads of other sites, some months after: they only fill in a forecast,
- * for a model with too few cars for sale on the others.
+ * people open there with the extension, by hand or all in one click. ok.com republishes ads of other sites, some months after:
+ * they only fill in a forecast, for a model with too few cars for sale on the others.
  */
 export type ResaleSource = 'cars24' | 'carswitch' | 'dubizzle' | 'yallamotor' | 'okcom';
 export const RESALE_NAMES: Record<ResaleSource, string> = {

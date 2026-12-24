@@ -1,7 +1,7 @@
 // What the parts of the extension tell each other: the content script (on the auction houses' pages), the service worker
 // and the side panel.
 
-import type { AdSeen, AdSite, AdsTaken } from './ads';
+import type { AdSeen, AdsPage } from './ads';
 import type { AqSeen } from './aq-read';
 import type { HallBlock } from './hall';
 import type { PlSeen } from './pl-read';
@@ -18,16 +18,6 @@ export interface Block {
   name?: string | null;
   year?: number | null;
   next?: string[];
-}
-
-/** A page of dubizzle or YallaMotor (ads-page.ts): what became of its ads. `none`: it shows none; `reading`: the server has them
- *  and has not answered yet; `down`: it does not answer; `off`: the reader turned their reading off. With them, what the server
- *  said of them, all told. */
-export interface AdsPage extends AdsTaken {
-  kind: 'ads';
-  url: string;
-  site: AdSite;
-  state: 'off' | 'none' | 'reading' | 'done' | 'down';
 }
 
 /** What the open page shows, as the content script reads it. Bids are in AED (on Marhaba, the starting price); null when
@@ -93,6 +83,9 @@ export type Message =
   /** Content script → worker: the ads of the page of dubizzle or YallaMotor (ads.ts), for the Raynlens server. Its answer: what the
    *  server says of them (AdsTaken), or null when it does not answer. */
   | { type: 'rl:ads'; ads: AdSeen[] }
+  /** Panel → worker: gather all the ads the auctions' cars wait for, on dubizzle and YallaMotor, in tabs of this window
+   *  (gather.ts), or stop. */
+  | { type: 'rl:gather'; on: boolean; window?: number }
   /** Content script → worker: answer in this long (ms). A tab that is not in view has its own timers held back. */
   | { type: 'rl:wake'; ms: number }
   /** Content script → worker: open the side panel beside this tab (a click on the Raynlens box), on what `ask` says. */

@@ -1,6 +1,6 @@
 // The used cars for sale on dubizzle and YallaMotor, as their pages show them. Their sites let no program in: the extension
-// reads the ads of the page its visitor has open there (ads-page.ts), and the Raynlens server compares the auctions' cars with
-// them (server/src/ads.ts, which checks each one again).
+// reads the ads of the pages its visitor opens there (ads-page.ts), or asks it to open in one click (gatherer.ts), and the
+// Raynlens server compares the auctions' cars with them (server/src/ads.ts, which checks each one again).
 //
 // Facts of the cars only: an ad's address, the car's year, mileage, price, trim, fuel, and whether it was made for the Gulf.
 // Both sites write them in their pages for the search engines (JSON-LD), next to the seller's name, which is not looked at,
@@ -27,6 +27,18 @@ export interface AdSeen {
 export interface AdsTaken {
   taken: number;
   fresh: number;
+}
+
+/** A page of dubizzle or YallaMotor (ads-page.ts): what became of its ads. `none`: it shows none; `refused`: the site did not
+ *  give its page, or asks for a check first; `reading`: the server has them and has not answered yet; `down`: it does not
+ *  answer; `off`: the reader turned their reading off. With them, what the server said of them, all told. `doc`: a name drawn
+ *  at random as the page opened, to tell it from the one before in the same tab (gather.ts). */
+export interface AdsPage extends AdsTaken {
+  kind: 'ads';
+  url: string;
+  site: AdSite;
+  state: 'off' | 'none' | 'refused' | 'reading' | 'done' | 'down';
+  doc: string;
 }
 
 // ---------------------------------------------------------------- their pages

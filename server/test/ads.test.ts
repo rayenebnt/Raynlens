@@ -5,7 +5,7 @@ import type { ResaleListing } from '../../collector/src/resale.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { RawDetail, RawListItem } from '../../collector/src/types.ts';
 import type { SnapshotLot } from '../../collector/src/view.ts';
-import { createAds, wantedAds } from '../src/ads.ts';
+import { createAds, wantedAds, wantedPages } from '../src/ads.ts';
 import { createFeed } from '../src/feed.ts';
 import type { Photos } from '../src/photos.ts';
 import { createWeb } from '../src/web.ts';
@@ -50,9 +50,26 @@ test('the ads of several pages change the values once, a little after the first'
   store.close();
 });
 
+test('while more ads come, the values are worked out no more often than set', async () => {
+  const store = openStore(':memory:');
+  const at: number[] = [];
+  const ads = createAds({ store, refresh: () => at.push(Date.now()), log: () => {}, wait: 20, apart: 150, now: () => NOW });
+  const from = Date.now();
+  for (let n = 0; Date.now() - from < 420; n++) {
+    ads.take([listing(`p${n}`, { km: 50_000 + n })]);
+    await new Promise((ok) => setTimeout(ok, 10));
+  }
+  ads.stop();
+  assert.ok(at[0]! - from >= 15 && at[0]! - from < 100, `the first ones soon: ${at[0]! - from} ms`);
+  assert.ok(at.length >= 2 && at.length <= 3, `${at.length} times`);
+  for (let i = 1; i < at.length; i++) assert.ok(at[i]! - at[i - 1]! >= 145, `${at[i]! - at[i - 1]!} ms apart`);
+  store.close();
+});
+
+let id = 0;
+const lot = (make: string, year: number, wants?: string, status = 'open') => ({ id: ++id, make, year, status, resale: { ...(wants ? { wants } : {}) } }) as unknown as SnapshotLot;
+
 test('the models to look at first: those of the most cars to come that wait for ads', () => {
-  let id = 0;
-  const lot = (make: string, year: number, wants?: string, status = 'open') => ({ id: ++id, make, year, status, resale: { ...(wants ? { wants } : {}) } }) as unknown as SnapshotLot;
   const lots = [
     lot('Nissan', 2016, 'X Trail'), lot('Nissan', 2016, 'X-Trail'),
     lot('Nissan', 2013, 'Sunny'), lot('Nissan', 2013, 'SUNNY'), lot('Nissan', 2020, 'Sunny'),
@@ -65,6 +82,31 @@ test('the models to look at first: those of the most cars to come that wait for 
   ]);
   assert.equal(wantedAds(lots, 1).length, 1);
   assert.deepEqual(wantedAds([]), []);
+});
+
+test('all the pages to open: a model a year at a time, those that serve the most cars first', () => {
+  const lots = [
+    // 2013 serves the five of 2012 to 2014, then 2020 the one left.
+    lot('Nissan', 2012, 'Sunny'), lot('Nissan', 2012, 'Sunny'), lot('Nissan', 2013, 'SUNNY'), lot('Nissan', 2014, 'Sunny'), lot('Nissan', 2014, 'Sunny'), lot('Nissan', 2020, 'Sunny'),
+    // No car of 2016 waits: its page serves both.
+    lot('Kia', 2015, 'Optima'), lot('Kia', 2017, 'Optima'),
+    // A year apart: either page serves both, the latest is taken.
+    lot('Honda', 2010, 'Civic'), lot('Honda', 2011, 'Civic'),
+    // One car alone of its model counts too; not one that needs no ads, nor one whose sale is over.
+    lot('Ford', 2018, 'Edge'), lot('Ford', 2018), lot('Ford', 2018, 'Figo', 'closed'),
+  ];
+  const { cars, pages } = wantedPages(lots);
+  assert.equal(cars, 11);
+  assert.deepEqual(pages, [
+    { make: 'Nissan', model: 'Sunny', year: 2013, cars: 5 },
+    { make: 'Kia', model: 'Optima', year: 2016, cars: 2 },
+    { make: 'Honda', model: 'Civic', year: 2011, cars: 2 },
+    { make: 'Nissan', model: 'Sunny', year: 2020, cars: 1 },
+    { make: 'Ford', model: 'Edge', year: 2018, cars: 1 },
+  ]);
+  assert.equal(pages.reduce((n, p) => n + p.cars, 0), cars, 'each car once');
+  assert.deepEqual(wantedPages(lots, 2).pages.length, 2);
+  assert.deepEqual(wantedPages([]), { cars: 0, pages: [] });
 });
 
 test("the ads of a page are sent by the extension with the access code, and give the sale's cars a price", async () => {
@@ -92,7 +134,11 @@ test("the ads of a page are sent by the extension with the access code, and give
   try {
     assert.equal((await send({ ads: [page(1, 40_000, 80_000)] }, {})).status, 401);
     assert.equal((await get('wanted', {})).status, 401);
-    assert.deepEqual((await get('wanted')).data, { wanted: [{ make: 'Nissan', model: 'Altima', from: 2018, to: 2020, cars: 2 }] });
+    assert.deepEqual((await get('wanted')).data, {
+      wanted: [{ make: 'Nissan', model: 'Altima', from: 2018, to: 2020, cars: 2 }],
+      cars: 2,
+      pages: [{ make: 'Nissan', model: 'Altima', year: 2019, cars: 2 }],
+    });
     for (const bad of ['{', { ads: [] }, { cars: [] }]) assert.equal((await send(bad)).status, 400);
     assert.equal((await send({ ads: ['x'.repeat(61_000)] })).status, 413);
 
@@ -105,7 +151,7 @@ test("the ads of a page are sent by the extension with the access code, and give
     const comps = [['dubizzle', '2026-12-23'], ['dubizzle', '2026-12-23']];
     assert.deepEqual(resale, [[700001, 41_000, ['few'], comps], [700002, 41_000, ['few'], comps]]);
     assert.deepEqual(data.resale.find((s: { name: string }) => s.name === 'dubizzle'), { name: 'dubizzle', listed: 2 });
-    assert.deepEqual((await get('wanted')).data, { wanted: [] });
+    assert.deepEqual((await get('wanted')).data, { wanted: [], cars: 0, pages: [] });
     assert.deepEqual(await (await send({ ads: [page(1, 40_000, 80_000)] })).json(), { taken: 1, fresh: 0 });
   } finally {
     ads.stop();

@@ -16,7 +16,8 @@
 //                          for all
 //   /api/listings          (POST) the ads of a page of dubizzle or YallaMotor, as the extension reads them on the page its
 //                          visitor has open, sent with that code: kept as cars to compare with (ads.ts)
-//   /api/wanted            the models to look at first there, for the most cars of the sale to have a price: the same for all
+//   /api/wanted            the models to look at first there, for the most cars of the sale to have a price, then all the
+//                          pages its one button opens, and how many cars wait for them: the same for all
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
@@ -97,8 +98,9 @@ const HALL_BYTES = 30_000;
 const HALLS_PER_HOUR = 7_200;
 /** A page of ads, at most: 60 of them, with the longest addresses, come to two thirds of it. */
 const ADS_BYTES = 60_000;
-/** Pages of ads an address may send in an hour: one every six seconds. */
-const ADS_PER_HOUR = 600;
+/** Pages of ads an address may send in an hour: the extension's one button opens one every eight seconds on each of the two
+ *  sites, next to those opened by hand; some people share an address. */
+const ADS_PER_HOUR = 2_000;
 
 const HEARTBEAT_MS = 20_000;
 const STATUS_MS = 30_000;
@@ -537,7 +539,7 @@ export function createWeb(o: WebOptions) {
     if (p === '/api/live') return live(req, res, url);
     if (p === '/api/hall') return hallBids(req, res);
     if (p === '/api/sales') return json(req, res, 200, { sales: o.feed.hallSales() });
-    if (p === '/api/wanted') return json(req, res, 200, { wanted: o.feed.wanted() });
+    if (p === '/api/wanted') return json(req, res, 200, o.feed.wanted());
     if (p === '/api/status') return json(req, res, 200, o.status());
     if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not_found' });
     if (p.startsWith('/photos/lot/')) return photo(req, res, p.slice('/photos/lot/'.length));

@@ -24,6 +24,7 @@ import { EN_AVERAGE, FR_AVERAGE } from './i18n-average';
 import { EN_FORECAST, FR_FORECAST } from './i18n-forecast';
 import { EN_RM, FR_RM } from './i18n-remind';
 import { EN_AD, FR_AD } from './i18n-ads';
+import { EN_GA, FR_GA } from './i18n-gather';
 import { AR_CORE } from './i18n-ar-core';
 import { AR_S } from './i18n-ar-site';
 import { AR_P } from './i18n-ar-pro';
@@ -47,6 +48,7 @@ import { AR_AVERAGE } from './i18n-ar-average';
 import { AR_FORECAST } from './i18n-ar-forecast';
 import { AR_RM } from './i18n-ar-remind';
 import { AR_AD } from './i18n-ar-ads';
+import { AR_GA } from './i18n-ar-gather';
 import { filler, frenchText, LOCALE, type Lang, type Vars } from './lang';
 
 export { LANGS, type Lang, type Vars } from './lang';
@@ -253,6 +255,7 @@ const en = {
   ...EN_FORECAST,
   ...EN_RM,
   ...EN_AD,
+  ...EN_GA,
 } as const;
 
 export type Key = keyof typeof en;
@@ -458,6 +461,7 @@ const fr: Record<Key, string> = {
   ...FR_FORECAST,
   ...FR_RM,
   ...FR_AD,
+  ...FR_GA,
 };
 
 const french = Object.fromEntries(Object.entries(fr).map(([k, v]) => [k, frenchText(v)])) as Record<Key, string>;
@@ -465,7 +469,7 @@ const french = Object.fromEntries(Object.entries(fr).map(([k, v]) => [k, frenchT
 // Arabic: one file per English source (core, site, Pro). A percentage written in a sentence
 // ("10%") is isolated so it reads left to right, like the formatted ones (Fmt.pct).
 const arabic = Object.fromEntries(
-  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP, ...AR_H, ...AR_T, ...AR_PL, ...AR_RUN, ...AR_SIMPLE, ...AR_CRIT, ...AR_GD, ...AR_BY, ...AR_CMP, ...AR_PAY, ...AR_USUAL, ...AR_AVERAGE, ...AR_FORECAST, ...AR_RM, ...AR_AD }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
+  Object.entries({ ...AR_CORE, ...AR_S, ...AR_P, ...AR_A, ...AR_U, ...AR_R, ...AR_X, ...AR_REP, ...AR_H, ...AR_T, ...AR_PL, ...AR_RUN, ...AR_SIMPLE, ...AR_CRIT, ...AR_GD, ...AR_BY, ...AR_CMP, ...AR_PAY, ...AR_USUAL, ...AR_AVERAGE, ...AR_FORECAST, ...AR_RM, ...AR_AD, ...AR_GA }).map(([k, v]) => [k, v.replace(/\d+(?:\.\d+)?%/g, '\u2066$&\u2069')]),
 ) as Record<Key, string>;
 
 export type T = (key: Key, vars?: Vars) => string;

@@ -269,9 +269,78 @@
   font-weight: 600;
   white-space: nowrap;
 }
-.xp-ads__t,
+/* the one button that gathers them all (Gather.tsx): before, while it goes on, and after; on the other sites, a line */
+.xp-ga {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--accent);
+  border-radius: var(--r);
+  background: linear-gradient(180deg, var(--accent-bg), transparent 75%), var(--panel);
+  text-align: start;
+}
+.xp-ga__t,
 .xp-way__t {
   font: var(--w-title) 16px/1.25 var(--f-title);
+}
+.xp-ga__t {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.xp-ga__t .ic {
+  color: var(--good);
+}
+.xp-ga__sub,
+.xp-off .xp-ga__sub {
+  max-width: none;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.xp-ga__n,
+.xp-off .xp-ga__n {
+  max-width: none;
+  color: var(--ink);
+  font-size: 14px;
+}
+.xp-ga .btn,
+.xp-off .xp-ga .btn {
+  width: 100%;
+  margin-top: 2px;
+}
+.xp-ga__bar {
+  display: block;
+  overflow: hidden;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line-2);
+}
+.xp-ga__bar i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: inline-size 0.6s;
+}
+.xp-ga__why {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  color: var(--fair);
+  font-size: 13.5px;
+  list-style: none;
+}
+.xp-ga__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 13.5px;
 }
 .xp-ads .xrow > .ic {
   color: var(--ink-2);

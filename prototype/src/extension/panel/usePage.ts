@@ -43,7 +43,7 @@ const awKeys = () => {
 /** Without an answer from the page (it is still loading), what its address says. */
 function fromUrl(url: string): PageInfo {
   const site = adSiteOf(url);
-  if (site) return { kind: 'ads', url, site, state: adPageOf(url) === 'other' ? 'none' : 'reading', taken: 0, fresh: 0 };
+  if (site) return { kind: 'ads', url, site, state: adPageOf(url) === 'other' ? 'none' : 'reading', doc: '', taken: 0, fresh: 0 };
   const id = carKeyOf(url, awObjOf(url) ? awKeys() : {});
   if (id) return { kind: 'lot', url, id, bid: null, bids: null };
   const sale = mhSaleIdOf(url);
