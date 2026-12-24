@@ -3,7 +3,7 @@ import { keptAverages } from './gccdeals.ts';
 import type { ShortCar } from './okcom.ts';
 import { republished } from './resale.ts';
 import type { Store } from './store.ts';
-import { awShownLots, lotView, mhSaleOver, mhShownLots, modelFor, repairBookOf } from './view.ts';
+import { awShownLots, hallOverAt, lotView, mhShownLots, modelFor, repairBookOf } from './view.ts';
 import type { SnapshotLot } from './view.ts';
 
 /** From so many years between a car and the closest one for sale, republished ads closer to it make its forecast better. */
@@ -23,7 +23,7 @@ function short({ year, resale: r }: Pick<SnapshotLot, 'year' | 'resale'>): boole
  * republished ads held already do not count: a car keeps its place until all those worth reading for it are read.
  */
 export function carsShort(
-  store: Pick<Store, 'lots' | 'valueListings' | 'meta' | 'reports' | 'reportedLots' | 'mhShownCars' | 'hallCars' | 'mhSales' | 'mhRuns' | 'awShownCars'>,
+  store: Pick<Store, 'lots' | 'valueListings' | 'meta' | 'reports' | 'reportedLots' | 'mhShownCars' | 'hallCars' | 'hallEnds' | 'mhSales' | 'mhRuns' | 'awShownCars'>,
   known: { has(key: string): boolean },
   now = new Date(),
 ): ShortCar[] {
@@ -32,7 +32,7 @@ export function carsShort(
   const book = repairBookOf(store.reports(), store.reportedLots());
   const lots = [
     ...store.lots('open').flatMap((l) => lotView(l, index, book, now) ?? []),
-    ...mhShownLots(store, index, at).flatMap(({ view }) => (view.sale && mhSaleOver(view.sale, view.sale.at) <= at ? [] : view)),
+    ...mhShownLots(store, index, at).flatMap(({ view }) => (view.sale && hallOverAt(view.sale) <= at ? [] : view)),
     ...awShownLots(store, index, book, at).flatMap(({ view }) => (view.status === 'closed' ? [] : view)),
   ];
   return lots

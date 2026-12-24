@@ -87,6 +87,8 @@ export interface Hall {
    *  nobody saw it. And the bid as it turned green (AED), when that was seen. */
   green: boolean | null;
   greenBid: number | null;
+  /** When the sale was seen to end in its hall; null before, and when nobody saw it. */
+  over: number | null;
 }
 
 /** Marhaba opens every car of its hall at this price (AED). */
@@ -272,13 +274,13 @@ const HOUR = 3_600_000;
 /**
  * How long a live sale may run past the end its page announces: the cars come up at the auctioneer's pace, and an
  * evening sale of 150 cars can end later than planned. Until then the site and the extension keep it under way and say
- * that it may run on: Marhaba does not say when a sale ended.
+ * that it may run on, unless it was seen to end in its hall (Hall.over): Marhaba does not say when a sale ended.
  */
 export const HALL_OVERRUN_MS = 2 * HOUR;
-/** When a live sale is surely over: its announced end, and the time it may run past it. */
-export const hallOver = (h: Pick<Hall, 'endsAt'>) => h.endsAt + HALL_OVERRUN_MS;
+/** When a live sale is over: as seen in its hall, else when it surely is, its announced end and the time it may run past it. */
+export const hallOver = (h: Pick<Hall, 'endsAt' | 'over'>) => h.over ?? h.endsAt + HALL_OVERRUN_MS;
 /** A live sale past its announced end, which may still be running. */
-export const runsOn = (h: Pick<Hall, 'endsAt'>, now: number) => now >= h.endsAt && now < hallOver(h);
+export const runsOn = (h: Pick<Hall, 'endsAt' | 'over'>, now: number) => now >= h.endsAt && now < hallOver(h);
 
 /** The key of a lot across the houses: two houses can use the same number. */
 export const keyOf = (l: Pick<SnapshotLot, 'id' | 'house'>) => (!l.house || l.house === 'ea' ? String(l.id) : `${l.house}-${l.id}`);
@@ -346,6 +348,7 @@ function hallOf(l: SnapshotLot): Hall | null {
     bid: s.bid ?? null,
     green: s.green ?? null,
     greenBid: s.greenBid ?? null,
+    over: s.over ? Date.parse(s.over) : null,
   };
 }
 

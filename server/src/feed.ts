@@ -16,8 +16,8 @@ import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AqRun, AwShownCar, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallSalesOf, hallSeen, lotView, mhSaleOver, mhShownLots, plLotView, plOfEa, plSalesOf, plShownLots,
-  repairBookOf, repairPricesOf, saleSeen, tenderSalesOf,
+  aqLotView, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallOverAt, hallSalesOf, hallSeen, lotView, mhSaleOver, mhShownLots, plLotView, plOfEa, plSalesOf, plShownLots,
+  repairBookOf, repairPricesOf, saleEnded, saleSeen, tenderSalesOf,
 } from '../../collector/src/view.ts';
 import type { SeenInHall, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { wantedAds, wantedPages, type Wanted, type WantedPages } from './ads.ts';
@@ -149,8 +149,8 @@ export function createFeed(
     }));
   }
 
-  /** A car of a live sale closes once its sale is surely over: its result is not known. */
-  const hallStatus = (v: Pick<SnapshotLot, 'sale'>, at: number) => (v.sale && mhSaleOver(v.sale, v.sale.at) <= at ? ('closed' as const) : ('open' as const));
+  /** A car of a live sale closes once its sale is over (hallOverAt): its result is not known. */
+  const hallStatus = (v: Pick<SnapshotLot, 'sale'>, at: number) => (v.sale && hallOverAt(v.sale) <= at ? ('closed' as const) : ('open' as const));
 
   /**
    * Al Qaryah's cars whose sale is known: those to come and under way, and for a while those whose sale is over (aqShownLots).
@@ -350,11 +350,12 @@ export function createFeed(
       const at = Date.parse(now());
       const mh = hallSalesOf(store.mhSales(), this.hallCars('mh'), store.lastMhPullAt(), at);
       const aq = aqSalesOf(this.hallCars('aq'), store.lastAqSeenAt(), at);
+      const ends = { mh: store.hallEnds('mh'), aq: store.hallEnds('aq') };
       return (['mh', 'aq'] as const)
         .flatMap((house) =>
           ((house === 'mh' ? mh : aq)?.sales ?? []).map(({ id, at, endsAt, branch, cars, shown }) => ({ house, id, at, endsAt, branch, cars: cars ?? shown })),
         )
-        .filter((s) => mhSaleOver(s, s.at) > at)
+        .filter((s) => mhSaleOver(s, s.at) > at && !ends[s.house].has(s.id))
         .sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
     },
 
@@ -383,6 +384,19 @@ export function createFeed(
         emit({ type: 'hallbid', id, bid: sale.bid });
         return [];
       });
+      if (changed.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
+      else if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
+    },
+
+    /** A house's sale was seen to end in its hall (halls.ts), at that time (UTC), as the store knows it too: its cars close. Null:
+     *  it goes on after all, and they open again. */
+    hallEnd(house: 'mh' | 'aq', sale: number, over: string | null): void {
+      const at = Date.parse(now());
+      const changed = this.hallCars(house)
+        .filter((l) => l.sale!.id === sale)
+        .map((l) => ({ ...l, sale: saleEnded(l.sale!, over) }))
+        .map((l) => ({ ...l, status: hallStatus(l, at) }))
+        .filter(put);
       if (changed.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
       else if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
     },

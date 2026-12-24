@@ -7,7 +7,7 @@ import { createFeed } from '../src/feed.ts';
 import { hallTeller, lightKeeper } from '../../prototype/src/extension/hall.ts';
 import { countdownIn, isPrayer, pauseEnd, type Pause, type Room } from '../../prototype/src/extension/room.ts';
 import { cameUp } from '../../prototype/src/lib/block.ts';
-import { blocksOf, createHalls, NEWS_MS, type Block, type HallNow } from '../src/halls.ts';
+import { blocksOf, createHalls, ENDED_MS, NEWS_MS, type Block, type HallNow } from '../src/halls.ts';
 
 const BEFORE = '2026-12-18T10:00:00.000Z';
 const START = Date.parse('2026-12-18T14:45:00.000Z');
@@ -90,6 +90,13 @@ const block = (run: number, name: string, year: number, age = 0, over: Partial<B
   ...over,
 });
 const at = (h: HallNow[]) => h.map((x) => [x.sale, x.run, x.id, x.lost]);
+/** Nobody says anything for that long: the halls are looked at every ten seconds all along, as on the server. */
+const quiet = (clock: { at: number }, halls: { check(): void }, ms: number) => {
+  for (const end = clock.at + ms; clock.at < end; ) {
+    clock.at = Math.min(end, clock.at + 10_000);
+    halls.check();
+  }
+};
 
 const three = (store: Store) =>
   saleOf(store, 1874, [car(1, 2016, 'NISSAN', 'ROGUE'), car(2, 2014, 'TOYOTA', 'CAMRY'), car(3, 2019, 'HONDA', 'CIVIC')], { '1': 14, '2': 15 });
@@ -612,6 +619,118 @@ test('with nobody in the room any more, where the sale stands is not known, and 
   assert.deepEqual(again.told.at(-1), []);
   assert.equal(again.halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014)]), 0, 'and no room can bring it back');
   store.close();
+});
+
+test('the sale is over a few minutes after its last car came up: every car closes, one its house adds after that too', () => {
+  const { store, clock, make } = hallOf((s) =>
+    saleOf(s, 1874, [car(1, 2016, 'NISSAN', 'ROGUE'), car(2, 2014, 'TOYOTA', 'CAMRY'), car(3, 2019, 'HONDA', 'CIVIC')], { '1': 14, '2': 15, '3': 16 }, undefined, 16),
+  );
+  const { feed, halls, told } = make();
+  const cars = (f = feed) => f.hallCars('mh').map((l) => [l.id, l.status, l.sale!.over ?? null]);
+  try {
+    halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, 0, { next: [2, 3], whole: true })], 'a');
+    quiet(clock, halls, ENDED_MS * 3);
+    assert.deepEqual(at(halls.now()), [[1874, 14, 1, true]], 'nobody saw its last car: it may still go on');
+    halls.report('mh', [block(16, 'HONDA CIVIC', 2019, 0, { bid: 9_000 })], 'a');
+    const last = new Date(clock.at).toISOString();
+    quiet(clock, halls, ENDED_MS - 10_000);
+    assert.deepEqual(at(halls.now()), [[1874, 16, 3, true]], 'whoever followed it may have left before its last bids');
+    assert.equal(feed.hallSales().length, 1);
+    quiet(clock, halls, 20_000);
+    assert.deepEqual(halls.now(), []);
+    assert.deepEqual(told.at(-1), []);
+    assert.deepEqual(cars(), [[1, 'closed', last], [2, 'closed', last], [3, 'closed', last]]);
+    assert.equal(feed.hallCars('mh')[2]!.sale!.bid, 9_000, 'with the last bid seen on it');
+    assert.deepEqual(feed.hallSales(), [], 'no reminder of it');
+    assert.equal(feed.snapshot().marhaba!.cars, 0);
+    // Marhaba's lists give one more car of that sale only now.
+    store.saveMhCar(car(4, 2020, 'KIA', 'RIO'), null, new Date(clock.at).toISOString());
+    feed.refresh();
+    assert.deepEqual(cars().at(-1), [4, 'closed', last]);
+    // The room still shows its last car, then the first one; a page just opened, the first one and those to come: nothing new.
+    clock.at += MIN;
+    halls.report('mh', [block(16, 'HONDA CIVIC', 2019)], 'b');
+    halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, 5 * MIN)], 'b');
+    halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, 0, { next: [2, 3], whole: true })], 'c');
+    quiet(clock, halls, MIN);
+    assert.deepEqual(halls.now(), []);
+    // The server starts again: it is still over.
+    const again = make();
+    try {
+      assert.deepEqual(again.halls.now(), []);
+      quiet(clock, again.halls, MIN);
+      assert.deepEqual(cars(again.feed).map((c) => c[1]), ['closed', 'closed', 'closed', 'closed']);
+      // One more car comes up after all: the sale goes on.
+      again.halls.report('mh', [block(17, 'KIA RIO', 2020, 0, { bid: 7_000 })], 'b');
+      assert.deepEqual(at(again.halls.now()), [[1874, 17, 4, false]]);
+      assert.deepEqual(cars(again.feed), [[1, 'open', null], [2, 'open', null], [3, 'open', null], [4, 'open', null]]);
+      assert.equal(again.feed.hallCars('mh')[3]!.sale!.bid, 7_000);
+      const end = new Date(clock.at).toISOString();
+      quiet(clock, again.halls, ENDED_MS + 20_000);
+      assert.deepEqual(cars(again.feed).map((c) => c[2]), [end, end, end, end]);
+    } finally {
+      again.halls.stop();
+    }
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('the last car of a sale: the only one the room still listed, whatever number its house gives; never in the dark, nor during a pause', () => {
+  const { store, clock, make } = hallOf(three);
+  const { feed, halls } = make();
+  const over = () => feed.hallCars('mh').some((l) => l.sale!.over);
+  try {
+    // 80 cars in the sale, by its page. A room whose list is not whole, then has gone: the others may still be to come.
+    halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, 0, { next: [2] })], 'a');
+    clock.at += MIN;
+    halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014)], 'a');
+    quiet(clock, halls, ENDED_MS * 2);
+    assert.equal(over(), false);
+    // The room says that one car is left, and it comes up, during a pause.
+    halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 0, { next: [3], whole: true })], 'a');
+    clock.at += MIN;
+    halls.report('mh', [block(16, 'HONDA CIVIC', 2019, 0, { pause: { prayer: true, left: 20 * MIN, age: 0 } })], 'a');
+    quiet(clock, halls, ENDED_MS * 2);
+    assert.equal(over(), false, 'paused: its last bids are still to come');
+    quiet(clock, halls, 15 * MIN);
+    assert.equal(over(), true);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('the server starts again while the last car is on the block: it listens for a while before it says that the sale ended', () => {
+  const { store, clock, make } = hallOf((s) => saleOf(s, 1874, [car(1, 2016, 'NISSAN', 'ROGUE'), car(3, 2019, 'HONDA', 'CIVIC')], { '1': 14, '3': 16 }, undefined, 16));
+  const first = make();
+  first.halls.report('mh', [block(16, 'HONDA CIVIC', 2019, 0, { bid: 9_000 })], 'a');
+  const up = new Date(clock.at).toISOString();
+  quiet(clock, first.halls, 20_000);
+  first.halls.stop();
+  clock.at += ENDED_MS;
+  const { feed, halls, log } = make();
+  const civic = () => feed.hallCars('mh')[1]!;
+  try {
+    quiet(clock, halls, MIN);
+    assert.equal(civic().status, 'open', 'its room may still be open: this server has only just started');
+    halls.report('mh', [block(16, 'HONDA CIVIC', 2019, ENDED_MS, { bid: 9_500, bidAge: 0 })], 'a');
+    assert.equal(civic().sale!.bid, 9_500);
+    const last = new Date(clock.at).toISOString();
+    quiet(clock, halls, ENDED_MS + 20_000);
+    assert.deepEqual([civic().status, civic().sale!.up, civic().sale!.over], ['closed', up, last]);
+    assert.equal(log.at(-1), `halls: the mh sale 1874 ended with its run 16, last seen at ${last}`);
+    // Its room lists more cars after all, with the same one on the block.
+    halls.report('mh', [block(16, 'HONDA CIVIC', 2019, 0, { next: [77_777], whole: true })], 'b');
+    assert.equal(civic().status, 'open');
+    assert.deepEqual(at(halls.now()), [[1874, 16, 3, false]]);
+    quiet(clock, halls, ENDED_MS * 2);
+    assert.equal(civic().status, 'open', 'cars are still to come, though this one has the last place the house announced');
+  } finally {
+    halls.stop();
+    store.close();
+  }
 });
 
 test('a pause as a room words it, and the end its countdown gives', () => {

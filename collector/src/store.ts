@@ -304,6 +304,13 @@ CREATE TABLE IF NOT EXISTS hall_cars (
   PRIMARY KEY (house, sale, car)
 );
 CREATE INDEX IF NOT EXISTS hall_cars_at ON hall_cars(house, at);
+-- The sales seen to end in the hall: their last car had come up, and nothing was said of them any more (../server/src/halls.ts).
+CREATE TABLE IF NOT EXISTS hall_ends (
+  house TEXT NOT NULL,
+  sale INTEGER NOT NULL,
+  over TEXT NOT NULL,                   -- UTC
+  PRIMARY KEY (house, sale)
+);
 `;
 
 export interface LotRow {
@@ -784,6 +791,9 @@ export function openStore(path: string) {
     lastPlSeen: db.prepare('SELECT max(seen_at) AS at FROM pl_cars'),
     saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, bid, green, green_bid, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     hallCars: db.prepare('SELECT sale, car, run, up, done, bid, green, green_bid AS greenBid FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
+    saveHallEnd: db.prepare('INSERT OR REPLACE INTO hall_ends (house, sale, over) VALUES (?, ?, ?)'),
+    dropHallEnd: db.prepare('DELETE FROM hall_ends WHERE house = ? AND sale = ?'),
+    hallEnds: db.prepare('SELECT sale, over FROM hall_ends WHERE house = ?'),
   };
 
   // Update statements differ by the fields that changed: keep each one once prepared.
@@ -1666,6 +1676,17 @@ export function openStore(path: string) {
     hallCars(house: string, since: string): HallCar[] {
       const rows = q.hallCars.all(house, since) as unknown as (Omit<HallCar, 'green'> & { green: number | null })[];
       return rows.map((r) => ({ ...r, green: r.green === null ? null : r.green === 1 }));
+    },
+
+    /** A house's sale was seen to end in its hall, at that time (UTC); null: it goes on after all. */
+    saveHallEnd(house: string, sale: number, over: string | null): void {
+      if (over === null) q.dropHallEnd.run(house, sale);
+      else q.saveHallEnd.run(house, sale, over);
+    },
+
+    /** When each of a house's sales was seen to end in its hall (UTC), by sale. */
+    hallEnds(house: string): Map<number, string> {
+      return new Map((q.hallEnds.all(house) as unknown as { sale: number; over: string }[]).map((r) => [r.sale, r.over]));
     },
 
     close() {

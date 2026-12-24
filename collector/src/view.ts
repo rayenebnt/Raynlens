@@ -83,6 +83,9 @@ export interface HallSale {
   green?: boolean;
   /** AED: the highest bid as the light turned green. Absent when that was not seen. */
   greenBid?: number;
+  /** UTC: when the sale was seen to end in its hall, its last car having come up. Absent before, and when nobody saw it: it is
+   *  then over some time after its announced end (mhSaleOver). */
+  over?: string;
 }
 
 /**
@@ -565,19 +568,27 @@ export const saleSeen = (
   ...bidsSeen(seen),
 });
 
-/** The cars of a house, each with what was seen of it in the hall of its sale. */
-function withSeen<T extends { view: Omit<SnapshotLot, 'photo'> }>(cars: T[], seen: SeenInHall): T[] {
-  if (!seen.size) return cars;
+/** A car's sale, seen to end in its hall at that time (UTC), or not (null). */
+export const saleEnded = ({ over: _, ...sale }: HallSale, over: string | null): HallSale => ({ ...sale, ...(over ? { over } : {}) });
+
+/** UTC ms: when a car's sale in the hall is over: as seen there, else when it surely is (mhSaleOver). */
+export const hallOverAt = (sale: Pick<HallSale, 'at' | 'endsAt' | 'over'>): number => (sale.over ? Date.parse(sale.over) : mhSaleOver(sale, sale.at));
+
+/** The cars of a house, each with what was seen of it in the hall of its sale, and of that sale's end (store.ts hallEnds). */
+function withSeen<T extends { view: Omit<SnapshotLot, 'photo'> }>(cars: T[], seen: SeenInHall, ends: Map<number, string>): T[] {
+  if (!seen.size && !ends.size) return cars;
   return cars.map((c) => {
     const { sale, id } = c.view;
-    const s = sale && seen.get(`${sale.id}-${id}`);
-    return s ? { ...c, view: { ...c.view, sale: saleSeen(sale, s) } } : c;
+    if (!sale) return c;
+    const s = seen.get(`${sale.id}-${id}`);
+    const over = ends.get(sale.id) ?? null;
+    return s || over ? { ...c, view: { ...c.view, sale: saleEnded(s ? saleSeen(sale, s) : sale, over) } } : c;
   });
 }
 
 /**
- * Marhaba's cars the site shows at `now`, as lots without their photo. A car stays until its sale is surely over (past
- * its announced end while it may run on: mhSaleOver), the cars coming up one after another until then, and MH_AFTER_DAYS
+ * Marhaba's cars the site shows at `now`, as lots without their photo. A car stays until its sale is over (seen to end in its
+ * hall, else past its announced end while it may run on: mhSaleOver), the cars coming up one after another until then, and MH_AFTER_DAYS
  * more when nothing says it was sold: the site then shows its
  * sale as over and the result as not known, or that it left Marhaba's site or lists (sold or withdrawn). A car put in a
  * later sale is shown in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is not shown,
@@ -585,7 +596,7 @@ function withSeen<T extends { view: Omit<SnapshotLot, 'photo'> }>(cars: T[], see
  * priced in rials.
  */
 export function mhShownLots(
-  store: Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns' | 'hallCars'>,
+  store: Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns' | 'hallCars' | 'hallEnds'>,
   index: ListingIndex,
   now: number,
 ): { car: MhShownCar; view: Omit<SnapshotLot, 'photo'> }[] {
@@ -601,6 +612,7 @@ export function mhShownLots(
   );
   const runs = store.mhRuns();
   const seen = hallSeen(store, 'mh', now);
+  const ends = store.hallEnds('mh');
   const shown = cars.flatMap((c) => {
     const sale = c.saleId === null ? null : (sales.get(c.saleId) ?? null);
     if (sale?.abroad) return [];
@@ -608,27 +620,32 @@ export function mhShownLots(
     const at = sale ? (sale.startsAt ?? (c.saleTime ? dubaiAt(c.saleDay, c.saleTime) : null)) : null;
     if (!at) return [];
     if (c.goneAt && c.goneAt < at) return [];
-    const end = mhSaleOver(sale, at);
+    const end = hallOverAt({ at, endsAt: sale?.endsAt ?? null, over: ends.get(c.saleId ?? 0) });
     if (now - end > MH_AFTER_DAYS * DAY_MS) return [];
     const left = now < end ? null : ([c.goneAt, c.leftAt].filter((x): x is string => x !== null).sort()[0] ?? null);
     const view = mhLotView(c, sale, index, mhPassesOf(c, runs, sales, seen), left);
     return view ? [{ car: c, view }] : [];
   });
-  return withSeen(shown, seen);
+  return withSeen(shown, seen, ends);
 }
 
 /** A house's live sales to come and under way at `now`, in the UAE, with the number of their cars the site shows. */
 export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number, name = MH_NAME): HallSales {
-  const notOver = (s: { at: string; endsAt: string | null }) => mhSaleOver(s, s.at) > now;
+  const notOver = (s: Pick<HallSale, 'at' | 'endsAt' | 'over'>) => hallOverAt(s) > now;
   const shown = new Map<number, number>();
-  for (const l of lots) if (l.sale) shown.set(l.sale.id, (shown.get(l.sale.id) ?? 0) + 1);
+  const ends = new Map<number, string>();
+  for (const { sale: s } of lots) {
+    if (!s) continue;
+    shown.set(s.id, (shown.get(s.id) ?? 0) + 1);
+    if (s.over) ends.set(s.id, s.over);
+  }
   const today = dubaiAt(dubaiDay(new Date(now)), '00:00') as string;
   return {
     name,
     at,
     cars: lots.filter((l) => l.sale && notOver(l.sale)).length,
     sales: sales
-      .filter((s) => !s.abroad && s.startsAt && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt })))
+      .filter((s) => !s.abroad && s.startsAt && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt, over: ends.get(s.id) })))
       .map((s) => ({ id: s.id, at: s.startsAt as string, endsAt: s.endsAt, branch: s.branch, cars: s.total, shown: shown.get(s.id) ?? 0 })),
   };
 }
@@ -746,7 +763,7 @@ export const aqPassesOf = (c: AqCar, runs: Map<number, AqRun[]>, seen: SeenInHal
  * these lots.
  */
 export function aqShownLots(
-  store: Pick<Store, 'aqShownCars' | 'aqRuns' | 'hallCars'>,
+  store: Pick<Store, 'aqShownCars' | 'aqRuns' | 'hallCars' | 'hallEnds'>,
   index: ListingIndex,
   book: RepairBook,
   now: number,
@@ -759,7 +776,7 @@ export function aqShownLots(
     const view = aqLotView(c, index, book, new Date(now), aqPassesOf(c, runs, seen));
     return view ? [{ car: c, view }] : [];
   });
-  return withSeen(shown, seen);
+  return withSeen(shown, seen, store.hallEnds('aq'));
 }
 
 /** Al Qaryah's sales to come and under way at `now`, as the cars read say; undefined before the first. */

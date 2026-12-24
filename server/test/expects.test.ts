@@ -34,6 +34,7 @@ const hall = (passes: HallTurn[], over: Partial<Hall> = {}): Hall => ({
   bid: null,
   green: null,
   greenBid: null,
+  over: null,
   ...over,
 });
 const mh = (passes: HallTurn[], over: Partial<Hall> = {}) => {

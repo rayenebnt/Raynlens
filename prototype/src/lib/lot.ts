@@ -64,6 +64,8 @@ export interface HallSale {
    * saw it.
    */
   done?: string;
+  /** UTC: when the sale was seen to end in its hall, its last car having come up. Absent before, and when nobody saw it. */
+  over?: string;
 }
 
 /**
