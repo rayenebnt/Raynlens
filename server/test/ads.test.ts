@@ -123,15 +123,18 @@ test('the cars with no price at all come first, then those sold today or tomorro
     lot('Ford', 2018, 'Edge', 'open', { average: { price: 1 } }, soon), lot('Ford', 2010, 'Figo', 'open', { comps: [1, 2] }, soon), lot('Ford', 2011, 'Figo'),
     // No price: in a week, then tomorrow.
     lot('Kia', 2015, 'Optima', 'open', none), lot('Kia', 2016, 'Optima', 'open', none), lot('Kia', 2008, 'Rio', 'open', none, soon),
+    // Too old for these sites to have many like it, though it is sold tomorrow without a price.
+    lot('Nissan', 2006, 'Tiida', 'open', none, soon), lot('Nissan', 2007, 'Tiida', 'open', none),
     // The page of the car with no price serves as many of the others as it can; one more serves those left.
     lot('Nissan', 2015, 'Sunny', 'open', none), lot('Nissan', 2013, 'Sunny'), lot('Nissan', 2013, 'Sunny'), lot('Nissan', 2012, 'Sunny'), lot('Nissan', 2012, 'Sunny'), lot('Nissan', 2012, 'Sunny'),
   ];
   assert.deepEqual(wantedPages(lots, AT), {
-    cars: 14,
+    cars: 16,
     pages: [
       { make: 'Kia', model: 'Rio', year: 2008, cars: 1 },
       { make: 'Nissan', model: 'Sunny', year: 2014, cars: 3 },
       { make: 'Kia', model: 'Optima', year: 2016, cars: 2 },
+      { make: 'Nissan', model: 'Tiida', year: 2007, cars: 2 },
       { make: 'Ford', model: 'Figo', year: 2010, cars: 2 },
       { make: 'Ford', model: 'Edge', year: 2018, cars: 1 },
     ],
@@ -145,6 +148,8 @@ test('the cars with no price at all come first, then those sold today or tomorro
   const late = new Date('2027-01-10T21:00:00Z');
   const weak = (endsAt: string) => wantedPages([lot('Kia', 2015, 'Optima', 'open', { comps: [] }, endsAt)], late).pages.length;
   assert.deepEqual([weak('2027-01-12T19:00:00Z'), weak('2027-01-12T20:30:00Z')], [1, 0]);
+  const old = wantedPages([lot('Kia', 2006, 'Rio', 'open', none, soon), lot('Ford', 2007, 'Edge', 'open', none)], AT);
+  assert.deepEqual([old.pages.map((p) => p.year), old.later.map((p) => p.year)], [[2007], [2006]]);
 });
 
 test("the ads of a page are sent by the extension with the access code, and give the sale's cars a price", async () => {

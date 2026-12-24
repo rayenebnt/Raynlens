@@ -86,7 +86,7 @@ export interface WantedPage {
 }
 
 /** The pages to open, and how many cars wait for them. `pages`: for the cars that need ads the most (needOf), those first;
- *  `later`: for the others, whose value the ads would only make surer. */
+ *  `later`: for the others, whose value the ads would only make surer, or that hardly have any. */
 export interface WantedPages {
   cars: number;
   pages: WantedPage[];
@@ -131,10 +131,13 @@ export function wantedAds(lots: Iterable<SnapshotLot>, most = 24): Wanted[] {
 
 /** A forecast beside this many cars holds nearly as well as beside identical ones (compare.ts CLOSEST). */
 const ENOUGH = 4;
+/** The two sites hardly have a car older than this, in years: one page in twenty served one. */
+const OLD = 20;
 
 /** How much a car needs ads: it has no value at all, and is sold today or tomorrow (3), or later (2); it is sold by then on an
- *  average price, or beside too few cars (1). The others may wait (0). */
-function needOf({ endsAt, resale }: SnapshotLot, tomorrow: string): number {
+ *  average price, or beside too few cars (1). The others may wait (0), and the old ones, for which there are hardly any. */
+function needOf({ year, endsAt, resale }: SnapshotLot, tomorrow: string): number {
+  if (year! < Number(tomorrow.slice(0, 4)) - OLD) return 0;
   const soon = !!endsAt && dubaiDay(new Date(endsAt)) <= tomorrow;
   if (resale.value === null) return soon ? 3 : 2;
   return soon && (!!resale.average || (resale.comps?.length ?? 0) < ENOUGH) ? 1 : 0;
