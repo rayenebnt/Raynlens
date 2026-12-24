@@ -6,6 +6,7 @@ import {
   bidUnread,
   hallOver,
   basisOf,
+  byListAlone,
   checks,
   DATA_AT,
   depositAt,
@@ -1044,9 +1045,6 @@ export function ShareButton({ iconOnly = false, label }: { iconOnly?: boolean; l
 
 // ---------------------------------------------------------------- watch-outs
 
-/** A car Marhaba put in its sale too late for its page to be read: its lists alone say what it is, and its main damage. */
-const listOnlyMh = (car: Car) => car.house === 'mh' && !car.detailed;
-
 /** The sentence that explains one watch-out. */
 export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
   switch (w.key) {
@@ -1064,7 +1062,7 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
               ? t('w.conf.d', { c: car.compsTotal })
               : t(car.valueNotes.includes('high_km') ? 'w.conf.km' : 'w.conf.other');
     case 'noReport':
-      if (listOnlyMh(car)) return t('mh.listed', { house: houseShort(car.house, t) });
+      if (byListAlone(car)) return t('mh.listed', { house: houseShort(car.house, t) });
       if (car.repairs?.basis === 'damage') return t('w.noReport.damage', { house: houseShort(car.house, t) });
       // A car of Al Qaryah or PLC Auction known by its card only: its own page declares its damage.
       if (byPages(car.house) && !car.detailed) return t('aq.card', { house: houseShort(car.house, t) });
@@ -1250,7 +1248,7 @@ export function Facts({ car }: { car: Car }) {
         <p className="muted">
           {car.detailed
             ? t(car.house === 'aw' ? 't.reportSrc' : declares(car) ? 'd.reportSrcMh' : 'd.reportSrc', { house })
-            : t(car.house === 'aw' ? 't.notRead' : byPages(car.house) ? 'aq.card' : listOnlyMh(car) ? 'mh.listed' : 'd.notRead', { house })}
+            : t(car.house === 'aw' ? 't.notRead' : byPages(car.house) ? 'aq.card' : byListAlone(car) ? 'mh.listed' : 'd.notRead', { house })}
         </p>
       </div>
     </>

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Ref
 import { CALENDAR_HREF, cx, lotHref, useApp, type Route } from '../lib/app';
 import {
   basisOf,
+  byListAlone,
   hallEndOf,
   heavyOf,
   isEarly,
@@ -691,7 +692,7 @@ export function LiveTiles({ car: c }: { car: Car }) {
       <div className="rtile is-rep">
         <p className="lbl">{t('fee.repairs')}</p>
         <p className={cx('rtile__v num', !r && 'is-none')}>{r ? <Hide>{`${r.cost > 0 ? '≈ ' : ''}${f.aed(r.cost)}`}</Hide> : '—'}</p>
-        <p className="rtile__s">{heavy ? t('tc.repDamageHeavy', { words: heavyWords(c, lang), house: houseShort(c.house, t) }) : r ? t(`run.rep.${r.basis}`) : t('fee.repairsNA')}</p>
+        <p className="rtile__s">{heavy ? t('tc.repDamageHeavy', { words: heavyWords(c, lang), house: houseShort(c.house, t) }) : r ? t(`run.rep.${r.basis === 'damage' && byListAlone(c) ? 'listed' : r.basis}`) : t('fee.repairsNA')}</p>
       </div>
     </div>
   );

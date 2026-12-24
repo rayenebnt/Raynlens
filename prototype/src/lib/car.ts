@@ -811,6 +811,9 @@ export interface Watch {
   level: 'risky' | 'fair';
 }
 
+/** A car Marhaba put in its sale too late for its page to be read: its lists alone say what it is, and its main damage. */
+export const byListAlone = (car: Pick<Car, 'house' | 'detailed'>): boolean => car.house === 'mh' && !car.detailed;
+
 export function watchOuts(c: Car): Watch[] {
   const out: Watch[] = [];
   const said = (re: RegExp) => [c.title, ...c.notes, ...c.defects].some((x) => re.test(x));
