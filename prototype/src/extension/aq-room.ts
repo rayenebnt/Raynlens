@@ -1,6 +1,6 @@
 // Al Qaryah's live room, read in the visitor's own browser: the car on the block of each lane it shows (its run number, which
-// is its « Sequence No », its name and year, its lot number), the highest bid, and what the car's sheet says of it: its damage
-// first, which its card in the lists does not show. As soon as a car is sold or left aside, the room shows the next one.
+// is its « Sequence No », its name and year, its lot number), the highest bid, whether the seller has yet to accept it, and what
+// the car's sheet says of it: its damage first, which its card in the lists does not show. As soon as a car is sold or left aside, the room shows the next one.
 //
 // Never read: who bids (« Auction History »), the visitor's own bids, limit and account, nor the chassis number, which has the
 // row under the lot number's. No button of the room is ever touched.
@@ -39,6 +39,16 @@ function lotIn(room: Element): number | null {
   return /^\d{1,8}$/.test(lot) && Number(lot) > 0 ? Number(lot) : null;
 }
 
+/** The mark the room lays on the car's photo: red, « Under Approval », while the seller has yet to accept the highest bid; green
+ *  once it is accepted. In other words than these, it says nothing. */
+function greenIn(room: Element): boolean | null {
+  const mark = room.querySelector<HTMLElement>('.slider-details-wpr .chip');
+  if (!mark?.getClientRects().length) return null;
+  const words = tidy(mark.textContent);
+  if (mark.classList.contains('chip-red')) return /^under approval\b/i.test(words) ? false : null;
+  return mark.classList.contains('chip-green') && /^approved\b/i.test(words) ? true : null;
+}
+
 /** During a pause, its card takes the place of the bid's, and gives no end. */
 function pauseIn(room: Element): Pause | null {
   const card = room.querySelector('.bid-info.pause-bid');
@@ -67,6 +77,7 @@ export function readAqRooms(doc: Document): Room[] {
         year: named ? Number(named[1]) : null,
         amount,
         aed: amount === null ? null : true,
+        green: greenIn(room),
         // The room lists the cars to come in another tab: every car of a sale has its place in the run order already.
         next: [],
         whole: false,

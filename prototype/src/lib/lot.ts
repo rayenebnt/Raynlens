@@ -45,6 +45,13 @@ export interface HallSale {
    */
   bid?: number;
   /**
+   * The hall's light for it, as its room showed it to everyone. True, green: the highest bid wins (the seller's minimum is
+   * reached, or there is none). False: the seller has yet to accept that bid. Absent when nobody saw it.
+   */
+  green?: boolean;
+  /** AED: the highest bid as the light turned green. Absent when that was not seen. */
+  greenBid?: number;
+  /**
    * UTC: since when its turn in the sale is over, as seen there: the hall went on to the next car, or the room no longer lists
    * it (sold, not sold or withdrawn: nothing says which). Absent while it is on the block or still to come, and when nobody
    * saw it.

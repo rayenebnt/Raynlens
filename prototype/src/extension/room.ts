@@ -3,9 +3,10 @@
 
 /** A sale of a house's live room (Marhaba's, Al Qaryah's), as its page shows it: the branch its header names; the car on the
  *  block, by its run number, and its name and year as the room writes them; the highest bid; the cars it lists next (Marhaba's
- *  "Upcoming Vehicles"), in their order. The amount is null when the room shows none, or in another currency than the dirham
- *  (Marhaba's sales in Oman are in rials: `aed` false). Nothing else of the room is read: neither who bids nor the visitor's
- *  own bids. */
+ *  "Upcoming Vehicles"), in their order; and the light it shows everyone, that the highest bid wins or that the seller has yet
+ *  to accept it. The amount is null when the room shows none, or in another currency than the dirham (Marhaba's sales in Oman
+ *  are in rials: `aed` false). Nothing else of the room is read: neither who bids nor the visitor's own bids, nor any price
+ *  the seller wants. */
 export interface Room {
   branch: string | null;
   /** Al Qaryah: which of its lanes, "lane-a". */
@@ -19,6 +20,9 @@ export interface Room {
   amount: number | null;
   /** The room's amounts are in dirhams; false in another currency; null when no amount could be read. */
   aed: boolean | null;
+  /** The hall's light. True, green: the room says that the highest bid wins (the seller's minimum is reached, or there is none).
+   *  False: it does not, and the seller has yet to accept that bid. Null when the room says nothing of it. */
+  green: boolean | null;
   /** The cars to come, by their numbers at the house (that of their page); `whole`: as many as the room counts. */
   next: number[];
   whole: boolean;

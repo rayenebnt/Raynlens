@@ -5,9 +5,9 @@ import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
-import { hallOver, maxBidOf } from '../lib/car';
+import { hallEndOf, hallOver, maxBidOf } from '../lib/car';
 import { hallNow, pauseNow, placeOf, useHalls } from '../lib/halls';
-import { bandName, byPages, HOUSE_MARK, houseName, pastEndText } from '../lib/house';
+import { bandName, byPages, END_BAND, HOUSE_MARK, houseName, pastEndText } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
@@ -288,19 +288,21 @@ export const approx = (car: Pick<Car, 'forecast' | 'house' | 'repairs'>) =>
 /**
  * A car's verdict in a list: its word, and under it the max bid (with no price yet, the highest bid to make), blurred while
  * the analysis is locked and red once the bid has gone past it; « ≈ » before a forecast. A car whose max bid comes from other
- * auctions says that its profit is unknown. A car without a reliable resale value has no max to give. `max`: false for the
- * word alone.
+ * auctions says that its profit is unknown. A car without a reliable resale value has no max to give. A car whose turn in the
+ * hall is over says how it ended there, when its room showed it. `max`: false for the word alone.
  */
 export function VerdictTag({ car, max = true, className }: { car: Car; max?: boolean; className?: string }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const amount = maxBidOf(car) ?? 0;
   const over = !locked && amount > 0 && car.bid > amount;
+  const end = hallEndOf(car, Date.now());
+  const band = end ? END_BAND[end] : car.band;
   return (
-    <span className={cx('vt', `is-${car.band}`, className)}>
+    <span className={cx('vt', `is-${band}`, className)}>
       <span className="vt__w">
-        <BandIcon band={car.band} />
-        {bandName(car, t)}
+        <BandIcon band={band} />
+        {end ? t(`hb.end.${end}`) : bandName(car, t)}
       </span>
       {max && amount > 0 && (
         <span className={cx('vt__m num', over && 'is-over')}>

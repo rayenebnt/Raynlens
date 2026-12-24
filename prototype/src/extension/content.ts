@@ -28,7 +28,7 @@ import { aqKey, isAqRoom, isAqUrl, MOST_CARS } from './aq';
 import { readAq, type AqRead, type AqSeen } from './aq-read';
 import { hasAqRoom, isAqTranslated, readAqRooms, readAqSheets } from './aq-room';
 import { groupsOf, passStrip } from './aq-strip';
-import { hallTeller } from './hall';
+import { hallTeller, lightKeeper } from './hall';
 import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
 import { readPl, type PlRead, type PlSeen } from './pl-read';
 import { hallPriceIs, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
@@ -577,6 +577,12 @@ function bidFigures(root: Element): HTMLElement[] {
   });
 }
 
+/** Whether the hall's light is green: the room then lays a green label ("PURE SALE") over the bid, for everyone. Known by its
+ *  shape, not by its words, which the browser may translate. Not lit, there is none. Never the colour of the bid's own card,
+ *  which says how the visitor's own bids stand. */
+const greenOver = (figure: Element, room: Element) =>
+  [...room.querySelectorAll<HTMLElement>('output[class*="emerald"]')].some((el) => !!el.parentElement?.contains(figure) && shown(el));
+
 /** The header of a room: the branch's name, beside its auction and run lists. */
 const ROOM_HEAD = 'h2 a[href*="/auctions/view-run-list"], h2 a[href*="/auctions/view-auction-list"]';
 
@@ -628,8 +634,8 @@ function pauseIn(room: Element, i: number, now = Date.now()): Pause | null {
 
 /**
  * Each sale the live room shows: the car on the block (run number, name, year) and its highest bid, in dirhams only (the
- * dirham's sign is drawn; another currency's is a picture, as Oman's rial), the cars to come, and its pause. Up from the car's
- * title, the room's bid, then its header: never past a box that holds another sale's title.
+ * dirham's sign is drawn; another currency's is a picture, as Oman's rial), the hall's light, the cars to come, and its pause.
+ * Up from the car's title, the room's bid, then its header: never past a box that holds another sale's title.
  */
 function readRooms(): Room[] {
   const heads = blockHeads();
@@ -663,6 +669,7 @@ function readRooms(): Room[] {
       year: named ? Number(named[2]) : null,
       amount: figure && aed ? roomAmount(figure.textContent ?? '') : null,
       aed,
+      green: figure ? greenOver(figure, room) : null,
       ...coming,
       pause: pauseIn(room, i),
     };
@@ -1590,6 +1597,7 @@ function lookAgain(ms: number) {
 /** The car on the block of each sale of a live room and its highest bid, for the Raynlens server: at each change, and now and
  *  then while nothing moves. Not while the browser translates the page, whose words may no longer follow the sale. */
 const teller = hallTeller();
+const lightsOf = lightKeeper();
 function tellHall(house: 'mh' | 'aq', rooms: Room[]) {
   if (!EXTENSION_SERVER) return;
   const { tell, again } = teller.look(rooms);
@@ -1681,7 +1689,12 @@ function scan() {
   drawBadges(cards);
   drawBox(id, read);
   page = id && read ? lotPage(addressOf(url), id, read) : listed(addressOf(url), cards);
-  if (page.kind === 'room' && !page.translated) tellHall(ON_AQ ? 'aq' : 'mh', page.rooms);
+  if (page.kind === 'room') {
+    const { rooms, again } = lightsOf(page.rooms);
+    page = { ...page, rooms };
+    if (again !== null) lookAgain(again);
+    if (!page.translated) tellHall(ON_AQ ? 'aq' : 'mh', rooms);
+  }
   const now = JSON.stringify(page);
   if (now !== sent) {
     sent = now;

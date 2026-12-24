@@ -76,7 +76,16 @@ export interface Hall {
    * nobody follows the hall any more. Null when nobody saw one. Once there is one, it is the car's price (Car.bid).
    */
   bid: number | null;
+  /** The hall's light for it (lib/lot.ts): green, the highest bid wins; false, the seller has yet to accept it; null when
+   *  nobody saw it. And the bid as it turned green (AED), when that was seen. */
+  green: boolean | null;
+  greenBid: number | null;
 }
+
+/** Marhaba opens every car of its hall at this price (AED). */
+const MH_OPENING = 500;
+/** That amount in the hall is the price the car was opened at: nobody has bid. */
+export const isOpening = (house: House, bid: number | null): boolean => house === 'mh' && bid !== null && bid <= MH_OPENING;
 
 /** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight. */
 export const HALL_HOURS = 8;
@@ -328,8 +337,26 @@ function hallOf(l: SnapshotLot): Hall | null {
     up: s.up ? Date.parse(s.up) : null,
     done: s.done ? Date.parse(s.done) : null,
     bid: s.bid ?? null,
+    green: s.green ?? null,
+    greenBid: s.greenBid ?? null,
   };
 }
+
+/**
+ * How the turn of a car in the hall ended, as far as its room showed it:
+ *   none   nobody bid
+ *   green  the light was green: the highest bid wins it
+ *   red    it was not: the seller has yet to accept the last bid
+ * Null before that, and when nobody saw it. It never says that the car was sold, which the house does not tell.
+ */
+export type HallEnd = 'none' | 'green' | 'red';
+export function hallEndOf(c: Pick<Car, 'house' | 'hall'>, now: number): HallEnd | null {
+  const h = c.hall;
+  if (!h || !afterSale(h, now)) return null;
+  if (isOpening(c.house, h.bid)) return 'none';
+  return h.green === null ? null : h.green ? 'green' : 'red';
+}
+
 /** A lot's price: the highest bid on it in the hall once one was seen, else as its house gives it. */
 const priceOf = (l: SnapshotLot): number | null => l.sale?.bid ?? l.price;
 function tenderOf(l: SnapshotLot): Tender | null {
@@ -689,6 +716,22 @@ export function sayOf(
 /** Said by the verdict on the car page and in the side panel: not repeated among the attention points. */
 export const SAID_ABOVE: ReadonlySet<WatchKey> = new Set(['over', 'early', 'conf']);
 
+/** The seller has yet to accept the highest bid of the car once it closes, says its page. */
+const asksSeller = (c: Pick<Car, 'conditions'>) => c.conditions.some((x) => /provider'?s approval/i.test(x));
+
+/**
+ * What it takes to win the car, by the rule of its house, while it can be bid on:
+ *   ea      the highest bid at the close, once the seller accepts it; eaSure: this lot's page asks for no such approval
+ *   hall    the highest bid once the hall's light is green; before that, the seller can refuse it (Marhaba, Al Qaryah)
+ *   aw      the highest bid once Al Wataneya approves it
+ * Null for PLC Auction, whose cars each follow the house that sells them.
+ */
+export type WinKey = 'ea' | 'eaSure' | 'hall' | 'aw';
+export function winKeyOf(c: Pick<Car, 'house' | 'conditions' | 'detailed'>): WinKey | null {
+  if (c.house === 'ea') return c.detailed && !asksSeller(c) ? 'eaSure' : 'ea';
+  return c.house === 'pl' ? null : c.house === 'aw' ? 'aw' : 'hall';
+}
+
 /** The attention points of a car, most serious first. */
 export type WatchKey =
   | 'over'
@@ -745,7 +788,7 @@ export function watchOuts(c: Car): Watch[] {
   if (c.repairs?.basis !== 'report') out.push({ key: 'noReport', level: 'fair' });
   if (c.km === null) out.push({ key: 'kmUnknown', level: 'fair' });
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
-  if (c.conditions.some((x) => /provider'?s approval/i.test(x))) out.push({ key: 'approval', level: 'fair' });
+  if (asksSeller(c)) out.push({ key: 'approval', level: 'fair' });
   if (c.conditions.some((x) => /company recovery/i.test(x))) out.push({ key: 'recovery', level: 'fair' });
   // A car of a live sale waiting in a yard abroad: its transport home and its customs are not counted.
   if (c.hall && c.yard && /\boman\b/i.test(c.yard)) out.push({ key: 'abroad', level: 'fair' });

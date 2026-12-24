@@ -20,6 +20,8 @@ export interface HallNow {
   year: number | null;
   /** AED: the highest bid seen on a car the site does not have; null for any other, which carries its own. */
   bid: number | null;
+  /** The hall's light for such a car (Hall.green); null when it is not known, and for a car the site has. */
+  green?: boolean | null;
   /** UTC: when it came up. */
   since: string;
   /** Nobody has said where the sale stands for a while. */

@@ -14,7 +14,7 @@ import { Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
 import { ToastView } from '../../components/chrome';
 import { CarMeta, priceLabel } from '../../screens/list/model';
-import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, NoBidVerdict, UsualVerdict, Verdict, WatchOuts } from '../../screens/car/parts';
+import { AlertButton, Breakdown, Costs, Details, LiveBox, NoValue, NoBidVerdict, UsualVerdict, Verdict, WatchOuts, WhenWon } from '../../screens/car/parts';
 import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
 import { MineAlert } from '../../screens/list/Mine';
@@ -427,7 +427,14 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
               </button>
             )}
           </header>
-          {car.hall || car.tender || car.fixed ? <LiveBox car={car} /> : <LiveNow car={car} live={bid !== null} />}
+          {car.hall || car.tender || car.fixed ? (
+            <LiveBox car={car} />
+          ) : (
+            <>
+              <LiveNow car={car} live={bid !== null} />
+              <WhenWon car={car} />
+            </>
+          )}
           <BuyBox car={car} />
           {valued ? <Verdict car={car} sum={summed} /> : atMax ? <NoBidVerdict car={atMax} /> : isUsual(car) ? <UsualVerdict car={car} /> : <NoValue car={car} />}
           {summed && <Sum car={car} />}

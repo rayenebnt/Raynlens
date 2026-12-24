@@ -9,12 +9,14 @@ import type { Room } from './room';
 
 /** During a live sale, what a page says of it: the car on the block (its Raynlens id, else its run number) and the amount
  *  bid now, in AED. Null when the page does not say. A car Raynlens does not have comes with its name and year as the
- *  page writes them: it is then never taken for the car Raynlens has at its run number. `next`: the cars to come after it,
- *  by their Raynlens ids, in the hall's order, when it is known. */
+ *  page writes them: it is then never taken for the car Raynlens has at its run number. `green`: the hall's light, when the
+ *  room shows it (lib/car.ts Hall.green). `next`: the cars to come after it, by their Raynlens ids, in the hall's order, when
+ *  it is known. */
 export interface Block {
   id: string | null;
   run: number | null;
   amount: number | null;
+  green?: boolean | null;
   name?: string | null;
   year?: number | null;
   next?: string[];
@@ -73,8 +75,8 @@ export type Message =
   /** Panel → content script: open the page of this car of Al Qaryah or PLC Auction, from its card: the card has no address,
    *  or one with the chassis number. */
   | { type: 'rl:open-card'; id: string }
-  /** Content script → worker: the car on the block of each sale the live room shows and its highest bid, for the Raynlens
-   *  server (hall.ts). `page`: a name drawn at random as the page opened, to tell it from another's. Its answer: whether the
+  /** Content script → worker: the car on the block of each sale the live room shows, its highest bid and the hall's light, for
+   *  the Raynlens server (hall.ts). `page`: a name drawn at random as the page opened, to tell it from another's. Its answer: whether the
    *  server heard it. */
   | { type: 'rl:hall'; house: 'mh' | 'aq'; page: string; blocks: HallBlock[] }
   /** Content script → worker: the last bids seen in the halls, for the box on a car's own page. Its answer: a HallBid by car

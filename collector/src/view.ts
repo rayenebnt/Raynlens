@@ -68,6 +68,13 @@ export interface HallSale {
    * far the bids went (its result is not known). Absent when none was seen.
    */
   bid?: number;
+  /**
+   * The hall's light for the car, as its room showed it to everyone. True, green: the highest bid wins, the seller's minimum being
+   * reached, or there being none. False: the seller has yet to accept that bid. Absent when nobody saw it.
+   */
+  green?: boolean;
+  /** AED: the highest bid as the light turned green. Absent when that was not seen. */
+  greenBid?: number;
 }
 
 /**
@@ -531,13 +538,18 @@ export const mhSaleOver = (sale: Pick<MhSale, 'endsAt'> | null, at: string): num
   Date.parse(mhSaleEnd(sale, at)) + MH_OVERRUN_HOURS * 3_600_000;
 
 /** A car's sale with what was seen of the car there (server/src/halls.ts): its run number on the block, whatever the run list
- *  said before, when it came up, since when its turn is over, and the last bid on it. */
-export const saleSeen = ({ up: _, done: __, bid: ___, ...sale }: HallSale, seen: Pick<HallCar, 'run' | 'up' | 'done' | 'bid'>): HallSale => ({
+ *  said before, when it came up, since when its turn is over, the last bid on it, and the hall's light. */
+export const saleSeen = (
+  { up: _, done: __, bid: ___, green: ____, greenBid: _____, ...sale }: HallSale,
+  seen: Pick<HallCar, 'run' | 'up' | 'done' | 'bid' | 'green' | 'greenBid'>,
+): HallSale => ({
   ...sale,
   run: seen.run ?? sale.run,
   ...(seen.up ? { up: seen.up } : {}),
   ...(seen.done ? { done: seen.done } : {}),
   ...(seen.bid ? { bid: seen.bid } : {}),
+  ...(seen.green !== null ? { green: seen.green } : {}),
+  ...(seen.greenBid ? { greenBid: seen.greenBid } : {}),
 });
 
 /** The cars of a house, each with what was seen of it in the hall. */

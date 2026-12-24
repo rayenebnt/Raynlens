@@ -9,13 +9,14 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
 import { carOnBlock } from '../../lib/block';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
-import { ALL_CARS, atMaxBid, carAt, hallOver, hasAnalysis, isNoBid, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
+import { ALL_CARS, atMaxBid, carAt, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
 import { blockId, hallNow, pauseNow, useHalls, type HallNow, type HallPause } from '../../lib/halls';
 import { houseShort, pastEndText } from '../../lib/house';
 import type { House } from '../../lib/snapshot';
 import { useEvery } from '../../lib/time';
 import { BidNow, Icon, SpecsTag, VerdictTag } from '../../components/bits';
 import { Locked } from '../../components/lock';
+import { HallLight } from '../../screens/HallLight';
 import { PauseNote } from '../../screens/HallPause';
 import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles } from '../../screens/Run';
 import type { Block } from '../messages';
@@ -141,7 +142,7 @@ export function roomViews(house: House, page: { rooms: Room[]; translated: boole
     const hit = saleOfRoom(house, room, now, page.translated, halls);
     if (!hit || out.some((v) => v.sale === hit.sale)) continue;
     const next = room.next.map((n) => `${house}-${n}`);
-    const block: Block = { id: hit.car?.id ?? null, run: room.run, amount: room.amount, name: hit.car ? null : (room.name ?? ''), year: room.year, next };
+    const block: Block = { id: hit.car?.id ?? null, run: room.run, amount: room.amount, green: room.green, name: hit.car ? null : (room.name ?? ''), year: room.year, next };
     out.push(page.translated ? { sale: hit.sale, block: null, state: 'translated', pause: null } : { sale: hit.sale, block, state: 'on', pause: room.pause ?? null });
   }
   // No car on any block: the room between two cars, or before its first; the one sale under way, if only one.
@@ -216,7 +217,7 @@ const carOfBlock = (cars: Car[], block: Block | null): Car | null => (block?.id 
  *  hall. */
 const blockTold = (h: HallNow | null): Block | null =>
   h && !h.lost
-    ? { id: blockId(h), run: h.run, amount: h.bid, name: h.id === null ? (h.make ?? '') : null, year: h.year, next: h.next.map((n) => `${h.house}-${n}`) }
+    ? { id: blockId(h), run: h.run, amount: h.bid, green: h.green, name: h.id === null ? (h.make ?? '') : null, year: h.year, next: h.next.map((n) => `${h.house}-${n}`) }
     : null;
 
 // ---------------------------------------------------------------- the view
@@ -361,6 +362,7 @@ export function SaleView({
           run={auto ? (from?.run ?? null) : null}
           amount={follows ? told : typed?.id === current.id ? typed.amount : null}
           onType={follows ? undefined : (amount) => setTyped(amount === null ? null : { id: current.id, amount })}
+          green={auto ? (block?.green ?? auto.hall?.green ?? null) : null}
           sees={sees}
           auto={!!auto}
           paused={!!pause}
@@ -490,7 +492,8 @@ function Mine({ cars, current, nowRun, standing }: { cars: Car[]; current: Car |
 
 /**
  * The car selling now, as the site's live card shows the lot closing (screens/Run.tsx): its verdict at the amount bid; the
- * amount, as the room says it or as the reader types it (`onType`, when no room says it); what the car costs in all
+ * amount, as the room says it or as the reader types it (`onType`, when no room says it); whether that bid wins the car
+ * (`green`: the hall's light, null when it is not known); what the car costs in all
  * at it and the profit it leaves; where the amount stands against the max bid; the three figures the verdict rests on;
  * its repairs one by one; the cars for sale it is compared with. With no amount yet, the cost and the profit at the max
  * bid. Locked, nothing moves with a typed amount but the amount itself: the verdict is the one before the sale, and no
@@ -501,6 +504,7 @@ function Selling({
   run: shownRun,
   amount,
   onType,
+  green,
   sees,
   auto,
   paused,
@@ -510,6 +514,7 @@ function Selling({
   run?: number | null;
   amount: number | null;
   onType?: (amount: number | null) => void;
+  green: boolean | null;
   sees: Sees;
   auto: boolean;
   /** The hall takes a break. */
@@ -557,9 +562,11 @@ function Selling({
                 <p className="rnow__bid num">
                   <BidNow key={car.id} amount={amount} />
                 </p>
+                {isOpening(car.house, amount) && <p className="rnow__n">{t('hb.noBidYet')}</p>}
               </div>
             )
           )}
+          <HallLight green={green} at={car.hall?.greenBid ?? null} />
           {(amount !== null || max !== null) && <LivePay car={v} atMax={amount === null} />}
           {(isValued(v) || isUsual(v)) && amount !== null && <LiveGauge car={v} />}
           <LiveTiles car={v} />
@@ -598,6 +605,7 @@ function Elsewhere({ block, paused }: { block: Block; paused: boolean }) {
             </p>
           </div>
         )}
+        <HallLight green={block.green ?? null} />
         <p className="xs-sell__none">{t('x.sGhost')}</p>
       </div>
     </article>

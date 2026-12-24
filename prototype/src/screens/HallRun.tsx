@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 import { cx, lotHref, useApp } from '../lib/app';
-import { atMaxBid, CAR_BY_ID, hallOver, isNoBid, isUsual, isValued, maxBidOf, type Car, type Hall, type House } from '../lib/data';
+import { atMaxBid, CAR_BY_ID, hallOver, isNoBid, isOpening, isUsual, isValued, maxBidOf, type Car, type Hall, type House } from '../lib/data';
 import { blockId, hallNow, pauseNow, placeOf, useHalls, type HallNow, type HallPause } from '../lib/halls';
 import { branchText, houseShort, priceKey } from '../lib/house';
 import { carsOfSale, type Sale } from '../lib/sales';
@@ -8,13 +8,15 @@ import { useEvery, useNow } from '../lib/time';
 import { BidNow, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Locked } from '../components/lock';
+import { HallLight } from './HallLight';
 import { minutesOf, PauseNote, ResumeIn } from './HallPause';
 import { PriceAmount } from './list/model';
 import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles, MiniVerdict, useFlip } from './Run';
 
 // A sale in the hall, car by car, at the same time as the hall (lib/hall-now.ts): the car on the block, large, as the live
-// board shows the lot closing (Run.tsx), its bid as it is called in the hall, what it costs in all and the profit it leaves
-// at it; then the next three; then those that came up, folded, with the last bid seen on each. Before a bid is seen, the
+// board shows the lot closing (Run.tsx), its bid as it is called in the hall, whether that bid wins it (HallLight.tsx), what it
+// costs in all and the profit it leaves at it; then the next three; then those that came up, folded, with the last bid seen on
+// each and whether the light was green. Before a bid is seen, the
 // card counts at the max bid. During a pause of the hall, when it resumes takes the place of the time on the block. On the
 // sales page, for each sale whose hall is followed; on a sale's page, a line in its place says when it is not.
 
@@ -238,10 +240,13 @@ function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: Hal
             <div className="rnow__fig">
               <p className="lbl">{t(priceKey(car))}</p>
               <p className="rnow__bid num">{bid !== null ? <BidNow amount={bid} /> : <PriceAmount car={car} />}</p>
-              <p className="rnow__n">{t(bid === null ? 'hb.inHall' : state.lost ? 'hb.lastNote' : 'hb.bidNote')}</p>
+              <p className="rnow__n">
+                {t(bid === null ? 'hb.inHall' : isOpening(car.house, bid) ? (state.lost ? 'hb.noBidLast' : 'hb.noBidYet') : state.lost ? 'hb.lastNote' : 'hb.bidNote')}
+              </p>
             </div>
             <Since state={state} pause={pause} />
           </div>
+          {!state.lost && <HallLight green={car.hall?.green ?? null} at={car.hall?.greenBid ?? null} />}
           {(bid !== null || (max !== null && max > 0)) && <LivePay car={shown} atMax={bid === null} />}
           {bid !== null && (isValued(car) || isUsual(car)) && <LiveGauge car={car} closed={state.lost} />}
           <LiveTiles car={shown} />
@@ -280,13 +285,14 @@ function OtherCard({ id, state, pause }: { id: string; state: HallNow; pause: Ha
           )}
           <Since state={state} pause={pause} />
         </div>
+        {!state.lost && <HallLight green={state.green ?? null} />}
       </div>
     </article>
   );
 }
 
-/** A car to come (in so many cars) or that came up (at what time), with its verdict and its max bid. `bids`: the last bid seen
- *  on each has its column, as on the board of an online sale. */
+/** A car to come (in so many cars) or that came up (at what time), with its verdict, or how its turn ended when its room showed
+ *  it, and its max bid. `bids`: the last bid seen on each has its column, as on the board of an online sale. */
 function HallRow({
   k,
   car: c,

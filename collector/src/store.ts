@@ -288,7 +288,8 @@ CREATE TABLE IF NOT EXISTS pl_cars (
 );
 CREATE INDEX IF NOT EXISTS pl_cars_end ON pl_cars(ends_at);
 -- What was seen of each car while its sale was held in the hall (../server/src/halls.ts): its run number on the block, when
--- it came up, since when its turn is over, and the highest bid seen on it, the amount only. Nothing about anyone.
+-- it came up, since when its turn is over, the highest bid seen on it, the amount only, and the hall's light: green, the
+-- highest bid wins. Nothing about anyone.
 CREATE TABLE IF NOT EXISTS hall_cars (
   house TEXT NOT NULL,
   sale INTEGER NOT NULL,
@@ -297,6 +298,8 @@ CREATE TABLE IF NOT EXISTS hall_cars (
   up TEXT,                              -- UTC
   done TEXT,                            -- UTC; null while it is on the block, or still to come
   bid INTEGER,                          -- AED: the last bid seen there; null when none was
+  green INTEGER,                        -- 1: the hall's light was green; 0: it was not; null when nobody saw it
+  green_bid INTEGER,                    -- AED: the highest bid as it turned green; null when that was not seen
   at TEXT NOT NULL,                     -- UTC: when one of these last changed
   PRIMARY KEY (house, sale, car)
 );
@@ -494,6 +497,9 @@ export interface HallCar {
   up: string | null;
   done: string | null;
   bid: number | null;
+  /** The hall's light, green or not, null when nobody saw it; and the highest bid as it turned green, null when not seen. */
+  green: boolean | null;
+  greenBid: number | null;
 }
 
 /** A sale as kept: as its page gave it last, and its run list's path and rows when one was read. */
@@ -617,6 +623,8 @@ export function openStore(path: string) {
   addColumn('mh_sales', 'abroad', 'INTEGER');
   addColumn('mh_sales', 'run_list_currency', 'TEXT');
   addColumn('hall_cars', 'bid', 'INTEGER');
+  addColumn('hall_cars', 'green', 'INTEGER');
+  addColumn('hall_cars', 'green_bid', 'INTEGER');
   // Each Marhaba car's sale as its page gave it last, for the cars read before their passes were kept.
   db.exec(`INSERT OR IGNORE INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at)
     SELECT id, sale_day, sale_id, json_extract(car, '$.startBid'), json_extract(car, '$.prebid'), first_seen_at, read_at
@@ -766,8 +774,8 @@ export function openStore(path: string) {
         changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at`),
     plShown: db.prepare('SELECT car, bid_at, page_at FROM pl_cars WHERE ends_at >= ? ORDER BY ends_at, id'),
     lastPlSeen: db.prepare('SELECT max(seen_at) AS at FROM pl_cars'),
-    saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, bid, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'),
-    hallCars: db.prepare('SELECT sale, car, run, up, done, bid FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
+    saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, bid, green, green_bid, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    hallCars: db.prepare('SELECT sale, car, run, up, done, bid, green, green_bid AS greenBid FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
   };
 
   // Update statements differ by the fields that changed: keep each one once prepared.
@@ -1601,7 +1609,7 @@ export function openStore(path: string) {
     saveHallCars(house: string, cars: HallCar[], at: string): void {
       db.exec('BEGIN');
       try {
-        for (const c of cars) q.saveHallCar.run(house, c.sale, c.car, c.run, c.up, c.done, c.bid, at);
+        for (const c of cars) q.saveHallCar.run(house, c.sale, c.car, c.run, c.up, c.done, c.bid, c.green === null ? null : Number(c.green), c.greenBid, at);
         db.exec('COMMIT');
       } catch (err) {
         db.exec('ROLLBACK');
@@ -1611,7 +1619,8 @@ export function openStore(path: string) {
 
     /** What was seen of a house's cars in its sales in the hall, for those whose place there changed since then. */
     hallCars(house: string, since: string): HallCar[] {
-      return q.hallCars.all(house, since) as unknown as HallCar[];
+      const rows = q.hallCars.all(house, since) as unknown as (Omit<HallCar, 'green'> & { green: number | null })[];
+      return rows.map((r) => ({ ...r, green: r.green === null ? null : r.green === 1 }));
     },
 
     close() {

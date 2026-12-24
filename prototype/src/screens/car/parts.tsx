@@ -11,9 +11,11 @@ import {
   depositAt,
   depositPrice,
   GONE,
+  hallEndOf,
   heavyOf,
   isEarly,
   isOpen,
+  isOpening,
   isPastUsual,
   isUsual,
   isUsualEarly,
@@ -29,6 +31,7 @@ import {
   sayOf,
   stopAt,
   watchOuts,
+  winKeyOf,
   type Car,
   type Comp,
   type Usual,
@@ -41,6 +44,7 @@ import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import type { Fmt, Lang, T } from '../../lib/i18n';
 import { BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, SpecsTag, WayTags } from '../../components/bits';
+import { HallLight } from '../HallLight';
 import { pauseShort, resumeText } from '../HallPause';
 import { PriceAmount } from '../list/model';
 import { hallNow, pauseNow, placeOf, useHalls } from '../../lib/halls';
@@ -207,6 +211,26 @@ const costsAtKey = (car: Car) =>
         ? 'b.costsAt'
         : 'tc.atLast';
 
+/** When the car is the buyer's, by the rule of its house (lib/car.ts winKeyOf), as long as it can be bid on: a highest bid is
+ *  not always enough. On the block, the hall's light says it live. */
+export function WhenWon({ car }: { car: Car }) {
+  const { t } = useApp();
+  const now = useNow();
+  const halls = useHalls();
+  const key = winKeyOf(car);
+  if (!key || !isOpen(car, now)) return null;
+  if (car.hall && car.hall.green !== null && placeOf(car, halls)?.is === 'now') return <HallLight green={car.hall.green} at={car.hall.greenBid} />;
+  return (
+    <section className="hpass" aria-label={t('win.t')}>
+      <p className="hpass__t">
+        <Icon name="gavel" size={16} />
+        <b>{t('win.t')}</b>
+      </p>
+      <p className="hpass__d num">{t(`win.${key}`, { min: TENDER_DAYS.min, max: TENDER_DAYS.max })}</p>
+    </section>
+  );
+}
+
 export function LiveBox({ car }: { car: Car }) {
   const { t, f } = useApp();
   const { state } = useLive();
@@ -215,6 +239,7 @@ export function LiveBox({ car }: { car: Car }) {
     return (
       <>
         <HallBox car={car} />
+        <WhenWon car={car} />
         {onSite(car) && <HallAfter car={car} />}
         <HallPasses car={car} />
       </>
@@ -223,6 +248,7 @@ export function LiveBox({ car }: { car: Car }) {
     return (
       <>
         <TenderBox car={car} />
+        <WhenWon car={car} />
         <TenderAfter car={car} />
       </>
     );
@@ -240,25 +266,28 @@ export function LiveBox({ car }: { car: Car }) {
       </dl>
     );
   return (
-    <dl className="livebox">
-      <div>
-        <dt className="lbl">{t('car.currentBid')}</dt>
-        <dd>
-          <BidAmount car={car} className="num" />
-          <small className="num">
-            {t('car.bidSteps', { n: car.bids, aed: f.aed(car.step) })} ·{' '}
-            {state === 'live' ? t('car.seenLive') : t('car.seenAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}
-          </small>
-        </dd>
-      </div>
-      <div>
-        <dt className="lbl">{t('car.endsIn')}</dt>
-        <dd>
-          {gone ? <span className="cd cd--closed livebox__cd">—</span> : <Countdown endsAt={car.endsAt} className="livebox__cd" />}
-          <small className="num">{gone ? t('car.gone', { house: houseName(car.house, t) }) : t('car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
-        </dd>
-      </div>
-    </dl>
+    <>
+      <dl className="livebox">
+        <div>
+          <dt className="lbl">{t('car.currentBid')}</dt>
+          <dd>
+            <BidAmount car={car} className="num" />
+            <small className="num">
+              {t('car.bidSteps', { n: car.bids, aed: f.aed(car.step) })} ·{' '}
+              {state === 'live' ? t('car.seenLive') : t('car.seenAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}
+            </small>
+          </dd>
+        </div>
+        <div>
+          <dt className="lbl">{t('car.endsIn')}</dt>
+          <dd>
+            {gone ? <span className="cd cd--closed livebox__cd">—</span> : <Countdown endsAt={car.endsAt} className="livebox__cd" />}
+            <small className="num">{gone ? t('car.gone', { house: houseName(car.house, t) }) : t('car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
+          </dd>
+        </div>
+      </dl>
+      {!gone && <WhenWon car={car} />}
+    </>
   );
 }
 
@@ -358,9 +387,10 @@ function HallBox({ car }: { car: Car }) {
   const now = useNow();
   const h = car.hall!;
   const key = priceKey(car);
+  const none = isOpening(car.house, h.bid);
   const note =
     key === 'hb.bid' || key === 'hb.lastBid' || key === 'h.prebid'
-      ? t(key === 'hb.bid' ? 'hb.bidNote' : key === 'hb.lastBid' ? 'hb.lastNote' : 'h.prebidNote')
+      ? t(key === 'hb.bid' ? (none ? 'hb.noBidYet' : 'hb.bidNote') : key === 'hb.lastBid' ? (none ? 'hb.noBidLast' : 'hb.lastNote') : 'h.prebidNote')
       : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
   const halls = useHalls();
   const place = now < hallOver(h) ? placeOf(car, halls) : null;
@@ -414,7 +444,8 @@ function HallBox({ car }: { car: Car }) {
 }
 
 /**
- * A car whose live sale is over, or whose turn in it is (seen in its hall). Marhaba publishes no result: while the car
+ * A car whose live sale is over, or whose turn in it is (seen in its hall): nobody bid on it, or the light the room showed,
+ * green or not. Marhaba publishes no result: while the car
  * stays on its lists, its result is still to come (back in a later sale, it shows again here with its new date); once it
  * leaves them, it was sold or withdrawn. What became of a car of Al Qaryah is not known, unless it comes back in a later
  * sale.
@@ -426,12 +457,18 @@ function HallAfter({ car }: { car: Car }) {
   const after = afterSale(h, now);
   if (!after) return null;
   const title = t(after === 'left' ? 'h.left' : after === 'past' ? 'hb.past' : pendingKey(car.house));
+  const end = hallEndOf(car, now);
   return (
     <section className="hpass" aria-label={title}>
       <p className="hpass__t">
         <Icon name={after === 'left' ? 'gavel' : 'clock'} size={16} />
         <b>{title}</b>
       </p>
+      {end && (
+        <p className="hpass__m num">
+          {end === 'green' && h.greenBid !== null ? t('hb.endD.greenAt', { aed: f.aed(h.greenBid) }) : t(`hb.endD.${end}`)}
+        </p>
+      )}
       <p className="hpass__d">
         {after === 'left'
           ? t('h.leftNote', { day: f.day(h.left!) })
@@ -777,7 +814,7 @@ export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean 
       {locked ? (
         <Unlock car={car} />
       ) : car.fixed ? null : !car.hall ? (
-        <p className="verdict__next">{car.house === 'pl' ? t('pl.rules') : t('t.rules', { min: TENDER_DAYS.min, max: TENDER_DAYS.max })}</p>
+        car.house === 'pl' && <p className="verdict__next">{t('pl.rules')}</p>
       ) : (
         open && <p className="verdict__next">{t('h.advNext')}</p>
       )}
@@ -1014,14 +1051,17 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
 const FIRST_WATCH = 3;
 
 /**
- * The attention points, most serious first, but not what the verdict above already says (above the max bid, a bid still
- * low, a value of low confidence): three, then the others behind a button. Then what is in the car's favour.
+ * The attention points, most serious first, but not what the page already says above: the verdict (above the max bid, a bid
+ * still low, a value of low confidence), and that the seller has yet to accept the highest bid (WhenWon). Three, then the
+ * others behind a button. Then what is in the car's favour.
  */
 export function WatchOuts({ car }: { car: Car }) {
   const { t, f } = useApp();
+  const now = useNow();
   const [all, setAll] = useState(false);
+  const above = isOpen(car, now) && winKeyOf(car) !== null;
   const items = watchOuts(car)
-    .filter((w) => !SAID_ABOVE.has(w.key))
+    .filter((w) => !SAID_ABOVE.has(w.key) && !(above && w.key === 'approval'))
     .sort((a, b) => Number(b.level === 'risky') - Number(a.level === 'risky'));
   const shown = all ? items : items.slice(0, FIRST_WATCH);
   const ok = checks(car);

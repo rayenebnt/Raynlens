@@ -5,7 +5,7 @@
 // auctions of other houses (Copart…), each car closing at its own time.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
-import { bidUnread, isOpen, isUsual, type Car, type Hall, type House } from './car';
+import { bidUnread, isOpen, isUsual, type Car, type Hall, type HallEnd, type House } from './car';
 import { placeOf } from './hall-now';
 import type { Fmt, T } from './i18n';
 
@@ -34,6 +34,9 @@ export const pendingKey = (h: House) => (h === 'aq' ? 'h.pendingAq' : 'h.pending
 /** The same for an online sale read now and then: Al Wataneya approves the highest bid, then takes the vehicle off its lists;
  *  PLC Auction's say nothing. */
 export const closedKey = (c: Pick<Car, 'house' | 'tender'>) => (c.house === 'pl' ? 'h.pendingAq' : c.tender?.left ? 't.left' : 't.review');
+
+/** The sign and colour of how a car's turn in the hall ended (lib/car.ts hallEndOf): the light, green or not, or no bid. */
+export const END_BAND = { none: 'none', green: 'good', red: 'fair' } as const satisfies Record<HallEnd, Car['band']>;
 
 /** When a bid of Al Wataneya or PLC Auction was read, in words: "at 15:05", with the day once that is not today. */
 export const whenRead = (ms: number, now: number, t: T, f: Pick<Fmt, 'day' | 'time'>): string =>

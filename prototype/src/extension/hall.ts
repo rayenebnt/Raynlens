@@ -1,8 +1,9 @@
 // The car on the block of each sale a house's live room shows, and the highest bid on it, told to the Raynlens server at each
 // change (server/src/halls.ts): the Raynlens site then shows the hall's price, and goes on to the next car, at the same time as
 // the hall, for everyone. Only that is told: the car's run and lot numbers, its name and year, how long it has been there, the
-// amount of the highest bid, the numbers of the cars the room lists after it, and that the sale is paused, until when. Never
-// who bids, nor the visitor's own bids, nor anything else of the visitor.
+// amount of the highest bid, whether the hall's light is green (the highest bid wins) and at what bid it turned so, the numbers
+// of the cars the room lists after it, and that the sale is paused, until when. Never who bids, nor the visitor's own bids, nor
+// anything else of the visitor.
 
 import type { Room } from './room.ts';
 
@@ -22,6 +23,10 @@ export interface HallBlock {
    *  before. */
   bid: number | null;
   bidAge: number;
+  /** The hall's light for this car (Room.green); green, the highest bid when this page saw it turn so (AED), null when it was
+   *  green already as the page opened. */
+  green: boolean | null;
+  greenBid: number | null;
   /** The cars to come after it, by their numbers at the house, in the room's order; `whole`: as many as the room counts. */
   next: number[];
   whole: boolean;
@@ -40,6 +45,9 @@ const BID_MS = 1_000;
 /** An amount lower than the last bid counts once it has stayed this long: at the hammer, a room may show the first price of the
  *  next car a moment before that car. */
 const LOWER_MS = 2_000;
+/** A light that is green as the car changes counts for the new one once it has stayed this long: the room asks its server for it
+ *  again every three seconds, and may still show that of the car before. */
+const GREEN_MS = 4_000;
 /** The server did not hear: told again after this long, then after twice as long each time, up to the longest. */
 const RETRY_MS = 3_000;
 const RETRY_MOST = 30_000;
@@ -62,6 +70,9 @@ interface Here {
   /** The highest bid on this car, and since when the room has shown it. */
   bid: number | null;
   bidSince: number;
+  /** The light for this car, and the highest bid as it turned green. */
+  green: boolean | null;
+  greenBid: number | null;
 }
 
 /** What to tell the server now, null when there is nothing new; and in how long (ms) to look again, should the page not change
@@ -72,8 +83,34 @@ export interface HallLook {
 }
 
 /**
+ * Reads the light of a page's rooms: each room as it is, but for a light that may be that of the car before, then not known
+ * (null); and in how long (ms) to look again for it. For the server (hallTeller) and the side panel alike.
+ */
+export function lightKeeper() {
+  /** By the room's place on the page: its car, since when, the light as last shown, and whether it may be the one before's. */
+  const seen = new Map<number, { car: string; since: number; shown: boolean; before: boolean }>();
+  return (rooms: Room[], now = Date.now()): { rooms: Room[]; again: number | null } => {
+    let again = Infinity;
+    const kept = rooms.map((r, i) => {
+      const car = `${r.run} ${r.name ?? ''} ${r.year ?? ''}`;
+      const was = seen.get(i);
+      const here = was?.car === car ? was : { car, since: now, shown: false, before: !!was?.shown };
+      seen.set(i, here);
+      if (r.green === null) return r;
+      here.shown = r.green;
+      if (!r.green || now - here.since >= GREEN_MS) here.before = false;
+      if (!here.before) return r;
+      again = Math.min(again, here.since + GREEN_MS - now);
+      return { ...r, green: null };
+    });
+    return { rooms: kept, again: again === Infinity ? null : again };
+  };
+}
+
+/**
  * Follows the rooms of a page and gives, at each look, what to tell the server now: the car on each block and its bid, when one
- * changed or was told a while ago. Not the sales in another currency than the dirham: they are not in the Emirates.
+ * changed or was told a while ago. Not the sales in another currency than the dirham: they are not in the Emirates. The rooms
+ * come from lightKeeper.
  */
 export function hallTeller() {
   const seen = new Map<string, Here>();
@@ -90,7 +127,7 @@ export function hallTeller() {
     look(rooms: Room[], now = Date.now()): HallLook {
       /** When a lower amount will have stayed long enough. */
       let lowerAt = Infinity;
-      /** What is told at once when it changes: the cars, and the pauses. */
+      /** What is told at once when it changes: the cars, their light, and the pauses. */
       const facts: unknown[] = [];
       const blocks = rooms.flatMap((r, i): HallBlock[] => {
         if (r.run === null || r.aed === false) return [];
@@ -99,7 +136,10 @@ export function hallTeller() {
         const was = seen.get(room);
         // At the change of cars, the last bid of the one before may still show; an amount that had just dropped is the new car's.
         const before = !!was && was.amount === r.amount && (was.before || was.amount === was.bid);
-        const here: Here = was?.car === car ? was : { car, lot: r.lot, since: now, rested: 0, amount: r.amount, moved: now, before, bid: null, bidSince: now };
+        const here: Here =
+          was?.car === car
+            ? was
+            : { car, lot: r.lot, since: now, rested: 0, amount: r.amount, moved: now, before, bid: null, bidSince: now, green: null, greenBid: null };
         // The visitor opened another tab of the room: the car's number left the page, not the block.
         here.lot = r.lot ?? here.lot;
         if (here.amount !== r.amount) {
@@ -113,6 +153,11 @@ export function hallTeller() {
             here.bidSince = here.moved;
           } else lowerAt = Math.min(lowerAt, here.moved + LOWER_MS);
         }
+        if (r.green !== null && r.green !== here.green) {
+          here.green = r.green;
+          // At the first look at this room, the light may have been green for a while.
+          here.greenBid = r.green && was ? here.bid : null;
+        }
         seen.set(room, here);
         const paused = r.pause ? (pauses.get(room) ?? now) : null;
         if (paused === null) pauses.delete(room);
@@ -122,9 +167,10 @@ export function hallTeller() {
         }
         if (now - Math.max(here.moved, here.rested) > STILL_MS) return [];
         const { branch, lane, run, name, year, next, whole } = r;
+        const { green, greenBid } = here;
         const pause = r.pause && paused !== null ? { prayer: r.pause.prayer, left: r.pause.until && Math.max(0, r.pause.until - now), age: now - paused } : null;
-        facts.push({ branch, lane, run, lot: here.lot, name, year, next, whole, pause: r.pause });
-        return [{ branch, lane, run, lot: here.lot, name, year, age: now - here.since, bid: here.bid, bidAge: now - here.bidSince, next, whole, pause }];
+        facts.push({ branch, lane, run, lot: here.lot, name, year, green, next, whole, pause: r.pause });
+        return [{ branch, lane, run, lot: here.lot, name, year, age: now - here.since, bid: here.bid, bidAge: now - here.bidSince, green, greenBid, next, whole, pause }];
       });
       if (!blocks.length) return { tell: null, again: null };
       const carsNow = JSON.stringify(facts);

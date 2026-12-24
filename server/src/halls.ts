@@ -3,17 +3,19 @@
 // everyone who follows the site. As soon as a bid is called, or the hall goes on to the next car, the site shows it too.
 //
 // Only where the sale stands is taken: the car's run and lot numbers, its name and its year, the amount of the highest bid, the
-// numbers of the cars the room lists after it, in their order, and that the sale is paused, for the prayer or not, until when.
-// Never who bids, nor anything of the person whose room is read. With nobody in the room, where the sale stands is not known, and the site says so: nothing is guessed from the time
-// gone by.
+// hall's light (green: that bid wins; else the seller has yet to accept it), the numbers of the cars the room lists after it, in
+// their order, and that the sale is paused, for the prayer or not, until when. Never who bids, nor anything of the person whose
+// room is read. With nobody in the room, where the sale stands is not known, and the site says so: nothing is guessed from the
+// time gone by.
 //
 // Several people may have the same room open, and one of their pages may have stopped moving, or lag behind: each says how
 // long its car has been on the block, and its bid at that amount. The last car to come up is the one that counts; the bids are
-// those of one page, until another shows a higher one, moved later, or that page says nothing any more (hear). A pause ends
-// when a page that showed it says so, or with a bid made since (rest).
+// those of one page, until another shows a higher one, moved later, or that page says nothing any more (hear). The light is green
+// from the first page that shows it so, until such a page no longer does (shine). A pause ends when a page that showed it says
+// so, or with a bid made since (rest).
 //
-// What is seen of each car stays with it: its run number, when it came up and the last bid on it, then, once the hall has gone
-// on or the room no longer lists it, that its turn is over. The site then stops offering it.
+// What is seen of each car stays with it: its run number, when it came up, the last bid on it and the light, then, once the hall
+// has gone on or the room no longer lists it, that its turn is over. The site then stops offering it.
 import { mhSaleOver } from '../../collector/src/view.ts';
 import type { HallSale, SnapshotLot } from '../../collector/src/view.ts';
 import type { HallCar, Store } from '../../collector/src/store.ts';
@@ -43,6 +45,11 @@ export interface Block {
    *  still that of the car before, and from an extension that does not say it yet. */
   bid: number | null;
   bidAge: number;
+  /** The hall's light for it: green, the highest bid wins; else the seller has yet to accept that bid. Absent when the room
+   *  says nothing of it, and from an extension that does not say it yet. `greenBid`: AED, the highest bid as the sender saw it
+   *  turn green; null when it was so already as the page opened. */
+  green?: boolean;
+  greenBid?: number | null;
   /** The cars to come after it, by their own numbers at the house, in the order the room lists them; empty when it does not. */
   next: number[];
   /** The room says that these are all the cars to come. */
@@ -60,11 +67,12 @@ export interface HallNow {
   run: number;
   /** That car, by its number at the house; null when the site does not have it. */
   id: number | null;
-  /** Then its make, one the site knows, its year, and the highest bid on it (AED). The bids on a car the site has come with
-   *  the car (feed.ts, 'hallbid'). */
+  /** Then its make, one the site knows, its year, the highest bid on it (AED), and the hall's light, null when it is not known.
+   *  The bids on a car the site has, and its light, come with the car (feed.ts, 'hallbid', 'lots'). */
   make: string | null;
   year: number | null;
   bid: number | null;
+  green: boolean | null;
   /** UTC: when it came up. */
   since: string;
   /** Nobody has said where the sale stands for a while: it may have gone on since. */
@@ -152,6 +160,7 @@ export function blocksOf(data: unknown): { house: HallHouse; page: string; block
     if (run === null || age === null) return [];
     const next = Array.isArray(b.next) ? [...new Set(b.next.slice(0, MOST_NEXT).flatMap((n: unknown) => whole(n, 1, 1e12) ?? []))] : [];
     const bid = whole(b.bid, 1, MOST_BID);
+    const green = typeof b.green === 'boolean' ? b.green : undefined;
     const pause = pauseOf(b.pause);
     return [
       {
@@ -167,6 +176,7 @@ export function blocksOf(data: unknown): { house: HallHouse; page: string; block
         bidAge: bid !== null && typeof b.bidAge === 'number' && b.bidAge >= 0 ? Math.min(b.bidAge, age) : age,
         next,
         whole: b.whole === true && next.length > 0,
+        ...(green !== undefined && { green, greenBid: green ? whole(b.greenBid, 1, MOST_BID) : null }),
         ...(pause !== undefined && { pause }),
       },
     ];
@@ -208,6 +218,12 @@ export function createHalls({
     /** The highest bid on it, and when it moved to that amount; null while no room has shown one. */
     bid: number | null;
     bidSince: number;
+    /** The hall's light for it, null while no room has said; the highest bid as it turned green, when a page saw it; the pages
+     *  that showed it green, and when one last did. */
+    green: boolean | null;
+    greenBid: number | null;
+    lit: Set<string>;
+    litAt: number;
     /** The page whose bids are followed, and when it last said something. */
     page: string;
     pageAt: number;
@@ -326,6 +342,28 @@ export function createHalls({
   }
 
   /**
+   * Takes what a page says of the hall's light; true when it changed. Green from the first page that shows it so: another may lag
+   * behind. No longer once a page that showed it green does not any more, or any page once those are gone.
+   */
+  function shine(x: At, b: Block, page: string, t: number): boolean {
+    if (b.green === undefined) return false;
+    if (b.green) {
+      x.lit.add(page);
+      x.litAt = t;
+      const bid = x.greenBid ?? b.greenBid ?? null;
+      if (x.green && bid === x.greenBid) return false;
+      x.green = true;
+      x.greenBid = bid;
+      return true;
+    }
+    if (x.green === false || (x.green && !x.lit.has(page) && t - x.litAt <= SILENT_MS)) return false;
+    x.green = false;
+    x.greenBid = null;
+    x.lit.clear();
+    return true;
+  }
+
+  /**
    * Takes what a page says of a pause; true when it began, ended, or has another end. It is over when a page that showed it no
    * longer does, or any page once those are gone; and with a bid made since, or a car come up since (`moved`), on a page that
    * shows none.
@@ -364,7 +402,7 @@ export function createHalls({
   }
 
   /**
-   * What the car on the block says of every car of its sale. At once, the last bid on it. Once it has stayed there a little
+   * What the car on the block says of every car of its sale. At once, the last bid on it and the light. Once it has stayed there a little
    * (until now, or until the next one), its own run number and when it came up; those to come; and those whose turn is over:
    * seen on the block before it, no longer in the room's whole list, or well before it in the run order. The store keeps it,
    * and the site hears it.
@@ -378,16 +416,17 @@ export function createHalls({
     const left = (cars[0]!.sale.cars ?? cars.length) - x.run;
     const whole = x.whole && x.next.length >= left * WHOLE_SHARE - WHOLE_LESS;
     const changed = cars.flatMap(({ id, sale: s }): HallCar[] => {
-      const was = { run: s.run, up: s.up ?? null, done: s.done ?? null, bid: s.bid ?? null };
-      const bid = id === x.id ? (x.bid ?? was.bid) : was.bid;
+      const was = { run: s.run, up: s.up ?? null, done: s.done ?? null, bid: s.bid ?? null, green: s.green ?? null, greenBid: s.greenBid ?? null };
+      const told = id !== x.id ? was : { ...was, bid: x.bid ?? was.bid, ...(x.green !== null && { green: x.green, greenBid: x.greenBid }) };
       const is = !settled
-        ? { ...was, bid }
+        ? told
         : id === x.id
-          ? { run: x.run, up, done: null, bid }
+          ? { ...told, run: x.run, up, done: null }
           : coming.has(id)
             ? { ...was, done: null }
             : { ...was, done: was.done ?? (was.up ? up : whole || (s.run !== null && s.run < x.run - NEAR) ? t : null) };
-      return is.run === was.run && is.up === was.up && is.done === was.done && is.bid === was.bid ? [] : [{ sale: x.sale, car: id, ...is }];
+      const same = is.run === was.run && is.up === was.up && is.done === was.done && is.bid === was.bid && is.green === was.green && is.greenBid === was.greenBid;
+      return same ? [] : [{ sale: x.sale, car: id, ...is }];
     });
     if (!changed.length) return;
     store.saveHallCars(x.house, changed, t);
@@ -398,7 +437,7 @@ export function createHalls({
     const t = now();
     return [...halls.values()]
       .filter((x) => x.over > t)
-      .map(({ house, sale, run, id, make, year, bid, since, lost, next, pause }) => ({
+      .map(({ house, sale, run, id, make, year, bid, green, since, lost, next, pause }) => ({
         house,
         sale,
         run,
@@ -406,6 +445,7 @@ export function createHalls({
         make,
         year,
         bid: id === null ? bid : null,
+        green: id === null ? green : null,
         since: new Date(since).toISOString(),
         lost,
         next,
@@ -453,6 +493,7 @@ export function createHalls({
       const bid = last.sale.bid ?? null;
       halls.set(`${house}-${sale}`, {
         house, sale, lane: null, run: last.sale.run!, id: last.id, lot: last.id, make: null, year: null, since, bid, bidSince: since, page: '', pageAt: 0, seenAt: since, lost: true, over,
+        green: last.sale.green ?? null, greenBid: last.sale.greenBid ?? null, lit: new Set(), litAt: 0,
         next: [], whole: false, pause: null, woke: 0,
       });
     }
@@ -519,7 +560,8 @@ export function createHalls({
           if (b.next.length) x.whole = b.whole;
           // The site hears of a bid with its car (settle); on a car it does not have, with where the sale stands.
           const bid = hear(x, b, page, t);
-          if (bid && x.id === null) changed = true;
+          const light = shine(x, b, page, t);
+          if ((bid || light) && x.id === null) changed = true;
           if (rest(x, b, page, t, bid)) changed = true;
           settle(x, cars);
           continue;
@@ -543,6 +585,10 @@ export function createHalls({
           since,
           bid: b.bid,
           bidSince: t - b.bidAge,
+          green: null,
+          greenBid: null,
+          lit: new Set(),
+          litAt: 0,
           page,
           pageAt: t,
           seenAt: t,
@@ -553,6 +599,7 @@ export function createHalls({
           pause: x?.pause ?? null,
           woke: x?.woke ?? 0,
         };
+        shine(fresh, b, page, t);
         rest(fresh, b, page, t, true);
         if (!x) log(`halls: the ${house} sale ${hit.sale} is followed from its room, at run ${b.run}`);
         halls.set(key, fresh);

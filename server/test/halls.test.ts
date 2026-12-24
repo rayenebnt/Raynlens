@@ -4,7 +4,7 @@ import type { AqCar } from '../../collector/src/alqaryah.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import { openStore, type Store } from '../../collector/src/store.ts';
 import { createFeed } from '../src/feed.ts';
-import { hallTeller } from '../../prototype/src/extension/hall.ts';
+import { hallTeller, lightKeeper } from '../../prototype/src/extension/hall.ts';
 import { countdownIn, isPrayer, pauseEnd, type Pause, type Room } from '../../prototype/src/extension/room.ts';
 import { cameUp } from '../../prototype/src/lib/block.ts';
 import { blocksOf, createHalls, NEWS_MS, type Block, type HallNow } from '../src/halls.ts';
@@ -117,6 +117,11 @@ test('what a room says is read with care', () => {
   assert.equal(paused(null).pause, null);
   assert.deepEqual(paused({ prayer: true, left: 750_000, age: 1_500, words: 'Prayer Break' }).pause, { prayer: true, left: 750_000, age: 1_500 });
   assert.deepEqual(paused({ prayer: 'yes', left: -1, age: 'x' }).pause, { prayer: false, left: null, age: 0 });
+  const lit = (green: unknown, greenBid?: unknown) => blocksOf({ house: 'mh', blocks: [{ run: 1, age: 0, green, greenBid, reserve: 30_000 }] })!.blocks[0]!;
+  const light = (b: Block) => ['green' in b, b.green ?? null, b.greenBid ?? null, 'reserve' in b];
+  assert.deepEqual([undefined, null, 'yes', 1].map((v) => light(lit(v, 20_000))), Array(4).fill([false, null, null, false]), 'nothing said of the light');
+  assert.deepEqual(light(lit(false, 20_000)), [true, false, null, false]);
+  assert.deepEqual([light(lit(true, 20_000)), light(lit(true, '20000')), light(lit(true))], [[true, true, 20_000, false], [true, true, null, false], [true, true, null, false]]);
   assert.deepEqual(said, {
     house: 'mh',
     page: 'k3x9ab',
@@ -264,6 +269,123 @@ test('several people in the same room: the bids do not go back and forth between
   store.close();
 });
 
+test('the light of the hall: green for all at once, with the bid it turned green at, and kept with the car', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls, feed, told } = make();
+  const light = (id: number, of = feed) => {
+    const s = of.snapshot().lots.find((l) => l.id === id)?.sale;
+    return [s?.green ?? null, s?.greenBid ?? null];
+  };
+  const events: string[] = [];
+  feed.subscribe(({ change }) => events.push(change.type));
+  const up = clock.at;
+  const rogue = (page: string, bid: number, over: Partial<Block>) => halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, clock.at - up, { bid, bidAge: 0, ...over })], page);
+
+  // An extension that does not say it yet: the light is not known.
+  rogue('old', 12_000, {});
+  assert.deepEqual(light(1), [null, null]);
+  rogue('a', 12_000, { green: false, greenBid: null });
+  rogue('b', 12_000, { green: false, greenBid: null });
+  assert.deepEqual(light(1), [false, null]);
+  // It turns green on one page: the site hears it at once, before the car has settled on its block. The other page lags behind.
+  clock.at += 2_000;
+  events.length = 0;
+  rogue('a', 14_000, { green: true, greenBid: 14_000 });
+  assert.deepEqual([light(1), events], [[true, 14_000], ['lots']]);
+  rogue('b', 14_000, { green: false, greenBid: null });
+  rogue('old', 14_500, {});
+  assert.deepEqual(light(1), [true, 14_000]);
+  // The other page sees it later, and someone comes in while it is green: the bid it turned green at is the first one.
+  clock.at += 3_000;
+  rogue('b', 15_000, { green: true, greenBid: 15_000 });
+  rogue('c', 15_000, { green: true, greenBid: null });
+  assert.deepEqual(light(1), [true, 14_000]);
+  assert.equal(told.length, 1, 'where the sale stands has not changed');
+
+  // The next car has a light of its own; the one before keeps its light, whoever starts the server again.
+  clock.at += 5_000;
+  const next = clock.at;
+  const camry = (page: string, over: Partial<Block>) => halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, clock.at - next, { bid: 9_000, bidAge: 0, ...over })], page);
+  camry('a', { green: false, greenBid: null });
+  clock.at += 6_000;
+  halls.check();
+  assert.deepEqual([light(1), light(2), !!feed.snapshot().lots.find((l) => l.id === 1)?.sale?.done], [[true, 14_000], [false, null], true]);
+  // Green, then not any more: by the page that showed it, never by another; or by any, once that page says nothing.
+  camry('a', { green: true, greenBid: 9_000 });
+  camry('b', { green: false, greenBid: null });
+  assert.deepEqual(light(2), [true, 9_000]);
+  camry('a', { green: false, greenBid: null });
+  assert.deepEqual(light(2), [false, null]);
+  camry('a', { green: true, greenBid: 9_500 });
+  clock.at += 71_000;
+  camry('b', { green: false, greenBid: null });
+  assert.deepEqual(light(2), [false, null]);
+  halls.stop();
+  const again = make();
+  assert.deepEqual([light(1, again.feed), light(2, again.feed), light(3, again.feed)], [[true, 14_000], [false, null], [null, null]]);
+
+  // A car the site does not have: its light comes with where the sale stands.
+  clock.at += 10_000;
+  again.halls.report('mh', [block(16, 'NISSAN PATROL', 2021, 0, { bid: 90_000, green: false, greenBid: null })], 'a');
+  clock.at += 1_000;
+  again.halls.report('mh', [block(16, 'NISSAN PATROL', 2021, 1_000, { bid: 90_000, green: true, greenBid: 90_000 })], 'a');
+  assert.deepEqual(again.told.slice(-2).map((h) => [h[0]!.id, h[0]!.green]), [[null, false], [null, true]]);
+  again.halls.stop();
+  store.close();
+});
+
+test('the light, from the room to the site: at once, and never that of the car before', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls, feed } = make();
+  const teller = hallTeller();
+  const lights = lightKeeper();
+  /** The page as it stands, looked at whenever the extension says, until so long after. */
+  const show = (run: number, name: string, year: number, amount: number | null, green: boolean | null, ms: number) => {
+    const r: Room = { branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, green, next: [], whole: false, pause: null };
+    const end = clock.at + ms;
+    for (;;) {
+      const lit = lights([r], clock.at);
+      const { tell, again: later } = teller.look(lit.rooms, clock.at);
+      const again = lit.again === null ? later : Math.min(lit.again, later ?? Infinity);
+      if (tell) {
+        const said = blocksOf(JSON.parse(JSON.stringify({ house: 'mh', page: 'a', blocks: tell })))!;
+        halls.report(said.house, said.blocks, said.page);
+      }
+      if (again === null || clock.at + again > end) break;
+      clock.at += Math.max(1, again);
+    }
+    clock.at = end;
+  };
+  const light = (id: number) => {
+    const s = feed.snapshot().lots.find((l) => l.id === id)?.sale;
+    return [s?.green ?? null, s?.greenBid ?? null];
+  };
+  // The page opens while the light is green already: since when is not known.
+  show(14, 'NISSAN ROGUE', 2016, 12_000, true, 1_000);
+  assert.deepEqual(light(1), [true, null]);
+  // The next car, not lit; then it is, at the bid of that moment, and more bids come.
+  show(15, 'TOYOTA CAMRY', 2014, 8_000, false, 3_000);
+  assert.deepEqual([light(1), light(2)], [[true, null], [false, null]]);
+  show(15, 'TOYOTA CAMRY', 2014, 9_000, false, 3_000);
+  show(15, 'TOYOTA CAMRY', 2014, 9_000, true, 0);
+  assert.deepEqual(light(2), [true, 9_000]);
+  show(15, 'TOYOTA CAMRY', 2014, 11_000, true, 5_000);
+  assert.deepEqual(light(2), [true, 9_000]);
+  // The next one: the room still shows the light of the car before, then puts it out.
+  show(16, 'HONDA CIVIC', 2019, 5_000, true, 3_000);
+  assert.deepEqual(light(3), [null, null]);
+  show(16, 'HONDA CIVIC', 2019, 5_000, false, 1_000);
+  assert.deepEqual([light(2), light(3)], [[true, 9_000], [false, null]]);
+  // Green from the start of its turn: believed once it stays.
+  show(16, 'HONDA CIVIC', 2019, 5_000, true, 2_000);
+  assert.deepEqual(light(3), [true, 5_000]);
+  // The room is read without its bid for a moment: nothing is said of the light, which stays.
+  show(16, 'HONDA CIVIC', 2019, null, null, 2_000);
+  assert.deepEqual(light(3), [true, 5_000]);
+  halls.stop();
+  store.close();
+});
+
 test('the bids on a car the site does not have come with where the sale stands', () => {
   const { store, clock, make } = hallOf(three);
   const { halls, feed, told } = make();
@@ -287,7 +409,7 @@ test('from the room to the site: a bid a second at most, the last one always, an
   const teller = hallTeller();
   let sent = 0;
   const room = (run: number, name: string, year: number, amount: number | null): Room => ({
-    branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, next: [], whole: false, pause: null,
+    branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, green: null, next: [], whole: false, pause: null,
   });
   /** The page as it stands, looked at whenever the extension says, until so long after. */
   const show = (r: Room, ms: number) => {
@@ -480,7 +602,7 @@ test('a pause of the sale, from the room to the site: at once, with its end, and
   const teller = hallTeller();
   const from = clock.at;
   const show = (run: number, name: string, year: number, amount: number | null, pause: Pause | null, ms: number) => {
-    const r: Room = { branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, next: [], whole: false, pause };
+    const r: Room = { branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, green: null, next: [], whole: false, pause };
     const end = clock.at + ms;
     for (;;) {
       const { tell, again } = teller.look([r], clock.at);

@@ -859,6 +859,39 @@ body:has(.rband) .tape {
 .rwait.is-in {
   background: var(--bg);
 }
+/* the hall's light: can the car be bought at this bid */
+.rlight {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--fair-line);
+  border-radius: var(--r);
+  background: var(--fair-bg);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.rlight b {
+  font-weight: 600;
+}
+.rlight__dot {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 4px;
+  border: 2px solid var(--fair);
+  border-radius: 50%;
+}
+.rlight.is-green {
+  border-color: var(--good-line);
+  background: var(--good-bg);
+}
+.rlight.is-green .rlight__dot {
+  border-color: var(--good);
+  background: var(--good);
+}
 /* a pause of the hall, and when the sale resumes */
 .rbreak {
   display: flex;

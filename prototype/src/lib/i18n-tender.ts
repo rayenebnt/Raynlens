@@ -63,7 +63,6 @@ export const EN_T = {
   't.advUnread': 'Bid not read yet: see it on the vehicle\u2019s page. Bid at most {max}: that keeps a 10% margin after all costs.',
   't.advNone': 'Even at a very low bid, the costs leave no margin. We would let this one go.',
   't.advOver': 'Bids closed: this verdict held until the close.',
-  't.rules': 'The highest bid wins once Al Wataneya approves it ({min} to {max} working days).',
   // what it costs, at the max bid
   't.costsAtMax': 'At your max bid of {aed}.',
   't.adminHint': "Al Wataneya's fee on the vehicle's page, plus 5% VAT",
@@ -139,7 +138,6 @@ export const FR_T: Record<TKey, string> = {
   't.advUnread': 'Enchère pas encore lue : voyez-la sur la page du véhicule. Enchérissez au plus {max} : cela garde 10 % de marge après tous les frais.',
   't.advNone': 'Même pour une enchère très basse, les frais ne laissent aucune marge. Nous la laisserions passer.',
   't.advOver': "Enchères closes : ce verdict valait jusqu'à la clôture.",
-  't.rules': "L'enchère la plus haute l'emporte une fois validée par Al Wataneya ({min} à {max} jours ouvrés).",
   't.costsAtMax': 'À votre enchère max de {aed}.',
   't.adminHint': "Frais d'Al Wataneya sur la page du véhicule, plus 5 % de TVA",
   't.depositHow': "La caution d'Al Wataneya dépend de l'enchère : {tiers}. Pour votre enchère max : {aed}.",

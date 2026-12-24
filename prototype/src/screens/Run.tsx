@@ -1,6 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
 import { CALENDAR_HREF, cx, lotHref, useApp, type Route } from '../lib/app';
-import { basisOf, heavyOf, isEarly, isPastUsual, isUsual, isUsualEarly, isValued, stopAt, type Car, type Usual, type Valued } from '../lib/data';
+import {
+  basisOf,
+  hallEndOf,
+  heavyOf,
+  isEarly,
+  isPastUsual,
+  isUsual,
+  isUsualEarly,
+  isValued,
+  maxBidOf,
+  stopAt,
+  type Car,
+  type Usual,
+  type Valued,
+} from '../lib/data';
 import { isStill } from '../lib/fx';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { noonOf } from '../lib/sales';
@@ -10,7 +24,7 @@ import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
 import { AVERAGE_CREDIT, basisText, CREDIT_KEYS } from '../components/average';
 import { heavyWords, importedAmong, InLine, listingOf, MoreButton, Out, useMore } from './car/parts';
-import { houseShort } from '../lib/house';
+import { END_BAND, houseShort } from '../lib/house';
 
 // The sale being played, lot by lot (lib/run.ts), shown two ways that go together:
 //   the band under the top bar, on every page but those where the board is: the next lots to close pass by, each at its
@@ -97,11 +111,24 @@ function Pushed({ lot, at, short = false }: { lot: RunLot; at: number; short?: b
 /**
  * The verdict in short: the band at this bid and the max bid; nothing to judge without a resale value, only the max bid
  * when it comes from other auctions, red once the bid is above it. With `words`, the band and the lack of a value are said
- * in words too (the boards' rows); the band under the top bar keeps the signs alone. `unknown`: its price is not known.
+ * in words too (the boards' rows); the band under the top bar keeps the signs alone. `unknown`: its price is not known. A car
+ * whose turn in the hall is over: how it ended there, when its room showed it, in place of the verdict.
  */
 export function MiniVerdict({ car: c, unknown = false, words = false }: { car: Car; unknown?: boolean; words?: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
+  const end = words ? hallEndOf(c, Date.now()) : null;
+  if (end) {
+    const max = maxBidOf(c) ?? 0;
+    return (
+      <span className={cx('rmv num', `is-${END_BAND[end]}`)}>
+        <BandIcon band={END_BAND[end]} />
+        <span>{t(`hb.end.${end}`)}</span>
+        {max > 0 && <span className="rmv__dot">·</span>}
+        {max > 0 && <Hide>{t('run.max', { aed: approx(c) + f.aed(max) })}</Hide>}
+      </span>
+    );
+  }
   if (isUsual(c)) {
     const past = !unknown && !locked && isPastUsual(c);
     return (
