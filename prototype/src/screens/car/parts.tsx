@@ -41,7 +41,7 @@ import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import type { Fmt, Lang, T } from '../../lib/i18n';
 import { BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, SpecsTag, WayTags } from '../../components/bits';
-import { pauseShort } from '../HallPause';
+import { pauseShort, resumeText } from '../HallPause';
 import { PriceAmount } from '../list/model';
 import { hallNow, pauseNow, placeOf, useHalls } from '../../lib/halls';
 import { useNow } from '../../lib/time';
@@ -369,7 +369,7 @@ function HallBox({ car }: { car: Car }) {
   // Under way, and past its announced end while it may run on. Once it is over, or the car's own turn, when it was: the box
   // below says what became of the car.
   const when = pause
-    ? pauseShort(pause, now, t, f)
+    ? (place?.is === 'now' ? resumeText : pauseShort)(pause, now, t, f)
     : place?.is === 'now'
       ? t('hb.boxNow')
       : place?.is === 'next' && at

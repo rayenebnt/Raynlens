@@ -860,7 +860,7 @@ body:has(.rband) .tape {
   background: var(--bg);
 }
 /* a pause of the hall, and when the sale resumes */
-.rpause {
+.rbreak {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -873,11 +873,11 @@ body:has(.rband) .tape {
   font-size: 14.5px;
   line-height: 1.45;
 }
-.rpause .ic {
+.rbreak .ic {
   flex: none;
   color: var(--fair);
 }
-.rpause b {
+.rbreak b {
   font-weight: 600;
 }
 .rrow.is-closed .rrow__img {

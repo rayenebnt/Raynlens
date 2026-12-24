@@ -17,17 +17,19 @@ export const minutesOf = (ms: number): string => {
 export const pauseShort = ({ until }: HallPause, now: number, t: T, f: Pick<Fmt, 'time'>): string =>
   until !== null && until > now ? t('hb.pausedAt', { time: f.time(until) }) : t('hb.paused');
 
+/** When the sale resumes, in a sentence. */
+export const resumeText = ({ until }: HallPause, now: number, t: T, f: Pick<Fmt, 'time'>): string =>
+  until === null ? t('hb.resumeNo') : until > now ? t('hb.resumeAt', { time: f.time(until) }) : t('hb.resumeSoon');
+
 /** The line that says it: why, then when the sale resumes. */
 export function PauseNote({ pause }: { pause: HallPause }) {
   const { t, f } = useApp();
   const now = useNow();
-  const { prayer, until } = pause;
   return (
-    <p className="rpause" role="status">
+    <p className="rbreak" role="status">
       <Icon name="pause" size={18} />
       <span>
-        <b>{t(prayer ? 'hb.pausePrayer' : 'hb.pauseOther')}</b>{' '}
-        {until === null ? t('hb.resumeNo') : until > now ? t('hb.resumeAt', { time: f.time(until) }) : t('hb.resumeSoon')}
+        <b>{t(pause.prayer ? 'hb.pausePrayer' : 'hb.pauseOther')}</b> {resumeText(pause, now, t, f)}
       </span>
     </p>
   );

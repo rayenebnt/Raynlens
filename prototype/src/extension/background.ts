@@ -4,11 +4,11 @@
 // the extension was built for one (RAYNLENS_SERVER), else from those it carries. On the pages of Al Qaryah and PLC Auction,
 // the server is sent the facts of the cars they show, says what they are worth and keeps them (aq-store.ts, pl-store.ts), with
 // their photos (Al Qaryah's by their address; PLC Auction's as small copies, pl-photos.ts).
-// In a house's live room, the server is told which car is on the block, the highest bid on it, and the next ones, for its site
-// to follow the hall (hall.ts); as a sale in the hall starts, a notification leads to that room (reminder.ts). On dubizzle and
-// YallaMotor, the server is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with
-// them. Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor anything a site's page
-// says of them.
+// In a house's live room, the server is told which car is on the block, the highest bid on it, the next ones and the sale's
+// pauses, for its site to follow the hall (hall.ts); as a sale in the hall starts, a notification leads to that room
+// (reminder.ts). On dubizzle and YallaMotor, the server is sent what the ads of the open page say of their cars (ads.ts), to
+// compare the auctions' cars with them. Nothing about the reader leaves the browser: neither which lots of the sale they look
+// at, nor anything a site's page says of them.
 
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
