@@ -3,9 +3,10 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { crc32, deflateSync } from 'node:zlib';
 import jpeg from 'jpeg-js';
-import { COMING_SOON, eaPhotos, fitPhoto, GRID_H, GRID_W, isComingSoon, mhPhotoName, SHEETS, writeSheets } from '../src/sheets.ts';
-import { carLike, painted } from './pictures.ts';
+import { colourGrid, COMING_SOON, eaPhotos, fitJpeg, fitPhoto, GRID_H, GRID_W, isComingSoon, mhPhotoName, PHOTO_H, PHOTO_W, SHEETS, writeSheets } from '../src/sheets.ts';
+import { carLike, painted, paintedPng } from './pictures.ts';
 
 /** A photo of one colour, as a JPEG file. */
 function solid(dir: string, name: string, w: number, h: number, rgb: [number, number, number]): string {
@@ -90,6 +91,50 @@ test('a photo of another shape covers the cell, centred', () => {
   assert.deepEqual(at(150, 0), [255, 0, 0]);
   assert.deepEqual(at(170, 179), [0, 0, 255]);
   assert.deepEqual(at(310, 90), [0, 0, 255]);
+});
+
+test('a PNG photo is shown like a JPEG one; what it leaves clear is white; one too large is known by its first bytes', () => {
+  const grid = carLike(GRID_W * GRID_H);
+  const png = paintedPng(grid);
+  const fitted = fitJpeg(png);
+  assert.deepEqual([...fitted.subarray(0, 2)], [0xff, 0xd8], 'served as a JPEG file');
+  const { width, height } = jpeg.decode(fitted, { useTArray: true });
+  assert.deepEqual([width, height], [PHOTO_W, PHOTO_H]);
+  const near = (a: Uint8Array, b: Uint8Array) => a.every((v, i) => Math.abs(v - b[i]!) <= 6);
+  assert.ok(near(colourGrid(fitted), grid), 'its colours');
+  // The same bytes inside a larger buffer, as a file read in one piece with others is.
+  const pool = new Uint8Array(png.length + 64);
+  pool.set(png, 40);
+  assert.ok(near(colourGrid(fitJpeg(pool.subarray(40, 40 + png.length))), grid));
+  const clear = colourGrid(fitJpeg(paintedPng(grid, true)));
+  const white = grid.map((v, i) => (Math.floor(i / 3) % GRID_W >= GRID_W / 2 ? 255 : v));
+  assert.ok(near(clear, white), 'white where it is clear');
+
+  const large = png.slice();
+  new DataView(large.buffer).setUint32(16, 60_000);
+  assert.throws(() => fitJpeg(large), /more than 20 million pixels/);
+  assert.throws(() => fitJpeg(png, 0.1), /more than 0.1 million pixels/);
+  // A small interlaced one that would unpack to far more than its size says.
+  const chunk = (kind: string, data: Uint8Array) => {
+    const body = Buffer.concat([Buffer.from(kind, 'latin1'), data]);
+    const ends = Buffer.alloc(8);
+    ends.writeUInt32BE(data.length);
+    ends.writeUInt32BE(crc32(body), 4);
+    return Buffer.concat([ends.subarray(0, 4), body, ends.subarray(4)]);
+  };
+  const interlaced = (held: number) =>
+    Buffer.concat([
+      png.subarray(0, 8),
+      chunk('IHDR', Uint8Array.from([0, 0, 0, 16, 0, 0, 0, 9, 8, 2, 0, 0, 1])),
+      chunk('IDAT', deflateSync(Buffer.alloc(held))),
+      chunk('IEND', new Uint8Array(0)),
+    ]);
+  // 16 x 9 in colour, drawn in seven passes: 451 bytes.
+  assert.ok(colourGrid(fitJpeg(interlaced(451))).every((v) => v <= 2), 'black');
+  assert.throws(() => fitJpeg(interlaced(30_000_000)), { code: 'ERR_BUFFER_TOO_LARGE' });
+  assert.throws(() => fitJpeg(png.subarray(0, png.length / 2)));
+  assert.throws(() => fitJpeg(png.subarray(0, 20)));
+  assert.throws(() => fitJpeg(new TextEncoder().encode('%PDF-1.7 a document, and no photo of a car')));
 });
 
 test('Marhaba\'s "Coming Soon" card is told from a photo of a car', () => {

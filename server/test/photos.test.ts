@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { COMING_SOON, GRID_H, GRID_W } from '../../collector/src/sheets.ts';
 import { Refused } from '../../collector/src/http.ts';
 import type { AqKept, LotRow } from '../../collector/src/store.ts';
-import { carLike, painted } from '../../collector/test/pictures.ts';
+import { carLike, painted, paintedPng } from '../../collector/test/pictures.ts';
 import { createPhotos, eaImageOf } from '../src/photos.ts';
 
 test('Marhaba\'s "Coming Soon" card is not served as a photo of the car, nor downloaded again', async () => {
@@ -123,7 +123,7 @@ test("Al Qaryah's photos, at the size its pages show; a refusal by its photo ser
     const two = nameOf(2)!;
     assert.equal(await photos.get(two), null);
     assert.equal(nameOf(2), null, 'no photo to show');
-    assert.deepEqual(says, ['photos: a file that is no JPEG photo is not shown (aq: another kind of file)']);
+    assert.deepEqual(says, ['photos: a file that is no JPEG or PNG photo is not shown (aq: another kind of file)']);
     assert.equal(open().spotOfAq({ lot: 2, photo: cars.get(2)! } as AqKept), null, 'known after a restart too');
 
     assert.equal(await photos.get(nameOf(3)!), null);
@@ -133,6 +133,49 @@ test("Al Qaryah's photos, at the size its pages show; a refusal by its photo ser
     assert.equal(asked.includes(cars.get(4)!), false);
     const ea = photos.spotOf({ id: 7, image: 'https://cdn.example/7/[w]x[h].jpg', detail: null } as unknown as LotRow)!;
     assert.ok(await photos.get(ea.sheet.slice('photos/lot/'.length)), 'the other houses go on');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a PNG photo is served; those set aside before PNG was read are asked for once more; a document never shows', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'raynlens-photos-'));
+  try {
+    const at = (n: number) => `https://d38ysq0a2r9nxs.cloudfront.net/fit-in/400x300/assets/2026/12/19/${n}.png`;
+    const cars = new Map([1, 2, 3, 4].map((n) => [n, at(n)]));
+    const grid = carLike(GRID_W * GRID_H);
+    const files = new Map<string, Uint8Array>([
+      [at(1), paintedPng(grid)],
+      [at(2), paintedPng(grid)],
+      [at(3), new TextEncoder().encode('%PDF-1.7 a document, and no photo of a car')],
+      [at(4), paintedPng(grid).subarray(0, 900)],
+    ]);
+    const asked: string[] = [];
+    const says: string[] = [];
+    const download = async (url: string) => (asked.push(url), { status: 200, data: files.get(url)! });
+    const open = () => createPhotos(dir, () => null, (msg) => says.push(msg), download, undefined, undefined, (lot) => cars.get(lot) ?? null);
+    const sheetOf = (p: ReturnType<typeof open>, lot: number) => p.spotOfAq({ lot, photo: cars.get(lot)! } as AqKept)?.sheet ?? null;
+    const first = open();
+    const names = new Map([1, 2, 3, 4].map((n) => [n, sheetOf(first, n)!.slice('photos/lot/'.length)]));
+    const name = (n: number) => names.get(n)!;
+
+    assert.deepEqual([...(await first.get(name(1)))!.subarray(0, 2)], [0xff, 0xd8], 'as a JPEG file');
+    assert.ok(sheetOf(first, 1));
+    // The notes left before PNG was read say nothing: that photo is asked for once more, and shows.
+    writeFileSync(join(dir, `${name(2)}.none`), '');
+    const photos = open();
+    assert.ok(sheetOf(photos, 2));
+    assert.equal(existsSync(join(dir, `${name(2)}.none`)), false);
+    photos.prefetch([1, 2, 3, 4].map((n) => sheetOf(photos, n)!));
+    while (photos.stats().waiting || photos.stats().downloaded + photos.stats().none < 3) await new Promise((ok) => setTimeout(ok, 5));
+    assert.ok(existsSync(join(dir, name(2))));
+    // A document, and a file cut short: noted with what they are, and never asked for again.
+    assert.deepEqual([3, 4].map((n) => sheetOf(photos, n)), [null, null]);
+    assert.deepEqual([3, 4].map((n) => readFileSync(join(dir, `${name(n)}.none`), 'utf8')), ['another kind of file', 'a PNG that does not decode']);
+    assert.deepEqual(photos.stats().unread, { aw: 0, aq: 2 });
+    const again = open();
+    assert.deepEqual([1, 2, 3, 4].map((n) => !!sheetOf(again, n)), [true, true, false, false], 'known after a restart');
+    assert.deepEqual([again.stats().unread.aq, asked.length, says.length], [2, 4, 2]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -150,7 +193,7 @@ test("the photos of PLC Auction's cars come from the extension: the first one st
     const id = 41_000_700_001;
     const photos = open();
     assert.equal(photos.spotOfPl(id), null);
-    assert.equal(photos.keepPl(id, new Uint8Array([0x89, 0x50, 0x4e, 0x47])), false, 'a picture that is no JPEG is not kept');
+    assert.equal(photos.keepPl(id, paintedPng(carLike(GRID_W * GRID_H))), false, 'a picture that is no JPEG is not kept');
     assert.equal(photos.spotOfPl(id), null);
     assert.equal(photos.keepPl(id, painted(carLike(GRID_W * GRID_H))), true);
     const { sheet } = photos.spotOfPl(id)!;
@@ -177,7 +220,7 @@ test('the photos of the cars the site no longer shows go after a few days; at on
     const jpeg = painted(carLike(GRID_W * GRID_H));
     const now = Date.parse('2027-01-20T08:00:00Z');
     const put = (name: string, daysAgo: number) => {
-      writeFileSync(join(dir, name), name.endsWith('.jpg') ? jpeg : '');
+      writeFileSync(join(dir, name), name.endsWith('.jpg') ? jpeg : name.endsWith('.none') ? 'a document' : '');
       const at = now / 1000 - daysAgo * 86_400;
       utimesSync(join(dir, name), at, at);
     };

@@ -4,11 +4,11 @@
 // view, never a photo of its VIN, as the prototype's snapshot does (eaPhotos). Marhaba's photos are named mh-<car>-<hash>.jpg;
 // until a car's photos come, Marhaba shows a red "Coming Soon" card, which is no photo of the car: it is not served, and
 // a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg, Al Qaryah's
-// aq-<lot>-<hash>.jpg; one that is not a JPEG photo is not served either, and a file <name>.none says so. PLC Auction's are
+// aq-<lot>-<hash>.jpg; one that is no JPEG or PNG photo is not served either, and a file <name>.none says so. PLC Auction's are
 // not asked of it: the extension sends a small copy of those its visitor's page shows (keepPl), named pl-<car>-<hash>.jpg,
 // the hash that of the photo itself. The photos of the cars the site no longer shows are removed after a few days (sweep).
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readdir, rm, stat, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getBytes, Refused } from '../../collector/src/http.ts';
@@ -42,13 +42,15 @@ const HALF_KEPT_MS = 3_600_000;
 /** The largest photo the extension sends is well under this, in millions of pixels. */
 const SENT_MP = 2;
 
-/** What a file that is no JPEG photo is, by its first bytes: to be told of it. */
+const isJpeg = (data: Uint8Array) => data[0] === 0xff && data[1] === 0xd8;
+
+/** What a file that is no photo to show is, by its first bytes: to be told of it. */
 function kindOf(data: Uint8Array): string {
   const head = Buffer.from(data.subarray(0, 12)).toString('latin1');
-  if (head.startsWith('\x89PNG')) return 'PNG';
+  if (head.startsWith('\x89PNG')) return 'a PNG that does not decode';
   if (head.startsWith('RIFF') && head.endsWith('WEBP')) return 'WebP';
   if (head.slice(4, 8) === 'ftyp') return 'HEIC or AVIF';
-  if (head.startsWith('\xff\xd8')) return 'a JPEG that does not decode';
+  if (isJpeg(data)) return 'a JPEG that does not decode';
   return 'another kind of file';
 }
 
@@ -87,13 +89,19 @@ export function createPhotos(
   const sent = new Map(readdirSync(dir).flatMap((f) => (houseOf(f) === 'pl' ? [[Number(NAME.exec(f)![2]), f] as const] : [])));
   /** The Marhaba photos found to be the "Coming Soon" card. */
   const soon = new Set(readdirSync(dir).flatMap((f) => (f.endsWith('.jpg.soon') ? [f.slice(0, -'.soon'.length)] : [])));
-  /** The photos of Al Wataneya and Al Qaryah that are no JPEG photo: their vehicle shows none. */
-  const none = new Set(readdirSync(dir).flatMap((f) => (f.endsWith('.jpg.none') ? [f.slice(0, -'.none'.length)] : [])));
+  /** The photos of Al Wataneya and Al Qaryah that are no photo to show: their vehicle has none. The note beside one says what
+   *  it is; an empty note dates from when PNG photos were not read, and goes: that photo is asked for once more. */
+  const none = new Set<string>();
+  for (const f of readdirSync(dir)) {
+    if (!f.endsWith('.jpg.none')) continue;
+    if (statSync(join(dir, f)).size) none.add(f.slice(0, -'.none'.length));
+    else rmSync(join(dir, f));
+  }
   const loading = new Map<string, Promise<Uint8Array | null>>();
   const failedAt = new Map<string, number>();
   /** The houses whose photo server refused one, and until when none is asked of them. */
   const paused = new Map<House, number>();
-  /** The kinds of files that are no JPEG photo, by house: each is told once. */
+  /** The kinds of files that are no photo to show, by house: each is told once. */
   const told = new Set<string>();
   let stopping = false;
   let queue: string[] = [];
@@ -110,15 +118,15 @@ export function createPhotos(
       try {
         fit = fitJpeg(data);
       } catch (err) {
-        // Not a JPEG photo (another format, or a document): it would fail again.
+        // Another format, or a document: it would fail again.
         const house = houseOf(name);
         if (house !== 'aw' && house !== 'aq') throw err;
-        const kind = `${house}: ${kindOf(data)}`;
-        if (!told.has(kind)) {
-          told.add(kind);
-          say(`photos: a file that is no JPEG photo is not shown (${kind})`);
+        const kind = kindOf(data);
+        if (!told.has(`${house}: ${kind}`)) {
+          told.add(`${house}: ${kind}`);
+          say(`photos: a file that is no JPEG or PNG photo is not shown (${house}: ${kind})`);
         }
-        writeFileSync(`${file}.none`, '');
+        writeFileSync(`${file}.none`, kind);
         none.add(name);
         counts.none += 1;
         return null;
@@ -195,6 +203,7 @@ export function createPhotos(
     /** Keeps the photo of a car of PLC Auction the extension sent: the first one stays. False when it is no JPEG photo. */
     keepPl(id: number, data: Uint8Array): boolean {
       if (sent.has(id)) return true;
+      if (!isJpeg(data)) return false;
       let fit: Uint8Array;
       try {
         fit = fitJpeg(data, SENT_MP);
@@ -282,7 +291,14 @@ export function createPhotos(
 
     stats() {
       const until = Math.max(0, ...paused.values());
-      return { ...counts, waiting: queue.length, pausedUntil: until > Date.now() ? new Date(until).toISOString() : null };
+      /** How many vehicles of a house have a file that is no photo to show: the others without a photo never gave its address. */
+      const unread = (house: House) => [...none].filter((name) => houseOf(name) === house).length;
+      return {
+        ...counts,
+        unread: { aw: unread('aw'), aq: unread('aq') },
+        waiting: queue.length,
+        pausedUntil: until > Date.now() ? new Date(until).toISOString() : null,
+      };
     },
 
     stop(): void {

@@ -3,7 +3,9 @@
 import { createHash } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import jpeg from 'jpeg-js';
+import { PNG } from 'pngjs';
 import { aqPhotoPath } from './alqaryah.ts';
 
 /** Where a lot's photo is: its sheet, as the prototype fetches it, and the photo's top left corner in it (pixels). */
@@ -76,11 +78,34 @@ export function fitPhoto(src: Rgba): Rgba {
   return out;
 }
 
-/** One photo alone at the site's shape, as the Raynlens server serves it. Throws when the photo does not decode, or is larger
- *  than `most` million pixels. */
+/** The pixels of a photo, from a JPEG or a PNG file. Throws when it is neither, does not decode, or is larger than `most`
+ *  million pixels. */
+function decodePhoto(bytes: Uint8Array, most = 20): Rgba {
+  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (file.length < 33 || file.readUInt32BE(0) !== 0x89504e47) return jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: most });
+  // A PNG says its size first: known before anything is unpacked.
+  const [w, h] = [file.readUInt32BE(16), file.readUInt32BE(20)];
+  if (w * h > most * 1e6) throw new Error(`a photo of more than ${most} million pixels`);
+  // An interlaced one is unpacked whole by the reader below, however much it holds: no more than its size says.
+  if (file[28]) {
+    const parts: Buffer[] = [];
+    for (let at = 8; at + 12 <= file.length; at += 12 + file.readUInt32BE(at)) {
+      if (file.toString('latin1', at + 4, at + 8) === 'IDAT') parts.push(file.subarray(at + 8, at + 8 + file.readUInt32BE(at)));
+    }
+    inflateSync(Buffer.concat(parts), { maxOutputLength: w * h * 8 + h * 4 + 64 });
+  }
+  const { width, height, data } = PNG.sync.read(file);
+  // What it leaves clear shows white, as on a page.
+  for (let i = 0; i < data.length; i += 4) {
+    const a = data[i + 3]! / 255;
+    if (a < 1) for (let c = i; c < i + 3; c++) data[c] = Math.round(data[c]! * a + 255 * (1 - a));
+  }
+  return { width, height, data };
+}
+
+/** One photo alone at the site's shape, as a JPEG file: as the Raynlens server serves it. Throws as decodePhoto does. */
 export function fitJpeg(bytes: Uint8Array, most = 20): Uint8Array {
-  const photo = fitPhoto(jpeg.decode(bytes, { useTArray: true, formatAsRGBA: true, maxResolutionInMP: most }));
-  return new Uint8Array(jpeg.encode(photo, QUALITY).data);
+  return new Uint8Array(jpeg.encode(fitPhoto(decodePhoto(bytes, most)), QUALITY).data);
 }
 
 /** Draws a photo in its cell of the sheet, the cell's margin filled with the photo's edge pixels. */
@@ -119,7 +144,7 @@ export function writeSheets<K extends string | number>(photos: { id: K; file: st
   for (const p of photos) {
     let photo: Rgba;
     try {
-      photo = fitPhoto(jpeg.decode(readFileSync(p.file), { useTArray: true, formatAsRGBA: true, maxResolutionInMP: 20 }));
+      photo = fitPhoto(decodePhoto(readFileSync(p.file)));
     } catch (err) {
       console.log(`photo of lot ${p.id}: ${(err as Error).message}`);
       continue;
