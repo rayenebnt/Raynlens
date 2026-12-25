@@ -21,7 +21,9 @@
 // Not all its run numbers are to be believed: its list gives some of them to two cars. One comes up at it, the other later, at a
 // number nobody had: nothing says which. The number of such a car is set aside (HallSale.given), and its place is not known: once the
 // other one came up at it (twinsOf), when it is of the other lane (strays), or when the list of the cars to come still shows it well
-// after the hall was past it (read). That list is read whenever somebody opens it with the extension (listed).
+// after the hall was past it (read). That list is read whenever somebody opens it with the extension (listed). With nobody there to
+// see which of the two came up, both seem to have had their turn, until the house gives one of them the number nobody had (moved), or
+// until it comes up there (carIn).
 //
 // What is seen of each car stays with it: its run number, when it came up, the last bid on it and the light, then, once the hall
 // has gone on or the room no longer lists it, that its turn is over. The site then stops offering it. The sale itself is over once
@@ -238,7 +240,7 @@ export function createHalls({
   now = Date.now,
 }: {
   feed: Pick<Feed, 'hallCars' | 'seenInHall' | 'hallEnd'>;
-  store: Pick<Store, 'saveHallCars' | 'saveHallEnd' | 'aqSeenAt'>;
+  store: Pick<Store, 'saveHallCars' | 'saveHallEnd' | 'aqSeen'>;
   log: (msg: string) => void;
   /** Hears of the cars the room of a sale shows, on its block or to come, that the site does not have in that sale: by their
    *  numbers at the house, at once, then every LACKS_MS while the site still lacks them. */
@@ -367,17 +369,28 @@ export function createHalls({
     return b.lot ?? (!was ? null : was.run === b.run ? was.lot : cameUp(was.next, b.next, b.run - was.run));
   }
 
-  /** The car of a sale that is on a block; null when the site does not have it (../../prototype/src/lib/block.ts). */
+  /** Whether a car of a sale has that run number, other than this one. */
+  const isTaken = (cars: HallLot[], run: number, id: number | null = null): boolean => cars.some((o) => o.id !== id && o.sale.run === run);
+  /** A car the hall is past, whose number another one has too, with nobody there to see which of them had its turn at it. */
+  const isUnsure = (cars: HallLot[], { id, sale: s }: HallLot): boolean => !!s.done && !s.up && s.run !== null && isTaken(cars, s.run, id);
+
+  /**
+   * The car of a sale that is on a block; null when the site does not have it (../../prototype/src/lib/block.ts). At a number no car
+   * has, it may be one of two that share theirs, though the hall is past it (isUnsure).
+   */
   function carIn(sale: number, cars: HallLot[], house: HallHouse, b: Block): HallLot | null {
     const was = placeOf(house, sale, b);
+    const free = house === 'aq' && !isTaken(cars, b.run);
     return carOnBlock(
       house,
       cars,
       // The car last seen on the block came up at that place, whether that is kept of it yet or not (settle).
-      ({ id, make, model, year, sale: s }) =>
-        was?.id === id
-          ? { id, make, model, year, run: was.run, up: true, done: !!s.done }
-          : { id, make, model, year, run: s.run, given: s.given, up: !!s.up, done: !!s.done },
+      (l) => {
+        const { id, make, model, year, sale: s } = l;
+        if (was?.id === id) return { id, make, model, year, run: was.run, up: true, done: !!s.done };
+        if (free && isUnsure(cars, l)) return { id, make, model, year, run: null, given: s.run, up: false, done: false };
+        return { id, make, model, year, run: s.run, given: s.given, up: !!s.up, done: !!s.done };
+      },
       { ...b, lot: lotOf(was, b) },
     );
   }
@@ -591,16 +604,17 @@ export function createHalls({
 
   /**
    * The number a list of the cars to come starts at on a lane: before it, it has few, those left for later; from it on, most. The
-   * lane has gone further since when the page was opened some time ago. `full`: it lacks so few of the cars after the one the lane
-   * stands at that those were withdrawn. Null when it is not the whole list: it lacks too many. `has`: whether it may have a car.
+   * lane has gone further since when the page was opened some time ago: it still shows (`shown`) the cars that came up meanwhile.
+   * `full`: it lacks so few of the cars after the one the lane stands at that those were withdrawn. Null when it is not the whole
+   * list: it lacks too many. `has`: whether it may have a car.
    */
-  function frontOf(l: Lane, reached: number, cars: HallLot[], has: (car: number) => boolean): { front: number; full: boolean } | null {
+  function frontOf(l: Lane, reached: number, cars: HallLot[], shown: Set<number>, has: (car: number) => boolean): { front: number; full: boolean } | null {
     const from = l.from ?? 1;
-    const its = cars.filter(({ sale: s }) => !s.up && s.run !== null && s.run >= from && s.run <= (l.to ?? Infinity) && (s.lane ?? l.lane) === l.lane);
-    const ahead = its.filter((c) => c.sale.run! > reached);
+    const its = cars.filter(({ sale: s }) => s.run !== null && s.run >= from && s.run <= (l.to ?? Infinity) && (s.lane ?? l.lane) === l.lane);
+    const ahead = its.filter((c) => !c.sale.up && c.sale.run! > reached);
     const lacks = ahead.filter((c) => !has(c.id)).length;
     if (from > (l.to ?? Infinity) || lacks > ahead.length * (1 - WHOLE_SHARE)) return null;
-    const runs = new Set(its.flatMap((c) => (has(c.id) && c.sale.run! <= reached ? [c.sale.run!] : [])));
+    const runs = new Set(its.flatMap((c) => (c.sale.run! <= reached && (c.sale.up ? shown.has(c.id) : has(c.id)) ? [c.sale.run!] : [])));
     let front = reached + 1;
     // The numbers it has before the front, and those it lacks from it on: as few as can be.
     let out = runs.size;
@@ -622,11 +636,11 @@ export function createHalls({
   function read(sale: number, cars: HallLot[], { cars: shown, at }: { cars: Set<number>; at: number }): void {
     const lanes = lanesIn('aq', sale, cars);
     const on = lanesHere('aq', sale);
-    const seen = store.aqSeenAt(cars[0]!.sale.at);
-    const has = (car: number) => shown.has(car) || Date.parse(seen.get(car) ?? '') > at - RESENT_MS;
+    const seen = store.aqSeen(cars[0]!.sale.at);
+    const has = (car: number) => shown.has(car) || Date.parse(seen.get(car)?.at ?? '') > at - RESENT_MS;
     const read = lanes.flatMap((l) => {
       const x = on.find((y) => y.lane === l.lane);
-      const its = x ? frontOf(l, x.reached, cars, has) : null;
+      const its = x ? frontOf(l, x.reached, cars, shown, has) : null;
       return x && its ? [{ ...l, ...its, reached: x.reached }] : [];
     });
     if (!read.length) return;
@@ -657,6 +671,30 @@ export function createHalls({
     feed.seenInHall('aq', changed);
     const over = changed.filter((c) => c.done).length;
     log(`halls: the aq sale ${sale}: by its list of the cars to come, ${later} come later than their number says, ${over} are over`);
+  }
+
+  /**
+   * The cars of Al Qaryah's sale that shared their number with another one as the hall went past it (isUnsure), and that its house has
+   * given one nobody had since: that is their place. Its pages say it, as somebody opens them with the extension. Not when the number
+   * was a car's alone, nor when another one has the new one: the car may be back in a later sale, with a number there.
+   */
+  function moved(sale: number, cars: HallLot[]): void {
+    const those = cars.filter((l) => isUnsure(cars, l));
+    if (!those.length) return;
+    const seen = store.aqSeen(cars[0]!.sale.at);
+    const lanes = lanesIn('aq', sale, cars);
+    const on = lanesHere('aq', sale);
+    const changed = those.flatMap(({ id, sale: s }): HallCar[] => {
+      const run = seen.get(id)?.run ?? null;
+      if (run === null || isTaken(cars, run) || those.some((o) => o.id !== id && seen.get(o.id)?.run === run)) return [];
+      const lane = laneOf(lanes, run);
+      const past = on.some((x) => x.lane === lane && run < x.reached - NEAR);
+      return [{ sale, car: id, run, up: null, done: past ? s.done! : null, bid: null, green: null, greenBid: null, lane: null, given: null }];
+    });
+    if (!changed.length) return;
+    store.saveHallCars('aq', changed, new Date(now()).toISOString());
+    feed.seenInHall('aq', changed);
+    log(`halls: the aq sale ${sale}: its house gave another number to ${changed.length} of its cars, ${changed.filter((c) => !c.done).length} of them to come`);
   }
 
   /** The car on the block is the last of its sale: its room lists nobody after it, and it has the last place there, by the last
@@ -772,11 +810,12 @@ export function createHalls({
       spread(house, sale, cars);
     }
 
-  /** The lists that have come in, the cars that have stayed on their block since they came up, the sales nobody has said anything of
-   *  for a while, and those that ended. */
+  /** The numbers cars have been given since, the lists that have come in, the cars that have stayed on their block since they came up,
+   *  the sales nobody has said anything of for a while, and those that ended. */
   function check(): void {
     const t = now();
     let changed = false;
+    if ([...halls.values()].some((x) => x.house === 'aq')) for (const [sale, cars] of underWay('aq')) moved(sale, cars);
     for (const [sale, list] of lists) {
       if (t - list.at < LISTED_MS) continue;
       // Read again when another lane begins to be followed.

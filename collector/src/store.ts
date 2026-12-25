@@ -798,7 +798,7 @@ export function openStore(path: string) {
         seen_at = excluded.seen_at, changed_at = excluded.changed_at, page_at = excluded.page_at`),
     aqShown: db.prepare('SELECT car, page_at FROM aq_cars WHERE sale_at >= ? ORDER BY sale_at, lot'),
     lastAqSeen: db.prepare('SELECT max(seen_at) AS at FROM aq_cars'),
-    aqSeen: db.prepare('SELECT lot, seen_at AS at FROM aq_cars WHERE sale_at = ?'),
+    aqSeen: db.prepare(`SELECT lot, seen_at AS at, json_extract(car, '$.run') AS run FROM aq_cars WHERE sale_at = ?`),
     aqPhoto: db.prepare(`SELECT json_extract(car, '$.photo') AS photo FROM aq_cars WHERE lot = ?`),
     saveAqRun: db.prepare('INSERT INTO aq_runs (lot, sale_at, start_bid) VALUES (?, ?, ?) ON CONFLICT(lot, sale_at) DO UPDATE SET start_bid = excluded.start_bid'),
     dropAqRun: db.prepare('DELETE FROM aq_runs WHERE lot = ? AND sale_at >= ?'),
@@ -1670,9 +1670,10 @@ export function openStore(path: string) {
       return (q.lastAqSeen.get() as { at: string | null }).at;
     },
 
-    /** When each car of its sale that starts then was last read, on whichever page of its site: by their lot numbers. */
-    aqSeenAt(sale: string): Map<number, string> {
-      return new Map((q.aqSeen.all(sale) as unknown as { lot: number; at: string }[]).map((r) => [r.lot, r.at]));
+    /** When each car of its sale that starts then was last read, on whichever page of its site, and the run number the last one to
+     *  say it gave: by their lot numbers. */
+    aqSeen(sale: string): Map<number, { at: string; run: number | null }> {
+      return new Map((q.aqSeen.all(sale) as unknown as { lot: number; at: string; run: number | null }[]).map(({ lot, ...r }) => [lot, r]));
     },
 
     /**

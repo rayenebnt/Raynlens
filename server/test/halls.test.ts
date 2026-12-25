@@ -1426,6 +1426,92 @@ test('its house gives another number to a car whose own was set aside: that is i
   store.close();
 });
 
+test('two cars under one number, both past it, and their house then gives one of them a number nobody had: that is its place', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN), BEFORE));
+  const all = make();
+  let { feed, halls } = all;
+  let place = placesOf(all);
+  // Followed from the tenth on: which of the two had its turn at the third number, nobody saw.
+  goOn(clock, halls, [10, 11], [41, 42]);
+  assert.deepEqual([900_003, 900_103, 900_005].map(place), ['3 a over', '3 a over', '5 a over']);
+  // The list of all the cars of the site, those that had their turn too, does not say the lanes (aq-read.ts).
+  const list = (lot: number, run: number) => {
+    const car = [...listOf(TWIN)].find((c) => c.lot === lot)!;
+    feed.estimate([{ ...car, run, lane: null }], true);
+    halls.check();
+  };
+  // Not one another car has, nor when its own was its alone: a car may be back in a later sale, with a number there.
+  list(900_103, 12);
+  list(900_005, 14);
+  assert.deepEqual([900_103, 900_005].map(place), ['3 ? over', '5 ? over']);
+  list(900_005, 5);
+  list(900_103, 14);
+  assert.deepEqual([900_003, 900_103, 900_005].map(place), ['3 a over', '14 ?', '5 ? over']);
+  // On another page, still the one it had before.
+  list(900_103, 3);
+  assert.equal(place(900_103), '14 ?');
+  halls.stop();
+
+  const again = make();
+  ({ feed, halls } = again);
+  place = placesOf(again);
+  assert.equal(place(900_103), '14 ?');
+  goOn(clock, halls, [12, 13], [43, 44]);
+  clock.at += MIN;
+  halls.report('aq', [aqBlock(14, null, 'Ford Edge', 2019, { lane: 'a' }), onB(44)]);
+  assert.deepEqual(siteOf(again).lanes()[1], ['a', 14, 900_103, false]);
+  goOn(clock, halls, [15, 16], [45, 46]);
+  assert.equal(place(900_103), '14 a over');
+  halls.stop();
+  store.close();
+});
+
+test('that number is one the hall is past already; or it was given while the server was off', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN, STRAY, aqCar(900_104, 4, ['KIA', 'Rio', 2018], 'a')), BEFORE));
+  const all = make();
+  goOn(clock, all.halls, [10, 13], [41, 42]);
+  goOn(clock, all.halls, [15, 18], [43, 44]);
+  all.feed.estimate([{ ...TWIN, run: 14, lane: null }], true);
+  all.halls.check();
+  assert.deepEqual([900_003, 900_103, 900_104].map(placesOf(all)), ['3 a over', '14 ? over', '4 a over']);
+  all.halls.stop();
+  // At a number past the last one of the first lane.
+  store.keepAqCars([aqCar(900_104, 21, ['KIA', 'Rio', 2018])], new Date(clock.at).toISOString());
+  const again = make();
+  assert.equal(placesOf(again)(900_104), '4 ? over');
+  again.halls.check();
+  assert.equal(placesOf(again)(900_104), '21 ?');
+  again.halls.stop();
+  store.close();
+});
+
+test('two cars under one number, both past it: one of them comes up at a number nobody had', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN), BEFORE));
+  const all = make();
+  const { halls } = all;
+  const place = placesOf(all);
+  goOn(clock, halls, [10, 11], [41, 42]);
+  assert.deepEqual([900_003, 900_103].map(place), ['3 a over', '3 a over']);
+  // Another car has the twelfth: one the site does not know came up in its place, or the order moved. Nor is it one of the others.
+  const shown = (run: number, name: string, year: number) => {
+    clock.at += MIN;
+    halls.report('aq', [aqBlock(run, null, name, year, { lane: 'a', bid: 12_000 }), onB(42)]);
+    clock.at += 6_000;
+    halls.check();
+    return siteOf(all).lanes().find((x) => x[0] === 'a');
+  };
+  assert.deepEqual(shown(12, 'Ford Edge', 2019), ['a', 12, null, false]);
+  goOn(clock, halls, [13, 13], [42, 42]);
+  assert.deepEqual(shown(14, 'Ford Edge', 2018), ['a', 14, null, false]);
+  clock.at += 11_000;
+  assert.deepEqual(shown(13, 'Jeep Cherokee', 2021), ['a', 14, null, false], 'a page that lags behind');
+  assert.deepEqual(shown(14, 'Ford Edge', 2019), ['a', 14, 900_103, false]);
+  assert.deepEqual([900_003, 900_103].map(place), ['3 a over', '14 a up']);
+  assert.equal(all.feed.lot('aq-900103')!.sale!.bid, 12_000);
+  halls.stop();
+  store.close();
+});
+
 /** The lots of a list of the cars to come: those of the first lane from this run on, those of the second, and others. */
 const listFrom = (a: number, b: number, ...more: number[]) =>
   listOf().flatMap(({ lot, run }) => (run! >= (run! < 41 ? a : b) ? [lot] : [])).concat(more);
@@ -1470,6 +1556,39 @@ test('the list of the cars to come: those it still shows well after their number
   clock.at += 6_000;
   halls.check();
   assert.deepEqual([900_103, 900_011, 900_015, 900_018, 900_020].map(place), ['(3) a', '11 a over', '15 a over', '18 a over', '20 a']);
+  halls.stop();
+  store.close();
+});
+
+test('a page of the list left open, sent again and again: the cars the hall has gone past since are not to come for that', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN, STRAY), BEFORE));
+  const all = make();
+  const { halls } = all;
+  const cars = () => [900_004, 900_005, 900_103, 900_011, 900_020].map(placesOf(all));
+  const open = (lots: number[]) => {
+    halls.listed(lots);
+    clock.at += 6_000;
+    halls.check();
+  };
+  goOn(clock, halls, [8, 8], [45, 45]);
+  // Opened with the fourth left for later.
+  const old = listFrom(9, 46, 900_004, 900_103, 900_109);
+  open(old);
+  assert.deepEqual(cars(), ['(4) a', '5 a over', '(3) a', '11 a', '20 a']);
+  // The eleventh was withdrawn: the hall goes from the tenth to the twelfth.
+  goOn(clock, halls, [9, 10], [46, 47]);
+  goOn(clock, halls, [12, 13], [48, 49]);
+  goOn(clock, halls, [15, 19], [50, 54]);
+  const now = ['(4) a', '5 a over', '(3) a', '11 a over', '20 a'];
+  assert.deepEqual(cars(), now);
+  open(old);
+  assert.deepEqual(cars(), now);
+  // Nor by a page of all the cars of the sale.
+  open(listOf(TWIN, STRAY).map((c) => c.lot));
+  assert.deepEqual(cars(), now);
+  // The list as it is now: it still has the eleventh, left aside at its turn, and no longer the fourth.
+  open(listFrom(20, 55, 900_011, 900_103, 900_109));
+  assert.deepEqual(cars(), ['(4) a over', '5 a over', '(3) a', '(11) a', '20 a']);
   halls.stop();
   store.close();
 });
