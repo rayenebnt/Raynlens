@@ -52,6 +52,11 @@ export interface HallSale {
   run: number | null;
   /** Al Qaryah sells on several lanes at once: the one the car goes to ("a", "b"), when its page or its room says so. */
   lane?: string;
+  /**
+   * The run number its house gives it, when it proved not to be its place (server/src/halls.ts): another car came up at it, or the
+   * hall was past it while the house still had the car to come. `run` is then null, until it comes up.
+   */
+  given?: number;
   /** Cars in the sale. */
   cars: number | null;
   /** AED: the starting price Marhaba sets, and the highest bid placed online before the sale; null when none. */
@@ -86,8 +91,8 @@ export interface HallSale {
   green?: boolean;
   /** AED: the highest bid as the light turned green. Absent when that was not seen. */
   greenBid?: number;
-  /** UTC: when the sale was seen to end in its hall, its last car having come up. Absent before, and when nobody saw it: it is
-   *  then over some time after its announced end (mhSaleOver). */
+  /** UTC: when the sale was seen to end in its hall, its last car having come up; or, its cars still coming up close to its end or
+   *  past it, until when it goes on at least. Absent otherwise: it is then over some time after its announced end (mhSaleOver). */
   over?: string;
 }
 
@@ -576,23 +581,29 @@ const bidsSeen = (seen: Pick<HallCar, 'bid' | 'green' | 'greenBid'> | undefined)
 });
 
 /** A car's sale with what was seen of the car there (server/src/halls.ts): its run number on the block, whatever the run list
- *  said before, its lane, when it came up, since when its turn is over, the last bid on it, and the hall's light. */
+ *  said before, its lane, when it came up, since when its turn is over, the last bid on it, and the hall's light. The number its
+ *  house gives it is none once it proved wrong, until the house gives another one. */
 export const saleSeen = (
-  { up: _, done: __, bid: ___, green: ____, greenBid: _____, ...sale }: HallSale,
-  seen: Pick<HallCar, 'run' | 'up' | 'done' | 'bid' | 'green' | 'greenBid' | 'lane'>,
-): HallSale => ({
-  ...sale,
-  run: seen.run ?? sale.run,
-  ...(seen.lane ? { lane: seen.lane } : {}),
-  ...(seen.up ? { up: seen.up } : {}),
-  ...(seen.done ? { done: seen.done } : {}),
-  ...bidsSeen(seen),
-});
+  { up: _, done: __, bid: ___, green: ____, greenBid: _____, given: ______, ...sale }: HallSale,
+  seen: Pick<HallCar, 'run' | 'up' | 'done' | 'bid' | 'green' | 'greenBid' | 'lane' | 'given'>,
+): HallSale => {
+  const wrong = seen.run === null && !!seen.given && (sale.run === null || sale.run === seen.given);
+  return {
+    ...sale,
+    run: wrong ? null : (seen.run ?? sale.run),
+    ...(wrong ? { given: seen.given! } : {}),
+    ...(seen.lane ? { lane: seen.lane } : {}),
+    ...(seen.up ? { up: seen.up } : {}),
+    ...(seen.done ? { done: seen.done } : {}),
+    ...bidsSeen(seen),
+  };
+};
 
 /** A car's sale, seen to end in its hall at that time (UTC), or not (null). */
 export const saleEnded = ({ over: _, ...sale }: HallSale, over: string | null): HallSale => ({ ...sale, ...(over ? { over } : {}) });
 
-/** UTC ms: when a car's sale in the hall is over: as seen there, else when it surely is (mhSaleOver). */
+/** UTC ms: when a car's sale in the hall is over: as seen there, else when it surely is (mhSaleOver). While its cars still come up,
+ *  that is put off (../../server/src/halls.ts). */
 export const hallOverAt = (sale: Pick<HallSale, 'at' | 'endsAt' | 'over'>): number => (sale.over ? Date.parse(sale.over) : mhSaleOver(sale, sale.at));
 
 /** The cars of a house, each with what was seen of it in the hall of its sale, and of that sale's end (store.ts hallEnds). */
@@ -684,6 +695,8 @@ export const DOC_FEE = 'Document fees apply (amount not published)';
 const UNDATED_MS = 30 * 86_400_000;
 /** A sale of Al Qaryah by its day in Dubai: it holds one a day at most, and gives them no number. 20261223. */
 const aqSaleId = (at: string): number => Number(dubaiDay(new Date(at)).replaceAll('-', ''));
+/** UTC ms: when its sale that starts then is over, `ends` as its hall says (store.ts hallEnds). */
+export const aqOverAt = (at: string, ends: Map<number, string>): number => hallOverAt({ at, endsAt: null, over: ends.get(aqSaleId(at)) });
 
 /**
  * A car of Al Qaryah as the extension read it, valued as Marhaba's are; null when it is not a car. Its price is its starting

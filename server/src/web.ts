@@ -344,7 +344,11 @@ export function createWeb(o: WebOptions) {
       odds.add(odd);
       o.log(`web: a photo address of Al Qaryah that is not taken: ${odd}`);
     }
-    json(req, res, 200, { lots: shown(o.feed.estimate(cars, kept)), ...(kept ? { photos: o.feed.pictured(cars.map((c) => c.lot)) } : {}) });
+    const lots = o.feed.estimate(cars, kept);
+    // The cards of the list of a sale, the only ones to say each car's lane: it shows the cars still to come. Not the car whose own
+    // page this is, which comes first: it may have had its turn. The others come with what is known from theirs.
+    if (kept) o.halls?.listed(cars.flatMap((c, i) => (c.run !== null && c.lane !== null && !c.room && (i > 0 || c.damage === null) ? [c.lot] : [])));
+    json(req, res, 200, { lots: shown(lots), ...(kept ? { photos: o.feed.pictured(cars.map((c) => c.lot)) } : {}) });
   }
 
   /**

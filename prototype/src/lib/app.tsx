@@ -368,7 +368,6 @@ export function AppProvider({ lang: first, children }: { lang: Lang; children: R
   useEffect(() => {
     document.documentElement.lang = lang;
     document.documentElement.dir = isRtl(lang) ? 'rtl' : 'ltr';
-    save('raynlens.lang', lang);
   }, [lang]);
 
   // The effects switch, for the styles: the green edges and the tints follow it.
@@ -383,16 +382,21 @@ export function AppProvider({ lang: first, children }: { lang: Lang; children: R
     timer.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
 
-  // A language chosen for the first time: its texts are read (lib/words.ts), and the interface keeps its own until then.
+  // A language chosen for the first time: its texts are read (lib/words.ts), and the interface keeps its own until then. Kept as it
+  // is chosen, not as the page opens: another tab may have chosen another one meanwhile.
   const chosen = useRef(lang);
   const setLang = useCallback(
     (next: Lang) => {
       chosen.current = next;
-      if (hasWords(next)) return setLangState(next);
+      const take = () => {
+        setLangState(next);
+        save('raynlens.lang', next);
+      };
+      if (hasWords(next)) return take();
       readWords(next).then(
         (words) => {
           addWords(next, words);
-          if (chosen.current === next) setLangState(next);
+          if (chosen.current === next) take();
         },
         () => say(t('rx.net')),
       );

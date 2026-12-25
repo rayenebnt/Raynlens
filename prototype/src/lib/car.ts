@@ -94,7 +94,7 @@ export interface Hall {
    *  nobody saw it. And the bid as it turned green (AED), when that was seen. */
   green: boolean | null;
   greenBid: number | null;
-  /** When the sale was seen to end in its hall; null before, and when nobody saw it. */
+  /** When the sale was seen to end in its hall, or until when it was seen to go on at least; null otherwise. */
   over: number | null;
 }
 

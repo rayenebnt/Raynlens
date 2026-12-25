@@ -22,6 +22,8 @@ export interface HallNow {
   to?: number | null;
   /** The run number of the car on the block. */
   run: number;
+  /** The furthest one its lane has come to, when that is another one: the hall called back a car it had left aside. */
+  reached?: number;
   /** That car, by its number at the house; null when the site does not have it: then its make, if known, and its year. */
   id: number | null;
   make: string | null;
@@ -88,7 +90,7 @@ export const lanesNow = (house: House, hall: Pick<Hall, 'id'>, all = halls): rea
 /** The lanes of a sale that sells on several at once, the first one first, by what is known of its cars and by where each stands;
  *  none at a house that has one. */
 export const saleLanes = (house: House, hall: Pick<Hall, 'id'>, cars: Iterable<Pick<Car, 'hall'>>, all = halls): Lane[] =>
-  lanesOf([...cars].flatMap((c) => c.hall ?? []), lanesNow(house, hall, all).map((l) => ({ lane: l.lane ?? null, run: l.run })));
+  lanesOf([...cars].flatMap((c) => c.hall ?? []), lanesNow(house, hall, all).map((l) => ({ lane: l.lane ?? null, run: reachedBy(l) })));
 
 /** Where the sale of a car stands, on the lane the car goes to; null when no room of it was ever seen, or when nothing says which
  *  lane that is. */
@@ -106,6 +108,9 @@ export function pauseNow(h: HallNow | null, now: number): HallPause | null {
   const until = p.until === null ? null : Date.parse(p.until);
   return h.lost && (until ?? 0) <= now ? null : { prayer: p.prayer, until };
 }
+
+/** How far that sale has come in its run order: the car on the block, or a later one when it was called back. */
+export const reachedBy = (h: Pick<HallNow, 'run' | 'reached'>): number => Math.max(h.run, h.reached ?? 0);
 
 /** The car on the block of that sale, by its key; null when the site does not have it. */
 export const blockId = (h: HallNow): string | null => (h.id === null ? null : `${h.house}-${h.id}`);
@@ -130,7 +135,7 @@ export function placeOf(c: Pick<Car, 'id' | 'house' | 'hall'>, all = halls): Pla
   }
   // Its turn is over: the server says so once the next car has settled on the block, a few seconds after it came up.
   if (h.done !== null || (h.up !== null && now && !now.lost)) return { is: 'past', at: h.up };
-  if (now && !now.lost && h.run !== null && h.run > now.run) return { is: 'next', n: h.run - now.run, run: h.run };
+  if (now && !now.lost && h.run !== null && h.run > reachedBy(now)) return { is: 'next', n: h.run - reachedBy(now), run: h.run };
   return null;
 }
 

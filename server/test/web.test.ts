@@ -599,3 +599,33 @@ test('with an access code, the data need it; the site keeps it in a cookie once 
     await locked.close();
   }
 });
+
+test('the cards of a list of Al Qaryah: the halls hear which cars it shows, not the one whose own page this is', async () => {
+  const at = Date.now();
+  const own = openStore(':memory:');
+  const start = new Date(at - 60 * 60_000).toISOString();
+  const sale = { at: start, place: 'Al Sajaa', own: true };
+  const card = (lot: number, over: Record<string, unknown> = {}) => aqCar(lot, { damage: null, url: null, run: lot - 900_000, lane: 'a', ...over });
+  own.keepAqCars([1, 2, 3, 4, 5].map((n) => aqCarOf(card(900_000 + n, { sale }), at)!), start);
+  const feed2 = createFeed(own, () => null);
+  const heard: number[][] = [];
+  const halls = { ...createHalls({ feed: feed2, store: own, log: () => {} }), listed: (lots: number[]) => void heard.push(lots) };
+  const locked = createWeb({ key: 'K7QM-2XPF', feed: feed2, photos, halls, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const { port } = await locked.listen(0, '127.0.0.1');
+  const send = async (cars: unknown[], headers: Record<string, string> = { 'X-Raynlens-Key': 'K7QM-2XPF' }) =>
+    (await ask(JSON.stringify({ cars }), headers, `http://127.0.0.1:${port}`)).status;
+  try {
+    // A list: every card says its run number and its lane, or it is none; one car's own page was opened before.
+    assert.equal(await send([card(900_001), card(900_002, { damage: ['Front End'] }), card(900_003, { lane: null }), card(900_004, { run: null })]), 200);
+    // A car's own page, with the cars shown under it; and the room, with the one on its block.
+    assert.equal(await send([card(900_005, { damage: [], sale }), card(900_004)]), 200);
+    assert.equal(await send([card(900_005, { room: true }), card(900_003, { room: true, damage: [] })]), 200);
+    assert.deepEqual(heard, [[900_001, 900_002], [900_004], []]);
+    assert.equal(await send([card(900_001)], {}), 401);
+    assert.equal(heard.length, 3);
+  } finally {
+    halls.stop();
+    await locked.close();
+    own.close();
+  }
+});

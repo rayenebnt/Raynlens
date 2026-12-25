@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { cx, lotHref, useApp } from '../lib/app';
 import { atMaxBid, CAR_BY_ID, expectsNow, hallOver, isNoBid, isOpening, isUsual, isValued, maxBidOf, type Car, type Hall, type House } from '../lib/data';
 import { useAhead } from '../lib/details';
-import { blockId, hallNow, lanesNow, pauseNow, placeOf, saleLanes, useHalls, type HallNow, type HallPause, type Halls } from '../lib/halls';
+import { blockId, hallNow, lanesNow, pauseNow, placeOf, reachedBy, saleLanes, useHalls, type HallNow, type HallPause, type Halls } from '../lib/halls';
 import { branchText, houseShort, priceKey } from '../lib/house';
 import { carsOfSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
@@ -146,8 +146,9 @@ function comingOf(state: HallNow, cars: Car[]): Coming[] {
       const key = `${state.house}-${num}`;
       return { key, car: CAR_BY_ID.get(key) ?? null, run: state.run + i + 1, n: i + 1 };
     });
+  const from = reachedBy(state);
   return cars
-    .flatMap((car) => (car.hall?.run && car.hall.run > state.run && car.hall.done === null ? [{ key: car.id, car, run: car.hall.run, n: car.hall.run - state.run }] : []))
+    .flatMap((car) => (car.hall?.run && car.hall.run > from && car.hall.done === null ? [{ key: car.id, car, run: car.hall.run, n: car.hall.run - from }] : []))
     .sort((a, b) => a.n - b.n)
     .slice(0, NEXT_ROWS);
 }

@@ -458,7 +458,7 @@ function HallBox({ car }: { car: Car }) {
           <small className="num">
             {h.undated ? t('h.undated') : when}
             {h.run && now < hallOver(h) && place?.is !== 'now' && place?.is !== 'past' ? ` · ${t('h.runOf', { n: h.run })}` : ''}
-            {h.run && h.lane && now < hallOver(h) && place?.is !== 'next' && place?.is !== 'past' ? ` · ${t('hb.lane', { lane: h.lane.toUpperCase() })}` : ''}
+            {h.lane && now < hallOver(h) && place?.is !== 'next' && place?.is !== 'past' ? ` · ${t('hb.lane', { lane: h.lane.toUpperCase() })}` : ''}
           </small>
         </dd>
       </div>

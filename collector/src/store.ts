@@ -308,11 +308,13 @@ CREATE TABLE IF NOT EXISTS hall_cars (
   green INTEGER,                        -- 1: the hall's light was green; 0: it was not; null when nobody saw it
   green_bid INTEGER,                    -- AED: the highest bid as it turned green; null when that was not seen
   lane TEXT,                            -- the lane whose block it was on ("a"); null where the sale names none, or not seen there
+  given INTEGER,                        -- the run number its house gives it, when it proved not to be its place; else null
   at TEXT NOT NULL,                     -- UTC: when one of these last changed
   PRIMARY KEY (house, sale, car)
 );
 CREATE INDEX IF NOT EXISTS hall_cars_at ON hall_cars(house, at);
 -- The sales seen to end in the hall: their last car had come up, and nothing was said of them any more (../server/src/halls.ts).
+-- Those seen to go on close to the end they were given, or past it: under way until then.
 CREATE TABLE IF NOT EXISTS hall_ends (
   house TEXT NOT NULL,
   sale INTEGER NOT NULL,
@@ -521,6 +523,8 @@ export interface HallCar {
   greenBid: number | null;
   /** Of a sale on several lanes at once, the one whose block it was on ("a"). Null when the sale names none, or nobody saw it. */
   lane: string | null;
+  /** The run number its house gives it, when it proved not to be its place (view.ts HallSale.given). */
+  given?: number | null;
 }
 
 /** A sale as kept: as its page gave it last, and its run list's path and rows when one was read. */
@@ -648,6 +652,7 @@ export function openStore(path: string) {
   addColumn('hall_cars', 'green', 'INTEGER');
   addColumn('hall_cars', 'green_bid', 'INTEGER');
   addColumn('hall_cars', 'lane', 'TEXT');
+  addColumn('hall_cars', 'given', 'INTEGER');
   // Each Marhaba car's sale as its page gave it last, for the cars read before their passes were kept.
   db.exec(`INSERT OR IGNORE INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at)
     SELECT id, sale_day, sale_id, json_extract(car, '$.startBid'), json_extract(car, '$.prebid'), first_seen_at, read_at
@@ -793,6 +798,7 @@ export function openStore(path: string) {
         seen_at = excluded.seen_at, changed_at = excluded.changed_at, page_at = excluded.page_at`),
     aqShown: db.prepare('SELECT car, page_at FROM aq_cars WHERE sale_at >= ? ORDER BY sale_at, lot'),
     lastAqSeen: db.prepare('SELECT max(seen_at) AS at FROM aq_cars'),
+    aqSeen: db.prepare('SELECT lot, seen_at AS at FROM aq_cars WHERE sale_at = ?'),
     aqPhoto: db.prepare(`SELECT json_extract(car, '$.photo') AS photo FROM aq_cars WHERE lot = ?`),
     saveAqRun: db.prepare('INSERT INTO aq_runs (lot, sale_at, start_bid) VALUES (?, ?, ?) ON CONFLICT(lot, sale_at) DO UPDATE SET start_bid = excluded.start_bid'),
     dropAqRun: db.prepare('DELETE FROM aq_runs WHERE lot = ? AND sale_at >= ?'),
@@ -808,8 +814,8 @@ export function openStore(path: string) {
         changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at`),
     plShown: db.prepare('SELECT car, bid_at, page_at FROM pl_cars WHERE ends_at >= ? ORDER BY ends_at, id'),
     lastPlSeen: db.prepare('SELECT max(seen_at) AS at FROM pl_cars'),
-    saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, bid, green, green_bid, lane, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
-    hallCars: db.prepare('SELECT sale, car, run, up, done, bid, green, green_bid AS greenBid, lane FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
+    saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, bid, green, green_bid, lane, given, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    hallCars: db.prepare('SELECT sale, car, run, up, done, bid, green, green_bid AS greenBid, lane, given FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
     saveHallEnd: db.prepare('INSERT OR REPLACE INTO hall_ends (house, sale, over) VALUES (?, ?, ?)'),
     dropHallEnd: db.prepare('DELETE FROM hall_ends WHERE house = ? AND sale = ?'),
     hallEnds: db.prepare('SELECT sale, over FROM hall_ends WHERE house = ?'),
@@ -1664,6 +1670,11 @@ export function openStore(path: string) {
       return (q.lastAqSeen.get() as { at: string | null }).at;
     },
 
+    /** When each car of its sale that starts then was last read, on whichever page of its site: by their lot numbers. */
+    aqSeenAt(sale: string): Map<number, string> {
+      return new Map((q.aqSeen.all(sale) as unknown as { lot: number; at: string }[]).map((r) => [r.lot, r.at]));
+    },
+
     /**
      * Keeps the sales the calendar of Al Qaryah announces: from its first day to its last, a sale it does not give any more is
      * called off. An hour known is not lost when the calendar comes back without it. Says whether anything changed.
@@ -1739,7 +1750,7 @@ export function openStore(path: string) {
     saveHallCars(house: string, cars: HallCar[], at: string): void {
       db.exec('BEGIN');
       try {
-        for (const c of cars) q.saveHallCar.run(house, c.sale, c.car, c.run, c.up, c.done, c.bid, c.green === null ? null : Number(c.green), c.greenBid, c.lane, at);
+        for (const c of cars) q.saveHallCar.run(house, c.sale, c.car, c.run, c.up, c.done, c.bid, c.green === null ? null : Number(c.green), c.greenBid, c.lane, c.given ?? null, at);
         db.exec('COMMIT');
       } catch (err) {
         db.exec('ROLLBACK');
@@ -1753,13 +1764,13 @@ export function openStore(path: string) {
       return rows.map((r) => ({ ...r, green: r.green === null ? null : r.green === 1 }));
     },
 
-    /** A house's sale was seen to end in its hall, at that time (UTC); null: it goes on after all. */
+    /** A house's sale was seen to end in its hall, at that time (UTC), or goes on until then at least; null: as its house says. */
     saveHallEnd(house: string, sale: number, over: string | null): void {
       if (over === null) q.dropHallEnd.run(house, sale);
       else q.saveHallEnd.run(house, sale, over);
     },
 
-    /** When each of a house's sales was seen to end in its hall (UTC), by sale. */
+    /** When each of a house's sales was seen to end in its hall (UTC), or until when it goes on at least, by sale. */
     hallEnds(house: string): Map<number, string> {
       return new Map((q.hallEnds.all(house) as unknown as { sale: number; over: string }[]).map((r) => [r.sale, r.over]));
     },

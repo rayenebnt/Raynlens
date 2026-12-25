@@ -17,7 +17,7 @@ import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AqRun, AwShownCar, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallOverAt, hallSalesOf, hallSeen, lotView, mhSaleOver, mhShownLots, plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots,
+  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallOverAt, hallSalesOf, hallSeen, lotView, mhShownLots, plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots,
   repairBookOf, repairPricesOf, saleEnded, saleSeen, tenderSalesOf,
 } from '../../collector/src/view.ts';
 import type { SeenInHall, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
@@ -361,7 +361,7 @@ export function createFeed(
         .flatMap((house) =>
           ((house === 'mh' ? mh : aq)?.sales ?? []).map(({ id, at, endsAt, branch, cars, shown }) => ({ house, id, at, endsAt, branch, cars: cars ?? shown })),
         )
-        .filter((s) => mhSaleOver(s, s.at) > at && !ends[s.house].has(s.id))
+        .filter((s) => hallOverAt({ at: s.at, endsAt: s.endsAt, over: ends[s.house].get(s.id) }) > at)
         .sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
     },
 
@@ -385,7 +385,7 @@ export function createFeed(
         const sale = saleSeen(was, c);
         const v = { ...lot!, sale };
         if (!put(v)) return [];
-        const same = sale.run === was.run && sale.up === was.up && sale.done === was.done && sale.green === was.green && sale.greenBid === was.greenBid && sale.lane === was.lane;
+        const same = (['run', 'given', 'up', 'done', 'green', 'greenBid', 'lane'] as const).every((k) => sale[k] === was[k]);
         if (!sale.bid || sale.bid === was.bid || !same) return [v];
         emit({ type: 'hallbid', id, bid: sale.bid });
         return [];
@@ -394,8 +394,8 @@ export function createFeed(
       else if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
     },
 
-    /** A house's sale was seen to end in its hall (halls.ts), at that time (UTC), as the store knows it too: its cars close. Null:
-     *  it goes on after all, and they open again. */
+    /** A house's sale was seen to end in its hall (halls.ts), at that time (UTC), as the store knows it too: its cars close. Null, or
+     *  a time to come: it goes on after all, and they open again. */
     hallEnd(house: 'mh' | 'aq', sale: number, over: string | null): void {
       const at = Date.parse(now());
       const changed = this.hallCars(house)
@@ -426,9 +426,10 @@ export function createFeed(
       }
       const runs = keep ? store.aqRuns() : new Map<number, AqRun[]>();
       const inHall: SeenInHall = keep ? hallSeen(store, 'aq', at.getTime()) : new Map();
+      const ends = store.hallEnds('aq');
       return seen.flatMap((car) => {
         // On a page after its last known sale, and the page does not say the next one: on offer, without a date.
-        const c = car.sale && mhSaleOver(null, car.sale.at) <= at.getTime() ? { ...car, sale: null } : car;
+        const c = car.sale && aqOverAt(car.sale.at, ends) <= at.getTime() ? { ...car, sale: null } : car;
         const v = aqLotView(c, index, book, at, aqPassesOf(c, runs, inHall));
         return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
       });

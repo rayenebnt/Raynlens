@@ -1341,3 +1341,374 @@ test('the lane as a room writes it, and the lanes of a sale by their cars', () =
   // A house with one lane: every car is of it.
   assert.equal(inLane({ lane: null, run: null }, { lane: null, from: null, to: null }), true);
 });
+
+// ---------------------------------------------------------------- run numbers not to be believed
+
+/** Al Qaryah's sale as its list gives it: runs 1 to 20 on the first lane, but 14, which nobody has, and 41 to 60 on the second. */
+const listOf = (...more: AqCar[]): AqCar[] => [
+  ...Array.from({ length: 20 }, (_, i) => i + 1).filter((run) => run !== 14).map((run) => aqCar(900_000 + run, run, undefined, 'a')),
+  ...Array.from({ length: 20 }, (_, i) => i + 41).map((run) => aqCar(900_000 + run, run, undefined, 'b')),
+  ...more,
+];
+/** Two cars its list gives the number of another one: on its lane, and on the other. */
+const TWIN = aqCar(900_103, 3, ['FORD', 'Edge', 2019], 'a');
+const STRAY = aqCar(900_109, 9, ['KIA', 'Sportage', 2020], 'b');
+
+/** The place of a car in that sale: its run number, or the one its list gives it in brackets, its lane, and whether it is over. */
+const placesOf = ({ feed }: { feed: ReturnType<typeof createFeed> }) => (lot: number) => {
+  const s = feed.lot(`aq-${lot}`)!.sale!;
+  return `${s.run ?? `(${s.given})`} ${s.lane ?? '?'}${s.done ? ' over' : ''}${s.up && !s.done ? ' up' : ''}`;
+};
+/** Each lane goes on by a car a minute, up to these runs. */
+const goOn = (clock: { at: number }, halls: ReturnType<typeof createHalls>, a: [from: number, to: number], b: [from: number, to: number]) => {
+  const blocks = (n: number) => [onA(Math.min(a[0] + n, a[1])), onB(Math.min(b[0] + n, b[1]))];
+  for (let n = 0; n <= Math.max(a[1] - a[0], b[1] - b[0]); n++) {
+    clock.at += MIN;
+    halls.report('aq', blocks(n));
+    clock.at += 6_000;
+    halls.check();
+  }
+};
+
+test('two cars under one number: one comes up at it, the other is still to come, wherever the hall is', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN, STRAY), BEFORE));
+  const all = make();
+  let place = placesOf(all);
+  goOn(clock, all.halls, [1, 2], [41, 42]);
+  // The one numbered as a car of the other lane has no place on its own. The first two are both to come at theirs.
+  assert.deepEqual([900_009, 900_109, 900_003, 900_103].map(place), ['9 a', '(9) b', '3 a', '3 a']);
+  goOn(clock, all.halls, [3, 3], [43, 43]);
+  assert.deepEqual([900_003, 900_103].map(place), ['3 a up', '(3) a']);
+  goOn(clock, all.halls, [4, 9], [44, 46]);
+  assert.deepEqual([900_003, 900_103, 900_109, 900_005].map(place), ['3 a over', '(3) a', '(9) b', '5 a over']);
+
+  // Neither has a place after the server starts again.
+  all.halls.stop();
+  const again = make();
+  place = placesOf(again);
+  assert.deepEqual([900_103, 900_109].map(place), ['(3) a', '(9) b']);
+  // It comes up at the number nobody had: the car of that name, though another one has the next place.
+  goOn(clock, again.halls, [10, 13], [47, 50]);
+  clock.at += MIN;
+  again.halls.report('aq', [aqBlock(14, null, 'Ford Edge', 2019, { lane: 'a' }), onB(50)]);
+  assert.deepEqual(siteOf(again).lanes()[1], ['a', 14, 900_103, false]);
+  goOn(clock, again.halls, [15, 16], [51, 52]);
+  assert.deepEqual([900_103, 900_109, 900_009].map(place), ['14 a over', '(9) b', '9 a over']);
+  again.halls.stop();
+  store.close();
+});
+
+test('a car whose number was set aside, and another of its name with a place of its own', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN, aqCar(900_116, 16, ['FORD', 'Edge', 2019], 'a')).filter((c) => c.lot !== 900_016), BEFORE));
+  const all = make();
+  goOn(clock, all.halls, [2, 13], [41, 52]);
+  clock.at += MIN;
+  all.halls.report('aq', [aqBlock(14, null, 'Ford Edge', 2019, { lane: 'a' })]);
+  assert.deepEqual(siteOf(all).lanes()[1], ['a', 14, 900_103, false]);
+  all.halls.stop();
+  store.close();
+});
+
+test('its house gives another number to a car whose own was set aside: that is its place', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN), BEFORE));
+  const all = make();
+  goOn(clock, all.halls, [3, 8], [41, 46]);
+  assert.equal(placesOf(all)(900_103), '(3) a');
+  all.feed.estimate([TWIN], true);
+  assert.equal(placesOf(all)(900_103), '(3) a', 'read again as it was');
+  all.feed.estimate([{ ...TWIN, run: 14 }], true);
+  assert.equal(placesOf(all)(900_103), '14 a');
+  goOn(clock, all.halls, [9, 13], [47, 50]);
+  assert.equal(placesOf(all)(900_103), '14 a');
+  goOn(clock, all.halls, [15, 18], [51, 52]);
+  assert.equal(placesOf(all)(900_103), '14 a over', 'the hall went past it');
+  all.halls.stop();
+  store.close();
+});
+
+/** The lots of a list of the cars to come: those of the first lane from this run on, those of the second, and others. */
+const listFrom = (a: number, b: number, ...more: number[]) =>
+  listOf().flatMap(({ lot, run }) => (run! >= (run! < 41 ? a : b) ? [lot] : [])).concat(more);
+
+test('the list of the cars to come: those it still shows well after their number come later, those it no longer shows are over', () => {
+  // A car whose lane nobody has said, between the two; and the hall is followed from the middle of the sale on.
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN, STRAY, aqCar(900_030, 30)), BEFORE));
+  const all = make();
+  const { halls, log } = all;
+  const place = placesOf(all);
+  const cars = [900_003, 900_103, 900_008, 900_012, 900_042, 900_044, 900_030];
+  goOn(clock, halls, [10, 10], [45, 45]);
+  const before = ['3 a over', '3 a over', '8 a', '12 a', '42 b', '44 b', '30 ?'];
+  assert.deepEqual(cars.map(place), before);
+
+  // The few cards under a car's page, or a list of one make: not all the cars to come.
+  halls.listed([900_103, 900_011, 900_012, 900_047]);
+  clock.at += 6_000;
+  halls.check();
+  assert.deepEqual(cars.map(place), before);
+
+  // The whole list, in two requests: nothing is read before the last one is here.
+  const list = listFrom(11, 46, 900_103, 900_109).filter((lot) => lot !== 900_012);
+  halls.listed(list.slice(0, 15));
+  clock.at += 3_000;
+  halls.check();
+  halls.listed(list.slice(15));
+  clock.at += 3_000;
+  halls.check();
+  assert.deepEqual(cars.map(place), before);
+  clock.at += 3_000;
+  halls.check();
+  // The twelfth one was withdrawn: the list has all the others. The hall will tell, as it goes past it.
+  assert.deepEqual(cars.map(place), ['3 a over', '(3) a', '8 a over', '12 a', '42 b over', '44 b over', '30 ? over']);
+  assert.equal(log.at(-1), 'halls: the aq sale 20261218: by its list of the cars to come, 1 come later than their number says, 7 are over');
+  assert.deepEqual(siteOf(all).lanes(), [['b', 45, 900_045, false], ['a', 10, 900_010, false]]);
+
+  // A page left open since, sent once more: the lane has gone on, and the cars it shows from then on are over.
+  goOn(clock, halls, [11, 19], [46, 54]);
+  assert.deepEqual([900_103, 900_011, 900_015, 900_018].map(place), ['(3) a', '11 a over', '15 a over', '18 a over']);
+  halls.listed(list);
+  clock.at += 6_000;
+  halls.check();
+  assert.deepEqual([900_103, 900_011, 900_015, 900_018, 900_020].map(place), ['(3) a', '11 a over', '15 a over', '18 a over', '20 a']);
+  halls.stop();
+  store.close();
+});
+
+test('a list read in part: nothing is said of the cars the extension may have kept to itself, nor of those a filter hides', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN, STRAY, aqCar(900_030, 30)), BEFORE));
+  const all = make();
+  const { feed, halls } = all;
+  const place = placesOf(all);
+  // As the server takes it (web.ts estimate): the cars are kept, then the list is read once it is all here.
+  const open = (lots: number[]) => {
+    feed.estimate(listOf(TWIN, STRAY).filter((c) => lots.includes(c.lot)), true);
+    halls.listed(lots);
+    clock.at += 6_000;
+    halls.check();
+  };
+  goOn(clock, halls, [10, 10], [45, 45]);
+  const cars = [900_103, 900_008, 900_012, 900_042, 900_044, 900_030];
+  const before = ['3 a over', '8 a', '12 a', '42 b', '44 b', '30 ?'];
+  assert.deepEqual(cars.map(place), before);
+
+  // Three cars were read on their own pages, five minutes ago: the list that shows them too comes without them.
+  feed.estimate([TWIN, aqCar(900_012, 12, undefined, 'a'), aqCar(900_044, 44, undefined, 'b')], true);
+  clock.at += 5 * MIN;
+  halls.report('aq', [onA(10), onB(45)]);
+  open(listFrom(11, 46, 900_109).filter((lot) => lot !== 900_012));
+  assert.deepEqual(cars.map(place), ['3 a over', '8 a over', '12 a', '42 b over', '44 b', '30 ? over']);
+  // Later on, it has all it shows: one of the three is on it, whose number is not its place, and the two others are not.
+  clock.at += 13 * MIN;
+  halls.report('aq', [onA(10), onB(45)]);
+  open(listFrom(11, 46, 900_103, 900_109).filter((lot) => lot !== 900_012));
+  assert.deepEqual(cars.map(place), ['(3) a', '8 a over', '12 a', '42 b over', '44 b over', '30 ? over']);
+
+  // A quarter of the cars hidden: those to come still are, with a place or without one.
+  clock.at += 13 * MIN;
+  halls.report('aq', [onA(10), onB(45)]);
+  open(listFrom(13, 49, 900_109));
+  assert.deepEqual([900_103, 900_109, 900_011, 900_046, 900_048].map(place), ['(3) a', '(9) b', '11 a', '46 b', '48 b']);
+  halls.stop();
+  store.close();
+});
+
+test('two cars under a number still ahead, and the list has one of them only: the other was withdrawn', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(aqCar(900_117, 17, ['KIA', 'Sportage', 2020], 'a')), BEFORE));
+  const all = make();
+  goOn(clock, all.halls, [10, 10], [45, 45]);
+  all.halls.listed(listFrom(11, 46));
+  goOn(clock, all.halls, [11, 11], [46, 46]);
+  assert.deepEqual([900_017, 900_117].map(placesOf(all)), ['17 a', '17 a over']);
+  goOn(clock, all.halls, [12, 18], [47, 50]);
+  assert.deepEqual([900_017, 900_117].map(placesOf(all)), ['17 a over', '17 a over']);
+  all.halls.stop();
+  store.close();
+});
+
+test('a car left aside at its turn is to come later, as the list says, and one the hall only seemed to pass has its place', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(), BEFORE));
+  const all = make();
+  const { halls } = all;
+  const place = placesOf(all);
+  goOn(clock, halls, [4, 6], [41, 42]);
+  // The seventh one does not come up in its turn; a page shows an old car for a while, far ahead.
+  goOn(clock, halls, [8, 12], [43, 45]);
+  assert.deepEqual([900_007, 900_005].map(place), ['7 a over', '5 a over']);
+  const listed = () => {
+    halls.listed(listFrom(13, 46, 900_007));
+    clock.at += 6_000;
+    halls.check();
+  };
+  listed();
+  assert.deepEqual([900_007, 900_005].map(place), ['(7) a', '5 a over']);
+  // Called back, with its own number: the car it is, and the lane has come no less far.
+  clock.at += MIN;
+  halls.report('aq', [onA(7, { age: 11_000 })]);
+  assert.deepEqual(halls.now().map((x) => [x.lane, x.run, x.id, x.reached]), [['b', 45, 900_045, undefined], ['a', 7, 900_007, 12]]);
+  goOn(clock, halls, [13, 13], [46, 46]);
+  assert.deepEqual(halls.now().map((x) => [x.lane, x.run, x.id, x.reached]), [['b', 46, 900_046, undefined], ['a', 13, 900_013, undefined]]);
+  assert.equal(place(900_007), '7 a over');
+
+  // A room at the nineteenth by mistake, then back: three cars in a row are its way again.
+  clock.at += MIN;
+  halls.report('aq', [onA(19, { age: 11_000 })]);
+  clock.at += 6_000;
+  halls.check();
+  assert.equal(place(900_015), '15 a over');
+  clock.at += MIN;
+  halls.report('aq', [onA(15, { age: 11_000 })]);
+  assert.deepEqual([halls.now()[1]!.run, halls.now()[1]!.reached], [15, 19]);
+  goOn(clock, halls, [16, 17], [46, 46]);
+  assert.deepEqual([halls.now()[1]!.run, halls.now()[1]!.reached], [17, undefined]);
+  halls.stop();
+  store.close();
+});
+
+test('the list opened just before the room says what is to come there too; an older one no longer does', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN, STRAY), BEFORE));
+  const all = make();
+  const { halls } = all;
+  const place = placesOf(all);
+  halls.listed(listFrom(10, 45, 900_103, 900_109));
+  quiet(clock, halls, 2 * MIN);
+  assert.deepEqual([900_103, 900_008, 900_042].map(place), ['3 a', '8 a', '42 b'], 'where the sale stands is not known');
+  halls.report('aq', [onA(10)]);
+  quiet(clock, halls, 20_000);
+  assert.deepEqual([900_103, 900_008, 900_042].map(place), ['(3) a', '8 a over', '42 b']);
+  // The other lane is followed after a while: that list is old.
+  for (let i = 0; i < 10; i++) {
+    clock.at += MIN;
+    halls.report('aq', [onA(10)]);
+    halls.check();
+  }
+  halls.report('aq', [onB(45)]);
+  quiet(clock, halls, 20_000);
+  assert.deepEqual([900_042, 900_044].map(place), ['42 b', '44 b']);
+  halls.stop();
+  store.close();
+});
+
+test('lanes that each count their cars from one: two of the same number are no twins', () => {
+  const each = (lane: string, from: number) => Array.from({ length: 12 }, (_, i) => aqCar(from + i + 1, i + 1, undefined, lane));
+  const { store, clock, make } = hallOf((s) => s.keepAqCars([...each('a', 900_000), ...each('b', 900_100)], BEFORE));
+  const all = make();
+  const place = placesOf(all);
+  for (let run = 1; run <= 8; run++) {
+    clock.at += MIN;
+    all.halls.report('aq', [onA(run, { lot: 900_000 + run }), onB(1, { lot: 900_101 })]);
+    clock.at += 6_000;
+    all.halls.check();
+  }
+  assert.deepEqual([900_002, 900_008, 900_102, 900_108].map(place), ['2 a over', '8 a up', '2 b', '8 b']);
+  all.halls.listed([...each('a', 900_000).slice(8), ...each('b', 900_100).slice(1)].map((c) => c.lot));
+  clock.at += 6_000;
+  all.halls.check();
+  assert.deepEqual([900_102, 900_108, 900_109].map(place), ['2 b', '8 b', '9 b']);
+  all.halls.stop();
+  store.close();
+});
+
+test('the server starts again on a sale followed first without its lanes, then with them: the lanes alone are left', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(twoLanes(false), BEFORE));
+  const { halls } = make();
+  halls.report('aq', [aqBlock(2, null, undefined, undefined, { lane: null })]);
+  clock.at += 6_000;
+  halls.check();
+  clock.at += MIN;
+  halls.report('aq', [onA(3), onB(44)]);
+  clock.at += 6_000;
+  halls.check();
+  halls.stop();
+  const again = make();
+  assert.deepEqual(siteOf(again).lanes(), [['b', 44, 900_044, true], ['a', 3, 900_003, true]]);
+  again.halls.stop();
+  store.close();
+});
+
+test('the lanes of a sale some of whose cars have a number of the other one', () => {
+  const cars = (from: number, to: number, lane: string | null) => Array.from({ length: to - from + 1 }, (_, i) => ({ lane, run: from + i }));
+  const lanes = (...more: { lane: string; run: number }[]) => lanesOf([...cars(1, 60, 'a'), ...cars(61, 90, 'b'), ...more]).map((l) => [l.lane, l.from, l.to]);
+  assert.deepEqual(lanes(), [['a', null, 60], ['b', 61, null]]);
+  assert.deepEqual(lanes({ lane: 'b', run: 9 }, { lane: 'a', run: 77 }, { lane: 'a', run: 400 }), [['a', null, 60], ['b', 61, null]]);
+  // Whatever the cars left: the few of the first lane still known, and the car on its block.
+  assert.deepEqual(
+    lanesOf([...cars(58, 60, 'a'), ...cars(61, 90, 'b'), { lane: 'b', run: 9 }], [{ lane: 'a', run: 57 }]).map((l) => [l.lane, l.from, l.to]),
+    [['a', null, 60], ['b', 61, null]],
+  );
+  // The numbers nobody has between the two are of neither.
+  assert.deepEqual(lanesOf([...cars(1, 30, 'a'), ...cars(41, 60, 'b'), { lane: 'b', run: 9 }]).map((l) => [l.lane, l.from, l.to]), [['a', null, 30], ['b', 41, null]]);
+  // Three lanes; and lanes that each count their own cars from one, whose numbers then tell nothing.
+  assert.deepEqual(lanesOf([...cars(1, 9, 'a'), ...cars(10, 19, 'b'), ...cars(20, 29, 'c')]).map((l) => [l.lane, l.from, l.to]), [['a', null, 9], ['b', 10, 19], ['c', 20, null]]);
+  assert.deepEqual(lanesOf([...cars(1, 40, 'b'), ...cars(1, 40, 'a')]).map((l) => [l.lane, l.from, l.to]), [['a', 1, 0], ['b', 1, 0]]);
+});
+
+test('a sale whose cars still come up at the end it was given: it goes on, until they no longer do', () => {
+  const HOUR = 60 * MIN;
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(twoLanes(), BEFORE), START + 8 * HOUR);
+  const { feed, halls, log } = make();
+  const state = (f = feed) => [f.lot('aq-900008')!.status, f.lot('aq-900008')!.sale!.over ?? null, f.hallSales().length];
+  halls.report('aq', [onA(2), onB(42)]);
+  clock.at = START + 8 * HOUR + 50 * MIN;
+  halls.report('aq', [onA(3), onB(42)]);
+  assert.deepEqual(state(), ['open', null, 1], 'nothing to say yet');
+  // The same car for half an hour; then the next one, less than an hour before the end.
+  clock.at = START + 9 * HOUR + 20 * MIN;
+  halls.report('aq', [onA(3, { age: 30 * MIN }), onB(42, { age: 80 * MIN })]);
+  assert.deepEqual(state(), ['open', null, 1]);
+  halls.report('aq', [onA(4)]);
+  const until = new Date(START + 11 * HOUR + 20 * MIN).toISOString();
+  assert.deepEqual(state(), ['open', until, 1]);
+  assert.equal(log.at(-1), `halls: the aq sale 20261218 still goes on at its run 4, until ${until} at least`);
+  // Said once, not at every car.
+  clock.at += 10 * MIN;
+  halls.report('aq', [onA(5), onB(43)]);
+  assert.deepEqual(state(), ['open', until, 1]);
+
+  // Past its usual end, both lanes are followed, by a server that has just started too; and a car read again is still in that sale.
+  clock.at = START + 10 * HOUR + 10 * MIN;
+  halls.report('aq', [onA(5, { age: 40 * MIN }), onB(43, { age: 40 * MIN })]);
+  halls.check();
+  assert.deepEqual(halls.now().map((x) => [x.lane, x.run, x.lost]), [['b', 43, false], ['a', 5, false]]);
+  halls.stop();
+  const again = make();
+  assert.deepEqual(state(again.feed), ['open', until, 1]);
+  assert.equal(again.feed.estimate([twoLanes()[7]!], true)[0]!.sale!.undated, undefined);
+  assert.equal(again.halls.report('aq', [onA(6)]), 1);
+  assert.deepEqual(state(again.feed), ['open', until, 1], 'the first car after a silence does not put it off');
+
+  // Nobody comes up any more: it is over then.
+  clock.at = Date.parse(until) - MIN;
+  again.halls.report('aq', [onA(6, { age: 50 * MIN })]);
+  again.halls.check();
+  assert.deepEqual(again.halls.now().map((x) => [x.lane, x.run, x.lost]), [['b', 43, true], ['a', 6, false]]);
+  clock.at = Date.parse(until) + 1_000;
+  again.halls.check();
+  again.feed.refresh();
+  assert.deepEqual([again.halls.now(), ...state(again.feed)], [[], 'closed', until, 0]);
+  assert.equal(again.halls.report('aq', [onA(7)]), 0);
+  again.halls.stop();
+  store.close();
+});
+
+test('a sale seen to end past the end it was given, whose room then goes on', () => {
+  const HOUR = 60 * MIN;
+  // Marhaba's: its room lists nobody after its third and last car.
+  const { store, clock, make } = hallOf((s) => saleOf(s, 1874, [car(1, 2016, 'NISSAN', 'ROGUE'), car(2, 2014, 'TOYOTA', 'CAMRY'), car(3, 2019, 'HONDA', 'CIVIC')], { '1': 1, '2': 2, '3': 3 }, undefined, 3), START + 9 * HOUR + 30 * MIN);
+  const { feed, halls } = make();
+  const over = () => feed.lot('mh-3')!.sale!.over ?? null;
+  halls.report('mh', [block(1, 'NISSAN ROGUE', 2016, 0, { next: [2, 3], whole: true })]);
+  clock.at += 20 * MIN;
+  halls.report('mh', [block(2, 'TOYOTA CAMRY', 2014, 0, { next: [3], whole: true })]);
+  const until = new Date(clock.at + 2 * HOUR).toISOString();
+  assert.equal(over(), until);
+  clock.at += 40 * MIN;
+  halls.report('mh', [block(3, 'HONDA CIVIC', 2019)]);
+  const last = clock.at;
+  quiet(clock, halls, ENDED_MS + 20_000);
+  assert.deepEqual([over(), feed.lot('mh-3')!.status, halls.now()], [new Date(last).toISOString(), 'closed', []]);
+  // One more car, though the usual end is past: it goes on, as long as before.
+  halls.report('mh', [block(4, 'KIA RIO', 2020)]);
+  assert.deepEqual([over(), feed.lot('mh-3')!.status, halls.now().map((x) => x.run)], [until, 'open', [4]]);
+  halls.stop();
+  store.close();
+});

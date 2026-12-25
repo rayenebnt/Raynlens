@@ -32,6 +32,11 @@ export interface HallSale {
   run: number | null;
   /** Al Qaryah sells on several lanes at once: the one the car goes to ("a", "b"), when it is known. */
   lane?: string;
+  /**
+   * The run number its house gives it, when it proved not to be its place (server/src/halls.ts): another car came up at it, or the
+   * hall was past it while the house still had the car to come. `run` is then null, until it comes up.
+   */
+  given?: number;
   /** Cars in the sale. */
   cars: number | null;
   /** AED: the starting price the house sets, and the highest bid placed online before the sale; null when none. */
@@ -66,7 +71,8 @@ export interface HallSale {
    * saw it.
    */
   done?: string;
-  /** UTC: when the sale was seen to end in its hall, its last car having come up. Absent before, and when nobody saw it. */
+  /** UTC: when the sale was seen to end in its hall, its last car having come up; or, its cars still coming up close to its end or
+   *  past it, until when it goes on at least. Absent otherwise. */
   over?: string;
 }
 
