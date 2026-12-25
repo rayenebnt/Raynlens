@@ -102,12 +102,15 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
             {say('sale.metaAll', { ea: 'sale.meta', mh: 'sale.metaMh', aw: 'sale.metaAw', aq: 'sale.metaAq', pl: 'sale.metaPl' })}
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
-          <p className={cx('shead__data', state === 'lost' && 'is-lost')}>
-            <span>
-              <DataLine house={one} cars={cars} />
-            </span>
-            {state !== 'file' && <LiveRoom />}
-          </p>
+          {/* A sale that is over: nothing arrives for it any more. */}
+          {!ended && (
+            <p className={cx('shead__data', state === 'lost' && 'is-lost')}>
+              <span>
+                <DataLine house={one} cars={cars} />
+              </span>
+              {state !== 'file' && <LiveRoom />}
+            </p>
+          )}
         </div>
         {/* How many cars, and when the next one closes: the count by verdict is the groups' own, below. */}
         <dl className="stats">
