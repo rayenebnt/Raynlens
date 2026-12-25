@@ -11,7 +11,7 @@ export function start(root: HTMLElement, lang: Lang, words: Words): void {
   addWords(lang, words);
   createRoot(root).render(
     <StrictMode>
-      <App />
+      <App lang={lang} />
     </StrictMode>,
   );
 }

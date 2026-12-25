@@ -5,6 +5,7 @@ import { ACCOUNTS_ON } from '../../lib/account';
 import { EXTENSION_KEY, EXTENSION_SERVER } from '../../lib/snapshot';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isOpen, isUsual, isValued, mostOf, onSite, SOURCES, stopAt, VALUED, type Band, type Car } from '../../lib/data';
+import { keptLang } from '../../lib/lang';
 import { isLate } from '../../lib/late';
 import { useEvery, useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
@@ -70,7 +71,7 @@ export function PanelApp() {
   useEffect(() => startLive(), []);
   useEffect(() => startMotion(), []);
   return (
-    <AppProvider>
+    <AppProvider lang={keptLang()}>
       <PageCars.Provider value={usePageCars()}>
         <Panel />
       </PageCars.Provider>

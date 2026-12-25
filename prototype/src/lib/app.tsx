@@ -19,7 +19,6 @@ import { hasCriteria, NO_CRITERIA, parseCriteria, type Criteria } from './criter
 import { buyOf, gainOf, parseBuys, undoFrom, type Buys, type Resale, type StepKey } from './buys';
 import { COMPARE_KEY, parseCompare, withCar } from './compare';
 import { addWords, hasWords, isRtl, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
-import { keptLang } from './lang';
 import { readWords } from './words';
 
 // ---------------------------------------------------------------- saved preferences (may be unavailable)
@@ -312,8 +311,9 @@ interface AppValue {
 
 const Ctx = createContext<AppValue | null>(null);
 
-export function AppProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(keptLang);
+/** `lang`: the language it opens in, whose texts are there: another tab may have chosen another one since. */
+export function AppProvider({ lang: first, children }: { lang: Lang; children: ReactNode }) {
+  const [lang, setLangState] = useState<Lang>(first);
   const [watched, setWatched] = useState<ReadonlySet<string>>(
     () => {
       // Cars of an older sale are gone: a list left with none of its cars starts again from the sample.

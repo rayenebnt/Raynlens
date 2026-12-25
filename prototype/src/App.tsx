@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AppProvider, SALE_HREF, useApp, useRoute } from './lib/app';
+import type { Lang } from './lib/lang';
 import { CAR_BY_ID } from './lib/data';
 import { inHall, lotText } from './lib/house';
 import { noonOf } from './lib/sales';
@@ -25,13 +26,14 @@ import { ComparePage } from './screens/Compare';
 import { RunBand } from './screens/Run';
 import { startMotion } from './lib/motion';
 
-export function App() {
+/** `lang`: the language it opens in, whose texts are there (start.tsx). */
+export function App({ lang }: { lang: Lang }) {
   // With the Raynlens server, the bids and the lots follow the sale (lib/live.ts).
   useEffect(() => startLive(), []);
   // The small motions on what is already there (lib/motion.ts).
   useEffect(() => startMotion(), []);
   return (
-    <AppProvider>
+    <AppProvider lang={lang}>
       <Shell />
     </AppProvider>
   );
