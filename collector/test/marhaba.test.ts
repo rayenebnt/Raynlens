@@ -5,7 +5,7 @@ import type { SeenInHall } from '../src/view.ts';
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.MH_GAP_MS = '1';
 process.env.MH_PHOTO_GAP_MS = '1';
-const { dubaiDay, idOf, keptSale, listsDue, mhInRoom, pullMarhaba, readCar, readList, readSale, readSitemap } = await import('../src/marhaba.ts');
+const { dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCar, readList, readSale, readSitemap } = await import('../src/marhaba.ts');
 const { openStore } = await import('../src/store.ts');
 
 /** The page data as Next.js sends it: pieces of text pushed one by one. */
@@ -225,6 +225,21 @@ test('a reading during a sale does not change the sale', async () => {
   } finally {
     store.close();
   }
+});
+
+test('a photo as the live room shows it is the one of the car lists, from either picture server; what the room shows for want of one is none', () => {
+  for (const url of [
+    'https://cdn.marhabaauctions.com/uploads/vehicle/made-up-1.jpg', 'https://api.marhabaauctions.com/uploads/vehicle/made-up-1.jpg', 'https://cdn.marhabaauctions.com/made-up-1.jpg',
+    'https://cdn.marhabaauctions.com/uploads/vehicle/2026/12/made-up-1.jpg',
+  ])
+    assert.equal(mhPhotoIn(url), 'https://api.marhabaauctions.com/made-up-1.jpg', url);
+  assert.equal(mhPhotoIn('https://cdn.marhabaauctions.com/uploads/vehicle/made-up-2.WEBP'), 'https://api.marhabaauctions.com/made-up-2.WEBP');
+  for (const url of [
+    'https://cdn.marhabaauctions.com/uploads/public/default.jpg', 'https://api.marhabaauctions.com/uploads/public/hero.png', 'http://cdn.marhabaauctions.com/made-up-1.jpg',
+    'https://marhabaauctions.com/made-up-1.jpg', 'https://cdn.example.com/made-up-1.jpg', 'https://cdn.marhabaauctions.com.example.com/made-up-1.jpg', 'https://cdn.marhabaauctions.com/../made-up-1.jpg',
+    'https://cdn.marhabaauctions.com/made-up-1.svg', 'https://cdn.marhabaauctions.com/made-up-1.jpg?w=1', 'https://cdn.marhabaauctions.com/a%20b.jpg', 'data:image/jpeg;base64,AA', '',
+  ])
+    assert.equal(mhPhotoIn(url), null, url);
 });
 
 test('sitemaps and car numbers', () => {

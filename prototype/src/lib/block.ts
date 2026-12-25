@@ -3,7 +3,8 @@
 //
 // Raynlens lacks some cars of a sale: those the house added to it last. Such a car is never taken for another one of the same
 // name and year, whose max bid is not its own. The number of the car at the house counts first, which Marhaba's room gives
-// by its list of the cars to come, as the car leaves it (cameUp). The name alone counts only for a car whose turn it may be.
+// by its list of the cars to come, as the car leaves it (cameUp); then its photo, when it is that of one car of the sale. The name
+// alone counts only for a car whose turn it may be.
 //
 // Al Qaryah sells on several lanes at once, each with its own block: which one a car goes to is here too (inLane).
 
@@ -36,6 +37,8 @@ export interface BlockSeen {
   lot: number | null;
   /** The cars to come, by their numbers at the house; empty when the room does not list them. */
   next: readonly number[];
+  /** The only car of the sale whose photo the room shows, by its number at the house; null or absent when none is known to be. */
+  pictured?: number | null;
 }
 
 /** A car may come up so many places away from the one it had in the run order: the house changed its list. */
@@ -68,6 +71,9 @@ export function cameUp(before: readonly number[], now: readonly number[], steps:
  * By its number at the house when it is known: that car, or none. Unless that car is clearly another one: Al Qaryah's page may
  * still give the number of the car before.
  *
+ * Else by its photo: that car, whatever its place, when it has the make and the year the room gives. The house may call it at another
+ * number than the one its list gave.
+ *
  * Else by its name and year, never among the cars still to come: the one whose place it is in the run order, or whose house gives
  * it that number, a car left aside at its turn being called back with it; or the only one whose turn may have come, its place not
  * being known, or a few places away.
@@ -81,6 +87,8 @@ export function carOnBlock<C>(house: string, cars: readonly C[], of: (car: C) =>
     if (own.is.run === b.run || (house === 'mh' ? isNamed(own.is, b.name, b.year, false) : !own.is.up && isNamed(own.is, b.name, b.year))) return own.car;
   }
   const next = new Set(b.next);
+  const shown = b.pictured == null ? undefined : all.find(({ is }) => is.id === b.pictured && !next.has(is.id) && isNamed(is, b.name, b.year, false));
+  if (shown) return shown.car;
   const alike = all.filter(({ is }) => !next.has(is.id) && isNamed(is, b.name, b.year));
   const there = alike.find(({ is }) => is.run === b.run) ?? alike.find(({ is }) => is.run === null && is.given === b.run && !is.up);
   if (there) return there.car;

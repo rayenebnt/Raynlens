@@ -1,6 +1,6 @@
 // Al Qaryah's live room, read in the visitor's own browser: the car on the block of each lane it shows (its run number, which
-// is its « Sequence No », its name and year, its lot number), the highest bid, whether the seller has yet to accept it, and what
-// the car's sheet says of it: its damage first, which its card in the lists does not show. As soon as a car is sold or left aside, the room shows the next one.
+// is its « Sequence No », its name and year, its lot number, its photo), the highest bid, whether the seller has yet to accept
+// it, and what the car's sheet says of it: its damage first, which its card in the lists does not show. As soon as a car is sold or left aside, the room shows the next one.
 //
 // Its sales go on several lanes at the same time, each with its own block. The room shows one lane over the whole page, or, once
 // its reader has joined others (« Expand workspace »), a card for each, side by side.
@@ -10,8 +10,9 @@
 // room is ever touched, nor another lane joined.
 
 import { laneIn } from '../lib/block';
+import { isAqPhoto } from './aq';
 import { meterIn, word, type AqSeen } from './aq-read';
-import { isPrayer, latinDigits, roomAmount, wholeIn, type Pause, type Room } from './room';
+import { isPrayer, latinDigits, photoToTell, roomAmount, wholeIn, type Pause, type Room } from './room';
 
 const tidy = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 
@@ -111,6 +112,12 @@ function lotIn(room: Element): number | null {
   return /^\d{1,8}$/.test(lot) && Number(lot) > 0 ? Number(lot) : null;
 }
 
+/** The car's photo: over the whole page, the first of its small ones; in a card, the one it shows. Never a text beside it. */
+function photoIn(room: Element): string | null {
+  const image = room.querySelector<HTMLImageElement>(room.matches(CARD) ? '.image-box img.vehicle-carousel-image' : '.slider-thumbnail img') ?? room.querySelector<HTMLImageElement>('img.carImgZoomIn');
+  return photoToTell(image && [image.src, image.currentSrc].find(isAqPhoto));
+}
+
 /** The mark the room lays on the car's photo: red, « Under Approval », while the seller has yet to accept the highest bid; green
  *  once it is accepted. In other words than these, it says nothing. */
 function greenIn(room: Element): boolean | null {
@@ -141,6 +148,7 @@ export function readAqRooms(doc: Document): Room[] {
         lot: lotIn(room),
         name: named ? named[2] : title,
         year: named ? Number(named[1]) : null,
+        photo: photoIn(room),
         amount,
         aed: amount === null ? null : true,
         green: greenIn(room),

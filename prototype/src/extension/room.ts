@@ -2,9 +2,9 @@
 // room, its pauses, and the figures of a page, in the digits and the way of writing numbers of whoever has it open.
 
 /** A sale of a house's live room (Marhaba's, Al Qaryah's), as its page shows it: the branch its header names; the car on the
- *  block, by its run number, and its name and year as the room writes them; the highest bid; the cars it lists next (Marhaba's
- *  "Upcoming Vehicles"), in their order; and the light it shows everyone, that the highest bid wins or that the seller has yet
- *  to accept it. The amount is null when the room shows none, or in another currency than the dirham (Marhaba's sales in Oman
+ *  block, by its run number, its name and year as the room writes them, and its photo; the highest bid; the cars it lists next
+ *  (Marhaba's "Upcoming Vehicles"), in their order; and the light it shows everyone, that the highest bid wins or that the
+ *  seller has yet to accept it. The amount is null when the room shows none, or in another currency than the dirham (Marhaba's sales in Oman
  *  are in rials: `aed` false). Nothing else of the room is read: neither who bids nor the visitor's own bids, nor any price
  *  the seller wants. */
 export interface Room {
@@ -17,6 +17,9 @@ export interface Room {
   lot: number | null;
   name: string | null;
   year: number | null;
+  /** The address of the car's photo, the first of those the room shows everyone; null when it shows none. For a moment after
+   *  the car has changed, it may still be that of the one before (hall.ts). */
+  photo: string | null;
   amount: number | null;
   /** The room's amounts are in dirhams; false in another currency; null when no amount could be read. */
   aed: boolean | null;
@@ -29,6 +32,16 @@ export interface Room {
   /** The sale is paused; null while it goes on. */
   pause: Pause | null;
 }
+
+/** The photos of a car in Marhaba's room, from either of its picture servers. What stands under uploads/public/ is none: the room
+ *  shows it in place of a photo. The Raynlens server has the last word (collector/src/marhaba.ts mhPhotoIn). */
+const MH_PHOTO = /^https:\/\/(?:api|cdn)\.marhabaauctions\.com\/(?!uploads\/public\/)(?:[\w-]+\/){0,6}[\w-][\w.-]*\.(?:jpe?g|png|webp)$/i;
+export const isMhPhoto = (url: string) => MH_PHOTO.test(url);
+
+/** A chassis number: 17 letters and figures. */
+const CHASSIS = /(?<![a-z0-9])(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{17}(?![a-z0-9])/i;
+/** The address of a photo, when it may leave the page: none that holds a chassis number. */
+export const photoToTell = (url: string | null | undefined) => (url && !CHASSIS.test(url) ? url : null);
 
 /** A pause of a sale, as its room says it: for the prayer, or for another reason (the house's own words stay on its page), and
  *  when it ends, on this computer's clock (ms); null when the room gives no end. */

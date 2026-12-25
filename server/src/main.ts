@@ -49,6 +49,7 @@ const halls = createHalls({
   feed,
   store,
   log,
+  photoOf: photos.spotOfHall,
   // Marhaba puts cars in a sale until its last hour, and after: its live room shows them before anything else does.
   lacks: (house, sale, cars) => {
     if (house !== 'mh') return;

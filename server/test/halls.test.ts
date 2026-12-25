@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { AqCar } from '../../collector/src/alqaryah.ts';
-import { mhInRoom, type MhCar } from '../../collector/src/marhaba.ts';
+import { aqPhotoIn, type AqCar } from '../../collector/src/alqaryah.ts';
+import { mhInRoom, mhPhotoIn, type MhCar } from '../../collector/src/marhaba.ts';
+import { aqPhotoName, mhPhotoName } from '../../collector/src/sheets.ts';
 import { openStore, type Store } from '../../collector/src/store.ts';
 import { createFeed } from '../src/feed.ts';
 import { hallTeller, lightKeeper } from '../../prototype/src/extension/hall.ts';
-import { countdownIn, isPrayer, pauseEnd, type Pause, type Room } from '../../prototype/src/extension/room.ts';
+import { countdownIn, isMhPhoto, isPrayer, pauseEnd, photoToTell, type Pause, type Room } from '../../prototype/src/extension/room.ts';
 import { cameUp, inLane, laneIn, lanesOf, type Lane } from '../../prototype/src/lib/block.ts';
-import { blocksOf, createHalls, ENDED_MS, NEWS_MS, type Block, type HallNow } from '../src/halls.ts';
+import { blocksOf, createHalls, ENDED_MS, NEWS_MS, type Block, type HallNow, type HallOther } from '../src/halls.ts';
 
 const BEFORE = '2026-12-18T10:00:00.000Z';
 const START = Date.parse('2026-12-18T14:45:00.000Z');
@@ -59,15 +60,29 @@ function saleOf(store: Store, id: number, cars: MhCar[], runs: Record<string, nu
   for (const c of cars) store.saveMhCar(c, null, BEFORE);
 }
 
+/** Where the site finds a photo, by the name it is kept under, and the one a room shows, as photos.ts says them. */
+const spotAt = (name: string) => ({ sheet: `photos/lot/${name}`, x: 0, y: 0 });
+const photoOf = (house: 'mh' | 'aq', url: string) => {
+  const image = house === 'mh' ? mhPhotoIn(url) : aqPhotoIn(url);
+  return image === null ? null : spotAt(house === 'mh' ? mhPhotoName(0, image) : aqPhotoName(0, image));
+};
+
 function hallOf(fill: (store: Store) => void, from = START + 10 * MIN) {
   const store = openStore(':memory:');
   fill(store);
   const clock = { at: from };
   const now = () => clock.at;
   const make = (lacks?: (house: string, sale: number, cars: number[]) => void) => {
-    const feed = createFeed(store, () => null, () => new Date(clock.at).toISOString());
+    const feed = createFeed(
+      store,
+      () => null,
+      () => new Date(clock.at).toISOString(),
+      (c) => (c.photos[0] ? spotAt(mhPhotoName(c.id, c.photos[0])) : null),
+      undefined,
+      (c) => (c.photo ? spotAt(aqPhotoName(c.lot, c.photo)) : null),
+    );
     const log: string[] = [];
-    const halls = createHalls({ feed, store, log: (m) => log.push(m), lacks, now });
+    const halls = createHalls({ feed, store, log: (m) => log.push(m), lacks, photoOf, now });
     const told: HallNow[][] = [];
     halls.subscribe((h) => told.push(h));
     return { feed, halls, log, told };
@@ -174,6 +189,9 @@ test('what a room says is read with care', () => {
   assert.equal(paused(null).pause, null);
   assert.deepEqual(paused({ prayer: true, left: 750_000, age: 1_500, words: 'Prayer Break' }).pause, { prayer: true, left: 750_000, age: 1_500 });
   assert.deepEqual(paused({ prayer: 'yes', left: -1, age: 'x' }).pause, { prayer: false, left: null, age: 0 });
+  const shown = (photo: unknown) => blocksOf({ house: 'mh', blocks: [{ run: 1, age: 0, photo }] })!.blocks[0]!;
+  for (const photo of [undefined, null, '', 7, `https://example.com/${'x'.repeat(400)}.jpg`]) assert.equal('photo' in shown(photo), false, 'none is told');
+  assert.equal(shown('https://example.com/a.jpg').photo, 'https://example.com/a.jpg', 'whose photo it is, the site finds out');
   const lit = (green: unknown, greenBid?: unknown) => blocksOf({ house: 'mh', blocks: [{ run: 1, age: 0, green, greenBid, reserve: 30_000 }] })!.blocks[0]!;
   const light = (b: Block) => ['green' in b, b.green ?? null, b.greenBid ?? null, 'reserve' in b];
   assert.deepEqual([undefined, null, 'yes', 1].map((v) => light(lit(v, 20_000))), Array(4).fill([false, null, null, false]), 'nothing said of the light');
@@ -398,7 +416,7 @@ test('the light, from the room to the site: at once, and never that of the car b
   const lights = lightKeeper();
   /** The page as it stands, looked at whenever the extension says, until so long after. */
   const show = (run: number, name: string, year: number, amount: number | null, green: boolean | null, ms: number) => {
-    const r: Room = { branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, green, next: [], whole: false, pause: null };
+    const r: Room = { branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, photo: null, amount, aed: amount === null ? null : true, green, next: [], whole: false, pause: null };
     const end = clock.at + ms;
     for (;;) {
       const lit = lights([r], clock.at);
@@ -459,6 +477,128 @@ test('the bids on a car the site does not have come with where the sale stands',
   store.close();
 });
 
+/** What is said of a car the site does not have, on the block or among those that came up: its run number, its name as far as the
+ *  site knows it, its year, its photo, its last bid and its light. */
+const said = ({ run, make, model, year, photo, bid, green }: HallNow | HallOther) => [run, make, model ?? null, year, photo?.sheet ?? null, bid, green];
+/** The address Marhaba's room gives of a photo, on one of its picture servers. */
+const mhShot = (n: number, server = 'cdn') => `https://${server}.marhabaauctions.com/uploads/vehicle/made-up-${n}.jpg`;
+
+test('a car the site does not have goes by its make and its model, as the site knows them, and nothing else of what its room says', () => {
+  const { store, clock, make } = hallOf((s) => {
+    three(s);
+    s.keepAqCars([aqCar(900001, 5, ['Land Rover', 'Range Rover Sport', 2020]), aqCar(900002, 6, ['Mercedes-Benz', 'C 300', 2018]), aqCar(900003, 7, ['Mercedes-Benz', 'C 300 4MATIC', 2018])], BEFORE);
+  });
+  const { halls } = make();
+  const names: [name: string | null, make: string | null, model: string | null][] = [
+    ['NISSAN ROGUE SPORT', 'Nissan', 'Rogue'],
+    ['NISSAN ROGUES', 'Nissan', null],
+    // Of the other house that sells in the hall.
+    ['LAND ROVER RANGE ROVER SPORT HSE', 'Land Rover', 'Range Rover Sport'],
+    ['MERCEDES BENZ C300 COUPE', 'Mercedes-Benz', 'C 300'],
+    ['MERCEDES-BENZ C 300 4MATIC', 'Mercedes-Benz', 'C 300 4MATIC'],
+    ['CALL ME ON WHATSAPP', null, null],
+    [null, null, null],
+  ];
+  names.forEach(([name, make, model], i) => {
+    halls.report('mh', [block(16 + i, 'x', 2020, 0, { name })], 'a');
+    assert.deepEqual(said(halls.now()[0]!), [16 + i, make, model, 2020, null, null, null], name ?? 'no name');
+    clock.at += MIN;
+  });
+  halls.stop();
+  store.close();
+});
+
+test('a car the site does not have, written in several times by its room: its run number, then its name', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls, told } = make();
+  const say = (run: number, name: string | null, year: number | null) => {
+    const before = told.length;
+    clock.at += 200;
+    halls.report('mh', [block(run, 'x', 2020, 0, { name, year })], 'a');
+    const { make, model = null, year: its } = halls.now()[0]!;
+    return [told.length - before, make, model, its];
+  };
+  assert.deepEqual(say(16, null, null), [1, null, null, null]);
+  assert.deepEqual(say(16, 'NISSAN PATROL', 2021), [1, 'Nissan', null, 2021]);
+  assert.deepEqual(say(16, 'NISSAN PATROL', 2021), [0, 'Nissan', null, 2021]);
+  assert.deepEqual(say(16, null, null), [0, 'Nissan', null, 2021]);
+  // The name of the one before, for a moment.
+  assert.deepEqual(say(17, 'NISSAN PATROL', 2021), [1, 'Nissan', null, 2021]);
+  assert.deepEqual(say(17, 'TOYOTA CAMRY HYBRID', 2022), [1, 'Toyota', 'Camry', 2022]);
+  halls.stop();
+  store.close();
+});
+
+test('the photo of a car the site does not have: as its room shows it, a moment after the car perhaps, and never that of the one before', () => {
+  const { store, clock, make } = hallOf((s) => saleOf(s, 1874, [{ ...car(1, 2016, 'NISSAN', 'ROGUE'), photos: [mhPhotoIn(mhShot(9))!] }], { '1': 18 }));
+  const { halls, told } = make();
+  /** How many times the site is told of it, and the photo it has. */
+  const say = (run: number, name: string, year: number, photo?: string) => {
+    const before = told.length;
+    clock.at += 10_000;
+    halls.report('mh', [block(run, name, year, 0, photo ? { photo } : {})], 'a');
+    return [told.length - before, halls.now()[0]!.photo?.sheet ?? null];
+  };
+  const kept = (n: number) => photoOf('mh', mhShot(n))!.sheet;
+  assert.deepEqual(say(16, 'NISSAN PATROL', 2021), [1, null]);
+  assert.deepEqual(say(16, 'NISSAN PATROL', 2021, 'https://example.com/uploads/vehicle/made-up-1.jpg'), [0, null], 'of another site');
+  assert.deepEqual(say(16, 'NISSAN PATROL', 2021, 'https://cdn.marhabaauctions.com/uploads/public/default.jpg'), [0, null], 'what the room shows in place of one');
+  assert.deepEqual(say(16, 'NISSAN PATROL', 2021, mhShot(1)), [1, kept(1)]);
+  assert.deepEqual(say(16, 'NISSAN PATROL', 2021, mhShot(2)), [0, kept(1)], 'the first one it showed');
+  assert.deepEqual(say(16, 'NISSAN PATROL', 2021), [0, kept(1)], 'a page that does not say it');
+  assert.deepEqual(say(17, 'KIA CARNIVAL', 2022, mhShot(1)), [1, null]);
+  assert.deepEqual(say(17, 'KIA CARNIVAL', 2022, mhShot(1, 'api')), [0, null], 'still that of the car before, from the other server');
+  assert.deepEqual(say(17, 'KIA CARNIVAL', 2022, mhShot(3)), [1, kept(3)]);
+  // A car the site has carries its own; the one after it does not take it.
+  assert.deepEqual(say(18, 'NISSAN ROGUE', 2016), [1, null]);
+  assert.deepEqual(say(19, 'NISSAN PATROL', 2021, mhShot(9)), [1, null]);
+  assert.deepEqual(say(19, 'NISSAN PATROL', 2021, mhShot(4)), [1, kept(4)]);
+  halls.stop();
+  store.close();
+});
+
+test('the last cars that came up and that the site does not have, until it has them', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls, feed, told } = make();
+  const gone = () => halls.now()[0]!.gone?.map(said);
+  /** The next one is on the block that long. */
+  const up = (run: number, name: string, year: number, over: Partial<Block> = {}, stay = MIN) => {
+    halls.report('mh', [block(run, name, year, 0, over)], 'a');
+    clock.at += stay;
+  };
+  const from = clock.at;
+  up(14, 'NISSAN ROGUE', 2016, { next: [91, 92, 2, 3], whole: true });
+  up(15, 'NISSAN PATROL', 2021, { next: [92, 2, 3], whole: true, bid: 40_000, green: true, greenBid: 39_000, photo: mhShot(1) });
+  assert.equal(gone(), undefined, 'it is on the block');
+  // A page that moves on: this one was hardly there.
+  up(16, 'KIA CARNIVAL', 2022, { next: [2, 3], whole: true }, 3_000);
+  up(17, 'TOYOTA CAMRY', 2014, { next: [3], whole: true });
+  assert.deepEqual(gone(), [[15, 'Nissan', null, 2021, photoOf('mh', mhShot(1))!.sheet, 40_000, true]]);
+  assert.deepEqual([halls.now()[0]!.gone![0]!.since, halls.now()[0]!.id], [new Date(from + MIN).toISOString(), 2]);
+  // Marhaba's lists are read again: it is one of its cars, and what was seen of it is its own.
+  store.saveMhCar(car(91, 2021, 'NISSAN', 'PATROL'), null, BEFORE);
+  feed.refresh();
+  const before = told.length;
+  halls.check();
+  assert.deepEqual([gone(), told.length - before], [undefined, 1]);
+  const { run, up: at, done, bid, green, greenBid } = feed.snapshot().lots.find((l) => l.id === 91)!.sale!;
+  assert.deepEqual([run, at, done, bid, green, greenBid], [15, new Date(from + MIN).toISOString(), new Date(from + 2 * MIN).toISOString(), 40_000, true, 39_000]);
+  halls.check();
+  assert.equal(told.length - before, 1, 'said once');
+  // The last number its room listed is that of another car: it is not that one.
+  up(18, 'KIA MODEL18', 2020, { bid: 7_000 });
+  up(19, 'KIA MODEL19', 2020);
+  halls.check();
+  assert.deepEqual([gone()!.map(([run]) => run), feed.snapshot().lots.find((l) => l.id === 3)!.sale!.up ?? null], [[18], null]);
+  // The last ones only; one called back is there once.
+  for (const n of [20, 21, 22, 23]) up(n, `KIA MODEL${n}`, 2020);
+  up(21, 'KIA MODEL21', 2020, { age: 12_000 });
+  up(24, 'KIA MODEL24', 2020);
+  assert.deepEqual(gone()!.map(([run]) => run), [21, 23, 22, 20, 19]);
+  halls.stop();
+  store.close();
+});
+
 test('from the room to the site: a bid a second at most, the last one always, and none of the car before', () => {
   const { store, clock, make } = hallOf(three);
   const { halls, feed } = make();
@@ -466,7 +606,7 @@ test('from the room to the site: a bid a second at most, the last one always, an
   const teller = hallTeller();
   let sent = 0;
   const room = (run: number, name: string, year: number, amount: number | null): Room => ({
-    branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, green: null, next: [], whole: false, pause: null,
+    branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, photo: null, amount, aed: amount === null ? null : true, green: null, next: [], whole: false, pause: null,
   });
   /** The page as it stands, looked at whenever the extension says, until so long after. */
   const show = (r: Room, ms: number) => {
@@ -511,6 +651,66 @@ test('from the room to the site: a bid a second at most, the last one always, an
   assert.equal(halls.now()[0]!.lost, true);
   halls.stop();
   store.close();
+});
+
+test('from the room to the site: the photo of the car on the block, the first its room shows of it, and never one of the car before', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls } = make();
+  const teller = hallTeller();
+  const room = (run: number, name: string, photo: string | null, lane: string | null = null): Room => ({
+    branch: 'Sharjah Al Sajaa Branch', lane, run, lot: null, name, year: 2021, photo, amount: 5_000, aed: true, green: null, next: [], whole: false, pause: null,
+  });
+  /** What the page tells now of the photo on each block; undefined when it tells nothing. */
+  const look = (after: number, ...rooms: Room[]) => {
+    clock.at += after;
+    const { tell } = teller.look(rooms, clock.at);
+    if (tell && !rooms[0]!.lane) {
+      const { house, blocks, page } = blocksOf(JSON.parse(JSON.stringify({ house: 'mh', page: 'a', blocks: tell })))!;
+      halls.report(house, blocks, page);
+    }
+    return tell?.map((b) => b.photo);
+  };
+  const site = () => halls.now()[0]!.photo?.sheet ?? null;
+  const kept = (n: number) => photoOf('mh', mhShot(n))!.sheet;
+
+  // The page opens on a car: it is told with its photo. Its others follow in the slider: nothing new.
+  assert.deepEqual([look(0, room(16, 'NISSAN PATROL', mhShot(1))), site()], [[mhShot(1)], kept(1)]);
+  assert.equal(look(2_000, room(16, 'NISSAN PATROL', mhShot(2))), undefined);
+  // The next one, under a photo of the one before, whichever it is; then under its own, told at once.
+  assert.deepEqual([look(8_000, room(17, 'KIA CARNIVAL', mhShot(2))), site()], [[null], null]);
+  assert.equal(look(200, room(17, 'KIA CARNIVAL', mhShot(1))), undefined);
+  assert.equal(look(200, room(17, 'KIA CARNIVAL', null)), undefined);
+  assert.deepEqual([look(200, room(17, 'KIA CARNIVAL', mhShot(3))), site()], [[mhShot(3)], kept(3)]);
+  assert.deepEqual([look(30_000, room(17, 'KIA CARNIVAL', null)), site()], [[mhShot(3)], kept(3)], 'the page does not show it for a moment');
+  // One the room has no photo of, for as long as it leaves that of the one before.
+  assert.deepEqual([look(8_000, room(18, 'KIA RIO', mhShot(3))), look(30_000, room(18, 'KIA RIO', mhShot(3))), site()], [[null], [null], null]);
+  // Written in two times, the run number and the photo first, then the name: one car, and its photo.
+  assert.deepEqual(look(8_000, room(19, 'KIA RIO', mhShot(4))), [mhShot(4)]);
+  assert.deepEqual([look(200, room(19, 'FORD EDGE', mhShot(4))), site()], [[mhShot(4)], kept(4)]);
+  assert.deepEqual(look(200, room(19, 'FORD EDGE', mhShot(3))), undefined);
+
+  // Two lanes: each has its own car before.
+  const lanes = (...x: [run: number, n: number][]) => x.map(([run, n], i) => room(run, `CAR ${run}`, aqShot(n, '400x300'), i ? 'lane-b' : 'lane-a'));
+  assert.deepEqual(look(8_000, ...lanes([5, 5], [45, 6])), [aqShot(5, '400x300'), aqShot(6, '400x300')]);
+  assert.deepEqual(look(8_000, ...lanes([6, 5], [45, 6])), [null, aqShot(6, '400x300')]);
+  assert.deepEqual(look(200, ...lanes([6, 7], [46, 6])), [aqShot(7, '400x300'), null]);
+  halls.stop();
+  store.close();
+});
+
+test('a photo a room shows leaves its page only when it is one of the car, under an address without a chassis number', () => {
+  for (const url of [mhShot(1), mhShot(1, 'api'), 'https://cdn.marhabaauctions.com/made-up-1.webp', 'https://cdn.marhabaauctions.com/uploads/vehicle/2026/made-up_1.PNG'])
+    assert.deepEqual([isMhPhoto(url), mhPhotoIn(url) !== null, photoToTell(url)], [true, true, url], url);
+  for (const url of [
+    'https://cdn.marhabaauctions.com/uploads/public/default.jpg', 'https://cdn.marhabaauctions.com/uploads/public/hero.png', 'https://marhabaauctions.com/made-up-1.jpg', 'http://cdn.marhabaauctions.com/made-up-1.jpg',
+    'https://cdn.marhabaauctions.com/made-up-1.svg', 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', '',
+  ])
+    assert.deepEqual([isMhPhoto(url), mhPhotoIn(url)], [false, null], url);
+  // Seventeen letters and figures, whatever stands around; the names of the photos themselves are longer, or shorter.
+  const long = 'a1'.repeat(10);
+  for (const name of [long.slice(0, 17), `${long.slice(0, 17).toUpperCase()}-1`, `front_${long.slice(1, 18)}`]) assert.equal(photoToTell(`https://cdn.marhabaauctions.com/uploads/vehicle/${name}.jpg`), null, name);
+  for (const name of [long, long.slice(0, 16), long.slice(0, 18), '1700000000001-myFile-1700000000002']) assert.ok(photoToTell(`https://cdn.marhabaauctions.com/uploads/vehicle/${name}.jpg`), name);
+  assert.deepEqual([photoToTell(null), photoToTell(undefined), photoToTell('')], [null, null, null]);
 });
 
 test('the site follows the hall from one car to the next, as soon as the block changes', () => {
@@ -815,7 +1015,7 @@ test('a pause of the sale, from the room to the site: at once, with its end, and
   const teller = hallTeller();
   const from = clock.at;
   const show = (run: number, name: string, year: number, amount: number | null, pause: Pause | null, ms: number) => {
-    const r: Room = { branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, amount, aed: amount === null ? null : true, green: null, next: [], whole: false, pause };
+    const r: Room = { branch: 'Sharjah Al Sajaa Branch', lane: null, run, lot: null, name, year, photo: null, amount, aed: amount === null ? null : true, green: null, next: [], whole: false, pause };
     const end = clock.at + ms;
     for (;;) {
       const { tell, again } = teller.look([r], clock.at);
@@ -1181,6 +1381,194 @@ test('a lot number that is still that of the car before', () => {
   clock.at += MIN;
   halls.report('aq', [aqBlock(8, 900002, 'Ford Edge', 2019)]);
   assert.deepEqual(at(halls.now()), [[20261218, 8, null, false]]);
+  halls.stop();
+  store.close();
+});
+
+/** The address its room gives of a photo, at one of the sizes it asks. */
+const aqShot = (n: number, size = '1200x675') => `https://d38ysq0a2r9nxs.cloudfront.net/fit-in/${size}/assets/2026/12/19/${n}-myFile-${n}.jpeg`;
+const EDGE = ['FORD', 'Edge', 2019] as [string, string, number];
+const KIA = ['KIA', 'Sportage', 2020] as [string, string, number];
+
+test('a car its house calls at a number nobody had is known by its photo, never by that of the one before', () => {
+  const { store, clock, make } = hallOf((s) =>
+    s.keepAqCars(
+      [
+        { ...aqCar(900001, 5), photo: aqShot(1) },
+        { ...aqCar(900002, 6, EDGE), photo: aqShot(2) },
+        { ...aqCar(900003, 7, EDGE), photo: aqShot(3) },
+        { ...aqCar(900004, 20, KIA), photo: aqShot(4) },
+        { ...aqCar(900005, 21, KIA), photo: aqShot(4) },
+        { ...aqCar(900006, 22, KIA), photo: aqShot(6) },
+      ],
+      BEFORE,
+    ),
+  );
+  const { halls, feed } = make();
+  /** The car the site takes it for, and whether it shows a photo of its own for want of one. */
+  const say = (run: number, [make, model, year]: [string, string, number], photo?: string, after = MIN) => {
+    clock.at += after;
+    halls.report('aq', [aqBlock(run, null, `${make} ${model}`, year, photo ? { photo } : {})], 'a');
+    return [halls.now()[0]!.id, !!halls.now()[0]!.photo];
+  };
+  const places = () => Object.fromEntries(feed.hallCars('aq').map((l) => [l.id - 900_000, `${l.sale!.run}${l.sale!.up ? ' up' : ''}${l.sale!.done ? ' over' : ''}`]));
+  assert.deepEqual(say(5, ['JEEP', 'Cherokee', 2021], aqShot(1)), [900001, false]);
+  assert.deepEqual(say(12, EDGE), [null, false], 'two of that name and year: which one, nobody says');
+  assert.deepEqual(say(12, EDGE, aqShot(3, '400x300'), 1_000), [900003, false]);
+  clock.at += 6_000;
+  halls.check();
+  assert.deepEqual(places(), { 1: '5 up over', 2: '6 over', 3: '12 up', 4: '20', 5: '21', 6: '22' });
+  // The room shows the next one, with the photo of the one before for a moment.
+  assert.deepEqual(say(13, EDGE, aqShot(3)), [null, false]);
+  assert.deepEqual(say(13, EDGE, aqShot(3), 1_000), [null, false]);
+  assert.deepEqual(say(13, EDGE, aqShot(2), 1_000), [900002, false], 'its own');
+  // Two cars with that photo; that of a car of another year; that of none.
+  assert.deepEqual(say(14, KIA, aqShot(4)), [null, true]);
+  assert.deepEqual(say(15, ['KIA', 'Sportage', 2021], aqShot(6)), [null, true]);
+  assert.deepEqual(say(16, KIA, aqShot(7)), [null, true]);
+  halls.stop();
+  store.close();
+});
+
+test('a car known by its name, then by its photo: a page that lags, or saw it come up earlier, changes nothing, and its lane goes on as it was', () => {
+  const { store, clock, make } = hallOf((s) =>
+    s.keepAqCars(
+      [
+        { ...aqCar(900001, 5, EDGE), photo: aqShot(1) },
+        { ...aqCar(900002, 6, EDGE), photo: aqShot(2) },
+        { ...aqCar(900003, 30, EDGE), photo: aqShot(3) },
+        { ...aqCar(900004, 7, EDGE), photo: aqShot(4) },
+        { ...aqCar(900005, 20), photo: aqShot(5) },
+      ],
+      BEFORE,
+    ),
+  );
+  const { halls } = make();
+  const say = (run: number, photo: number | null, after: number, over: Partial<Block> = {}, page = 'a') => {
+    clock.at += after;
+    halls.report('aq', [aqBlock(run, null, 'Ford Edge', 2019, { ...(photo !== null && { photo: aqShot(photo) }), ...over })], page);
+    const { id, reached = null } = halls.now()[0]!;
+    return [id, reached];
+  };
+  halls.report('aq', [aqBlock(20, null)], 'a');
+  // Called back, one after the other.
+  assert.deepEqual(say(5, 1, MIN, { age: 12_000 }), [900001, 20]);
+  assert.deepEqual(say(6, 1, MIN), [900002, 20], 'still under the photo of the one before');
+  assert.deepEqual(say(6, 3, 2_000, { age: 8_000 }), [900003, 20], 'its own: another car, on the block since before the site heard of it');
+  assert.deepEqual(say(6, 1, 1_000, {}, 'b'), [900003, 20], 'a page that shows that of the one before still');
+  assert.deepEqual(say(7, null, MIN), [900004, null], 'the third in a row: the lane goes on from there');
+  assert.deepEqual(say(7, 4, 1_000), [900004, null], 'its name had told right');
+  assert.deepEqual(say(7, 2, 1_000, {}, 'b'), [900004, null], 'another photo, on another page: the first one stands');
+  halls.stop();
+  store.close();
+});
+
+test('two cars their house gives the same number, one right after the other: each has its turn', () => {
+  for (const its of ['both on the site', 'the second one not', 'neither']) {
+    const { store, clock, make } = hallOf((s) =>
+      s.keepAqCars(
+        [
+          { ...aqCar(900001, 5), photo: aqShot(1) },
+          ...(its === 'neither' ? [] : [{ ...aqCar(900002, 6, EDGE), photo: aqShot(2) }]),
+          ...(its === 'both on the site' ? [{ ...aqCar(900003, 6, KIA), photo: aqShot(3) }] : []),
+          { ...aqCar(900004, 7, ['FORD', 'Escape', 2019]), photo: aqShot(4) },
+          aqCar(900005, 30, ['KIA', 'Rio', 2018]),
+        ],
+        BEFORE,
+      ),
+    );
+    const { halls, feed } = make();
+    const say = (name: string, year: number, bid: number, photo: number | null, after: number) => {
+      clock.at += after;
+      halls.report('aq', [aqBlock(6, null, name, year, { bid, ...(photo !== null && { photo: aqShot(photo) }) })], 'a');
+      const h = halls.now()[0]!;
+      return [h.id, h.photo?.sheet ?? null];
+    };
+    const kept = (lot: number) => {
+      const s = feed.hallCars('aq').find((l) => l.id === lot)?.sale;
+      return s && [s.run, s.given ?? null, !!s.up, !!s.done, s.bid ?? null];
+    };
+    const [edge, kia] = [its === 'neither' ? null : 900002, its === 'both on the site' ? 900003 : null];
+    const shown = (id: number | null, n: number) => (id === null ? photoOf('aq', aqShot(n))!.sheet : null);
+    clock.at += MIN;
+    halls.report('aq', [aqBlock(5, null)], 'a');
+    assert.deepEqual(say('Ford Edge', 2019, 12_000, 2, MIN), [edge, shown(edge, 2)], its);
+    const { since } = halls.now()[0]!;
+    assert.deepEqual(say('FORD  EDGE', 2019, 12_000, 2, 25_000), [edge, shown(edge, 2)], 'the same one, written otherwise');
+    if (edge) assert.deepEqual(say('Ford Edge SEL', 2019, 12_000, 2, 1_000), [edge, null], 'with its trim');
+    assert.equal(halls.now()[0]!.since, since, its);
+    // The next one, under the photo of the one before for a moment.
+    assert.deepEqual(say('Kia Sportage', 2020, 4_000, 2, MIN), [kia, null], its);
+    assert.deepEqual(say('Kia Sportage', 2020, 4_000, 3, 1_000), [kia, shown(kia, 3)], its);
+    clock.at += 6_000;
+    halls.check();
+    if (edge) assert.deepEqual(kept(edge), [6, null, true, true, 12_000], its);
+    if (kia) assert.deepEqual(kept(kia), [6, null, true, false, 4_000], its);
+    const gone = () => halls.now()[0]!.gone?.map(({ run, make, bid }) => [run, make, bid]) ?? [];
+    const before = edge ? [] : [[6, 'Ford', 12_000]];
+    assert.deepEqual(gone(), before, its);
+    halls.report('aq', [aqBlock(7, null, 'Ford Escape', 2019)], 'a');
+    assert.deepEqual([halls.now()[0]!.id, gone()], [900004, kia ? [] : [[6, 'Kia', 4_000], ...before]], its);
+    halls.stop();
+    store.close();
+  }
+});
+
+test('the room writes the run number of the next car, and its name a moment after: the one of that name there is not that car', () => {
+  const { store, clock, make } = hallOf((s) =>
+    s.keepAqCars([{ ...aqCar(900001, 5, EDGE), photo: aqShot(1) }, { ...aqCar(900002, 6, KIA), photo: aqShot(2) }, { ...aqCar(900003, 8, EDGE), photo: aqShot(3) }], BEFORE),
+  );
+  const { halls, feed } = make();
+  const say = (run: number, [make, model, year]: [string, string, number], bid: number, photo: number, after: number) => {
+    clock.at += after;
+    halls.report('aq', [aqBlock(run, null, `${make} ${model}`, year, { bid, photo: aqShot(photo) })], 'a');
+    return halls.now()[0]!.id;
+  };
+  const bids = () => feed.hallCars('aq').map((l) => [l.id - 900_000, l.sale!.run, !!l.sale!.up, l.sale!.bid ?? null]);
+  assert.equal(say(5, EDGE, 12_000, 1, MIN), 900001);
+  say(6, EDGE, 4_000, 2, MIN);
+  assert.equal(say(6, KIA, 4_000, 2, 200), 900002);
+  assert.equal(say(6, KIA, 4_500, 1, 6_000), 900002, 'a page that still shows the photo before');
+  assert.deepEqual(bids(), [[1, 5, true, 12_000], [2, 6, true, 4_500], [3, 8, false, null]]);
+  // One the site does not have.
+  say(7, KIA, 500, 7, MIN);
+  assert.equal(say(7, ['NISSAN', 'Patrol', 2021], 500, 7, 200), null);
+  assert.deepEqual([halls.now()[0]!.year, halls.now()[0]!.photo?.sheet, halls.now()[0]!.gone], [2021, photoOf('aq', aqShot(7))!.sheet, undefined]);
+  halls.stop();
+  store.close();
+});
+
+test('its photo tells another car than its name had: that one is on the block, and the other is again as it was, its number no longer its own', () => {
+  const { store, clock, make } = hallOf((s) =>
+    s.keepAqCars([{ ...aqCar(900001, 5), photo: aqShot(1) }, { ...aqCar(900002, 6, EDGE), photo: aqShot(2) }, { ...aqCar(900003, 9, EDGE), photo: aqShot(3) }], BEFORE),
+  );
+  const { halls, feed, log } = make();
+  const heard = bidsOf(feed);
+  const say = (page: string, over: Partial<Block>, after = 1_000) => {
+    clock.at += after;
+    halls.report('aq', [aqBlock(6, null, 'Ford Edge', 2019, over)], page);
+    return halls.now()[0]!.id;
+  };
+  const its = (lot: number) => {
+    const { run, given = null, up, done, bid = null, lane } = feed.hallCars('aq').find((l) => l.id === lot)!.sale!;
+    return [run, given, !!up, !!done, bid, lane];
+  };
+  halls.report('aq', [aqBlock(5, null)], 'a');
+  assert.equal(say('a', { bid: 12_000, green: false }, MIN), 900002, 'by its number and its name');
+  clock.at += 6_000;
+  halls.check();
+  assert.deepEqual(its(900002), [6, null, true, false, 12_000, 'a']);
+  assert.equal(say('a', { bid: 12_000, green: false, photo: aqShot(3) }), 900003);
+  assert.deepEqual(its(900002).slice(0, 5), [6, null, false, false, null]);
+  clock.at += 6_000;
+  halls.check();
+  assert.deepEqual([its(900002).slice(0, 5), its(900003)], [[null, 6, false, false, null], [6, null, true, false, 12_000, 'a']]);
+  assert.deepEqual(heard, [['aq-900002', 12_000], ['aq-900003', 12_000]]);
+  assert.equal(log.filter((l) => /another one than its name had told/.test(l)).length, 1);
+  // Somebody else in that room, whose extension does not say the photo yet: it is still that one.
+  assert.equal(say('b', {}), 900003);
+  assert.equal(say('a', { bid: 13_000, photo: aqShot(3) }), 900003);
+  assert.deepEqual([its(900002)[4], its(900003)[4]], [null, 13_000]);
   halls.stop();
   store.close();
 });

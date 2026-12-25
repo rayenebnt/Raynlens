@@ -6,12 +6,16 @@
 // a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg, Al Qaryah's
 // aq-<lot>-<hash>.jpg; one that is no JPEG or PNG photo is not served either, and a file <name>.none says so. PLC Auction's are
 // not asked of it: the extension sends a small copy of those its visitor's page shows (keepPl), named pl-<car>-<hash>.jpg,
-// the hash that of the photo itself. The photos of the cars the site no longer shows are removed after a few days (sweep).
+// the hash that of the photo itself. The photo a hall's live room shows of the car on its block, for a car the site does not have, is
+// kept under no car's number: mh-0-<hash>.jpg, aq-0-<hash>.jpg (spotOfHall). The photos of the cars the site no longer shows are
+// removed after a few days (sweep).
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readdir, rm, stat, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
+import { aqPhotoIn } from '../../collector/src/alqaryah.ts';
 import { getBytes, Refused } from '../../collector/src/http.ts';
+import { mhPhotoIn } from '../../collector/src/marhaba.ts';
 import { photoAt } from '../../collector/src/normalize.ts';
 import { aqPhotoName, awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName } from '../../collector/src/sheets.ts';
 import type { PhotoSpot } from '../../collector/src/sheets.ts';
@@ -41,6 +45,8 @@ const SENT_KEPT_MS = 60 * DAY_MS;
 const HALF_KEPT_MS = 3_600_000;
 /** The largest photo the extension sends is well under this, in millions of pixels. */
 const SENT_MP = 2;
+/** The photos the halls' rooms showed last, whose addresses are known: this many. */
+const HALLS_KEPT = 300;
 
 const isJpeg = (data: Uint8Array) => data[0] === 0xff && data[1] === 0xd8;
 
@@ -97,6 +103,8 @@ export function createPhotos(
     if (statSync(join(dir, f)).size) none.add(f.slice(0, -'.none'.length));
     else rmSync(join(dir, f));
   }
+  /** The addresses of the photos the halls' rooms showed last, by the names they are kept under (spotOfHall). */
+  const inHalls = new Map<string, string>();
   const loading = new Map<string, Promise<Uint8Array | null>>();
   const failedAt = new Map<string, number>();
   /** The houses whose photo server refused one, and until when none is asked of them. */
@@ -194,6 +202,20 @@ export function createPhotos(
       return name && !none.has(name) ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
     },
 
+    /**
+     * Where the site finds the photo a hall's room shows of the car on its block, by the address the room gives it; null when it is
+     * no photo of that house's cars. The end of its name is that of the photo itself, the same for the car whose photo it is.
+     */
+    spotOfHall(house: 'mh' | 'aq', url: string): PhotoSpot | null {
+      const image = house === 'mh' ? mhPhotoIn(url) : aqPhotoIn(url);
+      const name = image ? from[house].nameOf(0, image) : null;
+      if (!image || !name || soon.has(name) || none.has(name)) return null;
+      inHalls.delete(name);
+      inHalls.set(name, image);
+      if (inHalls.size > HALLS_KEPT) inHalls.delete(inHalls.keys().next().value!);
+      return { sheet: `photos/lot/${name}`, x: 0, y: 0 };
+    },
+
     /** Where the site finds the photo of a car of PLC Auction, or null when none was sent. */
     spotOfPl(id: number): PhotoSpot | null {
       const name = sent.get(id);
@@ -231,7 +253,7 @@ export function createPhotos(
       if (soon.has(name) || none.has(name)) return null;
       const house = houseOf(name);
       const id = Number(m[2]);
-      const image = from[house].imageOf(id);
+      const image = inHalls.get(name) ?? from[house].imageOf(id);
       if (!image || from[house].nameOf(id, image) !== name) return null;
       if (Date.now() < (paused.get(house) ?? 0) || Date.now() - (failedAt.get(name) ?? 0) < RETRY_AFTER_MS) return null;
       let p = loading.get(name);

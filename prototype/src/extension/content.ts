@@ -35,7 +35,7 @@ import { readPl, type PlRead, type PlSeen } from './pl-read';
 import { hallPriceIs, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { isMessage, type CalendarPage, type HallBid, type Message, type PageInfo, type PanelAsk } from './messages';
 import { alive, OWNER, shadowOf, token } from './own';
-import { countdownIn, isPrayer, latinDigits, pauseEnd, roomAmount, wholeIn, type Pause, type Room } from './room';
+import { countdownIn, isMhPhoto, isPrayer, latinDigits, pauseEnd, photoToTell, roomAmount, wholeIn, type Pause, type Room } from './room';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import { cameUp } from '../lib/block';
@@ -589,6 +589,13 @@ function bidFigures(root: Element): HTMLElement[] {
 const greenOver = (figure: Element, room: Element) =>
   [...room.querySelectorAll<HTMLElement>('output[class*="emerald"]')].some((el) => !!el.parentElement?.contains(figure) && shown(el));
 
+/** The photo of the car on a room's block: the first of its slider, which is the car's in the lists too, whichever the slider shows
+ *  now. */
+const photoIn = (room: Element) => {
+  const src = room.querySelector<HTMLImageElement>('[class*="main-swiper"] img')?.src;
+  return photoToTell(src && isMhPhoto(src) ? src : null);
+};
+
 /** The header of a room: the branch's name, beside its auction and run lists. */
 const ROOM_HEAD = 'h2 a[href*="/auctions/view-run-list"], h2 a[href*="/auctions/view-auction-list"]';
 
@@ -639,7 +646,7 @@ function pauseIn(room: Element, i: number, now = Date.now()): Pause | null {
 }
 
 /**
- * Each sale the live room shows: the car on the block (run number, name, year) and its highest bid, in dirhams only (the
+ * Each sale the live room shows: the car on the block (run number, name, year, photo) and its highest bid, in dirhams only (the
  * dirham's sign is drawn; another currency's is a picture, as Oman's rial), the hall's light, the cars to come, and its pause.
  * Up from the car's title, the room's bid, then its header: never past a box that holds another sale's title.
  */
@@ -673,6 +680,7 @@ function readRooms(): Room[] {
       lot: numberIn(i, run, title, coming.next),
       name: (named ? named[1] : title) || null,
       year: named ? Number(named[2]) : null,
+      photo: photoIn(room),
       amount: figure && aed ? roomAmount(figure.textContent ?? '') : null,
       aed,
       green: figure ? greenOver(figure, room) : null,

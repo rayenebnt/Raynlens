@@ -12,9 +12,9 @@
 //                          and kept for the site when the request carries the site's access code
 //   /api/photo/pl-<car>    (POST) the photo of a car of PLC Auction the site shows without one, sent by the extension with
 //                          that code
-//   /api/hall              (POST) the car on the block of a sale in the hall, the highest bid on it and the hall's light, as
-//                          the extension reads them in the live room its visitor has open, sent with that code: told at once
-//                          to all who follow (/api/live)
+//   /api/hall              (POST) the car on the block of a sale in the hall, its photo, the highest bid on it and the hall's
+//                          light, as the extension reads them in the live room its visitor has open, sent with that code:
+//                          told at once to all who follow (/api/live)
 //   /api/hall              (GET) the last bids seen in the halls, on the cars that came up these last minutes, for the box of
 //                          the extension on a car's own page: one list, the same for all
 //   /api/sales             the sales in the hall to come and under way, for the extension to say when one starts: the same

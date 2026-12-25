@@ -38,6 +38,14 @@ export const MH_NAME = 'Marhaba Auctions';
 const PHOTOS = 'https://api.marhabaauctions.com/';
 const PHOTO = /^https:\/\/api\.marhabaauctions\.com\/[\w.-]+\.(?:jpe?g|png|webp)$/i;
 const PHOTO_FILE = /^[\w-][\w.-]*\.(?:jpe?g|png|webp)$/i;
+/** The photos its live room shows of a car, from either of its picture servers. What stands under uploads/public/ is none: the page
+ *  shows it in place of a photo. */
+const PHOTO_SHOWN = /^https:\/\/(?:api|cdn)\.marhabaauctions\.com\/(?!uploads\/public\/)(?:[\w-]+\/){0,6}([\w-][\w.-]*\.(?:jpe?g|png|webp))$/i;
+/** The address Raynlens keeps such a photo by: that of the same file among the cars' photos. Null when it is none. */
+export function mhPhotoIn(url: string): string | null {
+  const file = PHOTO_SHOWN.exec(url)?.[1];
+  return file ? PHOTOS + file : null;
+}
 /** The step of the bids in a sale in the UAE, in dirhams (50 rials in Oman). */
 const STEP = 500;
 

@@ -3,7 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, u
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { COMING_SOON, GRID_H, GRID_W } from '../../collector/src/sheets.ts';
+import { aqPhotoName, COMING_SOON, GRID_H, GRID_W, mhPhotoName } from '../../collector/src/sheets.ts';
 import { Refused } from '../../collector/src/http.ts';
 import type { AqKept, LotRow } from '../../collector/src/store.ts';
 import { carLike, painted, paintedPng } from '../../collector/test/pictures.ts';
@@ -133,6 +133,50 @@ test("Al Qaryah's photos, at the size its pages show; a refusal by its photo ser
     assert.equal(asked.includes(cars.get(4)!), false);
     const ea = photos.spotOf({ id: 7, image: 'https://cdn.example/7/[w]x[h].jpg', detail: null } as unknown as LotRow)!;
     assert.ok(await photos.get(ea.sheet.slice('photos/lot/'.length)), 'the other houses go on');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the photo a hall’s room shows is kept and served under no car’s number; the end of its name is that of the photo itself', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'raynlens-photos-'));
+  try {
+    const asked: string[] = [];
+    const soon = 'https://api.marhabaauctions.com/made-up-soon.jpg';
+    const download = async (url: string) => {
+      asked.push(url);
+      return { status: 200, data: painted(url === soon ? COMING_SOON : carLike(GRID_W * GRID_H)) };
+    };
+    const open = () => createPhotos(dir, () => null, () => {}, download);
+    const photos = open();
+    const name = (s: { sheet: string } | null) => s!.sheet.slice('photos/lot/'.length);
+    const aq = (n: number, size = '1200x675') => `https://d38ysq0a2r9nxs.cloudfront.net/fit-in/${size}/assets/2026/12/19/${n}-myFile-${n}.jpeg`;
+    const mh = 'https://cdn.marhabaauctions.com/uploads/vehicle/made-up-1.jpg';
+
+    const first = name(photos.spotOfHall('aq', aq(1)));
+    assert.deepEqual([first, name(photos.spotOfHall('aq', aq(1, '400x300')))], [aqPhotoName(0, aq(1)), first]);
+    assert.equal(first.slice('aq-0'.length), aqPhotoName(5, aq(1)).slice('aq-5'.length));
+    assert.ok(await photos.get(first));
+    assert.ok(existsSync(join(dir, first)));
+    // Marhaba's: the same file as in its lists, whichever server the room takes it from.
+    const second = name(photos.spotOfHall('mh', mh));
+    assert.equal(second, mhPhotoName(0, 'https://api.marhabaauctions.com/made-up-1.jpg'));
+    assert.ok(await photos.get(second));
+    assert.deepEqual(asked, [aq(1, '400x300'), 'https://api.marhabaauctions.com/made-up-1.jpg']);
+
+    // One nobody showed is asked of nobody; nor is an address that is no photo of that house's cars.
+    assert.equal(await photos.get(aqPhotoName(0, aq(2))), null);
+    for (const [house, url] of [['mh', aq(1)], ['aq', mh], ['aq', 'https://example.com/a.jpg'], ['mh', 'https://cdn.marhabaauctions.com/uploads/public/default.jpg']] as const)
+      assert.equal(photos.spotOfHall(house, url), null, url);
+    // The card shown before the photos come is none.
+    const card = name(photos.spotOfHall('mh', soon));
+    assert.equal(await photos.get(card), null);
+    assert.equal(photos.spotOfHall('mh', soon), null);
+    assert.equal(asked.length, 3);
+
+    // The server starts again: those kept are still served.
+    assert.ok(await open().get(first));
+    assert.equal(asked.length, 3);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqPhotoOdd, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
+import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqPhotoIn, aqPhotoOdd, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
 import { indexListings } from '../src/compare.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { aqPhotoName } from '../src/sheets.ts';
@@ -127,6 +127,8 @@ test("the address of the car's own page, and the date of its sale, or nothing", 
 test("the address of a car's photo, on the house's picture server only; another size is the same photo", () => {
   const small = PHOTO.replace('1200x675', '320x240');
   assert.equal(car({ photo: small }).photo, small);
+  // As the room of a sale shows it too.
+  assert.deepEqual([aqPhotoIn(small), aqPhotoIn(`${PHOTO}?x=1`), aqPhotoIn(PHOTO.replace('d38ysq0a2r9nxs', 'example')), aqPhotoIn('')], [small, null, null, null]);
   assert.equal(aqPhotoName(5, small), aqPhotoName(5, PHOTO));
   assert.equal(aqPhotoName(5, PHOTO.replace('fit-in/1200x675/', '')), aqPhotoName(5, PHOTO));
   assert.notEqual(aqPhotoName(5, PHOTO.replace('-200', '-201')), aqPhotoName(5, PHOTO));

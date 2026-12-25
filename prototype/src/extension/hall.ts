@@ -1,9 +1,10 @@
 // The car on the block of each sale a house's live room shows, and the highest bid on it, told to the Raynlens server at each
 // change (server/src/halls.ts): the Raynlens site then shows the hall's price, and goes on to the next car, at the same time as
-// the hall, for everyone. Only that is told: the car's run and lot numbers, its name and year, how long it has been there, the
-// amount of the highest bid, whether the hall's light is green (the highest bid wins) and at what bid it turned so, the numbers
-// of the cars the room lists after it, and that the sale is paused, until when. Never who bids, nor the visitor's own bids, nor
-// anything else of the visitor.
+// the hall, for everyone. Only that is told: the car's run and lot numbers, its name and year, the address of its photo as the
+// room shows it to everyone (the site has none of a car it does not know yet), how long it has been there, the amount of the
+// highest bid, whether the hall's light is green (the highest bid wins) and at what bid it turned so, the numbers of the cars
+// the room lists after it, and that the sale is paused, until when. Never who bids, nor the visitor's own bids, nor anything
+// else of the visitor.
 
 import type { Room } from './room.ts';
 
@@ -17,6 +18,8 @@ export interface HallBlock {
   lot: number | null;
   name: string | null;
   year: number | null;
+  /** The address of its photo, never that of the car before; null while the room shows none. */
+  photo: string | null;
   /** Ms since the car came up, as far as this page saw. */
   age: number;
   /** The highest bid on it (AED), and ms since the room shows it. Null when the room shows none, or still that of the car
@@ -58,8 +61,14 @@ const PAUSE_MOST = 45 * 60_000;
 
 /** What this page has seen of a room's block. */
 interface Here {
+  run: number;
   car: string;
   lot: number | null;
+  /** The first photo the room showed of this car: it may turn through others. `shown`: the one it showed last. `past`: those of
+   *  the car before, which a room may still show for a moment under the new one's name. */
+  photo: string | null;
+  shown: string | null;
+  past: (string | null)[];
   since: number;
   /** The last moment nothing was to move there: the sale was paused. */
   rested: number;
@@ -149,9 +158,30 @@ export function hallTeller() {
         const here: Here =
           was?.car === car
             ? was
-            : { car, lot: r.lot, since: now, rested: 0, amount: r.amount, moved: now, before, bid: null, bidSince: now, green: null, greenBid: null };
+            : {
+                run: r.run,
+                car,
+                lot: r.lot,
+                photo: null,
+                shown: null,
+                // The same run number under another name: the room had not written the whole of the new car yet.
+                past: !was ? [] : was.run === r.run ? was.past : [was.photo, was.shown],
+                since: now,
+                rested: 0,
+                amount: r.amount,
+                moved: now,
+                before,
+                bid: null,
+                bidSince: now,
+                green: null,
+                greenBid: null,
+              };
         // The visitor opened another tab of the room: the car's number left the page, not the block.
         here.lot = r.lot ?? here.lot;
+        if (r.photo !== null) {
+          if (!here.past.includes(r.photo)) here.photo ??= r.photo;
+          here.shown = r.photo;
+        }
         if (here.amount !== r.amount) {
           here.amount = r.amount;
           here.moved = now;
@@ -177,10 +207,10 @@ export function hallTeller() {
         }
         if (now - Math.max(here.moved, here.rested) > STILL_MS) return [];
         const { branch, lane, run, name, year, next, whole } = r;
-        const { green, greenBid } = here;
+        const { lot, photo, green, greenBid } = here;
         const pause = r.pause && paused !== null ? { prayer: r.pause.prayer, left: r.pause.until && Math.max(0, r.pause.until - now), age: now - paused } : null;
-        facts.push({ branch, lane, run, lot: here.lot, name, year, green, next, whole, pause: r.pause });
-        return [{ branch, lane, run, lot: here.lot, name, year, age: now - here.since, bid: here.bid, bidAge: now - here.bidSince, green, greenBid, next, whole, pause }];
+        facts.push({ branch, lane, run, lot, name, year, photo, green, next, whole, pause: r.pause });
+        return [{ branch, lane, run, lot, name, year, photo, age: now - here.since, bid: here.bid, bidAge: now - here.bidSince, green, greenBid, next, whole, pause }];
       });
       if (!blocks.length) return { tell: null, again: null };
       const carsNow = JSON.stringify(facts);

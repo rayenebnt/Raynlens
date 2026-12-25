@@ -90,6 +90,8 @@ const PHOTO = new RegExp(
 );
 /** What tells a photo from another, whatever the size asked: its own path. */
 export const aqPhotoPath = (url: string): string => PHOTO.exec(url)?.[1] ?? url;
+/** The address of a photo there, as it is; null when it is none. */
+export const aqPhotoIn = (url: string): string | null => (PHOTO.test(url) ? url : null);
 
 /**
  * The shape of the first photo address of a request that is not taken, to be told of it: its figures all alike, and no word
