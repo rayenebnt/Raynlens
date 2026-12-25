@@ -7,6 +7,17 @@ export const LANGS: Lang[] = ['en', 'fr', 'ar'];
 /** Arabic as written in the UAE, with Latin digits. */
 export const LOCALE: Record<Lang, string> = { en: 'en-GB', fr: 'fr-FR', ar: 'ar-AE-u-nu-latn' };
 
+/** The language chosen on the site before, kept in the browser; else English. */
+export function keptLang(): Lang {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem('raynlens.lang') ?? 'null');
+    if (LANGS.includes(kept as Lang)) return kept as Lang;
+  } catch {
+    // Storage blocked, or something else in it.
+  }
+  return 'en';
+}
+
 /** The browser's language when it is one of Raynlens's, else English. */
 export function browserLang(): Lang {
   const l = (navigator.language || 'en').slice(0, 2).toLowerCase();

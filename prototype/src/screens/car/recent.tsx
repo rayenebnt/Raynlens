@@ -1,5 +1,6 @@
 import { maxBidOf, type AuctionResult, type Car, type Departure } from '../../lib/data';
 import { useApp } from '../../lib/app';
+import { useDetails } from '../../lib/details';
 import type { Fmt, Lang } from '../../lib/i18n';
 import { houseShort } from '../../lib/house';
 import { dayIdOf } from '../../lib/sales';
@@ -25,9 +26,10 @@ const aedRange = (low: number, high: number, f: Fmt, lang: Lang) => {
 
 export function RecentSales({ car }: { car: Car }) {
   const { t, f, lang } = useApp();
+  const { d } = useDetails(car);
   // A car with no make, model or year, or one that does not run, has no identical car.
   if (car.none === 'unknown_car' || car.none === 'not_comparable') return null;
-  const r = car.recent;
+  const r = d?.recent;
   const max = maxBidOf(car);
   // The closest of its model at auction, of other years or mileages, that its max bid rests on (lib/car.ts Usual).
   const near = r?.usual?.near ?? [];

@@ -5,7 +5,8 @@
 
 import { branchText } from '../lib/branch.ts';
 import { AR_RM } from '../lib/i18n-ar-remind.ts';
-import { EN_RM, FR_RM, type RmKey } from '../lib/i18n-remind.ts';
+import { FR_RM } from '../lib/i18n-fr-remind.ts';
+import { EN_RM, type RmKey } from '../lib/i18n-remind.ts';
 import { filler, frenchText, LOCALE, type Lang, type Vars } from '../lib/lang.ts';
 
 /** The houses that sell in the hall. */

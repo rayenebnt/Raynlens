@@ -1,7 +1,12 @@
 // What the server answers on the web, at one address:
 //   /                      the site (../prototype/dist), told that its data are live
-//   /api/lots              every car of the sale now (JSON, compressed)
-//   /api/live              the changes as they come (server-sent events), replayed from a cursor after a lost connection
+//   /api/lots              every car of the sale now (JSON, compressed), whole for the extension; with ?light=1, for the site,
+//                          only what its lists show (prototype/src/lib/light.ts), eight times smaller
+//   /api/live              the changes as they come (server-sent events), replayed from a cursor after a lost connection; the
+//                          lots light with ?light=1
+//   /api/details           (POST) a few cars whole, by their keys, when a page of the site shows what the light ones leave out.
+//                          The keys are in the request's body: no address, and so no log, tells which car a visitor looks at
+//   /api/repair-prices     the prices the repairs are counted at, with their sources, for the method page
 //   /api/status            where the collection stands
 //   /api/estimate          (POST) what cars read by the extension on a page of Al Qaryah or PLC Auction are worth: answered,
 //                          and kept for the site when the request carries the site's access code
@@ -34,11 +39,12 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
-import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
+import { brotliCompress, brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { adsOf } from '../../collector/src/ads.ts';
 import { aqCalendarOf, aqCarsOf, aqPhotoOdd } from '../../collector/src/alqaryah.ts';
 import { plCarsOf } from '../../collector/src/plc.ts';
-import type { SnapshotLot } from '../../collector/src/view.ts';
+import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
+import { packed, type PackedLots } from '../../prototype/src/lib/light.ts';
 import { bodyOf, type AccountRoutes, type Reply } from './account-routes.ts';
 import type { Access, PubChange } from './access.ts';
 import type { Admin } from './admin.ts';
@@ -102,6 +108,14 @@ const CALENDAR_BYTES = 30_000;
 const HALLS_PER_HOUR = 7_200;
 /** A page of ads, at most: 60 of them, with the longest addresses, come to two thirds of it. */
 const ADS_BYTES = 60_000;
+/** Cars whose details a page asks for at once, at most (prototype/src/lib/details.ts), and the body that names them. */
+const DETAILS_AT_ONCE = 40;
+const DETAILS_BYTES = 2_000;
+/** A car's key: its number at Emirates Auction, else its house's mark and its number there. */
+const CAR_KEY = /^(?:(?:mh|aw|aq|pl)-)?\d{1,16}$/;
+/** Requests for details an address may make in an hour: one per page opened, and one per car of a sale followed; many people
+ *  may share an address. */
+const DETAILS_PER_HOUR = 7_200;
 /** Pages of ads an address may send in an hour: the extension's one button opens one every eight seconds on each of the two
  *  sites, next to those opened by hand; some people share an address. */
 const ADS_PER_HOUR = 2_000;
@@ -151,6 +165,14 @@ function encoded(p: Packed, accept: string): { body: Buffer; encoding: string | 
   return { body: p.raw, encoding: null };
 }
 
+/** A file of the site made as small as it goes: a second of work for the largest, done once, beside the answers, which take the
+ *  quick version meanwhile. */
+function squeeze(p: Packed): void {
+  brotliCompress(p.raw, { params: { [zlib.BROTLI_PARAM_QUALITY]: 11, [zlib.BROTLI_PARAM_SIZE_HINT]: p.raw.length } }, (err, best) => {
+    if (!err) p.br = best;
+  });
+}
+
 /** The browser extension reads the data from its own pages: let it, and no other site. */
 function corsFor(req: IncomingMessage): Record<string, string> {
   const origin = req.headers.origin;
@@ -178,8 +200,14 @@ function codesOf(req: IncomingMessage, url: URL): string[] {
   return [typeof header === 'string' ? header : null, url.searchParams.get('key'), fromCookie].filter((c): c is string => !!c);
 }
 
+/** A change as the site gets it: its lots light. */
+type LightChange = Omit<Extract<Change, { type: 'lots' }>, 'lots'> & { lots: PackedLots };
+
+/** The data as the site first reads them (prototype/src/lib/light.ts, LightSnapshot). */
+const lighten = ({ lots, repairPrices, ...rest }: Snapshot) => ({ ...rest, lots: packed(lots) });
+
 /** A change as a server-sent event. */
-const eventText = (e: { id: string; change: Change | PubChange }) => {
+const eventText = (e: { id: string; change: Change | PubChange | LightChange }) => {
   const { type, ...data } = e.change;
   return `id: ${e.id}\nevent: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
 };
@@ -190,14 +218,18 @@ export function createWeb(o: WebOptions) {
   /** Whether a request may have the data. */
   const opened = (req: IncomingMessage, url: URL) => !key || codesOf(req, url).some((c) => sameCode(c, key));
   const acc = o.accounts ?? null;
-  /** The lots as each kind of viewer gets them: all of them whole, or without their figures. */
-  const lotsPacks = new Map<'all' | 'full' | 'locked', Packed>();
+  /** The lots as each kind of viewer gets them: all of them with their figures, or without; whole for the extension, or light
+   *  for the site. */
+  const lotsPacks = new Map<string, Packed>();
+  /** The changes with their lots light, once for all who follow. */
+  const lightChanges = new WeakMap<Change | PubChange, LightChange>();
   const files = new Map<string, Packed & { mtime: number; type: string }>();
   const followers = new Set<ServerResponse>();
   const mayEstimate = hourly(ESTIMATES_PER_HOUR);
   const mayPicture = hourly(PHOTOS_PER_HOUR);
   const mayTell = hourly(HALLS_PER_HOUR);
   const mayAdvertise = hourly(ADS_PER_HOUR);
+  const mayDetail = hourly(DETAILS_PER_HOUR);
   /** The shapes of the photo addresses not taken, told in the log already. */
   const odds = new Set<string>();
 
@@ -210,21 +242,31 @@ export function createWeb(o: WebOptions) {
   const json = (req: IncomingMessage, res: ServerResponse, status: number, data: unknown, headers: Record<string, string> = {}) =>
     send(req, res, status, { 'Content-Type': TYPES['.json']!, 'Cache-Control': 'no-store', ...corsFor(req), ...headers }, JSON.stringify(data));
 
-  /** The lots for this request: every one whole without accounts or with a paid plan, else without their figures. */
-  function packFor(req: IncomingMessage, url: URL): { kind: 'all' | 'full' | 'locked'; pack: Packed } {
+  /** The same, compressed. */
+  function smallJson(req: IncomingMessage, res: ServerResponse, data: unknown) {
+    const { body, encoding } = encoded({ key: '', raw: Buffer.from(JSON.stringify(data)) }, String(req.headers['accept-encoding'] ?? ''));
+    const headers = { 'Content-Type': TYPES['.json']!, 'Cache-Control': 'no-store', Vary: 'Accept-Encoding', ...(encoding ? { 'Content-Encoding': encoding } : {}) };
+    send(req, res, 200, headers, body);
+  }
+
+  /** The lots for this request: every one with its figures without accounts or with a paid plan, else without them. */
+  function packFor(req: IncomingMessage, url: URL): { name: string; pack: Packed } {
     const kind = !acc ? 'all' : acc.routes.viewerOf(req, url).full ? 'full' : 'locked';
     const made = kind === 'all' ? { key: o.feed.cursor, snap: null } : kind === 'full' ? acc!.access.full() : acc!.access.locked();
-    let pack = lotsPacks.get(kind);
+    const light = url.searchParams.has('light');
+    const name = `${kind === 'all' ? '' : `${kind}-`}${light ? 'light-' : ''}`;
+    let pack = lotsPacks.get(name);
     if (pack?.key !== made.key) {
-      pack = { key: made.key, raw: Buffer.from(JSON.stringify(made.snap ?? o.feed.snapshot())) };
-      lotsPacks.set(kind, pack);
+      const snap = made.snap ?? o.feed.snapshot();
+      pack = { key: made.key, raw: Buffer.from(JSON.stringify(light ? lighten(snap) : snap)) };
+      lotsPacks.set(name, pack);
     }
-    return { kind, pack };
+    return { name, pack };
   }
 
   function lots(req: IncomingMessage, res: ServerResponse, url: URL) {
-    const { kind, pack } = packFor(req, url);
-    const etag = `"${kind === 'all' ? '' : `${kind}-`}${pack.key}"`;
+    const { name, pack } = packFor(req, url);
+    const etag = `"${name}${pack.key}"`;
     // With accounts, the answer depends on who asks: no cache shares it. The extension shows the browser's copy of it while
     // the server does not answer (prototype/src/lib/snapshot.ts): never another account's.
     const base = {
@@ -236,6 +278,32 @@ export function createWeb(o: WebOptions) {
     if (req.headers['if-none-match'] === etag) return send(req, res, 304, base);
     const { body, encoding } = encoded(pack, String(req.headers['accept-encoding'] ?? ''));
     send(req, res, 200, { ...base, 'Content-Type': TYPES['.json']!, ...(encoding ? { 'Content-Encoding': encoding } : {}) }, body);
+  }
+
+  /**
+   * A few cars whole, for a page of the site that shows their details: those the sale still has, as this viewer may see them.
+   * Which ones is written nowhere.
+   */
+  async function details(req: IncomingMessage, res: ServerResponse, url: URL) {
+    const no = (status: number, error: string) => {
+      req.resume();
+      return json(req, res, status, { error });
+    };
+    if (!mayDetail(addressOf(req))) return no(429, 'wait');
+    const body = Number(req.headers['content-length'] ?? 0) > DETAILS_BYTES ? null : await bodyOf(req, DETAILS_BYTES);
+    if (!body) return no(413, 'too_large');
+    let ids: unknown = null;
+    try {
+      ids = (JSON.parse(body.toString('utf8')) as { ids?: unknown } | null)?.ids;
+    } catch {
+      // Not JSON: no cars.
+    }
+    if (!Array.isArray(ids) || ids.length > DETAILS_AT_ONCE || !ids.every((id): id is string => typeof id === 'string' && CAR_KEY.test(id))) {
+      return json(req, res, 400, { error: 'body' });
+    }
+    const found = ids.flatMap((id) => o.feed.lot(id) ?? []);
+    const viewer = acc?.routes.viewerOf(req, url);
+    smallJson(req, res, { lots: !viewer || viewer.full ? found : acc!.access.seen(found, viewer.open) });
   }
 
   /**
@@ -411,11 +479,18 @@ export function createWeb(o: WebOptions) {
       teased = text;
       write(`event: teaser\ndata: ${text}\n\n`);
     };
+    const light = url.searchParams.has('light');
+    const lightChange = (c: Change | PubChange) => {
+      if (!light || c.type !== 'lots') return c;
+      let made = lightChanges.get(c);
+      if (!made) lightChanges.set(c, (made = { ...c, lots: packed(c.lots) }));
+      return made;
+    };
     const out = (e: FeedEvent) => {
-      if (!locked()) return write(eventText(e));
+      if (!locked()) return write(eventText({ id: e.id, change: lightChange(e.change) }));
       // The free analysis may have been chosen since the connection opened: its car goes whole, whenever it changes.
       const open = e.change.type === 'lots' ? acc!.routes.viewerOf(req, url).open : viewer!.open;
-      write(eventText({ id: e.id, change: acc!.access.change(e, open) }));
+      write(eventText({ id: e.id, change: lightChange(acc!.access.change(e, open)) }));
     };
     write('retry: 3000\n\n');
     // Catch up from where the browser stands: the cursor it was given with the lots, or the last event it saw.
@@ -505,6 +580,7 @@ export function createWeb(o: WebOptions) {
       if (rel === '/index.html') raw = Buffer.from(raw.toString('utf8').replace('</head>', `${LIVE_META}\n${acc ? `${ACCOUNTS_META}\n` : ''}</head>`));
       f = { key: path, raw, mtime: info.mtimeMs, type };
       files.set(path, f);
+      if (TEXT.test(type) && raw.length > 1024) squeeze(f);
     }
     const cache = rel.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : type.startsWith('text/html') ? 'no-cache' : 'public, max-age=3600';
     const headers: Record<string, string> = { 'Content-Type': type, 'Cache-Control': cache };
@@ -537,8 +613,9 @@ export function createWeb(o: WebOptions) {
     const telling = req.method === 'POST' && p === '/api/hall';
     const advertising = req.method === 'POST' && p === '/api/listings';
     const announcing = req.method === 'POST' && p === '/api/sales';
+    const detailing = req.method === 'POST' && p === '/api/details';
     const posting = acc !== null && req.method === 'POST' && p.startsWith('/api/');
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing && !telling && !advertising && !announcing) {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing && !telling && !advertising && !announcing && !detailing) {
       req.resume();
       return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': TYPES['.txt']! }, 'Only GET and HEAD.\n');
     }
@@ -554,6 +631,7 @@ export function createWeb(o: WebOptions) {
     if (telling) return hallSaid(req, res);
     if (advertising) return adsSent(req, res);
     if (announcing) return calendarSaid(req, res);
+    if (detailing) return details(req, res, url);
     if (key && (p === '/' || p === '/index.html') && url.searchParams.has('key')) return enter(req, res, url);
     // The site's own copy of the data, if it has one, would give them without the code.
     if (key && p.startsWith('/data/')) return send(req, res, 404, { 'Content-Type': TYPES['.txt']! }, 'Not found.\n');
@@ -574,6 +652,7 @@ export function createWeb(o: WebOptions) {
     if (p === '/api/hall') return hallBids(req, res);
     if (p === '/api/sales') return json(req, res, 200, { sales: o.feed.hallSales() });
     if (p === '/api/wanted') return json(req, res, 200, o.feed.wanted());
+    if (p === '/api/repair-prices') return smallJson(req, res, o.feed.snapshot().repairPrices);
     if (p === '/api/status') return json(req, res, 200, o.status());
     if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not_found' });
     if (p.startsWith('/photos/lot/')) return photo(req, res, p.slice('/photos/lot/'.length));

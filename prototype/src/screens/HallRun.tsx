@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { cx, lotHref, useApp } from '../lib/app';
 import { atMaxBid, CAR_BY_ID, expectsNow, hallOver, isNoBid, isOpening, isUsual, isValued, maxBidOf, type Car, type Hall, type House } from '../lib/data';
+import { useAhead } from '../lib/details';
 import { blockId, hallNow, pauseNow, placeOf, useHalls, type HallNow, type HallPause } from '../lib/halls';
 import { branchText, houseShort, priceKey } from '../lib/house';
 import { carsOfSale, type Sale } from '../lib/sales';
@@ -118,6 +119,7 @@ function HallBoard({ house, hall, cars, state }: { house: House; hall: Hall; car
   const doneRef = useRef<HTMLOListElement>(null);
   useFlip(nextRef, 10);
   useFlip(doneRef, -10);
+  useAhead(next.flatMap((c) => c.car ?? []));
   const key = `hb-${house}-${hall.id}`;
   const branch = branchText(hall.branch, t);
   const total = hall.cars !== null && hall.cars >= state.run ? hall.cars : null;

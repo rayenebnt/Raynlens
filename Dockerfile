@@ -27,10 +27,10 @@ RUN cd collector && npm ci --omit=dev --no-audit --no-fund && npm cache clean --
 COPY collector/src collector/src
 COPY server/package.json server/
 COPY server/src server/src
-# The site's own rules, which the server reads too: the analyses (src/access.ts), the car on a hall's block (src/halls.ts) and the
-# prices (src/stripe.ts).
+# The site's own rules, which the server reads too: the analyses (src/access.ts), the lots as the site takes them (src/web.ts),
+# the car on a hall's block (src/halls.ts) and the prices (src/stripe.ts).
 COPY prototype/package.json prototype/
-COPY prototype/src/lib/block.ts prototype/src/lib/car.ts prototype/src/lib/money.ts prototype/src/lib/makes.ts prototype/src/lib/lot.ts prototype/src/lib/deals.ts prototype/src/lib/prices.ts prototype/src/lib/
+COPY prototype/src/lib/block.ts prototype/src/lib/car.ts prototype/src/lib/light.ts prototype/src/lib/money.ts prototype/src/lib/makes.ts prototype/src/lib/lot.ts prototype/src/lib/deals.ts prototype/src/lib/prices.ts prototype/src/lib/
 COPY --from=site /app/prototype/dist prototype/dist
 WORKDIR /app/server
 EXPOSE 8080

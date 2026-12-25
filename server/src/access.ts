@@ -162,6 +162,12 @@ export function createAccess(feed: Feed, now = () => Date.now()) {
       return l ? lotFor(l, viewNow(), new Set([key])) : undefined;
     },
 
+    /** Lots as a viewer without a paid plan gets them: without their figures, but those it may see (`open`). */
+    seen(lots: SnapshotLot[], open: ReadonlySet<string>): PubLot[] {
+      const v = viewNow();
+      return lots.map((l) => lotFor(l, v, open));
+    },
+
     /** A car the sale does not hold, estimated for the extension (feed.estimate): without its figures. */
     estimated(l: SnapshotLot): PubLot {
       return lotFor(l, viewNow(), new Set());

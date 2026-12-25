@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CARS, hallOver, isOpen, type Car } from '../../lib/data';
+import { CARS, compareText, hallOver, isOpen, type Car } from '../../lib/data';
 import { rankOf, useHalls } from '../../lib/halls';
 import { dayIdOf } from '../../lib/sales';
 import { cx, useApp } from '../../lib/app';
@@ -26,8 +26,7 @@ const MORE = 30;
 const SHARED = 3;
 const LAST = Number.MAX_SAFE_INTEGER;
 
-const byName = (a: Car, b: Car) =>
-  a.name.localeCompare(b.name, 'en', { numeric: true }) || a.id.localeCompare(b.id, 'en', { numeric: true });
+const byName = (a: Car, b: Car) => compareText(a.name, b.name) || compareText(a.id, b.id);
 
 /** A car's place from the one on the block, while its hall is followed. */
 const placeIn = (c: Car) => Math.min(LAST, rankOf(c));

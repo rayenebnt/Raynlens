@@ -8,6 +8,7 @@
 import { bidUnread, isOpen, isUsual, type Car, type Hall, type HallEnd, type House } from './car';
 import { placeOf } from './hall-now';
 import type { Fmt, T } from './i18n';
+import { LISTS } from './light';
 
 export { branchText } from './branch';
 
@@ -22,13 +23,8 @@ export const inHall = (h: House | null) => h === 'mh' || h === 'aq';
 /** The houses whose cars Raynlens knows from the pages opened there with the extension: a car seen in a list only has not
  *  given its damage yet. */
 export const byPages = (h: House) => h === 'aq' || h === 'pl';
-/** The lists of those houses: the address of a car whose own page is not known (its card was seen in a list), or cannot be
- *  given (PLC Auction names it by the chassis number). */
-const LISTS: Partial<Record<House, string>> = {
-  aq: 'https://alqaryahauction.com/vehicle',
-  pl: 'https://plc.auction/auction/from-ae/sale-type-auction',
-};
-export const listOnly = (c: Pick<Car, 'house' | 'url'>) => c.url === LISTS[c.house];
+/** A car whose own page has no address to give: its link opens the list of its house (lib/light.ts LISTS). */
+export const listOnly = (c: Pick<Car, 'house' | 'url'>) => c.url !== null && c.url === (LISTS as Partial<Record<House, string>>)[c.house];
 /** A live sale over: what its house lets know of a car's result. Marhaba takes it off its lists; Al Qaryah's say nothing. */
 export const pendingKey = (h: House) => (h === 'aq' ? 'h.pendingAq' : 'h.pending');
 /** The same for an online sale read now and then: Al Wataneya approves the highest bid, then takes the vehicle off its lists;

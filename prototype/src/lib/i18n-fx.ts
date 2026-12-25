@@ -1,5 +1,5 @@
-// Text of the gain effects: the prototype's switch, the tape and the podium of the good deals up for grabs, the
-// verdict's stop and the watchlist as a portfolio. Spread into i18n.ts.
+// Text of the gain effects: the prototype's switch, the tape and the podium of the good deals up for grabs, the verdict's
+// stop and the watchlist as a portfolio. The English, which i18n-en.ts gathers.
 
 export const EN_X = {
   'fx.label': 'Effects',
@@ -44,45 +44,3 @@ export const EN_X = {
 };
 
 export type XKey = keyof typeof EN_X;
-
-export const FR_X: Record<XKey, string> = {
-  'fx.label': 'Effets',
-  'fx.off': 'Aucun',
-  'fx.on': 'Discrets',
-  'fx.sent': 'Envoyé',
-  'fx.ready': 'Fichier prêt',
-  'fx.hold': 'Maintenir pour supprimer',
-  'fx.now': 'Effets : {level}.',
-
-  'gain.k': 'Profit estimé à saisir',
-  'gain.sale': 'Vente du {day}',
-  'gain.all': 'Toutes les ventes ouvertes',
-  'gain.n': '{n|one:# bonne affaire encore ouverte|other:# bonnes affaires encore ouvertes}, chacune à son enchère max',
-  'gain.list': "Les meilleures affaires, avec leur profit à l'enchère max",
-  'gain.atMax': "à l'enchère max",
-  'gain.atMaxOf': "pour une enchère max de {aed}",
-  'gain.podium': 'Le podium du {day}',
-  'gain.podiumD': "Les trois bonnes affaires au plus gros profit à l'enchère max. Des estimations : payer moins laisse plus.",
-  'gain.unlock': 'Inscrivez-vous pour voir les chiffres',
-  'gain.cta': 'Voir {n|one:la bonne affaire|other:les # bonnes affaires}',
-  'gain.rank': '{n|one:1re place|other:#e place}',
-  'gain.day': 'à saisir',
-  'gain.lockSr': 'masqué : votre formule ne montre pas ces chiffres',
-
-  'pf.t': 'Votre portefeuille',
-  'pf.play': 'Profit en jeu',
-  'pf.playD': '{n|one:# bonne affaire suivie|other:# bonnes affaires suivies}, chacune à son enchère max.',
-  'pf.hidden': '{n} de plus à débloquer.',
-  'pf.won': 'Vos gains',
-  'pf.wonD': '{n|one:# voiture remportée|other:# voitures remportées} : profit estimé à la revente.',
-  'pf.kept': 'Surpaiement évité',
-  'pf.keptD': "{n|one:# voiture partie|other:# voitures parties} au-dessus de votre max : de l'argent gardé.",
-  'pf.note': 'Estimations tirées des valeurs de revente de Raynlens : un profit devient réel une fois la voiture revendue.',
-  'pf.over': 'Stop : {aed} au-dessus de votre enchère max',
-  'pf.overNone': 'Stop : même à une enchère très basse, cette voiture ne laisse aucun profit',
-  'pf.closedAt': 'Terminée à {aed} (dernière enchère vue)',
-  'pf.keptRow': "Partie à {aed}, {over} au-dessus de votre max : cet argent, vous l'avez gardé.",
-  'pf.est': 'estimés',
-  'pf.wonUnder': 'Remportée sous votre max : environ {aed} de profit estimé. Bien joué.',
-  'pf.wonOver': 'Remportée au-dessus de votre max : marge estimée de {pct}.',
-};

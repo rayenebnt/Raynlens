@@ -1,8 +1,8 @@
-// Where the site asks for its server's access code, before the data come (main.tsx). The form goes to the server
+// Where the site asks for its server's access code, before the data come (main.ts). The form goes to the server
 // (/?key=…), which keeps a right code in a cookie and comes back to the site, or comes back with ?wrong=1. Its own words,
-// in the visitor's language: the app's dictionaries come with the data.
+// in the visitor's language: those of the app are not needed yet.
 
-type Lang = 'en' | 'fr' | 'ar';
+import { keptLang, type Lang } from '../lib/lang';
 
 const WORDS: Record<Lang, { text: string; label: string; enter: string; wrong: string }> = {
   en: { text: 'Enter your access code to see the cars.', label: 'Access code', enter: 'Enter', wrong: 'That code is not the right one.' },
@@ -10,19 +10,8 @@ const WORDS: Record<Lang, { text: string; label: string; enter: string; wrong: s
   ar: { text: 'أدخل رمز الدخول لرؤية السيارات.', label: 'رمز الدخول', enter: 'دخول', wrong: 'هذا الرمز غير صحيح.' },
 };
 
-/** The language the visitor chose on the site before, else English, as the site itself (lib/app.tsx). */
-function langOf(): Lang {
-  try {
-    const kept: unknown = JSON.parse(localStorage.getItem('raynlens.lang') ?? 'null');
-    if (kept === 'en' || kept === 'fr' || kept === 'ar') return kept;
-  } catch {
-    // Nothing kept: English.
-  }
-  return 'en';
-}
-
 export function KeyGate() {
-  const lang = langOf();
+  const lang = keptLang();
   const w = WORDS[lang];
   const wrong = new URLSearchParams(location.search).has('wrong');
   return (

@@ -1,30 +1,7 @@
-// Arabic interface text: the core strings of i18n.ts (sale list, car analysis, shared labels).
-import type { Key } from './i18n';
-import type { SKey } from './i18n-site';
-import type { ProKey } from './i18n-pro';
-import type { AKey } from './i18n-acct';
-import type { UKey } from './i18n-auth';
-import type { RKey } from './i18n-real';
-import type { XKey } from './i18n-fx';
-import type { RpKey } from './i18n-rep';
-import type { HKey } from './i18n-house';
-import type { TKey } from './i18n-tender';
-import type { PlKey } from './i18n-pl';
-import type { RunKey } from './i18n-run';
-import type { SimpleKey } from './i18n-simple';
-import type { CritKey } from './i18n-crit';
-import type { GdKey } from './i18n-guide';
-import type { ByKey } from './i18n-buy';
-import type { CmpKey } from './i18n-cmp';
-import type { PayKey } from './i18n-pay';
-import type { UsKey } from './i18n-usual';
-import type { AvKey } from './i18n-average';
-import type { FcKey } from './i18n-forecast';
-import type { RmKey } from './i18n-remind';
-import type { AdKey } from './i18n-ads';
-import type { GaKey } from './i18n-gather';
+// Arabic interface text: the core strings (i18n-core.ts).
+import type { CoreKey } from './i18n-core';
 
-export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | XKey | RpKey | HKey | TKey | PlKey | RunKey | SimpleKey | CritKey | GdKey | ByKey | CmpKey | PayKey | UsKey | AvKey | FcKey | RmKey | AdKey | GaKey>, string> = {
+export const AR_CORE: Record<CoreKey, string> = {
   skip: 'انتقل إلى المحتوى',
   house: 'الإمارات للمزادات',
   'nav.main': 'القائمة الرئيسية',
@@ -182,7 +159,6 @@ export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | X
   'm.rule': 'أقصى مزايدة = أعلى سعر يُبقي هامش 10% بعد التكاليف: {aed}.',
   'b.deposit': 'تأمين المزايدة',
   'b.depositHow': 'تطلب الإمارات للمزادات {pct} من أعلى مزايدة تنوي تقديمها، بين {min} و{max}: هنا، للمزايدة حتى {aed}.',
-
 
   'w.title': 'نقاط للانتباه',
   'w.none': 'لم نجد ما يدعو للقلق.',

@@ -20,6 +20,7 @@ import type { Lang } from '../src/accounts.ts';
 import { createPhotos } from '../src/photos.ts';
 import { createStripe } from '../src/stripe.ts';
 import { createWeb } from '../src/web.ts';
+import { lightOf, unpack, type LightLot, type LightSnapshot } from '../../prototype/src/lib/light.ts';
 import { fakeStripe, type FakeStripe } from './fake-stripe.ts';
 
 const SITE = 'https://raynlens.example';
@@ -177,9 +178,9 @@ async function signIn(email: string, kind: 'web' | 'ext' = 'web', from: Record<s
 }
 
 /** Reads the live channel until `until` holds. */
-async function follow(headers: Record<string, string>, until: (events: { type: string; data: any }[]) => boolean, during?: () => void) {
+async function follow(headers: Record<string, string>, until: (events: { type: string; data: any }[]) => boolean, during?: () => void, more = '') {
   const ac = new AbortController();
-  const res = await fetch(`${base}/api/live?since=${encodeURIComponent(feed.cursor)}`, { headers: { ...withKey, ...headers }, signal: ac.signal });
+  const res = await fetch(`${base}/api/live?since=${encodeURIComponent(feed.cursor)}${more}`, { headers: { ...withKey, ...headers }, signal: ac.signal });
   const events: { type: string; data: any }[] = [];
   const reader = res.body!.getReader();
   let text = '';
@@ -244,6 +245,42 @@ test('a visitor gets the lots without their figures, but the example; the counte
   assert.equal(res.headers.get('cache-control'), 'private, no-cache');
   assert.match(String(res.headers.get('vary')), /Cookie/);
   assert.match(String(res.headers.get('etag')), /^"locked-/);
+});
+
+test('the lots light and the details of a car keep the same figures from a visitor', async () => {
+  const lightAs = async (headers: Record<string, string> = {}) => {
+    const res = await fetch(`${base}/api/lots?light=1`, { headers: { ...withKey, ...headers } });
+    return { etag: String(res.headers.get('etag')), snap: (await res.json()) as LightSnapshot };
+  };
+  const detailsAs = async (ids: string[], headers: Record<string, string> = {}) =>
+    ((await (await post('/api/details', { ids }, headers)).json()) as { lots: PubLot[] }).lots;
+  const s = await lotsAs();
+  const { etag, snap } = await lightAs();
+  assert.match(etag, /^"locked-light-/);
+  assert.deepEqual(unpack(snap.lots), JSON.parse(JSON.stringify(s.lots.map(lightOf))));
+  assert.deepEqual([snap.sample, snap.teaser], [s.sample, s.teaser]);
+  // The details: as in the lots this viewer gets, so without the figures but the example's.
+  const hidden = (s.lots as PubLot[]).filter((l) => l.pub?.hidden).map(keyOf);
+  const seen = await detailsAs([hidden[0]!, hidden[1]!, s.sample]);
+  assert.deepEqual(seen.map((l) => [keyOf(l), l.resale.value, l.resale.comps.length, l.pub?.hidden]), [
+    [hidden[0], null, 0, true],
+    [hidden[1], null, 0, true],
+    [s.sample, VALUES[s.sample], 4, undefined],
+  ]);
+  // Its free analysis: that car whole, for its account only; a paid plan, every one.
+  const me = await signIn('light@example.com', 'web', { 'X-Forwarded-For': '192.0.2.9' });
+  const { id } = accounts.accountFor('light@example.com', 'en').account;
+  accounts.setFreeCar(id, hidden[0]!);
+  assert.deepEqual((await detailsAs(hidden.slice(0, 2), me)).map((l) => l.resale.value), [VALUES[hidden[0]!], null]);
+  assert.equal((await detailsAs([hidden[0]!]))[0]!.resale.value, null);
+  const free = await follow(me, (ev) => ev.some((e) => e.type === 'lots'), () => feed.emit({ type: 'lots', lots: [feed.lot(hidden[0]!)!, feed.lot(hidden[1]!)!], drop: [] }), '&light=1');
+  assert.deepEqual(unpack(free.find((e) => e.type === 'lots')!.data.lots).map((l) => l.resale.value), [VALUES[hidden[0]!], null]);
+  accounts.addPass('cs_light', id, 'week', Date.now());
+  assert.deepEqual((await detailsAs(hidden.slice(0, 2), me)).map((l) => [l.resale.value, l.pub]), hidden.slice(0, 2).map((k) => [VALUES[k], undefined]));
+  const paid = await lightAs(me);
+  assert.match(paid.etag, /^"full-light-/);
+  const valueOf = (l: LightLot) => VALUES[String(l.id)];
+  assert.ok(unpack(paid.snap.lots).every((l) => l.pub === undefined && (!valueOf(l) || l.resale.value === valueOf(l))));
 });
 
 test('the site is told the accounts are on', async () => {

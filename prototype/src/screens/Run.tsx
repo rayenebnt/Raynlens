@@ -13,9 +13,11 @@ import {
   maxBidOf,
   stopAt,
   type Car,
+  type CarDetails,
   type Usual,
   type Valued,
 } from '../lib/data';
+import { useAhead, useDetails } from '../lib/details';
 import { isStill } from '../lib/fx';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { noonOf } from '../lib/sales';
@@ -455,6 +457,7 @@ function Board({ run, panel }: { run: Run; panel?: InPanel }) {
   const title = useRef<HTMLHeadingElement>(null);
   useFlip(nextRef, 10);
   useFlip(doneRef, -10);
+  useAhead(next.map((l) => l.car));
   // Opened from the band: once the new page is drawn at its top, the board comes into view and takes the focus.
   useEffect(() => {
     if (!boardAsked) return;
@@ -701,10 +704,12 @@ export function LiveTiles({ car: c }: { car: Car }) {
 /** What the figures rest on, under the card: the repairs one by one, and the cars it is compared with; side by side where
  *  there is room for both (run.css). */
 export function LiveDetail({ car }: { car: Car }) {
+  const { d } = useDetails(car);
+  if (!d) return null;
   return (
     <div className="rnow__more" key={car.id}>
-      <LiveRepairs car={car} />
-      <LiveComps car={car} />
+      <LiveRepairs car={car} d={d} />
+      <LiveComps car={car} d={d} />
     </div>
   );
 }
@@ -714,9 +719,9 @@ export function LiveDetail({ car }: { car: Car }) {
  * a report nor declared damage gets the repairs inspected cars like it needed most often, said so; nothing to repair, said
  * too.
  */
-function LiveRepairs({ car: c }: { car: Car }) {
+function LiveRepairs({ car: c, d }: { car: Car; d: CarDetails }) {
   const { t, f } = useApp();
-  const r = heavyOf(c).length ? null : c.repairs;
+  const r = heavyOf(c).length ? null : d.repairs;
   const fixes = (r?.lines ?? []).filter((l) => l.kind === 'fix' && l.cost > 0);
   const more = useMore(fixes.length, REPS_SHOWN);
   const id = `live-reps-${c.id}`;
@@ -780,11 +785,11 @@ const COMPS_SHOWN = 4;
  * price asked and that price brought to this car's year and mileage. Each opens its listing. When the average price of the
  * model counts, its credit.
  */
-function LiveComps({ car }: { car: Car }) {
+function LiveComps({ car, d }: { car: Car; d: CarDetails }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const c = isValued(car) ? car : null;
-  const more = useMore(c?.comps.length ?? 0, COMPS_SHOWN);
+  const more = useMore(c ? d.comps.length : 0, COMPS_SHOWN);
   const id = `live-comps-${car.id}`;
   if (!c) return null;
   const title = t(!c.compsTotal ? 'av.srcT' : c.forecast ? 'fc.compsCap' : 'b.compsCap');
@@ -798,7 +803,7 @@ function LiveComps({ car }: { car: Car }) {
         </p>
       </div>
     ) : null;
-  const rows = c.comps.slice(0, more.rows);
+  const rows = d.comps.slice(0, more.rows);
   if (!rows.length && !c.average) return null;
   return (
     <div className="rreps rcomps">

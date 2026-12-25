@@ -1,5 +1,5 @@
 // Text of the simpler car analysis: one verdict in words, three figures always in the same order (max bid, total cost,
-// profit), and the rest folded behind a button. Spread into the main dictionaries of i18n.ts.
+// profit), and the rest folded behind a button. The English, which i18n-en.ts gathers.
 
 const NB = '\u00a0';
 
@@ -54,45 +54,3 @@ export const EN_SIMPLE = {
 };
 
 export type SimpleKey = keyof typeof EN_SIMPLE;
-
-export const FR_SIMPLE: Record<SimpleKey, string> = {
-  'say.good': 'Bon prix : vous pouvez encore monter de {aed}.',
-  'say.thin': 'Marge faible : ne montez pas de plus de {aed}.',
-  'say.atMax': "Le prix a atteint votre enchère max : n'allez pas plus haut.",
-  'say.over': "L'enchère dépasse votre maximum de {aed} : la marge tombe sous 10 %. Mieux vaut passer votre tour.",
-  'say.early': "L'enchère est encore loin du prix final : elle monte surtout dans les dernières heures.",
-  'say.unsure': "La marge semble bonne, mais la valeur est approximative : restez bien sous l'enchère max.",
-  'say.goodHall': "La mise à prix laisse une bonne marge : pendant la vente, vous pouvez monter jusqu'à {aed} de plus.",
-  'say.thinHall': 'Marge faible : pendant la vente, ne montez pas de plus de {aed} au-dessus de la mise à prix.',
-  'say.overHall': 'La mise à prix dépasse votre maximum de {aed} : la marge tombe sous 10 %. Mieux vaut passer votre tour.',
-  'say.earlyHall': 'La mise à prix est encore loin du prix final : les enchères de la vente en décideront.',
-  'say.earlyBlock': "L'enchère est encore loin du prix final : en salle, elle monte en quelques instants.",
-  'say.ended': 'Vente terminée : ce verdict portait sur la dernière enchère vue.',
-  'say.endedHall': 'Vente terminée : ce verdict portait sur la mise à prix.',
-  'fig.maxHint': 'le prix à ne pas dépasser',
-  'fig.cost': 'Coût total',
-  'fig.price': 'Prix',
-  'fig.margin': 'soit {pct} du coût total',
-  'fig.at': "si vous l'emportez à l'enchère actuelle",
-  'fig.atMax': "si vous l'emportez à votre enchère max",
-  'fig.atLast': 'à la dernière enchère vue',
-  'fig.atStart': "si vous l'emportez à la mise à prix",
-  'fig.atPrebid': "si vous l'emportez à l'offre en ligne",
-  'fig.noPrice': 'frais et réparations, sans le prix',
-  'v.from': "D'après {n|one:# voiture identique|other:# voitures identiques} en vente.",
-  'v.fewNote': "C'est peu : prenez cette valeur avec prudence.",
-  'v.seeCalc': 'Voir le détail du calcul',
-  'fold.show': 'Voir',
-  'fold.hide': 'Masquer',
-  'more.show': 'Voir le détail',
-  'more.hide': 'Masquer le détail',
-  'w.more': '{n|one:# autre point|other:# autres points}',
-  'w.less': 'Voir moins',
-  'vt.max': 'max {aed}',
-  'so.title': "Toutes les voitures, dans l'ordre de la vente",
-  'so.session': `Vente n°${NB}{id} · {time}`,
-  'so.eaLater': "Emirates Auction donne l'heure de fermeture de chaque lot une heure avant la vente, à {time}. D'ici là, par nom.",
-  'so.later': "Leur ordre de passage n'est pas encore connu : rangées par nom.",
-  'so.over': 'Déjà terminées',
-  'so.passed': 'Déjà passées ou retirées',
-};

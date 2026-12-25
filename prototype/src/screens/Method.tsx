@@ -1,9 +1,11 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
-import { basisOf, RECORDING_SINCE, REPAIR_PRICES, VALUED, type Conf, type RepairOp, type Valued } from '../lib/data';
+import { basisOf, RECORDING_SINCE, VALUED, type Conf, type RepairOp, type Valued } from '../lib/data';
+import { useDetails, useRepairPrices } from '../lib/details';
 import { outlayAt } from '../lib/money';
 import { cx, lotHref, SAMPLE_LOT, useApp } from '../lib/app';
 import { BUCKETS, BY_CONF, isWithin10, latestResults, MEDIAN_GAP, shareOf, TRACK_SINCE, TRACK_TOTAL, WITHIN_10, type Bucket } from '../lib/track';
 import type { Fmt, Key, T } from '../lib/i18n';
+import type { RepairPrices } from '../lib/snapshot';
 import { Icon, More, type IconName } from '../components/bits';
 import { Tpl } from '../components/lock';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from '../components/average';
@@ -41,7 +43,7 @@ export function MethodPage() {
       <div className="wrap albody mebody">
         <div className="almain">
           {car && <Numbers car={car} />}
-          <RepairPrices />
+          <RepairTable />
           <Accuracy />
         </div>
         <aside className="alside">
@@ -68,7 +70,7 @@ function here(k: Def, car: Valued, t: T, f: Fmt) {
     case 'likely':
       return t('me.likely.s');
     case 'recent':
-      return t('me.recent.s', { r: car.recent?.resultsAll ?? 0, d: car.recent?.departuresAll ?? 0 });
+      return <RecentHere car={car} />;
     case 'costs':
       return <Tpl text={t('me.costs.s')} parts={{ aed: v(f.aed(car.costs)) }} />;
     case 'profit':
@@ -83,6 +85,13 @@ function here(k: Def, car: Valued, t: T, f: Fmt) {
     case 'fc':
       return null;
   }
+}
+
+/** The recent sales of cars identical to it, which come with its details (lib/details.ts). */
+function RecentHere({ car }: { car: Valued }) {
+  const { t } = useApp();
+  const { d } = useDetails(car);
+  return d && <>{t('me.recent.s', { r: d.recent?.resultsAll ?? 0, d: d.recent?.departuresAll ?? 0 })}</>;
 }
 
 function Numbers({ car }: { car: Valued }) {
@@ -155,7 +164,7 @@ const host = (url: string) => {
     return url;
   }
 };
-type Source = (typeof REPAIR_PRICES)['prices'][RepairOp]['sources'][number];
+type Source = RepairPrices['prices'][RepairOp]['sources'][number];
 /** The sources of a price by site: the site's name links its first page, numbers its other pages. */
 function bySite(sources: Source[]): [string, Source[]][] {
   const sites = new Map<string, Source[]>();
@@ -164,9 +173,9 @@ function bySite(sources: Source[]): [string, Source[]][] {
 }
 
 /** How the repairs are read from the inspection reports, and the price of each repair by class of car, with its sources. */
-function RepairPrices() {
+function RepairTable() {
   const { t, f } = useApp();
-  const rp = REPAIR_PRICES;
+  const rp = useRepairPrices();
   if (!rp) return null;
   const ops = (Object.keys(rp.prices) as RepairOp[]).filter((op) => rp.prices[op].sources.length > 0);
   return (

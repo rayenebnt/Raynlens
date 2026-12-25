@@ -1,5 +1,5 @@
-// Text of the real accounts (lib/account.ts): the code by e-mail, Stripe's payment page and customer portal, and what
-// the site says while the server answers. Spread into the main dictionaries of i18n.ts.
+// Text of the real accounts (lib/account.ts): the code by e-mail, Stripe's payment page and customer portal, and what the
+// site says while the server answers. The English, which i18n-en.ts gathers.
 
 const NB = '\u00a0';
 
@@ -50,45 +50,3 @@ export const EN_PAY = {
 };
 
 export type PayKey = keyof typeof EN_PAY;
-
-export const FR_PAY: Record<PayKey, string> = {
-  'rx.wait': 'Trop de demandes. Réessayez dans {left}.',
-  'rx.secs': `{n}${NB}s`,
-  'rx.mail': "L'e-mail n'a pas pu partir. Réessayez dans un instant.",
-  'rx.net': 'Raynlens ne répond pas. Vérifiez votre connexion et réessayez.',
-  'rx.codeExpired': 'Ce code a expiré. Demandez-en un nouveau ci-dessous.',
-  'rx.codeTries': 'Trop de codes faux. Demandez-en un nouveau ci-dessous.',
-  'rx.payFirstT': 'Votre compte, puis le paiement',
-  'rx.pay': 'Payer {aed}',
-  'rx.payNote': 'Carte, Apple Pay ou Google Pay, sur la page sécurisée de Stripe. Raynlens ne voit jamais votre carte.',
-  'rx.change': 'Changer de formule',
-  'rx.changeNote': 'Sur la page sécurisée de Stripe, qui indique la différence à payer.',
-  'rx.mine': "C'est déjà votre formule.",
-  'rx.subscribed': "Votre abonnement ouvre déjà toutes les analyses : un pass n'ajouterait rien.",
-  'rx.payDown': "Le paiement n'est pas disponible pour le moment. Réessayez dans un instant.",
-  'rx.signedOut': 'Vous êtes déconnecté. Reconnectez-vous.',
-  'rx.paid': 'Paiement reçu. La formule {plan} est active.',
-  'rx.paidMine': "Paiement reçu. La formule {plan} est active, ainsi que l'alerte sur vos critères.",
-  'rx.payWait': "Paiement reçu. Votre formule s'active dans un instant…",
-  'rx.payLate': "Stripe met plus de temps que d'habitude : votre formule s'activera toute seule.",
-  'rx.spent': 'Votre analyse gratuite est déjà utilisée.',
-  'rx.carGone': "Cette voiture n'est plus en vente : choisissez-en une autre.",
-  'rx.manage': 'Gérer mon abonnement',
-  'rx.manageD': 'Factures, carte, changement de formule ou résiliation : sur la page sécurisée de Stripe.',
-  'rx.viaCard': 'Payé par carte, via Stripe',
-  'rx.invoices': 'Factures et carte',
-  'rx.invD': 'Vos factures et reçus sont sur la page sécurisée de Stripe.',
-  'rx.invSee': 'Voir mes factures',
-  'rx.late': 'Paiement refusé',
-  'rx.lateD': "Le dernier paiement n'est pas passé. Stripe réessaie : mettez à jour votre carte pour garder {plan}.",
-  'rx.lateBtn': 'Mettre à jour ma carte',
-  'rx.noCustomer': "Aucun paiement pour l'instant : pas de facture à afficher.",
-  'rx.deleteSub': "Arrêtez d'abord votre abonnement avec « Gérer mon abonnement ». Vous pourrez supprimer le compte une fois la période payée terminée.",
-  'rx.deletePass': "Votre pass s'arrête aussi, sans remboursement.",
-  'rx.deleted': 'Compte supprimé.',
-  'rx.foot': "Données réelles d'Emirates Auction (suivie en direct), de Marhaba, d'Al Wataneya, d'Al Qaryah, de PLC Auction, de Cars24, de CarSwitch, de dubizzle, de YallaMotor et d'ok.com. Paiements par Stripe.",
-  'rx.who': 'Connecté : {email}',
-  'xs.real.d': "Puis connectez-vous dans l'extension avec {email} : vous recevez un code par e-mail.",
-  'xs.real.s2': "Puis connectez-vous avec l'e-mail de votre compte : vous recevez un code.",
-  'xs.real.soon': 'Bientôt sur le Chrome Web Store.',
-};

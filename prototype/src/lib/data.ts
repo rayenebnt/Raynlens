@@ -5,7 +5,9 @@
 // below in place, then the page draws them again (useData).
 
 import { snapshot, type Pub, type Snapshot, type SnapshotLot, type Teaser } from './snapshot';
-import { carAt, carOf, isListed, isValued, keyOf, sampleOf, withPub, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
+import { carAt, carFrom, carOf, compareText, isListed, isValued, keyOf, sampleOf, withPub, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
+import { detailsChanged } from './details';
+import { unpack, type LightSnapshot, type PackedLots } from './light';
 import { openLots } from './account';
 
 export type { AuctionResult, City, Departure, NoValue, RecentSales, RepairOp, RepairPrices, ValueNote } from './snapshot';
@@ -15,10 +17,8 @@ const SNAP = snapshot();
 
 /** When the data were collected. From the server: when it last read the sale (its bids come in between). */
 export let DATA_AT = Date.parse(SNAP.at);
-const sourcesOf = (s: Snapshot) => ({ auction: s.auction, marhaba: s.marhaba ?? null, wataneya: s.wataneya ?? null, alqaryah: s.alqaryah ?? null, plc: s.plc ?? null, resale: s.resale });
+const sourcesOf = (s: Omit<Snapshot, 'lots' | 'repairPrices'>) => ({ auction: s.auction, marhaba: s.marhaba ?? null, wataneya: s.wataneya ?? null, alqaryah: s.alqaryah ?? null, plc: s.plc ?? null, resale: s.resale });
 export let SOURCES = sourcesOf(SNAP);
-/** The repair prices the repairs come from, with their sources (the method page). */
-export let REPAIR_PRICES = SNAP.repairPrices;
 /** The recent sales the cars are compared with, in all (the method page); null in files written before them. */
 export let RECENT_TOTALS = SNAP.recentTotals ?? null;
 /**
@@ -65,7 +65,7 @@ export function afterChange(fn: () => void): void {
 
 /** Puts the changed cars in the lists the page reads. */
 export function publish(): void {
-  const cars = [...next.values()].sort((a, b) => a.endsAt - b.endsAt || a.id.localeCompare(b.id, 'en', { numeric: true }));
+  const cars = [...next.values()].sort((a, b) => a.endsAt - b.endsAt || compareText(a.id, b.id));
   CARS.length = 0;
   ALL_CARS.length = 0;
   VALUED.length = 0;
@@ -82,17 +82,21 @@ export function publish(): void {
   for (const fn of redraws) fn();
 }
 
+/** Lots as cars: whole ones with their details, light ones without (lib/details.ts asks for them). */
+const carsOf = (lots: SnapshotLot[] | PackedLots): Car[] =>
+  Array.isArray(lots) ? lots.map((l) => carOf(l, sheets)) : unpack(lots).map((l) => carFrom(l, sheets));
+
 /** Every lot again: the server's lots after it restarted, or after too many changes at once. */
-export function takeAll(s: Snapshot): void {
+export function takeAll(s: Snapshot | LightSnapshot): void {
   sheets = s.photoSheets;
   next.clear();
-  for (const l of s.lots) next.set(keyOf(l), carOf(l, sheets));
+  for (const c of carsOf(s.lots)) next.set(c.id, c);
+  detailsChanged();
   // The car of the account's free analysis, whole (lib/account.ts), while it is in the sale.
   for (const l of openLots()) if (next.has(keyOf(l))) next.set(keyOf(l), carOf(l, sheets));
   TEASER = s.teaser ?? null;
   DATA_AT = Date.parse(s.at);
   SOURCES = sourcesOf(s);
-  REPAIR_PRICES = s.repairPrices;
   RECENT_TOTALS = s.recentTotals ?? null;
 }
 
@@ -101,14 +105,15 @@ export function takeAll(s: Snapshot): void {
  * by their number, the other houses' by their key (mh-<number>, aw-<lot>, aq-<lot>). Returns the cars whose bid went up with
  * it, online or in the hall.
  */
-export function takeLots(lots: SnapshotLot[], drop: (number | string)[]): string[] {
+export function takeLots(lots: SnapshotLot[] | PackedLots, drop: (number | string)[]): string[] {
   const moved: string[] = [];
-  for (const l of lots) {
-    const c = carOf(l, sheets);
+  const cars = carsOf(lots);
+  for (const c of cars) {
     const was = next.get(c.id);
     if (was && (c.hall ? c.hall.bid !== null && c.hall.bid !== was.hall?.bid : was.bid > 0 && c.bid > was.bid)) moved.push(c.id);
     next.set(c.id, c);
   }
+  detailsChanged(cars.map((c) => c.id));
   for (const id of drop) next.delete(String(id));
   return moved;
 }

@@ -1,13 +1,15 @@
 // The collected data: from the Raynlens server when it serves the page (it then adds a raynlens:api meta to it), else
 // from the file the collector's `npm run snapshot` writes beside the prototype (public/data/lots.json). Their shape is in
-// lib/lot.ts. The page reads them once, before the app starts; lib/live.ts then follows the changes.
+// lib/lot.ts. The page reads them once, before the app starts; lib/live.ts then follows the changes. The site takes the
+// server's lots light (lib/light.ts), and the details of a car when it shows them (lib/details.ts); the extension, whole.
 
 import { isKept } from './late';
+import type { LightSnapshot } from './light';
 import type { Snapshot } from './lot';
 
 export * from './lot';
 
-let loaded: Snapshot | null = null;
+let loaded: Snapshot | LightSnapshot | null = null;
 
 /** The server the browser extension was built for (src/env.d.ts), or ''. */
 export const EXTENSION_SERVER = typeof __RAYNLENS_SERVER__ === 'string' ? __RAYNLENS_SERVER__ : '';
@@ -42,7 +44,7 @@ export const keyHeaders = (): Record<string, string> => ({
 export const keyParam = () =>
   (EXTENSION_KEY ? `&key=${encodeURIComponent(EXTENSION_KEY)}` : '') + (session ? `&session=${encodeURIComponent(session)}` : '');
 
-/** The server asks for the access code (it answered 401): the site shows where to type it in (main.tsx); the extension, that
+/** The server asks for the access code (it answered 401): the site shows where to type it in (main.ts); the extension, that
  *  a newer version is to be installed. */
 export class NeedKey extends Error {}
 /** The extension's server does not answer, and the browser keeps no recent copy of its last answer. */
@@ -80,15 +82,15 @@ async function ask<R>(url: string, init: RequestInit, take: (res: Response) => P
 }
 
 // The server says when its lots have not changed (ETag): the browser then keeps its copy.
-const read = (url: string, headers: Record<string, string> = {}): Promise<Snapshot> =>
+const read = <S = Snapshot>(url: string, headers: Record<string, string> = {}): Promise<S> =>
   ask(url, { cache: 'no-cache', headers }, async (res) => {
     if (res.status === 401) throw new NeedKey(`${url}: the access code is missing or wrong`);
     if (!res.ok) throw new Error(`${url}: ${res.status}`);
-    return (await res.json()) as Snapshot;
+    return (await res.json()) as S;
   });
 
-/** The lots from the server now, with the number of the last change they include. */
-export const readLive = (api: string) => read(`${api}lots`, keyHeaders());
+/** The lots from the server now, with the number of the last change they include: light for the site. */
+export const readLive = (api: string) => read<Snapshot | LightSnapshot>(`${api}lots${EXTENSION_SERVER ? '' : '?light=1'}`, keyHeaders());
 
 /**
  * The lots for the extension, from its server: now, or while it does not answer, as it last gave them, in the browser's copy
@@ -114,26 +116,25 @@ export async function readServer(headers: Record<string, string>, copy = true): 
  * one; on the site, if it does not answer, from the file beside the page, which the server serves too. When the server asks
  * for its access code, or the extension's gives nothing, the page says so (NeedKey, NoAnswer).
  */
-export async function loadSnapshot(): Promise<Snapshot> {
+export async function loadSnapshot(): Promise<void> {
   if (EXTENSION_SERVER) {
     loaded = (await readServer(keyHeaders())).snap;
-    return loaded;
+    return;
   }
   const api = apiBase();
   if (api) {
     try {
       loaded = await readLive(api);
-      return loaded;
+      return;
     } catch (err) {
       if (err instanceof NeedKey) throw err;
       console.warn('Raynlens: the server did not give the lots, the page reads its own file.', err);
     }
   }
   loaded = await read('./data/lots.json');
-  return loaded;
 }
 
-export function snapshot(): Snapshot {
+export function snapshot(): Snapshot | LightSnapshot {
   if (!loaded) throw new Error('The data are read before they are loaded.');
   return loaded;
 }

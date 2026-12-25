@@ -18,7 +18,9 @@ import { DEFAULT_ALERTS, parseRules, withMineOn, type AlertRule, type AlertsStat
 import { hasCriteria, NO_CRITERIA, parseCriteria, type Criteria } from './criteria';
 import { buyOf, gainOf, parseBuys, undoFrom, type Buys, type Resale, type StepKey } from './buys';
 import { COMPARE_KEY, parseCompare, withCar } from './compare';
-import { isRtl, LANGS, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
+import { addWords, hasWords, isRtl, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
+import { keptLang } from './lang';
+import { readWords } from './words';
 
 // ---------------------------------------------------------------- saved preferences (may be unavailable)
 
@@ -311,10 +313,7 @@ interface AppValue {
 const Ctx = createContext<AppValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(() => {
-    const l = load<string>('raynlens.lang', 'en');
-    return LANGS.includes(l as Lang) ? (l as Lang) : 'en';
-  });
+  const [lang, setLangState] = useState<Lang>(keptLang);
   const [watched, setWatched] = useState<ReadonlySet<string>>(
     () => {
       // Cars of an older sale are gone: a list left with none of its cars starts again from the sample.
@@ -383,6 +382,23 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setToast({ id: Date.now(), text });
     timer.current = window.setTimeout(() => setToast(null), 3600);
   }, []);
+
+  // A language chosen for the first time: its texts are read (lib/words.ts), and the interface keeps its own until then.
+  const chosen = useRef(lang);
+  const setLang = useCallback(
+    (next: Lang) => {
+      chosen.current = next;
+      if (hasWords(next)) return setLangState(next);
+      readWords(next).then(
+        (words) => {
+          addWords(next, words);
+          if (chosen.current === next) setLangState(next);
+        },
+        () => say(t('rx.net')),
+      );
+    },
+    [say, t],
+  );
 
   // Back from Stripe's payment page: the plan is on, or turns on as soon as Stripe's notice reaches the server.
   useEffect(() => {
@@ -457,7 +473,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     };
     return {
       lang,
-      setLang: setLangState,
+      setLang,
       t,
       f,
       watched,
@@ -695,7 +711,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       },
       dropCompare: (id) => keepCompare(compare.filter((x) => x !== id)),
     };
-  }, [lang, t, f, watched, toast, say, account, setAccount, last, setLast, dialog, alerts, setAlerts, alertsSeen, fx, buys, keepBuys, criteria, keepCriteria, compare, keepCompare]);
+  }, [lang, setLang, t, f, watched, toast, say, account, setAccount, last, setLast, dialog, alerts, setAlerts, alertsSeen, fx, buys, keepBuys, criteria, keepCriteria, compare, keepCompare]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

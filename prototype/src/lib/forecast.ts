@@ -1,4 +1,4 @@
-import { kmWhyOf, type Car, type KmWhy } from './car';
+import { kmWhyOf, type Car, type Comp, type KmWhy } from './car';
 import type { Fmt, T } from './i18n';
 import { FORECAST_YEARS, RESALE_NAMES, type ForecastUsed, type ResaleSource } from './lot';
 
@@ -19,8 +19,8 @@ export const fcFrom = (fc: ForecastUsed, n: number, average: boolean, t: T, f: F
 
 /** The sites whose asking prices a value rests on, as a sentence names them: those its compared cars come from. When the
  *  server leaves these cars out (a viewer without a plan): the used-car sites of the UAE. */
-export const sitesOf = (car: Pick<Car, 'comps'>, t: T, f: Fmt) => {
-  const sites = (Object.keys(RESALE_NAMES) as ResaleSource[]).filter((s) => car.comps.some((c) => c.source === s));
+export const sitesOf = (comps: Comp[], t: T, f: Fmt) => {
+  const sites = (Object.keys(RESALE_NAMES) as ResaleSource[]).filter((s) => comps.some((c) => c.source === s));
   return sites.length ? f.list(sites.map((s) => RESALE_NAMES[s])) : t('b.sites');
 };
 

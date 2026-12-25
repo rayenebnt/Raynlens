@@ -9,7 +9,7 @@
 // reads every hour, then every few minutes before its close.
 
 import { useRef, useSyncExternalStore } from 'react';
-import { carAt, carOf, hasAnalysis, type Car } from './car';
+import { carAt, carOf, compareText, hasAnalysis, type Car } from './car';
 import { useLive } from './live';
 import { carsOfSale, isLiveSale, SALES } from './sales';
 import { snapshot, type SnapshotLot } from './snapshot';
@@ -53,7 +53,7 @@ export const isPushed = (l: RunLot, at: number) => l.pushedAt !== null && at - l
 
 /** Lots close by batches: of those that close together, the ones Raynlens gives a max bid come first. */
 const together = (a: RunLot, b: RunLot) =>
-  Number(hasAnalysis(b.car)) - Number(hasAnalysis(a.car)) || a.car.id.localeCompare(b.car.id, 'en', { numeric: true });
+  Number(hasAnalysis(b.car)) - Number(hasAnalysis(a.car)) || compareText(a.car.id, b.car.id);
 const byEnd = (a: RunLot, b: RunLot) => a.car.endsAt - b.car.endsAt || together(a, b);
 const byLastEnd = (a: RunLot, b: RunLot) => b.car.endsAt - a.car.endsAt || together(a, b);
 

@@ -4,13 +4,14 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { gunzipSync } from 'node:zlib';
+import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { aqCarOf } from '../../collector/src/alqaryah.ts';
 import { fromListItem } from '../../collector/src/normalize.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { RawListItem } from '../../collector/src/types.ts';
 import { createFeed } from '../src/feed.ts';
 import { createHalls } from '../src/halls.ts';
+import { lightOf, unpack, type LightSnapshot, type PackedLots } from '../../prototype/src/lib/light.ts';
 import { createPhotos } from '../src/photos.ts';
 import { createWeb } from '../src/web.ts';
 
@@ -141,6 +142,47 @@ test('the lots, with the cursor to follow them, and not sent again when unchange
   assert.equal((await fetch(`${base}/api/status`).then((r) => r.json()) as { ok: boolean }).ok, true);
 });
 
+test('for the site, the lots light: the same cars, without what their own pages show', async () => {
+  const snap = (await (await fetch(`${base}/api/lots`)).json()) as ReturnType<typeof feed.snapshot>;
+  const res = await fetch(`${base}/api/lots?light=1`);
+  const light = (await res.json()) as LightSnapshot;
+  assert.deepEqual(unpack(light.lots), JSON.parse(JSON.stringify(snap.lots.map(lightOf))));
+  // The rest as it was, but the repair prices, which the method page asks for. (Nothing read yet: the date is that of the answer.)
+  const { lots, repairPrices, ...rest } = snap;
+  assert.deepEqual({ ...light, at: null, lots: null }, { ...rest, at: null, lots: null });
+  // Its own copy in the browser, not that of the whole lots.
+  const etag = res.headers.get('etag')!;
+  assert.match(etag, /^"light-/);
+  assert.equal((await raw('/api/lots?light=1', 'GET', { 'If-None-Match': etag })).status, 304);
+  assert.equal((await raw('/api/lots', 'GET', { 'If-None-Match': etag })).status, 200);
+  assert.deepEqual(await (await fetch(`${base}/api/repair-prices`)).json(), JSON.parse(JSON.stringify(repairPrices)));
+});
+
+test('the details of a car: its lot whole, asked for without an address that names it', async () => {
+  const ask = (body: string) => fetch(`${base}/api/details`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  const whole = JSON.parse(JSON.stringify(feed.lot('2')));
+  const res = await ask(JSON.stringify({ ids: ['2', 'mh-2', '99999'] }));
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await res.json(), { lots: [whole] });
+  const small = await new Promise<{ encoding: unknown; body: Buffer }>((ok, fail) => {
+    const req = request(`${base}/api/details`, { method: 'POST', headers: { 'Accept-Encoding': 'br' } }, (r) => {
+      const chunks: Buffer[] = [];
+      r.on('data', (c: Buffer) => chunks.push(c)).on('end', () => ok({ encoding: r.headers['content-encoding'], body: Buffer.concat(chunks) }));
+    });
+    req.on('error', fail);
+    req.end('{"ids":["1"]}');
+  });
+  assert.equal(small.encoding, 'br');
+  assert.equal((JSON.parse(brotliDecompressSync(small.body).toString()) as { lots: { id: number }[] }).lots[0]!.id, 1);
+  const many = Array.from({ length: 41 }, (_, i) => String(i + 1));
+  for (const bad of ['', 'null', '[]', '{"ids":"1"}', '{"ids":[1]}', '{"ids":["1; x"]}', '{"ids":["zz-1"]}', JSON.stringify({ ids: many })]) {
+    assert.equal((await ask(bad)).status, 400, bad.slice(0, 20));
+  }
+  assert.equal((await ask(JSON.stringify({ ids: ['1'], more: 'x'.repeat(3_000) }))).status, 413);
+  assert.equal((await raw('/api/details')).status, 404);
+});
+
 test('the extension may read the data; other sites may not', async () => {
   const ext = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
   assert.equal((await raw('/api/lots', 'GET', { Origin: ext })).headers['access-control-allow-origin'], ext);
@@ -165,6 +207,20 @@ test('the live changes: a bid as it comes, a replay from a cursor, a reload when
 
   const lost = await events('/api/live?since=old.3', (t) => t.includes('event: status'));
   assert.match(lost, /event: reload/);
+});
+
+test('the live changes for the site: its lots light; for the extension, whole', async () => {
+  const cursor = feed.cursor;
+  store.applyList([item(1), item(2, { Title: '2021 Example Car 2', Year: 2021 })].map((r) => ({ core: fromListItem(r), raw: r })), '2026-12-17T08:02:00.000Z');
+  feed.refresh();
+  const lotsIn = (text: string) => JSON.parse(/event: lots\ndata: (.+)/.exec(text)![1]!) as { lots: unknown; drop: unknown[] };
+  const has = (t: string) => /event: lots\ndata: .+\n/.test(t);
+  const whole = lotsIn(await events(`/api/live?since=${cursor}`, has));
+  const light = lotsIn(await events(`/api/live?since=${cursor}&light=1`, has));
+  const changed = feed.lot('2')!;
+  assert.ok((whole.lots as { id: number }[]).some((l) => l.id === 2 && JSON.stringify(l) === JSON.stringify(changed)));
+  assert.deepEqual(unpack(light.lots as PackedLots).find((l) => l.id === 2), JSON.parse(JSON.stringify(lightOf(changed))));
+  assert.deepEqual(light.drop, whole.drop);
 });
 
 test('the photos: downloaded once, at the site shape, under an address that changes with the photo', async () => {
@@ -504,6 +560,9 @@ test('with an access code, the data need it; the site keeps it in a cookie once 
     assert.equal((await get('/api/lots')).status, 401);
     assert.equal((await get('/api/status')).status, 401);
     assert.equal((await get('/api/live')).status, 401);
+    assert.equal((await get('/api/lots?light=1')).status, 401);
+    assert.equal((await get('/api/repair-prices')).status, 401);
+    assert.equal((await fetch(`http://127.0.0.1:${at.port}/api/details`, { method: 'POST', body: '{"ids":["1"]}' })).status, 401);
     assert.equal((await get('/api/lots', { 'X-Raynlens-Key': 'nope' })).status, 401);
     // The code as typed: case and spaces do not count.
     assert.equal((await get('/api/lots', { 'X-Raynlens-Key': ' k7qm-2xpf ' })).status, 200);

@@ -22,6 +22,7 @@ import './panel.css';
 import { isRtl, makeT } from '../../lib/i18n';
 import { EXTENSION_SERVER, keyHeaders, loadSnapshot, NeedKey, NoAnswer, restoreSession } from '../../lib/snapshot';
 import { readSession, readState, writeSession } from '../state';
+import '../words';
 
 const root = createRoot(document.getElementById('root')!);
 

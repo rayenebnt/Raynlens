@@ -3,7 +3,7 @@
 // cannot read, and payments go through Stripe's own pages: its payment page and its customer portal (invoices, card,
 // change of plan, cancellation). Without the meta, the account stays simulated in the browser (lib/app.tsx).
 //
-// The server's answer about the account is kept here, outside React: the page reads it before it starts (main.tsx), and
+// The server's answer about the account is kept here, outside React: the page reads it before it starts (main.ts), and
 // lib/live.ts reads it again with the lots, so a payment or a cancellation recorded by Stripe shows by itself.
 //
 // The extension's side panel uses the same accounts: it asks the server whether it has them on and adds the meta itself

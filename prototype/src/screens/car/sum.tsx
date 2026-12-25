@@ -1,9 +1,10 @@
 // The sum of a valued car, line by line as on a receipt: its resale value, less the price, the auction's fees and VAT,
 // transfer and transport, and the repairs one by one, gives the profit. While the bid is far below the max bid, the sum is
 // made at the max bid, and the profit is what the max bid keeps. The same sum as the extension's box (content.ts), in its
-// side panel and in the site's picture of the box.
+// side panel.
 
 import { cx, useApp } from '../../lib/app';
+import { useDetails } from '../../lib/details';
 import { basisOf, fixesOf, GONE, heavyOf, isEarly, isOpen, repairsSay, type Valued } from '../../lib/data';
 import { hallPriceOf, houseShort, type HallPrice } from '../../lib/house';
 import { costLines, outlayAt, TARGET_MARGIN, type CostKey, type CostLine } from '../../lib/money';
@@ -56,7 +57,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
   const o = outlayAt(basis, price);
   const profit = car.resale - o.total;
   const rate = profit / Math.max(1, o.total);
-  const r = car.repairs;
+  const r = useDetails(car).d?.repairs;
   const typical = r?.basis === 'typical';
   const at = GONE.has(car.id)
     ? 'tc.atLast'

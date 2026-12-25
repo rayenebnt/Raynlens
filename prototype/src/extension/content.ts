@@ -52,6 +52,7 @@ import { isStill, ROLL_MS } from '../lib/fx';
 import { gainOf, nextOf, stepsOf } from '../lib/buys';
 import { gainText, statusText, stepTitle } from '../lib/buy-words';
 import { noteSeen } from './seen';
+import './words';
 
 // ---------------------------------------------------------------- reading the page
 

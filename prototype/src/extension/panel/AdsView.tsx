@@ -227,17 +227,18 @@ export function AdsWay({ here, car }: { here: Here; car: Car }) {
   const { t } = useApp();
   const locked = useLocked();
   const now = useNow();
-  if (!EXTENSION_SERVER || locked || !car.wants || car.year === null || !isOpen(car, now)) return null;
+  const wants = car.details?.wants;
+  if (!EXTENSION_SERVER || locked || !wants || car.year === null || !isOpen(car, now)) return null;
   const pages: MarketPages = {
-    dubizzle: marketPages(car.make, car.wants, car.year, car.year).dubizzle,
-    yallamotor: marketPages(car.make, car.wants, car.year - 1, car.year + 1).yallamotor,
+    dubizzle: marketPages(car.make, wants, car.year, car.year).dubizzle,
+    yallamotor: marketPages(car.make, wants, car.year - 1, car.year + 1).yallamotor,
   };
   return (
     <section className="xp-way" aria-labelledby="xp-way-t">
       <h2 className="xp-way__t" id="xp-way-t">
         {t('ad.goT')}
       </h2>
-      <p>{t('ad.goD', { car: carName(car.make, car.wants) })}</p>
+      <p>{t('ad.goD', { car: carName(car.make, wants) })}</p>
       <Go here={here} pages={pages} />
     </section>
   );

@@ -1,6 +1,10 @@
 // A car's analysis from one lot of the collected data: its costs, resale value, max bid, profit, score and verdict.
 // Nothing here reads the data themselves: the site applies it to every lot (lib/data.ts), and the browser extension
 // to the lot open on Emirates Auction, at the bid its page shows.
+//
+// A car (Car) is what a light lot says (lib/light.ts): all that the lists and its verdict need. What its page and its live
+// card show besides, its details (CarDetails), comes with a whole lot; from a light one, when a page asks for it
+// (lib/details.ts).
 
 import {
   bandAt,
@@ -16,7 +20,8 @@ import {
   type CostBasis,
   type DepositRule,
 } from './money.ts';
-import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, ResaleValue, SnapshotLot, ValueNote } from './lot.ts';
+import { lightOf, type LightLot, type LightRepairs, type LightValue } from './light.ts';
+import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, SnapshotLot, ValueNote } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
 
 export type { House } from './lot.ts';
@@ -154,19 +159,11 @@ export interface Car {
   year: number | null;
   km: number | null;
   specs: Specs;
-  body: string | null;
-  fuel: string | null;
-  gearbox: string | null;
-  color: string | null;
   keys: string | null;
-  doors: string | null;
-  seats: string | null;
-  origin: string | null;
   /** From the list: salvage, insurance_cancelled, wrong_odometer, accident. */
   flags: string[];
   notes: string[];
   defects: string[];
-  features: string[];
   conditions: string[];
   /** Current bid; for a car of a live sale, its price before the sale (starting price or online pre-bid). */
   bid: number;
@@ -180,8 +177,10 @@ export interface Car {
   photo: Photo | null;
   /** Photos on the lot's page. */
   photos: number;
-  url: string;
-  report: string | null;
+  /** Its page at its house; null when a light lot leaves it to the details (Al Wataneya). */
+  url: string | null;
+  /** It comes with an inspection report. */
+  reported: boolean;
   yard: string | null;
   city: City | null;
   fees: Fees;
@@ -190,23 +189,14 @@ export interface Car {
   /** The lot's page was read: its fees, VAT and deposit are its own, not the standard ones. */
   detailed: boolean;
   /** What it needs repaired, priced: from its inspection report, else typical of inspected cars like it; null: not known. */
-  repairs: Repairs | null;
+  repairs: LightRepairs | null;
   resale: number | null;
-  low: number | null;
-  high: number | null;
-  /** How cars like it sold lately: at auction, and on the resale sites. Null when none did, or for a car that does not run. */
-  recent: RecentSales | null;
-  /** The comparables its value rests on: the identical cars, or for a forecast, the closest ones. Left out by the server for a
-   *  viewer without a plan (Pub.hidden). */
-  comps: Comp[];
-  /** How many they are, for everyone. */
+  /** How many comparables its value rests on (CarDetails.comps), for everyone. */
   compsTotal: number;
   /** With fewer than two of them: the average price of its model, that the value rests on too. */
   average: AverageUsed | null;
   /** Its value, and so its max bid, is a forecast from the closest cars of its model (lib/lot.ts). */
   forecast: ForecastUsed | null;
-  /** More ads of its model would give it a value, or a surer one: that model, as the sites of the UAE name it. */
-  wants: string | null;
   conf: Conf | null;
   valueNotes: ValueNote[];
   none: NoValue | null;
@@ -234,10 +224,39 @@ export interface Car {
    * whether its bid is early come from here. Its `rank` orders the lists, its `deal` the counters. Null otherwise.
    */
   pub: Pub | null;
+  /** Its details, when it was made from a whole lot; from a light one, null: a page asks for them (lib/details.ts). */
+  details: CarDetails | null;
+}
+
+/** What a car's page and its live card show of it, that neither the lists nor its verdict need. */
+export interface CarDetails {
+  url: string;
+  /** The address of its inspection report. */
+  report: string | null;
+  body: string | null;
+  fuel: string | null;
+  gearbox: string | null;
+  color: string | null;
+  doors: string | null;
+  seats: string | null;
+  origin: string | null;
+  features: string[];
+  /** Its repairs one by one, and their range. */
+  repairs: Repairs | null;
+  /** The range of its resale value. */
+  low: number | null;
+  high: number | null;
+  /** The comparables its value rests on: the identical cars, or for a forecast, the closest ones. Left out by the server for a
+   *  viewer without a plan (Pub.hidden). */
+  comps: Comp[];
+  /** More ads of its model would give it a value, or a surer one: that model, as the sites of the UAE name it. */
+  wants: string | null;
+  /** How cars like it sold lately: at auction, and on the resale sites. Null when none did, or for a car that does not run. */
+  recent: RecentSales | null;
 }
 
 /** The value of a car that waits for a price: a car of a live sale, or an Al Wataneya vehicle with no bid yet. */
-export type Later = Pick<Valued, 'resale' | 'low' | 'high' | 'conf' | 'maxBid'>;
+export type Later = Pick<Valued, 'resale' | 'conf' | 'maxBid'>;
 
 /**
  * How high to bid for a car without a resale value, from its house's and the other houses' last bids on identical cars, or
@@ -257,8 +276,6 @@ export interface Usual {
 /** A car with a resale value, and so a max bid and a score. */
 export interface Valued extends Car {
   resale: number;
-  low: number;
-  high: number;
   conf: Conf;
   none: null;
   profit: number;
@@ -284,6 +301,8 @@ export const runsOn = (h: Pick<Hall, 'endsAt' | 'over'>, now: number) => now >= 
 
 /** The key of a lot across the houses: two houses can use the same number. */
 export const keyOf = (l: Pick<SnapshotLot, 'id' | 'house'>) => (!l.house || l.house === 'ea' ? String(l.id) : `${l.house}-${l.id}`);
+/** To sort cars by key or by name, their numbers as numbers: made once, where localeCompare makes a comparer at each call. */
+export const compareText = new Intl.Collator('en', { numeric: true }).compare;
 /** A car with no price to judge yet, its value known: an Al Wataneya vehicle with no bid, a car of Marhaba with neither a
  *  starting price nor an online bid. It gets the highest bid to make, rather than a verdict on a price. */
 export const isNoBid = (c: Pick<Car, 'none' | 'later'>): c is Car & { none: 'no_bid' | 'no_price'; later: Later } =>
@@ -331,7 +350,7 @@ export const isListed = (c: Pick<Car, 'hall' | 'endsAt'>, at: number) => openUnt
 export const afterSale = (h: Hall, now: number): 'pending' | 'left' | 'past' | null =>
   now < hallOver(h) ? (h.done !== null ? 'past' : null) : h.left !== null ? 'left' : 'pending';
 
-function hallOf(l: SnapshotLot): Hall | null {
+function hallOf(l: LightLot): Hall | null {
   const s = l.sale;
   if (!s) return null;
   const at = Date.parse(s.at);
@@ -414,8 +433,8 @@ export const expectsNow = (c: Pick<Car, 'house' | 'hall' | 'endsAt'>, now: numbe
 };
 
 /** A lot's price: the highest bid on it in the hall once one was seen, else as its house gives it. */
-const priceOf = (l: SnapshotLot): number | null => l.sale?.bid ?? l.price;
-function tenderOf(l: SnapshotLot): Tender | null {
+const priceOf = (l: Pick<SnapshotLot, 'sale' | 'price'>): number | null => l.sale?.bid ?? l.price;
+function tenderOf(l: LightLot): Tender | null {
   const s = l.tender;
   if (!s) return null;
   return {
@@ -442,24 +461,50 @@ function photoOf(spot: PhotoSpot, sheets: PhotoSheets): Photo {
 /** What a price left out by the server is drawn with: about what the bid suggests, so that the blurred figures have the
  *  length of real ones. */
 const standInPrice = (bid: number | null) => Math.round((Math.max(bid ?? 0, 20_000) * 1.3) / 500) * 500;
+/** And the range of such a value. */
+const standInRange = (v: number) => ({ low: Math.round(v * 0.92), high: Math.round(v * 1.08) });
 
 /** A lot's number as its house writes it. PLC Auction names a car by the house that sells it and its lot number there
  *  ("41-12345678"), or by a long series of letters and figures: its end tells it. */
-function numOf(l: SnapshotLot): string {
+function numOf(l: LightLot): string {
   const own = l.ref?.slice(l.ref.indexOf('-') + 1);
   return !own ? String(l.id) : /^\d{1,12}$/.test(own) ? own : `…${own.slice(-6)}`;
 }
 
 /** The max bid of a lot without a resale value, in steps of its bids; null when no identical cars say it. */
-function usualOf(l: SnapshotLot, step: number): Usual | null {
-  const u = l.recent?.usual;
+function usualOf(l: LightLot, step: number): Usual | null {
+  const u = l.usual;
   if (!u || l.resale.none !== 'not_enough') return null;
   const maxBid = u.price === null ? standInPrice(priceOf(l)) : Math.floor(u.price / step) * step;
-  return maxBid > 0 ? { maxBid, count: u.count, near: !!u.near?.length, hidden: u.price === null } : null;
+  return maxBid > 0 ? { maxBid, count: u.count, near: u.near === true, hidden: u.price === null } : null;
 }
 
-/** A lot of the collected data as a car, analysed at its current bid. */
-export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
+/** A lot of the collected data as a car, analysed at its current bid, with its details. */
+export const carOf = (l: SnapshotLot, sheets: PhotoSheets): Car => ({ ...carFrom(lightOf(l), sheets), url: l.url, details: detailsOf(l) });
+
+/** The details of a car. */
+export function detailsOf(l: SnapshotLot): CarDetails {
+  const { value, low, high, comps, wants } = l.resale;
+  return {
+    url: l.url,
+    report: l.report,
+    body: l.body,
+    fuel: l.fuel,
+    gearbox: l.gearbox,
+    color: l.color,
+    doors: l.doors,
+    seats: l.seats,
+    origin: l.origin,
+    features: l.features,
+    repairs: l.repairs ?? null,
+    ...(l.pub?.hidden ? { ...standInRange(standInPrice(priceOf(l))), comps: [] } : { low: low ?? value, high: high ?? value, comps }),
+    wants: wants ? makeModel(l.make ?? '', wants).model : null,
+    recent: l.recent ?? null,
+  };
+}
+
+/** A light lot as a car, the same as carOf's but for its details. */
+export function carFrom(l: LightLot, sheets: PhotoSheets): Car {
   const fees = l.fees ?? STANDARD_FEES;
   const vat = l.vat ?? true;
   const depositRule: DepositRule = l.deposit
@@ -503,18 +548,10 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     year: l.year,
     km: l.km,
     specs: (l.specs && SPECS[l.specs]) || 'NA',
-    body: l.body,
-    fuel: l.fuel,
-    gearbox: l.gearbox,
-    color: l.color,
     keys: l.keys,
-    doors: l.doors,
-    seats: l.seats,
-    origin: l.origin,
     flags: l.flags,
     notes: l.notes,
     defects: l.defects,
-    features: l.features,
     conditions: l.conditions,
     bid,
     bids: l.bids,
@@ -524,23 +561,18 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     photo: l.photo ? photoOf(l.photo, sheets) : null,
     photos: l.photos,
     url: l.url,
-    report: l.report,
+    reported: l.reported,
     yard: l.yard,
     city: l.city,
     fees,
     vat,
     depositRule,
-    detailed: l.detailsAt !== null,
+    detailed: l.detailed,
     repairs,
     resale: null,
-    low: null,
-    high: null,
-    recent: l.recent ?? null,
-    comps: r.comps,
     compsTotal: r.count,
     average: r.average ?? null,
     forecast: r.forecast ?? null,
-    wants: r.wants ? makeModel(l.make ?? '', r.wants).model : null,
     conf: null,
     valueNotes: r.notes,
     none: unpriced && r.value !== null ? (tender ? 'no_bid' : 'no_price') : (r.none ?? 'not_enough'),
@@ -553,12 +585,11 @@ export function carOf(l: SnapshotLot, sheets: PhotoSheets): Car {
     later: null,
     usual: usualOf(l, step),
     pub,
+    details: null,
   };
   if (r.value === null || r.conf === null) return priced(car, bid, l.bids);
   const value: Later = {
     resale: r.value,
-    low: r.low ?? r.value,
-    high: r.high ?? r.value,
     conf: r.conf,
     maxBid: maxBidFor(basis, r.value, step),
   };
@@ -595,10 +626,10 @@ export function withPub(c: Car): Car {
  * The value a car without its figures is drawn with: about what its bid suggests, so that the blurred figures have the
  * length of real ones. Nothing is read from it: the verdict, the confidence and the early bid are the server's.
  */
-function standIn(l: SnapshotLot, p: Pub): ResaleValue {
+function standIn(l: LightLot, p: Pub): LightValue {
   const v = standInPrice(priceOf(l));
   const average = l.resale.average && { average: { ...l.resale.average, price: v, adjusted: v } };
-  return { ...l.resale, value: v, low: Math.round(v * 0.92), high: Math.round(v * 1.08), conf: p.conf ?? 'medium', none: null, comps: [], ...average };
+  return { ...l.resale, value: v, conf: p.conf ?? 'medium', none: null, ...average };
 }
 
 /**
@@ -620,7 +651,7 @@ function atPrice(c: Car, bid: number): Car {
   if (!c.later) return c;
   if (bid > 0) return { ...c, ...c.later, none: null };
   const none = c.tender ? 'no_bid' : 'no_price';
-  return { ...c, resale: null, low: null, high: null, conf: null, maxBid: null, none, profit: null, margin: null, score: null, band: 'none' };
+  return { ...c, resale: null, conf: null, maxBid: null, none, profit: null, margin: null, score: null, band: 'none' };
 }
 
 /**
@@ -869,14 +900,14 @@ export type CheckKey = 'gcc' | 'report' | 'keys' | 'runs' | 'clean';
 export function checks(c: Car): CheckKey[] {
   const out: CheckKey[] = [];
   if (c.specs === 'GCC') out.push('gcc');
-  if (c.report) out.push('report');
+  if (c.reported) out.push('report');
   if (c.keys && (Number(c.keys) > 0 || /^yes$/i.test(c.keys))) out.push('keys');
   // The house's own word, not an inspection: it says the car starts and drives.
   if (c.declared?.state.some((x) => /run\s*&\s*drive/i.test(x)) && !c.declared.state.some((x) => /no start/i.test(x))) out.push('runs');
   // Many lots list nothing even when damaged: "nothing reported" only counts with an inspection report that finds nothing
   // to repair.
   const r = c.repairs;
-  if (c.detailed && r?.basis === 'report' && !r.lines.length && !r.risks.length && !c.flags.length && !c.notes.length && !c.defects.length)
+  if (c.detailed && r?.basis === 'report' && r.nothing && !r.risks.length && !c.flags.length && !c.notes.length && !c.defects.length)
     out.push('clean');
   return out;
 }

@@ -86,7 +86,7 @@ const PLAN: Record<House, [StepKey, Before | null][]> = {
 /** A car won at this price: its essentials, and the house's fees and VAT at that price. */
 export function buyOf(car: Car, price: number, at: number, done: Buy['done'] = {}): Buy {
   return {
-    car: { house: car.house, num: car.num, name: car.name, year: car.year, url: car.url, photo: car.photo },
+    car: { house: car.house, num: car.num, name: car.name, year: car.year, url: car.url ?? '', photo: car.photo },
     price: Math.round(price),
     fees: outlayAt(basisOf(car), Math.round(price)).sale,
     at,

@@ -23,6 +23,6 @@ export const carKeyOf = (url: string | null | undefined, aw: Record<string, stri
 };
 
 /** A car's page on its house's site: Emirates Auction's in the language the reader uses there. */
-export const carPageOf = (c: { id: string; house: House; url: string }, arabic: boolean) => (c.house === 'ea' ? lotUrl(c.id, arabic) : c.url);
+export const carPageOf = (c: { id: string; house: House; url: string | null }, arabic: boolean) => (c.house === 'ea' ? lotUrl(c.id, arabic) : (c.url ?? ''));
 
 export { isArabicPage };

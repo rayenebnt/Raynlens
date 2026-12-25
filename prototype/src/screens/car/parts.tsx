@@ -36,6 +36,7 @@ import {
   watchOuts,
   winKeyOf,
   type Car,
+  type CarDetails,
   type Comp,
   type HallTurn,
   type Usual,
@@ -43,6 +44,7 @@ import {
   type Watch,
 } from '../../lib/data';
 import { TARGET_MARGIN, costLines, outlayAt, usdOf, type CostKey } from '../../lib/money';
+import { useDetails, usePageOf } from '../../lib/details';
 import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
@@ -123,6 +125,7 @@ export function CarBars({ car }: { car: Car }) {
  */
 export function HouseStrip({ car }: { car: Car }) {
   const { t, f } = useApp();
+  const page = usePageOf(car);
   const h = car.hall;
   const parts: string[] = [];
   if (h) {
@@ -152,7 +155,7 @@ export function HouseStrip({ car }: { car: Car }) {
       </p>
       <a
         className="hstrip__a"
-        href={car.url}
+        href={page}
         target="_blank"
         rel="noopener noreferrer"
         aria-label={t(listOnly(car) ? 'h.listOn' : 'h.seeOn', { house: houseName(car.house, t) })}
@@ -164,8 +167,8 @@ export function HouseStrip({ car }: { car: Car }) {
   );
 }
 
-/** A link that opens on the other site, in a new tab. */
-export function Out({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+/** A link that opens on the other site, in a new tab. Without its address yet (lib/details.ts usePageOf), it is no link. */
+export function Out({ href, className, children }: { href: string | undefined; className?: string; children: ReactNode }) {
   return (
     <a className={className} href={href} target="_blank" rel="noopener noreferrer">
       {children}
@@ -179,6 +182,7 @@ export function Out({ href, className, children }: { href: string; className?: s
 /** The lot's main photo; the others are on the auction house's page. */
 export function Photo({ car }: { car: Car }) {
   const { t } = useApp();
+  const page = usePageOf(car);
   return (
     <div className="gal">
       <div className="gal__stage">
@@ -192,7 +196,7 @@ export function Photo({ car }: { car: Car }) {
         )}
       </div>
       {car.photos > 0 && !listOnly(car) && (
-        <Out className="link gal__all" href={car.url}>
+        <Out className="link gal__all" href={page}>
           {t('car.allPhotos', { n: car.photos, house: houseName(car.house, t) })}
         </Out>
       )}
@@ -599,6 +603,18 @@ export function Fold({ id, title, children }: { id: string; title: string; child
   );
 }
 
+/** What rests on a car's details (lib/details.ts), drawn once they are there; until then, one quiet line in its place. */
+function WithDetails({ car, children }: { car: Car; children: (d: CarDetails) => ReactNode }) {
+  const { t } = useApp();
+  const { is, d } = useDetails(car);
+  if (d) return <>{children(d)}</>;
+  return (
+    <p className={cx('dwait', is === 'wait' && 'is-soon')} role="status">
+      {t(is === 'late' ? 'x.down' : is === 'gone' ? 'dt.gone' : 'dt.wait')}
+    </p>
+  );
+}
+
 /** The heavy damage a house declares, in the reader's language: "All Over, Burn". */
 export const heavyWords = (car: Car, lang: Lang) =>
   heavyOf(car)
@@ -995,6 +1011,7 @@ export function Actions({ car }: { car: Car }) {
 export function ActionBar({ car }: { car: Car }) {
   const { t, watched, toggleWatch, account, spendFree } = useApp();
   const locked = useLocked();
+  const page = usePageOf(car);
   const now = useEvery(15_000);
   const on = watched.has(car.id);
   const max = stopAt(car);
@@ -1013,7 +1030,7 @@ export function ActionBar({ car }: { car: Car }) {
           {on ? t('car.watching') : t('car.watch')}
         </button>
         {max === null || (!locked && !isOpen(car, now)) ? (
-          <Out className="btn btn--pri" href={car.url}>
+          <Out className="btn btn--pri" href={page}>
             {houseName(car.house, t)}
           </Out>
         ) : !locked ? (
@@ -1163,7 +1180,7 @@ export function Details({ car }: { car: Car }) {
   const { t } = useApp();
   return (
     <Fold id="facts" title={t('d.title')}>
-      <Facts car={car} />
+      <WithDetails car={car}>{(d) => <Facts car={car} d={d} />}</WithDetails>
     </Fold>
   );
 }
@@ -1175,7 +1192,7 @@ export function SiteWord({ lang, value }: { lang: Lang; value: string }) {
 }
 
 /** The car's facts as the lot page gives them, with its notes, defects, features and sale conditions. */
-export function Facts({ car }: { car: Car }) {
+function Facts({ car, d }: { car: Car; d: CarDetails }) {
   const { t, f, lang } = useApp();
   const house = houseShort(car.house, t);
   const na = <span className="muted">{t('d.na')}</span>;
@@ -1187,13 +1204,13 @@ export function Facts({ car }: { car: Car }) {
   ];
   // What the site often leaves empty is shown only when it says it.
   const optional: [string, string | null][] = [
-    [t('d.body'), car.body],
-    [t('d.gearbox'), car.gearbox],
-    [t('d.fuel'), car.fuel],
-    [t('d.paint'), car.color],
-    [t('d.doors'), car.doors],
-    [t('d.seatsL'), car.seats],
-    [t('d.origin'), car.origin],
+    [t('d.body'), d.body],
+    [t('d.gearbox'), d.gearbox],
+    [t('d.fuel'), d.fuel],
+    [t('d.paint'), d.color],
+    [t('d.doors'), d.doors],
+    [t('d.seatsL'), d.seats],
+    [t('d.origin'), d.origin],
   ];
   for (const [k, v] of optional) if (v) facts.push([k, word(v)]);
   // Al Wataneya says whether the vehicle served a government fleet; it gives no keys.
@@ -1215,7 +1232,7 @@ export function Facts({ car }: { car: Car }) {
     [t('d.declaredState'), car.declared?.state ?? []],
     [t('d.notes'), car.notes],
     [t('d.defects'), car.defects],
-    [t('d.features'), car.features],
+    [t('d.features'), d.features],
     [t('d.conditions'), car.conditions],
   ];
 
@@ -1250,9 +1267,9 @@ export function Facts({ car }: { car: Car }) {
       )}
       <div className="report">
         <h3 className="lbl">{t('d.report')}</h3>
-        {car.report ? (
+        {d.report ? (
           <p>
-            <Out className="link" href={car.report}>
+            <Out className="link" href={d.report}>
               {t('d.reportOpen')}
             </Out>
           </p>
@@ -1291,9 +1308,12 @@ export function MoreButton({ more, controls }: { more: ReturnType<typeof useMore
   );
 }
 
+/** The range of a car's resale value, hidden in a locked analysis. */
+const rangeOf = (d: CarDetails, f: Fmt) => ({ low: <Hide>{f.aed(d.low ?? 0)}</Hide>, high: <Hide>{f.aed(d.high ?? 0)}</Hide> });
+
 /** The average price a value rests on: for which years and mileage it stands, and what it gives for this car; then the one
  *  identical car for sale, if there is one, that counts as much as it does (for a forecast, see ForecastHow). */
-function AverageHow({ car, average: a }: { car: Valued; average: AverageUsed }) {
+function AverageHow({ car, d, average: a }: { car: Valued; d: CarDetails; average: AverageUsed }) {
   const { t, f } = useApp();
   const km = car.forecast?.km ?? car.km ?? a.km;
   const own = a.years.length === 1 && a.years[0] === car.year;
@@ -1320,7 +1340,7 @@ function AverageHow({ car, average: a }: { car: Valued; average: AverageUsed }) 
         <p className="blk__how">
           <Tpl
             text={t('av.count', { n: car.compsTotal, low: '{low}', high: '{high}' })}
-            parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
+            parts={rangeOf(d, f)}
           />
         </p>
       )}
@@ -1330,7 +1350,7 @@ function AverageHow({ car, average: a }: { car: Valued; average: AverageUsed }) 
 
 /** How a forecast is worked out: the average price it counts, if it does, then the closest cars, brought to the year and
  *  mileage of this one, and what is taken off to be safe. */
-function ForecastHow({ car, forecast: fc }: { car: Valued; forecast: ForecastUsed }) {
+function ForecastHow({ car, d, forecast: fc }: { car: Valued; d: CarDetails; forecast: ForecastUsed }) {
   const { t, f } = useApp();
   const n = car.compsTotal;
   const what = t(fc.lower ? 'fc.howLower' : car.average ? (n ? 'fc.howBoth' : 'fc.howAvg') : n > 1 ? 'fc.howCars' : 'fc.howOne', {
@@ -1340,11 +1360,11 @@ function ForecastHow({ car, forecast: fc }: { car: Valued; forecast: ForecastUse
   });
   return (
     <>
-      {car.average && <AverageHow car={car} average={car.average} />}
+      {car.average && <AverageHow car={car} d={d} average={car.average} />}
       <p className="blk__how">
         <Tpl
           text={t('fc.how', { what, pct: f.share(fc.cut), low: '{low}', high: '{high}' })}
-          parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
+          parts={rangeOf(d, f)}
         />
         {fc.old ? ` ${t('fc.howOld', { n: fc.old })}` : ''}
       </p>
@@ -1357,6 +1377,15 @@ function ForecastHow({ car, forecast: fc }: { car: Valued; forecast: ForecastUse
  * sum, and the deposit. Grouped as the verdict groups them: the price, the fees, the repairs.
  */
 export function Breakdown({ car, math = true }: { car: Valued; math?: boolean }) {
+  const { t } = useApp();
+  return (
+    <Fold id="calc" title={t('b.title')}>
+      <WithDetails car={car}>{(d) => <Calculation car={car} d={d} math={math} />}</WithDetails>
+    </Fold>
+  );
+}
+
+function Calculation({ car, d, math }: { car: Valued; d: CarDetails; math: boolean }) {
   const { t, f } = useApp();
   const locked = useLocked();
   // At an opening bid, the costs and the profit are worked out at the max bid: the price that keeps the target margin.
@@ -1369,8 +1398,9 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
   const fees = o.sale + o.road;
   const profit = car.resale - o.total;
   const margin = profit / Math.max(1, o.total);
+  const sites = sitesOf(d.comps, t, f);
   return (
-    <Fold id="calc" title={t('b.title')}>
+    <>
       <div className="blk">
         <div className="blk__head">
           <h3 className="lbl">{t('b.resale')}</h3>
@@ -1379,14 +1409,14 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
           </b>
         </div>
         {car.forecast ? (
-          <ForecastHow car={car} forecast={car.forecast} />
+          <ForecastHow car={car} d={d} forecast={car.forecast} />
         ) : car.average ? (
-          <AverageHow car={car} average={car.average} />
+          <AverageHow car={car} d={d} average={car.average} />
         ) : (
           <p className="blk__how">
             <Tpl
-              text={t('b.resaleHow', { n: car.compsTotal, ...sameAs(car, t, f), sites: sitesOf(car, t, f), low: '{low}', high: '{high}' })}
-              parts={{ low: <Hide>{f.aed(car.low)}</Hide>, high: <Hide>{f.aed(car.high)}</Hide> }}
+              text={t('b.resaleHow', { n: car.compsTotal, ...sameAs(car, t, f), sites, low: '{low}', high: '{high}' })}
+              parts={rangeOf(d, f)}
             />
           </p>
         )}
@@ -1404,7 +1434,7 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
             ))}
           </ul>
         )}
-        {car.compsTotal > 0 && <CompsTable car={car} />}
+        {car.compsTotal > 0 && <CompsTable car={car} comps={d.comps} />}
         <p className="blk__src muted">
           {car.average ? (
             <Tpl
@@ -1412,13 +1442,13 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
               parts={AVERAGE_CREDIT}
             />
           ) : (
-            t('b.compsSrc', { sites: sitesOf(car, t, f) })
+            t('b.compsSrc', { sites })
           )}
-          {importedAmong(car, car.comps) && ` ${t('b.compImpHow')}`}
+          {importedAmong(car, d.comps) && ` ${t('b.compImpHow')}`}
         </p>
       </div>
 
-      <RepairsBlock car={car} />
+      <RepairsBlock car={car} d={d} />
 
       <div className="blk2">
         <div className="blk">
@@ -1493,7 +1523,7 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
         {t('me.carLink')}
         <Icon name="right" size={14} />
       </a>
-    </Fold>
+    </>
   );
 }
 
@@ -1502,11 +1532,20 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
  * comes from other auctions, how it is worked out first, and the fees at the price its total cost is counted at.
  */
 export function Costs({ car }: { car: Car }) {
+  const { t } = useApp();
+  return (
+    <Fold id="calc" title={t('b.costs')}>
+      <WithDetails car={car}>{(d) => <CostsOnly car={car} d={d} />}</WithDetails>
+    </Fold>
+  );
+}
+
+function CostsOnly({ car, d }: { car: Car; d: CarDetails }) {
   const { t, f } = useApp();
   const { price, paid } = priceOfCost(car);
   const fees = costLines(basisOf(car), price).reduce((sum, x) => sum + (x.key === 'repairs' ? 0 : x.amount), 0);
   return (
-    <Fold id="calc" title={t('b.costs')}>
+    <>
       {isUsual(car) && (
         <div className="blk">
           <div className="blk__head">
@@ -1520,7 +1559,7 @@ export function Costs({ car }: { car: Car }) {
           </p>
         </div>
       )}
-      <RepairsBlock car={car} />
+      <RepairsBlock car={car} d={d} />
       <div className="blk2">
         <div className="blk">
           <div className="blk__head">
@@ -1544,7 +1583,7 @@ export function Costs({ car }: { car: Car }) {
           <Deposit car={car} />
         </div>
       </div>
-    </Fold>
+    </>
   );
 }
 
@@ -1587,10 +1626,10 @@ function SaidAll({ said }: { said: { code: string; item: string; words: string }
  * What the car needs repaired: each repair of its inspection report with the inspector's words and its price for its class,
  * then what is to check, and the remarks not counted. Without a report: the typical repairs of inspected cars like it.
  */
-export function RepairsBlock({ car }: { car: Car }) {
+function RepairsBlock({ car, d }: { car: Car; d: CarDetails }) {
   const { t, f, lang } = useApp();
   const house = houseShort(car.house, t);
-  const r = car.repairs;
+  const r = d.repairs;
   const fixes = r?.lines.filter((l) => l.kind === 'fix') ?? [];
   const toCheck = r?.lines.filter((l) => l.kind === 'check') ?? [];
   const range = (low: number, high: number) => (
@@ -1718,8 +1757,8 @@ export function RepairsBlock({ car }: { car: Car }) {
       <p className="blk__src muted">
         {r && `${t('rp.class', { class: t(`rp.class.${r.class}`) })} `}
         {t('rp.src')}{' '}
-        {car.report && (
-          <Out className="link" href={car.report}>
+        {d.report && (
+          <Out className="link" href={d.report}>
             {t('rp.pdf')}
           </Out>
         )}
@@ -1802,11 +1841,11 @@ export function Deposit({ car }: { car: Car }) {
 
 /** The listings this value comes from, those of identical cars, or for a forecast the closest ones, closest first; each opens
  *  its page. */
-export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; id?: string; all?: boolean }) {
+function CompsTable({ car, comps }: { car: Valued; comps: Comp[] }) {
   const { t } = useApp();
   const locked = useLocked();
-  const comps = useMore(car.comps.length);
-  const rows = locked ? LOCKED_ROWS : all ? car.comps.length : comps.rows;
+  const more = useMore(comps.length);
+  const id = 't-comps';
   return (
     <>
       <table className="tbl tbl--comps" id={id}>
@@ -1825,7 +1864,7 @@ export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; 
           </tr>
         </thead>
         <tbody>
-          {car.comps.slice(0, rows).map((c) => (
+          {comps.slice(0, locked ? LOCKED_ROWS : more.rows).map((c) => (
             <CompRow key={`${c.source}-${c.id}`} c={c} />
           ))}
         </tbody>
@@ -1836,7 +1875,7 @@ export function CompsTable({ car, id = 't-comps', all = false }: { car: Valued; 
           {t(car.forecast ? 'fc.lockComps' : 'lock.comps', { n: car.compsTotal })}
         </p>
       ) : (
-        !all && <MoreButton more={comps} controls={id} />
+        <MoreButton more={more} controls={id} />
       )}
     </>
   );
