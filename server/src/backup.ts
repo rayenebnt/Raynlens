@@ -49,7 +49,15 @@ export function backupsIn(dir: string, prefix = 'raynlens'): { name: string; at:
     .sort((a, b) => b.at - a.at || b.name.localeCompare(a.name));
 }
 
-/** Makes one copy now, then lets only the newest `keep` stay. Returns its name. */
+/** Lets only the newest `keep` copies stay, one at the least. */
+export function dropOldBackups(dir: string, keep: number, prefix = 'raynlens'): void {
+  for (const old of backupsIn(dir, prefix).slice(Math.max(1, keep))) rmSync(join(dir, old.name), { force: true });
+}
+
+/**
+ * Makes one copy now; the newest `keep` stay. The oldest one goes first, so that the disk never holds one more than that, but
+ * the last copy stays until the new one is whole. Returns its name.
+ */
 export async function backupNow(o: BackupOptions): Promise<string> {
   const now = (o.now ?? (() => new Date()))();
   mkdirSync(o.dir, { recursive: true });
@@ -58,6 +66,7 @@ export async function backupNow(o: BackupOptions): Promise<string> {
   const name = `${prefix}-${now.toISOString().slice(0, 10)}.db.gz`;
   const raw = join(o.scratch ?? tmpdir(), `${prefix}-backup-${process.pid}-${Date.now()}.db`);
   const part = join(o.dir, `.${name}.part`);
+  dropOldBackups(o.dir, o.keep - 1, prefix);
   const source = new DatabaseSync(o.dbPath, { readOnly: true });
   try {
     // All the pages in one step: a copy of one moment, which writes during the copy do not restart.
@@ -72,7 +81,7 @@ export async function backupNow(o: BackupOptions): Promise<string> {
     rmSync(raw, { force: true });
     rmSync(part, { force: true });
   }
-  for (const old of backupsIn(o.dir, prefix).slice(Math.max(1, o.keep))) rmSync(join(o.dir, old.name), { force: true });
+  dropOldBackups(o.dir, o.keep, prefix);
   return name;
 }
 

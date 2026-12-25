@@ -57,7 +57,7 @@ npm test
 | `RAYNLENS_KEY` | (vide) | Le code d'accès que demandent les données (voir « Le code d'accès »). Vide : données ouvertes, à garder sur la machine même |
 | `ADMIN_KEY` | (vide) | Ouvre le déménagement vers un nouveau serveur (au moins 24 caractères). À retirer une fois le déménagement fait |
 | `BACKUP_DIR` | `backups/` à côté de la base | Où vont les copies quotidiennes de la base |
-| `BACKUP_KEEP` | `3` | Combien de copies garder ; `0` : aucune |
+| `BACKUP_KEEP` | `2` | Combien de copies garder ; `0` : aucune |
 | `PUBLIC_URL` | (vide) | L'adresse du site telle qu'on l'ouvre (`https://…`) : Stripe y renvoie les acheteurs. Voir « Comptes et paiements » |
 | `STRIPE_SECRET_KEY` | (vide) | La clé secrète de Stripe : `sk_test_…` pour ses paiements d'essai, `sk_live_…` pour les vrais |
 | `STRIPE_WEBHOOK_SECRET` | (vide) | Seulement pour une adresse des avis de Stripe faite à la main ; sans elle, le serveur crée la sienne |
@@ -112,7 +112,7 @@ L'adresse doit être en https ; en http, seulement sur l'ordinateur même, pour 
 | --- | --- |
 | `GET /api/lots` | Les voitures de la vente (ouvertes, et terminées depuis moins de 48 h), au format de `data/lots.json`, avec `live: { run, seq, since }` : le numéro du dernier changement qu'elles contiennent. Compressées (br ou gzip) ; l'ETag est ce numéro, et une copie à jour reçoit 304 |
 | `GET /api/live?since=run.seq` | Les changements après ce numéro, en événements envoyés par le serveur (`text/event-stream`) : `bid` `{ id, price, bids, endsAt }`, `hallbid` `{ id, bid }` (l'enchère de la voiture qui passe en salle : le montant seulement), `lots` `{ lots, drop }`, `reload` (relire `/api/lots`), `halls` `{ halls }` (où en est chaque vente en salle suivie : numéro de passage, voiture, depuis quand, voitures suivantes ; envoyé à la connexion, puis à chaque voiture), et `status` toutes les 30 secondes. Chaque changement porte son numéro (`id: run.seq`) ; le navigateur le redonne de lui-même après une coupure |
-| `GET /api/status` | Où en est la collecte : canal en direct, dernière offre, dernière lecture de la liste, pause éventuelle, nombre de navigateurs qui suivent, photos |
+| `GET /api/status` | Où en est la collecte : canal en direct, dernière offre, dernière lecture de la liste, pause éventuelle, nombre de navigateurs qui suivent, photos, place prise sur le disque |
 | `POST /api/estimate` | Pour l'extension sur les pages d'Al Qaryah et de PLC Auction, que le serveur ne lit pas : elle envoie les voitures affichées à l'écran (`{ cars: [...] }`, avec `house: 'pl'` pour PLC Auction ; 150 au plus, des faits sur la voiture seulement), et reçoit `{ lots }`, au format de `/api/lots`. Quand le site a un code d'accès (`RAYNLENS_KEY`), les voitures reçues sont gardées, et celles dont la vente est connue rejoignent `/api/lots` ; la réponse dit alors aussi, dans `photos`, les numéros de lot d'Al Qaryah dont le site a la photo, et dans `wants`, les voitures de PLC Auction dont il lui en manque une ; sur un site ouvert à tous, rien n'est gardé. Le journal n'en dit rien, sauf la forme d'une adresse de photo inconnue (chiffres et lettres masqués) ; 600 demandes par heure et par adresse au plus |
 | `POST /api/listings` | Pour l'extension sur les pages de dubizzle et de YallaMotor, avec le code d'accès : les annonces de voitures d'occasion de la page ouverte par le visiteur, ou à sa demande (`{ ads: [{ url, year, km, price, trim, specs, fuel }] }` ; 60 au plus, 2 000 demandes par heure et par adresse). Réponse `{ taken, fresh }` : combien peuvent servir, et combien sont nouvelles ou à un autre prix. Les valeurs sont recalculées 30 secondes après, une fois pour toutes les pages reçues entre-temps, et toutes les 2 minutes au plus. Rien n'est retenu de qui a ouvert la page |
 | `GET /api/wanted` | Les annonces qui manquent aux voitures à venir : combien de voitures en attendent (`cars`), les modèles qui en aideraient le plus (`wanted: [{ make, model, from, to, cars }]`), que le panneau propose d'ouvrir d'abord, et les pages à ouvrir par le bouton qui récupère les annonces : d'abord l'essentiel (`pages: [{ make, model, year, cars }]`), c'est-à-dire les voitures sans aucun prix, puis celles vendues aujourd'hui ou demain (jour des Émirats) sur un prix moyen ou moins de quatre voitures comparées ; à part, les autres (`later`), dont le prix tient déjà, et les voitures de plus de 20 ans, que ces sites n'ont presque pas. Dans chaque liste, les modèles jamais vus en vente viennent en dernier. 800 pages au plus par liste, la même pour tous |
@@ -139,7 +139,7 @@ L'adresse doit être en https ; en http, seulement sur l'ordinateur même, pour 
 
 ## Hébergement
 
-Une machine toujours allumée suffit : 1 vCPU, 1 Go de mémoire, Node 22.18 ou plus récent, et un disque pour la base SQLite, les photos et les copies de la base. Comptez environ 15 Mo par jour au total (base, photos et copies), soit quelques Go par an.
+Une machine toujours allumée suffit : 1 vCPU, 1 Go de mémoire, Node 22.18 ou plus récent, et un disque pour la base SQLite, les photos et les copies de la base. Comptez 300 à 450 Mo le premier mois, puis quelques Mo de plus par jour : le serveur fait le ménage lui-même (ci-dessous).
 
 **Railway** (le choix fait pour Raynlens) construit le serveur depuis le dépôt avec le `Dockerfile` de la racine, à chaque envoi sur la branche suivie qui touche `Dockerfile`, `collector/`, `server/` ou `prototype/` :
 
@@ -149,6 +149,8 @@ Une machine toujours allumée suffit : 1 vCPU, 1 Go de mémoire, Node 22.18 ou p
 - variables à donner : `RAYNLENS_KEY` (et `ADMIN_KEY` le temps du déménagement) ; pour les comptes, celles de « Comptes et paiements ». Un disque ne peut servir qu'à un seul serveur : une seule copie du service tourne, et une nouvelle version coupe le site quelques secondes.
 
 **La copie quotidienne** : chaque jour, le serveur copie la base telle qu'elle est (la sauvegarde de SQLite, qui ne l'arrête pas), la compresse et garde les `BACKUP_KEEP` dernières. Ces copies sont sur le même disque : elles protègent d'une base abîmée, pas de la perte du disque. Pour en garder une ailleurs, Railway sait aussi sauvegarder le disque entier.
+
+**Le ménage du disque** (`src/disk.ts`), au démarrage puis toutes les 3 heures : trois jours après leur départ, les lots d'Emirates Auction ne gardent que ce que lisent les ventes récentes et les réparations habituelles (leur page complète pèse six fois plus) ; les photos des voitures que le site ne montre plus sont effacées trois jours après (redemandées, elles sont téléchargées de nouveau ; celles de PLC Auction, que seule l'extension envoie, restent 60 jours) ; au démarrage, la base est réécrite quand elle contient plus de 20 % de vide. S'il reste moins de 15 % du disque (et moins de 1 Go), les photos des ventes finies partent aussi, et une seule copie de la base reste. Une ligne `disk: …` du journal, reprise dans `/api/status`, dit chaque fois ce qui prend la place.
 
 **Le déménagement**, une seule fois, pour garder l'historique au lieu de tout relire sur les sites : le nouveau serveur démarre avec `COLLECT=0` et `ADMIN_KEY`, puis, depuis la machine qui a la base :
 
@@ -167,6 +169,7 @@ Le script copie la base sans l'arrêter, envoie les photos que montreront les vo
 - `src/config.ts` : les réglages.
 - `src/admin.ts` : le déménagement (`ADMIN_KEY`) ; `scripts/move.ts` l'utilise.
 - `src/backup.ts` : la copie quotidienne des bases.
+- `src/disk.ts` : le ménage du disque.
 - `src/accounts.ts` : les comptes, les codes et les sessions ; `src/account-routes.ts` : leurs adresses.
 - `src/stripe.ts` : le paiement ; `src/mail.ts` : les e-mails des codes ; `src/access.ts` : ce que voit qui n'a pas de formule payante.
 - `test/` : les tests du flux, du serveur web, des comptes et du paiement (`npm test`, avec un faux Stripe).

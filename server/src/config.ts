@@ -41,8 +41,8 @@ export const config = {
   adminKey: (process.env.ADMIN_KEY ?? '').trim(),
   /** BACKUP_DIR: where the daily copies of the database go (by default, a backups folder beside the database). */
   backupDir: process.env.BACKUP_DIR ?? '',
-  /** BACKUP_KEEP: how many daily copies to keep (3); 0, none is made. */
-  backupKeep: count('BACKUP_KEEP', 3),
+  /** BACKUP_KEEP: how many daily copies to keep (2); 0, none is made. */
+  backupKeep: count('BACKUP_KEEP', 2),
 
   // The accounts and payments (src/accounts.ts, src/stripe.ts): on once Stripe's key, the site's address and the way
   // to send e-mails are all set. Until then the site stays as it was: every analysis open, the demonstration's plans.

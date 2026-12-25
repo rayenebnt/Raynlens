@@ -17,6 +17,7 @@ import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
 import type { RecentIndex, RecentSales } from './recent.ts';
 import type { Report } from './report.ts';
 import { AW_NAME, awBidOf, awBody, awPageOf, isAwCar } from './wataneya.ts';
+import { eaPhotos, mediaOf } from './sheets.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
 import type { AqKept, AqRun, AwShownCar, HallCar, LotRow, MhRun, MhShownCar, PlKept, Store } from './store.ts';
 
@@ -231,6 +232,23 @@ export interface Snapshot {
 }
 
 export const detailOf = (l: LotRow): LotDetail | null => (l.detail ? (JSON.parse(l.detail) as LotDetail) : null);
+
+/**
+ * What stays of a lot's page once the lot has left the site: what its result (recent.ts) and its repairs (repairBookOf) are
+ * read from, and the photos it is shown with (eaPhotos). Its fees, its conditions, its terms and its other photos, most of the
+ * room a page takes, serve only while the lot is shown.
+ */
+export function lightDetail(d: LotDetail, id: number, listed: string | null): LotDetail {
+  const shown = new Set(eaPhotos(id, listed, d.photos).map((p) => mediaOf(p.url)));
+  return {
+    ...d,
+    photos: d.photos.filter((p) => shown.has(mediaOf(p.url))),
+    conditions: [],
+    fees: { admin: [], loading: null, possession: null, latePerDay: null },
+    terms: null,
+    light: true,
+  };
+}
 
 export interface RepairPrices {
   /** Tyres older than this, from their date of manufacture, are replaced. */

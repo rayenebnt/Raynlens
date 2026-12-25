@@ -214,7 +214,7 @@ export function aqPhotoName(lot: number, url: string): string {
 /** Emirates Auction's titles of the photos that show a car's chassis number (VIN): its plate, and the keys' tag. */
 const SHOWS_VIN = new Set(['VIN on Frame', 'Keys']);
 /** The picture an Emirates Auction photo address names, whatever its size. */
-const mediaOf = (url: string) => /\/media\/([a-z0-9]+)\//i.exec(url)?.[1] ?? url;
+export const mediaOf = (url: string) => /\/media\/([a-z0-9]+)\//i.exec(url)?.[1] ?? url;
 
 /**
  * The photos the site may show for an Emirates Auction lot, best first, and the names they are kept under. First the

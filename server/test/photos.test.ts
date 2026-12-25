@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -166,6 +166,55 @@ test("the photos of PLC Auction's cars come from the extension: the first one st
     again.prefetch([sheet, 'photos/lot/pl-41000700002-0123456789.jpg']);
     await new Promise((ok) => setTimeout(ok, 20));
     assert.deepEqual([asked, again.stats().sent, photos.stats().sent], [[], 0, 1]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the photos of the cars the site no longer shows go after a few days; at once when the disk is short of room', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'raynlens-sweep-'));
+  try {
+    const jpeg = painted(carLike(GRID_W * GRID_H));
+    const now = Date.parse('2027-01-20T08:00:00Z');
+    const put = (name: string, daysAgo: number) => {
+      writeFileSync(join(dir, name), name.endsWith('.jpg') ? jpeg : '');
+      const at = now / 1000 - daysAgo * 86_400;
+      utimesSync(join(dir, name), at, at);
+    };
+    const n = (id: number, house = '') => `${house}${id}-0123456789.jpg`;
+    put(n(1), 20); // shown
+    put(n(2), 20); // gone for long
+    put(n(3), 1); // gone since yesterday
+    put(n(4, 'mh-'), 20); // gone for long
+    put(n(5, 'pl-'), 20); // gone, but it cannot be downloaded again
+    put(n(6, 'pl-'), 90);
+    put(`${n(7, 'mh-')}.soon`, 20); // a note takes no room
+    put(`${n(8, 'aw-')}.none`, 90);
+    put(`${n(9)}.part`, 1); // half made by a stop
+    put('something-else.txt', 90);
+    const asked: string[] = [];
+    const url = 'https://cdn.example/media/two/[w]/[h]/a.jpg';
+    const photos = createPhotos(dir, () => url, () => {}, async (u) => (asked.push(u), { status: 200, data: jpeg }));
+    assert.ok(photos.spotOfPl(6));
+
+    let r = await photos.sweep([`photos/lot/${n(1)}`], false, now);
+    assert.deepEqual(readdirSync(dir).sort(), [n(1), n(3), `${n(7, 'mh-')}.soon`, n(5, 'pl-'), 'something-else.txt'].sort());
+    assert.deepEqual([r.removed, r.kept, r.size], [5, 4, 3 * jpeg.length]);
+    assert.equal(photos.spotOfPl(6), null, 'no address for a photo that is gone');
+    assert.ok(photos.spotOfPl(5));
+    // One shown is noted as seen today: it stays a few days once its car is gone.
+    assert.equal(Math.round(statSync(join(dir, n(1))).mtimeMs), now);
+    r = await photos.sweep([], false, now + 2.5 * 86_400_000);
+    assert.ok(existsSync(join(dir, n(1))));
+    assert.equal(existsSync(join(dir, n(3))), false);
+    r = await photos.sweep([], true, now + 2.5 * 86_400_000 + 1000);
+    assert.equal(existsSync(join(dir, n(1))), false, 'at once, when room is short');
+    assert.ok(existsSync(join(dir, n(5, 'pl-'))), 'but not one that cannot be had again');
+
+    // A photo that went is downloaded again when someone looks at it (a purchase keeps its car's photo).
+    const spot = photos.spotOf({ id: 2, image: url, detail: null } as LotRow)!;
+    assert.ok(await photos.get(spot.sheet.slice('photos/lot/'.length)));
+    assert.equal(asked.length, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

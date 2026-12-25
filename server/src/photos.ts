@@ -6,9 +6,10 @@
 // a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg, Al Qaryah's
 // aq-<lot>-<hash>.jpg; one that is not a JPEG photo is not served either, and a file <name>.none says so. PLC Auction's are
 // not asked of it: the extension sends a small copy of those its visitor's page shows (keepPl), named pl-<car>-<hash>.jpg,
-// the hash that of the photo itself.
+// the hash that of the photo itself. The photos of the cars the site no longer shows are removed after a few days (sweep).
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { readdir, rm, stat, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { getBytes, Refused } from '../../collector/src/http.ts';
 import { photoAt } from '../../collector/src/normalize.ts';
@@ -28,6 +29,16 @@ const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
 
 const NAME = /^(?:(mh|aw|aq|pl)-)?(\d+)-[0-9a-f]{10}\.jpg$/;
 const houseOf = (name: string) => (NAME.exec(name)?.[1] ?? 'ea') as House;
+const DAY_MS = 86_400_000;
+/**
+ * How long a photo stays once the site no longer shows its car (sweep). One asked for later (a purchase keeps its car's photo)
+ * is downloaded again, as long as its house has it. PLC Auction's cannot be, and the notes that a car has no photo take no room:
+ * they stay longer.
+ */
+const GONE_KEPT_MS = 3 * DAY_MS;
+const SENT_KEPT_MS = 60 * DAY_MS;
+/** What a stop left of a photo being written goes after this. */
+const HALF_KEPT_MS = 3_600_000;
 /** The largest photo the extension sends is well under this, in millions of pixels. */
 const SENT_MP = 2;
 
@@ -231,6 +242,42 @@ export function createPhotos(
         queue.push(name);
       }
       void work();
+    },
+
+    /**
+     * Removes the photos of the cars the site no longer shows, a few days after it showed them last. `shown`: those it shows
+     * (`photos/lot/…` addresses or bare names), noted as seen today. `short`: the disk is short of room, the others go at
+     * once. Returns how many went, how many stay and what they take, in bytes.
+     */
+    async sweep(shown: Iterable<string>, short = false, now = Date.now()): Promise<{ removed: number; kept: number; size: number }> {
+      const seen = new Set<string>();
+      for (const a of shown) seen.add(a.slice(a.lastIndexOf('/') + 1));
+      const res = { removed: 0, kept: 0, size: 0 };
+      for (const f of await readdir(dir)) {
+        // Beside a photo may stand a note (.soon, .none), or what a stop left of it (.part).
+        const name = f.replace(/\.(soon|none|part)$/, '');
+        const note = f.slice(name.length);
+        if (!NAME.test(name)) continue;
+        const file = join(dir, f);
+        try {
+          const info = await stat(file);
+          const stays = note === '.part' ? HALF_KEPT_MS : note || houseOf(name) === 'pl' ? SENT_KEPT_MS : short ? 0 : GONE_KEPT_MS;
+          if (!note && seen.has(name)) await utimes(file, now / 1000, now / 1000);
+          else if (now - info.mtimeMs > stays && !loading.has(name)) {
+            await rm(file, { force: true });
+            if (note === '.soon') soon.delete(name);
+            else if (note === '.none') none.delete(name);
+            else if (!note && houseOf(name) === 'pl') sent.delete(Number(NAME.exec(name)![2]));
+            res.removed += 1;
+            continue;
+          }
+          res.kept += 1;
+          res.size += info.size;
+        } catch {
+          // Gone meanwhile, or not to be touched: the next pass looks at it again.
+        }
+      }
+      return res;
     },
 
     stats() {

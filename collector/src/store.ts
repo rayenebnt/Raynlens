@@ -614,7 +614,8 @@ const awShownOf = (r: AwShownRow): AwShownCar => ({
 export function openStore(path: string) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;');
+  // The journal gives its room back to the disk once written into the database, but for the last 16 MB.
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000; PRAGMA journal_size_limit = 16777216;');
   db.exec(SCHEMA);
   // Columns added to a table after its first version.
   const addColumn = (table: string, column: string, type: string) => {
@@ -674,6 +675,9 @@ export function openStore(path: string) {
     saveDetail: db.prepare(`UPDATE lots SET make = ?, model = ?, trim = ?, vin = ?, detail = ?, detail_raw = ?, detail_at = ? WHERE id = ?`),
     keptPages: db.prepare('SELECT id, detail_raw FROM lots WHERE detail_raw IS NOT NULL'),
     rereadDetail: db.prepare('UPDATE lots SET make = ?, model = ?, trim = ?, vin = ?, detail = ? WHERE id = ?'),
+    heavyLots: db.prepare(`SELECT id, image, detail FROM lots WHERE status IN ('closed', 'withdrawn') AND closed_at < ?
+      AND (list_raw IS NOT NULL OR detail_raw IS NOT NULL) LIMIT ?`),
+    lightenLot: db.prepare('UPDATE lots SET detail = ?, detail_raw = NULL, list_raw = NULL, detail_at = NULL WHERE id = ?'),
     detailSeen: db.prepare('UPDATE lots SET detail_at = ? WHERE id = ?'),
     bid: db.prepare('INSERT INTO bids (lot_id, at, price, bids, ends_at, approved) VALUES (?, ?, ?, ?, ?, ?)'),
     applyBid: db.prepare(`UPDATE lots SET price = coalesce(?, price), bids = coalesce(?, bids), ends_at = coalesce(?, ends_at),
@@ -926,7 +930,8 @@ export function openStore(path: string) {
         if (!old) return [];
         const before = old.detail ? (JSON.parse(old.detail) as LotDetail) : null;
         const changed: string[] = [];
-        if (before) {
+        // One cut down while the lot was gone (lighten) is not what the page said then: nothing tells what changed.
+        if (before && !before.light) {
           for (const f of DETAIL_FIELDS) {
             const a = text(before[f]);
             const b = text(detail[f]);
@@ -960,6 +965,31 @@ export function openStore(path: string) {
         }
         return pages.length;
       });
+    },
+
+    /**
+     * Lightens the lots gone since before a moment, closed or withdrawn, `limit` at most: what the site sent of them as it was
+     * goes, and `light` cuts what their page said to what is still read of it (view.ts lightDetail). One that comes back has its
+     * page read again at once. How many were.
+     */
+    lighten(before: string, light: (detail: LotDetail, id: number, image: string | null) => LotDetail, limit = 200): number {
+      const lots = q.heavyLots.all(before, limit) as unknown as Pick<LotRow, 'id' | 'image' | 'detail'>[];
+      return tx(() => {
+        for (const l of lots) q.lightenLot.run(l.detail ? JSON.stringify(light(JSON.parse(l.detail) as LotDetail, l.id, l.image)) : null, l.id);
+        return lots.length;
+      });
+    },
+
+    /** The room the database takes, and how much of it is free for what comes, in bytes. */
+    space(): { size: number; free: number } {
+      const one = (name: string) => Object.values(db.prepare(`PRAGMA ${name}`).get() ?? {})[0] as number;
+      const page = one('page_size');
+      return { size: one('page_count') * page, free: one('freelist_count') * page };
+    },
+
+    /** Writes the database anew without its free room. While it does, the disk needs as much room again as the new one takes. */
+    compact() {
+      db.exec('VACUUM; PRAGMA wal_checkpoint(TRUNCATE);');
     },
 
     /** Lots whose report is to be read: their id and the report's link. */

@@ -7,6 +7,7 @@ import { fromDetail, fromListItem } from '../src/normalize.ts';
 import type { LotDetail } from '../src/normalize.ts';
 import { openStore } from '../src/store.ts';
 import { resaleDue } from '../src/resale.ts';
+import { detailOf, lightDetail } from '../src/view.ts';
 import type { RawDetail, RawListItem } from '../src/types.ts';
 
 const item = (id: number, over: Partial<RawListItem> = {}): RawListItem => ({
@@ -55,6 +56,56 @@ test('a changed description sends the lot back for a new reading of its page', (
   const changed = s.saveDetail(1, { ...detail, notes: ['Salvage'] }, { Data: { Id: 1 } }, T2);
   assert.deepEqual(changed, ['notes']);
   s.close();
+});
+
+test('a lot long gone is lightened; back on the list, its page is read again and nothing is told as changed', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'raynlens-light-'));
+  const s = openStore(join(dir, 'light.db'));
+  try {
+    const raw = (id: number) => item(id, { Image: `https://cdn.example/media/front${id}/[w]/[h]/a.jpg` } as Partial<RawListItem>);
+    s.applyList(reading(raw(1), raw(2), raw(3), raw(4)), T1);
+    const photo = (title: string, media: string) => ({ title, url: `https://cdn.example/media/${media}/[w]/[h]/a.jpg` });
+    const page = (id: number) =>
+      ({
+        make: 'Example', model: 'Wagon', trim: null, vin: null, bodyType: 'SUV', notes: ['USA Imported'], options: ['Brand New'], defects: ['not working'], conditions: ['As is'],
+        photos: [photo('Full Front View', `front${id}`), ...Array.from({ length: 30 }, (_, i) => photo('Other', `other${id}x${i}`))],
+        fees: { admin: [{ min: 0, max: null, fee: 500, percent: null }], loading: 1, possession: 2, latePerDay: 3 }, terms: 'long '.repeat(2000),
+      }) as unknown as LotDetail;
+    for (const id of [1, 2]) s.saveDetail(id, page(id), { Data: { Id: id } }, T1);
+    // Lot 1 closes, lot 3 closes without its page ever read; 2 and 4 stay.
+    s.applyList(reading(raw(2), raw(4)), AFTER_END);
+    const heavy = () => s.db.prepare('SELECT id FROM lots WHERE detail_raw IS NOT NULL OR list_raw IS NOT NULL ORDER BY id').all().map((r) => (r as { id: number }).id);
+    assert.equal(s.lighten(AFTER_END, lightDetail), 0, 'not before its time');
+    const later = '2026-12-24T15:00:00.000Z';
+    assert.equal(s.lighten(later, lightDetail, 1), 1, 'as many as asked at a time');
+    assert.equal(s.lighten(later, lightDetail), 1);
+    assert.equal(s.lighten(later, lightDetail), 0, 'once each');
+    assert.deepEqual(heavy(), [2, 4]);
+    const light = detailOf(s.getLot(1)!)!;
+    // What its result and its repairs are read from stays, with the photo it is shown with.
+    assert.deepEqual([light.bodyType, light.notes, light.options, light.defects], ['SUV', ['USA Imported'], ['Brand New'], ['not working']]);
+    assert.deepEqual(light.photos.map((p) => p.title), ['Full Front View']);
+    assert.deepEqual([light.terms, light.conditions, light.fees.admin], [null, [], []]);
+    assert.equal(s.getLot(3)?.detail, null);
+    assert.equal(s.getLot(1)?.final_price, 10000, 'its price stays');
+    assert.equal(detailOf(s.getLot(2)!)!.photos.length, 31, 'a lot for sale keeps everything');
+
+    // Its room comes back to the database, then to the disk.
+    s.compact();
+    assert.equal(s.space().free, 0);
+
+    // Lot 1 is for sale again: its page is due at once, and what was cut is not written down as changed by the site.
+    s.applyList(reading(raw(1), raw(2), raw(4)), later);
+    assert.deepEqual(s.detailsDue(T1, 24, 10).includes(1), true);
+    const before = s.db.prepare('SELECT count(*) AS n FROM changes').get() as { n: number };
+    assert.deepEqual(s.saveDetail(1, page(1), { Data: { Id: 1 } }, later), []);
+    assert.deepEqual(s.db.prepare('SELECT count(*) AS n FROM changes').get(), before);
+    assert.equal(detailOf(s.getLot(1)!)!.photos.length, 31);
+    assert.deepEqual(heavy(), [1, 2, 4]);
+  } finally {
+    s.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('lots that leave the list: closed after their end, withdrawn before', () => {

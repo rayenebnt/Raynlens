@@ -18,6 +18,7 @@ import { ADMIN_KEY_MIN, createAdmin, takeImported } from './admin.ts';
 import { createAds } from './ads.ts';
 import { startBackups } from './backup.ts';
 import { accountsAsked, accountsMissing, config } from './config.ts';
+import { makeRoom, startDisk } from './disk.ts';
 import { createFeed } from './feed.ts';
 import { createHalls } from './halls.ts';
 import { logMailer, resendMailer } from './mail.ts';
@@ -28,6 +29,9 @@ import { createWeb } from './web.ts';
 // A database sent by the move (src/admin.ts) takes the live one's place before it opens.
 takeImported(collector.dbPath, log);
 const store = openStore(collector.dbPath);
+const backupDir = config.backupDir || join(dirname(collector.dbPath), 'backups');
+const onDisk = { store, dbPath: collector.dbPath, backupDir, keep: config.backupKeep, log };
+makeRoom(onDisk);
 const photos = createPhotos(
   config.photoDir,
   (id) => {
@@ -120,6 +124,7 @@ const routes =
       })
     : null;
 stripe?.start();
+const disk = startDisk({ ...onDisk, photos, lots: () => feed.snapshot().lots });
 
 const startedAt = new Date().toISOString();
 const web = createWeb({
@@ -141,6 +146,8 @@ const web = createWeb({
     /** Browsers and panels following the changes now. */
     followers: web.followers(),
     photos: photos.stats(),
+    /** What takes the room on the disk, at the last look. */
+    disk: disk.state(),
   }),
 });
 
@@ -155,7 +162,6 @@ log(
 );
 if (config.mailToLog && accounts) log('server: MAIL_TO_LOG=1: the codes are written in this log, for tests only');
 
-const backupDir = config.backupDir || join(dirname(collector.dbPath), 'backups');
 const backups = startBackups({ dbPath: collector.dbPath, dir: backupDir, keep: config.backupKeep, log });
 // The accounts' database once a day too; the copies already there are kept even while the accounts are off.
 const accountBackups = accounts && existsSync(accountsDb) ? startBackups({ dbPath: accountsDb, dir: backupDir, keep: config.backupKeep, log, prefix: 'accounts' }) : null;
@@ -179,6 +185,7 @@ const shutdown = (why: string) =>
     if (idle) clearInterval(idle);
     backups.stop();
     accountBackups?.stop();
+    disk.stop();
     photos.stop();
     halls.stop();
     ads.stop();

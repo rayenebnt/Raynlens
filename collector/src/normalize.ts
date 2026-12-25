@@ -78,6 +78,8 @@ export interface LotDetail {
   fees: Fees;
   /** The lot's terms as plain text, kept whole so the fees can be read again if the wording changes. */
   terms: string | null;
+  /** Cut down once the lot was long gone (view.ts lightDetail): its fees, conditions, terms and most of its photos are not here. */
+  light?: true;
 }
 
 export interface BidUpdate {
