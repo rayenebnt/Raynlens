@@ -2,7 +2,7 @@
 // (prototype/src/lib/car.ts turnOf, expectsOf, expectsNow). The amounts are made up.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { expectsNow, expectsOf, turnOf, type Hall, type HallTurn } from '../../prototype/src/lib/car.ts';
+import { expectsNow, expectsOf, hallEndOf, isOpening, turnOf, type Hall, type HallTurn } from '../../prototype/src/lib/car.ts';
 
 const DAY = 86_400_000;
 const NOW = Date.parse('2027-01-20T12:00:00.000Z');
@@ -48,15 +48,34 @@ test('how the bids of an earlier sale ended in its hall', () => {
   assert.equal(turnOf('mh', turn(7, 500, false)), 'none', 'Marhaba opens at 500: nobody bid');
   assert.equal(turnOf('mh', turn(7, 500, true)), 'green', 'nobody bid, but any bid would have won');
   assert.equal(turnOf('mh', turn(7, 12_000, false)), 'more');
+  assert.equal(turnOf('mh', turn(7, 9_000, false)), 'none', 'or at the starting price it announced for the car');
+  assert.equal(turnOf('mh', turn(7, 9_000, false, null, 8_999)), 'none', 'its bids go up by 500: not one bid over it');
+  assert.equal(turnOf('mh', turn(7, 9_500, false)), 'more');
+  assert.equal(turnOf('mh', turn(7, 8_500, false)), 'more', 'opened lower than announced');
+  assert.equal(turnOf('mh', turn(7, 9_000, false, null, null)), 'more', 'none announced: opened at 500');
+  assert.equal(turnOf('mh', turn(7, 9_000, true)), 'green', 'its seller takes the starting price');
   assert.equal(turnOf('mh', turn(7, 12_000, null)), 'more', 'its light was not seen: back in a sale all the same');
   assert.equal(turnOf('mh', turn(7, 14_000, true, 12_000)), 'green');
   assert.equal(turnOf('aq', turn(7, 9_000, null)), null, 'Al Qaryah: a bid or the starting price, its room does not say');
   assert.equal(turnOf('aq', turn(7, 9_500, null)), 'more');
 });
 
+test('how the turn of a car of the sale under way ended', () => {
+  const end = (bid: number | null, green: boolean | null, over: Partial<Hall> = {}) =>
+    hallEndOf(mh([], { at: NOW - 3_600_000, up: NOW - 90_000, done: NOW - 1_000, bid, green, ...over }), NOW);
+  assert.equal(end(500, false), 'none');
+  assert.equal(end(9_000, false), 'none', 'still at its starting price');
+  assert.equal(end(9_500, false), 'red');
+  assert.equal(end(9_000, true), 'green', 'the light first');
+  assert.equal(end(9_500, null), null, 'its light was not seen');
+  assert.equal(end(9_000, false, { done: null }), null, 'its turn is not over');
+  assert.equal(isOpening('ea', 9_000, 9_000), false, 'an online sale shows no bid before the first one');
+});
+
 test('a car that came back expects more than the highest bid that was not enough', () => {
   assert.equal(expectsOf(mh([])), null);
   assert.equal(expectsOf(mh([turn(7), turn(3, 500, false)])), null, 'nobody bid: nothing learnt of the seller');
+  assert.equal(expectsOf(mh([turn(7), turn(3, 9_000, false)])), null, 'nor when it stayed at its starting price');
   assert.deepEqual(expectsOf(mh([turn(7, 12_000, false), turn(3)])), { is: 'more', aed: 12_000 });
   assert.deepEqual(expectsOf(mh([turn(14, 15_500, false), turn(3, 11_000, false)])), { is: 'more', aed: 15_500 }, 'the highest one, whichever sale it came in');
   assert.equal(expectsOf({ house: 'ea', hall: null }), null);

@@ -663,7 +663,7 @@ function Selling({
                 <p className="rnow__bid num">
                   <BidNow key={car.id} amount={amount} />
                 </p>
-                {isOpening(car.house, amount) && <p className="rnow__n">{t('hb.noBidYet')}</p>}
+                {isOpening(car.house, amount, car.hall?.start ?? null) && <p className="rnow__n">{t('hb.noBidYet')}</p>}
               </div>
             )
           )}

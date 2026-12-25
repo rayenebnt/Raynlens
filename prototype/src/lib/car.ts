@@ -98,10 +98,11 @@ export interface Hall {
   over: number | null;
 }
 
-/** Marhaba opens every car of its hall at this price (AED). */
-const MH_OPENING = 500;
-/** That amount in the hall is the price the car was opened at: nobody has bid. */
-export const isOpening = (house: House, bid: number | null): boolean => house === 'mh' && bid !== null && bid <= MH_OPENING;
+/** Marhaba opens a car of its hall at the starting price it announced for it, at this one without any; its bids go up by it (AED). */
+const MH_STEP = 500;
+/** That amount in the hall is the price the car was opened at, `start` being the one announced for that sale: nobody has bid. */
+export const isOpening = (house: House, bid: number | null, start: number | null): boolean =>
+  house === 'mh' && bid !== null && (bid <= MH_STEP || (start !== null && bid >= start && bid < start + MH_STEP));
 
 /** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight. */
 export const HALL_HOURS = 8;
@@ -390,7 +391,7 @@ export type HallEnd = 'none' | 'green' | 'red';
 export function hallEndOf(c: Pick<Car, 'house' | 'hall'>, now: number): HallEnd | null {
   const h = c.hall;
   if (!h || !afterSale(h, now)) return null;
-  if (isOpening(c.house, h.bid)) return 'none';
+  if (!h.green && isOpening(c.house, h.bid, h.start)) return 'none';
   return h.green === null ? null : h.green ? 'green' : 'red';
 }
 
@@ -406,7 +407,7 @@ export type HallTurnEnd = 'green' | 'more' | 'none';
 export function turnOf(house: House, p: HallTurn): HallTurnEnd | null {
   if (p.bid === null) return null;
   if (p.green) return 'green';
-  if (isOpening(house, p.bid)) return 'none';
+  if (isOpening(house, p.bid, p.start)) return 'none';
   return house === 'aq' && p.start !== null && p.bid <= p.start ? null : 'more';
 }
 

@@ -303,7 +303,7 @@ function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: Hal
               <p className="lbl">{t(priceKey(car))}</p>
               <p className="rnow__bid num">{bid !== null ? <BidNow amount={bid} /> : <PriceAmount car={car} />}</p>
               <p className="rnow__n">
-                {t(bid === null ? 'hb.inHall' : isOpening(car.house, bid) ? (state.lost ? 'hb.noBidLast' : 'hb.noBidYet') : state.lost ? 'hb.lastNote' : 'hb.bidNote')}
+                {t(bid === null ? 'hb.inHall' : isOpening(car.house, bid, car.hall?.start ?? null) ? (state.lost ? 'hb.noBidLast' : 'hb.noBidYet') : state.lost ? 'hb.lastNote' : 'hb.bidNote')}
               </p>
             </div>
             <Since state={state} pause={pause} />

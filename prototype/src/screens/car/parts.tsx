@@ -407,7 +407,7 @@ function HallBox({ car }: { car: Car }) {
   const now = useNow();
   const h = car.hall!;
   const key = priceKey(car);
-  const none = isOpening(car.house, h.bid);
+  const none = isOpening(car.house, h.bid, h.start);
   const note =
     key === 'hb.bid' || key === 'hb.lastBid' || key === 'h.prebid'
       ? t(key === 'hb.bid' ? (none ? 'hb.noBidYet' : 'hb.bidNote') : key === 'hb.lastBid' ? (none ? 'hb.noBidLast' : 'hb.lastNote') : 'h.prebidNote')
