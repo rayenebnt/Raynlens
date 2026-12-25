@@ -917,7 +917,7 @@ test('a car back in a sale says how far the bids went in the hall before, and wh
     saved(1874, '2026-12-18', 11_000, '2026-12-17T06:00:00.000Z');
     store.saveHallCars(
       'mh',
-      [{ sale: 1874, car: 12345, run: 9, up: '2026-12-18T15:10:00.000Z', done: '2026-12-18T15:12:00.000Z', bid: 14_500, green: false, greenBid: null }],
+      [{ sale: 1874, car: 12345, run: 9, up: '2026-12-18T15:10:00.000Z', done: '2026-12-18T15:12:00.000Z', bid: 14_500, green: false, greenBid: null, lane: null }],
       '2026-12-18T15:12:05.000Z',
     );
     const first = { at: '2026-12-16T14:45:00.000Z', start: 12_000 };
@@ -926,10 +926,10 @@ test('a car back in a sale says how far the bids went in the hall before, and wh
     const second = { at: '2026-12-18T14:45:00.000Z', start: 11_000, bid: 14_500, green: false };
     assert.deepEqual(passes('2026-12-19T07:00:00.000Z'), [[first, second]]);
     // Another house's car of the same numbers says nothing of this one.
-    store.saveHallCars('aq', [{ sale: 1870, car: 12345, run: 3, up: null, done: '2026-12-16T15:12:00.000Z', bid: 9_000, green: true, greenBid: 9_000 }], '2026-12-16T15:12:05.000Z');
+    store.saveHallCars('aq', [{ sale: 1870, car: 12345, run: 3, up: null, done: '2026-12-16T15:12:00.000Z', bid: 9_000, green: true, greenBid: 9_000, lane: null }], '2026-12-16T15:12:05.000Z');
     assert.deepEqual(passes('2026-12-19T07:00:00.000Z'), [[first, second]]);
     // The light had turned green there, at a bid somebody saw.
-    store.saveHallCars('mh', [{ sale: 1870, car: 12345, run: 3, up: null, done: '2026-12-16T15:12:00.000Z', bid: 16_000, green: true, greenBid: 15_500 }], '2026-12-16T15:12:05.000Z');
+    store.saveHallCars('mh', [{ sale: 1870, car: 12345, run: 3, up: null, done: '2026-12-16T15:12:00.000Z', bid: 16_000, green: true, greenBid: 15_500, lane: null }], '2026-12-16T15:12:05.000Z');
     assert.deepEqual(passes('2026-12-19T07:00:00.000Z'), [[{ ...first, bid: 16_000, green: true, greenBid: 15_500 }, second]]);
   } finally {
     store.close();
@@ -1168,10 +1168,10 @@ test('a car seen in the hall during its sale: its place on the block, when it ca
       const lots = mhShownLots(store, index, Date.parse('2026-12-18T15:20:00.000Z')).map(({ view }) => view);
       return lots.map(({ id, sale }) => [id, sale?.run, sale?.up ?? null, sale?.done ?? null, sale?.bid ?? null, sale?.green ?? null, sale?.greenBid ?? null]).sort();
     };
-    store.saveHallCars('mh', [{ sale: 1874, car: 12345, run: 9, up: '2026-12-18T15:10:00.000Z', done: null, bid: 14_500, green: false, greenBid: null }], '2026-12-18T15:10:05.000Z');
+    store.saveHallCars('mh', [{ sale: 1874, car: 12345, run: 9, up: '2026-12-18T15:10:00.000Z', done: null, bid: 14_500, green: false, greenBid: null, lane: null }], '2026-12-18T15:10:05.000Z');
     // The same number in another house's hall, and in another sale: not this one.
-    store.saveHallCars('aq', [{ sale: 1874, car: 23456, run: 11, up: '2026-12-18T15:14:00.000Z', done: null, bid: 9_000, green: true, greenBid: 9_000 }], '2026-12-18T15:14:05.000Z');
-    store.saveHallCars('mh', [{ sale: 1875, car: 23456, run: 12, up: '2026-12-18T15:14:00.000Z', done: null, bid: 9_500, green: true, greenBid: 9_250 }], '2026-12-18T15:14:05.000Z');
+    store.saveHallCars('aq', [{ sale: 1874, car: 23456, run: 11, up: '2026-12-18T15:14:00.000Z', done: null, bid: 9_000, green: true, greenBid: 9_000, lane: null }], '2026-12-18T15:14:05.000Z');
+    store.saveHallCars('mh', [{ sale: 1875, car: 23456, run: 12, up: '2026-12-18T15:14:00.000Z', done: null, bid: 9_500, green: true, greenBid: 9_250, lane: null }], '2026-12-18T15:14:05.000Z');
     assert.deepEqual(seen(), [
       [12345, 9, '2026-12-18T15:10:00.000Z', null, 14_500, false, null],
       [23456, null, null, null, null, null, null],
@@ -1180,8 +1180,8 @@ test('a car seen in the hall during its sale: its place on the block, when it ca
     store.saveHallCars(
       'mh',
       [
-        { sale: 1874, car: 12345, run: 9, up: '2026-12-18T15:10:00.000Z', done: '2026-12-18T15:12:00.000Z', bid: 15_250, green: true, greenBid: 15_000 },
-        { sale: 1874, car: 23456, run: null, up: null, done: '2026-12-18T15:12:05.000Z', bid: null, green: null, greenBid: null },
+        { sale: 1874, car: 12345, run: 9, up: '2026-12-18T15:10:00.000Z', done: '2026-12-18T15:12:00.000Z', bid: 15_250, green: true, greenBid: 15_000, lane: null },
+        { sale: 1874, car: 23456, run: null, up: null, done: '2026-12-18T15:12:05.000Z', bid: null, green: null, greenBid: null, lane: null },
       ],
       '2026-12-18T15:12:05.000Z',
     );
@@ -1190,7 +1190,7 @@ test('a car seen in the hall during its sale: its place on the block, when it ca
       [23456, null, null, '2026-12-18T15:12:05.000Z', null, null, null],
     ]);
     // The house puts it back in its list: it is for sale again.
-    store.saveHallCars('mh', [{ sale: 1874, car: 23456, run: null, up: null, done: null, bid: null, green: null, greenBid: null }], '2026-12-18T15:15:00.000Z');
+    store.saveHallCars('mh', [{ sale: 1874, car: 23456, run: null, up: null, done: null, bid: null, green: null, greenBid: null, lane: null }], '2026-12-18T15:15:00.000Z');
     assert.deepEqual(seen()[1], [23456, null, null, null, null, null, null]);
   } finally {
     store.close();

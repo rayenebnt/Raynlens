@@ -414,7 +414,7 @@ function HallBox({ car }: { car: Car }) {
       : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
   const halls = useHalls();
   const place = now < hallOver(h) ? placeOf(car, halls) : null;
-  const at = hallNow(car.house, h, halls);
+  const at = hallNow(car, halls);
   const pause = place && place.is !== 'past' ? pauseNow(at, now) : null;
   // Under way, and past its announced end while it may run on. Once it is over, or the car's own turn, when it was: the box
   // below says what became of the car.
@@ -423,7 +423,9 @@ function HallBox({ car }: { car: Car }) {
     : place?.is === 'now'
       ? t('hb.boxNow')
       : place?.is === 'next' && at
-        ? t('hb.boxNext', { n: at.run })
+        ? at.lane
+          ? t('hb.boxNextLane', { lane: at.lane.toUpperCase(), n: at.run })
+          : t('hb.boxNext', { n: at.run })
         : now < h.at || now >= hallOver(h) || place?.is === 'past'
           ? t('h.saleAt', { day: f.day(h.at), time: f.time(h.at) })
           : now < h.endsAt
@@ -456,6 +458,7 @@ function HallBox({ car }: { car: Car }) {
           <small className="num">
             {h.undated ? t('h.undated') : when}
             {h.run && now < hallOver(h) && place?.is !== 'now' && place?.is !== 'past' ? ` · ${t('h.runOf', { n: h.run })}` : ''}
+            {h.run && h.lane && now < hallOver(h) && place?.is !== 'next' && place?.is !== 'past' ? ` · ${t('hb.lane', { lane: h.lane.toUpperCase() })}` : ''}
           </small>
         </dd>
       </div>

@@ -50,6 +50,8 @@ export interface HallSale {
   branch: string | null;
   /** The car's place in the run order: from the sale page (its first twelve cars), else from the sale's run list. */
   run: number | null;
+  /** Al Qaryah sells on several lanes at once: the one the car goes to ("a", "b"), when its page or its room says so. */
+  lane?: string;
   /** Cars in the sale. */
   cars: number | null;
   /** AED: the starting price Marhaba sets, and the highest bid placed online before the sale; null when none. */
@@ -574,13 +576,14 @@ const bidsSeen = (seen: Pick<HallCar, 'bid' | 'green' | 'greenBid'> | undefined)
 });
 
 /** A car's sale with what was seen of the car there (server/src/halls.ts): its run number on the block, whatever the run list
- *  said before, when it came up, since when its turn is over, the last bid on it, and the hall's light. */
+ *  said before, its lane, when it came up, since when its turn is over, the last bid on it, and the hall's light. */
 export const saleSeen = (
   { up: _, done: __, bid: ___, green: ____, greenBid: _____, ...sale }: HallSale,
-  seen: Pick<HallCar, 'run' | 'up' | 'done' | 'bid' | 'green' | 'greenBid'>,
+  seen: Pick<HallCar, 'run' | 'up' | 'done' | 'bid' | 'green' | 'greenBid' | 'lane'>,
 ): HallSale => ({
   ...sale,
   run: seen.run ?? sale.run,
+  ...(seen.lane ? { lane: seen.lane } : {}),
   ...(seen.up ? { up: seen.up } : {}),
   ...(seen.done ? { done: seen.done } : {}),
   ...bidsSeen(seen),
@@ -761,6 +764,7 @@ export function aqLotView(
       endsAt: null,
       branch: place,
       run: c.run,
+      ...(c.lane ? { lane: c.lane } : {}),
       cars: null,
       start: c.start,
       prebid: c.prebid,

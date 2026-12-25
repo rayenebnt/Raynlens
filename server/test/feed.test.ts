@@ -401,7 +401,7 @@ test('the cars of Al Qaryah the extension reads: kept, in the sale as aq-<lot> o
   feed.subscribe((e) => events.push(e));
   const car = (lot: number, over: Partial<AqCar> = {}): AqCar => ({
     lot, year: 2020, make: 'EXAMPLE', model: 'Car', odometer: 50_000, unit: 'mi', fuel: null, body: null, gearbox: null, color: null, keys: null, damage: null,
-    state: [], start: 12_000, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: 'ACA - Ind 2', own: false }, run: null, photos: 0, photo: null, url: null, ...over,
+    state: [], start: 12_000, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: 'ACA - Ind 2', own: false }, run: null, lane: null, photos: 0, photo: null, url: null, ...over,
   });
 
   // Asked without being kept: an answer, and nothing else.
@@ -466,7 +466,7 @@ test('a car of PLC Auction that Al Qaryah sells: shown there alone, and given to
   // Then on Al Qaryah's: 50,000 miles, declared hit in front. The next reading leaves that lot alone.
   feed.estimate([{
     lot: 1, year: 2020, make: 'Example', model: 'CAR', odometer: 50_000, unit: 'mi', fuel: null, body: null, gearbox: null, color: null, keys: null, damage: ['Front End'],
-    state: [], start: 12_000, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: 'ACA - Ind 2', own: false }, run: null, photos: 0, photo: null, url: null,
+    state: [], start: 12_000, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: 'ACA - Ind 2', own: false }, run: null, lane: null, photos: 0, photo: null, url: null,
   }], true);
   feed.refresh();
   assert.deepEqual(events.map((e) => e.change.type === 'lots' && [e.change.lots.map((l) => `${l.house}-${l.id}`), e.change.drop]), [[['aq-1'], []], [[], ['pl-41000700001']]]);

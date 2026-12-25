@@ -30,6 +30,8 @@ export interface HallSale {
   branch: string | null;
   /** The car's place in the run order: from the sale page (its first twelve cars), else from the sale's run list. */
   run: number | null;
+  /** Al Qaryah sells on several lanes at once: the one the car goes to ("a", "b"), when it is known. */
+  lane?: string;
   /** Cars in the sale. */
   cars: number | null;
   /** AED: the starting price the house sets, and the highest bid placed online before the sale; null when none. */

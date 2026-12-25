@@ -307,6 +307,7 @@ CREATE TABLE IF NOT EXISTS hall_cars (
   bid INTEGER,                          -- AED: the last bid seen there; null when none was
   green INTEGER,                        -- 1: the hall's light was green; 0: it was not; null when nobody saw it
   green_bid INTEGER,                    -- AED: the highest bid as it turned green; null when that was not seen
+  lane TEXT,                            -- the lane whose block it was on ("a"); null where the sale names none, or not seen there
   at TEXT NOT NULL,                     -- UTC: when one of these last changed
   PRIMARY KEY (house, sale, car)
 );
@@ -518,6 +519,8 @@ export interface HallCar {
   /** The hall's light, green or not, null when nobody saw it; and the highest bid as it turned green, null when not seen. */
   green: boolean | null;
   greenBid: number | null;
+  /** Of a sale on several lanes at once, the one whose block it was on ("a"). Null when the sale names none, or nobody saw it. */
+  lane: string | null;
 }
 
 /** A sale as kept: as its page gave it last, and its run list's path and rows when one was read. */
@@ -644,6 +647,7 @@ export function openStore(path: string) {
   addColumn('hall_cars', 'bid', 'INTEGER');
   addColumn('hall_cars', 'green', 'INTEGER');
   addColumn('hall_cars', 'green_bid', 'INTEGER');
+  addColumn('hall_cars', 'lane', 'TEXT');
   // Each Marhaba car's sale as its page gave it last, for the cars read before their passes were kept.
   db.exec(`INSERT OR IGNORE INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at)
     SELECT id, sale_day, sale_id, json_extract(car, '$.startBid'), json_extract(car, '$.prebid'), first_seen_at, read_at
@@ -804,8 +808,8 @@ export function openStore(path: string) {
         changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at`),
     plShown: db.prepare('SELECT car, bid_at, page_at FROM pl_cars WHERE ends_at >= ? ORDER BY ends_at, id'),
     lastPlSeen: db.prepare('SELECT max(seen_at) AS at FROM pl_cars'),
-    saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, bid, green, green_bid, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
-    hallCars: db.prepare('SELECT sale, car, run, up, done, bid, green, green_bid AS greenBid FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
+    saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, bid, green, green_bid, lane, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
+    hallCars: db.prepare('SELECT sale, car, run, up, done, bid, green, green_bid AS greenBid, lane FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
     saveHallEnd: db.prepare('INSERT OR REPLACE INTO hall_ends (house, sale, over) VALUES (?, ?, ?)'),
     dropHallEnd: db.prepare('DELETE FROM hall_ends WHERE house = ? AND sale = ?'),
     hallEnds: db.prepare('SELECT sale, over FROM hall_ends WHERE house = ?'),
@@ -1735,7 +1739,7 @@ export function openStore(path: string) {
     saveHallCars(house: string, cars: HallCar[], at: string): void {
       db.exec('BEGIN');
       try {
-        for (const c of cars) q.saveHallCar.run(house, c.sale, c.car, c.run, c.up, c.done, c.bid, c.green === null ? null : Number(c.green), c.greenBid, at);
+        for (const c of cars) q.saveHallCar.run(house, c.sale, c.car, c.run, c.up, c.done, c.bid, c.green === null ? null : Number(c.green), c.greenBid, c.lane, at);
         db.exec('COMMIT');
       } catch (err) {
         db.exec('ROLLBACK');

@@ -4,6 +4,8 @@
 // Raynlens lacks some cars of a sale: those the house added to it last. Such a car is never taken for another one of the same
 // name and year, whose max bid is not its own. The number of the car at the house counts first, which Marhaba's room gives
 // by its list of the cars to come, as the car leaves it (cameUp). The name alone counts only for a car whose turn it may be.
+//
+// Al Qaryah sells on several lanes at once, each with its own block: which one a car goes to is here too (inLane).
 
 import { bareMake, spellingsOf } from './makes.ts';
 
@@ -82,3 +84,54 @@ export function carOnBlock<C>(house: string, cars: readonly C[], of: (car: C) =>
   const may = alike.filter(({ is }) => !is.up && !is.done && (is.run === null || Math.abs(is.run - b.run) <= NEAR));
   return may.length === 1 ? may[0]!.car : null;
 }
+
+// ---------------------------------------------------------------- a sale on several lanes at once
+
+/** The lane a room or a car's page names, "lane-a", "(lane-b)": "a", "b". Null for anything else. */
+export function laneIn(text: string | null | undefined): string | null {
+  const m = /^\(?\s*lane[\s_-]*([a-z]|\d{1,2})\s*\)?$/i.exec((text ?? '').trim());
+  return m ? m[1]!.toLowerCase() : null;
+}
+
+/** A lane of a sale ("a"), and the run numbers that go to it as far as is known; null on a side where nothing ends them. The
+ *  only lane of a house that names none: null, and every number. */
+export interface Lane {
+  lane: string | null;
+  from: number | null;
+  to: number | null;
+}
+
+/** The next cars of a block are of its lane too: this many. */
+const SOON = 10;
+
+/**
+ * The lanes of a sale, by its cars whose lane is known and by the car on each block. The whole sale has one series of run
+ * numbers, and each lane a stretch of it: the first lane starts with the first number, the next one where that one ends. Where
+ * exactly is not known before the cars around it are: the numbers between belong to none. A first lane seen alone may have
+ * another one after it.
+ */
+export function lanesOf(cars: Iterable<{ lane: string | null; run: number | null }>, blocks: Iterable<{ lane: string | null; run: number }> = []): Lane[] {
+  const own = new Map<string, { lane: string; min: number; max: number; to: number }>();
+  const add = (lane: string | null, run: number | null, to: number) => {
+    if (lane === null || run === null) return;
+    const l = own.get(lane) ?? { lane, min: run, max: run, to };
+    own.set(lane, { lane, min: Math.min(l.min, run), max: Math.max(l.max, run), to: Math.max(l.to, to) });
+  };
+  for (const { lane, run } of cars) add(lane, run, run ?? 0);
+  for (const { lane, run } of blocks) add(lane, run, run + SOON);
+  const all = [...own.values()].sort((a, b) => a.min - b.min || a.lane.localeCompare(b.lane));
+  return all.map(({ lane, min, to }, i) => {
+    const before = all[i - 1];
+    const after = all[i + 1];
+    const first = !before && /^[a1]$/.test(lane);
+    return {
+      lane,
+      from: first ? null : before ? Math.max(min, before.max + 1) : min,
+      to: after ? Math.min(to, after.min - 1) : first ? to : null,
+    };
+  });
+}
+
+/** Whether a car goes to a lane of its sale: by its own lane when it is known, else by its run number. */
+export const inLane = (car: { lane: string | null; run: number | null }, { lane, from, to }: Lane): boolean =>
+  car.lane !== null && lane !== null ? car.lane === lane : (from === null || (car.run !== null && car.run >= from)) && (to === null || (car.run !== null && car.run <= to));

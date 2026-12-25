@@ -354,9 +354,8 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   // A sale's page or its live room, or a sale followed from another page: the sale in its run order, the car selling
   // marked.
   if (followed !== null) {
-    const room = rooms.find((r) => r.sale === followed);
-    const block = p?.kind === 'sale' && p.sale === followed ? p.block : (room?.block ?? null);
-    return <SaleView sale={followed} block={block} room={room} sees={sees} onClose={onUnfollow} />;
+    const block = p?.kind === 'sale' && p.sale === followed ? p.block : null;
+    return <SaleView key={followed} sale={followed} block={block} rooms={rooms.filter((r) => r.sale === followed)} sees={sees} onClose={onUnfollow} />;
   }
   if (!p) return <p className="xp-wait">{t('x.wait')}</p>;
   if (p.kind === 'ads') return <AdsView key={p.site} here={here} page={p} />;
@@ -376,10 +375,10 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
         <BestView here={here} />
       </>
     );
-  if (p.kind === 'sale') return <SaleView sale={p.sale} block={p.block} sees={sees} />;
+  if (p.kind === 'sale') return <SaleView key={p.sale} sale={p.sale} block={p.block} sees={sees} />;
   if (p.kind === 'room') {
-    const room = rooms[0];
-    return room ? <SaleView sale={room.sale} block={room.block} room={room} sees={sees} /> : <ListView here={here} lots={p.lots} />;
+    const sale = rooms[0]?.sale;
+    return sale !== undefined ? <SaleView key={sale} sale={sale} rooms={rooms.filter((r) => r.sale === sale)} sees={sees} /> : <ListView here={here} lots={p.lots} />;
   }
   if (p.kind === 'lot') return <LotView here={here} id={p.id} bid={p.bid} bids={p.bids} />;
   // While an Emirates Auction sale is under way, the lot closing now comes first, as on the site; the house's cars under it.

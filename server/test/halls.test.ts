@@ -6,7 +6,7 @@ import { openStore, type Store } from '../../collector/src/store.ts';
 import { createFeed } from '../src/feed.ts';
 import { hallTeller, lightKeeper } from '../../prototype/src/extension/hall.ts';
 import { countdownIn, isPrayer, pauseEnd, type Pause, type Room } from '../../prototype/src/extension/room.ts';
-import { cameUp } from '../../prototype/src/lib/block.ts';
+import { cameUp, inLane, laneIn, lanesOf, type Lane } from '../../prototype/src/lib/block.ts';
 import { blocksOf, createHalls, ENDED_MS, NEWS_MS, type Block, type HallNow } from '../src/halls.ts';
 
 const BEFORE = '2026-12-18T10:00:00.000Z';
@@ -186,7 +186,7 @@ test('what a room says is read with care', () => {
       { branch: 'Sharjah Al Sajaa Branch', lane: null, run: 14, lot: null, name: 'NISSAN ROGUE', year: 2016, age: 1200, bid: 15_000, bidAge: 300, next: [], whole: false },
       { branch: null, lane: null, run: 17, lot: null, name: null, year: null, age: 0, bid: null, bidAge: 0, next: [12, 13, 14], whole: true },
       { branch: null, lane: null, run: 18, lot: null, name: null, year: null, age: 500, bid: null, bidAge: 500, next: [], whole: false },
-      { branch: 'ACA - Ind 2', lane: 'lane-a', run: 19, lot: 900001, name: null, year: null, age: 700, bid: 21_000, bidAge: 700, next: [], whole: false },
+      { branch: 'ACA - Ind 2', lane: 'a', run: 19, lot: 900001, name: null, year: null, age: 700, bid: 21_000, bidAge: 700, next: [], whole: false },
     ],
   });
   // Without a name, or one no page draws: the pages are not told apart.
@@ -1107,10 +1107,11 @@ test('a list that does not hold every car to come says nothing of the others', (
   store.close();
 });
 
-/** A car of Al Qaryah, in the sale of that evening. */
-const aqCar = (lot: number, run: number | null, name: [make: string, model: string, year: number] = ['JEEP', 'Cherokee', 2021]): AqCar => ({
+/** A car of Al Qaryah, in the sale of that evening; its lane, when its page says it. */
+const aqCar = (lot: number, run: number | null, name: [make: string, model: string, year: number] = ['JEEP', 'Cherokee', 2021], lane: string | null = null): AqCar => ({
   lot,
   run,
+  lane,
   sale: { at: '2026-12-18T14:45:00.000Z', place: 'ACA - Ind 2', own: true },
   year: name[2],
   make: name[0],
@@ -1132,7 +1133,7 @@ const aqCar = (lot: number, run: number | null, name: [make: string, model: stri
 });
 /** Its room: the place, a lane, the car's lot number; no list of the cars to come. */
 const aqBlock = (run: number, lot: number | null, name = 'Jeep Cherokee', year = 2021, over: Partial<Block> = {}) =>
-  block(run, name, year, 0, { branch: 'ACA - Ind 2', lane: 'lane-a', lot, ...over });
+  block(run, name, year, 0, { branch: 'ACA - Ind 2', lane: 'a', lot, ...over });
 
 test('Al Qaryah’s hall, whose room gives the car’s own number', () => {
   const { store, clock, make } = hallOf((s) => s.keepAqCars([aqCar(900001, 5), aqCar(900002, 6), aqCar(900003, 7), aqCar(900004, 12)], BEFORE));
@@ -1184,19 +1185,159 @@ test('a lot number that is still that of the car before', () => {
   store.close();
 });
 
-test('a sale in two lanes at once: one is followed', () => {
-  const { store, clock, make } = hallOf((s) => s.keepAqCars([aqCar(900001, 5), aqCar(900002, 6), aqCar(900011, 5, ['FORD', 'Edge', 2019])], BEFORE));
-  const { halls } = make();
-  halls.report('aq', [aqBlock(5, 900001), aqBlock(5, 900011, 'Ford Edge', 2019, { lane: 'lane-b' })]);
-  assert.deepEqual(at(halls.now()), [[20261218, 5, 900001, false]]);
+// ---------------------------------------------------------------- a sale on two lanes at once
+
+/** Al Qaryah's sale on two lanes: runs 1 to 8 go to the first one, 41 to 48 to the second; as the cars' pages say it, or not
+ *  known (`said` false). All of one name: the place tells them apart, as the room gives no lot number. */
+const twoLanes = (said = true): AqCar[] =>
+  [1, 2, 3, 4, 5, 6, 7, 8, 41, 42, 43, 44, 45, 46, 47, 48].map((run) => aqCar(900_000 + run, run, undefined, said ? (run < 41 ? 'a' : 'b') : null));
+const onA = (run: number, over: Partial<Block> = {}) => aqBlock(run, null, undefined, undefined, { lane: 'a', ...over });
+const onB = (run: number, over: Partial<Block> = {}) => aqBlock(run, null, undefined, undefined, { lane: 'b', branch: null, ...over });
+
+/** What the site knows of that sale: where each lane stands, the run numbers of the cars whose turn is over, one car. */
+const siteOf = ({ feed, halls }: { feed: ReturnType<typeof createFeed>; halls: ReturnType<typeof createHalls> }) => ({
+  lanes: () => halls.now().map((x) => [x.lane, x.run, x.id, x.lost]),
+  over: () => feed.snapshot().lots.flatMap((l) => (l.sale?.done ? [l.sale.run!] : [])).sort((a, b) => a - b),
+  car: (run: number) => {
+    const { lane, bid = null, green = null } = feed.snapshot().lots.find((l) => l.id === 900_000 + run)!.sale!;
+    return [lane, bid, green];
+  },
+});
+
+test('a sale on two lanes at once: each is followed for its own, with its bids, its light and its cars', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(twoLanes(), BEFORE));
+  const all = make();
+  const { halls, log } = all;
+  const site = siteOf(all);
+  assert.equal(halls.report('aq', [onA(2, { bid: 12_000, green: false }), onB(42, { bid: 4_000, green: true })]), 2);
+  // The first lane comes last: a page from before it knew of lanes keeps that one.
+  assert.deepEqual(site.lanes(), [['b', 42, 900042, false], ['a', 2, 900002, false]]);
+  assert.deepEqual([site.car(2), site.car(42)], [['a', 12_000, false], ['b', 4_000, true]]);
+  assert.deepEqual(log, ['halls: the aq sale 20261218, lane a, is followed from its room, at run 2', 'halls: the aq sale 20261218, lane b, is followed from its room, at run 42']);
+  // The run numbers of each: the first lane ends where the cars of the other one begin.
+  assert.deepEqual(halls.now().map((x) => [x.lane, x.from, x.to]), [['b', 41, null], ['a', null, 12]]);
+
+  // One goes on; the other stays where it is, at its own bid.
   clock.at += MIN;
-  halls.report('aq', [aqBlock(9, 900011, 'Ford Edge', 2019, { lane: 'lane-b' }), aqBlock(6, 900002)]);
-  assert.deepEqual(at(halls.now()), [[20261218, 6, 900002, false]]);
-  // Nobody in the first lane any more: the other one is taken.
-  clock.at += NEWS_MS + 1_000;
+  halls.report('aq', [onA(3, { bid: 500, green: false }), onB(42, { bid: 4_500, green: true })]);
+  clock.at += 6_000;
   halls.check();
-  halls.report('aq', [aqBlock(9, 900011, 'Ford Edge', 2019, { lane: 'lane-b' })]);
-  assert.deepEqual(at(halls.now()), [[20261218, 9, 900011, false]]);
+  assert.deepEqual(site.lanes(), [['b', 42, 900042, false], ['a', 3, 900003, false]]);
+  assert.deepEqual([site.over(), site.car(2), site.car(3), site.car(42)], [[2], ['a', 12_000, false], ['a', 500, false], ['b', 4_500, true]]);
+
+  // The second one well ahead: its cars before are over, not those of the first one, whose numbers are lower.
+  clock.at += MIN;
+  halls.report('aq', [onA(3, { bid: 500 }), onB(48)]);
+  clock.at += 6_000;
+  halls.check();
+  assert.deepEqual(site.over(), [2, 41, 42, 43, 44]);
+  // Nor does the first one say anything of the other's.
+  clock.at += MIN;
+  halls.report('aq', [onA(8), onB(48)]);
+  clock.at += 6_000;
+  halls.check();
+  assert.deepEqual(site.over(), [1, 2, 3, 4, 41, 42, 43, 44]);
   halls.stop();
   store.close();
+});
+
+test('two people, each in a room of one lane; then nobody in one of them', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(twoLanes(), BEFORE));
+  const all = make();
+  const { halls } = all;
+  const site = siteOf(all);
+  halls.report('aq', [onA(2)], 'one');
+  halls.report('aq', [onB(42)], 'two');
+  assert.deepEqual(site.lanes(), [['b', 42, 900042, false], ['a', 2, 900002, false]]);
+  // The second one leaves: its lane is lost and comes first, the other goes on.
+  for (let run = 2; run < 6; run++) {
+    clock.at += NEWS_MS / 3;
+    halls.report('aq', [onA(run)], 'one');
+    halls.check();
+  }
+  assert.deepEqual(site.lanes(), [['b', 42, 900042, true], ['a', 5, 900005, false]]);
+  // Somebody is back in it, further on.
+  halls.report('aq', [onB(45)], 'three');
+  assert.deepEqual(site.lanes(), [['b', 45, 900045, false], ['a', 5, 900005, false]]);
+  halls.stop();
+  store.close();
+});
+
+test('two lanes whose cars nobody has said the lane of: the numbers between are of neither', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(twoLanes(false), BEFORE));
+  const all = make();
+  const { halls } = all;
+  const site = siteOf(all);
+  halls.report('aq', [onA(1), onB(43)]);
+  assert.deepEqual(halls.now().map((x) => [x.lane, x.from, x.to]), [['b', 43, null], ['a', null, 11]]);
+  // The car on a block has its lane once it has settled there, the others not.
+  clock.at += 6_000;
+  halls.check();
+  assert.deepEqual([site.car(1), site.car(43), site.car(2), site.car(41)].map(([lane]) => lane), ['a', 'b', undefined, undefined]);
+  clock.at += MIN;
+  halls.report('aq', [onA(6), onB(48)]);
+  clock.at += 6_000;
+  halls.check();
+  // 41 and 42 came up before anybody looked, on a lane nobody knows: left as they are.
+  assert.deepEqual(site.over(), [1, 2, 43, 44]);
+  assert.deepEqual(halls.now().map((x) => [x.lane, x.from, x.to]), [['b', 43, null], ['a', null, 16]]);
+
+  // The server starts again: the last car seen on each block, and where the sale stands is not known.
+  halls.stop();
+  const again = make();
+  assert.deepEqual(siteOf(again).lanes(), [['b', 48, 900048, true], ['a', 6, 900006, true]]);
+  assert.deepEqual(again.halls.now().map((x) => [x.lane, x.from, x.to]), [['b', 43, null], ['a', null, 16]]);
+  again.halls.report('aq', [onA(7)]);
+  assert.deepEqual(siteOf(again).lanes(), [['b', 48, 900048, true], ['a', 7, 900007, false]]);
+  again.halls.stop();
+  store.close();
+});
+
+test('a room that does not name its lane is that of the lane it goes on from', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(twoLanes(false), BEFORE));
+  const all = make();
+  const { halls } = all;
+  const site = siteOf(all);
+  const some = (run: number) => aqBlock(run, null, undefined, undefined, { lane: null });
+  // Followed without a name, then named: one lane, not two.
+  halls.report('aq', [some(2)], 'one');
+  assert.deepEqual(site.lanes(), [[null, 2, 900002, false]]);
+  clock.at += MIN;
+  halls.report('aq', [onA(3)], 'two');
+  assert.deepEqual(site.lanes(), [['a', 3, 900003, false]]);
+  // The other one is no car of it.
+  halls.report('aq', [onB(44)], 'three');
+  assert.deepEqual(site.lanes(), [['b', 44, 900044, false], ['a', 3, 900003, false]]);
+  // Now without a name again: each goes on from its own.
+  clock.at += MIN;
+  halls.report('aq', [some(45)], 'one');
+  halls.report('aq', [some(4)], 'two');
+  assert.deepEqual(site.lanes(), [['b', 45, 900045, false], ['a', 4, 900004, false]]);
+  halls.stop();
+  store.close();
+});
+
+test('the lane as a room writes it, and the lanes of a sale by their cars', () => {
+  assert.deepEqual(['lane-a', '(lane-b)', 'Lane C', 'LANE 2', 'lane', 'plane-a', 'lane-ab', '', null].map(laneIn), ['a', 'b', 'c', '2', null, null, null, null, null]);
+  const cars = (from: number, to: number, lane: string | null) => Array.from({ length: to - from + 1 }, (_, i) => ({ lane, run: from + i }));
+  assert.deepEqual(lanesOf(cars(1, 90, null)), [], 'a house that names none');
+  // Every car said: each lane has its stretch, the last one goes on.
+  assert.deepEqual(lanesOf([...cars(61, 90, 'b'), ...cars(1, 60, 'a')]), [
+    { lane: 'a', from: null, to: 60 },
+    { lane: 'b', from: 61, to: null },
+  ]);
+  // One lane alone: another one may come after it. The cars just after the one on its block are of it.
+  assert.deepEqual(lanesOf(cars(3, 5, 'a'), [{ lane: 'a', run: 8 }]), [{ lane: 'a', from: null, to: 18 }]);
+  // Two blocks close to each other: the second lane starts where its first car is.
+  assert.deepEqual(lanesOf([], [{ lane: 'b', run: 14 }, { lane: 'a', run: 9 }]), [
+    { lane: 'a', from: null, to: 13 },
+    { lane: 'b', from: 14, to: null },
+  ]);
+  const [a, b] = lanesOf([...cars(1, 10, 'a'), ...cars(31, 40, 'b')]) as [Lane, Lane];
+  const both = (lane: string | null, run: number | null) => [inLane({ lane, run }, a), inLane({ lane, run }, b)];
+  assert.deepEqual([both(null, 4), both(null, 33), both(null, 20), both(null, null)], [[true, false], [false, true], [false, false], [false, false]]);
+  // What its own page says goes before its number, as when it was put elsewhere.
+  assert.deepEqual([both('b', 4), both('a', 33), both('a', null)], [[false, true], [true, false], [true, false]]);
+  // A house with one lane: every car is of it.
+  assert.equal(inLane({ lane: null, run: null }, { lane: null, from: null, to: null }), true);
 });

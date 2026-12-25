@@ -389,9 +389,10 @@ function TenderTime({ endsAt, className }: { endsAt: number; className?: string 
 function HallPlace({ car, hall, className }: { car: Pick<Car, 'id' | 'house' | 'hall'>; hall: Hall; className?: string }) {
   const { t, f } = useApp();
   const now = useNow();
-  const place = placeOf(car, useHalls());
+  const halls = useHalls();
+  const place = placeOf(car, halls);
   if (!place || now >= hallOver(hall)) return <HallTime hall={hall} className={className} />;
-  if (place.is === 'now' && pauseNow(hallNow(car.house, hall), now)) return <span className={cx('cd cd--soon', className)}>{t('hb.paused')}</span>;
+  if (place.is === 'now' && pauseNow(hallNow(car, halls), now)) return <span className={cx('cd cd--soon', className)}>{t('hb.paused')}</span>;
   if (place.is === 'now') return <span className={cx('cd cd--now', className)}>{t('hb.now')}</span>;
   if (place.is === 'next') return <span className={cx('cd num', place.n <= SOON_CARS && 'cd--soon', className)}>{t('hb.in', { n: place.n })}</span>;
   return <span className={cx('cd cd--closed num', className)}>{place.at !== null ? t('hb.at', { time: f.time(place.at) }) : t('hb.gone')}</span>;

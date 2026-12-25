@@ -66,6 +66,8 @@ export interface Hall {
   branch: string | null;
   /** The car's place in the run order, when the sale page shows it. */
   run: number | null;
+  /** The lane of the sale it goes to ("a", "b"), at a house that sells on several at once (Al Qaryah); null when none is known. */
+  lane: string | null;
   /** Cars in the sale. */
   cars: number | null;
   /** The starting price the house sets, and the highest bid placed online before the sale (AED). */
@@ -361,6 +363,7 @@ function hallOf(l: LightLot): Hall | null {
     endSaid: !!s.endsAt,
     branch: s.branch,
     run: s.run,
+    lane: s.lane ?? null,
     cars: s.cars,
     start: s.start ?? null,
     prebid: s.prebid ?? null,

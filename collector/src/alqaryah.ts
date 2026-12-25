@@ -18,6 +18,8 @@ const AQ_ORIGIN = 'https://alqaryahauction.com';
 export const AQ_LIST = `${AQ_ORIGIN}/vehicle`;
 /** Cars asked for at once, at most: one of its pages shows a whole sale, 120 cars or so. */
 export const AQ_MAX_CARS = 150;
+/** A lane of its sales, which go on at the same time: "a", "b" (../../prototype/src/lib/block.ts laneIn). */
+const AQ_LANE = /^(?:[a-z]|\d{1,2})$/;
 
 /** The sale a car goes to. */
 export interface AqSale {
@@ -55,8 +57,9 @@ export interface AqCar {
   prebid: number | null;
   /** Its sale, when it is known. */
   sale: AqSale | null;
-  /** Its place in the run order ("Sequence No"). */
+  /** Its place in the run order ("Sequence No"), and the lane of the sale that has it ("a"), when its page says so. */
   run: number | null;
+  lane: string | null;
   photos: number;
   /** The address of its main photo, on the house's picture server. */
   photo: string | null;
@@ -141,6 +144,7 @@ export function aqCarOf(v: unknown, now: number): AqCar | null {
     prebid: whole(o.prebid, 1, 50_000_000),
     sale: saleIn(o.sale, now),
     run: whole(o.run, 1, 9_999),
+    lane: typeof o.lane === 'string' && AQ_LANE.test(o.lane) ? o.lane : null,
     photos: whole(o.photos, 0, 500) ?? 0,
     photo: typeof o.photo === 'string' && PHOTO.test(o.photo) ? o.photo : null,
     url: typeof o.url === 'string' && PAGE.test(o.url) ? o.url : null,
@@ -266,6 +270,8 @@ export function aqSeenAgain(was: AqCar, seen: AqCar, now: number): AqCar {
     prebid: seen.prebid ?? (moved ? null : was.prebid),
     sale,
     run: seen.run ?? (moved ? null : was.run),
+    // The lane goes with the place it was read with.
+    lane: seen.lane ?? (moved || (seen.run !== null && seen.run !== was.run) ? null : (was.lane ?? null)),
     photos: Math.max(seen.photos, was.photos),
     photo: seen.photo ?? was.photo,
     url: seen.url ?? was.url,

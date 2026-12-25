@@ -4,14 +4,22 @@
 // car seen and the planned order, and guesses nothing from the time gone by. The highest bid comes with the car itself
 // (lib/car.ts Hall.bid).
 //
+// Al Qaryah sells on several lanes at the same time: each stands where it is, and a car waits for the block of its own.
+//
 // Without React, which the extension's boxes on the houses' pages do without: the pages follow it with useHalls (lib/halls.ts).
 
+import { inLane, lanesOf, type Lane } from './block';
 import type { Car, Hall, House } from './car';
 
 export interface HallNow {
   house: House;
   /** The sale (Hall.id). */
   sale: number;
+  /** Of a sale on several lanes at once, which one ("a"), and the run numbers that go to it as far as is known (lib/block.ts
+   *  Lane). Null at a house that has one; left out by a server that does not know of lanes. */
+  lane?: string | null;
+  from?: number | null;
+  to?: number | null;
   /** The run number of the car on the block. */
   run: number;
   /** That car, by its number at the house; null when the site does not have it: then its make, if known, and its year. */
@@ -38,24 +46,33 @@ export interface HallPause {
   until: number | null;
 }
 
-let halls: ReadonlyMap<string, HallNow> = new Map();
+/** The sales in the hall under way that a room was seen for, by house and number: where each stands, lane by lane, the first lane
+ *  first. */
+export type Halls = ReadonlyMap<string, readonly HallNow[]>;
+
+let halls: Halls = new Map();
 const listeners = new Set<() => void>();
 
 const keyOfHall = (house: House, sale: number) => `${house}-${sale}`;
 
-function put(next: ReadonlyMap<string, HallNow>) {
+function put(next: Halls) {
   halls = next;
   for (const l of listeners) l();
 }
 
 /** What the server says now of every sale in the hall under way: it takes the place of what was known. */
 export function takeHalls(now: HallNow[]): void {
-  put(new Map(now.map((h) => [keyOfHall(h.house, h.sale), h])));
+  const next = new Map<string, HallNow[]>();
+  for (const h of [...now].sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''))) {
+    const key = keyOfHall(h.house, h.sale);
+    next.set(key, [...(next.get(key) ?? []), h]);
+  }
+  put(next);
 }
 
 /** The page lost the server: where the sales stand is not known until it says it again. */
 export function loseHalls(): void {
-  if ([...halls.values()].some((h) => !h.lost)) put(new Map([...halls].map(([k, h]) => [k, { ...h, lost: true }])));
+  if ([...halls.values()].some((lanes) => lanes.some((h) => !h.lost))) put(new Map([...halls].map(([k, lanes]) => [k, lanes.map((h) => ({ ...h, lost: true }))])));
 }
 
 /** Where every sale in the hall under way stands, and when that changes. */
@@ -65,8 +82,22 @@ export function onHalls(cb: () => void): () => void {
   return () => listeners.delete(cb);
 }
 
-/** Where the sale of a car stands; null when no room of it was ever seen. */
-export const hallNow = (house: House, hall: Pick<Hall, 'id'>, all = halls): HallNow | null => all.get(keyOfHall(house, hall.id)) ?? null;
+/** Where a sale stands on each of its lanes that somebody followed; empty when no room of it was ever seen. */
+export const lanesNow = (house: House, hall: Pick<Hall, 'id'>, all = halls): readonly HallNow[] => all.get(keyOfHall(house, hall.id)) ?? [];
+
+/** The lanes of a sale that sells on several at once, the first one first, by what is known of its cars and by where each stands;
+ *  none at a house that has one. */
+export const saleLanes = (house: House, hall: Pick<Hall, 'id'>, cars: Iterable<Pick<Car, 'hall'>>, all = halls): Lane[] =>
+  lanesOf([...cars].flatMap((c) => c.hall ?? []), lanesNow(house, hall, all).map((l) => ({ lane: l.lane ?? null, run: l.run })));
+
+/** Where the sale of a car stands, on the lane the car goes to; null when no room of it was ever seen, or when nothing says which
+ *  lane that is. */
+export function hallNow(c: Pick<Car, 'id' | 'house' | 'hall'>, all = halls): HallNow | null {
+  const h = c.hall;
+  if (!h) return null;
+  const lanes = lanesNow(c.house, h, all);
+  return lanes.find((l) => blockId(l) === c.id) ?? lanes.find((l) => inLane(h, { lane: l.lane ?? null, from: l.from ?? null, to: l.to ?? null })) ?? null;
+}
 
 /** The pause that sale is in now. With nobody in its room any more, what the room last said of it holds until the end it gave. */
 export function pauseNow(h: HallNow | null, now: number): HallPause | null {
@@ -80,7 +111,7 @@ export function pauseNow(h: HallNow | null, now: number): HallPause | null {
 export const blockId = (h: HallNow): string | null => (h.id === null ? null : `${h.house}-${h.id}`);
 
 /**
- * Where a car stands in its sale in the hall:
+ * Where a car stands in its sale in the hall, on its lane:
  *   now    on the block
  *   next   to come, `n` cars after the one on the block (1: just after it)
  *   past   its turn is over: since `at`, when it was seen on the block; else (null) it passed before, or was withdrawn
@@ -91,7 +122,7 @@ export type Place = { is: 'now' } | { is: 'next'; n: number; run: number } | { i
 export function placeOf(c: Pick<Car, 'id' | 'house' | 'hall'>, all = halls): Place | null {
   const h = c.hall;
   if (!h) return null;
-  const now = hallNow(c.house, h, all);
+  const now = hallNow(c, all);
   if (now && !now.lost) {
     if (blockId(now) === c.id) return { is: 'now' };
     const i = now.next.findIndex((n) => `${now.house}-${n}` === c.id);

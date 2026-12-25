@@ -836,6 +836,96 @@ body:has(.rband) .tape {
   display: grid;
   gap: 16px;
 }
+/* a sale on several lanes at the same time: a board each, side by side; where there is no room for both, a small card each and
+   the board of the lane picked */
+.rlanes {
+  container: rlanes / inline-size;
+  display: grid;
+  gap: 16px;
+}
+.rlanes.is-several {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+}
+.rlanes.is-several > :not(.rboard) {
+  grid-column: 1 / -1;
+}
+.rlanes > .rboard {
+  align-content: start;
+}
+.rpicks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.rlanes > .rpicks {
+  display: none;
+}
+/* two boards of 480 px and the space between: under that, one at a time */
+@container rlanes (max-width: 975px) {
+  .rlanes > .rpicks {
+    display: grid;
+  }
+  .rlanes.is-several > .rboard:not(.is-on) {
+    display: none;
+  }
+}
+.rpick {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.35;
+  text-align: start;
+}
+.rpick:hover {
+  border-color: var(--line-2);
+}
+.rpick:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.rpick.is-on {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+.rpick__k {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.rpick.is-on .rpick__k {
+  color: var(--ink);
+}
+.rpick.is-now .rnow__dot {
+  color: var(--risky-ink);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+.rpick.is-paused .rnow__dot {
+  color: var(--fair);
+}
+.rpick__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.rpick__bid {
+  font-size: 16px;
+  font-weight: 600;
+}
+.rpick.is-last .rpick__bid,
+.rpick.is-paused .rpick__bid {
+  color: var(--ink-2);
+  font-size: 13px;
+}
 /* a line in place of the board, or under its card: nobody follows the hall */
 .rwait {
   display: flex;

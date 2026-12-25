@@ -82,20 +82,29 @@ export interface HallLook {
   again: number | null;
 }
 
+/** The name each room of a page goes by from one look to the next: its lane, when it says which, whatever the lanes its reader
+ *  joins or leaves beside it; else its place on the page. */
+function namesOf(rooms: Room[]): string[] {
+  const names = rooms.map((r, i) => (r.lane === null ? `${i} ${r.branch ?? ''}` : `${r.branch ?? ''} ${r.lane}`));
+  return names.map((name, i) => (names.indexOf(name) === i ? name : `${name} ${i}`));
+}
+
 /**
  * Reads the light of a page's rooms: each room as it is, but for a light that may be that of the car before, then not known
  * (null); and in how long (ms) to look again for it. For the server (hallTeller) and the side panel alike.
  */
 export function lightKeeper() {
-  /** By the room's place on the page: its car, since when, the light as last shown, and whether it may be the one before's. */
-  const seen = new Map<number, { car: string; since: number; shown: boolean; before: boolean }>();
+  /** By the room's name: its car, since when, the light as last shown, and whether it may be the one before's. */
+  const seen = new Map<string, { car: string; since: number; shown: boolean; before: boolean }>();
   return (rooms: Room[], now = Date.now()): { rooms: Room[]; again: number | null } => {
     let again = Infinity;
+    const names = namesOf(rooms);
     const kept = rooms.map((r, i) => {
+      const room = names[i]!;
       const car = `${r.run} ${r.name ?? ''} ${r.year ?? ''}`;
-      const was = seen.get(i);
+      const was = seen.get(room);
       const here = was?.car === car ? was : { car, since: now, shown: false, before: !!was?.shown };
-      seen.set(i, here);
+      seen.set(room, here);
       if (r.green === null) return r;
       here.shown = r.green;
       if (!r.green || now - here.since >= GREEN_MS) here.before = false;
@@ -129,9 +138,10 @@ export function hallTeller() {
       let lowerAt = Infinity;
       /** What is told at once when it changes: the cars, their light, and the pauses. */
       const facts: unknown[] = [];
+      const names = namesOf(rooms);
       const blocks = rooms.flatMap((r, i): HallBlock[] => {
         if (r.run === null || r.aed === false) return [];
-        const room = `${i} ${r.branch ?? ''} ${r.lane ?? ''}`;
+        const room = names[i]!;
         const car = `${r.run} ${r.name ?? ''} ${r.year ?? ''}`;
         const was = seen.get(room);
         // At the change of cars, the last bid of the one before may still show; an amount that had just dropped is the new car's.

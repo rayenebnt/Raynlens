@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CARS, compareText, hallOver, isOpen, type Car } from '../../lib/data';
-import { rankOf, useHalls } from '../../lib/halls';
+import { inLane, type Lane } from '../../lib/block';
+import { rankOf, saleLanes, useHalls } from '../../lib/halls';
 import { dayIdOf } from '../../lib/sales';
 import { cx, useApp } from '../../lib/app';
 import { useEvery } from '../../lib/time';
@@ -13,7 +14,8 @@ import { CarRow, type ListModel } from './model';
 // then every lot shows the sale's time, and their order is not known. Marhaba calls its cars in the hall in its run order,
 // which it publishes as a list before the sale (its sale page gives the first places sooner); a day can hold several of
 // its sales, each in its own order. While its hall is followed (lib/halls.ts), the list starts at the car on the block, then
-// those the hall takes next, in its own order; a car whose turn is over leaves for the folded ones at once. Al Wataneya's
+// those the hall takes next, in its own order; a car whose turn is over leaves for the folded ones at once. Al Qaryah sells on
+// two lanes at the same time: the cars of each make a part of their own, from its own block. Al Wataneya's
 // offers close in batches, a quarter of an hour apart. The cars whose place is not known yet come after the others, by
 // name, under a line that says so. A sale that is over shows its cars at once, not folded.
 
@@ -25,6 +27,8 @@ const MORE = 30;
 /** Emirates Auction lots sharing a closing time with this many lots or more show the sale's time, not their own. */
 const SHARED = 3;
 const LAST = Number.MAX_SAFE_INTEGER;
+/** In place of a lane's letter, the cars of a sale on several lanes whose own is not known: after the lanes. */
+const NO_LANE = '~';
 
 const byName = (a: Car, b: Car) => compareText(a.name, b.name) || compareText(a.id, b.id);
 
@@ -40,7 +44,7 @@ export const inSaleOrder = (a: Car, b: Car) =>
 
 interface Part {
   key: string;
-  /** A day of several Marhaba sales: which one, and when it starts. */
+  /** A day of several Marhaba sales: which one, and when it starts. A sale on several lanes: which one. */
   title: string | null;
   /** The cars whose place is known, in the order of the sale; then the others, by name, under `note`. */
   placed: Car[];
@@ -62,25 +66,46 @@ export function SaleOrder({ m }: { m: ListModel }) {
     if (c.house === 'ea' && dayIdOf(c.endsAt) === day && isOpen(c, now)) atTime.set(c.endsAt, (atTime.get(c.endsAt) ?? 0) + 1);
   const placedEa = (c: Car) => (atTime.get(c.endsAt) ?? 0) < SHARED;
 
-  // One part per Marhaba sale; one for the online lots or the offers.
+  // The lanes of a sale on several at once, by all its cars (the filters aside); none of any other.
+  const lanesBy = new Map<number, Lane[]>();
+  const lanesIn = (c: Car): Lane[] => {
+    const id = c.hall!.id;
+    const known = lanesBy.get(id) ?? saleLanes(c.house, c.hall!, CARS.filter((x) => x.house === c.house && x.hall?.id === id), halls);
+    lanesBy.set(id, known);
+    return known.length > 1 ? known : [];
+  };
+
+  // One part per Marhaba sale, and per lane of a sale that has several, then its cars whose lane is not known yet; one for the
+  // online lots or the offers.
   const groups = new Map<string, Car[]>();
   for (const c of open) {
-    const key = c.hall ? `s${c.hall.id}` : 'all';
+    const lanes = c.hall ? lanesIn(c) : [];
+    const lane = lanes.length ? `-${lanes.find((l) => inLane(c.hall!, l))?.lane ?? NO_LANE}` : '';
+    const key = c.hall ? `s${c.hall.id}${lane}` : 'all';
     groups.set(key, [...(groups.get(key) ?? []), c]);
   }
-  const sessions = [...groups.keys()].filter((k) => k !== 'all').length;
+  const sessions = new Set(open.flatMap((c) => c.hall?.id ?? [])).size;
   const parts: Part[] = [...groups.entries()]
     .map(([key, cars]): Part => {
       const hall = cars[0]?.hall ?? null;
+      const lane = key.split('-')[1];
       const known = (c: Car) => (c.hall ? c.hall.run !== null || rankOf(c, halls) < LAST : c.tender ? true : placedEa(c));
       const placed = cars.filter(known).sort(inSaleOrder);
       const later = cars.filter((c) => !known(c)).sort(byName);
       // Emirates Auction, before it gives each lot its time: none placed, and when they will be.
       const firstEnd = Math.min(...later.map((c) => c.endsAt));
       const note = !hall && !placed.length && later.length ? t('so.eaLater', { time: f.time(firstEnd - HOUR) }) : t('so.later');
-      return { key, title: hall && sessions > 1 ? t('so.session', { id: hall.id, time: f.time(hall.at) }) : null, placed, later, note };
+      const title = [
+        hall && sessions > 1 && t('so.session', { id: hall.id, time: f.time(hall.at) }),
+        lane && (lane === NO_LANE ? t('hb.laneNone') : t('hb.lane', { lane: lane.toUpperCase() })),
+      ];
+      return { key, title: title.filter(Boolean).join(' · ') || null, placed, later, note };
     })
-    .sort((a, b) => inSaleOrder((a.placed[0] ?? a.later[0])!, (b.placed[0] ?? b.later[0])!));
+    .sort((a, b) => {
+      const [x, y] = [(a.placed[0] ?? a.later[0])!, (b.placed[0] ?? b.later[0])!];
+      // The lanes of a sale in their own order, wherever each stands.
+      return x.hall?.id === y.hall?.id && a.key !== b.key ? (a.key < b.key ? -1 : 1) : inSaleOrder(x, y);
+    });
 
   return (
     <section className="pk" aria-labelledby="pk-order">

@@ -385,7 +385,7 @@ export function createFeed(
         const sale = saleSeen(was, c);
         const v = { ...lot!, sale };
         if (!put(v)) return [];
-        const same = sale.run === was.run && sale.up === was.up && sale.done === was.done && sale.green === was.green && sale.greenBid === was.greenBid;
+        const same = sale.run === was.run && sale.up === was.up && sale.done === was.done && sale.green === was.green && sale.greenBid === was.greenBid && sale.lane === was.lane;
         if (!sale.bid || sale.bid === was.bid || !same) return [v];
         emit({ type: 'hallbid', id, bid: sale.bid });
         return [];

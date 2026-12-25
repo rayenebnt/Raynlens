@@ -1,14 +1,15 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { cx, lotHref, useApp } from '../lib/app';
 import { atMaxBid, CAR_BY_ID, expectsNow, hallOver, isNoBid, isOpening, isUsual, isValued, maxBidOf, type Car, type Hall, type House } from '../lib/data';
 import { useAhead } from '../lib/details';
-import { blockId, hallNow, pauseNow, placeOf, useHalls, type HallNow, type HallPause } from '../lib/halls';
+import { blockId, hallNow, lanesNow, pauseNow, placeOf, saleLanes, useHalls, type HallNow, type HallPause, type Halls } from '../lib/halls';
 import { branchText, houseShort, priceKey } from '../lib/house';
 import { carsOfSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BidNow, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { Locked } from '../components/lock';
+import { LanePicks, type LanePick } from './HallLanes';
 import { HallLight } from './HallLight';
 import { minutesOf, PauseNote, ResumeIn } from './HallPause';
 import { PriceAmount } from './list/model';
@@ -20,6 +21,10 @@ import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles, MiniVerdict, useFl
 // each and whether the light was green. Before a bid is seen, the
 // card counts at the max bid. During a pause of the hall, when it resumes takes the place of the time on the block. On the
 // sales page, for each sale whose hall is followed; on a sale's page, a line in its place says when it is not.
+//
+// Al Qaryah sells on two lanes at the same time: each has its board, side by side, with the cars of that lane. Where there is no
+// room for both, a small card for each (HallLanes.tsx), and the board of the one the reader picks. A line says it of a lane nobody
+// follows.
 
 const NEXT_ROWS = 3;
 const DONE_ROWS = 5;
@@ -27,42 +32,90 @@ const DONE_ROWS = 5;
 interface Session {
   hall: Hall;
   cars: Car[];
-  /** Where it stands, once a room of it was seen. */
-  state: HallNow | null;
+  /** Where it stands, on each lane a room was seen of: one at a house that has no others. */
+  lanes: readonly HallNow[];
 }
 
 /** The sales under way in a house's hall that day, the first to start first; before its time, one whose hall already goes. */
-function sessionsOf(sale: Sale, halls: ReadonlyMap<string, HallNow>, now: number): Session[] {
+function sessionsOf(sale: Sale, halls: Halls, now: number): Session[] {
   const out = new Map<number, Session>();
   for (const c of carsOfSale(sale)) {
     if (!c.hall) continue;
-    const s = out.get(c.hall.id) ?? { hall: c.hall, cars: [], state: hallNow(sale.house, c.hall, halls) };
+    const s = out.get(c.hall.id) ?? { hall: c.hall, cars: [], lanes: lanesNow(sale.house, c.hall, halls) };
     s.cars.push(c);
     out.set(c.hall.id, s);
   }
   return [...out.values()]
-    .filter((s) => now < hallOver(s.hall) && (s.hall.at <= now || (s.state !== null && !s.state.lost)))
+    .filter((s) => now < hallOver(s.hall) && (s.hall.at <= now || s.lanes.some((l) => !l.lost)))
     .sort((a, b) => a.hall.at - b.hall.at || a.hall.id - b.hall.id);
 }
 
-/** The run number on the block of a sale whose hall is followed now, null when none is; and the pause that sale is in. */
-export function useRunNow(sale: Sale): { run: number | null; pause: HallPause | null } {
+/** The run number on each block of a sale whose hall is followed now, none when it is not; and the pause that sale is in. */
+export function useRunNow(sale: Sale): { runs: { lane: string | null; run: number }[]; pause: HallPause | null } {
   const halls = useHalls();
   const now = useEvery(5_000);
-  const states = sessionsOf(sale, halls, now).flatMap((s) => s.state ?? []);
-  return { run: states.find((s) => !s.lost)?.run ?? null, pause: states.map((s) => pauseNow(s, now)).find(Boolean) ?? null };
+  const states = sessionsOf(sale, halls, now).flatMap((s) => s.lanes);
+  const on = states.filter((s) => !s.lost);
+  const pauses = states.map((s) => pauseNow(s, now));
+  return {
+    // Of a day with several sales, the first one under way.
+    runs: on.filter((s) => s.sale === on[0]!.sale).map((s) => ({ lane: s.lane ?? null, run: s.run })),
+    // One lane may go on while the other rests.
+    pause: on.some((s) => !pauseNow(s, now)) ? null : (pauses.find(Boolean) ?? null),
+  };
 }
 
 /** The boards of a house's sales in the hall that day. `wait`: a line for a sale under way whose hall nobody follows. */
 export function HallBoards({ sale, wait = false }: { sale: Sale; wait?: boolean }) {
   const halls = useHalls();
   const now = useEvery(20_000);
-  const sessions = sessionsOf(sale, halls, now).filter((s) => s.state !== null || wait);
+  const sessions = sessionsOf(sale, halls, now).filter((s) => s.lanes.length > 0 || wait);
   if (!sessions.length) return null;
   // One line is enough, however many of the day's sales wait.
-  const quiet = sessions.every((s) => s.state === null);
-  const boards = quiet ? <HallWait house={sale.house} /> : sessions.map((s) => s.state && <HallBoard key={s.hall.id} house={sale.house} hall={s.hall} cars={s.cars} state={s.state} />);
+  const quiet = sessions.every((s) => !s.lanes.length);
+  const boards = quiet ? <HallWait house={sale.house} /> : sessions.map((s) => s.lanes.length > 0 && <SessionBoards key={s.hall.id} house={sale.house} session={s} />);
   return wait ? <div className="wrap rboard-wrap rboards">{boards}</div> : <>{boards}</>;
+}
+
+/** A sale under way: its board, or one for each of its lanes. */
+function SessionBoards({ house, session: { hall, cars, lanes } }: { house: House; session: Session }) {
+  const { t, canSee } = useApp();
+  const halls = useHalls();
+  const now = useEvery(5_000);
+  const [picked, setPicked] = useState<string | null>(null);
+  const others = saleLanes(house, hall, cars, halls).filter(({ lane }) => !lanes.some((l) => l.lane === lane));
+  if (lanes.length + others.length < 2) return <HallBoard house={house} hall={hall} cars={cars} state={lanes[0]!} />;
+  const cards = lanes.map((l): LanePick => {
+    const id = blockId(l);
+    const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
+    return {
+      lane: l.lane ?? '',
+      run: l.run,
+      car,
+      name: l.make,
+      amount: car ? (car.hall?.bid ?? null) : l.bid,
+      locked: !!car && !canSee(car.id),
+      state: pauseNow(l, now) ? 'paused' : l.lost ? 'last' : 'now',
+    };
+  });
+  // The lane the reader picked, else the first one that sells.
+  const on = (cards.find((c) => c.lane === picked) ?? cards.find((c) => c.state !== 'last') ?? cards[0]!).lane;
+  return (
+    <div className={cx('rlanes', lanes.length > 1 && 'is-several')}>
+      {lanes.length > 1 && <LanePicks lanes={cards} on={on} onPick={setPicked} />}
+      {lanes.map((l) => (
+        <HallBoard key={l.lane ?? ''} house={house} hall={hall} cars={cars.filter((c) => hallNow(c, halls) === l)} state={l} beside={(l.lane ?? '') === on ? 'on' : 'off'} />
+      ))}
+      {others.map(({ lane }) => (
+        <p key={lane} className="rwait">
+          <Icon name="clock" size={18} />
+          <span>
+            <b>{t('hb.laneWait', { lane: lane!.toUpperCase() })}</b> {t('hb.laneWaitD', { house: houseShort(house, t) })}
+          </span>
+        </p>
+      ))}
+    </div>
+  );
 }
 
 /** Nobody has the sale's live room open with the extension: the order is the planned one, and how the page would follow. */
@@ -100,13 +153,15 @@ function comingOf(state: HallNow, cars: Car[]): Coming[] {
 }
 
 /** Those that came up, as far as they were seen on the block, the last one first. */
-const passedOf = (cars: Car[], halls: ReadonlyMap<string, HallNow>): Car[] =>
+const passedOf = (cars: Car[], halls: Halls): Car[] =>
   cars
     .filter((c) => c.hall?.up != null && placeOf(c, halls)?.is === 'past')
     .sort((a, b) => b.hall!.up! - a.hall!.up!)
     .slice(0, DONE_ROWS);
 
-function HallBoard({ house, hall, cars, state }: { house: House; hall: Hall; cars: Car[]; state: HallNow }) {
+/** `cars`: those of its lane; `beside`: the sale has other lanes, each with its board, and this one is that of the lane picked or
+ *  not. */
+function HallBoard({ house, hall, cars, state, beside }: { house: House; hall: Hall; cars: Car[]; state: HallNow; beside?: 'on' | 'off' }) {
   const { t, f } = useApp();
   const halls = useHalls();
   const pause = pauseNow(state, useEvery(5_000));
@@ -120,11 +175,13 @@ function HallBoard({ house, hall, cars, state }: { house: House; hall: Hall; car
   useFlip(nextRef, 10);
   useFlip(doneRef, -10);
   useAhead(next.flatMap((c) => c.car ?? []));
-  const key = `hb-${house}-${hall.id}`;
+  const key = `hb-${house}-${hall.id}${state.lane ? `-${state.lane}` : ''}`;
   const branch = branchText(hall.branch, t);
   const total = hall.cars !== null && hall.cars >= state.run ? hall.cars : null;
+  const title = t('hb.board', { house: houseShort(house, t), day: f.day(hall.at) });
+  const lane = state.lane ? t('hb.lane', { lane: state.lane.toUpperCase() }) : null;
   return (
-    <section className="rboard" aria-labelledby={`${key}-t`}>
+    <section className={cx('rboard', beside === 'on' && 'is-on')} aria-labelledby={`${key}-t`}>
       <header className="rboard__head">
         <div className="rboard__title">
           <p className={cx('rstate', pause ? 'is-pause' : state.lost ? 'is-replay' : 'is-live')}>
@@ -132,11 +189,13 @@ function HallBoard({ house, hall, cars, state }: { house: House; hall: Hall; car
             {t(pause ? 'hb.paused' : state.lost ? 'hb.lost' : 'run.live')}
           </p>
           <h3 className="rboard__t" id={`${key}-t`}>
-            {t('hb.board', { house: houseShort(house, t), day: f.day(hall.at) })}
+            {beside && lane ? lane : title}
           </h3>
           <p className="rboard__house num">
+            {beside && lane && `${title} · `}
             {t('hb.from', { time: f.time(hall.at) })}
             {branch && ` · ${branch}`}
+            {!beside && lane && ` · ${lane}`}
           </p>
         </div>
         <p className="rboard__clock num">{total !== null ? t('hb.placeOf', { n: state.run, total }) : t('hb.place', { n: state.run })}</p>

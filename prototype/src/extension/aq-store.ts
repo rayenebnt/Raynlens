@@ -42,6 +42,8 @@ export const { estimated, known } = estimates<AqSeen>({
           state: seen.state.length ? seen.state : was.state,
           sale: saleOf(was.sale, seen.sale, now),
           run: seen.run ?? was.run,
+          // The lane goes with the place it was read with.
+          lane: seen.lane ?? (seen.run === null || seen.run === was.run ? (was.lane ?? null) : null),
           photo: seen.photo ?? was.photo,
           url: seen.url ?? was.url,
           // Of this very look: a card seen after the room says its sale and its price again.

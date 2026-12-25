@@ -657,6 +657,15 @@
   text-align: start;
   cursor: pointer;
 }
+.xs-row__pick:disabled {
+  cursor: default;
+}
+/* the cars of a sale on several lanes whose own is not known yet, after those of the lane shown */
+.xs-aside {
+  padding: 10px 12px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
 .xs-row__pick:hover {
   border-color: var(--line-2);
   background: var(--panel-2);

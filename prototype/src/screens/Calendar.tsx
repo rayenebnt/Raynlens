@@ -251,12 +251,23 @@ function DayGain({ sale }: { sale: Sale }) {
   );
 }
 
-/** A sale under way in the hall: the car on its block, by its place, when the hall is followed; or its pause. */
+/** A sale under way in the hall: the car on its block, by its place, when the hall is followed, on each lane of a sale that has
+ *  several; or its pause. */
 function SellingNow({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
-  const { run, pause } = useRunNow(sale);
+  const { runs, pause } = useRunNow(sale);
   if (pause) return <span className="cd cd--soon num">{pauseShort(pause, Date.now(), t, f)}</span>;
-  return <span className="cd cd--now">{run !== null ? t('hb.runNow', { n: run }) : t('cal.now')}</span>;
+  if (runs.length > 1)
+    return (
+      <span className="sl__lanes">
+        {runs.map(({ lane, run }) => (
+          <span key={lane} className="cd cd--now num">
+            {t('hb.laneRun', { lane: (lane ?? '').toUpperCase(), n: run })}
+          </span>
+        ))}
+      </span>
+    );
+  return <span className="cd cd--now">{runs.length ? t('hb.runNow', { n: runs[0]!.run }) : t('cal.now')}</span>;
 }
 
 /** The next lot of the day to close. */

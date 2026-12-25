@@ -4,18 +4,22 @@
 // to none (lib/block.ts). With the room open at someone else's only, both follow it all the same,
 // through the Raynlens server (lib/hall-now.ts). Else the reader moves the mark, a tap on the car selling or a car at a time,
 // and types the amount. The mark is kept per sale, so that the panel can be closed and opened again.
+//
+// Al Qaryah sells on two lanes at the same time: a small card for each says what sells there and at how much; the reader taps
+// the one whose car, order and figures show whole under them. Their own cars are counted on whichever lane each goes to.
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
-import { carOnBlock } from '../../lib/block';
+import { carOnBlock, inLane, laneIn, lanesOf, type Lane } from '../../lib/block';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, carAt, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
-import { blockId, hallNow, pauseNow, useHalls, type HallNow, type HallPause } from '../../lib/halls';
+import { blockId, lanesNow, pauseNow, useHalls, type HallNow, type HallPause, type Halls } from '../../lib/halls';
 import { houseShort, pastEndText } from '../../lib/house';
 import type { House } from '../../lib/snapshot';
 import { useEvery } from '../../lib/time';
 import { BidNow, Icon, SpecsTag, VerdictTag } from '../../components/bits';
 import { Locked } from '../../components/lock';
+import { LanePicks, type LanePick } from '../../screens/HallLanes';
 import { HallLight } from '../../screens/HallLight';
 import { PauseNote } from '../../screens/HallPause';
 import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles } from '../../screens/Run';
@@ -89,12 +93,12 @@ const ROOM_EARLY_MS = 3_600_000;
  * there is one. Never a room in another currency than the dirham. A translated page's names are not the room's: its branch is
  * not compared.
  */
-export function saleOfRoom(house: House, room: Room, now: number, translated: boolean, halls: ReadonlyMap<string, HallNow>): { sale: number; car: Car | null } | null {
+export function saleOfRoom(house: House, room: Room, now: number, translated: boolean, halls: Halls): { sale: number; car: Car | null } | null {
   const { run } = room;
   if (room.aed === false || run === null) return null;
   const sales = salesAround(house, now, ROOM_EARLY_MS).map((s) => {
     const cars = carsOfSale(s.id);
-    const told = hallNow(house, s, halls);
+    const told = laneNow(lanesNow(house, s, halls), laneIn(room.lane));
     const car = carOnBlock(
       house,
       cars,
@@ -125,30 +129,38 @@ export function saleOfRoom(house: House, room: Room, now: number, translated: bo
   return here ? { sale: here.sale, car: null } : null;
 }
 
+/** Where a lane of a sale stands, among those the server follows; a sale or a room that names no lane has one. */
+const laneNow = (here: readonly HallNow[], lane: string | null): HallNow | null =>
+  here.find((l) => (l.lane ?? null) === lane) ?? (here.length === 1 && (lane === null || !here[0]!.lane) ? here[0]! : null);
+
 /** What the live room open beside the panel says of a sale: the car on its block and the amount ('on'); nothing to trust
  *  while the browser translates the page ('translated'); no car on its block ('empty'). */
 export type RoomState = 'on' | 'translated' | 'empty';
 export interface RoomView {
   sale: number;
+  /** Which of the sale's lanes the block is of ("a"); null at a house that names none. */
+  lane: string | null;
   block: Block | null;
   state: RoomState;
   pause: HallPause | null;
 }
 
-/** Each sale of the live room open beside the panel, as Raynlens follows it; `halls`: what the server says of each. */
-export function roomViews(house: House, page: { rooms: Room[]; translated: boolean }, now: number, halls: ReadonlyMap<string, HallNow>): RoomView[] {
+/** Each sale of the live room open beside the panel, and each lane it shows of it, as Raynlens follows it; `halls`: what the server
+ *  says of each. */
+export function roomViews(house: House, page: { rooms: Room[]; translated: boolean }, now: number, halls: Halls): RoomView[] {
   const out: RoomView[] = [];
   for (const room of page.rooms) {
     const hit = saleOfRoom(house, room, now, page.translated, halls);
-    if (!hit || out.some((v) => v.sale === hit.sale)) continue;
+    const lane = laneIn(room.lane);
+    if (!hit || out.some((v) => v.sale === hit.sale && v.lane === lane)) continue;
     const next = room.next.map((n) => `${house}-${n}`);
     const block: Block = { id: hit.car?.id ?? null, run: room.run, amount: room.amount, green: room.green, name: hit.car ? null : (room.name ?? ''), year: room.year, next };
-    out.push(page.translated ? { sale: hit.sale, block: null, state: 'translated', pause: null } : { sale: hit.sale, block, state: 'on', pause: room.pause ?? null });
+    out.push(page.translated ? { sale: hit.sale, lane, block: null, state: 'translated', pause: null } : { sale: hit.sale, lane, block, state: 'on', pause: room.pause ?? null });
   }
   // No car on any block: the room between two cars, or before its first; the one sale under way, if only one.
   if (!page.rooms.length) {
     const live = salesAround(house, now, ROOM_EARLY_MS);
-    if (live.length === 1) out.push({ sale: live[0]!.id, block: null, state: page.translated ? 'translated' : 'empty', pause: null });
+    if (live.length === 1) out.push({ sale: live[0]!.id, lane: null, block: null, state: page.translated ? 'translated' : 'empty', pause: null });
   }
   return out;
 }
@@ -185,23 +197,26 @@ export function useFollowed(): [number | null, (sale: number | null) => void] {
   return [over ? null : sale, set];
 }
 
-// ---------------------------------------------------------------- the mark, kept per sale
+// ---------------------------------------------------------------- the mark, kept per sale and lane
 
 const MARK_KEY = 'raynlens.block';
 
-function readMarks(): Record<string, string> {
+type Marks = Record<string, string | null>;
+const markKey = (sale: number, lane: string | null) => `${sale}${lane ?? ''}`;
+
+function readMarks(): Marks {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(MARK_KEY) ?? '{}');
-    return saved && typeof saved === 'object' ? (saved as Record<string, string>) : {};
+    return saved && typeof saved === 'object' ? (saved as Marks) : {};
   } catch {
     return {};
   }
 }
 
-function writeMark(sale: number, id: string | null) {
+function writeMark(key: string, id: string | null) {
   const marks = readMarks();
-  if (id === null) delete marks[sale];
-  else marks[sale] = id;
+  if (id === null) delete marks[key];
+  else marks[key] = id;
   try {
     localStorage.setItem(MARK_KEY, JSON.stringify(marks));
   } catch {
@@ -222,57 +237,114 @@ const blockTold = (h: HallNow | null): Block | null =>
 
 // ---------------------------------------------------------------- the view
 
+/** Where a lane of the sale stands, or the whole sale at a house that has one: the car on its block, as the room beside the panel
+ *  says it, else someone else's, else as the reader marked it. */
+interface Stand {
+  lane: string | null;
+  /** The cars that go to it, in their run order. */
+  cars: Car[];
+  /** Its live room open beside the panel, and what it says of the block. */
+  room: Pick<RoomView, 'state' | 'pause'> | null;
+  block: Block | null;
+  /** The block as the first of the two rooms says it. */
+  from: Block | null;
+  pause: HallPause | null;
+  /** The car a room says; a car it shows that Raynlens does not have, whose run number marks the order, without figures; the car
+   *  selling, said or marked by the reader. */
+  auto: Car | null;
+  other: Block | null;
+  current: Car | null;
+  /** The amount on its own: from the room beside the panel, else from the one open at someone else's. */
+  told: number | null;
+  follows: boolean;
+  nowRun: number | null;
+  standing: Standing;
+}
+
+function standOf(lane: string | null, cars: Car[], view: RoomView | null, block: Block | null, at: HallNow | null, mark: string | null | undefined, now: number): Stand {
+  const room = view && { state: view.state, pause: view.pause };
+  const from = block ?? blockTold(at);
+  const auto = carOfBlock(cars, from);
+  const other = from && !auto && from.run !== null ? from : null;
+  const current = auto ?? (other ? null : (cars.find((c) => c.id === mark) ?? null));
+  const told = auto ? (block ? block.amount : (auto.hall?.bid ?? null)) : null;
+  // The room's run number first: the page says where the sale is, whatever the run list read before it.
+  const nowRun = auto ? (from?.run ?? runOf(auto)) : current ? runOf(current) : (other?.run ?? null);
+  return {
+    lane,
+    cars,
+    room,
+    block,
+    from,
+    pause: room?.state === 'on' ? room.pause : pauseNow(at, now),
+    auto,
+    other,
+    current,
+    told,
+    follows: !!auto && (!!block || told !== null),
+    nowRun,
+    standing: standingOf(from, current, nowRun),
+  };
+}
+
 /** The run order: every car, the good deals, the reader's followed cars, the cars that meet their criteria. */
 type Show = 'all' | 'good' | 'mine' | 'crit';
 
 export function SaleView({
   sale,
-  block,
-  room,
+  rooms = [],
+  block: shown = null,
   sees,
   onClose,
 }: {
   sale: number;
-  block: Block | null;
-  /** The live room open beside the panel, for this sale. */
-  room?: Pick<RoomView, 'state' | 'pause'>;
+  /** The live room open beside the panel, for this sale: one for each lane it shows. */
+  rooms?: RoomView[];
+  /** The car on the block as the sale's own page says it. */
+  block?: Block | null;
   sees: Sees;
   onClose?: () => void;
 }) {
   const { t, f, watched, criteria } = useApp();
   const now = useEvery(30_000);
   const halls = useHalls();
-  const cars = carsOfSale(sale);
+  const all = carsOfSale(sale);
   // « Mes critères » (none for a visitor): a tab of the run order once there are some.
   const withCrit = hasCriteria(criteria);
-  const [manual, setManual] = useState<string | null>(() => readMarks()[sale] ?? null);
+  const [marks, setMarks] = useState(readMarks);
   const [show, setShow] = useState<Show>('all');
   const [typed, setTyped] = useState<{ id: string; amount: number } | null>(null);
-  useEffect(() => setManual(readMarks()[sale] ?? null), [sale]);
+  const [picked, setPicked] = useState<string | null>(null);
 
-  // The room open beside the panel first; else the one open at someone else's.
-  const hallAt = cars[0]?.hall ? hallNow(cars[0].house, cars[0].hall, halls) : null;
-  const from = block ?? blockTold(hallAt);
-  const pause = room?.state === 'on' ? room.pause : pauseNow(hallAt, now);
-  const auto = carOfBlock(cars, from);
-  // A car the room shows that Raynlens does not have: its run number marks the order, without figures.
-  const other = from && !auto && from.run !== null ? from : null;
-  const current = auto ?? (other ? null : (cars.find((c) => c.id === manual) ?? null));
-  // The amount on its own: from the room beside the panel, else from the one open at someone else's.
-  const told = auto ? (block ? block.amount : (auto.hall?.bid ?? null)) : null;
-  const follows = !!auto && (!!block || told !== null);
-  // The room's run number first: the page says where the sale is, whatever the run list read before it.
-  const nowRun = auto ? (from?.run ?? runOf(auto)) : current ? runOf(current) : (other?.run ?? null);
-  const standing = standingOf(from, current, nowRun);
+  // The lanes of the sale, by its cars, the room beside the panel and the ones open at someone else's; none at a house that has one.
+  const told = all[0]?.hall ? lanesNow(all[0].house, all[0].hall, halls) : [];
+  const lanes: Lane[] = lanesOf(
+    all.map((c) => c.hall!),
+    [...told.map((l) => ({ lane: l.lane ?? null, run: l.run })), ...rooms.flatMap((r) => (r.block?.run != null ? [{ lane: r.lane, run: r.block.run }] : []))],
+  );
+  const several = lanes.length > 1;
+  const stands = several
+    ? lanes.map((l) => {
+        const view = rooms.find((r) => r.lane === l.lane) ?? null;
+        return standOf(l.lane, all.filter((c) => inLane(c.hall!, l)), view, view?.block ?? null, laneNow(told, l.lane), marks[markKey(sale, l.lane)], now);
+      })
+    : [standOf(null, all, rooms[0] ?? null, shown ?? rooms[0]?.block ?? null, told[0] ?? null, marks[markKey(sale, null)], now)];
+  // The cars whose lane is not known yet: their place is on neither.
+  const loose = several ? all.filter((c) => !lanes.some((l) => inLane(c.hall!, l))) : [];
+  // The lane the reader picked; else the first one that sells, in the room beside the panel before any other.
+  const stand = stands.find((x) => picked !== null && x.lane === picked) ?? stands.find((x) => x.block) ?? stands.find((x) => x.from) ?? stands[0]!;
+  const { cars, room, block, from, pause, auto, other, current, follows, nowRun, standing } = stand;
   const at = current ? cars.indexOf(current) : -1;
-  const move = (id: string | null) => {
-    setManual(id);
-    writeMark(sale, id);
+  const move = (id: string | null, lane = stand.lane) => {
+    const key = markKey(sale, lane);
+    setMarks((m) => ({ ...m, [key]: id }));
+    writeMark(key, id);
   };
   // The room's car is kept as the mark: should the room close, the reader goes on from it.
+  const autos = stands.map((x) => x.auto?.id ?? '').join(' ');
   useEffect(() => {
-    if (auto) move(auto.id);
-  }, [auto?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+    for (const x of stands) if (x.auto) move(x.auto.id, x.lane);
+  }, [autos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The run order scrolls on its own, the car selling near its top (the one before it in sight): the panel itself stays
   // on the car selling.
@@ -283,9 +355,9 @@ export function SaleView({
     const list = listRef.current;
     const row = anchor ? list?.querySelector<HTMLElement>(`#xs-${CSS.escape(anchor.id)}`) : null;
     if (list && row) list.scrollTop = Math.max(0, row.offsetTop - 56);
-  }, [anchor?.id, show, withCrit]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [anchor?.id, stand.lane, show, withCrit]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const hall = cars[0]?.hall;
+  const hall = all[0]?.hall;
   if (!hall) {
     return (
       <section className="xp-note" aria-labelledby="page-title">
@@ -303,13 +375,14 @@ export function SaleView({
   }
 
   const state = now < hall.at ? 'soon' : now < hallOver(hall) ? 'live' : 'over';
-  const good = ordered.filter((c) => c.band === 'good');
-  const mine = ordered.filter((c) => watched.has(c.id));
-  const fit = withCrit ? ordered.filter((c) => fitsCriteria(c, criteria)) : [];
   // Criteria cleared while their tab is open: back to every car.
-  const shown: Show = show === 'crit' && !withCrit ? 'all' : show;
-  const rows = shown === 'good' ? good : shown === 'mine' ? mine : shown === 'crit' ? fit : ordered;
+  const tab: Show = show === 'crit' && !withCrit ? 'all' : show;
+  const inTab = (c: Car, of: Show) => (of === 'good' ? c.band === 'good' : of === 'mine' ? watched.has(c.id) : of === 'crit' ? withCrit && fitsCriteria(c, criteria) : true);
+  const count = (of: Show) => ordered.filter((c) => inTab(c, of)).length + loose.filter((c) => inTab(c, of)).length;
+  const rows = ordered.filter((c) => inTab(c, tab));
+  const aside = loose.filter((c) => inTab(c, tab));
   const noRun = cars.filter(standing.unknown).length;
+  const house = all[0]!.house;
 
   return (
     <section className="xs" aria-labelledby="page-title">
@@ -319,7 +392,7 @@ export function SaleView({
             {t('x.sTitle')}
           </h1>
           <p className="xp-sub num">
-            {state === 'live' && (now < hall.endsAt || from) ? (
+            {state === 'live' && (now < hall.endsAt || stands.some((x) => x.from)) ? (
               <span className="xp-live">
                 <i className="xp-dot" aria-hidden="true" />
                 {hall.endSaid && now < hall.endsAt ? t('x.sLive', { start: f.time(hall.at), end: f.time(hall.endsAt) }) : t('hb.from', { time: f.time(hall.at) })}
@@ -335,7 +408,7 @@ export function SaleView({
               t('h.over')
             )}
             <span aria-hidden="true"> · </span>
-            {t('x.sMeta', { n: hall.cars ?? cars.length })}
+            {t('x.sMeta', { n: hall.cars ?? all.length })}
           </p>
         </div>
         {onClose && (
@@ -351,8 +424,9 @@ export function SaleView({
           {t('x.sTranslated')}
         </p>
       )}
+      <Mine stands={stands} loose={loose} />
+      {several && <LanePicks lanes={stands.map((x) => pickOf(x, sees))} on={stand.lane!} onPick={setPicked} />}
       {pause && <PauseNote pause={pause} />}
-      <Mine cars={ordered} current={current} nowRun={nowRun} standing={standing} />
 
       {other ? (
         <Elsewhere block={other} paused={!!pause} />
@@ -360,7 +434,7 @@ export function SaleView({
         <Selling
           car={current}
           run={auto ? (from?.run ?? null) : null}
-          amount={follows ? told : typed?.id === current.id ? typed.amount : null}
+          amount={follows ? stand.told : typed?.id === current.id ? typed.amount : null}
           onType={follows ? undefined : (amount) => setTyped(amount === null ? null : { id: current.id, amount })}
           green={auto ? (block?.green ?? auto.hall?.green ?? null) : null}
           sees={sees}
@@ -391,38 +465,43 @@ export function SaleView({
       )}
       {(room?.state !== 'translated' || from) && (
         <p className="xs-how">
-          {t(auto || other ? (block || follows || other?.amount != null ? 'x.sAuto' : 'x.sHall') : room?.state === 'empty' ? 'x.sRoomWait' : 'x.sManual', { house: houseShort(cars[0]!.house, t) })}
+          {t(auto || other ? (block || follows || other?.amount != null ? 'x.sAuto' : 'x.sHall') : room?.state === 'empty' ? 'x.sRoomWait' : 'x.sManual', { house: houseShort(house, t) })}
         </p>
       )}
 
       <section className="xs-order" aria-labelledby="xs-order-t">
         <h2 className="xs-h" id="xs-order-t">
           {t('x.sOrder')}
+          {stand.lane !== null && ` · ${t('hb.lane', { lane: stand.lane.toUpperCase() })}`}
         </h2>
         <div className={cx('seg xs-seg', withCrit && 'is-4')} role="group" aria-label={t('x.sOrder')}>
           {(
             [
-              ['all', t('x.sAll'), cars.length],
-              ['good', t('x.sGood'), good.length],
-              ['mine', t('x.sStarred'), mine.length],
-              ...(withCrit ? ([['crit', t('mine.title'), fit.length]] as const) : []),
+              ['all', t('x.sAll')],
+              ['good', t('x.sGood')],
+              ['mine', t('x.sStarred')],
+              ...(withCrit ? ([['crit', t('mine.title')]] as const) : []),
             ] as const
-          ).map(([key, label, n]) => (
-            <button key={key} type="button" aria-pressed={shown === key} onClick={() => setShow(key)}>
-              {label} <span className="num">{n}</span>
+          ).map(([key, label]) => (
+            <button key={key} type="button" aria-pressed={tab === key} onClick={() => setShow(key)}>
+              {label} <span className="num">{count(key)}</span>
             </button>
           ))}
         </div>
-        {rows.length ? (
+        {rows.length || aside.length ? (
           <ol className="xs-rows" ref={listRef}>
             {rows.map((c) => (
               <Row key={c.id} car={c} current={c.id === current?.id} past={standing.past(c)} sees={sees} onPick={() => move(c.id)} />
             ))}
+            {aside.length > 0 && <li className="xs-aside">{t('hb.laneNone')}</li>}
+            {aside.map((c) => (
+              <Row key={c.id} car={c} current={false} past={c.hall?.done != null} sees={sees} />
+            ))}
           </ol>
         ) : (
-          <p className="xp-sub">{t(shown === 'mine' ? 'x.sMineNone' : shown === 'crit' ? 'xc.saleNone' : 'pk.topNone')}</p>
+          <p className="xp-sub">{t(tab === 'mine' ? 'x.sMineNone' : tab === 'crit' ? 'xc.saleNone' : 'pk.topNone')}</p>
         )}
-        {noRun > 0 && shown === 'all' && <p className="xp-sub">{t('x.sNoRun', { n: noRun })}</p>}
+        {noRun > 0 && tab === 'all' && <p className="xp-sub">{t('x.sNoRun', { n: noRun })}</p>}
       </section>
     </section>
   );
@@ -462,29 +541,51 @@ function standingOf(from: Block | null, current: Car | null, nowRun: number | nu
   };
 }
 
-/** The reader's own cars of the sale: the next one, counted from the car selling now (`nowRun`, its run number, whether
- *  Raynlens has the car or not). */
-function Mine({ cars, current, nowRun, standing }: { cars: Car[]; current: Car | null; nowRun: number | null; standing: Standing }) {
+/** What a lane's small card says. */
+function pickOf({ lane, from, pause, other, current, told, follows, nowRun }: Stand, sees: Sees): LanePick {
+  const amount = follows ? told : (other?.amount ?? null);
+  return {
+    lane: lane!,
+    run: nowRun,
+    car: current && amount !== null && amount > 0 ? carAt(current, amount) : current,
+    name: other?.name ? readable(other.name) : null,
+    amount,
+    locked: !!current && !sees(current.id),
+    state: pause ? 'paused' : from ? 'now' : 'last',
+  };
+}
+
+/** The reader's own cars of the sale: the next one, counted from the car selling now on the lane it goes to (`nowRun`, that car's
+ *  run number, whether Raynlens has it or not). */
+function Mine({ stands, loose }: { stands: Stand[]; loose: Car[] }) {
   const { t, watched } = useApp();
-  const mine = cars.filter((c) => watched.has(c.id));
-  const now = nowRun;
-  if (!mine.length) return <p className="xs-mine">{t('x.sMineNone')}</p>;
-  const selling = current && watched.has(current.id) ? current : null;
-  const next = mine.find((c) => c !== selling && (now === null ? runOf(c) !== null && !standing.past(c) : standing.ahead(c) !== null));
-  const n = next && standing.ahead(next);
-  const run = next && (runOf(next) ?? (n && now !== null ? now + n : '–'));
-  const noRun = mine.filter(standing.unknown).length;
+  const own = stands.map((x) => ({ ...x, mine: x.cars.filter((c) => watched.has(c.id)).sort((a, b) => x.standing.rank(a) - x.standing.rank(b)) }));
+  const aside = loose.filter((c) => watched.has(c.id));
+  const count = own.reduce((n, x) => n + x.mine.length, 0) + aside.length;
+  if (!count) return <p className="xs-mine">{t('x.sMineNone')}</p>;
+  const on = own.find((x) => x.current && watched.has(x.current.id));
+  // The soonest one of any lane; else, where nothing says how far a lane is, the first by its run number.
+  const soon = own
+    .flatMap((x) => {
+      const car = x.nowRun === null ? undefined : x.mine.find((c) => x.standing.ahead(c) !== null);
+      return car ? [{ car, n: x.standing.ahead(car)!, run: runOf(car) ?? x.nowRun! + x.standing.ahead(car)! }] : [];
+    })
+    .sort((a, b) => a.n - b.n)[0];
+  const later = [...own.flatMap((x) => (x.nowRun === null ? x.mine.filter((c) => !x.standing.past(c)) : [])), ...aside.filter((c) => c.hall?.done == null)]
+    .filter((c) => runOf(c) !== null)
+    .sort((a, b) => runOf(a)! - runOf(b)!)[0];
+  const noRun = own.reduce((n, x) => n + x.mine.filter(x.standing.unknown).length, 0);
   let text: string;
-  if (selling) text = t('x.sMineNow', { run: runOf(selling) ?? now ?? '–', name: selling.name });
-  else if (!next) text = t(noRun === mine.length ? 'x.sMineNoRunAll' : 'x.sMineDone');
-  else if (!n) text = t('x.sNextAt', { run: run ?? '–', name: next.name });
-  else text = t(n === 1 ? 'x.sNextAfter' : 'x.sNextIn', { n, run: run ?? '–', name: next.name });
+  if (on) text = t('x.sMineNow', { run: runOf(on.current!) ?? on.nowRun ?? '–', name: on.current!.name });
+  else if (soon) text = t(soon.n === 1 ? 'x.sNextAfter' : 'x.sNextIn', { n: soon.n, run: soon.run, name: soon.car.name });
+  else if (later) text = t('x.sNextAt', { run: runOf(later) ?? '–', name: later.name });
+  else text = t(noRun === count ? 'x.sMineNoRunAll' : 'x.sMineDone');
   return (
-    <p className={cx('xs-mine', (selling || next) && 'is-on')} role="status">
+    <p className={cx('xs-mine', (on || soon || later) && 'is-on')} role="status">
       <Icon name="star" size={16} filled />
       <span>
         {text}
-        {noRun > 0 && noRun < mine.length && <small> {t('x.sMineNoRun', { n: noRun })}</small>}
+        {noRun > 0 && noRun < count && <small> {t('x.sMineNoRun', { n: noRun })}</small>}
       </span>
     </p>
   );
@@ -667,14 +768,15 @@ function Amount({ car, amount, onType }: { car: Car; amount: number | null; onTy
   );
 }
 
-function Row({ car, current, past, sees, onPick }: { car: Car; current: boolean; past: boolean; sees: Sees; onPick(): void }) {
+/** Without `onPick`, a car whose lane is not known yet: the mark of no lane can go to it. */
+function Row({ car, current, past, sees, onPick }: { car: Car; current: boolean; past: boolean; sees: Sees; onPick?(): void }) {
   const { t, watched, toggleWatch } = useApp();
   const on = watched.has(car.id);
   const run = runOf(car);
   return (
     <li id={`xs-${car.id}`} className={cx('xs-row', current && 'is-cur', past && 'is-past')}>
       <Locked on={hasAnalysis(car) && !sees(car.id)}>
-        <button type="button" className="xs-row__pick" onClick={onPick} aria-current={current ? 'true' : undefined}>
+        <button type="button" className="xs-row__pick" onClick={onPick} disabled={!onPick} aria-current={current ? 'true' : undefined}>
           <span className="xs-row__run num">{run ?? '–'}</span>
           <span className="xs-row__main">
             <b>{car.name}</b>

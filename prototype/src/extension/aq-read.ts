@@ -5,6 +5,7 @@
 // The labels are known in English. In another language (the site's Arabic pages, a page the browser translated), the rows
 // of the sheet are found by their place, once two of them are what the page's own data say (the lot number and the body).
 
+import { laneIn } from '../lib/block';
 import { aqPageOf, aqPhotoOf, isAqPhoto, type AqPage } from './aq';
 
 /** The sale a car goes to. */
@@ -37,8 +38,9 @@ export interface AqSeen {
   prebid: number | null;
   /** Null when the page does not say: the site's list of cars gives no date. */
   sale: AqSale | null;
-  /** Its place in the run order: "20 (lane-a)". */
+  /** Its place in the run order, and the lane of the sale it goes to, "a": "20 (lane-a)". */
   run: number | null;
+  lane: string | null;
   photos: number;
   /** The address of its main photo, once the page has loaded it. */
   photo: string | null;
@@ -72,6 +74,11 @@ function amountIn(text: string): number | null {
   const found = text.replace(/[,\u066c]/g, '').match(/\d+(?:\.\d+)?/g);
   const n = found?.length === 1 ? Math.round(Number(found[0])) : NaN;
   return n > 0 && n < 50_000_000 ? n : null;
+}
+/** "20 (lane-a)": a car's place in the run order, and its lane. */
+function turnIn(text: string | undefined): Pick<AqSeen, 'run' | 'lane'> {
+  const [, run, lane] = /^\D*(\d{1,4})\b\s*(\([^()]*\))?/.exec(text ?? '') ?? [];
+  return Number(run) ? { run: Number(run), lane: laneIn(lane) } : { run: null, lane: null };
 }
 /** "26129 mi": the figure of a meter and its unit. */
 export function meterIn(text: string): Pick<AqSeen, 'odometer' | 'unit'> | null {
@@ -257,7 +264,7 @@ function carOfPage(doc: Document, page: AqPage, now: number): AqSeen | null {
     start: rows.start !== undefined ? amountIn(rows.start) : amountIn(tidy(bids?.querySelector('span.text-danger'))),
     prebid: rows.prebid !== undefined ? amountIn(rows.prebid) : null,
     sale: at ? { at, place, own: true } : null,
-    run: rows.run !== undefined ? amountIn(rows.run) : null,
+    ...turnIn(rows.run),
     photos: root.querySelectorAll('.slider-thumbnail img').length,
     photo: data?.photo ?? photoIn(root.querySelectorAll<HTMLImageElement>('.slider-thumbnail img, .slider-details-wpr img')),
     // The address, likewise, may already be the new car's.
@@ -272,10 +279,9 @@ const DETAILS = /^(?:details|تفاصيل|التفاصيل)$/i;
 const labelOf = (e: Element | null | undefined) => (e?.firstChild?.textContent ?? '').trim();
 
 /** "SEQ No : 49 (lane-a)", on the cards of the site's list. */
-function runIn(item: Element): number | null {
+function cardTurn(item: Element): Pick<AqSeen, 'run' | 'lane'> {
   const line = [...item.querySelectorAll('h4, h5, h6, p, li, div, span')].find((e) => /^seq/i.test(labelOf(e)));
-  const [, run] = /^seq[a-z]*\W*(?:no)?\W*(\d{1,4})\b/i.exec(tidy(line)) ?? [];
-  return Number(run) || null;
+  return turnIn(/^seq[a-z]*\W*(?:no\b)?\W*(\d.*)$/i.exec(tidy(line))?.[1]);
 }
 
 function cardOf(item: Element): AqCard | null {
@@ -300,7 +306,7 @@ function cardOf(item: Element): AqCard | null {
       start: amountIn(tidy(item.querySelector('.product-title-info-highlited'))),
       prebid: null,
       sale: null,
-      run: runIn(item),
+      ...cardTurn(item),
       photos: 0,
       photo: photoIn([photo]),
       url: null,

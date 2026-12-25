@@ -33,6 +33,7 @@ const sent = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   prebid: null,
   sale: at(WED),
   run: 20,
+  lane: 'a',
   photos: 12,
   photo: PHOTO,
   url: PAGE,
@@ -89,6 +90,7 @@ test('what the extension sends is checked field by field', () => {
     prebid: null,
     sale: { at: WED, place: 'ACA - Ind 2', own: true },
     run: 20,
+    lane: 'a',
     photos: 12,
     photo: PHOTO,
     url: PAGE,
@@ -96,6 +98,7 @@ test('what the extension sends is checked field by field', () => {
   for (const bad of [null, 'text', {}, sent({ lot: '123456' }), sent({ lot: 0 }), sent({ name: null }), sent({ name: 'TOYOTA' })]) assert.equal(aqCarOf(bad, NOW), null);
   const odd = car({ odometer: -5, start: 1.5, prebid: '9000', keys: 'Yes', run: 0, photos: 9_999, fuel: 'N/A', color: 'x'.repeat(31), unit: 'miles' });
   assert.deepEqual([odd.odometer, odd.unit, odd.start, odd.prebid, odd.keys, odd.run, odd.photos, odd.fuel, odd.color], [null, null, null, null, null, null, 0, null, null]);
+  assert.deepEqual([undefined, null, 2, 'lane-a', 'AB', 'b', '2'].map((lane) => car({ lane }).lane), [null, null, null, null, null, 'b', '2'], 'a lane is one letter or a number');
   assert.equal(car({ damage: undefined }).damage, null, 'a card does not show the damage');
   assert.deepEqual(car({ damage: ['NA', 'Front End', 'Front End', '-', 7, 'REPAIRED IN UAE'] }).damage, ['Front End', 'REPAIRED IN UAE']);
 });
@@ -219,7 +222,7 @@ test('what is no car gets no view', () => {
 
 /** A car as its card in the list of another car's page shows it. */
 const card = (over: Record<string, unknown> = {}) =>
-  car({ fuel: null, body: null, gearbox: null, color: null, keys: null, damage: null, run: null, photos: 0, photo: null, url: null, sale: at(WED, false), ...over });
+  car({ fuel: null, body: null, gearbox: null, color: null, keys: null, damage: null, run: null, lane: null, photos: 0, photo: null, url: null, sale: at(WED, false), ...over });
 
 test('a car seen again: its card never takes away what its page said', () => {
   const page = car({ damage: ['Front End'], state: ['Run and Drive'], prebid: 13_000 });
@@ -232,10 +235,13 @@ test('a car seen again: its card never takes away what its page said', () => {
   const later = card({ sale: at(SAT, false), start: null });
   assert.equal(aqSeenAgain(page, later, NOW).sale?.at, WED);
   const back = aqSeenAgain(page, later, Date.parse(WED) + 3_600_000);
-  assert.deepEqual([back.sale?.at, back.start, back.prebid, back.run], [SAT, null, null, null], 'its price and place are those of the new sale');
+  assert.deepEqual([back.sale?.at, back.start, back.prebid, back.run, back.lane], [SAT, null, null, null, null], 'its price and place are those of the new sale');
   assert.deepEqual([back.damage, back.photo, back.url], [['Front End'], PHOTO, PAGE], 'the car is the same');
   assert.equal(aqSeenAgain(page, car({ sale: at(SAT) }), NOW).sale?.at, SAT, 'its page moved it');
   assert.equal(aqSeenAgain(page, card({ sale: null }), NOW).sale?.at, WED, 'a list without a date takes none away');
+  // The lane goes with the place it was read with: a card that shows the place alone leaves it, another place takes it away.
+  const placed = (run: number | null, lane: string | null) => aqSeenAgain(page, card({ run, lane }), NOW);
+  assert.deepEqual([placed(20, null), placed(null, null), placed(21, null), placed(61, 'b')].map((c) => [c.run, c.lane]), [[20, 'a'], [20, 'a'], [21, null], [61, 'b']]);
   // Another car under the same number is not this one.
   const other = card({ name: '2018 HONDA Civic', odometer: 90_000 });
   assert.deepEqual(aqSeenAgain(page, other, NOW), other);
@@ -295,7 +301,7 @@ test('the cars kept: their sale, the sales before it, their photo', () => {
   const back = shown('2026-12-24T08:00:00.000Z').find((x) => x.car.lot === 2)!.view;
   assert.deepEqual([back.sale?.at, back.price, back.sale?.passes], [SAT, 17_000, [{ at: WED, start: 20_000 }]]);
   // Somebody had followed that sale in its room: how far the bids went, without the seller's yes.
-  store.saveHallCars('aq', [{ sale: 20261223, car: 2, run: 8, up: WED, done: WED, bid: 21_500, green: false, greenBid: null }], '2026-12-24T08:00:00.000Z');
+  store.saveHallCars('aq', [{ sale: 20261223, car: 2, run: 8, up: WED, done: WED, bid: 21_500, green: false, greenBid: null, lane: null }], '2026-12-24T08:00:00.000Z');
   assert.deepEqual(shown('2026-12-24T08:00:00.000Z').find((x) => x.car.lot === 2)!.view.sale?.passes, [{ at: WED, start: 20_000, bid: 21_500, green: false }]);
   // Taken out of a sale before it began: that one does not count.
   store.keepAqCars([car({ lot: 2, sale: at('2026-12-28T13:15:00.000Z') })], '2026-12-24T09:00:00.000Z');
