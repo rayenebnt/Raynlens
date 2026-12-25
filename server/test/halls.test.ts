@@ -1436,7 +1436,7 @@ test('two cars under one number, both past it, and their house then gives one of
   assert.deepEqual([900_003, 900_103, 900_005].map(place), ['3 a over', '3 a over', '5 a over']);
   // The list of all the cars of the site, those that had their turn too, does not say the lanes (aq-read.ts).
   const list = (lot: number, run: number) => {
-    const car = [...listOf(TWIN)].find((c) => c.lot === lot)!;
+    const car = listOf(TWIN).find((c) => c.lot === lot)!;
     feed.estimate([{ ...car, run, lane: null }], true);
     halls.check();
   };
@@ -1445,8 +1445,12 @@ test('two cars under one number, both past it, and their house then gives one of
   list(900_005, 14);
   assert.deepEqual([900_103, 900_005].map(place), ['3 ? over', '5 ? over']);
   list(900_005, 5);
-  list(900_103, 14);
-  assert.deepEqual([900_003, 900_103, 900_005].map(place), ['3 a over', '14 ?', '5 ? over']);
+  // Nor one it gives to both of them.
+  feed.estimate([900_003, 900_103].map((lot) => ({ ...listOf(TWIN).find((c) => c.lot === lot)!, run: 14, lane: null })), true);
+  halls.check();
+  assert.deepEqual([900_003, 900_103].map(place), ['3 ? over', '3 ? over']);
+  list(900_003, 3);
+  assert.deepEqual([900_003, 900_103, 900_005].map(place), ['3 ? over', '14 ?', '5 ? over']);
   // On another page, still the one it had before.
   list(900_103, 3);
   assert.equal(place(900_103), '14 ?');
@@ -1471,6 +1475,10 @@ test('that number is one the hall is past already; or it was given while the ser
   const all = make();
   goOn(clock, all.halls, [10, 13], [41, 42]);
   goOn(clock, all.halls, [15, 18], [43, 44]);
+  // With nobody in the room any more either.
+  clock.at += 3 * MIN;
+  all.halls.check();
+  assert.ok(all.halls.now().every((h) => h.lost));
   all.feed.estimate([{ ...TWIN, run: 14, lane: null }], true);
   all.halls.check();
   assert.deepEqual([900_003, 900_103, 900_104].map(placesOf(all)), ['3 a over', '14 ? over', '4 a over']);
@@ -1482,6 +1490,26 @@ test('that number is one the hall is past already; or it was given while the ser
   again.halls.check();
   assert.equal(placesOf(again)(900_104), '21 ?');
   again.halls.stop();
+  store.close();
+});
+
+test('one of the two comes up at their number after all: a number its house gives it since is of a later sale', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN), BEFORE));
+  const all = make();
+  const { feed, halls } = all;
+  goOn(clock, halls, [10, 11], [41, 42]);
+  clock.at += MIN;
+  halls.report('aq', [aqBlock(3, null, 'Ford Edge', 2019, { lane: 'a', age: 11_000 }), onB(42)]);
+  assert.deepEqual(siteOf(all).lanes()[1], ['a', 3, 900_103, false]);
+  goOn(clock, halls, [12, 13], [43, 44]);
+  feed.estimate([{ ...TWIN, run: 14, lane: null }], true);
+  halls.check();
+  assert.deepEqual([900_003, 900_103].map(placesOf(all)), ['3 a over', '3 a over']);
+  // Nor is it the car of its name that comes up at that number.
+  clock.at += MIN;
+  halls.report('aq', [aqBlock(14, null, 'Ford Edge', 2019, { lane: 'a' }), onB(44)]);
+  assert.deepEqual(siteOf(all).lanes()[1], ['a', 14, null, false]);
+  halls.stop();
   store.close();
 });
 
@@ -1563,9 +1591,10 @@ test('the list of the cars to come: those it still shows well after their number
 test('a page of the list left open, sent again and again: the cars the hall has gone past since are not to come for that', () => {
   const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(TWIN, STRAY), BEFORE));
   const all = make();
-  const { halls } = all;
+  const { feed, halls } = all;
   const cars = () => [900_004, 900_005, 900_103, 900_011, 900_020].map(placesOf(all));
   const open = (lots: number[]) => {
+    feed.estimate(listOf(TWIN, STRAY).filter((c) => lots.includes(c.lot)), true);
     halls.listed(lots);
     clock.at += 6_000;
     halls.check();
@@ -1586,8 +1615,14 @@ test('a page of the list left open, sent again and again: the cars the hall has 
   // Nor by a page of all the cars of the sale.
   open(listOf(TWIN, STRAY).map((c) => c.lot));
   assert.deepEqual(cars(), now);
-  // The list as it is now: it still has the eleventh, left aside at its turn, and no longer the fourth.
-  open(listFrom(20, 55, 900_011, 900_103, 900_109));
+  // The list as it is now, those of the older page read a moment ago: it still has the eleventh, left aside at its turn.
+  const list = listFrom(20, 55, 900_011, 900_103, 900_109);
+  open(list);
+  assert.deepEqual(cars(), ['(4) a', '5 a over', '(3) a', '(11) a', '20 a']);
+  // No page has shown the fourth for a while: it had its turn.
+  clock.at += 13 * MIN;
+  halls.report('aq', [onA(19), onB(54)]);
+  open(list);
   assert.deepEqual(cars(), ['(4) a over', '5 a over', '(3) a', '(11) a', '20 a']);
   halls.stop();
   store.close();
