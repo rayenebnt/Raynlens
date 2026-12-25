@@ -1,11 +1,13 @@
 import { DATA_AT } from '../lib/data';
 import { useLive } from '../lib/live';
 import { cx, saleDayHref, useApp } from '../lib/app';
-import { branchText, houseName } from '../lib/house';
-import { carsOfSale, dubaiMidnight, dubaiWeekday, isLiveSale, noonOf, openSales, toBid, type Sale } from '../lib/sales';
+import { branchText, houseName, houseShort } from '../lib/house';
+import { calendarSales, carsOfSale, dubaiMidnight, dubaiWeekday, isLiveSale, noonOf, toBid, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandIcon, Countdown, HouseMark, Icon, WayTags } from '../components/bits';
 import { dealsOf } from '../lib/gain';
+import { AQ_CARS } from '../extension/aq';
+import { MH_CARS } from '../extension/mh';
 import { useFx } from '../components/fx';
 import { GainTape, TotalOf } from './Gain';
 import { pauseShort } from './HallPause';
@@ -15,7 +17,8 @@ import { RunBoard } from './Run';
 // Screen 2: the sales, from the collected lots. First those being played now: a Marhaba sale under way in its hall, the
 // Emirates Auction lots and the Al Wataneya offers that close today; above them, the live boards, lot by lot (Run.tsx) and
 // car by car (HallRun.tsx). Then those to come, by week. Each says plainly whether bids are made online or in person, in
-// the hall, and opens its cars. A sale moves from one part to the other by the clock.
+// the hall, and opens its cars. A sale moves from one part to the other by the clock. A sale in the hall its house has
+// announced shows before Raynlens has any of its cars: its day and its place, and the way to the house's own site.
 
 type Week = 'thisWeek' | 'nextWeek' | 'later';
 const DAY = 86_400_000;
@@ -26,7 +29,7 @@ export function Calendar() {
   const now = useEvery(60_000);
   const today = dubaiMidnight(now);
   const left = 6 - dubaiWeekday(now); // days left in this week, Monday to Sunday
-  const sales = openSales(now);
+  const sales = calendarSales(now);
   const onNow = sales.filter((s) => isLiveSale(s, now));
   const coming = sales.filter((s) => !isLiveSale(s, now));
   const dayOf = (s: Sale) => Math.round((s.at - today) / DAY);
@@ -64,7 +67,7 @@ export function Calendar() {
             <p className="calsec__d">{t('cal.liveD')}</p>
           </header>
           <RunBoard />
-          {onNow.map((s) => s.hall && <HallBoards key={s.key} sale={s} />)}
+          {onNow.map((s) => s.hall && s.cars > 0 && <HallBoards key={s.key} sale={s} />)}
           {onNow.length ? (
             <ul className="sales">
               {onNow.map((s) => (
@@ -149,7 +152,8 @@ function NoLive({ next, day }: { next?: Sale; day: number }) {
 
 /**
  * One sale: its day, its house, how bids are made (online, or in person in the hall), when it starts or closes, its
- * good deals, and the way to its cars, which says how many. `level`: the rank of its title under the part's and the week's.
+ * good deals, and the way to its cars, which says how many; or, with none of its cars here yet, to its house's cars.
+ * `level`: the rank of its title under the part's and the week's.
  */
 function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; now: number; live: boolean; level: 3 | 4 }) {
   const { t, f } = useApp();
@@ -162,6 +166,7 @@ function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; no
   const branch = hall && branchText(hall.branch, t);
   const where = branch ? [branch] : sale.cities.slice(0, 3).map((c) => t(`city.${c}`));
   const worth = sale.good === 0 ? toBid(sale, now) : 0;
+  const usual = sale.usual && <span className="sl__k">{live ? t('cal.usualAt', { time: f.time(sale.first) }) : t('cal.usual')}</span>;
 
   return (
     <li className={cx('sl', live && 'is-live')}>
@@ -187,11 +192,10 @@ function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; no
       <div className="sl__facts">
         <p className="sl__time num">
           {hall ? (
-            live ? (
-              <SellingNow sale={sale} />
-            ) : (
-              t('cal.startsAt', { time: f.time(hall.at) })
-            )
+            <>
+              {live ? <SellingNow sale={sale} /> : <span>{t('cal.startsAt', { time: f.time(hall.at) })}</span>}
+              {usual}
+            </>
           ) : live ? (
             <>
               <span className="sl__k">{t('cal.closesIn')}</span>
@@ -201,7 +205,9 @@ function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; no
             t('cal.closesFrom', { time: f.time(sale.first) })
           )}
         </p>
-        {worth > 0 ? (
+        {!sale.cars ? (
+          <p className="sl__score">{t('cal.noCars')}</p>
+        ) : worth > 0 ? (
           // No price yet (Al Wataneya before the first bids, a live sale before its starting prices): no deal to rate, but
           // the cars worth a bid.
           <p className="sl__score num">{t('t.calNoBid', { n: worth })}</p>
@@ -214,10 +220,17 @@ function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; no
         <DayGain sale={sale} />
       </div>
       <div className="sl__act">
-        <a className={cx('btn btn--sm', live ? 'btn--pri' : 'btn--line')} href={saleDayHref(sale.id, sale.house)}>
-          {t('cal.see', { n: f.num(sale.cars) })}
-          <Icon name="right" size={16} />
-        </a>
+        {sale.cars ? (
+          <a className={cx('btn btn--sm', live ? 'btn--pri' : 'btn--line')} href={saleDayHref(sale.id, sale.house)}>
+            {t('cal.see', { n: f.num(sale.cars) })}
+            <Icon name="right" size={16} />
+          </a>
+        ) : (
+          <a className="btn btn--sm btn--line" href={sale.house === 'aq' ? AQ_CARS : MH_CARS} target="_blank" rel="noopener noreferrer">
+            {t('cal.seeAt', { house: houseShort(sale.house, t) })}
+            <Icon name="out" size={16} />
+          </a>
+        )}
       </div>
     </li>
   );

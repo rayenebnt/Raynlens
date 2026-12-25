@@ -14,6 +14,8 @@
 //                          the extension on a car's own page: one list, the same for all
 //   /api/sales             the sales in the hall to come and under way, for the extension to say when one starts: the same
 //                          for all
+//   /api/sales             (POST) the sales Al Qaryah's calendar announces, as the extension reads them on that page when its
+//                          visitor opens it, sent with that code: shown on the site before any of their cars is known
 //   /api/listings          (POST) the ads of a page of dubizzle or YallaMotor, as the extension reads them on the page its
 //                          visitor has open, sent with that code: kept as cars to compare with (ads.ts)
 //   /api/wanted            the models to look at first there, for the most cars of the sale to have a price, then the pages
@@ -34,7 +36,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { adsOf } from '../../collector/src/ads.ts';
-import { aqCarsOf, aqPhotoOdd } from '../../collector/src/alqaryah.ts';
+import { aqCalendarOf, aqCarsOf, aqPhotoOdd } from '../../collector/src/alqaryah.ts';
 import { plCarsOf } from '../../collector/src/plc.ts';
 import type { SnapshotLot } from '../../collector/src/view.ts';
 import { bodyOf, type AccountRoutes, type Reply } from './account-routes.ts';
@@ -93,6 +95,8 @@ const PHOTO_BYTES = 200_000;
 const PHOTOS_PER_HOUR = 1_200;
 /** What a live room shows, at most: a car on each of its few blocks, and the numbers of those to come. */
 const HALL_BYTES = 30_000;
+/** A house's calendar, at most: a hundred sales come to a third of it. */
+const CALENDAR_BYTES = 30_000;
 /** How often an address may say it in an hour: at each new car, at each bid, once a second at most, and twice a minute; some
  *  people share an address. */
 const HALLS_PER_HOUR = 7_200;
@@ -319,6 +323,30 @@ export function createWeb(o: WebOptions) {
   }
 
   /**
+   * The calendar of Al Qaryah, as the extension of someone who has it open reads it: the sales it announces, their day and
+   * their yard. Taken only from those who have the site's access code: everyone sees them.
+   */
+  async function calendarSaid(req: IncomingMessage, res: ServerResponse) {
+    const no = (status: number, error: string) => {
+      req.resume();
+      return json(req, res, status, { error });
+    };
+    if (!key) return no(404, 'not_found');
+    if (!mayTell(addressOf(req))) return no(429, 'wait');
+    const body = Number(req.headers['content-length'] ?? 0) > CALENDAR_BYTES ? null : await bodyOf(req, CALENDAR_BYTES);
+    if (!body) return no(413, 'too_large');
+    let said: ReturnType<typeof aqCalendarOf> = null;
+    try {
+      said = aqCalendarOf(JSON.parse(body.toString('utf8')));
+    } catch {
+      // Not JSON: nothing said.
+    }
+    if (!said) return json(req, res, 400, { error: 'body' });
+    o.feed.announce(said);
+    json(req, res, 200, { kept: said.sales.length });
+  }
+
+  /**
    * The last bids seen in the halls (halls.ts, bids), for the box the extension lays on a car's own page, which asks again as
    * long as that car's sale goes on. The same answer to all: which car the page is of is not said here. The amounts alone,
    * which every plan sees.
@@ -508,8 +536,9 @@ export function createWeb(o: WebOptions) {
     const picturing = req.method === 'POST' && p.startsWith('/api/photo/');
     const telling = req.method === 'POST' && p === '/api/hall';
     const advertising = req.method === 'POST' && p === '/api/listings';
+    const announcing = req.method === 'POST' && p === '/api/sales';
     const posting = acc !== null && req.method === 'POST' && p.startsWith('/api/');
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing && !telling && !advertising) {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing && !telling && !advertising && !announcing) {
       req.resume();
       return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': TYPES['.txt']! }, 'Only GET and HEAD.\n');
     }
@@ -524,6 +553,7 @@ export function createWeb(o: WebOptions) {
     if (picturing) return photoSent(req, res, p.slice('/api/photo/'.length));
     if (telling) return hallSaid(req, res);
     if (advertising) return adsSent(req, res);
+    if (announcing) return calendarSaid(req, res);
     if (key && (p === '/' || p === '/index.html') && url.searchParams.has('key')) return enter(req, res, url);
     // The site's own copy of the data, if it has one, would give them without the code.
     if (key && p.startsWith('/data/')) return send(req, res, 404, { 'Content-Type': TYPES['.txt']! }, 'Not found.\n');

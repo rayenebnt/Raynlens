@@ -119,6 +119,11 @@ export const EN_H = {
   'stat.saleStart': 'Sale starts',
   'cal.startsAt': 'Starts at {time}',
   'cal.now': 'Under way',
+  // announced by its house, none of its cars here yet
+  'cal.usual': 'usual time',
+  'cal.usualAt': 'usually starts at {time}',
+  'cal.noCars': 'Cars not added yet',
+  'cal.seeAt': 'See at {house}',
   // the analysis
   'tc.atStart': 'If you win at the starting price of {aed}.',
   'tc.atPrebid': 'If you win at the online pre-bid of {aed}.',
@@ -330,6 +335,10 @@ export const FR_H: Record<HKey, string> = {
   'stat.saleStart': 'Début de la vente',
   'cal.startsAt': 'Début à {time}',
   'cal.now': 'En cours',
+  'cal.usual': 'heure habituelle',
+  'cal.usualAt': 'début habituel à {time}',
+  'cal.noCars': 'Voitures pas encore ajoutées',
+  'cal.seeAt': 'Voir chez {house}',
   'tc.atStart': 'Si vous gagnez à la mise à prix de {aed}.',
   'tc.atPrebid': "Si vous gagnez à l'offre en ligne de {aed}.",
   'tc.repDamage': "Sans rapport d'inspection : d'après les dommages que déclare {house}, {n} réparations, entre {low} et {high}.",

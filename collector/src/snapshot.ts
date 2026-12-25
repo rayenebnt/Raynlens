@@ -13,6 +13,7 @@ import { indexListings, resaleSourcesOf } from './compare.ts';
 import { config } from './config.ts';
 import { keptAverages } from './gccdeals.ts';
 import { getBytes } from './http.ts';
+import { dubaiDay } from './marhaba.ts';
 import { photoAt } from './normalize.ts';
 import { aqPhotoName, awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
@@ -218,7 +219,7 @@ const snapshot: Snapshot = {
   auction: { name: 'Emirates Auction', open: open.length, cars: rows.length, withDetails: rows.filter((r) => r.detail).length },
   marhaba: hallSalesOf(mhSales, mhLots, store.lastMhPullAt(), now),
   wataneya: tenderSalesOf(awLots, store.awOpenCount(at), store.lastAwPullAt(), now),
-  alqaryah: aqSalesOf(aqLots, store.lastAqSeenAt(), now),
+  alqaryah: aqSalesOf(aqLots, store.lastAqSeenAt(), now, store.aqDays(dubaiDay(new Date(now)))),
   plc: plSalesOf(plLots, store.lastPlSeenAt(), now),
   resale: resaleSourcesOf(index),
   photoSheets: SHEETS,

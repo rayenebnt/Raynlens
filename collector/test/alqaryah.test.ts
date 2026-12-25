@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCarOf, aqCarsOf, aqPhotoOdd, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
+import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqPhotoOdd, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
 import { indexListings } from '../src/compare.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { aqPhotoName } from '../src/sheets.ts';
@@ -338,5 +338,92 @@ test('the car on the block of the live room: its sheet there gives its damage, t
   const other = store.keepAqCars([{ ...seen, lot: 2 }], '2026-12-23T14:10:00.000Z')[0]!;
   assert.deepEqual([other.lot, other.sale, 'room' in other], [2, null, false]);
   assert.equal(store.aqShownCars('2026-12-23T00:00:00.000Z').some((c) => c.lot === 2), false);
+  store.close();
+});
+
+// ---------------------------------------------------------------- its calendar
+
+/** 14:00 in the Emirates, on a Monday. */
+const MON = Date.parse('2027-01-04T10:00:00.000Z');
+const SAJAA = 'ACA - Al Sajaa';
+const IND2 = 'ACA - Ind 2';
+const calendar = (sales: unknown[], over: Record<string, unknown> = {}) => aqCalendarOf({ from: '2027-01-04', to: '2027-01-20', sales, ...over }, MON);
+
+test('its calendar, checked day by day', () => {
+  assert.deepEqual(calendar([{ day: '2027-01-06', place: IND2 }, { day: '2027-01-04', place: SAJAA, time: '17:15' }]), {
+    from: '2027-01-04',
+    to: '2027-01-20',
+    sales: [
+      { day: '2027-01-04', place: SAJAA, time: '17:15' },
+      { day: '2027-01-06', place: IND2, time: null },
+    ],
+  });
+  assert.deepEqual(calendar([])?.sales, [], 'a calendar without a sale is one');
+  // A day outside it, a day said twice, an hour that is none, a place that could be a person's number.
+  const odd = calendar([
+    { day: '2027-01-21', place: SAJAA },
+    { day: '2027-01-03', place: SAJAA },
+    { day: '2027-01-05', place: SAJAA, time: '25:00' },
+    { day: '2027-01-05', place: IND2 },
+    { day: '2027-01-07', place: 'call 050 123 4567' },
+    { day: 'Friday', place: SAJAA },
+    null,
+    7,
+  ]);
+  assert.deepEqual(odd?.sales, [
+    { day: '2027-01-05', place: SAJAA, time: null },
+    { day: '2027-01-07', place: null, time: null },
+  ]);
+  for (const over of [{ from: '2027-01-02' }, { to: '2027-09-01' }, { from: '2027-01-20', to: '2027-01-04' }, { from: 'today' }, { sales: 'none' }, { sales: Array(101).fill({}) }])
+    assert.equal(calendar([], over), null, JSON.stringify(over));
+  for (const bad of [null, 'text', 5, [], {}]) assert.equal(aqCalendarOf(bad, MON), null);
+});
+
+test('the sales its calendar announces show before any of their cars; the cars then say more', () => {
+  const store = openStore(':memory:');
+  const SEEN = new Date(MON).toISOString();
+  const salesAt = (now: number) => aqSalesOf(aqShownLots(store, index, book, now).map((l) => l.view), store.lastAqSeenAt(), now, store.aqDays(new Date(now + 4 * 3_600_000).toISOString().slice(0, 10)));
+  assert.equal(salesAt(MON), undefined);
+  assert.equal(store.keepAqDays(calendar([{ day: '2027-01-04', place: SAJAA }, { day: '2027-01-05', place: IND2 }, { day: '2027-01-06', place: SAJAA, time: '18:00' }])!, SEEN), true);
+  assert.deepEqual(salesAt(MON), {
+    name: AQ_NAME,
+    at: null,
+    cars: 0,
+    sales: [
+      // The calendar gives the day alone: the hour is the house's usual one, and said to be.
+      { id: 20270104, at: '2027-01-04T13:15:00.000Z', endsAt: null, branch: SAJAA, cars: null, shown: 0, usual: true },
+      { id: 20270105, at: '2027-01-05T13:15:00.000Z', endsAt: null, branch: IND2, cars: null, shown: 0, usual: true },
+      { id: 20270106, at: '2027-01-06T14:00:00.000Z', endsAt: null, branch: SAJAA, cars: null, shown: 0 },
+    ],
+  });
+  // A car of the second sale: its page says the hour.
+  store.keepAqCars([aqCarOf(sent({ sale: { at: '2027-01-05T12:30:00.000Z', place: IND2, own: true } }), MON)!], SEEN);
+  assert.deepEqual(salesAt(MON)?.sales.map((s) => [s.id, s.at, s.shown, s.usual]), [
+    [20270104, '2027-01-04T13:15:00.000Z', 0, true],
+    [20270105, '2027-01-05T12:30:00.000Z', 1, undefined],
+    [20270106, '2027-01-06T14:00:00.000Z', 0, undefined],
+  ]);
+  // The next days, the sales of the days before go.
+  assert.deepEqual(salesAt(Date.parse('2027-01-06T10:00:00.000Z'))?.sales.map((s) => s.id), [20270106]);
+  store.close();
+});
+
+test('its calendar read again: a sale moved, called off, added; nothing changed says so', () => {
+  const store = openStore(':memory:');
+  const SEEN = new Date(MON).toISOString();
+  const days = () => store.aqDays('2027-01-01').map((d) => [d.day.slice(8), d.place, d.time]);
+  const first = [{ day: '2027-01-05', place: IND2, time: '17:15' }, { day: '2027-01-06', place: SAJAA }];
+  assert.equal(store.keepAqDays(calendar(first)!, SEEN), true);
+  assert.equal(store.keepAqDays(calendar(first)!, SEEN), false);
+  // The hour known stays while the yard is the same.
+  assert.equal(store.keepAqDays(calendar([{ day: '2027-01-05', place: IND2 }, first[1]])!, SEEN), false);
+  assert.deepEqual(days(), [['05', IND2, '17:15'], ['06', SAJAA, null]]);
+  assert.equal(store.keepAqDays(calendar([{ day: '2027-01-05', place: SAJAA }, { day: '2027-01-08', place: IND2 }])!, SEEN), true);
+  assert.deepEqual(days(), [['05', SAJAA, null], ['08', IND2, null]]);
+  // A shorter calendar says nothing of the days after it; a later one forgets the days before.
+  assert.equal(store.keepAqDays(calendar([{ day: '2027-01-06', place: SAJAA }], { from: '2027-01-05', to: '2027-01-07' })!, SEEN), true);
+  assert.deepEqual(days(), [['06', SAJAA, null], ['08', IND2, null]]);
+  assert.equal(store.keepAqDays(calendar([{ day: '2027-01-08', place: IND2 }], { from: '2027-01-07' })!, SEEN), false);
+  assert.deepEqual(days(), [['08', IND2, null]]);
   store.close();
 });

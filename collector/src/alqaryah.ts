@@ -3,11 +3,13 @@
  * Raynlens does not read it. The browser extension reads the facts of the cars on the page its visitor has open there, and
  * asks the Raynlens server what they are worth. This is what it sends: checked here, field by field, and valued as the cars
  * of the other houses are (view.ts aqLotView). Sent with the site's access code, a car is kept too (store.ts keepAqCars):
- * once its sale is known, it joins the cars of the site.
+ * once its sale is known, it joins the cars of the site. The extension also sends the sales its calendar announces, when its
+ * visitor opens it (AqCalendar): the site shows them before it has any of their cars.
  *
  * Facts of the cars only (sent.ts).
  */
 
+import { dubaiDay } from './marhaba.ts';
 import { nameOf, whole, words, wordsOf } from './sent.ts';
 
 export const AQ_NAME = 'Al Qaryah Auctions';
@@ -156,6 +158,45 @@ export function aqCarsOf(data: unknown, now = Date.now()): AqCar[] | null {
     if (car) seen.set(car.lot, car);
   }
   return [...seen.values()];
+}
+
+// ---------------------------------------------------------------- its calendar
+
+/** A sale its calendar announces: one a day. */
+export interface AqDay {
+  /** Its day in the Emirates: "2027-01-08". */
+  day: string;
+  /** Its yard: "ACA - Al Sajaa". */
+  place: string | null;
+  /** Its hour there, "17:15"; null when the calendar gives the day alone. */
+  time: string | null;
+}
+
+/** Its calendar, as the extension reads it on the page its visitor has open: every sale announced from a day to another. */
+export interface AqCalendar {
+  from: string;
+  to: string;
+  sales: AqDay[];
+}
+
+/** The hour its sales start at, in both yards, whenever its pages have said one: what a day of its calendar alone is taken for. */
+export const AQ_HOUR = '17:15';
+const dayIn = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
+
+/** The calendar the extension sent; null when it is not one, or tells of days too far from now. */
+export function aqCalendarOf(data: unknown, now = Date.now()): AqCalendar | null {
+  const o = (data ?? {}) as Record<string, unknown>;
+  const [from, to] = [dayIn(o.from), dayIn(o.to)];
+  if (!from || !to || from > to || from < dubaiDay(new Date(now - 86_400_000)) || to > dubaiDay(new Date(now + SOON_MS))) return null;
+  if (!Array.isArray(o.sales) || o.sales.length > 100) return null;
+  const sales = new Map<string, AqDay>();
+  for (const v of o.sales as unknown[]) {
+    const s = (v ?? {}) as Record<string, unknown>;
+    const day = dayIn(s.day);
+    if (!day || day < from || day > to || sales.has(day)) continue;
+    sales.set(day, { day, place: words(s.place, 60), time: typeof s.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s.time) ? s.time : null });
+  }
+  return { from, to, sales: [...sales.values()].sort((a, b) => a.day.localeCompare(b.day)) };
 }
 
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');

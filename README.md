@@ -133,7 +133,7 @@ npm run dev
 
 - `src/lib/snapshot.ts` : les données des voitures, lues sur le serveur Raynlens quand il sert la page, sinon dans la copie des données collectées (`public/data/lots.json`) ; `src/lib/data.ts` : les voitures de la vente qui en sont tirées ; `src/lib/live.ts` : le suivi en direct (offres, lots ajoutés ou retirés, état de la connexion), affiché au plus une fois par seconde.
 - `src/lib/car.ts` : l'analyse d'un lot (frais, valeur de revente, enchère max, profit, score, verdict), partagée par le site et l'extension ; `src/lib/money.ts` : les règles de calcul ; `src/lib/glyphs.ts` : le logo et les formes des verdicts, partagés aussi.
-- `src/lib/sales.ts` : le calendrier des ventes, tiré des jours de clôture des lots.
+- `src/lib/sales.ts` : le calendrier des ventes, tiré des jours de clôture des lots, et les ventes en salle annoncées par leur maison avant que Raynlens ait une de leurs voitures.
 - `src/lib/gain.ts` : les bonnes affaires encore ouvertes et leur profit à l'enchère max ; `src/lib/fx.ts` : la demande de moins d'animations et la durée d'un chiffre qui se pose, partagées par le site et l'extension ; `src/components/fx.tsx` : les chiffres qui se posent sur leur valeur ; `src/screens/Gain.tsx` : le bandeau du profit à saisir et le podium.
 - `src/lib/plans.ts` : prix des formules, places de membres fondateurs, fin de période et paiements (factures) d'un compte.
 - `src/lib/track.ts` : chiffres de précision d'exemple (page Méthode).

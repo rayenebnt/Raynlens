@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { aqOnBlock, aqSameCar, aqSeenAgain, type AqCar } from './alqaryah.ts';
+import { aqOnBlock, aqSameCar, aqSeenAgain, type AqCalendar, type AqCar, type AqDay } from './alqaryah.ts';
 import { plBidRead, plId, plSeenAgain, type PlCar } from './plc.ts';
 import { sighted, soldOnSite, type ResaleListing } from './resale.ts';
 import { HISTORY_DAYS } from './compare.ts';
@@ -273,6 +273,13 @@ CREATE TABLE IF NOT EXISTS aq_runs (
   sale_at TEXT NOT NULL,
   start_bid INTEGER,
   PRIMARY KEY (lot, sale_at)
+);
+-- The sales its calendar announces (AqDay), one a day at most, as the extension last read it.
+CREATE TABLE IF NOT EXISTS aq_days (
+  day TEXT PRIMARY KEY,                 -- in the Emirates: YYYY-MM-DD
+  place TEXT,
+  time TEXT,                            -- HH:MM there; null: the calendar gives the day alone
+  seen_at TEXT NOT NULL
 );
 -- PLC Auction (plc.ts): its cars at auction in the Emirates as the extension read them on the pages opened there, their own
 -- facts only (no VIN, nothing about anyone).
@@ -787,6 +794,10 @@ export function openStore(path: string) {
     dropAqRun: db.prepare('DELETE FROM aq_runs WHERE lot = ? AND sale_at >= ?'),
     dropAqRuns: db.prepare('DELETE FROM aq_runs WHERE lot = ?'),
     aqRuns: db.prepare('SELECT lot, sale_at, start_bid FROM aq_runs ORDER BY lot, sale_at'),
+    aqDays: db.prepare('SELECT day, place, time FROM aq_days WHERE day >= ? ORDER BY day'),
+    saveAqDay: db.prepare('INSERT OR REPLACE INTO aq_days (day, place, time, seen_at) VALUES (?, ?, ?, ?)'),
+    dropAqDay: db.prepare('DELETE FROM aq_days WHERE day = ?'),
+    dropAqDays: db.prepare('DELETE FROM aq_days WHERE day < ?'),
     getPlCar: db.prepare('SELECT car, first_seen_at, changed_at, bid_at, page_at FROM pl_cars WHERE id = ?'),
     savePlCar: db.prepare(`INSERT INTO pl_cars (id, ends_at, car, first_seen_at, seen_at, changed_at, bid_at, page_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET ends_at = excluded.ends_at, car = excluded.car, seen_at = excluded.seen_at,
@@ -1647,6 +1658,36 @@ export function openStore(path: string) {
     /** When a car of Al Qaryah was last read. */
     lastAqSeenAt(): string | null {
       return (q.lastAqSeen.get() as { at: string | null }).at;
+    },
+
+    /**
+     * Keeps the sales the calendar of Al Qaryah announces: from its first day to its last, a sale it does not give any more is
+     * called off. An hour known is not lost when the calendar comes back without it. Says whether anything changed.
+     */
+    keepAqDays(calendar: AqCalendar, at: string): boolean {
+      return tx(() => {
+        q.dropAqDays.run(calendar.from);
+        const known = new Map((q.aqDays.all(calendar.from) as unknown as AqDay[]).map((d) => [d.day, d]));
+        let changed = false;
+        for (const { day, place, time } of calendar.sales) {
+          const was = known.get(day);
+          known.delete(day);
+          const hour = time ?? (was?.place === place ? was.time : null);
+          if (!was || was.place !== place || was.time !== hour) changed = true;
+          q.saveAqDay.run(day, place, hour, at);
+        }
+        for (const day of known.keys()) {
+          if (day > calendar.to) continue;
+          q.dropAqDay.run(day);
+          changed = true;
+        }
+        return changed;
+      });
+    },
+
+    /** The sales its calendar announces, from a day in the Emirates. */
+    aqDays(from: string): AqDay[] {
+      return (q.aqDays.all(from) as unknown as AqDay[]).map((d) => ({ ...d }));
     },
 
     // ---------------------------------------------------------------- PLC Auction

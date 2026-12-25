@@ -109,6 +109,10 @@ export const AR_H: Record<HKey, string> = {
   'stat.saleStart': 'بدء المزاد',
   'cal.startsAt': 'يبدأ الساعة {time}',
   'cal.now': 'جارٍ الآن',
+  'cal.usual': 'الوقت المعتاد',
+  'cal.usualAt': 'يبدأ عادةً الساعة {time}',
+  'cal.noCars': 'لم تُضف السيارات بعد',
+  'cal.seeAt': 'اعرض لدى {house}',
   'tc.atStart': 'إذا فزت بها بسعر البداية البالغ {aed}.',
   'tc.atPrebid': 'إذا فزت بها بمزايدة الإنترنت البالغة {aed}.',
   'tc.repDamage':

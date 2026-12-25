@@ -1,7 +1,7 @@
 // A lot as the site and the extension read it: its facts, its terms and its resale value, from the store's row.
 // `npm run snapshot` writes these for the prototype; the Raynlens server (../server) serves them live.
-import { AQ_LIST, AQ_NAME } from './alqaryah.ts';
-import type { AqCar } from './alqaryah.ts';
+import { AQ_HOUR, AQ_LIST, AQ_NAME } from './alqaryah.ts';
+import type { AqCar, AqDay } from './alqaryah.ts';
 import { carKey, notComparable, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
 import { dubaiAt, dubaiDay, MH_NAME, MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver } from './marhaba.ts';
@@ -190,9 +190,9 @@ export interface HallSales {
   cars: number;
   /**
    * The sales to come and under way. `cars`: in the sale, as its page says (Al Qaryah's do not); `shown`: those Raynlens shows
-   * (cars, with a known sale).
+   * (cars, with a known sale); `usual`: its calendar gives its day alone, `at` is then the hour the house usually starts.
    */
-  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number }[];
+  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number; usual?: true }[];
 }
 
 /** The online sales of Al Wataneya, or of PLC Auction: the vehicles on offer, and when their bids close. */
@@ -797,12 +797,24 @@ export function aqShownLots(
   return withSeen(shown, seen, store.hallEnds('aq'));
 }
 
-/** Al Qaryah's sales to come and under way at `now`, as the cars read say; undefined before the first. */
-export function aqSalesOf(lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number): HallSales | undefined {
-  if (!at) return undefined;
+/**
+ * Al Qaryah's sales to come and under way at `now`: those of the cars read, whose pages say when they start, then those its
+ * calendar announces (`days`) and none of whose cars is known yet. Undefined before the first of either.
+ */
+export function aqSalesOf(lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number, days: AqDay[] = []): HallSales | undefined {
+  if (!at && !days.length) return undefined;
   const sales = new Map<number, MhSale>();
-  for (const { sale } of lots) if (sale && !sales.has(sale.id)) sales.set(sale.id, { id: sale.id, startsAt: sale.at, endsAt: null, branch: sale.branch, total: null, runs: {} });
-  return hallSalesOf([...sales.values()].sort((a, b) => a.id - b.id), lots, at, now, AQ_NAME);
+  const add = (id: number, startsAt: string | null, branch: string | null) => sales.set(id, { id, startsAt, endsAt: null, branch, total: null, runs: {} });
+  for (const { sale } of lots) if (sale && !sales.has(sale.id)) add(sale.id, sale.at, sale.branch);
+  const usual = new Set<number>();
+  for (const { day, place, time } of days) {
+    const id = Number(day.replaceAll('-', ''));
+    if (sales.has(id)) continue;
+    add(id, dubaiAt(day, time ?? AQ_HOUR), place);
+    if (!time) usual.add(id);
+  }
+  const all = hallSalesOf([...sales.values()].sort((a, b) => a.id - b.id), lots, at, now, AQ_NAME);
+  return { ...all, sales: all.sales.map((s) => (usual.has(s.id) ? { ...s, usual: true as const } : s)) };
 }
 
 // ---------------------------------------------------------------- Al Wataneya

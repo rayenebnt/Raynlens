@@ -457,6 +457,42 @@ test('the sales in the hall to come are listed for the extension, the same for a
   }
 });
 
+test("Al Qaryah's calendar is sent by the extension with the access code; the site and the reminder have its sales", async () => {
+  const own = openStore(':memory:');
+  const sale = createFeed(own, () => null);
+  const locked = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const { port } = await locked.listen(0, '127.0.0.1');
+  const there = `http://127.0.0.1:${port}`;
+  const code = { 'X-Raynlens-Key': 'K7QM-2XPF' };
+  const say = (body: string, headers: Record<string, string> = code) => fetch(`${there}/api/sales`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', ...headers } });
+  const day = (n: number) => new Date(Date.now() + 4 * 3_600_000 + n * 86_400_000).toISOString().slice(0, 10);
+  const calendar = JSON.stringify({ from: day(0), to: day(20), sales: [{ day: day(1), place: 'ACA - Al Sajaa' }, { day: day(3), place: 'ACA - Ind 2', time: '18:30' }] });
+  const told: unknown[] = [];
+  sale.subscribe((e) => told.push(e.change));
+  try {
+    assert.equal((await say(calendar, {})).status, 401);
+    for (const bad of ['no', '{}', JSON.stringify({ from: day(-5), to: day(3), sales: [] })]) assert.equal((await say(bad)).status, 400);
+    assert.equal((await say(' '.repeat(40_000))).status, 413);
+    assert.deepEqual([told, sale.snapshot().alqaryah], [[], undefined]);
+    const r = await say(calendar);
+    assert.deepEqual([r.status, await r.json()], [200, { kept: 2 }]);
+    assert.deepEqual(told, [{ type: 'reload' }], 'the open pages read the sales again');
+    await say(calendar);
+    assert.equal(told.length, 1, 'the same calendar changes nothing');
+    const lots = (await (await fetch(`${there}/api/lots`, { headers: code })).json()) as ReturnType<typeof sale.snapshot>;
+    assert.deepEqual(lots.alqaryah?.sales.map((s) => [s.at, s.branch, s.shown, s.usual]), [
+      [new Date(`${day(1)}T17:15:00+04:00`).toISOString(), 'ACA - Al Sajaa', 0, true],
+      [new Date(`${day(3)}T18:30:00+04:00`).toISOString(), 'ACA - Ind 2', 0, undefined],
+    ]);
+    const { sales } = (await (await fetch(`${there}/api/sales`, { headers: code })).json()) as { sales: { house: string; branch: string; cars: number }[] };
+    assert.deepEqual(sales.map((s) => [s.house, s.branch, s.cars]), [['aq', 'ACA - Al Sajaa', 0], ['aq', 'ACA - Ind 2', 0]]);
+  } finally {
+    await locked.close();
+    own.close();
+  }
+  assert.equal((await fetch(`${base}/api/sales`, { method: 'POST', body: calendar })).status, 404, 'an open site keeps nothing of just anyone');
+});
+
 test('with an access code, the data need it; the site keeps it in a cookie once typed in', async () => {
   mkdirSync(join(site, 'data'), { recursive: true });
   writeFileSync(join(site, 'data', 'lots.json'), '{"lots":[]}');

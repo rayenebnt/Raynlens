@@ -5,10 +5,11 @@
 //   lots     lots that appeared or changed (a description, a resale value, an inspection report read, a lot that closed),
 //            and lots to drop
 //   reload   too much changed at once: read all the lots again
-import type { AqCar } from '../../collector/src/alqaryah.ts';
+import type { AqCalendar, AqCar } from '../../collector/src/alqaryah.ts';
 import { carKey, indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
 import { keptAverages } from '../../collector/src/gccdeals.ts';
 import { recentOf, withRecent } from '../../collector/src/recent.ts';
+import { dubaiDay } from '../../collector/src/marhaba.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import { PL_EA, plAuction, plId, plKeeps, plRef } from '../../collector/src/plc.ts';
@@ -318,7 +319,7 @@ export function createFeed(
         auction: { name: 'Emirates Auction', open: counts.open, cars: ea.filter((l) => l.status !== 'closed').length, withDetails: counts.withDetails },
         marhaba: hallSalesOf(store.mhSales(), mh, store.lastMhPullAt(), Date.parse(at)),
         wataneya: tenderSalesOf(aw, store.awOpenCount(at), store.lastAwPullAt(), Date.parse(at)),
-        alqaryah: aqSalesOf(aq, store.lastAqSeenAt(), Date.parse(at)),
+        alqaryah: aqSalesOf(aq, store.lastAqSeenAt(), Date.parse(at), store.aqDays(dubaiDay(new Date(at)))),
         plc: plSalesOf(pl, store.lastPlSeenAt(), Date.parse(at)),
         resale: resaleSourcesOf(index),
         photoSheets: ALONE,
@@ -354,7 +355,7 @@ export function createFeed(
     hallSales(): HallSaleAhead[] {
       const at = Date.parse(now());
       const mh = hallSalesOf(store.mhSales(), this.hallCars('mh'), store.lastMhPullAt(), at);
-      const aq = aqSalesOf(this.hallCars('aq'), store.lastAqSeenAt(), at);
+      const aq = aqSalesOf(this.hallCars('aq'), store.lastAqSeenAt(), at, store.aqDays(dubaiDay(new Date(at))));
       const ends = { mh: store.hallEnds('mh'), aq: store.hallEnds('aq') };
       return (['mh', 'aq'] as const)
         .flatMap((house) =>
@@ -431,6 +432,11 @@ export function createFeed(
         const v = aqLotView(c, index, book, at, aqPassesOf(c, runs, inHall));
         return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
       });
+    },
+
+    /** The sales the calendar of Al Qaryah announces, as the extension read it: kept, and told to every page when they changed. */
+    announce(calendar: AqCalendar): void {
+      if (store.keepAqDays(calendar, now())) emit({ type: 'reload' });
     },
 
     /**

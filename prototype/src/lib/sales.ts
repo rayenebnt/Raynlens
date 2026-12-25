@@ -1,6 +1,6 @@
-import { afterChange, CARS, hallOver, isNoBid, isOpen, type Car, type City, type Hall, type House } from './data';
+import { afterChange, CARS, hallOver, isNoBid, isOpen, SOURCES, type Car, type City, type Hall, type House } from './data';
 import { dubaiMidnight, dubaiWeekday } from './dubai';
-import { saleKeyOf } from './lot';
+import { saleKeyOf, type HallSales } from './lot';
 
 // The sale calendar, from the collected lots (again after each change): each house's days apart. On Emirates Auction,
 // the days lots close online; on Marhaba, the days of a live sale in the hall; on Al Wataneya, the days its vehicles
@@ -19,7 +19,10 @@ export interface Sale {
   first: number;
   last: number;
   /** A live sale in the hall: the first of the day, with its place. Null for lots that close online. */
-  hall: Hall | null;
+  hall: Pick<Hall, 'id' | 'at' | 'branch'> | null;
+  /** Its house says its day alone: `first` is the hour it usually starts. */
+  usual?: true;
+  /** None: the house announces the sale, and Raynlens has none of its cars yet (ANNOUNCED). */
   cars: number;
   /** Cars with a resale value, and the good deals among them. */
   valued: number;
@@ -60,9 +63,24 @@ function saleOf(key: string, cars: Car[]): Sale {
   };
 }
 
+/** A sale in the hall its house announces, before Raynlens has any of its cars. */
+function announcedOf(house: House, s: HallSales['sales'][number]): Sale {
+  const first = Date.parse(s.at);
+  const id = dayIdOf(first);
+  const at = dubaiMidnight(noonOf(id));
+  // With no car to follow, nothing tells when it is over: as its house says, else with its day.
+  const last = Math.max(at + DAY, s.endsAt ? Date.parse(s.endsAt) : 0);
+  const hall = { id: s.id, at: first, branch: s.branch };
+  return { key: `${house}-${id}`, house, id, at, first, last, hall, ...(s.usual ? { usual: true } : {}), cars: 0, valued: 0, good: 0, cities: [] };
+}
+
 const byKey = new Map<string, Car[]>();
+const inOrder = (a: Sale, b: Sale) => a.at - b.at || a.first - b.first;
 /** Every sale of the collected lots, first first: by day, then by first close or start. */
 export const SALES: Sale[] = [];
+/** The sales in the hall announced by their house and none of whose cars is in the data yet: Al Qaryah's calendar gives them
+ *  days ahead, Marhaba's site too. Only the sales page shows them. */
+export const ANNOUNCED: Sale[] = [];
 
 function group(): void {
   byKey.clear();
@@ -73,7 +91,15 @@ function group(): void {
     if (sale) sale.push(c);
     else byKey.set(key, [c]);
   }
-  SALES.splice(0, SALES.length, ...[...byKey].map(([key, cars]) => saleOf(key, cars)).sort((a, b) => a.at - b.at || a.first - b.first));
+  SALES.splice(0, SALES.length, ...[...byKey].map(([key, cars]) => saleOf(key, cars)).sort(inOrder));
+  const announced = new Map<string, Sale>();
+  for (const [house, said] of [['mh', SOURCES.marhaba], ['aq', SOURCES.alqaryah]] as const) {
+    for (const s of said?.sales ?? []) {
+      const sale = announcedOf(house, s);
+      if (!byKey.has(sale.key) && !announced.has(sale.key)) announced.set(sale.key, sale);
+    }
+  }
+  ANNOUNCED.splice(0, ANNOUNCED.length, ...announced.values());
 }
 group();
 afterChange(group);
@@ -97,6 +123,8 @@ export const saleOn = (house: House, day: string): Sale | null => SALES.find((s)
 
 /** The sales with a lot still to close, or a live sale not over, from a moment. */
 export const openSales = (now: number) => SALES.filter((s) => s.last > now);
+/** The same, and those their house announces before Raynlens has their cars: what the sales page lists. */
+export const calendarSales = (now: number) => [...SALES, ...ANNOUNCED].filter((s) => s.last > now).sort(inOrder);
 
 /**
  * A sale being played now: a sale in the hall from its start until it is surely over; lots that close today, until the

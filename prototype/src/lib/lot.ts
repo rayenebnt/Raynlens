@@ -104,7 +104,8 @@ export interface TenderSales {
 
 /**
  * The live sales of a house (Marhaba, Al Qaryah), to come and under way. `cars`: in the sale, as its page says (Al Qaryah's
- * do not); `shown`: those Raynlens shows.
+ * do not); `shown`: those Raynlens shows; `usual`: its house's calendar gives its day alone, `at` is then the hour it usually
+ * starts.
  */
 export interface HallSales {
   name: string;
@@ -112,7 +113,7 @@ export interface HallSales {
   at: string | null;
   /** Its cars on the site whose sale is not over. */
   cars: number;
-  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number }[];
+  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number; usual?: true }[];
 }
 
 export interface FeeTier {
