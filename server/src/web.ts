@@ -221,10 +221,14 @@ export function createWeb(o: WebOptions) {
   function lots(req: IncomingMessage, res: ServerResponse, url: URL) {
     const { kind, pack } = packFor(req, url);
     const etag = `"${kind === 'all' ? '' : `${kind}-`}${pack.key}"`;
-    // With accounts, the answer depends on who asks: no cache shares it.
-    const base = acc
-      ? { ETag: etag, 'Cache-Control': 'private, no-cache', Vary: 'Accept-Encoding, Cookie, Authorization', ...corsFor(req) }
-      : { ETag: etag, 'Cache-Control': 'no-cache', Vary: 'Accept-Encoding', ...corsFor(req) };
+    // With accounts, the answer depends on who asks: no cache shares it. The extension shows the browser's copy of it while
+    // the server does not answer (prototype/src/lib/snapshot.ts): never another account's.
+    const base = {
+      ...corsFor(req),
+      ETag: etag,
+      'Cache-Control': acc ? 'private, no-cache' : 'no-cache',
+      Vary: `Accept-Encoding, Origin${acc ? ', Cookie, Authorization' : ''}`,
+    };
     if (req.headers['if-none-match'] === etag) return send(req, res, 304, base);
     const { body, encoding } = encoded(pack, String(req.headers['accept-encoding'] ?? ''));
     send(req, res, 200, { ...base, 'Content-Type': TYPES['.json']!, ...(encoding ? { 'Content-Encoding': encoding } : {}) }, body);

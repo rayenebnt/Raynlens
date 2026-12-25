@@ -1,6 +1,7 @@
 /// <reference types="chrome" />
 // The side panel: the full Raynlens analysis of the car open on Emirates Auction, beside the page. It is the site's own
-// analysis (screens/car/parts.tsx), worked out at the bid the page shows now.
+// analysis (screens/car/parts.tsx), worked out at the bid the page shows now. While the Raynlens server does not answer, it
+// opens on its last lots (lib/late.ts); without any, it says so, and opens once the server answers.
 
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -18,7 +19,8 @@ import '../../styles/cmp.css';
 import '../../styles/motion.css';
 import '../../styles/run.css';
 import './panel.css';
-import { EXTENSION_SERVER, keyHeaders, loadSnapshot, restoreSession } from '../../lib/snapshot';
+import { isRtl, makeT } from '../../lib/i18n';
+import { EXTENSION_SERVER, keyHeaders, loadSnapshot, NeedKey, NoAnswer, restoreSession } from '../../lib/snapshot';
 import { readSession, readState, writeSession } from '../state';
 
 const root = createRoot(document.getElementById('root')!);
@@ -37,48 +39,75 @@ async function seed() {
 /**
  * With a Raynlens server that has the accounts on, the panel uses them as the site does. The server says so to the site
  * with a meta in its page, which lib/account.ts reads as it loads: the panel asks the server, and adds the meta itself.
- * The session kept from an earlier log-in then goes with its requests, and the account is read before the app starts.
+ * The session `kept` from an earlier log-in then goes with its requests, and the account is read before the app starts.
  */
-async function connect(): Promise<void> {
+async function connect(kept: string): Promise<void> {
   if (!EXTENSION_SERVER) return;
-  const kept = await readSession().catch(() => '');
   let on: boolean | null = null;
   try {
-    const res = await fetch(`${EXTENSION_SERVER}api/account`, { cache: 'no-store', credentials: 'omit', headers: keyHeaders() });
+    const res = await fetch(`${EXTENSION_SERVER}api/account`, {
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: keyHeaders(),
+      signal: AbortSignal.timeout(10_000),
+    });
     on = res.ok ? true : res.status === 404 ? false : null;
   } catch {
-    // The server does not answer: the panel opens on the data it carries, the session kept for the next time.
+    // The server does not answer: the panel opens on its last lots, the session kept for the next time.
   }
   // A server without accounts: a session kept from before has no use.
   if (on === false && kept) await writeSession('').catch(() => {});
   if (!on) return;
-  const meta = document.createElement('meta');
-  meta.name = 'raynlens:accounts';
-  meta.content = 'on';
-  document.head.append(meta);
+  if (!document.querySelector('meta[name="raynlens:accounts"]')) {
+    const meta = document.createElement('meta');
+    meta.name = 'raynlens:accounts';
+    meta.content = 'on';
+    document.head.append(meta);
+  }
   restoreSession(kept, (token) => void writeSession(token).catch(() => {}));
   const { readAccount } = await import('../../lib/account');
   await readAccount().catch(() => null);
 }
 
-// The data come first: the app's modules read them as they load. So does the account, the session going with the lots.
-Promise.all([seed(), connect()])
-  .then(() => loadSnapshot())
-  .then(() => import('./Panel'))
-  .then(({ PanelApp }) =>
+/** The server did not answer: it is asked again this long after. */
+const AGAIN_MS = 15_000;
+
+/** The data come first: the app's modules read them as they load. So does the account: before the lots when they are asked
+ *  for with its session. */
+async function open(): Promise<void> {
+  try {
+    const kept = EXTENSION_SERVER ? await readSession().catch(() => '') : '';
+    await Promise.all([seed(), connect(kept), kept ? null : loadSnapshot()]);
+    if (kept) await loadSnapshot();
+    const { PanelApp } = await import('./Panel');
     root.render(
       <StrictMode>
         <PanelApp />
       </StrictMode>,
-    ),
-  )
-  .catch((err: unknown) => {
-    console.error(err);
-    root.render(
-      <main className="xp-fail">
-        <h1>Raynlens</h1>
-        <p>The auction data could not be loaded. Close the panel and open it again.</p>
-        <p lang="fr">Les données des enchères n'ont pas pu être chargées. Fermez le panneau et rouvrez-le.</p>
-      </main>,
     );
-  });
+  } catch (err) {
+    console.warn(err);
+    await fail(err);
+    if (err instanceof NoAnswer) window.setTimeout(() => void open(), AGAIN_MS);
+  }
+}
+
+/** Nothing to show: why, in the reader's language. */
+async function fail(err: unknown): Promise<void> {
+  const { lang } = await readState();
+  const t = makeT(lang);
+  const why = err instanceof NoAnswer ? 'x.down' : err instanceof NeedKey ? 'x.outdated' : 'x.broken';
+  root.render(
+    <main className="xp-fail" lang={lang} dir={isRtl(lang) ? 'rtl' : 'ltr'}>
+      <h1 lang="en">Raynlens</h1>
+      <p role="status">{t(why)}</p>
+      {err instanceof NoAnswer && (
+        <button type="button" className="btn btn--line" onClick={() => location.reload()}>
+          {t('x.retry')}
+        </button>
+      )}
+    </main>,
+  );
+}
+
+void open();

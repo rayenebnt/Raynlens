@@ -6,6 +6,7 @@
 import { adviceOf, bidUnread, carOf, declares, hasEnd, isEarlyBid, keyOf, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Car, type Conf, type KmWhy, type Usual } from '../lib/car';
 import { awObjOf } from './aw';
 import { endedNoBid } from '../lib/house';
+import type { Out } from '../lib/late';
 import { bandAt, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
 import type { ForecastUsed, NoValue, Repairs, Snapshot, SnapshotLot } from '../lib/snapshot';
 
@@ -81,6 +82,8 @@ export interface LiteLot {
 export interface Lite {
   /** When the data were collected. */
   at: string;
+  /** The server does not give them now: why, and whether these are its last ones (lib/late.ts). */
+  out?: Out;
   /** The example whose figures everyone sees; '' when it is not among these cars. */
   sample: string;
   /** Without the repairs, which each lot has its own. */
@@ -109,6 +112,9 @@ const lowWhy = ({ valueNotes: notes, ...c }: Pick<Car, 'valueNotes' | 'house' | 
           : notes.includes('high_km')
             ? 'km'
             : 'other';
+
+/** No data to show: the server does not answer, or no longer takes this version of the extension. */
+export const noLots = (out: Exclude<Out, 'old'>): Lite => ({ at: new Date().toISOString(), out, sample: '', bases: [], lots: {}, aw: {} });
 
 /** The estimates of the cars of a page come without a photo sheet, and none of them is the example. */
 export const NO_SHEETS = { width: 0, height: 0, photoWidth: 0, photoHeight: 0 };

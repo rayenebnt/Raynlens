@@ -132,13 +132,15 @@ async function call<R>(path: string, body?: Record<string, unknown>): Promise<R>
   if (!api) throw new AccountError(0, 'network');
   // The site's session is its cookie; the extension's goes in a header, with its access code.
   const credentials: RequestCredentials = EXTENSION_SERVER ? 'omit' : 'same-origin';
+  // The extension opens on its last lots when its server is silent: it does not wait for the account for ever.
+  const signal = EXTENSION_SERVER ? AbortSignal.timeout(20_000) : null;
   let res: Response;
   try {
     res = await fetch(
       `${api}${path}`,
       body === undefined
-        ? { cache: 'no-store', credentials, headers: keyHeaders() }
-        : { method: 'POST', credentials, headers: { 'Content-Type': 'application/json', ...keyHeaders() }, body: JSON.stringify(body) },
+        ? { cache: 'no-store', credentials, headers: keyHeaders(), signal }
+        : { method: 'POST', credentials, headers: { 'Content-Type': 'application/json', ...keyHeaders() }, body: JSON.stringify(body), signal },
     );
   } catch {
     throw new AccountError(0, 'network');

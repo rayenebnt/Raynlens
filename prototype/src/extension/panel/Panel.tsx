@@ -5,6 +5,7 @@ import { ACCOUNTS_ON } from '../../lib/account';
 import { EXTENSION_KEY, EXTENSION_SERVER } from '../../lib/snapshot';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isOpen, isUsual, isValued, mostOf, onSite, stopAt, VALUED, type Band, type Car } from '../../lib/data';
+import { isLate } from '../../lib/late';
 import { useEvery, useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
 import { useHalls } from '../../lib/halls';
@@ -207,6 +208,7 @@ function Panel() {
       </header>
       <DemoBar />
       <main id="main" className="xp-main">
+        <LateNote />
         {mode.kind !== 'bought' && mode.kind !== 'compare' && <Access />}
         <UnlockAs.Provider value={lockNote}>
           <LockSr.Provider value="x.lockSr">
@@ -247,6 +249,26 @@ function Panel() {
       <Dialogs />
       <ToastView />
     </div>
+  );
+}
+
+/** The server not answering for this long: its last lots no longer follow the sales. */
+const SILENT_MS = 20_000;
+
+/** While the Raynlens server does not answer: it does not, and when what the panel shows is from; at once when that is old. */
+function LateNote() {
+  const { t, f } = useApp();
+  const { state, lastBidAt } = useLive();
+  const out = state === 'connecting' || state === 'lost';
+  const now = useEvery(3_000);
+  const [since, setSince] = useState(now);
+  useEffect(() => setSince(Date.now()), [out]);
+  const at = Math.max(DATA_AT, lastBidAt ?? 0);
+  if (!out || now - since < (isLate(at, now) ? 2_000 : SILENT_MS)) return null;
+  return (
+    <p className="xp-late num" role="status">
+      {t('x.late', { date: f.day(at), time: f.time(at) })}
+    </p>
   );
 }
 
@@ -451,36 +473,39 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   );
 }
 
-/** The bid as the page shows it now, and the time left. */
+/** The bid as the page shows it now, and the time left; once closed, the last one. */
 function LiveNow({ car, live }: { car: Car; live: boolean }) {
   const { t, f } = useApp();
   const { state } = useLive();
+  const over = !isOpen(car, useNow());
   return (
     <dl className="livebox">
       <div>
-        <dt className="lbl">{t('car.currentBid')}</dt>
+        <dt className="lbl">{t(over ? 't.last' : 'car.currentBid')}</dt>
         <dd>
           <b className="num">{f.aed(car.bid)}</b>
-          <small className="num">
-            {live ? (
-              <span className="xp-live">
-                <i className="xp-dot" aria-hidden="true" />
-                {t('x.livePage')}
-              </span>
-            ) : state === 'live' ? (
-              t('car.seenLive')
-            ) : (
-              t('car.seenAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })
-            )}
-          </small>
-          <small className="num">{t('car.bidSteps', { n: car.bids, aed: f.aed(car.step) })}</small>
+          {!over && (
+            <small className="num">
+              {live ? (
+                <span className="xp-live">
+                  <i className="xp-dot" aria-hidden="true" />
+                  {t('x.livePage')}
+                </span>
+              ) : state === 'live' ? (
+                t('car.seenLive')
+              ) : (
+                t('car.seenAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })
+              )}
+            </small>
+          )}
+          <small className="num">{over ? t('list.bids', { n: car.bids }) : t('car.bidSteps', { n: car.bids, aed: f.aed(car.step) })}</small>
         </dd>
       </div>
       <div>
-        <dt className="lbl">{t('car.endsIn')}</dt>
+        <dt className="lbl">{t(over ? 't.overLbl' : 'car.endsIn')}</dt>
         <dd>
-          <Countdown endsAt={car.endsAt} className="livebox__cd" />
-          <small className="num">{t('car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
+          {over ? <span className="cd cd--closed livebox__cd">{t('t.over')}</span> : <Countdown endsAt={car.endsAt} className="livebox__cd" />}
+          <small className="num">{t(over ? 't.closedOn' : 'car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
         </dd>
       </div>
     </dl>
@@ -536,12 +561,13 @@ function Unknown() {
  *  show. */
 function PageWait({ house }: { house: House }) {
   const { t } = useApp();
+  const { state } = useLive();
   const [late, setLate] = useState(false);
   useEffect(() => {
     const h = window.setTimeout(() => setLate(true), 5_000);
     return () => window.clearTimeout(h);
   }, []);
-  return late ? <HouseNote house={house}>{t('aq.none')}</HouseNote> : <p className="xp-wait">{t('x.wait')}</p>;
+  return late ? <HouseNote house={house}>{t(state === 'lost' ? 'x.down' : 'aq.none')}</HouseNote> : <p className="xp-wait">{t('x.wait')}</p>;
 }
 
 function HouseNote({ house, children }: { house: House; children: string }) {

@@ -3,9 +3,9 @@
 // lot's page (on Marhaba, its starting price), the verdict in a sentence and three figures at the price the page shows now
 // (max bid, total cost, profit), with a button to the full analysis in the side panel. Both are drawn in shadow roots, so
 // the site's styles and Raynlens's never meet, and the badges let every click through to the site. The figures come from the
-// data inside the extension, and nothing of the page is sent anywhere, but in a house's live room, on Al Qaryah and on PLC
-// Auction. The cars that meet the reader's criteria (« Mes critères ») carry a mark under their badge, and a lot's box says
-// whether it meets them.
+// Raynlens server through the worker (background.ts); while it does not answer, the box says so, and when they are from.
+// Nothing of the page is sent anywhere, but in a house's live room, on Al Qaryah and on PLC Auction. The cars that meet the
+// reader's criteria (« Mes critères ») carry a mark under their badge, and a lot's box says whether it meets them.
 //
 // On Marhaba, the page's address and starting price are all it reads; in its live room, the car on the block (its run
 // number, name and year), the cars listed after it, and the highest bid, never who bids. Which car is on the block and which
@@ -46,6 +46,7 @@ import { AVERAGES } from '../lib/lot';
 import { fcFrom, fcKm, forecastYears } from '../lib/forecast';
 import { houseName, houseShort } from '../lib/house';
 import { hasCriteria, missedOf, type Miss } from '../lib/criteria';
+import { isKept, isLate } from '../lib/late';
 import { isStill, ROLL_MS } from '../lib/fx';
 import { gainOf, nextOf, stepsOf } from '../lib/buys';
 import { gainText, statusText, stepTitle } from '../lib/buy-words';
@@ -61,7 +62,7 @@ const ON_AW = isAwUrl(location.href);
 const ON_AQ = isAqUrl(location.href);
 /** The page is PLC Auction's: read and asked for in the same way (lookPl), the cars in the Emirates only. */
 const ON_PL = isPlUrl(location.href);
-/** The cars of the page are not in the data inside the extension: the server says what they are worth. */
+/** The cars of the page are not in the data of the lots: the server says what they are worth. */
 const ASKS = ON_AQ || ON_PL;
 /** The house whose site this is: the cars of its pages are its own. */
 const HOUSE: House = ON_MH ? 'mh' : ON_AW ? 'aw' : ON_AQ ? 'aq' : ON_PL ? 'pl' : 'ea';
@@ -71,13 +72,16 @@ const awKeyOf = (u: string) => {
   const obj = awObjOf(u);
   return obj ? (lite?.aw?.[obj] ?? null) : null;
 };
+/** A vehicle's page of Al Wataneya while there are no data to know it by: its box says why. */
+const AW_WAIT = 'aw-0';
+const awUnknown = (u: string) => ((lite?.out === 'none' || lite?.out === 'key') && awObjOf(u) ? AW_WAIT : null);
 /** The car an address opens, as the Raynlens data name it; on Al Qaryah and PLC Auction, the car its page was last seen to
  *  be of. */
 const carIdOf = (u: string) =>
   ON_MH
     ? mhLotIdOf(u)
     : ON_AW
-      ? awKeyOf(u)
+      ? (awKeyOf(u) ?? awUnknown(u))
       : ON_AQ
         ? aq.car && aqKey(aq.car.lot)
         : ON_PL
@@ -1238,7 +1242,21 @@ function wonHtml(id: string, lot: LiteLot): string {
 }
 
 const headHtml = (chip: string, band: Band) =>
-  `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip">${bandSvg(band)}${esc(chip)}</span></header>`;
+  `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip">${bandSvg(band)}${esc(chip)}</span></header>${lateHtml()}`;
+
+/** While the Raynlens server does not answer: it does not, and when the figures of the box are from. */
+function lateHtml(): string {
+  const at = lite?.out === 'old' ? Date.parse(lite.at) : NaN;
+  return isLate(at, Date.now()) ? `<p class="late" role="status">${esc(t('x.late', { date: f.day(at), time: f.time(at) }))}</p>` : '';
+}
+
+/** Why there is nothing to say of a car: the server does not answer, or no longer takes this version of the extension; else
+ *  its lot came on sale after the data were collected; on Al Qaryah and PLC Auction, it is not a car. */
+function whyNothing(): string {
+  if (!lite || lite.out) return t(lite?.out === 'key' ? 'x.outdated' : 'x.down');
+  const at = Date.parse(lite.at);
+  return ASKS ? t('aq.none') : t('x.unknown', { date: f.day(at), time: f.time(at) });
+}
 
 /** Under the box's head, with criteria: the car meets them, or which of them it misses. */
 function critHtml(lot: LiteLot, price: number): string {
@@ -1307,10 +1325,7 @@ function boxHtml(id: string, read: LotRead): string {
   let top: string;
   let button = '';
   if (!lot || !m) {
-    // A lot that came on sale after the data were collected; on Al Qaryah and PLC Auction, not a car, or no answer.
-    const at = lite ? Date.parse(lite.at) : Date.now();
-    const why = ASKS ? t('aq.none') : t('x.unknown', { date: f.day(at), time: f.time(at) });
-    top = `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span></header><p class="say">${esc(why)}</p>`;
+    top = `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span></header><p class="say">${esc(whyNothing())}</p>`;
   } else {
     const locked = (m.band !== 'none' || !!lot.usual) && !shows(id);
     top =
@@ -1416,7 +1431,8 @@ function askWorth() {
       lite = d;
       // The toolbar button and the side panel hear of the page again: they now know its cars.
       sent = '';
-    } else if (asked === facts) holds = Date.now() + RETRY_MS;
+    }
+    if ((!d || d.out) && asked === facts) holds = Date.now() + RETRY_MS;
     told = car;
     schedule();
   });
@@ -1729,6 +1745,7 @@ const observer = new MutationObserver((records) => {
 });
 let poll = 0;
 let fresh = 0;
+let soon = 0;
 let tick = 0;
 const LITE: Message = { type: 'rl:lite' };
 
@@ -1749,11 +1766,22 @@ function readLiteAgain() {
     schedule();
     return;
   }
-  void (chrome.runtime.sendMessage(LITE).catch(() => null) as Promise<Lite | null>).then((d) => {
-    if (!alive() || !d) return;
-    lite = d;
+  void askLite().then((d) => {
+    if (!alive()) return;
+    takeLite(d);
     schedule();
   });
+}
+
+const askLite = () => chrome.runtime.sendMessage(LITE).catch(() => null) as Promise<Lite | null>;
+
+/** The data as the worker gives them; it is asked again soon while the server does not answer. */
+function takeLite(d: Lite | null) {
+  // Put to sleep meanwhile, the worker may have lost the last ones: the page keeps its own, as long as it would have.
+  if (d?.out === 'none' && lite && (!lite.out || lite.out === 'old') && isKept(Date.parse(lite.at), Date.now())) lite = { ...lite, out: 'old' };
+  else if (d) lite = d;
+  window.clearTimeout(soon);
+  if (EXTENSION_SERVER && (!d || d.out)) soon = window.setTimeout(readLiteAgain, RETRY_MS);
 }
 
 function onMessage(msg: unknown, _sender: chrome.runtime.MessageSender, reply: (r: unknown) => void) {
@@ -1774,6 +1802,7 @@ function stop() {
   document.removeEventListener('load', schedule, true);
   window.clearInterval(poll);
   window.clearInterval(fresh);
+  window.clearTimeout(soon);
   window.clearInterval(tick);
   window.clearTimeout(pending);
   window.clearTimeout(waiting);
@@ -1811,9 +1840,9 @@ async function start() {
   for (const el of document.querySelectorAll(`[${OWNER}]`)) if (el.getAttribute(OWNER) !== token) el.remove();
   addFonts();
   // The cars of Al Qaryah and PLC Auction are not in the data: those of their pages are asked for as they are looked at.
-  const [data, saved] = await Promise.all([ASKS ? null : (chrome.runtime.sendMessage(LITE).catch(() => null) as Promise<Lite | null>), readState()]);
+  const [data, saved] = await Promise.all([ASKS ? null : askLite(), readState()]);
   if (!alive()) return;
-  lite = data;
+  if (!ASKS) takeLite(data);
   setState(saved);
   chrome.storage.onChanged.addListener(onStorage);
   // Al Qaryah's site gives a card its photo by a new address of the same image.

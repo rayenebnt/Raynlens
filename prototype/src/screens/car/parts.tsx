@@ -238,6 +238,7 @@ export function WhenWon({ car }: { car: Car }) {
 export function LiveBox({ car }: { car: Car }) {
   const { t, f } = useApp();
   const { state } = useLive();
+  const now = useNow();
   const gone = GONE.has(car.id);
   if (car.hall)
     return (
@@ -269,24 +270,35 @@ export function LiveBox({ car }: { car: Car }) {
         </div>
       </dl>
     );
+  // Closed, its last bid stays: no price of now any more, nor time left.
+  const over = !isOpen(car, now);
   return (
     <>
       <dl className="livebox">
         <div>
-          <dt className="lbl">{t('car.currentBid')}</dt>
+          <dt className="lbl">{t(over ? 't.last' : 'car.currentBid')}</dt>
           <dd>
             <BidAmount car={car} className="num" />
             <small className="num">
-              {t('car.bidSteps', { n: car.bids, aed: f.aed(car.step) })} ·{' '}
-              {state === 'live' ? t('car.seenLive') : t('car.seenAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}
+              {over
+                ? t('list.bids', { n: car.bids })
+                : `${t('car.bidSteps', { n: car.bids, aed: f.aed(car.step) })} · ${state === 'live' ? t('car.seenLive') : t('car.seenAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}`}
             </small>
           </dd>
         </div>
         <div>
-          <dt className="lbl">{t('car.endsIn')}</dt>
+          <dt className="lbl">{t(over && !gone ? 't.overLbl' : 'car.endsIn')}</dt>
           <dd>
-            {gone ? <span className="cd cd--closed livebox__cd">—</span> : <Countdown endsAt={car.endsAt} className="livebox__cd" />}
-            <small className="num">{gone ? t('car.gone', { house: houseName(car.house, t) }) : t('car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}</small>
+            {gone ? (
+              <span className="cd cd--closed livebox__cd">—</span>
+            ) : over ? (
+              <span className="cd cd--closed livebox__cd">{t('t.over')}</span>
+            ) : (
+              <Countdown endsAt={car.endsAt} className="livebox__cd" />
+            )}
+            <small className="num">
+              {gone ? t('car.gone', { house: houseName(car.house, t) }) : t(over ? 't.closedOn' : 'car.endsAt', { day: f.day(car.endsAt), time: f.time(car.endsAt) })}
+            </small>
           </dd>
         </div>
       </dl>
@@ -1442,7 +1454,7 @@ export function Breakdown({ car, math = true }: { car: Valued; math?: boolean })
                   </dd>
                 </div>
                 <div>
-                  <dt>− {t(car.fixed ? (atMax ? 'pl.max' : 'pl.fixed') : atMax ? 'm.maxBid' : car.hall ? priceKey(car) : 'm.bid')}</dt>
+                  <dt>− {t(car.fixed ? (atMax ? 'pl.max' : 'pl.fixed') : atMax ? 'm.maxBid' : car.hall ? priceKey(car) : isOpen(car, Date.now()) ? 'm.bid' : 't.last')}</dt>
                   <dd>{atMax ? <Hide>{f.aed(-price)}</Hide> : f.aed(-price)}</dd>
                 </div>
                 <div>

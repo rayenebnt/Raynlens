@@ -245,7 +245,7 @@ npm run build:ext
 
 Le résultat est le dossier `prototype/dist-extension/` et son archive `prototype/dist-extension.zip`. Pour l'installer : ouvrir `chrome://extensions`, activer le mode développeur, cliquer « Charger l'extension non empaquetée » et choisir ce dossier (ou celui tiré de l'archive). Après un nouveau `npm run snapshot`, refaire `npm run build:ext` puis recharger l'extension.
 
-Avec le serveur Raynlens, `RAYNLENS_SERVER=https://… npm run build:ext` construit une extension qui lit ses données sur le serveur : les badges relisent les voitures au plus une fois par minute, le panneau suit la vente en direct, et l'extension garde ses propres données si le serveur ne répond pas (voir [`server/README.md`](server/README.md)).
+Avec le serveur Raynlens, `RAYNLENS_SERVER=https://… npm run build:ext` construit une extension qui lit ses données sur le serveur : les badges relisent les voitures au plus une fois par minute, le panneau suit la vente en direct, et l'extension montre ses derniers chiffres reçus, avec leur heure, si le serveur ne répond pas (voir [`server/README.md`](server/README.md)).
 
 Le code :
 

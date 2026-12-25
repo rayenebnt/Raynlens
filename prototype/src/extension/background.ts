@@ -1,15 +1,16 @@
 /// <reference types="chrome" />
 // The extension's service worker. It opens the side panel from the toolbar button, hands the content script the compact
-// data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and marks the toolbar button with the open lot's verdict. The data come from the Raynlens server when
-// the extension was built for one (RAYNLENS_SERVER), else from those it carries. On the pages of Al Qaryah and PLC Auction,
-// the server is sent the facts of the cars they show, says what they are worth and keeps them (aq-store.ts, pl-store.ts), with
-// their photos (Al Qaryah's by their address; PLC Auction's as small copies, pl-photos.ts).
+// data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and marks the toolbar button with the open lot's
+// verdict. The data come from the Raynlens server when the extension was built for one (RAYNLENS_SERVER), its last ones for
+// a day while it does not answer (lib/late.ts); without a server, from those the extension carries. On the pages of Al
+// Qaryah and PLC Auction, the server is sent the facts of the cars they show, says what they are worth and keeps them
+// (aq-store.ts, pl-store.ts), with their photos (Al Qaryah's by their address; PLC Auction's as small copies, pl-photos.ts).
 // In a house's live room, the server is told which car is on the block, the highest bid on it, whether the hall's light is
 // green, the next ones and the sale's pauses, for its site to follow the hall (hall.ts); as a sale in the hall starts, a
-// notification leads to that room (reminder.ts). On dubizzle and YallaMotor, the server is sent what the ads of the open page say of their cars (ads.ts), to
-// compare the auctions' cars with them; once the reader asks for those missing in one click, the pages open one after the other in
-// tabs of their own (gatherer.ts). Nothing about the reader leaves the browser: neither which lots of the sale they look at,
-// nor anything a site's page says of them.
+// notification leads to that room (reminder.ts). On dubizzle and YallaMotor, the server is sent what the ads of the open
+// page say of their cars (ads.ts), to compare the auctions' cars with them; once the reader asks for those missing in one
+// click, the pages open one after the other in tabs of their own (gatherer.ts). Nothing about the reader leaves the browser:
+// neither which lots of the sale they look at, nor anything a site's page says of them.
 
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
@@ -22,14 +23,15 @@ import * as plStore from './pl-store';
 import { sendPhotos } from './pl-photos';
 import type { HallBlock } from './hall';
 import type { Estimated } from './estimates';
-import { liteOf, liteOfLots, markOn, type Lite } from './lite';
+import { liteOf, liteOfLots, markOn, noLots, type Lite } from './lite';
 import { askOf, ASK_KEY, isMessage, type HallBid, type PageInfo } from './messages';
 import { accountNow } from './account-now';
 import { readSession } from './keep';
 import { followed, startReminder } from './reminder';
 import { gather, gathered, startGatherer } from './gatherer';
 import { keyOf, type Band } from '../lib/car';
-import { EXTENSION_SERVER, keyHeaders, type Snapshot } from '../lib/snapshot';
+import { isKept } from '../lib/late';
+import { EXTENSION_SERVER, keyHeaders, NeedKey, readServer, type Snapshot } from '../lib/snapshot';
 
 // The toolbar button opens the panel beside the page.
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -51,24 +53,42 @@ async function runOn(pages: string[], file: string) {
 
 /** The server's lots are read again at most this often; the bids of an open page come from the page itself. */
 const FRESH_MS = 60_000;
+/** Sooner while it does not answer. */
+const DOWN_MS = 20_000;
 
-/** The lots, as the server gives them to the account logged in from the side panel (`token`), or to a visitor. */
-async function readLots(token: string): Promise<Snapshot> {
-  if (EXTENSION_SERVER) {
-    try {
-      const headers = { ...keyHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
-      // The server says when its lots have not changed (ETag): the browser then keeps its copy.
-      const res = await fetch(`${EXTENSION_SERVER}api/lots`, { cache: 'no-cache', credentials: 'omit', headers });
-      if (res.ok) {
-        const snap = (await res.json()) as Snapshot;
-        return token ? await withAccount(snap, headers) : snap;
-      }
-    } catch {
-      // The server does not answer: the data the extension carries, for now.
-    }
+/**
+ * The lots, as the server gives them to the account logged in from the side panel (`token`), or to a visitor. While it does
+ * not answer: the last ones it gave, to this worker (`last`) or in the browser's copy, and that they are (Lite.out).
+ */
+async function readLots(token: string, last: Promise<Lite> | null): Promise<Lite> {
+  if (!EXTENSION_SERVER) return liteOf((await (await fetch(chrome.runtime.getURL('data/lots.json'))).json()) as Snapshot);
+  const headers = { ...keyHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
+  try {
+    const { snap, old } = await readServer(headers, !last);
+    if (old) return await keepLast({ ...liteOf(snap), out: 'old' }, token);
+    return liteOf(token ? await withAccount(snap, headers) : snap);
+  } catch (err) {
+    if (err instanceof NeedKey) return noLots('key');
+    const had = (await last?.catch(() => null)) ?? null;
+    const lots = had && (!had.out || had.out === 'old') ? had : await lastKept(token);
+    return lots && isKept(Date.parse(lots.at), Date.now()) ? keepLast({ ...lots, out: 'old' }, token) : noLots('none');
   }
-  const res = await fetch(chrome.runtime.getURL('data/lots.json'));
-  return (await res.json()) as Snapshot;
+}
+
+/** The last lots of a server that stopped answering, for this worker's next start: the browser puts it to sleep meanwhile,
+ *  and may have thrown its own copy of the answer away (readServer). */
+const LAST_KEY = 'rl.last';
+let keptAt = '';
+async function keepLast(lots: Lite, token: string): Promise<Lite> {
+  if (keptAt !== lots.at) {
+    keptAt = lots.at;
+    await chrome.storage.session.set({ [LAST_KEY]: { token, lots } }).catch(() => {});
+  }
+  return lots;
+}
+async function lastKept(token: string): Promise<Lite | null> {
+  const v = ((await chrome.storage.session.get(LAST_KEY).catch(() => ({}))) as Record<string, { token: string; lots: Lite } | undefined>)[LAST_KEY];
+  return v?.token === token ? v.lots : null;
 }
 
 /** With an account: the car of its free analysis comes whole, and the marks follow the plan the server knows (accountNow). */
@@ -77,24 +97,22 @@ async function withAccount(snap: Snapshot, headers: Record<string, string>): Pro
   return open ? { ...snap, lots: snap.lots.map((l) => (keyOf(l) === keyOf(open) ? open : l)) } : snap;
 }
 
-let lite: { at: number; token: string; data: Promise<Lite> } | null = null;
+let lite: { until: number; token: string; data: Promise<Lite> } | null = null;
 /**
- * The compact data of the lots: from the server when there is one, read again after a minute or for another account;
- * else those carried.
+ * The compact data of the lots: from the server when there is one, read again after a minute (sooner when it did not answer)
+ * or for another account; else those carried.
  */
 async function getLite(): Promise<Lite> {
   const token = EXTENSION_SERVER ? await readSession().catch(() => '') : '';
-  const kept = lite;
-  if (kept && kept.token === token && (!EXTENSION_SERVER || Date.now() - kept.at < FRESH_MS)) return kept.data;
-  const read = readLots(token).then(liteOf);
-  // Nothing read: the last data of the same account stay, if any, and the next question tries again.
-  const same = kept?.token === token ? kept : null;
-  const data = same ? read.catch(() => same.data) : read;
-  lite = { at: Date.now(), token, data };
-  read.catch(() => {
-    if (lite?.data === data) lite = same ? { at: 0, token, data: same.data } : null;
-  });
-  return data;
+  const kept = lite?.token === token ? lite : null;
+  if (kept && (!EXTENSION_SERVER || Date.now() < kept.until)) return kept.data;
+  const mine = { until: Date.now() + FRESH_MS, token, data: readLots(token, kept?.data ?? null) };
+  lite = mine;
+  const soon = (d?: Lite) => {
+    if (!d || d.out) mine.until = Date.now() + DOWN_MS;
+  };
+  mine.data.then(soon, () => soon());
+  return mine.data;
 }
 
 /** Tells the server which car is on each block of a live room, and its highest bid; true once it heard. A room of a sale the
@@ -153,7 +171,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     const found: Promise<Estimated | null> = msg.house === 'pl' ? plStore.estimated(msg.cars) : aqStore.estimated(msg.cars, msg.again === true);
     found.then(
       (e) => {
-        reply(e && { ...liteOfLots(e.lots), ...(e.pics ? { pics: e.pics } : {}) });
+        reply(e && { ...liteOfLots(e.lots, new Date(e.at)), ...(e.pics ? { pics: e.pics } : {}), ...(e.out ? { out: e.out } : {}) });
         const shown = msg.house === 'pl' ? (msg.photos ?? {}) : {};
         sendPhotos((e?.wants ?? []).flatMap((l) => (l.ref && shown[l.ref] ? [{ id: l.id, url: shown[l.ref]! }] : [])));
       },

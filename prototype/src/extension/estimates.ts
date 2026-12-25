@@ -7,6 +7,7 @@
 import { accountNow } from './account-now';
 import { readSession } from './keep';
 import { keyOf } from '../lib/car';
+import { isKept, type Out } from '../lib/late';
 import { EXTENSION_SERVER, keyHeaders, type SnapshotLot } from '../lib/snapshot';
 
 /** The cars of a house, as its pages show them. */
@@ -69,7 +70,8 @@ interface Answer {
   wants?: number[];
 }
 
-async function ask(request: unknown, headers: Record<string, string>): Promise<Answer | null> {
+/** The server's answer; without one, why: it does not answer, or no longer takes this version of the extension. */
+async function ask(request: unknown, headers: Record<string, string>): Promise<Answer | Exclude<Out, 'old'>> {
   try {
     const res = await fetch(`${EXTENSION_SERVER}api/estimate`, {
       method: 'POST',
@@ -79,20 +81,24 @@ async function ask(request: unknown, headers: Record<string, string>): Promise<A
       body: JSON.stringify(request),
       signal: AbortSignal.timeout(20_000),
     });
-    return res.ok ? ((await res.json()) as Answer) : null;
+    return res.ok ? ((await res.json()) as Answer) : res.status === 401 ? 'key' : 'none';
   } catch {
-    return null;
+    return 'none';
   }
 }
 
 /** Cars as estimated: their lots, and those the Raynlens site has a photo of, by key; null when the server does not say.
- *  `wants`: the lots it wants a photo of. */
+ *  `wants`: the lots it wants a photo of. `at`: when the first of them was estimated (a page's own car comes first). `out`:
+ *  the server did not give them now, these are the last it gave, if any (lib/late.ts). */
 export interface Estimated {
   lots: SnapshotLot[];
   pics: string[] | null;
   wants: SnapshotLot[];
+  at: number;
+  out?: Out;
 }
 const answerOf = (of: (Kept | undefined)[]): Estimated => ({
+  at: of.find((k) => k)?.at ?? Date.now(),
   lots: of.flatMap((k) => k?.lot ?? []),
   pics: of.some((k) => k?.pic !== undefined) ? of.flatMap((k) => (k?.pic && k.lot ? [keyOf(k.lot)] : [])) : null,
   wants: of.flatMap((k) => (k?.want && k.lot) || []),
@@ -122,11 +128,15 @@ export function estimates<Seen>(kind: Kind<Seen>) {
     const lacks = (c: (typeof all)[number]) => c.had?.pic === false && !!kind.hasPhoto?.(c.seen);
     const due = all.filter((c) => !c.had || c.had.facts !== c.facts || now - c.had.at > FRESH_MS || (again && lacks(c)));
     const next: Record<string, Kept> = { ...kept };
+    let out: Exclude<Out, 'old'> | null = null;
     for (let i = 0; i < due.length; i += AT_ONCE) {
       const some = due.slice(i, i + AT_ONCE);
       const answer = await ask({ ...kind.with, cars: some.map((c) => c.seen) }, headers);
-      // No answer: what was known of these cars, if anything, holds.
-      if (!answer) break;
+      // No answer: what was known of these cars, if anything, holds a while.
+      if (typeof answer === 'string') {
+        out = answer;
+        break;
+      }
       const lots = new Map(answer.lots.map((l) => [kind.lotName(l), l]));
       const pics = kind.hasPhoto && answer.photos && new Set(answer.photos);
       const wants = new Set(answer.wants);
@@ -145,15 +155,17 @@ export function estimates<Seen>(kind: Kind<Seen>) {
       const store: Store = { who, cars: Object.fromEntries(Object.entries(next).slice(-KEEP)) };
       await chrome.storage.session.set({ [kind.store]: store }).catch(() => {});
     }
-    return known.some(({ k }) => k) ? answerOf(known.map(({ k }) => k)) : null;
+    if (!out) return known.some(({ k }) => k) ? answerOf(known.map(({ k }) => k)) : null;
+    const held = out === 'key' ? [] : known.map(({ k }) => (k && isKept(k.at, now) ? k : undefined));
+    return { ...answerOf(held), out: held.some((k) => k) ? 'old' : out };
   }
 
   let turn: Promise<unknown> = Promise.resolve();
   return {
     /**
-     * What these cars are worth, as lots of the data (what is not a car left out); null when nothing is known of them: no
-     * server to ask, or no answer. One page of cars after another: two tabs never write over each other's. `again`: the
-     * photos its site lacks are sent once more, however recently they were.
+     * What these cars are worth, as lots of the data (what is not a car left out); null without a server to ask. When it does
+     * not answer, what it last said of them, and that it does not. One page of cars after another: two tabs never write over
+     * each other's. `again`: the photos its site lacks are sent once more, however recently they were.
      */
     estimated(cars: Seen[], again = false): Promise<Estimated | null> {
       const mine = turn.then(() => estimate(cars, again));

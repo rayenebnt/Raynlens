@@ -360,6 +360,16 @@ svg {
 [dir='rtl'] .won__go .next {
   transform: scaleX(-1);
 }
+/* The Raynlens server does not answer: when the figures are from. */
+.late {
+  padding: 8px 10px;
+  border: 1px solid var(--fair-line);
+  border-radius: 4px;
+  background: var(--fair-bg);
+  color: var(--fair);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
 /* The verdict in a sentence, as on the site; above the max bid, a red stop. */
 .say {
   font-size: 14.5px;

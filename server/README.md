@@ -98,7 +98,7 @@ Les comptes s'allument seuls quand ces variables sont là : `STRIPE_SECRET_KEY`,
 
 ## L'extension
 
-Construite avec l'adresse du serveur, l'extension lit ses voitures sur le serveur : les badges sur Emirates Auction relisent les données au plus une fois par minute (l'enchère d'une page ouverte vient toujours de la page elle-même), et le panneau latéral suit les changements en direct. Si le serveur ne répond pas, elle garde les données qu'elle contient.
+Construite avec l'adresse du serveur, l'extension lit ses voitures sur le serveur : les badges sur Emirates Auction relisent les données au plus une fois par minute (l'enchère d'une page ouverte vient toujours de la page elle-même), et le panneau latéral suit les changements en direct. Elle n'emporte aucune donnée avec elle. Si le serveur ne répond pas, elle montre les derniers chiffres reçus, dit de quand ils datent dès qu'ils ont plus de dix minutes, et n'en montre plus aucun au bout d'un jour (`prototype/src/lib/late.ts`) ; elle redemande toute seule. Si le serveur refuse son code d'accès, elle demande d'installer la nouvelle version.
 
 ```bash
 cd prototype && RAYNLENS_SERVER=https://serveur.exemple RAYNLENS_KEY=CODE npm run build:ext

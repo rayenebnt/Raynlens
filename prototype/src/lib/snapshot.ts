@@ -2,6 +2,7 @@
 // from the file the collector's `npm run snapshot` writes beside the prototype (public/data/lots.json). Their shape is in
 // lib/lot.ts. The page reads them once, before the app starts; lib/live.ts then follows the changes.
 
+import { isKept } from './late';
 import type { Snapshot } from './lot';
 
 export * from './lot';
@@ -41,8 +42,11 @@ export const keyHeaders = (): Record<string, string> => ({
 export const keyParam = () =>
   (EXTENSION_KEY ? `&key=${encodeURIComponent(EXTENSION_KEY)}` : '') + (session ? `&session=${encodeURIComponent(session)}` : '');
 
-/** The server asks for the access code (it answered 401): the site shows where to type it in (main.tsx). */
+/** The server asks for the access code (it answered 401): the site shows where to type it in (main.tsx); the extension, that
+ *  a newer version is to be installed. */
 export class NeedKey extends Error {}
+/** The extension's server does not answer, and the browser keeps no recent copy of its last answer. */
+export class NoAnswer extends Error {}
 
 /**
  * The Raynlens server's API: on the site, when the server serves the page (it says so in a meta); in the extension's
@@ -54,29 +58,74 @@ export function apiBase(): string | null {
   return EXTENSION_SERVER ? `${EXTENSION_SERVER}api/` : null;
 }
 
-async function read(url: string, headers: Record<string, string> = {}): Promise<Snapshot> {
-  const res = await fetch(url, { cache: 'no-cache', headers });
-  if (res.status === 401) throw new NeedKey(`${url}: the access code is missing or wrong`);
-  if (!res.ok) throw new Error(`${url}: ${res.status}`);
-  return (await res.json()) as Snapshot;
+/** The extension waits this long for its server's answer to begin: with no word by then, it is not coming. */
+const SILENT_MS = 10_000;
+/** And this long for the whole of it: the browser puts the extension's worker to sleep soon after. */
+const PATIENCE_MS = 25_000;
+
+/** The answer to a request, as `take` reads it: within those limits for the extension. */
+async function ask<R>(url: string, init: RequestInit, take: (res: Response) => Promise<R>): Promise<R> {
+  if (!EXTENSION_SERVER) return take(await fetch(url, init));
+  const stop = new AbortController();
+  const begins = setTimeout(() => stop.abort(), SILENT_MS);
+  const ends = setTimeout(() => stop.abort(), PATIENCE_MS);
+  try {
+    const res = await fetch(url, { ...init, signal: stop.signal });
+    clearTimeout(begins);
+    return await take(res);
+  } finally {
+    clearTimeout(begins);
+    clearTimeout(ends);
+  }
 }
+
+// The server says when its lots have not changed (ETag): the browser then keeps its copy.
+const read = (url: string, headers: Record<string, string> = {}): Promise<Snapshot> =>
+  ask(url, { cache: 'no-cache', headers }, async (res) => {
+    if (res.status === 401) throw new NeedKey(`${url}: the access code is missing or wrong`);
+    if (!res.ok) throw new Error(`${url}: ${res.status}`);
+    return (await res.json()) as Snapshot;
+  });
 
 /** The lots from the server now, with the number of the last change they include. */
 export const readLive = (api: string) => read(`${api}lots`, keyHeaders());
 
 /**
+ * The lots for the extension, from its server: now, or while it does not answer, as it last gave them, in the browser's copy
+ * of that answer, when it is recent enough (lib/late.ts). `copy`: whether that copy is wanted.
+ */
+export async function readServer(headers: Record<string, string>, copy = true): Promise<{ snap: Snapshot; old: boolean }> {
+  const url = `${EXTENSION_SERVER}api/lots`;
+  // Whatever its age, and before the server is asked: the browser throws its copy away with a request that is given up.
+  const spare = copy ? ask(url, { cache: 'force-cache', headers }, (res) => (res.ok ? res.text() : Promise.resolve(''))).catch(() => '') : '';
+  try {
+    return { snap: await read(url, headers), old: false };
+  } catch (err) {
+    if (err instanceof NeedKey) throw err;
+    const text = await spare;
+    const snap = text ? (JSON.parse(text) as Snapshot) : null;
+    if (!snap || !isKept(Date.parse(snap.at), Date.now())) throw new NoAnswer(`${url}: ${String(err)}`);
+    return { snap, old: true };
+  }
+}
+
+/**
  * Fetches the data once. The app's modules read them when they load, so this runs first. From the server when there is
- * one; if it does not answer, from the file beside the page, which the server serves too. When the server asks for its
- * access code, the site says so (NeedKey); the extension's panel reads the data it carries.
+ * one; on the site, if it does not answer, from the file beside the page, which the server serves too. When the server asks
+ * for its access code, or the extension's gives nothing, the page says so (NeedKey, NoAnswer).
  */
 export async function loadSnapshot(): Promise<Snapshot> {
+  if (EXTENSION_SERVER) {
+    loaded = (await readServer(keyHeaders())).snap;
+    return loaded;
+  }
   const api = apiBase();
   if (api) {
     try {
       loaded = await readLive(api);
       return loaded;
     } catch (err) {
-      if (err instanceof NeedKey && !EXTENSION_SERVER) throw err;
+      if (err instanceof NeedKey) throw err;
       console.warn('Raynlens: the server did not give the lots, the page reads its own file.', err);
     }
   }

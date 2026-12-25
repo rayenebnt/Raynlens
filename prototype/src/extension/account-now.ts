@@ -31,7 +31,7 @@ export function accountNow(headers: Record<string, string>): Promise<AccountNow 
 
 async function read(headers: Record<string, string>): Promise<AccountNow | null> {
   try {
-    const res = await fetch(`${EXTENSION_SERVER}api/account`, { cache: 'no-store', credentials: 'omit', headers });
+    const res = await fetch(`${EXTENSION_SERVER}api/account`, { cache: 'no-store', credentials: 'omit', headers, signal: AbortSignal.timeout(10_000) });
     if (!res.ok) return null;
     const r = (await res.json()) as { account: { plan: Plan; freeCar: string | null } | null; lot?: SnapshotLot | null };
     if (!r.account) await writeSession('');

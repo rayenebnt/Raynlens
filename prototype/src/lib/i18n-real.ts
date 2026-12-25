@@ -237,6 +237,12 @@ export const EN_R = {
   'car.gone': 'This lot has left the sale on {house}.',
   'cal.live': 'From the cars listed on Emirates Auction, Marhaba, Al Wataneya, Al Qaryah and PLC Auction now. New cars come in every day.',
   'x.dataLive': 'Data followed live by the Raynlens server.',
+  // The server does not answer: its last figures and when they are from; or none, and why.
+  'x.late': 'Raynlens is not answering. These figures are from {date} at {time}, UAE time.',
+  'x.down': 'Raynlens is not answering. Trying again in a moment.',
+  'x.outdated': 'This version of the extension no longer works. Install the new one from the Raynlens site.',
+  'x.broken': 'The auction data could not be loaded. Close the panel and open it again.',
+  'x.retry': 'Try again',
   'x.unknownLive': 'This lot is not in the Raynlens data yet: it will appear once the server has read it.',
 } as const;
 
@@ -480,5 +486,10 @@ export const FR_R: Record<RKey, string> = {
   'car.gone': 'Ce lot a quitté la vente sur {house}.',
   'cal.live': "D'après les voitures en vente en ce moment sur Emirates Auction, Marhaba, Al Wataneya, Al Qaryah et PLC Auction. De nouvelles voitures arrivent chaque jour.",
   'x.dataLive': 'Données suivies en direct par le serveur Raynlens.',
+  'x.late': 'Raynlens ne répond pas. Ces chiffres datent du {date} à {time}, heure des Émirats.',
+  'x.down': 'Raynlens ne répond pas. Nouvel essai dans un instant.',
+  'x.outdated': "Cette version de l'extension ne marche plus. Installez la nouvelle depuis le site Raynlens.",
+  'x.broken': "Les données des enchères n'ont pas pu être chargées. Fermez le panneau et rouvrez-le.",
+  'x.retry': 'Réessayer',
   'x.unknownLive': "Ce lot n'est pas encore dans les données de Raynlens : il apparaîtra dès que le serveur l'aura lu.",
 };

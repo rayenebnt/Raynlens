@@ -1,10 +1,10 @@
 // Builds the browser extension (Chrome, Edge, Brave, Opera) into dist-extension/, and packs it as dist-extension.zip:
 //   npm run build:ext                                        the extension reads the data it carries
-//   RAYNLENS_SERVER=https://… npm run build:ext              it reads the Raynlens server's, live (../server)
+//   RAYNLENS_SERVER=https://… npm run build:ext              it reads the Raynlens server's, live (../server), and carries none
 //   … RAYNLENS_KEY=… npm run build:ext                       with the server's access code, which it sends
 // Four builds share the site's code: the side panel (a React page), the content script of the auction houses' pages, that of
-// dubizzle's and YallaMotor's (each one classic script, its styles inside) and the service worker. The collected data and Rubik come along: without a server, or when it does not
-// answer, the extension reads those.
+// dubizzle's and YallaMotor's (each one classic script, its styles inside) and the service worker. Rubik comes along; the
+// collected data too, without a server: with one, old data would show as if they were today's when it does not answer.
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
 import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -17,13 +17,6 @@ const src = path.join(root, 'src/extension');
 const out = path.join(root, 'dist-extension');
 const zip = path.join(root, 'dist-extension.zip');
 const data = path.join(root, 'public/data/lots.json');
-
-try {
-  await stat(data);
-} catch {
-  console.error('public/data/lots.json is missing: run the collector first (npm run snapshot in ../collector).');
-  process.exit(1);
-}
 
 /** The server's address, as the code reads it (src/env.d.ts): https, or http on this computer for a trial. */
 function serverOf(raw) {
@@ -47,6 +40,14 @@ const key = (process.env.RAYNLENS_KEY ?? '').trim();
 if (key && !server) {
   console.error('RAYNLENS_KEY goes with RAYNLENS_SERVER: the code of which server?');
   process.exit(1);
+}
+if (!server) {
+  try {
+    await stat(data);
+  } catch {
+    console.error('public/data/lots.json is missing: run the collector first (npm run snapshot in ../collector).');
+    process.exit(1);
+  }
 }
 
 await rm(out, { recursive: true, force: true });
@@ -99,9 +100,11 @@ await build({
   },
 });
 
-// The data the analysis rests on, and the fonts of the marks drawn on Emirates Auction.
-await mkdir(path.join(out, 'data'), { recursive: true });
-await cp(data, path.join(out, 'data/lots.json'));
+// The data the analysis rests on, without a server to read them from, and the fonts of the marks drawn on Emirates Auction.
+if (!server) {
+  await mkdir(path.join(out, 'data'), { recursive: true });
+  await cp(data, path.join(out, 'data/lots.json'));
+}
 await mkdir(path.join(out, 'fonts'), { recursive: true });
 for (const subset of ['latin', 'arabic']) {
   for (const weight of [400, 500, 600]) {

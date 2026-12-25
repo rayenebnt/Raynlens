@@ -169,7 +169,7 @@ export const EN_H = {
   // The extension on Al Qaryah's site: Raynlens knows its cars from the pages opened with it.
   'aq.go': 'Open Al Qaryah Auctions',
   'aq.open': 'Open a list of cars or a car on {house}: its figures show here.',
-  'aq.none': 'No estimate: Raynlens only values cars, or its server is not answering. Reload the page to try again.',
+  'aq.none': 'No estimate: Raynlens only values cars.',
   // The photos of a whole sale, added from the page of one of its cars
   'aq.ph.have': `Photos on Raynlens: {n}${NB}of${NB}{of}`,
   'aq.ph.add': 'Add the photos',
@@ -379,7 +379,7 @@ export const FR_H: Record<HKey, string> = {
   'mh.listed': "Vue dans la liste de {house} seulement, qui ne donne que son dommage principal : elle peut en avoir d'autres. Voyez-la avant d'enchérir.",
   'aq.go': 'Ouvrir Al Qaryah Auctions',
   'aq.open': "Ouvrez une liste de voitures ou une voiture sur {house} : l'analyse s'affiche ici.",
-  'aq.none': "Pas d'estimation : Raynlens n'estime que les voitures, ou son serveur ne répond pas. Rechargez la page pour réessayer.",
+  'aq.none': "Pas d'estimation : Raynlens n'estime que les voitures.",
   'aq.ph.have': `Photos sur Raynlens${NB}: {n}${NB}sur${NB}{of}`,
   'aq.ph.add': 'Ajouter les photos',
   'aq.ph.on': 'Ajout des photos en cours…',
