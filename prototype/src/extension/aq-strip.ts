@@ -1,6 +1,7 @@
 // The strip of cars at the foot of an Al Qaryah car's page: the others of its sale, a few at a time. The site loads the photo
 // of a card once it comes into view, and the strip's arrows bring them group after group. When the reader asks for the sale's
-// photos (content.ts addPhotos), each group is brought into view in turn, as the arrows would, until its photos are there.
+// photos (content.ts addPhotos), each group with one still to add is brought into view in turn, as the arrows would, until it
+// is there.
 
 import { aqPhotoOf } from './aq';
 
@@ -29,40 +30,29 @@ const isInView = (img: HTMLImageElement) => {
 
 const pause = (ms: number) => new Promise<void>((done) => window.setTimeout(done, ms));
 
-/** How long a group waits for its photos, ms. The time its tab is hidden does not count: nothing loads then. */
-const WAIT_MS = 4_000;
+/** How long a group waits for its photos, ms: the first time it is shown, then once more. Those of a slow site come while the
+ *  next groups show. */
+const WAITS_MS = [1_500, 4_000];
 const LOOK_MS = 60;
-/** So many groups in a row without a single photo: the site gives none for now. */
-const EMPTY = 3;
+/** Not a single photo came in so long: the site gives none for now. */
+const NONE_MS = 12_000;
 
-/** Brings the photos of the group shown into view until they are there; false when none came. */
-async function wait(group: HTMLElement, stopped: () => boolean): Promise<boolean> {
-  const images = picturesOf(group);
-  let left = WAIT_MS;
-  let last = performance.now();
-  for (const img of images) {
-    while (!isSettled(img) && left > 0 && group.isConnected && !stopped()) {
-      // A narrow window stacks a group's cars: those below come into view in their turn. The event is for a loader that looks
-      // at what is in view only when the page moves.
-      if (!document.hidden) {
-        if (!isInView(img)) img.scrollIntoView({ block: 'center', behavior: 'instant' });
-        window.dispatchEvent(new Event('scroll'));
-      }
-      await pause(LOOK_MS);
-      const now = performance.now();
-      if (!document.hidden) left -= Math.min(now - last, 500);
-      last = now;
-    }
-  }
-  return images.some(isSettled);
+export interface Pass {
+  /** Whether the photo of this image is still to add. */
+  wanted: (img: HTMLImageElement) => boolean;
+  /** So many groups are done, of so many. */
+  step: (done: number, of: number) => void;
+  /** The reader had enough. */
+  stopped: () => boolean;
+  /** They went to another page, which is left as it is. */
+  left: () => boolean;
 }
 
 /**
- * Goes once through the strip, then puts it and the page back where they were. `step`: a group is done, of so many;
- * `stopped`: the reader had enough; `left`: they went to another page, which is left as it is. False when the site gave no
- * photo, group after group.
+ * Goes through the groups of the strip with a photo still to add, then once more through those where it did not come; then
+ * puts the strip and the page back where they were. False when the site gave no photo at all.
  */
-export async function passStrip(o: { step: (done: number, of: number) => void; stopped: () => boolean; left: () => boolean }): Promise<boolean> {
+export async function passStrip(o: Pass): Promise<boolean> {
   const from = { left: window.scrollX, top: window.scrollY, behavior: 'instant' as const };
   const over = () => o.stopped() || o.left();
   // An arrow just clicked: the strip ends its move first.
@@ -70,27 +60,68 @@ export async function passStrip(o: { step: (done: number, of: number) => void; s
   let groups = groupsOf(document);
   const first = Math.max(0, groups.findIndex((g) => g.classList.contains('active')));
   groups[first]?.scrollIntoView({ block: 'center', behavior: 'instant' });
-  let empty = 0;
-  let again = 0;
-  for (let at = 0; at < groups.length && empty < EMPTY && !over(); ) {
-    const group = groups[at];
-    if (!picturesOf(group).every(isSettled)) {
-      show(groups, at);
-      empty = (await wait(group, over)) ? 0 : empty + 1;
-      groups = groupsOf(document);
-      // The site wrote its strip anew meanwhile: the same group once more.
-      if (!group.isConnected && again < 2) {
-        again += 1;
-        continue;
+  const isMissing = (img: HTMLImageElement) => !isSettled(img) && o.wanted(img);
+  const settled = () => groups.reduce((n, g) => n + picturesOf(g).filter(isSettled).length, 0);
+  const some = groups.some((g) => picturesOf(g).some(isMissing));
+  let came = settled();
+  let gave = false;
+  /** How long no photo has come, ms. The time the tab is hidden does not count: nothing loads then. */
+  let idle = 0;
+  const dead = () => idle >= NONE_MS;
+
+  /** Brings the photos of the group shown into view until those missing are there, or so many ms have passed. */
+  const wait = async (group: HTMLElement, ms: number) => {
+    let left = ms;
+    let last = performance.now();
+    for (let look = 0; left > 0 && !dead() && group.isConnected && !over(); look += 1) {
+      const rest = picturesOf(group).filter(isMissing);
+      if (!rest.length) return;
+      // A narrow window stacks a group's cars: those out of view come into it in their turn. The event is for a loader that
+      // looks at what is in view only when the page moves.
+      if (!document.hidden) {
+        const img = rest[Math.floor(look / 4) % rest.length];
+        if (!isInView(img)) img.scrollIntoView({ block: 'center', behavior: 'instant' });
+        window.dispatchEvent(new Event('scroll'));
       }
+      await pause(LOOK_MS);
+      const now = performance.now();
+      const passed = document.hidden ? 0 : Math.min(now - last, 500);
+      last = now;
+      left -= passed;
+      idle += passed;
+      const n = settled();
+      if (n > came) {
+        idle = 0;
+        gave = true;
+      }
+      came = n;
     }
-    again = 0;
-    at += 1;
-    if (!over()) o.step(at, groups.length);
+  };
+
+  let done = 0;
+  let again = 0;
+  for (const ms of WAITS_MS) {
+    for (let at = 0; at < groups.length && !dead() && !over(); ) {
+      const group = groups[at];
+      if (picturesOf(group).some(isMissing)) {
+        show(groups, at);
+        await wait(group, ms);
+        groups = groupsOf(document);
+        // The site wrote its strip anew meanwhile: the same group once more.
+        if (!group.isConnected && again < 2) {
+          again += 1;
+          continue;
+        }
+      }
+      again = 0;
+      at += 1;
+      done = Math.max(done, at);
+      if (!over()) o.step(done, groups.length);
+    }
   }
   if (!o.left()) {
     show(groups, Math.min(first, groups.length - 1));
     window.scrollTo(from);
   }
-  return empty < EMPTY;
+  return !some || gave || settled() > came;
 }

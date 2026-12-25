@@ -1538,8 +1538,14 @@ const onKey = (e: KeyboardEvent) => {
   if (e.key === 'Escape' && run) run.stop = true;
 };
 
-/** At the reader's click: goes through the strip of the sale's cars so that the site loads their photos, sends them, comes
- *  back to the button and says there how many the Raynlens site now has. */
+/** Whether the photo of this card of the strip is still to add: the Raynlens site does not have it. */
+function isWanted(img: HTMLImageElement): boolean {
+  const card = aq.cards.find((c) => c.photo === img);
+  return !card || !lite?.pics?.includes(aqKey(card.seen.lot));
+}
+
+/** At the reader's click: goes through the strip of the sale's cars so that the site loads the photos still to add, sends
+ *  them, comes back to the button and says there how many the Raynlens site now has. */
 async function addPhotos() {
   if (run || !aq.car) return;
   const mine = { at: 0, of: Math.max(1, groupsOf(document).length), stop: false };
@@ -1553,6 +1559,7 @@ async function addPhotos() {
   scan();
   try {
     went = await passStrip({
+      wanted: isWanted,
       stopped: () => mine.stop,
       left,
       step: (at, of) => {
