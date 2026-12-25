@@ -4,7 +4,7 @@
 // Raynlens lacks some cars of a sale: those the house added to it last. Such a car is never taken for another one of the same
 // name and year, whose max bid is not its own. The number of the car at the house counts first, which Marhaba's room gives
 // by its list of the cars to come, as the car leaves it (cameUp); then its photo, when it is that of one car of the sale. The name
-// alone counts only for a car whose turn it may be.
+// alone counts only for a car whose turn it may be, and whose photo is no other than the room's.
 //
 // Al Qaryah sells on several lanes at once, each with its own block: which one a car goes to is here too (inLane).
 
@@ -25,6 +25,8 @@ export interface SaleCar {
   up: boolean;
   /** Its turn is over: it came up, or left the sale. */
   done: boolean;
+  /** Its photo is another one than the room shows; absent when it is the same, or when either is not known. */
+  unlike?: boolean;
 }
 
 /** The car on a block, as its room shows it. */
@@ -76,7 +78,7 @@ export function cameUp(before: readonly number[], now: readonly number[], steps:
  *
  * Else by its name and year, never among the cars still to come: the one whose place it is in the run order, or whose house gives
  * it that number, a car left aside at its turn being called back with it; or the only one whose turn may have come, its place not
- * being known, or a few places away.
+ * being known, or a few places away: not when the room shows another photo than its own.
  */
 export function carOnBlock<C>(house: string, cars: readonly C[], of: (car: C) => SaleCar, b: BlockSeen): C | null {
   const all = cars.map((car) => ({ car, is: of(car) }));
@@ -92,7 +94,7 @@ export function carOnBlock<C>(house: string, cars: readonly C[], of: (car: C) =>
   const alike = all.filter(({ is }) => !next.has(is.id) && isNamed(is, b.name, b.year));
   const there = alike.find(({ is }) => is.run === b.run) ?? alike.find(({ is }) => is.run === null && is.given === b.run && !is.up);
   if (there) return there.car;
-  const may = alike.filter(({ is }) => !is.up && !is.done && (is.run === null || Math.abs(is.run - b.run) <= NEAR));
+  const may = alike.filter(({ is }) => !is.up && !is.done && !is.unlike && (is.run === null || Math.abs(is.run - b.run) <= NEAR));
   // Of several, the one whose number was not its place: the others have theirs.
   const loose = may.filter(({ is }) => is.run === null && !!is.given);
   return (may.length === 1 ? may[0] : loose.length === 1 ? loose[0] : undefined)?.car ?? null;

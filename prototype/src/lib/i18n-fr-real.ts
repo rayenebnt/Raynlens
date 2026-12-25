@@ -2,9 +2,10 @@
 import type { RKey } from './i18n-real';
 
 export const FR_R: Record<RKey, string> = {
-  'band.none': 'Pas de prix fiable',
-  'bandShort.none': 'Sans valeur',
-  'stat.none': 'Pas de prix fiable',
+  'band.none': 'Pas de prévision',
+  'bandShort.none': 'Sans prévision',
+  'stat.none': 'Pas de prévision',
+  'f.noBand': 'Sans verdict',
   'pk.g.none': "Aucune voiture du modèle en vente ni aux enchères, ou une voiture qui ne roule pas : pas d'enchère max.",
   'specs.IMPORT': 'Import',
   'specs.NA': 'Non précisées',
@@ -27,7 +28,7 @@ export const FR_R: Record<RKey, string> = {
   // Le kilométrage comparé, dans les phrases qui disent quelles voitures sont identiques (lib/same.ts)
   'same.km': 'entre {k1} et {k2} km',
   'same.kmTop': 'avec {k1} km ou plus',
-  'nv.title': 'Pas de prix fiable',
+  'nv.title': 'Pas de prévision',
   'nv.unknown_car': "Le site ne donne pas la marque, le modèle ou l'année de cette voiture.",
   'nv.not_comparable': "Vendue pour pièces, sans papiers, sans moteur ou hors d'usage : les prix des voitures qui roulent ne s'appliquent pas.",
   'nv.odd_km':
@@ -130,7 +131,6 @@ export const FR_R: Record<RKey, string> = {
   'x.sManual': 'Ouvrez la salle en direct sur le site {house} : Raynlens suit la vente seul. Sinon, avancez le repère quand la voiture change.',
   'x.sTranslated': "Votre navigateur traduit la salle en direct : la page peut alors cesser de mettre à jour le numéro et le montant. Affichez-la sans traduction (icône de traduction dans la barre d'adresse) et Raynlens reprend le suivi seul.",
   'x.sRoomWait': "La salle n'affiche aucune voiture en vente pour l'instant : le suivi reprend dès qu'elle en montre une.",
-  'x.sGhost': "Raynlens n'a pas cette voiture : ni max ni coût total pour elle.",
   'x.sOrder': 'Ordre de passage',
   'x.sAll': 'Toutes',
   'x.sGood': 'Bonnes affaires',

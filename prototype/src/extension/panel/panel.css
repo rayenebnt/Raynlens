@@ -566,11 +566,6 @@
 .xs-sell .rnow__name {
   overflow-wrap: anywhere;
 }
-.xs-sell__none {
-  margin: 0;
-  color: var(--ink-2);
-  font-size: 13.5px;
-}
 
 /* moving the mark by hand */
 .xs-nav {

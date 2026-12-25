@@ -1514,29 +1514,30 @@ test('two cars their house gives the same number, one right after the other: eac
   }
 });
 
-test('the room writes the run number of the next car, and its name a moment after: the one of that name there is not that car', () => {
-  const { store, clock, make } = hallOf((s) =>
-    s.keepAqCars([{ ...aqCar(900001, 5, EDGE), photo: aqShot(1) }, { ...aqCar(900002, 6, KIA), photo: aqShot(2) }, { ...aqCar(900003, 8, EDGE), photo: aqShot(3) }], BEFORE),
-  );
-  const { halls, feed } = make();
-  const say = (run: number, [make, model, year]: [string, string, number], bid: number, photo: number, after: number) => {
-    clock.at += after;
-    halls.report('aq', [aqBlock(run, null, `${make} ${model}`, year, { bid, photo: aqShot(photo) })], 'a');
-    return halls.now()[0]!.id;
-  };
-  const bids = () => feed.hallCars('aq').map((l) => [l.id - 900_000, l.sale!.run, !!l.sale!.up, l.sale!.bid ?? null]);
-  assert.equal(say(5, EDGE, 12_000, 1, MIN), 900001);
-  say(6, EDGE, 4_000, 2, MIN);
-  assert.equal(say(6, KIA, 4_000, 2, 200), 900002);
-  assert.equal(say(6, KIA, 4_500, 1, 6_000), 900002, 'a page that still shows the photo before');
-  assert.deepEqual(bids(), [[1, 5, true, 12_000], [2, 6, true, 4_500], [3, 8, false, null]]);
-  // One the site does not have.
-  say(7, KIA, 500, 7, MIN);
-  assert.equal(say(7, ['NISSAN', 'Patrol', 2021], 500, 7, 200), null);
-  assert.deepEqual([halls.now()[0]!.year, halls.now()[0]!.photo?.sheet, halls.now()[0]!.gone], [2021, photoOf('aq', aqShot(7))!.sheet, undefined]);
-  halls.stop();
-  store.close();
-});
+for (const shown of [true, false])
+  test(`the room writes the run number of the next car, and its name a moment after: the one of that name there is not that car${shown ? '' : ' (no photo told)'}`, () => {
+    const { store, clock, make } = hallOf((s) =>
+      s.keepAqCars([{ ...aqCar(900001, 5, EDGE), photo: aqShot(1) }, { ...aqCar(900002, 6, KIA), photo: aqShot(2) }, { ...aqCar(900003, 8, EDGE), photo: aqShot(3) }], BEFORE),
+    );
+    const { halls, feed } = make();
+    const say = (run: number, [make, model, year]: [string, string, number], bid: number, photo: number, after: number) => {
+      clock.at += after;
+      halls.report('aq', [aqBlock(run, null, `${make} ${model}`, year, { bid, ...(shown && { photo: aqShot(photo) }) })], 'a');
+      return halls.now()[0]!.id;
+    };
+    const bids = () => feed.hallCars('aq').map((l) => [l.id - 900_000, l.sale!.run, !!l.sale!.up, l.sale!.bid ?? null]);
+    assert.equal(say(5, EDGE, 12_000, 1, MIN), 900001);
+    assert.equal(say(6, EDGE, 4_000, 2, MIN), shown ? null : 900003, 'its photo is not that of the one two places away');
+    assert.equal(say(6, KIA, 4_000, 2, 200), 900002);
+    assert.equal(say(6, KIA, 4_500, 1, 6_000), 900002, 'a page that still shows the photo before');
+    assert.deepEqual(bids(), [[1, 5, true, 12_000], [2, 6, true, 4_500], [3, 8, false, null]]);
+    // One the site does not have.
+    say(7, KIA, 500, 7, MIN);
+    assert.equal(say(7, ['NISSAN', 'Patrol', 2021], 500, 7, 200), null);
+    assert.deepEqual([halls.now()[0]!.year, halls.now()[0]!.photo?.sheet, halls.now()[0]!.gone], [2021, shown ? photoOf('aq', aqShot(7))!.sheet : undefined, undefined]);
+    halls.stop();
+    store.close();
+  });
 
 test('its photo tells another car than its name had: that one is on the block, and the other is again as it was, its number no longer its own', () => {
   const { store, clock, make } = hallOf((s) =>
@@ -1569,6 +1570,166 @@ test('its photo tells another car than its name had: that one is on the block, a
   assert.equal(say('b', {}), 900003);
   assert.equal(say('a', { bid: 13_000, photo: aqShot(3) }), 900003);
   assert.deepEqual([its(900002)[4], its(900003)[4]], [null, 13_000]);
+  halls.stop();
+  store.close();
+});
+
+test('a car the site does not have, of the name and the year of one a few places away: its photo, which is not that one’s, tells it apart', () => {
+  const { store, clock, make } = hallOf((s) =>
+    s.keepAqCars(
+      [
+        { ...aqCar(900001, 5), photo: aqShot(1) },
+        { ...aqCar(900002, 7, EDGE), photo: aqShot(2) },
+        { ...aqCar(900003, 15, EDGE), photo: aqShot(3) },
+        aqCar(900004, 18, KIA),
+        aqCar(900005, 30),
+      ],
+      BEFORE,
+    ),
+  );
+  const { halls, feed, log } = make();
+  const say = (page: string, run: number, [make, model, year]: [string, string, number], over: Partial<Block> = {}, after = 1_000) => {
+    clock.at += after;
+    halls.report('aq', [aqBlock(run, null, `${make} ${model}`, year, over)], page);
+    return halls.now()[0]!.id;
+  };
+  const stay = () => {
+    clock.at += 6_000;
+    halls.check();
+  };
+  const its = (lot: number) => {
+    const { run, up, done, bid = null } = feed.hallCars('aq').find((l) => l.id === lot)!.sale!;
+    return [run, !!up, !!done, bid];
+  };
+  const JEEP: [string, string, number] = ['JEEP', 'Cherokee', 2021];
+  assert.equal(say('a', 5, JEEP), 900001);
+  assert.equal(say('a', 8, EDGE, { bid: 12_000 }, MIN), 900002, 'by its name alone, one place away: nothing says otherwise yet');
+  stay();
+  assert.deepEqual(its(900002), [8, true, false, 12_000]);
+  assert.equal(say('a', 8, EDGE, { bid: 12_000, photo: aqShot(8) }), null);
+  assert.deepEqual(its(900002), [7, false, false, null], 'as it was before');
+  const { run, make: ford, model, year, photo, bid } = halls.now()[0]!;
+  assert.deepEqual([run, ford, model, year, photo, bid], [8, 'Ford', 'Edge', 2019, photoOf('aq', aqShot(8)), 12_000]);
+  assert.equal(log.filter((l) => /another one than its name had told/.test(l)).length, 1);
+  assert.equal(say('b', 8, EDGE, { bid: 12_000 }), null, 'a page that does not say the photo');
+  assert.equal(say('a', 8, EDGE, { bid: 13_000, photo: aqShot(8) }), null);
+  stay();
+  // Its turn is not that of the other one: that one is over once the hall is well past it.
+  assert.equal(say('a', 9, JEEP, {}, MIN), null);
+  stay();
+  assert.deepEqual([its(900002), halls.now()[0]!.gone?.map((g) => [g.run, g.bid, !!g.photo])], [[7, false, false, null], [[8, 13_000, true]]]);
+  // The room shows the photo from the start; then one that its house calls at its own number, by another of its photos.
+  assert.equal(say('a', 14, EDGE, { photo: aqShot(9) }, MIN), null);
+  stay();
+  assert.deepEqual(its(900002), [7, false, true, null]);
+  assert.equal(say('a', 15, EDGE, { photo: aqShot(10) }, MIN), 900003);
+  assert.equal(say('a', 15, EDGE, { photo: aqShot(10) }), 900003);
+  // One the site has no photo of: its name tells.
+  assert.equal(say('a', 17, KIA, { photo: aqShot(11) }, MIN), 900004);
+  assert.equal(say('a', 17, KIA, { photo: aqShot(11) }), 900004);
+  assert.equal(log.filter((l) => /another one than its name had told/.test(l)).length, 1);
+  halls.stop();
+  store.close();
+});
+
+test('a car called back at the number its house gave it, by another of its photos: it is that one', () => {
+  const { store, clock, make } = hallOf((s) =>
+    s.keepAqCars([{ ...aqCar(900001, 5), photo: aqShot(1) }, { ...aqCar(900002, 6, EDGE), photo: aqShot(2) }, { ...aqCar(900003, 6, KIA), photo: aqShot(3) }, aqCar(900004, 30)], BEFORE),
+  );
+  const { halls, feed, log } = make();
+  const say = (run: number, [make, model, year]: [string, string, number], photo: string) => {
+    clock.at += MIN;
+    halls.report('aq', [aqBlock(run, null, `${make} ${model}`, year, { photo, age: 12_000 })], 'a');
+    clock.at += 6_000;
+    halls.check();
+    return halls.now()[0]!.id;
+  };
+  assert.equal(say(5, ['JEEP', 'Cherokee', 2021], aqShot(1)), 900001);
+  assert.equal(say(6, EDGE, aqShot(2)), 900002);
+  assert.equal(say(7, ['JEEP', 'Cherokee', 2021], aqShot(7)), null);
+  const { run, given } = feed.hallCars('aq').find((l) => l.id === 900003)!.sale!;
+  assert.deepEqual([run, given], [null, 6], 'its number is that of the other one: it comes later');
+  assert.equal(say(6, KIA, aqShot(9)), 900003);
+  assert.equal(say(6, KIA, aqShot(9)), 900003, 'and still is, a moment later');
+  assert.deepEqual(log.filter((l) => /another one than its name had told/.test(l)), []);
+  halls.stop();
+  store.close();
+});
+
+test('a photo that is not that of the car on the block says nothing of one known by its number, nor of the car that was there before', () => {
+  const { store, clock, make } = hallOf((s) =>
+    s.keepAqCars(
+      [
+        { ...aqCar(900001, 5), photo: aqShot(1) },
+        { ...aqCar(900002, 7, EDGE), photo: aqShot(2) },
+        { ...aqCar(900003, 14, EDGE), photo: aqShot(3) },
+        { ...aqCar(900004, 18, KIA), photo: aqShot(4) },
+        { ...aqCar(900005, 22, EDGE), photo: aqShot(5) },
+        aqCar(900006, 30),
+      ],
+      BEFORE,
+    ),
+  );
+  const { halls, feed, log } = make();
+  const say = (run: number, [make, model, year]: [string, string, number], over: Partial<Block> = {}, after = MIN) => {
+    clock.at += after;
+    halls.report('aq', [aqBlock(run, null, `${make} ${model}`, year, over)], 'a');
+    clock.at += 6_000;
+    halls.check();
+    return halls.now()[0]!.id;
+  };
+  const its = (lot: number) => {
+    const { run, up, done, bid = null } = feed.hallCars('aq').find((l) => l.id === lot)!.sale!;
+    return [run, !!up, !!done, bid];
+  };
+  const JEEP: [string, string, number] = ['JEEP', 'Cherokee', 2021];
+  assert.equal(say(5, JEEP), 900001);
+  // Its room gives its number at the house, then no longer: it is that one, whichever of its photos shows.
+  assert.equal(say(8, EDGE, { lot: 900002, photo: aqShot(9), bid: 12_000 }), 900002);
+  assert.equal(say(8, EDGE, { photo: aqShot(9), bid: 13_000 }), 900002);
+  assert.deepEqual(its(900002), [8, true, false, 13_000]);
+  // One known by its name alone, then another car under the same number: the photo is that of the other one.
+  assert.equal(say(13, EDGE, { bid: 4_000 }), 900003);
+  assert.equal(say(13, JEEP, { bid: 500, photo: aqShot(10) }), null);
+  assert.deepEqual(its(900003), [13, true, true, 4_000], 'it had its turn');
+  // The photo of a car the site does not have, then a page that tells none: the next car goes by its name, under the same number or not.
+  assert.equal(say(17, JEEP, { photo: aqShot(11) }), null);
+  assert.equal(say(17, KIA), 900004);
+  assert.equal(say(20, JEEP, { photo: aqShot(12) }), null);
+  assert.equal(say(21, EDGE), 900005);
+  assert.deepEqual(log.filter((l) => /another one than its name had told/.test(l)), []);
+  halls.stop();
+  store.close();
+});
+
+test('one of two cars under one number the hall is past, called at a number nobody had: by its name, unless the room shows another photo than its own', () => {
+  for (const [photo, id] of [[undefined, 900003], [aqShot(3), 900003], [aqShot(9), null]] as const) {
+    const { store, clock, make } = hallOf((s) =>
+      s.keepAqCars([{ ...aqCar(900001, 20), photo: aqShot(1) }, { ...aqCar(900002, 6, EDGE), photo: aqShot(2) }, { ...aqCar(900003, 6, KIA), photo: aqShot(3) }, aqCar(900004, 30)], BEFORE),
+    );
+    const { halls } = make();
+    halls.report('aq', [aqBlock(20, null, 'JEEP Cherokee', 2021)], 'a');
+    clock.at += 6_000;
+    halls.check();
+    clock.at += MIN;
+    halls.report('aq', [aqBlock(24, null, 'KIA Sportage', 2020, photo ? { photo } : {})], 'a');
+    assert.equal(halls.now()[0]!.id, id, photo ?? 'no photo');
+    halls.stop();
+    store.close();
+  }
+});
+
+test('Marhaba’s room just opened on a car the site does not have, of the name and the year of one two places away', () => {
+  const cars = [{ ...car(1, 2018, 'NISSAN', 'ALTIMA'), photos: [mhPhotoIn(mhShot(1))!] }, car(2, 2020, 'KIA', 'RIO')];
+  const { store, clock, make } = hallOf((s) => saleOf(s, 1874, cars, { '1': 40, '2': 60 }, undefined, 100));
+  const { halls } = make();
+  const say = (run: number, photo: string) => {
+    clock.at += MIN;
+    halls.report('mh', [block(run, 'NISSAN ALTIMA', 2018, 0, { photo })]);
+    return halls.now()[0]!.id;
+  };
+  assert.equal(say(38, mhShot(5)), null);
+  assert.equal(say(39, mhShot(1)), 1);
   halls.stop();
   store.close();
 });

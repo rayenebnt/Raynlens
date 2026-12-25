@@ -10,8 +10,29 @@
 
 import { inLane, lanesOf, type Lane } from './block';
 import type { Car, Hall, House } from './car';
+import type { PhotoSpot } from './lot';
+import { carName, makeModel } from './makes';
 
-export interface HallNow {
+/** What the room shows of a car on its block, for one that the site does not have. */
+export interface HallOther {
+  /** Its run number. */
+  run: number;
+  /** Its make and its model, when the site knows them; its year, when the room says it. */
+  make: string | null;
+  model?: string;
+  year: number | null;
+  /** Its photo, when the room shows one. */
+  photo?: PhotoSpot;
+  /** AED: the highest bid seen on it. */
+  bid: number | null;
+  /** The hall's light (Hall.green); null when it is not known. */
+  green?: boolean | null;
+  /** UTC: when it came up. */
+  since: string;
+}
+
+/** Of a car on the block that the site has, only its run number and since when: the others are then null, they come with the car. */
+export interface HallNow extends HallOther {
   house: House;
   /** The sale (Hall.id). */
   sale: number;
@@ -20,22 +41,14 @@ export interface HallNow {
   lane?: string | null;
   from?: number | null;
   to?: number | null;
-  /** The run number of the car on the block. */
-  run: number;
   /** The furthest one its lane has come to, when that is another one: the hall called back a car it had left aside. */
   reached?: number;
-  /** That car, by its number at the house; null when the site does not have it: then its make, if known, and its year. */
+  /** The car on the block, by its number at the house; null when the site does not have it. */
   id: number | null;
-  make: string | null;
-  year: number | null;
-  /** AED: the highest bid seen on a car the site does not have; null for any other, which carries its own. */
-  bid: number | null;
-  /** The hall's light for such a car (Hall.green); null when it is not known, and for a car the site has. */
-  green?: boolean | null;
-  /** UTC: when it came up. */
-  since: string;
   /** Nobody has said where the sale stands for a while. */
   lost: boolean;
+  /** The last cars that came up before it and that the site does not have, the last one first. */
+  gone?: HallOther[];
   /** The cars to come after it, by their numbers at the house, in their order; empty when the room does not list them. */
   next: number[];
   /** The sale is paused: for the prayer or not, and when it resumes (UTC), null when the room does not say. */
@@ -114,6 +127,13 @@ export const reachedBy = (h: Pick<HallNow, 'run' | 'reached'>): number => Math.m
 
 /** The car on the block of that sale, by its key; null when the site does not have it. */
 export const blockId = (h: HallNow): string | null => (h.id === null ? null : `${h.house}-${h.id}`);
+
+/** The name of a car the site does not have, as it writes those it has (lib/makes.ts); null when it does not know it. */
+export function otherName(o: Pick<HallOther, 'make' | 'model'>): string | null {
+  if (o.make === null) return null;
+  const { make, model } = makeModel(o.make, o.model ?? '');
+  return carName(make, model);
+}
 
 /**
  * Where a car stands in its sale in the hall, on its lane:

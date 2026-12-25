@@ -4,8 +4,8 @@
 // of the moment the data were collected. From the Raynlens server, lib/live.ts keeps them current: it changes the lists
 // below in place, then the page draws them again (useData).
 
-import { snapshot, type Pub, type Snapshot, type SnapshotLot, type Teaser } from './snapshot';
-import { carAt, carFrom, carOf, compareText, isListed, isValued, keyOf, sampleOf, withPub, type Band, type Car, type SpecGroup, type Specs, type Valued } from './car';
+import { snapshot, type PhotoSpot, type Pub, type Snapshot, type SnapshotLot, type Teaser } from './snapshot';
+import { carAt, carFrom, carOf, compareText, isListed, isValued, keyOf, photoOf, sampleOf, withPub, type Band, type Car, type Photo, type SpecGroup, type Specs, type Valued } from './car';
 import { detailsChanged } from './details';
 import { unpack, type LightSnapshot, type PackedLots } from './light';
 import { openLots } from './account';
@@ -81,6 +81,9 @@ export function publish(): void {
   YEARS.splice(0, YEARS.length, ...[...new Set(CARS.flatMap((c) => (c.year === null ? [] : [c.year])))].sort((a, b) => a - b));
   for (const fn of redraws) fn();
 }
+
+/** The photo of a car the data do not have: one on a block of a hall (lib/hall-now.ts). */
+export const photoAt = (spot: PhotoSpot | undefined): Photo | null => (spot ? photoOf(spot, sheets) : null);
 
 /** Lots as cars: whole ones with their details, light ones without (lib/details.ts asks for them). */
 const carsOf = (lots: SnapshotLot[] | PackedLots): Car[] =>

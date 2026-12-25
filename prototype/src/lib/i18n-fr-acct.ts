@@ -206,7 +206,7 @@ export const FR_A: Record<AKey, string> = {
     "L'enchère la plus haute qui laisse encore 10 % de marge à la revente, une fois tous les frais payés. Elle est dite prévisionnelle quand la valeur de revente est une prévision. Quand aucune voiture du modèle n'est en vente, c'est le prix habituel aux enchères : le milieu des dernières enchères d'au moins deux voitures du même modèle, ramenées à l'année et au kilométrage du lot. Le profit reste alors inconnu.",
   'me.max.s': 'Ici : {aed}.',
   'me.verdict.t': 'Le verdict',
-  'me.verdict.d': "Bonne affaire : une marge d'environ 10 % ou plus à l'enchère actuelle. Correcte : l'enchère est encore sous l'enchère max, mais la marge est juste ou le prix peu sûr. Risquée : l'enchère a dépassé l'enchère max. Pas de prix fiable : aucune voiture du modèle à comparer, ou une voiture qui ne roule pas. Profit inconnu : seul le prix habituel aux enchères est connu.",
+  'me.verdict.d': "Bonne affaire : une marge d'environ 10 % ou plus à l'enchère actuelle. Correcte : l'enchère est encore sous l'enchère max, mais la marge est juste ou le prix peu sûr. Risquée : l'enchère a dépassé l'enchère max. Pas de prévision : aucune voiture du modèle à comparer, ou une voiture qui ne roule pas. Profit inconnu : seul le prix habituel aux enchères est connu.",
   'me.verdict.s': 'Ici : {band}.',
   'me.total.t': 'Coût total',
   'me.total.d': 'Ce que la voiture vous coûte vraiment : le prix payé, plus les frais de la vente et les réparations.',

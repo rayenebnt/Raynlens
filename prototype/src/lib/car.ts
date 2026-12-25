@@ -390,10 +390,11 @@ function hallOf(l: LightLot): Hall | null {
 export type HallEnd = 'none' | 'green' | 'red';
 export function hallEndOf(c: Pick<Car, 'house' | 'hall'>, now: number): HallEnd | null {
   const h = c.hall;
-  if (!h || !afterSale(h, now)) return null;
-  if (!h.green && isOpening(c.house, h.bid, h.start)) return 'none';
-  return h.green === null ? null : h.green ? 'green' : 'red';
+  return h && afterSale(h, now) ? endOf(c.house, h) : null;
 }
+/** The same, by what its room showed last. */
+export const endOf = (house: House, h: Pick<Hall, 'bid' | 'green' | 'start'>): HallEnd | null =>
+  !h.green && isOpening(house, h.bid, h.start) ? 'none' : h.green === null ? null : h.green ? 'green' : 'red';
 
 /**
  * How far a car went in the hall at an earlier sale, as its room showed it:
@@ -458,7 +459,7 @@ export const depositPrice = (c: Car) => (isValued(c) && c.maxBid > 0 ? c.maxBid 
 
 const SPECS: Record<string, Specs> = { gcc: 'GCC', us: 'US', imported: 'IMPORT' };
 
-function photoOf(spot: PhotoSpot, sheets: PhotoSheets): Photo {
+export function photoOf(spot: PhotoSpot, sheets: PhotoSheets): Photo {
   return { ...spot, sheetWidth: sheets.width, sheetHeight: sheets.height, width: sheets.photoWidth, height: sheets.photoHeight };
 }
 

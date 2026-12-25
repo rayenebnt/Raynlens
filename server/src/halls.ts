@@ -497,6 +497,23 @@ export function createHalls({
     return its.length === 1 ? its[0]!.id : null;
   }
 
+  /** What tells the photo the room shows of the car on its block, or showed, as a page may not say it (tailOf); null when none did. */
+  function shownOf(cars: HallLot[], house: HallHouse, was: At | undefined, b: Block): string | null {
+    const shot = shotOf(cars, house, was, b) ?? (was?.run === b.run && !isAnother(was, b, cars) ? was.photo : null);
+    return shot ? tailOf(shot) : null;
+  }
+
+  /** Whether a car's photo is another one than that. */
+  const isUnlike = (l: HallLot, shown: string | null) => shown !== null && !!l.photo && tailOf(l.photo) !== shown;
+
+  /** The site took a car for the one on a block by its name alone, at another number than its own, and the room shows another photo than
+   *  that car's: it is not that one. */
+  function isWrong(cars: HallLot[], house: HallHouse, x: At | undefined, b: Block): boolean {
+    if (!x?.was || x.sure || x.run !== b.run || x.was.run === x.run || (x.was.run === null && x.was.given === x.run) || isAnother(x, b, cars)) return false;
+    const its = cars.find((l) => l.id === x.id);
+    return !!its && isUnlike(its, shownOf(cars, house, x, b));
+  }
+
   /**
    * The car of a sale that is on a block; null when the site does not have it (../../prototype/src/lib/block.ts). At a number no car
    * has, it may be one of two that share theirs, though the hall is past it (isUnsure).
@@ -504,6 +521,8 @@ export function createHalls({
   function carIn(sale: number, cars: HallLot[], house: HallHouse, b: Block): HallLot | null {
     const was = placeOf(house, sale, b);
     const pictured = picturedIn(cars, house, was, b);
+    const shown = shownOf(cars, house, was, b);
+    const wrong = isWrong(cars, house, was, b);
     const free = house === 'aq' && !isTaken(cars, b.run);
     return carOnBlock(
       house,
@@ -511,11 +530,13 @@ export function createHalls({
       // The car last seen on the block came up at that place, whether that is kept of it yet or not (settle).
       (l) => {
         const { id, make, model, year, sale: s } = l;
-        if (was?.id === id) return { id, make, model, year, run: was.run, up: true, done: !!s.done };
-        if (free && isUnsure(cars, l)) return { id, make, model, year, run: null, given: s.run, up: false, done: false };
-        return { id, make, model, year, run: s.run, given: s.given, up: !!s.up, done: !!s.done };
+        const unlike = isUnlike(l, shown);
+        if (was?.id === id && !wrong) return { id, make, model, year, run: was.run, up: true, done: !!s.done };
+        if (free && isUnsure(cars, l)) return { id, make, model, year, run: null, given: s.run, up: false, done: false, unlike };
+        const { run, given, up, done } = was?.id === id ? was.was! : s;
+        return { id, make, model, year, run, given, up: !!up, done: !!done, unlike };
       },
-      { ...b, lot: pictured === null ? lotOf(was, b, cars) : lotSaid(was, b, cars), pictured },
+      { ...b, lot: pictured === null && !wrong ? lotOf(was, b, cars) : lotSaid(was, b, cars), pictured },
     );
   }
 
@@ -1063,8 +1084,9 @@ export function createHalls({
         let cars = sales.get(hit.sale)!;
         const sure = id !== null && (lotSaid(x, b, cars) === id || picturedIn(cars, house, x, b) === id);
         const another = !!x && isAnother(x, b, cars);
-        look(house, hit.sale, lane, cars, b.next, id === null ? lotOf(x, b, cars) : null, t);
-        if (x && x.run === b.run && !another && (x.id === id || id === null || x.id === null)) {
+        const wrong = isWrong(cars, house, x, b);
+        look(house, hit.sale, lane, cars, b.next, id === null ? lotSaid(x, b, cars) : null, t);
+        if (x && x.run === b.run && !another && !wrong && (x.id === id || id === null || x.id === null)) {
           if (ended) {
             end(x, cars[0]!.sale, null);
             changed = true;
@@ -1103,9 +1125,9 @@ export function createHalls({
           if (spread(house, hit.sale, cars)) changed = true;
           continue;
         }
-        // Not the car the site had there: known since by its number or by its photo, where its name alone had told; or it was the name of the
-        // one before, for a moment.
-        const mistaken = !!x && x.run === b.run && (another ? t - x.since < SETTLED_MS : sure && !x.sure);
+        // Not the car the site had there: known since by its number or by its photo, where its name alone had told, or by a photo that is not
+        // that car's; or it was the name of the one before, for a moment.
+        const mistaken = !!x && x.run === b.run && (wrong || (another ? t - x.since < SETTLED_MS : sure && !x.sure));
         // Another car than the one already here, up before it: a room that no longer moves.
         if (x && !mistaken && since < x.since) continue;
         // Back, or far ahead: a page just opened may show an old car for a moment. Not when the cars passed over have left the
@@ -1131,7 +1153,7 @@ export function createHalls({
           row,
           twins: twinsOf(house, hit.sale, lane, hit.car, b.run, cars),
           id,
-          lot: id ?? lotOf(x, b, cars),
+          lot: id ?? lotSaid(x, b, cars),
           sure,
           was: hit.car && keptOf(hit.car),
           photo: shotOf(cars, house, x, b),

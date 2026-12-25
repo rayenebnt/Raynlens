@@ -95,8 +95,6 @@ export const EN_RUN = {
   'hb.wait': 'The hall is not followed yet.',
   'hb.waitD': 'As soon as someone opens the live sale on the {house} site with the Raynlens extension, the car selling and its bid show here, for everyone. Until then, the planned order.',
   'hb.car': `Car no.${NB}{n}`,
-  'hb.unknown': 'Raynlens does not have this car.',
-  'hb.unknownShort': 'Not on Raynlens',
   'hb.doneShow': 'See the cars that came up',
   'hb.doneHide': 'Hide the cars that came up',
   'hb.doneNote': 'Raynlens does not know whether they were sold, nor for how much.',

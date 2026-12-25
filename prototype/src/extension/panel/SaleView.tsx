@@ -13,11 +13,11 @@ import { cx, useApp } from '../../lib/app';
 import { carOnBlock, inLane, laneIn, lanesOf, type Lane } from '../../lib/block';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, carAt, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
-import { blockId, lanesNow, pauseNow, useHalls, type HallNow, type HallPause, type Halls } from '../../lib/halls';
+import { blockId, lanesNow, otherName, pauseNow, useHalls, type HallNow, type HallPause, type Halls } from '../../lib/halls';
 import { houseShort, pastEndText } from '../../lib/house';
 import type { House } from '../../lib/snapshot';
 import { useEvery } from '../../lib/time';
-import { BidNow, Icon, SpecsTag, VerdictTag } from '../../components/bits';
+import { BandChip, BidNow, Icon, SpecsTag, VerdictTag } from '../../components/bits';
 import { Locked } from '../../components/lock';
 import { LanePicks, type LanePick } from '../../screens/HallLanes';
 import { HallLight } from '../../screens/HallLight';
@@ -92,6 +92,9 @@ const ROOM_EARLY_MS = 3_600_000;
  * it names. For a car Raynlens does not have, the one sale under way of the room's branch (or of a branch not known): only if
  * there is one. Never a room in another currency than the dirham. A translated page's names are not the room's: its branch is
  * not compared.
+ *
+ * A car's name alone, at another number than its own, may be that of a car Raynlens does not have: when the room shows a photo,
+ * which tells them apart, the server says which it is, a moment later.
  */
 export function saleOfRoom(house: House, room: Room, now: number, translated: boolean, halls: Halls): { sale: number; car: Car | null } | null {
   const { run } = room;
@@ -99,6 +102,8 @@ export function saleOfRoom(house: House, room: Room, now: number, translated: bo
   const sales = salesAround(house, now, ROOM_EARLY_MS).map((s) => {
     const cars = carsOfSale(s.id);
     const told = laneNow(lanesNow(house, s, halls), laneIn(room.lane));
+    const isTold = told?.run === run;
+    if (isTold && told.id === null && room.lot === null) return { sale: s.id, cars, car: null };
     const car = carOnBlock(
       house,
       cars,
@@ -110,9 +115,10 @@ export function saleOfRoom(house: House, room: Room, now: number, translated: bo
           ? { id, make, model, year, run: told.run, up: true, done: c.hall?.done != null }
           : { id, make, model, year, run: runOf(c), up: c.hall?.up != null, done: c.hall?.done != null };
       },
-      { ...room, run, lot: room.lot ?? (told?.run === run ? told.id : null) },
+      { ...room, run, lot: room.lot ?? (isTold ? told.id : null) },
     );
-    return { sale: s.id, cars, car };
+    const isGuess = !!car && !isTold && room.photo !== null && runOf(car) !== run && numberOf(car) !== room.lot;
+    return { sale: s.id, cars, car: isGuess ? null : car };
   });
   const next = new Set(room.next.map((n) => `${house}-${n}`));
   const its = sales.find((s) => s.car && numberOf(s.car) === room.lot) ?? only(sales.filter((s) => s.cars.some((c) => next.has(c.id))));
@@ -228,11 +234,10 @@ function writeMark(key: string, id: string | null) {
 const carOfBlock = (cars: Car[], block: Block | null): Car | null => (block?.id ? (cars.find((c) => c.id === block.id) ?? null) : null);
 
 /** The car on the block as the Raynlens server says it, from the room someone else has open: its amount comes with the car
- *  itself (Hall.bid), but for a car Raynlens does not have, of which it gives the make at most. Null while nobody follows the
- *  hall. */
+ *  itself (Hall.bid), but for a car Raynlens does not have. Null while nobody follows the hall. */
 const blockTold = (h: HallNow | null): Block | null =>
   h && !h.lost
-    ? { id: blockId(h), run: h.run, amount: h.bid, green: h.green, name: h.id === null ? (h.make ?? '') : null, year: h.year, next: h.next.map((n) => `${h.house}-${n}`) }
+    ? { id: blockId(h), run: h.run, amount: h.bid, green: h.green, name: h.id === null ? (otherName(h) ?? '') : null, year: h.year, next: h.next.map((n) => `${h.house}-${n}`) }
     : null;
 
 // ---------------------------------------------------------------- the view
@@ -429,7 +434,7 @@ export function SaleView({
       {pause && <PauseNote pause={pause} />}
 
       {other ? (
-        <Elsewhere block={other} paused={!!pause} />
+        <Elsewhere block={other} house={house} paused={!!pause} />
       ) : current ? (
         <Selling
           car={current}
@@ -548,7 +553,7 @@ function pickOf({ lane, from, pause, other, current, told, follows, nowRun }: St
     lane: lane!,
     run: nowRun,
     car: current && amount !== null && amount > 0 ? carAt(current, amount) : current,
-    name: other?.name ? readable(other.name) : null,
+    name: other?.name ? [other.year, readable(other.name)].filter(Boolean).join(' ') : null,
     amount,
     locked: !!current && !sees(current.id),
     state: pause ? 'paused' : from ? 'now' : 'last',
@@ -679,8 +684,8 @@ function Selling({
 }
 
 /** On the room's block, a car Raynlens does not have: its run number, its name and year as the room writes them, the
- *  amount bid; no max bid, no total cost. */
-function Elsewhere({ block, paused }: { block: Block; paused: boolean }) {
+ *  amount bid, the light; it has no forecast. */
+function Elsewhere({ block, house, paused }: { block: Block; house: House; paused: boolean }) {
   const { t } = useApp();
   return (
     <article className={cx('rnow is-bare xs-sell', paused && 'is-paused')} aria-labelledby="xs-sell-t" aria-live="polite">
@@ -696,6 +701,7 @@ function Elsewhere({ block, paused }: { block: Block; paused: boolean }) {
             {block.year != null && <span className="rnow__yr num"> {block.year}</span>}
           </h2>
         </div>
+        <BandChip band="none" />
       </div>
       <div className="rnow__main">
         {block.amount !== null && (
@@ -704,10 +710,10 @@ function Elsewhere({ block, paused }: { block: Block; paused: boolean }) {
             <p className="rnow__bid num">
               <BidNow key={block.run} amount={block.amount} />
             </p>
+            {isOpening(house, block.amount, null) && <p className="rnow__n">{t('hb.noBidYet')}</p>}
           </div>
         )}
         <HallLight green={block.green ?? null} />
-        <p className="xs-sell__none">{t('x.sGhost')}</p>
       </div>
     </article>
   );

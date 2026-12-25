@@ -93,8 +93,6 @@ export const FR_RUN: Record<RunKey, string> = {
   'hb.wait': "La salle n'est pas encore suivie.",
   'hb.waitD': "Dès qu'une personne ouvre la vente en direct sur le site {house} avec l'extension Raynlens, la voiture qui passe et son enchère s'affichent ici, pour tout le monde. En attendant, voici l'ordre prévu.",
   'hb.car': `Voiture n°${NB}{n}`,
-  'hb.unknown': "Raynlens n'a pas cette voiture.",
-  'hb.unknownShort': 'Pas sur Raynlens',
   'hb.doneShow': 'Voir les voitures déjà passées',
   'hb.doneHide': 'Masquer les voitures passées',
   'hb.doneNote': 'Raynlens ne sait pas si elles ont été vendues, ni à quel prix.',

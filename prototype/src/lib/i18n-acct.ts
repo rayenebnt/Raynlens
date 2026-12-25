@@ -208,7 +208,7 @@ export const EN_A = {
     'The highest bid that still leaves a 10% margin once the car is resold, after all costs. Shown as a forecast when the resale value is one. When no car of the model is for sale, it is the usual price at auction instead: the middle of the last bids on at least two cars of the same model, brought to the year and mileage of the lot. The profit then stays unknown.',
   'me.max.s': 'Here: {aed}.',
   'me.verdict.t': 'The verdict',
-  'me.verdict.d': 'Good deal: a margin of about 10% or more at the current bid. Fair: the bid is still under the max bid, but the margin is just enough or the price is not sure. Risky: the bid has passed the max bid. No reliable price: no car of the model to compare with, or a car that does not run. Profit unknown: only the usual price at auction is known.',
+  'me.verdict.d': 'Good deal: a margin of about 10% or more at the current bid. Fair: the bid is still under the max bid, but the margin is just enough or the price is not sure. Risky: the bid has passed the max bid. No forecast: no car of the model to compare with, or a car that does not run. Profit unknown: only the usual price at auction is known.',
   'me.verdict.s': 'Here: {band}.',
   'me.total.t': 'Total cost',
   'me.total.d': "What the car really costs you: the price paid, plus the sale's costs and the repairs.",

@@ -91,8 +91,6 @@ export const AR_RUN: Record<RunKey, string> = {
   'hb.wait': 'لا تُتابَع القاعة بعد.',
   'hb.waitD': 'ما إن يفتح أحد المزاد المباشر على موقع {house} مع إضافة Raynlens حتى تظهر السيارة المعروضة ومزايدتها هنا للجميع. وحتى ذلك الحين، هذا هو الترتيب المقرر.',
   'hb.car': 'السيارة رقم {n}',
-  'hb.unknown': 'هذه السيارة ليست لدى Raynlens.',
-  'hb.unknownShort': 'ليست على Raynlens',
   'hb.doneShow': 'عرض السيارات التي مرّت',
   'hb.doneHide': 'إخفاء السيارات التي مرّت',
   'hb.doneNote': 'لا يعرف Raynlens إن كانت قد بيعت، ولا بأي سعر.',

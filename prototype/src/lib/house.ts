@@ -59,8 +59,8 @@ export function bandName(c: Pick<Car, 'band' | 'none' | 'hall' | 'tender' | 'bid
   return t(isUsual(c) ? 'us.band' : 'band.none');
 }
 
-/** A band's short name where cars are counted or filtered: "no score" holds the cars with no value and those with no price. */
-export const bandShortCount = (b: Car['band'], t: T) => (b === 'none' ? t('stat.none') : t(`bandShort.${b}`));
+/** A band's short name where cars are counted or filtered: "no verdict" holds the cars with no value and those with no price. */
+export const bandShortCount = (b: Car['band'], t: T) => (b === 'none' ? t('f.noBand') : t(`bandShort.${b}`));
 
 /** A car of Al Wataneya or PLC Auction whose highest bid was read once its sale was over: how that sale ended is known. */
 export const endRead = (c: Pick<Car, 'tender' | 'endsAt'>) => !!c.tender && c.tender.bidAt !== null && c.tender.bidAt >= c.endsAt && Date.now() >= c.endsAt;

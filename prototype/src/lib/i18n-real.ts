@@ -2,9 +2,11 @@
 // and why a car has no value. The English, which i18n-en.ts gathers.
 
 export const EN_R = {
-  'band.none': 'No reliable price',
-  'bandShort.none': 'No value',
-  'stat.none': 'No reliable price',
+  'band.none': 'No forecast',
+  'bandShort.none': 'No forecast',
+  'stat.none': 'No forecast',
+  // In the lists' filters, all the cars without a verdict: no forecast, no price yet, or their profit unknown
+  'f.noBand': 'No verdict',
   'pk.g.none': 'No car of the model for sale or at auction lately, or a car that does not run: no max bid.',
   'specs.IMPORT': 'Import',
   'specs.NA': 'Not given',
@@ -27,7 +29,7 @@ export const EN_R = {
   // The mileage compared, inside the sentences that say which cars are identical (lib/same.ts)
   'same.km': 'with {k1} to {k2} km',
   'same.kmTop': 'with {k1} km or more',
-  'nv.title': 'No reliable price',
+  'nv.title': 'No forecast',
   'nv.unknown_car': "The site does not give this car's make, model or year.",
   'nv.not_comparable': 'Sold for parts, without papers, without an engine or not working: the prices of cars that run do not apply.',
   'nv.odd_km':
@@ -129,7 +131,6 @@ export const EN_R = {
   'x.sManual': 'Open the live room on the {house} site and Raynlens follows the sale on its own. Else move the mark when the car changes.',
   'x.sTranslated': 'Your browser is translating the live room: the page can then stop updating the run number and the amount. Show it untranslated (the translation icon in the address bar) and Raynlens follows on its own again.',
   'x.sRoomWait': 'The live room shows no car on the block right now: Raynlens follows again as soon as it does.',
-  'x.sGhost': 'Raynlens does not have this car: no max bid and no total cost for it.',
   'x.sOrder': 'Run order',
   'x.sAll': 'All',
   'x.sGood': 'Good deals',
