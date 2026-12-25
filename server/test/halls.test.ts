@@ -1440,7 +1440,9 @@ test('two cars under one number, both past it, and their house then gives one of
     feed.estimate([{ ...car, run, lane: null }], true);
     halls.check();
   };
-  // Not one another car has, nor when its own was its alone: a car may be back in a later sale, with a number there.
+  // Not one another car has, nor one past the sale's last, nor when its own was its alone: that is its number in a later sale.
+  list(900_103, 75);
+  assert.equal(place(900_103), '3 ? over');
   list(900_103, 12);
   list(900_005, 14);
   assert.deepEqual([900_103, 900_005].map(place), ['3 ? over', '5 ? over']);

@@ -676,7 +676,8 @@ export function createHalls({
   /**
    * The cars of Al Qaryah's sale that shared their number with another one as the hall went past it (isUnsure), and that its house has
    * given one nobody had since: that is their place. Its pages say it, as somebody opens them with the extension. Not when the number
-   * was a car's alone, nor when another one has the new one: the car may be back in a later sale, with a number there.
+   * was a car's alone, nor when another one has the new one, nor when it is past the sale's last: once a car had its turn, its page
+   * gives its number in a later sale.
    */
   function moved(sale: number, cars: HallLot[]): void {
     const those = cars.filter((l) => isUnsure(cars, l));
@@ -684,9 +685,10 @@ export function createHalls({
     const seen = store.aqSeen(cars[0]!.sale.at);
     const lanes = lanesIn('aq', sale, cars);
     const on = lanesHere('aq', sale);
+    const last = Math.max(...cars.map((c) => c.sale.run ?? 0));
     const changed = those.flatMap(({ id, sale: s }): HallCar[] => {
       const run = seen.get(id)?.run ?? null;
-      if (run === null || isTaken(cars, run) || those.some((o) => o.id !== id && seen.get(o.id)?.run === run)) return [];
+      if (run === null || run > last || isTaken(cars, run) || those.some((o) => o.id !== id && seen.get(o.id)?.run === run)) return [];
       const lane = laneOf(lanes, run);
       const past = on.some((x) => x.lane === lane && run < x.reached - NEAR);
       return [{ sale, car: id, run, up: null, done: past ? s.done! : null, bid: null, green: null, greenBid: null, lane: null, given: null }];
