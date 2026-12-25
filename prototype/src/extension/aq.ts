@@ -8,6 +8,8 @@ const ORIGINS = [AQ_ORIGIN, 'https://www.alqaryahauction.com'];
 export const AQ_PAGES = ORIGINS.map((o) => `${o}/*`);
 /** Where to start on the site: its cars on offer. */
 export const AQ_CARS = `${AQ_ORIGIN}/vehicle`;
+/** Its calendar of the sales to come, whose address the site spells so. */
+export const AQ_CALENDAR = `${AQ_ORIGIN}/auction-calender`;
 
 export const isAqUrl = (url: string | null | undefined): url is string => !!url && ORIGINS.some((o) => url === o || url.startsWith(`${o}/`));
 
@@ -47,6 +49,18 @@ export function isAqRoom(url: string | null | undefined): boolean {
   if (!isAqUrl(url)) return false;
   try {
     return ROOM_PATH.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** Its calendar, spelt one way or the other, in English or Arabic. */
+const CALENDAR_PATH = /^(?:\/ar)?\/auction-calend[ae]r\/?$/i;
+
+export function isAqCalendar(url: string | null | undefined): boolean {
+  if (!isAqUrl(url)) return false;
+  try {
+    return CALENDAR_PATH.test(new URL(url).pathname);
   } catch {
     return false;
   }

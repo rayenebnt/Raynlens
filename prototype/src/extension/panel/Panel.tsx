@@ -4,7 +4,7 @@ import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, emailOf, isPro, SAMPLE_LOT,
 import { ACCOUNTS_ON } from '../../lib/account';
 import { EXTENSION_KEY, EXTENSION_SERVER } from '../../lib/snapshot';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
-import { ALL_CARS, atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isOpen, isUsual, isValued, mostOf, onSite, stopAt, VALUED, type Band, type Car } from '../../lib/data';
+import { ALL_CARS, atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isOpen, isUsual, isValued, mostOf, onSite, SOURCES, stopAt, VALUED, type Band, type Car } from '../../lib/data';
 import { isLate } from '../../lib/late';
 import { useEvery, useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
@@ -25,11 +25,11 @@ import type { House } from '../../lib/snapshot';
 import { EA_MOTORS, lotUrl } from '../ea';
 import { MH_CARS } from '../mh';
 import { AW_CARS } from '../aw';
-import { AQ_CARS, aqPageOf, isAqKey } from '../aq';
+import { AQ_CALENDAR, AQ_CARS, aqPageOf, isAqKey } from '../aq';
 import { isPlKey, PL_CARS } from '../pl';
 import { carPageOf } from '../site';
 import { writeState } from '../state';
-import { askOf, ASK_KEY } from '../messages';
+import { askOf, ASK_KEY, type CalendarPage } from '../messages';
 import { PageCars, useCarBy, usePageCars } from './pageCars';
 import { usePage, type Here } from './usePage';
 import { FollowSale, roomViews, SaleEntry, SaleView, useFollowed, type Sees } from './SaleView';
@@ -360,6 +360,7 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   }
   if (!p) return <p className="xp-wait">{t('x.wait')}</p>;
   if (p.kind === 'ads') return <AdsView key={p.site} here={here} page={p} />;
+  if (p.kind === 'calendar') return <CalendarView here={here} page={p} />;
   if (!here.house) return <OffSite here={here} />;
   // Marhaba's sales in Oman are in rials: their cars are not on Raynlens, nor is their room followed.
   const abroad =
@@ -582,6 +583,64 @@ function HouseNote({ house, children }: { house: House; children: string }) {
   );
 }
 
+// ---------------------------------------------------------------- Al Qaryah: its calendar, and the sale of each car
+
+/** On its calendar: what became of it (content.ts lookCalendar), and the way to its sales on the Raynlens site. */
+function CalendarView({ here, page }: { here: Here; page: CalendarPage }) {
+  const { t, f } = useApp();
+  if (page.state === 'reading') return <p className="xp-wait">{t('x.wait')}</p>;
+  return (
+    <section className="xp-note">
+      <h1 className="xp-h" id="page-title" tabIndex={-1}>
+        {t('aq.cal.t')}
+      </h1>
+      {page.state === 'kept' && page.until ? (
+        <>
+          <p role="status">{t('aq.cal.kept', { n: page.sales, date: f.day(page.until) })}</p>
+          <p>{t('aq.cal.cars', { house: houseName('aq', t) })}</p>
+          <button type="button" className="btn btn--pri btn--sm" onClick={() => here.open(`${SITE_URL}#calendar`)}>
+            {t('aq.cal.see')}
+          </button>
+        </>
+      ) : (
+        <p role="status">{t(page.state === 'down' ? 'x.down' : page.state === 'key' ? 'x.outdated' : 'aq.cal.unread')}</p>
+      )}
+    </section>
+  );
+}
+
+/** The last sales its calendar announced are this close: the way to the next ones. */
+const RUNS_OUT_MS = 3 * 86_400_000;
+
+/** On a page of its site. A list of its cars does not say when each is sold: the page of one does, for its whole sale. And once
+ *  the sales Raynlens knows run out, its calendar gives the next ones. */
+function AqWays({ here, cars = [] }: { here: Here; cars?: Car[] }) {
+  const { t } = useApp();
+  const now = useEvery(60_000);
+  const undated = cars.filter((c) => c.hall?.undated);
+  const last = Math.max(0, ...(SOURCES.alqaryah?.sales ?? []).map((s) => Date.parse(s.at)));
+  return (
+    <>
+      {undated.length > 0 && (
+        <section className="xs-go">
+          <p>{t('aq.undated', { n: undated.length })}</p>
+          <button type="button" className="btn btn--pri btn--sm" onClick={() => here.openCard(undated[0].id)}>
+            {t('aq.undatedGo')}
+          </button>
+        </section>
+      )}
+      {EXTENSION_SERVER && last < now + RUNS_OUT_MS && (
+        <section className="xs-go">
+          <p>{t('aq.cal.next')}</p>
+          <button type="button" className="btn btn--line btn--sm" onClick={() => here.go(AQ_CALENDAR)}>
+            {t('aq.cal.go')}
+          </button>
+        </section>
+      )}
+    </>
+  );
+}
+
 // ---------------------------------------------------------------- « Mes critères »
 
 /** The criteria in force in the panel's lists (true), or set aside: one switch for every list, kept while the panel is
@@ -679,6 +738,7 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
   return (
     <>
       {here.house && inHall(here.house) && <SaleEntry house={here.house} />}
+      {here.house === 'aq' && <AqWays here={here} cars={all} />}
       <section className="xp-sec" aria-labelledby="page-title">
         <h1 className="xp-h" id="page-title" tabIndex={-1}>
           {t('x.listTitle')}
@@ -701,13 +761,19 @@ function BestView({ here }: { here: Here }) {
   if (here.page?.kind === 'other' && here.page.abroad) return <HouseNote house={house}>{t('pl.abroad')}</HouseNote>;
   // Raynlens only has the cars of the pages opened there with the extension.
   if (byPages(house) && !ALL_CARS.some((c) => c.house === house))
-    return <HouseNote house={house}>{t(house === 'pl' ? 'pl.open' : 'aq.open', { house: houseName(house, t) })}</HouseNote>;
+    return (
+      <>
+        <HouseNote house={house}>{t(house === 'pl' ? 'pl.open' : 'aq.open', { house: houseName(house, t) })}</HouseNote>
+        {house === 'aq' && <AqWays here={here} />}
+      </>
+    );
   const best = VALUED.filter((c) => c.house === house && c.band === 'good' && !isEarly(c) && c.endsAt > now && mine.shows(c))
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 12);
   return (
     <>
       {inHall(house) && <SaleEntry house={house} />}
+      {house === 'aq' && <AqWays here={here} />}
       <section className="xp-sec" aria-labelledby="best-title">
         <h2 className="xp-h" id="best-title">
           {t('pk.top')}

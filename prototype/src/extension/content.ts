@@ -16,15 +16,16 @@
 // their photo go to it (aq-read.ts: never the chassis number, nor anything of the visitor). It says what they are worth, and
 // keeps them for the Raynlens site. That site loads a car's photo only once it shows: at the reader's click, those of the
 // whole sale are brought into view, then sent too (addPhotos). Its live room is read as Marhaba's is (aq-room.ts), and its
-// car on the block goes to the server the same way. PLC Auction's cars go the same way: those in the Emirates
-// only (pl-read.ts), and a small copy of the photo of those the Raynlens site has none of (pl-photos.ts); its pages of cars
-// elsewhere are left as they are.
+// car on the block goes to the server the same way; so do the sales its calendar announces (aq-calendar.ts). PLC Auction's
+// cars go the same way: those in the Emirates only (pl-read.ts), and a small copy of the photo of those the Raynlens site has
+// none of (pl-photos.ts); its pages of cars elsewhere are left as they are.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
 import { awObjOf, isAwUrl } from './aw';
-import { aqKey, isAqRoom, isAqUrl, MOST_CARS } from './aq';
+import { aqKey, isAqCalendar, isAqRoom, isAqUrl, MOST_CARS } from './aq';
+import { readAqCalendar } from './aq-calendar';
 import { readAq, type AqRead, type AqSeen } from './aq-read';
 import { hasAqRoom, isAqTranslated, readAqRooms, readAqSheets } from './aq-room';
 import { groupsOf, passStrip } from './aq-strip';
@@ -32,7 +33,7 @@ import { hallTeller, lightKeeper } from './hall';
 import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
 import { readPl, type PlRead, type PlSeen } from './pl-read';
 import { hallPriceIs, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
-import { isMessage, type HallBid, type Message, type PageInfo, type PanelAsk } from './messages';
+import { isMessage, type CalendarPage, type HallBid, type Message, type PageInfo, type PanelAsk } from './messages';
 import { alive, OWNER, shadowOf, token } from './own';
 import { countdownIn, isPrayer, latinDigits, pauseEnd, roomAmount, wholeIn, type Pause, type Room } from './room';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
@@ -692,6 +693,7 @@ const lotPage = (url: string, id: string, { bid, bids }: LotRead): PageInfo => (
  *  Raynlens's. */
 function listed(url: string, cards: CardRead[]): PageInfo {
   const lots = cards.map(({ id, bid }) => ({ id, bid }));
+  if (onCalendar()) return calendarPage(url);
   if (ON_MH && isMhRoom(url)) return { kind: 'room', url, rooms: readRooms(), translated: translated(), lots };
   if (ON_AQ && (isAqRoom(url) || hasAqRoom(document))) return { kind: 'room', url, rooms: readAqRooms(document), translated: translated(), lots };
   const sale = ON_MH ? mhSaleIdOf(url) : null;
@@ -1488,11 +1490,13 @@ function photosHtml(): string {
   return line('', ran ? ranText(n) : t('aq.ph.have', { n: n.have, of: n.of }), button);
 }
 
-/** While they are added, at the foot of the window: how far it is, and the way to stop. */
+/** At the foot of the window: how far the photos being added are, with the way to stop; or, a few seconds, that the calendar
+ *  was read. */
 function drawBar() {
   const old = document.querySelector<HTMLElement>(`${BAR}[${OWNER}="${token}"]`);
   const n = photosNow();
-  if (!run || !n) return void old?.remove();
+  const note = calendarNote();
+  if (!note && (!run || !n)) return void old?.remove();
   const host = old ?? document.createElement(BAR);
   if (!old) {
     host.setAttribute(OWNER, token);
@@ -1513,6 +1517,10 @@ function drawBar() {
       if (run && (e.target as Element).closest?.('button')) run.stop = true;
     });
     document.documentElement.append(host);
+  }
+  if (!run || !n) {
+    paint(host, `<div class="bar bar--note" ${langAttrs()} role="status">${LOGO_SVG}<p class="bar__t num">${esc(note)}</p>${CHECK_SVG(18)}</div>`);
+    return;
   }
   // What moves is written in place: a button drawn anew between press and release would miss the click.
   paint(
@@ -1576,9 +1584,77 @@ async function addPhotos() {
   scan();
 }
 
+// ---------------------------------------------------------------- Al Qaryah: its calendar
+
+/** The calendar of the page as last read: since when it reads so, what became of it, and when it may be sent again. */
+interface CalendarRead extends Pick<CalendarPage, 'state' | 'sales' | 'until'> {
+  said: string;
+  since: number;
+  again: number;
+}
+let calendar: CalendarRead | null = null;
+/** The page is that calendar, and there is a server to tell. */
+const onCalendar = () => ON_AQ && !!EXTENSION_SERVER && isAqCalendar(location.href);
+/** The site fills its calendar bit by bit: it is whole once it has read the same for this long. */
+const WHOLE_MS = 1_500;
+/** A page with nothing to read by then is not a calendar Raynlens knows. */
+const UNREAD_MS = 10_000;
+/** The page says for this long that its calendar was read; the side panel goes on saying it. */
+const NOTE_MS = 9_000;
+/** Noon of a day in the Emirates, ms. */
+const noonOf = (day: string) => Date.parse(`${day}T12:00:00+04:00`);
+
+/** Reads the calendar the page shows, and has the Raynlens server told of the sales it announces: once whole, and again each
+ *  time it changes. */
+function lookCalendar() {
+  const now = Date.now();
+  const read = readAqCalendar(document, now);
+  if (!read) {
+    calendar = null;
+    if (now < opened + UNREAD_MS) lookAgain(opened + UNREAD_MS - now);
+    return;
+  }
+  const said = JSON.stringify(read);
+  if (calendar?.said !== said) {
+    // Yesterday's sale, where the page still shows it, is sent (it may run past midnight) but not counted.
+    const ahead = read.sales.filter((s) => noonOf(s.day) > now - 12 * 3_600_000).length;
+    calendar = { said, since: now, again: 0, state: 'reading', sales: ahead || read.sales.length, until: noonOf(read.sales.at(-1)!.day) };
+  }
+  const mine = calendar;
+  if (mine.state === 'kept' || mine.state === 'unread') {
+    if (now < mine.since + NOTE_MS) lookAgain(mine.since + NOTE_MS - now);
+    return;
+  }
+  const wait = Math.max(mine.since + WHOLE_MS, mine.again) - now;
+  if (wait > 0) return lookAgain(wait);
+  // Until the answer, which says when to ask again.
+  mine.again = now + RETRY_MS;
+  const news: Message = { type: 'rl:calendar', calendar: read };
+  void (chrome.runtime.sendMessage(news).catch(() => 'down') as Promise<CalendarPage['state']>).then((state) => {
+    if (!alive() || calendar !== mine) return;
+    mine.state = state;
+    if (state === 'kept') mine.since = Date.now();
+    scan();
+  });
+}
+
+/** What the page says of itself, for the side panel. */
+const calendarPage = (url: string): CalendarPage =>
+  calendar
+    ? { kind: 'calendar', url, state: calendar.state, sales: calendar.sales, until: calendar.until }
+    : { kind: 'calendar', url, state: Date.now() < opened + UNREAD_MS ? 'reading' : 'unread', sales: 0, until: null };
+
+/** The calendar's sales as they were just added to the Raynlens site, in words; none the rest of the time. */
+const calendarNote = () =>
+  calendar?.state === 'kept' && calendar.until && Date.now() < calendar.since + NOTE_MS
+    ? t('aq.cal.kept', { n: calendar.sales, date: f.day(calendar.until) })
+    : '';
+
 // ---------------------------------------------------------------- following the page
 
 let url = '';
+/** When this page was opened, ms: the script comes with it, and stays from one page of the site to the next. */
+let opened = Date.now();
 let pending = 0;
 /** The last lot noted as looked at (seen.ts). */
 let noted = '';
@@ -1680,12 +1756,15 @@ function scan() {
   if (!alive()) return stop();
   if (location.href !== url) {
     url = location.href;
+    opened = looked;
+    calendar = null;
     hint = false;
     ran = null;
   }
   if (ON_AQ) {
     lookAq();
     askWorth();
+    if (onCalendar()) lookCalendar();
     drawBar();
   }
   if (ON_PL) {

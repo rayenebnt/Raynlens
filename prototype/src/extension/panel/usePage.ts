@@ -6,11 +6,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { carKeyOf, houseOfUrl, isArabicPage } from '../site';
 import { mhSaleIdOf } from '../mh';
 import { awObjOf } from '../aw';
+import { isAqCalendar } from '../aq';
 import { plPageOf, uaeByNumber } from '../pl';
 import { adPageOf, adSiteOf } from '../ads';
 import { CARS } from '../../lib/data';
 import { isMessage, type Message, type PageInfo } from '../messages';
-import type { House } from '../../lib/snapshot';
+import { EXTENSION_SERVER, type House } from '../../lib/snapshot';
 
 export interface Here {
   /** The browser's number of the tab beside the panel; null until the panel knows. */
@@ -48,6 +49,7 @@ function fromUrl(url: string): PageInfo {
   if (site) return { kind: 'ads', url, site, state: adPageOf(url) === 'other' ? 'none' : 'reading', doc: '', taken: 0, fresh: 0 };
   const id = carKeyOf(url, awObjOf(url) ? awKeys() : {});
   if (id) return { kind: 'lot', url, id, bid: null, bids: null };
+  if (EXTENSION_SERVER && isAqCalendar(url)) return { kind: 'calendar', url, state: 'reading', sales: 0, until: null };
   const sale = mhSaleIdOf(url);
   const pl = plPageOf(url);
   if (pl && uaeByNumber(pl.from) === false) return { kind: 'other', url, abroad: true };

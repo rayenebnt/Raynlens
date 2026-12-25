@@ -7,10 +7,11 @@
 // (aq-store.ts, pl-store.ts), with their photos (Al Qaryah's by their address; PLC Auction's as small copies, pl-photos.ts).
 // In a house's live room, the server is told which car is on the block, the highest bid on it, whether the hall's light is
 // green, the next ones and the sale's pauses, for its site to follow the hall (hall.ts); as a sale in the hall starts, a
-// notification leads to that room (reminder.ts). On dubizzle and YallaMotor, the server is sent what the ads of the open
-// page say of their cars (ads.ts), to compare the auctions' cars with them; once the reader asks for those missing in one
-// click, the pages open one after the other in tabs of their own (gatherer.ts). Nothing about the reader leaves the browser:
-// neither which lots of the sale they look at, nor anything a site's page says of them.
+// notification leads to that room (reminder.ts). On Al Qaryah's calendar, the server is sent the sales it announces, their
+// day and their yard, for its site to show them before it has any of their cars (aq-days.ts). On dubizzle and YallaMotor, the
+// server is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with them; once the
+// reader asks for those missing in one click, the pages open one after the other in tabs of their own (gatherer.ts). Nothing
+// about the reader leaves the browser: neither which lots of the sale they look at, nor anything a site's page says of them.
 
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
@@ -21,13 +22,14 @@ import { AD_PAGES, type AdSeen, type AdsTaken } from './ads';
 import * as aqStore from './aq-store';
 import * as plStore from './pl-store';
 import { sendPhotos } from './pl-photos';
+import type { AqCalendar } from './aq-days';
 import type { HallBlock } from './hall';
 import type { Estimated } from './estimates';
 import { liteOf, liteOfLots, markOn, noLots, type Lite } from './lite';
-import { askOf, ASK_KEY, isMessage, type HallBid, type PageInfo } from './messages';
+import { askOf, ASK_KEY, isMessage, type CalendarPage, type HallBid, type PageInfo } from './messages';
 import { accountNow } from './account-now';
 import { readSession } from './keep';
-import { followed, startReminder } from './reminder';
+import { followed, remind, startReminder } from './reminder';
 import { gather, gathered, startGatherer } from './gatherer';
 import { keyOf, type Band } from '../lib/car';
 import { isKept } from '../lib/late';
@@ -133,6 +135,21 @@ async function tellHall(house: 'mh' | 'aq', page: string, blocks: HallBlock[], t
   return true;
 }
 
+/** Gives the server the sales Al Qaryah's calendar announces; says what became of them. */
+async function tellCalendar(calendar: AqCalendar): Promise<CalendarPage['state']> {
+  if (!EXTENSION_SERVER) return 'down';
+  const res = await fetch(`${EXTENSION_SERVER}api/sales`, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'omit',
+    headers: { ...keyHeaders(), 'Content-Type': 'application/json' },
+    body: JSON.stringify(calendar),
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (res.ok) void remind();
+  return res.ok ? 'kept' : res.status === 401 ? 'key' : res.status === 400 ? 'unread' : 'down';
+}
+
 /** Gives the server the ads of a page of dubizzle or YallaMotor; what it says of them, or null when it does not answer. */
 async function tellAds(ads: AdSeen[]): Promise<AdsTaken | null> {
   if (!EXTENSION_SERVER) return null;
@@ -181,6 +198,10 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
   }
   if (msg.type === 'rl:hall' && tabId !== undefined && Array.isArray(msg.blocks)) {
     tellHall(msg.house, msg.page, msg.blocks, tabId).then(reply, () => reply(false));
+    return true;
+  }
+  if (msg.type === 'rl:calendar' && Array.isArray(msg.calendar?.sales)) {
+    tellCalendar(msg.calendar).then(reply, () => reply('down'));
     return true;
   }
   if (msg.type === 'rl:ads' && Array.isArray(msg.ads)) {

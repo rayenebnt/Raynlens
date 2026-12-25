@@ -2,6 +2,7 @@
 // and the side panel.
 
 import type { AdSeen, AdsPage } from './ads';
+import type { AqCalendar } from './aq-days';
 import type { AqSeen } from './aq-read';
 import type { HallBlock } from './hall';
 import type { PlSeen } from './pl-read';
@@ -29,14 +30,26 @@ export interface Block {
  *  'room': each sale under way on it, and whether the browser translates the page (its text may then stop following the
  *  sale). `abroad`: a car or a sale outside the Emirates, which Raynlens leaves alone: PLC Auction's cars of other
  *  countries, Marhaba's sales in Oman, priced in rials. PLC Auction's addresses are given without the chassis number they
- *  may hold (pl.ts plShort). */
+ *  may hold (pl.ts plShort). Al Qaryah's calendar is a 'calendar' (CalendarPage). */
 export type PageInfo =
   | { kind: 'lot'; url: string; id: string; bid: number | null; bids: number | null; abroad?: true }
   | { kind: 'list'; url: string; lots: { id: string; bid: number | null }[] }
   | { kind: 'sale'; url: string; sale: number; lots: { id: string; bid: number | null }[]; block: Block | null; abroad?: true }
   | { kind: 'room'; url: string; rooms: Room[]; translated: boolean; lots: { id: string; bid: number | null }[] }
   | AdsPage
+  | CalendarPage
   | { kind: 'other'; url: string; abroad?: true };
+
+/** Al Qaryah's calendar, and what became of it: being read (and sent), on the Raynlens site (`kept`), waiting for the server,
+ *  which does not answer (`down`) or no longer takes this version of the extension (`key`), or not a calendar Raynlens knows
+ *  how to read. `sales`: how many it announces; `until`: noon of the day of the last one, ms. */
+export interface CalendarPage {
+  kind: 'calendar';
+  url: string;
+  state: 'reading' | 'kept' | 'down' | 'key' | 'unread';
+  sales: number;
+  until: number | null;
+}
 
 /** What a click in a lot's box asks the side panel to show as it opens: the form of a car won, or « Mes achats ». */
 export type PanelAsk = { kind: 'won'; car: string } | { kind: 'bought' };
@@ -79,6 +92,9 @@ export type Message =
    *  the Raynlens server (hall.ts). `page`: a name drawn at random as the page opened, to tell it from another's. Its answer: whether the
    *  server heard it. */
   | { type: 'rl:hall'; house: 'mh' | 'aq'; page: string; blocks: HallBlock[] }
+  /** Content script → worker: the sales Al Qaryah's calendar announces (aq-days.ts), for the Raynlens server. Its answer: what
+   *  became of them, as the page's state says it (CalendarPage). */
+  | { type: 'rl:calendar'; calendar: AqCalendar }
   /** Content script → worker: the last bids seen in the halls, for the box on a car's own page. Its answer: a HallBid by car
    *  (its key), those on a block or that came up these last minutes, or null when the server does not answer. */
   | { type: 'rl:hall-bids' }

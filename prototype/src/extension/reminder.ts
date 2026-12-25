@@ -79,8 +79,8 @@ async function look(): Promise<void> {
 
 let looking = false;
 let again = false;
-/** One look at a time; asked for meanwhile, one more after it. */
-async function remind(): Promise<void> {
+/** One look at a time; asked for meanwhile, one more after it. Also asked for once a calendar has announced new sales. */
+export async function remind(): Promise<void> {
   again = looking;
   if (looking) return;
   looking = true;

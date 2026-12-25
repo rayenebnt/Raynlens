@@ -1,0 +1,100 @@
+// The days of Al Qaryah's auction calendar, and the yard whose sale each announces. Its page writes the number of each day
+// from today on, in columns headed with the days of the week, and under it the yard that sells; neither the month nor, on its
+// face, the hour. The days are known only where their numbers run as the real calendar's do, each on its day of the week.
+// Otherwise nothing is said of the page: a wrong day would show on the Raynlens site for everyone.
+//
+// Here, without the browser: which days the numbers are, and what the cells mean. The page itself is read in aq-calendar.ts,
+// and the Raynlens server checks the whole again (collector/src/alqaryah.ts aqCalendarOf).
+
+/** A sale the calendar announces: its day in the Emirates ("2027-01-04"), its yard, and its hour ("17:15") when the page
+ *  gives it. */
+export interface AqDay {
+  day: string;
+  place: string;
+  time: string | null;
+}
+
+/** What the calendar announces from one day to another, both included: a day in between that is not listed has no sale. */
+export interface AqCalendar {
+  from: string;
+  to: string;
+  sales: AqDay[];
+}
+
+const DAY_MS = 86_400_000;
+/** The Emirates' clock, all year. */
+const DUBAI_MS = 4 * 3_600_000;
+/** Two weeks at least: fewer numbers in a row could be those of anything. */
+const FEWEST_DAYS = 14;
+/** How far back a page of a past month is still known for what it is, and how far ahead sales are read: a little less than
+ *  the server takes. */
+const BACK_DAYS = 62;
+const AHEAD_DAYS = 80;
+/** A calendar begins today, or with the month, or with the next sale: a later one is another month's. */
+const BEGINS_DAYS = 7;
+
+// The days, counted from the first of January 1970, as a clock in the Emirates has them.
+const todayOf = (now: number) => Math.floor((now + DUBAI_MS) / DAY_MS);
+const dateOf = (day: number) => new Date(day * DAY_MS);
+
+/** Which of these numbers are a calendar's days: the longest run of real days, one after the other, in the page's order. Each
+ *  comes with the day of the week it stands under (0: Sunday); other numbers may stand between two of them. */
+export function runOf<M extends { n: number; weekday: number }>(marks: M[], now: number): { mark: M; day: number }[] {
+  interface Link {
+    mark: M;
+    day: number;
+    before: Link | undefined;
+    length: number;
+  }
+  const today = todayOf(now);
+  /** The run that ends on each day. */
+  const ends = new Map<number, Link>();
+  let best: Link | undefined;
+  for (const mark of marks) {
+    for (let day = today - BACK_DAYS; day <= today + AHEAD_DAYS; day++) {
+      const date = dateOf(day);
+      if (date.getUTCDate() !== mark.n || date.getUTCDay() !== mark.weekday) continue;
+      const before = ends.get(day - 1);
+      const link: Link = { mark, day, before, length: (before?.length ?? 0) + 1 };
+      ends.set(day, link);
+      if (link.length > (best?.length ?? 0)) best = link;
+    }
+  }
+  const run: { mark: M; day: number }[] = [];
+  for (let link = best; link; link = link.before) run.unshift({ mark: link.mark, day: link.day });
+  return run;
+}
+
+/** The yard a line names, as the house writes it: "ACA - Al Sajaa", "ACA - Ind 2", or one Raynlens does not know yet. In
+ *  Arabic, or in a page the browser translated, the two it knows. */
+export function yardIn(line: string): string | null {
+  if (/saj+a'?a|[صس]جعة/i.test(line)) return 'ACA - Al Sajaa';
+  if (/\bind\w*\b(?:\W+area)?\W*(?:no\W*)?2\b|الصناعية/i.test(line)) return 'ACA - Ind 2';
+  // Without the hour that may follow it.
+  const [, name] = /\bACA\s*[-\u2013\u2014:]\s*(\p{L}[\p{L}\d' ]{1,38})/u.exec(line.replace(/\d{1,2}:\d\d.*/, '')) ?? [];
+  return name ? `ACA - ${name.trim()}` : null;
+}
+
+/** The hour a sale starts, as "17:15", from "17:15:00" or "5:15 PM". Midnight is an hour the site has not filled. */
+export function hourIn(text: string): string | null {
+  const [, h, m, half] = /(?<![\d:])(\d{1,2}):([0-5]\d)(?::[0-5]\d)?(?![\d:])\s*(am|pm)?/i.exec(text) ?? [];
+  if (!h) return null;
+  const hour = half ? (Number(h) % 12) + (/^p/i.test(half) ? 12 : 0) : Number(h);
+  const time = `${String(hour).padStart(2, '0')}:${m}`;
+  return hour < 24 && time !== '00:00' ? time : null;
+}
+
+/** The sales a run of days announces, by what is written under each; null when it is not that of the days to come, or
+ *  announces none: the site has not filled its calendar yet, or writes it in a way Raynlens does not know. */
+export function calendarOf(days: { day: number; lines: string[] }[], now: number): AqCalendar | null {
+  const today = todayOf(now);
+  const [first, last] = [days[0]?.day ?? 0, days.at(-1)?.day ?? 0];
+  if (days.length < FEWEST_DAYS || last < today || first > today + BEGINS_DAYS) return null;
+  const from = Math.max(first, today - 1);
+  const named = (day: number) => dateOf(day).toISOString().slice(0, 10);
+  const sales = days.flatMap(({ day, lines }): AqDay[] => {
+    const place = day < from ? null : lines.map(yardIn).find((yard) => yard !== null);
+    return place ? [{ day: named(day), place, time: hourIn(lines.join('\n')) }] : [];
+  });
+  return sales.length ? { from: named(from), to: named(last), sales } : null;
+}
