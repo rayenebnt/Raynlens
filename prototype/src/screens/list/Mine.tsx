@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CARS, YEARS } from '../../lib/data';
+import { CARS, isOpen, YEARS } from '../../lib/data';
 import { ALERTS_HREF, cx, isPro, useApp } from '../../lib/app';
 import { hasCriteria, NO_CRITERIA, type Criteria } from '../../lib/criteria';
 import { HOUSES, houseShort } from '../../lib/house';
@@ -18,10 +18,11 @@ const MAKES = (() => {
 })();
 const FEW_MAKES = 8;
 
-/** The cars of the list that meet the criteria. */
+/** The cars still on sale that meet the criteria. */
 export const countMine = (c: Criteria) => {
   const fl = withCriteria(NO_FILTERS, c);
-  return CARS.filter((car) => matches(car, fl, '')).length;
+  const now = Date.now();
+  return CARS.filter((car) => isOpen(car, now) && matches(car, fl, '')).length;
 };
 
 // ---------------------------------------------------------------- the line above a list
@@ -159,6 +160,7 @@ export function MineForm({ idp, draft, setDraft, quick = false }: { idp: string;
             </button>
           ))}
         </div>
+        <p className="fg__note">{t('f.budgetNote')}</p>
       </section>
 
       <section className="fg" aria-labelledby={`${idp}-place`}>
@@ -261,6 +263,7 @@ export function MineForm({ idp, draft, setDraft, quick = false }: { idp: string;
               show={(v) => t('f.kmUpTo', { km: f.km(v) })}
               onChange={(v) => setDraft({ ...draft, kmMax: v })}
             />
+            {draft.kmMax != null && <p className="fg__note">{t('f.kmNote')}</p>}
           </section>
 
           <section className="fg">

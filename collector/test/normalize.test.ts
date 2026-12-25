@@ -198,6 +198,9 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     lot('2021 Peugeot 3008', 'Peugeot', '3008'),
     lot('2016 Ford Transit Cargo', 'Ford', 'Transit Cargo'),
     lot('2015 Mercedes C 250', 'Mercedes', 'C 250'),
+    lot('Kia Rio - Scrap no document', 'Kia', 'Rio'),
+    lot('PickUp - Scrap no document', 'Pick-Up'),
+    lot('2012 Morgan', 'Morgan'),
   ])
     assert.equal(isCar(l), true, l.title);
   for (const l of [
@@ -220,6 +223,19 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     lot('2010 Mercedes 1844', 'Mercedes', '1844'),
     lot('2012 Ford Cargo 1826', 'Ford', 'Cargo 1826'),
     lot('Electric Stacker', 'Electric Stacker'),
+    lot('2012 Road Cleaning Machine', 'Road Cleaning Machine'),
+    lot('Grass Cutting Machine - Scrap no document', 'Grass Cutting Machine'),
+    { ...lot('2012 Hyster', 'Hyster'), body: 'Fork lift' },
+    { ...lot('2012 Toyota', 'Toyota'), body: 'Fork lift' },
+    lot('2012 Ausa', 'Ausa'),
+    lot('Yamaha', 'Yamaha'),
+    // Several things in one lot, or scrap no name tells.
+    lot('12 Bicycles - Scrap no document', null, '12 Bicycles'),
+    lot('7 Scrap Vehicles - Scrap no document', null, '7 Scrap Vehicles'),
+    lot('3 Engines - Scrap no document', null, '3 Engines'),
+    lot('Scrap Vehicles - Scrap no document', null, 'Scrap Vehicles'),
+    { ...lot('Scrap - Scrap no document', 'Scrap'), body: 'Saloon' },
+    { ...lot('- Scrap no document'), body: 'Saloon' },
   ])
     assert.equal(isCar(l), false, l.title);
 });

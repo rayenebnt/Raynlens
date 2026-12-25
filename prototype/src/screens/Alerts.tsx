@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CAR_BY_ID, stopAt, type Car } from '../lib/data';
+import { CAR_BY_ID, isOpen, stopAt, type Car } from '../lib/data';
 import { cx, isPro, lotHref, messageHref, PRICING_HREF, useApp } from '../lib/app';
 import { BEFORE, CHANNELS, DEFAULT_ALERTS, feedOf, matchesOf, type AlertRule, type Channel, type FeedItem } from '../lib/alerts';
 import { hasCriteria, type Criteria } from '../lib/criteria';
@@ -372,6 +372,7 @@ function RemindersCard() {
 
 function CarAlertsCard() {
   const { t, f, alerts, toggleCarAlert } = useApp();
+  const now = useEvery(15_000);
   const cars = alerts.cars.map((id) => CAR_BY_ID.get(id)).filter((c): c is Car => !!c);
   return (
     <section className="alcard" aria-labelledby="al-cars">
@@ -385,7 +386,9 @@ function CarAlertsCard() {
               <a className="calerts__name" href={lotHref(c.id)}>
                 {c.name}
               </a>
-              <span className="calerts__at num">{c.bid >= (stopAt(c) ?? 0) ? t('al.carFinal') : t('al.carAt', { aed: f.aed(stopAt(c) ?? 0) })}</span>
+              <span className="calerts__at num">
+                {!isOpen(c, now) ? t('list.closed') : c.bid >= (stopAt(c) ?? 0) ? t('al.carFinal') : t('al.carAt', { aed: f.aed(stopAt(c) ?? 0) })}
+              </span>
               <button type="button" className="ib" aria-label={t('al.carRemove', { name: c.name })} onClick={() => toggleCarAlert(c.id)}>
                 <Icon name="close" size={18} />
               </button>

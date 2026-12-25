@@ -352,10 +352,12 @@ function Row({ car }: { car: Car }) {
   );
 }
 
-/** A Pro's reminder for this car: on or off. */
+/** A Pro's reminder for this car: on or off; none once its sale is over. */
 function AlertBell({ car }: { car: Car }) {
   const { t, alerts, toggleCarAlert, account } = useApp();
+  const now = useEvery(15_000);
   const on = isPro(account.plan) && alerts.cars.includes(car.id);
+  if (!isOpen(car, now)) return null;
   return (
     <button
       type="button"

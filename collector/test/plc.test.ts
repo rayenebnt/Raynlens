@@ -4,7 +4,7 @@ import { indexListings } from '../src/compare.ts';
 import { AED_PER_USD, aedOf, PL_FEE, PL_LIST, PL_MAX_CARS, PL_NAME, plAuction, plBidRead, plCarOf, plCarsOf, plId, plKeeps, plRef, plSeenAgain, type PlCar } from '../src/plc.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { openStore } from '../src/store.ts';
-import { PL_FEES, plLotView, plOfEa, plSalesOf, plShownLots, repairBookOf, SALE_FEE, type SnapshotLot } from '../src/view.ts';
+import { PL_FEES, plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots, repairBookOf, SALE_FEE, type SnapshotLot } from '../src/view.ts';
 
 const NOW = Date.parse('2026-12-20T08:00:00.000Z');
 const AT = new Date(NOW).toISOString();
@@ -112,13 +112,13 @@ test('what the extension sends is checked field by field', () => {
   assert.deepEqual([car({ name: '2021 Infinity QX80' }).make, car({ name: '2021 INFINITI QX80' }).make], ['Infiniti', 'INFINITI']);
   // The house that sells the car: known by its number; the words of the page for the others.
   assert.deepEqual([car({ from: 48, url: null, house: null }).house, car({ from: 52, url: null, house: null }).house], ['Khaleej Auction', null]);
-  assert.deepEqual([car({ from: 44, url: null }).house, car({ from: 45, url: null, house: 'Some Auctions' }).house, car({ from: 45, url: null, house: undefined }).house], ['Emirates Auction', 'Some Auctions', null]);
+  assert.deepEqual([car({ from: 44, url: null }).house, car({ from: 47, url: null, house: 'Some Auctions' }).house, car({ from: 47, url: null, house: undefined }).house], ['Emirates Auction', 'Some Auctions', null]);
 });
 
 test('nothing private gets through, whatever field it comes in', () => {
   const SECRET = ['JTTEST12345678901', '1HGCM*******04352', '+971 50 000 0000', '0500000000', 'secret@example.com', 'https://example.com/me', 'Dubai plate A 12345', 'PLATE 777'];
   for (const s of SECRET) {
-    const c = plCarOf(sent({ from: 45, url: null, fuel: s, body: s, gearbox: s, color: s, place: s, house: s, damage: [s, `Front End ${s}`], state: [s] }), NOW)!;
+    const c = plCarOf(sent({ from: 47, url: null, fuel: s, body: s, gearbox: s, color: s, place: s, house: s, damage: [s, `Front End ${s}`], state: [s] }), NOW)!;
     assert.deepEqual([c.fuel, c.body, c.gearbox, c.color, c.place, c.house, c.damage, c.state], [null, null, null, null, null, null, [], []], s);
     assert.equal(plCarOf(sent({ name: `2020 Toyota Corolla ${s}` }), NOW), null, s);
   }
@@ -249,6 +249,41 @@ test('a car of Emirates Auction: its own lot, with the fee of PLC Auction on top
   assert.equal(own.fees?.agent, undefined, 'that lot itself is left as it is');
 });
 
+test('a car another house sells in its hall: known by its make, its year and its mileage, and shown there alone', () => {
+  const c = car({ from: 45, ref: 'aaaabbbbccccddddeeeeffff', url: null, km: 80_001 });
+  const own: SnapshotLot = {
+    ...view(car()), id: 12_345, house: 'mh', make: 'TOYOTA', specs: 'us', city: 'sharjah', yard: 'Sharjah', km: 80_000, photo: null, status: 'open', endsAt: SAT, from: undefined, ref: undefined,
+    declared: { damage: ['Front End'], state: ['RUN & DRIVE'] },
+  };
+  assert.equal(plOwnLot(c, [own]), own, 'a kilometre apart: read in miles, rounded elsewhere');
+  const over: SnapshotLot = { ...own, id: 1, status: 'closed', endsAt: '2027-01-02T14:00:00.000Z' };
+  assert.equal(plOwnLot(c, [over, own]), own, 'the one still for sale first');
+  assert.equal(plOwnLot(c, [over]), over);
+  for (const [why, other] of [
+    ['another year', { year: 2019 }],
+    ['another make', { make: 'Honda' }],
+    ['another mileage', { km: 80_004 }],
+    ['no mileage', { km: null }],
+    ['its own', { house: 'pl' as const }],
+  ] as const)
+    assert.equal(plOwnLot(c, [{ ...own, ...other }]), null, why);
+  assert.equal(plOwnLot({ ...c, km: 12 }, [{ ...own, km: 12 }]), null, 'a new car: too few kilometres to tell');
+  assert.equal(plOwnLot({ make: 'Land Rover', year: 2020, km: 80_000 }, [{ ...own, make: 'Range Rover' }])?.id, 12_345);
+
+  // On PLC Auction's page: its auction, its price and its fee, for the car as its own house describes it.
+  const here: SnapshotLot = { ...view(c), photo: null, status: 'open' };
+  const l = plOfOwn(here, own);
+  assert.deepEqual([l.house, l.id, l.ref, l.from, l.same, l.price, l.endsAt, l.fees, l.tender], ['pl', here.id, here.ref, 'Marhaba Auctions', 'mh-12345', 3_670, WED, PL_FEES, here.tender]);
+  assert.deepEqual([l.specs, l.city, l.km, l.declared, l.resale, l.repairs], ['us', 'sharjah', 80_000, own.declared, own.resale, own.repairs]);
+
+  // On the site, the house's own lot alone.
+  const store = openStore(':memory:');
+  store.keepPlCars([c, car({ km: 60_000 })], AT);
+  const shown = (others: SnapshotLot[]) => plShownLots(store, index, book, NOW, others).map((x) => x.view.ref);
+  assert.deepEqual(shown([]), ['41-12345678', plRef(c)]);
+  assert.deepEqual(shown([{ ...own, km: 80_002 }]), ['41-12345678']);
+});
+
 test('a car seen again: its card never takes away what its page said', () => {
   const page = car({ damage: ['Front End'], state: ['Run & Drive'] });
   assert.deepEqual(plSeenAgain(page, card({ bid: 1_500, url: null }), AT), { ...page, bid: 1_500 });
@@ -290,7 +325,7 @@ test('a page left open past the end shows an old bid', () => {
 test('the cars kept: until their end, and a month after', () => {
   const store = openStore(':memory:');
   const T = '2026-12-20T08:00:00.000Z';
-  const shown = (now: string) => plShownLots(store, index, book, Date.parse(now)).map((x) => x.view);
+  const shown = (now: string) => plShownLots(store, index, book, Date.parse(now), []).map((x) => x.view);
   assert.equal(plSalesOf([], store.lastPlSeenAt(), NOW), undefined, 'nothing read yet');
   const other = car({ ref: '87654321', url: null, endsAt: SAT, bid: 2_000 });
   const kept = store.keepPlCars([other, car(), card({ ref: '11112222', url: null, endsAt: null })], T);

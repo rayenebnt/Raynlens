@@ -19,6 +19,8 @@ export const frenchText = (s: string): string =>
   s
     .replace(/([Ee])-mail/g, '$1-\u2060mail')
     .replace(/ ([:;?!»])/g, '\u00a0$1')
+    // 10 %, 200 000 km
+    .replace(/(\d) (?=%|\d{3}(?!\d))/g, '$1\u00a0')
     .replace(/« /g, '«\u00a0');
 
 export type Vars = Record<string, string | number>;

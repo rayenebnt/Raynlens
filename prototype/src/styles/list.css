@@ -121,6 +121,15 @@
 .sheet .fg__note {
   font-size: 13px;
 }
+.fg .fld + .checks {
+  margin-top: 8px;
+}
+/* With a mileage chosen: the cars hidden because theirs is not given. */
+.kmnote {
+  margin-block: 2px 12px;
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
 
 @media (max-width: 1099px) {
   .lpicks {

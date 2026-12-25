@@ -52,7 +52,7 @@ import { HallLight } from '../HallLight';
 import { pauseShort, resumeText } from '../HallPause';
 import { PriceAmount } from '../list/model';
 import { hallNow, pauseNow, placeOf, useHalls } from '../../lib/halls';
-import { useNow } from '../../lib/time';
+import { useEvery, useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
@@ -929,8 +929,8 @@ export function NoValue({ car, sum = false }: { car: Car; sum?: boolean }) {
 // ---------------------------------------------------------------- actions
 
 /**
- * The bid alert of this car, for a car whose bid has a max bid to be held against (`max`, lib/car.ts stopAt): Pro sets it
- * here; other plans see that it comes with Pro. Short in the phone bar.
+ * The bid alert of this car, for a car still on sale whose bid has a max bid to be held against (`max`, lib/car.ts stopAt):
+ * Pro sets it here; other plans see that it comes with Pro. Short in the phone bar.
  */
 export function AlertButton({ car, max, short = false }: { car: Car; max: number; short?: boolean }) {
   const { t, f, account, alerts, toggleCarAlert } = useApp();
@@ -964,8 +964,9 @@ export function AlertButton({ car, max, short = false }: { car: Car; max: number
 export function Actions({ car }: { car: Car }) {
   const { t, watched, toggleWatch } = useApp();
   const locked = useLocked();
+  const now = useEvery(15_000);
   const on = watched.has(car.id);
-  const max = locked ? null : stopAt(car);
+  const max = locked || !isOpen(car, now) ? null : stopAt(car);
   return (
     <div className="acts d-only">
       <div className={cx('acts__row', max === null && 'acts__row--one')}>
@@ -982,6 +983,7 @@ export function Actions({ car }: { car: Car }) {
 export function ActionBar({ car }: { car: Car }) {
   const { t, watched, toggleWatch, account, spendFree } = useApp();
   const locked = useLocked();
+  const now = useEvery(15_000);
   const on = watched.has(car.id);
   const max = stopAt(car);
   const freeLeft = !account.freeCar;
@@ -998,7 +1000,7 @@ export function ActionBar({ car }: { car: Car }) {
           <Icon name="star" filled={on} size={18} />
           {on ? t('car.watching') : t('car.watch')}
         </button>
-        {max === null ? (
+        {max === null || (!locked && !isOpen(car, now)) ? (
           <Out className="btn btn--pri" href={car.url}>
             {houseName(car.house, t)}
           </Out>

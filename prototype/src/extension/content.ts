@@ -732,8 +732,8 @@ function setState(s: ExtState) {
 
 /**
  * The reader's criteria a lot misses, at the price it is marked at; null without criteria. As on the site's lists
- * (lib/criteria.ts): a car whose place is not given meets any place, and a car with no price yet has none to hold against
- * the budget.
+ * (lib/criteria.ts): the budget is held against its max bid, or its price once higher; a car whose place is not given meets
+ * any place.
  */
 function missesOf(lot: LiteLot, price: number): Miss[] | null {
   if (!hasCriteria(state.criteria)) return null;
@@ -743,10 +743,10 @@ function missesOf(lot: LiteLot, price: number): Miss[] | null {
     make: lot.make,
     year: lot.year,
     km: lot.km,
-    bid: price,
     specs: lot.gcc ? ('GCC' as const) : ('NA' as const),
   };
-  return missedOf(car, state.criteria);
+  const max = lot.pub ? null : (lot.maxBid ?? (lot.usual?.hidden ? null : lot.usual?.maxBid));
+  return missedOf(car, state.criteria, Math.max(price, max ?? 0));
 }
 
 // ---------------------------------------------------------------- drawing

@@ -4,8 +4,8 @@ import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, emailOf, isPro, SAMPLE_LOT,
 import { ACCOUNTS_ON } from '../../lib/account';
 import { EXTENSION_KEY, EXTENSION_SERVER } from '../../lib/snapshot';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
-import { ALL_CARS, atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isUsual, isValued, onSite, stopAt, VALUED, type Band, type Car } from '../../lib/data';
-import { useNow } from '../../lib/time';
+import { ALL_CARS, atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isOpen, isUsual, isValued, mostOf, onSite, stopAt, VALUED, type Band, type Car } from '../../lib/data';
+import { useEvery, useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
 import { useHalls } from '../../lib/halls';
 import { startMotion } from '../../lib/motion';
@@ -419,10 +419,10 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
               <span>{lotText(car, t)}</span>
             </p>
             <CritFit car={car} />
-            {/* PLC Auction bids at Emirates Auction for this car: Raynlens has it under that house. */}
+            {/* PLC Auction bids at another house for this car: Raynlens has it under that house. */}
             {car.same && (
               <button type="button" className="link" onClick={() => here.open(`${SITE_URL}#lot-${car.same}`)}>
-                {t('pl.sameAs')}
+                {t('pl.sameAs', { house: car.from ?? '' })}
                 <Icon name="ext" size={14} />
               </button>
             )}
@@ -487,10 +487,12 @@ function LiveNow({ car, live }: { car: Car; live: boolean }) {
   );
 }
 
-/** The bid alert of this car, for an open analysis (Pro sets it; other plans see it comes with Pro); then « Comparer ». */
+/** The bid alert of this car, for an open analysis, until its sale is over (Pro sets it; other plans see it comes with Pro);
+ *  then « Comparer ». */
 function Acts({ car }: { car: Car }) {
   const locked = useLocked();
-  const max = locked ? null : stopAt(car);
+  const now = useEvery(15_000);
+  const max = locked || !isOpen(car, now) ? null : stopAt(car);
   return (
     <div className="xp-acts">
       {max !== null && <AlertButton car={car} max={max} />}
@@ -620,7 +622,7 @@ function MineBar({ mine }: { mine: Mine }) {
 function CritFit({ car }: { car: Car }) {
   const { t, criteria } = useApp();
   if (!hasCriteria(criteria)) return null;
-  const miss = missedOf(car, criteria);
+  const miss = missedOf(car, criteria, mostOf(car));
   return (
     <p className={cx('xp-crit', !miss.length && 'is-fit')}>
       <Icon name={miss.length ? 'sliders' : 'check'} size={16} />

@@ -449,6 +449,38 @@ test('the cars of Al Qaryah the extension reads: kept, in the sale as aq-<lot> o
   store.close();
 });
 
+test('a car of PLC Auction that Al Qaryah sells: shown there alone, and given to the extension as that house knows it', () => {
+  const store = openStore(':memory:');
+  const at = '2026-12-23T08:00:00.000Z';
+  const feed = createFeed(store, () => null, () => at);
+  const events: FeedEvent[] = [];
+  const pl = (ref: string, km: number, over: Partial<PlCar> = {}): PlCar => ({
+    from: 41, ref, year: 2020, make: 'EXAMPLE', model: 'Car', km, fuel: null, body: null, gearbox: null, color: null, keys: null, damage: null, state: [],
+    bid: 1_000, price: null, endsAt: '2026-12-24T14:00:00.000Z', over: false, house: null, place: 'Dubai', photos: 0, page: false, url: null, ...over,
+  });
+  // Read on PLC Auction's page first, when no other house is known to have it.
+  assert.deepEqual(feed.estimatePl([pl('700001', 80_466), pl('700002', 90_000)], true).map((l) => l.same), [undefined, undefined]);
+  assert.deepEqual(feed.snapshot().lots.map((l) => l.id), [41_000_700_001, 41_000_700_002]);
+  feed.subscribe((e) => events.push(e));
+
+  // Then on Al Qaryah's: 50,000 miles, declared hit in front. The next reading leaves that lot alone.
+  feed.estimate([{
+    lot: 1, year: 2020, make: 'Example', model: 'CAR', odometer: 50_000, unit: 'mi', fuel: null, body: null, gearbox: null, color: null, keys: null, damage: ['Front End'],
+    state: [], start: 12_000, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: 'ACA - Ind 2', own: false }, run: null, photos: 0, photo: null, url: null,
+  }], true);
+  feed.refresh();
+  assert.deepEqual(events.map((e) => e.change.type === 'lots' && [e.change.lots.map((l) => `${l.house}-${l.id}`), e.change.drop]), [[['aq-1'], []], [[], ['pl-41000700001']]]);
+  assert.deepEqual(feed.snapshot().lots.map((l) => `${l.house}-${l.id}`), ['aq-1', 'pl-41000700002']);
+  assert.equal(createFeed(store, () => null, () => at).snapshot().lots.length, 2, 'the same after a start');
+
+  events.length = 0;
+  const [twin, other] = feed.estimatePl([pl('700001', 80_466, { bid: 2_000 }), pl('700002', 90_000)], true);
+  assert.deepEqual([twin!.house, twin!.price, twin!.from, twin!.same, twin!.repairs?.basis, twin!.fees?.agent], ['pl', 7_350, 'Al Qaryah Auctions', 'aq-1', 'damage', PL_FEE]);
+  assert.equal(other!.same, undefined);
+  assert.equal(events.length, 0, 'the site has it at Al Qaryah: nobody is told');
+  store.close();
+});
+
 test('the cars of PLC Auction the extension reads: kept as pl-<number> once their end is known, but for those the site has or that have a fixed price', () => {
   const store = openStore(':memory:');
   store.applyList(reading(item(1), item(2)), T1);

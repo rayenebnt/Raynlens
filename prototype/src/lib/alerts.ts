@@ -1,4 +1,4 @@
-import { CARS, isOpen, isValued, maxBidOf, SAMPLE_LOT, stopAt, type Band, type Car, type City } from './data';
+import { CARS, isOpen, isValued, mostOf, SAMPLE_LOT, stopAt, type Band, type Car, type City } from './data';
 import { CITY_IDS, fitsCriteria, hasCriteria, listOf, type Criteria } from './criteria';
 import { makeModel } from './makes';
 import { dubaiMidnight } from './sales';
@@ -23,7 +23,7 @@ export interface AlertRule {
   model: string | null;
   yearFrom: number | null;
   kmMax: number | null;
-  /** Highest max bid. */
+  /** The most to pay, as in the lists (lib/car.ts mostOf). */
   budget: number | null;
   gccOnly: boolean;
   /** The emirates where the car waits; none: anywhere. A car whose place is not given matches, as in the lists. */
@@ -124,7 +124,7 @@ export function matches(r: Omit<AlertRule, 'id'>, c: Car, mine: Criteria): boole
     if (r.model && c.model !== r.model) return false;
     if (r.yearFrom && (c.year === null || c.year < r.yearFrom)) return false;
     if (r.kmMax && (c.km === null || c.km > r.kmMax)) return false;
-    if (r.budget && (maxBidOf(c) ?? Infinity) > r.budget) return false;
+    if (r.budget && mostOf(c) > r.budget) return false;
     if (r.gccOnly && c.specs !== 'GCC') return false;
     if (r.cities.length && c.city !== null && !r.cities.includes(c.city)) return false;
   }

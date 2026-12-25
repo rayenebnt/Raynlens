@@ -28,6 +28,7 @@ export const PL_FEE = Math.round(500 * AED_PER_USD);
 /** Where it has a car from, by the number its addresses give. A car of Emirates Auction keeps its lot number there. */
 export const PL_COPART = 41;
 export const PL_EA = 44;
+export const PL_MARHABA = 45;
 export const PL_KHALEEJ = 48;
 /** Dealers' cars, always at a fixed price. */
 const DEALERS: ReadonlySet<number> = new Set([42, 43]);
@@ -116,7 +117,7 @@ const endOf = (v: unknown, now: number): string | null => {
   return at > now - AGO_MS && at < now + SOON_MS ? new Date(at).toISOString() : null;
 };
 
-const HOUSES: Readonly<Record<number, string>> = { [PL_COPART]: 'Copart', [PL_EA]: 'Emirates Auction', [PL_KHALEEJ]: 'Khaleej Auction' };
+const HOUSES: Readonly<Record<number, string>> = { [PL_COPART]: 'Copart', [PL_EA]: 'Emirates Auction', [PL_MARHABA]: 'Marhaba Auctions', [PL_KHALEEJ]: 'Khaleej Auction' };
 
 /** Makes its site misspells. */
 const SPELLED: Readonly<Record<string, string>> = { INFINITY: 'Infiniti' };

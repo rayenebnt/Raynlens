@@ -163,4 +163,6 @@ export function scoreOf(margin: number, conf: Confidence): number {
   const score = Math.min(97, Math.max(3, Math.round(40 + 300 * margin + CONF_ADJ[conf])));
   return conf === 'low' ? Math.min(score, 69) : score;
 }
-export const bandOf = (score: number): Band => (score >= 70 ? 'good' : score >= 45 ? 'fair' : 'risky');
+const bandOf = (score: number): Band => (score >= 70 ? 'good' : score >= 45 ? 'fair' : 'risky');
+/** The verdict at a price: past the max bid, however little, the car leaves less than the margin it is bought for: risky. */
+export const bandAt = (score: number, price: number, maxBid: number): Band => (maxBid <= 0 || price > maxBid ? 'risky' : bandOf(score));

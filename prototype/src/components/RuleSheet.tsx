@@ -67,9 +67,10 @@ export function RuleSheet({ rule }: { rule?: AlertRule }) {
               />
               <Select id="rf-year" label={t('rf.year')} value={r.yearFrom} options={YEARS} any={t('rf.any')} show={String} onChange={(yearFrom) => set({ yearFrom })} />
               <Select id="rf-km" label={t('rf.km')} value={r.kmMax} options={KMS} any={t('rf.any')} show={f.km} onChange={(kmMax) => set({ kmMax })} />
+              {r.kmMax != null && <p className="rform__hint rform__wide">{t('f.kmNote')}</p>}
               <div className="rform__wide">
                 <Select id="rf-budget" label={t('rf.budget')} value={r.budget} options={BUDGETS} any={t('rf.any')} show={(v) => f.aed(v)} onChange={(budget) => set({ budget })} />
-                <p className="rform__hint">{t('rf.budgetHint')}</p>
+                <p className="rform__hint">{t('f.budgetNote')}</p>
               </div>
             </div>
 

@@ -317,16 +317,23 @@ export const photoAt = (template: string, w: number, h: number) => template.repl
 
 /** Vehicles that are not cars: motorbikes, buses, trucks, machines and boats. Raynlens values cars only. */
 export const NOT_A_CAR =
-  /motor ?(?:bike|cycle)|\bbus\b|coaster|aero ?city|\bcivilian\b|\bunicorn\b|\bfuzo\b|truck|trailer|buggy|generator|crane|golf cart|man lift|boat|compressor|loader|machinery|jet ?ski|forklift|tractor|excavator|scooter|tricycle|\batv\b|quad bike|food caravan|concrete|roller|sweeper|tanker|mixer|canter|\bfuso\b|\brosa\b|\bdyna\b|dutro|actros|\bn[kpq]r\b|\bhd ?\d{2,3}\b|daihatsu delta|stacker|\bcargo ?\d{4}\b|\bcbr ?\d|\bgsx/i;
+  /motor ?(?:bike|cycle)|\bbus\b|coaster|aero ?city|\bcivilian\b|\bunicorn\b|\bfuzo\b|truck|trailer|buggy|generator|crane|golf cart|man lift|boat|compressor|loader|machinery|\bmachines?\b|jet ?ski|fork ?lift|tractor|excavator|scooter|tricycle|\batv\b|quad bike|food caravan|concrete|roller|sweeper|tanker|mixer|canter|\bfuso\b|\brosa\b|\bdyna\b|dutro|actros|\bn[kpq]r\b|\bhd ?\d{2,3}\b|daihatsu delta|stacker|\bcargo ?\d{4}\b|\bcbr ?\d|\bgsx|bicycle|kayak/i;
 /** Makes of trucks, buses, machines and motorbikes only. */
 const NOT_A_CAR_MAKE =
-  /^(man|scania|kenworth|caterpillar|dynapac|bomag|manitou|thwaites|golden dragon|hangcha|jcb|komatsu|fuso|polaris\b.*|can-am|ashok\b.*|howo|sinotruk|shacman|nissan diesel|ud trucks|hino|iveco|bedford|hamm|dulevo|arctic\b.*|cf ?moto|harley\b.*|victory|caravan)$/i;
+  /^(man|scania|kenworth|caterpillar|dynapac|bomag|manitou|thwaites|golden dragon|hangcha|jcb|komatsu|fuso|polaris\b.*|can-am|ashok\b.*|howo|sinotruk|shacman|nissan diesel|ud trucks|hino|iveco|bedford|hamm|dulevo|arctic\b.*|cf ?moto|harley\b.*|victory|caravan|hyster|yale|ausa|bobcat|jlg|genie|haulotte|doosan|john deere|kubota|massey\b.*|new holland|xcmg|sany|liebherr|kobelco|tadano|sumitomo|wirtgen|k[aä]rcher|yamaha|kawasaki|ducati|ktm|vespa|royal enfield|benelli|bajaj|yutong|temsa|daf|freightliner|peterbilt|mack)$/i;
 
 /** A Mercedes named by four figures is a truck (an 1844); a Peugeot is not (a 3008). */
 const isTruck = (make: string | null, model: string | null) => /^\s*mercedes/i.test(make ?? '') && /^\s*\d{4}\b/.test(model ?? '');
 
+/**
+ * Several things sold as one lot ("12 Bicycles", "7 Scrap Vehicles", "3 Engines"), or scrap no name tells ("Scrap - Scrap no
+ * document"): there is no car to look at. A car's title starts with its year or its make, no make with a figure.
+ */
+const NO_ONE_CAR = /^\s*(?:\d{1,3}\s+\D|(?:scrap(?:\s+vehicles?)?)?\s*-\s*scrap\b)/i;
+
 /** A car, by its body type once the lot page is read, and by its title, make and model before that. */
 export const isCar = (l: { body: string | null; title: string; make: string | null; model: string | null }) =>
+  !NO_ONE_CAR.test(l.title) &&
   ![l.body, l.title, l.model].some((x) => x && NOT_A_CAR.test(x)) &&
   !(l.make && (NOT_A_CAR.test(l.make) || NOT_A_CAR_MAKE.test(l.make.trim()))) &&
   !isTruck(l.make, l.model);

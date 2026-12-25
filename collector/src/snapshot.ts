@@ -55,8 +55,8 @@ const mhViewed = mhShownLots(store, index, now);
 const awViewed = awShownLots(store, index, book, now);
 // Al Qaryah: the cars the extension read, whose sale is known (aqShownLots).
 const aqViewed = aqShownLots(store, index, book, now);
-// PLC Auction: the cars the extension read, whose end is known (plShownLots).
-const plViewed = plShownLots(store, index, book, now);
+// PLC Auction: the cars the extension read, whose end is known, and that no other house's lot is (plShownLots).
+const plViewed = plShownLots(store, index, book, now, [...viewed, ...mhViewed, ...awViewed, ...aqViewed].map((x) => x.view));
 // The last sale the collector followed live, for the site to play again when it cannot follow one (public/data/tape.json).
 const followed = lastFollowedSale(store, now);
 const taped = followed ? tapeOf(store, followed.day, followed.rows, (row, at) => lotView(row, index, book, at)) : null;

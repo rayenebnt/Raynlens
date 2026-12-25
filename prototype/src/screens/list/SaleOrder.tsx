@@ -15,7 +15,7 @@ import { CarRow, type ListModel } from './model';
 // its sales, each in its own order. While its hall is followed (lib/halls.ts), the list starts at the car on the block, then
 // those the hall takes next, in its own order; a car whose turn is over leaves for the folded ones at once. Al Wataneya's
 // offers close in batches, a quarter of an hour apart. The cars whose place is not known yet come after the others, by
-// name, under a line that says so.
+// name, under a line that says so. A sale that is over shows its cars at once, not folded.
 
 const HOUR = 3_600_000;
 /** Rows shown at first (each of a day's several Marhaba sales: fewer), then added at a time. */
@@ -54,8 +54,8 @@ export function SaleOrder({ m }: { m: ListModel }) {
   const now = useEvery(15_000);
   const halls = useHalls();
   const day = m.sale?.day ?? '';
-  const open = m.shown.filter((c) => isOpen(c, now));
-  const over = m.shown.filter((c) => !isOpen(c, now)).sort(inSaleOrder);
+  const open = m.open;
+  const over = m.over.sort(inSaleOrder);
 
   // Emirates Auction: how many open lots of the day close at each time, over the whole sale (the filters aside).
   const atTime = new Map<number, number>();
@@ -90,10 +90,15 @@ export function SaleOrder({ m }: { m: ListModel }) {
           {t('so.title')}
         </h2>
       </header>
+      {!open.length && !m.ended && <p className="pk__none">{t('list.openNone')}</p>}
       {parts.map((p) => (
         <OrderPart key={p.key} part={p} first={parts.length > 1 ? FIRST_EACH : FIRST} />
       ))}
-      {over.length > 0 && <Over cars={over} title={over.every((c) => c.hall && now < hallOver(c.hall)) ? t('so.passed') : t('so.over')} />}
+      {m.ended ? (
+        <OrderPart part={{ key: 'over', title: null, placed: over, later: [], note: '' }} first={FIRST} />
+      ) : (
+        over.length > 0 && <Over cars={over} title={over.every((c) => c.hall && now < hallOver(c.hall)) ? t('so.passed') : t('so.over')} />
+      )}
     </section>
   );
 }
@@ -135,10 +140,10 @@ function OrderPart({ part, first }: { part: Part; first: number }) {
   );
 }
 
-/** The cars whose sale or close is over, or whose turn in the hall is, in the order of the sale: folded. */
-function Over({ cars, title }: { cars: Car[]; title: string }) {
-  const { t } = useApp();
-  const [open, setOpen] = useState(false);
+/** The cars whose sale or close is over, or whose turn in the hall is: folded, unless `start`. `house`: each with its house's marker. */
+export function Over({ cars, title, house = false, start = false }: { cars: Car[]; title: string; house?: boolean; start?: boolean }) {
+  const { t, f } = useApp();
+  const [open, setOpen] = useState(start);
   const [shown, setShown] = useState(FIRST);
   const rows = cars.slice(0, shown);
   const left = cars.length - rows.length;
@@ -147,12 +152,12 @@ function Over({ cars, title }: { cars: Car[]; title: string }) {
       <h3 className="grp__h" id="grp-over-h">
         <button type="button" className="grp__btn" aria-expanded={open} aria-controls="grp-over" onClick={() => setOpen(!open)}>
           <span className="grp__t">{title}</span>
-          <span className="sec__n num">{cars.length}</span>
+          <span className="sec__n num">{f.num(cars.length)}</span>
           <Icon name="down" size={18} className={cx('grp__chev', open && 'up')} />
         </button>
       </h3>
       <div id="grp-over" hidden={!open}>
-        <Rows cars={rows} />
+        <Rows cars={rows} house={house} />
         {cars.length > FIRST && (
           <button type="button" className="btn btn--text btn--sm more" aria-expanded={!left} onClick={() => setShown(left ? shown + MORE : FIRST)}>
             {left ? t('b.more', { n: Math.min(MORE, left) }) : t('b.less')}
@@ -165,12 +170,12 @@ function Over({ cars, title }: { cars: Car[]; title: string }) {
 }
 
 /** Rows of a sale's cars: its house is the page's, the rows do not repeat it. */
-function Rows({ cars }: { cars: Car[] }) {
+function Rows({ cars, house = false }: { cars: Car[]; house?: boolean }) {
   return (
     <div className="results">
       <ul className="list">
         {cars.map((c) => (
-          <LockedRow key={c.id} car={c} house={false} />
+          <LockedRow key={c.id} car={c} house={house} />
         ))}
       </ul>
     </div>

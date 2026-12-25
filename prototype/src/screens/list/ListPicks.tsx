@@ -1,34 +1,32 @@
 import { Fragment, useState } from 'react';
-import { atMaxBid, bidUnread, byEarly, isNoBid, isOpen, isPastUsual, isUsual, isValued, type Band, type Car, type Later } from '../../lib/data';
+import { atMaxBid, bidUnread, byEarly, isNoBid, isPastUsual, isUsual, isValued, openUntil, type Band, type Car, type Later } from '../../lib/data';
 import { cx, isPaid, PRICING_HREF, useApp } from '../../lib/app';
 import { useEvery } from '../../lib/time';
 import { BandIcon, Icon } from '../../components/bits';
-import { BANDS, EmptyList, MobileControls, QuickBar, TagList, type ListModel } from './model';
-import { LockedRow, SaleOrder } from './SaleOrder';
+import { BANDS, EmptyList, KmNote, MobileControls, QuickBar, TagList, type ListModel } from './model';
+import { LockedRow, Over, SaleOrder } from './SaleOrder';
 import { MineLine } from './Mine';
 
 // The cars of a sale, in the order of the sale (SaleOrder.tsx), each with its verdict. Every car of every house: what
 // closes within the hour (online lots: a car of a live sale does not close, it comes up during its sale), when there is
-// any, then every car by verdict, each in the same row. The cars with no price yet (lib/car.ts isNoBid) have none to judge:
-// their own group gives each car's max bid, the surest values first. So does the group of the cars whose max bid comes
-// from other auctions (lib/car.ts Usual), their profit unknown. Verdicts are free for everyone; max bids stay blurred until
-// the car's analysis is open.
+// any, then every car still on sale by verdict, each in the same row; last, folded, those whose sale is over. The cars with
+// no price yet (lib/car.ts isNoBid) have none to judge: their own group gives each car's max bid, the surest values first. So
+// does the group of the cars whose max bid comes from other auctions (lib/car.ts Usual), their profit unknown. Verdicts are
+// free for everyone; max bids stay blurred until the car's analysis is open.
 
 const HOUR = 3600_000;
 
 export function ListPicks({ m }: { m: ListModel }) {
   const { t } = useApp();
   const now = useEvery(15_000);
-  const soon = m.shown
-    .filter((c) => isOpen(c, now) && !c.hall && (isValued(c) ? c.band !== 'risky' : isUsual(c) && !isPastUsual(c)) && c.endsAt - now <= HOUR)
+  const soon = m.open
+    .filter((c) => !c.hall && (isValued(c) ? c.band !== 'risky' : isUsual(c) && !isPastUsual(c)) && c.endsAt - now <= HOUR)
     .sort((a, b) => a.endsAt - b.endsAt)
     .slice(0, 6);
-  const noBid = surest(m.shown.filter(isNoBid), now);
-  // Within a verdict, the cars still on sale first: a car whose sale is over stays listed a while, after them.
-  const over = (c: Car) => (isOpen(c, now) ? 0 : 1);
-  const usual = m.shown.filter(isUsual).sort((a, b) => over(a) - over(b) || Number(isPastUsual(a)) - Number(isPastUsual(b)) || a.endsAt - b.endsAt);
+  const noBid = surest(m.open.filter(isNoBid));
+  const usual = m.open.filter(isUsual).sort((a, b) => Number(isPastUsual(a)) - Number(isPastUsual(b)) || a.endsAt - b.endsAt);
   // No verdict in view, only max bids: no deal to judge, only their groups and the cars without value.
-  const noneOnly = noBid.length + usual.length > 0 && m.shown.every((c) => c.band === 'none');
+  const noneOnly = noBid.length + usual.length > 0 && m.open.every((c) => c.band === 'none');
 
   return (
     <div className="wrap lpicks">
@@ -38,6 +36,7 @@ export function ListPicks({ m }: { m: ListModel }) {
         <TagList m={m} />
       </div>
       <MobileControls m={m} sort={false} />
+      <KmNote m={m} />
       <Upsell />
 
       {!m.shown.length ? (
@@ -71,8 +70,9 @@ export function ListPicks({ m }: { m: ListModel }) {
                 {t('pk.all')}
               </h2>
             </header>
-            {BANDS.filter((b) => !noneOnly || b === 'none').map((b) => {
-              const cars = m.shown.filter((c) => c.band === b && !isNoBid(c) && !isUsual(c));
+            {!m.open.length && <p className="pk__none">{t('list.openNone')}</p>}
+            {BANDS.filter((b) => m.open.length > 0 && (!noneOnly || b === 'none')).map((b) => {
+              const cars = m.open.filter((c) => c.band === b && !isNoBid(c) && !isUsual(c));
               return (
                 <Fragment key={b}>
                   {b === 'none' && noBid.length > 0 && <Group band="none" of="nobid" cars={noBid} />}
@@ -80,12 +80,15 @@ export function ListPicks({ m }: { m: ListModel }) {
                   {(!noneOnly || cars.length > 0) && (
                     <Group
                       band={b}
-                      cars={cars.sort((x, y) => over(x) - over(y) || byEarly(x, y) || (y.score ?? 0) - (x.score ?? 0) || x.endsAt - y.endsAt)}
+                      cars={cars.sort((x, y) => byEarly(x, y) || (y.score ?? 0) - (x.score ?? 0) || x.endsAt - y.endsAt)}
                     />
                   )}
                 </Fragment>
               );
             })}
+            {m.over.length > 0 && (
+              <Over cars={m.over.sort((a, b) => openUntil(b) - openUntil(a))} title={t('so.over')} house start={!m.open.length} key={m.open.length ? 'over' : 'only'} />
+            )}
           </section>
         </>
       )}
@@ -96,14 +99,11 @@ export function ListPicks({ m }: { m: ListModel }) {
 type NoBidCar = Car & { later: Later };
 const CONF_RANK = { high: 3, medium: 2, low: 1 } as const;
 
-/** Cars with no price yet, those still open first, the surest values first, then the biggest profit if won at the max bid,
- *  then the soonest to close. */
-function surest(cars: NoBidCar[], now: number): NoBidCar[] {
+/** Cars with no price yet, the surest values first, then the biggest profit if won at the max bid, then the soonest to close. */
+function surest(cars: NoBidCar[]): NoBidCar[] {
   const profit = new Map(cars.map((c) => [c.id, atMaxBid(c).profit]));
-  const over = (c: Car) => (isOpen(c, now) ? 0 : 1);
   return cars.sort(
     (a, b) =>
-      over(a) - over(b) ||
       CONF_RANK[b.later.conf] - CONF_RANK[a.later.conf] ||
       (profit.get(b.id) ?? 0) - (profit.get(a.id) ?? 0) ||
       a.endsAt - b.endsAt,

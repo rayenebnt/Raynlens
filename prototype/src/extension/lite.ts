@@ -6,7 +6,7 @@
 import { adviceOf, bidUnread, carOf, declares, hasEnd, isEarlyBid, keyOf, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Car, type Conf, type KmWhy, type Usual } from '../lib/car';
 import { awObjOf } from './aw';
 import { endedNoBid } from '../lib/house';
-import { bandOf, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
+import { bandAt, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
 import type { ForecastUsed, NoValue, Repairs, Snapshot, SnapshotLot } from '../lib/snapshot';
 
 /** Why a value is of low confidence, as the site says it: a forecast, an average price, few identical cars, its mileage,
@@ -230,8 +230,8 @@ export function markAt(lite: Lite, lot: LiteLot, price: number, unread = false):
   const basis: CostBasis = { ...terms, repairs: lot.repairs };
   const margin = marginAt(basis, lot.resale, bid);
   const score = scoreOf(margin, lot.conf);
-  const band = lot.pub ? (lot.pub.band as Exclude<Band, 'none'>) : bandOf(score);
   const maxBid = lot.maxBid;
+  const band = lot.pub ? (lot.pub.band as Exclude<Band, 'none'>) : bandAt(score, bid, maxBid);
   return {
     band,
     bid,

@@ -1,11 +1,13 @@
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import type { Fmt, T } from '../../lib/i18n';
-import { byEarly, CARS, isOpen, isUsual, specGroup, YEARS, type Band, type Car, type City, type House, type SpecGroup } from '../../lib/data';
+import { byEarly, CARS, isOpen, isUsual, mostOf, specGroup, YEARS, type Band, type Car, type City, type House, type SpecGroup } from '../../lib/data';
 import { hasCriteria, type Criteria } from '../../lib/criteria';
 import { CALENDAR_HREF, cx, lotHref, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import { dayIdOf, noonOf } from '../../lib/sales';
-import { bandShortCount, HOUSE_MARK, HOUSES, houseShort, priceKey } from '../../lib/house';
+import { found } from '../../lib/search';
+import { useEvery } from '../../lib/time';
+import { bandShortCount, HOUSES, houseShort, priceKey } from '../../lib/house';
 import { BandIcon, BidAmount, CarTime, HouseMark, Icon, SpecsTag, VerdictTag } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Sheet } from '../../components/chrome';
@@ -23,6 +25,9 @@ export interface Filters {
   yearMin: number | null;
   yearMax: number | null;
   kmMax: number | null;
+  /** With a mileage chosen: the cars whose mileage is not given stay in the list too. */
+  kmUnknown: boolean;
+  /** The most to pay for a car: its max bid (lib/car.ts mostOf). */
   budgetMax: number | null;
   specs: SpecGroup[];
   /** The day the cars close, yyyy-mm-dd in Dubai. */
@@ -37,7 +42,7 @@ export interface ListUi { sort: Sort; filters: Filters; q: string }
  */
 export interface SaleScope { house: House; day: string }
 
-export const NO_FILTERS: Filters = { houses: [], cities: [], bands: [], makes: [], yearMin: null, yearMax: null, kmMax: null, budgetMax: null, specs: [], day: null };
+export const NO_FILTERS: Filters = { houses: [], cities: [], bands: [], makes: [], yearMin: null, yearMax: null, kmMax: null, kmUnknown: false, budgetMax: null, specs: [], day: null };
 export const START_UI: ListUi = { sort: 'deal', filters: NO_FILTERS, q: '' };
 
 const SORTS: Sort[] = ['deal', 'end', 'priceAsc', 'priceDesc'];
@@ -60,7 +65,6 @@ export const PLACES: City[] = (() => {
 type Facet = 'houses' | 'cities' | 'bands' | 'makes' | 'specs';
 
 export function matches(c: Car, f: Filters, q: string, skip?: Facet): boolean {
-  const query = q.trim().toLowerCase();
   return (
     (skip === 'houses' || !f.houses.length || f.houses.includes(c.house)) &&
     (skip === 'cities' || !f.cities.length || c.city === null || f.cities.includes(c.city)) &&
@@ -69,10 +73,10 @@ export function matches(c: Car, f: Filters, q: string, skip?: Facet): boolean {
     (skip === 'specs' || !f.specs.length || f.specs.includes(specGroup(c.specs))) &&
     (f.yearMin == null || (c.year !== null && c.year >= f.yearMin)) &&
     (f.yearMax == null || (c.year !== null && c.year <= f.yearMax)) &&
-    (f.kmMax == null || (c.km !== null && c.km <= f.kmMax)) &&
-    (f.budgetMax == null || c.bid <= f.budgetMax) &&
+    (f.kmMax == null || (c.km === null ? f.kmUnknown : c.km <= f.kmMax)) &&
+    (f.budgetMax == null || mostOf(c) <= f.budgetMax) &&
     (f.day == null || dayIdOf(c.endsAt) === f.day) &&
-    (!query || `${c.title} ${c.num} lot ${c.num} ${HOUSE_MARK[c.house]}`.toLowerCase().includes(query))
+    found(c, q)
   );
 }
 
@@ -141,6 +145,15 @@ export interface ListModel {
   sale: SaleScope | null;
   /** Cars that pass the filters, in the chosen order. */
   shown: Car[];
+  /** Those still on sale; and those whose sale is over, which stay listed a while, apart. */
+  open: Car[];
+  over: Car[];
+  /** Within a sale: it is over, with nothing left to buy. */
+  ended: boolean;
+  /** Whether a car counts in the figures: still on sale; on the page of a sale that is over, any car of it. */
+  counts(c: Car): boolean;
+  /** With a mileage chosen: how many of the cars that pass the other filters do not give theirs. */
+  noKm: number;
   tags: ActiveTag[];
   countText: string;
   setFilters(f: Filters): void;
@@ -174,20 +187,29 @@ export function useListModel(ui: ListUi, setUi: (ui: ListUi) => void, sale: Sale
   );
   const setFilters = (filters: Filters) => setUi({ ...ui, filters: keep(filters) });
   const tags = activeTags(shownUi.filters, setFilters, t, f, sale !== null);
+  const now = useEvery(15_000);
   // Within a sale, out of its own cars.
-  const total = sale ? CARS.filter((c) => c.house === sale.house && dayIdOf(c.endsAt) === sale.day).length : CARS.length;
+  const all = sale ? CARS.filter((c) => c.house === sale.house && dayIdOf(c.endsAt) === sale.day) : CARS;
+  const ended = sale !== null && all.length > 0 && !all.some((c) => isOpen(c, now));
+  const counts = (c: Car) => ended || isOpen(c, now);
+  const open = shown.filter((c) => isOpen(c, now));
+  const n = ended ? shown.length : open.length;
+  const total = all.filter(counts).length;
   const countText =
-    shown.length !== total
-      ? t('list.of', { n: f.num(shown.length), total: f.num(total) })
-      : shown.length === 1
-        ? t('list.count1')
-        : t('list.count', { n: f.num(shown.length) });
+    n !== total ? t('list.of', { n: f.num(n), total: f.num(total) }) : n === 1 ? t('list.count1') : t('list.count', { n: f.num(n) });
+  const wide = { ...shownUi.filters, kmUnknown: true };
+  const noKm = wide.kmMax == null ? 0 : all.filter((c) => c.km === null && counts(c) && matches(c, wide, shownUi.q)).length;
 
   return {
     ui: shownUi,
     setUi,
     sale,
     shown,
+    open,
+    over: shown.filter((c) => !isOpen(c, now)),
+    ended,
+    counts,
+    noKm,
     tags,
     countText,
     setFilters,
@@ -252,6 +274,21 @@ export function TagList({ m }: { m: ListModel }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** With a mileage chosen: the cars left out because theirs is not given, and the way to see them, or to leave them out again. */
+export function KmNote({ m }: { m: ListModel }) {
+  const { t, f } = useApp();
+  if (!m.noKm) return null;
+  const fl = m.ui.filters;
+  return (
+    <p className="kmnote num">
+      <span>{t(fl.kmUnknown ? 'f.noKmIn' : 'f.noKmOut', { n: m.noKm, num: f.num(m.noKm) })}</span>{' '}
+      <button type="button" className="link" onClick={() => m.setFilters({ ...fl, kmUnknown: !fl.kmUnknown })}>
+        {t(fl.kmUnknown ? 'f.noKmHide' : 'f.noKmShow')}
+      </button>
+    </p>
   );
 }
 
@@ -320,7 +357,7 @@ export function HouseFilter({ m, className }: { m: ListModel; className?: string
   const { t, f } = useApp();
   if (m.sale) return null;
   const fl = m.ui.filters;
-  const counts = countBy(CARS.filter((c) => matches(c, fl, m.ui.q, 'houses')), (c) => c.house);
+  const counts = countBy(CARS.filter((c) => m.counts(c) && matches(c, fl, m.ui.q, 'houses')), (c) => c.house);
   const all = HOUSES.reduce((n, h) => n + (counts[h] ?? 0), 0);
   return (
     <div className={cx('hfilter', className)} role="group" aria-label={t('h.label')}>
@@ -349,7 +386,7 @@ export function HouseFilter({ m, className }: { m: ListModel; className?: string
 export function QuickBar({ m, sort = true, bands = true, children }: { m: ListModel; sort?: boolean; bands?: boolean; children?: ReactNode }) {
   const { t, f } = useApp();
   const fl = m.ui.filters;
-  const bandCounts = countBy(CARS.filter((c) => matches(c, fl, m.ui.q, 'bands')), (c) => c.band);
+  const bandCounts = countBy(CARS.filter((c) => m.counts(c) && matches(c, fl, m.ui.q, 'bands')), (c) => c.band);
   const others = m.tags.filter((x) => (bands ? !x.key.startsWith('b-') : true) && x.key !== 'budget' && !x.key.startsWith('h-')).length;
   return (
     <div className="qbar d-only">
@@ -426,7 +463,7 @@ export function EmptyList({ m }: { m: ListModel }) {
 /** The sort and filter dialogs: bottom sheets on a phone, a side panel on a computer. */
 export function ListSheets({ m }: { m: ListModel }) {
   const { t, f } = useApp();
-  const n = m.shown.length;
+  const n = m.ended ? m.shown.length : m.open.length;
   return (
     <>
       {m.sheet === 'sort' && (
@@ -467,7 +504,7 @@ export function ListSheets({ m }: { m: ListModel }) {
             </>
           }
         >
-          <FilterPanel idp="fp-m" filters={m.ui.filters} q={m.ui.q} setFilters={m.setFilters} houses={!m.sale} />
+          <FilterPanel idp="fp-m" filters={m.ui.filters} q={m.ui.q} setFilters={m.setFilters} counts={m.counts} houses={!m.sale} />
         </Sheet>
       )}
     </>
@@ -476,28 +513,33 @@ export function ListSheets({ m }: { m: ListModel }) {
 
 // ---------------------------------------------------------------- the filter panel
 
-/** Every filter. `houses`: false within a sale, whose house is the page's. */
+/** Every filter, each choice with the cars it keeps (those that count, ListModel). `houses`: false within a sale, whose house is the page's. */
 export function FilterPanel({
   idp,
   filters,
   q,
   setFilters,
+  counts,
   houses = true,
 }: {
   idp: string;
   filters: Filters;
   q: string;
   setFilters(f: Filters): void;
+  counts(c: Car): boolean;
   houses?: boolean;
 }) {
   const { t, f } = useApp();
   const [allMakes, setAllMakes] = useState(false);
 
-  const houseCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'houses')), (c) => c.house);
-  const cityCounts = countBy(CARS.filter((c) => c.city !== null && matches(c, filters, q, 'cities')), (c) => c.city as City);
-  const bandCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'bands')), (c) => c.band);
-  const makeCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'makes')), (c) => c.make);
-  const specCounts = countBy(CARS.filter((c) => matches(c, filters, q, 'specs')), (c) => specGroup(c.specs));
+  const cars = CARS.filter(counts);
+  const houseCounts = countBy(cars.filter((c) => matches(c, filters, q, 'houses')), (c) => c.house);
+  const cityCounts = countBy(cars.filter((c) => c.city !== null && matches(c, filters, q, 'cities')), (c) => c.city as City);
+  const bandCounts = countBy(cars.filter((c) => matches(c, filters, q, 'bands')), (c) => c.band);
+  const makeCounts = countBy(cars.filter((c) => matches(c, filters, q, 'makes')), (c) => c.make);
+  const specCounts = countBy(cars.filter((c) => matches(c, filters, q, 'specs')), (c) => specGroup(c.specs));
+  const wide = { ...filters, kmUnknown: true };
+  const noKm = filters.kmMax == null ? 0 : cars.filter((c) => c.km === null && matches(c, wide, q)).length;
   const makes = ALL_MAKES.slice().sort((a, b) => (makeCounts[b] ?? 0) - (makeCounts[a] ?? 0) || a.localeCompare(b));
   const visibleMakes = allMakes ? makes : makes.filter((m, i) => i < 8 || filters.makes.includes(m));
 
@@ -634,6 +676,17 @@ export function FilterPanel({
           show={(v) => t('f.kmUpTo', { km: f.km(v) })}
           onChange={(v) => setFilters({ ...filters, kmMax: v })}
         />
+        {noKm > 0 && (
+          <ul className="checks">
+            <li>
+              <label>
+                <input type="checkbox" checked={filters.kmUnknown} onChange={() => setFilters({ ...filters, kmUnknown: !filters.kmUnknown })} />
+                <span>{t('f.kmUnknown')}</span>
+                <span className="cnt num">{f.num(noKm)}</span>
+              </label>
+            </li>
+          </ul>
+        )}
       </section>
 
       <section className="fg" aria-labelledby={`${idp}-budget`}>
@@ -649,6 +702,7 @@ export function FilterPanel({
           show={(v) => t('f.budgetUpTo', { aed: f.aed(v) })}
           onChange={(v) => setFilters({ ...filters, budgetMax: v })}
         />
+        <p className="fg__note">{t('f.budgetNote')}</p>
       </section>
 
       <section className="fg" aria-labelledby={`${idp}-specs`}>

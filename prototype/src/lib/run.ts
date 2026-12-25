@@ -9,7 +9,7 @@
 // reads every hour, then every few minutes before its close.
 
 import { useRef, useSyncExternalStore } from 'react';
-import { carAt, carOf, type Car } from './car';
+import { carAt, carOf, hasAnalysis, type Car } from './car';
 import { useLive } from './live';
 import { carsOfSale, isLiveSale, SALES } from './sales';
 import { snapshot, type SnapshotLot } from './snapshot';
@@ -51,7 +51,11 @@ export const PUSHED_MS = 8_000;
 export const isFresh = (l: RunLot, at: number) => l.movedAt !== null && at - l.movedAt < FRESH_MS;
 export const isPushed = (l: RunLot, at: number) => l.pushedAt !== null && at - l.pushedAt < PUSHED_MS;
 
-const byEnd = (a: RunLot, b: RunLot) => a.car.endsAt - b.car.endsAt || a.car.id.localeCompare(b.car.id, 'en', { numeric: true });
+/** Lots close by batches: of those that close together, the ones Raynlens gives a max bid come first. */
+const together = (a: RunLot, b: RunLot) =>
+  Number(hasAnalysis(b.car)) - Number(hasAnalysis(a.car)) || a.car.id.localeCompare(b.car.id, 'en', { numeric: true });
+const byEnd = (a: RunLot, b: RunLot) => a.car.endsAt - b.car.endsAt || together(a, b);
+const byLastEnd = (a: RunLot, b: RunLot) => b.car.endsAt - a.car.endsAt || together(a, b);
 
 // ---------------------------------------------------------------- live, from the server
 
@@ -92,7 +96,7 @@ function liveRun(now: number): Run | null {
     day: sale.id,
     at: now,
     open: lots.filter((l) => !l.closed).sort(byEnd),
-    closed: lots.filter((l) => l.closed).sort((a, b) => byEnd(b, a)),
+    closed: lots.filter((l) => l.closed).sort(byLastEnd),
   };
 }
 
@@ -232,7 +236,7 @@ class Replay {
       (lot.closed ? closed : open).push(lot);
     });
     open.sort(byEnd);
-    closed.sort((a, b) => byEnd(b, a));
+    closed.sort(byLastEnd);
     return { source: 'replay', day: this.day, at: this.from + this.t * 1000, open, closed };
   }
 

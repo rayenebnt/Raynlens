@@ -1037,19 +1037,45 @@ export function plLotView(
 /** How long a car stays on the site after its auction ended. */
 export const PL_AFTER_DAYS = 30;
 
+const HOUSE_NAMES: Record<House, string> = { ea: 'Emirates Auction', mh: MH_NAME, aw: AW_NAME, aq: AQ_NAME, pl: PL_NAME };
+/** Kilometres two houses may be apart for one car: each rounds a mileage read in miles its own way. */
+const SAME_KM = 2;
+/** Under this many, a mileage is no sure sign of one car. */
+const FEW_KM = 1_000;
+/** A make as every house writes it: "MERCEDES BENZ" and "Mercedes" are one, and a Range Rover is a Land Rover. */
+const makeSign = (make: string | null) => (make ?? '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/^rangerover$/, 'landrover').slice(0, 4);
+
+/**
+ * The lot another house has of this car of PLC Auction, null when none has it. PLC Auction bids for its customers at the sales
+ * of other houses, and gives their cars numbers of its own: the make, the year and the mileage tell the car, which no two cars
+ * of the houses share. Of two such lots, the one still for sale, else the last.
+ */
+export function plOwnLot<L extends Omit<SnapshotLot, 'photo'>>(c: Pick<PlCar, 'make' | 'year' | 'km'>, lots: Iterable<L>): L | null {
+  const { year, km } = c;
+  const make = makeSign(c.make);
+  if (!make || year === null || km === null || km < FEW_KM) return null;
+  const own: L[] = [];
+  for (const l of lots) if (l.house !== 'pl' && l.year === year && l.km !== null && Math.abs(l.km - km) <= SAME_KM && makeSign(l.make) === make) own.push(l);
+  const over = (l: L) => Number(l.status === 'closed');
+  return own.sort((x, y) => over(x) - over(y) || (y.endsAt ?? '').localeCompare(x.endsAt ?? ''))[0] ?? null;
+}
+
 /**
  * The cars of PLC Auction the site shows at `now`, as lots without their photo: those whose end is known, up to PL_AFTER_DAYS
- * after it. `among`: only these, by their number on the site.
+ * after it, but for those another house has in `others`: the site shows a car once, at the house that sells it. `among`: only
+ * these, by their number on the site.
  */
 export function plShownLots(
   store: Pick<Store, 'plShownCars'>,
   index: ListingIndex,
   book: RepairBook,
   now: number,
+  others: Iterable<Omit<SnapshotLot, 'photo'>>,
   among?: Set<number>,
 ): { car: PlKept; view: Omit<SnapshotLot, 'photo'> }[] {
+  const theirs = [...others];
   return store.plShownCars(new Date(now - PL_AFTER_DAYS * DAY_MS).toISOString()).flatMap((c) => {
-    if (among && !among.has(plId(c))) return [];
+    if ((among && !among.has(plId(c))) || plOwnLot(c, theirs)) return [];
     const view = plLotView(c, index, book, new Date(now));
     return view ? [{ car: c, view }] : [];
   });
@@ -1076,5 +1102,23 @@ export function plOfEa(c: PlCar, own: SnapshotLot): SnapshotLot {
     ref: plRef(c),
     from: c.house ?? undefined,
     same: String(own.id),
+  };
+}
+
+/**
+ * A car PLC Auction sells for a house that sells in its hall, or by offers, and whose lot the site has (`own`, plOwnLot):
+ * PLC Auction's auction and fee, for the car as that house describes it. Its page does not say all of it: that the car was
+ * made for another market, above all, which its value depends on. For the extension, as plOfEa.
+ */
+export function plOfOwn(l: SnapshotLot, own: SnapshotLot): SnapshotLot {
+  const { km, specs, flags, body, fuel, gearbox, color, keys, doors, seats, origin, notes, defects, features, yard, city, resale, repairs } = own;
+  return {
+    ...l,
+    ...{ km, specs, flags, body, fuel, gearbox, color, keys, doors, seats, origin, notes, defects, features, yard, city, resale, repairs },
+    detailsAt: l.detailsAt ?? own.detailsAt,
+    recent: own.recent,
+    declared: own.declared ?? l.declared,
+    from: HOUSE_NAMES[own.house],
+    same: own.house === 'ea' ? String(own.id) : `${own.house}-${own.id}`,
   };
 }

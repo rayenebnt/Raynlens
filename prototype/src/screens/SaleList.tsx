@@ -45,7 +45,10 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
   // What can still be bought: the lots that closed and the live sales that are over stay in the list a while, not here.
   const now = useEvery(60_000);
   const inSale = (c: Car) => (sale ? c.house === sale.house && dayIdOf(c.endsAt) === sale.day : !one || c.house === one);
-  const cars = CARS.filter((c) => inSale(c) && isOpen(c, now));
+  const all = CARS.filter(inSale);
+  const cars = all.filter((c) => isOpen(c, now));
+  // A sale that is over: its day, and how many cars it had while they are still listed.
+  const ended = sale !== null && !cars.length && (all.length > 0 || sale.day < dayIdOf(now));
   const theSale = sale && saleOn(sale.house, sale.day);
   // A sale's date, as the sales page gives it: in the path on a computer, above the title on a phone.
   const date = sale && f.day(noonOf(sale.day));
@@ -108,15 +111,24 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
         </div>
         {/* How many cars, and when the next one closes: the count by verdict is the groups' own, below. */}
         <dl className="stats">
-          <div>
-            <dt className="lbl">{t('stat.cars')}</dt>
-            <dd className="num">{f.num(cars.length)}</dd>
-          </div>
-          <div className="stats__next">
-            {/* A sale in the hall: when it starts, or that it is under way; every sale of such a house: the next one. */}
-            <dt className="lbl">{t(inHall(one) ? (sale ? 'stat.saleStart' : 'stat.nextSale') : 'stat.next')}</dt>
-            <dd>{inHall(one) ? <NextSale cars={cars} /> : <NextClose cars={cars} />}</dd>
-          </div>
+          {(!ended || all.length > 0) && (
+            <div>
+              <dt className="lbl">{t(ended ? 'stat.inSale' : 'stat.cars')}</dt>
+              <dd className="num">{f.num(ended ? all.length : cars.length)}</dd>
+            </div>
+          )}
+          {ended ? (
+            <div className="stats__next">
+              <dt className="lbl">{t('stat.ended')}</dt>
+              <dd className="num">{date}</dd>
+            </div>
+          ) : (
+            <div className="stats__next">
+              {/* A sale in the hall: when it starts, or that it is under way; every sale of such a house: the next one. */}
+              <dt className="lbl">{t(inHall(one) ? (sale ? 'stat.saleStart' : 'stat.nextSale') : 'stat.next')}</dt>
+              <dd>{inHall(one) ? <NextSale cars={cars} /> : <NextClose cars={cars} />}</dd>
+            </div>
+          )}
         </dl>
       </div>
     </section>

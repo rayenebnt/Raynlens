@@ -88,7 +88,7 @@ export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | X
   'f.any': 'الكل',
   'f.km': 'المسافة المقطوعة',
   'f.kmUpTo': 'حتى {km}',
-  'f.budget': 'الميزانية (المزايدة الحالية)',
+  'f.budget': 'أقصى ميزانية',
   'f.budgetUpTo': 'حتى {aed}',
   'f.specs': 'المواصفات',
   'f.remove': 'إزالة الفلتر: {label}',
@@ -96,7 +96,7 @@ export const AR_CORE: Record<Exclude<Key, SKey | ProKey | AKey | UKey | RKey | X
   'tag.yearTo': 'حتى {y}',
   'tag.yearRange': '{a}–{b}',
   'tag.km': 'حتى {km}',
-  'tag.budget': 'مزايدة حتى {aed}',
+  'tag.budget': 'ميزانية حتى {aed}',
 
   'specs.GCC': 'خليجي',
   'specs.US': 'أمريكي',

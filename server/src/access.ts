@@ -72,7 +72,7 @@ export function createAccess(feed: Feed, now = () => Date.now()) {
     // The example stays the same while it is open, so that a visit keeps it; a new one once it closes.
     const current = all.find((c) => c.id === sample);
     if (!current || !isValued(current) || !isOpen(current, at)) {
-      sample = sampleOf(all.filter((c) => isOpen(c, at)));
+      sample = sampleOf(all.filter((c) => isOpen(c, at)), at);
       if (sample) samples.add(sample);
     }
     const pubs = new Map<string, Pub>();

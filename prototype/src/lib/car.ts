@@ -3,7 +3,7 @@
 // to the lot open on Emirates Auction, at the bid its page shows.
 
 import {
-  bandOf,
+  bandAt,
   costsAt,
   depositFor,
   marginAt,
@@ -299,6 +299,11 @@ export const maxBidOf = (c: Car): number | null => stopAt(c) ?? (isNoBid(c) ? c.
 /** The server left the car's figures out: whatever the plan says here, there is nothing to show. */
 export const figuresOut = (c: Pick<Car, 'pub' | 'usual'>) => c.pub?.hidden === true || c.usual?.hidden === true;
 /**
+ * What a car is held against a budget at, everywhere (the lists, « Mes critères », the alerts, the extension): its max bid,
+ * the most to pay for it; its bid once that is higher, or when no max bid is known. At a first bid every car is cheap.
+ */
+export const mostOf = (c: Car): number => Math.max(c.bid, figuresOut(c) ? 0 : (maxBidOf(c) ?? 0));
+/**
  * Al Wataneya: a car whose highest bid Raynlens has not read yet. Nothing can be said of its bids, not even that there
  * are none. At its max bid (atMaxBid), its price is the max, not a bid.
  */
@@ -569,7 +574,7 @@ function priced(c: Car, bid: number, bids: number): Car {
   if (c.resale === null || c.conf === null) return withPub(out);
   const margin = marginAt(basis, c.resale, bid);
   const score = scoreOf(margin, c.conf);
-  return withPub({ ...out, profit: profitAt(basis, c.resale, bid), margin, score, band: bandOf(score) });
+  return withPub({ ...out, profit: profitAt(basis, c.resale, bid), margin, score, band: bandAt(score, bid, c.maxBid ?? 0) });
 }
 
 /** Scores in a list from the server are places, the best first, turned into numbers that sort the same way. */
@@ -637,9 +642,11 @@ export const byEarly = (a: Car, b: Car) => Number(isEarly(a)) - Number(isEarly(b
 /** The repairs a report is sure of: neither the diagnosis nor a point to check. */
 export const fixesOf = (r: Repairs) => r.lines.filter((l) => l.kind === 'fix' && l.op !== 'diagnosis').length;
 
+/** A car of PLC Auction that Emirates Auction sells: its key on the site is that lot's number alone (keyOf). */
+const ofEa = (c: Pick<Car, 'same'>) => c.same !== null && /^\d+$/.test(c.same);
 /** The house gives no inspection report: its page declares the car's damage and state itself (Marhaba, Al Qaryah, PLC Auction
  *  but for the cars of Emirates Auction, which come with what their own lot page says). */
-export const declares = (c: Pick<Car, 'house' | 'same'>) => c.house === 'mh' || c.house === 'aq' || (c.house === 'pl' && c.same === null);
+export const declares = (c: Pick<Car, 'house' | 'same'>) => c.house === 'mh' || c.house === 'aq' || (c.house === 'pl' && !ofEa(c));
 /** The damage such a house declares that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
 export const heavyOf = (c: Pick<Car, 'house' | 'defects' | 'same'>) => (declares(c) ? c.defects : []);
 
@@ -666,18 +673,20 @@ export function repairsSay(from: Repairs['basis'], fixes: number, lines: number)
 const CONF_RANK: Record<Conf, number> = { high: 3, medium: 2, low: 1 };
 
 /**
- * The car whose analysis everyone can open, as an example: a car with a photo and a read page,
- * whose bid has already climbed (so its profit is not the best case of an opening bid),
+ * The car whose analysis everyone can open, as an example: a car with a photo and a read page, still for sale,
+ * at a price it is worth, which has already climbed (so its profit is not the best case of an opening bid),
  * whose value rests on the most comparables, closing as late as possible so the example stays open.
  */
-export function sampleOf(cars: Car[]): string {
+export function sampleOf(cars: Car[], now = Date.now()): string {
+  const rank = (c: Valued) => (!isOpen(c, now) ? 3 : c.band === 'risky' ? 2 : isEarly(c) ? 1 : 0);
   return (
     cars
       .filter(isValued)
       .filter((c) => c.house === 'ea' && c.photo && c.detailed && c.maxBid > 0)
       .sort(
         (a, b) =>
-          byEarly(a, b) ||
+          rank(a) - rank(b) ||
+          Number(b.band === 'good') - Number(a.band === 'good') ||
           CONF_RANK[b.conf] - CONF_RANK[a.conf] ||
           b.compsTotal - a.compsTotal ||
           b.endsAt - a.endsAt,
@@ -799,6 +808,7 @@ export type WatchKey =
   | 'us'
   | 'import'
   | 'asImport'
+  | 'origin'
   | 'noKeys'
   | 'noReport'
   | 'kmUnknown'
@@ -837,6 +847,8 @@ export function watchOuts(c: Car): Watch[] {
   if (c.specs === 'IMPORT') out.push({ key: 'import', level: 'fair' });
   // Al Qaryah does not say where a car comes from: its meter in miles has it valued as an imported one.
   if (c.specs === 'NA' && c.valueNotes.includes('imported')) out.push({ key: 'asImport', level: 'fair' });
+  // Nor does PLC Auction, which sells for other houses: the car counts as one made for the region, though many are imported.
+  else if (c.house === 'pl' && c.specs === 'NA') out.push({ key: 'origin', level: 'fair' });
   if (c.keys && /no keys/i.test(c.keys)) out.push({ key: 'noKeys', level: 'fair' });
   // Without a report, the repairs are those of inspected cars like it: the car itself is to be seen before bidding.
   if (c.repairs?.basis !== 'report') out.push({ key: 'noReport', level: 'fair' });
