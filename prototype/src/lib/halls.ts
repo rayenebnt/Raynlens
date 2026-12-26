@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { allHalls, onHalls, type Halls } from './hall-now';
 
-export { blockId, hallNow, lanesNow, otherName, pauseNow, placeOf, rankOf, reachedBy, saleLanes, type HallNow, type HallOther, type HallPause, type Halls, type Place } from './hall-now';
+export { blockId, hallNow, lanesNow, otherName, pauseNow, placeOf, rankOf, reachedBy, saleLanes, SOON_CARS, type HallNow, type HallOther, type HallPause, type Halls, type Place } from './hall-now';
 
 /** Every sale in the hall under way that a room was seen for; the page draws again as soon as one goes on. */
 export const useHalls = (): Halls => useSyncExternalStore(onHalls, allHalls);

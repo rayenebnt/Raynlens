@@ -19,6 +19,20 @@ export const SALES_KEY = 'rl.sales';
 /** Those already told (remind.ts Told). */
 export const TOLD_KEY = 'rl.told';
 
+/** The alert of the cars followed about to come up in the hall (passer.ts): true once the reader turned it off, in the panel. */
+export const PASS_OFF_KEY = 'rl.passOff';
+/** The cars of the sales in the hall the reader follows, by their keys: with the panel's star, and with the Raynlens site's (their
+ *  lists are apart: watched.ts). They never leave the browser. */
+export const WATCHED_KEY = 'rl.watched';
+export const SITE_WATCHED_KEY = 'rl.siteWatched';
+/** What was told of them (passing.ts Told). */
+export const PASSED_KEY = 'rl.passed';
+/** In the session's storage: the reader's tabs that follow a hall (notes.ts). */
+export const ROOMS_KEY = 'rl.rooms';
+
+/** Those keys, as kept: cars of the two houses that sell in a hall, nothing else. */
+export const hallCars = (list: unknown): string[] => (Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string' && /^(?:mh|aq)-\d+$/.test(id)) : []);
+
 /** The ads of dubizzle and YallaMotor (ads-page.ts): true once the reader turned their reading off, in the panel. */
 export const ADS_OFF_KEY = 'rl.adsOff';
 /** The models whose list was opened there beside the panel, by site, and when (panel/AdsView.tsx). */
@@ -44,6 +58,10 @@ export async function readSession(): Promise<string> {
 }
 
 export const writeSession = (token: string) => (token ? chrome.storage.local.set({ [SESSION_KEY]: token }) : chrome.storage.local.remove(SESSION_KEY));
+
+/** The plans the extension comes with. As the site's isPro (lib/app.tsx), which the worker and the content script cannot load: it
+ *  reads the collected data as it loads. */
+export const subscribed = (plan: unknown) => plan === 'pro' || plan === 'merchant';
 
 /** The plan and the free analysis's car the marks follow, as the server knows them; the rest of the state is the panel's. */
 export async function keepPlan(plan: string, freeCar: string | null): Promise<void> {

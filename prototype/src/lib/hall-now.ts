@@ -8,10 +8,13 @@
 //
 // Without React, which the extension's boxes on the houses' pages do without: the pages follow it with useHalls (lib/halls.ts).
 
-import { inLane, lanesOf, type Lane } from './block';
-import type { Car, Hall, House } from './car';
-import type { PhotoSpot } from './lot';
-import { carName, makeModel } from './makes';
+import { inLane, lanesOf, type Lane } from './block.ts';
+import type { Car, Hall, House } from './car.ts';
+import type { PhotoSpot } from './lot.ts';
+import { carName, makeModel } from './makes.ts';
+
+/** With so few cars before it, a car is about to come up: a quarter of an hour or so. */
+export const SOON_CARS = 5;
 
 /** What the room shows of a car on its block, for one that the site does not have. */
 export interface HallOther {

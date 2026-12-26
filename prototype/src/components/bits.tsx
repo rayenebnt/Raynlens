@@ -5,9 +5,9 @@ import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
-import { hallEndOf, hallOver, maxBidOf } from '../lib/car';
-import { hallNow, pauseNow, placeOf, useHalls } from '../lib/halls';
-import { bandName, byPages, END_BAND, HOUSE_MARK, houseName, pastEndText } from '../lib/house';
+import { hallEndOf, hallOver, isAbout, maxBidOf } from '../lib/car';
+import { hallNow, pauseNow, placeOf, SOON_CARS, useHalls } from '../lib/halls';
+import { bandName, END_BAND, HOUSE_MARK, houseName, pastEndText } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
@@ -280,10 +280,8 @@ export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
   );
 }
 
-/** Before a max bid that is a forecast, in the lists: « max ≈ 12,000 ». And before that of a car of Al Qaryah or PLC Auction
- *  known from its card alone: its page declares its damage, typical repairs are counted until it is opened. */
-export const approx = (car: Pick<Car, 'forecast' | 'house' | 'repairs'>) =>
-  car.forecast || (byPages(car.house) && car.repairs?.basis === 'typical') ? '\u2248\u00a0' : '';
+/** Before a max bid that is one more or less (lib/car.ts isAbout), in the lists: « max ≈ 12,000 ». */
+export const approx = (car: Pick<Car, 'forecast' | 'house' | 'repairs'>) => (isAbout(car) ? '\u2248\u00a0' : '');
 
 /**
  * A car's verdict in a list: its word, and under it the max bid (with no price yet, the highest bid to make), blurred while
@@ -397,8 +395,6 @@ function HallPlace({ car, hall, className }: { car: Pick<Car, 'id' | 'house' | '
   if (place.is === 'next') return <span className={cx('cd num', place.n <= SOON_CARS && 'cd--soon', className)}>{t('hb.in', { n: place.n })}</span>;
   return <span className={cx('cd cd--closed num', className)}>{place.at !== null ? t('hb.at', { time: f.time(place.at) }) : t('hb.gone')}</span>;
 }
-/** So few cars before it: soon its turn, a quarter of an hour or so. */
-const SOON_CARS = 5;
 
 /** A sale in the hall: when it starts, that it is under way, or over. */
 export function HallTime({ hall, className }: { hall: Hall; className?: string }) {

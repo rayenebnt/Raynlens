@@ -9,6 +9,7 @@ import type { SnapshotLot } from '../../collector/src/view.ts';
 import { atMaxBid, carAt, carOf, hasAnalysis, isNoBid, isValued, maxBidOf } from '../../prototype/src/lib/car.ts';
 import { createAccess, type PubLot } from '../src/access.ts';
 import { ALONE, createFeed, keyOf } from '../src/feed.ts';
+import { createHalls } from '../src/halls.ts';
 
 const T1 = '2026-12-17T08:00:00.000Z';
 const RESALE = { value: 40_000, low: 37_000, high: 43_000, count: 2, conf: 'low', none: null, notes: [], comps: [] } satisfies SnapshotLot['resale'];
@@ -103,4 +104,30 @@ test('a viewer without a paid plan gets neither its value nor its max bid', () =
   // Drawn with made-up figures, blurred: what the car would show, at no bid it could be told from.
   const car = carOf(seen, ALONE);
   assert.ok(isNoBid(car) && maxBidOf(car) !== maxBidOf(carOf(store.get('mh-1')!, ALONE)));
+});
+
+test('the max bid of a car about to come up in the hall is the one the site gives it, with a price or not yet; null without a forecast', () => {
+  const near = (resale?: SnapshotLot['resale'], its: Partial<SnapshotLot> = {}) => {
+    const all = [...lots(resale).values()].map((l) => ({ ...l, ...its, sale: { ...l.sale!, run: l.id } }));
+    const { house } = all[0]!;
+    assert.ok(house === 'mh' || house === 'aq');
+    const halls = createHalls({
+      feed: { hallCars: (h) => (h === house ? all : []), seenInHall: () => {}, hallEnd: () => {} },
+      store: { saveHallCars: () => {}, saveHallEnd: () => {}, aqSeen: () => new Map() },
+      log: () => {},
+      now: () => Date.parse('2026-12-18T15:00:00.000Z'),
+    });
+    halls.report(house, [{ branch: 'Example Branch', lane: null, run: 1, lot: null, name: 'NISSAN ROGUE', year: 2016, age: 0, bid: null, bidAge: 0, next: [2], whole: true }]);
+    halls.stop();
+    return halls.ahead()[0]!.soon.map((c) => [c.id, c.n, c.max, !!c.about]);
+  };
+  const max = [...lots().values()].map((l) => maxBidOf(carOf(l, ALONE)));
+  assert.ok(max.every((m) => m !== null && m > 0));
+  assert.deepEqual(near(), [[1, 0, max[0], false], [2, 1, max[1], false]]);
+  assert.deepEqual(near({ ...RESALE, forecast: { cut: 0.1 } }), [[1, 0, max[0], true], [2, 1, max[1], true]], 'more or less');
+  assert.deepEqual(near(LEFT_OUT), [[1, 0, null, false], [2, 1, null, false]]);
+  // One of Al Qaryah known from its card alone counts the usual repairs: its page may say others.
+  const repairs = { basis: 'typical', class: 'B', inspectedAt: null, cost: 2_000, low: 1_000, high: 3_000, lines: [], noted: [], risks: [], of: 40 } satisfies SnapshotLot['repairs'];
+  const about = (its: Partial<SnapshotLot>) => near(RESALE, its).map((c) => c[3]);
+  assert.deepEqual([about({ house: 'aq', repairs }), about({ house: 'aq' }), about({ repairs })], [[true, true], [false, false], [false, false]]);
 });

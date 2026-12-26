@@ -85,11 +85,16 @@ export interface Note {
   button: string;
 }
 
-/** The notification of a sale, in the reader's language. `sample`: the one the panel shows on request, said to be an example. */
-export function noteOf(s: HallSaleAhead, lang: Lang, now: number, sample = false): Note {
+/** The few texts the worker needs, in the reader's language. */
+export function wordsIn(lang: Lang): (key: RmKey, vars?: Vars) => string {
   const texts: Record<RmKey, string> = lang === 'fr' ? FR_RM : lang === 'ar' ? AR_RM : EN_RM;
   const fill = filler(lang);
-  const t = (key: RmKey, vars?: Vars) => fill(lang === 'fr' ? frenchText(texts[key]) : texts[key], vars);
+  return (key, vars) => fill(lang === 'fr' ? frenchText(texts[key]) : texts[key], vars);
+}
+
+/** The notification of a sale, in the reader's language. `sample`: the one the panel shows on request, said to be an example. */
+export function noteOf(s: HallSaleAhead, lang: Lang, now: number, sample = false): Note {
+  const t = wordsIn(lang);
   const time = new Intl.DateTimeFormat(LOCALE[lang], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Dubai' });
   const starting = now < s.at + STARTING_MS;
   const title = t(starting ? 'rm.starts' : 'rm.on', { house: t(`h.${s.house}Short`) });

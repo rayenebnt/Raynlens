@@ -11,6 +11,7 @@ import type { Fmt, T } from './i18n';
 import { LISTS } from './light';
 
 export { branchText } from './branch';
+export { byPages } from './lot';
 
 export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl'];
 export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW', aq: 'AQ', pl: 'PL' };
@@ -20,9 +21,6 @@ export const houseShort = (h: House, t: T) => t(h === 'ea' ? 'h.ea' : `h.${h}Sho
 
 /** The houses whose cars come up one after another in a live sale, in the hall and online. The others sell online. */
 export const inHall = (h: House | null) => h === 'mh' || h === 'aq';
-/** The houses whose cars Raynlens knows from the pages opened there with the extension: a car seen in a list only has not
- *  given its damage yet. */
-export const byPages = (h: House) => h === 'aq' || h === 'pl';
 /** A car whose own page has no address to give: its link opens the list of its house (lib/light.ts LISTS). */
 export const listOnly = (c: Pick<Car, 'house' | 'url'>) => c.url !== null && c.url === (LISTS as Partial<Record<House, string>>)[c.house];
 /** A live sale over: what its house lets know of a car's result. Marhaba takes it off its lists; Al Qaryah's say nothing. */

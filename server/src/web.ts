@@ -17,6 +17,8 @@
 //                          told at once to all who follow (/api/live)
 //   /api/hall              (GET) the last bids seen in the halls, on the cars that came up these last minutes, for the box of
 //                          the extension on a car's own page: one list, the same for all
+//   /api/passing           the cars about to come up in the sales in the hall under way, and all those still to come there, for
+//                          the extension to say when one its reader follows is near: the same for all
 //   /api/sales             the sales in the hall to come and under way, for the extension to say when one starts: the same
 //                          for all
 //   /api/sales             (POST) the sales Al Qaryah's calendar announces, as the extension reads them on that page when its
@@ -426,6 +428,18 @@ export function createWeb(o: WebOptions) {
   const hallBids = (req: IncomingMessage, res: ServerResponse) => json(req, res, 200, { cars: o.halls?.bids() ?? {} });
 
   /**
+   * The cars about to come up in the halls (halls.ts, ahead), for the alert the extension gives of those its reader follows, and when
+   * the next sale starts (null: none announced), to ask again then. The same answer to all: which cars they follow is not said here.
+   * The max bids go to those whose plan shows them.
+   */
+  function passing(req: IncomingMessage, res: ServerResponse, url: URL) {
+    const halls = o.halls?.ahead() ?? [];
+    const full = !acc || acc.routes.viewerOf(req, url).full;
+    const next = o.feed.hallSales().find((s) => Date.parse(s.at) > Date.now())?.at ?? null;
+    smallJson(req, res, { halls: full ? halls : halls.map((h) => ({ ...h, soon: h.soon.map(({ max: _, about: _a, ...c }) => c) })), next });
+  }
+
+  /**
    * The ads of the page of dubizzle or YallaMotor the extension's visitor has open. As the bids of a hall, they are taken only
    * from those who have the site's access code: every car of the sale is valued with them. The answer says how many can serve
    * (`taken`), and how many of these are new here, or ask another price (`fresh`).
@@ -654,6 +668,7 @@ export function createWeb(o: WebOptions) {
     if (p === '/api/lots') return lots(req, res, url);
     if (p === '/api/live') return live(req, res, url);
     if (p === '/api/hall') return hallBids(req, res);
+    if (p === '/api/passing') return passing(req, res, url);
     if (p === '/api/sales') return json(req, res, 200, { sales: o.feed.hallSales() });
     if (p === '/api/wanted') return json(req, res, 200, o.feed.wanted());
     if (p === '/api/repair-prices') return smallJson(req, res, o.feed.snapshot().repairPrices);

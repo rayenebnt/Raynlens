@@ -21,7 +21,9 @@ import '../../styles/run.css';
 import './panel.css';
 import { isRtl, makeT } from '../../lib/i18n';
 import { EXTENSION_SERVER, keyHeaders, loadSnapshot, NeedKey, NoAnswer, restoreSession } from '../../lib/snapshot';
+import { WATCHED_KEY } from '../keep';
 import { readSession, readState, writeSession } from '../state';
+import { keepWatched } from '../watched';
 import '../words';
 
 const root = createRoot(document.getElementById('root')!);
@@ -80,6 +82,8 @@ async function open(): Promise<void> {
     const kept = EXTENSION_SERVER ? await readSession().catch(() => '') : '';
     await Promise.all([seed(), connect(kept), kept ? null : loadSnapshot()]);
     if (kept) await loadSnapshot();
+    // The cars followed with the panel's star, for the alert of their turn in the hall.
+    keepWatched(WATCHED_KEY);
     const { PanelApp } = await import('./Panel');
     root.render(
       <StrictMode>

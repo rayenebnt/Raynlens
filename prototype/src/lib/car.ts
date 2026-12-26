@@ -21,6 +21,7 @@ import {
   type DepositRule,
 } from './money.ts';
 import { lightOf, type LightLot, type LightRepairs, type LightValue } from './light.ts';
+import { byPages } from './lot.ts';
 import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, SnapshotLot, ValueNote } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
 
@@ -318,6 +319,10 @@ export const hasAnalysis = (c: Car) => isValued(c) || isNoBid(c) || isUsual(c);
 export const stopAt = (c: Car): number | null => (isValued(c) ? c.maxBid : isUsual(c) ? c.usual.maxBid : null);
 /** The highest bid to make for a car with an analysis (hasAnalysis), with no price yet too. Null for any other. */
 export const maxBidOf = (c: Car): number | null => stopAt(c) ?? (isNoBid(c) ? c.later.maxBid : null);
+/** That bid is one more or less: a forecast; or that of a car of Al Qaryah or PLC Auction known from its card alone, as its page
+ *  declares its damage: typical repairs are counted until it is opened. */
+export const isAbout = (c: Pick<Car, 'forecast' | 'house' | 'repairs'>): boolean =>
+  !!c.forecast || (byPages(c.house) && c.repairs?.basis === 'typical');
 /** The server left the car's figures out: whatever the plan says here, there is nothing to show. */
 export const figuresOut = (c: Pick<Car, 'pub' | 'usual'>) => c.pub?.hidden === true || c.usual?.hidden === true;
 /**

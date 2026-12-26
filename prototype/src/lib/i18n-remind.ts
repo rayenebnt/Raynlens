@@ -1,6 +1,7 @@
-// Text of the reminder of the sales in the hall (extension/remind.ts): the notification the browser shows as a sale starts,
-// and its block in the side panel; with it the names of those houses and halls, said everywhere else too. The extension's
-// worker loads this file alone, without the rest of the texts. The English, which i18n-en.ts gathers.
+// Text of the reminder of the sales in the hall (extension/remind.ts) and of the alert of the cars followed about to come up there
+// (extension/passing.ts): the notifications the browser shows, and their block in the side panel; with it the names of those houses
+// and halls, said everywhere else too. The extension's worker loads this file alone, without the rest of the texts. The English,
+// which i18n-en.ts gathers.
 
 export const EN_RM = {
   // the houses that sell in the hall, and their halls
@@ -27,6 +28,27 @@ export const EN_RM = {
   'rm.none': 'No hall sale announced for now.',
   'rm.sample': 'See an example',
   'rm.hint': "Nothing shows? Allow your browser's notifications in your computer's settings.",
+  // a car followed is about to come up: its title, short too, then its max bid, the hall, and its pause
+  'ps.in': '{n|one:Next up|other:In # cars}: {name}',
+  'ps.now': 'Selling now: {name}',
+  'ps.max': 'Max bid: {aed}',
+  'ps.noMax': 'No forecast',
+  'ps.noProfit': 'No profit possible',
+  'ps.lane': 'Lane {lane}',
+  'ps.run': 'No.\u00a0{n}',
+  'ps.paused': 'The sale is paused.',
+  'ps.pausedAt': 'The sale is paused, it resumes around {time}.',
+  'ps.car': 'See the analysis',
+  // nobody has the live room of its sale open; what a click opens (rm.goMh, rm.goAq) follows
+  'ps.room': '{house}: open the live room',
+  'ps.roomLane': '{house}: open lane {lane}',
+  'ps.roomD': 'No alert without it: {n|one:one car you follow is|other:# cars you follow are} still to come.',
+  // the side panel
+  'ps.t': 'Alert before your cars',
+  'ps.d': 'A notification 5 cars before one you follow comes up in the hall.',
+  'ps.count': '{n|one:# car followed|other:# cars followed} in hall sales',
+  'ps.none': 'To get it, follow a car of a hall sale with its star.',
+  'ps.plan': 'It comes with a Pro or Merchant subscription.',
 } as const;
 
 export type RmKey = keyof typeof EN_RM;

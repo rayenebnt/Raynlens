@@ -15,6 +15,15 @@ let loaded: Snapshot | LightSnapshot | null = null;
 export const EXTENSION_SERVER = typeof __RAYNLENS_SERVER__ === 'string' ? __RAYNLENS_SERVER__ : '';
 /** That server's access code, which the extension sends (src/env.d.ts), or ''. */
 export const EXTENSION_KEY = EXTENSION_SERVER && typeof __RAYNLENS_KEY__ === 'string' ? __RAYNLENS_KEY__ : '';
+/**
+ * The Raynlens site, for what the extension does not show (plans, account, method; a car's page, from a notification): the
+ * server's, when the extension was built for one (its access code opens it while the site asks for one), else the prototype's
+ * address. `page`: '#…'. Never written in a page of another site, which could read the code there.
+ */
+export const raynlensAt = (page = '') =>
+  (EXTENSION_SERVER
+    ? `${EXTENSION_SERVER}${EXTENSION_KEY ? `?key=${encodeURIComponent(EXTENSION_KEY)}` : ''}`
+    : 'https://claude.ai/artifact/WWgLXVmk4C91HT4uNRfqnr') + page;
 
 /**
  * The extension's session with its account: a token the server gives it at log-in (lib/account.ts), or ''. The site's

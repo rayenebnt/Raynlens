@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, emailOf, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
 import { ACCOUNTS_ON } from '../../lib/account';
-import { EXTENSION_KEY, EXTENSION_SERVER } from '../../lib/snapshot';
+import { EXTENSION_SERVER, raynlensAt } from '../../lib/snapshot';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isOpen, isUsual, isValued, mostOf, onSite, SOURCES, stopAt, VALUED, type Band, type Car } from '../../lib/data';
 import { keptLang } from '../../lib/lang';
@@ -38,6 +38,7 @@ import { BackLink, BoughtView, BuysButton } from './Bought';
 import { CompareButton, CompareView } from '../../screens/Compare';
 import { RunBoard } from '../../screens/Run';
 import { Reminder } from './Reminder';
+import { Passing } from './Passing';
 import { AdsLinks, AdsView, AdsWay } from './AdsView';
 import { GatherLine } from './Gather';
 
@@ -45,15 +46,8 @@ import { GatherLine } from './Gather';
 // shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on dubizzle and YallaMotor,
 // what their ads bring; on another site, the way to them all. While an Emirates Auction sale is under way, the site's board of the closes leads the lists (screens/Run). The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
 // it meets them. « Mes achats », from its head or from a lot's box: the cars won, each with its next deadline. At its
-// foot, the reminder of the sales in the hall, and the ads being gathered on the two sites, on the pages of the others.
-
-/**
- * The Raynlens site, for what the panel does not show (plans, account, method): the server's, when the extension was built
- * for one (its access code opens it while the site asks for one), else the prototype's address.
- */
-const SITE_URL = EXTENSION_SERVER
-  ? `${EXTENSION_SERVER}${EXTENSION_KEY ? `?key=${encodeURIComponent(EXTENSION_KEY)}` : ''}`
-  : 'https://claude.ai/artifact/WWgLXVmk4C91HT4uNRfqnr';
+// foot, the reminder of the sales in the hall, the alert of the cars followed about to come up there, and the ads being gathered on
+// the two sites, on the pages of the others.
 
 /**
  * What the panel shows: the page beside it; « Mes achats »; the cars side by side (« Comparer »); or, from one of these
@@ -176,7 +170,7 @@ function Panel() {
       if (car && (from === 'bought' || from === 'compare')) show({ kind: 'car', id: car.id, from });
       else if (car) hereRef.current.go(carPageOf(car, hereRef.current.arabic));
       else if (key && /^\d+$/.test(key)) hereRef.current.go(lotUrl(key, hereRef.current.arabic));
-      else hereRef.current.open(href.length > 1 ? `${SITE_URL}${href}` : SITE_URL);
+      else hereRef.current.open(raynlensAt(href.length > 1 ? href : ''));
     };
     // A page set by the app itself (the first steps after signing up): the panel stays on the car.
     const onHash = () => {
@@ -242,6 +236,7 @@ function Panel() {
       </main>
       {!gatherCard && <GatherLine />}
       <Reminder />
+      <Passing />
       <footer className="xp-foot">
         <p className="num">{state === 'live' ? t('x.dataLive') : t('x.dataAt', { date: f.day(DATA_AT), time: f.time(DATA_AT) })}</p>
         <p>{t(here.page?.kind === 'ads' ? 'ad.legal' : 'x.legal')}</p>
@@ -444,7 +439,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
             <CritFit car={car} />
             {/* PLC Auction bids at another house for this car: Raynlens has it under that house. */}
             {car.same && (
-              <button type="button" className="link" onClick={() => here.open(`${SITE_URL}#lot-${car.same}`)}>
+              <button type="button" className="link" onClick={() => here.open(raynlensAt(`#lot-${car.same}`))}>
                 {t('pl.sameAs', { house: car.from ?? '' })}
                 <Icon name="ext" size={14} />
               </button>
@@ -598,7 +593,7 @@ function CalendarView({ here, page }: { here: Here; page: CalendarPage }) {
         <>
           <p role="status">{t('aq.cal.kept', { n: page.sales, date: f.day(page.until) })}</p>
           <p>{t('aq.cal.cars', { house: houseName('aq', t) })}</p>
-          <button type="button" className="btn btn--pri btn--sm" onClick={() => here.open(`${SITE_URL}#calendar`)}>
+          <button type="button" className="btn btn--pri btn--sm" onClick={() => here.open(raynlensAt('#calendar'))}>
             {t('aq.cal.see')}
           </button>
         </>

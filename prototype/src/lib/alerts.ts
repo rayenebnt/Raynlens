@@ -5,7 +5,7 @@ import { dubaiMidnight } from './sales';
 
 // Alerts, a Pro feature. Saved searches send a message when a matching car is listed; one of them can follow
 // « Mes critères » (lib/criteria.ts). Reminders follow the cars on the watchlist until the hammer falls.
-// Simulated: nothing is sent.
+// Simulated, but for the turn of a car in the hall (Reminders.passing): nothing is sent.
 
 export type MinBand = 'good' | 'fair' | 'any';
 export type Before = 0 | 10 | 30 | 60;
@@ -42,6 +42,9 @@ export interface Reminders {
   over: boolean;
   /** The final price, once the hammer falls. */
   final: boolean;
+  /** As its turn in the hall comes near: a line at the foot of the page (components/PassStrip.tsx), and with the extension a
+   *  notification (extension/passer.ts). This one is real. */
+  passing: boolean;
   channels: Channel[];
 }
 
@@ -59,7 +62,7 @@ export const DEFAULT_ALERTS: AlertsState = {
     { id: 'a2', mine: false, make: 'Nissan', model: null, yearFrom: null, kmMax: null, budget: null, gccOnly: true, cities: [], band: 'good', channels: ['app', 'email'], on: true },
     { id: 'a3', mine: false, make: null, model: null, yearFrom: null, kmMax: null, budget: 20000, gccOnly: false, cities: [], band: 'good', channels: ['app'], on: false },
   ],
-  reminders: { before: 30, near: true, over: true, final: true, channels: ['app', 'email'] },
+  reminders: { before: 30, near: true, over: true, final: true, passing: true, channels: ['app', 'email'] },
   cars: SAMPLE_LOT ? [SAMPLE_LOT] : [],
 };
 

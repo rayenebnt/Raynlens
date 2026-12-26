@@ -12,6 +12,9 @@ export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' 
  * the site.
  */
 export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl';
+/** The houses whose cars Raynlens knows from the pages opened there with the extension: a car seen in a list only has not
+ *  given its damage yet. */
+export const byPages = (h: House) => h === 'aq' || h === 'pl';
 
 /** An earlier sale of a car: when it began, the car's starting price in it, and what its hall showed of the car there when somebody
  *  followed it: the last bid seen and the light, as in HallSale. */

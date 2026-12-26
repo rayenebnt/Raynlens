@@ -7,6 +7,7 @@ import { noonOf } from './lib/sales';
 import { startLive, useLive } from './lib/live';
 import { BottomNav, Footer, TopBar, ToastView } from './components/chrome';
 import { DemoBar, Dialogs } from './components/account';
+import { PassStrip } from './components/PassStrip';
 import { Home } from './screens/Home';
 import { Calendar } from './screens/Calendar';
 import { SaleList, START_UI, type ListUi, type SaleScope } from './screens/SaleList';
@@ -169,6 +170,7 @@ function Shell() {
       {route.name === 'compare' && <ComparePage />}
       <Footer />
       {route.name !== 'lot' && <BottomNav route={route} />}
+      <PassStrip route={route} />
       <Dialogs />
       <ToastView />
     </>

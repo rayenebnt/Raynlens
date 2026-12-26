@@ -1,4 +1,4 @@
-// French interface text: the reminder of the sales in the hall (i18n-remind.ts).
+// French interface text: the reminder of the sales in the hall and the alert of the cars followed (i18n-remind.ts).
 import type { RmKey } from './i18n-remind.ts';
 
 export const FR_RM: Record<RmKey, string> = {
@@ -21,4 +21,22 @@ export const FR_RM: Record<RmKey, string> = {
   'rm.none': "Aucune vente en salle annoncée pour l'instant.",
   'rm.sample': 'Voir un exemple',
   'rm.hint': "Rien ne s'affiche ? Autorisez les notifications de votre navigateur dans les réglages de votre ordinateur.",
+  'ps.in': '{n|one:La suivante|other:Dans # voitures} : {name}',
+  'ps.now': 'Passe maintenant : {name}',
+  'ps.max': 'Enchère max : {aed}',
+  'ps.noMax': 'Pas de prévision',
+  'ps.noProfit': 'Aucun profit possible',
+  'ps.lane': 'Voie {lane}',
+  'ps.run': 'N°\u00a0{n}',
+  'ps.paused': 'La vente est en pause.',
+  'ps.pausedAt': 'La vente est en pause, reprise vers {time}.',
+  'ps.car': "Voir l'analyse",
+  'ps.room': '{house} : ouvrez la salle',
+  'ps.roomLane': '{house} : ouvrez la voie {lane}',
+  'ps.roomD': "Sans elle, pas d'alerte : {n|one:une voiture que vous suivez doit|other:# voitures que vous suivez doivent} encore passer.",
+  'ps.t': 'Alerte de passage',
+  'ps.d': 'Une notification 5 voitures avant le passage en salle de celles que vous suivez.',
+  'ps.count': '{n|one:# voiture suivie|other:# voitures suivies} en salle',
+  'ps.none': "Pour la recevoir, suivez une voiture d'une vente en salle avec son étoile.",
+  'ps.plan': 'Elle vient avec un abonnement Pro ou Marchand.',
 };

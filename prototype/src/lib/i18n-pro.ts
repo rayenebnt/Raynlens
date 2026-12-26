@@ -64,6 +64,8 @@ export const EN_P = {
   'al.beforeOff': 'Off',
   'al.beforeN': '{n} min',
   'al.before60': '1 h',
+  'al.passing': 'When its turn in the hall comes near (5 cars before)',
+  'al.passingD': 'Here, a line at the foot of the page. With the extension, a notification even when Raynlens is closed.',
   'al.near': 'When the bid reaches 90% of the max bid',
   'al.over': 'When the bid passes the max bid',
   'al.final': 'The final price, when the hammer falls',

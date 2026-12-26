@@ -460,6 +460,12 @@ test('the car on the block of a hall is sent by the extension with the access co
     const res = await tell(said);
     assert.deepEqual([res.status, await res.json()], [200, { taken: 1 }]);
     assert.deepEqual((await seen())[2], { cars: { 'aq-900001': { bid: null, on: true, done: false } } });
+    // What the extension's alert asks for: the cars about to come up, one answer for all, with the access code.
+    const ahead = await fetch(`${there}/api/passing`, { headers: { 'X-Raynlens-Key': 'K7QM-2XPF' } });
+    const { halls: near, next } = (await ahead.json()) as { halls: { soon: Record<string, unknown>[]; left: number[] }[]; next: string | null };
+    assert.deepEqual([ahead.status, ahead.headers.get('cache-control'), near.length, near[0]!.left, next], [200, 'no-store', 1, [], null]);
+    assert.deepEqual([near[0]!.soon[0]!.id, near[0]!.soon[0]!.n, near[0]!.soon[0]!.run, 'max' in near[0]!.soon[0]!], [900001, 0, 5, true]);
+    assert.equal((await fetch(`${there}/api/passing`)).status, 401);
     await until(/event: halls\ndata: \{"halls":\[\{"house":"aq",.*"run":5,"id":900001,.*"lost":false,"next":\[\],"pause":null\}\]\}\n\n/);
     // Its bids go to the same followers, and to who comes after.
     assert.equal((await tell(bid)).status, 200);

@@ -196,6 +196,14 @@ Marhaba ajoute des voitures à une vente jusqu'à la dernière heure, et même p
 - Une vente reportée d'au moins 30 minutes est annoncée à nouveau. Une vente d'Al Qaryah est connue dès que son calendrier a été lu, ou une de ses voitures ajoutée au site.
 - En bas du panneau : un interrupteur, la prochaine vente et « Voir un exemple ». Il faut une extension construite avec `RAYNLENS_SERVER`.
 
+**Une alerte avant le passage des voitures suivies** (`passer.ts`, `passing.ts`) : 5 voitures avant qu'une voiture suivie passe en salle, le navigateur affiche une notification avec son enchère max. Un clic montre la salle, un bouton ouvre l'analyse. Elle vient avec les formules de l'extension (Pro et Marchand).
+
+- L'extension demande au serveur les voitures qui vont passer (`GET /api/passing`, la même demande pour tout le monde), chaque minute pendant une vente, et toutes les 30 secondes quand une voiture suivie approche. Elle y cherche les voitures suivies dans le navigateur : le serveur ne sait pas lesquelles.
+- Les voitures suivies sont celles de l'étoile du panneau et celles de l'étoile du site : une page de Raynlens ouverte dans ce navigateur les donne à l'extension (`raynlens-page.ts`, `watched.ts`).
+- Chaque voiture est annoncée une fois, puis une dernière fois quand elle est la suivante, si sa première notification est encore là. Une voiture rappelée plus tard, ou à qui la maison donne un autre numéro, est annoncée à nouveau. La notification s'en va quand le tour est passé.
+- Comme le suivi en direct, elle a besoin que quelqu'un ait la salle ouverte avec l'extension. Quand personne ne l'a ouverte depuis 5 minutes et qu'une voiture suivie doit encore y passer, une notification le dit et propose de l'ouvrir.
+- Sur le site, une ligne en bas de la page dit la même chose, en direct (`PassStrip.tsx`). La page Alertes l'arrête, avec les notifications des voitures suivies sur le site ; l'interrupteur du panneau arrête toutes les notifications.
+
 Dans le panneau, la voiture en vente montre aussi **ses réparations une par une**, avec leur prix, et **les voitures en vente auxquelles elle est comparée** : année, kilométrage, prix demandé, prix ajusté et lien vers l'annonce. Sans rapport ni dommage déclaré, ce sont les réparations les plus fréquentes des voitures inspectées de la même catégorie et du même âge, et le panneau le dit. Le tableau d'une vente d'Emirates Auction montre les mêmes lignes.
 
 Sur les pages d'Al Qaryah :

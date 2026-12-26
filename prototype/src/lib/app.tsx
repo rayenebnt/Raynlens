@@ -19,25 +19,11 @@ import { hasCriteria, NO_CRITERIA, parseCriteria, type Criteria } from './criter
 import { buyOf, gainOf, parseBuys, undoFrom, type Buys, type Resale, type StepKey } from './buys';
 import { COMPARE_KEY, parseCompare, withCar } from './compare';
 import { addWords, hasWords, isRtl, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
+import { load, save } from './saved';
+import { savedWatch, saveWatch, sayWatch } from './watch';
 import { readWords } from './words';
 
-// ---------------------------------------------------------------- saved preferences (may be unavailable)
-
-export function load<V>(key: string, fallback: V): V {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as V) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-export function save(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* private mode or blocked storage: the prototype works without it */
-  }
-}
+export { load, save } from './saved';
 
 // ---------------------------------------------------------------- the account
 // Real when the server has accounts on (lib/account.ts): it says what the account has, and Stripe takes the payments.
@@ -317,7 +303,7 @@ export function AppProvider({ lang: first, children }: { lang: Lang; children: R
   const [watched, setWatched] = useState<ReadonlySet<string>>(
     () => {
       // Cars of an older sale are gone: a list left with none of its cars starts again from the sample.
-      const saved = load<string[]>('raynlens.watch', SAMPLE_WATCH);
+      const saved = savedWatch() ?? SAMPLE_WATCH;
       const kept = saved.filter((id) => CAR_BY_ID.has(id));
       return new Set(kept.length || !saved.length ? kept : SAMPLE_WATCH);
     },
@@ -348,6 +334,7 @@ export function AppProvider({ lang: first, children }: { lang: Lang; children: R
   const setAlerts = useCallback((a: AlertsState) => {
     setAlertsState(a);
     save('raynlens.alerts', a);
+    sayWatch();
   }, []);
   const keepCriteria = useCallback((c: Criteria) => {
     setCriteriaState(c);
@@ -487,7 +474,7 @@ export function AppProvider({ lang: first, children }: { lang: Lang; children: R
         if (adding) next.add(id);
         else next.delete(id);
         setWatched(next);
-        save('raynlens.watch', [...next]);
+        saveWatch(next);
         say(t(adding ? 'watch.added' : 'watch.removed'));
       },
       toast,
@@ -650,7 +637,7 @@ export function AppProvider({ lang: first, children }: { lang: Lang; children: R
         if (!on && !watched.has(id)) {
           const next = new Set(watched).add(id);
           setWatched(next);
-          save('raynlens.watch', [...next]);
+          saveWatch(next);
         }
         const max = car ? stopAt(car) : null;
         if (on) say(t('al.carOff'));

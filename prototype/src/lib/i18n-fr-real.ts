@@ -175,7 +175,7 @@ export const FR_R: Record<RKey, string> = {
   'xs.f2.d': "Sous l'enchère du lot : l'enchère max, ce que la voiture coûte en tout avec les frais et les réparations, et le profit. Les chiffres suivent le prix affiché, à chaque nouvelle offre.",
   'xs.f3.k': 'Panneau latéral',
   'xs.f3.t': "L'analyse complète, sans quitter la vente",
-  'xs.f3.d': "Le bouton Raynlens de la barre d'outils ouvre un panneau à côté de la page : tous les frais, les points à vérifier et, sur une liste, ses voitures classées par verdict. Dans la salle en direct de Marhaba ou d'Al Qaryah, il suit la vente seul. Une notification vous prévient au début de chacune de leurs ventes en salle. Sur dubizzle et YallaMotor, les annonces que vous ouvrez s'ajoutent aux voitures comparées, et un seul bouton récupère celles qui manquent.",
+  'xs.f3.d': "Le bouton Raynlens de la barre d'outils ouvre un panneau à côté de la page : tous les frais, les points à vérifier et, sur une liste, ses voitures classées par verdict. Dans la salle en direct de Marhaba ou d'Al Qaryah, il suit la vente seul. Une notification vous prévient au début de chacune de leurs ventes en salle, et avant le passage des voitures que vous suivez. Sur dubizzle et YallaMotor, les annonces que vous ouvrez s'ajoutent aux voitures comparées, et un seul bouton récupère celles qui manquent.",
   'xs.how': "Comment l'obtenir",
   'xs.s1.t': 'Abonnez-vous',
   'xs.s1.d': "Au Pro ou au Marchand. Les pass et le compte gratuit n'incluent pas l'extension.",

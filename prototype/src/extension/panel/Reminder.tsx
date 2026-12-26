@@ -1,43 +1,25 @@
 /// <reference types="chrome" />
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Icon } from '../../components/bits';
 import { useApp } from '../../lib/app';
 import { EXTENSION_SERVER } from '../../lib/snapshot';
 import { useNow } from '../../lib/time';
 import { REMIND_OFF_KEY, SALES_KEY } from '../keep';
-import { nextSale, salesOf, type HallSaleAhead } from '../remind';
+import { nextSale, salesOf } from '../remind';
 import { showSample } from '../reminder';
+import { useKept } from './kept';
 
 // The reminder of the sales in the hall (remind.ts), at the foot of the panel: on or off, the next sale, and an example of
 // its notification.
 
-/** As the worker keeps it. `sales`: null until the server has listed them once. */
-interface Kept {
-  off: boolean;
-  sales: HallSaleAhead[] | null;
-}
-
-function useKept(): Kept | null {
-  const [kept, setKept] = useState<Kept | null>(null);
-  useEffect(() => {
-    const read = () =>
-      void chrome.storage.local.get([REMIND_OFF_KEY, SALES_KEY]).then((k) => {
-        setKept({ off: k[REMIND_OFF_KEY] === true, sales: SALES_KEY in k ? salesOf(k[SALES_KEY]) : null });
-      });
-    const onChange = (changes: Record<string, unknown>, area: string) => {
-      if (area === 'local' && (REMIND_OFF_KEY in changes || SALES_KEY in changes)) read();
-    };
-    read();
-    chrome.storage.onChanged.addListener(onChange);
-    return () => chrome.storage.onChanged.removeListener(onChange);
-  }, []);
-  return kept;
-}
+const KEYS = [REMIND_OFF_KEY, SALES_KEY];
+/** `sales`: null until the server has listed them once. */
+const read = (kept: Record<string, unknown>) => ({ off: kept[REMIND_OFF_KEY] === true, sales: SALES_KEY in kept ? salesOf(kept[SALES_KEY]) : null });
 
 export function Reminder() {
   const { t, f } = useApp();
   const now = useNow();
-  const kept = useKept();
+  const kept = useKept(KEYS, read);
   const [shown, setShown] = useState(false);
   if (!EXTENSION_SERVER || !kept) return null;
   const { off, sales } = kept;

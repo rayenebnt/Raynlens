@@ -40,8 +40,9 @@ import type { HallSale, SnapshotLot } from '../../collector/src/view.ts';
 import type { PhotoSpot } from '../../collector/src/sheets.ts';
 import type { HallCar, Store } from '../../collector/src/store.ts';
 import { cameUp, carOnBlock, inLane, isNamed, laneIn, lanesOf, type Lane } from '../../prototype/src/lib/block.ts';
+import { carOf, isAbout, maxBidOf } from '../../prototype/src/lib/car.ts';
 import { makeName } from '../../prototype/src/lib/makes.ts';
-import type { Feed } from './feed.ts';
+import { ALONE, type Feed } from './feed.ts';
 
 /** The houses that sell in the hall. */
 export const HALL_HOUSES = ['mh', 'aq'] as const;
@@ -141,6 +142,35 @@ export interface HallBid {
   on: boolean;
   done: boolean;
 }
+
+/** A car on a block, or about to come up there: its number at the house, how many cars away its turn is (1: just after the one on
+ *  the block; 0: that one), its run number, its name and its max bid as the site gives them. */
+export interface HallCarAhead {
+  id: number;
+  n: number;
+  run: number;
+  name: string;
+  year: number | null;
+  /** AED: 0 when no bid leaves a profit, null without a forecast; left out for a plan that does not show it (web.ts). */
+  max?: number | null;
+  /** That bid is one more or less (« ≈ »). */
+  about?: true;
+}
+
+/** What is to come on a block (ahead), as the extension's alert reads it (../../prototype/src/extension/passing.ts). */
+export interface HallAhead extends Pick<HallNow, 'house' | 'sale' | 'lane' | 'pause'> {
+  branch: string | null;
+  /** UTC: since when nobody is in its room, or since the sale started without anybody; null while somebody is there. */
+  empty: string | null;
+  /** The car on it, when the site has it, and the next ones, the first first; none while nobody is in its room. */
+  soon: HallCarAhead[];
+  /** Every car whose turn is still to come there, by their numbers at the house, the first first. */
+  left: number[];
+}
+
+/** A car is about to come up with so few before it. The extension tells of one a little nearer: until it is this far again, it is not
+ *  told twice. */
+const SOON = 10;
 
 /** A car's last bid is among those of the hall (bids) this long after its turn, for the pages that follow it to have it. */
 const LATELY_MS = 10 * 60_000;
@@ -386,6 +416,8 @@ export function createHalls({
    *  in, and the lanes it was read for. */
   const lists = new Map<number, { cars: Set<number>; at: number; read: Set<string | null> }>();
   const listeners = new Set<(halls: HallNow[]) => void>();
+  /** Since when this server listens to the rooms: who was in one before is not known. */
+  const born = now();
 
   /** The cars of a house's sales under way, its room open already or not, by sale. */
   function underWay(house: HallHouse): Map<number, HallLot[]> {
@@ -935,6 +967,8 @@ export function createHalls({
     green,
   });
 
+  const pauseSaid = ({ pause: p }: At): HallNow['pause'] => p && { prayer: p.prayer, until: p.until === null ? null : new Date(p.until).toISOString() };
+
   function list(): HallNow[] {
     const t = now();
     return [...halls.values()]
@@ -953,7 +987,7 @@ export function createHalls({
         lost: x.lost,
         ...(x.gone.length > 0 && { gone: x.gone.map(otherOf) }),
         next: x.next,
-        pause: x.pause && { prayer: x.pause.prayer, until: x.pause.until === null ? null : new Date(x.pause.until).toISOString() },
+        pause: pauseSaid(x),
       }));
   }
 
@@ -973,6 +1007,59 @@ export function createHalls({
         if (on.has(key) || (s?.up && t - Date.parse(s.done ?? s.up) < LATELY_MS)) out[key] = { bid: s?.bid ?? null, on: on.has(key), done: !!s?.done };
       }
     return out;
+  }
+
+  /**
+   * The cars about to come up on each block, and all those still to come there, counted as the site counts them (lib/hall-now.ts
+   * placeOf): by the list its room gives of them, else by their run numbers. For the alert the extension gives as a car its reader
+   * follows is about to come up. One answer, the same for all who ask: each browser finds its reader's cars there by itself, and the
+   * server is not told which ones they are. A sale under way whose room nobody has open is there too, for them to know that no alert
+   * can come of it.
+   */
+  function ahead(): HallAhead[] {
+    const t = now();
+    const iso = (ms: number) => new Date(ms).toISOString();
+    return HALL_HOUSES.flatMap((house) =>
+      [...underWay(house)].flatMap(([sale, cars]): HallAhead[] => {
+        const { at, branch } = cars[0]!.sale;
+        const lanes = lanesHere(house, sale);
+        if (!lanes.length) {
+          const start = Date.parse(at);
+          if (start > t) return [];
+          const left = cars.filter((l) => !l.sale.up && !l.sale.done).sort((a, b) => (a.sale.run ?? Infinity) - (b.sale.run ?? Infinity) || a.id - b.id);
+          return [{ house, sale, lane: null, branch, empty: iso(Math.max(start, born)), pause: null, soon: [], left: left.map((l) => l.id) }];
+        }
+        return lanes
+          .filter((x) => x.over > t && x.ended === null)
+          .sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''))
+          .map((x) => {
+            const listed = new Map(x.next.map((id, i) => [id, i + 1]));
+            const turns = cars
+              .flatMap((l) => {
+                const { run, lane = null, up, done } = l.sale;
+                const n = l.id === x.id ? 0 : listed.get(l.id);
+                if (n !== undefined) return [{ l, n, run: x.run + n }];
+                return up || done || run === null || run <= x.reached || !inLane({ lane, run }, x) ? [] : [{ l, n: run - x.reached, run }];
+              })
+              .sort((a, b) => a.n - b.n || a.l.id - b.l.id);
+            return {
+              house,
+              sale,
+              lane: x.lane,
+              branch,
+              empty: x.lost ? iso(x.seenAt) : null,
+              pause: pauseSaid(x),
+              soon: turns
+                .filter(({ n }) => !x.lost && n <= SOON)
+                .map(({ l, n, run }) => {
+                  const c = carOf(l, ALONE);
+                  return { id: l.id, n, run, name: c.name, year: c.year, max: maxBidOf(c), ...(isAbout(c) && { about: true as const }) };
+                }),
+              left: turns.flatMap(({ l, n }) => (n > 0 ? [l.id] : [])),
+            };
+          });
+      }),
+    );
   }
 
   function tell(): void {
@@ -1216,6 +1303,7 @@ export function createHalls({
     now: list,
 
     bids,
+    ahead,
 
     subscribe(listener: (halls: HallNow[]) => void): () => void {
       listeners.add(listener);

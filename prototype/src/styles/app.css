@@ -1292,6 +1292,81 @@ svg {
   }
 }
 
+/* the car followed about to come up in its hall (components/PassStrip.tsx), where the messages show: they come above it, so its
+   height is known: one line, two on a phone, a long name cut */
+.pstrip {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 24px;
+  z-index: 29;
+  display: flex;
+  justify-content: center;
+  padding-inline: 16px;
+  pointer-events: none;
+}
+.pstrip__in {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+  border: 1px solid var(--line-2);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: var(--r);
+  background: var(--panel-2);
+  font-size: 14px;
+  pointer-events: auto;
+  animation: rise 0.2s ease-out;
+}
+.pstrip__a {
+  display: grid;
+  grid-template-columns: auto minmax(0, auto) auto auto;
+  align-items: center;
+  gap: 4px 10px;
+  min-width: 0;
+  padding: 10px 4px 10px 14px;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.pstrip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pstrip__name + .num {
+  margin-inline-start: -4px;
+}
+.pstrip .vt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pstrip .vt__m {
+  padding-inline: 0;
+}
+[dir='rtl'] .pstrip__a {
+  padding: 10px 14px 10px 4px;
+}
+.pstrip__a:hover .pstrip__name {
+  text-decoration: underline;
+}
+.pstrip:not(:empty) ~ .toasts {
+  bottom: 88px;
+}
+@media (max-width: 1099px) {
+  .pstrip {
+    bottom: 80px;
+  }
+  .pstrip__a {
+    grid-template-columns: auto minmax(0, auto) auto;
+    column-gap: 8px;
+  }
+  .pstrip .vt {
+    grid-column: 1 / -1;
+  }
+  .pstrip:not(:empty) ~ .toasts {
+    bottom: 160px;
+  }
+}
+
 /* ---------------------------------------------------------------- bottom sheets (mobile filters and sort) */
 
 .scrim {

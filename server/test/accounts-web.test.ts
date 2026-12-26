@@ -17,6 +17,7 @@ import { createAccountRoutes } from '../src/account-routes.ts';
 import { openAccounts } from '../src/accounts.ts';
 import { createFeed, keyOf, type Change, type Feed, type FeedEvent } from '../src/feed.ts';
 import type { Lang } from '../src/accounts.ts';
+import type { HallAhead, Halls } from '../src/halls.ts';
 import { createPhotos } from '../src/photos.ts';
 import { createStripe } from '../src/stripe.ts';
 import { createWeb } from '../src/web.ts';
@@ -109,6 +110,7 @@ function testFeed(base: Snapshot) {
     /** The same for a car of PLC Auction. */
     estimatePl: (cars: PlCar[]): SnapshotLot[] => cars.map((c) => ({ ...lots.get('1')!, id: Number(c.ref), house: 'pl' as const, ref: `${c.from}-${c.ref}` })),
     unpictured: () => [],
+    hallSales: () => [],
     /** A change of the sale, as the collector would bring it. */
     emit(change: Change) {
       if (change.type === 'bid') {
@@ -125,6 +127,11 @@ function testFeed(base: Snapshot) {
   return feed;
 }
 const feed = testFeed(real.snapshot());
+
+/** A hall with one car about to come up. */
+const AHEAD: HallAhead[] = [
+  { house: 'mh', sale: 1874, lane: null, branch: 'Example Branch', empty: null, pause: null, soon: [{ id: 1, n: 3, run: 17, name: 'Kia Rio', year: 2020, max: 12_000 }], left: [1] },
+];
 
 let fake: FakeStripe;
 const accounts = openAccounts(':memory:');
@@ -145,7 +152,8 @@ before(async () => {
     log: (m) => logs.push(m),
     mailer: { sendCode: async (to: string, code: string, _lang: Lang) => void codes.set(to, code) },
   });
-  web = createWeb({ key: KEY, feed: feed as unknown as Feed, photos, siteDir, log: (m) => logs.push(m), status: () => ({ ok: true }), accounts: { routes, access } });
+  const halls = { now: () => [], subscribe: () => () => {}, listed: () => {}, ahead: () => AHEAD } as Partial<Halls> as Halls;
+  web = createWeb({ key: KEY, feed: feed as unknown as Feed, photos, halls, siteDir, log: (m) => logs.push(m), status: () => ({ ok: true }), accounts: { routes, access } });
   const at = await web.listen(0, '127.0.0.1');
   base = `http://127.0.0.1:${at.port}`;
 });
@@ -423,6 +431,17 @@ test("Al Qaryah's cars, estimated for the extension: their figures for the paid 
   assert.deepEqual([some.house, some.ref, some.resale.value, some.pub?.hidden], ['pl', '41-9010', null, true]);
   assert.deepEqual([all.resale.value, all.pub], [VALUES['1'], undefined]);
   assert.ok(!logs.some((l) => /EXAMPLE|901/.test(l)), 'nothing of it in the log');
+});
+
+test('the cars about to come up in the hall: the same for all, their max bids for the paid plans only', async () => {
+  const near = async (headers: Record<string, string> = {}) => ((await (await fetch(`${base}/api/passing`, { headers: { ...withKey, ...headers } })).json()) as { halls: HallAhead[] }).halls;
+  const { max: _, ...bare } = AHEAD[0]!.soon[0]!;
+  assert.deepEqual(await near(), [{ ...AHEAD[0], soon: [bare] }]);
+  const from = { 'X-Forwarded-For': '192.0.2.8' };
+  const me = await signIn('passing@example.com', 'ext', from);
+  assert.equal('max' in (await near(me))[0]!.soon[0]!, false, 'a free account sees no more');
+  accounts.addPass('cs_passing', accounts.accountFor('passing@example.com', 'en').account.id, 'day', Date.now());
+  assert.deepEqual(await near(me), AHEAD);
 });
 
 test('the live changes: a bid with what anyone may know; the free car whole; a paid plan gets everything', async () => {

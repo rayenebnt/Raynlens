@@ -64,6 +64,8 @@ export const FR_P: Record<ProKey, string> = {
   'al.beforeOff': 'Non',
   'al.beforeN': `{n}${NB}min`,
   'al.before60': `1${NB}h`,
+  'al.passing': 'Quand son passage en salle approche (5 voitures avant)',
+  'al.passingD': "Ici, une ligne en bas de la page. Avec l'extension, une notification même quand Raynlens est fermé.",
   'al.near': `Quand l'enchère atteint 90${NB}% de l'enchère max`,
   'al.over': "Quand l'enchère dépasse l'enchère max",
   'al.final': 'Le prix final, au coup de marteau',

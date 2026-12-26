@@ -175,7 +175,7 @@ export const EN_R = {
   'xs.f2.d': "Under the lot's bid: the max bid, what the car costs in all with its fees and repairs, and the profit. The figures follow the price on the page, at every new offer.",
   'xs.f3.k': 'Side panel',
   'xs.f3.t': 'The full analysis, without leaving the sale',
-  'xs.f3.d': "The Raynlens button in the toolbar opens a panel beside the page: every cost, the points to check and, on a list, its cars by verdict. In the live room of Marhaba or Al Qaryah, it follows the sale on its own. A notification tells you as each of their hall sales starts. On dubizzle and YallaMotor, the ads you open join the cars compared, and one button gathers those still missing.",
+  'xs.f3.d': "The Raynlens button in the toolbar opens a panel beside the page: every cost, the points to check and, on a list, its cars by verdict. In the live room of Marhaba or Al Qaryah, it follows the sale on its own. A notification tells you as each of their hall sales starts, and before the cars you follow come up. On dubizzle and YallaMotor, the ads you open join the cars compared, and one button gathers those still missing.",
   'xs.how': 'How to get it',
   'xs.s1.t': 'Subscribe',
   'xs.s1.d': 'To Pro or Merchant. The passes and the free account do not include the extension.',

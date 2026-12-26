@@ -1,4 +1,4 @@
-// Arabic interface text: the reminder of the sales in the hall (i18n-remind.ts).
+// Arabic interface text: the reminder of the sales in the hall and the alert of the cars followed (i18n-remind.ts).
 import type { RmKey } from './i18n-remind.ts';
 
 export const AR_RM: Record<RmKey, string> = {
@@ -21,4 +21,22 @@ export const AR_RM: Record<RmKey, string> = {
   'rm.none': 'لا يوجد مزاد معلن في القاعة حالياً.',
   'rm.sample': 'شاهد مثالاً',
   'rm.hint': 'لا يظهر شيء؟ اسمح بإشعارات المتصفح في إعدادات حاسوبك.',
+  'ps.in': '{n|one:التالية|two:بعد سيارتين|few:بعد # سيارات|many:بعد # سيارة|other:بعد # سيارة}: {name}',
+  'ps.now': 'معروضة الآن: {name}',
+  'ps.max': 'أقصى مزايدة: {aed}',
+  'ps.noMax': 'لا يوجد توقّع',
+  'ps.noProfit': 'لا ربح ممكناً',
+  'ps.lane': 'المسار {lane}',
+  'ps.run': 'الترتيب {n}',
+  'ps.paused': 'المزاد متوقف مؤقتاً.',
+  'ps.pausedAt': 'المزاد متوقف مؤقتاً، يُستأنف نحو الساعة {time}.',
+  'ps.car': 'عرض التحليل',
+  'ps.room': '{house}: افتح القاعة',
+  'ps.roomLane': '{house}: افتح المسار {lane}',
+  'ps.roomD': 'لا تنبيه من دونها: {n|one:سيارة تتابعها لم تُعرض بعد|two:سيارتان تتابعهما لم تُعرضا بعد|few:# سيارات تتابعها لم تُعرض بعد|many:# سيارة تتابعها لم تُعرض بعد|other:# سيارة تتابعها لم تُعرض بعد}.',
+  'ps.t': 'تنبيه قبل دور سياراتك',
+  'ps.d': 'إشعار قبل 5 سيارات من دور سيارة تتابعها في القاعة.',
+  'ps.count': '{n|one:سيارة واحدة تتابعها|two:سيارتان تتابعهما|few:# سيارات تتابعها|many:# سيارة تتابعها|other:# سيارة تتابعها} في القاعة',
+  'ps.none': 'لتلقّيه، تابع سيارة من مزاد في القاعة عبر نجمتها.',
+  'ps.plan': 'يأتي مع اشتراك Pro أو تاجر.',
 };

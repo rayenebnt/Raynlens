@@ -21,9 +21,9 @@ export interface ExtState {
   buys: Buys;
 }
 
-import { STATE_KEY } from './keep';
+import { STATE_KEY, subscribed } from './keep';
 
-export { readSession, SESSION_KEY, STATE_KEY, writeSession } from './keep';
+export { readSession, SESSION_KEY, STATE_KEY, subscribed, writeSession } from './keep';
 
 const PLANS: Plan[] = ['visitor', 'free', 'day', 'week', 'pro', 'merchant'];
 
@@ -49,9 +49,6 @@ export function parseState(s: Partial<ExtState>): ExtState {
 }
 
 export const writeState = (s: ExtState) => chrome.storage.local.set({ [STATE_KEY]: s });
-
-/** As the site's isPro (lib/app.tsx), which the content script cannot load: it reads the collected data as it loads. */
-export const subscribed = (p: Plan) => p === 'pro' || p === 'merchant';
 
 /** Whether the figures of this lot show in the extension: a subscription (Pro or Merchant), the example, or the car of the
  *  free analysis. The passes open the analyses on the site, not in the extension. */

@@ -337,10 +337,13 @@ function RemindersCard() {
         </div>
       </div>
       <ul className="switches">
-        {(['near', 'over', 'final'] as const).map((k) => (
+        {(['passing', 'near', 'over', 'final'] as const).map((k) => (
           <li key={k}>
             <label className="switch switch--row">
-              <span className="switch__t">{t(`al.${k}`)}</span>
+              <span className="switch__t">
+                {t(`al.${k}`)}
+                {k === 'passing' && <small>{t('al.passingD')}</small>}
+              </span>
               <input type="checkbox" role="switch" checked={r[k]} onChange={() => setReminders({ ...r, [k]: !r[k] })} />
             </label>
           </li>

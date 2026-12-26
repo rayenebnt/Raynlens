@@ -2,8 +2,9 @@
 //   npm run build:ext                                        the extension reads the data it carries
 //   RAYNLENS_SERVER=https://… npm run build:ext              it reads the Raynlens server's, live (../server), and carries none
 //   … RAYNLENS_KEY=… npm run build:ext                       with the server's access code, which it sends
-// Four builds share the site's code: the side panel (a React page), the content script of the auction houses' pages, that of
-// dubizzle's and YallaMotor's (each one classic script, its styles inside) and the service worker. Rubik comes along; the
+// Five builds share the site's code: the side panel (a React page), the content script of the auction houses' pages, that of
+// dubizzle's and YallaMotor's, that of the Raynlens site itself, with a server (each one classic script, its styles inside), and
+// the service worker. Rubik comes along; the
 // collected data too, without a server: with one, old data would show as if they were today's when it does not answer.
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -75,7 +76,7 @@ await build({
 });
 
 // The content scripts: Chrome runs each as a classic script, so everything goes in one file.
-for (const script of ['content', 'ads-page']) {
+for (const script of ['content', 'ads-page', ...(server ? ['raynlens-page'] : [])]) {
   await build({
     ...shared,
     root,
@@ -113,10 +114,13 @@ for (const subset of ['latin', 'arabic']) {
   }
 }
 
-// What the manifest names must be there. With a server, the extension may read it (its lots and their changes only).
+// What the manifest names must be there. With a server, the extension may read it (its lots and their changes only), and looks on its
+// site for the cars followed there.
 const manifest = JSON.parse(await readFile(path.join(out, 'manifest.json'), 'utf8'));
 if (server) {
-  manifest.host_permissions.push(`${new URL(server).origin}/*`);
+  const site = `${new URL(server).origin}/*`;
+  manifest.host_permissions.push(site);
+  manifest.content_scripts.push({ matches: [site], js: ['raynlens-page.js'], run_at: 'document_idle' });
   await writeFile(path.join(out, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 const named = [

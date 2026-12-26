@@ -167,9 +167,10 @@ export const specGroup = (s: Specs): SpecGroup => s;
 // The example stays the same for the whole visit: the server keeps the one it gave whole while the visit lasts.
 SAMPLE_LOT = SNAP.sample ?? sampleOf(CARS);
 
-/** The cars a first visit already follows, so the watchlist shows what it does: one of each band, open as long as possible. */
+/** The cars a first visit already follows, so the watchlist shows what it does: one of each band, open as long as possible; none of
+ *  a sale in the hall, whose turn the reader would be told of without having chosen them (extension/passer.ts). */
 export const SAMPLE_WATCH: string[] = (() => {
   const pick = (band: Band) =>
-    CARS.filter((c) => c.band === band && c.photo && c.id !== SAMPLE_LOT).sort((a, b) => b.endsAt - a.endsAt)[0]?.id;
+    CARS.filter((c) => c.band === band && c.photo && !c.hall && c.id !== SAMPLE_LOT).sort((a, b) => b.endsAt - a.endsAt)[0]?.id;
   return [SAMPLE_LOT, pick('good'), pick('fair'), pick('risky'), pick('none')].filter((id): id is string => !!id);
 })();

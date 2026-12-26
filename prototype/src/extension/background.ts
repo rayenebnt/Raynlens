@@ -7,12 +7,13 @@
 // (aq-store.ts, pl-store.ts), with their photos (Al Qaryah's by their address; PLC Auction's as small copies, pl-photos.ts).
 // In a house's live room, the server is told which car is on the block, its photo, the highest bid on it, whether the hall's
 // light is green, the next ones and the sale's pauses, for its site to follow the hall (hall.ts); as a sale in the hall
-// starts, a notification leads to that room (reminder.ts). On Al Qaryah's calendar, the server is sent the sales it
-// announces, their day and their yard, for its site to show them before it has any of their cars (aq-days.ts). On dubizzle
-// and YallaMotor, the server is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars
-// with them; once the reader asks for those missing in one click, the pages open one after the other in tabs of their own
-// (gatherer.ts). Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor anything a
-// site's page says of them.
+// starts, a notification leads to that room (reminder.ts); another one says when a car the reader follows is about to come up
+// there: the server says which cars are, the same to everyone, and the reader's are looked for in its answer here (passer.ts).
+// On Al Qaryah's calendar, the server is sent the sales it announces, their day and their yard, for its site to show them
+// before it has any of their cars (aq-days.ts). On dubizzle and YallaMotor, the server is sent what the ads of the open page
+// say of their cars (ads.ts), to compare the auctions' cars with them; once the reader asks for those missing in one click, the
+// pages open one after the other in tabs of their own (gatherer.ts). Nothing about the reader leaves the browser: neither which
+// lots of the sale they look at, nor the cars they follow, nor anything a site's page says of them.
 
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
@@ -31,7 +32,9 @@ import { askOf, ASK_KEY, isMessage, type CalendarPage, type HallBid, type PageIn
 import { accountNow } from './account-now';
 import { readSession } from './keep';
 import { followed, remind, startReminder } from './reminder';
+import { startPasser } from './passer';
 import { gather, gathered, startGatherer } from './gatherer';
+import { laneIn } from '../lib/block';
 import { keyOf, type Band } from '../lib/car';
 import { isKept } from '../lib/late';
 import { EXTENSION_SERVER, keyHeaders, NeedKey, readServer, type Snapshot } from '../lib/snapshot';
@@ -40,12 +43,14 @@ import { EXTENSION_SERVER, keyHeaders, NeedKey, readServer, type Snapshot } from
 void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 
 startReminder();
+startPasser();
 startGatherer();
 
 chrome.runtime.onInstalled.addListener(() => {
-  // The pages already open are read now, without a reload: the auction houses', then those of dubizzle and YallaMotor.
+  // The pages already open are read now, without a reload: the auction houses', those of dubizzle and YallaMotor, and Raynlens's.
   void runOn([EA_PAGES, ...MH_PAGES, ...AW_PAGES, ...AQ_PAGES, ...PL_PAGES], 'content.js');
   void runOn(AD_PAGES, 'ads-page.js');
+  if (EXTENSION_SERVER) void runOn([`${new URL(EXTENSION_SERVER).origin}/*`], 'raynlens-page.js');
 });
 
 async function runOn(pages: string[], file: string) {
@@ -132,7 +137,7 @@ async function tellHall(house: 'mh' | 'aq', page: string, blocks: HallBlock[], t
   });
   if (!res.ok) return false;
   const { taken } = (await res.json().catch(() => ({}))) as { taken?: number };
-  if (taken) followed(house, tabId);
+  if (taken) followed(house, blocks.map((b) => laneIn(b.lane)), tabId);
   return true;
 }
 
