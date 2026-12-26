@@ -65,6 +65,14 @@ export const saleKey = (s: Pick<HallSaleAhead, 'house' | 'id'>) => `${s.house}-$
 /** A sale started, still worth going to. */
 export const isOn = (s: HallSaleAhead, now: number) => s.at <= now && now < Math.min(s.at + LATE_MS, s.endsAt ?? Infinity);
 
+/** The server takes a sale off its list once it is over: until its hall is seen to end, else so long after its announced end, or
+ *  its start without one (collector/src/marhaba.ts mhSaleOver). A list kept from before may still hold it. */
+const OVERRUN_MS = 2 * 3_600_000;
+const LONGEST_MS = 10 * 3_600_000;
+/** The sales under way, as last listed: the way to their live rooms shows in the panel. */
+export const underWay = (sales: HallSaleAhead[], now: number) =>
+  sales.filter((s) => s.at <= now && now < (s.endsAt === null ? s.at + LONGEST_MS : s.endsAt + OVERRUN_MS));
+
 /** The sales to tell now. */
 export const dueOf = (sales: HallSaleAhead[], told: Told, now: number) =>
   sales.filter((s) => isOn(s, now) && Math.abs((told[saleKey(s)] ?? -Infinity) - s.at) >= MOVED_MS);

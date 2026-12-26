@@ -923,6 +923,27 @@ body:has(.rband) .tape {
   color: var(--ink-2);
   font-size: 13px;
 }
+/* the way to the live room of a sale in the hall, on its house's site: the button, and what to know beside it */
+.join {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.join .btn {
+  flex: none;
+}
+.join small {
+  flex: 1 1 200px;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+@media (max-width: 719px) {
+  .join .btn {
+    min-height: 44px;
+  }
+}
 /* a line in place of the board, or under its card: nobody follows the hall */
 .rwait {
   display: flex;
@@ -944,6 +965,10 @@ body:has(.rband) .tape {
 .rwait b {
   color: var(--ink);
   font-weight: 600;
+}
+.rwait__in {
+  display: grid;
+  gap: 12px;
 }
 .rwait.is-in {
   background: var(--bg);

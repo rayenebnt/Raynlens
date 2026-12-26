@@ -141,7 +141,7 @@ npm run dev
 - `src/lib/i18n.ts` : formats (AED, km, dates, heure des Émirats) et pluriels. Les textes sont rangés par sujet et par langue : `i18n-<sujet>.ts` en anglais, `i18n-fr-<sujet>.ts` en français, `i18n-ar-<sujet>.ts` en arabe, réunis par `i18n-en.ts`, `i18n-fr.ts` et `i18n-ar.ts`. `src/lib/words.ts` ne charge que ceux de la langue du visiteur ; l'extension emporte les trois (`src/extension/words.ts`).
 - `src/lib/alerts.ts` : recherches enregistrées, rappels et alertes reçues (simulées) ; `src/lib/unread.ts` : nombre d'alertes non lues ; `src/lib/news.ts` : le choix d'être prévenu des nouvelles ventes.
 - `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite, façon de se connecter, dernier compte déconnecté), effets de gain (activés ou non) et voitures déclarées remportées, voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-679820`, `#pricing`, `#watchlist`, `#alerts`, `#account`, `#merchant`, `#method`, `#welcome`, `#extension`, `#messages`, `#messages-wa`, `#messages-receipt`…).
-- `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `account.tsx` pour la bande « Maquette », le paiement simulé et l'offre Pro ; `auth.tsx` pour l'inscription et la connexion (e-mail et code, Apple, Google) ; `RuleSheet.tsx` pour le formulaire d'alerte ; `lock.tsx` pour les chiffres floutés.
+- `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `JoinHall.tsx` pour le bouton qui mène à la salle d'une vente en cours, partagé avec l'extension ; `account.tsx` pour la bande « Maquette », le paiement simulé et l'offre Pro ; `auth.tsx` pour l'inscription et la connexion (e-mail et code, Apple, Google) ; `RuleSheet.tsx` pour le formulaire d'alerte ; `lock.tsx` pour les chiffres floutés.
 - `src/screens/` : un fichier par écran ; `plans.tsx` regroupe les cartes de formules, le bandeau membres fondateurs et le comparatif, partagés par l'accueil et les tarifs.
 - `src/screens/list/` : la liste d'une vente (`ListPicks`) et ce qu'elle partage avec les filtres (`model.tsx`).
 - `src/screens/car/` : les blocs de l'analyse (`parts.tsx`) et le déblocage (`Unlock.tsx`).
@@ -189,12 +189,18 @@ Al Qaryah donne parfois le **même numéro de passage à deux voitures** : l'une
 
 Marhaba ajoute des voitures à une vente jusqu'à la dernière heure, et même pendant. Le serveur relit donc ses listes publiques juste avant chaque vente en salle, puis toutes les 25 minutes tant qu'elle dure (`marhaba.ts`, `listsDue`), et range chaque voiture dans la vente de son jour. La salle ouverte avec l'extension complète : une voiture qu'elle annonce, rangée jusque-là dans une autre vente, rejoint aussitôt celle-ci (`mhInRoom`). Une voiture connue par la liste seule n'a qu'un dommage et une photo : le site et le panneau le disent.
 
+**Rejoindre la salle** (`JoinHall.tsx`) : pendant une vente en salle, un bouton mène au site de la maison, où le visiteur la rejoint avec son compte. Il est sur la page « Ventes », sur la page de la vente, sur la fiche d'une voiture qui n'est pas encore passée et dans le panneau de l'extension.
+
+- Chez Marhaba, l'adresse mène d'elle-même à la vente en cours. Chez Al Qaryah, l'adresse de la salle change à chaque vente : le bouton ouvre leur page « Auctions » et dit où cliquer ensuite.
+- Dans le panneau, si la salle est déjà ouverte dans un onglet, le bouton y ramène au lieu d'en ouvrir un autre. Aucune page ne s'ouvre sans un clic.
+- Quand deux maisons vendent en même temps, le panneau montre la vente de la salle ouverte à côté de lui.
+
 **Un rappel au début de chaque vente en salle** (`reminder.ts`, `remind.ts`) : l'extension demande au serveur les ventes en salle à venir (`GET /api/sales`, la même demande pour tout le monde), tous les quarts d'heure et à l'heure de chacune. Quand une vente de Marhaba ou d'Al Qaryah commence, le navigateur affiche une notification. Un clic ouvre le site de la maison ; aucune page ne s'ouvre d'elle-même.
 
 - Le navigateur doit être ouvert. S'il l'est seulement plus tard, la vente est encore annoncée pendant 3 heures, « en cours ».
 - La notification reste affichée jusqu'au clic. Elle s'en va aussi dès que l'extension suit la salle dans un onglet, que le navigateur ne met alors plus en veille pour économiser la mémoire.
 - Une vente reportée d'au moins 30 minutes est annoncée à nouveau. Une vente d'Al Qaryah est connue dès que son calendrier a été lu, ou une de ses voitures ajoutée au site.
-- En bas du panneau : un interrupteur, la prochaine vente et « Voir un exemple ». Il faut une extension construite avec `RAYNLENS_SERVER`.
+- En bas du panneau : un interrupteur, les ventes en cours (avec le lien pour les rejoindre), la prochaine vente et « Voir un exemple ». Il faut une extension construite avec `RAYNLENS_SERVER`.
 
 **Une alerte avant le passage des voitures suivies** (`passer.ts`, `passing.ts`) : 5 voitures avant qu'une voiture suivie passe en salle, le navigateur affiche une notification avec son enchère max. Un clic montre la salle, un bouton ouvre l'analyse. Elle vient avec les formules de l'extension (Pro et Marchand).
 

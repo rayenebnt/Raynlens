@@ -7,6 +7,8 @@ const ORIGINS = [MH_ORIGIN, 'https://www.marhabaauctions.com'];
 export const MH_PAGES = ORIGINS.map((o) => `${o}/*`);
 /** Where to start on the site: its cars on offer. */
 export const MH_CARS = `${MH_ORIGIN}/vehicles`;
+/** The live room of its sale under way; with several at the same time, the page to pick one. */
+export const MH_ROOM = `${MH_ORIGIN}/auctions/live/join`;
 
 export const isMhUrl = (url: string | null | undefined): url is string => !!url && ORIGINS.some((o) => url === o || url.startsWith(`${o}/`));
 

@@ -105,14 +105,18 @@ function Panel() {
     if (lastUrl.current !== null && lastUrl.current !== url) setMode(PAGE);
     lastUrl.current = url;
   }, [url]);
-  // A live sale followed from any page of the house: it stays in the panel until it is closed or the sale is over.
+  // A live sale followed from any page: it stays in the panel until it is closed, another room is open beside it, or the sale
+  // is over.
   const [followed, follow] = useFollowed();
-  // A house's live room open beside the panel: its sale is followed on its own, unless the reader closed it.
+  // A house's live room open beside the panel: its sale is followed on its own, in place of another one (two houses can sell at
+  // the same time: the panel goes with the room in front), unless the reader closed it there.
   const closed = useRef<number | null>(null);
   const halls = useHalls();
   const roomSale = here.page?.kind === 'room' && here.house ? (roomViews(here.house, here.page, Date.now(), halls)[0]?.sale ?? null) : null;
   useEffect(() => {
-    if (followed === null && roomSale !== null && closed.current !== roomSale) follow(roomSale);
+    if (roomSale === null || roomSale === followed || closed.current === roomSale) return;
+    closed.current = null;
+    follow(roomSale);
   }, [roomSale, followed]); // eslint-disable-line react-hooks/exhaustive-deps
   const unfollow = () => {
     closed.current = followed;

@@ -62,7 +62,8 @@ export function Roll({ value, format, from = 0, className }: { value: number; fo
       }
       const t0 = performance.now();
       const tick = (now: number) => {
-        const p = Math.min(1, (now - t0) / ROLL_MS);
+        // The frame's own time can be a little before the start: from 0 on, or a figure would show the wrong sign for an instant.
+        const p = Math.min(1, Math.max(0, now - t0) / ROLL_MS);
         const v = p >= 1 ? value : start + (value - start) * easeOut(p);
         at.current = v;
         setShown(v);

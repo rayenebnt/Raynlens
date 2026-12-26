@@ -2,9 +2,9 @@
 // What the extension's two alerts of the sales in the hall share in the browser (reminder.ts: a sale starts; passer.ts: a car
 // followed is about to come up): their looks at the server, their notifications, and what a click on one opens.
 
-import { AQ_ORIGIN, isAqUrl } from './aq';
+import { AQ_AUCTIONS, isAqUrl } from './aq';
 import { ROOMS_KEY } from './keep';
-import { isMhUrl, MH_ORIGIN } from './mh';
+import { isMhUrl, MH_ROOM } from './mh';
 import type { HallHouse } from './remind';
 
 /** `look`, once at a time; asked for meanwhile, once more after it. */
@@ -51,7 +51,7 @@ export async function openTab(url: string): Promise<void> {
 
 /** The way to a house's live room: Marhaba's own; at Al Qaryah, whose room has no address known in advance, the page of its
  *  auctions, whose menu leads there. */
-export const WAY: Record<HallHouse, string> = { mh: `${MH_ORIGIN}/auctions/live/join`, aq: `${AQ_ORIGIN}/auctions` };
+export const WAY: Record<HallHouse, string> = { mh: MH_ROOM, aq: AQ_AUCTIONS };
 const IS_ON: Record<HallHouse, (url: string | undefined) => boolean> = { mh: isMhUrl, aq: isAqUrl };
 
 /** The tab that last followed each block, and when: by its house, and its lane ("mh", "aq-b"). */
@@ -75,9 +75,12 @@ export async function keepRoom(house: HallHouse, lanes: (string | null)[], tab: 
   if (news.length) await chrome.storage.session.set({ [ROOMS_KEY]: { ...rooms, ...Object.fromEntries(news.map((key) => [key, { tab, at }])) } });
 }
 
-/** The reader's tab that follows this block; null without one. */
+/** The reader's tab that follows this block, or any block of the house when no lane is named, the last one heard of; null without
+ *  one. */
 export async function roomTab(house: HallHouse, lane: string | null): Promise<chrome.tabs.Tab | null> {
-  const room = (await readRooms())[roomKey(house, lane)];
+  const rooms = await readRooms();
+  const its = lane === null ? Object.keys(rooms).filter((key) => key === house || key.startsWith(`${house}-`)) : [roomKey(house, lane)];
+  const room = its.flatMap((key) => rooms[key] ?? []).sort((a, b) => b.at - a.at)[0];
   if (!room || Date.now() - room.at >= ROOM_MS) return null;
   const tab = await chrome.tabs.get(room.tab).catch(() => null);
   return tab && IS_ON[house](tab.url) ? tab : null;

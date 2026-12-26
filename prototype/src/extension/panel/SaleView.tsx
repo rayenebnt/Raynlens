@@ -18,12 +18,15 @@ import { houseShort, pastEndText } from '../../lib/house';
 import type { House } from '../../lib/snapshot';
 import { useEvery } from '../../lib/time';
 import { BandChip, BidNow, Icon, SpecsTag, VerdictTag } from '../../components/bits';
+import { JoinHall } from '../../components/JoinHall';
 import { Locked } from '../../components/lock';
 import { LanePicks, type LanePick } from '../../screens/HallLanes';
 import { HallLight } from '../../screens/HallLight';
 import { PauseNote } from '../../screens/HallPause';
 import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles } from '../../screens/Run';
 import type { Block } from '../messages';
+import { openRoom } from '../notes';
+import type { HallHouse } from '../remind';
 import type { Room } from '../room';
 
 /** Whether the figures of a car show to the reader (their plan, the example, the free analysis's car). */
@@ -468,6 +471,8 @@ export function SaleView({
           </button>
         </div>
       )}
+      {/* No room beside the panel: the way to it, or to the reader's tab that has it. */}
+      {state === 'live' && !rooms.length && <Join house={house} />}
       {(room?.state !== 'translated' || from) && (
         <p className="xs-how">
           {t(auto || other ? (block || follows || other?.amount != null ? 'x.sAuto' : 'x.sHall') : room?.state === 'empty' ? 'x.sRoomWait' : 'x.sManual', { house: houseShort(house, t) })}
@@ -806,8 +811,13 @@ function Row({ car, current, past, sees, onPick }: { car: Car; current: boolean;
   );
 }
 
+/** The way to the live room of a house's sale under way: the reader's tab that has it open, else a new one. */
+function Join({ house, main }: { house: House; main?: boolean }) {
+  return <JoinHall house={house} main={main} onGo={() => void openRoom(house as HallHouse, null)} />;
+}
+
 /** On a page of a house that sells in its hall, while a sale is under way or about to start (that of `hall`, given a car's):
- *  the way to follow it in the panel. */
+ *  the way to follow it in the panel, and once it is under way, first of all the way to its live room. */
 export function SaleEntry({ house, hall }: { house: House; hall?: Hall }) {
   const { t, f } = useApp();
   const follow = useContext(FollowSale);
@@ -829,8 +839,9 @@ export function SaleEntry({ house, hall }: { house: House; hall?: Hall }) {
           t('x.sGoSoon', { house: houseShort(house, t), time: f.time(sale.at) })
         )}
       </h2>
+      {live && <Join house={house} main />}
       <p>{t('x.sGoText', { n: sale.cars })}</p>
-      <button type="button" className="btn btn--pri btn--sm" onClick={() => follow(sale.id)}>
+      <button type="button" className={cx('btn btn--sm', live ? 'btn--line' : 'btn--pri')} onClick={() => follow(sale.id)}>
         {t('x.sFollow')}
       </button>
     </section>

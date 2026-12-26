@@ -5,12 +5,13 @@ import { useApp } from '../../lib/app';
 import { EXTENSION_SERVER } from '../../lib/snapshot';
 import { useNow } from '../../lib/time';
 import { REMIND_OFF_KEY, SALES_KEY } from '../keep';
-import { nextSale, salesOf } from '../remind';
+import { openRoom } from '../notes';
+import { nextSale, saleKey, salesOf, underWay } from '../remind';
 import { showSample } from '../reminder';
 import { useKept } from './kept';
 
-// The reminder of the sales in the hall (remind.ts), at the foot of the panel: on or off, the next sale, and an example of
-// its notification.
+// The reminder of the sales in the hall (remind.ts), at the foot of the panel: on or off, the sales under way with the way to
+// their live rooms, the next sale, and an example of its notification.
 
 const KEYS = [REMIND_OFF_KEY, SALES_KEY];
 /** `sales`: null until the server has listed them once. */
@@ -34,6 +35,14 @@ export function Reminder() {
         </span>
         <input type="checkbox" role="switch" checked={!off} onChange={() => void chrome.storage.local.set({ [REMIND_OFF_KEY]: !off })} />
       </label>
+      {underWay(sales ?? [], now).map((s) => (
+        <p key={saleKey(s)} className="xp-rem__next">
+          <b>{t('rm.on', { house: t(`h.${s.house}Short`) })}</b>
+          <button type="button" className="link" onClick={() => void openRoom(s.house, null)}>
+            {t('hb.join')}
+          </button>
+        </p>
+      ))}
       {!off && (
         <p className="xp-rem__next">
           {sales && (

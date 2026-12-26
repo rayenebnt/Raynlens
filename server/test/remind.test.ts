@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  dueOf, isOn, LATE_MS, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesOf, toldWith, type HallSaleAhead, type Told,
+  dueOf, isOn, LATE_MS, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesOf, toldWith, underWay, type HallSaleAhead, type Told,
 } from '../../prototype/src/extension/remind.ts';
 
 // The extension's reminder of the sales in the hall: which sale is told, when, and in which words. What the browser does with
@@ -69,6 +69,18 @@ test('what was told is forgotten after two days', () => {
   assert.deepEqual(toldWith(told, [], START + 47 * HOUR), told);
   const next = sale({ house: 'aq', id: 20270116, at: START + 48 * HOUR });
   assert.deepEqual(toldWith(told, [next], next.at), { [saleKey(next)]: next.at });
+});
+
+test('a sale is under way from its start on, long after it was told, and as long as it may run', () => {
+  const long = sale({ endsAt: START + 12 * HOUR });
+  const aq = sale({ house: 'aq', id: 20270114, at: START + 4 * HOUR });
+  const at = (now: number) => underWay([long, aq], now).map(saleKey);
+  assert.deepEqual(at(START - 1), []);
+  assert.deepEqual(at(START), ['mh-901']);
+  assert.equal(isOn(long, START + 4 * HOUR), false, 'too late to announce it');
+  assert.deepEqual(at(START + 4 * HOUR), ['mh-901', 'aq-20270114'], 'both houses sell at the same time');
+  assert.deepEqual(at(START + 14 * HOUR - 1), ['mh-901', 'aq-20270114'], 'past its announced end, it may still run');
+  assert.deepEqual(at(START + 14 * HOUR), [], 'a list of the day before: both are over');
 });
 
 test('the next look comes as the next sale starts, or in a quarter of an hour', () => {

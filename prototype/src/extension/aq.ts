@@ -8,6 +8,9 @@ const ORIGINS = [AQ_ORIGIN, 'https://www.alqaryahauction.com'];
 export const AQ_PAGES = ORIGINS.map((o) => `${o}/*`);
 /** Where to start on the site: its cars on offer. */
 export const AQ_CARS = `${AQ_ORIGIN}/vehicle`;
+/** Its sales: the way to its live room, whose own address names the sale by an id nobody knows in advance (isAqRoom). The menu
+ *  of the site leads there while a sale is under way: « Auctions », « Join Live Auction », then the lane. */
+export const AQ_AUCTIONS = `${AQ_ORIGIN}/auctions`;
 /** Its calendar of the sales to come, whose address the site spells so. */
 export const AQ_CALENDAR = `${AQ_ORIGIN}/auction-calender`;
 

@@ -9,6 +9,7 @@ import { dealsOf } from '../lib/gain';
 import { AQ_CARS } from '../extension/aq';
 import { MH_CARS } from '../extension/mh';
 import { useFx } from '../components/fx';
+import { JoinHall } from '../components/JoinHall';
 import { GainTape, TotalOf } from './Gain';
 import { pauseShort } from './HallPause';
 import { HallBoards, useRunNow } from './HallRun';
@@ -152,7 +153,8 @@ function NoLive({ next, day }: { next?: Sale; day: number }) {
 
 /**
  * One sale: its day, its house, how bids are made (online, or in person in the hall), when it starts or closes, its
- * good deals, and the way to its cars, which says how many; or, with none of its cars here yet, to its house's cars.
+ * good deals, and the way to its cars, which says how many; or, with none of its cars here yet, to its house's cars. Under way
+ * in the hall, first of all the way to its live room.
  * `level`: the rank of its title under the part's and the week's.
  */
 function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; now: number; live: boolean; level: 3 | 4 }) {
@@ -220,8 +222,9 @@ function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; no
         <DayGain sale={sale} />
       </div>
       <div className="sl__act">
+        {live && hall && <JoinHall house={sale.house} main />}
         {sale.cars ? (
-          <a className={cx('btn btn--sm', live ? 'btn--pri' : 'btn--line')} href={saleDayHref(sale.id, sale.house)}>
+          <a className={cx('btn btn--sm', live && !hall ? 'btn--pri' : 'btn--line')} href={saleDayHref(sale.id, sale.house)}>
             {t('cal.see', { n: f.num(sale.cars) })}
             <Icon name="right" size={16} />
           </a>

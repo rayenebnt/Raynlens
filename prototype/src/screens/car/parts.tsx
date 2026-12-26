@@ -56,6 +56,7 @@ import { PriceAmount } from '../list/model';
 import { hallNow, pauseNow, placeOf, useHalls } from '../../lib/halls';
 import { useEvery, useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
+import { JoinHall } from '../../components/JoinHall';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from '../../components/average';
@@ -400,7 +401,8 @@ function TenderAfter({ car }: { car: Car }) {
 /**
  * A car of a live sale: its price before the sale (the starting price, or a bid placed online), and when the sale starts:
  * the car comes up at its turn, the cars one after another. While the hall is followed (lib/hall-now.ts), where the car stands
- * in it, on the block or so many cars before it, and its bid as it is called there; then the last one seen.
+ * in it, on the block or so many cars before it, and its bid as it is called there; then the last one seen. While the sale is
+ * under way and the car's turn to come, the way to its live room.
  */
 function HallBox({ car }: { car: Car }) {
   const { t, f } = useApp();
@@ -433,7 +435,7 @@ function HallBox({ car }: { car: Car }) {
             : pastEndText(h, t, f);
   // A countdown only in the last day before the sale; before that, the day and time.
   const soon = now < h.at && h.at - now < 86_400_000 && !place;
-  return (
+  const box = (
     <dl className="livebox">
       <div>
         <dt className="lbl">{t(key)}</dt>
@@ -463,6 +465,13 @@ function HallBox({ car }: { car: Car }) {
         </dd>
       </div>
     </dl>
+  );
+  if (h.undated || now < h.at || now >= hallOver(h) || place?.is === 'past') return box;
+  return (
+    <>
+      {box}
+      <JoinHall house={car.house} />
+    </>
   );
 }
 

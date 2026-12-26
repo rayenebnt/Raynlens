@@ -8,6 +8,7 @@ import { carsOfSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandChip, BandIcon, BidNow, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
+import { JoinHall } from '../components/JoinHall';
 import { Locked } from '../components/lock';
 import { LanePicks, type LanePick } from './HallLanes';
 import { HallLight } from './HallLight';
@@ -20,7 +21,8 @@ import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles, MiniVerdict, useFl
 // costs in all and the profit it leaves at it; then the next three; then those that came up, folded, with the last bid seen on
 // each and whether the light was green. Before a bid is seen, the
 // card counts at the max bid. During a pause of the hall, when it resumes takes the place of the time on the block. On the
-// sales page, for each sale whose hall is followed; on a sale's page, a line in its place says when it is not.
+// sales page, for each sale whose hall is followed; on a sale's page, a line in its place says when it is not. Either way, a
+// button leads to the live room itself, on the house's site (components/JoinHall.tsx).
 //
 // A car the site does not have shows as the others, by what its room shows of it, its photo, its name, its bid and its light: it
 // only has no forecast.
@@ -87,7 +89,7 @@ function SessionBoards({ house, session: { hall, cars, lanes } }: { house: House
   const now = useEvery(5_000);
   const [picked, setPicked] = useState<string | null>(null);
   const others = saleLanes(house, hall, cars, halls).filter(({ lane }) => !lanes.some((l) => l.lane === lane));
-  if (lanes.length + others.length < 2) return <HallBoard house={house} hall={hall} cars={cars} state={lanes[0]!} />;
+  if (lanes.length + others.length < 2) return <HallBoard house={house} hall={hall} cars={cars} state={lanes[0]!} join />;
   const cards = lanes.map((l): LanePick => {
     const id = blockId(l);
     const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
@@ -105,6 +107,8 @@ function SessionBoards({ house, session: { hall, cars, lanes } }: { house: House
   const on = (cards.find((c) => c.lane === picked) ?? cards.find((c) => c.state !== 'last') ?? cards[0]!).lane;
   return (
     <div className={cx('rlanes', lanes.length > 1 && 'is-several')}>
+      {/* One way in for the sale, whatever its lanes. */}
+      <JoinHall house={house} main={lanes.every((l) => l.lost)} />
       {lanes.length > 1 && <LanePicks lanes={cards} on={on} onPick={setPicked} />}
       {lanes.map((l) => (
         <HallBoard key={l.lane ?? ''} house={house} hall={hall} cars={cars.filter((c) => hallNow(c, halls) === l)} state={l} beside={(l.lane ?? '') === on ? 'on' : 'off'} />
@@ -125,12 +129,15 @@ function SessionBoards({ house, session: { hall, cars, lanes } }: { house: House
 function HallWait({ house }: { house: House }) {
   const { t } = useApp();
   return (
-    <p className="rwait">
+    <div className="rwait">
       <Icon name="clock" size={18} />
-      <span>
-        <b>{t('hb.wait')}</b> {t('hb.waitD', { house: houseShort(house, t) })}
-      </span>
-    </p>
+      <div className="rwait__in">
+        <p>
+          <b>{t('hb.wait')}</b> {t('hb.waitD', { house: houseShort(house, t) })}
+        </p>
+        <JoinHall house={house} main />
+      </div>
+    </div>
   );
 }
 
@@ -180,8 +187,8 @@ function passedOf(state: HallNow, cars: Car[], halls: Halls): Passed[] {
 }
 
 /** `cars`: those of its lane; `beside`: the sale has other lanes, each with its board, and this one is that of the lane picked or
- *  not. */
-function HallBoard({ house, hall, cars, state, beside }: { house: House; hall: Hall; cars: Car[]; state: HallNow; beside?: 'on' | 'off' }) {
+ *  not; `join`: the way to the live room, on the board of a sale that has only one. */
+function HallBoard({ house, hall, cars, state, beside, join = false }: { house: House; hall: Hall; cars: Car[]; state: HallNow; beside?: 'on' | 'off'; join?: boolean }) {
   const { t, f } = useApp();
   const halls = useHalls();
   const pause = pauseNow(state, useEvery(5_000));
@@ -220,6 +227,7 @@ function HallBoard({ house, hall, cars, state, beside }: { house: House; hall: H
         </div>
         <p className="rboard__clock num">{total !== null ? t('hb.placeOf', { n: state.run, total }) : t('hb.place', { n: state.run })}</p>
       </header>
+      {join && <JoinHall house={house} main={state.lost} />}
       {pause && <PauseNote pause={pause} />}
       {car ? <BlockCard key={car.id} id={key} car={car} state={state} pause={pause} /> : <OtherCard key={`${state.run} ${state.since}`} id={key} state={state} pause={pause} />}
       {state.lost && !pause && (
