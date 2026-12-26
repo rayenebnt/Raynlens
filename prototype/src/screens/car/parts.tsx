@@ -54,6 +54,7 @@ import { HallLight } from '../HallLight';
 import { pauseShort, resumeText } from '../HallPause';
 import { PriceAmount } from '../list/model';
 import { hallNow, pauseNow, placeOf, useHalls } from '../../lib/halls';
+import { carsOfSale, dayIdOf, saleOn } from '../../lib/sales';
 import { useEvery, useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
 import { JoinHall } from '../../components/JoinHall';
@@ -240,7 +241,8 @@ export function WhenWon({ car }: { car: Car }) {
   );
 }
 
-export function LiveBox({ car }: { car: Car }) {
+/** `join`: with the way to the live room, on the site; the extension's panel has it above the car. */
+export function LiveBox({ car, join = false }: { car: Car; join?: boolean }) {
   const { t, f } = useApp();
   const { state } = useLive();
   const now = useNow();
@@ -248,7 +250,7 @@ export function LiveBox({ car }: { car: Car }) {
   if (car.hall)
     return (
       <>
-        <HallBox car={car} />
+        <HallBox car={car} join={join} />
         <WhenWon car={car} />
         {onSite(car) && <HallAfter car={car} />}
         <HallPasses car={car} />
@@ -404,7 +406,7 @@ function TenderAfter({ car }: { car: Car }) {
  * in it, on the block or so many cars before it, and its bid as it is called there; then the last one seen. While the sale is
  * under way and the car's turn to come, the way to its live room.
  */
-function HallBox({ car }: { car: Car }) {
+function HallBox({ car, join }: { car: Car; join: boolean }) {
   const { t, f } = useApp();
   const now = useNow();
   const h = car.hall!;
@@ -466,11 +468,12 @@ function HallBox({ car }: { car: Car }) {
       </div>
     </dl>
   );
-  if (h.undated || now < h.at || now >= hallOver(h) || place?.is === 'past') return box;
+  const sale = join && !h.undated && now >= h.at && now < hallOver(h) && place?.is !== 'past' ? saleOn(car.house, dayIdOf(h.at)) : null;
+  if (!sale) return box;
   return (
     <>
       {box}
-      <JoinHall house={car.house} />
+      <JoinHall house={car.house} sale={h.id} cars={carsOfSale(sale)} car={car} />
     </>
   );
 }

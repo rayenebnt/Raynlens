@@ -8,28 +8,31 @@
 // reader's criteria (« Mes critères ») carry a mark under their badge, and a lot's box says whether it meets them.
 //
 // On Marhaba, the page's address and starting price are all it reads; in its live room, the car on the block (its run
-// number, name and year), the cars listed after it, and the highest bid, never who bids. Which car is on the block and which
-// come next go to the Raynlens server, so that its site follows the hall (hall.ts).
+// number, name and year), the cars listed after it, the highest bid, never who bids, and that the sale is over. Which car is on
+// the block, which come next, that end and the number of the room, in the page's address, go to the Raynlens server, so that its
+// site follows the hall (hall.ts).
 // On Al Wataneya, the page's address and the highest bid a vehicle's page shows, never who made it: the box rates the car at
 // it or, with no bid yet, gives the highest bid to make.
 // The Raynlens server does not read Al Qaryah's site: the facts of the cars its page shows, their sale and the address of
 // their photo go to it (aq-read.ts: never the chassis number, nor anything of the visitor). It says what they are worth, and
 // keeps them for the Raynlens site. That site loads a car's photo only once it shows: at the reader's click, those of the
 // whole sale are brought into view, then sent too (addPhotos). Its live room is read as Marhaba's is (aq-room.ts), and its
-// car on the block goes to the server the same way; so do the sales its calendar announces (aq-calendar.ts). PLC Auction's
+// car on the block goes to the server the same way; so do the sales its calendar announces (aq-calendar.ts), and the number of
+// the live room of each sale its lists are of, for the way straight there (aq-days.ts roomsIn). PLC Auction's
 // cars go the same way: those in the Emirates only (pl-read.ts), and a small copy of the photo of those the Raynlens site has
 // none of (pl-photos.ts); its pages of cars elsewhere are left as they are.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
-import { isMhRoom, isMhUrl, mhLotIdOf, mhSaleIdOf } from './mh';
+import { isMhRoom, isMhUrl, mhLotIdOf, mhRoomOf, mhSaleIdOf } from './mh';
 import { awObjOf, isAwUrl } from './aw';
-import { aqKey, isAqCalendar, isAqRoom, isAqUrl, MOST_CARS } from './aq';
+import { aqKey, aqRoomOf, isAqCalendar, isAqRoom, isAqUrl, MOST_CARS } from './aq';
 import { readAqCalendar } from './aq-calendar';
+import { roomsIn, type AqRoom } from './aq-days';
 import { readAq, type AqRead, type AqSeen } from './aq-read';
 import { hasAqRoom, isAqTranslated, readAqRooms, readAqSheets } from './aq-room';
 import { groupsOf, passStrip } from './aq-strip';
-import { hallTeller, lightKeeper } from './hall';
+import { endTeller, hallTeller, lightKeeper, type EndSaid } from './hall';
 import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
 import { readPl, type PlRead, type PlSeen } from './pl-read';
 import { hallPriceIs, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
@@ -688,6 +691,19 @@ function readRooms(): Room[] {
       pause: pauseIn(room, i),
     };
   });
+}
+
+/** What the page says of an end, when it shows no car on a block, in the site's own words, in English whatever its language: that the sale
+ *  of its room is over; or, where its rooms open, that no sale is live. Its countdown says "Auction Ended" too, alone, once the announced
+ *  end is past, while the sale goes on: that says nothing. */
+function endSaid(): EndSaid | null {
+  const says = (title: string, words: RegExp) =>
+    [...document.querySelectorAll('h1, h2')].some(
+      (h) => shown(h) && tidy(h.textContent).toLowerCase() === title && [...(h.parentElement?.querySelectorAll('p') ?? [])].some((p) => words.test(tidy(p.textContent))),
+    );
+  if (says('auction ended', /^thank you for joining\b/i)) return 'room';
+  if (says('no live auctions', /^there are no auctions currently running\b/i)) return mhRoomOf(location.href) ? 'room' : 'all';
+  return null;
 }
 
 /** The browser translates the page: it then swaps the site's words for its own, and the site's later changes to them can
@@ -1666,6 +1682,28 @@ const calendarNote = () =>
     ? t('aq.cal.kept', { n: calendar.sales, date: f.day(calendar.until) })
     : '';
 
+// ---------------------------------------------------------------- Al Qaryah: its live rooms
+
+/** The numbers of the live rooms of the sales this page lists the cars of, which it came with (aq-days.ts roomsIn): until the server has
+ *  heard them, once. They stay in the page as they came, wherever the reader goes from there. */
+let untold: AqRoom[] | null = null;
+let roomsAt = 0;
+
+function lookRooms() {
+  if (!EXTENSION_SERVER) return;
+  untold ??= roomsIn(document.getElementById('ng-state')?.textContent ?? '');
+  if (!untold.length) return;
+  const now = Date.now();
+  if (now >= roomsAt) {
+    roomsAt = now + RETRY_MS;
+    const news: Message = { type: 'rl:rooms', rooms: untold };
+    void (chrome.runtime.sendMessage(news).catch(() => false) as Promise<unknown>).then((heard) => {
+      if (heard === true) untold = [];
+    });
+  }
+  lookAgain(roomsAt - now);
+}
+
 // ---------------------------------------------------------------- following the page
 
 let url = '';
@@ -1706,18 +1744,35 @@ function lookAgain(ms: number) {
  *  then while nothing moves. Not while the browser translates the page, whose words may no longer follow the sale. */
 const teller = hallTeller();
 const lightsOf = lightKeeper();
+/** The number of the room goes with it once the address has been the same for this long: the site changes it before what it shows. */
+const SAME_MS = 15_000;
 function tellHall(house: 'mh' | 'aq', rooms: Room[]) {
   if (!EXTENSION_SERVER) return;
   const { tell, again } = teller.look(rooms);
   if (again !== null) lookAgain(again);
   if (!tell) return;
-  const news: Message = { type: 'rl:hall', house, page: token, blocks: tell };
+  const room = Date.now() - opened >= SAME_MS && (house === 'aq' ? aqRoomOf : mhRoomOf)(location.href);
+  const news: Message = { type: 'rl:hall', house, page: token, ...(room && { room }), blocks: tell };
   const missed = () => lookAgain(teller.missed() + 50);
   try {
     void (chrome.runtime.sendMessage(news) as Promise<unknown>).then((heard) => (heard === true ? teller.heard() : missed()), missed);
   } catch {
     // The extension went away between two looks: the next one stops.
   }
+}
+
+/** That a sale is over, as this page of Marhaba says it, for that server. */
+const ender = endTeller();
+function tellEnd(said: EndSaid | null) {
+  if (!EXTENSION_SERVER) return;
+  const room = mhRoomOf(location.href);
+  const { tell, again } = ender.look(said, room);
+  if (again !== null) lookAgain(again);
+  if (!tell || !said) return;
+  const news: Message = { type: 'rl:hall-end', page: token, ...(room && { room }), ended: said };
+  void (chrome.runtime.sendMessage(news).catch(() => false) as Promise<unknown>).then((taken) => {
+    if (taken === true) ender.heard();
+  });
 }
 
 /** The page of a car whose sale goes on in the hall: its bid is asked for again this often, on the block, before its turn, and
@@ -1781,6 +1836,7 @@ function scan() {
     lookAq();
     askWorth();
     if (onCalendar()) lookCalendar();
+    lookRooms();
     drawBar();
   }
   if (ON_PL) {
@@ -1806,6 +1862,7 @@ function scan() {
     if (again !== null) lookAgain(again);
     if (!page.translated) tellHall(ON_AQ ? 'aq' : 'mh', rooms);
   }
+  if (ON_MH) tellEnd(page.kind === 'room' && !page.rooms.length ? endSaid() : null);
   const now = JSON.stringify(page);
   if (now !== sent) {
     sent = now;

@@ -204,8 +204,8 @@ test('what the server says is taken as far as it makes sense', () => {
 
 test('the words of the alert, in the three languages: the count first, then the max bid, the hall and its pause', () => {
   const [hall] = hallsOf(said(15, { soon: [0, 1, 2, 5].map((n) => ({ id: 15 + n, n, run: 15 + n, name: 'Kia Sportage', year: 2020, max: 31_500 })) }));
-  const note = (n: number, lang: 'en' | 'fr' | 'ar', over: object = {}, on: Partial<HallAhead> = {}, open = false) =>
-    noteOfCar({ car: { ...hall!.soon.find((c) => c.n === n)!, ...over }, hall: { ...hall!, ...on } }, lang, open);
+  const note = (n: number, lang: 'en' | 'fr' | 'ar', over: object = {}, on: Partial<HallAhead> = {}, straight = true) =>
+    noteOfCar({ car: { ...hall!.soon.find((c) => c.n === n)!, ...over }, hall: { ...hall!, ...on } }, lang, straight);
   const plain = (s: string) => s.replace(/\u00a0/g, ' ');
   assert.deepEqual(note(5, 'fr'), {
     title: frenchText('Dans 5 voitures : Kia Sportage 2020'),
@@ -224,21 +224,22 @@ test('the words of the alert, in the three languages: the count first, then the 
   const lane = { house: 'aq' as const, lane: 'b', pause: { until: Date.parse('2027-01-14T09:15:00.000Z') } };
   assert.equal(plain(note(5, 'fr', { max: null }, lane).message), 'Pas de prévision\nAl Qaryah · Voie B · N° 20\nLa vente est en pause, reprise vers 13:15.');
   assert.equal(plain(note(5, 'en', { max: null }, { ...lane, pause: { until: null } }).message), 'No forecast\nAl Qaryah · Lane B · No. 20\nThe sale is paused.');
-  // Al Qaryah's room has no address known in advance: a click opens its site, or the tab that follows the hall.
-  assert.deepEqual([false, true].map((open) => note(5, 'fr', {}, lane, open).buttons[0]), ['Ouvrir le site', 'Ouvrir la salle']);
-  assert.equal(plain(noteOfCar({ car: hall!.soon[3]!, hall: hall! }, 'fr', false, true).title), 'Exemple · Dans 5 voitures : Kia Sportage 2020');
+  // Al Qaryah's room, while nobody knows its number: a click opens its site.
+  assert.deepEqual([false, true].map((straight) => note(5, 'fr', {}, lane, straight).buttons[0]), ['Ouvrir le site', 'Ouvrir la salle']);
+  assert.equal(plain(noteOfCar({ car: hall!.soon[3]!, hall: hall! }, 'fr', true, true).title), 'Exemple · Dans 5 voitures : Kia Sportage 2020');
 });
 
 test('the words when nobody is in the room: what to open, and why', () => {
   const [mh, aq] = hallsOf(said(1), said(1, { house: 'aq', sale: 20270114, lane: 'b' }));
   const plain = (s: string) => s.replace(/\u00a0/g, ' ');
-  const fr = noteOfRoom({ hall: mh!, n: 2 }, 'fr', false);
+  const fr = noteOfRoom({ hall: mh!, n: 2 }, 'fr', true);
   assert.deepEqual(
     [plain(fr.title), plain(fr.message), fr.buttons],
     ['Marhaba : ouvrez la salle', "Sans elle, pas d'alerte : 2 voitures que vous suivez doivent encore passer.\nCliquez pour ouvrir la salle, puis laissez la page ouverte.", ['Ouvrir la salle']],
   );
-  assert.equal(noteOfRoom({ hall: mh!, n: 1 }, 'en', false).message.split('\n')[0], 'No alert without it: one car you follow is still to come.');
+  assert.equal(noteOfRoom({ hall: mh!, n: 1 }, 'en', true).message.split('\n')[0], 'No alert without it: one car you follow is still to come.');
   const there = noteOfRoom({ hall: aq!, n: 1 }, 'fr', false);
-  assert.deepEqual([plain(there.title), there.buttons, plain(there.message).includes('« Join Live Auction »')], ['Al Qaryah : ouvrez la voie B', ['Ouvrir le site'], true]);
+  assert.deepEqual([plain(there.title), there.buttons, plain(there.message).includes('« Join Auction »')], ['Al Qaryah : ouvrez la voie B', ['Ouvrir le site'], true]);
+  assert.deepEqual(noteOfRoom({ hall: aq!, n: 1 }, 'fr', true).buttons, ['Ouvrir la salle']);
   assert.equal(noteOfRoom({ hall: aq!, n: 1 }, 'ar', false).title, 'القرية: افتح المسار B');
 });

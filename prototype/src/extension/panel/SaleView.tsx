@@ -12,7 +12,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
 import { carOnBlock, inLane, laneIn, lanesOf, type Lane } from '../../lib/block';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
-import { ALL_CARS, atMaxBid, carAt, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, stopAt, type Car, type Hall } from '../../lib/data';
+import { ALL_CARS, atMaxBid, carAt, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, stopAt, type Car } from '../../lib/data';
 import { blockId, lanesNow, otherName, pauseNow, useHalls, type HallNow, type HallPause, type Halls } from '../../lib/halls';
 import { houseShort, pastEndText } from '../../lib/house';
 import type { House } from '../../lib/snapshot';
@@ -472,7 +472,7 @@ export function SaleView({
         </div>
       )}
       {/* No room beside the panel: the way to it, or to the reader's tab that has it. */}
-      {state === 'live' && !rooms.length && <Join house={house} />}
+      {state === 'live' && !rooms.length && <Join house={house} sale={sale} />}
       {(room?.state !== 'translated' || from) && (
         <p className="xs-how">
           {t(auto || other ? (block || follows || other?.amount != null ? 'x.sAuto' : 'x.sHall') : room?.state === 'empty' ? 'x.sRoomWait' : 'x.sManual', { house: houseShort(house, t) })}
@@ -812,17 +812,17 @@ function Row({ car, current, past, sees, onPick }: { car: Car; current: boolean;
 }
 
 /** The way to the live room of a house's sale under way: the reader's tab that has it open, else a new one. */
-function Join({ house, main }: { house: House; main?: boolean }) {
-  return <JoinHall house={house} main={main} onGo={() => void openRoom(house as HallHouse, null)} />;
+function Join({ house, sale, car, main }: { house: House; sale: number; car?: Car; main?: boolean }) {
+  return <JoinHall house={house} sale={sale} cars={carsOfSale(sale)} car={car} main={main} onGo={(lane) => void openRoom(house as HallHouse, `${house}-${sale}`, lane)} />;
 }
 
-/** On a page of a house that sells in its hall, while a sale is under way or about to start (that of `hall`, given a car's):
- *  the way to follow it in the panel, and once it is under way, first of all the way to its live room. */
-export function SaleEntry({ house, hall }: { house: House; hall?: Hall }) {
+/** On a page of a house that sells in its hall, while a sale is under way or about to start (that of `car`, when given): the
+ *  way to follow it in the panel, and once it is under way, first of all the way to its live room. */
+export function SaleEntry({ house, car }: { house: House; car?: Car }) {
   const { t, f } = useApp();
   const follow = useContext(FollowSale);
-  const now = useEvery(60_000);
-  const sale = salesAround(house, now, SOON_MS).find((s) => !hall || s.id === hall.id);
+  const now = useEvery(15_000);
+  const sale = salesAround(house, now, SOON_MS).find((s) => !car?.hall || s.id === car.hall.id);
   if (!sale) return null;
   const live = sale.at <= now;
   return (
@@ -839,7 +839,7 @@ export function SaleEntry({ house, hall }: { house: House; hall?: Hall }) {
           t('x.sGoSoon', { house: houseShort(house, t), time: f.time(sale.at) })
         )}
       </h2>
-      {live && <Join house={house} main />}
+      {live && <Join house={house} sale={sale.id} car={car} main />}
       <p>{t('x.sGoText', { n: sale.cars })}</p>
       <button type="button" className={cx('btn btn--sm', live ? 'btn--line' : 'btn--pri')} onClick={() => follow(sale.id)}>
         {t('x.sFollow')}

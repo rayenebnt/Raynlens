@@ -43,7 +43,7 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
   const { state } = useLive();
   const one = sale ? sale.house : houses.length === 1 ? houses[0] : null;
   // What can still be bought: the lots that closed and the live sales that are over stay in the list a while, not here.
-  const now = useEvery(60_000);
+  const now = useEvery(15_000);
   const inSale = (c: Car) => (sale ? c.house === sale.house && dayIdOf(c.endsAt) === sale.day : !one || c.house === one);
   const all = CARS.filter(inSale);
   const cars = all.filter((c) => isOpen(c, now));

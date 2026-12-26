@@ -3,8 +3,9 @@
 // the hall, for everyone. Only that is told: the car's run and lot numbers, its name and year, the address of its photo as the
 // room shows it to everyone (the site has none of a car it does not know yet), how long it has been there, the amount of the
 // highest bid, whether the hall's light is green (the highest bid wins) and at what bid it turned so, the numbers of the cars
-// the room lists after it, and that the sale is paused, until when. Never who bids, nor the visitor's own bids, nor anything
-// else of the visitor.
+// the room lists after it, that the sale is paused, until when, and that it is over (endTeller); and the number of the room, which
+// is in the address of its page and the same for everyone. Never who bids, nor the visitor's own bids, nor anything else of the
+// visitor.
 
 import type { Room } from './room.ts';
 
@@ -235,6 +236,38 @@ export function hallTeller() {
       retry = Math.min(retry ? retry * 2 : RETRY_MS, RETRY_MOST);
       notBefore = now + retry;
       return retry;
+    },
+  };
+}
+
+/** What a page of Marhaba says of an end: that the sale of its room is over, or that the house sells nowhere now. */
+export type EndSaid = 'room' | 'all';
+/** It counts once it has stayed this long. A room says it ten seconds after the last car came up, which is still being sold then: about as
+ *  long as such a car takes. The page that sells nowhere has all it shows as it opens, and nothing to keep its reader. */
+const END_MS: Record<EndSaid, number> = { room: 75_000, all: 10_000 };
+/** The server may not take it at once, as while another page still shows a car of that sale: told again this often, so many times. */
+const END_AGAIN_MS = 60_000;
+const END_TIMES = 10;
+
+/** Follows what a page says of an end, and says when to tell the server. */
+export function endTeller() {
+  let mine: { what: string; at: number; left: number } | null = null;
+  return {
+    /** `said`: null while the page says none; `room`: the number of the room it is, when it has one. `again`: in how long (ms) to look
+     *  again. */
+    look(said: EndSaid | null, room: string | null, now = Date.now()): { tell: boolean; again: number | null } {
+      const what = `${said} ${room}`;
+      if (said === null) mine = null;
+      else if (mine?.what !== what) mine = { what, at: now + END_MS[said], left: END_TIMES };
+      if (!mine?.left) return { tell: false, again: null };
+      if (now < mine.at) return { tell: false, again: mine.at - now };
+      mine.left -= 1;
+      mine.at = now + END_AGAIN_MS;
+      return { tell: true, again: mine.left ? END_AGAIN_MS : null };
+    },
+    /** The server has it: there is no need to say it again. */
+    heard(): void {
+      if (mine) mine.left = 0;
     },
   };
 }

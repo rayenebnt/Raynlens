@@ -2564,3 +2564,496 @@ test('a sale seen to end past the end it was given, whose room then goes on', ()
   halls.stop();
   store.close();
 });
+
+// ---------------------------------------------------------------- the end of a sale, found long before the time its house announced
+
+/** The number of a room, made up. */
+const ROOM = 'a1b2'.repeat(6);
+const iso = (t: number) => new Date(t).toISOString();
+const wait = 2 * MIN;
+const THE_ROGUE = 'NISSAN ROGUE';
+
+test('nobody in the room of a sale of Marhaba: it is over as soon as its lists show no car that waits for its turn', () => {
+  const { store, clock, make } = hallOf(three, START + 4 * 60 * MIN);
+  const { feed, halls, log, told } = make();
+  const cars = () => feed.hallCars('mh').map((l) => [l.status, l.sale!.over ?? null]);
+  try {
+    assert.equal(halls.ahead().length, 1);
+    halls.turns(9999, 'over', iso(clock.at));
+    const since = iso(clock.at - 10 * MIN);
+    halls.turns(1874, 'over', since);
+    assert.deepEqual(cars(), Array(3).fill(['closed', since]));
+    assert.deepEqual(log, [`halls: the mh sale 1874 ended by its lists, where no car waits for its turn any more, last seen at ${since}`]);
+    assert.deepEqual([feed.hallSales(), halls.ahead(), told.at(-1)], [[], [], []], 'no reminder of it, nothing to come');
+    // Said again and again: once is enough.
+    clock.at += 25 * MIN;
+    halls.turns(1874, 'over', since);
+    halls.check();
+    assert.equal(log.length, 1);
+
+    // Cars that had their turn before that end say nothing new; those that did after it, that it goes on.
+    halls.turns(1874, 'on', iso(Date.parse(since) - 1));
+    assert.equal(cars()[0]![0], 'closed');
+    halls.turns(1874, 'on', since);
+    assert.deepEqual([cars(), log.at(-1)], [Array(3).fill(['open', null]), 'halls: the mh sale 1874 goes on after it was taken as over: its lists show others coming up']);
+    halls.check();
+    assert.equal(cars()[0]![0], 'open');
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('the lists say a sale is over and somebody is in its room: over once nobody is, unless the room shows cars to come', () => {
+  const { store, clock, make } = hallOf(three);
+  const { feed, halls, log } = make();
+  const over = () => feed.hallCars('mh')[0]!.sale!.over ?? null;
+  const more = [2, 3, 77_777];
+  try {
+    halls.report('mh', [block(14, THE_ROGUE, 2016, 0, { next: more, whole: true })], 'a');
+    halls.turns(1874, 'over', iso(clock.at));
+    assert.equal(log.at(-1), 'halls: the mh sale 1874 is over by its lists, but its room shows cars to come');
+    quiet(clock, halls, ENDED_MS * 3);
+    assert.equal(over(), null, 'three of them: the lists are not believed');
+
+    // Two only: those nobody calls up. Its room is followed still.
+    halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 0, { next: [3, 77_777], whole: true })], 'a');
+    halls.turns(1874, 'over', iso(clock.at));
+    halls.check();
+    clock.at += MIN;
+    halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, MIN, { next: [3, 77_777], whole: true })], 'a');
+    const last = clock.at;
+    quiet(clock, halls, NEWS_MS - 10_000);
+    assert.equal(over(), null);
+    quiet(clock, halls, 20_000);
+    assert.equal(over(), iso(last), 'nobody any more');
+
+    // Its room shows its last car to somebody who comes in: over still. Then it lists several others: it goes on, whatever the lists said.
+    halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014)], 'b');
+    assert.equal(over(), iso(last));
+    halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 0, { next: more.slice(1), whole: true })], 'b');
+    assert.equal(over(), null, 'two are to come');
+    quiet(clock, halls, wait);
+    assert.notEqual(over(), null, 'nobody again: the lists have not changed their word');
+    halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 0, { next: [3, 77_777, 88_888], whole: true })], 'b');
+    quiet(clock, halls, ENDED_MS * 3);
+    assert.equal(over(), null);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('the last car of a sale whose room lists nobody after it, by the lists, when nothing else says that it is the last', () => {
+  const { store, clock, make } = hallOf(three);
+  const { feed, halls, log } = make();
+  try {
+    // Eighty cars by its page, three on the site; the room opened on that one shows no list.
+    halls.report('mh', [block(40, 'HONDA CIVIC', 2019)], 'a');
+    halls.turns(1874, 'over', iso(clock.at));
+    const last = clock.at;
+    quiet(clock, halls, wait);
+    assert.deepEqual([feed.hallCars('mh')[0]!.sale!.over, log.at(-1)], [iso(last), `halls: the mh sale 1874 ended by its lists, where no car waits for its turn any more, last seen at ${iso(last)}`]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a sale of Marhaba whose cars had their turn a moment ago, by its lists, near the end it was given: that end is put off', () => {
+  const HOUR = 60 * MIN;
+  const { store, clock, make } = hallOf(three, START + 9 * HOUR - MIN);
+  const { feed, halls } = make();
+  const over = () => feed.hallCars('mh')[0]!.sale!.over ?? null;
+  const on = () => halls.turns(1874, 'on', iso(clock.at - 25 * MIN));
+  try {
+    on();
+    assert.equal(over(), null, 'more than an hour before it');
+    clock.at += 2 * MIN;
+    on();
+    const until = iso(clock.at + 2 * HOUR);
+    assert.equal(over(), until);
+    clock.at += 30 * MIN;
+    on();
+    assert.equal(over(), until, 'once');
+    clock.at = Date.parse(until) - MIN;
+    halls.check();
+    assert.equal(feed.hallCars('mh')[0]!.status, 'open');
+    halls.turns(1874, 'over', iso(clock.at));
+    assert.equal(over(), iso(clock.at), 'over before it');
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('the room of Marhaba says that its sale has ended: that sale is over at once, not another one, nor while a car is on its block', () => {
+  const { store, clock, make } = hallOf((s) => {
+    three(s);
+    saleOf(s, 1875, [car(4, 2020, 'KIA', 'RIO', 1875)], { '4': 1 }, 'Abu Dhabi Branch');
+  });
+  const { feed, halls, log } = make();
+  const over = () => feed.hallCars('mh').filter((l) => l.sale!.over).map((l) => l.id);
+  const yesterday = 'c3d4'.repeat(6);
+  try {
+    halls.report('mh', [block(14, THE_ROGUE, 2016, 0, { next: [2, 3], whole: true })], 'a', ROOM);
+    const last = clock.at;
+    clock.at += 60_000;
+    assert.equal(halls.finished('mh', 'a', 'room', ROOM), 0, 'it showed a car a moment ago: another page may still');
+    clock.at += 15_000;
+    assert.equal(halls.finished('mh', 'b', 'room', yesterday), 0, 'a tab left open on the room of the day before');
+    assert.equal(halls.finished('mh', 'b', 'room'), 0, 'a page that followed nothing');
+    assert.equal(halls.finished('aq', 'a', 'room', ROOM), 0);
+    assert.deepEqual(over(), []);
+    assert.equal(halls.finished('mh', 'b', 'room', ROOM), 1, 'whichever page it is');
+    assert.deepEqual(over(), [1, 2, 3]);
+    assert.equal(log.at(-1), `halls: the mh sale 1874 ended by its room, which says so, last seen at ${iso(last)}`);
+    assert.deepEqual(halls.now(), []);
+    assert.equal(halls.finished('mh', 'a', 'room', ROOM), 1, 'it need not say it again');
+
+    // The other one: its room never told its number, its page is known by the car it showed. A pause is no end.
+    halls.report('mh', [block(1, 'KIA RIO', 2020, 0, { branch: 'Abu Dhabi Branch', pause: { prayer: true, left: 10 * MIN, age: 0 } })], 'c');
+    quiet(clock, halls, wait);
+    assert.equal(halls.finished('mh', 'c', 'room'), 0);
+    quiet(clock, halls, 10 * MIN);
+    assert.equal(halls.finished('mh', 'd', 'room'), 0);
+    assert.equal(halls.finished('mh', 'c', 'room', yesterday), 1, 'a number the site did not have, on the page that followed that sale');
+    assert.deepEqual(over(), [1, 2, 3, 4]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('the room of Marhaba says the same before its sale begins: that sale is not over', () => {
+  const { store, clock, make } = hallOf(three, START - 20 * MIN);
+  const { feed, halls } = make();
+  try {
+    halls.report('mh', [block(14, THE_ROGUE, 2016, 0, { next: [2, 3], whole: true })], 'a', ROOM);
+    quiet(clock, halls, wait);
+    assert.equal(halls.finished('mh', 'a', 'room', ROOM), 0);
+    clock.at = START + MIN;
+    assert.equal(halls.finished('mh', 'a', 'room', ROOM), 1);
+    assert.equal(feed.hallCars('mh')[0]!.status, 'closed');
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('Marhaba sells nowhere now: every sale that has begun is over, but one that nobody followed and that may start late', () => {
+  const { store, clock, make } = hallOf((s) => {
+    three(s);
+    s.saveMhSale({ id: 1875, startsAt: iso(START + 3 * 60 * MIN), endsAt: null, branch: null, total: 40, runs: {} }, BEFORE);
+    s.saveMhCar(car(4, 2020, 'KIA', 'RIO', 1875), null, BEFORE);
+  }, START + 59 * MIN);
+  const { feed, halls, log } = make();
+  const over = () => feed.hallCars('mh').filter((l) => l.sale!.over).map((l) => l.id);
+  try {
+    assert.equal(halls.finished('mh', 'a', 'all'), 0);
+    clock.at += 2 * MIN;
+    assert.equal(halls.finished('mh', 'a', 'all'), 1);
+    assert.deepEqual([over(), log], [[1, 2, 3], [`halls: the mh sale 1874 ended by its house, which sells nowhere now, last seen at ${iso(clock.at)}`]]);
+    // The next one: somebody has seen it begin.
+    clock.at = START + 3 * 60 * MIN + MIN;
+    halls.report('mh', [block(1, 'KIA RIO', 2020, 0, { branch: null })], 'a');
+    quiet(clock, halls, wait);
+    assert.equal(halls.finished('mh', 'b', 'all'), 2);
+    assert.deepEqual(over(), [1, 2, 3, 4]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('nor is a large sale that nobody followed over before its cars can all have come up', () => {
+  const { store, clock, make } = hallOf((s) => saleOf(s, 1874, Array.from({ length: 130 }, (_, i) => car(i + 1, 2020, 'KIA', `MODEL${i + 1}`)), {}, undefined, 130), START + 64 * MIN);
+  const { halls } = make();
+  try {
+    assert.equal(halls.finished('mh', 'a', 'all'), 0);
+    clock.at += MIN;
+    assert.equal(halls.finished('mh', 'a', 'all'), 1);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('Al Qaryah: its sale is over a few minutes after the last number it gave, on each of its lanes', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(), BEFORE));
+  const { feed, halls, log } = make();
+  const state = () => [feed.lot('aq-900001')!.status, feed.lot('aq-900060')!.sale!.over ?? null];
+  try {
+    goOn(clock, halls, [18, 20], [50, 52]);
+    // Nobody in the room any more. The first lane was at its last car, not the other one.
+    quiet(clock, halls, ENDED_MS * 3);
+    assert.deepEqual(state(), ['open', null]);
+    goOn(clock, halls, [20, 20], [58, 60]);
+    const last = clock.at - 6_000;
+    quiet(clock, halls, ENDED_MS - 10_000);
+    assert.deepEqual(state(), ['open', null]);
+    quiet(clock, halls, 20_000);
+    assert.deepEqual(state(), ['closed', iso(last)]);
+    assert.equal(log.at(-1), `halls: the aq sale 20261218 ended with its run 20 and 60, last seen at ${iso(last)}`);
+    assert.deepEqual([halls.now(), halls.ahead(), feed.hallSales()], [[], [], []]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('one lane of Al Qaryah has come to its last car, and nobody was on the other one: its sale is not over', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(), BEFORE));
+  const { feed, halls } = make();
+  try {
+    for (const run of [18, 19, 20]) {
+      clock.at += MIN;
+      halls.report('aq', [onA(run)]);
+      quiet(clock, halls, 10_000);
+    }
+    quiet(clock, halls, ENDED_MS * 3);
+    assert.deepEqual([feed.lot('aq-900001')!.status, feed.lot('aq-900001')!.sale!.over], ['open', undefined]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('Al Qaryah calls the cars left aside after its last number: its sale is not over meanwhile, and is after them', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf().filter((c) => c.lane === 'a'), BEFORE));
+  const { feed, halls } = make();
+  const over = () => feed.lot('aq-900001')!.sale!.over ?? null;
+  /** Three minutes of a car on the block: its page says it as it comes up, then every half minute. */
+  const say = (run: number) => {
+    for (let age = 0; age < 3 * MIN; age += 30_000) {
+      halls.report('aq', [onA(run, { age })], 'a');
+      quiet(clock, halls, 30_000);
+    }
+  };
+  try {
+    for (const run of [18, 19, 20, 5, 7]) say(run);
+    assert.deepEqual([halls.now().map((x) => [x.run, x.reached]), over()], [[[7, 20]], null]);
+    halls.report('aq', [onA(7, { age: 3 * MIN })], 'a');
+    const last = clock.at;
+    quiet(clock, halls, ENDED_MS + 20_000);
+    assert.equal(over(), iso(last));
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('the site lacks too many cars of a lane of Al Qaryah, or the hall went past them all: nothing says which one is the last', () => {
+  for (const [cars, run] of [[listOf().filter((c) => c.lane === 'a' && ![3, 5, 7].includes(c.run!)), 20], [listOf().filter((c) => c.lane === 'a'), 24]] as const) {
+    const { store, clock, make } = hallOf((s) => s.keepAqCars([...cars], BEFORE));
+    const { feed, halls } = make();
+    try {
+      halls.report('aq', [onA(run)], 'a');
+      quiet(clock, halls, ENDED_MS * 3);
+      clock.at = START + 11 * 60 * MIN;
+      halls.check();
+      assert.equal(feed.lot('aq-900001')!.sale!.over ?? null, null);
+    } finally {
+      halls.stop();
+      store.close();
+    }
+  }
+});
+
+test('a room of Al Qaryah that has closed may show any car, once: its sale goes on when a page is seen to move, or shows a further number', () => {
+  const setUp = () => {
+    const all = hallOf((s) => s.keepAqCars(listOf().filter((c) => c.lane === 'a'), BEFORE));
+    const { feed, halls } = all.make();
+    halls.report('aq', [onA(20, { bid: 9_000 })], 'a');
+    quiet(all.clock, halls, ENDED_MS + 20_000);
+    const over = () => feed.lot('aq-900001')!.sale!.over ?? null;
+    assert.notEqual(over(), null);
+    return { ...all, feed, halls, over };
+  };
+  const { store, clock, halls, over } = setUp();
+  try {
+    for (const [page, run, bid] of [['a', 20, 9_000], ['b', 1, null], ['c', 7, 500], ['b', 1, null], ['b', 20, null], ['b', 1, 500]] as const) {
+      clock.at += MIN;
+      halls.report('aq', [onA(run, { bid })], page);
+      assert.notEqual(over(), null, `${page} ${run}`);
+    }
+    // The third time that one moves, with a car out of order: it must stay ten seconds.
+    clock.at += MIN;
+    halls.report('aq', [onA(2, { bid: 500 })], 'b');
+    clock.at += 10_000;
+    halls.report('aq', [onA(2, { bid: 500, age: 10_000 })], 'b');
+    assert.deepEqual([over(), halls.now().map((x) => x.run)], [null, [2]]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+  const other = setUp();
+  try {
+    other.halls.report('aq', [onA(21)], 'z');
+    assert.equal(other.over(), null);
+  } finally {
+    other.halls.stop();
+    other.store.close();
+  }
+});
+
+test('nobody in the room of Al Qaryah: its sale is over once its cars have had the time to come up', () => {
+  const HOUR = 60 * MIN;
+  const oneLane = listOf().filter((c) => c.lane === 'a').map((c) => ({ ...c, lane: null }));
+  /** When the sale is over, in minutes from a moment: looked at every ten seconds around that time only. */
+  const overAfter = (all: ReturnType<ReturnType<typeof hallOf>['make']>, clock: { at: number }, from: number, minutes: number) => {
+    const over = () => all.feed.lot('aq-900001')!.sale!.over ?? null;
+    clock.at = from + (minutes - 1) * MIN;
+    all.halls.check();
+    assert.equal(over(), null, `not yet ${minutes - 1} minutes after`);
+    quiet(clock, all.halls, 80_000);
+    assert.equal(over(), iso(from + minutes * MIN));
+    assert.match(all.log.at(-1)!, /^halls: the aq sale 20261218 ended by the time its cars take, with nobody in its room, last seen at /);
+  };
+
+  // Nobody ever was there: at least eighty cars, three and a half minutes each, and an hour.
+  const never = hallOf((s) => s.keepAqCars(oneLane, BEFORE), START + 10 * MIN);
+  const a = never.make();
+  overAfter(a, never.clock, START, 80 * 3.5 + 60);
+  // Somebody comes in all the same, and sees it move.
+  a.halls.report('aq', [onA(12, { bid: 500 })], 'a');
+  assert.deepEqual(a.halls.now(), []);
+  for (const bid of [1_000, 1_500, 2_000]) {
+    never.clock.at += 5_000;
+    a.halls.report('aq', [onA(12, { bid })], 'a');
+  }
+  assert.deepEqual([a.halls.now().map((x) => x.run), a.feed.lot('aq-900012')!.sale!.bid, a.feed.lot('aq-900001')!.status, a.feed.lot('aq-900001')!.sale!.over], [[12], 2_000, 'open', undefined]);
+  a.halls.stop();
+  never.store.close();
+
+  // Left at its eleventh car: the nine others at the pace they had until then, from one minute each to six, and an hour. Left before it, too
+  // few were seen: at the usual pace.
+  for (const [left, minutes, pace] of [[11, 4, 4], [11, 0.5, 1], [11, 10, 6], [10, 2, 3.5]] as const) {
+    const half = hallOf((s) => s.keepAqCars(oneLane, BEFORE), START + 30 * MIN);
+    const b = half.make();
+    for (let run = 1; run <= left; run++) {
+      if (run > 1) half.clock.at += minutes * MIN - 6_000;
+      b.halls.report('aq', [onA(run, { lane: null })], 'a');
+      half.clock.at += 6_000;
+      b.halls.check();
+    }
+    overAfter(b, half.clock, half.clock.at - 6_000, (20 - left) * pace + 60);
+    b.halls.stop();
+    half.store.close();
+  }
+
+  // Not while somebody is in its room; a pause does not last once nobody is, as it gives no end.
+  const few = hallOf((s) => s.keepAqCars(oneLane, BEFORE), START + 8 * HOUR);
+  const c = few.make();
+  c.halls.report('aq', [onA(16, { lane: null, pause: { prayer: true, left: null, age: 0 } })], 'a');
+  few.clock.at += 40 * MIN;
+  c.halls.check();
+  assert.equal(c.feed.lot('aq-900001')!.sale!.over, undefined);
+  c.halls.report('aq', [onA(17, { lane: null, pause: null })], 'a');
+  overAfter(c, few.clock, few.clock.at, 3 * 3.5 + 60);
+  c.halls.stop();
+  few.store.close();
+});
+
+test('nobody in the room of a sale of two lanes: the one with most cars left gives its end; never when the site lacks some of them', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(), BEFORE), START + 5 * 60 * MIN);
+  const { feed, halls } = make();
+  const over = () => feed.lot('aq-900001')!.sale!.over ?? null;
+  try {
+    halls.report('aq', [onA(18), onB(48)], 'a');
+    const from = clock.at;
+    clock.at = from + (12 * 3.5 + 59) * MIN;
+    halls.check();
+    assert.equal(over(), null);
+    quiet(clock, halls, 80_000);
+    assert.equal(over(), iso(from + (12 * 3.5 + 60) * MIN));
+  } finally {
+    halls.stop();
+    store.close();
+  }
+  // Long after that time, a page shows its room and does not say which lane it is on: not over before nobody is there.
+  const late = hallOf((s) => s.keepAqCars(listOf(), BEFORE), START + 7 * 60 * MIN);
+  const it = late.make();
+  try {
+    it.halls.report('aq', [onA(18, { lane: null })], 'a');
+    const seen = late.clock.at;
+    it.halls.check();
+    assert.equal(it.feed.lot('aq-900001')!.sale!.over, undefined);
+    quiet(late.clock, it.halls, wait);
+    assert.equal(it.feed.lot('aq-900001')!.sale!.over, iso(seen));
+  } finally {
+    it.halls.stop();
+    late.store.close();
+  }
+  // The second lane is known by a third of its cars.
+  const part = hallOf((s) => s.keepAqCars(listOf().filter((x) => x.lane === 'a' || x.run! % 3 === 0), BEFORE), START + 5 * 60 * MIN);
+  const all = part.make();
+  try {
+    all.halls.report('aq', [onA(18), onB(48)], 'a');
+    part.clock.at = START + 11 * 60 * MIN;
+    all.halls.check();
+    assert.equal(all.feed.lot('aq-900001')!.sale!.over, undefined);
+  } finally {
+    all.halls.stop();
+    part.store.close();
+  }
+});
+
+test('the number of a room stays with its sale; Al Qaryah’s is given to all, for a link that leads straight there', () => {
+  const { store, clock, make } = hallOf((s) => {
+    three(s);
+    s.keepAqCars(twoLanes(), BEFORE);
+  });
+  const { halls, told } = make();
+  const other = 'c3d4'.repeat(6);
+  halls.report('aq', [onA(2)], 'a');
+  assert.deepEqual(halls.rooms(), {});
+  const events = told.length;
+  halls.report('aq', [onA(2, { age: 1_000 })], 'a', ROOM);
+  halls.report('aq', [onA(2, { age: 1_000 })], 'a', ROOM);
+  halls.report('mh', [block(14, THE_ROGUE, 2016)], 'b', other);
+  assert.deepEqual([halls.rooms(), told.length], [{ 'aq-20261218': ROOM }, events + 2], 'told at once, and once; then the other sale, without its number');
+  halls.stop();
+  // The server starts again, and nobody is in either room: the way there is known all the same.
+  clock.at += MIN;
+  const again = make();
+  assert.deepEqual([again.halls.rooms(), again.halls.finished('mh', 'z', 'room', ROOM)], [{ 'aq-20261218': ROOM }, 0]);
+  clock.at += 2 * 60 * MIN;
+  assert.equal(again.halls.finished('mh', 'z', 'room', other), 1, 'Marhaba’s is kept too, to know whose end its room tells');
+  again.halls.stop();
+  store.close();
+});
+
+test('the lists of Al Qaryah give the numbers of its rooms before anybody is there: told at once, once, until the day after the sale', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(twoLanes(), BEFORE), START - 6 * 60 * MIN);
+  const { halls, told } = make();
+  const next = 'c3d4'.repeat(6);
+  const said = [{ day: '2026-12-18', room: ROOM }, { day: '2026-12-20', room: next }];
+  halls.roomed(said);
+  halls.roomed(said);
+  halls.roomed([]);
+  assert.deepEqual([halls.rooms(), told.length], [{ 'aq-20261218': ROOM, 'aq-20261220': next }, 1]);
+  // The house made that sale anew: the last number said is its own.
+  halls.roomed([{ day: '2026-12-18', room: 'e5f6'.repeat(6) }]);
+  assert.deepEqual([halls.rooms()['aq-20261218'], told.length], ['e5f6'.repeat(6), 2]);
+  clock.at = Date.parse('2026-12-19T19:59:00Z');
+  assert.deepEqual(Object.keys(halls.rooms()), ['aq-20261218', 'aq-20261220']);
+  clock.at += MIN;
+  assert.deepEqual(Object.keys(halls.rooms()), ['aq-20261220'], 'two days after it, in the Emirates');
+  halls.stop();
+  store.close();
+});
+
+test('the end a page tells, and the number of its room: from Marhaba’s own page only, and written as they are', () => {
+  const read = (o: object) => {
+    const s = blocksOf({ house: 'mh', page: 'a', blocks: [], ...o });
+    return s && [s.house, s.blocks.length, s.ended ?? null, s.room ?? null];
+  };
+  assert.deepEqual(read({ ended: 'room', room: ROOM }), ['mh', 0, 'room', ROOM]);
+  assert.deepEqual(read({ ended: 'all' }), ['mh', 0, 'all', null]);
+  for (const o of [{}, { ended: true }, { ended: 'Auction Ended' }, { house: 'aq', ended: 'room', room: ROOM }, { room: ROOM }]) assert.equal(read(o), null);
+  const one = [{ run: 1, age: 0 }];
+  assert.deepEqual(read({ blocks: one, ended: 'room', room: ROOM }), ['mh', 1, null, ROOM], 'a car is on the block: it is not over');
+  assert.deepEqual(read({ house: 'aq', blocks: one, room: ROOM }), ['aq', 1, null, ROOM]);
+  for (const room of [ROOM.toUpperCase(), ROOM.slice(1), `${ROOM}0`, 'g'.repeat(24), 24, null, `${ROOM}\n`]) assert.deepEqual(read({ blocks: one, room }), ['mh', 1, null, null]);
+});

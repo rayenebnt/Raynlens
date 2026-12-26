@@ -10,6 +10,7 @@ import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
 import type { AwReport } from './awreport.ts';
 import type { MhCar, MhPull, MhSale } from './marhaba.ts';
 import type { MhRunRow } from './mhrun.ts';
+import type { MhTurns } from './mhturns.ts';
 import type { Cell, Report } from './report.ts';
 import type { RawDetail, RawListItem } from './types.ts';
 import type { AwData, AwListed, AwPull } from './wataneya.ts';
@@ -196,6 +197,15 @@ CREATE TABLE IF NOT EXISTS mh_list_reads (
   complete INTEGER NOT NULL,            -- 1 when every page was read
   ms INTEGER NOT NULL
 );
+-- The cars of a sale under way that waited for their turn, by the last whole reading of those lists (mhturns.ts).
+CREATE TABLE IF NOT EXISTS mh_turns (
+  sale INTEGER PRIMARY KEY,
+  at TEXT NOT NULL,                     -- UTC: that reading
+  waiting TEXT NOT NULL,                -- JSON: [car id, …]
+  most INTEGER NOT NULL,                -- the most that waited at once
+  turned INTEGER NOT NULL,              -- 1 once that word was seen to follow the turns of the cars
+  moved_at TEXT NOT NULL                -- UTC: the last reading that showed others waiting than the one before
+);
 -- Al Wataneya Auctions (wataneya.ts): its vehicles, their own facts only (no chassis number, nothing about anyone).
 CREATE TABLE IF NOT EXISTS aw_cars (
   lot INTEGER PRIMARY KEY,
@@ -313,12 +323,19 @@ CREATE TABLE IF NOT EXISTS hall_cars (
   PRIMARY KEY (house, sale, car)
 );
 CREATE INDEX IF NOT EXISTS hall_cars_at ON hall_cars(house, at);
--- The sales seen to end in the hall: their last car had come up, and nothing was said of them any more (../server/src/halls.ts).
+-- The sales seen to end in the hall, or taken as over, before the end their house announced (../server/src/halls.ts).
 -- Those seen to go on close to the end they were given, or past it: under way until then.
 CREATE TABLE IF NOT EXISTS hall_ends (
   house TEXT NOT NULL,
   sale INTEGER NOT NULL,
   over TEXT NOT NULL,                   -- UTC
+  PRIMARY KEY (house, sale)
+);
+-- The number of the live room of a sale, in the address of its page: a link with it leads straight to Al Qaryah's.
+CREATE TABLE IF NOT EXISTS hall_rooms (
+  house TEXT NOT NULL,
+  sale INTEGER NOT NULL,
+  room TEXT NOT NULL,
   PRIMARY KEY (house, sale)
 );
 `;
@@ -751,6 +768,9 @@ export function openStore(path: string) {
     mhListLeft: db.prepare('UPDATE mh_list SET left_at = ? WHERE left_at IS NULL AND seen_at < ?'),
     mhListRead: db.prepare('INSERT INTO mh_list_reads (at, pages, cars, complete, ms) VALUES (?, ?, ?, ?, ?)'),
     lastMhListRead: db.prepare('SELECT at FROM mh_list_reads ORDER BY at DESC LIMIT 1'),
+    mhTurns: db.prepare('SELECT sale, at, waiting, most, turned, moved_at FROM mh_turns'),
+    saveMhTurns: db.prepare('INSERT OR REPLACE INTO mh_turns (sale, at, waiting, most, turned, moved_at) VALUES (?, ?, ?, ?, ?, ?)'),
+    dropMhTurns: db.prepare('DELETE FROM mh_turns WHERE at < ?'),
     saveMhRun: db.prepare(`INSERT INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(car_id, sale_day) DO UPDATE SET sale_id = excluded.sale_id, start_bid = excluded.start_bid, prebid = excluded.prebid, read_at = excluded.read_at`),
     dropMhRun: db.prepare('DELETE FROM mh_runs WHERE car_id = ? AND sale_day = ?'),
@@ -819,6 +839,8 @@ export function openStore(path: string) {
     saveHallEnd: db.prepare('INSERT OR REPLACE INTO hall_ends (house, sale, over) VALUES (?, ?, ?)'),
     dropHallEnd: db.prepare('DELETE FROM hall_ends WHERE house = ? AND sale = ?'),
     hallEnds: db.prepare('SELECT sale, over FROM hall_ends WHERE house = ?'),
+    saveHallRoom: db.prepare('INSERT OR REPLACE INTO hall_rooms (house, sale, room) VALUES (?, ?, ?)'),
+    hallRooms: db.prepare('SELECT sale, room FROM hall_rooms WHERE house = ?'),
   };
 
   // Update statements differ by the fields that changed: keep each one once prepared.
@@ -1410,6 +1432,20 @@ export function openStore(path: string) {
       return (q.lastMhListRead.get() as { at: string } | undefined)?.at ?? null;
     },
 
+    /** The cars that waited for their turn in the sales under way, by sale, as Marhaba's lists last said (mhturns.ts). */
+    mhTurns(): Map<number, MhTurns> {
+      const rows = q.mhTurns.all() as { sale: number; at: string; waiting: string; most: number; turned: number; moved_at: string }[];
+      return new Map(
+        rows.map((r) => [r.sale, { sale: r.sale, at: r.at, waiting: JSON.parse(r.waiting) as number[], most: r.most, turned: r.turned === 1, movedAt: r.moved_at }]),
+      );
+    },
+
+    /** Keeps those of a sale; those of the sales of the days before are forgotten. */
+    saveMhTurns(t: MhTurns): void {
+      q.dropMhTurns.run(new Date(Date.parse(t.at) - 3 * 86_400_000).toISOString());
+      q.saveMhTurns.run(t.sale, t.at, JSON.stringify(t.waiting), t.most, t.turned ? 1 : 0, t.movedAt);
+    },
+
     mhCarGone(id: number, now: string): void {
       q.mhCarGone.run(now, now, id);
     },
@@ -1774,6 +1810,16 @@ export function openStore(path: string) {
     /** When each of a house's sales was seen to end in its hall (UTC), or until when it goes on at least, by sale. */
     hallEnds(house: string): Map<number, string> {
       return new Map((q.hallEnds.all(house) as unknown as { sale: number; over: string }[]).map((r) => [r.sale, r.over]));
+    },
+
+    /** The number of the live room of a sale, in the address of its page. */
+    saveHallRoom(house: string, sale: number, room: string): void {
+      q.saveHallRoom.run(house, sale, room);
+    },
+
+    /** The numbers of a house's rooms, by sale. */
+    hallRooms(house: string): Map<number, string> {
+      return new Map((q.hallRooms.all(house) as unknown as { sale: number; room: string }[]).map((r) => [r.sale, r.room]));
     },
 
     close() {

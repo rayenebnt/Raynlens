@@ -37,6 +37,12 @@ test('the sales the server lists are read with care, the first to start first', 
   );
 });
 
+test('the number of the live room of a sale of Al Qaryah comes with it, written as it is; else none', () => {
+  const aq = { house: 'aq', id: 20270114, at: '2027-01-14T13:15:00.000Z', endsAt: null, branch: null, cars: 126 };
+  const room = 'a1b2'.repeat(6);
+  assert.deepEqual([{ ...aq, room }, { ...aq, room: room.toUpperCase() }, { ...aq, room: `${room}&lane=lane-b` }, { ...aq, room: 12 }, aq].map((s) => salesOf([s])[0]!.room), [room, undefined, undefined, undefined, undefined]);
+});
+
 test('a sale is told once, as it starts; later too, while there is still time to go', () => {
   const s = sale();
   const none: Told = {};
@@ -104,12 +110,15 @@ test("the notification says the house, the sale and what to do, in the reader's 
     'Click to open the live room, then leave the page open.',
     'Open the live room',
   ]);
-  assert.deepEqual(note(sale({ house: 'aq', id: 20270114, branch: 'ACA - Ind 2', cars: 1 }), 'fr'), [
+  const aq = sale({ house: 'aq', id: 20270114, branch: 'ACA - Ind 2', cars: 1 });
+  assert.deepEqual(note(aq, 'fr'), [
     'Al Qaryah : la vente commence',
     '1 voiture · Zone industrielle 2 (Sharjah)',
-    'Cliquez pour ouvrir le site, puis « Auctions » et « Join Live Auction ». Laissez la salle ouverte.',
+    'Cliquez pour ouvrir le site, puis sur son bouton vert « Join Auction ». Laissez la salle ouverte.',
     'Ouvrir le site',
   ]);
+  // The number of its room known, a click leads there.
+  assert.deepEqual(note({ ...aq, room: 'a1b2'.repeat(6) }, 'fr').slice(2), ['Cliquez pour ouvrir la salle, puis laissez la page ouverte.', 'Ouvrir la salle']);
   assert.deepEqual(note(sale({ cars: 3 }), 'ar').slice(0, 2), ['مرحبا: بدأ المزاد', '3 سيارات · الصجعة (الشارقة)']);
   // Told late: since when, in the UAE's time.
   assert.deepEqual(note(sale(), 'fr', START + 40 * MIN).slice(0, 2), ['Marhaba : vente en cours', 'Depuis 17:00, heure des Émirats · Al Sajaa (Sharjah)']);

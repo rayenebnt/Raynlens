@@ -4,7 +4,8 @@
 // Otherwise nothing is said of the page: a wrong day would show on the Raynlens site for everyone.
 //
 // Here, without the browser: which days the numbers are, and what the cells mean. The page itself is read in aq-calendar.ts,
-// and the Raynlens server checks the whole again (collector/src/alqaryah.ts aqCalendarOf).
+// and the Raynlens server checks the whole again (collector/src/alqaryah.ts aqCalendarOf). Here too, the live room of the sale of
+// a day, which the lists of its cars name (roomsIn).
 
 /** A sale the calendar announces: its day in the Emirates ("2027-01-04"), its yard, and its hour ("17:15") when the page
  *  gives it. */
@@ -19,6 +20,25 @@ export interface AqCalendar {
   from: string;
   to: string;
   sales: AqDay[];
+}
+
+/** The number of the live room of a sale, which its address holds (aq.ts aqRoom), by the sale's day in the Emirates. */
+export interface AqRoom {
+  day: string;
+  room: string;
+}
+
+/** A sale, in the data a list of cars carries for its own script: its number, its title ("… Auction (Friday)") and its day, whose hour
+ *  is that of the Emirates. */
+const SALE = /"_id":"([0-9a-f]{24})"[^{}[\]]{0,400}?"title":"[^"\\]{0,100}[Aa]uction[^{}[\]]{0,400}?"auctionDate":"(\d{4}-\d\d-\d\d)T/g;
+
+/** The live rooms of the sales whose cars a page lists, by those data: only the part that names the sales is looked at, never the cars
+ *  after it, with their chassis numbers. None when they are written another way. */
+export function roomsIn(data: string): AqRoom[] {
+  const from = data.indexOf('"auctionsList"');
+  const to = data.indexOf('"inventoryList"', from);
+  if (from < 0 || to < 0) return [];
+  return [...data.slice(from, to).matchAll(SALE)].map(([, room, day]) => ({ day: day!, room: room! }));
 }
 
 const DAY_MS = 86_400_000;

@@ -4,7 +4,8 @@
 // car seen and the planned order, and guesses nothing from the time gone by. The highest bid comes with the car itself
 // (lib/car.ts Hall.bid).
 //
-// Al Qaryah sells on several lanes at the same time: each stands where it is, and a car waits for the block of its own.
+// Al Qaryah sells on several lanes at the same time: each stands where it is, and a car waits for the block of its own. With where
+// its sales stand comes the number of the live room of each, for the way straight there (extension/way.ts).
 //
 // Without React, which the extension's boxes on the houses' pages do without: the pages follow it with useHalls (lib/halls.ts).
 
@@ -68,7 +69,11 @@ export interface HallPause {
  *  first. */
 export type Halls = ReadonlyMap<string, readonly HallNow[]>;
 
+/** The numbers of the live rooms of Al Qaryah's sales, by house and sale ("aq-20270114"): those Raynlens knows. */
+export type Rooms = Readonly<Record<string, string>>;
+
 let halls: Halls = new Map();
+let rooms: Rooms = {};
 const listeners = new Set<() => void>();
 
 const keyOfHall = (house: House, sale: number) => `${house}-${sale}`;
@@ -78,8 +83,9 @@ function put(next: Halls) {
   for (const l of listeners) l();
 }
 
-/** What the server says now of every sale in the hall under way: it takes the place of what was known. */
-export function takeHalls(now: HallNow[]): void {
+/** What the server says now of every sale in the hall under way, and of the live rooms: it takes the place of what was known. */
+export function takeHalls(now: HallNow[], known: Rooms = {}): void {
+  rooms = known;
   const next = new Map<string, HallNow[]>();
   for (const h of [...now].sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''))) {
     const key = keyOfHall(h.house, h.sale);
@@ -99,6 +105,9 @@ export function onHalls(cb: () => void): () => void {
   listeners.add(cb);
   return () => listeners.delete(cb);
 }
+
+/** The live rooms known now. */
+export const allRooms = () => rooms;
 
 /** Where a sale stands on each of its lanes that somebody followed; empty when no room of it was ever seen. */
 export const lanesNow = (house: House, hall: Pick<Hall, 'id'>, all = halls): readonly HallNow[] => all.get(keyOfHall(house, hall.id)) ?? [];

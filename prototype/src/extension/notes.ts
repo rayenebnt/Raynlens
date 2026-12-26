@@ -2,10 +2,12 @@
 // What the extension's two alerts of the sales in the hall share in the browser (reminder.ts: a sale starts; passer.ts: a car
 // followed is about to come up): their looks at the server, their notifications, and what a click on one opens.
 
-import { AQ_AUCTIONS, isAqUrl } from './aq';
-import { ROOMS_KEY } from './keep';
-import { isMhUrl, MH_ROOM } from './mh';
-import type { HallHouse } from './remind';
+import { isAqUrl } from './aq';
+import { ROOMS_KEY, SALES_KEY } from './keep';
+import { isMhUrl } from './mh';
+import { saleKey, salesOf, type HallHouse } from './remind';
+import { wayTo } from './way';
+import { EXTENSION_SERVER, keyHeaders } from '../lib/snapshot';
 
 /** `look`, once at a time; asked for meanwhile, once more after it. */
 export function oneByOne(look: () => Promise<void>): () => Promise<void> {
@@ -19,6 +21,22 @@ export function oneByOne(look: () => Promise<void>): () => Promise<void> {
     looking = false;
     if (again) await run();
   };
+}
+
+/** The sales in the hall as the server lists them now; null when it does not answer. */
+export async function readSales(ms = 10_000): Promise<unknown[] | null> {
+  try {
+    const res = await fetch(`${EXTENSION_SERVER}api/sales`, {
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: keyHeaders(),
+      signal: AbortSignal.timeout(ms),
+    });
+    const { sales } = res.ok ? ((await res.json()) as { sales?: unknown }) : {};
+    return Array.isArray(sales) ? sales : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Shows a notification; anew when it is there already, as some systems change the text of one without a word. It waits for the
@@ -49,9 +67,6 @@ export async function openTab(url: string): Promise<void> {
   else await chrome.windows.update(tab.windowId, { focused: true });
 }
 
-/** The way to a house's live room: Marhaba's own; at Al Qaryah, whose room has no address known in advance, the page of its
- *  auctions, whose menu leads there. */
-export const WAY: Record<HallHouse, string> = { mh: MH_ROOM, aq: AQ_AUCTIONS };
 const IS_ON: Record<HallHouse, (url: string | undefined) => boolean> = { mh: isMhUrl, aq: isAqUrl };
 
 /** The tab that last followed each block, and when: by its house, and its lane ("mh", "aq-b"). */
@@ -86,10 +101,22 @@ export async function roomTab(house: HallHouse, lane: string | null): Promise<ch
   return tab && IS_ON[house](tab.url) ? tab : null;
 }
 
-/** Shows a block's live room: in the tab that follows it, else on its house's site, in a new one. */
-export async function openRoom(house: HallHouse, lane: string | null): Promise<void> {
+/** So long to answer a reader's click, at most. */
+const CLICK_MS = 3_000;
+
+/** The number of the live room of a sale of Al Qaryah ("aq-20270114"), as last listed, else as the server says it now: null when it is
+ *  not known. Of a sale of Marhaba's, there is none to know (way.ts). */
+export async function roomOf(sale: string): Promise<string | null> {
+  if (!sale.startsWith('aq-')) return null;
+  const among = (sales: unknown) => salesOf(sales).find((s) => saleKey(s) === sale)?.room ?? null;
+  const { [SALES_KEY]: kept } = await chrome.storage.local.get(SALES_KEY);
+  return among(kept) ?? among(await readSales(CLICK_MS));
+}
+
+/** Shows the live room of a sale, on the lane named: in the tab that follows it, else on its house's site, in a new one. */
+export async function openRoom(house: HallHouse, sale: string, lane: string | null): Promise<void> {
   const tab = await roomTab(house, lane);
-  if (tab?.id === undefined) return openTab(WAY[house]);
+  if (tab?.id === undefined) return openTab(wayTo(house, await roomOf(sale), lane));
   await chrome.tabs.update(tab.id, { active: true });
   await chrome.windows.update(tab.windowId, { focused: true });
 }

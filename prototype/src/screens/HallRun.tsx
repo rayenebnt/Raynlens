@@ -78,7 +78,7 @@ export function HallBoards({ sale, wait = false }: { sale: Sale; wait?: boolean 
   if (!sessions.length) return null;
   // One line is enough, however many of the day's sales wait.
   const quiet = sessions.every((s) => !s.lanes.length);
-  const boards = quiet ? <HallWait house={sale.house} /> : sessions.map((s) => s.lanes.length > 0 && <SessionBoards key={s.hall.id} house={sale.house} session={s} />);
+  const boards = quiet ? <HallWait house={sale.house} session={sessions[0]!} /> : sessions.map((s) => s.lanes.length > 0 && <SessionBoards key={s.hall.id} house={sale.house} session={s} />);
   return wait ? <div className="wrap rboard-wrap rboards">{boards}</div> : <>{boards}</>;
 }
 
@@ -107,8 +107,7 @@ function SessionBoards({ house, session: { hall, cars, lanes } }: { house: House
   const on = (cards.find((c) => c.lane === picked) ?? cards.find((c) => c.state !== 'last') ?? cards[0]!).lane;
   return (
     <div className={cx('rlanes', lanes.length > 1 && 'is-several')}>
-      {/* One way in for the sale, whatever its lanes. */}
-      <JoinHall house={house} main={lanes.every((l) => l.lost)} />
+      <JoinHall house={house} sale={hall.id} cars={cars} main={lanes.every((l) => l.lost)} />
       {lanes.length > 1 && <LanePicks lanes={cards} on={on} onPick={setPicked} />}
       {lanes.map((l) => (
         <HallBoard key={l.lane ?? ''} house={house} hall={hall} cars={cars.filter((c) => hallNow(c, halls) === l)} state={l} beside={(l.lane ?? '') === on ? 'on' : 'off'} />
@@ -126,7 +125,7 @@ function SessionBoards({ house, session: { hall, cars, lanes } }: { house: House
 }
 
 /** Nobody has the sale's live room open with the extension: the order is the planned one, and how the page would follow. */
-function HallWait({ house }: { house: House }) {
+function HallWait({ house, session: { hall, cars } }: { house: House; session: Session }) {
   const { t } = useApp();
   return (
     <div className="rwait">
@@ -135,7 +134,7 @@ function HallWait({ house }: { house: House }) {
         <p>
           <b>{t('hb.wait')}</b> {t('hb.waitD', { house: houseShort(house, t) })}
         </p>
-        <JoinHall house={house} main />
+        <JoinHall house={house} sale={hall.id} cars={cars} main />
       </div>
     </div>
   );
@@ -227,7 +226,7 @@ function HallBoard({ house, hall, cars, state, beside, join = false }: { house: 
         </div>
         <p className="rboard__clock num">{total !== null ? t('hb.placeOf', { n: state.run, total }) : t('hb.place', { n: state.run })}</p>
       </header>
-      {join && <JoinHall house={house} main={state.lost} />}
+      {join && <JoinHall house={house} sale={hall.id} cars={cars} main={state.lost} />}
       {pause && <PauseNote pause={pause} />}
       {car ? <BlockCard key={car.id} id={key} car={car} state={state} pause={pause} /> : <OtherCard key={`${state.run} ${state.since}`} id={key} state={state} pause={pause} />}
       {state.lost && !pause && (

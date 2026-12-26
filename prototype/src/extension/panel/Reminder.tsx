@@ -38,7 +38,7 @@ export function Reminder() {
       {underWay(sales ?? [], now).map((s) => (
         <p key={saleKey(s)} className="xp-rem__next">
           <b>{t('rm.on', { house: t(`h.${s.house}Short`) })}</b>
-          <button type="button" className="link" onClick={() => void openRoom(s.house, null)}>
+          <button type="button" className="link" onClick={() => void openRoom(s.house, saleKey(s), null)}>
             {t('hb.join')}
           </button>
         </p>

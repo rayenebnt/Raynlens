@@ -11,8 +11,9 @@ import { averagesDue, pullAverages as readAverages } from './gccdeals.ts';
 import { getBytes, Refused, sleep } from './http.ts';
 import { startLive } from './live.ts';
 import type { Live } from './live.ts';
-import { dubaiDay, listsDue, pullMarhaba as readMarhaba } from './marhaba.ts';
+import { dubaiDay, listsDue, pullMarhaba as readMarhaba, stillWaiting } from './marhaba.ts';
 import type { MhPull } from './marhaba.ts';
+import { turnsDue } from './mhturns.ts';
 import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
 import type { BidUpdate } from './normalize.ts';
 import { adsByCar, adsFor, readOkAds, readOkMap } from './okcom.ts';
@@ -39,6 +40,9 @@ export interface Hooks {
   report?: (id: number) => void;
   /** Marhaba was read; or its lists were, and its cars' pages are still being. */
   marhaba?: () => void;
+  /** What its lists say of a sale under way (mhturns.ts): it is over since `since` (UTC), or cars had their turn after that. Without this
+   *  hook, the store keeps the end by itself. */
+  marhabaTurns?: (sale: number, says: 'over' | 'on', since: string) => void;
   /** Al Wataneya's lists and vehicles were read. */
   wataneya?: (res: AwPull) => void;
   /** Its cars about to close, or just closed, were read for their last bid. */
@@ -117,6 +121,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let mhBeganAt = 0;
   /** The cars of its live rooms its lists were read for: once for each, as nothing says that they will show it. */
   const mhAsked = new Set<number>();
+  /** The page of its lists each car stood on, by their last whole reading; and when the waiting cars of a sale were last looked for there. */
+  const mhWhere = new Map<number, number>();
+  const mhLooked = new Map<number, number>();
   let lastMhAt: string | null = store.lastMhPullAt();
   // Al Wataneya too: its own pause after a refusal, one reading at a time, of its lists and vehicles or of its closes.
   let awPausedUntil = 0;
@@ -349,15 +356,34 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     return okTask;
   }
 
+  /** Marhaba refused a request, or another error came as it was read. */
+  function mhFailed(err: unknown) {
+    if (err instanceof Refused) {
+      mhPausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
+      say(`REFUSED while reading Marhaba: ${err.message}. Its reading waits 30 minutes. If it lasts, ask Marhaba to allow the collector.`);
+    } else {
+      say(`error while reading Marhaba: ${(err as Error).message}`);
+    }
+    return null;
+  }
+
+  /** What Marhaba's lists say of a sale (Hooks). */
+  function mhTurned(sale: number, says: 'over' | 'on', since: string) {
+    if (hooks.marhabaTurns) return tell(hooks.marhabaTurns, sale, says, since);
+    const over = store.hallEnds('mh').get(sale);
+    if (says === 'over' ? !over : !!over && over <= since) store.saveHallEnd('mh', sale, says === 'over' ? since : null);
+  }
+
   /** Reads Marhaba's sales, its car lists when due (or `lists`), and the pages of its cars to come that are new, changed or due
-   *  (marhaba.ts). */
-  function pullMarhaba({ limit, lists }: { limit?: number; lists?: boolean } = {}): Promise<MhPull | null> {
+   *  (marhaba.ts). `listsOnly`: nothing but the lists. */
+  function pullMarhaba({ limit, lists, listsOnly }: { limit?: number; lists?: boolean; listsOnly?: boolean } = {}): Promise<MhPull | null> {
     if (Date.now() < mhPausedUntil) return Promise.resolve(null);
     mhTask ??= (async () => {
       const t0 = Date.now();
       mhBeganAt = t0;
       try {
-        const res = await readMarhaba(store, { say, limit, lists, stopping: () => stopping, onFiled: () => tell(hooks.marhaba) });
+        const res = await readMarhaba(store, { say, limit, lists, listsOnly, stopping: () => stopping, onFiled: () => tell(hooks.marhaba), onTurns: mhTurned, where: mhWhere });
+        if (listsOnly) return res;
         const at = nowIso();
         store.logMhPull(at, res, Date.now() - t0);
         lastMhAt = at;
@@ -376,13 +402,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         tell(hooks.marhaba);
         return res;
       } catch (err) {
-        if (err instanceof Refused) {
-          mhPausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
-          say(`REFUSED while reading Marhaba: ${err.message}. Its reading waits 30 minutes. If it lasts, ask Marhaba to allow the collector.`);
-        } else {
-          say(`error while reading Marhaba: ${(err as Error).message}`);
-        }
-        return null;
+        return mhFailed(err);
       } finally {
         mhTask = null;
       }
@@ -390,9 +410,34 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     return mhTask;
   }
 
-  /** Around a sale in the hall, Marhaba is read when its lists are due for it (listsDue), whatever its half hour. */
+  /**
+   * Around a sale in the hall, Marhaba is read when its lists are due for it (listsDue), whatever its half hour. Between two readings, the
+   * pages of the lists where cars waited for their turn are looked at again (turnsDue): once none does any more, the whole lists are read, for
+   * the sale may be over.
+   */
   function marhabaAround() {
-    if (!mhTask && Date.now() - mhBeganAt >= MH_AGAIN_MS && listsDue(store.lastMhListReadAt(), store.mhSales(), Date.now())) void pullMarhaba();
+    const now = Date.now();
+    if (mhTask || now < mhPausedUntil) return;
+    const sales = store.mhSales();
+    const seen = { turns: store.mhTurns(), ends: store.hallEnds('mh') };
+    const rested = now - mhBeganAt >= MH_AGAIN_MS;
+    if (rested && listsDue(store.lastMhListReadAt(), sales, now, undefined, seen)) return void pullMarhaba();
+    const due = rested ? turnsDue(sales, seen.turns, seen.ends, mhLooked, now) : [];
+    if (!due.length) return;
+    let none = false;
+    mhTask = (async () => {
+      try {
+        for (const t of due) {
+          mhLooked.set(t.sale, now);
+          if ((await stillWaiting(t.waiting, mhWhere, () => stopping)) === false) none = true;
+        }
+      } catch (err) {
+        mhFailed(err);
+      } finally {
+        mhTask = null;
+      }
+      return none && !stopping ? pullMarhaba({ listsOnly: true }) : null;
+    })();
   }
 
   /** The live room of a sale of Marhaba shows these cars, not known here: it has just added them, and its lists may hold them. */

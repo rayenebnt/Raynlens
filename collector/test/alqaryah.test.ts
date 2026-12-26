@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqPhotoIn, aqPhotoOdd, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
+import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqPhotoIn, aqPhotoOdd, aqRoomsOf, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
 import { indexListings } from '../src/compare.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { aqPhotoName } from '../src/sheets.ts';
@@ -385,6 +385,20 @@ test('its calendar, checked day by day', () => {
   for (const over of [{ from: '2027-01-02' }, { to: '2027-09-01' }, { from: '2027-01-20', to: '2027-01-04' }, { from: 'today' }, { sales: 'none' }, { sales: Array(101).fill({}) }])
     assert.equal(calendar([], over), null, JSON.stringify(over));
   for (const bad of [null, 'text', 5, [], {}]) assert.equal(aqCalendarOf(bad, MON), null);
+});
+
+test('the numbers of its live rooms, a day at a time: one that is said two ways is said by nobody', () => {
+  const [one, two] = ['a1b2'.repeat(6), 'c3d4'.repeat(6)];
+  const rooms = (...said: unknown[]) => aqRoomsOf({ rooms: said }, MON);
+  assert.deepEqual(rooms({ day: '2027-01-04', room: one, vin: 'SECRET-VIN' }, { day: '2027-01-06', room: two }, { day: '2027-01-04', room: one }), [
+    { day: '2027-01-04', room: one },
+    { day: '2027-01-06', room: two },
+  ]);
+  assert.deepEqual(rooms({ day: '2027-01-05', room: one }, { day: '2027-01-05', room: two }, { day: '2027-01-06', room: two }), [{ day: '2027-01-06', room: two }]);
+  // Yesterday's sale may still be on after midnight; before it, and far ahead, there is none to lead to.
+  assert.deepEqual(rooms(...['2027-01-02', '2027-01-03', '2027-04-04', '2027-04-05', '2027-02-30'].map((day) => ({ day, room: one })))?.map((r) => r.day), ['2027-01-03', '2027-04-04']);
+  for (const room of [one.toUpperCase(), one.slice(1), `${one}0`, `${one}\n`, '../../', 12, null, undefined]) assert.deepEqual(rooms({ day: '2027-01-04', room }), [], String(room));
+  for (const bad of [null, 'text', 5, [], {}, { rooms: 'none' }, { rooms: Array(101).fill({ day: '2027-01-04', room: one }) }]) assert.equal(aqRoomsOf(bad, MON), null);
 });
 
 test('the sales its calendar announces show before any of their cars; the cars then say more', () => {

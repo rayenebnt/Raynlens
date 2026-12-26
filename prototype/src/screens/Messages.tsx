@@ -2,7 +2,7 @@ import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'r
 import { isValued, SAMPLE_LOT, VALUED, type Valued } from '../lib/data';
 import { DEFAULT_ALERTS, matchesOf } from '../lib/alerts';
 import { NO_CRITERIA } from '../lib/criteria';
-import { dubaiMidnight, noonOf, openSales, SALES } from '../lib/sales';
+import { dubaiMidnight, goodIn, noonOf, openSales, SALES } from '../lib/sales';
 import { latestResults } from '../lib/track';
 import { cx, emailOf, useApp } from '../lib/app';
 import { PRICE } from '../lib/plans';
@@ -35,8 +35,9 @@ function useSamples() {
     // The next closing day online with good deals, else the next one, else the last of the data.
     const open = openSales(now).filter((s) => s.house === 'ea');
     const online = SALES.filter((s) => s.house === 'ea');
-    const sale = open.find((s) => s.good > 0) ?? open[0] ?? online[online.length - 1] ?? SALES[SALES.length - 1];
+    const sale = open.find((s) => goodIn(s, now) > 0) ?? open[0] ?? online[online.length - 1] ?? SALES[SALES.length - 1];
     const saleAt = noonOf(sale.id);
+    const good = goodIn(sale, now);
     const rule = DEFAULT_ALERTS.rules[0];
     // The examples follow lots online, whose bids move and close: Emirates Auction's.
     const valued = VALUED.filter((c) => c.house === 'ea');
@@ -50,7 +51,7 @@ function useSamples() {
     // A car of « Mes achats »: won at its bid, approved a day ago, so its payment is due tomorrow (48 h after).
     const won = buyOf(close, close.bid, now - DAY);
     const wonDue = stepsOf(won)[0].due ?? now + DAY;
-    return { now, today, sale, saleAt, rule, matches: matches.length ? matches : best.slice(0, 3), match, close, near, over, result, won, wonDue };
+    return { now, today, sale, saleAt, good, rule, matches: matches.length ? matches : best.slice(0, 3), match, close, near, over, result, won, wonDue };
   }, []);
 }
 type Samples = ReturnType<typeof useSamples>;
@@ -163,7 +164,7 @@ function AppPanel() {
       k: 'sale',
       mins: 125,
       title: t('ms.n.sale.t', { day: f.day(s.saleAt) }),
-      body: t('ms.n.sale.d', { kind: t('kind.online'), n: s.sale.cars, good: s.sale.good }),
+      body: t('ms.n.sale.d', { kind: t('kind.online'), n: s.sale.cars, good: s.good }),
     },
   ];
   const ago = (m: number) => (m < 1 ? t('ago.now') : m < 60 ? t('ago.min', { n: m }) : t('ago.h', { n: Math.floor(m / 60) }));

@@ -7,7 +7,9 @@
 //   its join page     the run list of each sale of today or later, a PDF on its file server: the order all its cars
 //                     come up in (mhrun.ts), read again when the link changes
 //   its car lists     /vehicles, about 75 pages, every two hours, once more just before a sale and while it runs (listsDue):
-//                     the cars on offer, the day of their sale, and what the list shows of each
+//                     the cars on offer, the day of their sale, what the list shows of each, and whether it still waits for its
+//                     turn there. The sale is over once none does (mhturns.ts); between two readings, the pages where some did
+//                     are looked at again (stillWaiting)
 //   a car's page      the car: make, model, year, mileage, specs, declared damage, starting bid, photos, and its sale
 //
 // Only the cars' own facts are read. A car's page also holds its VIN and, once the car is sold, the buyer's and the
@@ -29,6 +31,7 @@
 import { config } from './config.ts';
 import { getBytes, getText } from './http.ts';
 import { readJoin, readRunList, runListUrl, type MhRunList } from './mhrun.ts';
+import { STILL_MS, stillOn, turnsAfter, waitsBy, type MhTurns } from './mhturns.ts';
 import type { MhKnown, MhOnList, Store } from './store.ts';
 
 export const MH_BASE = 'https://marhabaauctions.com';
@@ -53,7 +56,8 @@ const STEP = 500;
 export const MH_SALE_HOURS = 8;
 /**
  * How long a sale may run past the end its page announces (the site's HALL_OVERRUN_MS): the cars come up at the
- * auctioneer's pace, and an evening sale of 150 cars can end later than planned. Marhaba does not say when it ended.
+ * auctioneer's pace, and an evening sale of 150 cars can end later than planned. Marhaba does not say when it ended: that is known
+ * by its cars, once none waits for its turn (mhturns.ts), or from its live room (../../server/src/halls.ts); else, by this.
  */
 export const MH_OVERRUN_HOURS = 2;
 /** UTC: when a sale ends, as its page says, else MH_SALE_HOURS after its start. */
@@ -72,6 +76,8 @@ const DURING_MS = 25 * 60_000;
 const SOON_MS = 3_600_000;
 /** Pages of the lists that come empty one after another before their end, and stop the reading. */
 const EMPTY_MOST = 3;
+/** The sales a reading of the lists follows (followTurns) start within this long: their cars wait from a little before. */
+const ROOM_OPENS_MS = 3_600_000;
 /** A page that turned out to be of a sale already begun, though the lists put the car in a later one, is not opened again for
  *  this long: the lists were ahead of it, or wrong. */
 const LATE_AGAIN_MS = 12 * 3_600_000;
@@ -418,6 +424,10 @@ export interface MhListed {
   car: MhCar;
   /** For sale in Oman, its price in rials; null when the list does not say. */
   abroad: boolean | null;
+  /** It waits for its turn in the sale it is in (mhturns.ts). */
+  waits: boolean;
+  /** What the list says of its place there, for the log: "Participating 1/1", "Listed-Ready 0/0". */
+  state: string;
 }
 
 /** A page of Marhaba's car lists (/vehicles): its cars, and the number of the last page. */
@@ -433,12 +443,15 @@ export function readList(html: string): { cars: MhListed[]; lastPage: number } {
     const facts = factsOf(o, id, o.permalink);
     const file = str(o.featured_image);
     const photos = facts.photos.length || !file || !PHOTO_FILE.test(file) ? facts.photos : [PHOTOS + file];
+    const said = [str(o.v_status), str(o.vehicle_auction_status)];
     cars.set(id, {
       id,
       permalink: o.permalink,
       saleDay,
       car: { ...facts, saleDay, step: facts.step ?? num(o.display_bid_increment) ?? STEP, photos, listed: true },
       abroad: soldAbroad(o),
+      waits: said.some(waitsBy),
+      state: `${said.find((x) => x !== null) ?? '?'} ${num(o.vehicle_status) ?? '?'}/${num(o.is_in_live) ?? '?'}`.slice(0, 40),
     });
   }
   const pages = [...html.matchAll(/href="\/vehicles\/page\/(\d+)"/g)].map((m) => Number(m[1]));
@@ -501,10 +514,16 @@ export interface MhOptions {
   listEveryH?: number;
   /** The car lists are read again whatever the time of the last reading. */
   lists?: boolean;
+  /** Nothing but the car lists is read. */
+  listsOnly?: boolean;
   /** Car pages read at most. */
   limit?: number;
   /** The lists were read, and changed the cars of the sales: the pages, read next, take minutes. */
   onFiled?: () => void;
+  /** What a whole reading of the lists says of a sale (mhturns.ts turnsAfter): it is over since then (UTC), or cars had their turn after that. */
+  onTurns?: (sale: number, says: 'over' | 'on', since: string) => void;
+  /** Filled with the page of the lists each car stands on, by their last whole reading (stillWaiting). */
+  where?: Map<number, number>;
   say?: (msg: string) => void;
   stopping?: () => boolean;
 }
@@ -514,39 +533,71 @@ export const dubaiDay = (d: Date) => new Date(d.getTime() + 4 * 3_600_000).toISO
 
 /**
  * Whether the car lists are to be read again at `now` (ms), last read at `last`: after `everyMs`; and around each sale in the
- * UAE, once just before it starts, then again and again while it runs, as Marhaba goes on putting cars in it.
+ * UAE, once just before it starts, then again and again while it runs, as Marhaba goes on putting cars in it, and to know when it is
+ * over: past the end announced too, as long as cars come up. Once more a little after it was seen to end, in case it goes on, then for a
+ * while if cars still wait there. `turns`, `ends`: what is known of that, by sale (store.ts mhTurns, hallEnds).
  */
-export function listsDue(last: string | null, sales: Pick<MhSale, 'startsAt' | 'endsAt' | 'abroad'>[], now: number, everyMs = Number.POSITIVE_INFINITY): boolean {
+export function listsDue(
+  last: string | null,
+  sales: Pick<MhSale, 'id' | 'startsAt' | 'endsAt' | 'abroad'>[],
+  now: number,
+  everyMs = Number.POSITIVE_INFINITY,
+  { turns, ends }: { turns?: Map<number, MhTurns>; ends?: Map<number, string> } = {},
+): boolean {
   const read = last ? Date.parse(last) : 0;
   if (now - read >= everyMs) return true;
   return sales.some((s) => {
     if (!s.startsAt || s.abroad) return false;
     const starts = Date.parse(s.startsAt);
     if (now < starts) return now >= starts - BEFORE_MS && read < starts - BEFORE_MS;
-    return now < Date.parse(mhSaleEnd(s, s.startsAt)) && now - read >= DURING_MS;
+    const seen = turns?.get(s.id);
+    const over = Date.parse(ends?.get(s.id) ?? '');
+    if (over <= now)
+      return !!seen && now < over + STILL_MS && now - Math.max(read, over) >= DURING_MS && (read < over + DURING_MS || seen.waiting.length > 0);
+    return (now < Date.parse(mhSaleEnd(s, s.startsAt)) || stillOn(seen, now)) && now - read >= DURING_MS;
   });
 }
 
+const listUrl = (page: number) => (page === 1 ? `${MH_BASE}/vehicles` : `${MH_BASE}/vehicles/page/${page}`);
+
+/** A reading of the car lists. */
+interface MhLists {
+  cars: MhListed[];
+  /** The page each stands on. */
+  where: Map<number, number>;
+  /** Pages read; some came without any car (`holes`). */
+  pages: number;
+  holes: boolean;
+  /** Every page was read, to the last one. */
+  complete: boolean;
+}
+
 /** Reads Marhaba's car lists, page after page, until the last one: the cars on offer, and the day of their sale. */
-async function readLists(maxPages: number, stopping: () => boolean): Promise<{ cars: MhListed[]; pages: number; complete: boolean }> {
+async function readLists(maxPages: number, stopping: () => boolean): Promise<MhLists> {
   const cars = new Map<number, MhListed>();
+  const where = new Map<number, number>();
   let last = 1;
   let pages = 0;
   let empty = 0;
+  let holes = false;
   let complete = true;
-  const got = (whole: boolean) => ({ cars: [...cars.values()], pages, complete: whole });
+  const got = (whole: boolean) => ({ cars: [...cars.values()], where, pages, holes, complete: whole });
   for (let n = 1; n <= Math.min(last, maxPages); n++) {
     if (stopping()) return got(false);
-    const page = await getText(n === 1 ? `${MH_BASE}/vehicles` : `${MH_BASE}/vehicles/page/${n}`);
+    const page = await getText(listUrl(n));
     pages += 1;
     if (!page.data) return got(false);
     const list = readList(page.data);
     last = Math.max(last, list.lastPage);
     if (list.cars.length) {
-      for (const c of list.cars) cars.set(c.id, c);
+      for (const c of list.cars) {
+        cars.set(c.id, c);
+        where.set(c.id, n);
+      }
       empty = 0;
       continue;
     }
+    holes = true;
     // The last pages are empty when the lists grew shorter while they were read. Any other came empty by mistake: the next
     // ones are read all the same, and the cars it should show do not count as having left the lists.
     if (n >= last - 1 && n > 1) continue;
@@ -555,6 +606,28 @@ async function readLists(maxPages: number, stopping: () => boolean): Promise<{ c
     if (empty === EMPTY_MOST) break;
   }
   return got(complete && last <= maxPages);
+}
+
+/**
+ * Whether one of these cars still waits for its turn, by the pages of the lists they stood on (`where`), those that had the most of them
+ * first: the first one that waits is enough. Null when a page did not come, or when nobody knows where they stood.
+ */
+export async function stillWaiting(cars: number[], where: Map<number, number>, stopping: () => boolean = () => false): Promise<boolean | null> {
+  const those = new Set(cars);
+  const pages = new Map<number, number>();
+  for (const id of cars) {
+    const page = where.get(id);
+    if (page !== undefined) pages.set(page, (pages.get(page) ?? 0) + 1);
+  }
+  if (!pages.size) return null;
+  for (const [n] of [...pages].sort((a, b) => b[1] - a[1] || a[0] - b[0])) {
+    if (stopping()) return null;
+    const page = await getText(listUrl(n));
+    const shown = page.data ? readList(page.data).cars : [];
+    if (!shown.length) return null;
+    if (shown.some((c) => c.waits && those.has(c.id))) return true;
+  }
+  return false;
 }
 
 /** UTC ms: when the sale a car is in begins: that sale's start, else the car's own day and time. */
@@ -635,6 +708,61 @@ function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull
 }
 
 /**
+ * What a whole reading of the lists says of the sales under way, or about to start: which of their cars wait for their turn, and whether the
+ * sale is over (mhturns.ts). A car nothing places in one of the sales of its day counts in each. One that waited, and that is nowhere now,
+ * waits still when a page came empty: that may be its own.
+ */
+function followTurns(store: Store, { cars, holes }: MhLists, at: string, o: MhOptions): void {
+  const t = Date.parse(at);
+  const shown = new Set(cars.map((l) => l.id));
+  const known = store.mhKnown();
+  const before = store.mhTurns();
+  const ends = store.hallEnds('mh');
+  for (const s of store.mhSales()) {
+    if (!s.startsAt || s.abroad || t < Date.parse(s.startsAt) - ROOM_OPENS_MS) continue;
+    if (t > Math.max(mhSaleOver(s, s.startsAt), Date.parse(ends.get(s.id) ?? '') || 0)) continue;
+    const day = dubaiDay(new Date(s.startsAt));
+    const its = cars.filter((l) => {
+      if (l.saleDay !== day || l.abroad) return false;
+      const k = known.get(l.id);
+      return k?.saleDay !== day || k.saleId === null || k.saleId === s.id;
+    });
+    const states = new Map<string, number>();
+    for (const l of its) states.set(l.state, (states.get(l.state) ?? 0) + 1);
+    const said = [...states].sort((a, b) => b[1] - a[1]).slice(0, 6);
+    o.say?.(`marhaba: sale ${s.id}, by the lists: ${its.filter((l) => l.waits).length} of ${its.length} cars wait for their turn (${said.map(([state, n]) => `${state}: ${n}`).join(', ')})`);
+    const was = before.get(s.id);
+    const hidden = holes ? (was?.waiting ?? []).flatMap((id) => (shown.has(id) ? [] : [{ id, waits: true }])) : [];
+    const read = turnsAfter(was, s, [...its, ...hidden], at);
+    if (!read) continue;
+    store.saveMhTurns(read.turns);
+    if (read.says) o.onTurns?.(s.id, read.says, read.since);
+  }
+}
+
+/** Reads the car lists: puts their cars in their sales, and says which of those sales are over. */
+async function pullLists(store: Store, o: MhOptions, res: MhPull, at: string): Promise<void> {
+  const t0 = Date.now();
+  const got = await readLists(config.mhListMaxPages, o.stopping ?? (() => false));
+  if (got.cars.length) {
+    const saved = store.saveMhList(got.cars, at, got.complete);
+    res.listLeft = saved.left;
+    if (fileListed(store, got.cars, at, res)) o.onFiled?.();
+  }
+  store.logMhListRead(at, got.pages, got.cars.length, got.complete, Date.now() - t0);
+  res.listPages = got.pages;
+  res.listCars = got.cars.length;
+  o.say?.(`marhaba: car lists read, ${got.pages} pages, ${got.cars.length} cars${got.complete ? '' : ' (not to the end)'}`);
+  // Only the whole lists say that no car waits any more.
+  if (!got.complete) return;
+  if (o.where) {
+    o.where.clear();
+    for (const [id, page] of got.where) o.where.set(id, page);
+  }
+  followTurns(store, got, at, o);
+}
+
+/**
  * The live room of a sale shows these cars to come: puts in it those known in another one, or in none. A car leaves its price
  * behind, that of another day. Gives how many were put there, and the numbers of the cars Raynlens does not know at all, which
  * Marhaba has just added: its lists may show them.
@@ -698,6 +826,10 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     runListsLinked: 0,
     runLists: 0,
   };
+  if (o.listsOnly) {
+    await pullLists(store, o, res, iso());
+    return res;
+  }
 
   const index = await getText(`${MH_BASE}/sitemap.xml`);
   const maps = readSitemap(index.data ?? '').map((x) => x.url);
@@ -772,21 +904,9 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     if (list.shape.length) say(`marhaba: that list is written in a way that is not known: ${list.shape.join(' // ')}`);
   }
 
-  // The car lists, when they are due: the cars on offer, and the day of their sale.
-  if (o.lists || listsDue(store.lastMhListReadAt(), store.mhSales(), now().getTime(), listEveryMs)) {
-    const t0 = Date.now();
-    const at = iso();
-    const got = await readLists(config.mhListMaxPages, stopping);
-    if (got.cars.length) {
-      const saved = store.saveMhList(got.cars, at, got.complete);
-      res.listLeft = saved.left;
-      if (fileListed(store, got.cars, at, res)) o.onFiled?.();
-    }
-    store.logMhListRead(at, got.pages, got.cars.length, got.complete, Date.now() - t0);
-    res.listPages = got.pages;
-    res.listCars = got.cars.length;
-    say(`marhaba: car lists read, ${got.pages} pages, ${got.cars.length} cars${got.complete ? '' : ' (not to the end)'}`);
-  }
+  // The car lists, when they are due: the cars on offer, the day of their sale, and which of them wait for their turn there.
+  const seen = { turns: store.mhTurns(), ends: store.hallEnds('mh') };
+  if (o.lists || listsDue(store.lastMhListReadAt(), store.mhSales(), now().getTime(), listEveryMs, seen)) await pullLists(store, o, res, iso());
   if (stopping()) return res;
   const onList = store.mhList();
 

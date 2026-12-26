@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import type { MhOptions } from '../src/marhaba.ts';
 import type { SeenInHall } from '../src/view.ts';
 
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.MH_GAP_MS = '1';
 process.env.MH_PHOTO_GAP_MS = '1';
-const { dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCar, readList, readSale, readSitemap } = await import('../src/marhaba.ts');
+const { dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCar, readList, readSale, readSitemap, stillWaiting } = await import('../src/marhaba.ts');
 const { openStore } = await import('../src/store.ts');
 
 /** The page data as Next.js sends it: pieces of text pushed one by one. */
@@ -362,6 +363,21 @@ test('a page of the car lists gives each car’s address, its sale day and its o
   assert.deepEqual([list.cars[2]?.car.photos, list.cars[2]?.car.step], [[], 50], 'a photo by its plain file name only; the step it says');
   assert.equal(list.lastPage, 69);
   assert.doesNotMatch(JSON.stringify(list), /SECRET/);
+  assert.deepEqual(
+    readList(
+      listPage(
+        [
+          { permalink: '2016-nissan-rogue-12345', day: '2026-12-18', car: { v_status: 'Participating', vehicle_status: 1, is_in_live: 0 } },
+          { permalink: '2015-kia-optima-22222', day: '2026-12-18', car: { v_status: null, vehicle_auction_status: 'Participating', vehicle_status: 1, is_in_live: 1 } },
+          { permalink: '2014-toyota-camry-23456', day: '2026-12-18', car: { vehicle_status: 0, is_in_live: 0 } },
+          { permalink: '2012-lexus-is-250-44444', day: '2026-12-18', car: { v_status: null } },
+        ],
+        1,
+      ),
+    ).cars.map((c) => [c.waits, c.state]),
+    [[true, 'Participating 1/0'], [true, 'Participating 1/1'], [false, 'Listed-Ready 0/0'], [false, '? ?/?']],
+    'whether it waits for its turn, and what the list says of that',
+  );
   assert.deepEqual(readList('<html>Not found</html>'), { cars: [], lastPage: 1 });
   assert.deepEqual(
     readList(listPage([{ permalink: 'kia-sorento-12349', day: '2026-12-20T00:00:00.000Z' }], 1)).cars.map((c) => [c.id, c.saleDay]),
@@ -372,7 +388,7 @@ test('a page of the car lists gives each car’s address, its sale day and its o
 test('the car lists are read every two hours, once more just before a sale in the UAE, and again and again while it runs', () => {
   const day = (time: string) => `2026-12-18T${time}:00.000Z`;
   const at = (time: string) => Date.parse(day(time));
-  const tonight = { startsAt: day('14:45'), endsAt: day('22:00'), abroad: false };
+  const tonight = { id: 1874, startsAt: day('14:45'), endsAt: day('22:00'), abroad: false };
   const due = (last: string | null, now: string, sales = [tonight], every?: number) => listsDue(last && day(last), sales, at(now), every);
   assert.equal(due(null, '10:00', [], 7_200_000), true, 'never read');
   assert.equal(due('08:30', '10:00', [], 7_200_000), false);
@@ -387,6 +403,25 @@ test('the car lists are read every two hours, once more just before a sale in th
   assert.equal(due('21:30', '22:00'), false, 'over, as its page announced');
   assert.equal(due('14:05', '14:20', [{ ...tonight, abroad: true }]), false, 'a sale in Oman');
   assert.equal(due('18:00', '22:30', [{ ...tonight, endsAt: null as unknown as string }]), true, 'eight hours when its page does not say');
+});
+
+test('the car lists are read past the end a sale announced while its cars still come up, and a little after it was seen to end', () => {
+  const day = (time: string) => `2026-12-18T${time}:00.000Z`;
+  const tonight = { id: 1874, startsAt: day('14:45'), endsAt: day('22:00'), abroad: false };
+  const due = (last: string, now: string, { waiting = [5, 6, 7], turned = true, moved = last, over }: { waiting?: number[]; turned?: boolean; moved?: string; over?: string } = {}) =>
+    listsDue(day(last), [tonight], Date.parse(day(now)), undefined, {
+      turns: new Map([[1874, { sale: 1874, at: day(last), waiting, most: 20, turned, movedAt: day(moved) }]]),
+      ends: new Map(over ? [[1874, day(over)]] : []),
+    });
+  assert.deepEqual([due('21:50', '22:14'), due('21:50', '22:15')], [false, true], 'cars wait, and others had their turn a moment ago');
+  assert.equal(due('22:15', '22:45', { moved: '21:10' }), false, 'nothing has moved for an hour and a half');
+  assert.equal(due('21:50', '22:15', { waiting: [] }), false);
+  assert.equal(due('21:50', '22:15', { turned: false }), false, 'that word was not seen to follow the turns');
+  // Seen to end at 18:00: once more twenty-five minutes later, then only if cars wait, for a while.
+  const over = { over: '18:00', waiting: [] };
+  assert.deepEqual([due('17:40', '18:10', over), due('17:40', '18:25', over), due('18:25', '18:50', over)], [false, true, false]);
+  assert.deepEqual([due('18:25', '18:50', { over: '18:00' }), due('19:05', '19:30', { over: '18:00' })], [true, false]);
+  assert.equal(due('19:00', '19:30', { over: '23:30' }), true, 'its end was put off: it goes on');
 });
 
 // ---------------------------------------------------------------- whole readings, against a stand-in of the site
@@ -439,7 +474,7 @@ function site(s: Site) {
 }
 
 /** Reads the stand-in site at a moment. */
-async function readAt(store: ReturnType<typeof openStore>, s: Site, when: string, more: { maxAgeH?: number } = {}) {
+async function readAt(store: ReturnType<typeof openStore>, s: Site, when: string, more: Omit<MhOptions, 'now'> = {}) {
   const real = globalThis.fetch;
   const one = site(s);
   globalThis.fetch = one.fetchStub;
@@ -739,6 +774,100 @@ test('a page of the lists that comes empty does not end them', async () => {
     // The last one: the lists grew shorter, and its car left them.
     const three = await read('2026-12-18T07:00:00Z', [4]);
     assert.deepEqual([three.res.listCars, three.res.listLeft, onList()], [6, 1, 6]);
+  } finally {
+    store.close();
+  }
+});
+
+test('the lists say which cars of a sale still wait for their turn, and that it is over once none does', async () => {
+  const store = openStore(':memory:');
+  const names = Array.from({ length: 8 }, (_, i) => `2016-nissan-rogue-${12_341 + i}`);
+  const said: [number, string, string][] = [];
+  const log: string[] = [];
+  const where = new Map<number, number>();
+  /** The site while the cars from the nth on wait for their turn; `files`: pages that come empty. */
+  const shown = (from: number, files?: Site['files']): Site => ({
+    cars: {},
+    list: names.map((permalink, i) => ({ permalink, day: '2026-12-18', car: { ...LISTED, ...(i + 1 >= from && { v_status: 'Participating', vehicle_status: 1, is_in_live: 1 }) } })),
+    sales: SALES,
+    files,
+  });
+  const read = async (time: string, from: number, more: Omit<MhOptions, 'now'> = {}, files?: Site['files']) => {
+    said.length = 0;
+    const got = await readAt(store, shown(from, files), `2026-12-18T${time}:00Z`, { onTurns: (...x) => void said.push(x), say: (m) => void log.push(m), where, ...more });
+    return { ...got, said: said.map(([sale, says, since]) => `${sale} ${says} ${since.slice(11, 16)}`) };
+  };
+  /** Whether some of these cars wait, by the pages they were on, and what was read for it. */
+  const look = async (from: number, cars: number[], files?: Site['files']) => {
+    const real = globalThis.fetch;
+    const one = site(shown(from, files));
+    globalThis.fetch = one.fetchStub;
+    try {
+      return [await stillWaiting(cars, where), one.seen.map((u) => u.slice(`${B}/vehicles`.length))];
+    } finally {
+      globalThis.fetch = real;
+    }
+  };
+  const id = (n: number) => 12_340 + n;
+  try {
+    assert.deepEqual((await read('10:00', 99)).said, []);
+    assert.equal(store.mhTurns().size, 0, 'nobody waits yet, long before the sale');
+    assert.deepEqual((await read('14:20', 1)).said, []);
+    assert.deepEqual(store.mhTurns().get(1874), { sale: 1874, at: '2026-12-18T14:20:00.000Z', waiting: names.map((_, i) => id(i + 1)), most: 8, turned: false, movedAt: '2026-12-18T14:20:00.000Z' });
+    assert.ok(log.includes('marhaba: sale 1874, by the lists: 8 of 8 cars wait for their turn (Participating 1/1: 8)'));
+    assert.deepEqual([where.get(id(1)), where.get(id(8))], [1, 4], 'where each stands');
+    const two = await read('14:46', 5);
+    assert.deepEqual(two.said, ['1874 on 14:20']);
+    assert.ok(log.includes('marhaba: sale 1874, by the lists: 4 of 8 cars wait for their turn (Listed-Ready ?/?: 4, Participating 1/1: 4)'));
+
+    // Between two readings: the page with the most of them first, the first car that waits being enough.
+    assert.deepEqual(await look(5, [id(5), id(6), id(7)]), [true, ['/page/3']]);
+    assert.deepEqual(await look(7, [id(5), id(6), id(7)]), [true, ['/page/3', '/page/4']]);
+    assert.deepEqual(await look(99, [id(5), id(6), id(7)]), [false, ['/page/3', '/page/4']]);
+    assert.deepEqual(await look(8, [id(5), id(6), id(7)]), [false, ['/page/3', '/page/4']], 'one that waits there, but not one of these');
+    assert.deepEqual(await look(99, [id(5), id(7)], { [`${B}/vehicles/page/4`]: listPage([], 4) }), [null, ['/page/3', '/page/4']], 'a page that comes empty says nothing');
+    assert.deepEqual(await look(5, [99999]), [null, []], 'nobody knows where it stands');
+
+    // A page comes empty: these are not the whole lists; or it is one of the last, which may have none any more, and the cars seen there
+    // wait still.
+    const empty = (n: number) => ({ [`${B}/vehicles/page/${n}`]: listPage([], 4) });
+    const part = await read('15:12', 99, {}, empty(2));
+    assert.deepEqual([part.res.listPages, part.said, store.mhTurns().get(1874)?.waiting.length], [4, [], 4]);
+    const end = await read('15:20', 99, { lists: true }, empty(3));
+    assert.deepEqual([end.res.listPages, end.said, store.mhTurns().get(1874)?.waiting], [4, [], [id(5), id(6)]]);
+    // The lists alone are read, and the sale is over.
+    const over = await read('15:30', 99, { listsOnly: true });
+    assert.deepEqual([over.seen.length, over.res.listPages, over.said], [4, 4, ['1874 over 15:30']]);
+    assert.deepEqual(store.mhTurns().get(1874)?.waiting, []);
+    // Long after it, nothing more is said of it.
+    assert.deepEqual((await read('23:55', 5, { lists: true })).said, ['1874 on 15:30'], 'within two hours of the end its page announced');
+    assert.deepEqual((await read('23:59', 99, { lists: true })).said, ['1874 over 23:59']);
+  } finally {
+    store.close();
+  }
+});
+
+test('a sale in Oman, and a car of another sale of the same day, do not count among those that wait', async () => {
+  const store = openStore(':memory:');
+  const cars = ['2016-nissan-rogue-12345', '2014-toyota-camry-23456', '2015-kia-optima-22222'];
+  const waits = { ...LISTED, v_status: 'Participating', vehicle_status: 1, is_in_live: 1 };
+  const sales = { ...SALES, 1876: salePage('<span>Fri, 18 Dec 2026</span><span>07:00 PM (UAE)</span>', '{"totalCount":40,"initialData":[]}') };
+  try {
+    await readAt(
+      store,
+      {
+        cars: { [cars[0]!]: { html: page(cars[0]!) }, [cars[1]!]: { html: page(cars[1]!, { auction_index: 1876 }) } },
+        list: [...cars.map((permalink) => ({ permalink, day: '2026-12-18', car: waits })), { permalink: '2012-lexus-is-250-44444', day: '2026-12-18', car: { ...waits, market_region: 'Oman' } }],
+        sales,
+      },
+      '2026-12-18T10:00:00Z',
+      { lists: true },
+    );
+    const known = store.mhKnown();
+    assert.deepEqual([known.get(12345)?.saleId, known.get(23456)?.saleId], [1874, 1876]);
+    await readAt(store, { cars: {}, list: [...cars.map((permalink) => ({ permalink, day: '2026-12-18', car: waits })), { permalink: '2012-lexus-is-250-44444', day: '2026-12-18', car: { ...waits, market_region: 'Oman' } }], sales }, '2026-12-18T14:20:00Z', { lists: true });
+    // The one nobody knows the sale of counts in both.
+    assert.deepEqual([...store.mhTurns()].map(([sale, t]) => [sale, t.waiting]), [[1874, [12345, 22222]], [1876, [22222, 23456]]]);
   } finally {
     store.close();
   }

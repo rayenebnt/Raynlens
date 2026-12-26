@@ -42,13 +42,22 @@ export function mhSaleIdOf(url: string | null | undefined): number | null {
 
 /** Marhaba's live room: /auctions/live/join, and the room it leads to, /auctions/live/join/<the room's own id>, in
  *  English or Arabic. Its page shows each sale under way: the car on the block and the highest bid. */
-const ROOM_PATH = /^(?:\/ar)?\/auctions\/live\/join(?:\/[0-9a-f]{8,40})?\/?$/i;
+const ROOM_PATH = /^(?:\/ar)?\/auctions\/live\/join(?:\/([0-9a-f]{8,40}))?\/?$/i;
 
-export function isMhRoom(url: string | null | undefined): boolean {
-  if (!isMhUrl(url)) return false;
+/** What an address says of the live room it opens: its number, null on the page that leads to the rooms. Null for another page. */
+function roomOf(url: string | null | undefined): { id: string | null } | null {
+  if (!isMhUrl(url)) return null;
   try {
-    return ROOM_PATH.test(new URL(url).pathname);
+    const m = ROOM_PATH.exec(new URL(url).pathname);
+    return m && { id: m[1] ?? null };
   } catch {
-    return false;
+    return null;
   }
+}
+export const isMhRoom = (url: string | null | undefined): boolean => roomOf(url) !== null;
+
+/** The number of the room an address opens; null when it gives none. */
+export function mhRoomOf(url: string | null | undefined): string | null {
+  const id = roomOf(url)?.id ?? null;
+  return id !== null && /^[0-9a-f]{24}$/.test(id) ? id : null;
 }

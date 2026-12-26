@@ -187,7 +187,11 @@ export interface AqCalendar {
 
 /** The hour its sales start at, in both yards, whenever its pages have said one: what a day of its calendar alone is taken for. */
 export const AQ_HOUR = '17:15';
-const dayIn = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null);
+/** A day there is, "2027-01-14". */
+const dayIn = (v: unknown): string | null => {
+  const at = typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? Date.parse(v) : NaN;
+  return !Number.isNaN(at) && new Date(at).toISOString().startsWith(v as string) ? (v as string) : null;
+};
 
 /** The calendar the extension sent; null when it is not one, or tells of days too far from now. */
 export function aqCalendarOf(data: unknown, now = Date.now()): AqCalendar | null {
@@ -203,6 +207,27 @@ export function aqCalendarOf(data: unknown, now = Date.now()): AqCalendar | null
     sales.set(day, { day, place: words(s.place, 60), time: typeof s.time === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s.time) ? s.time : null });
   }
   return { from, to, sales: [...sales.values()].sort((a, b) => a.day.localeCompare(b.day)) };
+}
+
+/** The number of a sale's live room, which is in the address of its page, by the sale's day in the Emirates. */
+export interface AqRoom {
+  day: string;
+  room: string;
+}
+
+/** The rooms of its sales, as the extension reads them on a list of its cars; null when these are none. A day with two of them gives
+ *  none: which one is its sale's is not known. */
+export function aqRoomsOf(data: unknown, now = Date.now()): AqRoom[] | null {
+  const { rooms } = (data ?? {}) as { rooms?: unknown };
+  if (!Array.isArray(rooms) || rooms.length > 100) return null;
+  const [from, to] = [dubaiDay(new Date(now - 86_400_000)), dubaiDay(new Date(now + SOON_MS))];
+  const days = new Map<string, Set<string>>();
+  for (const v of rooms as unknown[]) {
+    const s = (v ?? {}) as Record<string, unknown>;
+    const day = dayIn(s.day);
+    if (day && day >= from && day <= to && typeof s.room === 'string' && /^[0-9a-f]{24}$/.test(s.room)) days.set(day, (days.get(day) ?? new Set()).add(s.room));
+  }
+  return [...days].flatMap(([day, those]) => (those.size === 1 ? [{ day, room: [...those][0]! }] : []));
 }
 
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');

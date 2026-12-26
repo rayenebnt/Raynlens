@@ -76,6 +76,8 @@ const engine = config.collect
         resale: () => feed.refresh(true),
         averages: () => feed.refresh(true),
         marhaba: () => feed.refresh(),
+        // By its lists, a sale is over, or goes on.
+        marhabaTurns: (sale, says, since) => halls.turns(sale, says, since),
         wataneya: () => feed.refresh(),
         closes: () => feed.refresh(),
         awBid: () => feed.awBid(),

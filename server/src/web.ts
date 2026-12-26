@@ -14,15 +14,17 @@
 //                          that code
 //   /api/hall              (POST) the car on the block of a sale in the hall, its photo, the highest bid on it and the hall's
 //                          light, as the extension reads them in the live room its visitor has open, sent with that code:
-//                          told at once to all who follow (/api/live)
+//                          told at once to all who follow (/api/live); the number of that room, which is in its address; and
+//                          that the sale has ended, once its page says so
 //   /api/hall              (GET) the last bids seen in the halls, on the cars that came up these last minutes, for the box of
 //                          the extension on a car's own page: one list, the same for all
 //   /api/passing           the cars about to come up in the sales in the hall under way, and all those still to come there, for
 //                          the extension to say when one its reader follows is near: the same for all
-//   /api/sales             the sales in the hall to come and under way, for the extension to say when one starts: the same
-//                          for all
+//   /api/sales             the sales in the hall to come and under way, for the extension to say when one starts, and lead to
+//                          the live room of Al Qaryah's: the same for all
 //   /api/sales             (POST) the sales Al Qaryah's calendar announces, as the extension reads them on that page when its
-//                          visitor opens it, sent with that code: shown on the site before any of their cars is known
+//                          visitor opens it, sent with that code: shown on the site before any of their cars is known; or the
+//                          numbers of their live rooms, which its lists of cars give
 //   /api/listings          (POST) the ads of a page of dubizzle or YallaMotor, as the extension reads them on the page its
 //                          visitor has open, sent with that code: kept as cars to compare with (ads.ts)
 //   /api/wanted            the models to look at first there, for the most cars of the sale to have a price, then the pages
@@ -43,7 +45,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { brotliCompress, brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { adsOf } from '../../collector/src/ads.ts';
-import { aqCalendarOf, aqCarsOf, aqPhotoOdd } from '../../collector/src/alqaryah.ts';
+import { aqCalendarOf, aqCarsOf, aqPhotoOdd, aqRoomsOf } from '../../collector/src/alqaryah.ts';
 import { plCarsOf } from '../../collector/src/plc.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { packed, type PackedLots } from '../../prototype/src/lib/light.ts';
@@ -393,12 +395,23 @@ export function createWeb(o: WebOptions) {
       // Not JSON: nothing said.
     }
     if (!said) return json(req, res, 400, { error: 'body' });
-    json(req, res, 200, { taken: o.halls.report(said.house, said.blocks, said.page) });
+    json(req, res, 200, { taken: said.ended ? o.halls.finished(said.house, said.page, said.ended, said.room) : o.halls.report(said.house, said.blocks, said.page, said.room) });
+  }
+
+  /** The sales in the hall to come and under way, with the number of its live room for one of Al Qaryah whose number is known. */
+  function hallSales(req: IncomingMessage, res: ServerResponse) {
+    const rooms = o.halls?.rooms() ?? {};
+    const sales = o.feed.hallSales().map((s) => {
+      const room = rooms[`${s.house}-${s.id}`];
+      return room === undefined ? s : { ...s, room };
+    });
+    json(req, res, 200, { sales });
   }
 
   /**
    * The calendar of Al Qaryah, as the extension of someone who has it open reads it: the sales it announces, their day and
-   * their yard. Taken only from those who have the site's access code: everyone sees them.
+   * their yard; or the numbers of the live rooms of its sales, as a list of its cars gives them. Taken only from those who have the
+   * site's access code: everyone sees them.
    */
   async function calendarSaid(req: IncomingMessage, res: ServerResponse) {
     const no = (status: number, error: string) => {
@@ -410,14 +423,18 @@ export function createWeb(o: WebOptions) {
     const body = Number(req.headers['content-length'] ?? 0) > CALENDAR_BYTES ? null : await bodyOf(req, CALENDAR_BYTES);
     if (!body) return no(413, 'too_large');
     let said: ReturnType<typeof aqCalendarOf> = null;
+    let rooms: ReturnType<typeof aqRoomsOf> = null;
     try {
-      said = aqCalendarOf(JSON.parse(body.toString('utf8')));
+      const data: unknown = JSON.parse(body.toString('utf8'));
+      said = aqCalendarOf(data);
+      rooms = said ? null : aqRoomsOf(data);
     } catch {
       // Not JSON: nothing said.
     }
-    if (!said) return json(req, res, 400, { error: 'body' });
-    o.feed.announce(said);
-    json(req, res, 200, { kept: said.sales.length });
+    if (!said && !rooms) return json(req, res, 400, { error: 'body' });
+    if (said) o.feed.announce(said);
+    if (rooms) o.halls?.roomed(rooms);
+    json(req, res, 200, { kept: (said?.sales ?? rooms!).length });
   }
 
   /**
@@ -483,8 +500,8 @@ export function createWeb(o: WebOptions) {
       if (!res.writableEnded) res.write(text);
     };
     const status = () => write(`event: status\ndata: ${JSON.stringify(o.status())}\n\n`);
-    // Where the sales in the hall stand: all of them each time, first of all to who just came.
-    const halls = (now: HallNow[]) => write(`event: halls\ndata: ${JSON.stringify({ halls: now })}\n\n`);
+    // Where the sales in the hall stand, and the numbers of Al Qaryah's rooms: all of them each time, first of all to who just came.
+    const halls = (now: HallNow[]) => write(`event: halls\ndata: ${JSON.stringify({ halls: now, rooms: o.halls!.rooms() })}\n\n`);
     // Who follows: with accounts, a viewer without a paid plan gets the changes without the figures (src/access.ts).
     let viewer = acc ? acc.routes.viewerOf(req, url) : null;
     const locked = () => acc !== null && viewer !== null && !viewer.full;
@@ -669,7 +686,7 @@ export function createWeb(o: WebOptions) {
     if (p === '/api/live') return live(req, res, url);
     if (p === '/api/hall') return hallBids(req, res);
     if (p === '/api/passing') return passing(req, res, url);
-    if (p === '/api/sales') return json(req, res, 200, { sales: o.feed.hallSales() });
+    if (p === '/api/sales') return hallSales(req, res);
     if (p === '/api/wanted') return json(req, res, 200, o.feed.wanted());
     if (p === '/api/repair-prices') return smallJson(req, res, o.feed.snapshot().repairPrices);
     if (p === '/api/status') return json(req, res, 200, o.status());

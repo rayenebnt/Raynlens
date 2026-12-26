@@ -1,9 +1,13 @@
 // Where each sale in the hall stands (lib/hall-now.ts), for the pages that follow it.
 
 import { useSyncExternalStore } from 'react';
-import { allHalls, onHalls, type Halls } from './hall-now';
+import type { House } from './car';
+import { allHalls, allRooms, onHalls, type Halls } from './hall-now';
 
 export { blockId, hallNow, lanesNow, otherName, pauseNow, placeOf, rankOf, reachedBy, saleLanes, SOON_CARS, type HallNow, type HallOther, type HallPause, type Halls, type Place } from './hall-now';
 
 /** Every sale in the hall under way that a room was seen for; the page draws again as soon as one goes on. */
 export const useHalls = (): Halls => useSyncExternalStore(onHalls, allHalls);
+
+/** The number of a sale's live room (extension/way.ts); null while it is not known. */
+export const useRoom = (house: House, sale: number): string | null => useSyncExternalStore(onHalls, allRooms)[`${house}-${sale}`] ?? null;

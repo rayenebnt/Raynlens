@@ -15,11 +15,11 @@ export const EN_RM = {
   // its first line
   'rm.cars': '{n|one:# car|other:# cars}',
   'rm.since': 'Since {time}, UAE time',
-  // then what a click opens: Marhaba's live room, or Al Qaryah's site, whose menu (in English) leads to its own
-  'rm.goMh': 'Click to open the live room, then leave the page open.',
-  'rm.goAq': 'Click to open the site, then “Auctions” and “Join Live Auction”. Leave the room open.',
-  'rm.openMh': 'Open the live room',
-  'rm.openAq': 'Open the site',
+  // then what a click opens: the live room, or Al Qaryah's sales while the number of the room is not known (extension/way.ts)
+  'rm.goRoom': 'Click to open the live room, then leave the page open.',
+  'rm.goSite': 'Click to open the site, then its green “Join Auction” button. Leave the room open.',
+  'rm.openRoom': 'Open the live room',
+  'rm.openSite': 'Open the site',
   'rm.sampleT': 'Example · {title}',
   // the side panel
   'rm.t': 'Hall sale reminder',
@@ -39,7 +39,7 @@ export const EN_RM = {
   'ps.paused': 'The sale is paused.',
   'ps.pausedAt': 'The sale is paused, it resumes around {time}.',
   'ps.car': 'See the analysis',
-  // nobody has the live room of its sale open; what a click opens (rm.goMh, rm.goAq) follows
+  // nobody has the live room of its sale open; what a click opens (rm.goRoom, rm.goSite) follows
   'ps.room': '{house}: open the live room',
   'ps.roomLane': '{house}: open lane {lane}',
   'ps.roomD': 'No alert without it: {n|one:one car you follow is|other:# cars you follow are} still to come.',

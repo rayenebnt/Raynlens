@@ -8,8 +8,8 @@ const ORIGINS = [AQ_ORIGIN, 'https://www.alqaryahauction.com'];
 export const AQ_PAGES = ORIGINS.map((o) => `${o}/*`);
 /** Where to start on the site: its cars on offer. */
 export const AQ_CARS = `${AQ_ORIGIN}/vehicle`;
-/** Its sales: the way to its live room, whose own address names the sale by an id nobody knows in advance (isAqRoom). The menu
- *  of the site leads there while a sale is under way: « Auctions », « Join Live Auction », then the lane. */
+/** Its sales: the way to a live room whose number is not known yet (aqRoom). The green button of the sale under way leads there:
+ *  « Join Auction ». */
 export const AQ_AUCTIONS = `${AQ_ORIGIN}/auctions`;
 /** Its calendar of the sales to come, whose address the site spells so. */
 export const AQ_CALENDAR = `${AQ_ORIGIN}/auction-calender`;
@@ -38,15 +38,25 @@ export function aqPageOf(url: string | null | undefined): AqPage | null {
     const m = CAR_PATH.exec(u.pathname);
     if (!m) return null;
     const words = (s: string) => decodeURIComponent(s).replace(/-+/g, ' ').trim();
-    return { id: m[4].toLowerCase(), make: words(m[1]), model: words(m[2]), year: m[3] ? Number(m[3]) : null, url: u.origin + u.pathname };
+    return { id: m[4]!.toLowerCase(), make: words(m[1]!), model: words(m[2]!), year: m[3] ? Number(m[3]) : null, url: u.origin + u.pathname };
   } catch {
     return null;
   }
 }
 
 /** Its live room: /auction-join, for a sale and one of its lanes (?id=…&lane=…). Its page shows the car on the block and the
- *  highest bid. */
+ *  highest bid. The sale goes there by a number of the site's own, which its lists of cars give before the sale (aq-days.ts
+ *  roomsIn), and the address of the room to whoever is in it. */
 const ROOM_PATH = /^(?:\/ar)?\/auction-join\/?$/i;
+
+/** The address of the room of that number, on the lane named, else on the first: that of a sale which has only one. */
+export const aqRoom = (room: string, lane: string | null) => `${AQ_ORIGIN}/auction-join?id=${room}&lane=lane-${lane ?? 'a'}`;
+
+/** The number of the room an address opens; null when it gives none. */
+export function aqRoomOf(url: string | null | undefined): string | null {
+  const id = isAqRoom(url) ? new URL(url!).searchParams.get('id') : null;
+  return id !== null && /^[0-9a-f]{24}$/.test(id) ? id : null;
+}
 
 export function isAqRoom(url: string | null | undefined): boolean {
   if (!isAqUrl(url)) return false;
@@ -75,7 +85,7 @@ export function isAqCalendar(url: string | null | undefined): boolean {
 const PHOTO = /^https:\/\/(?!(?:www\.)?alqaryahauction\.com\/)[^\s"'<>\\]{1,400}$/i;
 export const isAqPhoto = (url: unknown): url is string => typeof url === 'string' && PHOTO.test(url) && !/\/default[^/]*$/i.test(url);
 /** The photo an image shows, or will once it is loaded: the site just gave it its address. Null when it is another picture. */
-export const aqPhotoOf = (image: HTMLImageElement): string | null => [image.currentSrc, image.src].find(isAqPhoto) ?? null;
+export const aqPhotoOf = (image: { currentSrc: string; src: string }): string | null => [image.currentSrc, image.src].find(isAqPhoto) ?? null;
 
 /** The most cars asked for at once: the whole of a large sale. */
 export const MOST_CARS = 600;

@@ -1,39 +1,59 @@
-import { AQ_AUCTIONS } from '../extension/aq';
-import { MH_ROOM } from '../extension/mh';
+import { isStraight, wayTo } from '../extension/way';
 import { cx, useApp } from '../lib/app';
-import type { House } from '../lib/data';
+import { inLane } from '../lib/block';
+import type { Car, House } from '../lib/data';
+import { saleLanes, useHalls, useRoom } from '../lib/halls';
 import { houseShort } from '../lib/house';
 import { Icon } from './bits';
 
 // The way from Raynlens to the live room of a sale in the hall under way, on its house's own site: the reader bids there, with
-// their account at that house. Marhaba's room has an address of its own. Al Qaryah's names the sale by an id nobody knows in
-// advance: the button opens the page its menu starts from, and the line under it says what to click there.
+// their account at that house. One click leads into the room itself (extension/way.ts), each lane of a sale on several at once by its
+// own button. While the number of a room of Al Qaryah is not known, it leads to the page of its sales, and the line under the button says
+// what to click there.
 
-/**
- * `main`: the first thing to do where it stands. `onGo`: in the extension's panel, which shows the room's tab when it is open
- * already; else a link, in a new tab.
- */
-export function JoinHall({ house, main = false, onGo }: { house: House; main?: boolean; onGo?: () => void }) {
+interface Props {
+  house: House;
+  /** The number of the sale (lib/car.ts Hall.id), and its cars, which say its lanes. */
+  sale: number;
+  cars: readonly Car[];
+  /** On the page of a car: its lane alone, once it is known. */
+  car?: Car;
+  /** The first thing to do where it stands. */
+  main?: boolean;
+  /** In the extension's panel, which shows the room's tab when it is open already; else a link, in a new tab. */
+  onGo?: (lane: string | null) => void;
+}
+
+export function JoinHall({ house, sale, cars, car, main = false, onGo }: Props) {
   const { t } = useApp();
+  const halls = useHalls();
+  const room = useRoom(house, sale);
+  const straight = isStraight(house, room);
+  const all = saleLanes(house, { id: sale }, cars, halls);
+  const its = all.filter((l) => car?.hall && inLane(car.hall, l));
+  const several = straight && all.length > 1;
+  const lanes = its.length ? its : several ? all : all.slice(0, 1);
   const look = cx('btn btn--sm', main ? 'btn--pri' : 'btn--line');
-  const said = (
-    <>
-      {t('hb.join')}
-      <Icon name="out" size={16} />
-    </>
-  );
   return (
     <div className="join">
-      {onGo ? (
-        <button type="button" className={look} onClick={onGo}>
-          {said}
-        </button>
-      ) : (
-        <a className={look} href={house === 'aq' ? AQ_AUCTIONS : MH_ROOM} target="_blank" rel="noopener noreferrer">
-          {said}
-        </a>
-      )}
-      <small>{t(house === 'aq' ? 'hb.joinAq' : 'hb.joinMh', { house: houseShort(house, t) })}</small>
+      {(lanes.length ? lanes : [{ lane: null }]).map(({ lane }) => {
+        const said = (
+          <>
+            {several && lane ? t('hb.joinLane', { lane: lane.toUpperCase() }) : t('hb.join')}
+            <Icon name="out" size={16} />
+          </>
+        );
+        return onGo ? (
+          <button key={lane} type="button" className={look} onClick={() => onGo(lane)}>
+            {said}
+          </button>
+        ) : (
+          <a key={lane} className={look} href={wayTo(house, room, lane)} target="_blank" rel="noopener noreferrer">
+            {said}
+          </a>
+        );
+      })}
+      <small>{t(straight ? 'hb.joinRoom' : 'hb.joinSite', { house: houseShort(house, t) })}</small>
     </div>
   );
 }

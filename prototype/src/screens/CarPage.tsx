@@ -64,7 +64,7 @@ export function CarPage({ id }: { id: string }) {
                 </span>
               </p>
             )}
-            <LiveBox car={car} />
+            <LiveBox car={car} join />
             <BuyBox car={car} />
             {valued ? <Verdict car={car} /> : atMax ? <NoBidVerdict car={atMax} /> : isUsual(car) ? <UsualVerdict car={car} /> : <NoValue car={car} />}
             <Actions car={car} />

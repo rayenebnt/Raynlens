@@ -4,8 +4,8 @@ import { saleKeyOf, type HallSales } from './lot';
 
 // The sale calendar, from the collected lots (again after each change): each house's days apart. On Emirates Auction,
 // the days lots close online; on Marhaba, the days of a live sale in the hall; on Al Wataneya, the days its vehicles
-// close. Each groups its cars: how many, the good deals among them (and those with no bid yet worth one), where they
-// are and when the first one closes or the sale starts.
+// close. Each groups its cars: how many, where they are and when the first one closes or the sale starts; then the good deals
+// still to be had among them (and those with no bid yet worth one).
 
 export interface Sale {
   /** The house and the day: one sale. */
@@ -24,9 +24,8 @@ export interface Sale {
   usual?: true;
   /** None: the house announces the sale, and Raynlens has none of its cars yet (ANNOUNCED). */
   cars: number;
-  /** Cars with a resale value, and the good deals among them. */
+  /** Cars with a resale value. */
   valued: number;
-  good: number;
   /** The emirates of its yards, most lots first (the site does not give every yard). */
   cities: City[];
 }
@@ -58,7 +57,6 @@ function saleOf(key: string, cars: Car[]): Sale {
     hall,
     cars: cars.length,
     valued: cars.filter((c) => c.resale !== null).length,
-    good: cars.filter((c) => c.band === 'good').length,
     cities: [...byCity].sort((a, b) => b[1] - a[1]).map(([c]) => c),
   };
 }
@@ -71,7 +69,7 @@ function announcedOf(house: House, s: HallSales['sales'][number]): Sale {
   // With no car to follow, nothing tells when it is over: as its house says, else with its day.
   const last = Math.max(at + DAY, s.endsAt ? Date.parse(s.endsAt) : 0);
   const hall = { id: s.id, at: first, branch: s.branch };
-  return { key: `${house}-${id}`, house, id, at, first, last, hall, ...(s.usual ? { usual: true } : {}), cars: 0, valued: 0, good: 0, cities: [] };
+  return { key: `${house}-${id}`, house, id, at, first, last, hall, ...(s.usual ? { usual: true } : {}), cars: 0, valued: 0, cities: [] };
 }
 
 const byKey = new Map<string, Car[]>();
@@ -107,6 +105,9 @@ afterChange(group);
 /** The cars of a sale. */
 export const carsOfSale = (s: Sale) => byKey.get(s.key) ?? [];
 
+/** The good deals of a sale that can still be had: while it goes on, not those that are closed or had their turn. */
+export const goodIn = (s: Sale, now: number) => carsOfSale(s).filter((c) => c.band === 'good' && isOpen(c, now)).length;
+
 /**
  * How many cars of a sale have no price yet, and so no verdict, but are worth a bid (lib/car.ts isNoBid) and can still
  * be bought. In a live sale, a few cars without a starting price say nothing of the others: counted when none has one (a bid
@@ -137,5 +138,5 @@ export function firstDay(now: number): { id: string; cars: number; good: number 
   const open = openSales(now);
   if (!open.length) return null;
   const day = open.filter((s) => s.id === open[0].id);
-  return { id: open[0].id, cars: day.reduce((n, s) => n + s.cars, 0), good: day.reduce((n, s) => n + s.good, 0) };
+  return { id: open[0].id, cars: day.reduce((n, s) => n + s.cars, 0), good: day.reduce((n, s) => n + goodIn(s, now), 0) };
 }

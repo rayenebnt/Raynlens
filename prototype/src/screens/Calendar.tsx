@@ -2,7 +2,7 @@ import { DATA_AT } from '../lib/data';
 import { useLive } from '../lib/live';
 import { cx, saleDayHref, useApp } from '../lib/app';
 import { branchText, houseName, houseShort } from '../lib/house';
-import { calendarSales, carsOfSale, dubaiMidnight, dubaiWeekday, isLiveSale, noonOf, toBid, type Sale } from '../lib/sales';
+import { calendarSales, carsOfSale, dubaiMidnight, dubaiWeekday, goodIn, isLiveSale, noonOf, toBid, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandIcon, Countdown, HouseMark, Icon, WayTags } from '../components/bits';
 import { dealsOf } from '../lib/gain';
@@ -27,7 +27,7 @@ const DAY = 86_400_000;
 export function Calendar() {
   const { t, f } = useApp();
   const live = useLive();
-  const now = useEvery(60_000);
+  const now = useEvery(15_000);
   const today = dubaiMidnight(now);
   const left = 6 - dubaiWeekday(now); // days left in this week, Monday to Sunday
   const sales = calendarSales(now);
@@ -168,7 +168,8 @@ function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; no
   // A sale in the hall: its branch, as the house names it; online lots: the emirates of their yards.
   const branch = hall && branchText(hall.branch, t);
   const where = branch ? [branch] : sale.cities.slice(0, 3).map((c) => t(`city.${c}`));
-  const worth = sale.good === 0 ? toBid(sale, now) : 0;
+  const good = goodIn(sale, now);
+  const worth = good === 0 ? toBid(sale, now) : 0;
   const usual = sale.usual && <span className="sl__k">{live ? t('cal.usualAt', { time: f.time(sale.first) }) : t('cal.usual')}</span>;
 
   return (
@@ -215,15 +216,15 @@ function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; no
           // the cars worth a bid.
           <p className="sl__score num">{t('t.calNoBid', { n: worth })}</p>
         ) : (
-          <p className={cx('sl__score num', sale.good > 0 && 'is-good')}>
-            {sale.good > 0 && <BandIcon band="good" />}
-            {t('cal.goodN', { n: sale.good })}
+          <p className={cx('sl__score num', good > 0 && 'is-good')}>
+            {good > 0 && <BandIcon band="good" />}
+            {t('cal.goodN', { n: good })}
           </p>
         )}
         <DayGain sale={sale} />
       </div>
       <div className="sl__act">
-        {live && hall && <JoinHall house={sale.house} main />}
+        {live && hall && <JoinHall house={sale.house} sale={hall.id} cars={carsOfSale(sale)} main />}
         {sale.cars ? (
           <a className={cx('btn btn--sm', live && !hall ? 'btn--pri' : 'btn--line')} href={saleDayHref(sale.id, sale.house)}>
             {t('cal.see', { n: f.num(sale.cars) })}

@@ -2,9 +2,9 @@
 // and the side panel.
 
 import type { AdSeen, AdsPage } from './ads';
-import type { AqCalendar } from './aq-days';
+import type { AqCalendar, AqRoom } from './aq-days';
 import type { AqSeen } from './aq-read';
-import type { HallBlock } from './hall';
+import type { EndSaid, HallBlock } from './hall';
 import type { PlSeen } from './pl-read';
 import type { Room } from './room';
 
@@ -89,9 +89,15 @@ export type Message =
    *  or one with the chassis number. */
   | { type: 'rl:open-card'; id: string }
   /** Content script → worker: the car on the block of each sale the live room shows, its highest bid and the hall's light, for
-   *  the Raynlens server (hall.ts). `page`: a name drawn at random as the page opened, to tell it from another's. Its answer: whether the
-   *  server heard it. */
-  | { type: 'rl:hall'; house: 'mh' | 'aq'; page: string; blocks: HallBlock[] }
+   *  the Raynlens server (hall.ts). `page`: a name drawn at random as the page opened, to tell it from another's; `room`: the number in
+   *  the address of the room, when it has one. Its answer: whether the server heard it. */
+  | { type: 'rl:hall'; house: 'mh' | 'aq'; page: string; room?: string; blocks: HallBlock[] }
+  /** Content script → worker: a page of Marhaba says that a sale is over (hall.ts endTeller), for that server. Its answer: whether it
+   *  took it. */
+  | { type: 'rl:hall-end'; page: string; room?: string; ended: EndSaid }
+  /** Content script → worker: the live rooms of the sales a list of Al Qaryah's cars is of (aq-days.ts roomsIn), for that server. Its
+   *  answer: whether the server heard them. */
+  | { type: 'rl:rooms'; rooms: AqRoom[] }
   /** Content script → worker: the sales Al Qaryah's calendar announces (aq-days.ts), for the Raynlens server. Its answer: what
    *  became of them, as the page's state says it (CalendarPage). */
   | { type: 'rl:calendar'; calendar: AqCalendar }

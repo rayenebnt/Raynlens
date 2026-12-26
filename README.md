@@ -191,9 +191,19 @@ Marhaba ajoute des voitures à une vente jusqu'à la dernière heure, et même p
 
 **Rejoindre la salle** (`JoinHall.tsx`) : pendant une vente en salle, un bouton mène au site de la maison, où le visiteur la rejoint avec son compte. Il est sur la page « Ventes », sur la page de la vente, sur la fiche d'une voiture qui n'est pas encore passée et dans le panneau de l'extension.
 
-- Chez Marhaba, l'adresse mène d'elle-même à la vente en cours. Chez Al Qaryah, l'adresse de la salle change à chaque vente : le bouton ouvre leur page « Auctions » et dit où cliquer ensuite.
+- Le bouton mène dans la salle même (`way.ts`). Chez Marhaba, une seule adresse mène toujours à la vente en cours. Chez Al Qaryah, chaque vente a sa salle, avec son numéro ; quand elle a deux voies, il y a un bouton par voie, et la fiche d'une voiture n'a que celui de la sienne.
+- Le numéro d'une salle d'Al Qaryah est dans la page de leur liste de voitures, avec le jour de la vente (`aq-days.ts`, `roomsIn`), et dans l'adresse de la salle : dès qu'un visiteur ouvre l'une ou l'autre avec l'extension, le lien direct est là pour tout le monde. D'ici là, le bouton ouvre leur page « Auctions » et dit où cliquer.
 - Dans le panneau, si la salle est déjà ouverte dans un onglet, le bouton y ramène au lieu d'en ouvrir un autre. Aucune page ne s'ouvre sans un clic.
 - Quand deux maisons vendent en même temps, le panneau montre la vente de la salle ouverte à côté de lui.
+
+**La fin d'une vente en salle** : une vente finit souvent avant l'heure annoncée. Le serveur la voit de lui-même (`halls.ts`), et le site cesse aussitôt de la dire « en direct » :
+
+- **par la salle suivie** : sa dernière voiture est passée, puis plus rien ne bouge ;
+- **par la page de Marhaba** : « Auction Ended » dans la salle, ou « No Live Auctions », lus par l'extension (`content.ts`, `endSaid`) ;
+- **par les listes publiques de Marhaba**, même quand personne n'a ouvert la salle : elles disent quelles voitures attendent encore leur tour (`mhturns.ts`) ;
+- **chez Al Qaryah, quand plus personne ne suit la salle** : par le temps que prennent les voitures qui restent, compté large.
+
+Une vente qui reprend, ou qui n'était pas finie, redevient « en direct » dès que la salle montre d'autres voitures.
 
 **Un rappel au début de chaque vente en salle** (`reminder.ts`, `remind.ts`) : l'extension demande au serveur les ventes en salle à venir (`GET /api/sales`, la même demande pour tout le monde), tous les quarts d'heure et à l'heure de chacune. Quand une vente de Marhaba ou d'Al Qaryah commence, le navigateur affiche une notification. Un clic ouvre le site de la maison ; aucune page ne s'ouvre d'elle-même.
 

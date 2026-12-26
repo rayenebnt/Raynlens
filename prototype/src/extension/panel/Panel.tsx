@@ -428,7 +428,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   const summed = valued && hasSum(car);
   return (
     <>
-      {car.hall && <SaleEntry house={car.house} hall={car.hall} />}
+      {car.hall && <SaleEntry house={car.house} car={car} />}
       <Locked on={locked}>
         <article className={cx('car xp-car', locked && 'car--locked')} aria-labelledby="page-title">
           <header className="ctitle">

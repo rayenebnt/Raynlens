@@ -11,7 +11,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { publish, takeAll, takeBid, takeDataAt, takeHallBid, takeLots, takeTeaser } from './data';
-import { loseHalls, takeHalls, type HallNow } from './hall-now';
+import { loseHalls, takeHalls, type HallNow, type Rooms } from './hall-now';
 import { ACCOUNTS_ON, readAccount } from './account';
 import { forgetDetails } from './details';
 import type { PackedLots } from './light';
@@ -225,7 +225,8 @@ export function startLive(): () => void {
     // Where the sales in the hall stand, whole each time: drawn at once, the page goes on with the hall.
     es.addEventListener('halls', (e) => {
       try {
-        takeHalls((JSON.parse(e.data) as { halls: HallNow[] }).halls);
+        const { halls, rooms } = JSON.parse(e.data) as { halls: HallNow[]; rooms?: Rooms };
+        takeHalls(halls, rooms);
       } catch {
         /* not one */
       }

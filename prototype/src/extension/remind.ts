@@ -8,6 +8,7 @@ import { AR_RM } from '../lib/i18n-ar-remind.ts';
 import { FR_RM } from '../lib/i18n-fr-remind.ts';
 import { EN_RM, type RmKey } from '../lib/i18n-remind.ts';
 import { filler, frenchText, LOCALE, type Lang, type Vars } from '../lib/lang.ts';
+import { isStraight } from './way.ts';
 
 /** The houses that sell in the hall. */
 export type HallHouse = 'mh' | 'aq';
@@ -21,6 +22,8 @@ export interface HallSaleAhead {
   endsAt: number | null;
   branch: string | null;
   cars: number;
+  /** Of Al Qaryah's, the number of its live room, once it is known (way.ts). */
+  room?: string;
 }
 
 /** The sales as the server lists them (GET /api/sales), or as they were kept: the ones that make sense, the first to start
@@ -40,6 +43,7 @@ export function salesOf(list: unknown): HallSaleAhead[] {
           endsAt: endsAt > at ? endsAt : null,
           branch: typeof s.branch === 'string' ? s.branch.slice(0, 60) : null,
           cars: Number.isSafeInteger(s.cars) && (s.cars as number) > 0 ? (s.cars as number) : 0,
+          ...(typeof s.room === 'string' && /^[0-9a-f]{24}$/.test(s.room) ? { room: s.room } : {}),
         },
       ];
     })
@@ -105,11 +109,12 @@ export function noteOf(s: HallSaleAhead, lang: Lang, now: number, sample = false
   const t = wordsIn(lang);
   const time = new Intl.DateTimeFormat(LOCALE[lang], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Dubai' });
   const starting = now < s.at + STARTING_MS;
+  const straight = isStraight(s.house, s.room ?? null);
   const title = t(starting ? 'rm.starts' : 'rm.on', { house: t(`h.${s.house}Short`) });
   const facts = [starting ? s.cars > 0 && t('rm.cars', { n: s.cars }) : t('rm.since', { time: time.format(s.at) }), branchText(s.branch, t)];
   return {
     title: sample ? t('rm.sampleT', { title }) : title,
-    message: [facts.filter(Boolean).join(' · '), t(s.house === 'mh' ? 'rm.goMh' : 'rm.goAq')].filter(Boolean).join('\n'),
-    button: t(s.house === 'mh' ? 'rm.openMh' : 'rm.openAq'),
+    message: [facts.filter(Boolean).join(' · '), t(straight ? 'rm.goRoom' : 'rm.goSite')].filter(Boolean).join('\n'),
+    button: t(straight ? 'rm.openRoom' : 'rm.openSite'),
   };
 }

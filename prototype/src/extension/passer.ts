@@ -6,10 +6,11 @@
 // turns the alert off; it comes with the plans the extension comes with.
 
 import { hallCars, PASS_OFF_KEY, PASSED_KEY, readLang, readSession, SITE_WATCHED_KEY, STATE_KEY, subscribed, WATCHED_KEY } from './keep';
-import { clearNotes, oneByOne, openRoom, openTab, roomTab, showNote } from './notes';
+import { clearNotes, oneByOne, openRoom, openTab, roomOf, roomTab, showNote } from './notes';
 import { aheadOf, lookAt, LOOK_MS, nextLookAt, NOTHING_TOLD, noteOfCar, noteOfRoom, roomName, type Ahead, type HallAhead, type PassNote, type Told } from './passing';
 import type { HallHouse } from './remind';
 import { forgetSales } from './reminder';
+import { isStraight } from './way';
 import { EXTENSION_SERVER, keyHeaders, raynlensAt } from '../lib/snapshot';
 
 const ALARM = 'rl.passing';
@@ -40,9 +41,11 @@ const carsIn = (kept: Record<string, unknown>): Set<string> => {
   return new Set(on ? [...hallCars(kept[WATCHED_KEY]), ...hallCars(kept[SITE_WATCHED_KEY])] : []);
 };
 
-/** Shows one, in the reader's language, as `write` words it: a click opens the tab that follows that hall, or its house's site. */
-async function tell(name: string, hall: HallAhead, write: (lang: Awaited<ReturnType<typeof readLang>>, open: boolean) => PassNote, brief = false): Promise<void> {
-  await showNote(`${NOTE}${name}`, write(await readLang(), (await roomTab(hall.house, hall.lane)) !== null), brief);
+/** Shows one, in the reader's language, as `write` words it: a click opens the hall's live room (notes.ts openRoom), or its house's site
+ *  when nobody knows the way straight there. */
+async function tell(name: string, hall: HallAhead, write: (lang: Awaited<ReturnType<typeof readLang>>, straight: boolean) => PassNote, brief = false): Promise<void> {
+  const straight = (await roomTab(hall.house, hall.lane)) !== null || isStraight(hall.house, await roomOf(hall.sale));
+  await showNote(`${NOTE}${name}`, write(await readLang(), straight), brief);
 }
 
 /** The cars the reader has started to follow since the last look. */
@@ -66,11 +69,11 @@ const look = oneByOne(async () => {
   await chrome.storage.local.set({ [PASSED_KEY]: told });
   const shown = await chrome.notifications.getAll();
   await clearNotes((id) => id.startsWith(NOTE) && id !== `${NOTE}${SAMPLE}` && !stay.has(id.slice(NOTE.length)));
-  for (const p of [...due, ...last.filter(({ car }) => `${NOTE}${car.key}` in shown)]) await tell(p.car.key, p.hall, (lang, open) => noteOfCar(p, lang, open));
+  for (const p of [...due, ...last.filter(({ car }) => `${NOTE}${car.key}` in shown)]) await tell(p.car.key, p.hall, (lang, straight) => noteOfCar(p, lang, straight));
   for (const room of rooms) {
     // It says more than the reminder of the same sale, when that one is still there.
     await forgetSales(room.hall.house);
-    await tell(roomName(room.hall), room.hall, (lang, open) => noteOfRoom(room, lang, open));
+    await tell(roomName(room.hall), room.hall, (lang, straight) => noteOfRoom(room, lang, straight));
   }
 });
 
@@ -83,15 +86,15 @@ async function go(id: string, button = 0): Promise<void> {
   const { [PASSED_KEY]: told } = await chrome.storage.local.get(PASSED_KEY);
   // The block: "aq-20270114-b" for a room and for a car told there; else its house, "mh-sample".
   const block = name.startsWith(roomName({ key: '' })) ? name.slice(roomName({ key: '' }).length) : ((told as Told | undefined)?.cars[name]?.hall ?? name);
-  const [house, , lane = null] = block.split('-');
-  await openRoom(house as HallHouse, lane);
+  const [house, sale, lane = null] = block.split('-');
+  await openRoom(house as HallHouse, `${house}-${sale}`, lane);
 }
 
 /** The panel's example: a made-up car, as a real one will show. */
 export async function showPassSample(): Promise<void> {
   const hall: HallAhead = { key: SAMPLE, house: 'mh', sale: SAMPLE, lane: null, empty: null, pause: null, soon: [], left: [] };
   const car = { key: SAMPLE, n: 5, run: 45, name: 'Kia Sportage 2020', max: 31_500, about: false };
-  await tell(SAMPLE, hall, (lang, open) => noteOfCar({ car, hall }, lang, open, true), true);
+  await tell(SAMPLE, hall, (lang, straight) => noteOfCar({ car, hall }, lang, straight, true), true);
 }
 
 /** In the worker, as it starts. */

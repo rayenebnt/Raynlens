@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { aqCarOf } from '../../collector/src/alqaryah.ts';
+import type { MhCar } from '../../collector/src/marhaba.ts';
 import { fromListItem } from '../../collector/src/normalize.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { RawListItem } from '../../collector/src/types.ts';
@@ -456,7 +457,7 @@ test('the car on the block of a hall is sent by the extension with the access co
     const until = async (re: RegExp) => {
       while (!re.test(text)) text += dec.decode((await reader.read()).value);
     };
-    await until(/event: halls\ndata: \{"halls":\[\]\}\n\n/);
+    await until(/event: halls\ndata: \{"halls":\[\],"rooms":\{\}\}\n\n/);
     const res = await tell(said);
     assert.deepEqual([res.status, await res.json()], [200, { taken: 1 }]);
     assert.deepEqual((await seen())[2], { cars: { 'aq-900001': { bid: null, on: true, done: false } } });
@@ -466,7 +467,13 @@ test('the car on the block of a hall is sent by the extension with the access co
     assert.deepEqual([ahead.status, ahead.headers.get('cache-control'), near.length, near[0]!.left, next], [200, 'no-store', 1, [], null]);
     assert.deepEqual([near[0]!.soon[0]!.id, near[0]!.soon[0]!.n, near[0]!.soon[0]!.run, 'max' in near[0]!.soon[0]!], [900001, 0, 5, true]);
     assert.equal((await fetch(`${there}/api/passing`)).status, 401);
-    await until(/event: halls\ndata: \{"halls":\[\{"house":"aq",.*"run":5,"id":900001,.*"lost":false,"next":\[\],"pause":null\}\]\}\n\n/);
+    await until(/event: halls\ndata: \{"halls":\[\{"house":"aq",.*"run":5,"id":900001,.*"lost":false,"next":\[\],"pause":null\}\],"rooms":\{\}\}\n\n/);
+    // The number of its room, which is in the address of its page: for a link that leads straight there.
+    const room = 'a1b2'.repeat(6);
+    assert.equal((await tell(JSON.stringify({ house: 'aq', page: 'k3x9ab', room, blocks: [{ run: 5, lot: 900001, age: 12_500 }] }))).status, 200);
+    await until(new RegExp(`event: halls\\ndata: \\{"halls":\\[\\{"house":"aq",.*\\],"rooms":\\{"aq-\\d{8}":"${room}"\\}\\}\\n\\n`));
+    const { sales } = (await (await fetch(`${there}/api/sales`, { headers: { 'X-Raynlens-Key': 'K7QM-2XPF' } })).json()) as { sales: { house: string; room?: string }[] };
+    assert.deepEqual(sales.map((s) => [s.house, s.room]), [['aq', room]]);
     // Its bids go to the same followers, and to who comes after.
     assert.equal((await tell(bid)).status, 200);
     await until(/event: hallbid\ndata: \{"id":"aq-900001","bid":21500\}\n\n/);
@@ -483,6 +490,72 @@ test('the car on the block of a hall is sent by the extension with the access co
   }
   // Without an access code, a server takes nothing.
   assert.equal((await fetch(`${base}/api/hall`, { method: 'POST', body: said })).status, 404);
+});
+
+const mhCar = (id: number, saleId: number, at: string): MhCar => ({
+  id,
+  permalink: `2020-kia-rio-${id}`,
+  url: `https://marhabaauctions.com/vehicles/2020-kia-rio-${id}`,
+  lot: String(90_000_000 + id),
+  saleId,
+  saleDay: new Date(Date.parse(at) + 4 * 3_600_000).toISOString().slice(0, 10),
+  saleTime: null,
+  year: 2020,
+  make: 'KIA',
+  model: 'RIO',
+  engine: null,
+  gearbox: 'Automatic',
+  fuel: 'PETROL',
+  drive: null,
+  body: 'SEDAN',
+  cylinders: '4',
+  color: 'WHITE',
+  interior: null,
+  odometer: 50_000,
+  unit: 'km',
+  spec: 'GCC',
+  damage: [],
+  tags: [],
+  keys: true,
+  testDrive: false,
+  warranty: false,
+  startBid: 12_000,
+  step: 50,
+  prebid: 0,
+  buyerFee: false,
+  status: 'Listed-Ready',
+  sold: false,
+  type: 1,
+  photos: [],
+});
+
+test('a hall sale that has ended before its hour is said over by its room, or by its house; the site and the reminder let it go', async () => {
+  const at = Date.now();
+  const own = openStore(':memory:');
+  const iso = (min: number) => new Date(at + min * 60_000).toISOString();
+  own.saveMhSale({ id: 1870, startsAt: iso(-90), endsAt: iso(120), branch: 'Sharjah Al Sajaa Branch', total: 80, runs: {} }, iso(-600));
+  own.saveMhSale({ id: 1874, startsAt: iso(-20), endsAt: iso(300), branch: 'Sharjah Al Sajaa Branch', total: 80, runs: {} }, iso(-600));
+  for (const [id, saleId] of [[1, 1870], [2, 1874]] as const) own.saveMhCar(mhCar(id, saleId, iso(-20)), null, iso(-600));
+  const sale = createFeed(own, () => null);
+  const halls = createHalls({ feed: sale, store: own, log: () => {} });
+  const locked = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, halls, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const { port } = await locked.listen(0, '127.0.0.1');
+  const code = { 'X-Raynlens-Key': 'K7QM-2XPF' };
+  const tell = (body: unknown) => fetch(`http://127.0.0.1:${port}/api/hall`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...code } });
+  const listed = async () => ((await (await fetch(`http://127.0.0.1:${port}/api/sales`, { headers: code })).json()) as { sales: { id: number }[] }).sales.map((s) => s.id);
+  try {
+    // Only Marhaba's pages say it, and a word that is none says nothing.
+    for (const bad of [{ house: 'aq', blocks: [], ended: 'all' }, { house: 'mh', blocks: [] }, { house: 'mh', blocks: [], ended: 'yes' }]) assert.equal((await tell(bad)).status, 400, JSON.stringify(bad));
+    assert.deepEqual(await listed(), [1870, 1874]);
+    const room = 'a1b2'.repeat(6);
+    assert.deepEqual(await (await tell({ house: 'mh', page: 'k3x9ab', room, blocks: [], ended: 'room' })).json(), { taken: 0 }, 'a room of a sale nobody has followed: whose, nobody knows');
+    assert.deepEqual(await (await tell({ house: 'mh', page: 'k3x9ab', blocks: [], ended: 'all' })).json(), { taken: 1 }, 'the one that has just started may be late');
+    assert.deepEqual(await listed(), [1874]);
+  } finally {
+    halls.stop();
+    await locked.close();
+    own.close();
+  }
 });
 
 test('the sales in the hall to come are listed for the extension, the same for all, with the access code', async () => {
@@ -553,6 +626,44 @@ test("Al Qaryah's calendar is sent by the extension with the access code; the si
     own.close();
   }
   assert.equal((await fetch(`${base}/api/sales`, { method: 'POST', body: calendar })).status, 404, 'an open site keeps nothing of just anyone');
+});
+
+test('the numbers of Al Qaryah’s live rooms, as its lists of cars give them, lead there from the site and the reminder', async () => {
+  const own = openStore(':memory:');
+  const sale = createFeed(own, () => null);
+  const halls = createHalls({ feed: sale, store: own, log: () => {} });
+  const locked = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, halls, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const { port } = await locked.listen(0, '127.0.0.1');
+  const there = `http://127.0.0.1:${port}`;
+  const code = { 'X-Raynlens-Key': 'K7QM-2XPF' };
+  const say = (body: unknown, headers: Record<string, string> = code) => fetch(`${there}/api/sales`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', ...headers } });
+  const day = (n: number) => new Date(Date.now() + 4 * 3_600_000 + n * 86_400_000).toISOString().slice(0, 10);
+  const [one, two] = ['a1b2'.repeat(6), 'c3d4'.repeat(6)];
+  const ctl = new AbortController();
+  try {
+    assert.equal((await say({ rooms: [{ day: day(1), room: one }] }, {})).status, 401);
+    for (const bad of [{ rooms: 'none' }, { rooms: Array(101).fill({}) }]) assert.equal((await say(bad)).status, 400);
+    assert.deepEqual(await (await say({ rooms: [{ day: 'Friday', room: one }, { day: day(2), room: 'no' }, null] })).json(), { kept: 0 });
+    await say({ from: day(0), to: day(20), sales: [{ day: day(1), place: 'ACA - Al Sajaa' }, { day: day(3), place: 'ACA - Ind 2' }] });
+    const live = await fetch(`${there}/api/live`, { headers: code, signal: ctl.signal });
+    const reader = live.body!.getReader();
+    const dec = new TextDecoder();
+    let text = '';
+    const until = async (told: string) => {
+      while (!text.includes(told)) text += dec.decode((await reader.read()).value);
+    };
+    await until('event: halls\ndata: {"halls":[],"rooms":{}}\n\n');
+    assert.deepEqual(await (await say({ rooms: [{ day: day(1), room: one }, { day: day(5), room: two }] })).json(), { kept: 2 });
+    const id = (n: number) => `aq-${day(n).replaceAll('-', '')}`;
+    await until(`event: halls\ndata: ${JSON.stringify({ halls: [], rooms: { [id(1)]: one, [id(5)]: two } })}\n\n`);
+    const { sales } = (await (await fetch(`${there}/api/sales`, { headers: code })).json()) as { sales: { branch: string; room?: string }[] };
+    assert.deepEqual(sales.map((s) => [s.branch, s.room]), [['ACA - Al Sajaa', one], ['ACA - Ind 2', undefined]]);
+  } finally {
+    ctl.abort();
+    halls.stop();
+    await locked.close();
+    own.close();
+  }
 });
 
 test('with an access code, the data need it; the site keeps it in a cookie once typed in', async () => {

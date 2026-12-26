@@ -195,11 +195,9 @@ export interface PassNote {
   buttons: string[];
 }
 
-const openText = (house: HallHouse, open: boolean) => (open || house === 'mh' ? 'rm.openMh' : 'rm.openAq');
-
-/** The notification of a car about to come up. `open`: one of the reader's tabs follows that hall, a click shows it. `sample`: the one
- *  the panel shows on request, said to be an example. */
-export function noteOfCar({ car, hall }: Passing, lang: Lang, open: boolean, sample = false): PassNote {
+/** The notification of a car about to come up. `straight`: a click shows the live room itself, in the reader's tab that follows it or by its
+ *  address; else its house's site. `sample`: the one the panel shows on request, said to be an example. */
+export function noteOfCar({ car, hall }: Passing, lang: Lang, straight: boolean, sample = false): PassNote {
   const t = wordsIn(lang);
   const f = makeFmt(lang);
   const title = t(car.n ? 'ps.in' : 'ps.now', { n: car.n, name: car.name });
@@ -209,17 +207,17 @@ export function noteOfCar({ car, hall }: Passing, lang: Lang, open: boolean, sam
   return {
     title: sample ? t('rm.sampleT', { title }) : title,
     message: [max, place.filter(Boolean).join(' · '), pause].filter(Boolean).join('\n'),
-    buttons: [t(openText(hall.house, open)), t('ps.car')],
+    buttons: [t(straight ? 'rm.openRoom' : 'rm.openSite'), t('ps.car')],
   };
 }
 
 /** The notification of a room with nobody in it. */
-export function noteOfRoom({ hall, n }: EmptyRoom, lang: Lang, open: boolean): PassNote {
+export function noteOfRoom({ hall, n }: EmptyRoom, lang: Lang, straight: boolean): PassNote {
   const t = wordsIn(lang);
   const house = t(`h.${hall.house}Short`);
   return {
     title: hall.lane === null ? t('ps.room', { house }) : t('ps.roomLane', { house, lane: hall.lane.toUpperCase() }),
-    message: `${t('ps.roomD', { n })}\n${t(open || hall.house === 'mh' ? 'rm.goMh' : 'rm.goAq')}`,
-    buttons: [t(openText(hall.house, open))],
+    message: `${t('ps.roomD', { n })}\n${t(straight ? 'rm.goRoom' : 'rm.goSite')}`,
+    buttons: [t(straight ? 'rm.openRoom' : 'rm.openSite')],
   };
 }

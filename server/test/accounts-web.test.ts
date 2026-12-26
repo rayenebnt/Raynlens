@@ -152,7 +152,7 @@ before(async () => {
     log: (m) => logs.push(m),
     mailer: { sendCode: async (to: string, code: string, _lang: Lang) => void codes.set(to, code) },
   });
-  const halls = { now: () => [], subscribe: () => () => {}, listed: () => {}, ahead: () => AHEAD } as Partial<Halls> as Halls;
+  const halls = { now: () => [], rooms: () => ({}), subscribe: () => () => {}, listed: () => {}, ahead: () => AHEAD } as Partial<Halls> as Halls;
   web = createWeb({ key: KEY, feed: feed as unknown as Feed, photos, halls, siteDir, log: (m) => logs.push(m), status: () => ({ ok: true }), accounts: { routes, access } });
   const at = await web.listen(0, '127.0.0.1');
   base = `http://127.0.0.1:${at.port}`;

@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { aqRoomsOf } from '../../collector/src/alqaryah.ts';
+import { roomsIn } from '../../prototype/src/extension/aq-days.ts';
+import { AQ_AUCTIONS, aqRoom, aqRoomOf, isAqRoom } from '../../prototype/src/extension/aq.ts';
+import { endTeller } from '../../prototype/src/extension/hall.ts';
+import { isMhRoom, MH_ROOM, mhRoomOf } from '../../prototype/src/extension/mh.ts';
+import { isStraight, wayTo } from '../../prototype/src/extension/way.ts';
+import { allRooms, onHalls, takeHalls } from '../../prototype/src/lib/hall-now.ts';
+
+// The way to the live rooms of the sales in the hall: their addresses, the numbers of Al Qaryah's in the pages of its cars, and what a page
+// of Marhaba says of the end of a sale. The numbers are made up.
+
+const ROOM = 'a1b2'.repeat(6);
+const OTHER = 'c3d4'.repeat(6);
+const NOW = Date.parse('2027-01-14T10:00:00.000Z');
+
+test('the button leads into the room itself, on the lane asked for; to the sales of Al Qaryah while its number is not known', () => {
+  assert.equal(wayTo('mh', null, null), MH_ROOM);
+  assert.equal(wayTo('aq', null, 'b'), AQ_AUCTIONS);
+  assert.equal(wayTo('aq', ROOM, 'b'), `https://alqaryahauction.com/auction-join?id=${ROOM}&lane=lane-b`);
+  assert.equal(wayTo('aq', ROOM, null), `https://alqaryahauction.com/auction-join?id=${ROOM}&lane=lane-a`, 'the first lane: the only one of most sales');
+  assert.deepEqual([isStraight('mh', null), isStraight('aq', null), isStraight('aq', ROOM)], [true, false, true]);
+  // What the button opens is what the extension knows as a room.
+  assert.deepEqual([isMhRoom(wayTo('mh', null, null)), isAqRoom(aqRoom(ROOM, 'a')), aqRoomOf(aqRoom(ROOM, 'a'))], [true, true, ROOM]);
+});
+
+test('the number of a room is read in its address alone, in English and in Arabic', () => {
+  assert.equal(aqRoomOf(`https://www.alqaryahauction.com/ar/auction-join?lane=lane-a&id=${OTHER}`), OTHER);
+  for (const url of [
+    'https://alqaryahauction.com/auction-join',
+    'https://alqaryahauction.com/auction-join?id=12',
+    `https://alqaryahauction.com/auction-join?id=${ROOM}00`,
+    `https://alqaryahauction.com/auctions?id=${ROOM}`,
+    `https://example.com/auction-join?id=${ROOM}`,
+    null,
+  ])
+    assert.equal(aqRoomOf(url), null, String(url));
+  assert.equal(mhRoomOf(`https://marhabaauctions.com/auctions/live/join/${ROOM}`), ROOM);
+  assert.equal(mhRoomOf(`https://www.marhabaauctions.com/ar/auctions/live/join/${OTHER}/`), OTHER);
+  assert.equal(isMhRoom('https://marhabaauctions.com/ar/auctions/live/join'), true);
+  for (const url of [MH_ROOM, `${MH_ROOM}/a1b2c3d4e5`, `https://marhabaauctions.com/vehicles/${ROOM}`, `https://example.com/auctions/live/join/${ROOM}`, null]) assert.equal(mhRoomOf(url), null, String(url));
+});
+
+test('a page already open learns the number of a room with where the halls stand; an older server says none', () => {
+  let heard = 0;
+  const stop = onHalls(() => void heard++);
+  takeHalls([], { 'aq-20270114': ROOM });
+  assert.deepEqual([allRooms(), heard], [{ 'aq-20270114': ROOM }, 1]);
+  takeHalls([]);
+  assert.deepEqual([allRooms(), heard], [{}, 2]);
+  stop();
+});
+
+/** The data a list of Al Qaryah's cars carries for its own script. */
+const listed = (sales: object[], cars: object[] = []) => JSON.stringify({ 'vehicles-list': { auctionsList: sales, selectedAuctionId: OTHER, inventoryList: cars, totalCount: cars.length }, 7: { b: [] } });
+const sale = (room: string, day: string, over: object = {}) => ({ _id: room, title: 'Onsite & Online Auction (Friday)', auctionDate: `${day}T17:15:00.000Z`, isActive: true, lanes: [{ lane: 'lane-a', start: true }, { lane: 'lane-b', start: false }], ...over });
+
+test('a list of cars of Al Qaryah names the live room of each of its sales: as the server takes them, and nothing of the cars', () => {
+  const car = { _id: 'e5f6'.repeat(6), title: 'Another Auction', auctionDate: '2027-01-16T17:15:00.000Z', make: 'KIA' };
+  const rooms = roomsIn(listed([sale(ROOM, '2027-01-14'), sale(OTHER, '2027-01-15')], [car]));
+  assert.deepEqual(rooms, [{ day: '2027-01-14', room: ROOM }, { day: '2027-01-15', room: OTHER }]);
+  assert.deepEqual(aqRoomsOf({ rooms }, NOW), rooms);
+  // Other pages of the site, or data written another way: none, never a wrong one.
+  for (const data of ['', '{}', JSON.stringify({ auctionsList: [sale(ROOM, '2027-01-14')] }), listed([]), listed([sale(ROOM, '14/01/2027')]), listed([sale('12', '2027-01-14')]), listed([sale(ROOM, '2027-01-14', { title: 'Spare parts' })])])
+    assert.deepEqual(roomsIn(data), [], data.slice(0, 80));
+  // Two sales are never mixed: a number goes with the day of its own sale.
+  assert.deepEqual(roomsIn(listed([sale(ROOM, '2027-01-14', { auctionDate: null }), sale(OTHER, '2027-01-15')])), [{ day: '2027-01-15', room: OTHER }]);
+});
+
+test('a page of Marhaba that says a sale is over is told once that has stayed, then until the server takes it', () => {
+  const ender = endTeller();
+  assert.deepEqual(ender.look(null, ROOM, 0), { tell: false, again: null });
+  assert.deepEqual(ender.look('room', ROOM, 1_000), { tell: false, again: 75_000 });
+  assert.deepEqual(ender.look('room', ROOM, 61_000), { tell: false, again: 15_000 });
+  // A car on its block again: it starts anew.
+  assert.deepEqual(ender.look(null, ROOM, 62_000), { tell: false, again: null });
+  assert.deepEqual(ender.look('room', ROOM, 70_000), { tell: false, again: 75_000 });
+  assert.deepEqual(ender.look('room', ROOM, 145_000), { tell: true, again: 60_000 });
+  assert.deepEqual(ender.look('room', ROOM, 146_000), { tell: false, again: 59_000 }, 'not twice for one look');
+  assert.deepEqual(ender.look('room', ROOM, 205_000), { tell: true, again: 60_000 }, 'the server did not take it');
+  ender.heard();
+  assert.deepEqual(ender.look('room', ROOM, 400_000), { tell: false, again: null });
+  // Another room, or another page of the site: something else to tell.
+  assert.deepEqual(ender.look('room', OTHER, 401_000), { tell: false, again: 75_000 });
+  assert.deepEqual(ender.look('all', null, 402_000), { tell: false, again: 10_000 });
+  assert.deepEqual(ender.look('all', null, 412_000).tell, true);
+});
+
+test('a server that never takes it is not told for ever', () => {
+  const ender = endTeller();
+  let told = 0;
+  for (let t = 0; t < 3_600_000; t += 1_000) told += Number(ender.look('all', null, t).tell);
+  assert.equal(told, 10);
+});
