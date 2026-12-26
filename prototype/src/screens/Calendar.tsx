@@ -16,7 +16,7 @@ import { HallBoards, useRunNow } from './HallRun';
 import { RunBoard } from './Run';
 
 // Screen 2: the sales, from the collected lots. First those being played now: a Marhaba sale under way in its hall, the
-// Emirates Auction lots and the Al Wataneya offers that close today; above them, the live boards, lot by lot (Run.tsx) and
+// Emirates Auction lots and the Al Wataneya offers that close today; under them, the live boards, lot by lot (Run.tsx) and
 // car by car (HallRun.tsx). Then those to come, by week. Each says plainly whether bids are made online or in person, in
 // the hall, and opens its cars. A sale moves from one part to the other by the clock. A sale in the hall its house has
 // announced shows before Raynlens has any of its cars: its day and its place, and the way to the house's own site.
@@ -67,8 +67,7 @@ export function Calendar() {
             </h2>
             <p className="calsec__d">{t('cal.liveD')}</p>
           </header>
-          <RunBoard />
-          {onNow.map((s) => s.hall && s.cars > 0 && <HallBoards key={s.key} sale={s} />)}
+          {/* First every sale under way, with the way to join it or to its cars; then what happens in each, live. */}
           {onNow.length ? (
             <ul className="sales">
               {onNow.map((s) => (
@@ -78,6 +77,8 @@ export function Calendar() {
           ) : (
             <NoLive next={coming[0]} day={coming[0] ? dayOf(coming[0]) : -1} />
           )}
+          <RunBoard />
+          {onNow.map((s) => s.hall && s.cars > 0 && <HallBoards key={s.key} sale={s} />)}
         </section>
 
         <section className="calsec" aria-labelledby="cal-up">
