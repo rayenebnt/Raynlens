@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { cx, lotHref, useApp } from '../lib/app';
-import { atMaxBid, CAR_BY_ID, endOf, expectsNow, hallOver, isNoBid, isOpening, isUsual, isValued, maxBidOf, photoAt, type Car, type Hall, type House } from '../lib/data';
+import { atMaxBid, CAR_BY_ID, endOf, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, maxBidOf, photoAt, type Car, type Hall, type House } from '../lib/data';
 import { useAhead } from '../lib/details';
 import { blockId, hallNow, lanesNow, otherName, pauseNow, placeOf, reachedBy, saleLanes, useHalls, type HallNow, type HallOther, type HallPause, type Halls } from '../lib/halls';
 import { branchText, END_BAND, houseShort, priceKey } from '../lib/house';
@@ -8,6 +8,7 @@ import { carsOfSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandChip, BandIcon, BidNow, Icon, More, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
+import { HouseIcon, HouseLink } from '../components/HouseLink';
 import { JoinHall } from '../components/JoinHall';
 import { Locked } from '../components/lock';
 import { LanePicks, type LanePick } from './HallLanes';
@@ -68,6 +69,14 @@ export function useRunNow(sale: Sale): { runs: { lane: string | null; run: numbe
     // One lane may go on while the other rests.
     pause: on.some((s) => !pauseNow(s, now)) ? null : (pauses.find(Boolean) ?? null),
   };
+}
+
+/** The sales under way in a house's hall that day, and what sells in each now: one block for each lane somebody follows, none
+ *  when nobody does. For the home page (HomeLive.tsx). */
+export function useBlocksNow(sale: Sale): { hall: Hall; cars: Car[]; blocks: HallNow[] }[] {
+  const halls = useHalls();
+  const now = useEvery(5_000);
+  return sessionsOf(sale, halls, now).map(({ hall, cars, lanes }) => ({ hall, cars, blocks: lanes.filter((l) => !l.lost) }));
 }
 
 /** The boards of a house's sales in the hall that day. `wait`: a line for a sale under way whose hall nobody follows. */
@@ -301,7 +310,7 @@ function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: Hal
   const shown = isNoBid(car) ? atMaxBid(car) : car;
   const max = maxBidOf(car);
   return (
-    <Locked on={!canSee(car.id)}>
+    <Locked on={hasAnalysis(car) && !canSee(car.id)}>
       <article className={cx('rnow', cardClass(state, pause))} aria-labelledby={`${id}-now`}>
         <div className="rnow__car">
           <div className="rnow__img">
@@ -318,10 +327,13 @@ function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: Hal
             <span className="num">{t('h.run', { n: state.run })}</span>
           </p>
           <LiveBand car={car} />
-          <a className="rnow__see" href={lotHref(car.id)}>
-            {t('run.see')}
-            <Icon name="right" size={16} />
-          </a>
+          <p className="rnow__links">
+            <a className="rnow__see" href={lotHref(car.id)}>
+              {t('run.see')}
+              <Icon name="right" size={16} />
+            </a>
+            <HouseLink car={car} className="rnow__see" />
+          </p>
         </div>
         <div className="rnow__main">
           <div className="rnow__top">
@@ -334,7 +346,7 @@ function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: Hal
             </div>
             <Since state={state} pause={pause} />
           </div>
-          {!state.lost && <HallLight green={car.hall?.green ?? null} at={car.hall?.greenBid ?? null} last={expectsNow(car, Date.now())} />}
+          {!state.lost && <HallLight house={car.house} green={car.hall?.green ?? null} at={car.hall?.greenBid ?? null} last={expectsNow(car, Date.now())} />}
           {(bid !== null || (max !== null && max > 0)) && <LivePay car={shown} atMax={bid === null} />}
           {bid !== null && (isValued(car) || isUsual(car)) && <LiveGauge car={car} closed={state.lost} />}
           <LiveTiles car={shown} />
@@ -380,7 +392,7 @@ function OtherCard({ id, state, pause }: { id: string; state: HallNow; pause: Ha
           </div>
           <Since state={state} pause={pause} />
         </div>
-        {!lost && <HallLight green={state.green ?? null} />}
+        {!lost && <HallLight house={state.house} green={state.green ?? null} />}
       </div>
     </article>
   );
@@ -412,8 +424,8 @@ function HallRow({
   const bid = (c ? c.hall?.bid : o?.bid) ?? null;
   const end = o && endOf(house, { bid: o.bid, green: o.green ?? null, start: null });
   return (
-    <Locked on={!!c && !canSee(c.id)}>
-      <li className={cx('rrow', !bids && 'rrow--hall', passed && 'is-closed')} data-k={k}>
+    <Locked on={!!c && hasAnalysis(c) && !canSee(c.id)}>
+      <li className={cx('rrow has-out', !bids && 'rrow--hall', passed && 'is-closed')} data-k={k}>
         <span className="rrow__when num">{when}</span>
         <span className="rrow__img">
           <CarPhoto car={c ?? { photo: photoAt(o?.photo) }} />
@@ -447,6 +459,7 @@ function HallRow({
             <span>{t('band.none')}</span>
           </span>
         )}
+        {c && <HouseIcon car={c} />}
       </li>
     </Locked>
   );

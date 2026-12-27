@@ -42,8 +42,9 @@ export const EN_SIMPLE = {
   'more.hide': 'Hide the detail',
   'w.more': '{n|one:# more point|other:# more points}',
   'w.less': 'Show fewer',
-  // a car's verdict in a list, and the max bid under it
+  // a car's verdict in a list, and the max bid under it; without a forecast, its repairs
   'vt.max': 'max {aed}',
+  'vt.rep': 'Repairs {aed}',
   // a sale's cars in the order of the sale
   'so.title': 'All the cars, in the order of the sale',
   'so.session': `Sale no.${NB}{id} · {time}`,

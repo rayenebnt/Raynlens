@@ -33,8 +33,8 @@ Les écrans :
 
 | Écran | Adresse | Fichier |
 | --- | --- | --- |
-| 1. Accueil : promesse, fonctionnement en 3 étapes, exemple d'analyse, formules, questions fréquentes | `#home` | `src/screens/Home.tsx` |
-| 2. Calendrier des ventes à venir : date, maison de vente, nombre de voitures, filtre par ville, rappels | `#calendar` | `src/screens/Calendar.tsx` |
+| 1. Accueil : les ventes en direct tout en haut, puis la promesse, le fonctionnement en 3 étapes, un exemple d'analyse, les formules, les questions fréquentes | `#home` | `src/screens/Home.tsx`, `HomeLive.tsx` |
+| 2. Ventes, en deux parties : en présentiel (en salle) et en ligne. Dans chacune, ce qui est en direct, puis ce qui vient : date, maison de vente, nombre de voitures, rappels | `#calendar-hall`, `#calendar-online` ; `#calendar` ouvre celle où une vente a lieu | `src/screens/Calendar.tsx`, `SaleItem.tsx` |
 | 3. Liste des voitures d'une vente (sélection : meilleures affaires, ce qui ferme bientôt, puis le reste par verdict ; filtres, tris, score visible par tous) | `#sale` | `src/screens/SaleList.tsx` |
 | 4. Analyse d'une voiture (mise en page équilibrée : photos à gauche, verdict à droite) | `#lot-` puis le numéro du lot | `src/screens/CarPage.tsx` |
 | 5. La même analyse sans formule payante : chiffres floutés, analyse gratuite, offres pour débloquer | une analyse, en visiteur | `src/screens/car/Unlock.tsx` |
@@ -188,6 +188,10 @@ Dans la **salle en direct de Marhaba** ou **d'Al Qaryah**, quand le visiteur l'o
 Al Qaryah donne parfois le **même numéro de passage à deux voitures** : l'une passe à ce numéro, l'autre plus tard, à un numéro libre. Le serveur met alors ce numéro de côté (`given`) : la voiture reste « à venir » dans sa voie, sans numéro, jusqu'à son passage. Il fait de même pour une voiture laissée de côté à son tour. Il le sait par la salle, et par la liste du jour d'Al Qaryah, qui ne montre que les voitures encore à venir : quand un visiteur l'ouvre avec l'extension, les voitures passées sans que personne les voie sont dites passées. Et quand personne n'a vu laquelle des deux est passée, le nouveau numéro qu'Al Qaryah donne ensuite à l'une d'elles, si aucune autre voiture ne l'a et s'il ne dépasse pas le dernier de la vente, est sa place (au-delà, c'est celui d'une prochaine vente) ; la salle la reconnaît aussi, à un numéro libre, à sa photo, la même que dans la liste, ou à son nom (`halls.ts`, `twinsOf`, `strays`, `read`, `moved`, `picturedIn`, `carIn`).
 
 Marhaba ajoute des voitures à une vente jusqu'à la dernière heure, et même pendant. Le serveur relit donc ses listes publiques juste avant chaque vente en salle, puis toutes les 25 minutes tant qu'elle dure (`marhaba.ts`, `listsDue`), et range chaque voiture dans la vente de son jour. La salle ouverte avec l'extension complète : une voiture qu'elle annonce, rangée jusque-là dans une autre vente, rejoint aussitôt celle-ci (`mhInRoom`). Une voiture connue par la liste seule n'a qu'un dommage et une photo : le site et le panneau le disent.
+
+**La vraie enchère à un clic** (`HouseLink.tsx`) : pendant une vente, chaque voiture affichée en direct mène à sa page chez sa maison de vente, dans un nouvel onglet : la voiture en cours, celles qui suivent, et la carte de la vente. **« C'est quoi, le feu vert ? »** (`HallLight.tsx`), sous le feu de la salle, l'explique en trois lignes ; ouvert, il le reste d'une voiture à l'autre.
+
+**Une voiture sans prévision** montre ce que Raynlens sait d'elle : le prix de ses réparations, dans les listes, en direct et sur les badges de l'extension (`repairsAlone`, `src/lib/car.ts`) ; sauf quand la maison déclare un dommage qu'aucun prix ne couvre.
 
 **Rejoindre la salle** (`JoinHall.tsx`) : pendant une vente en salle, un bouton mène au site de la maison, où le visiteur la rejoint avec son compte. Il est sur la page « Ventes », sur la page de la vente, sur la fiche d'une voiture qui n'est pas encore passée et dans le panneau de l'extension.
 

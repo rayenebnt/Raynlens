@@ -229,7 +229,7 @@ export function WhenWon({ car }: { car: Car }) {
   const halls = useHalls();
   const key = winKeyOf(car);
   if (!key || !isOpen(car, now)) return null;
-  if (car.hall && car.hall.green !== null && placeOf(car, halls)?.is === 'now') return <HallLight green={car.hall.green} at={car.hall.greenBid} />;
+  if (car.hall && car.hall.green !== null && placeOf(car, halls)?.is === 'now') return <HallLight house={car.house} green={car.hall.green} at={car.hall.greenBid} />;
   return (
     <section className="hpass" aria-label={t('win.t')}>
       <p className="hpass__t">

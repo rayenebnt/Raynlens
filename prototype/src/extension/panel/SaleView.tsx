@@ -18,6 +18,7 @@ import { houseShort, pastEndText } from '../../lib/house';
 import type { House } from '../../lib/snapshot';
 import { useEvery } from '../../lib/time';
 import { BandChip, BidNow, Icon, SpecsTag, VerdictTag } from '../../components/bits';
+import { HouseLink } from '../../components/HouseLink';
 import { JoinHall } from '../../components/JoinHall';
 import { Locked } from '../../components/lock';
 import { LanePicks, type LanePick } from '../../screens/HallLanes';
@@ -31,6 +32,9 @@ import type { Room } from '../room';
 
 /** Whether the figures of a car show to the reader (their plan, the example, the free analysis's car). */
 export type Sees = (id: string) => boolean;
+
+/** A car's own page opens in a new tab: the one beside the panel may be the live room. */
+const openPage = (car: Car) => void (car.url && chrome.tabs.create({ url: car.url }));
 
 /** Starts following a sale in the panel, whatever page is open beside it. */
 export const FollowSale = createContext<(sale: number) => void>(() => undefined);
@@ -636,7 +640,7 @@ function Selling({
   // shows the highest bid to make.
   const v = amount !== null && amount > 0 ? carAt(car, amount) : isNoBid(car) ? atMaxBid(car) : car;
   const max = stopAt(v);
-  const locked = !sees(car.id);
+  const locked = hasAnalysis(car) && !sees(car.id);
   const run = shownRun ?? runOf(car);
   const over = max !== null && !locked && amount !== null && amount > max;
   return (
@@ -662,6 +666,7 @@ function Selling({
           )}
           {/* Locked, the verdict before the sale: verdicts at typed amounts would trace the max bid. */}
           <LiveBand car={amount !== null && !locked ? v : car} />
+          <HouseLink car={car} onGo={openPage} className="rnow__see" />
         </div>
         <div className="rnow__main">
           {onType ? (
@@ -677,7 +682,7 @@ function Selling({
               </div>
             )
           )}
-          <HallLight green={green} at={car.hall?.greenBid ?? null} last={green ? null : expectsNow(car, Date.now(), amount)} />
+          <HallLight house={car.house} green={green} at={car.hall?.greenBid ?? null} last={green ? null : expectsNow(car, Date.now(), amount)} />
           {(amount !== null || max !== null) && <LivePay car={v} atMax={amount === null} />}
           {(isValued(v) || isUsual(v)) && amount !== null && <LiveGauge car={v} />}
           <LiveTiles car={v} />
@@ -718,7 +723,7 @@ function Elsewhere({ block, house, paused }: { block: Block; house: House; pause
             {isOpening(house, block.amount, null) && <p className="rnow__n">{t('hb.noBidYet')}</p>}
           </div>
         )}
-        <HallLight green={block.green ?? null} />
+        <HallLight house={house} green={block.green ?? null} />
       </div>
     </article>
   );

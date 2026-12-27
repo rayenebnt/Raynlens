@@ -101,6 +101,7 @@ export const EN_R = {
   'm.maxBid': 'Max bid',
   'm.profitMax': 'Profit at your max bid',
   'x.max': 'Max',
+  'x.rep': 'Repairs',
   'x.livePage': 'live on the page',
   'x.open': 'See the full analysis',
   'x.panelHint': "To open it, click the Raynlens button in your browser's toolbar.",

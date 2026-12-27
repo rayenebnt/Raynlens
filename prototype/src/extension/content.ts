@@ -944,9 +944,15 @@ function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
   const about = lot?.fc || (ASKS && lot?.repairsFrom === 'typical') ? '\u2248\u00a0' : '';
   if (m.band === 'none') {
     const word = unpriced ? UNPRICED[unpriced] : 'none';
+    // What its repairs cost is known all the same, as in the site's lists (lib/car.ts repairsAlone).
+    const fix = lot && lot.repairs !== null && !lot.heavy ? lot.repairs : null;
+    const usually = lot?.repairsFrom === 'typical' ? '\u2248\u00a0' : '';
+    const said = [`Raynlens · ${wordOf(lot, word)}`, fix === null ? '' : `${t('fee.repairs')} ${usually}${f.aed(fix)}`].filter(Boolean).join(' · ');
     return (
-      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${wordOf(lot, word)}`)}">` +
-      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(wordOf(lot, word, true))}</span></div>`
+      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">` +
+      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(wordOf(lot, word, true))}</span>` +
+      (fix === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.rep'))}</small> ${esc(usually + f.num(fix))}</span>`) +
+      `</div>`
     );
   }
   const max = shows(id) && m.maxBid > 0 ? m.maxBid : null;

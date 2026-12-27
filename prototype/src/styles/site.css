@@ -477,6 +477,180 @@
 
 /* ---------------------------------------------------------------- screen 1: home */
 
+/* The sales under way, first thing on the page: a card each, side by side; one alone lies across the page. */
+.hlive {
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.hlive__in {
+  display: grid;
+  gap: 12px;
+  padding-block: 16px 20px;
+}
+.hlive__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.hlive__t {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: var(--w-title) 20px/1.2 var(--f-title);
+}
+.hlive__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+}
+.hcard {
+  container: hcard / inline-size;
+  min-width: 0;
+}
+.hcard__in {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 12px;
+  height: 100%;
+  padding: 14px;
+  border: 1px solid var(--good-line);
+  border-radius: var(--r);
+  background: var(--bg);
+}
+.hcard__hd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.hcard__t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font: var(--w-title) 16px/1.3 var(--f-title);
+}
+.hcard__cars {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+}
+.hcard__wait {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.hcard__wait b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.hcard__act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.hcard__act .join {
+  display: contents;
+}
+.hcard__act .join small {
+  flex: 1 0 100%;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.4;
+}
+/* the car being sold in it */
+.hnow {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  color: var(--ink);
+}
+.hnow__img {
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 3px;
+}
+.hnow__txt {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.hnow__k {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+.hnow__name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+a.hnow:hover .hnow__name {
+  color: var(--accent);
+}
+.hnow__yr {
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.hnow__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+}
+.hnow__bid {
+  font-size: 18px;
+  font-weight: 600;
+}
+.hnow__bid small {
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+.hnow__line .rmv {
+  flex-wrap: wrap;
+}
+/* a card alone on a wide screen: its house, its car and its buttons on one line */
+@container hcard (min-width: 860px) {
+  .hcard__in {
+    grid-template-rows: auto;
+    grid-template-columns: 210px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px 28px;
+  }
+  .hcard__hd {
+    display: grid;
+    justify-items: start;
+  }
+  .hcard__cars {
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 8px 24px;
+  }
+  .hcard__act {
+    max-width: 380px;
+  }
+}
+@media (max-width: 719px) {
+  .hlive__in {
+    padding-block: 12px 16px;
+  }
+  .hlive__t {
+    font-size: 18px;
+  }
+  .hcard__act .btn,
+  .hcard__act .join .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}
+
 .hero {
   border-bottom: 1px solid var(--line);
 }
@@ -875,21 +1049,106 @@
   gap: 10px;
   font: var(--w-title) 16px/1.2 var(--f-title);
 }
-/* What "online" and "in person" mean, once, under the page's lead. */
-.waykey {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 24px;
-  margin-top: 14px;
+/* The two parts of the page, in person and online: two wide tabs under its lead, each saying what it means and what goes on. */
+.cal__head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 18px;
 }
-.waykey > div {
-  display: flex;
+.wtabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.wtabs__i {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 2px 14px;
+  min-height: 64px;
+  padding: 12px 16px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink);
 }
-.waykey dd {
+.wtabs__i:hover {
+  border-color: var(--ink-2);
+}
+.wtabs__i.is-on {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.wtabs__ic {
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--panel-2);
+  color: var(--ink-2);
+}
+.wtabs__i.is-on .wtabs__ic {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.wtabs__t {
+  font: var(--w-title) 18px/1.25 var(--f-title);
+}
+.wtabs__d {
+  grid-column: 2;
   color: var(--ink-2);
   font-size: 13px;
+  line-height: 1.35;
+}
+.wtabs__n {
+  grid-row: 1 / span 2;
+  grid-column: 3;
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.wtabs__n.is-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--good);
+  font-weight: 600;
+}
+.wtabs__n.is-live::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+@media (max-width: 719px) {
+  .wtabs {
+    gap: 8px;
+  }
+  .wtabs__i {
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 4px;
+    padding: 12px;
+  }
+  .wtabs__ic {
+    grid-row: auto;
+    width: 32px;
+    height: 32px;
+  }
+  .wtabs__t {
+    font-size: 16px;
+  }
+  .wtabs__d,
+  .wtabs__n {
+    grid-row: auto;
+    grid-column: 1;
+    font-size: 12.5px;
+    white-space: normal;
+  }
 }
 .stats__live.is-on dd {
   color: var(--good);
@@ -1003,8 +1262,8 @@
 .sl__act .btn {
   min-width: 150px;
 }
-/* a sale under way in the hall: the way to its live room, then to its cars */
-.sl__act:has(> .join) {
+/* a sale under way: the way to the sale itself, in its hall or on its house's site, then to its cars */
+.sl__act.is-two {
   display: grid;
   justify-content: stretch;
   gap: 10px;

@@ -3,7 +3,7 @@
 // collected data, or for Al Qaryah and PLC Auction from the server's estimates, with the site's own rules (lib/car.ts,
 // lib/money.ts).
 
-import { adviceOf, bidUnread, carOf, declares, hasEnd, isEarlyBid, keyOf, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Car, type Conf, type KmWhy, type Usual } from '../lib/car';
+import { adviceOf, bidUnread, carOf, declares, hasEnd, heavyOf, isEarlyBid, keyOf, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Car, type Conf, type KmWhy, type Usual } from '../lib/car';
 import { awObjOf } from './aw';
 import { endedNoBid } from '../lib/house';
 import type { Out } from '../lib/late';
@@ -51,6 +51,8 @@ export interface LiteLot {
   /** Repairs counted, AED: from its inspection report ('report') or typical of inspected cars like it ('typical'). */
   repairs: number | null;
   repairsFrom: Repairs['basis'] | null;
+  /** Its house declares damage that no repair price covers: those repairs are not all of them. */
+  heavy?: true;
   /** Marhaba, Al Qaryah: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
   hall?: { start: number | null; prebid: number | null; bid?: number };
   /** Al Wataneya, PLC Auction: its price is its highest bid. With none yet, no price to rate: it is marked at its max bid,
@@ -164,6 +166,7 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       basis: i,
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
+      ...(heavyOf(c).length ? { heavy: true as const } : {}),
       ...(c.hall ? { hall: { start: c.hall.start, prebid: c.hall.prebid, ...(c.hall.bid !== null ? { bid: c.hall.bid } : {}) } } : {}),
       ...(c.tender ? { aw: true as const } : {}),
       ...(c.fixed ? { fixed: true as const } : {}),

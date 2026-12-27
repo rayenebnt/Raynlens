@@ -8,8 +8,9 @@ import { PRICE } from '../lib/plans';
 import { CarMeta } from './list/model';
 import { CostFig, MaxFig, ProfitFig, ValueFrom } from './car/parts';
 import { GainTape, Podium } from './Gain';
+import { HomeLive } from './HomeLive';
 
-// Screen 1: the promise with an example verdict, the best deals of the next sale, how it works, the extension and the
+// Screen 1: the sales under way, then the promise with an example verdict, the best deals of the next sale, how it works, the extension and the
 // price in two short cards, and the questions.
 
 export function Home() {
@@ -20,6 +21,7 @@ export function Home() {
 
   return (
     <main id="main" className="home">
+      <HomeLive />
       <GainTape scope="next" />
       <section className="hero" aria-labelledby="page-title">
         <div className="wrap hero__in">

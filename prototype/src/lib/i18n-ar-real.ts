@@ -99,6 +99,7 @@ export const AR_R: Record<RKey, string> = {
   'm.maxBid': 'أقصى مزايدة',
   'm.profitMax': 'الربح عند أقصى مزايدة لك',
   'x.max': 'الأقصى',
+  'x.rep': 'إصلاحات',
   'x.livePage': 'مباشرة من الصفحة',
   'x.open': 'اعرض التحليل الكامل',
   'x.panelHint': 'لفتحه، انقر على زر Raynlens في شريط أدوات المتصفح.',

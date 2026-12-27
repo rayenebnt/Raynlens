@@ -319,6 +319,9 @@ export const hasAnalysis = (c: Car) => isValued(c) || isNoBid(c) || isUsual(c);
 export const stopAt = (c: Car): number | null => (isValued(c) ? c.maxBid : isUsual(c) ? c.usual.maxBid : null);
 /** The highest bid to make for a car with an analysis (hasAnalysis), with no price yet too. Null for any other. */
 export const maxBidOf = (c: Car): number | null => stopAt(c) ?? (isNoBid(c) ? c.later.maxBid : null);
+/** What a list gives in place of the max bid of a car that cannot have one, without a resale value: its repairs, which are
+ *  known all the same. Null for any other car, and for one whose heavy damage no repair price covers. */
+export const repairsAlone = (c: Car): Car['repairs'] => (hasAnalysis(c) || heavyOf(c).length ? null : c.repairs);
 /** That bid is one more or less: a forecast; or that of a car of Al Qaryah or PLC Auction known from its card alone, as its page
  *  declares its damage: typical repairs are counted until it is opened. */
 export const isAbout = (c: Pick<Car, 'forecast' | 'house' | 'repairs'>): boolean =>

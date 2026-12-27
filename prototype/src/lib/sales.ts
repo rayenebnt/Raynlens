@@ -30,6 +30,11 @@ export interface Sale {
   cities: City[];
 }
 
+/** How bids are made in a sale: on the spot, in its hall (its house takes them online too), or online alone. */
+export type Way = 'hall' | 'online';
+export const WAYS: readonly Way[] = ['hall', 'online'];
+export const wayOf = (s: Pick<Sale, 'hall'>): Way => (s.hall ? 'hall' : 'online');
+
 const DAY = 86_400_000;
 const DUBAI = 4 * 3_600_000; // UTC+4 all year
 
@@ -132,6 +137,15 @@ export const calendarSales = (now: number) => [...SALES, ...ANNOUNCED].filter((s
  * last one closes. Every other open sale is still to come.
  */
 export const isLiveSale = (s: Sale, now: number) => s.last > now && (s.hall ? now >= s.first : s.id === dayIdOf(now));
+
+/** The part of the sales page to open first: the one where something goes on, the halls' before the other; else that of the
+ *  next sale. */
+export function wayNow(now: number): Way {
+  const sales = calendarSales(now);
+  const live = sales.filter((s) => isLiveSale(s, now));
+  if (live.length) return live.some((s) => s.hall) ? 'hall' : 'online';
+  return sales.length ? wayOf(sales[0]!) : 'hall';
+}
 
 /** The open sales of the first day that has one, every house's: what "today's sale" or "the next sale" counts. */
 export function firstDay(now: number): { id: string; cars: number; good: number } | null {

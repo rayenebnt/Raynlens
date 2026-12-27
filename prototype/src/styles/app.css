@@ -1136,6 +1136,9 @@ svg {
 .vt__m.is-over {
   color: var(--risky-ink);
 }
+.vt__m.is-rep {
+  color: var(--ink-2);
+}
 .vt.is-good .vt__w,
 .bchip.is-good {
   border-color: var(--good-line);

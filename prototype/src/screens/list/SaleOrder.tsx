@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CARS, compareText, hallOver, isOpen, type Car } from '../../lib/data';
+import { CARS, compareText, hallOver, hasAnalysis, isOpen, type Car } from '../../lib/data';
 import { inLane, type Lane } from '../../lib/block';
 import { rankOf, saleLanes, useHalls } from '../../lib/halls';
 import { dayIdOf } from '../../lib/sales';
@@ -209,7 +209,7 @@ function Rows({ cars, house = false }: { cars: Car[]; house?: boolean }) {
 export function LockedRow({ car, house = true }: { car: Car; house?: boolean }) {
   const { canSee } = useApp();
   return (
-    <Locked on={!canSee(car.id)}>
+    <Locked on={hasAnalysis(car) && !canSee(car.id)}>
       <CarRow car={car} house={house} />
     </Locked>
   );

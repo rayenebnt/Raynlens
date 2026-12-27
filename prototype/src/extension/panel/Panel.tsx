@@ -382,7 +382,7 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   }
   if (p.kind === 'lot') return <LotView here={here} id={p.id} bid={p.bid} bids={p.bids} />;
   // While an Emirates Auction sale is under way, the lot closing now comes first, as on the site; the house's cars under it.
-  const board = here.house === 'ea' && <RunBoard panel={{ sees }} />;
+  const board = here.house === 'ea' && <RunBoard panel={{ sees, go: (c) => here.go(carPageOf(c, here.arabic)) }} />;
   return (
     <>
       {board}

@@ -5,7 +5,7 @@ import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
-import { hallEndOf, hallOver, isAbout, maxBidOf } from '../lib/car';
+import { hallEndOf, hallOver, isAbout, maxBidOf, repairsAlone } from '../lib/car';
 import { hallNow, pauseNow, placeOf, SOON_CARS, useHalls } from '../lib/halls';
 import { bandName, END_BAND, HOUSE_MARK, houseName, pastEndText } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
@@ -286,8 +286,9 @@ export const approx = (car: Pick<Car, 'forecast' | 'house' | 'repairs'>) => (isA
 /**
  * A car's verdict in a list: its word, and under it the max bid (with no price yet, the highest bid to make), blurred while
  * the analysis is locked and red once the bid has gone past it; « ≈ » before a forecast. A car whose max bid comes from other
- * auctions says that its profit is unknown. A car without a reliable resale value has no max to give. A car whose turn in the
- * hall is over says how it ended there, when its room showed it. `max`: false for the word alone.
+ * auctions says that its profit is unknown. A car without a reliable resale value has no max to give: what its repairs cost
+ * comes in its place. A car whose turn in the hall is over says how it ended there, when its room showed it. `max`: false for the
+ * word alone.
  */
 export function VerdictTag({ car, max = true, className }: { car: Car; max?: boolean; className?: string }) {
   const { t, f } = useApp();
@@ -307,6 +308,20 @@ export function VerdictTag({ car, max = true, className }: { car: Car; max?: boo
           <Tpl text={t('vt.max')} parts={{ aed: <Hide>{approx(car) + f.aed(amount)}</Hide> }} />
         </span>
       )}
+      {max && <RepairsAlone car={car} className="vt__m is-rep" />}
+    </span>
+  );
+}
+
+/** « Réparations 6 000 AED »: of a car without a forecast, in place of its max bid (lib/car.ts repairsAlone); « ≈ » when they are
+ *  those usual for a car like it. */
+export function RepairsAlone({ car, className }: { car: Car; className?: string }) {
+  const { t, f } = useApp();
+  const r = repairsAlone(car);
+  if (!r) return null;
+  return (
+    <span className={cx('num', className)}>
+      <Tpl text={t('vt.rep')} parts={{ aed: <Hide>{(r.basis === 'typical' ? '\u2248\u00a0' : '') + f.aed(r.cost)}</Hide> }} />
     </span>
   );
 }

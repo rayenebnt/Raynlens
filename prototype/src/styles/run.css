@@ -466,6 +466,13 @@ body:has(.rband) .tape {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+/* the car's page here, and the auction itself on its house's site */
+.rnow__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 18px;
+  margin: 0;
+}
 .rnow__main {
   display: grid;
   align-content: start;
@@ -826,6 +833,31 @@ body:has(.rband) .tape {
 .rrow--hall {
   grid-template-columns: 8.4em 48px minmax(0, 1fr) auto;
 }
+/* at the end of a row, the way to the car on its house's site */
+.rrow.has-out {
+  grid-template-columns: 4.4em 48px minmax(0, 1fr) auto auto 32px;
+  padding-inline-end: 6px;
+}
+.rrow--hall.has-out {
+  grid-template-columns: 8.4em 48px minmax(0, 1fr) auto 32px;
+}
+.hicon {
+  display: grid;
+  grid-column: -2;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--r);
+  color: var(--ink-2);
+}
+.hicon:hover {
+  background: var(--panel-2);
+  color: var(--accent);
+}
+.hicon:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
 .rrow--hall .rrow__when {
   color: var(--ink-2);
 }
@@ -1006,6 +1038,61 @@ body:has(.rband) .tape {
   border-color: var(--good);
   background: var(--good);
 }
+/* what the light is: a small link under it, and its words */
+.rlightx {
+  display: grid;
+  gap: 4px;
+}
+.rwhat {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+.rwhat__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+}
+.rwhat__btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.rwhat__d {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  line-height: 1.45;
+  list-style: none;
+}
+.rwhat__d[hidden] {
+  display: none;
+}
+.rwhat__d li:not(.rwhat__who) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+}
+.rwhat__d b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.rwhat__d .is-green .rlight__dot {
+  border-color: var(--good);
+  background: var(--good);
+}
+.rwhat__who {
+  font-size: 12.5px;
+}
 /* a car back in a sale: the amount that was not enough the last time */
 .rlight__last {
   display: block;
@@ -1044,6 +1131,9 @@ body:has(.rband) .tape {
 }
 .rrow.is-bare {
   grid-template-columns: 4.4em minmax(0, 1fr) auto auto;
+}
+.rrow.is-bare.has-out {
+  grid-template-columns: 4.4em minmax(0, 1fr) auto auto 32px;
 }
 /* The large card follows the width of what holds it, not the screen's: the board is narrower beside the filters of the
    sales page than across a sale's page, and narrower still in the extension's side panel (which holds the same card for
@@ -1209,6 +1299,39 @@ body:has(.rband) .tape {
   }
   .rrow.is-bare .rmv {
     grid-column: 2 / -1;
+  }
+  /* with the way to the house at its end: the name on a line of its own, the bid and the verdict under it */
+  .rrow.has-out {
+    grid-template-columns: 4.2em 44px auto minmax(0, 1fr) 32px;
+    row-gap: 3px;
+  }
+  .rrow.is-bare.has-out {
+    grid-template-columns: 4.2em auto minmax(0, 1fr) 32px;
+  }
+  .rrow--hall.has-out {
+    grid-template-columns: 7.4em 44px minmax(0, 1fr) 32px;
+  }
+  .rrow.has-out > .rrow__when,
+  .rrow.has-out > .rrow__img,
+  .rrow.has-out > .hicon {
+    grid-row: 1 / span 2;
+  }
+  .rrow.has-out > .rrow__name {
+    grid-column: -4 / -2;
+    white-space: normal;
+  }
+  .rrow--hall.has-out > .rrow__name {
+    grid-column: 3;
+  }
+  .rrow.has-out > .rrow__bid {
+    grid-row: 2;
+    grid-column: -4;
+    justify-self: start;
+  }
+  .rrow.has-out > .rmv {
+    grid-row: 2;
+    grid-column: -3;
+    margin-top: 0;
   }
   .rrow__img {
     width: 44px;

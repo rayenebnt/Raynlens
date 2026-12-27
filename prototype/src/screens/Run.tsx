@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from 'react';
-import { CALENDAR_HREF, cx, lotHref, useApp, type Route } from '../lib/app';
+import { calendarHref, cx, lotHref, useApp, type Route } from '../lib/app';
 import {
   basisOf,
   byListAlone,
   hallEndOf,
+  hasAnalysis,
   heavyOf,
   isEarly,
   isPastUsual,
@@ -11,6 +12,7 @@ import {
   isUsualEarly,
   isValued,
   maxBidOf,
+  repairsAlone,
   stopAt,
   type Car,
   type CarDetails,
@@ -22,8 +24,9 @@ import { isStill } from '../lib/fx';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { noonOf } from '../lib/sales';
 import { isFresh, isPushed, setRunPaused, useRun, useRunPaused, type Run, type RunLot } from '../lib/run';
-import { approx, BandChip, BandIcon, Icon, More, SpecsTag } from '../components/bits';
+import { approx, BandChip, BandIcon, Icon, More, RepairsAlone, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
+import { HouseIcon, HouseLink } from '../components/HouseLink';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
 import { AVERAGE_CREDIT, basisText, CREDIT_KEYS } from '../components/average';
 import { heavyWords, importedAmong, InLine, listingOf, MoreButton, Out, useMore } from './car/parts';
@@ -113,9 +116,9 @@ function Pushed({ lot, at, short = false }: { lot: RunLot; at: number; short?: b
 
 /**
  * The verdict in short: the band at this bid and the max bid; nothing to judge without a resale value, only the max bid
- * when it comes from other auctions, red once the bid is above it. With `words`, the band and the lack of a value are said
- * in words too (the boards' rows); the band under the top bar keeps the signs alone. `unknown`: its price is not known. A car
- * whose turn in the hall is over: how it ended there, when its room showed it, in place of the verdict.
+ * when it comes from other auctions, red once the bid is above it, or else what its repairs cost. With `words`, the band and the
+ * lack of a value are said in words too (the boards' rows); the band under the top bar keeps the signs alone. `unknown`: its
+ * price is not known. A car whose turn in the hall is over: how it ended there, when its room showed it, in place of the verdict.
  */
 export function MiniVerdict({ car: c, unknown = false, words = false }: { car: Car; unknown?: boolean; words?: boolean }) {
   const { t, f } = useApp();
@@ -148,6 +151,8 @@ export function MiniVerdict({ car: c, unknown = false, words = false }: { car: C
       <span className="rmv is-none">
         <BandIcon band="none" />
         <span className={words ? undefined : 'sr'}>{t('band.none')}</span>
+        {words && repairsAlone(c) && <span className="rmv__dot">·</span>}
+        <RepairsAlone car={c} />
       </span>
     );
   const band = unknown ? null : c.bid > c.maxBid ? 'risky' : c.band;
@@ -155,8 +160,8 @@ export function MiniVerdict({ car: c, unknown = false, words = false }: { car: C
     <span className={cx('rmv num', band && `is-${band}`)}>
       {band && <BandIcon band={band} />}
       {words && band && <span>{t(`band.${band}`)}</span>}
-      {words && band && <span className="rmv__dot">·</span>}
-      <Hide>{t('run.max', { aed: approx(c) + f.aed(c.maxBid) })}</Hide>
+      {words && band && c.maxBid > 0 && <span className="rmv__dot">·</span>}
+      {c.maxBid > 0 && <Hide>{t('run.max', { aed: approx(c) + f.aed(c.maxBid) })}</Hide>}
     </span>
   );
 }
@@ -197,9 +202,9 @@ const ROTATION = 12;
 const RECENT_MS = 120_000;
 const RECENT_MAX = 3;
 
-/** Where the board shows (RunBoard): the sales page, and the page of the sale played live. The band stays off them. */
+/** Where the board shows (RunBoard): the online part of the sales page, and the page of the sale played live. The band stays off them. */
 const boardShows = (run: Run, route: Route) =>
-  route.name === 'calendar' || (route.name === 'sale' && route.house === 'ea' && run.source === 'live' && route.day === run.day);
+  (route.name === 'calendar' && route.way === 'online') || (route.name === 'sale' && route.house === 'ea' && run.source === 'live' && route.day === run.day);
 
 /** Set when the band opens the board: the sales page then brings its board into view. */
 let boardAsked = false;
@@ -236,7 +241,7 @@ function Band({ run }: { run: Run }) {
   const open = (e: MouseEvent<HTMLDivElement>) => {
     if ((e.target as Element).closest('a, button')) return;
     askBoard();
-    window.location.hash = CALENDAR_HREF;
+    window.location.hash = calendarHref('online');
   };
   return (
     <section className={cx('rband', !live && 'is-replay')} aria-labelledby="rband-k">
@@ -263,7 +268,7 @@ function Band({ run }: { run: Run }) {
             <Conveyor ids={rotation.map((l) => l.car.id)} lots={lots} at={run.at} moving={!stopped && !over} />
           )}
         </div>
-        <a className="rband__go" href={CALENDAR_HREF} onClick={askBoard}>
+        <a className="rband__go" href={calendarHref('online')} onClick={askBoard}>
           <span className="rband__got">{t('run.toBoard')}</span>
           <Icon name="right" size={18} />
         </a>
@@ -418,9 +423,11 @@ const DONE_ROWS = 5;
 /** The repairs the large card lists: all of them up to this many; past it, one fewer and how many more. */
 const REPS_SHOWN = 4;
 
-/** In the extension's side panel: the figures its plan opens, and no photos (the house's page beside shows them). */
+/** In the extension's side panel: the figures its plan opens, and no photos (the house's page beside shows them); a car's own
+ *  page opens there, in place of that page. */
 export interface InPanel {
   sees: (id: string) => boolean;
+  go: (car: Car) => void;
 }
 
 /**
@@ -528,7 +535,7 @@ function NowCard({ lot, at, live, panel, H }: { lot: RunLot; at: number; live: b
   const left = c.endsAt - at;
   const kicker = lot.closed ? t('run.closed') : left <= 60_000 ? t('run.now') : t('run.nextOne');
   return (
-    <Locked on={!(panel?.sees ?? canSee)(c.id)}>
+    <Locked on={hasAnalysis(c) && !(panel?.sees ?? canSee)(c.id)}>
       <article
         className={cx('rnow', lot.closed ? 'is-closed' : left <= 60_000 ? 'is-now' : 'is-next', !lot.closed && left < 10_000 && 'is-last', panel && 'is-bare')}
         aria-labelledby="rnow-t"
@@ -554,10 +561,15 @@ function NowCard({ lot, at, live, panel, H }: { lot: RunLot; at: number; live: b
           </p>
           <LiveBand car={c} unknown={lot.unknown} />
           {live && (
-            <a className="rnow__see" href={lotHref(c.id)}>
-              {t('run.see')}
-              <Icon name="right" size={16} />
-            </a>
+            <p className="rnow__links">
+              {!panel && (
+                <a className="rnow__see" href={lotHref(c.id)}>
+                  {t('run.see')}
+                  <Icon name="right" size={16} />
+                </a>
+              )}
+              <HouseLink car={c} onGo={panel?.go} className="rnow__see" />
+            </p>
           )}
         </div>
         <div className="rnow__main">
@@ -859,8 +871,8 @@ function Row({ lot, at, live, panel }: { lot: RunLot; at: number; live: boolean;
     </>
   );
   return (
-    <Locked on={!(panel?.sees ?? canSee)(c.id)}>
-      <li className={cx('rrow', lot.closed && 'is-closed', panel && 'is-bare')} data-k={c.id}>
+    <Locked on={hasAnalysis(c) && !(panel?.sees ?? canSee)(c.id)}>
+      <li className={cx('rrow', lot.closed && 'is-closed', panel && 'is-bare', live && 'has-out')} data-k={c.id}>
         <span className="rrow__when">
           {lot.closed ? <span className="num">{f.time(c.endsAt)}</span> : <Left lot={lot} at={at} />}
           <Pushed lot={lot} at={at} short />
@@ -876,6 +888,7 @@ function Row({ lot, at, live, panel }: { lot: RunLot; at: number; live: boolean;
           <Bid lot={lot} at={at} />
         </span>
         <MiniVerdict car={c} unknown={lot.unknown} words />
+        {live && <HouseIcon car={c} onGo={panel?.go} />}
       </li>
     </Locked>
   );
