@@ -2792,6 +2792,9 @@ test('the room of Marhaba says the same before its sale begins: that sale is not
     quiet(clock, halls, wait);
     assert.equal(halls.finished('mh', 'a', 'room', ROOM), 0);
     clock.at = START + MIN;
+    assert.equal(halls.finished('mh', 'a', 'room', ROOM), 0, 'nobody has seen it go yet: it may start late');
+    halls.report('mh', [block(14, THE_ROGUE, 2016, 0, { next: [2, 3], whole: true })], 'a', ROOM);
+    quiet(clock, halls, wait);
     assert.equal(halls.finished('mh', 'a', 'room', ROOM), 1);
     assert.equal(feed.hallCars('mh')[0]!.status, 'closed');
   } finally {
@@ -3115,4 +3118,73 @@ test('the end a page tells, and the number of its room: from Marhaba’s own pag
   assert.deepEqual(read({ blocks: one, ended: 'room', room: ROOM }), ['mh', 1, null, ROOM], 'a car is on the block: it is not over');
   assert.deepEqual(read({ house: 'aq', blocks: one, room: ROOM }), ['aq', 1, null, ROOM]);
   for (const room of [ROOM.toUpperCase(), ROOM.slice(1), `${ROOM}0`, 'g'.repeat(24), 24, null, `${ROOM}\n`]) assert.deepEqual(read({ blocks: one, room }), ['mh', 1, null, null]);
+});
+
+// ---------------------------------------------------------------- a room opened before its sale
+
+test('a room open before its sale shows its first car, which waits for the hour: the site hears of it from then on', () => {
+  const { store, clock, make } = hallOf(three, START - 40 * MIN);
+  const { feed, halls, log, told } = make();
+  const rogue = () => feed.hallCars('mh')[0]!.sale!;
+  const say = (bid: number) => {
+    const age = clock.at - (START - 40 * MIN);
+    return halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, age, { bid, bidAge: 0, next: [2, 3], whole: true })], 'a');
+  };
+  try {
+    // It says its car again and again, and its bid moves: those who bid online are there already.
+    for (let bid = 4_000; clock.at < START; clock.at += 5 * MIN, bid += 500) {
+      assert.equal(say(bid), 1);
+      halls.check();
+    }
+    clock.at = START - 1_000;
+    assert.deepEqual([halls.now(), halls.ahead(), halls.bids(), told, rogue().up ?? null, rogue().bid ?? null], [[], [], {}, [], null, null]);
+    assert.deepEqual(log, ['halls: the mh sale 1874 has its room open before its hour, at run 14']);
+    clock.at = START + 20_000;
+    say(8_000);
+    assert.deepEqual([at(halls.now()), halls.now()[0]!.since], [[[1874, 14, 1, false]], iso(START)], 'on the block since the hour, not since its room opened');
+    assert.deepEqual([rogue().up, rogue().bid], [iso(START), 8_000]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('two lanes open before their sale: both wait for the hour, and the way straight to their room is known at once', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(listOf(), BEFORE), START - 50 * MIN);
+  const { halls } = make();
+  const both = (age: number) => halls.report('aq', [onA(1, { age }), onB(41, { age })], 'a', ROOM);
+  try {
+    assert.equal(both(0), 2);
+    assert.deepEqual([halls.now(), halls.rooms()], [[], { 'aq-20261218': ROOM }]);
+    clock.at = START - 1_000;
+    both(50 * MIN - 1_000);
+    assert.deepEqual(halls.now(), []);
+    clock.at = START;
+    both(50 * MIN);
+    assert.deepEqual(halls.now().map((x) => [x.lane, x.run, x.id, x.since]), [['b', 41, 900_041, iso(START)], ['a', 1, 900_001, iso(START)]]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a sale that starts before its hour is followed once two cars have come after the first one', () => {
+  const { store, clock, make } = hallOf(three, START - 12 * MIN);
+  const { halls } = make();
+  const say = (run: number, name: string, year: number, page = 'a') => {
+    clock.at += MIN;
+    halls.report('mh', [block(run, name, year, 5_000)], page);
+    return at(halls.now());
+  };
+  try {
+    assert.deepEqual([say(13, 'KIA RIO', 2020), say(14, 'NISSAN ROGUE', 2016)], [[], []]);
+    // Another page lags behind: the same car, come up twice.
+    assert.deepEqual([say(13, 'KIA RIO', 2020, 'b'), say(14, 'NISSAN ROGUE', 2016, 'b')], [[], []]);
+    assert.deepEqual(say(15, 'TOYOTA CAMRY', 2014), [[1874, 15, 2, false]]);
+    assert.equal(halls.now()[0]!.since, iso(clock.at - 5_000));
+    assert.deepEqual(say(16, 'HONDA CIVIC', 2019), [[1874, 16, 3, false]]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
 });

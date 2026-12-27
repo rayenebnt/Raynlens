@@ -33,6 +33,9 @@
 // What is seen of each car stays with it: its run number, when it came up, the last bid on it and the light, then, once the hall
 // has gone on or the room no longer lists it, that its turn is over. The site then stops offering it.
 //
+// A room may open well before its sale: Al Qaryah's then shows the first car of each lane, waiting, with the bids already made online.
+// The hall goes from the announced hour on; before it, only once other cars have come after that one (waits).
+//
 // A sale often ends long before the time its house announced, and no house says it. It is over, and the site closes it, with the cars
 // nobody saw there, those its house added to it late among them:
 //   once its last car has come up, on each of its lanes, and no room has said anything for a while (endedAt);
@@ -230,6 +233,9 @@ export const ENDED_MS = 5 * 60_000;
 /** How long before its announced start a sale's room may open; and how late, at most. */
 const EARLY_MS = 3_600_000;
 const LATE_START_MS = 3_600_000;
+/** A room opened before its sale shows the first car of its lane, which waits for the hour. The hall goes from that hour on; before it, only
+ *  once this many cars have come after that one. */
+const AFTER_FIRST = 2;
 /** The least time its cars take, one with another: a sale cannot be over before that. */
 const CAR_LEAST_MS = 30_000;
 const HOUR = 3_600_000;
@@ -479,6 +485,8 @@ export function createHalls({
   const rooms = { mh: store.hallRooms('mh'), aq: store.hallRooms('aq') };
   /** The sales of Marhaba none of whose cars waits for its turn any more, by its lists, and since when (ms). */
   const emptied = new Map<number, number>();
+  /** The car each lane of a sale showed before its hour (`at`, ms), by its key (keyOf), and how many came after it (waits). */
+  const waiting = new Map<string, { at: number; run: number; after: number }>();
   /** What each page last showed of a sale taken as over, by sale (keyOf), and how many times that changed (stirs). */
   const stirring = new Map<string, Map<string, { run: number; bid: number | null; times: number }>>();
   const listeners = new Set<(halls: HallNow[]) => void>();
@@ -1106,6 +1114,25 @@ export function createHalls({
     log(`halls: the ${house} sale ${s.id} still goes on ${where}, until ${overAt(house, s.id, over)} at least`);
   }
 
+  /** Whether a room only shows the first car of a lane, waiting for the hour of its sale: the hall does not go yet. */
+  function waits(house: HallHouse, s: HallSale, lane: string | null, run: number, t: number): boolean {
+    const key = keyOf(house, s.id, lane);
+    const at = Date.parse(s.at);
+    if (at <= t || halls.has(key)) return false;
+    const was = waiting.get(key);
+    if (!was) {
+      waiting.set(key, { at, run, after: 0 });
+      log(`halls: the ${house} sale ${s.id}${lane === null ? '' : `, lane ${lane},`} has its room open before its hour, at run ${run}`);
+      return true;
+    }
+    // Another page may show the car before again: it does not count twice.
+    if (run > was.run) {
+      was.run = run;
+      was.after += 1;
+    }
+    return was.after < AFTER_FIRST;
+  }
+
   /** The lanes of a sale come the last one first, those followed after the others: pages and extensions from before they knew of
    *  lanes keep the last one they read of each sale. */
   const byLane = (a: At, b: At) => Number(b.lost) - Number(a.lost) || (b.lane ?? '').localeCompare(a.lane ?? '');
@@ -1294,6 +1321,7 @@ export function createHalls({
       }
     }
     for (const sale of emptied.keys()) if (!sales.get('mh')?.has(sale)) emptied.delete(sale);
+    for (const [key, { at }] of waiting) if (at <= t) waiting.delete(key);
     for (const [house, under] of sales)
       for (const [sale, cars] of under ?? []) {
         const s = cars[0]!.sale;
@@ -1335,6 +1363,8 @@ export function createHalls({
         if (room !== undefined && keepRoom(house, hit.sale, room)) changed = true;
         const x = placeOf(house, hit.sale, b);
         const lane = b.lane ?? x?.lane ?? null;
+        const its = sales.get(hit.sale)![0]!.sale;
+        if (waits(house, its, lane, b.run, t)) continue;
         const key = keyOf(house, hit.sale, lane);
         if (lane !== null && !halls.has(key)) {
           // The lane has a name now: what was followed without one was it, or is no longer followed.
@@ -1344,10 +1374,12 @@ export function createHalls({
               if (y === x) halls.set(key, Object.assign(x, { lane }));
             }
         }
-        const ended = x ? x.ended !== null : hallOverAt(sales.get(hit.sale)![0]!.sale) <= t;
+        const ended = x ? x.ended !== null : hallOverAt(its) <= t;
         if (ended && !goesOn(house, hit.sale, x, b, page)) continue;
         if (b.next.length >= SOME_NEXT) emptied.delete(hit.sale);
-        const since = t - b.age;
+        // The car that waited there for the hour of the sale is on the block from then on.
+        const start = Date.parse(its.at);
+        const since = start <= t ? Math.max(t - b.age, start) : t - b.age;
         const id = hit.car?.id ?? null;
         if (hit.car && b.branch) {
           const of = `${house} ${bare(b.branch)}`;
