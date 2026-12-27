@@ -598,11 +598,14 @@ function lookCp() {
   });
 }
 
-/** The page of a car on Copart: the best bid placed online. The box shows once the server has answered, under the panel the page
- *  has its bids in, known by its name rather than by how it is drawn. */
+/** The panel a car's page has its bids in, known by its name rather than by how it is drawn. */
+const CP_BIDS = '.bid-information-section';
+
+/** The page of a car on Copart: the best bid placed online. The box shows once the server has answered, under the panel of the
+ *  bids, even when it shows none. */
 function readCpLot(): LotRead {
   const { car, spots } = cp;
-  const panel = spots.find(shown)?.closest('.bid-information-section') ?? undefined;
+  const panel = spots.find(shown)?.closest(CP_BIDS) ?? [...document.querySelectorAll(CP_BIDS)].find(shown);
   return { bid: car && car.bid, bids: null, narrow: false, ...(car && cpKey(car.lot) === told ? spotIn(spots, panel) : NO_SPOT) };
 }
 
