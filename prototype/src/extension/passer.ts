@@ -83,7 +83,7 @@ async function go(id: string, button = 0): Promise<void> {
 
 /** The panel's example: a made-up car, as a real one will show. */
 export async function showPassSample(): Promise<void> {
-  const hall: HallAhead = { key: SAMPLE, house: 'mh', sale: SAMPLE, lane: null, empty: null, alone: null, pause: null, soon: [], left: [] };
+  const hall: HallAhead = { key: SAMPLE, house: 'mh', sale: SAMPLE, lane: null, empty: null, alone: null, pause: null, soon: [], left: [], unknown: 0 };
   const car = { key: SAMPLE, n: 5, run: 45, name: 'Kia Sportage 2020', max: 31_500, about: false };
   await tell(SAMPLE, hall, (lang, straight) => noteOfCar({ car, hall }, lang, straight, true), true);
 }

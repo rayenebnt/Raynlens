@@ -23,7 +23,7 @@ const aq = (over: Partial<HallSaleAhead> = {}): HallSaleAhead => ({ house: 'aq',
 /** One announced long enough ahead for the calendar not to be asked. */
 const LATER = aq({ id: 20270118, at: START + 4 * 24 * HOUR, cars: 0 });
 const hall = (sale: string, empty: number | null, lane: string | null = null, alone: number | null = null): HallAhead => ({
-  key: `${sale}${lane ? `-${lane}` : ''}`, house: sale.startsWith('mh') ? 'mh' : 'aq', sale, lane, empty, alone, pause: null, soon: [], left: [],
+  key: `${sale}${lane ? `-${lane}` : ''}`, house: sale.startsWith('mh') ? 'mh' : 'aq', sale, lane, empty, alone, pause: null, soon: [], left: [], unknown: 0,
 });
 const room = (sale: string, lane: string | null = null): Page => ({ purpose: 'room', house: sale.startsWith('mh') ? 'mh' : 'aq', sale, lane });
 const THERE: Seen = { spot: 'there', front: false };
@@ -147,7 +147,8 @@ test('the page of a sale under way is left alone while somebody follows it, and 
 test('the page of a room of Al Qaryah, which starts by itself, is loaded again five times at most', () => {
   const world = evening({ sales: [aq(), LATER], visits: { ...VISITS, lists: { 'aq-20270114': [START - HOUR] } }, halls: (now) => (now < START ? [] : [hall('aq-20270114', START)]) });
   world.until(START, START + 7 * HOUR);
-  assert.deepEqual(world.did, ['0 open aq-20270114', '4 load aq-20270114', '10 load aq-20270114', '15 aq-20270114 empty', ...[20, 40, 70].map((m) => `${m} load aq-20270114`)]);
+  const did = world.did.filter((d) => !d.includes('list'));
+  assert.deepEqual(did, ['0 open aq-20270114', '4 load aq-20270114', '10 load aq-20270114', '15 aq-20270114 empty', ...[21, 41, 71].map((m) => `${m} load aq-20270114`)]);
 });
 
 test('two sales of Marhaba the same evening: the second has its own tab, the first is not cut', () => {
@@ -363,23 +364,59 @@ test('a house that turns the page down is left alone', () => {
   assert.deepEqual(plan({ sales: [aq()], halls: [hall('aq-20270114', START)], visits, now: START + 11 * HOUR }).open.map(nameOf), ['aq-20270114']);
 });
 
-test("Al Qaryah's list is opened once in the hour before its sale; earlier that day too, while the site has none of its cars", () => {
+test("Al Qaryah's list is opened once in the hour before its sale, and a few times during it; earlier that day too, while the site has none of its cars", () => {
   const opens = (sale: HallSaleAhead, from: number, to: number) => {
     const world = evening({ sales: [sale, LATER], halls: (now) => (now < START ? [] : [hall('aq-20270114', null)]) });
     world.until(from, to);
     return world.did.filter((d) => d.includes('list'));
   };
-  assert.deepEqual(opens(aq(), START - 30 * HOUR, START + 5 * HOUR), ['-60 open list aq-20270114', '-59 close list aq-20270114']);
-  assert.deepEqual(opens(aq(), START - 20 * MIN, START + 5 * HOUR), ['-20 open list aq-20270114', '-19 close list aq-20270114'], 'the browser was closed until then');
-  assert.deepEqual(opens(aq(), START + 20 * MIN, START + 5 * HOUR), [], 'the site has all it needs');
-  const bare = opens(aq({ cars: 0 }), START - 30 * HOUR, START + 5 * HOUR).filter((d) => d.includes('open')).map((d) => Number(d.split(' ')[0]));
+  assert.deepEqual(opens(aq(), START - 30 * HOUR, START), ['-60 open list aq-20270114', '-59 close list aq-20270114']);
+  assert.deepEqual(opens(aq(), START - 20 * MIN, START), ['-20 open list aq-20270114', '-19 close list aq-20270114'], 'the browser was closed until then');
+  // The order of the cars changes while they sell.
+  const during = (from: number) => opens(aq(), from, START + 9 * HOUR).filter((d) => d.includes('open')).map((d) => Number(d.split(' ')[0]));
+  assert.deepEqual([during(START), during(START + 90 * MIN), during(START + 5 * HOUR)], [[20, 120, 240, 360], [90, 120, 240, 360], [300, 360]]);
+  assert.deepEqual(opens(aq(), START + 11 * HOUR, START + 12 * HOUR), [], 'it is over');
+  assert.deepEqual(opens(aq({ endsAt: START + 30 * MIN }), START + 3 * HOUR, START + 5 * HOUR), [], 'and so is one whose end is well past');
+  const bare = opens(aq({ cars: 0 }), START - 30 * HOUR, START + 10 * MIN).filter((d) => d.includes('open')).map((d) => Number(d.split(' ')[0]));
   assert.deepEqual(bare, [-1200, -900, -600, -300, -60, -50, -40, -30]);
   // One page at a time: the calendar is still open.
   const calendar = tabFor({ purpose: 'calendar', house: 'aq', sale: '', lane: null }, 7, START - 30 * MIN - 5 * SEC);
   const at = (opened: Opened) => plan({ now: START - 30 * MIN, sales: [aq()], opened, seen: new Map([[7, THERE]]), visits: { ...VISITS, calendar: calendar.at } }).open.map(nameOf);
   assert.deepEqual([at(NOTHING_OPENED), at({ ...NOTHING_OPENED, tabs: [calendar] })], [['list aq-20270114'], []]);
   // The number of its room is still missing at the hour.
-  assert.deepEqual(opens(aq({ room: undefined }), START, START + 5 * HOUR).filter((d) => d.includes('open')).length, 4);
+  assert.deepEqual(opens(aq({ room: undefined }), START, START + 90 * MIN).filter((d) => d.includes('open')).length, 4);
+});
+
+test("Al Qaryah's list is opened again once two cars in a row are not known to the site, and that of a later sale waits for the end of this one", () => {
+  const opens = (sales: HallSaleAhead[], unknown: (now: number) => number, to: number, lists: Visits['lists'] = { 'aq-20270114': [START - HOUR] }) => {
+    const world = evening({
+      sales,
+      halls: (now) => (now < START ? [] : [{ ...hall('mh-1874', null), unknown: 6 }, hall('aq-20270114', null, 'a'), { ...hall('aq-20270114', null, 'b'), unknown: unknown(now) }]),
+      visits: { ...VISITS, lists },
+    });
+    world.until(START, to);
+    return world.did.filter((d) => d.includes('open list')).map((d) => `${d.split(' ')[0]} ${d.split(' ').at(-1)}`);
+  };
+  const set = [20, 120, 240, 360].map((m) => `${m} aq-20270114`);
+  const at = (from: number, to: number, n: number) => (now: number) => (now >= START + from * MIN && now < START + to * MIN ? n : 0);
+  assert.deepEqual(opens([aq(), LATER], at(60, 80, 1), START + 9 * HOUR), set, 'one alone may not be on that list');
+  assert.deepEqual(opens([aq(), LATER], at(60, 80, 2), START + 90 * MIN), ['20 aq-20270114', '60 aq-20270114']);
+  assert.deepEqual(opens([aq(), LATER], at(30, 80, 2), START + 90 * MIN), ['20 aq-20270114', '50 aq-20270114'], 'half an hour after the last time');
+  assert.deepEqual(opens([aq(), LATER], at(70, 125, 2), START + 130 * MIN), ['20 aq-20270114', '70 aq-20270114', '100 aq-20270114', '120 aq-20270114']);
+  // Whatever comes up, so many times and no more.
+  assert.equal(opens([aq(), LATER], () => 6, START + 9 * HOUR).length, 8);
+  // It has begun a little before its hour.
+  const early = (unknown: number) => plan({ now: START - 5 * MIN, sales: [aq()], halls: [{ ...hall('aq-20270114', null), unknown }], visits: { ...VISITS, lists: { 'aq-20270114': [START - HOUR] } } });
+  assert.deepEqual([early(1).open, early(2).open.map(nameOf)], [[], ['list aq-20270114']]);
+
+  // The page shows the sale under way: that of the next day is looked for once it is over.
+  const next = aq({ id: 20270115, at: START + 24 * HOUR, cars: 0 });
+  assert.deepEqual(opens([aq(), next, LATER], () => 0, START + 9 * HOUR), set);
+  assert.deepEqual(opens([aq({ endsAt: START + HOUR }), next, LATER], () => 0, START + 7 * HOUR), ['20 aq-20270114', '120 aq-20270114', '240 aq-20270115']);
+  assert.deepEqual(opens([mh(), next, LATER], () => 0, START + 5 * HOUR), ['240 aq-20270115'], 'a sale of another house is no matter');
+  // Never past the hour before its own.
+  const soon = aq({ id: 20270115, at: START + 5 * HOUR + 10 * MIN, cars: 0 });
+  assert.equal(opens([aq(), soon, LATER], () => 0, START + 5 * HOUR).find((o) => o.endsWith('15')), '250 aq-20270115');
 });
 
 test('without the number of its room, or without its cars, a sale of Al Qaryah cannot be followed: the reader is told', () => {
@@ -391,7 +428,7 @@ test('without the number of its room, or without its cars, a sale of Al Qaryah c
   assert.deepEqual([unknown(START + 14 * MIN), unknown(START + 15 * MIN)], [[0, []], [0, ['unknown']]]);
 
   const world = evening({ sales: [aq({ cars: 0 }), LATER] });
-  world.until(START - HOUR, START + 2 * HOUR);
+  world.until(START - HOUR, START + 15 * MIN);
   assert.deepEqual(world.did.filter((d) => !d.includes('close')), [...[-60, -50, -40, -30].map((m) => `${m} open list aq-20270114`), '-29 aq-20270114 cars'], 'told once, when nothing more is to be tried');
   // Not while its list is open once more, nor when the server has not said what it has.
   const list = tabFor({ purpose: 'list', house: 'aq', sale: 'aq-20270114', lane: null }, 7, START - 20 * MIN - 5 * SEC);

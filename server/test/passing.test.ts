@@ -200,13 +200,14 @@ test('what the server says is taken as far as it makes sense', () => {
   assert.equal(aheadOf(null), null);
   assert.equal(aheadOf({ error: 'key' }), null);
   assert.deepEqual(aheadOf({ halls: [], next: iso(T0) }), { halls: [], next: T0 });
+  assert.deepEqual(aheadOf({ halls: [{ house: 'aq', sale: 20270114, unknown: 2 }, { house: 'aq', sale: 20270114, unknown: -1 }] })!.halls.map((h) => h.unknown), [2, 0]);
   const odd = aheadOf({
     next: 'soon',
-    halls: [null, { house: 'ea', sale: 1 }, { house: 'mh' }, { house: 'mh', sale: 1874, soon: [{ id: 'x', n: 1, run: 2, name: 'Kia Rio' }, { id: 5, n: 1, run: 2, name: 'Kia Rio', year: null, max: -3 }], left: [5, 'x'] }],
+    halls: [null, { house: 'ea', sale: 1 }, { house: 'mh' }, { house: 'mh', sale: 1874, soon: [{ id: 'x', n: 1, run: 2, name: 'Kia Rio' }, { id: 5, n: 1, run: 2, name: 'Kia Rio', year: null, max: -3 }], left: [5, 'x'], unknown: 'two' }],
   });
   assert.deepEqual(odd, {
     next: null,
-    halls: [{ key: 'mh-1874', house: 'mh', sale: 'mh-1874', lane: null, empty: null, alone: null, pause: null, soon: [{ key: 'mh-5', n: 1, run: 2, name: 'Kia Rio', max: undefined, about: false }], left: ['mh-5'] }],
+    halls: [{ key: 'mh-1874', house: 'mh', sale: 'mh-1874', lane: null, empty: null, alone: null, pause: null, soon: [{ key: 'mh-5', n: 1, run: 2, name: 'Kia Rio', max: undefined, about: false }], left: ['mh-5'], unknown: 0 }],
   });
 });
 

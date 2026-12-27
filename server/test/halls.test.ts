@@ -810,6 +810,31 @@ test('the photo of a car the site does not have: as its room shows it, a moment 
   store.close();
 });
 
+test('how many cars come up in a row that the site does not have, for its list to be read again', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls } = make();
+  const unknown = () => halls.ahead()[0]!.unknown;
+  const up = (run: number, name: string, year: number, stay = MIN) => {
+    halls.report('mh', [block(run, name, year, 0)], 'a');
+    clock.at += stay;
+    return unknown();
+  };
+  assert.equal(up(14, 'NISSAN ROGUE', 2016), undefined, 'one it has');
+  assert.deepEqual([up(20, 'KIA MODEL20', 2020, 4_000), unknown()], [undefined, undefined], 'its number and its name may not have changed together');
+  clock.at += 2_000;
+  assert.equal(unknown(), 1);
+  assert.deepEqual([up(21, 'KIA MODEL21', 2020), up(22, 'KIA MODEL22', 2020)], [2, 3]);
+  // One it has comes between: they are counted again from there.
+  assert.deepEqual([up(23, 'HONDA CIVIC', 2019), up(24, 'KIA MODEL24', 2020)], [undefined, 1]);
+  assert.equal(up(25, 'KIA MODEL25', 2020), 2);
+  // Nobody is in the room any more: nothing is known of what comes up.
+  clock.at += 2 * MIN;
+  halls.check();
+  assert.deepEqual([typeof halls.ahead()[0]!.empty, unknown()], ['string', undefined]);
+  halls.stop();
+  store.close();
+});
+
 test('the last cars that came up and that the site does not have, until it has them', () => {
   const { store, clock, make } = hallOf(three);
   const { halls, feed, told } = make();

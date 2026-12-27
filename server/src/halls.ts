@@ -201,6 +201,8 @@ export interface HallAhead extends Pick<HallNow, 'house' | 'sale' | 'lane' | 'pa
   soon: HallCarAhead[];
   /** Every car whose turn is still to come there, by their numbers at the house, the first first. */
   left: number[];
+  /** How many cars have come up there in a row that the site does not have, up to the one on the block; left out when it has that one. */
+  unknown?: number;
 }
 
 /** A car is about to come up with so few before it. The extension tells of one a little nearer: until it is this far again, it is not
@@ -965,6 +967,20 @@ export function createHalls({
     return [{ run, lot, name, make, model, photo, year, since, bid, green, greenBid, until }, ...gone.filter((g) => g.run !== run || bare(g.name) !== bare(name))].slice(0, GONE_MOST);
   }
 
+  /** How many cars have come up in a row on a block that the site does not have, up to the one there now; none when it has that one. */
+  function unknownOn(x: At): number {
+    if (x.id !== null || now() - x.since < SETTLED_MS) return 0;
+    let n = 1;
+    let { since } = x;
+    for (const g of x.gone) {
+      // Between these two, one it has was there.
+      if (since - g.until >= SETTLED_MS) break;
+      since = g.since;
+      n += 1;
+    }
+    return n;
+  }
+
   /**
    * The number a list of the cars to come starts at on a lane: before it, it has few, those left for later; from it on, most. The
    * lane has gone further since when the page was opened some time ago: it still shows (`shown`) the cars that came up meanwhile.
@@ -1324,6 +1340,7 @@ export function createHalls({
           .filter((x) => x.over > t && x.ended === null)
           .map((x): HallAhead => {
             const listed = new Map(x.next.map((id, i) => [id, i + 1]));
+            const unknown = x.lost ? 0 : unknownOn(x);
             const turns = cars
               .flatMap((l) => {
                 const { run, lane = null, up, done } = l.sale;
@@ -1347,6 +1364,7 @@ export function createHalls({
                   return { id: l.id, n, run, name: c.name, year: c.year, max: maxBidOf(c), ...(isAbout(c) && { about: true as const }) };
                 }),
               left: turns.flatMap(({ l, n }) => (n > 0 ? [l.id] : [])),
+              ...(unknown > 0 && { unknown }),
             };
           });
         return [...seen, ...others].filter((h) => house === 'mh' || h.empty === null || h.left.length > 0).sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''));

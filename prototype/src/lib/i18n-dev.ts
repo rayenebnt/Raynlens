@@ -19,7 +19,7 @@ export const EN_DV = {
   'dv.noRoom': 'No hall followed right now.',
   'dv.auto': 'Automatic opening',
   'dv.autoD': 'As each sale starts, its live room opens by itself in a background tab, which closes at the end.',
-  'dv.autoAq': 'With the list of its cars, before the sale.',
+  'dv.autoAq': 'With the list of its cars, before the sale and during it.',
   'dv.autoOn': 'Keep the computer on, the browser open and your account signed in on their site. Do not close that tab during the sale.',
   'dv.autoWait': 'Room open, waiting for the sale: {rooms}',
   'dv.cal': "Al Qaryah's sales",

@@ -1,7 +1,8 @@
 // The automatic opening of the live rooms, for the team (dev.ts): as a sale of Marhaba or Al Qaryah starts, this browser opens its live
 // room by itself, in a tab aside, and the Raynlens site follows the hall with nobody at the computer (hall.ts). Al Qaryah takes a page
-// more: the list of the cars of a sale, opened a little before it, which gives the site those cars and the number of the room; and now
-// and then its calendar, for the sales to come. The panel turns it on, house by house.
+// more: the list of the cars of a sale, opened a little before it, which gives the site those cars and the number of the room, then a few
+// times while it goes on, for their order changes; and now and then its calendar, for the sales to come. The panel turns it on, house by
+// house.
 //
 // These are the pages the reader would open, with the reader's own accounts, few and far between. Nothing is clicked there. A house that
 // turns a page down is left alone until its next sale; one that asks to sign in is the reader's to answer: they are told, once. A room
@@ -213,23 +214,33 @@ function waitOf(house: HallHouse, again: number): number {
 const SIGNED_MS = 3 * MIN;
 const awayUntil = (t: OwnTab): number => (t.looked === null ? t.loaded + Math.min(5 * 2 ** t.again, 60) * MIN : t.looked + SIGNED_MS);
 
-/** The list of the cars of a sale is opened once in the last hour before it: their order is then set. Sooner, on the day itself, when the
- *  site has none of them; again, later on, while it lacks them or the number of the room: this far apart, so many times in all. */
+/** The list of the cars of a sale is opened once in the last hour before it. Sooner, on the day itself, when the site has none of them;
+ *  again, later on, while it lacks them or the number of the room: this far apart, so many times in all. */
 const LIST_MS = HOUR;
 const EARLY_MS = 20 * HOUR;
 const EARLY_APART_MS = 5 * HOUR;
 const LATE_MS = 3 * HOUR;
 const LATE_APART_MS = 10 * MIN;
 const LATE_MOST = 4;
-/** When it is next to be opened (ms), by when it was; Infinity: no more. */
-function listAt(s: HallSaleAhead, opened: readonly number[], now: number): number {
+/** And this long after the sale starts, while it goes on: the house still changes the order of its cars then, and says the lane of each. By an
+ *  older list, the site would not have the cars that come up: once so many in a row are unknown to it, the list is opened again, this long
+ *  after the last time at least. So many times during a sale, in all. */
+const DURING_MS = [20 * MIN, 2 * HOUR, 4 * HOUR, 6 * HOUR];
+const UNKNOWN_CARS = 2;
+const UNKNOWN_APART_MS = 30 * MIN;
+const DURING_MOST = 8;
+/** When it is next to be opened (ms), by when it was; Infinity: no more. `unknown`: the cars that come up are not those the site has;
+ *  `busy`: a sale of its house goes on, and is the one the page shows. */
+function listAt(s: HallSaleAhead, opened: readonly number[], now: number, unknown: boolean, busy: boolean): number {
   const lacks = !s.cars || !s.room;
-  if (now >= s.at && (!lacks || now >= s.at + LATE_MS)) return Infinity;
-  const hour = s.at - LIST_MS;
   const last = opened.at(-1) ?? -Infinity;
+  const set = DURING_MS.map((ms) => s.at + ms).find((at) => last < at) ?? Infinity;
+  const during = opened.filter((at) => at >= s.at).length >= DURING_MOST ? Infinity : unknown ? Math.min(set, last + UNKNOWN_APART_MS) : set;
+  if (now >= s.at && (!lacks || now >= s.at + LATE_MS)) return during;
+  const hour = s.at - LIST_MS;
   const late = opened.filter((at) => at >= hour).length;
-  if (late) return lacks && late < LATE_MOST ? last + LATE_APART_MS : Infinity;
-  return s.cars ? hour : Math.min(hour, Math.max(s.at - EARLY_MS, last + EARLY_APART_MS));
+  if (late) return lacks && late < LATE_MOST ? last + LATE_APART_MS : during;
+  return s.cars || busy ? hour : Math.min(hour, Math.max(s.at - EARLY_MS, last + EARLY_APART_MS));
 }
 /** Without its cars, the site can follow nothing of a sale: the reader is told this long before it. */
 const CARS_MS = 30 * MIN;
@@ -261,7 +272,13 @@ export function planOf({ now, auto, sales, known, halls, opened, seen, theirs, v
   const nobody = going.flatMap((h) => ((h.empty ?? h.alone) === null ? [] : [{ ...h, since: (h.empty ?? h.alone)! }]));
   const isLost = (sale: string) => nobody.some((h) => h.sale === sale && h.empty !== null);
   const rests = visits.refused !== null && now - visits.refused < REST_MS;
-  const listOf = (s: HallSaleAhead) => (s.house === 'aq' ? listAt(s, visits.lists[saleKey(s)] ?? [], now) : Infinity);
+  const on = underWay(mine, now);
+  const busy = on.some((s) => s.house === 'aq');
+  const listOf = (s: HallSaleAhead) => {
+    if (s.house !== 'aq' || (s.at <= now && !on.includes(s))) return Infinity;
+    const unknown = going.some((h) => h.sale === saleKey(s) && h.unknown >= UNKNOWN_CARS);
+    return listAt(s, visits.lists[saleKey(s)] ?? [], now, unknown, busy);
+  };
   /** One of its other pages is open: one at a time. */
   const reads = tabs.some((t) => t.purpose !== 'room');
   const warn = (house: HallHouse, sale: string, why: Wrong) => {
@@ -319,7 +336,6 @@ export function planOf({ now, auto, sales, known, halls, opened, seen, theirs, v
     else if ((last?.at ?? 0) - now < AHEAD_MS && now - (visits.calendar ?? -Infinity) >= DAILY_MS) plan.open.push({ purpose: 'calendar', house: 'aq', sale: '', lane: null });
   }
 
-  const on = underWay(mine, now);
   const starts = on.some((s) => (halls === null || now - s.at < STARTS_MS) && !going.some((h) => h.sale === saleKey(s)));
   const apart = reads || plan.open.some((p) => p.purpose !== 'room') ? SOON_MS : going.length || tabs.length || plan.open.length || starts ? LOOK_MS : IDLE_MS;
   const ahead = mine.flatMap((s) => [s.at + LAG_MS, listOf(s)]).filter((at) => at > now);

@@ -41,6 +41,8 @@ export interface HallAhead {
   soon: CarAhead[];
   /** Every car whose turn is still to come there. */
   left: string[];
+  /** How many cars have come up there in a row that the site does not have, up to the one on the block. */
+  unknown: number;
 }
 
 export interface Ahead {
@@ -82,6 +84,7 @@ export function aheadOf(answer: unknown): Ahead | null {
               : [],
           ),
           left: (Array.isArray(h.left) ? h.left : []).filter(count).map((id) => `${house}-${id}`),
+          unknown: count(h.unknown) ? h.unknown : 0,
         },
       ];
     }),
