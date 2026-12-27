@@ -24,6 +24,15 @@ export const EN_RM = {
   'rm.openRoom': 'Open the live room',
   'rm.openSite': 'Open the site',
   'rm.sampleT': 'Example · {title}',
+  // the live rooms that open by themselves, for the team (extension/opening.ts): something is wrong with one
+  'op.t': '{house}: the live room does not show',
+  'op.away': 'The site may ask you to sign in. Look at the tab already open: the rest happens by itself.',
+  'op.empty': 'Look at the tab already open: the site may ask something of you.',
+  'op.refused': 'The site turns the page down. Open the room yourself.',
+  'op.unknown': 'Its address is not known yet. Open the room yourself.',
+  'op.see': 'See the tab',
+  'op.carsT': '{house}: cars missing',
+  'op.cars': 'Raynlens has none of the cars of this sale. Open their list on the site.',
   // the side panel
   'rm.t': 'Hall sale reminder',
   'rm.d': 'A notification as each Marhaba or Al Qaryah hall sale starts.',

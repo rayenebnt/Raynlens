@@ -5,7 +5,7 @@
 // Al Qaryah's and PLC Auction's pages for good. Without it, none of that is sent, and the pages that serve nothing else are not
 // even read. The server asks for the code too (server/src/web.ts ofTeam).
 
-import { DEV_GONE_KEY, DEV_KEY, devCodeOf, HALLS_OFF_KEY, readDev } from './keep';
+import { AUTO_KEY, DEV_GONE_KEY, DEV_KEY, devCodeOf, HALLS_OFF_KEY, readDev } from './keep';
 import { EXTENSION_SERVER, keyHeaders } from '../lib/snapshot';
 
 /** Says who sends: the team's code, or that there is none. */
@@ -46,8 +46,8 @@ export async function openDev(typed: string): Promise<DevSaid> {
   return said;
 }
 
-/** The category closes, at the reader's click: nothing more is sent. */
-export const closeDev = () => chrome.storage.local.remove([DEV_KEY, DEV_GONE_KEY, HALLS_OFF_KEY]);
+/** The category closes, at the reader's click: nothing more is sent, nor opens by itself. */
+export const closeDev = () => chrome.storage.local.remove([DEV_KEY, DEV_GONE_KEY, HALLS_OFF_KEY, AUTO_KEY]);
 
 /** This code is no longer the team's: the category closes, unless another was typed meanwhile, and the panel asks for the new one. */
 async function refused(code: string): Promise<void> {

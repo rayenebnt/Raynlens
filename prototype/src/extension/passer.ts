@@ -6,35 +6,19 @@
 // turns the alert off; it comes with the plans the extension comes with.
 
 import { feedsHalls } from './dev';
-import { hallCars, PASS_OFF_KEY, PASSED_KEY, readLang, readSession, SITE_WATCHED_KEY, STATE_KEY, subscribed, WATCHED_KEY } from './keep';
-import { clearNotes, oneByOne, openRoom, openTab, roomOf, roomTab, showNote } from './notes';
-import { aheadOf, lookAt, LOOK_MS, nextLookAt, NOTHING_TOLD, noteOfCar, noteOfRoom, roomName, type Ahead, type HallAhead, type PassNote, type Told } from './passing';
+import { hallCars, PASS_OFF_KEY, PASSED_KEY, readLang, SITE_WATCHED_KEY, STATE_KEY, subscribed, WATCHED_KEY } from './keep';
+import { clearNotes, oneByOne, openRoom, openTab, readHalls, roomOf, roomTab, showNote } from './notes';
+import { autoNow } from './opener';
+import { lookAt, LOOK_MS, nextLookAt, NOTHING_TOLD, noteOfCar, noteOfRoom, roomName, type HallAhead, type PassNote, type Told } from './passing';
 import type { HallHouse } from './remind';
 import { forgetSales } from './reminder';
 import { isStraight } from './way';
-import { EXTENSION_SERVER, keyHeaders, raynlensAt } from '../lib/snapshot';
+import { EXTENSION_SERVER, raynlensAt } from '../lib/snapshot';
 
 const ALARM = 'rl.passing';
 /** A notification's name: this, then its car's key ("rl.pass.mh-12345") or its room's (roomName). */
 const NOTE = 'rl.pass.';
 const SAMPLE = 'mh-sample';
-
-/** The cars about to come up, as the server says it now, with their max bids when the account's plan shows them; null when it does
- *  not answer. */
-async function readAhead(): Promise<Ahead | null> {
-  try {
-    const token = await readSession();
-    const res = await fetch(`${EXTENSION_SERVER}api/passing`, {
-      cache: 'no-store',
-      credentials: 'omit',
-      headers: { ...keyHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      signal: AbortSignal.timeout(10_000),
-    });
-    return res.ok ? aheadOf(await res.json()) : null;
-  } catch {
-    return null;
-  }
-}
 
 /** The cars followed, on the site and in the panel; none while the alert is off. */
 const carsIn = (kept: Record<string, unknown>): Set<string> => {
@@ -61,7 +45,7 @@ const look = oneByOne(async () => {
   }
   // Whatever happens below, there is a next time.
   await chrome.alarms.create(ALARM, { when: Date.now() + LOOK_MS });
-  const ahead = await readAhead();
+  const ahead = await readHalls();
   if (!ahead) return;
   const now = Date.now();
   const { tell: due, last, rooms, stay, told } = lookAt(ahead.halls, cars, (kept[PASSED_KEY] as Told | undefined) ?? NOTHING_TOLD, now, new Set(fresh));
@@ -72,7 +56,10 @@ const look = oneByOne(async () => {
   await clearNotes((id) => id.startsWith(NOTE) && id !== `${NOTE}${SAMPLE}` && !stay.has(id.slice(NOTE.length)));
   for (const p of [...due, ...last.filter(({ car }) => `${NOTE}${car.key}` in shown)]) await tell(p.car.key, p.hall, (lang, straight) => noteOfCar(p, lang, straight));
   const feeds = rooms.length > 0 && (await feedsHalls());
+  const auto = await autoNow();
   for (const room of rooms) {
+    // It opens by itself, and says so when it cannot (opener.ts).
+    if (auto[room.hall.house]) continue;
     // The reader is in it already, with nothing more to open.
     if (!feeds && (await roomTab(room.hall.house, room.hall.lane)) !== null) continue;
     // It says more than the reminder of the same sale, when that one is still there.

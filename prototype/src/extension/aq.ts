@@ -67,6 +67,18 @@ export function isAqRoom(url: string | null | undefined): boolean {
   }
 }
 
+/** The list of its cars, those of one of its sales (AQ_CARS), in English or Arabic. */
+const LIST_PATH = /^(?:\/ar)?\/vehicle\/?$/i;
+
+export function isAqList(url: string | null | undefined): boolean {
+  if (!isAqUrl(url)) return false;
+  try {
+    return LIST_PATH.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
 /** Its calendar, spelt one way or the other, in English or Arabic. */
 const CALENDAR_PATH = /^(?:\/ar)?\/auction-calend[ae]r\/?$/i;
 

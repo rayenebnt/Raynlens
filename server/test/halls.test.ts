@@ -410,12 +410,44 @@ test('two lanes: the cars to come of each, counted as the site counts them; one 
   two.halls.report('aq', [onA(5)]);
   pair.clock.at += 6_000;
   two.halls.check();
-  // Nobody was seen in the second lane: nothing is told of its cars.
-  const one = [['a', [[900005, 0, 5], [900006, 1, 6], [900007, 2, 7], [900008, 3, 8]], [900006, 900007, 900008]]];
-  assert.deepEqual(aheadOf(two.halls), one);
-  assert.deepEqual(aheadOnSite(two), one);
+  // Nobody was seen in the second lane: none of its cars is told to be about to come up, on the site neither.
+  const one = ['a', [[900005, 0, 5], [900006, 1, 6], [900007, 2, 7], [900008, 3, 8]], [900006, 900007, 900008]];
+  assert.deepEqual(aheadOf(two.halls), [one, ['b', [], [900041, 900042, 900043, 900044, 900045, 900046, 900047, 900048]]]);
+  assert.deepEqual(aheadOnSite(two), [one]);
   two.halls.stop();
   pair.store.close();
+});
+
+test('a lane nobody has opened is told while the other one is followed, with the cars left there', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(twoLanes(), BEFORE), START - 10 * MIN);
+  const { halls } = make();
+  const rooms = () => halls.ahead().map((h) => [h.lane, h.empty, h.left.length]);
+  try {
+    halls.report('aq', [onA(1)], 'a');
+    assert.deepEqual(rooms(), [], 'its hour has not come');
+    clock.at = START + 30_000;
+    assert.deepEqual(rooms(), [[null, iso(START), 16]], 'the car it shows waits for the hour: nobody follows the sale yet');
+    halls.report('aq', [onA(1)], 'a');
+    assert.deepEqual(rooms(), [['a', null, 7], ['b', iso(START), 8]]);
+    halls.report('aq', [onA(1), onB(41)], 'a');
+    assert.deepEqual(rooms(), [['a', null, 7], ['b', null, 7]]);
+    // Closed a while: both are told as they were left.
+    clock.at += 5 * MIN;
+    halls.check();
+    assert.deepEqual(rooms(), [['a', iso(START + 30_000), 7], ['b', iso(START + 30_000), 7]]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a room that does not say its lane may be that of any: no other one is told', () => {
+  const { store, make } = hallOf((s) => s.keepAqCars(twoLanes(), BEFORE));
+  const { halls } = make();
+  halls.report('aq', [aqBlock(2, null, undefined, undefined, { lane: null })], 'a');
+  assert.deepEqual(halls.ahead().map((h) => [h.lane, h.empty]), [[null, null]]);
+  halls.stop();
+  store.close();
 });
 
 test('a sale seen to end: none of its cars is about to come up', () => {
@@ -893,7 +925,7 @@ test('the site follows the hall from one car to the next, as soon as the block c
   const { halls, feed, told, log } = make();
   assert.deepEqual(halls.now(), [], 'nobody in the room yet');
 
-  assert.equal(halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, 40_000)]), 1);
+  assert.deepEqual(halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, 40_000)]), [{ sale: 1874, lane: null }]);
   assert.deepEqual(at(told.at(-1)!), [[1874, 14, 1, false]]);
   assert.equal(told.at(-1)![0]!.since, new Date(clock.at - 40_000).toISOString(), 'on the block since before the room was opened');
   assert.equal(log.length, 1);
@@ -992,7 +1024,7 @@ test('with nobody in the room any more, where the sale stands is not known, and 
   clock.at = START + 11 * 60 * MIN;
   again.halls.check();
   assert.deepEqual(again.told.at(-1), []);
-  assert.equal(again.halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014)]), 0, 'and no room can bring it back');
+  assert.deepEqual(again.halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014)]), [null], 'and no room can bring it back');
   store.close();
 });
 
@@ -1545,11 +1577,11 @@ test('Al Qaryah’s hall, whose room gives the car’s own number', () => {
   const { store, clock, make } = hallOf((s) => s.keepAqCars([aqCar(900001, 5), aqCar(900002, 6), aqCar(900003, 7), aqCar(900004, 12)], BEFORE));
   const { halls, feed } = make();
   const where = () => halls.now().map((x) => [x.house, x.run, x.id, x.next]);
-  assert.equal(halls.report('aq', [aqBlock(5, 900001)]), 1);
+  assert.deepEqual(halls.report('aq', [aqBlock(5, 900001)]), [{ sale: 20261218, lane: 'a' }]);
   assert.deepEqual(where(), [['aq', 5, 900001, []]]);
   // Sold or left aside, whichever: the room is at the next car, and so is the site. Three cars of the same name do not matter.
   clock.at += MIN;
-  assert.equal(halls.report('aq', [aqBlock(6, 900002)]), 1);
+  assert.deepEqual(halls.report('aq', [aqBlock(6, 900002)]), [{ sale: 20261218, lane: 'a' }]);
   assert.deepEqual(where(), [['aq', 6, 900002, []]]);
   clock.at += 6_000;
   halls.check();
@@ -1560,7 +1592,7 @@ test('Al Qaryah’s hall, whose room gives the car’s own number', () => {
   assert.deepEqual(where(), [['aq', 8, 900003, []]]);
   // A car the site does not have, then the last one.
   clock.at += MIN;
-  assert.equal(halls.report('aq', [aqBlock(9, 900077, 'Ford Edge', 2019)]), 1);
+  assert.deepEqual(halls.report('aq', [aqBlock(9, 900077, 'Ford Edge', 2019)]), [{ sale: 20261218, lane: 'a' }]);
   assert.deepEqual(where(), [['aq', 9, null, []]]);
   clock.at += MIN;
   halls.report('aq', [aqBlock(12, 900004)]);
@@ -1964,7 +1996,10 @@ test('a sale on two lanes at once: each is followed for its own, with its bids, 
   const all = make();
   const { halls, log } = all;
   const site = siteOf(all);
-  assert.equal(halls.report('aq', [onA(2, { bid: 12_000, green: false }), onB(42, { bid: 4_000, green: true })]), 2);
+  assert.deepEqual(halls.report('aq', [onA(2, { bid: 12_000, green: false }), onB(42, { bid: 4_000, green: true })]), [
+    { sale: 20261218, lane: 'a' },
+    { sale: 20261218, lane: 'b' },
+  ]);
   // The first lane comes last: a page from before it knew of lanes keeps that one.
   assert.deepEqual(site.lanes(), [['b', 42, 900042, false], ['a', 2, 900002, false]]);
   assert.deepEqual([site.car(2), site.car(42)], [['a', 12_000, false], ['b', 4_000, true]]);
@@ -2584,7 +2619,7 @@ test('a sale whose cars still come up at the end it was given: it goes on, until
   const again = make();
   assert.deepEqual(state(again.feed), ['open', until, 1]);
   assert.equal(again.feed.estimate([twoLanes()[7]!], true)[0]!.sale!.undated, undefined);
-  assert.equal(again.halls.report('aq', [onA(6)]), 1);
+  assert.deepEqual(again.halls.report('aq', [onA(6)]), [{ sale: 20261218, lane: 'a' }]);
   assert.deepEqual(state(again.feed), ['open', until, 1], 'the first car after a silence does not put it off');
 
   // Nobody comes up any more: it is over then.
@@ -2596,7 +2631,7 @@ test('a sale whose cars still come up at the end it was given: it goes on, until
   again.halls.check();
   again.feed.refresh();
   assert.deepEqual([again.halls.now(), ...state(again.feed)], [[], 'closed', until, 0]);
-  assert.equal(again.halls.report('aq', [onA(7)]), 0);
+  assert.deepEqual(again.halls.report('aq', [onA(7)]), [null]);
   again.halls.stop();
   store.close();
 });
@@ -3133,7 +3168,7 @@ test('a room open before its sale shows its first car, which waits for the hour:
   try {
     // It says its car again and again, and its bid moves: those who bid online are there already.
     for (let bid = 4_000; clock.at < START; clock.at += 5 * MIN, bid += 500) {
-      assert.equal(say(bid), 1);
+      assert.deepEqual(say(bid), [{ sale: 1874, lane: null }]);
       halls.check();
     }
     clock.at = START - 1_000;
@@ -3154,7 +3189,7 @@ test('two lanes open before their sale: both wait for the hour, and the way stra
   const { halls } = make();
   const both = (age: number) => halls.report('aq', [onA(1, { age }), onB(41, { age })], 'a', ROOM);
   try {
-    assert.equal(both(0), 2);
+    assert.deepEqual(both(0), [{ sale: 20261218, lane: 'a' }, { sale: 20261218, lane: 'b' }]);
     assert.deepEqual([halls.now(), halls.rooms()], [[], { 'aq-20261218': ROOM }]);
     clock.at = START - 1_000;
     both(50 * MIN - 1_000);

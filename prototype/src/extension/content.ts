@@ -19,17 +19,18 @@
 // their photo, and are kept for the Raynlens site. Al Qaryah's loads a car's photo only once it shows: at the click of someone of
 // the team, those of the whole sale are brought into view, then sent too (addPhotos). Its live room is read as Marhaba's is
 // (aq-room.ts), and its car on the block goes to the server the same way; so do the sales its calendar announces
-// (aq-calendar.ts), and the number of the live room of each sale its lists are of, for the way straight there (aq-days.ts
-// roomsIn): both are the team's. PLC Auction's cars go the same way: those in the Emirates only (pl-read.ts), and from the team
-// a small copy of the photo of those the Raynlens site has none of (pl-photos.ts); its pages of cars elsewhere are left as they are.
+// (aq-calendar.ts), and the number of the live room of each sale its lists are of, for the way straight there (aq-days.ts): both
+// are the team's. A list says as well which sale its cars go to, as long as nobody has clicked in it (saleListed). PLC Auction's
+// cars go the same way: those in the Emirates only (pl-read.ts), and from the team a small copy of the photo of those the Raynlens
+// site has none of (pl-photos.ts); its pages of cars elsewhere are left as they are.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhRoomOf, mhSaleIdOf } from './mh';
 import { awObjOf, isAwUrl } from './aw';
-import { aqKey, aqRoomOf, isAqCalendar, isAqRoom, isAqUrl, MOST_CARS } from './aq';
+import { aqKey, aqRoomOf, isAqCalendar, isAqList, isAqRoom, isAqUrl, MOST_CARS } from './aq';
 import { readAqCalendar } from './aq-calendar';
-import { roomsIn, type AqRoom } from './aq-days';
+import { roomsIn, saleListed, type AqRoom } from './aq-days';
 import { readAq, type AqRead, type AqSeen } from './aq-read';
 import { hasAqRoom, isAqTranslated, readAqRooms, readAqSheets } from './aq-room';
 import { groupsOf, passStrip } from './aq-strip';
@@ -429,6 +430,10 @@ function readAwCards(current: string | null): CardRead[] {
 let aq: AqRead = { car: null, cards: [] };
 /** In its live room, what the page says of the car on each block (aq-room.ts). */
 let onBlock: AqSeen[] = [];
+/** The data the page came with for its own script; they stay as they came, wherever the reader goes from there. */
+const aqData = (): string => document.getElementById('ng-state')?.textContent ?? '';
+/** The sale the cars of the site's list go to, as it came in (aq-days.ts saleListed); undefined before it is looked for. */
+let aqListed: ReturnType<typeof saleListed> | undefined;
 
 /** Looks at an Al Qaryah page: its car and its cards. The site shows the time left to the second: the hour worked out from it
  *  stays the first one seen, unless the sale moves. */
@@ -437,6 +442,12 @@ function lookAq() {
   aq = readAq(document, location.href);
   onBlock = readAqSheets(document);
   const { car, cards } = aq;
+  // The cards of a list do not say their sale. The data say it of those it came with: that is, until someone clicks in the page, where
+  // another sale can be picked.
+  if (cards.length && isAqList(location.href) && !navigator.userActivation.hasBeenActive) {
+    aqListed ??= saleListed(aqData());
+    for (const { seen } of cards) seen.sale ??= aqListed && { ...aqListed, own: false };
+  }
   if (!car?.sale || !was?.sale || was.lot !== car.lot) return;
   if (Math.abs(Date.parse(car.sale.at) - Date.parse(was.sale.at)) > 5 * 60_000) return;
   for (const { sale } of [car, ...cards.map((c) => c.seen)]) if (sale) sale.at = was.sale.at;
@@ -1742,13 +1753,13 @@ const calendarNote = () =>
 // ---------------------------------------------------------------- Al Qaryah: its live rooms
 
 /** The numbers of the live rooms of the sales this page lists the cars of, which it came with (aq-days.ts roomsIn): until the server has
- *  heard them, once. They stay in the page as they came, wherever the reader goes from there. */
+ *  heard them, once. */
 let untold: AqRoom[] | null = null;
 let roomsAt = 0;
 
 function lookRooms() {
   if (!EXTENSION_SERVER || !team) return;
-  untold ??= roomsIn(document.getElementById('ng-state')?.textContent ?? '');
+  untold ??= roomsIn(aqData());
   if (!untold.length) return;
   const now = Date.now();
   if (now >= roomsAt) {

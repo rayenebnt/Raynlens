@@ -173,6 +173,9 @@ export interface HallCarAhead {
   about?: true;
 }
 
+/** One of the halls: its sale, and its lane when the sale has several. */
+export type Hall = Pick<HallNow, 'sale' | 'lane'>;
+
 /** What is to come on a block (ahead), as the extension's alert reads it (../../prototype/src/extension/passing.ts). */
 export interface HallAhead extends Pick<HallNow, 'house' | 'sale' | 'lane' | 'pause'> {
   branch: string | null;
@@ -1206,8 +1209,9 @@ export function createHalls({
    * The cars about to come up on each block, and all those still to come there, counted as the site counts them (lib/hall-now.ts
    * placeOf): by the list its room gives of them, else by their run numbers. For the alert the extension gives as a car its reader
    * follows is about to come up. One answer, the same for all who ask: each browser finds its reader's cars there by itself, and the
-   * server is not told which ones they are. A sale under way whose room nobody has open is there too, for them to know that no alert
-   * can come of it.
+   * server is not told which ones they are. A sale under way whose room nobody has open is there too, and so is one of its lanes while
+   * somebody follows another: for them to know that no alert can come of it, and for the rooms that open by themselves
+   * (../../prototype/src/extension/opener.ts).
    */
   function ahead(): HallAhead[] {
     const t = now();
@@ -1215,17 +1219,26 @@ export function createHalls({
     return HALL_HOUSES.flatMap((house) =>
       [...underWay(house)].flatMap(([sale, cars]): HallAhead[] => {
         const { at, branch } = cars[0]!.sale;
+        const start = Date.parse(at);
+        const on = start <= t && hallOverAt(cars[0]!.sale) > t;
+        /** One nobody has opened, with these cars. */
+        const unseen = (lane: string | null, its: HallLot[]): HallAhead => {
+          const left = its.filter((l) => !l.sale.up && !l.sale.done).sort((a, b) => (a.sale.run ?? Infinity) - (b.sale.run ?? Infinity) || a.id - b.id);
+          return { house, sale, lane, branch, empty: iso(Math.max(start, born)), pause: null, soon: [], left: left.map((l) => l.id) };
+        };
         const lanes = lanesHere(house, sale);
-        if (!lanes.length) {
-          const start = Date.parse(at);
-          if (start > t || hallOverAt(cars[0]!.sale) <= t) return [];
-          const left = cars.filter((l) => !l.sale.up && !l.sale.done).sort((a, b) => (a.sale.run ?? Infinity) - (b.sale.run ?? Infinity) || a.id - b.id);
-          return [{ house, sale, lane: null, branch, empty: iso(Math.max(start, born)), pause: null, soon: [], left: left.map((l) => l.id) }];
-        }
-        return lanes
+        if (!lanes.length) return on ? [unseen(null, cars)] : [];
+        // A room that does not name its lane may be that of any.
+        const others =
+          on && lanes.every((x) => x.lane !== null)
+            ? lanesIn(house, sale, cars)
+                .filter((l) => !lanes.some((x) => x.lane === l.lane))
+                .map((l) => unseen(l.lane, cars.filter((c) => inLane({ lane: c.sale.lane ?? null, run: c.sale.run }, l))))
+                .filter((h) => h.left.length > 0)
+            : [];
+        const seen = lanes
           .filter((x) => x.over > t && x.ended === null)
-          .sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''))
-          .map((x) => {
+          .map((x): HallAhead => {
             const listed = new Map(x.next.map((id, i) => [id, i + 1]));
             const turns = cars
               .flatMap((l) => {
@@ -1251,6 +1264,7 @@ export function createHalls({
               left: turns.flatMap(({ l, n }) => (n > 0 ? [l.id] : [])),
             };
           });
+        return [...seen, ...others].sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''));
       }),
     );
   }
@@ -1349,20 +1363,20 @@ export function createHalls({
   timer.unref();
 
   return {
-    /** What a room shows now, on the page of that name, and the room's own number (blocksOf). Returns how many of its blocks are of a sale the
-     *  site has. */
-    report(house: HallHouse, blocks: Block[], page = '', room?: string): number {
+    /** What a room shows now, on the page of that name, and the room's own number (blocksOf). Returns which hall each of its blocks is, by its
+     *  sale and its lane; null for one of a sale the site does not have. */
+    report(house: HallHouse, blocks: Block[], page = '', room?: string): (Hall | null)[] {
       const t = now();
       const sales = underWay(house);
-      let taken = 0;
+      const taken = blocks.map((): Hall | null => null);
       let changed = false;
-      for (const b of blocks) {
+      for (const [i, b] of blocks.entries()) {
         const hit = find(house, b, sales);
         if (!hit) continue;
-        taken += 1;
         if (room !== undefined && keepRoom(house, hit.sale, room)) changed = true;
         const x = placeOf(house, hit.sale, b);
         const lane = b.lane ?? x?.lane ?? null;
+        taken[i] = { sale: hit.sale, lane };
         const its = sales.get(hit.sale)![0]!.sale;
         if (waits(house, its, lane, b.run, t)) continue;
         const key = keyOf(house, hit.sale, lane);

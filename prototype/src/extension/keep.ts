@@ -40,6 +40,11 @@ export const DEV_KEY = 'rl.dev';
 export const DEV_GONE_KEY = 'rl.devGone';
 /** Beside it: true once the live rooms opened in this browser no longer feed the site, turned off in the panel. */
 export const HALLS_OFF_KEY = 'rl.hallsOff';
+/** The live rooms that open by themselves (opener.ts): the houses the team asked it for in the panel (opening.ts Auto), and when the other
+ *  pages of Al Qaryah were opened for it (Visits); in the session's storage, what it has opened (Opened). */
+export const AUTO_KEY = 'rl.auto';
+export const VISITS_KEY = 'rl.visits';
+export const OPENED_KEY = 'rl.opened';
 
 /** A code as it is kept: what a request's header can carry; '' for anything else. */
 export const devCodeOf = (v: unknown): string => (typeof v === 'string' && /^[\x21-\x7e]{1,64}$/.test(v) ? v : '');

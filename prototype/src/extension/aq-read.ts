@@ -14,7 +14,7 @@ export interface AqSale {
   at: string;
   /** "ACA - Ind 2". */
   place: string | null;
-  /** The car's own page says so; else the page of another car does, which shows it among the cars of its sale. */
+  /** The car's own page says so; else the page of another car does, or the site's list, which show it among the cars of its sale. */
   own: boolean;
 }
 
@@ -36,7 +36,7 @@ export interface AqSeen {
   state: string[];
   start: number | null;
   prebid: number | null;
-  /** Null when the page does not say: the site's list of cars gives no date. */
+  /** Null when the page does not say. The cards of the site's list give no date: the data it came with do (aq-days.ts saleListed). */
   sale: AqSale | null;
   /** Its place in the run order, and the lane of the sale it goes to, "a": "20 (lane-a)". */
   run: number | null;

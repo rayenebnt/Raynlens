@@ -1,7 +1,8 @@
 /// <reference types="chrome" />
 // « Développeur », the last line of the panel: what feeds the Raynlens site for everyone, for its team alone (../dev.ts). It opens on
-// the field for the team's code; with it, on the live rooms this browser sends the site, the ads of dubizzle and YallaMotor, and
-// the way to Al Qaryah's calendar. Closed again, or once the server no longer takes the code, nothing more is sent.
+// the field for the team's code; with it, on the live rooms this browser sends the site and those that open by themselves (Opening.tsx),
+// the ads of dubizzle and YallaMotor, and the way to Al Qaryah's calendar. Closed again, or once the server no longer takes the code,
+// nothing more is sent.
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '../../components/bits';
@@ -14,6 +15,7 @@ import { HALLS_OFF_KEY, ROOMS_KEY } from '../keep';
 import { roomsNow } from '../notes';
 import { AdsLinks } from './AdsView';
 import { useDev, useKept } from './kept';
+import { Opening } from './Opening';
 import type { Here } from './usePage';
 
 /** `inAds`: the page beside the panel is one of the two sites', whose view has all of the ads already (AdsView.tsx). */
@@ -136,7 +138,7 @@ function Tools({ here, inAds, onLeave }: { here: Here; inAds: boolean; onLeave()
 const HALL_KEYS = [HALLS_OFF_KEY];
 const isOff = (kept: Record<string, unknown>) => kept[HALLS_OFF_KEY] === true;
 
-/** Whether the live rooms open in this browser feed the site, and which do now. */
+/** Whether the live rooms open in this browser feed the site, and which do now; those that open by themselves are for that. */
 function Halls() {
   const { t } = useApp();
   const off = useKept(HALL_KEYS, isOff);
@@ -147,16 +149,19 @@ function Halls() {
     return lane === null ? name : `${name} · ${t('ps.lane', { lane: lane.toUpperCase() })}`;
   });
   return (
-    <section className="xp-dev__sec">
-      <label className="switch switch--row">
-        <span className="switch__t">
-          {t('dv.hall')}
-          <small>{t('dv.hallD')}</small>
-        </span>
-        <input type="checkbox" role="switch" checked={!off} onChange={() => void chrome.storage.local.set({ [HALLS_OFF_KEY]: !off })} />
-      </label>
-      {!off && <p role="status">{names.length ? t('dv.rooms', { rooms: names.join(t('ch.sep')) }) : t('dv.noRoom')}</p>}
-    </section>
+    <>
+      <section className="xp-dev__sec">
+        <label className="switch switch--row">
+          <span className="switch__t">
+            {t('dv.hall')}
+            <small>{t('dv.hallD')}</small>
+          </span>
+          <input type="checkbox" role="switch" checked={!off} onChange={() => void chrome.storage.local.set({ [HALLS_OFF_KEY]: !off })} />
+        </label>
+        {!off && <p role="status">{names.length ? t('dv.rooms', { rooms: names.join(t('ch.sep')) }) : t('dv.noRoom')}</p>}
+      </section>
+      {!off && <Opening />}
+    </>
   );
 }
 

@@ -5,8 +5,8 @@
 // (dev.ts).
 //
 // Here, without the browser: which days the numbers are, and what the cells mean. The page itself is read in aq-calendar.ts,
-// and the Raynlens server checks the whole again (collector/src/alqaryah.ts aqCalendarOf). Here too, the live room of the sale of
-// a day, which the lists of its cars name (roomsIn).
+// and the Raynlens server checks the whole again (collector/src/alqaryah.ts aqCalendarOf). Here too, what the lists of its cars name in
+// the data they come with: the live room of the sale of a day (roomsIn), and the sale the listed cars go to (saleListed).
 
 /** A sale the calendar announces: its day in the Emirates ("2027-01-04"), its yard, and its hour ("17:15") when the page
  *  gives it. */
@@ -33,13 +33,30 @@ export interface AqRoom {
  *  is that of the Emirates. */
 const SALE = /"_id":"([0-9a-f]{24})"[^{}[\]]{0,400}?"title":"[^"\\]{0,100}[Aa]uction[^{}[\]]{0,400}?"auctionDate":"(\d{4}-\d\d-\d\d)T/g;
 
-/** The live rooms of the sales whose cars a page lists, by those data: only the part that names the sales is looked at, never the cars
- *  after it, with their chassis numbers. None when they are written another way. */
-export function roomsIn(data: string): AqRoom[] {
+/** The part of those data that names the sales, never the cars after it, with their chassis numbers; '' when they are written another way. */
+function salesPart(data: string): string {
   const from = data.indexOf('"auctionsList"');
   const to = data.indexOf('"inventoryList"', from);
-  if (from < 0 || to < 0) return [];
-  return [...data.slice(from, to).matchAll(SALE)].map(([, room, day]) => ({ day: day!, room: room! }));
+  return from < 0 || to < 0 ? '' : data.slice(from, to);
+}
+
+/** The live rooms of the sales whose cars a page lists, by those data. */
+export const roomsIn = (data: string): AqRoom[] => [...salesPart(data).matchAll(SALE)].map(([, room, day]) => ({ day: day!, room: room! }));
+
+/** The sale the cars a page lists as it comes in go to, by those data: when it starts (UTC), and its yard. Null when they are written
+ *  another way, or do not give its hour yet. */
+export function saleListed(data: string): { at: string; place: string | null } | null {
+  const [, sales, listed] = /^"auctionsList":(\[[^]*\]),"selectedAuctionId":"([0-9a-f]{24})"/.exec(salesPart(data)) ?? [];
+  try {
+    const sale = (JSON.parse(sales ?? '[]') as Record<string, unknown>[]).find((s) => s._id === listed);
+    if (!sale) return null;
+    const [date, time, yard] = [sale.auctionDate, sale.auctionTime, sale.branchName].map((v) => (typeof v === 'string' ? v : '')) as [string, string, string];
+    const day = /^\d{4}-\d\d-\d\dT/.exec(date)?.[0];
+    const hour = hourIn(time) ?? hourIn(date);
+    return day && hour ? { at: new Date(Date.parse(`${day}${hour}:00Z`) - DUBAI_MS).toISOString(), place: yardIn(yard) } : null;
+  } catch {
+    return null;
+  }
 }
 
 const DAY_MS = 86_400_000;

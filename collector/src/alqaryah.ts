@@ -27,7 +27,7 @@ export interface AqSale {
   at: string;
   /** Where: "ACA - Ind 2". */
   place: string | null;
-  /** The car's own page says so. Else the page of another car does, which shows it among the cars of its sale. */
+  /** The car's own page says so. Else the page of another car does, or the site's list, which show it among the cars of its sale. */
   own: boolean;
 }
 

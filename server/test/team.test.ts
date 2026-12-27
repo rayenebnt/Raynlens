@@ -74,6 +74,8 @@ async function server(over: { devKey?: string; devFrom?: number; key?: string } 
   };
   return { store, feed, halls, ads, call, said, close };
 }
+/** Its answer to who tells it of the hall of that sale. */
+const heard = ({ feed }: Awaited<ReturnType<typeof server>>) => [200, { taken: 1, halls: [{ sale: feed.hallSales()[0]!.id, lane: null }] }];
 
 test("with the team's code set, what feeds the site is taken with it only", async () => {
   const s = await server({ devKey: TEAM });
@@ -89,7 +91,7 @@ test("with the team's code set, what feeds the site is taken with it only", asyn
 
     // The right one, as typed: its case and spaces do not count.
     const team = { 'X-Raynlens-Dev': 'test- code' };
-    assert.deepEqual(await s.call('hall', s.said.hall, team), [200, { taken: 1 }]);
+    assert.deepEqual(await s.call('hall', s.said.hall, team), heard(s));
     assert.deepEqual(await s.call('sales', s.said.sales, team), [200, { kept: 1 }]);
     assert.deepEqual([(await s.call('listings', s.said.listings, team))[0], s.ads.length], [200, 1]);
     assert.equal((await s.call('wanted', undefined, team))[0], 200);
@@ -168,7 +170,7 @@ test('what the site tells its readers asks for no more than the access code', as
 test('until the hour set, an extension from before the code goes on feeding the site; a wrong code does not', async () => {
   const s = await server({ devKey: TEAM, devFrom: Date.now() + HOUR });
   try {
-    assert.deepEqual(await s.call('hall', s.said.hall), [200, { taken: 1 }]);
+    assert.deepEqual(await s.call('hall', s.said.hall), heard(s));
     assert.equal((await s.call('wanted'))[0], 200);
     assert.equal((await s.call('hall', s.said.hall, { 'X-Raynlens-Dev': KEY }))[0], 403);
     assert.deepEqual(await s.call('developer'), [403, { error: 'dev' }], 'the category does not open without the code');
@@ -206,7 +208,7 @@ test('the code typed in the extension is checked, so many times an hour at most'
 test("without the team's code set, the access code is that code; an open site takes nothing", async () => {
   const s = await server();
   try {
-    assert.deepEqual(await s.call('hall', s.said.hall), [200, { taken: 1 }]);
+    assert.deepEqual(await s.call('hall', s.said.hall), heard(s));
     assert.deepEqual(await s.call('developer', undefined, { 'X-Raynlens-Dev': KEY }), [200, { ok: true }]);
     assert.equal((await s.call('hall', s.said.hall, { 'X-Raynlens-Dev': TEAM }))[0], 403);
   } finally {

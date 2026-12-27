@@ -1,10 +1,12 @@
 /// <reference types="chrome" />
-// What the extension's two alerts of the sales in the hall share in the browser (reminder.ts: a sale starts; passer.ts: a car
-// followed is about to come up): their looks at the server, their notifications, and what a click on one opens.
+// What the extension's two alerts of the sales in the hall (reminder.ts: a sale starts; passer.ts: a car followed is about to come up) and
+// the rooms that open by themselves (opener.ts) share in the browser: their looks at the server, their notifications, and what a click
+// on one opens.
 
 import { isAqUrl } from './aq';
-import { ROOMS_KEY, SALES_KEY } from './keep';
+import { readSession, ROOMS_KEY, SALES_KEY } from './keep';
 import { isMhUrl } from './mh';
+import { aheadOf, type Ahead } from './passing';
 import { saleKey, salesOf, type HallHouse } from './remind';
 import { wayTo } from './way';
 import { EXTENSION_SERVER, keyHeaders } from '../lib/snapshot';
@@ -34,6 +36,23 @@ export async function readSales(ms = 10_000): Promise<unknown[] | null> {
     });
     const { sales } = res.ok ? ((await res.json()) as { sales?: unknown }) : {};
     return Array.isArray(sales) ? sales : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The halls under way, as the server says it now: the cars about to come up, with their max bids when the account's plan shows them, and
+ *  the rooms nobody has open. Null when it does not answer. */
+export async function readHalls(): Promise<Ahead | null> {
+  try {
+    const token = await readSession();
+    const res = await fetch(`${EXTENSION_SERVER}api/passing`, {
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: { ...keyHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+      signal: AbortSignal.timeout(10_000),
+    });
+    return res.ok ? aheadOf(await res.json()) : null;
   } catch {
     return null;
   }

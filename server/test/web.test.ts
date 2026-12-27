@@ -459,7 +459,7 @@ test('the car on the block of a hall is sent by the extension with the access co
     };
     await until(/event: halls\ndata: \{"halls":\[\],"rooms":\{\}\}\n\n/);
     const res = await tell(said);
-    assert.deepEqual([res.status, await res.json()], [200, { taken: 1 }]);
+    assert.deepEqual([res.status, await res.json()], [200, { taken: 1, halls: [{ sale: sale.hallSales()[0]!.id, lane: null }] }]);
     assert.deepEqual((await seen())[2], { cars: { 'aq-900001': { bid: null, on: true, done: false } } });
     // What the extension's alert asks for: the cars about to come up, one answer for all, with the access code.
     const ahead = await fetch(`${there}/api/passing`, { headers: { 'X-Raynlens-Key': 'K7QM-2XPF' } });
@@ -481,7 +481,7 @@ test('the car on the block of a hall is sent by the extension with the access co
     assert.equal(lots.lots.find((l) => l.id === 900001)?.sale?.bid, 21_500);
     assert.deepEqual((await seen())[2], { cars: { 'aq-900001': { bid: 21_500, on: true, done: false } } });
     // A room of no sale the site has: nothing changes.
-    assert.deepEqual(await (await tell(JSON.stringify({ house: 'mh', blocks: [{ run: 5, age: 0 }] }))).json(), { taken: 0 });
+    assert.deepEqual(await (await tell(JSON.stringify({ house: 'mh', blocks: [{ run: 5, age: 0 }] }))).json(), { taken: 0, halls: [null] });
   } finally {
     ctl.abort();
     halls.stop();

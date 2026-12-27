@@ -2,10 +2,10 @@
 //   npm run build:ext                                        the extension reads the data it carries
 //   RAYNLENS_SERVER=https://… npm run build:ext              it reads the Raynlens server's, live (../server), and carries none
 //   … RAYNLENS_KEY=… npm run build:ext                       with the server's access code, which it sends
-// Five builds share the site's code: the side panel (a React page), the content script of the auction houses' pages, that of
-// dubizzle's and YallaMotor's, that of the Raynlens site itself, with a server (each one classic script, its styles inside), and
-// the service worker. Rubik comes along; the
-// collected data too, without a server: with one, old data would show as if they were today's when it does not answer.
+// Six builds share the site's code: the side panel (a React page), the content script of the auction houses' pages, that of
+// dubizzle's and YallaMotor's, with a server that of the Raynlens site itself and that of the pages the extension opens by itself (each
+// one classic script, its styles inside), and the service worker. Rubik comes along; the collected data too, without a server: with one,
+// old data would show as if they were today's when it does not answer.
 import { build } from 'vite';
 import react from '@vitejs/plugin-react';
 import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
@@ -76,7 +76,7 @@ await build({
 });
 
 // The content scripts: Chrome runs each as a classic script, so everything goes in one file.
-for (const script of ['content', 'ads-page', ...(server ? ['raynlens-page'] : [])]) {
+for (const script of ['content', 'ads-page', ...(server ? ['raynlens-page', 'draw'] : [])]) {
   await build({
     ...shared,
     root,
@@ -127,6 +127,8 @@ const named = [
   manifest.background.service_worker,
   manifest.side_panel.default_path,
   ...manifest.content_scripts.flatMap((c) => c.js),
+  // The worker names this one itself (opener.ts).
+  ...(server ? ['draw.js'] : []),
   ...Object.values(manifest.icons),
   ...Object.values(manifest.action.default_icon),
 ];

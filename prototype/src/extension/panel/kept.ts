@@ -2,19 +2,19 @@
 import { useEffect, useState } from 'react';
 import { DEV_GONE_KEY, DEV_KEY, devCodeOf } from '../keep';
 
-/** What the extension keeps under these names (keep.ts), as `read` makes it out, and again as soon as one changes; null until read.
- *  Both stay the same from one draw to the next. */
-export function useKept<V>(keys: readonly string[], read: (kept: Record<string, unknown>) => V): V | null {
+/** What the extension keeps under these names (keep.ts), for good or for the browser's session, as `read` makes it out, and again as soon
+ *  as one changes; null until read. `keys` and `read` stay the same from one draw to the next. */
+export function useKept<V>(keys: readonly string[], read: (kept: Record<string, unknown>) => V, where: 'local' | 'session' = 'local'): V | null {
   const [value, setValue] = useState<V | null>(null);
   useEffect(() => {
-    const load = () => void chrome.storage.local.get([...keys]).then((kept) => setValue(read(kept)));
+    const load = () => void chrome.storage[where].get([...keys]).then((kept) => setValue(read(kept)));
     const onChange = (changes: Record<string, unknown>, area: string) => {
-      if (area === 'local' && keys.some((key) => key in changes)) load();
+      if (area === where && keys.some((key) => key in changes)) load();
     };
     load();
     chrome.storage.onChanged.addListener(onChange);
     return () => chrome.storage.onChanged.removeListener(onChange);
-  }, [keys, read]);
+  }, [keys, read, where]);
   return value;
 }
 

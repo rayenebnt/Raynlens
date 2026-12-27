@@ -1,12 +1,13 @@
 /// <reference types="chrome" />
 // The reminder of the sales in the hall (remind.ts), in the browser. The worker asks the Raynlens server for the sales to
 // come, every quarter of an hour and as each one starts: the same question from everyone, which says nothing of the reader. A
-// sale that starts shows a notification; a click on it opens its live room (way.ts), which never opens by itself. It goes once the
-// extension follows that hall in one of the reader's tabs. The panel turns the reminder off.
+// sale that starts shows a notification; a click on it opens its live room (way.ts). It goes once the extension follows that hall in one
+// of the reader's tabs. The panel turns the reminder off; and there is none of a house whose rooms open by themselves (opener.ts).
 
 import { feedsHalls } from './dev';
 import { readLang, REMIND_OFF_KEY, SALES_KEY, TOLD_KEY } from './keep';
 import { clearNotes, keepRoom, oneByOne, openRoom, readSales, showNote } from './notes';
+import { autoNow } from './opener';
 import { dueOf, isOn, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesOf, toldWith, type HallHouse, type HallSaleAhead, type Told } from './remind';
 import { EXTENSION_SERVER } from '../lib/snapshot';
 
@@ -41,7 +42,8 @@ export const remind = oneByOne(async () => {
   const now = Date.now();
   await chrome.alarms.create(ALARM, { when: nextLook(sales, now) });
   const told = (kept[TOLD_KEY] ?? {}) as Told;
-  const due = dueOf(sales, told, now);
+  const auto = await autoNow();
+  const due = dueOf(sales, told, now).filter((s) => !auto[s.house]);
   if (due.length) await chrome.storage.local.set({ [TOLD_KEY]: toldWith(told, due, now) });
   for (const sale of due) await tell(sale);
   // A sale over, called off, or started too long ago: its notification goes.

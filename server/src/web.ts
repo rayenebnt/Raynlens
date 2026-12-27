@@ -424,7 +424,9 @@ export function createWeb(o: WebOptions) {
       // Not JSON: nothing said.
     }
     if (!said) return json(req, res, 400, { error: 'body' });
-    json(req, res, 200, { taken: said.ended ? o.halls.finished(said.house, said.page, said.ended, said.room) : o.halls.report(said.house, said.blocks, said.page, said.room) });
+    if (said.ended) return json(req, res, 200, { taken: o.halls.finished(said.house, said.page, said.ended, said.room) });
+    const halls = o.halls.report(said.house, said.blocks, said.page, said.room);
+    json(req, res, 200, { taken: halls.filter((h) => h !== null).length, halls });
   }
 
   /** The sales in the hall to come and under way, with the number of its live room for one of Al Qaryah whose number is known. */

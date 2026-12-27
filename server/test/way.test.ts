@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aqRoomsOf } from '../../collector/src/alqaryah.ts';
-import { roomsIn } from '../../prototype/src/extension/aq-days.ts';
+import { roomsIn, saleListed } from '../../prototype/src/extension/aq-days.ts';
 import { AQ_AUCTIONS, aqRoom, aqRoomOf, isAqRoom } from '../../prototype/src/extension/aq.ts';
 import { endTeller } from '../../prototype/src/extension/hall.ts';
 import { isMhRoom, MH_ROOM, mhRoomOf } from '../../prototype/src/extension/mh.ts';
@@ -66,6 +66,22 @@ test('a list of cars of Al Qaryah names the live room of each of its sales: as t
     assert.deepEqual(roomsIn(data), [], data.slice(0, 80));
   // Two sales are never mixed: a number goes with the day of its own sale.
   assert.deepEqual(roomsIn(listed([sale(ROOM, '2027-01-14', { auctionDate: null }), sale(OTHER, '2027-01-15')])), [{ day: '2027-01-15', room: OTHER }]);
+});
+
+test('the cars of a list of Al Qaryah go to the sale its data name: its day, its hour in the Emirates and its yard', () => {
+  const one = (over: object = {}) => sale(OTHER, '2027-01-14', { auctionTime: '2027-01-14 17:15', branchName: 'ACA - Ind 2 ', ...over });
+  const first = sale(ROOM, '2027-01-13', { auctionTime: '2027-01-13 17:15', branchName: 'ACA - Al Sajaa ' });
+  const car = { _id: 'e5f6'.repeat(6), title: 'Another Auction', auctionDate: '2027-01-16T17:15:00.000Z', branchName: 'ACA - Al Sajaa' };
+  const said = { at: '2027-01-14T13:15:00.000Z', place: 'ACA - Ind 2' };
+  assert.deepEqual(saleListed(listed([first, one()], [car])), said);
+  assert.deepEqual(saleListed(listed([one({ auctionTime: null }), first])), said, 'its day gives the hour too');
+  assert.deepEqual(saleListed(listed([one({ branchName: 'Somewhere else' })])), { ...said, place: null });
+  // Its hour is not filled yet, its day is written another way, it is not among the sales, or these are not the data of a list: not said.
+  for (const data of [
+    listed([one({ auctionTime: '2027-01-14 00:00', auctionDate: '2027-01-14T00:00:00.000Z' })]), listed([one({ auctionDate: '14/01/2027' })]), listed([one({ auctionDate: null, auctionTime: null })]),
+    listed([first], [car]), listed([]), '', '{}', JSON.stringify({ auctionsList: [one()], selectedAuctionId: OTHER }), listed([one()]).replace('"lane-b"', '"lane-b'),
+  ])
+    assert.equal(saleListed(data), null, data.slice(0, 200));
 });
 
 test('a page of Marhaba that says a sale is over is told once that has stayed, then until the server takes it', () => {

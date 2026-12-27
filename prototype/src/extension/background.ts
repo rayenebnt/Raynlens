@@ -16,6 +16,7 @@
 // them before it has any of their cars, and on its lists of cars the number of each sale's live room, with its day (aq-days.ts). On
 // dubizzle and YallaMotor, it is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with
 // them; once the reader asks for those missing in one click, the pages open one after the other in tabs of their own (gatherer.ts).
+// And once they ask for it, the live rooms of Marhaba and Al Qaryah open by themselves as their sales start (opener.ts).
 //
 // Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor the cars they follow, nor anything
 // a site's page says of them.
@@ -41,6 +42,7 @@ import type { HallHouse } from './remind';
 import { followed, remind, startReminder } from './reminder';
 import { startPasser } from './passer';
 import { gather, gathered, startGatherer } from './gatherer';
+import { pageRead, roomHeard, roomQuiet, startOpener } from './opener';
 import { laneIn } from '../lib/block';
 import { keyOf, type Band } from '../lib/car';
 import { isKept } from '../lib/late';
@@ -52,6 +54,7 @@ void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
 startReminder();
 startPasser();
 startGatherer();
+startOpener();
 
 chrome.runtime.onInstalled.addListener(() => {
   // The pages already open are read now, without a reload: the auction houses', those of dubizzle and YallaMotor, and Raynlens's.
@@ -145,26 +148,33 @@ async function feed(path: string, said: unknown): Promise<Response | null> {
   return heard(res, code);
 }
 
-/** Of how many sales the server took what it was told of the hall; null when it did not hear. */
-async function hallTold(said: { house: HallHouse; page: string; room?: string; blocks: HallBlock[]; ended?: EndSaid }): Promise<number | null> {
+/** What the server says of a hall it was told of: of how many sales it took it, and which hall each block is, null for one of a sale it
+ *  does not have. */
+interface HallTaken {
+  taken: number;
+  halls?: ({ sale: number; lane: string | null } | null)[];
+}
+/** Tells it; null when it did not hear. */
+async function hallTold(said: { house: HallHouse; page: string; room?: string; blocks: HallBlock[]; ended?: EndSaid }): Promise<HallTaken | null> {
   const res = await feed('api/hall', said);
-  return res?.ok ? (((await res.json().catch(() => ({}))) as { taken?: number }).taken ?? 0) : null;
+  return res?.ok ? { taken: 0, ...((await res.json().catch(() => ({}))) as Partial<HallTaken>) } : null;
 }
 
 /** A live room is open: which car is on each of its blocks, and its highest bid. The server is told of it from the team's browsers,
  *  true once it heard; elsewhere it stays here. A room of a sale the site has is followed from now on. */
 async function tellHall(house: HallHouse, page: string, room: string | undefined, blocks: HallBlock[], tabId: number): Promise<boolean> {
-  const taken = (await feedsHalls()) ? await hallTold({ house, page, room, blocks }) : blocks.length;
-  if (taken) followed(house, blocks.map((b) => laneIn(b.lane)), tabId);
-  return taken !== null;
+  const said = (await feedsHalls()) ? await hallTold({ house, page, room, blocks }) : { taken: blocks.length };
+  if (said?.taken) followed(house, blocks.map((b) => laneIn(b.lane)), tabId);
+  if (said?.halls) roomHeard(tabId, said.halls.flatMap((h, i) => (h && blocks[i] ? [{ sale: `${house}-${h.sale}`, lane: h.lane, shows: `${blocks[i].run}:${blocks[i].bid ?? ''}` }] : [])));
+  return said !== null;
 }
 
 /** A sale of Marhaba's is over, as its page says: the same way, true once the server took it. The sales are then listed without it. */
 async function tellEnd(page: string, room: string | undefined, ended: EndSaid): Promise<boolean> {
   if (!(await feedsHalls())) return true;
-  const taken = await hallTold({ house: 'mh', page, room, blocks: [], ended });
-  if (taken) void remind();
-  return !!taken;
+  const said = await hallTold({ house: 'mh', page, room, blocks: [], ended });
+  if (said?.taken) void remind();
+  return !!said?.taken;
 }
 
 /** Gives the server the sales Al Qaryah's calendar announces; says what became of them. */
@@ -207,6 +217,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     const found: Promise<Estimated | null> = msg.house === 'pl' ? plStore.estimated(msg.cars) : aqStore.estimated(msg.cars, msg.again === true);
     found.then(
       (e) => {
+        if (e && !e.out && msg.house !== 'pl' && tabId !== undefined) pageRead(tabId);
         reply(e && { ...liteOfLots(e.lots, new Date(e.at)), ...(e.pics ? { pics: e.pics } : {}), ...(e.out ? { out: e.out } : {}) });
         const shown = msg.house === 'pl' ? (msg.photos ?? {}) : {};
         sendPhotos((e?.wants ?? []).flatMap((l) => (l.ref && shown[l.ref] ? [{ id: l.id, url: shown[l.ref]! }] : [])));
@@ -220,6 +231,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     return true;
   }
   if (msg.type === 'rl:hall-end') {
+    if (msg.ended === 'all' && tabId !== undefined) roomQuiet(tabId);
     tellEnd(msg.page, msg.room, msg.ended).then(reply, () => reply(false));
     return true;
   }
@@ -228,7 +240,13 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     return true;
   }
   if (msg.type === 'rl:calendar' && Array.isArray(msg.calendar?.sales)) {
-    tellCalendar(msg.calendar).then(reply, () => reply('down'));
+    tellCalendar(msg.calendar).then(
+      (state) => {
+        if (state === 'kept' && tabId !== undefined) pageRead(tabId);
+        reply(state);
+      },
+      () => reply('down'),
+    );
     return true;
   }
   if (msg.type === 'rl:ads' && Array.isArray(msg.ads)) {
