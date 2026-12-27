@@ -524,6 +524,8 @@ export interface MhOptions {
   onTurns?: (sale: number, says: 'over' | 'on', since: string) => void;
   /** Filled with the page of the lists each car stands on, by their last whole reading (stillWaiting). */
   where?: Map<number, number>;
+  /** The page of a sale, as it was just read. */
+  onSalePage?: (sale: number, html: string) => void;
   say?: (msg: string) => void;
   stopping?: () => boolean;
 }
@@ -851,6 +853,7 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     if (kept?.startsAt && Date.parse(kept.startsAt) < now().getTime() - 86_400_000) return;
     const page = await getText(`${MH_BASE}/auctions/live/${id}`);
     if (!page.data) return;
+    o.onSalePage?.(id, page.data);
     const sale = keptSale(readSale(id, page.data), kept, now().getTime());
     store.saveMhSale(sale, iso());
     res.sales += 1;
