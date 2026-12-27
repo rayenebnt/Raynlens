@@ -79,6 +79,11 @@ test('its live rooms are read from a little before a sale, as often as the serve
   assert.deepEqual(await c.go('14:42:20'), [[`/${ONE}`], [[1874, 2]]]);
   assert.deepEqual(await c.go('14:42:33'), [['all', `/${ONE}`], [[1874, 2]]], 'and the page of them all once a minute, for one that opens since');
   assert.deepEqual(c.log, ['marhaba: its live rooms open now: none', 'marhaba: its live rooms open now: of sale 1874 at run 1'], 'said when it changes');
+  c.every = 60_000;
+  assert.deepEqual(await c.go('14:42:44'), [[`/${ONE}`], [[1874, 2]]]);
+  assert.deepEqual(await c.go('14:43:43'), NOTHING, 'less often from then on');
+  assert.deepEqual(await c.go('14:43:45'), [['all', `/${ONE}`], [[1874, 2]]]);
+  c.every = 10_000;
 
   // Two at once: the page shows both, and where the first one takes place, which its own page does not say.
   c.log.length = 0;
@@ -133,10 +138,47 @@ test('a page that is not known says nothing; a refusal stops the readings for ha
   assert.deepEqual(await c.go('21:05:40'), [['all', `/${ONE}`], [[null, null]]]);
   assert.deepEqual(c.log, [], 'said once');
 
+  // It had come without its car for a moment: read again as soon as the ones before it, a few times in a row.
+  c.pages[`${JOIN}/${ONE}`] = roomOf(ONE, 1874, 7);
+  c.every = 10_000;
+  assert.deepEqual(await c.go('21:07:00'), [['all', `/${ONE}`], [[1874, 7]]]);
+  c.pages[`${JOIN}/${ONE}`] = '<html><body>Loading</body></html>';
+  c.every = 60_000;
+  assert.deepEqual(await c.go('21:07:11'), [[`/${ONE}`, 'all', `/${ONE}`], [[null, null]]]);
+  assert.deepEqual(await c.go('21:07:20'), NOTHING);
+  c.pages[`${JOIN}/${ONE}`] = roomOf(ONE, 1874, 8);
+  c.every = 10_000;
+  assert.deepEqual(await c.go('21:07:22'), [['all', `/${ONE}`], [[1874, 8]]]);
+  c.pages[`${JOIN}/${ONE}`] = '<html><body>Loading</body></html>';
+  c.every = 60_000;
+  assert.deepEqual(await c.go('21:07:33'), [[`/${ONE}`, 'all', `/${ONE}`], [[null, null]]]);
+  for (const time of ['21:07:44', '21:07:55', '21:08:06', '21:08:17']) assert.deepEqual(await c.go(time), [['all', `/${ONE}`], [[null, null]]], time);
+  assert.deepEqual(await c.go('21:08:28'), [['all', `/${ONE}`], [[null, null]]], 'the last one so soon');
+  assert.deepEqual(await c.go('21:08:39'), NOTHING);
+  assert.deepEqual(await c.go('21:09:27'), NOTHING);
+  assert.deepEqual(await c.go('21:09:29'), [['all', `/${ONE}`], [[null, null]]], 'a minute later: as often as it is asked for');
+  // The page of them all too.
+  c.pages[`${JOIN}/${ONE}`] = roomOf(ONE, 1874, 9);
+  c.every = 10_000;
+  assert.deepEqual(await c.go('21:10:30'), [['all', `/${ONE}`], [[1874, 9]]]);
+  c.pages[JOIN] = '<html><body><h1>Something else</h1></body></html>';
+  delete c.pages[`${JOIN}/${ONE}`];
+  assert.deepEqual(await c.go('21:10:41'), [[`/${ONE}`, 'all'], null]);
+  for (const time of ['21:10:52', '21:11:03', '21:11:14', '21:11:25', '21:11:36']) assert.deepEqual(await c.go(time), [['all'], null], time);
+  assert.deepEqual(await c.go('21:13:35'), NOTHING);
+  assert.deepEqual(await c.go('21:13:37'), [['all'], null]);
+  // It is one we know again: they are counted anew.
+  c.pages[JOIN] = listOf(sale(TWO, 1875, 1), sale(ONE, 1874, 10));
+  assert.deepEqual(await c.go('21:15:38'), [['all'], [[1874, 10], [1875, 1]]]);
+  c.pages[JOIN] = '<html><body><h1>Something else</h1></body></html>';
+  for (const time of ['21:15:49', '21:16:00']) assert.deepEqual(await c.go(time), [['all'], null], time);
+  c.pages[JOIN] = leadsTo(ONE);
+  c.pages[`${JOIN}/${ONE}`] = '<html><body>Loading</body></html>';
+
   c.status = 403;
-  assert.deepEqual(await c.go('21:07:00'), [['all'], null]);
+  assert.deepEqual(await c.go('21:16:11'), [['all'], null]);
   c.status = 200;
-  assert.deepEqual(await c.go('21:20:00'), NOTHING);
-  assert.deepEqual(await c.go('21:38:00'), [['all', `/${ONE}`], [[null, null]]]);
+  assert.deepEqual(await c.go('21:29:00'), NOTHING);
+  assert.deepEqual(await c.go('21:47:00'), [['all', `/${ONE}`], [[null, null]]]);
   c.store.close();
 });

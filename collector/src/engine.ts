@@ -94,6 +94,9 @@ const MH_ROOMS_AFTER_MS = 20 * 60_000;
 const MH_ROOMS_LOOK_MS = 20_000;
 /** With only one of them open, the page of them all is read this often: another one may open. */
 const MH_ALL_ROOMS_MS = 60_000;
+/** One of these pages may come without what it holds, its server having failed for a moment: it is read again as soon as the ones before it
+ *  were, this many times in a row. */
+const MH_ODD_MOST = 5;
 /** After a reading of its cars' bids that the site did not answer, the next one waits. */
 const AW_BIDS_WAIT_MS = 5 * 60_000;
 
@@ -138,14 +141,16 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   /** The page of its lists each car stood on, by their last whole reading; and when the waiting cars of a sale were last looked for there. */
   const mhWhere = new Map<number, number>();
   const mhLooked = new Map<number, number>();
-  /** Its live rooms: when they are to be looked at again; the only one open, and when the page of them all was read; what the log last said
-   *  of them, and which of their pages it last said is not one we know. */
+  /** Its live rooms: when they are to be looked at again, and how soon the hook last asked for that; the only one open, and when the page of
+   *  them all was read; what the log last said of them, which of their pages is not one we know, as it said, and how many in a row were not. */
   let mhRoomsAt = 0;
+  let mhRoomsEvery = MH_ROOMS_MS;
   let mhRoomsTask: Promise<void> | null = null;
   let mhOnly: string | null = null;
   let mhAllAt = 0;
   let mhRoomsSaid = '';
   let mhOddSaid = '';
+  let mhOdd = 0;
   let lastMhAt: string | null = store.lastMhPullAt();
   // Al Wataneya too: its own pause after a refusal, one reading at a time, of its lists and vehicles or of its closes.
   let awPausedUntil = 0;
@@ -521,14 +526,23 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     mhRoomsTask = (async () => {
       try {
         const open = await openRooms();
-        if (!open || stopping) return;
+        if (stopping) return;
+        mhOdd = mhOddSaid ? mhOdd + 1 : 0;
+        const again = mhOdd > 0 && mhOdd <= MH_ODD_MOST ? mhRoomsEvery : MH_ROOMS_MS;
+        if (!open) {
+          mhRoomsAt = now + again;
+          return;
+        }
         // The place of a sale whose own page gives none.
         if (open.filter((r) => r.sale !== null && r.place !== null && store.saveMhPlace(r.sale, r.place)).length) tell(hooks.marhaba);
         const which = (r: MhRoom) => (r.sale === null ? `…${r.room.slice(-4)}` : `of sale ${r.sale}`);
         const says = open.map(which).join(', ') || 'none';
         if (says !== mhRoomsSaid) say(`marhaba: its live rooms open now: ${open.map((r) => `${which(r)}${r.run === null ? '' : ` at run ${r.run}`}`).join(', ') || 'none'}`);
         mhRoomsSaid = says;
-        if (hooks.marhabaRooms) mhRoomsAt = now + hooks.marhabaRooms(open);
+        if (!hooks.marhabaRooms) return;
+        const every = hooks.marhabaRooms(open);
+        if (!mhOdd) mhRoomsEvery = every;
+        mhRoomsAt = now + Math.min(every, again);
       } catch (err) {
         mhFailed(err);
       } finally {
