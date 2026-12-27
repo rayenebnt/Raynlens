@@ -1,13 +1,13 @@
 // The alert of a car's turn in the hall: a few cars before one its reader follows comes up on the block, the browser shows a
 // notification, as nobody watches a sale of several hundred cars for a whole day. The Raynlens server says which cars are about to
 // come up in each hall (GET /api/passing), in one answer, the same for everyone; the cars followed are looked for in it here, in the
-// browser, and told to nobody. When nobody has the live room of their sale open, no alert can come: that is told too. Here, without
-// the browser: what to tell now, when to ask again, and the words. The rest is the worker's (passer.ts).
+// browser, and told to nobody. When nobody of the team has the live room of their sale open (dev.ts), no alert can come: that is told
+// too. Here, without the browser: what to tell now, when to ask again, and the words. The rest is the worker's (passer.ts).
 
 import { makeFmt } from '../lib/fmt.ts';
 import { SOON_CARS } from '../lib/hall-now.ts';
 import type { Lang } from '../lib/lang.ts';
-import { LATE_MS, LOOK_MS as IDLE_MS, wordsIn, type HallHouse } from './remind.ts';
+import { clickText, LATE_MS, LOOK_MS as IDLE_MS, wordsIn, type HallHouse } from './remind.ts';
 
 /** A car about to come up, or on the block (server/src/halls.ts HallCarAhead). */
 export interface CarAhead {
@@ -211,13 +211,15 @@ export function noteOfCar({ car, hall }: Passing, lang: Lang, straight: boolean,
   };
 }
 
-/** The notification of a room with nobody in it. */
-export function noteOfRoom({ hall, n }: EmptyRoom, lang: Lang, straight: boolean): PassNote {
+/** The notification of a room with nobody in it. `feeds`: opened in this browser, it brings the alerts back, for everyone; elsewhere, the
+ *  reader goes on without them. */
+export function noteOfRoom({ hall, n }: EmptyRoom, lang: Lang, straight: boolean, feeds: boolean): PassNote {
   const t = wordsIn(lang);
+  const words = feeds ? 'ps.room' : 'ps.alone';
   const house = t(`h.${hall.house}Short`);
   return {
-    title: hall.lane === null ? t('ps.room', { house }) : t('ps.roomLane', { house, lane: hall.lane.toUpperCase() }),
-    message: `${t('ps.roomD', { n })}\n${t(straight ? 'rm.goRoom' : 'rm.goSite')}`,
+    title: hall.lane === null ? t(words, { house }) : t(`${words}Lane`, { house, lane: hall.lane.toUpperCase() }),
+    message: `${t(`${words}D`, { n })}\n${t(clickText(straight, feeds))}`,
     buttons: [t(straight ? 'rm.openRoom' : 'rm.openSite')],
   };
 }

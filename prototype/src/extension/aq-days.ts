@@ -1,7 +1,8 @@
 // The days of Al Qaryah's auction calendar, and the yard whose sale each announces. Its page writes the number of each day
 // from today on, in columns headed with the days of the week, and under it the yard that sells; neither the month nor, on its
 // face, the hour. The days are known only where their numbers run as the real calendar's do, each on its day of the week.
-// Otherwise nothing is said of the page: a wrong day would show on the Raynlens site for everyone.
+// Otherwise nothing is said of the page: a wrong day would show on the Raynlens site for everyone. Only the team's browsers tell of it
+// (dev.ts).
 //
 // Here, without the browser: which days the numbers are, and what the cells mean. The page itself is read in aq-calendar.ts,
 // and the Raynlens server checks the whole again (collector/src/alqaryah.ts aqCalendarOf). Here too, the live room of the sale of

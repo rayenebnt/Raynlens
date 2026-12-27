@@ -126,7 +126,7 @@ function SessionBoards({ house, session: { hall, cars, lanes } }: { house: House
         <p key={lane} className="rwait">
           <Icon name="clock" size={18} />
           <span>
-            <b>{t('hb.laneWait', { lane: lane!.toUpperCase() })}</b> {t('hb.laneWaitD', { house: houseShort(house, t) })}
+            <b>{t('hb.laneWait', { lane: lane!.toUpperCase() })}</b> {t('hb.laneWaitD')}
           </span>
         </p>
       ))}
@@ -134,7 +134,7 @@ function SessionBoards({ house, session: { hall, cars, lanes } }: { house: House
   );
 }
 
-/** Nobody has the sale's live room open with the extension: the order is the planned one, and how the page would follow. */
+/** Nobody of the team has the sale's live room open with the extension: the order is the planned one. */
 function HallWait({ house, session: { hall, cars } }: { house: House; session: Session }) {
   const { t } = useApp();
   return (
@@ -142,7 +142,7 @@ function HallWait({ house, session: { hall, cars } }: { house: House; session: S
       <Icon name="clock" size={18} />
       <div className="rwait__in">
         <p>
-          <b>{t('hb.wait')}</b> {t('hb.waitD', { house: houseShort(house, t) })}
+          <b>{t('hb.wait')}</b> {t('hb.waitD')}
         </p>
         <JoinHall house={house} sale={hall.id} cars={cars} main />
       </div>

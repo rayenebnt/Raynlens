@@ -23,6 +23,7 @@ import { AR_AVERAGE } from './i18n-ar-average';
 import { AR_FORECAST } from './i18n-ar-forecast';
 import { AR_RM } from './i18n-ar-remind';
 import { AR_AD } from './i18n-ar-ads';
+import { AR_DV } from './i18n-ar-dev';
 import { AR_GA } from './i18n-ar-gather';
 import { AR_OUTCOME } from './i18n-ar-outcome';
 import type { Key } from './i18n';
@@ -52,6 +53,7 @@ const texts: Record<Key, string> = {
   ...AR_RM,
   ...AR_AD,
   ...AR_GA,
+  ...AR_DV,
   ...AR_OUTCOME,
 };
 

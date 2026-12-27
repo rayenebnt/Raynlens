@@ -1,11 +1,13 @@
 /// <reference types="chrome" />
-// The one button that gathers the ads of dubizzle and YallaMotor (gather.ts), in the browser. Once the reader asks for it in
-// the panel, the worker asks the Raynlens server for the pages to open, the same list for everyone, and opens them in two tabs
-// aside, one for each site, where the reader sees them go by. The next page of a site comes when the one before is read
-// (ads-page.ts), never sooner than its pace. The button stops it, and so does closing its tabs. Where it stands is kept in the
-// browser's session, for the panel to show it and for the worker, which the browser puts to sleep, to go on from there.
+// The one button that gathers the ads of dubizzle and YallaMotor (gather.ts), in the browser, for the team (dev.ts). Once the
+// reader asks for it in the panel, the worker asks the Raynlens server for the pages to open, the same list for everyone, and
+// opens them in two tabs aside, one for each site, where the reader sees them go by. The next page of a site comes when the one
+// before is read (ads-page.ts), never sooner than its pace. The button stops it, and so does closing its tabs, or the category.
+// Where it stands is kept in the browser's session, for the panel to show it and for the worker, which the browser puts to sleep,
+// to go on from there.
 
-import { ADS_OFF_KEY, GATHERED_KEY, GATHERING_KEY, PACES_KEY, RESTING_KEY } from './keep';
+import { devHeaders } from './dev';
+import { ADS_OFF_KEY, DEV_KEY, GATHERED_KEY, GATHERING_KEY, PACES_KEY, readDev, RESTING_KEY } from './keep';
 import {
   addressOn, begin, heard, lately, LIST_MS, listOf, MISSED_MS, nextLookAt, nextOn, overAt, PAGES_MOST, readOf, REST_MS, SITES, slower, waited,
   type Gathered, type Gathering, type Paces, type Resting, type SiteEnd, type SiteRun, type ToGather,
@@ -23,7 +25,7 @@ async function readList(): Promise<ToGather | null> {
     const res = await fetch(`${EXTENSION_SERVER}api/wanted`, {
       cache: 'no-store',
       credentials: 'omit',
-      headers: keyHeaders(),
+      headers: { ...keyHeaders(), ...devHeaders(await readDev()) },
       signal: AbortSignal.timeout(10_000),
     });
     return res.ok ? listOf(await res.json()) : null;
@@ -139,7 +141,7 @@ export function gather(on: boolean, all: boolean, window?: number): void {
   void inTurn(async () => {
     if (!on) return end('stopped');
     const g = await now();
-    if (g?.over === null) return;
+    if (g?.over === null || !(await readDev())) return;
     const [list, local] = await Promise.all([readList(), chrome.storage.local.get([RESTING_KEY, PACES_KEY, ADS_OFF_KEY])]);
     if (local[ADS_OFF_KEY] === true) return;
     await go({ ...begin(list, { rest: local[RESTING_KEY], paces: local[PACES_KEY], all }, Date.now()), ...(window === undefined ? {} : { window }) });
@@ -179,6 +181,8 @@ export function startGatherer(): void {
     });
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'local' && changes[ADS_OFF_KEY]?.newValue === true) void inTurn(() => end('stopped'));
+    if (area !== 'local') return;
+    const closed = DEV_KEY in changes && !changes[DEV_KEY]!.newValue;
+    if (closed || changes[ADS_OFF_KEY]?.newValue === true) void inTurn(() => end('stopped'));
   });
 }

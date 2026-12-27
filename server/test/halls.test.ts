@@ -5,7 +5,7 @@ import { mhInRoom, mhPhotoIn, type MhCar } from '../../collector/src/marhaba.ts'
 import { aqPhotoName, mhPhotoName } from '../../collector/src/sheets.ts';
 import { openStore, type Store } from '../../collector/src/store.ts';
 import { ALONE, createFeed } from '../src/feed.ts';
-import { hallTeller, lightKeeper } from '../../prototype/src/extension/hall.ts';
+import { endTeller, hallTeller, lightKeeper } from '../../prototype/src/extension/hall.ts';
 import { countdownIn, isMhPhoto, isPrayer, pauseEnd, photoToTell, type Pause, type Room } from '../../prototype/src/extension/room.ts';
 import { cameUp, inLane, laneIn, lanesOf, type Lane } from '../../prototype/src/lib/block.ts';
 import { carOf } from '../../prototype/src/lib/car.ts';
@@ -1183,6 +1183,37 @@ test('a pause as a room words it, and the end its countdown gives', () => {
 /** The pauses the site was told, as [for the prayer, minutes until the end], null while the sale goes on. */
 const pausesOf = (told: HallNow[][], from: number) =>
   told.map((h) => h[0]?.pause ?? null).map((p) => p && [p.prayer, p.until === null ? null : Math.round((Date.parse(p.until) - from) / 1_000)]);
+
+test('what the browser kept to itself is told again at once, when it starts to feed the site', () => {
+  const r: Room = { branch: 'Sharjah Al Sajaa Branch', lane: null, run: 14, lot: null, name: 'NISSAN ROGUE', year: 2016, photo: null, amount: 12_000, aed: true, green: null, next: [], whole: false, pause: null };
+  const teller = hallTeller();
+  let now = 1_000_000;
+  const look = () => teller.look([r], now).tell?.length ?? 0;
+  assert.equal(look(), 1);
+  teller.heard();
+  now += 1_000;
+  assert.equal(look(), 0, 'nothing new to tell');
+  teller.anew();
+  assert.equal(look(), 1);
+  // The server did not hear, and is given time; not when what was told never went to it.
+  teller.missed(now);
+  assert.equal(look(), 0);
+  teller.anew();
+  assert.equal(look(), 1);
+  // The end of a sale, which counts once it has stayed 75 seconds.
+  const ender = endTeller();
+  const ends = () => ender.look('room', 'a', now).tell;
+  assert.equal(ends(), false);
+  now += 75_000;
+  assert.equal(ends(), true);
+  ender.heard();
+  now += 600_000;
+  assert.equal(ends(), false, 'heard');
+  ender.anew();
+  assert.equal(ends(), false);
+  now += 75_000;
+  assert.equal(ends(), true);
+});
 
 test('a pause of the sale, from the room to the site: at once, with its end, and the sale is not lost meanwhile', () => {
   const { store, clock, make } = hallOf(three);

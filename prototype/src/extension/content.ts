@@ -4,23 +4,24 @@
 // (max bid, total cost, profit), with a button to the full analysis in the side panel. Both are drawn in shadow roots, so
 // the site's styles and Raynlens's never meet, and the badges let every click through to the site. The figures come from the
 // Raynlens server through the worker (background.ts); while it does not answer, the box says so, and when they are from.
-// Nothing of the page is sent anywhere, but in a house's live room, on Al Qaryah and on PLC Auction. The cars that meet the
-// reader's criteria (« Mes critères ») carry a mark under their badge, and a lot's box says whether it meets them.
+// Nothing of the page is sent anywhere, but the facts of the cars on Al Qaryah and PLC Auction, for their worth, and what the
+// team's browsers send for the Raynlens site (dev.ts): their live rooms, and all that is said to be the team's below. The cars
+// that meet the reader's criteria (« Mes critères ») carry a mark under their badge, and a lot's box says whether it meets them.
 //
 // On Marhaba, the page's address and starting price are all it reads; in its live room, the car on the block (its run
-// number, name and year), the cars listed after it, the highest bid, never who bids, and that the sale is over. Which car is on
-// the block, which come next, that end and the number of the room, in the page's address, go to the Raynlens server, so that its
-// site follows the hall (hall.ts).
+// number, name and year), the cars listed after it, the highest bid, never who bids, and that the sale is over. From the team's
+// browsers, which car is on the block, which come next, that end and the number of the room, in the page's address, go to the
+// Raynlens server, so that its site follows the hall (hall.ts).
 // On Al Wataneya, the page's address and the highest bid a vehicle's page shows, never who made it: the box rates the car at
 // it or, with no bid yet, gives the highest bid to make.
-// The Raynlens server does not read Al Qaryah's site: the facts of the cars its page shows, their sale and the address of
-// their photo go to it (aq-read.ts: never the chassis number, nor anything of the visitor). It says what they are worth, and
-// keeps them for the Raynlens site. That site loads a car's photo only once it shows: at the reader's click, those of the
-// whole sale are brought into view, then sent too (addPhotos). Its live room is read as Marhaba's is (aq-room.ts), and its
-// car on the block goes to the server the same way; so do the sales its calendar announces (aq-calendar.ts), and the number of
-// the live room of each sale its lists are of, for the way straight there (aq-days.ts roomsIn). PLC Auction's
-// cars go the same way: those in the Emirates only (pl-read.ts), and a small copy of the photo of those the Raynlens site has
-// none of (pl-photos.ts); its pages of cars elsewhere are left as they are.
+// The Raynlens server does not read Al Qaryah's site: the facts of the cars its page shows and their sale go to it (aq-read.ts:
+// never the chassis number, nor anything of the visitor), and it says what they are worth. The team's go with the address of
+// their photo, and are kept for the Raynlens site. Al Qaryah's loads a car's photo only once it shows: at the click of someone of
+// the team, those of the whole sale are brought into view, then sent too (addPhotos). Its live room is read as Marhaba's is
+// (aq-room.ts), and its car on the block goes to the server the same way; so do the sales its calendar announces
+// (aq-calendar.ts), and the number of the live room of each sale its lists are of, for the way straight there (aq-days.ts
+// roomsIn): both are the team's. PLC Auction's cars go the same way: those in the Emirates only (pl-read.ts), and from the team
+// a small copy of the photo of those the Raynlens site has none of (pl-photos.ts); its pages of cars elsewhere are left as they are.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
@@ -50,6 +51,7 @@ import { AVERAGES } from '../lib/lot';
 import { fcFrom, fcKm, forecastYears } from '../lib/forecast';
 import { houseName, houseShort, OUTCOME_BAND, whyText } from '../lib/house';
 import { hasCriteria, missedOf, type Miss } from '../lib/criteria';
+import { devIn, HALLS_OFF_KEY, readDev } from './keep';
 import { isKept, isLate } from '../lib/late';
 import { isStill, ROLL_MS } from '../lib/fx';
 import { gainOf, nextOf, stepsOf } from '../lib/buys';
@@ -1459,20 +1461,25 @@ let again = false;
 /** The answer to the last question asked. */
 let answer: Promise<void> = Promise.resolve();
 
-/** What the page asks: the cars it shows, its own first; what moves of them; and which car its box is of. */
+/** The team's code is in this browser: what this page gives the Raynlens site is sent (dev.ts). Only whether it is there matters here. */
+let team = false;
+
+/** What the page asks: the cars it shows, its own first; what moves of them; and which car its box is of. Their photos, and their
+ *  bids as they move, are for the Raynlens site: the team's. */
 function worthAsk(): { ask: Message & { type: 'rl:estimate' }; moves: string; car: string | null } {
   if (ON_PL) {
     const cars = [...(pl.car ? [pl.car] : []), ...pl.cards.map((c) => c.seen)].slice(0, PL_MOST);
     const shown = [...(pl.car ? [{ seen: pl.car, picture: pl.picture }] : []), ...pl.cards];
-    const photos = Object.fromEntries(shown.flatMap(({ seen, picture }) => (picture ? [[plRef(seen), picture]] : [])));
+    const photos = Object.fromEntries(shown.flatMap(({ seen, picture }) => (picture && team ? [[plRef(seen), picture]] : [])));
     return {
       ask: { type: 'rl:estimate', house: 'pl', cars, photos },
-      moves: [Object.keys(photos).length, ...cars.map((c) => c.bid ?? '')].join(' '),
+      moves: team ? [Object.keys(photos).length, ...cars.map((c) => c.bid ?? '')].join(' ') : '',
       car: pl.car && plRef(pl.car),
     };
   }
   const cards = aq.cards.map((c) => c.seen).filter((c) => !onBlock.some((b) => b.lot === c.lot));
-  const cars = [...(aq.car ? [aq.car] : []), ...onBlock, ...cards].slice(0, MOST_CARS);
+  const all = [...(aq.car ? [aq.car] : []), ...onBlock, ...cards].slice(0, MOST_CARS);
+  const cars = team ? all : all.map((c) => ({ ...c, photo: null }));
   return {
     ask: { type: 'rl:estimate', cars, ...(again ? { again } : {}) },
     moves: cars.map((c) => c.photo ?? '').join(' '),
@@ -1675,8 +1682,8 @@ interface CalendarRead extends Pick<CalendarPage, 'state' | 'sales' | 'until'> {
   again: number;
 }
 let calendar: CalendarRead | null = null;
-/** The page is that calendar, and there is a server to tell. */
-const onCalendar = () => ON_AQ && !!EXTENSION_SERVER && isAqCalendar(location.href);
+/** The page is that calendar, and there is a server to tell, from the team. */
+const onCalendar = () => team && ON_AQ && !!EXTENSION_SERVER && isAqCalendar(location.href);
 /** The site fills its calendar bit by bit: it is whole once it has read the same for this long. */
 const WHOLE_MS = 1_500;
 /** A page with nothing to read by then is not a calendar Raynlens knows. */
@@ -1740,7 +1747,7 @@ let untold: AqRoom[] | null = null;
 let roomsAt = 0;
 
 function lookRooms() {
-  if (!EXTENSION_SERVER) return;
+  if (!EXTENSION_SERVER || !team) return;
   untold ??= roomsIn(document.getElementById('ng-state')?.textContent ?? '');
   if (!untold.length) return;
   const now = Date.now();
@@ -1790,8 +1797,9 @@ function lookAgain(ms: number) {
   }
 }
 
-/** The car on the block of each sale of a live room and its highest bid, for the Raynlens server: at each change, and now and
- *  then while nothing moves. Not while the browser translates the page, whose words may no longer follow the sale. */
+/** The car on the block of each sale of a live room and its highest bid, for the worker, which tells the Raynlens server from the
+ *  team's browsers (background.ts tellHall): at each change, and now and then while nothing moves. Not while the browser
+ *  translates the page, whose words may no longer follow the sale. */
 const teller = hallTeller();
 const lightsOf = lightKeeper();
 /** The number of the room goes with it once the address has been the same for this long: the site changes it before what it shows. */
@@ -1811,7 +1819,7 @@ function tellHall(house: 'mh' | 'aq', rooms: Room[]) {
   }
 }
 
-/** That a sale is over, as this page of Marhaba says it, for that server. */
+/** That a sale is over, as this page of Marhaba says it: the same way. */
 const ender = endTeller();
 function tellEnd(said: EndSaid | null) {
   if (!EXTENSION_SERVER) return;
@@ -1975,8 +1983,30 @@ let soon = 0;
 let tick = 0;
 const LITE: Message = { type: 'rl:lite' };
 
+/** The team's code was typed in the panel, or taken away. */
+function onTeam(is: boolean) {
+  if (is === team) return;
+  team = is;
+  if (run && !team) run.stop = true;
+  teller.anew();
+  ender.anew();
+  calendar = null;
+  ran = null;
+  // The cars of the page are asked for again: they are now kept for the site, or no longer.
+  holds = 0;
+  scan();
+}
+
 function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: string) {
-  if (area !== 'local' || !(STATE_KEY in changes)) return;
+  if (area !== 'local') return;
+  const is = devIn(changes);
+  if (is !== null) onTeam(is);
+  if (HALLS_OFF_KEY in changes) {
+    teller.anew();
+    ender.anew();
+    schedule();
+  }
+  if (!(STATE_KEY in changes)) return;
   const next = parseState((changes[STATE_KEY].newValue ?? {}) as Partial<ExtState>);
   // Logged in or out, a plan taken or over: the data the server gives change with them.
   const moved = next.plan !== state.plan || next.freeCar !== state.freeCar;
@@ -2066,10 +2096,11 @@ async function start() {
   for (const el of document.querySelectorAll(`[${OWNER}]`)) if (el.getAttribute(OWNER) !== token) el.remove();
   addFonts();
   // The cars of Al Qaryah and PLC Auction are not in the data: those of their pages are asked for as they are looked at.
-  const [data, saved] = await Promise.all([ASKS ? null : askLite(), readState()]);
+  const [data, saved, code] = await Promise.all([ASKS ? null : askLite(), readState(), readDev()]);
   if (!alive()) return;
   if (!ASKS) takeLite(data);
   setState(saved);
+  team = code !== '';
   chrome.storage.onChanged.addListener(onStorage);
   // Al Qaryah's site gives a card its photo by a new address of the same image.
   const photos = ON_AQ ? { attributes: true, attributeFilter: ['src'] } : {};

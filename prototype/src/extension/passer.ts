@@ -5,6 +5,7 @@
 // the hall's live room, its second button the car's analysis on the Raynlens site. It goes once the car's turn is over. The panel
 // turns the alert off; it comes with the plans the extension comes with.
 
+import { feedsHalls } from './dev';
 import { hallCars, PASS_OFF_KEY, PASSED_KEY, readLang, readSession, SITE_WATCHED_KEY, STATE_KEY, subscribed, WATCHED_KEY } from './keep';
 import { clearNotes, oneByOne, openRoom, openTab, roomOf, roomTab, showNote } from './notes';
 import { aheadOf, lookAt, LOOK_MS, nextLookAt, NOTHING_TOLD, noteOfCar, noteOfRoom, roomName, type Ahead, type HallAhead, type PassNote, type Told } from './passing';
@@ -70,10 +71,13 @@ const look = oneByOne(async () => {
   const shown = await chrome.notifications.getAll();
   await clearNotes((id) => id.startsWith(NOTE) && id !== `${NOTE}${SAMPLE}` && !stay.has(id.slice(NOTE.length)));
   for (const p of [...due, ...last.filter(({ car }) => `${NOTE}${car.key}` in shown)]) await tell(p.car.key, p.hall, (lang, straight) => noteOfCar(p, lang, straight));
+  const feeds = rooms.length > 0 && (await feedsHalls());
   for (const room of rooms) {
+    // The reader is in it already, with nothing more to open.
+    if (!feeds && (await roomTab(room.hall.house, room.hall.lane)) !== null) continue;
     // It says more than the reminder of the same sale, when that one is still there.
     await forgetSales(room.hall.house);
-    await tell(roomName(room.hall), room.hall, (lang, straight) => noteOfRoom(room, lang, straight));
+    await tell(roomName(room.hall), room.hall, (lang, straight) => noteOfRoom(room, lang, straight, feeds));
   }
 });
 

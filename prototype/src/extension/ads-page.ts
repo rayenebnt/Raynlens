@@ -1,7 +1,8 @@
 /// <reference types="chrome" />
-// On dubizzle and YallaMotor: what the ads of the page its visitor has open say of their cars (ads.ts) goes to the Raynlens
-// server through the worker, which compares the auctions' cars with them; a note says how many were added, then goes by
-// itself. Pages that show no used cars are left alone.
+// On dubizzle and YallaMotor, for the team only (dev.ts): what the ads of the page its visitor has open say of their cars
+// (ads.ts) goes to the Raynlens server through the worker, which compares the auctions' cars with them; a note says how many were
+// added, then goes by itself. Pages that show no used cars are left alone; and without the team's code, so is every page: nothing
+// is read there, nor sent.
 //
 // It only reads: nothing is clicked, and nothing is looked at of the visitor, nor of who sells. The side panel turns it off.
 // The pages come from the visitor, or from the worker once they asked for the ads in one click (gatherer.ts), which this
@@ -9,7 +10,7 @@
 
 import css from './ads-page.css?inline';
 import { adKey, adPageOf, adSiteOf, dubizzleAds, exportOnly, ldOf, yallaAds, type AdSeen, type AdsPage, type AdsTaken, type DzCard } from './ads';
-import { ADS_OFF_KEY, readLang } from './keep';
+import { ADS_OFF_KEY, devIn, readDev, readLang } from './keep';
 import { isMessage, type Message } from './messages';
 import { alive, OWNER, shadowOf, token } from './own';
 import { AR_AD } from '../lib/i18n-ar-ads';
@@ -215,9 +216,12 @@ const schedule = () => {
 const observer = new MutationObserver(schedule);
 
 function onStorage(changes: Record<string, chrome.storage.StorageChange>, area: string) {
-  if (area !== 'local' || !(ADS_OFF_KEY in changes)) return;
-  off = changes[ADS_OFF_KEY]!.newValue === true;
-  look();
+  if (area !== 'local') return;
+  if (ADS_OFF_KEY in changes) off = changes[ADS_OFF_KEY]!.newValue === true;
+  const team = devIn(changes);
+  if (team === true) read();
+  else if (team === false) leave();
+  else if (ADS_OFF_KEY in changes && reading) look();
 }
 
 function onMessage(msg: unknown, _sender: chrome.runtime.MessageSender, reply: (r: unknown) => void) {
@@ -226,34 +230,62 @@ function onMessage(msg: unknown, _sender: chrome.runtime.MessageSender, reply: (
   return false;
 }
 
-function stop() {
+/** The page is built, so that nothing upsets it while it starts; and it is being read. */
+let built = false;
+let reading = false;
+
+/** Reads the page from now on, as the team's code is there. */
+function read() {
+  if (!built || reading) return;
+  reading = true;
+  sent = '';
+  chrome.runtime.onMessage.addListener(onMessage);
+  observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+  poll = window.setInterval(() => (hereNow() !== url ? schedule() : undefined), 700);
+  look();
+}
+
+/** Leaves it alone. */
+function leave() {
+  reading = false;
+  page = null;
   observer.disconnect();
   window.clearInterval(poll);
   window.clearTimeout(pending);
+  pending = 0;
   window.clearTimeout(noteOver);
   for (const el of document.querySelectorAll(`[${OWNER}="${token}"]`)) el.remove();
   try {
-    chrome.storage.onChanged.removeListener(onStorage);
     chrome.runtime.onMessage.removeListener(onMessage);
   } catch {
     // The extension is gone: nothing to remove.
   }
 }
 
+/** The extension is gone, or a newer version of it reads the page. */
+function stop() {
+  leave();
+  built = false;
+  try {
+    chrome.storage.onChanged.removeListener(onStorage);
+  } catch {
+    // Nothing to remove either.
+  }
+}
+
 async function start() {
   // A copy left by an earlier version of the extension steps aside.
   for (const el of document.querySelectorAll(`[${OWNER}]`)) if (el.getAttribute(OWNER) !== token) el.remove();
-  off = (await chrome.storage.local.get(ADS_OFF_KEY))[ADS_OFF_KEY] === true;
-  if (!alive()) return;
   chrome.storage.onChanged.addListener(onStorage);
-  observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-  poll = window.setInterval(() => (hereNow() !== url ? schedule() : undefined), 700);
-  look();
+  const [kept, code] = await Promise.all([chrome.storage.local.get(ADS_OFF_KEY), readDev()]);
+  if (!alive()) return;
+  off = kept[ADS_OFF_KEY] === true;
+  built = true;
+  if (code) read();
 }
 
 if (SITE && EXTENSION_SERVER) {
-  chrome.runtime.onMessage.addListener(onMessage);
-  // Once the page is built, so that nothing upsets it while it starts; one that never ends to load is read all the same.
+  // One that never ends to load is read all the same.
   let begun = false;
   const begin = () => {
     if (!begun) void start();

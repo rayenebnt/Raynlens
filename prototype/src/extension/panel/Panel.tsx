@@ -39,15 +39,18 @@ import { CompareButton, CompareView } from '../../screens/Compare';
 import { RunBoard } from '../../screens/Run';
 import { Reminder } from './Reminder';
 import { Passing } from './Passing';
-import { AdsLinks, AdsView, AdsWay } from './AdsView';
+import { AdsView, AdsWay } from './AdsView';
+import { Developer } from './Developer';
 import { GatherLine } from './Gather';
 
 // The side panel beside the auction houses' sites: on a car's page, the full analysis at the price the page
-// shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on dubizzle and YallaMotor,
-// what their ads bring; on another site, the way to them all. While an Emirates Auction sale is under way, the site's board of the closes leads the lists (screens/Run). The lists open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether
-// it meets them. « Mes achats », from its head or from a lot's box: the cars won, each with its next deadline. At its
-// foot, the reminder of the sales in the hall, the alert of the cars followed about to come up there, and the ads being gathered on
-// the two sites, on the pages of the others.
+// shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on another site, the way to
+// them all. While an Emirates Auction sale is under way, the site's board of the closes leads the lists (screens/Run). The lists
+// open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether it meets them. « Mes achats »,
+// from its head or from a lot's box: the cars won, each with its next deadline. At its foot, the reminder of the sales in the
+// hall, the alert of the cars followed about to come up there, and « Développeur » (Developer.tsx): what feeds the site, for its
+// team alone. With it open, the panel says on dubizzle and YallaMotor what their ads bring, and on the other pages that they are
+// being gathered.
 
 /**
  * What the panel shows: the page beside it; « Mes achats »; the cars side by side (« Comparer »); or, from one of these
@@ -190,8 +193,9 @@ function Panel() {
 
   const inBought = mode.kind === 'bought' || (mode.kind === 'car' && mode.from === 'bought');
   const inCompare = mode.kind === 'compare' || (mode.kind === 'car' && mode.from === 'compare');
-  // The ads being gathered have their card there.
-  const gatherCard = mode.kind === 'page' && followed === null && here.page !== null && (here.page.kind === 'ads' || !here.house);
+  // The ads being gathered have their card there, and in the category « Développeur », once open.
+  const inAds = mode.kind === 'page' && followed === null && here.page?.kind === 'ads';
+  const [devOpen, setDevOpen] = useState(false);
   return (
     <div className="xp">
       <header className="xp-top">
@@ -238,7 +242,7 @@ function Panel() {
           </LockSr.Provider>
         </UnlockAs.Provider>
       </main>
-      {!gatherCard && <GatherLine />}
+      {here.team && !inAds && !devOpen && <GatherLine />}
       <Reminder />
       <Passing />
       <footer className="xp-foot">
@@ -246,6 +250,7 @@ function Panel() {
         <p>{t(here.page?.kind === 'ads' ? 'ad.legal' : 'x.legal')}</p>
         <Who />
       </footer>
+      <Developer here={here} inAds={inAds} open={devOpen} onOpen={setDevOpen} />
       <Dialogs />
       <ToastView />
     </div>
@@ -611,13 +616,14 @@ function CalendarView({ here, page }: { here: Here; page: CalendarPage }) {
 /** The last sales its calendar announced are this close: the way to the next ones. */
 const RUNS_OUT_MS = 3 * 86_400_000;
 
-/** On a page of its site. A list of its cars does not say when each is sold: the page of one does, for its whole sale. And once
- *  the sales Raynlens knows run out, its calendar gives the next ones. */
+/** On a page of its site, to the team, whose pages feed the site. A list of its cars does not say when each is sold: the page of one
+ *  does, for its whole sale. And once the sales Raynlens knows run out, its calendar gives the next ones. */
 function AqWays({ here, cars = [] }: { here: Here; cars?: Car[] }) {
   const { t } = useApp();
   const now = useEvery(60_000);
   const undated = cars.filter((c) => c.hall?.undated);
   const last = Math.max(0, ...(SOURCES.alqaryah?.sales ?? []).map((s) => Date.parse(s.at)));
+  if (!here.team) return null;
   return (
     <>
       {undated.length > 0 && (
@@ -848,7 +854,6 @@ function OffSite({ here }: { here: Here }) {
       <button type="button" className="btn" onClick={() => here.open(PL_CARS)}>
         {t('pl.go')}
       </button>
-      <AdsLinks here={here} />
     </section>
   );
 }

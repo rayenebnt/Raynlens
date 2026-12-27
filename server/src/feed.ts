@@ -15,12 +15,12 @@ import type { BidUpdate } from '../../collector/src/normalize.ts';
 import { PL_EA, plAuction, plId, plKeeps, plRef } from '../../collector/src/plc.ts';
 import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
-import type { AqKept, AqRun, AwShownCar, HallCar, LotRow, Store } from '../../collector/src/store.ts';
+import type { AqKept, AwShownCar, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
   aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallOverAt, hallSalesOf, hallSeen, lotView, mhShownLots, plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots,
   repairBookOf, repairPricesOf, saleEnded, saleSeen, tenderSalesOf,
 } from '../../collector/src/view.ts';
-import type { SeenInHall, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
+import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { wantedAds, wantedPages, type Wanted, type WantedPages } from './ads.ts';
 
 export type Change =
@@ -425,18 +425,19 @@ export function createFeed(
 
     /**
      * Cars of a house the server does not read (Al Qaryah), as the extension read them on the page its visitor has open: as
-     * lots, valued with what the sale's are valued with now. `keep`: they are kept in the store too, with what was known of
-     * them, and those whose sale is known join the cars of the site. Else nothing of them is kept, and nobody is told.
+     * lots, each with what is known of it, valued with what the sale's are valued with now, so that a page and the site say the
+     * same of a car. `keep`: they are kept in the store, and those whose sale is known join the cars of the site. Else nothing of
+     * them is kept, and nobody is told.
      */
     estimate(cars: AqCar[], keep = false): SnapshotLot[] {
       const at = new Date(now());
-      const seen: AqCar[] = keep ? store.keepAqCars(cars, at.toISOString()) : cars;
+      const seen: AqCar[] = keep ? store.keepAqCars(cars, at.toISOString()) : store.knownAqCars(cars, at.toISOString());
       if (keep) {
         const changed = aqViews(new Set(seen.map((c) => c.lot))).filter(put);
         if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
       }
-      const runs = keep ? store.aqRuns() : new Map<number, AqRun[]>();
-      const inHall: SeenInHall = keep ? hallSeen(store, 'aq', at.getTime()) : new Map();
+      const runs = store.aqRuns();
+      const inHall = hallSeen(store, 'aq', at.getTime());
       const ends = store.hallEnds('aq');
       return seen.flatMap((car) => {
         // On a page after its last known sale, and the page does not say the next one: on offer, without a date.
@@ -459,10 +460,9 @@ export function createFeed(
      */
     estimatePl(cars: PlCar[], keep = false): SnapshotLot[] {
       const at = new Date(now());
-      const known = new Map<string, PlCar & { bidAt: string | null }>();
+      const own = cars.filter(plKeeps);
+      const known = new Map((keep ? store.keepPlCars(own, at.toISOString()) : store.knownPlCars(own, at.toISOString())).map((c) => [plRef(c), c]));
       if (keep) {
-        const own = cars.filter(plKeeps);
-        for (const c of store.keepPlCars(own, at.toISOString())) known.set(plRef(c), c);
         const changed = plViews(new Set(own.map(plId))).filter(put);
         if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
       }
@@ -473,8 +473,8 @@ export function createFeed(
         const v = plLotView(c, index, book, at);
         if (!v) return [];
         const lot: SnapshotLot = { ...withRecent(v, recent), photo: null, status: v.status === 'closed' ? 'closed' : 'open' };
-        const own = plAuction(c) ? plOwnLot(c, lots.values()) : null;
-        return [own ? plOfOwn(lot, own) : lot];
+        const same = plAuction(c) ? plOwnLot(c, lots.values()) : null;
+        return [same ? plOfOwn(lot, same) : lot];
       });
     },
 

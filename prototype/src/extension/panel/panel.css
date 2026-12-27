@@ -302,20 +302,15 @@
 .xp-ga__t .ic {
   color: var(--good);
 }
-.xp-ga__sub,
-.xp-off .xp-ga__sub {
-  max-width: none;
+.xp-ga__sub {
   color: var(--ink-2);
   font-size: 13.5px;
 }
-.xp-ga__n,
-.xp-off .xp-ga__n {
-  max-width: none;
+.xp-ga__n {
   color: var(--ink);
   font-size: 14px;
 }
-.xp-ga .btn,
-.xp-off .xp-ga .btn {
+.xp-ga .btn {
   width: 100%;
   margin-top: 2px;
 }
@@ -372,12 +367,9 @@
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
-.xp-way,
-.xp-off__ads {
+.xp-way {
   display: grid;
   gap: 8px;
-}
-.xp-way {
   padding: 14px;
   border: 1px dashed var(--line-2);
   border-radius: var(--r);
@@ -392,15 +384,64 @@
   gap: 8px;
   margin-top: 4px;
 }
-.xp-off__ads {
-  justify-items: center;
-  width: 100%;
-  margin-top: 16px;
-  padding-top: 24px;
+
+/* « Développeur » (Developer.tsx), under all the rest: a line that opens on the team's code, then on what feeds the site */
+.xp-dev {
+  border-top: 1px solid var(--line);
+  color: var(--ink-2);
+  font-size: 13.5px;
+}
+.xp-dev > summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding-inline: 16px;
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.xp-dev > summary::-webkit-details-marker {
+  display: none;
+}
+.xp-dev > summary:hover {
+  color: var(--ink);
+}
+.xp-dev > summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.xp-dev > summary .ic:last-child {
+  margin-inline-start: auto;
+}
+.xp-dev[open] > summary {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 500;
+}
+.xp-dev[open] > summary .ic:last-child {
+  rotate: 180deg;
+}
+.xp-dev__body {
+  display: grid;
+  gap: 16px;
+  padding: 4px 16px 24px;
+}
+.xp-dev__sec {
+  display: grid;
+  gap: 8px;
+  padding-top: 16px;
   border-top: 1px solid var(--line);
 }
-.xp-off__ads .btn {
-  margin-top: 0;
+.xp-dev__sec > .btn {
+  justify-self: start;
+}
+.xp-dev__sec .xp-way__t,
+.xp-dev__sec .xp-ga__t {
+  color: var(--ink);
+}
+.xp-dev__leave {
+  justify-self: start;
 }
 
 /* the reminder of the sales in the hall (Reminder.tsx): its text lines up with its title, past the bell */

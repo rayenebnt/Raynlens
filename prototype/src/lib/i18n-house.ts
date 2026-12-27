@@ -175,9 +175,9 @@ export const EN_H = {
   'b.payAqT': 'To pay the day you win',
   'b.payAq': '{house} asks for {pct} of the price the day you win, and the rest within {days} days. After that, storage costs up to {aed} a day.',
   'b.depositAq': "Bidding also takes a deposit: its amount is on {house}'s site.",
-  'aq.card': 'Seen in a list only: its page on {house} says its damage. Open it with the extension, and Raynlens counts it.',
+  'aq.card': 'Seen in a list only: its page on {house} says its damage. Look at it before bidding.',
   'mh.listed': "Seen in {house}'s list only, which gives its main damage alone: it may have more. See the car before bidding.",
-  // The extension on Al Qaryah's site: Raynlens knows its cars from the pages opened with it.
+  // The extension on Al Qaryah's site: Raynlens knows its cars from the pages its team opens with it.
   'aq.go': 'Open Al Qaryah Auctions',
   'aq.open': 'Open a list of cars or a car on {house}: its figures show here.',
   'aq.none': 'No estimate: Raynlens only values cars.',

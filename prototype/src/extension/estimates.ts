@@ -2,10 +2,11 @@
 // What the cars read on the visitor's pages are worth, at the houses whose sites let no program in (Al Qaryah, PLC Auction):
 // asked of the Raynlens server by the worker, a page of cars at a time. The answers are kept for the browser's session only,
 // where the side panel finds them too. The server is sent the facts of the cars (aq-read.ts, pl-read.ts), never anything of
-// the visitor.
+// the visitor. It keeps them for its site when they come with the team's code (dev.ts), and then says which photos it has.
 
 import { accountNow } from './account-now';
-import { readSession } from './keep';
+import { devHeaders } from './dev';
+import { readDev, readSession } from './keep';
 import { keyOf } from '../lib/car';
 import { isKept, type Out } from '../lib/late';
 import { EXTENSION_SERVER, keyHeaders, type SnapshotLot } from '../lib/snapshot';
@@ -43,7 +44,7 @@ interface Kept {
   want?: true;
 }
 interface Store {
-  /** The account they were estimated for: the server leaves the figures out for some plans. */
+  /** The account they were estimated for, whose plan may leave the figures out, and whether with the team's code. */
   who: string;
   /** By name (Kind.nameOf), the last asked for at the end. */
   cars: Record<string, Kept>;
@@ -112,10 +113,10 @@ export function estimates<Seen>(kind: Kind<Seen>) {
 
   async function estimate(cars: Seen[], again: boolean): Promise<Estimated | null> {
     if (!EXTENSION_SERVER || !cars.length) return null;
-    const token = await readSession().catch(() => '');
+    const [token, code] = await Promise.all([readSession().catch(() => ''), readDev().catch(() => '')]);
     const headers = { ...keyHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) };
     const account = token ? await accountNow(headers) : null;
-    const who = token ? `${token} ${account?.plan ?? ''}` : '';
+    const who = `${token ? `${token} ${account?.plan ?? ''}` : ''}${code ? ' team' : ''}`;
     const old = await readStore();
     const kept = old.who === who ? old.cars : {};
     const now = Date.now();
@@ -131,7 +132,7 @@ export function estimates<Seen>(kind: Kind<Seen>) {
     let out: Exclude<Out, 'old'> | null = null;
     for (let i = 0; i < due.length; i += AT_ONCE) {
       const some = due.slice(i, i + AT_ONCE);
-      const answer = await ask({ ...kind.with, cars: some.map((c) => c.seen) }, headers);
+      const answer = await ask({ ...kind.with, cars: some.map((c) => c.seen) }, { ...headers, ...devHeaders(code) });
       // No answer: what was known of these cars, if anything, holds a while.
       if (typeof answer === 'string') {
         out = answer;

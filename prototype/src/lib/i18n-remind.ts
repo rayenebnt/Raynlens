@@ -15,7 +15,10 @@ export const EN_RM = {
   // its first line
   'rm.cars': '{n|one:# car|other:# cars}',
   'rm.since': 'Since {time}, UAE time',
-  // then what a click opens: the live room, or Al Qaryah's sales while the number of the room is not known (extension/way.ts)
+  // then what a click opens: the live room, or Al Qaryah's sales while the number of the room is not known (extension/way.ts); the
+  // page is left open by the team, whose browsers feed the site (extension/dev.ts)
+  'rm.room': 'Click to open the live room.',
+  'rm.site': 'Click to open the site, then its green “Join Auction” button.',
   'rm.goRoom': 'Click to open the live room, then leave the page open.',
   'rm.goSite': 'Click to open the site, then its green “Join Auction” button. Leave the room open.',
   'rm.openRoom': 'Open the live room',
@@ -39,7 +42,11 @@ export const EN_RM = {
   'ps.paused': 'The sale is paused.',
   'ps.pausedAt': 'The sale is paused, it resumes around {time}.',
   'ps.car': 'See the analysis',
-  // nobody has the live room of its sale open; what a click opens (rm.goRoom, rm.goSite) follows
+  // nobody of the team has the live room of its sale open; what a click opens (rm.room, rm.site) follows
+  'ps.alone': '{house}: follow the sale yourself',
+  'ps.aloneLane': '{house}: follow lane {lane} yourself',
+  'ps.aloneD': 'No alert for now: {n|one:one car you follow is|other:# cars you follow are} still to come.',
+  // the same, to the team (rm.goRoom, rm.goSite)
   'ps.room': '{house}: open the live room',
   'ps.roomLane': '{house}: open lane {lane}',
   'ps.roomD': 'No alert without it: {n|one:one car you follow is|other:# cars you follow are} still to come.',

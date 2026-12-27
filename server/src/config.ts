@@ -35,6 +35,15 @@ export const config = {
    */
   key: (process.env.RAYNLENS_KEY ?? '').trim(),
   /**
+   * RAYNLENS_DEV_KEY: the team's code, typed once in the extension's panel (« Développeur »). What the extension says of the
+   * halls, of dubizzle and YallaMotor, of Al Qaryah's calendar and cars and of PLC Auction's photos feeds the site, for everyone:
+   * it is taken from those who have this code only. Empty, the access code is enough.
+   */
+  devKey: (process.env.RAYNLENS_DEV_KEY ?? '').trim(),
+  /** RAYNLENS_DEV_FROM: until this hour (2027-01-31T00:00+04:00), the access code is still enough: an extension from before that
+   *  code goes on feeding the site while it is replaced. */
+  devFrom: Date.parse((process.env.RAYNLENS_DEV_FROM ?? '').trim()) || 0,
+  /**
    * ADMIN_KEY: opens the move to a new server (src/admin.ts): the database and the photos sent from the old one. Empty
    * (or shorter than 24 characters), those addresses do not exist. Remove it once the move is done.
    */

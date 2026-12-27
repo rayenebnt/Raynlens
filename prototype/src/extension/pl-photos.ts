@@ -1,9 +1,11 @@
 /// <reference types="chrome" />
-// The photos of PLC Auction's cars, for the Raynlens site. Its server asks PLC Auction for nothing: the worker sends it a small
-// copy of those the page of the visitor shows. Only for the cars the site shows without one (the server says which:
-// estimates.ts `wants`), each once, one at a time; and none for half an hour once the photo server refuses one: that is
+// The photos of PLC Auction's cars, for the Raynlens site. Its server asks PLC Auction for nothing: the worker of someone of the
+// team sends it a small copy of those their page shows (dev.ts). Only for the cars the site shows without one (the server says
+// which: estimates.ts `wants`), each once, one at a time; and none for half an hour once the photo server refuses one: that is
 // never got around.
 
+import { devHeaders } from './dev';
+import { readDev } from './keep';
 import { isPlPhoto } from './pl';
 import { EXTENSION_SERVER, keyHeaders } from '../lib/snapshot';
 
@@ -58,6 +60,8 @@ export interface PlPhoto {
 
 async function send(photos: PlPhoto[]): Promise<void> {
   for (const { id, url } of photos) {
+    const code = await readDev();
+    if (!code) return;
     const tried = await readTried();
     const now = Date.now();
     if (now < tried.until) return;
@@ -76,7 +80,7 @@ async function send(photos: PlPhoto[]): Promise<void> {
         method: 'POST',
         cache: 'no-store',
         credentials: 'omit',
-        headers: { ...keyHeaders(), 'Content-Type': 'image/jpeg' },
+        headers: { ...keyHeaders(), ...devHeaders(code), 'Content-Type': 'image/jpeg' },
         body: small,
         signal: AbortSignal.timeout(20_000),
       }).catch(() => null);

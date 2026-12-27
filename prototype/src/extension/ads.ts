@@ -1,6 +1,6 @@
 // The used cars for sale on dubizzle and YallaMotor, as their pages show them. Their sites let no program in: the extension
-// reads the ads of the pages its visitor opens there (ads-page.ts), or asks it to open in one click (gatherer.ts), and the
-// Raynlens server compares the auctions' cars with them (server/src/ads.ts, which checks each one again).
+// reads the ads of the pages someone of the Raynlens team opens there (dev.ts, ads-page.ts), or asks it to open in one click
+// (gatherer.ts), and the Raynlens server compares the auctions' cars with them (server/src/ads.ts, which checks each one again).
 //
 // Facts of the cars only: an ad's address, the car's year, mileage, price, trim, fuel, and whether it was made for the Gulf.
 // Both sites write them in their pages for the search engines (JSON-LD), next to the seller's name, which is not looked at,

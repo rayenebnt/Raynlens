@@ -876,6 +876,30 @@ export function openStore(path: string) {
     return row ? (JSON.parse(row.value) as { right: number; wrong: number }) : { right: 0, wrong: 0 };
   };
 
+  /** A car of Al Qaryah as a page shows it now, with what is known of it (`car`): what was kept under its number (`before`), if it is the
+   *  same car (`was`). */
+  const aqWith = (seen: AqCar, at: string) => {
+    const row = q.getAqCar.get(seen.lot) as { car: string; first_seen_at: string; changed_at: string; page_at: string | null } | undefined;
+    const before = row ? (JSON.parse(row.car) as AqCar) : null;
+    if (seen.room && !before) {
+      const { room: _, ...car } = seen;
+      return { row, before, was: null, car: car as AqCar };
+    }
+    // Another car under the same number: nothing of the one before is its own.
+    const was = before && (seen.room || aqSameCar(before, seen)) ? before : null;
+    return { row, before, was, car: !was ? seen : seen.room ? aqOnBlock(was, seen) : aqSeenAgain(was, seen, Date.parse(at)) };
+  };
+
+  /** The same for one of PLC Auction, with when the bid known on it was read. */
+  const plWith = (seen: PlCar, at: string) => {
+    const id = plId(seen);
+    const row = q.getPlCar.get(id) as { car: string; first_seen_at: string; changed_at: string; bid_at: string | null; page_at: string | null } | undefined;
+    const was = row ? (JSON.parse(row.car) as PlCar) : null;
+    const read = plBidRead({ ...seen, endsAt: seen.endsAt ?? was?.endsAt ?? null }, at);
+    const now: PlCar = read ? seen : { ...seen, bid: null };
+    return { id, row, car: was ? plSeenAgain(was, now, at) : now, bidAt: read ? at : (row?.bid_at ?? null) };
+  };
+
   return {
     db,
 
@@ -1649,18 +1673,11 @@ export function openStore(path: string) {
         const lists = aqLists();
         const checked = lists.right + lists.wrong;
         const kept = cars.map((seen): AqKept => {
-          const row = q.getAqCar.get(seen.lot) as { car: string; first_seen_at: string; changed_at: string; page_at: string | null } | undefined;
-          const before = row ? (JSON.parse(row.car) as AqCar) : null;
+          const { row, before, was, car } = aqWith(seen, at);
           // In the live room, a car the store does not have: its sale is not told, it is not kept.
-          if (seen.room && !before) {
-            const { room: _, ...car } = seen;
-            return { ...car, pageAt: null };
-          }
-          // Another car under the same number: nothing of the one before is its own.
-          const was = before && (seen.room || aqSameCar(before, seen)) ? before : null;
+          if (seen.room && !before) return { ...car, pageAt: null };
           if (before && !was) q.dropAqRuns.run(seen.lot);
           if (was?.sale && !was.sale.own && was.sale.at > at && seen.sale?.own) lists[was.sale.at === seen.sale.at ? 'right' : 'wrong'] += 1;
-          const car = !was ? seen : seen.room ? aqOnBlock(was, seen) : aqSeenAgain(was, seen, now);
           const json = JSON.stringify(car);
           const same = was !== null && row?.car === json;
           // Its page read again with nothing new: the hour of the last reading is near enough.
@@ -1674,6 +1691,14 @@ export function openStore(path: string) {
         });
         if (lists.right + lists.wrong > checked) q.setMeta.run(AQ_LISTS, JSON.stringify(lists));
         return kept;
+      });
+    },
+
+    /** These cars as they would stand, each with what is known of it: nothing is kept. */
+    knownAqCars(cars: AqCar[], at: string): AqKept[] {
+      return cars.map((seen) => {
+        const { row, was, car } = aqWith(seen, at);
+        return { ...car, pageAt: seen.damage ? at : was ? (row?.page_at ?? null) : null };
       });
     },
 
@@ -1756,19 +1781,22 @@ export function openStore(path: string) {
       const now = Date.parse(at);
       return tx(() =>
         cars.map((seen): PlKept => {
-          const id = plId(seen);
-          const row = q.getPlCar.get(id) as { car: string; first_seen_at: string; changed_at: string; bid_at: string | null; page_at: string | null } | undefined;
-          const was = row ? (JSON.parse(row.car) as PlCar) : null;
-          const read = plBidRead({ ...seen, endsAt: seen.endsAt ?? was?.endsAt ?? null }, at);
-          const car = was ? plSeenAgain(was, read ? seen : { ...seen, bid: null }, at) : read ? seen : { ...seen, bid: null };
+          const { id, row, car, bidAt } = plWith(seen, at);
           const json = JSON.stringify(car);
           const same = row?.car === json;
-          const bidAt = read ? at : (row?.bid_at ?? null);
           const pageAt = !seen.page ? (row?.page_at ?? null) : same && row?.page_at && now - Date.parse(row.page_at) < AQ_PAGE_MS ? row.page_at : at;
           q.savePlCar.run(id, car.endsAt, json, row?.first_seen_at ?? at, at, same && row ? row.changed_at : at, bidAt, pageAt);
           return { ...car, bidAt, pageAt };
         }),
       );
+    },
+
+    /** These cars as they would stand, each with what is known of it: nothing is kept. */
+    knownPlCars(cars: PlCar[], at: string): PlKept[] {
+      return cars.map((seen) => {
+        const { row, car, bidAt } = plWith(seen, at);
+        return { ...car, bidAt, pageAt: seen.page ? at : (row?.page_at ?? null) };
+      });
     },
 
     /** The cars of PLC Auction whose auction ends at this moment or later, or ended then: the soonest first. */

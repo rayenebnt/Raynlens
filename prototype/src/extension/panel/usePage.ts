@@ -12,6 +12,7 @@ import { adPageOf, adSiteOf } from '../ads';
 import { CARS } from '../../lib/data';
 import { isMessage, type Message, type PageInfo } from '../messages';
 import { EXTENSION_SERVER, type House } from '../../lib/snapshot';
+import { useDev } from './kept';
 
 export interface Here {
   /** The browser's number of the tab beside the panel; null until the panel knows. */
@@ -20,6 +21,8 @@ export interface Here {
   page: PageInfo | null;
   /** The auction house whose site the page is on (lib/house.ts HOUSES), else null. */
   house: House | null;
+  /** The category « Développeur » is open in this browser (../dev.ts): the pages that only feed the site are read. */
+  team: boolean;
   /** The site is read in Arabic: links open its Arabic pages. */
   arabic: boolean;
   /** Opens an address in the tab beside the panel. */
@@ -44,12 +47,12 @@ const awKeys = () => {
 };
 
 /** Without an answer from the page (it is still loading), what its address says. */
-function fromUrl(url: string): PageInfo {
-  const site = adSiteOf(url);
+function fromUrl(url: string, team: boolean): PageInfo {
+  const site = team ? adSiteOf(url) : null;
   if (site) return { kind: 'ads', url, site, state: adPageOf(url) === 'other' ? 'none' : 'reading', doc: '', taken: 0, fresh: 0 };
   const id = carKeyOf(url, awObjOf(url) ? awKeys() : {});
   if (id) return { kind: 'lot', url, id, bid: null, bids: null };
-  if (EXTENSION_SERVER && isAqCalendar(url)) return { kind: 'calendar', url, state: 'reading', sales: 0, until: null };
+  if (team && EXTENSION_SERVER && isAqCalendar(url)) return { kind: 'calendar', url, state: 'reading', sales: 0, until: null };
   const sale = mhSaleIdOf(url);
   const pl = plPageOf(url);
   if (pl && uaeByNumber(pl.from) === false) return { kind: 'other', url, abroad: true };
@@ -60,6 +63,7 @@ export function usePage(): Here {
   const [tab, setTab] = useState<{ id: number; url: string } | null>(null);
   const [page, setPage] = useState<PageInfo | null>(null);
   const tabRef = useRef<number | null>(null);
+  const team = !!useDev()?.code;
 
   const look = useCallback(async () => {
     let found: chrome.tabs.Tab | undefined;
@@ -78,11 +82,11 @@ export function usePage(): Here {
     const ask: Message = { type: 'rl:page' };
     try {
       const answer: unknown = await chrome.tabs.sendMessage(id, ask);
-      setPage(answer && typeof answer === 'object' && 'kind' in answer ? (answer as PageInfo) : fromUrl(url));
+      setPage(answer && typeof answer === 'object' && 'kind' in answer ? (answer as PageInfo) : fromUrl(url, team));
     } catch {
-      setPage(fromUrl(url));
+      setPage(fromUrl(url, team));
     }
-  }, []);
+  }, [team]);
 
   useEffect(() => {
     void look();
@@ -126,6 +130,7 @@ export function usePage(): Here {
     tab: tab?.id ?? null,
     page,
     house: houseOfUrl(url),
+    team,
     arabic: isArabicPage(url),
     go: (u) => void go(u),
     open: (u) => void chrome.tabs.create({ url: u }),

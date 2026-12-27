@@ -4,7 +4,8 @@
  * in, and Raynlens does not read it: as at Al Qaryah (alqaryah.ts), the browser extension reads the facts of the cars on the
  * page its visitor has open there, and asks the Raynlens server what they are worth. This is what it sends: checked here,
  * field by field, and valued as the cars of the other houses are (view.ts plLotView). A car at auction that no other house
- * of the site has is kept too (store.ts keepPlCars): once the end of its auction is known, it joins the cars of the site.
+ * of the site has is kept too when someone of the team sends it (store.ts keepPlCars): once the end of its auction is known, it
+ * joins the cars of the site.
  *
  * Facts of the cars only (sent.ts). Its pages name each car by its chassis number, even in their addresses: that number is
  * neither sent, nor kept, nor shown.

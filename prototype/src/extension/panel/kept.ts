@@ -1,5 +1,6 @@
 /// <reference types="chrome" />
 import { useEffect, useState } from 'react';
+import { DEV_GONE_KEY, DEV_KEY, devCodeOf } from '../keep';
 
 /** What the extension keeps under these names (keep.ts), as `read` makes it out, and again as soon as one changes; null until read.
  *  Both stay the same from one draw to the next. */
@@ -16,3 +17,8 @@ export function useKept<V>(keys: readonly string[], read: (kept: Record<string, 
   }, [keys, read]);
   return value;
 }
+
+const DEV_KEYS = [DEV_KEY, DEV_GONE_KEY];
+const readTeam = (kept: Record<string, unknown>) => ({ code: devCodeOf(kept[DEV_KEY]), gone: kept[DEV_GONE_KEY] === true });
+/** The team's code in this browser (../dev.ts): '' without one; `gone`: the server refused the one there was. null until read. */
+export const useDev = () => useKept(DEV_KEYS, readTeam);

@@ -3,18 +3,22 @@
 // data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and marks the toolbar button with the open lot's
 // verdict. The data come from the Raynlens server when the extension was built for one (RAYNLENS_SERVER), its last ones for
 // a day while it does not answer (lib/late.ts); without a server, from those the extension carries. On the pages of Al
-// Qaryah and PLC Auction, the server is sent the facts of the cars they show, says what they are worth and keeps them
-// (aq-store.ts, pl-store.ts), with their photos (Al Qaryah's by their address; PLC Auction's as small copies, pl-photos.ts).
-// In a house's live room, the server is told which car is on the block, its photo, the highest bid on it, whether the hall's
-// light is green, the next ones, the sale's pauses, its end and the number of the room, for its site to follow the hall and lead
-// there (hall.ts); as a sale in the hall starts, a notification leads to that room (reminder.ts); another one says when a car the
+// Qaryah and PLC Auction, the server is sent the facts of the cars they show, and says what they are worth (aq-store.ts,
+// pl-store.ts). As a sale in the hall starts, a notification leads to its live room (reminder.ts); another one says when a car the
 // reader follows is about to come up there: the server says which cars are, the same to everyone, and the reader's are looked for
-// in its answer here (passer.ts). On Al Qaryah's calendar, the server is sent the sales it announces, their day and their yard, for
-// its site to show them before it has any of their cars, and on its lists of cars the number of each sale's live room, with its day
-// (aq-days.ts). On dubizzle and YallaMotor, the server is sent what the ads of the open page say of their cars (ads.ts), to compare
-// the auctions' cars with them; once the reader asks for those missing in one click, the pages open one after the other in tabs of
-// their own (gatherer.ts). Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor the cars
-// they follow, nor anything a site's page says of them.
+// in its answer here (passer.ts). That is all in anyone's browser.
+//
+// What feeds the Raynlens site is sent from its team's browsers only, with their code (dev.ts). The server then keeps the cars of
+// Al Qaryah and PLC Auction it is sent, with their photos (Al Qaryah's by their address; PLC Auction's as small copies,
+// pl-photos.ts). In a house's live room, it is told which car is on the block, its photo, the highest bid on it, whether the
+// hall's light is green, the next ones, the sale's pauses, its end and the number of the room, for its site to follow the hall and
+// lead there (hall.ts). On Al Qaryah's calendar, it is sent the sales it announces, their day and their yard, for its site to show
+// them before it has any of their cars, and on its lists of cars the number of each sale's live room, with its day (aq-days.ts). On
+// dubizzle and YallaMotor, it is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with
+// them; once the reader asks for those missing in one click, the pages open one after the other in tabs of their own (gatherer.ts).
+//
+// Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor the cars they follow, nor anything
+// a site's page says of them.
 
 import { EA_PAGES } from './ea';
 import { MH_PAGES } from './mh';
@@ -31,7 +35,8 @@ import type { Estimated } from './estimates';
 import { liteOf, liteOfLots, markOn, noLots, type Lite } from './lite';
 import { askOf, ASK_KEY, isMessage, type CalendarPage, type HallBid, type PageInfo } from './messages';
 import { accountNow } from './account-now';
-import { readSession } from './keep';
+import { devHeaders, feedsHalls, heard } from './dev';
+import { readDev, readSession } from './keep';
 import type { HallHouse } from './remind';
 import { followed, remind, startReminder } from './reminder';
 import { startPasser } from './passer';
@@ -125,34 +130,38 @@ async function getLite(): Promise<Lite> {
   return mine.data;
 }
 
-/** Sends the server what a page says. */
-const post = (path: string, said: unknown) =>
-  fetch(`${EXTENSION_SERVER}${path}`, {
+/** Sends the server what a page says, for its site; null without the team's code. */
+async function feed(path: string, said: unknown): Promise<Response | null> {
+  const code = await readDev();
+  if (!EXTENSION_SERVER || !code) return null;
+  const res = await fetch(`${EXTENSION_SERVER}${path}`, {
     method: 'POST',
     cache: 'no-store',
     credentials: 'omit',
-    headers: { ...keyHeaders(), 'Content-Type': 'application/json' },
+    headers: { ...keyHeaders(), ...devHeaders(code), 'Content-Type': 'application/json' },
     body: JSON.stringify(said),
     signal: AbortSignal.timeout(10_000),
   });
+  return heard(res, code);
+}
 
 /** Of how many sales the server took what it was told of the hall; null when it did not hear. */
 async function hallTold(said: { house: HallHouse; page: string; room?: string; blocks: HallBlock[]; ended?: EndSaid }): Promise<number | null> {
-  if (!EXTENSION_SERVER) return null;
-  const res = await post('api/hall', said);
-  return res.ok ? (((await res.json().catch(() => ({}))) as { taken?: number }).taken ?? 0) : null;
+  const res = await feed('api/hall', said);
+  return res?.ok ? (((await res.json().catch(() => ({}))) as { taken?: number }).taken ?? 0) : null;
 }
 
-/** Tells the server which car is on each block of a live room, and its highest bid; true once it heard. A room of a sale the
- *  site has is followed from now on. */
+/** A live room is open: which car is on each of its blocks, and its highest bid. The server is told of it from the team's browsers,
+ *  true once it heard; elsewhere it stays here. A room of a sale the site has is followed from now on. */
 async function tellHall(house: HallHouse, page: string, room: string | undefined, blocks: HallBlock[], tabId: number): Promise<boolean> {
-  const taken = await hallTold({ house, page, room, blocks });
+  const taken = (await feedsHalls()) ? await hallTold({ house, page, room, blocks }) : blocks.length;
   if (taken) followed(house, blocks.map((b) => laneIn(b.lane)), tabId);
   return taken !== null;
 }
 
-/** Tells it that a sale of Marhaba's is over, as its page says; true once it took it. The sales are then listed without it. */
+/** A sale of Marhaba's is over, as its page says: the same way, true once the server took it. The sales are then listed without it. */
 async function tellEnd(page: string, room: string | undefined, ended: EndSaid): Promise<boolean> {
+  if (!(await feedsHalls())) return true;
   const taken = await hallTold({ house: 'mh', page, room, blocks: [], ended });
   if (taken) void remind();
   return !!taken;
@@ -160,20 +169,18 @@ async function tellEnd(page: string, room: string | undefined, ended: EndSaid): 
 
 /** Gives the server the sales Al Qaryah's calendar announces; says what became of them. */
 async function tellCalendar(calendar: AqCalendar): Promise<CalendarPage['state']> {
-  if (!EXTENSION_SERVER) return 'down';
-  const res = await post('api/sales', calendar);
-  if (res.ok) void remind();
-  return res.ok ? 'kept' : res.status === 401 ? 'key' : res.status === 400 ? 'unread' : 'down';
+  const res = await feed('api/sales', calendar);
+  if (res?.ok) void remind();
+  return res?.ok ? 'kept' : res?.status === 401 ? 'key' : res?.status === 400 ? 'unread' : 'down';
 }
 
 /** Gives it the numbers of the live rooms of Al Qaryah's sales; true once it heard. */
-const tellRooms = async (rooms: AqRoom[]): Promise<boolean> => !!EXTENSION_SERVER && (await post('api/sales', { rooms })).ok;
+const tellRooms = async (rooms: AqRoom[]): Promise<boolean> => !!(await feed('api/sales', { rooms }))?.ok;
 
 /** Gives the server the ads of a page of dubizzle or YallaMotor; what it says of them, or null when it does not answer. */
 async function tellAds(ads: AdSeen[]): Promise<AdsTaken | null> {
-  if (!EXTENSION_SERVER) return null;
-  const res = await post('api/listings', { ads });
-  return res.ok ? ((await res.json()) as AdsTaken) : null;
+  const res = await feed('api/listings', { ads });
+  return res?.ok ? ((await res.json()) as AdsTaken) : null;
 }
 
 /** The last bids seen in the halls, by car, from the server; null when it does not answer. The same question whatever the page

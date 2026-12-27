@@ -232,14 +232,25 @@ test('the words of the alert, in the three languages: the count first, then the 
 test('the words when nobody is in the room: what to open, and why', () => {
   const [mh, aq] = hallsOf(said(1), said(1, { house: 'aq', sale: 20270114, lane: 'b' }));
   const plain = (s: string) => s.replace(/\u00a0/g, ' ');
-  const fr = noteOfRoom({ hall: mh!, n: 2 }, 'fr', true);
+  // The team, whose room open brings the alerts back.
+  const fr = noteOfRoom({ hall: mh!, n: 2 }, 'fr', true, true);
   assert.deepEqual(
     [plain(fr.title), plain(fr.message), fr.buttons],
     ['Marhaba : ouvrez la salle', "Sans elle, pas d'alerte : 2 voitures que vous suivez doivent encore passer.\nCliquez pour ouvrir la salle, puis laissez la page ouverte.", ['Ouvrir la salle']],
   );
-  assert.equal(noteOfRoom({ hall: mh!, n: 1 }, 'en', true).message.split('\n')[0], 'No alert without it: one car you follow is still to come.');
-  const there = noteOfRoom({ hall: aq!, n: 1 }, 'fr', false);
+  assert.equal(noteOfRoom({ hall: mh!, n: 1 }, 'en', true, true).message.split('\n')[0], 'No alert without it: one car you follow is still to come.');
+  const there = noteOfRoom({ hall: aq!, n: 1 }, 'fr', false, true);
   assert.deepEqual([plain(there.title), there.buttons, plain(there.message).includes('« Join Auction »')], ['Al Qaryah : ouvrez la voie B', ['Ouvrir le site'], true]);
-  assert.deepEqual(noteOfRoom({ hall: aq!, n: 1 }, 'fr', true).buttons, ['Ouvrir la salle']);
-  assert.equal(noteOfRoom({ hall: aq!, n: 1 }, 'ar', false).title, 'القرية: افتح المسار B');
+  assert.deepEqual(noteOfRoom({ hall: aq!, n: 1 }, 'fr', true, true).buttons, ['Ouvrir la salle']);
+  assert.equal(noteOfRoom({ hall: aq!, n: 1 }, 'ar', false, true).title, 'القرية: افتح المسار B');
+  // Anyone else goes on without them.
+  const alone = noteOfRoom({ hall: mh!, n: 2 }, 'fr', true, false);
+  assert.deepEqual(
+    [plain(alone.title), plain(alone.message), alone.buttons],
+    ['Marhaba : suivez la vente vous-même', "Pas d'alerte pour l'instant : 2 voitures que vous suivez doivent encore passer.\nCliquez pour ouvrir la salle en direct.", ['Ouvrir la salle']],
+  );
+  const lane = (['en', 'fr', 'ar'] as const).map((lang) => noteOfRoom({ hall: aq!, n: 1 }, lang, false, false));
+  assert.deepEqual(lane.map((n) => plain(n.title)), ['Al Qaryah: follow lane B yourself', 'Al Qaryah : suivez la voie B vous-même', 'القرية: تابع المسار B بنفسك']);
+  assert.equal(lane[0]!.message, 'No alert for now: one car you follow is still to come.\nClick to open the site, then its green “Join Auction” button.');
+  for (const { title } of [alone, ...lane]) assert.ok(title.length <= 41, title);
 });

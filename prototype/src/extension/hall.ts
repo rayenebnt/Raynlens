@@ -1,11 +1,11 @@
 // The car on the block of each sale a house's live room shows, and the highest bid on it, told to the Raynlens server at each
-// change (server/src/halls.ts): the Raynlens site then shows the hall's price, and goes on to the next car, at the same time as
-// the hall, for everyone. Only that is told: the car's run and lot numbers, its name and year, the address of its photo as the
-// room shows it to everyone (the site has none of a car it does not know yet), how long it has been there, the amount of the
-// highest bid, whether the hall's light is green (the highest bid wins) and at what bid it turned so, the numbers of the cars
-// the room lists after it, that the sale is paused, until when, and that it is over (endTeller); and the number of the room, which
-// is in the address of its page and the same for everyone. Never who bids, nor the visitor's own bids, nor anything else of the
-// visitor.
+// change (server/src/halls.ts) from the browsers of the Raynlens team (dev.ts): the site then shows the hall's price, and goes on to
+// the next car, at the same time as the hall, for everyone. Only that is told: the car's run and lot numbers, its name and year,
+// the address of its photo as the room shows it to everyone (the site has none of a car it does not know yet), how long it has
+// been there, the amount of the highest bid, whether the hall's light is green (the highest bid wins) and at what bid it turned so,
+// the numbers of the cars the room lists after it, that the sale is paused, until when, and that it is over (endTeller); and the
+// number of the room, which is in the address of its page and the same for everyone. Never who bids, nor the visitor's own bids,
+// nor anything else of the visitor.
 
 import type { Room } from './room.ts';
 
@@ -237,6 +237,11 @@ export function hallTeller() {
       notBefore = now + retry;
       return retry;
     },
+    /** What was told so far stayed in the browser, and now goes to the server (dev.ts): all of it is told again at the next look. */
+    anew(): void {
+      cars = '';
+      retry = notBefore = 0;
+    },
   };
 }
 
@@ -268,6 +273,10 @@ export function endTeller() {
     /** The server has it: there is no need to say it again. */
     heard(): void {
       if (mine) mine.left = 0;
+    },
+    /** As hallTeller's: the end counts again from the next look. */
+    anew(): void {
+      mine = null;
     },
   };
 }

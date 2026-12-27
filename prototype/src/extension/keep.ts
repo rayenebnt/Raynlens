@@ -33,6 +33,21 @@ export const ROOMS_KEY = 'rl.rooms';
 /** Those keys, as kept: cars of the two houses that sell in a hall, nothing else. */
 export const hallCars = (list: unknown): string[] => (Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string' && /^(?:mh|aq)-\d+$/.test(id)) : []);
 
+/** The team's code (dev.ts), once typed in the panel: what feeds the Raynlens site goes with it, and nothing of it goes without. The
+ *  scripts of the pages only look whether there is one. */
+export const DEV_KEY = 'rl.dev';
+/** In its place once the server refused it: true until another is typed. */
+export const DEV_GONE_KEY = 'rl.devGone';
+/** Beside it: true once the live rooms opened in this browser no longer feed the site, turned off in the panel. */
+export const HALLS_OFF_KEY = 'rl.hallsOff';
+
+/** A code as it is kept: what a request's header can carry; '' for anything else. */
+export const devCodeOf = (v: unknown): string => (typeof v === 'string' && /^[\x21-\x7e]{1,64}$/.test(v) ? v : '');
+export const readDev = async (): Promise<string> => devCodeOf(((await chrome.storage.local.get(DEV_KEY)) as Record<string, unknown>)[DEV_KEY]);
+/** Of a change in the storage: whether there is a code now; null when it is about something else. */
+export const devIn = (changes: Record<string, chrome.storage.StorageChange>): boolean | null =>
+  DEV_KEY in changes ? devCodeOf(changes[DEV_KEY]!.newValue) !== '' : null;
+
 /** The ads of dubizzle and YallaMotor (ads-page.ts): true once the reader turned their reading off, in the panel. */
 export const ADS_OFF_KEY = 'rl.adsOff';
 /** The models whose list was opened there beside the panel, by site, and when (panel/AdsView.tsx). */

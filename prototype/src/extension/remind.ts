@@ -1,6 +1,6 @@
 // The reminder of the sales in the hall: as a sale of Marhaba or Al Qaryah starts, the browser shows a notification, one
-// click from the live room. Whoever then has that room open with the extension lets everyone follow the hall on the Raynlens
-// site (hall.ts). Here, without the browser: which sale to tell now, when to look again, and the words. The rest is the
+// click from the live room. Someone of the team who then has that room open lets everyone follow the hall on the Raynlens site
+// (hall.ts, dev.ts). Here, without the browser: which sale to tell now, when to look again, and the words. The rest is the
 // worker's (reminder.ts).
 
 import { branchText } from '../lib/branch.ts';
@@ -104,8 +104,12 @@ export function wordsIn(lang: Lang): (key: RmKey, vars?: Vars) => string {
   return (key, vars) => fill(lang === 'fr' ? frenchText(texts[key]) : texts[key], vars);
 }
 
+/** What a click opens: the live room itself (`straight`), or its house's site. `feeds`: its page is to be left open, for it feeds the
+ *  Raynlens site from this browser (dev.ts). */
+export const clickText = (straight: boolean, feeds: boolean): RmKey => (feeds ? (straight ? 'rm.goRoom' : 'rm.goSite') : straight ? 'rm.room' : 'rm.site');
+
 /** The notification of a sale, in the reader's language. `sample`: the one the panel shows on request, said to be an example. */
-export function noteOf(s: HallSaleAhead, lang: Lang, now: number, sample = false): Note {
+export function noteOf(s: HallSaleAhead, lang: Lang, now: number, feeds: boolean, sample = false): Note {
   const t = wordsIn(lang);
   const time = new Intl.DateTimeFormat(LOCALE[lang], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: 'Asia/Dubai' });
   const starting = now < s.at + STARTING_MS;
@@ -114,7 +118,7 @@ export function noteOf(s: HallSaleAhead, lang: Lang, now: number, sample = false
   const facts = [starting ? s.cars > 0 && t('rm.cars', { n: s.cars }) : t('rm.since', { time: time.format(s.at) }), branchText(s.branch, t)];
   return {
     title: sample ? t('rm.sampleT', { title }) : title,
-    message: [facts.filter(Boolean).join(' · '), t(straight ? 'rm.goRoom' : 'rm.goSite')].filter(Boolean).join('\n'),
+    message: [facts.filter(Boolean).join(' · '), t(clickText(straight, feeds))].filter(Boolean).join('\n'),
     button: t(straight ? 'rm.openRoom' : 'rm.openSite'),
   };
 }

@@ -22,6 +22,7 @@ import { FR_AVERAGE } from './i18n-fr-average';
 import { FR_FORECAST } from './i18n-fr-forecast';
 import { FR_RM } from './i18n-fr-remind';
 import { FR_AD } from './i18n-fr-ads';
+import { FR_DV } from './i18n-fr-dev';
 import { FR_GA } from './i18n-fr-gather';
 import { FR_OUTCOME } from './i18n-fr-outcome';
 import type { Key } from './i18n';
@@ -52,6 +53,7 @@ const texts: Record<Key, string> = {
   ...FR_RM,
   ...FR_AD,
   ...FR_GA,
+  ...FR_DV,
   ...FR_OUTCOME,
 };
 

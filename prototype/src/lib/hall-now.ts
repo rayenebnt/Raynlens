@@ -1,8 +1,8 @@
 // Where each sale in the hall stands: the car on its block and those to come, as the Raynlens server says it at each change
-// (server/src/halls.ts). It learns it from the houses' live rooms, read by the extension in the browser of whoever has one
-// open (extension/hall.ts). With nobody in a room, where its sale stands is not known (`lost`): the site then gives the last
-// car seen and the planned order, and guesses nothing from the time gone by. The highest bid comes with the car itself
-// (lib/car.ts Hall.bid).
+// (server/src/halls.ts). It learns it from the houses' live rooms, read by the extension in the browser of someone of the Raynlens
+// team who has one open (extension/hall.ts). With nobody in a room, where its sale stands is not known (`lost`): the site then
+// gives the last car seen and the planned order, and guesses nothing from the time gone by. The highest bid comes with the car
+// itself (lib/car.ts Hall.bid).
 //
 // Al Qaryah sells on several lanes at the same time: each stands where it is, and a car waits for the block of its own. With where
 // its sales stand comes the number of the live room of each, for the way straight there (extension/way.ts).

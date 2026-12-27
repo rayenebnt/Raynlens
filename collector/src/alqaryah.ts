@@ -2,9 +2,9 @@
  * Al Qaryah Auctions (alqaryahauction.com): live sales in Sharjah, in the hall and online. Its site lets no program in, and
  * Raynlens does not read it. The browser extension reads the facts of the cars on the page its visitor has open there, and
  * asks the Raynlens server what they are worth. This is what it sends: checked here, field by field, and valued as the cars
- * of the other houses are (view.ts aqLotView). Sent with the site's access code, a car is kept too (store.ts keepAqCars):
- * once its sale is known, it joins the cars of the site. The extension also sends the sales its calendar announces, when its
- * visitor opens it (AqCalendar): the site shows them before it has any of their cars.
+ * of the other houses are (view.ts aqLotView). Sent by someone of the team, with their code, a car is kept too (store.ts
+ * keepAqCars): once its sale is known, it joins the cars of the site. Their extension also sends the sales its calendar announces,
+ * when they open it (AqCalendar): the site shows them before it has any of their cars.
  *
  * Facts of the cars only (sent.ts).
  */

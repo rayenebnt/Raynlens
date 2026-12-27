@@ -81,8 +81,8 @@ export type Message =
   /** Content script → worker: the compact data of every lot (lite.ts). */
   | { type: 'rl:lite' }
   /** Content script → worker: what these cars of Al Qaryah are worth (aq-store.ts). Its answer is the compact data of
-   *  those cars alone, with the ones the site has a photo of, or null when there is none. `again`: the reader asks for the
-   *  photos the site lacks, even those sent a moment ago. */
+   *  those cars alone, with the ones the site has a photo of when the team asks (dev.ts), or null when there is none. `again`: the
+   *  reader asks for the photos the site lacks, even those sent a moment ago. */
   | { type: 'rl:estimate'; house?: undefined; cars: AqSeen[]; again?: boolean }
   /** The same for these cars of PLC Auction (pl-store.ts). `photos`: the addresses the page shows their photos from, by the
    *  car's name there; the worker alone uses them (pl-photos.ts), the server is not told of them. */
@@ -90,9 +90,10 @@ export type Message =
   /** Panel → content script: open the page of this car of Al Qaryah or PLC Auction, from its card: the card has no address,
    *  or one with the chassis number. */
   | { type: 'rl:open-card'; id: string }
-  /** Content script → worker: the car on the block of each sale the live room shows, its highest bid and the hall's light, for
-   *  the Raynlens server (hall.ts). `page`: a name drawn at random as the page opened, to tell it from another's; `room`: the number in
-   *  the address of the room, when it has one. Its answer: whether the server heard it. */
+  /** Content script → worker: the car on the block of each sale the live room shows, its highest bid and the hall's light (hall.ts),
+   *  which the worker tells the Raynlens server from the team's browsers only (dev.ts), as all that follows down to `rl:calendar`.
+   *  `page`: a name drawn at random as the page opened, to tell it from another's; `room`: the number in the address of the room,
+   *  when it has one. Its answer: whether it was heard, by the server when it is told. */
   | { type: 'rl:hall'; house: 'mh' | 'aq'; page: string; room?: string; blocks: HallBlock[] }
   /** Content script → worker: a page of Marhaba says that a sale is over (hall.ts endTeller), for that server. Its answer: whether it
    *  took it. */

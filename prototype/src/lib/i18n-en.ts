@@ -22,6 +22,7 @@ import { EN_AVERAGE } from './i18n-average';
 import { EN_FORECAST } from './i18n-forecast';
 import { EN_RM } from './i18n-remind';
 import { EN_AD } from './i18n-ads';
+import { EN_DV } from './i18n-dev';
 import { EN_GA } from './i18n-gather';
 import { EN_OUTCOME } from './i18n-outcome';
 
@@ -50,5 +51,6 @@ export const EN = {
   ...EN_RM,
   ...EN_AD,
   ...EN_GA,
+  ...EN_DV,
   ...EN_OUTCOME,
 } as const;

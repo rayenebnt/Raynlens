@@ -4,6 +4,7 @@
 // sale that starts shows a notification; a click on it opens its live room (way.ts), which never opens by itself. It goes once the
 // extension follows that hall in one of the reader's tabs. The panel turns the reminder off.
 
+import { feedsHalls } from './dev';
 import { readLang, REMIND_OFF_KEY, SALES_KEY, TOLD_KEY } from './keep';
 import { clearNotes, keepRoom, oneByOne, openRoom, readSales, showNote } from './notes';
 import { dueOf, isOn, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesOf, toldWith, type HallHouse, type HallSaleAhead, type Told } from './remind';
@@ -16,7 +17,7 @@ const SAMPLE = 'sample';
 const houseOf = (note: string): HallHouse | null => (note.startsWith(`${NOTE}mh-`) ? 'mh' : note.startsWith(`${NOTE}aq-`) ? 'aq' : null);
 
 async function tell(sale: HallSaleAhead, sample = false): Promise<void> {
-  const { title, message, button } = noteOf(sale, await readLang(), Date.now(), sample);
+  const { title, message, button } = noteOf(sale, await readLang(), Date.now(), await feedsHalls(), sample);
   await showNote(`${NOTE}${sample ? `${sale.house}-${SAMPLE}` : saleKey(sale)}`, { title, message, buttons: [button] }, sample);
 }
 

@@ -166,7 +166,7 @@ export const FR_H: Record<HKey, string> = {
   'b.payAqT': 'À payer le jour où vous gagnez',
   'b.payAq': "{house} demande {pct} du prix le jour où vous gagnez, et le reste sous {days} jours. Ensuite, le gardiennage coûte jusqu'à {aed} par jour.",
   'b.depositAq': 'Il faut aussi une caution pour enchérir : son montant est sur le site de la maison.',
-  'aq.card': "Vue dans une liste seulement : sa page sur {house} dit ses dommages. Ouvrez-la avec l'extension, et Raynlens les compte.",
+  'aq.card': "Vue dans une liste seulement : sa page sur {house} dit ses dommages. Regardez-la avant d'enchérir.",
   'mh.listed': "Vue dans la liste de {house} seulement, qui ne donne que son dommage principal : elle peut en avoir d'autres. Voyez-la avant d'enchérir.",
   'aq.go': 'Ouvrir Al Qaryah Auctions',
   'aq.open': "Ouvrez une liste de voitures ou une voiture sur {house} : l'analyse s'affiche ici.",

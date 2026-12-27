@@ -1,7 +1,8 @@
 /// <reference types="chrome" />
-// The side panel beside dubizzle and YallaMotor: what became of the ads of the page (ads-page.ts), the one button that gathers
-// them all (Gather.tsx), the models whose ads would give the most auction cars a price, each a click away, and the switch that
-// turns the reading off. From an auction car that waits for ads, and from any other site, the way there.
+// The side panel beside dubizzle and YallaMotor, for the team (../dev.ts): what became of the ads of the page (ads-page.ts), the one
+// button that gathers them all (Gather.tsx), the models whose ads would give the most auction cars a price, each a click away, and
+// the switch that turns the reading off. From an auction car that waits for ads, and from the category « Développeur »
+// (Developer.tsx), the way there.
 
 import { useEffect, useState } from 'react';
 import { Icon, More } from '../../components/bits';
@@ -14,8 +15,9 @@ import { marketPages, type MarketPages } from '../../lib/market';
 import { EXTENSION_SERVER, keyHeaders, RESALE_NAMES } from '../../lib/snapshot';
 import { useNow } from '../../lib/time';
 import { AD_CARS, adPageOf, modelOf, noneOf, type AdSite, type AdsPage } from '../ads';
+import { devHeaders, heard } from '../dev';
 import { listOf, type ToGather } from '../gather';
-import { ADS_OFF_KEY, ADS_OPENED_KEY } from '../keep';
+import { ADS_OFF_KEY, ADS_OPENED_KEY, readDev } from '../keep';
 import { Gather, useGathersIn } from './Gather';
 import type { Here } from './usePage';
 
@@ -47,7 +49,9 @@ interface Lacking {
 /** What it counts now, the same for everyone; null when it does not answer. */
 async function wantedNow(): Promise<Lacking | null> {
   try {
-    const res = await fetch(`${EXTENSION_SERVER}api/wanted`, { cache: 'no-store', credentials: 'omit', headers: keyHeaders(), signal: AbortSignal.timeout(10_000) });
+    const code = await readDev();
+    const headers = { ...keyHeaders(), ...devHeaders(code) };
+    const res = await heard(await fetch(`${EXTENSION_SERVER}api/wanted`, { cache: 'no-store', credentials: 'omit', headers, signal: AbortSignal.timeout(10_000) }), code);
     if (!res.ok) return null;
     const answer = (await res.json()) as { wanted: Wanted[] };
     const all = listOf(answer);
@@ -196,14 +200,24 @@ export function AdsView({ here, page }: { here: Here; page: AdsPage }) {
           {t('ad.all', { site: RESALE_NAMES[other] })}
         </button>
       </p>
-      <label className="switch switch--row xp-ads__sw">
-        <span className="switch__t">
-          {t('ad.sw')}
-          <small>{t('ad.swD')}</small>
-        </span>
-        <input type="checkbox" role="switch" checked={!off} onChange={() => void chrome.storage.local.set({ [ADS_OFF_KEY]: !off })} />
-      </label>
+      <div className="xp-ads__sw">
+        <AdsSwitch off={off} />
+      </div>
     </section>
+  );
+}
+
+/** Whether the pages of the two sites are read as they open. */
+function AdsSwitch({ off }: { off: boolean }) {
+  const { t } = useApp();
+  return (
+    <label className="switch switch--row">
+      <span className="switch__t">
+        {t('ad.sw')}
+        <small>{t('ad.swD')}</small>
+      </span>
+      <input type="checkbox" role="switch" checked={!off} onChange={() => void chrome.storage.local.set({ [ADS_OFF_KEY]: !off })} />
+    </label>
   );
 }
 
@@ -228,7 +242,7 @@ export function AdsWay({ here, car }: { here: Here; car: Car }) {
   const locked = useLocked();
   const now = useNow();
   const wants = car.details?.wants;
-  if (!EXTENSION_SERVER || locked || !wants || car.year === null || !isOpen(car, now)) return null;
+  if (!EXTENSION_SERVER || !here.team || locked || !wants || car.year === null || !isOpen(car, now)) return null;
   const pages: MarketPages = {
     dubizzle: marketPages(car.make, wants, car.year, car.year).dubizzle,
     yallamotor: marketPages(car.make, wants, car.year - 1, car.year + 1).yallamotor,
@@ -244,17 +258,21 @@ export function AdsWay({ here, car }: { here: Here; car: Car }) {
   );
 }
 
-/** On any other site, under the auction houses. */
+/** In the category « Développeur », beside any other page: all there is to gather, the two sites, and the switch. */
 export function AdsLinks({ here }: { here: Here }) {
   const { t } = useApp();
   const lacking = useWanted();
-  if (!EXTENSION_SERVER) return null;
+  const kept = useKept();
+  if (!kept) return null;
   return (
-    <div className="xp-off__ads">
-      <h2 className="xp-way__t">{t('ad.goT')}</h2>
+    <section className="xp-dev__sec" aria-labelledby="xp-dev-ads">
+      <h2 className="xp-way__t" id="xp-dev-ads">
+        {t('ad.goT')}
+      </h2>
       <Gather list={lacking?.all ?? null} />
-      <p>{t('ad.none')}</p>
+      {!kept.off && <p>{t('ad.none')}</p>}
       <Go here={here} pages={AD_CARS} />
-    </div>
+      <AdsSwitch off={kept.off} />
+    </section>
   );
 }

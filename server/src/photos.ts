@@ -5,10 +5,10 @@
 // until a car's photos come, Marhaba shows a red "Coming Soon" card, which is no photo of the car: it is not served, and
 // a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg, Al Qaryah's
 // aq-<lot>-<hash>.jpg; one that is no JPEG or PNG photo is not served either, and a file <name>.none says so. PLC Auction's are
-// not asked of it: the extension sends a small copy of those its visitor's page shows (keepPl), named pl-<car>-<hash>.jpg,
-// the hash that of the photo itself. The photo a hall's live room shows of the car on its block, for a car the site does not have, is
-// kept under no car's number: mh-0-<hash>.jpg, aq-0-<hash>.jpg (spotOfHall). The photos of the cars the site no longer shows are
-// removed after a few days (sweep).
+// not asked of it: the extension of someone of the team sends a small copy of those the page shows (keepPl), named
+// pl-<car>-<hash>.jpg, the hash that of the photo itself. The photo a hall's live room shows of the car on its block, for a car
+// the site does not have, is kept under no car's number: mh-0-<hash>.jpg, aq-0-<hash>.jpg (spotOfHall). The photos of the cars the
+// site no longer shows are removed after a few days (sweep).
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { readdir, rm, stat, utimes } from 'node:fs/promises';

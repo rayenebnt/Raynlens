@@ -132,6 +132,8 @@ const disk = startDisk({ ...onDisk, photos, lots: () => feed.snapshot().lots });
 const startedAt = new Date().toISOString();
 const web = createWeb({
   key: config.key,
+  devKey: config.devKey,
+  devFrom: config.devFrom,
   admin,
   accounts: routes && access ? { routes, access } : null,
   feed,
@@ -160,6 +162,7 @@ const { lots } = feed.state();
 log(
   `server: http://${at.address}:${at.port} · ${lots} cars · database ${collector.dbPath}${engine ? '' : ' · not collecting (COLLECT=0)'}` +
     (config.key ? ' · the data ask for the access code' : ' · the data are open (no RAYNLENS_KEY)') +
+    (config.devKey ? " · fed with the team's code" : '') +
     (admin ? ' · the move is open (ADMIN_KEY)' : '') +
     (accounts && stripe ? ` · accounts on (${stripe.mode === 'live' ? 'real payments' : "Stripe's test payments"}, ${accounts.counts().accounts} accounts)` : ' · accounts off'),
 );

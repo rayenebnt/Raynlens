@@ -9,13 +9,12 @@
 //   /api/repair-prices     the prices the repairs are counted at, with their sources, for the method page
 //   /api/status            where the collection stands
 //   /api/estimate          (POST) what cars read by the extension on a page of Al Qaryah or PLC Auction are worth: answered,
-//                          and kept for the site when the request carries the site's access code
-//   /api/photo/pl-<car>    (POST) the photo of a car of PLC Auction the site shows without one, sent by the extension with
-//                          that code
+//                          and kept for the site when the request carries the team's code
+//   /api/photo/pl-<car>    (POST) the photo of a car of PLC Auction the site shows without one, sent by the team's extension
 //   /api/hall              (POST) the car on the block of a sale in the hall, its photo, the highest bid on it and the hall's
-//                          light, as the extension reads them in the live room its visitor has open, sent with that code:
-//                          told at once to all who follow (/api/live); the number of that room, which is in its address; and
-//                          that the sale has ended, once its page says so
+//                          light, as the team's extension reads them in the live room its visitor has open: told at once to
+//                          all who follow (/api/live); the number of that room, which is in its address; and that the sale has
+//                          ended, once its page says so
 //   /api/hall              (GET) the last bids seen in the halls, on the cars that came up these last minutes, for the box of
 //                          the extension on a car's own page: one list, the same for all
 //   /api/passing           the cars about to come up in the sales in the hall under way, and all those still to come there, for
@@ -23,12 +22,13 @@
 //   /api/sales             the sales in the hall to come and under way, for the extension to say when one starts, and lead to
 //                          the live room of Al Qaryah's: the same for all
 //   /api/sales             (POST) the sales Al Qaryah's calendar announces, as the extension reads them on that page when its
-//                          visitor opens it, sent with that code: shown on the site before any of their cars is known; or the
-//                          numbers of their live rooms, which its lists of cars give
-//   /api/listings          (POST) the ads of a page of dubizzle or YallaMotor, as the extension reads them on the page its
-//                          visitor has open, sent with that code: kept as cars to compare with (ads.ts)
-//   /api/wanted            the models to look at first there, for the most cars of the sale to have a price, then the pages
-//                          its one button opens, those that matter first, and how many cars wait for them: the same for all
+//                          visitor of the team opens it: shown on the site before any of their cars is known; or the numbers
+//                          of their live rooms, which its lists of cars give
+//   /api/listings          (POST) the ads of a page of dubizzle or YallaMotor, as the team's extension reads them on the page
+//                          its visitor has open: kept as cars to compare with (ads.ts)
+//   /api/wanted            for the team, the models to look at first there, for the most cars of the sale to have a price, then
+//                          the pages its one button opens, those that matter first, and how many cars wait for them
+//   /api/developer         whether the code typed in the extension is the team's
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
@@ -36,6 +36,8 @@
 // With an access code (RAYNLENS_KEY), /api/ answers only a request that carries it: in the X-Raynlens-Key header (the
 // extension), in the address (?key=, the extension's live channel), or in the cookie the site gets when the code is
 // typed in (/?key=…, which then goes back to /). Stripe's notices, and the buyer it sends back, come without it.
+// What feeds the site, everyone seeing it there, is taken from the team only: those who have its own code too (RAYNLENS_DEV_KEY),
+// which their extension sends in the X-Raynlens-Dev header. Without such a code, the access code is enough.
 // Once the accounts are on, a viewer without a paid plan gets the analyses without their figures (src/access.ts).
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -124,6 +126,11 @@ const DETAILS_PER_HOUR = 7_200;
  *  sites, next to those opened by hand; some people share an address. */
 const ADS_PER_HOUR = 2_000;
 
+/** Times an address may ask in an hour whether a code is the team's: typed, and again as the panel opens. */
+const TRIES_PER_HOUR = 120;
+/** A wrong code is answered this much later, so that codes cannot be tried quickly. */
+const WRONG_MS = 800;
+
 const HEARTBEAT_MS = 20_000;
 const STATUS_MS = 30_000;
 /** A follower that reads slower than the changes come is let go past this much waiting text: its browser reconnects. */
@@ -132,6 +139,9 @@ const MAX_BUFFERED = 1_000_000;
 export interface WebOptions {
   /** The access code the data ask for; empty, they are open. */
   key?: string;
+  /** The team's code, without which nothing that feeds the site is taken, and until when the access code is still enough (config.ts). */
+  devKey?: string;
+  devFrom?: number;
   feed: Feed;
   photos: Photos;
   /** Where the sales in the hall stand. */
@@ -204,6 +214,14 @@ function codesOf(req: IncomingMessage, url: URL): string[] {
   return [typeof header === 'string' ? header : null, url.searchParams.get('key'), fromCookie].filter((c): c is string => !!c);
 }
 
+/** The team's code a request carries: NO_TEAM from an extension without it, null from one that came before that code. */
+const teamCodeOf = (req: IncomingMessage): string | null => {
+  const header = req.headers['x-raynlens-dev'];
+  return typeof header === 'string' && header ? header : null;
+};
+const NO_TEAM = 'no';
+const late = () => new Promise((ok) => setTimeout(ok, WRONG_MS));
+
 /** A change as the site gets it: its lots light. */
 type LightChange = Omit<Extract<Change, { type: 'lots' }>, 'lots'> & { lots: PackedLots };
 
@@ -221,6 +239,16 @@ export function createWeb(o: WebOptions) {
   const key = o.key ?? '';
   /** Whether a request may have the data. */
   const opened = (req: IncomingMessage, url: URL) => !key || codesOf(req, url).some((c) => sameCode(c, key));
+  /** The team's code; the access code while there is none. Without either, nothing that feeds the site is taken. */
+  const teamKey = o.devKey || key;
+  /** Whether a request comes from the team. */
+  async function ofTeam(req: IncomingMessage): Promise<boolean> {
+    const given = teamCodeOf(req);
+    if (given === null) return key !== '' && (!o.devKey || Date.now() < (o.devFrom ?? 0));
+    if (teamKey && sameCode(given, teamKey)) return true;
+    if (given !== NO_TEAM) await late();
+    return false;
+  }
   const acc = o.accounts ?? null;
   /** The lots as each kind of viewer gets them: all of them with their figures, or without; whole for the extension, or light
    *  for the site. */
@@ -234,6 +262,7 @@ export function createWeb(o: WebOptions) {
   const mayTell = hourly(HALLS_PER_HOUR);
   const mayAdvertise = hourly(ADS_PER_HOUR);
   const mayDetail = hourly(DETAILS_PER_HOUR);
+  const mayTry = hourly(TRIES_PER_HOUR);
   /** The shapes of the photo addresses not taken, told in the log already. */
   const odds = new Set<string>();
 
@@ -312,10 +341,10 @@ export function createWeb(o: WebOptions) {
 
   /**
    * The cars the extension read on a page of Al Qaryah (collector alqaryah.ts), or of PLC Auction (plc.ts) when the request
-   * says so (`house: 'pl'`), as the lots of /api/lots: with their figures, or without for a viewer who has no paid plan. A
-   * site with an access code lets in only those it was given to: the cars they send are kept, and join the site's
-   * (feed.estimate, feed.estimatePl), and the answer says which of them it has a photo of (`photos`), or lacks one of
-   * (`wants`, PLC Auction's: the extension then sends it, photoSent). From just anyone, on an open site, nothing is kept.
+   * says so (`house: 'pl'`), as the lots of /api/lots: with their figures, or without for a viewer who has no paid plan. The
+   * cars the team sends are kept, and join the site's (feed.estimate, feed.estimatePl), and the answer says which of them it
+   * has a photo of (`photos`), or lacks one of (`wants`, PLC Auction's: the extension then sends it, photoSent). From anyone
+   * else, nothing is kept.
    * Neither is written in the log, but the shape of a photo's address the site does not know (aqPhotoOdd), once.
    */
   async function estimate(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -333,7 +362,7 @@ export function createWeb(o: WebOptions) {
     } catch {
       // Not JSON: no cars.
     }
-    const kept = key !== '';
+    const kept = await ofTeam(req);
     const whole = !acc || acc.routes.viewerOf(req, url).full;
     const shown = (found: SnapshotLot[]) => (whole ? found : found.map((l) => acc.access.estimated(l)));
     if ((data as { house?: unknown } | null)?.house === 'pl') {
@@ -356,15 +385,15 @@ export function createWeb(o: WebOptions) {
   }
 
   /**
-   * The photo of a car of PLC Auction, as the extension sends it: a small copy of the one the page of its visitor shows. Taken
-   * from those who have the site's access code, for a car the site shows without one; kept at the site's shape, as any other.
+   * The photo of a car of PLC Auction, as the extension sends it: a small copy of the one the page of its visitor shows. For
+   * a car the site shows without one; kept at the site's shape, as any other.
    */
   async function photoSent(req: IncomingMessage, res: ServerResponse, car: string) {
     const no = (status: number, error: string) => {
       req.resume();
       return json(req, res, status, { error });
     };
-    const lot = key && /^pl-\d{1,16}$/.test(car) ? o.feed.lot(car) : undefined;
+    const lot = teamKey && /^pl-\d{1,16}$/.test(car) ? o.feed.lot(car) : undefined;
     if (!lot) return no(404, 'not_found');
     if (!mayPicture(addressOf(req))) return no(429, 'wait');
     if (Number(req.headers['content-length'] ?? 0) > PHOTO_BYTES) return no(413, 'too_large');
@@ -376,15 +405,15 @@ export function createWeb(o: WebOptions) {
   }
 
   /**
-   * The car on the block of a sale in the hall, the highest bid on it and the light, from the extension of someone who has its
-   * live room open. As the cars of Al Qaryah, they are taken only from those who have the site's access code: they are shown to everyone.
+   * The car on the block of a sale in the hall, the highest bid on it and the light, from the extension of someone of the team
+   * who has its live room open: they are shown to everyone.
    */
   async function hallSaid(req: IncomingMessage, res: ServerResponse) {
     const no = (status: number, error: string) => {
       req.resume();
       return json(req, res, status, { error });
     };
-    if (!key || !o.halls) return no(404, 'not_found');
+    if (!teamKey || !o.halls) return no(404, 'not_found');
     if (!mayTell(addressOf(req))) return no(429, 'wait');
     const body = Number(req.headers['content-length'] ?? 0) > HALL_BYTES ? null : await bodyOf(req, HALL_BYTES);
     if (!body) return no(413, 'too_large');
@@ -409,16 +438,15 @@ export function createWeb(o: WebOptions) {
   }
 
   /**
-   * The calendar of Al Qaryah, as the extension of someone who has it open reads it: the sales it announces, their day and
-   * their yard; or the numbers of the live rooms of its sales, as a list of its cars gives them. Taken only from those who have the
-   * site's access code: everyone sees them.
+   * The calendar of Al Qaryah, as the extension of someone of the team who has it open reads it: the sales it announces, their day
+   * and their yard; or the numbers of the live rooms of its sales, as a list of its cars gives them. Everyone sees them.
    */
   async function calendarSaid(req: IncomingMessage, res: ServerResponse) {
     const no = (status: number, error: string) => {
       req.resume();
       return json(req, res, status, { error });
     };
-    if (!key) return no(404, 'not_found');
+    if (!teamKey) return no(404, 'not_found');
     if (!mayTell(addressOf(req))) return no(429, 'wait');
     const body = Number(req.headers['content-length'] ?? 0) > CALENDAR_BYTES ? null : await bodyOf(req, CALENDAR_BYTES);
     if (!body) return no(413, 'too_large');
@@ -457,16 +485,15 @@ export function createWeb(o: WebOptions) {
   }
 
   /**
-   * The ads of the page of dubizzle or YallaMotor the extension's visitor has open. As the bids of a hall, they are taken only
-   * from those who have the site's access code: every car of the sale is valued with them. The answer says how many can serve
-   * (`taken`), and how many of these are new here, or ask another price (`fresh`).
+   * The ads of the page of dubizzle or YallaMotor that someone of the team has open: every car of the sale is valued with them.
+   * The answer says how many can serve (`taken`), and how many of these are new here, or ask another price (`fresh`).
    */
   async function adsSent(req: IncomingMessage, res: ServerResponse) {
     const no = (status: number, error: string) => {
       req.resume();
       return json(req, res, status, { error });
     };
-    if (!key || !o.ads) return no(404, 'not_found');
+    if (!teamKey || !o.ads) return no(404, 'not_found');
     if (!mayAdvertise(addressOf(req))) return no(429, 'wait');
     const body = Number(req.headers['content-length'] ?? 0) > ADS_BYTES ? null : await bodyOf(req, ADS_BYTES);
     if (!body) return no(413, 'too_large');
@@ -478,6 +505,14 @@ export function createWeb(o: WebOptions) {
     }
     if (!ads) return json(req, res, 400, { error: 'body' });
     json(req, res, 200, { taken: ads.length, fresh: o.ads.take(ads) });
+  }
+
+  /** Whether the code typed in the extension is the team's: it then shows what feeds the site. */
+  async function developer(req: IncomingMessage, res: ServerResponse) {
+    if (!teamKey) return json(req, res, 404, { error: 'not_found' });
+    if (!mayTry(addressOf(req))) return json(req, res, 429, { error: 'wait' });
+    const right = teamCodeOf(req) !== null && (await ofTeam(req));
+    json(req, res, right ? 200 : 403, right ? { ok: true } : { error: 'dev' });
   }
 
   function live(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -577,7 +612,7 @@ export function createWeb(o: WebOptions) {
       const cookie = `${KEY_COOKIE}=${encodeURIComponent(codeOf(key))}; Path=/api; Max-Age=31536000; HttpOnly; SameSite=Strict${https ? '; Secure' : ''}`;
       return send(req, res, 303, { Location: '/', 'Set-Cookie': cookie, 'Cache-Control': 'no-store', 'Content-Type': TYPES['.txt']! });
     }
-    await new Promise((ok) => setTimeout(ok, 800));
+    await late();
     send(req, res, 303, { Location: '/?wrong=1', 'Cache-Control': 'no-store', 'Content-Type': TYPES['.txt']! });
   }
 
@@ -638,7 +673,7 @@ export function createWeb(o: WebOptions) {
       return send(req, res, 204, {
         ...corsFor(req),
         'Access-Control-Allow-Methods': 'GET, HEAD, POST',
-        'Access-Control-Allow-Headers': `Last-Event-ID, If-None-Match, X-Raynlens-Key, Content-Type${acc ? ', Authorization' : ''}`,
+        'Access-Control-Allow-Headers': `Last-Event-ID, If-None-Match, X-Raynlens-Key, X-Raynlens-Dev, Content-Type${acc ? ', Authorization' : ''}`,
         'Access-Control-Max-Age': '86400',
       });
     }
@@ -660,6 +695,11 @@ export function createWeb(o: WebOptions) {
     if (p.startsWith('/api/') && !fromStripe && !opened(req, url)) {
       req.resume();
       return json(req, res, 401, { error: 'key' });
+    }
+    // What feeds the site: from the team only.
+    if (teamKey && (picturing || telling || advertising || announcing || p === '/api/wanted') && !(await ofTeam(req))) {
+      req.resume();
+      return json(req, res, 403, { error: 'dev' });
     }
     if (estimating) return estimate(req, res, url);
     if (picturing) return photoSent(req, res, p.slice('/api/photo/'.length));
@@ -688,6 +728,7 @@ export function createWeb(o: WebOptions) {
     if (p === '/api/passing') return passing(req, res, url);
     if (p === '/api/sales') return hallSales(req, res);
     if (p === '/api/wanted') return json(req, res, 200, o.feed.wanted());
+    if (p === '/api/developer') return developer(req, res);
     if (p === '/api/repair-prices') return smallJson(req, res, o.feed.snapshot().repairPrices);
     if (p === '/api/status') return json(req, res, 200, o.status());
     if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not_found' });

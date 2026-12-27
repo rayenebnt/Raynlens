@@ -101,6 +101,22 @@ export async function roomTab(house: HallHouse, lane: string | null): Promise<ch
   return tab && IS_ON[house](tab.url) ? tab : null;
 }
 
+/** A room open says which car is on the block now and then, even while nothing moves (hall.ts): silent for longer, it is closed. */
+const NOW_MS = 3 * 60_000;
+
+/** The blocks this browser's tabs follow at this moment. */
+export async function roomsNow(): Promise<{ house: HallHouse; lane: string | null }[]> {
+  const rooms = await readRooms();
+  const heard = Object.keys(rooms).filter((key) => Date.now() - rooms[key]!.at < NOW_MS);
+  const open = await Promise.all(
+    heard.sort().map(async (key) => {
+      const [house, lane] = key.split('-') as [HallHouse, string?];
+      return (await roomTab(house, lane ?? null)) ? [{ house, lane: lane ?? null }] : [];
+    }),
+  );
+  return open.flat();
+}
+
 /** So long to answer a reader's click, at most. */
 const CLICK_MS = 3_000;
 

@@ -100,29 +100,31 @@ test('the next look comes as the next sale starts, or in a quarter of an hour', 
 
 test("the notification says the house, the sale and what to do, in the reader's language", () => {
   const plain = (s: string) => s.replace(/[\u00a0\u202f\u2060]/g, ' ');
-  const note = (s: HallSaleAhead, lang: 'en' | 'fr' | 'ar', now = s.at, sample = false) => {
-    const { title, message, button } = noteOf(s, lang, now, sample);
+  const note = (s: HallSaleAhead, lang: 'en' | 'fr' | 'ar', now = s.at, feeds = false, sample = false) => {
+    const { title, message, button } = noteOf(s, lang, now, feeds, sample);
     return [plain(title), ...plain(message).split('\n'), plain(button)];
   };
-  assert.deepEqual(note(sale(), 'en'), [
-    'Marhaba: the sale is starting',
-    '120 cars · Al Sajaa (Sharjah)',
-    'Click to open the live room, then leave the page open.',
-    'Open the live room',
-  ]);
+  assert.deepEqual(note(sale(), 'en'), ['Marhaba: the sale is starting', '120 cars · Al Sajaa (Sharjah)', 'Click to open the live room.', 'Open the live room']);
   const aq = sale({ house: 'aq', id: 20270114, branch: 'ACA - Ind 2', cars: 1 });
   assert.deepEqual(note(aq, 'fr'), [
     'Al Qaryah : la vente commence',
     '1 voiture · Zone industrielle 2 (Sharjah)',
-    'Cliquez pour ouvrir le site, puis sur son bouton vert « Join Auction ». Laissez la salle ouverte.',
+    'Cliquez pour ouvrir le site, puis sur son bouton vert « Join Auction ».',
     'Ouvrir le site',
   ]);
   // The number of its room known, a click leads there.
-  assert.deepEqual(note({ ...aq, room: 'a1b2'.repeat(6) }, 'fr').slice(2), ['Cliquez pour ouvrir la salle, puis laissez la page ouverte.', 'Ouvrir la salle']);
+  const known = { ...aq, room: 'a1b2'.repeat(6) };
+  assert.deepEqual(note(known, 'fr').slice(2), ['Cliquez pour ouvrir la salle en direct.', 'Ouvrir la salle']);
+  // The team, whose room feeds the site, leaves it open.
+  assert.deepEqual([sale(), aq, known].map((s) => note(s, 'fr', s.at, true)[2]), [
+    'Cliquez pour ouvrir la salle, puis laissez la page ouverte.',
+    'Cliquez pour ouvrir le site, puis sur son bouton vert « Join Auction ». Laissez la salle ouverte.',
+    'Cliquez pour ouvrir la salle, puis laissez la page ouverte.',
+  ]);
   assert.deepEqual(note(sale({ cars: 3 }), 'ar').slice(0, 2), ['مرحبا: بدأ المزاد', '3 سيارات · الصجعة (الشارقة)']);
   // Told late: since when, in the UAE's time.
   assert.deepEqual(note(sale(), 'fr', START + 40 * MIN).slice(0, 2), ['Marhaba : vente en cours', 'Depuis 17:00, heure des Émirats · Al Sajaa (Sharjah)']);
   // Neither its cars nor its place known: only what to do.
-  assert.deepEqual(note(sale({ cars: 0, branch: null }), 'en').slice(1), ['Click to open the live room, then leave the page open.', 'Open the live room']);
-  assert.equal(note(sale(), 'fr', START, true)[0], 'Exemple · Marhaba : la vente commence');
+  assert.deepEqual(note(sale({ cars: 0, branch: null }), 'en').slice(1), ['Click to open the live room.', 'Open the live room']);
+  assert.equal(note(sale(), 'fr', START, false, true)[0], 'Exemple · Marhaba : la vente commence');
 });

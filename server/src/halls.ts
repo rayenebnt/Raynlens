@@ -1,5 +1,5 @@
 // Where each sale in the hall stands: the car on its block and the highest bid on it, as the extension reads them in the live
-// room of the house (../../prototype/src/extension/hall.ts) in the browser of someone who has that room open, told at once to
+// room of the house (../../prototype/src/extension/hall.ts) in the browser of someone of the team who has it open, told at once to
 // everyone who follows the site. As soon as a bid is called, or the hall goes on to the next car, the site shows it too.
 //
 // Only where the sale stands is taken: the car's run and lot numbers, its name and its year, the address of its photo, the amount of

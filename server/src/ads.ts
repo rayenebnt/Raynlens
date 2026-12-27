@@ -1,7 +1,7 @@
-// The ads of dubizzle and YallaMotor: their sites let no program in, so the browser extension reads those of the pages its
-// visitor has open there, by hand or with its one button (../../prototype/src/extension/ads.ts, gather.ts), and they become
-// cars to compare with, as those of the sites the collector reads (../../collector/src/ads.ts). Facts of the cars only, and
-// never who opened the page.
+// The ads of dubizzle and YallaMotor: their sites let no program in, so the browser extension reads those of the pages someone of
+// the team has open there, by hand or with its one button (../../prototype/src/extension/ads.ts, gather.ts), and they become cars
+// to compare with, as those of the sites the collector reads (../../collector/src/ads.ts). Facts of the cars only, and never who
+// opened the page.
 //
 // The values they move go out together, a little after the first page, then every two minutes while more come: whoever goes
 // through twenty pages in a row has every car of the sale valued again a few times, not twenty.
