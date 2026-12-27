@@ -144,6 +144,7 @@ function SessionBoards({ house, session: { hall, cars, lanes }, among }: { house
   const [picked, setPicked] = useState<string | null>(null);
   const others = saleLanes(house, hall, cars, halls).filter(({ lane }) => !lanes.some((l) => l.lane === lane));
   if (lanes.length + others.length < 2) return <HallBoard house={house} hall={hall} cars={cars} state={lanes[0]!} among={among} join />;
+  const itsOf = (l: HallNow) => cars.filter((c) => hallNow(c, halls) === l);
   const cards = lanes.map((l): LanePick => {
     const id = blockId(l);
     const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
@@ -154,17 +155,17 @@ function SessionBoards({ house, session: { hall, cars, lanes }, among }: { house
       name: otherName(l) && [l.year, otherName(l)].filter(Boolean).join(' '),
       amount: car ? (car.hall?.bid ?? null) : l.bid,
       locked: !!car && !canSee(car.id),
-      state: pauseNow(l, now) ? 'paused' : l.lost ? 'last' : 'now',
+      state: pauseNow(l, now) ? 'paused' : !l.lost ? 'now' : comingOf(l, itsOf(l)).length ? 'last' : 'spent',
     };
   });
   // The lane the reader picked, else the first one that sells.
-  const on = (cards.find((c) => c.lane === picked) ?? cards.find((c) => c.state !== 'last') ?? cards[0]!).lane;
+  const on = (cards.find((c) => c.lane === picked) ?? cards.find((c) => c.state === 'now' || c.state === 'paused') ?? cards[0]!).lane;
   return (
     <div className={cx('rlanes', lanes.length > 1 && 'is-several')}>
       <JoinHall house={house} sale={hall.id} cars={cars} main={lanes.every((l) => l.lost)} />
       {lanes.length > 1 && <LanePicks lanes={cards} on={on} onPick={setPicked} />}
       {lanes.map((l) => (
-        <HallBoard key={l.lane ?? ''} house={house} hall={hall} cars={cars.filter((c) => hallNow(c, halls) === l)} state={l} beside={(l.lane ?? '') === on ? 'on' : 'off'} />
+        <HallBoard key={l.lane ?? ''} house={house} hall={hall} cars={itsOf(l)} state={l} beside={(l.lane ?? '') === on ? 'on' : 'off'} />
       ))}
       {others.map(({ lane }) => (
         <p key={lane} className="rwait">
@@ -279,6 +280,8 @@ function HallBoard({
   const id = blockId(state);
   const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
   const next = comingOf(state, cars);
+  /** Its last car came up a while ago, by the planned order. */
+  const spent = state.lost && !pause && !next.length;
   const passed = passedOf(state, cars, halls);
   const bids = passed.some((c) => c.bid !== null);
   // With nobody in its room any more, the large card is that of the last car seen: no other one just came up.
@@ -305,7 +308,7 @@ function HallBoard({
         <div className="rboard__title">
           <p className={cx('rstate', pause || still ? 'is-pause' : state.lost ? 'is-replay' : 'is-live')}>
             {pause || still ? <Icon name="pause" size={14} /> : <span className={state.lost ? 'rstate__rec' : 'live'} aria-hidden="true" />}
-            {still ? t('hb.still', { time: f.time(still) }) : t(pause ? 'hb.paused' : state.lost ? 'hb.lost' : 'run.live')}
+            {still ? t('hb.still', { time: f.time(still) }) : t(pause ? 'hb.paused' : spent ? 'hb.spent' : state.lost ? 'hb.lost' : 'run.live')}
           </p>
           <h3 className="rboard__t" id={`${key}-t`}>
             {name ?? title}
@@ -336,7 +339,7 @@ function HallBoard({
       {(still || (state.lost && !pause)) && (
         <p className="rwait is-in">
           <Icon name="clock" size={18} />
-          <span>{t(still ? 'hb.stillNote' : 'hb.lostNote')}</span>
+          <span>{t(still ? 'hb.stillNote' : spent ? 'hb.spentNote' : 'hb.lostNote')}</span>
         </p>
       )}
       {next.length > 0 && (

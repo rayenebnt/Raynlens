@@ -276,16 +276,14 @@ test('a hall that has not moved for six minutes, its room still open: it is said
     // A bid on that car: the site hears it with the car, and that the hall goes on.
     read(1, { bid: 12_500 });
     assert.deepEqual([told.length, still(), saleAt(feed, 1).bid], [2, null, 12_500]);
-    // Somebody in the room says it at once, until that page has nothing more to say.
     read(36, { bid: 12_500 });
     assert.equal(still(), null);
     read(1, { bid: 12_500 });
     assert.equal(still(), after(98 * 10 * SEC));
+    // Somebody opens the room meanwhile, then leaves it: the hall stands still all the same.
     halls.report('mh', [block(0, 0, { bid: 12_500 })], 'a', A);
-    assert.deepEqual([at(halls.now()), still()], [[[1874, 14, 1, 'at once']], null]);
-    read(6, { bid: 12_500 });
-    assert.equal(still(), null);
-    read(1, { bid: 12_500 });
+    assert.deepEqual([at(halls.now()), still()], [[[1874, 14, 1, 'at once']], after(98 * 10 * SEC)]);
+    read(7, { bid: 12_500 });
     assert.deepEqual([at(halls.now()), still()], [[[1874, 14, 1, 10]], after(98 * 10 * SEC)]);
     // Its light turns green: that is a move too.
     read(1, { bid: 12_500, green: true });
@@ -327,10 +325,11 @@ test('a hall that stands still, its room left open: its sale is over all the sam
     read(33);
     assert.deepEqual([at(halls.now()), ended()], [[[1874, 21, 8, 10], [1875, 15, 52, 10]], []]);
     read(2);
-    assert.deepEqual(at(halls.now()), [[1874, 21, 8, 10]]);
     assert.match(ended().at(-1)!, /the mh sale 1875 ended by its lists/);
+    // No car is to come after the one of the first sale: it no longer shows as selling.
+    assert.deepEqual([at(halls.now()), halls.now()[0]!.still, halls.now()[0]!.every], [[[1874, 21, 8, 'lost']], undefined, undefined]);
     read(28);
-    assert.deepEqual(at(halls.now()), [[1874, 21, 8, 10]]);
+    assert.deepEqual(at(halls.now()), [[1874, 21, 8, 'lost']]);
     read(1);
     assert.deepEqual(halls.now(), []);
     assert.equal(ended().at(-1), `halls: the mh sale 1874 ended with its run 21, last seen at ${new Date(START + 16 * MIN).toISOString()}`);

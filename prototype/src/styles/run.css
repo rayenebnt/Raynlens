@@ -979,6 +979,7 @@ body:has(.rband) .tape {
   font-weight: 600;
 }
 .rpick.is-last .rpick__bid,
+.rpick.is-spent .rpick__bid,
 .rpick.is-paused .rpick__bid {
   color: var(--ink-2);
   font-size: 13px;

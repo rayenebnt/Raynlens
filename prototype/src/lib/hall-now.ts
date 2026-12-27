@@ -50,7 +50,7 @@ export interface HallNow extends HallOther {
   reached?: number;
   /** The car on the block, by its number at the house; null when the site does not have it. */
   id: number | null;
-  /** Nobody has said where the sale stands for a while. */
+  /** Nobody has said where the sale stands for a while; or the last car, that of its lane, came up a while ago. */
   lost: boolean;
   /** The last cars that came up before it and that the site does not have, the last one first. */
   gone?: HallOther[];
@@ -60,7 +60,7 @@ export interface HallNow extends HallOther {
   pause?: { prayer: boolean; until: string | null } | null;
   /** Its bid is read every so many seconds only, by its house's page: nobody of the team is in the room. */
   every?: number;
-  /** UTC: since when that page shows nothing move there, for minutes, though the room is open. */
+  /** UTC: since when nothing has moved there, for minutes, though the room is open. */
   still?: string;
 }
 

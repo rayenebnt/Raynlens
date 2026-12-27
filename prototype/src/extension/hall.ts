@@ -56,7 +56,8 @@ const GREEN_MS = 4_000;
 /** The server did not hear: told again after this long, then after twice as long each time, up to the longest. */
 const RETRY_MS = 3_000;
 const RETRY_MOST = 30_000;
-/** A room where neither the car nor the bid has moved for this long may have stopped following its sale: not told any more. */
+/** A page where nothing has moved for this long, neither a car, nor a bid, nor a light, may have stopped following its sales: nothing of it is
+ *  told any more. One room at a standstill beside another that goes on is only that: the page follows both. */
 const STILL_MS = 6 * 60_000;
 /** But nothing moves during a pause: that time counts from its end, or from this long after it began when the room gives none. */
 const PAUSE_MOST = 45 * 60_000;
@@ -72,8 +73,8 @@ interface Here {
   shown: string | null;
   past: (string | null)[];
   since: number;
-  /** The last moment nothing was to move there: the sale was paused. */
-  rested: number;
+  /** The last time something else than its car and its bid said that the page follows it: the sale was paused, or its light changed. */
+  alive: number;
   /** The amount the room shows, and since when; `before`: it is still that of the car before. */
   amount: number | null;
   moved: number;
@@ -150,6 +151,7 @@ export function hallTeller() {
       /** What is told at once when it changes: the cars, their light, and the pauses. */
       const facts: unknown[] = [];
       const names = namesOf(rooms);
+      let moves = false;
       const blocks = rooms.flatMap((r, i): HallBlock[] => {
         if (r.run === null || r.aed === false) return [];
         const room = names[i]!;
@@ -169,7 +171,7 @@ export function hallTeller() {
                 // The same run number under another name: the room had not written the whole of the new car yet.
                 past: !was ? [] : was.run === r.run ? was.past : [was.photo, was.shown],
                 since: now,
-                rested: 0,
+                alive: 0,
                 amount: r.amount,
                 moved: now,
                 before,
@@ -199,22 +201,23 @@ export function hallTeller() {
           here.green = r.green;
           // At the first look at this room, the light may have been green for a while.
           here.greenBid = r.green && was ? here.bid : null;
+          here.alive = now;
         }
         seen.set(room, here);
         const paused = r.pause ? (pauses.get(room) ?? now) : null;
         if (paused === null) pauses.delete(room);
         else {
           pauses.set(room, paused);
-          here.rested = Math.min(now, r.pause!.until ?? paused + PAUSE_MOST);
+          here.alive = Math.min(now, r.pause!.until ?? paused + PAUSE_MOST);
         }
-        if (now - Math.max(here.moved, here.rested) > STILL_MS) return [];
+        if (now - Math.max(here.moved, here.alive) <= STILL_MS) moves = true;
         const { branch, lane, run, name, year, next, whole } = r;
         const { lot, photo, green, greenBid } = here;
         const pause = r.pause && paused !== null ? { prayer: r.pause.prayer, left: r.pause.until && Math.max(0, r.pause.until - now), age: now - paused } : null;
         facts.push({ branch, lane, run, lot, name, year, photo, green, next, whole, pause: r.pause });
         return [{ branch, lane, run, lot, name, year, photo, age: now - here.since, bid: here.bid, bidAge: now - here.bidSince, green, greenBid, next, whole, pause }];
       });
-      if (!blocks.length) return { tell: null, again: null };
+      if (!moves) return { tell: null, again: null };
       const carsNow = JSON.stringify(facts);
       const bidsNow = blocks.map((b) => b.bid).join();
       const due =
