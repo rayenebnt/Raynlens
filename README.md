@@ -212,6 +212,8 @@ Marhaba ajoute des voitures à une vente jusqu'à la dernière heure, et même p
 - Dans le panneau, si la salle est déjà ouverte dans un onglet, le bouton y ramène au lieu d'en ouvrir un autre. Aucune page ne s'ouvre sans un clic.
 - Quand deux maisons vendent en même temps, le panneau montre la vente de la salle ouverte à côté de lui.
 
+**Une salle ouverte avant l'heure** : Al Qaryah ouvre la sienne plusieurs heures avant la vente, avec la première voiture de chaque voie, qui attend, et les enchères déjà faites en ligne. Le panneau reconnaît cette vente jusqu'à vingt-quatre heures avant (par le numéro de la salle, sinon par ses voitures) et dit dans combien de temps elle commence. Le serveur ne la dit « en direct » qu'à l'heure annoncée, ou avant si deux voitures ont suivi la première (`halls.ts`, `waits`).
+
 **La fin d'une vente en salle** : une vente finit souvent avant l'heure annoncée. Le serveur la voit de lui-même (`halls.ts`), et le site cesse aussitôt de la dire « en direct » :
 
 - **par la salle suivie** : sa dernière voiture est passée, puis plus rien ne bouge ;

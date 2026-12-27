@@ -19,8 +19,8 @@ export interface LanePick {
   amount: number | null;
   /** The reader's plan does not show its figures. */
   locked: boolean;
-  /** It sells now, or the hall takes a break; or nobody follows it any more: the last car seen. */
-  state: 'now' | 'paused' | 'last';
+  /** It sells now, or the hall takes a break; or nobody follows it any more: the last car seen; or its sale has not started. */
+  state: 'now' | 'paused' | 'last' | 'soon';
 }
 
 export function LanePicks({ lanes, on, onPick }: { lanes: LanePick[]; on: string; onPick(lane: string): void }) {
@@ -38,7 +38,7 @@ export function LanePicks({ lanes, on, onPick }: { lanes: LanePick[]; on: string
               </span>
               <b className="rpick__name">{run === null ? t('hb.laneOff') : (car?.title ?? name ?? t('hb.car', { n: run }))}</b>
               {run !== null && (
-                <span className="rpick__bid num">{state === 'paused' ? t('hb.paused') : state === 'last' ? t('hb.lost') : amount !== null ? f.aed(amount) : t('hb.now')}</span>
+                <span className="rpick__bid num">{state === 'paused' ? t('hb.paused') : state === 'last' ? t('hb.lost') : amount !== null ? f.aed(amount) : t(state === 'soon' ? 'x.sFirst' : 'hb.now')}</span>
               )}
               {car && <VerdictTag car={isNoBid(car) ? atMaxBid(car) : car} max={false} />}
               {!car && run !== null && (

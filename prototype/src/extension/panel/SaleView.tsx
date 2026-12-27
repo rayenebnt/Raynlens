@@ -5,6 +5,9 @@
 // through the Raynlens server (lib/hall-now.ts). Else the reader moves the mark, a tap on the car selling or a car at a time,
 // and types the amount. The mark is kept per sale, so that the panel can be closed and opened again.
 //
+// A room may open long before its sale: Al Qaryah's does, hours ahead, with the first car of each lane waiting on its block. The
+// panel then says when the sale starts, and what the first cars are worth.
+//
 // Al Qaryah sells on two lanes at the same time: a small card for each says what sells there and at how much; the reader taps
 // the one whose car, order and figures show whole under them. Their own cars are counted on whichever lane each goes to.
 
@@ -13,12 +16,13 @@ import { cx, useApp } from '../../lib/app';
 import { carOnBlock, inLane, laneIn, lanesOf, type Lane } from '../../lib/block';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, carAt, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, lastBidOf, resultOf, stopAt, turnResult, type Car } from '../../lib/data';
+import { allRooms } from '../../lib/hall-now';
 import { blockId, lanesNow, otherName, pauseNow, useHalls, type HallNow, type HallPause, type Halls } from '../../lib/halls';
 import { houseShort, pastEndText } from '../../lib/house';
 import type { Fmt, T } from '../../lib/i18n';
 import type { House } from '../../lib/snapshot';
 import { useEvery } from '../../lib/time';
-import { BandChip, BidNow, Icon, SpecsTag, VerdictTag } from '../../components/bits';
+import { BandChip, BidNow, Countdown, Icon, SpecsTag, VerdictTag } from '../../components/bits';
 import { HouseLink } from '../../components/HouseLink';
 import { JoinHall } from '../../components/JoinHall';
 import { Locked } from '../../components/lock';
@@ -26,6 +30,7 @@ import { LanePicks, type LanePick } from '../../screens/HallLanes';
 import { HallLight } from '../../screens/HallLight';
 import { PauseNote } from '../../screens/HallPause';
 import { JUST_MS, LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles } from '../../screens/Run';
+import { aqRoomOf } from '../aq';
 import type { Block } from '../messages';
 import { openRoom } from '../notes';
 import type { HallHouse } from '../remind';
@@ -90,24 +95,26 @@ const numberOf = (c: Car) => Number(c.id.slice(c.house.length + 1));
 /** The only one of a list; undefined with none or several. */
 const only = <X,>(list: X[]): X | undefined => (list.length === 1 ? list[0] : undefined);
 
-/** How long before its announced start a sale's room may open. */
+/** A sale goes as one under way from this long before its announced start: the first cars may come up early. */
 const ROOM_EARLY_MS = 3_600_000;
+/** How long before it its room may open, at its first car. */
+const ROOM_AHEAD_MS = 24 * 3_600_000;
 
 /**
  * The sale a room is selling, and the car on its block when Raynlens has it (lib/block.ts), by the same rule as the server's
  * (server/src/halls.ts), which may know the car's number from another reader's room (`halls`). Among the house's sales under
- * way: the one with the car of the room's own number; else the one of the cars the room lists next; else the one with the car
- * it names. For a car Raynlens does not have, the one sale under way of the room's branch (or of a branch not known): only if
- * there is one. Never a room in another currency than the dirham. A translated page's names are not the room's: its branch is
- * not compared.
+ * way (`near`): the one with the car of the room's own number; else the one of the cars the room lists next; else the one with
+ * the car it names. For a car Raynlens does not have, the one sale under way of the room's branch (or of a branch not known):
+ * only if there is one. By each of these signs, else one of its sales to come (`far`), the soonest: its room is open ahead of it.
+ * Never a room in another currency than the dirham. A translated page's names are not the room's: its branch is not compared.
  *
  * A car's name alone, at another number than its own, may be that of a car Raynlens does not have: when the room shows a photo,
  * which tells them apart, the server says which it is, a moment later.
  */
-export function saleOfRoom(house: House, room: Room, now: number, translated: boolean, halls: Halls): { sale: number; car: Car | null } | null {
+export function saleOfRoom(house: House, room: Room, near: Around[], far: Around[], translated: boolean, halls: Halls): { sale: number; car: Car | null } | null {
   const { run } = room;
   if (room.aed === false || run === null) return null;
-  const sales = salesAround(house, now, ROOM_EARLY_MS).map((s) => {
+  const read = (s: Around) => {
     const cars = carsOfSale(s.id);
     const told = laneNow(lanesNow(house, s, halls), laneIn(room.lane));
     const isTold = told?.run === run;
@@ -127,20 +134,26 @@ export function saleOfRoom(house: House, room: Room, now: number, translated: bo
     );
     const isGuess = !!car && !isTold && room.photo !== null && runOf(car) !== run && numberOf(car) !== room.lot;
     return { sale: s.id, cars, car: isGuess ? null : car };
-  });
+  };
+  const sales = near.map(read);
+  const ahead = far.map(read);
   const next = new Set(room.next.map((n) => `${house}-${n}`));
-  const its = sales.find((s) => s.car && numberOf(s.car) === room.lot) ?? only(sales.filter((s) => s.cars.some((c) => next.has(c.id))));
+  const sure = (of: typeof sales) => of.find((s) => s.car && numberOf(s.car) === room.lot) ?? only(of.filter((s) => s.cars.some((c) => next.has(c.id))));
+  const its = sure(sales) ?? sure(ahead);
   if (its) return its;
   const named = sales.filter((s) => s.car);
   if (named.length) return only(named) ?? null;
+  const first = ahead.find((s) => s.car);
+  if (first) return first;
   const branch = translated ? '' : bare(room.branch);
-  const here = only(
-    sales.filter((s) => {
+  const here = (of: typeof sales) =>
+    of.filter((s) => {
       const b = bare(s.cars[0]?.hall?.branch);
       return !branch || !b || b === branch;
-    }),
-  );
-  return here ? { sale: here.sale, car: null } : null;
+    });
+  const mine = here(sales);
+  const one = mine.length ? only(mine) : here(ahead)[0];
+  return one ? { sale: one.sale, car: null } : null;
 }
 
 /** Where a lane of a sale stands, among those the server follows; a sale or a room that names no lane has one. */
@@ -157,24 +170,35 @@ export interface RoomView {
   block: Block | null;
   state: RoomState;
   pause: HallPause | null;
+  /** Its sale is not to start before a while: it shows as long as its room is the page beside the panel, and no longer. */
+  ahead: boolean;
 }
 
 /** Each sale of the live room open beside the panel, and each lane it shows of it, as Raynlens follows it; `halls`: what the server
  *  says of each. */
-export function roomViews(house: House, page: { rooms: Room[]; translated: boolean }, now: number, halls: Halls): RoomView[] {
+export function roomViews(house: House, page: { url: string; rooms: Room[]; translated: boolean }, now: number, halls: Halls): RoomView[] {
   const out: RoomView[] = [];
+  const around = salesAround(house, now, ROOM_AHEAD_MS);
+  const isAhead = (s: Around) => s.at > now + ROOM_EARLY_MS;
+  // Al Qaryah's room has its number in its address: the sale it is of, once Raynlens knows it, however early it opens.
+  const number = house === 'aq' ? aqRoomOf(page.url) : null;
+  const own = number === null ? [] : around.filter((s) => allRooms()[`${house}-${s.id}`] === number);
+  const near = own.length ? own : around.filter((s) => !isAhead(s));
+  const far = own.length ? [] : around.filter(isAhead);
+  const aheadOf = (sale: number) => around.some((s) => s.id === sale && isAhead(s));
   for (const room of page.rooms) {
-    const hit = saleOfRoom(house, room, now, page.translated, halls);
+    const hit = saleOfRoom(house, room, near, far, page.translated, halls);
     const lane = laneIn(room.lane);
     if (!hit || out.some((v) => v.sale === hit.sale && v.lane === lane)) continue;
     const next = room.next.map((n) => `${house}-${n}`);
     const block: Block = { id: hit.car?.id ?? null, run: room.run, amount: room.amount, green: room.green, name: hit.car ? null : (room.name ?? ''), year: room.year, next };
-    out.push(page.translated ? { sale: hit.sale, lane, block: null, state: 'translated', pause: null } : { sale: hit.sale, lane, block, state: 'on', pause: room.pause ?? null });
+    const at = { sale: hit.sale, lane, ahead: aheadOf(hit.sale) };
+    out.push(page.translated ? { ...at, block: null, state: 'translated', pause: null } : { ...at, block, state: 'on', pause: room.pause ?? null });
   }
-  // No car on any block: the room between two cars, or before its first; the one sale under way, if only one.
+  // No car on any block: the room between two cars, or before its first; the one sale under way, if only one, else the next one.
   if (!page.rooms.length) {
-    const live = salesAround(house, now, ROOM_EARLY_MS);
-    if (live.length === 1) out.push({ sale: live[0]!.id, lane: null, block: null, state: page.translated ? 'translated' : 'empty', pause: null });
+    const one = near.length ? only(near) : far[0];
+    if (one) out.push({ sale: one.id, lane: null, block: null, state: page.translated ? 'translated' : 'empty', pause: null, ahead: isAhead(one) });
   }
   return out;
 }
@@ -319,9 +343,10 @@ export function SaleView({
   onClose?: () => void;
 }) {
   const { t, f, watched, criteria } = useApp();
-  const now = useEvery(30_000);
   const halls = useHalls();
   const all = carsOfSale(sale);
+  // As it starts, the panel goes from the time left to the car selling at once.
+  const now = useEvery(Math.abs((all[0]?.hall?.at ?? 0) - Date.now()) < 60_000 ? 1_000 : 30_000);
   // « Mes critères » (none for a visitor): a tab of the run order once there are some.
   const withCrit = hasCriteria(criteria);
   const [marks, setMarks] = useState(readMarks);
@@ -388,6 +413,8 @@ export function SaleView({
   }
 
   const state = now < hall.at ? 'soon' : now < hallOver(hall) ? 'live' : 'over';
+  // Its room is open, and its sale has not started.
+  const waits = state === 'soon' && rooms.length > 0;
   // Criteria cleared while their tab is open: back to every car.
   const tab: Show = show === 'crit' && !withCrit ? 'all' : show;
   const inTab = (c: Car, of: Show) => (of === 'good' ? c.band === 'good' : of === 'mine' ? watched.has(c.id) : of === 'crit' ? withCrit && fitsCriteria(c, criteria) : true);
@@ -438,13 +465,22 @@ export function SaleView({
           {t('x.sTranslated')}
         </p>
       )}
+      {waits && room?.state !== 'translated' && (
+        <section className="xs-soon" aria-labelledby="xs-soon-t">
+          <h2 className="lbl" id="xs-soon-t">
+            {t('h.startsIn')}
+          </h2>
+          <Countdown endsAt={hall.at} />
+          <p>{t(rooms.some((r) => r.block) ? 'x.sWaits' : 'x.sWaitsNone', { time: f.time(hall.at) })}</p>
+        </section>
+      )}
       <Mine stands={stands} loose={loose} />
-      {several && <LanePicks lanes={stands.map((x) => pickOf(x, sees))} on={stand.lane!} onPick={setPicked} />}
+      {several && <LanePicks lanes={stands.map((x) => pickOf(x, sees, waits))} on={stand.lane!} onPick={setPicked} />}
       {pause && <PauseNote pause={pause} />}
 
       {just && <Just car={just} />}
       {other ? (
-        <Elsewhere block={other} house={house} paused={!!pause} />
+        <Elsewhere block={other} house={house} paused={!!pause} waits={waits} />
       ) : current ? (
         <Selling
           car={current}
@@ -455,8 +491,9 @@ export function SaleView({
           sees={sees}
           auto={!!auto}
           paused={!!pause}
+          waits={waits}
         />
-      ) : (
+      ) : waits ? null : (
         <div className="xs-pick">
           <p>{t('x.sPick')}</p>
           {cars[0] && (
@@ -480,7 +517,7 @@ export function SaleView({
       )}
       {/* No room beside the panel: the way to it, or to the reader's tab that has it. */}
       {state === 'live' && !rooms.length && <Join house={house} sale={sale} />}
-      {(room?.state !== 'translated' || from) && (
+      {!waits && (room?.state !== 'translated' || from) && (
         <p className="xs-how">
           {t(auto || other ? (block || follows || other?.amount != null ? 'x.sAuto' : 'x.sHall') : room?.state === 'empty' ? 'x.sRoomWait' : 'x.sManual', { house: houseShort(house, t) })}
         </p>
@@ -591,7 +628,7 @@ function standingOf(from: Block | null, current: Car | null, nowRun: number | nu
 }
 
 /** What a lane's small card says. */
-function pickOf({ lane, from, pause, other, current, told, follows, nowRun }: Stand, sees: Sees): LanePick {
+function pickOf({ lane, from, pause, other, current, told, follows, nowRun }: Stand, sees: Sees, waits: boolean): LanePick {
   const amount = follows ? told : (other?.amount ?? null);
   return {
     lane: lane!,
@@ -600,7 +637,7 @@ function pickOf({ lane, from, pause, other, current, told, follows, nowRun }: St
     name: other?.name ? [other.year, readable(other.name)].filter(Boolean).join(' ') : null,
     amount,
     locked: !!current && !sees(current.id),
-    state: pause ? 'paused' : from ? 'now' : 'last',
+    state: waits ? 'soon' : pause ? 'paused' : from ? 'now' : 'last',
   };
 }
 
@@ -658,6 +695,7 @@ function Selling({
   sees,
   auto,
   paused,
+  waits,
 }: {
   car: Car;
   /** The run number the room shows, when it does. */
@@ -669,6 +707,8 @@ function Selling({
   auto: boolean;
   /** The hall takes a break. */
   paused: boolean;
+  /** It is on the block, but its sale has not started. */
+  waits: boolean;
 }) {
   const { t, f } = useApp();
   // Its value at the amount bid: a car with no price before the sale gets it at the first amount (carAt), and until then
@@ -684,7 +724,7 @@ function Selling({
         <div className="rnow__car">
           <p className="rnow__k">
             <span className="rnow__dot" aria-hidden="true" />
-            {t(paused ? 'hb.paused' : 'x.sBlock')}
+            {t(waits ? 'x.sFirst' : paused ? 'hb.paused' : 'x.sBlock')}
           </p>
           <div className="xs-sell__hd">
             <span className="xs-sell__run num">{run ?? '–'}</span>
@@ -717,7 +757,7 @@ function Selling({
               </div>
             )
           )}
-          <HallLight house={car.house} green={green} at={car.hall?.greenBid ?? null} last={green ? null : expectsNow(car, Date.now(), amount)} />
+          {!waits && <HallLight house={car.house} green={green} at={car.hall?.greenBid ?? null} last={green ? null : expectsNow(car, Date.now(), amount)} />}
           {(amount !== null || max !== null) && <LivePay car={v} atMax={amount === null} />}
           {(isValued(v) || isUsual(v)) && amount !== null && <LiveGauge car={v} />}
           <LiveTiles car={v} />
@@ -730,14 +770,14 @@ function Selling({
 
 /** On the room's block, a car Raynlens does not have: its run number, its name and year as the room writes them, the
  *  amount bid, the light; it has no forecast. */
-function Elsewhere({ block, house, paused }: { block: Block; house: House; paused: boolean }) {
+function Elsewhere({ block, house, paused, waits }: { block: Block; house: House; paused: boolean; waits: boolean }) {
   const { t } = useApp();
   return (
     <article className={cx('rnow is-bare xs-sell', paused && 'is-paused')} aria-labelledby="xs-sell-t" aria-live="polite">
       <div className="rnow__car">
         <p className="rnow__k">
           <span className="rnow__dot" aria-hidden="true" />
-          {t(paused ? 'hb.paused' : 'x.sBlock')}
+          {t(waits ? 'x.sFirst' : paused ? 'hb.paused' : 'x.sBlock')}
         </p>
         <div className="xs-sell__hd">
           <span className="xs-sell__run num">{block.run ?? '–'}</span>
@@ -758,7 +798,7 @@ function Elsewhere({ block, house, paused }: { block: Block; house: House; pause
             {isOpening(house, block.amount, null) && <p className="rnow__n">{t('hb.noBidYet')}</p>}
           </div>
         )}
-        <HallLight house={house} green={block.green ?? null} />
+        {!waits && <HallLight house={house} green={block.green ?? null} />}
       </div>
     </article>
   );

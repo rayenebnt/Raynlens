@@ -622,6 +622,24 @@
   color: var(--ink-2);
   font-size: 12px;
 }
+/* the room is open, its sale has not started */
+.xs-soon {
+  display: grid;
+  gap: 3px;
+  padding: 11px 13px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  background: var(--panel-2);
+}
+.xs-soon .cd {
+  font-size: 24px;
+  line-height: 1.15;
+}
+.xs-soon p {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.45;
+}
 /* the browser translates Marhaba's page: the room's text may stop following the sale */
 .xs-how.is-warn {
   margin-top: 0;

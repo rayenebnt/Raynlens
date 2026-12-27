@@ -115,7 +115,8 @@ function Panel() {
   // the same time: the panel goes with the room in front), unless the reader closed it there.
   const closed = useRef<number | null>(null);
   const halls = useHalls();
-  const roomSale = here.page?.kind === 'room' && here.house ? (roomViews(here.house, here.page, Date.now(), halls)[0]?.sale ?? null) : null;
+  // Not when its sale only starts in a while: it then shows beside its room alone (View).
+  const roomSale = here.page?.kind === 'room' && here.house ? (roomViews(here.house, here.page, Date.now(), halls).find((r) => !r.ahead)?.sale ?? null) : null;
   useEffect(() => {
     if (roomSale === null || roomSale === followed || closed.current === roomSale) return;
     closed.current = null;
@@ -357,8 +358,9 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   const halls = useHalls();
   const rooms = p?.kind === 'room' && here.house ? roomViews(here.house, p, Date.now(), halls) : [];
   // A sale's page or its live room, or a sale followed from another page: the sale in its run order, the car selling
-  // marked.
-  if (followed !== null) {
+  // marked. The room in front goes first, though its sale only starts in a while.
+  const sale = rooms.find((r) => !r.ahead)?.sale ?? rooms[0]?.sale;
+  if (followed !== null && !(rooms.length && rooms.every((r) => r.ahead))) {
     const block = p?.kind === 'sale' && p.sale === followed ? p.block : null;
     return <SaleView key={followed} sale={followed} block={block} rooms={rooms.filter((r) => r.sale === followed)} sees={sees} onClose={onUnfollow} />;
   }
@@ -382,8 +384,14 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
     );
   if (p.kind === 'sale') return <SaleView key={p.sale} sale={p.sale} block={p.block} sees={sees} />;
   if (p.kind === 'room') {
-    const sale = rooms[0]?.sale;
-    return sale !== undefined ? <SaleView key={sale} sale={sale} rooms={rooms.filter((r) => r.sale === sale)} sees={sees} /> : <ListView here={here} lots={p.lots} />;
+    if (sale !== undefined) return <SaleView key={sale} sale={sale} rooms={rooms.filter((r) => r.sale === sale)} sees={sees} />;
+    // None of its sales Raynlens has: a car is on the block all the same, or none.
+    return (
+      <>
+        <HouseNote house={here.house}>{t(p.rooms.length ? 'x.sNone' : 'x.sRoomNone')}</HouseNote>
+        {here.house === 'aq' && <AqWays here={here} />}
+      </>
+    );
   }
   if (p.kind === 'lot') return <LotView here={here} id={p.id} bid={p.bid} bids={p.bids} />;
   // While an Emirates Auction sale is under way, the lot closing now comes first, as on the site; the house's cars under it.
