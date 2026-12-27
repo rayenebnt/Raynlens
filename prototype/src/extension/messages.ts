@@ -7,6 +7,7 @@ import type { AqCalendar, AqRoom } from './aq-days';
 import type { AqSeen } from './aq-read';
 import type { EndSaid, HallBlock } from './hall';
 import type { PlSeen } from './pl-read';
+import type { Category } from './remembered';
 import type { Room } from './room';
 
 /** During a live sale, what a page says of it: the car on the block (its Raynlens id, else its run number) and the amount
@@ -110,6 +111,9 @@ export type Message =
   /** Content script → worker: the ads of the page of dubizzle or YallaMotor (ads.ts), for the Raynlens server. Its answer: what the
    *  server says of them (AdsTaken), or null when it does not answer. */
   | { type: 'rl:ads'; ads: AdSeen[] }
+  /** The Raynlens site's page → worker: « Développeur » as it remembers it, for this extension, which has none. Its answer: what the
+   *  server says of the code (dev.ts DevSaid). */
+  | { type: 'rl:team'; team: Category }
   /** Panel → worker: gather the ads the auctions' cars wait for, on dubizzle and YallaMotor, in tabs of this window, those that
    *  matter first or `all` of them (gather.ts); or stop. */
   | { type: 'rl:gather'; on: boolean; all?: boolean; window?: number }

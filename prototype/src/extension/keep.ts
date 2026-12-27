@@ -38,6 +38,9 @@ export const hallCars = (list: unknown): string[] => (Array.isArray(list) ? list
 export const DEV_KEY = 'rl.dev';
 /** In its place once the server refused it: true until another is typed. */
 export const DEV_GONE_KEY = 'rl.devGone';
+/** Likewise once the category was closed in the panel: the Raynlens site, which remembers the code in this browser too (remembered.ts), is
+ *  not to give it back. */
+export const DEV_LEFT_KEY = 'rl.devLeft';
 /** Beside it: true once the live rooms opened in this browser no longer feed the site, turned off in the panel. */
 export const HALLS_OFF_KEY = 'rl.hallsOff';
 /** The live rooms that open by themselves (opener.ts): the houses the team asked it for in the panel (opening.ts Auto), and when the other

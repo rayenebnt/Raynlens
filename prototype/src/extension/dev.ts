@@ -1,11 +1,14 @@
 /// <reference types="chrome" />
 // « Développeur »: what feeds the Raynlens site, for everyone, comes from its team only. The team's code, typed once in the panel
-// (panel/Developer.tsx), is kept in this browser and goes to the Raynlens server, nowhere else. With it, the extension sends the
+// (panel/Developer.tsx), is kept in this browser, where the Raynlens site remembers it too, for an extension put in the place of this one
+// (remembered.ts), and goes to the Raynlens server, nowhere else. With it, the extension sends the
 // site the live rooms open in the browser, the ads of dubizzle and YallaMotor, the sales Al Qaryah announces, and the cars of
 // Al Qaryah's and PLC Auction's pages for good. Without it, none of that is sent, and the pages that serve nothing else are not
 // even read. The server asks for the code too (server/src/web.ts ofTeam).
 
-import { AUTO_KEY, DEV_GONE_KEY, DEV_KEY, devCodeOf, HALLS_OFF_KEY, readDev } from './keep';
+import { AUTO_KEY, DEV_GONE_KEY, DEV_KEY, DEV_LEFT_KEY, devCodeOf, HALLS_OFF_KEY, readDev } from './keep';
+import { autoOf } from './opening';
+import type { Category } from './remembered';
 import { EXTENSION_SERVER, keyHeaders } from '../lib/snapshot';
 
 /** Says who sends: the team's code, or that there is none. */
@@ -35,19 +38,27 @@ async function checkDev(code: string): Promise<DevSaid> {
   }
 }
 
-/** The code as typed or pasted in the panel: kept once the server says it is the team's. */
-export async function openDev(typed: string): Promise<DevSaid> {
+/** The code as typed or pasted in the panel: kept once the server says it is the team's, with what goes `beside` it. */
+export async function openDev(typed: string, beside: Record<string, unknown> = {}): Promise<DevSaid> {
   const code = devCodeOf(typed.replace(/\s+/g, ''));
   const said = await checkDev(code);
   if (said === 'ok') {
-    await chrome.storage.local.set({ [DEV_KEY]: code });
-    await chrome.storage.local.remove(DEV_GONE_KEY);
+    await chrome.storage.local.set({ ...beside, [DEV_KEY]: code });
+    await chrome.storage.local.remove([DEV_GONE_KEY, DEV_LEFT_KEY]);
   }
   return said;
 }
 
-/** The category closes, at the reader's click: nothing more is sent, nor opens by itself. */
-export const closeDev = () => chrome.storage.local.remove([DEV_KEY, DEV_GONE_KEY, HALLS_OFF_KEY, AUTO_KEY]);
+/** The category as the Raynlens site remembers it, for an extension that has none. */
+export const openDevAgain = async ({ code, hallsOff, auto }: Category): Promise<DevSaid> =>
+  (await readDev()) ? 'ok' : openDev(String(code), { [HALLS_OFF_KEY]: hallsOff === true, [AUTO_KEY]: autoOf(auto) });
+
+/** The category closes, at the reader's click: nothing more is sent, nor opens by itself. That it was closed is written first: a page of
+ *  the Raynlens site would give the code back. */
+export async function closeDev(): Promise<void> {
+  await chrome.storage.local.set({ [DEV_LEFT_KEY]: true });
+  await chrome.storage.local.remove([DEV_KEY, DEV_GONE_KEY, HALLS_OFF_KEY, AUTO_KEY]);
+}
 
 /** This code is no longer the team's: the category closes, unless another was typed meanwhile, and the panel asks for the new one. */
 async function refused(code: string): Promise<void> {

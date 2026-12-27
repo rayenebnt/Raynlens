@@ -36,7 +36,7 @@ import type { Estimated } from './estimates';
 import { liteOf, liteOfLots, markOn, noLots, type Lite } from './lite';
 import { askOf, ASK_KEY, isMessage, type CalendarPage, type HallBid, type PageInfo } from './messages';
 import { accountNow } from './account-now';
-import { devHeaders, feedsHalls, heard } from './dev';
+import { devHeaders, feedsHalls, heard, openDevAgain } from './dev';
 import { readDev, readSession } from './keep';
 import type { HallHouse } from './remind';
 import { followed, remind, startReminder } from './reminder';
@@ -251,6 +251,10 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
   }
   if (msg.type === 'rl:ads' && Array.isArray(msg.ads)) {
     tellAds(msg.ads).then(reply, () => reply(null));
+    return true;
+  }
+  if (msg.type === 'rl:team' && msg.team && EXTENSION_SERVER && sender.url?.startsWith(EXTENSION_SERVER)) {
+    openDevAgain(msg.team).then(reply, () => reply('down'));
     return true;
   }
   if (msg.type === 'rl:hall-bids') {
