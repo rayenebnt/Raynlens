@@ -60,6 +60,8 @@ export interface HallNow extends HallOther {
   pause?: { prayer: boolean; until: string | null } | null;
   /** Its bid is read every so many seconds only, by its house's page: nobody of the team is in the room. */
   every?: number;
+  /** UTC: since when that page shows nothing move there, for minutes, though the room is open. */
+  still?: string;
 }
 
 /** A pause of a sale in the hall: for the prayer, or for another reason, and when it ends (ms; null when it is not said). */
@@ -145,6 +147,9 @@ export function pauseNow(h: HallNow | null, now: number): HallPause | null {
 
 /** How often the bid of the car on that block is read, in seconds, when it is not at once; null when it is. */
 export const everyOf = (h: Pick<HallNow, 'every' | 'lost'> | null): number | null => (h && !h.lost ? (h.every ?? null) : null);
+
+/** Since when nothing moves in that hall, its room still open (ms): most likely a pause it does not say. Null while it goes. */
+export const stillSince = (h: HallNow): number | null => (h.still && !h.lost && !h.pause ? Date.parse(h.still) : null);
 
 /** How far that sale has come in its run order: the car on the block, or a later one when it was called back. */
 export const reachedBy = (h: Pick<HallNow, 'run' | 'reached'>): number => Math.max(h.run, h.reached ?? 0);

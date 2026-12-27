@@ -83,6 +83,8 @@ export const FR_RUN: Record<RunKey, string> = {
   'hb.lastNote': 'Vue en salle à son passage',
   'hb.lost': 'Pas suivie en ce moment',
   'hb.lostNote': "Raynlens ne suit pas cette vente dans la salle en ce moment : les prochaines voitures sont celles de l'ordre prévu.",
+  'hb.still': 'Rien ne bouge depuis {time}',
+  'hb.stillNote': "La salle est ouverte et fait sans doute une pause : la suite s'affichera ici dès qu'elle reprendra.",
   'hb.paused': 'En pause',
   'hb.pausedAt': 'En pause, reprise vers {time}',
   'hb.pausePrayer': 'Pause pour la prière.',

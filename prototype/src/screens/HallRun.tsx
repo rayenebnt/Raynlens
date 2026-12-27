@@ -14,6 +14,7 @@ import {
   reachedBy,
   resultNow,
   saleLanes,
+  stillSince,
   useHalls,
   type HallNow,
   type HallOther,
@@ -274,6 +275,7 @@ function HallBoard({
   const { t, f } = useApp();
   const halls = useHalls();
   const pause = pauseNow(state, useEvery(5_000));
+  const still = stillSince(state);
   const id = blockId(state);
   const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
   const next = comingOf(state, cars);
@@ -301,9 +303,9 @@ function HallBoard({
     <section className={cx('rboard', beside === 'on' && 'is-on')} aria-labelledby={`${key}-t`}>
       <header className="rboard__head">
         <div className="rboard__title">
-          <p className={cx('rstate', pause ? 'is-pause' : state.lost ? 'is-replay' : 'is-live')}>
-            {pause ? <Icon name="pause" size={14} /> : <span className={state.lost ? 'rstate__rec' : 'live'} aria-hidden="true" />}
-            {t(pause ? 'hb.paused' : state.lost ? 'hb.lost' : 'run.live')}
+          <p className={cx('rstate', pause || still ? 'is-pause' : state.lost ? 'is-replay' : 'is-live')}>
+            {pause || still ? <Icon name="pause" size={14} /> : <span className={state.lost ? 'rstate__rec' : 'live'} aria-hidden="true" />}
+            {still ? t('hb.still', { time: f.time(still) }) : t(pause ? 'hb.paused' : state.lost ? 'hb.lost' : 'run.live')}
           </p>
           <h3 className="rboard__t" id={`${key}-t`}>
             {name ?? title}
@@ -331,10 +333,10 @@ function HallBoard({
         </section>
       )}
       {car ? <BlockCard key={car.id} id={key} car={car} state={state} pause={pause} /> : <OtherCard key={`${state.run} ${state.since}`} id={key} state={state} pause={pause} />}
-      {state.lost && !pause && (
+      {(still || (state.lost && !pause)) && (
         <p className="rwait is-in">
           <Icon name="clock" size={18} />
-          <span>{t('hb.lostNote')}</span>
+          <span>{t(still ? 'hb.stillNote' : 'hb.lostNote')}</span>
         </p>
       )}
       {next.length > 0 && (

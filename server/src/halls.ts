@@ -4,7 +4,8 @@
 //
 // Marhaba shows its live rooms to everyone on a page of its site, each with the car on its block: the server reads it every few seconds
 // around its sales (../../collector/src/mhrooms.ts), and follows by itself every hall nobody of the team is in, that much behind it (opened).
-// That page says, too, which sales have begun, whatever the hour they were announced for, and which are over. Al Qaryah has no such page.
+// That page says, too, which sales have begun, whatever the hour they were announced for, and which are over. A hall that stands still in its
+// open room makes a pause its house does not say: the site says since when nothing has moved (still). Al Qaryah has no such page.
 //
 // Only where the sale stands is taken: the car's run and lot numbers, its name and its year, the address of its photo, the amount of
 // the highest bid, the hall's light (green: that bid wins; else the seller has yet to accept it), the numbers of the cars the room
@@ -157,6 +158,9 @@ export interface HallNow {
   /** The server follows the hall by itself, by its house's page, every so many seconds; left out while somebody is in the room, whose
    *  page says each change at once. */
   every?: number;
+  /** UTC: since when nothing has moved in a hall it follows so, though its room is open: neither the car on the block, nor its bid, nor its
+   *  light. Left out while something does, and during a pause. Not known of one somebody's page shows: that page may have stopped. */
+  still?: string;
 }
 
 /** The last bid seen on a car in the hall (null before the first), whether it is on the block now, as someone in the room says,
@@ -286,13 +290,16 @@ const RESENT_MS = 12 * 60_000;
 const OWN_MS = 10_000;
 const ROOMS_MS = 60_000;
 const SURE_MS = 20_000;
-/** What it shows of a room that has not moved for this long, but in a pause, is not told any more: as the extension does (hall.ts there). */
+/** A room that has not moved for this long, but in a pause, stands still. The extension says nothing more of one then (hall.ts there): the page
+ *  it reads may have stopped, while this one is made anew each time. */
 const STILL_MS = 6 * 60_000;
 /** Somebody's page that has been behind it for this long has stopped. */
 const STUCK_MS = 30_000;
-/** A room no longer there for this long has closed; one of a sale that is paused, this long. */
+/** A room no longer there for this long has closed; one of a sale that is paused, this long; and any of them, this long, when that page shows
+ *  none at all: it happens to, for some seconds, in the middle of several sales. */
 const SHUT_MS = 40_000;
 const PAUSED_SHUT_MS = 10 * 60_000;
+const NONE_SHUT_MS = 3 * 60_000;
 /** Which rooms are open is known for this long after a reading, and from this long before the hour of a sale. */
 const OPEN_KEPT_MS = 5 * 60_000;
 const OPEN_BEFORE_MS = 2 * 60_000;
@@ -488,8 +495,10 @@ export function createHalls({
     /** When a room last showed it. */
     seenAt: number;
     lost: boolean;
-    /** Since when the server alone says where it stands (opened); null while somebody's page does. */
+    /** Since when the server alone says where it stands (opened); null while somebody's page does. And since when nothing has moved there,
+     *  for STILL_MS at least (HallNow.still). */
     own: number | null;
+    still: number | null;
     /** When the sale is surely over; and when it was seen to end, before that: null while it goes on. */
     over: number;
     ended: number | null;
@@ -523,10 +532,11 @@ export function createHalls({
   /** The car each lane of a sale showed before its hour (`at`, ms), by its key (keyOf), and how many came after it (waits). */
   const waiting = new Map<string, { at: number; run: number; after: number }>();
   /** Marhaba's live rooms as its page last showed them (opened): when; the number of each that was open, by sale; the car on the block there, its
-   *  bid and its light, since when it shows them, and when any of that last moved; the sales whose room was not there, since when; and
-   *  those taken as over since their room had gone. */
+   *  bid and its light, since when it shows them, and when any of that last moved; the sales whose room was not there, since when; those
+   *  taken as over since their room had gone; and whether it showed no room at all. */
   const open = {
     at: -Infinity,
+    none: false,
     rooms: new Map<number, string>(),
     blocks: new Map<number, OnPage>(),
     without: new Map<number, number>(),
@@ -1077,14 +1087,18 @@ export function createHalls({
     return x.told && !x.next.length && ((x.last !== null && x.run >= x.last) || (total !== null && x.run >= Math.max(total, cars.length)));
   }
 
+  /** When a room last said something of where a hall stands (ms). One that stands still in its open room says nothing more: it may stay open
+   *  long after its last car. */
+  const heardAt = (x: At): number => (x.still === null ? x.seenAt : x.still + STILL_MS);
+
   /** When a room last said something of a sale (ms), once the last car of each of its lanes has come up and none has said anything for a
    *  while: it is over since. Else null: a lane may go on, or a pause. */
   function endedAt(house: HallHouse, sale: number, cars: HallLot[], t: number): number | null {
     const here = lanesHere(house, sale);
     const lanes = lanesIn(house, sale, cars);
     if (!here.length || lanes.some((l) => !here.some((x) => x.lane === l.lane || x.lane === null))) return null;
-    if (here.some((x) => x.ended !== null || x.pause || t - x.seenAt <= ENDED_MS || !isLast(x, cars, lanes))) return null;
-    return Math.max(...here.map((x) => x.seenAt));
+    if (here.some((x) => x.ended !== null || x.pause || t - heardAt(x) <= ENDED_MS || !isLast(x, cars, lanes))) return null;
+    return Math.max(...here.map(heardAt));
   }
 
   /**
@@ -1126,12 +1140,12 @@ export function createHalls({
     log(`halls: the ${house} sale ${sale} ended ${how}, last seen at ${overAt(house, sale, at)}`);
   }
 
-  /** No car of a sale of Marhaba waits any more, by its lists: it is over, unless somebody is in its room. */
+  /** No car of a sale of Marhaba waits any more, by its lists: it is over, unless its hall is seen to go. */
   function endEmptied(sale: number): boolean {
     const since = emptied.get(sale);
     const here = lanesHere('mh', sale);
-    if (since === undefined || here.some((x) => !x.lost || x.ended !== null)) return false;
-    end('mh', sale, Math.max(since, ...here.map((x) => x.seenAt)), 'by its lists, where no car waits for its turn any more');
+    if (since === undefined || here.some((x) => (!x.lost && x.still === null) || x.ended !== null)) return false;
+    end('mh', sale, Math.max(since, ...here.map(heardAt)), 'by its lists, where no car waits for its turn any more');
     return true;
   }
 
@@ -1238,6 +1252,7 @@ export function createHalls({
         next: x.next,
         pause: pauseSaid(x),
         ...(x.own !== null && !x.lost && { every: OWN_MS / 1000 }),
+        ...(x.still !== null && !x.lost && { still: new Date(x.still).toISOString() }),
       }));
   }
 
@@ -1367,7 +1382,7 @@ export function createHalls({
         halls.set(keyOf(house, sale, lane), {
           house, sale, lane, from: null, to: null, run: s.run!, reached: s.run!, row: 1, twins: [], id, lot: id, sure: false, was: null, photo: null, before: null, name: null, year: null, make: null, model: null,
           since, bid: s.bid ?? null, bidSince: since, page: '', pageAt: 0,
-          seenAt: since, lost: true, own: null, over: overOf(s), ended: s.over && Date.parse(s.over) <= now() ? Date.parse(s.over) : null,
+          seenAt: since, lost: true, own: null, still: null, over: overOf(s), ended: s.over && Date.parse(s.over) <= now() ? Date.parse(s.over) : null,
           green: s.green ?? null, greenBid: s.greenBid ?? null, lit: new Set(), litAt: 0,
           next: [], whole: false, last: null, told: false, pause: null, woke: 0, gone: [],
         });
@@ -1487,6 +1502,7 @@ export function createHalls({
         x.told = true;
         if ((x.own !== null) !== own) {
           x.own = own ? t : null;
+          x.still = null;
           changed = true;
         }
         x.lot = id ?? lotOf(x, b, cars);
@@ -1569,6 +1585,7 @@ export function createHalls({
         seenAt: t,
         lost: false,
         own: own ? (x?.own ?? t) : null,
+        still: null,
         over: Math.max(x?.over ?? 0, overOf(s)),
         ended: null,
         next: b.next,
@@ -1614,6 +1631,10 @@ export function createHalls({
       const before = [...open.rooms.values()].join();
       let changed = false;
       let every = ROOMS_MS;
+      const none = !said.length;
+      // It showed no room at all, and shows some again: how long the others are gone counts from now on.
+      if (open.none && !none) for (const sale of open.without.keys()) open.without.set(sale, t);
+      open.none = none;
       open.at = t;
       open.rooms.clear();
       for (const r of said) {
@@ -1630,7 +1651,7 @@ export function createHalls({
         if (r.run === null) continue;
         const was = open.blocks.get(sale);
         const same = was?.run === r.run && was.car === r.car ? was : null;
-        const still = same && same.bid === r.bid && same.green === r.green && (same.paused !== null) === r.paused;
+        const unmoved = same && same.bid === r.bid && same.green === r.green && (same.paused !== null) === r.paused;
         const is: OnPage = {
           run: r.run,
           car: r.car,
@@ -1639,7 +1660,7 @@ export function createHalls({
           bidSince: same && same.bid === r.bid ? same.bidSince : t,
           green: r.green,
           paused: r.paused ? (was?.paused ?? t) : null,
-          moved: still ? same.moved : t,
+          moved: unmoved ? same.moved : t,
         };
         open.blocks.set(sale, is);
         const [x] = lanesHere('mh', sale);
@@ -1649,7 +1670,6 @@ export function createHalls({
           continue;
         }
         if (hallOverAt((underWay('mh').get(sale) ?? cars)[0]!.sale) > t) every = OWN_MS;
-        if (is.paused === null && t - is.moved > STILL_MS) continue;
         const b: Block = {
           branch: null,
           lane: null,
@@ -1666,6 +1686,13 @@ export function createHalls({
           pause: is.paused === null ? null : { prayer: false, left: null, age: t - is.paused },
         };
         if (take('mh', [b], OWN, r.room, sale).changed) changed = true;
+        const [y] = lanesHere('mh', sale);
+        if (!y) continue;
+        const still = y.own !== null && y.run === is.run && is.paused === null && t - is.moved > STILL_MS ? is.moved : null;
+        if (y.still !== still) {
+          y.still = still;
+          changed = true;
+        }
       }
       // A room of a sale that is not known may be that of any.
       const unsure = said.some((r) => r.sale === null && !saleOfRoom.has(r.room));
@@ -1681,11 +1708,11 @@ export function createHalls({
           if (!here.length || Date.parse(s.at) > t || here.some((x) => isTheirs(x, t))) continue;
           // A pause seen by nobody any more is forgotten (check): the page knew of it as it last showed that room.
           const paused = here.some((x) => x.pause) || (open.blocks.get(sale)?.paused ?? null) !== null;
-          if (t - since < (paused ? PAUSED_SHUT_MS : SHUT_MS)) {
+          if (t - since < (paused ? PAUSED_SHUT_MS : none ? NONE_SHUT_MS : SHUT_MS)) {
             every = Math.min(every, SURE_MS);
             continue;
           }
-          end('mh', sale, Math.max(...here.map((x) => x.seenAt)), 'by its house, whose page no longer has its room');
+          end('mh', sale, Math.max(...here.map(heardAt)), 'by its house, whose page no longer has its room');
           open.without.delete(sale);
           open.closed.add(sale);
           changed = true;
@@ -1713,7 +1740,7 @@ export function createHalls({
           // The room itself knows better than its house's page; an old page that shows no sale does not.
           if (here.some((x) => x.pause || (t - x.seenAt < SILENT_MS && (x.own === null || said === 'all')))) continue;
           if (!here.some((x) => x.told) && t - Date.parse(s.at) < Math.max(LATE_START_MS, cars.length * CAR_LEAST_MS)) continue;
-          end(house, sale, here.length ? Math.max(...here.map((x) => x.seenAt)) : t, said === 'room' ? 'by its room, which says so' : 'by its house, which sells nowhere now');
+          end(house, sale, here.length ? Math.max(...here.map(heardAt)) : t, said === 'room' ? 'by its room, which says so' : 'by its house, which sells nowhere now');
           changed = true;
         }
         over += 1;

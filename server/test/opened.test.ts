@@ -252,26 +252,127 @@ test('the room of a sale is no longer there: it is over; not at once, nor while 
   assert.equal(clock.at > START, true);
 });
 
-test('a room that has not moved for six minutes is not told any more, but during a pause', () => {
+test('a hall that has not moved for six minutes, its room still open: it is said since when, until it moves', () => {
   const { store, make, wait } = serverOf((s) => saleOf(s, 1874, 1));
-  const { halls } = make();
+  const { feed, halls, told } = make();
   const read = (times: number, over: Partial<MhRoom> = {}) => {
     for (let i = 0; i < times; i++) {
       wait(halls, 10 * SEC);
       halls.opened([room(1874, 0, 1, over)]);
     }
   };
+  const still = () => halls.now()[0]!.still ?? null;
+  const after = (ms: number) => new Date(START + 10 * MIN + ms).toISOString();
   try {
     halls.opened([room(1874, 0, 1)]);
-    read(35);
-    assert.deepEqual(at(halls.now()), [[1874, 14, 1, 10]]);
-    read(12);
-    assert.deepEqual(at(halls.now()), [[1874, 14, 1, 'lost']]);
-    assert.notEqual(halls.ahead()[0]!.empty, null, 'nothing says where it stands');
-    read(60, { paused: true });
-    assert.deepEqual([at(halls.now()), halls.now()[0]!.pause], [[[1874, 14, 1, 10]], { prayer: false, until: null }]);
+    read(36);
+    assert.deepEqual([at(halls.now()), still()], [[[1874, 14, 1, 10]], null]);
+    told.length = 0;
     read(1);
-    assert.equal(halls.now()[0]!.pause, null, 'it goes on');
+    assert.deepEqual([at(halls.now()), still()], [[[1874, 14, 1, 10]], after(0)]);
+    read(60);
+    assert.deepEqual([told.length, at(halls.now()), still()], [1, [[1874, 14, 1, 10]], after(0)], 'said once');
+    assert.deepEqual([halls.ahead()[0]!.empty, !!halls.ahead()[0]!.alone], [null, true], 'nobody is missing there');
+    // A bid on that car: the site hears it with the car, and that the hall goes on.
+    read(1, { bid: 12_500 });
+    assert.deepEqual([told.length, still(), saleAt(feed, 1).bid], [2, null, 12_500]);
+    // Somebody in the room says it at once, until that page has nothing more to say.
+    read(36, { bid: 12_500 });
+    assert.equal(still(), null);
+    read(1, { bid: 12_500 });
+    assert.equal(still(), after(98 * 10 * SEC));
+    halls.report('mh', [block(0, 0, { bid: 12_500 })], 'a', A);
+    assert.deepEqual([at(halls.now()), still()], [[[1874, 14, 1, 'at once']], null]);
+    read(6, { bid: 12_500 });
+    assert.equal(still(), null);
+    read(1, { bid: 12_500 });
+    assert.deepEqual([at(halls.now()), still()], [[[1874, 14, 1, 10]], after(98 * 10 * SEC)]);
+    // Its light turns green: that is a move too.
+    read(1, { bid: 12_500, green: true });
+    assert.equal(still(), null);
+    // A pause its house says is one; it is over: the hall has just moved.
+    read(60, { bid: 12_500, paused: true });
+    assert.deepEqual([at(halls.now()), halls.now()[0]!.pause, still()], [[[1874, 14, 1, 10]], { prayer: false, until: null }, null]);
+    read(1, { bid: 12_500 });
+    assert.deepEqual([halls.now()[0]!.pause, still()], [null, null]);
+    // That page is no longer read: where the sale stands is not known any more, nor whether it goes.
+    read(37, { bid: 12_500 });
+    assert.notEqual(still(), null);
+    wait(halls, 2 * MIN);
+    assert.deepEqual([at(halls.now()), still()], [[[1874, 14, 1, 'lost']], null]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a hall that stands still, its room left open: its sale is over all the same after its last car, or once no car of it waits', () => {
+  const { store, clock, make, wait } = serverOf((s) => {
+    saleOf(s, 1874, 1, { total: 21 });
+    saleOf(s, 1875, 51);
+  });
+  const { halls, log } = make();
+  const read = (times: number, n = 7) => {
+    for (let i = 0; i < times; i++) {
+      wait(halls, 10 * SEC);
+      halls.opened([room(1874, n, 1), room(1875, 1, 51)]);
+    }
+  };
+  const ended = () => log.filter((m) => m.includes('ended'));
+  try {
+    halls.opened([room(1874, 7, 1), room(1875, 1, 51)]);
+    // The other one is in the middle of its cars, but none of them waits, by the lists of its house: believed once nothing moves there.
+    read(3);
+    halls.turns(1875, 'over', new Date(clock.at).toISOString());
+    read(33);
+    assert.deepEqual([at(halls.now()), ended()], [[[1874, 21, 8, 10], [1875, 15, 52, 10]], []]);
+    read(2);
+    assert.deepEqual(at(halls.now()), [[1874, 21, 8, 10]]);
+    assert.match(ended().at(-1)!, /the mh sale 1875 ended by its lists/);
+    read(28);
+    assert.deepEqual(at(halls.now()), [[1874, 21, 8, 10]]);
+    read(1);
+    assert.deepEqual(halls.now(), []);
+    assert.equal(ended().at(-1), `halls: the mh sale 1874 ended with its run 21, last seen at ${new Date(START + 16 * MIN).toISOString()}`);
+    // The room stays open on its last car: the sale does not go on for that.
+    read(30);
+    assert.deepEqual(halls.now(), []);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a page that shows no room at all for a moment: no sale is over for that, unless it lasts', () => {
+  const { store, make, wait } = serverOf((s) => {
+    saleOf(s, 1874, 1);
+    saleOf(s, 1875, 51);
+  });
+  const { halls, log } = make();
+  const both = [room(1874, 0, 1), room(1875, 0, 51)];
+  const ended = () => log.filter((m) => m.includes('ended')).length;
+  try {
+    halls.opened(both);
+    for (let i = 0; i < 9; i++) {
+      wait(halls, 20 * SEC);
+      assert.equal(halls.opened([]), 20 * SEC, 'looked at again soon');
+    }
+    assert.deepEqual([halls.now().length, ended()], [2, 0]);
+    // It works again, and shows one of them: the other one counts from now on.
+    for (let i = 0; i < 2; i++) {
+      wait(halls, 20 * SEC);
+      halls.opened([both[1]!]);
+    }
+    assert.deepEqual([at(halls.now()).map(([sale]) => sale).sort(), ended()], [[1874, 1875], 0]);
+    wait(halls, 20 * SEC);
+    halls.opened([both[1]!]);
+    assert.deepEqual([at(halls.now()).map(([sale]) => sale), ended()], [[1875], 1]);
+    // None any more, for good.
+    for (let i = 0; i < 10; i++) {
+      wait(halls, 20 * SEC);
+      halls.opened([]);
+    }
+    assert.deepEqual([halls.now(), ended()], [[], 2]);
   } finally {
     halls.stop();
     store.close();

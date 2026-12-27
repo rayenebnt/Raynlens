@@ -85,6 +85,8 @@ export const EN_RUN = {
   'hb.lastNote': 'Seen in the hall when it came up',
   'hb.lost': 'Not followed right now',
   'hb.lostNote': 'Raynlens is not following this sale in its hall right now: the next cars are those of the planned order.',
+  'hb.still': 'Nothing moving since {time}',
+  'hb.stillNote': 'The hall is open, probably on a break: the rest shows here as soon as it resumes.',
   'hb.paused': 'Paused',
   'hb.pausedAt': 'Paused, resumes around {time}',
   'hb.pausePrayer': 'Prayer break.',
