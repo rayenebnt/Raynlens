@@ -69,23 +69,23 @@ export function readRooms(html: string): MhRoom[] | null {
 /** A room's number, short: its end is enough to tell it from another. */
 export const shortRoom = (room: string): string => `…${room.slice(-4)}`;
 
-const FACTS = ['new_index', 'is_live', 'actual_live', 'auction_status', 'auction_status_new', 'before_auction', 'is_paused', 'status', 'show_in_list', 'totalvehicles', 'completed_sequence', 'auction_date', 'auction_time', 'auction_actual_date', 'auction_actual_time', 'auction_end_date', 'auction_end_time', 'location_id', 'auction_type'];
+/** What the log tells of a room is what its page shows to everyone. Of anything else, no more than its name: whose bid, whose car, its
+ *  chassis number, the price its seller keeps to themselves… */
+const SHOWN = /^(?:new_index|run_number|run_no|lot_no|order|sequence|completed_sequence|index|bid_amount|current_bid|highest_bid|starting_bid|bid_starting|total_bids|bid_increment|totalvehicles|is_live|actual_live|is_in_live|auction_status|approval_status|vehicle_status|is_paused|pause_seconds|before_auction|status|year|make|model|location_id|auction_date|auction_time|auction_actual_date|auction_actual_time|auction_end_date|auction_end_time)$/;
 
-/** Where the numbers of rooms and cars stand in a page, for the log: under which names, and their ends. */
-export function numbersIn(html: string): string {
-  const ids = new Map<string, Set<string>>();
-  for (const [, key = '', id = ''] of dataOf(html).matchAll(/"([\w$-]{1,40})":"([0-9a-f]{24})"/g)) ids.set(key, (ids.get(key) ?? new Set()).add(id));
-  return [...ids].map(([key, set]) => `${key}×${set.size} (${[...set].slice(0, 4).map(shortRoom).join(' ')})`).join(', ');
+/** The names under which the page writes what it gives of a room, with the values of those SHOWN. */
+function namesIn(v: unknown, key = '', deep = 0): string {
+  if (Array.isArray(v)) return `[${v.length}${v.length && deep < 4 ? `: ${namesIn(v.at(-1), key, deep + 1)}` : ''}]`;
+  if (isObj(v)) return deep < 4 ? `{${Object.entries(v).map(([k, x]) => `${k} ${namesIn(x, k, deep + 1)}`).join(', ')}}` : '{…}';
+  if (v === null || typeof v === 'boolean') return String(v);
+  if (SHOWN.test(key)) return JSON.stringify(v).slice(0, 48);
+  return typeof v === 'string' ? `text(${v.length})` : typeof v;
 }
 
-/** How the page is written, for the log: the state of the sales it lists, and where the numbers of rooms stand; never a whole one. */
+/** How the page is written, for the log: what it gives of each room. */
 export function shapeOfRooms(html: string): string {
   const data = dataOf(html);
-  const where = numbersIn(html);
-  const sales = (listed(data) ?? []).slice(0, 4).map((a) => {
-    const facts = FACTS.flatMap((k) => (a[k] === undefined || a[k] === null || a[k] === '' ? [] : [`${k} ${String(a[k]).replace(/[0-9a-f]{24}/g, shortRoom).slice(0, 40)}`]));
-    return `${shortRoom(String(a._id ?? '?'))} {${facts.join(', ')}} of ${Object.keys(a).length} keys`;
-  });
+  const sales = (listed(data) ?? []).slice(0, 4).map((a) => `${shortRoom(String(a._id ?? '?'))} ${namesIn(a)}`).sort();
   const lists = [...data.matchAll(/"auctions":(.{1,12})/g)].map((m) => m[1]);
   return [
     `${html.length} characters`,
@@ -94,7 +94,6 @@ export function shapeOfRooms(html: string): string {
     CARD.test(html) ? 'shows cards' : '',
     lists.length ? `lists ${lists.join(' | ')}` : '',
     sales.length ? `sales: ${sales.join('; ')}` : '',
-    where ? `numbers: ${where}` : '',
   ]
     .filter(Boolean)
     .join(' · ');

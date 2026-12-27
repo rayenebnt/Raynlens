@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { numbersIn, readRooms, shapeOfRooms } from '../src/mhrooms.ts';
+import { readRooms, shapeOfRooms } from '../src/mhrooms.ts';
 
 /** Made-up numbers of rooms. */
 const A = 'a1b2'.repeat(6);
@@ -17,17 +17,16 @@ test('the page of the live rooms leads to the one that is open', () => {
 
 test('with several rooms open, the page lists them, with what it says of their sales', () => {
   const html = several(
-    { _id: A, new_index: 1874, auction_date: '2026-12-18', auction_time: '18:50', auction_actual_date: '2026-12-18', auction_actual_time: '18:45', actual_live: 1, auction_status: 1, location_id: 'Sharjah Al Sajaa Branch', auctioneer: 'SOMEONE' },
+    { _id: A, new_index: 1874, auction_date: '2026-12-18', auction_time: '18:50', auction_actual_date: '2026-12-18', auction_actual_time: '18:45', actual_live: 1, auction_status: 1, location_id: 'Sharjah Al Sajaa Branch', auctioneer: 'SOMEONE', last: { bid_amount: 8500, bid_by: B, vin_asterisk: 'SECRET-VIN', reserve_price: 39000, bids: [{ bid_amount: 8000, customer_id: 'SOMEONE' }] } },
     { _id: B, new_index: 1875, auction_date: '2026-12-18', auction_time: '17:00', is_live: 1, location_id: null },
   );
   assert.deepEqual(readRooms(html), [
     { room: A, numbers: [1874], at: ['2026-12-18T14:45:00.000Z', '2026-12-18T14:50:00.000Z'], place: 'Sharjah Al Sajaa Branch' },
     { room: B, numbers: [1875], at: ['2026-12-18T13:00:00.000Z'], place: null },
   ]);
-  // The log tells how the page is written, never a whole number, nor who calls the sale.
-  assert.match(shapeOfRooms(html), /…a1b2 \{new_index 1874, .*location_id Sharjah Al Sajaa Branch/);
-  assert.doesNotMatch(shapeOfRooms(html), new RegExp(`${A}|${B}|SOMEONE`));
-  assert.equal(numbersIn(html), '_id×2 (…a1b2 …c3d4)');
+  // The log tells how the page is written, and what it shows to everyone: never who calls the sale or bids, nor what a seller hopes for.
+  assert.match(shapeOfRooms(html), /…a1b2 \{_id text\(24\), new_index 1874, .*location_id "Sharjah Al Sajaa Branch", auctioneer text\(7\), last \{bid_amount 8500, bid_by text\(24\), .*bids \[1: \{bid_amount 8000, /);
+  assert.doesNotMatch(shapeOfRooms(html), new RegExp(`${A}|${B}|SOMEONE|SECRET|39000`));
 });
 
 test('no room is open when the page says so, or shows the sales to come; another page says nothing', () => {

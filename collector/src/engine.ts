@@ -13,7 +13,7 @@ import { startLive } from './live.ts';
 import type { Live } from './live.ts';
 import { getText } from './http.ts';
 import { dubaiDay, listsDue, MH_BASE, mhSaleOver, pullMarhaba as readMarhaba, readSale, stillWaiting } from './marhaba.ts';
-import { numbersIn, readRooms, shapeOfRooms, shortRoom } from './mhrooms.ts';
+import { readRooms, shapeOfRooms, shortRoom } from './mhrooms.ts';
 import type { MhPull } from './marhaba.ts';
 import { turnsDue } from './mhturns.ts';
 import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
@@ -456,7 +456,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     const kept = store.mhSales().find((s) => s.id === id);
     if (!kept?.startsAt || Date.parse(kept.startsAt) > Date.now() + MH_ROOMS_BEFORE_MS) return;
     const { startsAt, endsAt, total, live } = readSale(id, html);
-    const said = `room ${live ? 'open' : 'not said open'}, ${total ?? '?'} cars, from ${startsAt ?? '?'} to ${endsAt ?? '?'} · numbers: ${numbersIn(html)}`;
+    const said = `room ${live ? 'open' : 'not said open'}, ${total ?? '?'} cars, from ${startsAt ?? '?'} to ${endsAt ?? '?'}`;
     if (mhSalePages.get(id) === said) return;
     mhSalePages.set(id, said);
     say(`marhaba: the page of sale ${id}: ${said}`);
@@ -478,10 +478,12 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         const html = (await getText(`${MH_BASE}/auctions/live/join`)).data ?? '';
         const rooms = readRooms(html);
         const known = new Map([...store.hallRooms('mh')].map(([sale, room]) => [room, sale]));
-        const said = rooms ? rooms.map((r) => `${shortRoom(r.room)}${known.has(r.room) ? ` (sale ${known.get(r.room)})` : ''}`).join(' ') : '?';
+        const open = rooms ? rooms.map((r) => `${shortRoom(r.room)}${known.has(r.room) ? ` (sale ${known.get(r.room)})` : ''}`).sort().join(' ') : '?';
+        const shape = shapeOfRooms(html);
+        const said = `${open} · ${shape.replace(/^\d+ characters/, '')}`;
         if (said === mhRoomsSaid) return;
         mhRoomsSaid = said;
-        say(`marhaba: its live rooms open now: ${said || 'none'}, for the sales ${due.map((s) => s.id).join(' ')} · the page: ${shapeOfRooms(html)}`);
+        say(`marhaba: its live rooms open now: ${open || 'none'}, for the sales ${due.map((s) => s.id).join(' ')} · the page: ${shape}`);
       } catch (err) {
         mhFailed(err);
       } finally {
