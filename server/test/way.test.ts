@@ -75,6 +75,7 @@ test('the cars of a list of Al Qaryah go to the sale its data name: its day, its
   const said = { at: '2027-01-14T13:15:00.000Z', place: 'ACA - Ind 2' };
   assert.deepEqual(saleListed(listed([first, one()], [car])), said);
   assert.deepEqual(saleListed(listed([one({ auctionTime: null }), first])), said, 'its day gives the hour too');
+  assert.deepEqual(saleListed(listed([one({ auctionDate: '2027-01-14T09:00:00.000Z' })])), said, 'its own hour comes first');
   assert.deepEqual(saleListed(listed([one({ branchName: 'Somewhere else' })])), { ...said, place: null });
   // Its hour is not filled yet, its day is written another way, it is not among the sales, or these are not the data of a list: not said.
   for (const data of [

@@ -1211,7 +1211,8 @@ export function createHalls({
    * follows is about to come up. One answer, the same for all who ask: each browser finds its reader's cars there by itself, and the
    * server is not told which ones they are. A sale under way whose room nobody has open is there too, and so is one of its lanes while
    * somebody follows another: for them to know that no alert can come of it, and for the rooms that open by themselves
-   * (../../prototype/src/extension/opener.ts).
+   * (../../prototype/src/extension/opener.ts). Not one of Al Qaryah's where nobody is and no car is to come any more: there is
+   * nothing left to see there, when Marhaba's page then says that the sale is over.
    */
   function ahead(): HallAhead[] {
     const t = now();
@@ -1234,7 +1235,6 @@ export function createHalls({
             ? lanesIn(house, sale, cars)
                 .filter((l) => !lanes.some((x) => x.lane === l.lane))
                 .map((l) => unseen(l.lane, cars.filter((c) => inLane({ lane: c.sale.lane ?? null, run: c.sale.run }, l))))
-                .filter((h) => h.left.length > 0)
             : [];
         const seen = lanes
           .filter((x) => x.over > t && x.ended === null)
@@ -1264,7 +1264,7 @@ export function createHalls({
               left: turns.flatMap(({ l, n }) => (n > 0 ? [l.id] : [])),
             };
           });
-        return [...seen, ...others].sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''));
+        return [...seen, ...others].filter((h) => house === 'mh' || h.empty === null || h.left.length > 0).sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''));
       }),
     );
   }

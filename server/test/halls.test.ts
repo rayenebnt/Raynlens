@@ -441,6 +441,52 @@ test('a lane nobody has opened is told while the other one is followed, with the
   }
 });
 
+test('a hall that goes before its hour: its other lane is not told yet', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(twoLanes(), BEFORE), START - 10 * MIN);
+  const { halls } = make();
+  for (const run of [1, 2, 3]) {
+    halls.report('aq', [onA(run)], 'a');
+    clock.at += 20_000;
+  }
+  assert.deepEqual(halls.ahead().map((h) => [h.lane, h.empty]), [['a', null]]);
+  halls.stop();
+  store.close();
+});
+
+test('a lane whose cars have all been up is not told once nobody is there: no room is opened for it', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars(twoLanes(), BEFORE));
+  const first = make();
+  const rooms = (halls: ReturnType<typeof createHalls>) => halls.ahead().map((h) => [h.lane, h.empty === null, h.left.length]);
+  for (const run of [41, 42, 43, 44, 45, 46, 47, 48]) {
+    first.halls.report('aq', [onB(run)], 'a');
+    clock.at += 20_000;
+  }
+  assert.deepEqual(rooms(first.halls), [['a', false, 8], ['b', true, 0]]);
+  // Everybody left as its last car was up: the server cannot tell that the lane is over.
+  quiet(clock, first.halls, 2 * MIN);
+  assert.deepEqual(rooms(first.halls), [['a', false, 8]]);
+  first.halls.stop();
+  // The server starts again, and somebody opens the other lane.
+  const { halls } = make();
+  halls.report('aq', [onA(1)], 'a');
+  assert.deepEqual(rooms(halls), [['a', true, 7]]);
+  halls.stop();
+  store.close();
+});
+
+test('a sale of Marhaba left as its last car was up is still told: its page says whether it is over', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls } = make();
+  halls.report('mh', [block(14, 'NISSAN ROGUE', 2016, 0, { next: [2], whole: true })], 'a');
+  clock.at += 30_000;
+  halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 0, { next: [], whole: true })], 'a');
+  quiet(clock, halls, 2 * MIN);
+  const [h] = halls.ahead();
+  assert.deepEqual([h?.empty === null, h?.left], [false, []]);
+  halls.stop();
+  store.close();
+});
+
 test('a room that does not say its lane may be that of any: no other one is told', () => {
   const { store, make } = hallOf((s) => s.keepAqCars(twoLanes(), BEFORE));
   const { halls } = make();
