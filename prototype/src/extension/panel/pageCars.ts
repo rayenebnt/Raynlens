@@ -1,25 +1,26 @@
 /// <reference types="chrome" />
-// The cars of Al Qaryah and PLC Auction in the panel: those the worker had estimated on the pages open in this session
+// The cars of Al Qaryah, PLC Auction and Copart in the panel: those the worker had estimated on the pages open in this session
 // (estimates.ts). Once its sale is known, a car is in the data too, a moment later (not those PLC Auction sells for Emirates
-// Auction or at a fixed price); the others are only known here, so none of the panel's lists of the sales, nor what the
-// reader follows, holds one.
+// Auction or at a fixed price, nor any of Copart's); the others are only known here, so none of the panel's lists of the sales,
+// nor what the reader follows, holds one.
 
 import { createContext, useContext, useEffect, useState } from 'react';
 import { AQ_STORE } from '../aq-store';
 import { PL_STORE } from '../pl-store';
+import { CP_STORE } from '../cp-store';
 import { lotsKept } from '../estimates';
 import { NO_SHEETS } from '../lite';
 import { CAR_BY_ID, carOf, type Car } from '../../lib/data';
 
 type Cars = ReadonlyMap<string, Car>;
 const NONE: Cars = new Map();
-const STORES = [AQ_STORE, PL_STORE];
+const STORES = [AQ_STORE, PL_STORE, CP_STORE];
 
-/** The estimated cars, by key (aq-<lot number>, pl-<number>), kept current as pages are opened. */
+/** The estimated cars, by key (aq-<lot number>, pl-<number>, cp-<lot number>), kept current as pages are opened. */
 export function usePageCars(): Cars {
   const [cars, setCars] = useState<Cars>(NONE);
   useEffect(() => {
-    // Every car of the two stores, again at each change of either: by its key, of one house each.
+    // Every car of these stores, again at each change of one of them: by its key, of one house each.
     const kept: Record<string, Car[]> = {};
     const take = (values: Record<string, unknown>) => {
       for (const [store, v] of Object.entries(values)) kept[store] = lotsKept(v).map((l) => carOf(l, NO_SHEETS));

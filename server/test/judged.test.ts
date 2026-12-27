@@ -1,0 +1,113 @@
+// What a car of a live sale is judged at before the sale and during it, and what the site and the extension then say of it
+// (prototype/src/lib/car.ts); and how both show a car of Copart sold as a total loss (collector copart.ts), from the server's
+// view of it.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { indexListings } from '../../collector/src/compare.ts';
+import { cpCarOf } from '../../collector/src/copart.ts';
+import type { ResaleListing } from '../../collector/src/resale.ts';
+import { cpLotView, repairBookOf } from '../../collector/src/view.ts';
+import { carOf, checks, declares, isAbout, isRough, isValued, judgedIn, repairsSay, sayOf, usOverKey, watchOuts, winKeyOf } from '../../prototype/src/lib/car.ts';
+import { ALONE } from '../src/feed.ts';
+
+const NOW = Date.parse('2027-01-15T08:00:00.000Z');
+/** A Monday sale, at 17:00 in the Emirates. */
+const MON = '2027-01-18T13:00:00.000Z';
+
+const listing = (i: number): ResaleListing => ({
+  source: 'cars24',
+  id: `c${i}`,
+  make: 'TOYOTA',
+  model: 'COROLLA',
+  year: 2020,
+  variant: null,
+  fuel: 'Petrol',
+  km: 80_000 + i * 137,
+  price: 50_000,
+  priceBefore: null,
+  specs: 'gcc',
+  city: 'Dubai',
+  siteStatus: 'AVAILABLE',
+  url: `https://example.com/c${i}`,
+  image: null,
+});
+const index = indexListings([1, 2, 3, 4, 5, 6, 7, 8].map(listing), null, new Date(NOW));
+const book = repairBookOf(new Map(), []);
+
+/** A made-up car of Copart, one an insurer gave up unless told otherwise, as the site's rules take it from the server. */
+function car(over: Record<string, unknown> = {}) {
+  const sent = {
+    lot: 12345678,
+    name: '2020 TOYOTA COROLLA',
+    km: 80_000,
+    category: 'M',
+    note: 'INSURANCE FULL TITLE-DUBAI',
+    keys: true,
+    damage: ['FRONT END'],
+    state: ['Run and Drive'],
+    vat: true,
+    bid: 9_000,
+    at: MON,
+    place: 'DUBAI INDUSTRIAL CITY - DUBAI',
+    photos: 12,
+    page: true,
+    ...over,
+  };
+  const view = cpLotView(cpCarOf(sent, NOW)!, index, book, new Date(NOW))!;
+  return carOf({ ...view, photo: null, status: 'open' }, ALONE);
+}
+
+test('a car of a live sale is judged at its starting price, then at the best online bid, then at the bid in the hall', () => {
+  assert.equal(judgedIn(null), null);
+  assert.equal(judgedIn({ start: 9_000, prebid: null, bid: null }), 'before');
+  // An online bid counts once it reaches the starting price, or when there is none.
+  assert.equal(judgedIn({ start: 9_000, prebid: 8_500, bid: null }), 'before');
+  assert.equal(judgedIn({ start: 9_000, prebid: 9_000, bid: null }), 'online');
+  assert.equal(judgedIn({ start: null, prebid: 9_000, bid: null }), 'online');
+  assert.equal(judgedIn({ start: null, prebid: null, bid: null }), 'before');
+  // Nobody has bid on it yet, but it is on the block.
+  assert.equal(judgedIn({ start: 9_000, prebid: 9_500, bid: 0 }), 'block');
+});
+
+test('what is said of it names what it is judged at', () => {
+  const said = (at: Parameters<typeof sayOf>[3]) =>
+    [sayOf('good', 9_000, 12_000, at, 'report'), sayOf('thin', 9_000, 12_000, at, 'report'), sayOf('over', 15_000, 12_000, at, 'report'), sayOf('early', 9_000, 12_000, at, 'report')].map((s) => s.key);
+  assert.deepEqual(said('before'), ['say.goodHall', 'say.thinHall', 'say.overHall', 'say.earlyHall']);
+  assert.deepEqual(said('online'), ['say.goodOnline', 'say.thinOnline', 'say.overOnline', 'say.earlyOnline']);
+  assert.deepEqual(said('block'), ['say.good', 'say.thin', 'say.over', 'say.earlyBlock']);
+  assert.deepEqual(said(null), ['say.good', 'say.thin', 'say.over', 'say.early']);
+  // How far under or above the max bid it stands, and whether to stop there.
+  assert.deepEqual([sayOf('thin', 9_000, 12_000, 'online', 'report').aed, sayOf('over', 15_000, 12_000, 'online', 'report')], [3_000, { key: 'say.overOnline', aed: 3_000, stop: true }]);
+  // Once the sale is over, whatever the advice was.
+  assert.equal(sayOf('over', 15_000, 12_000, 'online', 'report', true).key, 'say.endedOnline');
+  assert.deepEqual([usOverKey(false, 'before'), usOverKey(false, 'online'), usOverKey(undefined, 'block'), usOverKey(undefined, null), usOverKey(true, null)], ['us.overHall', 'us.overOnline', 'us.over', 'us.over', 'pl.usOver']);
+});
+
+test('a car of Copart sold as a total loss: its figures are rough ones, and it says so', () => {
+  const c = car();
+  assert.ok(isValued(c));
+  const repairs = c.details?.repairs;
+  assert.deepEqual([c.resale, c.conf, c.repairs?.cost, c.repairs?.totalled], [50_000, 'low', 25_000, 'half']);
+  assert.deepEqual([isRough(c.repairs), isAbout(c), declares(c), winKeyOf(c)], [true, true, true, 'cp']);
+  assert.equal(repairs && repairsSay(repairs), 'tc.repHalf');
+  // Never a good deal: nothing says for sure what it takes, nor what it sells for once repaired.
+  assert.notEqual(c.band, 'good');
+  assert.equal(judgedIn(c.hall), 'online');
+  const keys = watchOuts(c).map((w) => w.key);
+  assert.ok(keys.includes('totalled') && !keys.includes('noReport') && !keys.includes('accident'), keys.join());
+  assert.deepEqual(checks(c), ['keys', 'runs']);
+});
+
+test('one a court sells is valued as any other car, and one with no bid yet has only a bid to make', () => {
+  const c = car({ category: 'Q', note: 'COURT-BANK VEHICLE', damage: [], vat: false });
+  assert.ok(isValued(c));
+  assert.deepEqual([c.resale, c.repairs?.totalled, isRough(c.repairs), isAbout(c)], [50_000, undefined, false, false]);
+  assert.ok(!watchOuts(c).some((w) => w.key === 'totalled'));
+  const none = car({ bid: 0 });
+  assert.deepEqual([none.bid, judgedIn(none.hall), isValued(none)], [0, 'before', false]);
+});
+
+test('a flood or an engine that does not start, declared by the house, is told', () => {
+  assert.ok(watchOuts(car({ damage: ['WATER/FLOOD'] })).some((w) => w.key === 'flood' && w.level === 'risky'));
+  assert.ok(watchOuts(car({ keys: false })).some((w) => w.key === 'noKeys'));
+});

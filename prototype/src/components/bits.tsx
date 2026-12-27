@@ -5,9 +5,9 @@ import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
-import { hallOver, isAbout, isSold, maxBidOf, repairsAlone, resultOf, type Outcome } from '../lib/car';
+import { hallOver, isAbout, isRough, isSold, maxBidOf, repairsAlone, resultOf, type Outcome } from '../lib/car';
 import { hallNow, pauseNow, placeOf, SOON_CARS, useHalls } from '../lib/halls';
-import { bandName, HOUSE_MARK, houseName, OUTCOME_BAND, pastEndText } from '../lib/house';
+import { bandName, HOUSE_MARK, houseName, inHall, OUTCOME_BAND, pastEndText } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
@@ -341,7 +341,7 @@ export function RepairsAlone({ car, className }: { car: Car; className?: string 
     <span className={cx('num', className)}>
       <Tpl
         text={t(others !== null ? 'vt.repOthers' : 'vt.rep')}
-        parts={{ aed: <Hide>{(r.basis === 'typical' ? '\u2248\u00a0' : '') + f.aed(others ?? r.cost)}</Hide> }}
+        parts={{ aed: <Hide>{(isRough(r) ? '\u2248\u00a0' : '') + f.aed(others ?? r.cost)}</Hide> }}
       />
     </span>
   );
@@ -455,9 +455,9 @@ export function HallTime({ hall, className }: { hall: Hall; className?: string }
 }
 
 /** How the car's house sells it: online, or in the hall and online at once (`short`: for a narrow column). */
-export function SaleWay({ car, short = false }: { car: Pick<Car, 'hall'>; short?: boolean }) {
+export function SaleWay({ car, short = false }: { car: Pick<Car, 'house'>; short?: boolean }) {
   const { t } = useApp();
-  return <>{t(car.hall ? (short ? 'h.hallShort' : 'h.hall') : 'h.online')}</>;
+  return <>{t(inHall(car.house) ? (short ? 'h.hallShort' : 'h.hall') : 'h.online')}</>;
 }
 
 /**

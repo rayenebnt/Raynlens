@@ -174,6 +174,8 @@ Le bas de la fourchette correspond à la réparation la plus simple ou aux pièc
 
 **Les lots sans rapport** reçoivent les réparations typiques des voitures inspectées de la même catégorie et de la même tranche d'âge : la médiane de chaque groupe, avec la moitié centrale comme fourchette. S'il y a moins de 12 voitures dans la tranche, on prend toute la catégorie, puis toutes les voitures. L'analyse le dit, et conseille de voir la voiture.
 
+**Une voiture vendue comme perte totale** (les voitures sinistrées de Copart) n'a pas de rapport, et ses dommages déclarés disent où elle a été touchée, pas jusqu'où. Aux Émirats, la police d'assurance automobile unifiée dit une voiture perdue quand la réparer coûte plus de [50 % de sa valeur](https://rulebook.centralbank.ae/node/3013) : ses réparations comptent donc pour la moitié de sa valeur, ou pour ce que demandent ses dommages déclarés quand c'est plus (`totalLoss`, dans `src/repairs.ts`). C'est un ordre de grandeur prudent, et non un devis : la confiance est faible.
+
 ## Ce qu'il ne garde pas
 
 Le canal en direct indique aussi l'appareil et le pays de chaque enchérisseur. Le collecteur ne le garde jamais.

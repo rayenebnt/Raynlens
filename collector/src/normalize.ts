@@ -25,6 +25,7 @@ export interface FeeTier {
   /** Sale prices from min to max (AED, both included); max null means "and above". */
   min: number;
   max: number | null;
+  /** AED, a share of the price in percent, or one on top of the other. */
   fee: number | null;
   percent: number | null;
 }

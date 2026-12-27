@@ -1,5 +1,6 @@
 import { AQ_CARS } from '../extension/aq';
 import { AW_CARS } from '../extension/aw';
+import { CP_CARS } from '../extension/cp';
 import { EA_MOTORS } from '../extension/ea';
 import { MH_CARS } from '../extension/mh';
 import { PL_CARS } from '../extension/pl';
@@ -14,7 +15,7 @@ import { Icon } from './bits';
 // page has no address to give leads to its house's list.
 
 /** Each house's own list of its cars, on its site. */
-export const HOUSE_CARS: Record<House, string> = { ea: EA_MOTORS, mh: MH_CARS, aw: AW_CARS, aq: AQ_CARS, pl: PL_CARS };
+export const HOUSE_CARS: Record<House, string> = { ea: EA_MOTORS, mh: MH_CARS, aw: AW_CARS, aq: AQ_CARS, pl: PL_CARS, cp: CP_CARS };
 
 /** What the way to a car's page says: the auction itself online, its listing for a car of a hall, else its house's cars. */
 const wordsOf = (c: Pick<Car, 'house' | 'url' | 'hall'>) => (listOnly(c) ? 'h.listOn' : c.hall ? 'h.seeOn' : 'h.bidOn');

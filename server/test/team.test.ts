@@ -117,6 +117,13 @@ test('the cars any reader has valued are answered, and kept from the team only',
     assert.deepEqual((await s.call('estimate', { cars }, team))[1].photos, []);
     assert.deepEqual((await s.call('estimate', { house: 'pl', cars: [plCar()] }, team))[1].wants, [41_012_345_678]);
     assert.deepEqual(known().sort((a, b) => a - b), [900001, 900002, 41_012_345_678]);
+    // Copart's are valued for whoever asks, and never kept: not even from the team.
+    const cp = { house: 'cp', cars: [{ lot: 70000001, name: '2020 EXAMPLE CAR', km: 50_000, category: 'Q', damage: [], bid: 1_000, page: true }] };
+    for (const headers of [{}, team]) {
+      const [is, said] = await s.call('estimate', cp, headers);
+      assert.deepEqual([is, (said.lots as { house: string; id: number }[]).map((l) => [l.house, l.id]), Object.keys(said)], [200, [['cp', 70000001]], ['lots']]);
+    }
+    assert.equal(known().length, 3);
   } finally {
     await s.close();
   }

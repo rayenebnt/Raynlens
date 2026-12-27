@@ -5,6 +5,7 @@ import type { Result } from '../lib/outcome';
 import type { AdSeen, AdsPage } from './ads';
 import type { AqCalendar, AqRoom } from './aq-days';
 import type { AqSeen } from './aq-read';
+import type { CpSeen } from './cp-read';
 import type { EndSaid, HallBlock } from './hall';
 import type { PlSeen } from './pl-read';
 import type { Category } from './remembered';
@@ -30,9 +31,10 @@ export interface Block {
  *  starting price; a PLC Auction car's is pl-<number>, its bid (in dollars there) or its fixed price. A Marhaba sale's page
  *  (/auctions/live/<id>) is a 'sale': the cars it shows, and the car on the block when it says. A house's live room is a
  *  'room': each sale under way on it, and whether the browser translates the page (its text may then stop following the
- *  sale). `abroad`: a car or a sale outside the Emirates, which Raynlens leaves alone: PLC Auction's cars of other
+ *  sale). `abroad`: a car or a sale outside the Emirates, which Raynlens leaves alone: PLC Auction's and Copart's cars of other
  *  countries, Marhaba's sales in Oman, priced in rials. PLC Auction's addresses are given without the chassis number they
- *  may hold (pl.ts plShort). Al Qaryah's calendar is a 'calendar' (CalendarPage). */
+ *  may hold (pl.ts plShort). A Copart car's id is cp-<lot>, its bid the best one placed online; `unread`: its cars show there in
+ *  another language than English, which Raynlens does not read (cp-read.ts). Al Qaryah's calendar is a 'calendar' (CalendarPage). */
 export type PageInfo =
   | { kind: 'lot'; url: string; id: string; bid: number | null; bids: number | null; abroad?: true }
   | { kind: 'list'; url: string; lots: { id: string; bid: number | null }[] }
@@ -40,7 +42,7 @@ export type PageInfo =
   | { kind: 'room'; url: string; rooms: Room[]; translated: boolean; lots: { id: string; bid: number | null }[] }
   | AdsPage
   | CalendarPage
-  | { kind: 'other'; url: string; abroad?: true };
+  | { kind: 'other'; url: string; abroad?: true; unread?: true };
 
 /** Al Qaryah's calendar, and what became of it: being read (and sent), on the Raynlens site (`kept`), waiting for the server,
  *  which does not answer (`down`) or no longer takes this version of the extension (`key`), or not a calendar Raynlens knows
@@ -65,7 +67,7 @@ export function askOf(v: unknown): (PanelAsk & { at: number }) | null {
   const a = v as { kind?: unknown; car?: unknown; at?: unknown };
   if (typeof a.at !== 'number' || !Number.isFinite(a.at)) return null;
   if (a.kind === 'bought') return { kind: 'bought', at: a.at };
-  if (a.kind === 'won' && typeof a.car === 'string' && /^(?:(?:mh|aw|aq|pl)-)?\d+$/.test(a.car)) return { kind: 'won', car: a.car, at: a.at };
+  if (a.kind === 'won' && typeof a.car === 'string' && /^(?:(?:mh|aw|aq|pl|cp)-)?\d+$/.test(a.car)) return { kind: 'won', car: a.car, at: a.at };
   return null;
 }
 
@@ -88,8 +90,10 @@ export type Message =
   /** The same for these cars of PLC Auction (pl-store.ts). `photos`: the addresses the page shows their photos from, by the
    *  car's name there; the worker alone uses them (pl-photos.ts), the server is not told of them. */
   | { type: 'rl:estimate'; house: 'pl'; cars: PlSeen[]; photos: Record<string, string> }
-  /** Panel → content script: open the page of this car of Al Qaryah or PLC Auction, from its card: the card has no address,
-   *  or one with the chassis number. */
+  /** The same for these cars of Copart (cp-store.ts): the server keeps none of them. */
+  | { type: 'rl:estimate'; house: 'cp'; cars: CpSeen[] }
+  /** Panel → content script: open the page of this car of Al Qaryah, PLC Auction or Copart, from its card or its row: the first has
+   *  no address, the second may have one with the chassis number. */
   | { type: 'rl:open-card'; id: string }
   /** Content script → worker: the car on the block of each sale the live room shows, its highest bid and the hall's light (hall.ts),
    *  which the worker tells the Raynlens server from the team's browsers only (dev.ts), as all that follows down to `rl:calendar`.

@@ -88,18 +88,18 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
             )}
           </nav>
           <p className="kicker m-only">
-            <span className="lbl">{sale ? `${houseName(sale.house, t)} · ${date}` : say('sale.kickerAll', { ea: 'sale.kicker', mh: 'sale.kickerMh', aw: 'sale.kickerAw', aq: 'sale.kickerAq', pl: 'sale.kickerPl' })}</span>
+            <span className="lbl">{sale ? `${houseName(sale.house, t)} · ${date}` : say('sale.kickerAll', { ea: 'sale.kicker', mh: 'sale.kickerMh', aw: 'sale.kickerAw', aq: 'sale.kickerAq', pl: 'sale.kickerPl', cp: 'sale.kickerCp' })}</span>
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           <h1 id="page-title" tabIndex={-1}>
-            {say('sale.nameAll', { ea: 'sale.name', mh: 'sale.nameMh', aw: 'sale.nameAw', aq: 'sale.nameMh', pl: 'sale.nameAw' })}
+            {say('sale.nameAll', { ea: 'sale.name', mh: 'sale.nameMh', aw: 'sale.nameAw', aq: 'sale.nameMh', pl: 'sale.nameAw', cp: 'sale.nameAw' })}
           </h1>
           {/* One house: how its bids are made, plainly (online; or in person in the hall, and online). */}
           {one && (
             <WayTags hall={inHall(one)} className="shead__ways" />
           )}
           <p className="shead__meta d-only">
-            {say('sale.metaAll', { ea: 'sale.meta', mh: 'sale.metaMh', aw: 'sale.metaAw', aq: 'sale.metaAq', pl: 'sale.metaPl' })}
+            {say('sale.metaAll', { ea: 'sale.meta', mh: 'sale.metaMh', aw: 'sale.metaAw', aq: 'sale.metaAq', pl: 'sale.metaPl', cp: 'sale.metaCp' })}
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           {/* A sale that is over: nothing arrives for it any more. */}

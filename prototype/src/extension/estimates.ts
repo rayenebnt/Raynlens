@@ -1,8 +1,9 @@
 /// <reference types="chrome" />
-// What the cars read on the visitor's pages are worth, at the houses whose sites let no program in (Al Qaryah, PLC Auction):
-// asked of the Raynlens server by the worker, a page of cars at a time. The answers are kept for the browser's session only,
-// where the side panel finds them too. The server is sent the facts of the cars (aq-read.ts, pl-read.ts), never anything of
-// the visitor. It keeps them for its site when they come with the team's code (dev.ts), and then says which photos it has.
+// What the cars read on the visitor's pages are worth, at the houses whose sites let no program in (Al Qaryah, PLC Auction,
+// Copart): asked of the Raynlens server by the worker, a page of cars at a time. The answers are kept for the browser's session
+// only, where the side panel finds them too. The server is sent the facts of the cars (aq-read.ts, pl-read.ts, cp-read.ts), never
+// anything of the visitor. It keeps those of Al Qaryah and PLC Auction for its site when they come with the team's code (dev.ts),
+// and then says which photos it has.
 
 import { accountNow } from './account-now';
 import { devHeaders } from './dev';
@@ -61,7 +62,7 @@ export function lotsKept(v: unknown): SnapshotLot[] {
 const FRESH_MS = 10 * 60_000;
 /** Cars kept, at most: a few sales. */
 const KEEP = 900;
-/** As many as the server takes at once (collector/src/alqaryah.ts AQ_MAX_CARS, plc.ts PL_MAX_CARS). */
+/** As many as the server takes at once (collector/src/alqaryah.ts AQ_MAX_CARS, plc.ts PL_MAX_CARS, copart.ts CP_MAX_CARS). */
 const AT_ONCE = 150;
 
 /** What the server answers: the cars as lots, and which of them its site has a photo of, or wants one of (their numbers). */

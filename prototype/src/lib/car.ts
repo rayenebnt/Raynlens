@@ -322,10 +322,11 @@ export const maxBidOf = (c: Car): number | null => stopAt(c) ?? (isNoBid(c) ? c.
 /** What a list gives in place of the max bid of a car that cannot have one, without a resale value: its repairs, which are
  *  known all the same. Null for any other car, and for one whose heavy damage no repair price covers. */
 export const repairsAlone = (c: Car): Car['repairs'] => (hasAnalysis(c) || heavyOf(c).length ? null : c.repairs);
-/** That bid is one more or less: a forecast; or that of a car of Al Qaryah or PLC Auction known from its card alone, as its page
- *  declares its damage: typical repairs are counted until it is opened. */
+/** That bid is one more or less: a forecast; that of a car of Al Qaryah, PLC Auction or Copart known from its card alone, as its page
+ *  declares its damage: typical repairs are counted until it is opened; or that of a car sold as a total loss, whose repairs are a
+ *  rule of thumb. */
 export const isAbout = (c: Pick<Car, 'forecast' | 'house' | 'repairs'>): boolean =>
-  !!c.forecast || (byPages(c.house) && c.repairs?.basis === 'typical');
+  !!c.forecast || !!c.repairs?.totalled || (byPages(c.house) && c.repairs?.basis === 'typical');
 /** The server left the car's figures out: whatever the plan says here, there is nothing to show. */
 export const figuresOut = (c: Pick<Car, 'pub' | 'usual'>) => c.pub?.hidden === true || c.usual?.hidden === true;
 /**
@@ -708,14 +709,17 @@ export const byEarly = (a: Car, b: Car) => Number(isEarly(a)) - Number(isEarly(b
  *  and the others, told apart. */
 export const repairGroups = <T extends { other?: true }>(lines: T[]) => ({ test: lines.filter((l) => !l.other), others: lines.filter((l) => l.other) });
 
+/** What the repairs come to is one more or less (« ≈ »): those cars like it needed, or a share of the value of a car sold as a total loss. */
+export const isRough = (r: Pick<Repairs, 'basis' | 'totalled'> | null | undefined): boolean => r?.basis === 'typical' || !!r?.totalled;
+
 /** Among the repairs counted, those a report is sure of: neither the diagnosis nor a point to check. */
 export const fixesOf = (r: Repairs) => repairGroups(r.lines).test.filter((l) => l.kind === 'fix' && l.op !== 'diagnosis').length;
 
 /** A car of PLC Auction that Emirates Auction sells: its key on the site is that lot's number alone (keyOf). */
 const ofEa = (c: Pick<Car, 'same'>) => c.same !== null && /^\d+$/.test(c.same);
-/** The house gives no inspection report: its page declares the car's damage and state itself (Marhaba, Al Qaryah, PLC Auction
- *  but for the cars of Emirates Auction, which come with what their own lot page says). */
-export const declares = (c: Pick<Car, 'house' | 'same'>) => c.house === 'mh' || c.house === 'aq' || (c.house === 'pl' && !ofEa(c));
+/** The house gives no inspection report: its page declares the car's damage and state itself (Marhaba, Al Qaryah, Copart; PLC
+ *  Auction but for the cars of Emirates Auction, which come with what their own lot page says). */
+export const declares = (c: Pick<Car, 'house' | 'same'>) => c.house === 'mh' || c.house === 'aq' || c.house === 'cp' || (c.house === 'pl' && !ofEa(c));
 /** The damage such a house declares that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
 export const heavyOf = (c: Pick<Car, 'house' | 'defects' | 'same'>) => (declares(c) ? c.defects : []);
 
@@ -733,6 +737,7 @@ export function kmWhyOf(c: Pick<Car, 'km' | 'keys' | 'flags'>): KmWhy {
 /** The sentence that says where the repairs counted come from: how many are sure, among how many; and whether the car has
  *  others, which are not counted. */
 export function repairsSay(r: Repairs) {
+  if (r.totalled) return r.totalled === 'half' ? 'tc.repHalf' : 'tc.repLeast';
   const fixes = fixesOf(r);
   const { test, others } = repairGroups(r.lines);
   if (r.basis === 'typical') return 'tc.repTypical';
@@ -798,8 +803,13 @@ export type SayKey =
   | 'say.overHall'
   | 'say.earlyHall'
   | 'say.earlyBlock'
+  | 'say.goodOnline'
+  | 'say.thinOnline'
+  | 'say.overOnline'
+  | 'say.earlyOnline'
   | 'say.ended'
   | 'say.endedHall'
+  | 'say.endedOnline'
   | 'pl.say.good'
   | 'pl.say.thin'
   | 'pl.say.atMax'
@@ -810,13 +820,27 @@ export type SayKey =
   | 'adv.lossRep'
   | 'adv.lossTyp';
 
-/** What a car of a live sale is judged at: its price before the sale (its bidding is still to come), or a bid in the hall. */
-export const judgedIn = (h: Pick<Hall, 'bid'> | null): 'before' | 'block' | null => (h === null ? null : h.bid === null ? 'before' : 'block');
+/** What a car of a live sale is judged at: its price before the sale, whose bidding is still to come, its starting price ('before') or
+ *  the best bid placed online ('online'); or a bid in the hall ('block'). */
+export type Judged = 'before' | 'online' | 'block';
+export const judgedIn = (h: Pick<Hall, 'bid' | 'prebid' | 'start'> | null): Judged | null =>
+  h === null ? null : h.bid !== null ? 'block' : h.prebid !== null && h.prebid >= (h.start ?? 0) ? 'online' : 'before';
+/** Above what a car usually goes for at auction (isPastUsual): its fixed price, or what it is judged at. */
+export const usOverKey = (fixed: boolean | undefined, at: Judged | null) =>
+  fixed ? 'pl.usOver' : at === 'before' ? 'us.overHall' : at === 'online' ? 'us.overOnline' : 'us.over';
+/** The sentences of an advice, by what the car is judged at. A bid of an online sale, or of the hall, is a current one. */
+const SAY = {
+  good: { before: 'say.goodHall', online: 'say.goodOnline', block: 'say.good', none: 'say.good' },
+  thin: { before: 'say.thinHall', online: 'say.thinOnline', block: 'say.thin', none: 'say.thin' },
+  over: { before: 'say.overHall', online: 'say.overOnline', block: 'say.over', none: 'say.over' },
+  early: { before: 'say.earlyHall', online: 'say.earlyOnline', block: 'say.earlyBlock', none: 'say.early' },
+  ended: { before: 'say.endedHall', online: 'say.endedOnline', block: 'say.ended', none: 'say.ended' },
+} as const satisfies Record<string, Record<Judged | 'none', SayKey>>;
 
 /**
  * The sentence for an advice, and the amount it says: the room left before the max bid, or how far above it the price
- * already is. A car of a live sale (`hall`, see judgedIn) is judged at its starting price before it: the bidding is still to
- * come, at the sale; then at the bid in the hall, which climbs in moments, not over hours. Once the sale is over (`over`),
+ * already is. A car of a live sale (`hall`, see judgedIn) is judged before it at its starting price, or the best online bid: the
+ * bidding is still to come, at the sale; then at the bid in the hall, which climbs in moments, not over hours. Once it is over (`over`),
  * nothing is left to do: the verdict was that of the last price seen. A car sold without an auction (`fixed`, PLC Auction):
  * its price is to take or to leave.
  */
@@ -824,27 +848,27 @@ export function sayOf(
   advice: Advice,
   bid: number,
   maxBid: number,
-  hall: 'before' | 'block' | null,
+  hall: Judged | null,
   repairs: Repairs['basis'] | null,
   over = false,
   fixed = false,
 ): { key: SayKey; aed: number; stop: boolean } {
-  const before = hall === 'before';
-  if (over) return { key: fixed ? 'pl.say.ended' : before ? 'say.endedHall' : 'say.ended', aed: 0, stop: false };
+  const at = hall ?? 'none';
+  if (over) return { key: fixed ? 'pl.say.ended' : SAY.ended[at], aed: 0, stop: false };
   const room = maxBid - bid;
   switch (advice) {
     case 'loss':
       return { key: repairs === 'report' ? 'adv.lossRep' : repairs === 'typical' ? 'adv.lossTyp' : 'adv.loss', aed: 0, stop: false };
     case 'over':
-      return { key: fixed ? 'pl.say.over' : before ? 'say.overHall' : 'say.over', aed: -room, stop: true };
+      return { key: fixed ? 'pl.say.over' : SAY.over[at], aed: -room, stop: true };
     case 'unsure':
       return { key: fixed ? 'pl.say.unsure' : 'say.unsure', aed: 0, stop: false };
     case 'early':
-      return { key: before ? 'say.earlyHall' : hall === 'block' ? 'say.earlyBlock' : 'say.early', aed: 0, stop: false };
+      return { key: SAY.early[at], aed: 0, stop: false };
     default:
       if (room <= 0) return { key: fixed ? 'pl.say.atMax' : 'say.atMax', aed: 0, stop: false };
       if (fixed) return { key: advice === 'good' ? 'pl.say.good' : 'pl.say.thin', aed: room, stop: false };
-      return { key: advice === 'good' ? (before ? 'say.goodHall' : 'say.good') : before ? 'say.thinHall' : 'say.thin', aed: room, stop: false };
+      return { key: SAY[advice][at], aed: room, stop: false };
   }
 }
 
@@ -856,18 +880,20 @@ export const SAID_ABOVE: ReadonlySet<WatchKey> = new Set(['over', 'early', 'conf
  *   ea      the highest bid at the close, once the seller accepts it; eaSure: this lot's page asks for no such approval
  *   hall    the highest bid once the hall's light is green; before that, the seller can refuse it (Marhaba, Al Qaryah)
  *   aw      the highest bid once Al Wataneya approves it
+ *   cp      the highest bid once it reaches the seller's minimum; under it, the seller decides after the sale (Copart)
  * Null for PLC Auction, whose cars each follow the house that sells them.
  */
-export type WinKey = 'ea' | 'eaSure' | 'hall' | 'aw';
+export type WinKey = 'ea' | 'eaSure' | 'hall' | 'aw' | 'cp';
 export function winKeyOf(c: Pick<Car, 'house' | 'conditions' | 'detailed'>): WinKey | null {
   if (c.house === 'ea') return c.detailed && !asksSeller(c.conditions) ? 'eaSure' : 'ea';
-  return c.house === 'pl' ? null : c.house === 'aw' ? 'aw' : 'hall';
+  return c.house === 'pl' ? null : c.house === 'aw' || c.house === 'cp' ? c.house : 'hall';
 }
 
 /** The attention points of a car, most serious first. */
 export type WatchKey =
   | 'over'
   | 'scrap'
+  | 'totalled'
   | 'noDocs'
   | 'noEngine'
   | 'noStart'
@@ -905,6 +931,7 @@ export function watchOuts(c: Car): Watch[] {
   const said = (re: RegExp) => [c.title, ...c.notes, ...c.defects].some((x) => re.test(x));
   if (isValued(c) && !c.pub?.hidden && c.bid > c.maxBid) out.push({ key: 'over', level: 'risky' });
   if (c.flags.includes('salvage') || said(/\bscrap\b|\bsalvage\b/i)) out.push({ key: 'scrap', level: 'risky' });
+  if (c.flags.includes('totalled')) out.push({ key: 'totalled', level: 'risky' });
   if (said(/without (documents|papers)/i)) out.push({ key: 'noDocs', level: 'risky' });
   const risks = c.repairs?.risks ?? [];
   if (said(/\bno engine\b/i) || risks.includes('no_engine')) out.push({ key: 'noEngine', level: 'risky' });
@@ -925,8 +952,9 @@ export function watchOuts(c: Car): Watch[] {
   // Nor does PLC Auction, which sells for other houses: the car counts as one made for the region, though many are imported.
   else if (c.house === 'pl' && c.specs === 'NA') out.push({ key: 'origin', level: 'fair' });
   if (c.keys && /no keys/i.test(c.keys)) out.push({ key: 'noKeys', level: 'fair' });
-  // Without a report, the repairs are those of inspected cars like it: the car itself is to be seen before bidding.
-  if (c.repairs?.basis !== 'report') out.push({ key: 'noReport', level: 'fair' });
+  // Without a report, the repairs are those of inspected cars like it: the car itself is to be seen before bidding. That of a car sold
+  // as a total loss says more.
+  if (c.repairs?.basis !== 'report' && !c.flags.includes('totalled')) out.push({ key: 'noReport', level: 'fair' });
   if (c.km === null) out.push({ key: 'kmUnknown', level: 'fair' });
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
   if (asksSeller(c.conditions)) out.push({ key: 'approval', level: 'fair' });
@@ -947,7 +975,7 @@ export function checks(c: Car): CheckKey[] {
   if (c.reported) out.push('report');
   if (c.keys && (Number(c.keys) > 0 || /^yes$/i.test(c.keys))) out.push('keys');
   // The house's own word, not an inspection: it says the car starts and drives.
-  if (c.declared?.state.some((x) => /run\s*&\s*drive/i.test(x)) && !c.declared.state.some((x) => /no start/i.test(x))) out.push('runs');
+  if (c.declared?.state.some((x) => /run\s*(?:&|and)\s*drive/i.test(x)) && !c.declared.state.some((x) => /no start/i.test(x))) out.push('runs');
   // Many lots list nothing even when damaged: "nothing reported" only counts with an inspection report that finds nothing
   // to repair.
   const r = c.repairs;

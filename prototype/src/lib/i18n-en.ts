@@ -10,6 +10,7 @@ import { EN_REP } from './i18n-rep';
 import { EN_H } from './i18n-house';
 import { EN_T } from './i18n-tender';
 import { EN_PL } from './i18n-pl';
+import { EN_CP } from './i18n-cp';
 import { EN_RUN } from './i18n-run';
 import { EN_SIMPLE } from './i18n-simple';
 import { EN_CRIT } from './i18n-crit';
@@ -38,6 +39,7 @@ export const EN = {
   ...EN_H,
   ...EN_T,
   ...EN_PL,
+  ...EN_CP,
   ...EN_RUN,
   ...EN_SIMPLE,
   ...EN_CRIT,

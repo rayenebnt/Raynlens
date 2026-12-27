@@ -9,14 +9,15 @@ export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' 
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and
  * online), Al Wataneya (online, its vehicles closing together on a day), Al Qaryah (live sales, in the hall and online),
- * PLC Auction (online, each car closing at its own time: it bids for its customers at other houses). The cars of the last
- * two are read on their pages opened with the extension (extension/aq.ts, extension/pl.ts), and the server keeps them for
- * the site.
+ * PLC Auction (online, each car closing at its own time: it bids for its customers at other houses), Copart (online live
+ * sales, the cars coming up one after another). The cars of the last three are read on their pages opened with the extension
+ * (extension/aq.ts, extension/pl.ts, extension/cp.ts), and the server keeps them for the site, but for Copart's: those are
+ * analysed on its own pages only.
  */
-export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl';
+export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl' | 'cp';
 /** The houses whose cars Raynlens knows from the pages opened there with the extension: a car seen in a list only has not
- *  given its damage yet. */
-export const byPages = (h: House) => h === 'aq' || h === 'pl';
+ *  given all its damage yet. */
+export const byPages = (h: House) => h === 'aq' || h === 'pl' || h === 'cp';
 
 /** An earlier sale of a car: when it began, the car's starting price in it, and what its hall showed of the car there when somebody
  *  followed it: the last bid seen and the light, as in HallSale. */
@@ -135,6 +136,7 @@ export interface FeeTier {
   /** Sale prices from min to max (AED, both included); max null means "and above". */
   min: number;
   max: number | null;
+  /** AED, a share of the price in percent, or one on top of the other. */
   fee: number | null;
   percent: number | null;
 }
@@ -160,7 +162,7 @@ export type Confidence = 'high' | 'medium' | 'low';
  * sale with neither a starting price nor an online bid yet; no_bid, an Al Wataneya vehicle with no bid yet.
  */
 export type NoValue = 'unknown_car' | 'not_comparable' | 'odd_km' | 'not_enough' | 'no_price' | 'no_bid';
-export type ValueNote = 'imported' | 'condition' | 'few' | 'average' | 'closest' | 'no_km' | 'high_km' | 'flood' | 'no_start';
+export type ValueNote = 'imported' | 'condition' | 'few' | 'average' | 'closest' | 'no_km' | 'high_km' | 'flood' | 'no_start' | 'totalled';
 
 /** Bands of mileage 50,000 km wide, then a single one from 200,000 km (collector/src/compare.ts). */
 export const KM_BAND = 50_000;
@@ -458,6 +460,9 @@ export interface Repairs {
   of?: number;
   /** With basis typical: what those cars needed most often, the most frequent first; those counted, then the others. */
   usual?: UsualRepair[];
+  /** With basis damage, a car sold as a total loss (Copart): what is counted is half of its value, or, when that comes to more
+   *  or its value is not known, all that its declared damage takes, at least (collector/src/repairs.ts totalLoss). */
+  totalled?: 'half' | 'least';
 }
 
 /** A repair inspected cars of a class and age often need: the part of them that needed it (0 to 1), and what it comes to. */
@@ -565,7 +570,7 @@ export interface SnapshotLot {
   status?: 'open' | 'closed';
   /** Marhaba, Al Qaryah: the live sale the car goes to. Its `endsAt` is the sale's start. */
   sale?: HallSale;
-  /** Marhaba, Al Qaryah, PLC Auction: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
+  /** Marhaba, Al Qaryah, PLC Auction, Copart: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
   /** Al Wataneya, PLC Auction: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
   tender?: Tender;

@@ -83,6 +83,12 @@ export interface Repairs {
   of?: number;
   /** With basis 'typical': what those cars needed most often, the most frequent first; those counted, then the others. */
   usual?: UsualRepair[];
+  /**
+   * With basis 'damage', a car sold as a total loss: more is counted than the damage its house declares, which only tells what
+   * shows. 'half': half of what the car is worth (totalLoss). 'least': all the damage declared, which comes to more than
+   * that, or whose car has no known value.
+   */
+  totalled?: 'half' | 'least';
 }
 
 /** A repair inspected cars of a class and age often need. */
@@ -830,4 +836,22 @@ export function damageRepairs(
     heavy,
     unknown,
   };
+}
+
+/** In the Emirates, a car whose repairs come to more than this share of its value is a total loss: its insurer pays its value
+ *  rather than the repairs, and sells it (the Central Bank's motor insurance policy). */
+export const TOTAL_LOSS = 0.5;
+
+/**
+ * The repairs of a car sold as a total loss, `value` being what it is worth once repaired: half of it, which its insurer
+ * found it to need at least, or all that its declared damage takes when that is more. An insurer counts at the prices of
+ * dealers, and a workshop asks less; but the car then sells for less than one that was never hit, and that is not counted
+ * apart. Null when neither says anything.
+ */
+export function totalLoss(declared: Repairs, value: number | null): Repairs | null {
+  const { other, ...counted } = declared;
+  const half = value === null ? 0 : round50(value * TOTAL_LOSS);
+  const all = { cost: counted.cost + (other?.cost ?? 0), low: counted.low + (other?.low ?? 0), high: counted.high + (other?.high ?? 0) };
+  if (half > all.cost) return { ...counted, cost: half, low: half, high: Math.max(half, all.high), totalled: 'half' };
+  return all.cost > 0 ? { ...counted, ...all, totalled: 'least' } : null;
 }

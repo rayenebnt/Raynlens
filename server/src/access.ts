@@ -39,6 +39,8 @@ const VIEW_MS = 60_000;
 const TEASED_MIN = 3;
 /** The counters' totals go to the thousand below: a deal coming or going does not give its profit to the dirham. */
 const TEASED_STEP = 1_000;
+/** AED: an amount with the length of a real one. */
+const STAND_IN = 10_000;
 
 export function createAccess(feed: Feed, now = () => Date.now()) {
   /** Each lot's analysis, once per version of the lot (the feed puts a new object in place of a lot that changed). */
@@ -123,7 +125,9 @@ export function createAccess(feed: Feed, now = () => Date.now()) {
       // and on how many cars, stays too (`forecast` holds no amount).
       ...(average ? { average: { ...average, price: null, adjusted: null } } : {}),
     };
-    return { ...l, resale, pub: { ...pub, hidden: true } };
+    // The repairs of a car sold as a total loss are half of its value (collector repairs.ts totalLoss): a stand-in, never shown.
+    const repairs = l.repairs?.totalled === 'half' ? { ...l.repairs, cost: STAND_IN, low: STAND_IN, high: STAND_IN } : l.repairs;
+    return { ...l, resale, repairs, pub: { ...pub, hidden: true } };
   }
 
   /** A lot the view does not hold yet (it came with this very change): its analysis alone. */

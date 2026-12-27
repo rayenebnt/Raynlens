@@ -88,6 +88,10 @@ svg {
   justify-items: start;
   gap: 4px;
 }
+/* On a line of its own, under the car's name: the photo is too small to hold it. */
+.pin.is-line {
+  position: static;
+}
 .badge {
   display: flex;
   align-items: center;

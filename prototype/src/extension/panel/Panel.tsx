@@ -28,6 +28,7 @@ import { MH_CARS } from '../mh';
 import { AW_CARS } from '../aw';
 import { AQ_CALENDAR, AQ_CARS, aqPageOf, isAqKey } from '../aq';
 import { isPlKey, PL_CARS } from '../pl';
+import { CP_CARS, isCpKey } from '../cp';
 import { carPageOf } from '../site';
 import { writeState } from '../state';
 import { askOf, ASK_KEY, type CalendarPage } from '../messages';
@@ -172,7 +173,7 @@ function Panel() {
       const href = link.getAttribute('href') ?? '#';
       if (href === BOUGHT_HREF) return show(BOUGHT);
       if (href === COMPARE_HREF) return show(COMPARE);
-      const key = /^#lot-((?:mh-|aw-|aq-|pl-)?\d+)$/.exec(href)?.[1];
+      const key = /^#lot-((?:mh-|aw-|aq-|pl-|cp-)?\d+)$/.exec(href)?.[1];
       const car = key ? CAR_BY_ID.get(key) : undefined;
       const from = modeRef.current.kind;
       if (car && (from === 'bought' || from === 'compare')) show({ kind: 'car', id: car.id, from });
@@ -408,19 +409,27 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
 
 /**
  * Al Wataneya: a bid read on the vehicle's page, even none, is known from now. The page gives no count of its bids: the
- * one collected holds only for the same bid.
+ * one collected holds only for the same bid. Copart: it is the best one placed online before the sale.
  */
 const readOn = (base: Car, c: Car, onPage: number | null | undefined): Car =>
-  c.tender && onPage !== null && onPage !== undefined
-    ? { ...c, bids: onPage === base.bid ? c.bids : 0, tender: { ...c.tender, bidAt: Date.now() } }
-    : c;
+  onPage === null || onPage === undefined
+    ? c
+    : c.tender
+      ? { ...c, bids: onPage === base.bid ? c.bids : 0, tender: { ...c.tender, bidAt: Date.now() } }
+      : c.house === 'cp' && c.hall && c.hall.bid === null
+        ? { ...c, hall: { ...c.hall, prebid: onPage || null } }
+        : c;
+
+/** The house of a car whose page is read in the reader's own browser: the server is asked what it is worth (pageCars.ts). */
+const askedOf = (id: string): House | null => (isAqKey(id) ? 'aq' : isPlKey(id) ? 'pl' : isCpKey(id) ? 'cp' : null);
 
 function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number | null; bids: number | null }) {
   const { t } = useApp();
   const sees = useSees();
   const base = useCarBy()(id);
   if (!base) {
-    if (isAqKey(id) || isPlKey(id)) return <PageWait key={id} house={isAqKey(id) ? 'aq' : 'pl'} />;
+    const asked = askedOf(id);
+    if (asked) return <PageWait key={id} house={asked} />;
     return (
       <>
         <Unknown />
@@ -428,8 +437,8 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
       </>
     );
   }
-  // A car of a live sale (Marhaba, Al Qaryah): its bid in the hall once one was seen; before the sale, the starting price on
-  // its page or the online pre-bid.
+  // A car of a live sale (Marhaba, Al Qaryah, Copart): its bid in the hall once one was seen; before the sale, the starting price
+  // on its page or the online pre-bid.
   const price = base.hall ? (base.hall.bid ?? Math.max(bid ?? base.hall.start ?? 0, base.hall.prebid ?? 0)) : (bid ?? base.bid);
   const car = readOn(base, carAt(base, price, bids ?? base.bids), bid);
   const valued = isValued(car);
@@ -441,7 +450,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   const summed = valued && hasSum(car);
   return (
     <>
-      {car.hall && <SaleEntry house={car.house} car={car} />}
+      {car.hall && inHall(car.house) && <SaleEntry house={car.house} car={car} />}
       <Locked on={locked}>
         <article className={cx('car xp-car', locked && 'car--locked')} aria-labelledby="page-title">
           <header className="ctitle">
@@ -473,8 +482,8 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
           <BuyBox car={car} />
           {valued ? <Verdict car={car} sum={summed} /> : atMax ? <NoBidVerdict car={atMax} /> : isUsual(car) ? <UsualVerdict car={car} /> : <NoValue car={car} />}
           {summed && <Sum car={car} />}
-          {/* A car of Al Qaryah whose sale is not known, or of PLC Auction that the site leaves out (pageCars.ts), is not among
-              the cars of the site: nothing to be told of it later, nor to compare. */}
+          {/* A car of Al Qaryah whose sale is not known, one of PLC Auction that the site leaves out, or of Copart (pageCars.ts) is not
+              among the cars of the site: nothing to be told of it later, nor to compare. */}
           {onSite(car) && <Acts car={car} />}
           <AdsWay here={here} car={car} />
           <WatchOuts car={car} />
@@ -570,8 +579,8 @@ function Unknown() {
   );
 }
 
-/** On Al Qaryah and PLC Auction: the server is estimating the cars of the page; past a few seconds, there is no estimate to
- *  show. */
+/** On Al Qaryah, PLC Auction and Copart: the server is estimating the cars of the page; past a few seconds, there is no estimate
+ *  to show. */
 function PageWait({ house }: { house: House }) {
   const { t } = useApp();
   const { state } = useLive();
@@ -770,13 +779,14 @@ function BestView({ here }: { here: Here }) {
   const now = useNow();
   const mine = useMine();
   const house = here.house ?? 'ea';
-  // PLC Auction has cars of many countries: Raynlens leaves the others alone.
+  // PLC Auction has cars of many countries, Copart of three: Raynlens leaves the others alone.
   if (here.page?.kind === 'other' && here.page.abroad) return <HouseNote house={house}>{t('pl.abroad')}</HouseNote>;
+  if (here.page?.kind === 'other' && here.page.unread) return <HouseNote house={house}>{t('cp.english', { house: houseName(house, t) })}</HouseNote>;
   // Raynlens only has the cars of the pages opened there with the extension.
   if (byPages(house) && !ALL_CARS.some((c) => c.house === house))
     return (
       <>
-        <HouseNote house={house}>{t(house === 'pl' ? 'pl.open' : 'aq.open', { house: houseName(house, t) })}</HouseNote>
+        <HouseNote house={house}>{t(house === 'pl' ? 'pl.open' : house === 'cp' ? 'cp.open' : 'aq.open', { house: houseName(house, t) })}</HouseNote>
         {house === 'aq' && <AqWays here={here} />}
       </>
     );
@@ -801,8 +811,8 @@ function BestView({ here }: { here: Here }) {
 
 function Rows({ here, cars }: { here: Here; cars: Car[] }) {
   // A car of Al Qaryah or PLC Auction whose page has no known address: its card on the page opens it; elsewhere, the site's
-  // list has it.
-  const byCard = (c: Car) => (c.house === 'aq' ? !aqPageOf(c.url) : c.house === 'pl' && listOnly(c));
+  // list has it. One of Copart: its row leads there without loading the site again.
+  const byCard = (c: Car) => (c.house === 'aq' ? !aqPageOf(c.url) : c.house === 'cp' || (c.house === 'pl' && listOnly(c)));
   const open = (c: Car) => (byCard(c) && here.page?.kind === 'list' ? here.openCard(c.id) : here.go(carPageOf(c, here.arabic)));
   return (
     <ul className="xrows">
@@ -861,6 +871,9 @@ function OffSite({ here }: { here: Here }) {
       </button>
       <button type="button" className="btn" onClick={() => here.open(PL_CARS)}>
         {t('pl.go')}
+      </button>
+      <button type="button" className="btn" onClick={() => here.open(CP_CARS)}>
+        {t('cp.go')}
       </button>
     </section>
   );

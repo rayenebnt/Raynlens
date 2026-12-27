@@ -83,13 +83,14 @@ export function createPhotos(
   mkdirSync(dir, { recursive: true });
   const hashOf = (of: string | Uint8Array) => createHash('sha256').update(of).digest('hex').slice(0, 10);
   const nameOf = (id: number, image: string) => `${id}-${hashOf(image)}.jpg`;
-  /** Each house's photos: where one is, and the name it is kept under. PLC Auction is never asked for one. */
+  /** Each house's photos: where one is, and the name it is kept under. PLC Auction and Copart are never asked for one. */
   const from: Record<House, { imageOf: (id: number) => string | null; nameOf: (id: number, image: string) => string }> = {
     ea: { imageOf, nameOf },
     mh: { imageOf: mhImageOf, nameOf: mhPhotoName },
     aw: { imageOf: awImageOf, nameOf: awPhotoName },
     aq: { imageOf: aqImageOf, nameOf: aqPhotoName },
     pl: { imageOf: () => null, nameOf },
+    cp: { imageOf: () => null, nameOf },
   };
   /** The photos of PLC Auction's cars the extension sent, by the car's number on the site. */
   const sent = new Map(readdirSync(dir).flatMap((f) => (houseOf(f) === 'pl' ? [[Number(NAME.exec(f)![2]), f] as const] : [])));

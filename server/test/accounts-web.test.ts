@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import type { AqCar } from '../../collector/src/alqaryah.ts';
+import type { CpCar } from '../../collector/src/copart.ts';
 import type { PlCar } from '../../collector/src/plc.ts';
 import type { ResaleValue } from '../../collector/src/compare.ts';
 import { fromListItem } from '../../collector/src/normalize.ts';
@@ -77,6 +78,9 @@ const RECENT: SnapshotLot['recent'] = { departures: [], departuresAll: 0, reserv
 // The cars like lot 5 that went through an auction, which its details give.
 const PAST: SnapshotLot['past'] = { same: [{ id: 900_001, year: 2020, km: 100_000, specs: 'gcc', price: 8_000, bids: 4, at: new Date().toISOString(), is: 'likely' }], all: 1, sold: 1, unsold: 0, low: 8_000, high: 8_000, near: [] };
 
+// The repairs of a car sold as a total loss: half of the value of lot 1.
+const HALF: NonNullable<SnapshotLot['repairs']> = { basis: 'damage', class: 'A', inspectedAt: null, cost: VALUES['1']! / 2, low: VALUES['1']! / 2, high: VALUES['1']! / 2, lines: [], noted: [], risks: [] };
+
 /** The sale as a feed whose changes the test makes. */
 function testFeed(base: Snapshot) {
   const run = 'test';
@@ -113,6 +117,9 @@ function testFeed(base: Snapshot) {
     /** The same for a car of PLC Auction. */
     estimatePl: (cars: PlCar[]): SnapshotLot[] => cars.map((c) => ({ ...lots.get('1')!, id: Number(c.ref), house: 'pl' as const, ref: `${c.from}-${c.ref}` })),
     unpictured: () => [],
+    /** And for one of Copart sold as a total loss: half of that value is counted for its repairs. */
+    estimateCp: (cars: CpCar[]): SnapshotLot[] =>
+      cars.map((c) => ({ ...lots.get('1')!, id: c.lot, house: 'cp' as const, repairs: { ...HALF, totalled: c.category === 'M' ? 'half' : 'least' } })),
     hallSales: () => [],
     /** A change of the sale, as the collector would bring it. */
     emit(change: Change) {
@@ -434,6 +441,16 @@ test("Al Qaryah's cars, estimated for the extension: their figures for the paid 
   const [some, all] = [await plc(), await plc(paid)];
   assert.deepEqual([some.house, some.ref, some.resale.value, some.pub?.hidden], ['pl', '41-9010', null, true]);
   assert.deepEqual([all.resale.value, all.pub], [VALUES['1'], undefined]);
+  // Copart's too. The repairs of a car sold as a total loss are half of its value: they would give it away.
+  const cp = async (headers: Record<string, string> = {}, category = 'M') => {
+    const res = await post('/api/estimate', { house: 'cp', cars: [{ lot: 9_013_000, name: '2020 EXAMPLE CAR', category }] }, { Origin: `chrome-extension://${'a'.repeat(32)}`, ...headers });
+    return ((await res.json()) as { lots: PubLot[] }).lots[0]!;
+  };
+  const [bare, full, least] = [await cp(), await cp(paid), await cp({}, 'Q')];
+  assert.deepEqual([bare.house, bare.id, bare.resale.value, bare.pub?.hidden, bare.repairs?.totalled], ['cp', 9_013_000, null, true, 'half']);
+  for (const key of ['cost', 'low', 'high'] as const) assert.notEqual(bare.repairs![key], HALF[key], key);
+  assert.deepEqual([full.repairs?.cost, full.resale.value, full.pub], [HALF.cost, VALUES['1'], undefined]);
+  assert.equal(least.repairs?.cost, HALF.cost, 'what its declared damage takes says nothing of its value');
   assert.ok(!logs.some((l) => /EXAMPLE|901/.test(l)), 'nothing of it in the log');
 });
 

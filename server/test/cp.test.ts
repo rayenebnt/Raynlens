@@ -1,0 +1,60 @@
+// The words of Copart's pages, as the extension reads them (prototype/src/extension/cp.ts): its addresses, its categories, its
+// amounts, and when a sale starts.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { categoryOf, countedOf, CP_CARS, CP_PAGES, cpKey, cpLotOf, isCpArabic, isCpKey, isCpUrl, keysOf, whenOf, wholeIn } from '../../prototype/src/extension/cp.ts';
+
+const SITE = 'https://www.copartmea.com';
+
+test('its addresses, and the car one of them opens', () => {
+  for (const url of [SITE, `${SITE}/`, 'https://copartmea.com/lot/12345678', CP_CARS]) assert.equal(isCpUrl(url), true, url);
+  for (const url of [null, undefined, '', 'http://www.copartmea.com/', 'https://www.copart.com/lot/12345678', 'https://www.copartmea.com.example.com/', 'https://example.com/?u=https://www.copartmea.com/'])
+    assert.equal(isCpUrl(url), false, String(url));
+  assert.deepEqual(CP_PAGES, ['https://www.copartmea.com/*', 'https://copartmea.com/*']);
+  for (const path of ['/lot/12345678', '/lot/12345678/', '/lot/12345678/2020-toyota-corolla-dubai', '/en/lot/12345678/2020-toyota-corolla-dubai', '/ar/lot/12345678?from=list', '/lot/12345678#photos'])
+    assert.equal(cpLotOf(SITE + path), 12345678, path);
+  for (const path of ['/', '/salesListResult', '/lot/', '/lot/abc', '/lots/12345678', '/lot/12345678x', '/saleListResult/470/2027-01-18?lot=12345678', '/search/lot/12345678', '/lot/123'])
+    assert.equal(cpLotOf(SITE + path), null, path);
+  assert.equal(cpLotOf('https://example.com/lot/12345678'), null);
+  assert.deepEqual(['/ar', '/ar/lot/12345678', '/AR/lot/12345678', '/en/lot/12345678', '/lot/12345678', '/arrivals'].map((p) => isCpArabic(SITE + p)), [true, true, true, false, false, false]);
+  assert.deepEqual([cpKey(12345678), isCpKey('cp-12345678'), isCpKey('pl-12345678'), isCpKey('cp-'), isCpKey('12345678')], ['cp-12345678', true, false, false, false]);
+});
+
+test("its categories: the two of the Emirates, those of the other countries, and no category", () => {
+  assert.deepEqual(['Category M', 'CATEGORY Q', 'Category: M', 'SALVAGE VEHICLE', 'Used Vehicles'].map(categoryOf), ['M', 'Q', 'M', 'M', 'Q']);
+  assert.deepEqual(['Category N', 'Category R', 'Category T'].map(categoryOf), ['other', 'other', 'other']);
+  assert.deepEqual(['Category', 'Category MQ', 'M', 'Front End Damage', 'Not a salvage vehicle', ''].map(categoryOf), [null, null, null, null, null, null]);
+});
+
+test('its amounts and its meters, whatever stands before them', () => {
+  assert.deepEqual(['12,000', 'AED 12,000', '\u062f.\u0625 9,000.00', '1,234,567', '80000', '0', ' 7,500 '].map(wholeIn), [12_000, 12_000, 9_000, 1_234_567, 80_000, 0, 7_500]);
+  assert.deepEqual(['', 'AED', '12,000 km', 'Not yet', '12,00', '1.2.3', '-'].map(wholeIn), [null, null, null, null, null, null, null]);
+});
+
+test('whether it comes with its key', () => {
+  assert.deepEqual(['Yes', 'Keys available', 'There are keys available for this lot.'].map(keysOf), [true, true, true]);
+  assert.deepEqual(['No', 'Keys not available', 'Key missing', 'There are no keys available for this lot.', 'Keys are not available'].map(keysOf), [false, false, false, false, false]);
+  assert.deepEqual(['Maybe', 'Monkeys available', 'None', ''].map(keysOf), [null, null, null, null]);
+});
+
+test("when a sale starts, written in the time of the reader's own computer", () => {
+  // The same Monday, 17:00 in the Emirates, read there, in Paris, in London, in New York and in Kolkata.
+  for (const text of [
+    'Mon. Jan 18, 2027 05:00 PM GMT+4', 'Mon. Jan 18, 2027 02:00 PM GMT+1', 'Mon. Jan 18, 2027 01:00 PM GMT', 'Mon. Jan 18, 2027 08:00 AM GMT-5', 'Mon. Jan 18, 2027 06:30 PM GMT+5:30',
+    'Monday January 18, 2027 5:00 pm GMT+4',
+  ]) assert.equal(whenOf(text), '2027-01-18T13:00:00.000Z', text);
+  assert.deepEqual([whenOf('Jan 18, 2027 12:00 AM GMT+4'), whenOf('Jan 18, 2027 12:30 PM GMT+4')], ['2027-01-17T20:00:00.000Z', '2027-01-18T08:30:00.000Z']);
+  // Without its offset, no hour can be told; nor from what is no date.
+  for (const text of ['Mon. Jan 18, 2027 05:00 PM', 'Mon. Jan 18, 2027 05:00 PM EST', 'Future', '', 'Mon. Abc 18, 2027 05:00 PM GMT+4']) assert.equal(whenOf(text), null, text);
+});
+
+test('or from the time left before it, when that leads to an hour a sale starts at', () => {
+  const at = Date.parse('2027-01-17T09:40:20.000Z');
+  // 1 day, 3 hours and 20 minutes later: 13:00, but for the seconds the page does not give.
+  assert.equal(countedOf('1D 3H 20min', at), '2027-01-18T13:00:00.000Z');
+  assert.equal(countedOf('Auction in 1D 3H 19min', at), '2027-01-18T13:00:00.000Z');
+  assert.equal(countedOf('0D 0H 20min', Date.parse('2027-01-18T12:40:00.000Z')), '2027-01-18T13:00:00.000Z');
+  // The page had stopped counting a while ago; or gives no time.
+  assert.equal(countedOf('1D 3H 32min', at), null);
+  for (const text of ['', 'Live now', '3H 20min', '20min']) assert.equal(countedOf(text, at), null, text);
+});

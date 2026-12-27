@@ -29,7 +29,7 @@ export interface Here {
   go(url: string): void;
   /** Opens an address in a new tab, leaving the reader's page alone. */
   open(url: string): void;
-  /** Opens the page of a car of Al Qaryah or PLC Auction from its card on the page beside the panel: the card has no
+  /** Opens the page of a car of Al Qaryah, PLC Auction or Copart from its card on the page beside the panel: the card has no
    *  address, or one with the chassis number, which stays on the page. */
   openCard(id: string): void;
 }

@@ -1,8 +1,9 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
-import { ALL_CARS, atMaxBid, basisOf, CAR_BY_ID, hasAnalysis, heavyOf, isNoBid, isOpen, isValued, maxBidOf, openUntil, type Car, type Valued } from '../lib/data';
+import { ALL_CARS, atMaxBid, basisOf, CAR_BY_ID, hasAnalysis, heavyOf, isNoBid, isOpen, isRough, isValued, maxBidOf, openUntil, type Car, type Valued } from '../lib/data';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { COMPARE_HREF, cx, lotHref, PRICING_HREF, SALE_HREF, useApp } from '../lib/app';
 import { COMPARE_MAX } from '../lib/compare';
+import { saleLabel } from '../lib/house';
 import { looseAed as loose } from '../lib/i18n';
 import { useEvery } from '../lib/time';
 import { approx, CarTime, HouseMark, Icon, VerdictTag } from '../components/bits';
@@ -58,7 +59,7 @@ function figsOf(car: Car, locked: boolean): Figs {
     total: o.total,
     repairs: r ? (o.repairs ?? 0) : null,
     others: r?.other ?? 0,
-    about: r?.basis === 'typical',
+    about: isRough(r),
     heavy,
     profit,
     rate: profit === null ? 0 : profit / Math.max(1, o.total),
@@ -172,7 +173,7 @@ export function CompareView({ panel = false, sees }: { panel?: boolean; sees?: (
         ))}
         {row(t('cmp.when'), (x) => (
           <>
-            {isOpen(x.car, now) && note(t(x.car.hall ? 'h.saleLbl' : x.car.tender ? 't.closesLbl' : 'car.endsIn'))}
+            {isOpen(x.car, now) && note(t(x.car.hall ? saleLabel(x.car.house) : x.car.tender ? 't.closesLbl' : 'car.endsIn'))}
             <CarTime car={x.car} />
           </>
         ))}

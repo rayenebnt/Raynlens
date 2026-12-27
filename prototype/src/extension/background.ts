@@ -3,10 +3,10 @@
 // data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and marks the toolbar button with the open lot's
 // verdict. The data come from the Raynlens server when the extension was built for one (RAYNLENS_SERVER), its last ones for
 // a day while it does not answer (lib/late.ts); without a server, from those the extension carries. On the pages of Al
-// Qaryah and PLC Auction, the server is sent the facts of the cars they show, and says what they are worth (aq-store.ts,
-// pl-store.ts). As a sale in the hall starts, a notification leads to its live room (reminder.ts); another one says when a car the
-// reader follows is about to come up there: the server says which cars are, the same to everyone, and the reader's are looked for
-// in its answer here (passer.ts). That is all in anyone's browser.
+// Qaryah, PLC Auction and Copart, the server is sent the facts of the cars they show, and says what they are worth (aq-store.ts,
+// pl-store.ts, cp-store.ts). As a sale in the hall starts, a notification leads to its live room (reminder.ts); another one says
+// when a car the reader follows is about to come up there: the server says which cars are, the same to everyone, and the reader's
+// are looked for in its answer here (passer.ts). That is all in anyone's browser.
 //
 // What feeds the Raynlens site is sent from its team's browsers only, with their code (dev.ts). The server then keeps the cars of
 // Al Qaryah and PLC Auction it is sent, with their photos (Al Qaryah's by their address; PLC Auction's as small copies,
@@ -26,9 +26,11 @@ import { MH_PAGES } from './mh';
 import { AW_PAGES } from './aw';
 import { AQ_PAGES, isAqUrl } from './aq';
 import { isPlUrl, PL_PAGES } from './pl';
+import { CP_PAGES, isCpUrl } from './cp';
 import { AD_PAGES, type AdSeen, type AdsTaken } from './ads';
 import * as aqStore from './aq-store';
 import * as plStore from './pl-store';
+import * as cpStore from './cp-store';
 import { sendPhotos } from './pl-photos';
 import type { AqCalendar, AqRoom } from './aq-days';
 import type { EndSaid, HallBlock } from './hall';
@@ -58,7 +60,7 @@ startOpener();
 
 chrome.runtime.onInstalled.addListener(() => {
   // The pages already open are read now, without a reload: the auction houses', those of dubizzle and YallaMotor, and Raynlens's.
-  void runOn([EA_PAGES, ...MH_PAGES, ...AW_PAGES, ...AQ_PAGES, ...PL_PAGES], 'content.js');
+  void runOn([EA_PAGES, ...MH_PAGES, ...AW_PAGES, ...AQ_PAGES, ...PL_PAGES, ...CP_PAGES], 'content.js');
   void runOn(AD_PAGES, 'ads-page.js');
   if (EXTENSION_SERVER) void runOn([`${new URL(EXTENSION_SERVER).origin}/*`], 'raynlens-page.js');
 });
@@ -214,10 +216,11 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     return true;
   }
   if (msg.type === 'rl:estimate' && Array.isArray(msg.cars)) {
-    const found: Promise<Estimated | null> = msg.house === 'pl' ? plStore.estimated(msg.cars) : aqStore.estimated(msg.cars, msg.again === true);
+    const found: Promise<Estimated | null> =
+      msg.house === 'pl' ? plStore.estimated(msg.cars) : msg.house === 'cp' ? cpStore.estimated(msg.cars) : aqStore.estimated(msg.cars, msg.again === true);
     found.then(
       (e) => {
-        if (e && !e.out && msg.house !== 'pl' && tabId !== undefined) pageRead(tabId);
+        if (e && !e.out && !msg.house && tabId !== undefined) pageRead(tabId);
         reply(e && { ...liteOfLots(e.lots, new Date(e.at)), ...(e.pics ? { pics: e.pics } : {}), ...(e.out ? { out: e.out } : {}) });
         const shown = msg.house === 'pl' ? (msg.photos ?? {}) : {};
         sendPhotos((e?.wants ?? []).flatMap((l) => (l.ref && shown[l.ref] ? [{ id: l.id, url: shown[l.ref]! }] : [])));
@@ -296,14 +299,14 @@ const COLOR: Record<Band, string> = { good: '#45e0a0', fair: '#f08c2b', risky: '
 /** The verdict's shape, as everywhere in Raynlens: ▲ a good deal, ◆ fair, ▼ risky. */
 const SHAPE: Record<Exclude<Band, 'none'>, string> = { good: '\u25b2', fair: '\u25c6', risky: '\u25bc' };
 
-/** What the server already said of the cars of a page of Al Qaryah or PLC Auction. */
-const knownOf = async (page: PageInfo, store: typeof aqStore | typeof plStore): Promise<Lite> =>
+/** What the server already said of the cars of a page of Al Qaryah, PLC Auction or Copart. */
+const knownOf = async (page: PageInfo, store: typeof aqStore | typeof plStore | typeof cpStore): Promise<Lite> =>
   liteOfLots(await store.known(page.kind === 'lot' ? [page.id] : 'lots' in page ? page.lots.map((l) => l.id) : []));
 
 /** On a lot's page, its verdict on the toolbar button, by its shape and colour; on a list, a sale's page or its live room,
  *  how many good deals it shows. */
 async function showOnButton(tabId: number, page: PageInfo) {
-  const store = isAqUrl(page.url) ? aqStore : isPlUrl(page.url) ? plStore : null;
+  const store = isAqUrl(page.url) ? aqStore : isPlUrl(page.url) ? plStore : isCpUrl(page.url) ? cpStore : null;
   const data = page.kind === 'ads' ? null : await (store ? knownOf(page, store) : getLite()).catch(() => null);
   let text = '';
   let band: Band = 'none';

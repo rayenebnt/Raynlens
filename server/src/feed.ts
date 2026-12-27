@@ -7,6 +7,7 @@
 //   reload   too much changed at once: read all the lots again
 import type { AqCalendar, AqCar } from '../../collector/src/alqaryah.ts';
 import { carKey, indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
+import type { CpCar } from '../../collector/src/copart.ts';
 import { keptAverages } from '../../collector/src/gccdeals.ts';
 import { recentOf, withPast, withRecent } from '../../collector/src/recent.ts';
 import { dubaiDay } from '../../collector/src/marhaba.ts';
@@ -17,7 +18,7 @@ import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AwShownCar, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, hallOverAt, hallSalesOf, hallSeen, lotView, mhShownLots, plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots,
+  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpLotView, hallOverAt, hallSalesOf, hallSeen, lotView, mhShownLots, plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots,
   repairBookOf, repairPricesOf, saleEnded, saleSeen, tenderSalesOf,
 } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
@@ -475,6 +476,18 @@ export function createFeed(
         const lot: SnapshotLot = { ...withRecent(v, recent), photo: null, status: v.status === 'closed' ? 'closed' : 'open' };
         const same = plAuction(c) ? plOwnLot(c, lots.values()) : null;
         return [same ? plOfOwn(lot, same) : lot];
+      });
+    },
+
+    /**
+     * The same for the cars of Copart, of which nothing is kept: the site does not have them. A car sold as a total loss is not
+     * worth what sound ones like it reach at auction: only its value says how high to bid.
+     */
+    estimateCp(cars: CpCar[]): SnapshotLot[] {
+      const at = new Date(now());
+      return cars.flatMap((c) => {
+        const v = cpLotView(c, index, book, at);
+        return v ? [{ ...(v.flags.includes('totalled') ? v : withRecent(v, recent)), photo: null, status: 'open' as const }] : [];
       });
     },
 

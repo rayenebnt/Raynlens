@@ -85,12 +85,11 @@ export interface CostLine {
   estimate: boolean;
 }
 
-/** The administrative fee of the price's tier, before VAT. */
+/** The administrative fee of the price's tier, before VAT: an amount, a share of the price, or both (Copart). */
 export function adminFee(fees: Fees, price: number): number {
   const p = Math.round(price);
   const tier = fees.admin.find((x) => p >= x.min && (x.max === null || p <= x.max)) ?? fees.admin[fees.admin.length - 1];
-  if (!tier) return 0;
-  return tier.fee ?? Math.round(((tier.percent ?? 0) / 100) * p);
+  return tier ? (tier.fee ?? 0) + Math.round(((tier.percent ?? 0) / 100) * p) : 0;
 }
 
 export function costLines(b: CostBasis, price: number): CostLine[] {

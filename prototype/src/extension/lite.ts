@@ -1,7 +1,7 @@
 // The few figures the content script needs for each lot, to mark the cars of an Emirates Auction or a Marhaba page at the
 // price the page shows now (on Al Wataneya, the highest bid; with none yet, at the max bid). The worker makes them from the
-// collected data, or for Al Qaryah and PLC Auction from the server's estimates, with the site's own rules (lib/car.ts,
-// lib/money.ts).
+// collected data, or for Al Qaryah, PLC Auction and Copart from the server's estimates, with the site's own rules
+// (lib/car.ts, lib/money.ts).
 
 import {
   adviceOf,
@@ -31,9 +31,9 @@ import type { Out } from '../lib/late';
 import { bandAt, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
 import type { ForecastUsed, NoValue, Repairs, Snapshot, SnapshotLot } from '../lib/snapshot';
 
-/** Why a value is of low confidence, as the site says it: a forecast, an average price, few identical cars, its mileage,
- *  the findings of the inspection or of the house (Marhaba, Al Qaryah). */
-export type LowWhy = 'forecast' | 'average' | 'few' | 'km' | 'report' | 'declared' | 'other';
+/** Why a value is of low confidence, as the site says it: a car sold as a total loss, a forecast, an average price, few
+ *  identical cars, its mileage, the findings of the inspection or of the house (Marhaba, Al Qaryah, Copart). */
+export type LowWhy = 'totalled' | 'forecast' | 'average' | 'few' | 'km' | 'report' | 'declared' | 'other';
 
 export interface LiteLot {
   /** Make and model. */
@@ -75,10 +75,13 @@ export interface LiteLot {
   repairsFrom: Repairs['basis'] | null;
   /** Its other repairs, AED, which are not counted; absent when it has none. */
   others?: number;
-  /** Its house declares damage that no repair price covers: those repairs are not all of them. */
-  heavy?: true;
-  /** Marhaba, Al Qaryah: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
-  hall?: { start: number | null; prebid: number | null; bid?: number; greenBid?: number; left?: number };
+  /** The damage its house declares that no repair price covers, in its words: those repairs are not all of them. */
+  heavy?: string[];
+  /** Sold as a total loss: what its repairs count, half of its value or what its declared damage takes (lib/lot.ts Repairs). */
+  totalled?: 'half' | 'least';
+  /** Marhaba, Al Qaryah, Copart: a car of a live sale, its starting price and the highest bid placed online before it (AED, null
+   *  when none). `online`: its sale is held online, its page shows that bid and there is no starting price (Copart). */
+  hall?: { start: number | null; prebid: number | null; bid?: number; greenBid?: number; left?: number; online?: true };
   /** Al Wataneya, PLC Auction: its price is its highest bid. With none yet, no price to rate: it is marked at its max bid,
    *  the highest bid to make. */
   aw?: true;
@@ -94,8 +97,8 @@ export interface LiteLot {
   unsold?: true;
   /** What became of it, once its sale is over, and what tells it (lib/outcome.ts); absent when nothing does. */
   result?: Result;
-  /** PLC Auction: a car the Raynlens site leaves out (Emirates Auction's own, there under that house; one at a fixed price;
-   *  one whose end is not known): it cannot be noted won, nor followed. */
+  /** A car the Raynlens site leaves out: of PLC Auction, Emirates Auction's own, there under that house, one at a fixed price or
+   *  one whose end is not known; of Copart, every one. It cannot be noted won, nor followed. */
   apart?: true;
   /** All but Emirates Auction: when its sale is over (the live sale, 2 h past its announced end; the bids' close). The
    *  verdict then says so. Not for Emirates Auction: the page of a closed lot leads elsewhere. */
@@ -127,19 +130,21 @@ export interface Lite {
 
 /** As the site explains a value of low confidence (screens/car/parts.tsx, watchText). */
 const lowWhy = ({ valueNotes: notes, ...c }: Pick<Car, 'valueNotes' | 'house' | 'same'>): LowWhy =>
-  notes.includes('flood') || notes.includes('no_start')
-    ? declares(c)
-      ? 'declared'
-      : 'report'
-    : notes.includes('closest')
-      ? 'forecast'
-      : notes.includes('average')
-        ? 'average'
-        : notes.includes('few')
-          ? 'few'
-          : notes.includes('high_km')
-            ? 'km'
-            : 'other';
+  notes.includes('totalled')
+    ? 'totalled'
+    : notes.includes('flood') || notes.includes('no_start')
+      ? declares(c)
+        ? 'declared'
+        : 'report'
+      : notes.includes('closest')
+        ? 'forecast'
+        : notes.includes('average')
+          ? 'average'
+          : notes.includes('few')
+            ? 'few'
+            : notes.includes('high_km')
+              ? 'km'
+              : 'other';
 
 /** No data to show: the server does not answer, or no longer takes this version of the extension. */
 export const noLots = (out: Exclude<Out, 'old'>): Lite => ({ at: new Date().toISOString(), out, sample: '', bases: [], lots: {}, aw: {} });
@@ -195,15 +200,16 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
       ...(c.repairs?.other && !heavyOf(c).length ? { others: c.repairs.other } : {}),
-      ...(heavyOf(c).length ? { heavy: true as const } : {}),
-      ...(c.hall ? { hall: hallIn(c.hall) } : {}),
+      ...(heavyOf(c).length ? { heavy: heavyOf(c) } : {}),
+      ...(c.repairs?.totalled ? { totalled: c.repairs.totalled } : {}),
+      ...(c.hall ? { hall: { ...hallIn(c.hall), ...(c.house === 'cp' ? { online: true as const } : {}) } } : {}),
       ...(c.tender ? { aw: true as const } : {}),
       ...(c.fixed ? { fixed: true as const } : {}),
       ...(bidUnread(c) ? { unread: true as const } : {}),
       ends: c.hall ? c.hall.at : c.endsAt,
       ...(isUnsold(c, now) ? { unsold: true as const } : {}),
       ...(result && c.house !== 'ea' ? { result } : {}),
-      ...(c.house === 'pl' && (c.same || c.fixed || !hasEnd(c)) ? { apart: true as const } : {}),
+      ...(c.house === 'cp' || (c.house === 'pl' && (c.same || c.fixed || !hasEnd(c))) ? { apart: true as const } : {}),
       ...(c.house !== 'ea' ? { over: openUntil(c) } : {}),
       ...(c.pub?.hidden ? { pub: { band: c.pub.band, early: c.pub.early } } : {}),
     };
@@ -211,7 +217,7 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
   return { at: snap.at, sample: sampleOf(cars), bases, lots, aw };
 }
 
-const hallIn = ({ start, prebid, bid, greenBid, left }: Hall): LiteLot['hall'] => ({
+const hallIn = ({ start, prebid, bid, greenBid, left }: Hall): NonNullable<LiteLot['hall']> => ({
   start,
   prebid,
   ...(bid !== null ? { bid } : {}),
@@ -243,13 +249,15 @@ export type Mark =
 
 /**
  * The price of a car of a live sale: the last bid seen in the hall, once there is one; before the sale, the starting price
- * the page shows (else the one collected), or the highest bid placed online when it is higher. 0 when there is none yet.
+ * the page shows (else the one collected), or the highest bid placed online when it is higher (at Copart, the page shows that
+ * bid). 0 when there is none yet.
  */
 export const hallPrice = (lot: LiteLot, start: number | null) => lot.hall?.bid ?? Math.max(start ?? lot.hall?.start ?? 0, lot.hall?.prebid ?? 0);
 
 /** What that price is. */
 export function hallPriceIs(lot: LiteLot, start: number | null): 'last' | 'prebid' | 'start' {
   if (lot.hall?.bid !== undefined) return 'last';
+  if (lot.hall?.online) return 'prebid';
   const prebid = lot.hall?.prebid ?? 0;
   return prebid > 0 && prebid >= (start ?? lot.hall?.start ?? 0) ? 'prebid' : 'start';
 }

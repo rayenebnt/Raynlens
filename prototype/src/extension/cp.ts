@@ -1,0 +1,90 @@
+// Copart in the Emirates as the extension sees it: its addresses, and the few words its pages write in a way of their own. The
+// Raynlens server does not read this site: as at Al Qaryah (aq.ts), the extension reads the facts of the cars on the page its
+// visitor has open (cp-read.ts), and sends them to the server, which says what they are worth. The same site sells in Oman and
+// Bahrain: those cars are left alone.
+
+export const CP_ORIGIN = 'https://www.copartmea.com';
+const ORIGINS = [CP_ORIGIN, 'https://copartmea.com'];
+/** The pages the extension works on (manifest.json says the same). */
+export const CP_PAGES = ORIGINS.map((o) => `${o}/*`);
+/** Where to start on the site: its sales, each leading to the list of its cars. */
+export const CP_CARS = `${CP_ORIGIN}/salesListResult`;
+
+export const isCpUrl = (url: string | null | undefined): url is string => !!url && ORIGINS.some((o) => url === o || url.startsWith(`${o}/`));
+
+/** What comes after the site's name, in any language of its own: /lot/12345678/2020-toyota-corolla-dubai. */
+const pathOf = (url: string): string => {
+  try {
+    return new URL(url).pathname;
+  } catch {
+    return '';
+  }
+};
+
+/** The number of the car whose page an address opens, or null. */
+export function cpLotOf(url: string | null | undefined): number | null {
+  const lot = isCpUrl(url) ? /^\/(?:[a-z]{2}\/)?lot\/(\d{4,9})(?:\/|$)/i.exec(pathOf(url))?.[1] : null;
+  return lot ? Number(lot) : null;
+}
+
+/** The address asks for the site in Arabic. */
+export const isCpArabic = (url: string | null | undefined): boolean => isCpUrl(url) && /^\/ar(?:\/|$)/i.test(pathOf(url));
+
+/** The key of a car of Copart: cp-<its lot number>. */
+export const cpKey = (lot: number): string => `cp-${lot}`;
+export const isCpKey = (id: string): boolean => /^cp-\d+$/.test(id);
+/** The most cars sent at once (collector/src/copart.ts says the same). */
+export const CP_MOST = 150;
+
+// ---------------------------------------------------------------- the words of its pages
+
+/** What it sells in the Emirates: M, salvage vehicles; Q, used vehicles. */
+export type CpCategory = 'M' | 'Q';
+/** « Category M » in its lists, « SALVAGE VEHICLE » on a car's page. 'other': one of Oman or Bahrain; null: no category. */
+export function categoryOf(text: string): CpCategory | 'other' | null {
+  const letter = /^category\s*:?\s+([a-z])$/i.exec(text)?.[1]?.toUpperCase();
+  if (letter) return letter === 'M' || letter === 'Q' ? letter : 'other';
+  return /^salvage\s+vehicles?$/i.test(text) ? 'M' : /^used\s+vehicles?$/i.test(text) ? 'Q' : null;
+}
+
+/** « 12,000 », « 9,000.00 » after the sign of its currency: a whole number; null for anything else. */
+export function wholeIn(text: string): number | null {
+  const n = /(?:^|[^\d.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$/.exec(text.trim())?.[1];
+  return n ? Number(n.replaceAll(',', '')) : null;
+}
+
+/** « Yes », « Keys available », « There are keys available for this lot. »: whether it comes with its key. */
+export const keysOf = (text: string): boolean | null =>
+  /^(?:yes|(?:there\s+are\s+)?keys?\s+(?:are\s+)?available\b.*)$/i.test(text)
+    ? true
+    : /^(?:no|(?:there\s+are\s+)?no\s+keys?\b.*|keys?\s+(?:are\s+)?(?:not\s+available|missing|unavailable)\b.*)$/i.test(text)
+      ? false
+      : null;
+
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** « Mon. Jan 18, 2027 05:00 PM GMT+4 », in the time of its visitor's own computer: UTC. Null without its offset. */
+export function whenOf(text: string): string | null {
+  const m = /\b([a-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(20\d\d),?\s+(\d{1,2}):(\d\d)\s*([ap])\.?m\.?\s+(?:GMT|UTC)(?:\s*([+-])(\d{1,2})(?::?(\d\d))?)?/i.exec(text);
+  const month = MONTHS.indexOf(m?.[1]?.toLowerCase() ?? '');
+  if (!m || month < 0) return null;
+  const hour = (Number(m[4]) % 12) + (/p/i.test(m[6] ?? '') ? 12 : 0);
+  const ahead = (Number(m[8] ?? 0) * 60 + Number(m[9] ?? 0)) * (m[7] === '-' ? -1 : 1);
+  return new Date(Date.UTC(Number(m[3]), month, Number(m[2]), hour, Number(m[5]) - ahead)).toISOString();
+}
+
+const MIN = 60_000;
+/** Its sales start on the hour, or half past. */
+const MARK = 30 * MIN;
+/** How far from one a countdown may lead: it gives whole minutes, and is read a moment after it was drawn. */
+const NEAR = 2 * MIN;
+/**
+ * « 1D 3H 20min », as it showed at `at` (ms): UTC, when the sale starts. Null when that is no hour a sale starts at: the page
+ * had stopped counting.
+ */
+export function countedOf(text: string, at: number): string | null {
+  const m = /(\d{1,3})\s*D\s+(\d{1,2})\s*H\s+(\d{1,2})\s*min/i.exec(text);
+  if (!m) return null;
+  const start = at + ((Number(m[1]) * 24 + Number(m[2])) * 60 + Number(m[3])) * MIN;
+  const mark = Math.round(start / MARK) * MARK;
+  return Math.abs(start - mark) <= NEAR ? new Date(mark).toISOString() : null;
+}

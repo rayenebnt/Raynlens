@@ -5,8 +5,8 @@
 
 import { cx, useApp } from '../../lib/app';
 import { useDetails } from '../../lib/details';
-import { basisOf, fixesOf, GONE, heavyOf, isEarly, isOpen, repairGroups, repairsSay, type Valued } from '../../lib/data';
-import { hallPriceOf, houseShort, type HallPrice } from '../../lib/house';
+import { basisOf, fixesOf, GONE, heavyOf, isEarly, isOpen, isRough, repairGroups, repairsSay, type Valued } from '../../lib/data';
+import { hallPriceOf, houseShort, ownFee, type HallPrice } from '../../lib/house';
 import { costLines, outlayAt, TARGET_MARGIN, type CostKey, type CostLine } from '../../lib/money';
 import type { RepairLine } from '../../lib/snapshot';
 import { Hide, Tpl, useLocked } from '../../components/lock';
@@ -58,7 +58,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
   const profit = car.resale - o.total;
   const rate = profit / Math.max(1, o.total);
   const r = useDetails(car).d?.repairs;
-  const typical = r?.basis === 'typical';
+  const rough = isRough(r);
   const at = GONE.has(car.id)
     ? 'tc.atLast'
     : car.fixed
@@ -71,13 +71,15 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
             ? 'tc.at'
             : 'tc.atLast';
   const priceText = early ? <Hide>{f.aed(price)}</Hide> : f.aed(price);
-  const reps = repairGroups(r?.lines ?? []);
+  // Half of the value of a car sold as a total loss is no sum of repairs; what its declared damage takes, when that is what counts, is
+  // counted whole.
+  const reps = r?.totalled ? { test: r.totalled === 'half' ? [] : r.lines, others: [] } : repairGroups(r?.lines ?? []);
   const parts = (keys: CostKey[]) => {
     const shown = lines.filter((x) => keys.includes(x.key));
     return shown.map((x: CostLine, i) => (
       <span key={x.key}>
         {i > 0 && ' · '}
-        {t(FEE_SHORT[x.key])} {x.estimate && '≈\u00a0'}
+        {t(ownFee(car.house, x.key) ?? FEE_SHORT[x.key])} {x.estimate && '≈\u00a0'}
         <Hide>{f.num(x.amount)}</Hide>
       </span>
     ));
@@ -136,7 +138,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
             −
           </i>
           <span className="sum__name">{t('fee.repairs')}</span>
-          <b className="sum__v num">{r ? <Hide>{(typical ? '≈\u00a0' : '') + f.aed(o.repairs ?? 0)}</Hide> : '—'}</b>
+          <b className="sum__v num">{r ? <Hide>{(rough ? '≈\u00a0' : '') + f.aed(o.repairs ?? 0)}</Hide> : '—'}</b>
           <small className="sum__sub">
             {r ? (
               <Tpl
@@ -153,7 +155,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
               <p className="lbl sum__chk sum__oth">
                 <span>{t('rp.others')}</span>
                 <b className="num">
-                  <Hide>{(typical ? '≈\u00a0' : '') + f.num(r.other.cost)}</Hide>
+                  <Hide>{(rough ? '≈\u00a0' : '') + f.num(r.other.cost)}</Hide>
                 </b>
               </p>
               <RepairList lines={reps.others} box={box} />

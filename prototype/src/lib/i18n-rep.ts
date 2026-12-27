@@ -116,6 +116,7 @@ export const EN_REP = {
   'w.noStart.d': 'The engine did not start at the inspection: what it needs is not known. A diagnosis is counted, the worst case is in the range.',
   'w.flood.t': 'Signs of a flood',
   'w.flood.d': 'The inspector saw signs of a flood: electrical damage is possible and not priced. The analysis stays uncertain.',
+  'w.flood.said': '{house} declares flood damage: electrical damage is possible and not priced. The analysis stays uncertain.',
   'w.chassis.t': 'Damaged chassis',
   'w.chassis.d':
     'The inspection report says the chassis is bent, cracked or holed: the first reason cars fail the vehicle test in Dubai. Its repair is not priced: have the car seen before bidding.',

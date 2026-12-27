@@ -7,7 +7,7 @@ import { useLive } from '../../lib/live';
 import { dayIdOf, noonOf } from '../../lib/sales';
 import { found } from '../../lib/search';
 import { useEvery } from '../../lib/time';
-import { bandShortCount, HOUSES, houseShort, priceKey } from '../../lib/house';
+import { bandShortCount, HOUSES, houseShort, priceKey, saleLabel } from '../../lib/house';
 import { BandIcon, BidAmount, CarTime, HouseMark, Icon, SpecsTag, VerdictTag } from '../../components/bits';
 import { CarPhoto } from '../../components/CarPhoto';
 import { Sheet } from '../../components/chrome';
@@ -813,7 +813,7 @@ export function CarRow({ car, house = true, acts, below }: { car: Car; house?: b
       </div>
       <div className="row__time d-only">
         <CarTime car={car} />
-        <small>{run !== null ? t('h.run', { n: run }) : t(car.hall ? 'h.saleLbl' : car.tender ? 't.closesLbl' : 'car.endsIn')}</small>
+        <small>{run !== null ? t('h.run', { n: run }) : t(car.hall ? saleLabel(car.house) : car.tender ? 't.closesLbl' : 'car.endsIn')}</small>
       </div>
       <VerdictTag car={car} className="row__vt" />
       <div className={cx('row__acts', !acts && 'd-only')}>

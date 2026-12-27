@@ -1,6 +1,6 @@
 /**
  * What the browser extension sends of the cars on a page its visitor has open, at the houses whose sites let no program in
- * (alqaryah.ts, plc.ts): each word and each figure is checked here before anything is made of it. Facts of the cars only:
+ * (alqaryah.ts, plc.ts, copart.ts): each word and each figure is checked here before anything is made of it. Facts of the cars only:
  * words that look like a chassis number, a phone number or an address are turned down, whatever field they come in.
  */
 

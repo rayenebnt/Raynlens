@@ -188,7 +188,9 @@ export type ValueNote =
   /** The inspection report shows signs of a flood: damage no repair price covers, and a car that sells for less. */
   | 'flood'
   /** The engine did not start at the inspection: what it needs is not known. */
-  | 'no_start';
+  | 'no_start'
+  /** Sold as a total loss (Copart): the value is that of a car like it that was never hit, and its repairs are a rule of thumb. */
+  | 'totalled';
 
 /**
  * The average price of a model that a value rests on, for want of two identical cars. Its amounts are null when the server
@@ -752,7 +754,10 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
     notes.push('imported');
     conf = lower(conf);
   }
-  if (lot.flags.some((f) => f === 'accident' || f === 'insurance_cancelled')) {
+  if (lot.flags.includes('totalled')) {
+    notes.push('totalled');
+    conf = 'low';
+  } else if (lot.flags.some((f) => f === 'accident' || f === 'insurance_cancelled')) {
     notes.push('condition');
     conf = lower(conf);
   }

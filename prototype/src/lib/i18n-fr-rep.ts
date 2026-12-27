@@ -116,6 +116,7 @@ export const FR_REP: Record<RpKey, string> = {
   'w.noStart.d': "Le moteur n'a pas démarré à l'inspection : ce qu'il lui faut n'est pas connu. Un diagnostic est compté, le pire cas est dans la fourchette.",
   'w.flood.t': "Signes d'inondation",
   'w.flood.d': "L'inspecteur a vu des signes d'inondation : des dégâts électriques sont possibles, et non chiffrés. L'analyse reste incertaine.",
+  'w.flood.said': "{house} déclare des dégâts d'inondation : des dégâts électriques sont possibles, et non chiffrés. L'analyse reste incertaine.",
   'w.chassis.t': 'Châssis abîmé',
   'w.chassis.d':
     "Le rapport d'inspection dit le châssis plié, fissuré ou percé : c'est la première cause d'échec au contrôle technique à Dubaï. Sa réparation n'est pas chiffrée : faites voir la voiture avant d'enchérir.",

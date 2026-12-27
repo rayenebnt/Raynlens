@@ -160,6 +160,7 @@ Elles sont dans `src/lib/money.ts` et `src/lib/car.ts` (prototype), et dans `src
 - Profit estimé = valeur de revente − enchère actuelle − frais. Tant que l'enchère reste sous la moitié de l'enchère max, le profit n'est pas affiché (« Trop tôt »).
 - Enchère max = le prix le plus haut, par paliers d'enchère du lot, qui laisse encore 10 % de marge après frais.
 - Score de 3 à 97 : 40 points, plus 3 par point de marge à l'enchère actuelle, moins 3 si la confiance est moyenne et 8 si elle est faible ; jamais plus de 69 avec une confiance faible. 70 et plus = bonne affaire, 45 à 69 = correcte, moins de 45 = risquée.
+- Voiture sinistrée (perte totale, chez Copart) : ses réparations comptent pour la moitié de sa valeur au moins, et sa confiance est faible.
 - Dépôt pour enchérir : 20 % de l'enchère la plus haute que l'on veut placer, entre 3 000 et 200 000 AED, selon les conditions du lot.
 - Une voiture correspond à une recherche si elle remplit tous ses critères ; le montant choisi pour l'enchère max se compare à l'enchère max de la voiture.
 
@@ -180,7 +181,7 @@ Fonctionnement :
 - Tout ce qui est ajouté porte la marque Raynlens, dans ses couleurs, et la mention « Service indépendant, non affilié à Emirates Auction ».
 - Les repères lus sur les pages d'Emirates Auction sont en tête de `content.ts` : c'est là qu'il faut regarder si le site change.
 
-Elle marche aussi sur les pages de Marhaba, d'Al Wataneya, d'**Al Qaryah** et de **PLC Auction**. Ces deux dernières maisons sont à part, car le serveur ne lit pas leur site.
+Elle marche aussi sur les pages de Marhaba, d'Al Wataneya, d'**Al Qaryah**, de **PLC Auction** et de **Copart**. Ces trois dernières maisons sont à part, car le serveur ne lit pas leur site.
 
 **Ce qui nourrit le site vient de l'équipe Raynlens seulement** (`dev.ts`, `panel/Developer.tsx`). L'extension est la même pour tous : chacun y lit ses verdicts et ses chiffres, et rien de ses pages n'est gardé par le serveur. La dernière ligne du panneau, « Développeur », s'ouvre avec le code de l'équipe, que le serveur vérifie (voir [`server/README.md`](server/README.md)). Alors seulement, l'extension envoie au site :
 
@@ -282,6 +283,17 @@ Sur les pages de PLC Auction (`pl.ts`, `pl-read.ts`, `pl-words.ts`, `pl-store.ts
 - Ses prix sont en dollars : ils sont comptés en dirhams (3,6725 pour un dollar), et l'enchère max est aussi donnée en dollars.
 - Ses adresses et ses titres contiennent souvent le numéro de châssis : il n'est ni gardé, ni envoyé. La voiture renvoie alors à la liste des enchères des Émirats, et non à sa page.
 - Le site montre les voitures aux enchères dont la fin est connue, puis pendant 30 jours. Le résultat des ventes n'est pas connu.
+
+Sur les pages de Copart (`cp.ts`, `cp-read.ts`, `cp-store.ts`), c'est encore le même système. Ce qui change :
+
+- **Rien n'est gardé, ni montré sur le site** : le serveur rend l'analyse de la voiture, puis l'oublie, même avec le code de l'équipe.
+- **Les voitures des Émirats seulement** : le même site vend à Oman et à Bahreïn. La catégorie de la voiture le dit (M, sinistrées ; Q, d'occasion), et sur sa page, son drapeau ou sa monnaie.
+- **Les pages en anglais seulement** : un fait est ce qui suit son libellé anglais. Sur une page en arabe, ou que le navigateur traduit, l'extension ne lit rien, et le panneau le dit.
+- **Une voiture sinistrée est comptée comme une perte totale.** Aux Émirats, c'est une voiture dont la réparation coûte plus de la moitié de sa valeur : ses réparations comptent donc pour la moitié de sa valeur, ou pour ce que demandent ses dommages déclarés quand c'est plus. La confiance est faible : elle n'est jamais une « bonne affaire ». Avec des dommages qu'aucun prix ne couvre (partout, incendie, châssis…), il n'y a pas d'enchère max. Une voiture de banque ou de tribunal, même vendue parmi elles, est comptée comme les autres.
+- **Le prix est l'offre en ligne**, faite avant la vente ; la vente se passe ensuite en ligne, une voiture après l'autre. L'extension ne lit jamais les offres du visiteur, son dépôt ni son compte.
+- **Les frais de l'acheteur** viennent du barème que Copart publie, pour moins de 18 voitures par an payées par virement (`collector/src/copart.ts`). La TVA de 5 % sur le prix est comptée quand la page de la voiture l'annonce. Une liste ne parle ni de la TVA ni des papiers : la première y est comptée, et les frais des seconds aussi pour une voiture sinistrée, pour que l'enchère max soit celle de la page.
+- L'heure de la vente vient de la page de la voiture, ou du temps restant affiché.
+- La photo d'une ligne de liste est trop petite pour porter un repère : il se place sous le nom de la voiture.
 
 **Sur dubizzle et YallaMotor** (`ads-page.ts`, `ads.ts`), l'extension de l'équipe lit les annonces de voitures d'occasion de la page ouverte dans son navigateur : ces deux sites ne laissent entrer aucun programme. Elle les envoie au serveur (`POST /api/listings`), et elles rejoignent les voitures comparées, sur le site et dans l'extension, pour tout le monde.
 

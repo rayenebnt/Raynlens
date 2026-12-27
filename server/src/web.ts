@@ -49,6 +49,7 @@ import { extname, resolve, sep } from 'node:path';
 import { brotliCompress, brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { adsOf } from '../../collector/src/ads.ts';
 import { aqCalendarOf, aqCarsOf, aqPhotoOdd, aqRoomsOf } from '../../collector/src/alqaryah.ts';
+import { cpCarsOf } from '../../collector/src/copart.ts';
 import { plCarsOf } from '../../collector/src/plc.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { packed, type PackedLots } from '../../prototype/src/lib/light.ts';
@@ -341,11 +342,11 @@ export function createWeb(o: WebOptions) {
   }
 
   /**
-   * The cars the extension read on a page of Al Qaryah (collector alqaryah.ts), or of PLC Auction (plc.ts) when the request
-   * says so (`house: 'pl'`), as the lots of /api/lots: with their figures, or without for a viewer who has no paid plan. The
-   * cars the team sends are kept, and join the site's (feed.estimate, feed.estimatePl), and the answer says which of them it
-   * has a photo of (`photos`), or lacks one of (`wants`, PLC Auction's: the extension then sends it, photoSent). From anyone
-   * else, nothing is kept.
+   * The cars the extension read on a page of Al Qaryah (collector alqaryah.ts), or of PLC Auction (plc.ts) or Copart (copart.ts)
+   * when the request says so (`house: 'pl'`, `'cp'`), as the lots of /api/lots: with their figures, or without for a viewer who
+   * has no paid plan. The cars the team sends are kept, and join the site's (feed.estimate, feed.estimatePl), and the answer says
+   * which of them it has a photo of (`photos`), or lacks one of (`wants`, PLC Auction's: the extension then sends it, photoSent).
+   * From anyone else, nothing is kept, nor is any car of Copart (feed.estimateCp).
    * Neither is written in the log, but the shape of a photo's address the site does not know (aqPhotoOdd), once.
    */
   async function estimate(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -366,10 +367,15 @@ export function createWeb(o: WebOptions) {
     const kept = await ofTeam(req);
     const whole = !acc || acc.routes.viewerOf(req, url).full;
     const shown = (found: SnapshotLot[]) => (whole ? found : found.map((l) => acc.access.estimated(l)));
-    if ((data as { house?: unknown } | null)?.house === 'pl') {
+    const house = (data as { house?: unknown } | null)?.house;
+    if (house === 'pl') {
       const cars = plCarsOf(data);
       if (!cars) return json(req, res, 400, { error: 'body' });
       return json(req, res, 200, { lots: shown(o.feed.estimatePl(cars, kept)), ...(kept ? { wants: o.feed.unpictured(cars) } : {}) });
+    }
+    if (house === 'cp') {
+      const cars = cpCarsOf(data);
+      return cars ? json(req, res, 200, { lots: shown(o.feed.estimateCp(cars)) }) : json(req, res, 400, { error: 'body' });
     }
     const cars = aqCarsOf(data);
     if (!cars) return json(req, res, 400, { error: 'body' });

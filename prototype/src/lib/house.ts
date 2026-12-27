@@ -1,28 +1,38 @@
 // The auction houses a car comes from: Emirates Auction, whose lots close online one by one; Marhaba, whose cars come up
 // one after another in a live sale, in one of its halls in Sharjah and online at the same time; Al Wataneya, whose
 // vehicles are sold online, closing together, each showing its highest bid; Al Qaryah, whose live sales go as
-// Marhaba's, in one of its two halls in Sharjah and online; and PLC Auction, which bids online for its buyers at the
-// auctions of other houses (Copart…), each car closing at its own time.
+// Marhaba's, in one of its two halls in Sharjah and online; PLC Auction, which bids online for its buyers at the
+// auctions of other houses, each car closing at its own time; and Copart, whose cars come up one after another in live
+// sales held online.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
 import { bidUnread, isOpen, isUsual, TENDER_DAYS, type Car, type Hall, type House, type Outcome, type Result } from './car';
 import { placeOf } from './hall-now';
 import type { Fmt, T } from './i18n';
 import { LISTS } from './light';
+import type { CostKey } from './money';
 
 export { branchText, hallName } from './branch';
 export { byPages } from './lot';
 
+/** The houses whose cars are on the site: Copart's are only analysed on its own pages, by the extension. */
 export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl'];
-export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW', aq: 'AQ', pl: 'PL' };
+export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW', aq: 'AQ', pl: 'PL', cp: 'CP' };
 export const houseName = (h: House, t: T) => t(`h.${h}`);
 /** The name as a filter or a tag gives it: "Marhaba". */
 export const houseShort = (h: House, t: T) => t(h === 'ea' ? 'h.ea' : `h.${h}Short`);
 
 /** The houses whose cars come up one after another in a live sale, in the hall and online. The others sell online. */
 export const inHall = (h: House | null) => h === 'mh' || h === 'aq';
+/** What says when a live sale is: in the hall, or online (Copart's). */
+export const saleLabel = (h: House) => (inHall(h) ? 'h.saleLbl' : 'h.saleLblOnline');
 /** A car whose own page has no address to give: its link opens the list of its house (lib/light.ts LISTS). */
 export const listOnly = (c: Pick<Car, 'house' | 'url'>) => c.url !== null && c.url === (LISTS as Partial<Record<House, string>>)[c.house];
+
+/** What a house calls its own fees, where the usual words are not its own. */
+const OWN_FEES = { admin: 'fee.cpAdmin', loading: 'fee.cpLot', possession: 'fee.cpTitle' } as const;
+export const ownFee = (h: House, k: CostKey): (typeof OWN_FEES)[keyof typeof OWN_FEES] | null =>
+  h === 'cp' && (k === 'admin' || k === 'loading' || k === 'possession') ? OWN_FEES[k] : null;
 
 /** The colour of what became of a car (lib/outcome.ts): green once sold, or most likely so; amber while its seller has yet to say;
  *  grey when it was not: red stands for a risk, and there is none left to take. */
@@ -78,13 +88,14 @@ export type HallPrice = 'bid' | 'last' | 'prebid' | 'start';
 export function hallPriceOf(c: Pick<Car, 'id' | 'house' | 'hall'>): HallPrice {
   const h = c.hall;
   if (h && h.bid !== null) return placeOf(c)?.is === 'now' ? 'bid' : 'last';
-  return h && h.prebid !== null && h.prebid >= (h.start ?? 0) ? 'prebid' : 'start';
+  return h && (!inHall(c.house) || (h.prebid !== null && h.prebid >= (h.start ?? 0))) ? 'prebid' : 'start';
 }
 const HALL_PRICE = { bid: 'hb.bid', last: 'hb.lastBid', prebid: 'h.prebid', start: 'h.start' } as const satisfies Record<HallPrice, string>;
 
 /**
  * What a car's price is: its current bid online (on Al Wataneya and PLC Auction, the highest bid, or none yet while its sale
- * is open, and its last one when read after the close); in a live sale, see hallPriceOf.
+ * is open, and its last one when read after the close); in a live sale, see hallPriceOf. Copart's has no starting price: with no
+ * bid yet, none was placed online.
  */
 export function priceKey(
   c: Pick<Car, 'id' | 'house' | 'hall' | 'bid' | 'tender' | 'endsAt'>,
@@ -94,7 +105,7 @@ export function priceKey(
     return c.bid > 0 || c.tender.bidAt === null || Date.now() >= c.endsAt ? 't.high' : 't.noBid';
   }
   if (!c.hall) return 'list.bids';
-  return c.bid ? HALL_PRICE[hallPriceOf(c)] : 'h.noStart';
+  return c.bid || !inHall(c.house) ? HALL_PRICE[hallPriceOf(c)] : 'h.noStart';
 }
 
 /**

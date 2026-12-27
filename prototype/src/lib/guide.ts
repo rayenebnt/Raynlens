@@ -7,7 +7,7 @@ import { TENDER_DAYS } from './car';
 
 /** When the terms below were read: on the houses' own sites; Al Qaryah's and PLC Auction's in what a web search shows of them
  *  (GUIDE_SEARCHED). */
-export const GUIDE_READ: Record<House, string> = { ea: '2026-12-20', mh: '2026-12-20', aw: '2026-12-20', aq: '2026-12-23', pl: '2026-12-23' };
+export const GUIDE_READ: Record<House, string> = { ea: '2026-12-20', mh: '2026-12-20', aw: '2026-12-20', aq: '2026-12-23', pl: '2026-12-23', cp: '2026-12-27' };
 export const GUIDE_SEARCHED: ReadonlySet<House> = new Set(['aq', 'pl']);
 
 /** The page where each house publishes its terms. */
@@ -17,6 +17,7 @@ export const GUIDE_TERMS: Record<House, string> = {
   aw: 'https://alwataneya.ae/seller-buyer/term',
   aq: 'https://alqaryahauction.com/terms-and-conditions',
   pl: 'https://plc.auction/terms',
+  cp: 'https://www.copartmea.com/member-fees',
 };
 
 /** Emirates Auction's terms: deposit by transfer or card, payment after the seller's approval, late days. */
@@ -64,6 +65,11 @@ export const AQ_RULES = {
 
 /** PLC Auction's terms: its commission for each car, in AED (500 US dollars), and the working days to pay its invoice. */
 export const PL_RULES = { fee: Math.round(500 * AED_PER_USD), payDays: 3 };
+
+/** Copart's terms in the Emirates (its member fees page): a year's membership and a fixed deposit, and the highest bid they open;
+ *  the working days to pay, that of the sale included, and what a late payment costs, by car; the days its yard keeps the car for
+ *  free, then what one costs at first. */
+export const CP_RULES = { membership: 630, deposit: 2000, bidsTo: 30_000, payDays: 3, late: 790, freeDays: 4, storagePerDay: 157.5 };
 
 /** Al Wataneya's terms: deposit by band of offer, its fee for a car, 48 hours to pay, pick-up and papers. */
 export const AW_RULES = {

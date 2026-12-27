@@ -4,6 +4,8 @@ import { AQ_HOUR, AQ_LIST, AQ_NAME } from './alqaryah.ts';
 import type { AqCar, AqDay } from './alqaryah.ts';
 import { carKey, notComparable, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
+import { CP_NAME, CP_PARTS, cpFeesOf, cpPageOf, cpSaleId, isTotalled } from './copart.ts';
+import type { CpCar } from './copart.ts';
 import { dubaiAt, dubaiDay, MH_NAME, MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver } from './marhaba.ts';
 import type { MhCar, MhSale } from './marhaba.ts';
 import { runsOf } from './mhrun.ts';
@@ -12,7 +14,7 @@ import type { City, Fees, LotDetail, Specs } from './normalize.ts';
 import { aedOf, PL_FEE, PL_LIST, PL_NAME, plAuction, plId, plRef } from './plc.ts';
 import type { PlCar } from './plc.ts';
 import { PRICES, type RepairPrice } from './repair-prices.ts';
-import { classOf, COLLISION, OTHERS, REPAIRED, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
+import { classOf, COLLISION, OTHERS, REPAIRED, damageRepairs, repairsOf, totalLoss, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
 import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
 import type { PastSales, RecentIndex, RecentSales } from './recent.ts';
 import type { Report } from './report.ts';
@@ -27,10 +29,11 @@ export { MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver };
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba and Al Qaryah (live sales, in the
  * hall and online), Al Wataneya (online, its vehicles closing together on a day), PLC Auction (online, each car closing at
- * its own time; it bids for its customers at other houses). The collector reads the first three; the cars of Al Qaryah and
- * of PLC Auction come from the browser extension, off the pages opened there (alqaryah.ts, plc.ts).
+ * its own time; it bids for its customers at other houses), Copart (online live sales, the cars coming up one after another).
+ * The collector reads the first three; the cars of Al Qaryah, of PLC Auction and of Copart come from the browser extension, off
+ * the pages opened there (alqaryah.ts, plc.ts, copart.ts). Those of Copart are only valued for it: the site does not have them.
  */
-export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl';
+export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl' | 'cp';
 
 /**
  * An earlier sale of a car: when it began (UTC; noon in Dubai on its day when its time is not known), the car's starting price
@@ -72,7 +75,7 @@ export interface HallSale {
   left?: string;
   /** Marhaba still offered it days after its turn (KEPT_MS): it was not sold there. */
   kept?: true;
-  /** Al Qaryah, in the extension: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
+  /** Al Qaryah, Copart, in the extension: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
   undated?: true;
   /** UTC: when the car came up on the block, as seen in the house's live room. Absent when nobody saw it there. */
   up?: string;
@@ -174,9 +177,9 @@ export interface SnapshotLot {
    * Absent from the snapshot.
    */
   status?: 'open' | 'closed';
-  /** Marhaba, Al Qaryah: the live sale the car goes to. Its `endsAt` is the sale's start. */
+  /** Marhaba, Al Qaryah, Copart: the live sale the car goes to. Its `endsAt` is the sale's start. */
   sale?: HallSale;
-  /** Marhaba, Al Qaryah, PLC Auction: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
+  /** Marhaba, Al Qaryah, PLC Auction, Copart: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
   /** Al Wataneya, PLC Auction: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
   tender?: Tender;
@@ -385,6 +388,8 @@ export const MH_FEES: Fees = { admin: [], loading: null, possession: null, lateP
 export const MH_DEPOSIT = { percent: 0, min: 4000, max: 4000 };
 /** "To be Sold As Is Where Is", as Emirates Auction words the same condition (Marhaba's terms say "as is, where is"). */
 const AS_IS = 'To be Sold As Is Where Is';
+/** The house alone delivers the car, as Emirates Auction words it. */
+const OWN_RECOVERY = 'The vehicle will be delivered by the company recovery only according to the set prices.';
 /** The car's page says a buyer's fee applies; Marhaba does not publish its amount. */
 export const BUYER_FEE = 'Buyer fee applies (amount not published)';
 const KM_PER_MILE = 1.609344;
@@ -1059,6 +1064,89 @@ export function tenderSalesOf(lots: Pick<SnapshotLot, 'endsAt' | 'status'>[], op
   };
 }
 
+// ---------------------------------------------------------------- Copart
+
+/**
+ * A car of Copart as the extension read it, valued as the other houses' are; null when it is not a car. Its price is the best bid
+ * placed online before its sale, none before the first. The damage it is declared with gives its repairs; when that is not
+ * known, they are typical of inspected cars like it. A car sold as a total loss (copart.ts isTotalled) takes more than what
+ * shows (repairs.ts totalLoss), and its value is never a firm one.
+ */
+export function cpLotView(c: CpCar, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date()): Omit<SnapshotLot, 'photo'> | null {
+  const make = nameCase(c.make);
+  const model = nameCase(c.model);
+  const body = nameCase(c.body);
+  const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
+  if (!isCar({ body, title, make, model })) return null;
+  const said = damageRepairs(c.damage ?? [], c.state, { make, model, body });
+  // Not known, or in words Raynlens does not know, and no other: what it takes is not known, rather than nothing.
+  const declared = c.damage && (!said.unknown.length || said.unknown.length < c.damage.length) ? said : null;
+  const parts = CP_PARTS.test(c.note ?? '');
+  const totalled = !parts && !said.heavy.length && isTotalled(c);
+  const hit = c.damage?.some((d) => COLLISION.test(d) || REPAIRED.test(d)) === true;
+  const flags = parts ? ['salvage'] : totalled ? ['totalled'] : hit ? ['accident'] : [];
+  const notes = c.note ? [c.note] : [];
+  const resale = resaleValue(
+    { make, model: modelFor(index, make, model, c.year), year: c.year, km: c.km, specs: null, title, flags, notes, defects: said.heavy, risks: said.repairs.risks },
+    index,
+    now,
+  );
+  const place = nameCase(c.place);
+  const at = c.at ?? new Date(now.getTime() + UNDATED_MS).toISOString();
+  return {
+    id: c.lot,
+    house: 'cp',
+    title,
+    make,
+    model,
+    year: c.year,
+    km: c.km,
+    specs: null,
+    flags,
+    body,
+    fuel: null,
+    gearbox: null,
+    color: nameCase(c.color),
+    keys: c.keys === true ? 'Yes' : c.keys === false ? 'No Keys' : null,
+    doors: null,
+    seats: null,
+    origin: null,
+    notes,
+    defects: said.heavy,
+    features: [],
+    conditions: c.delivered ? [AS_IS, OWN_RECOVERY] : [AS_IS],
+    price: c.bid || null,
+    bids: 0,
+    step: null,
+    endsAt: at,
+    yard: place,
+    city: cityOf(place),
+    fees: cpFeesOf(c),
+    vat: c.vat ?? true,
+    deposit: null,
+    photos: c.photos,
+    url: cpPageOf(c.lot),
+    report: null,
+    detailsAt: c.page ? now.toISOString() : null,
+    resale,
+    repairs: totalled
+      ? totalLoss(said.repairs, resale.value)
+      : (declared?.repairs ?? typicalOf(book.typical, { make, model, body, year: c.year }, now.getUTCFullYear())),
+    sale: {
+      id: c.at ? cpSaleId(at) : 0,
+      at,
+      endsAt: null,
+      branch: place,
+      run: null,
+      cars: null,
+      start: null,
+      prebid: c.bid || null,
+      ...(c.at ? {} : { undated: true as const }),
+    },
+    declared: { damage: c.damage ?? [], state: c.state },
+  };
+}
+
 // ---------------------------------------------------------------- PLC Auction
 
 /**
@@ -1146,7 +1234,7 @@ export function plLotView(
 /** How long a car stays on the site after its auction ended. */
 export const PL_AFTER_DAYS = 30;
 
-const HOUSE_NAMES: Record<House, string> = { ea: 'Emirates Auction', mh: MH_NAME, aw: AW_NAME, aq: AQ_NAME, pl: PL_NAME };
+const HOUSE_NAMES: Record<House, string> = { ea: 'Emirates Auction', mh: MH_NAME, aw: AW_NAME, aq: AQ_NAME, pl: PL_NAME, cp: CP_NAME };
 /** Kilometres two houses may be apart for one car: each rounds a mileage read in miles its own way. */
 const SAME_KM = 2;
 /** Under this many, a mileage is no sure sign of one car. */
