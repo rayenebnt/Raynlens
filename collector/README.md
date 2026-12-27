@@ -139,9 +139,24 @@ L'extension lit les annonces des pages que son visiteur ouvre sur ces sites, une
 Le code est dans `src/report.ts` (lecture du certificat), `src/repairs.ts` (des remarques aux réparations) et `src/repair-prices.ts` (les prix).
 
 **Des remarques aux réparations.** Chaque remarque de l'inspecteur devient l'une de ces lignes :
-- **à réparer**, comptée au milieu de sa fourchette de prix : pare-chocs fissuré, amortisseur qui fuit, phares ternis, pneus à remplacer ;
+- **à réparer**, au milieu de sa fourchette de prix : amortisseur qui fuit, phares ternis, pneus à remplacer, pare-chocs fissuré ;
 - **à vérifier**, quand l'élément n'a pas été contrôlé ou que la cause est inconnue (moteur qui n'a pas démarré, climatisation pas essayée). Un diagnostic en garage est compté ; la réparation n'entre que dans le haut de la fourchette, comme pire cas ;
 - **usure** (pommeau usé, disques de frein rouillés, craquelures sèches d'un caoutchouc) et **ancienne réparation** (repeint, remplacé) : montrées, pas comptées.
+
+**Deux groupes** (`OTHERS`, dans `src/repairs.ts`). Le coût d'une voiture ne compte que ce qu'il lui faut pour passer le contrôle technique des Émirats (RTA, Tasjeel), sans lequel elle ne peut pas être immatriculée :
+
+| Comptées : le contrôle technique | À part : les autres |
+|---|---|
+| pneus, jantes, freins, liquide de frein | peinture ternie, panneaux (bosse, rouille, peinture) |
+| direction, rotules, silentblocs, amortisseurs, soufflets | pare-chocs fissuré ou rayé |
+| phares, feux, pare-brise | impact de pare-brise |
+| fuites (huile, boîte, carburant), échappement | climatisation |
+| moteur, boîte de vitesses, refroidissement, batterie, électricité | sièges, ciel de toit, vitres électriques |
+| pare-chocs manquant ou décroché | vidange de la boîte |
+
+La RTA publie [ce qu'elle contrôle](https://rta.ae/wps/wcm/connect/rta/cd2510db-ec7e-42a7-a58d-30a4abd73386/VIMS.pdf?MOD=AJPERES&useDefaultText=0&useDefaultDesc=0) (éclairage, essuie-glaces, essieux, roues, pneus, suspension, châssis, carrosserie, ceintures, émissions) et la presse a donné [les causes d'échec](https://gulfnews.com/uae/transport/25-of-vehicles-in-dubai-fail-annual-test-1.1700831) ; aucune règle publiée que nous ayons trouvée ne refuse une voiture pour une peinture ternie, une bosse, la climatisation ou un siège. C'est notre lecture : le centre de contrôle décide. Le moteur et la boîte sont comptés parce qu'une voiture doit rouler pour passer le contrôle. Le diagnostic en garage est compté dès qu'un point du contrôle technique est à vérifier ; sinon il est avec les autres. Chaque groupe a son total (`cost`, et `other.cost`).
+
+**Un châssis plié, fissuré ou percé** est la première cause d'échec. Aucun prix publié ne couvre sa réparation : la voiture porte un point d'attention rouge (`risks: ['chassis']`), et rien n'est compté.
 
 Les pneus sont remplacés quand ils ont 5 ans ou plus à la date de l'inspection, ou quand ils sont fissurés, usés ou abîmés. Aux Émirats, un pneu de plus de 5 ans échoue au contrôle technique ([Dubai Media Office, octobre 2020](https://www.mediaoffice.ae/en/news/2020/october/06-10/rta-carries-field-inspection-of-vehicle-tyres-in-dubai)). Le contrôle sur route n'est jamais fait au parc : il est ignoré.
 
@@ -155,7 +170,7 @@ Les pneus sont remplacés quand ils ont 5 ans ou plus à la date de l'inspection
 
 Le bas de la fourchette correspond à la réparation la plus simple ou aux pièces les moins chères. Le haut correspond au remplacement complet ou aux pièces d'origine. Les prix sont repris tels que publiés : certains garages incluent la TVA de 5 %, d'autres l'ajoutent.
 
-**Les lots sans rapport** reçoivent les réparations typiques des voitures inspectées de la même catégorie et de la même tranche d'âge : la médiane, avec la moitié centrale comme fourchette. S'il y a moins de 12 voitures dans la tranche, on prend toute la catégorie, puis toutes les voitures. L'analyse le dit, et conseille de voir la voiture.
+**Les lots sans rapport** reçoivent les réparations typiques des voitures inspectées de la même catégorie et de la même tranche d'âge : la médiane de chaque groupe, avec la moitié centrale comme fourchette. S'il y a moins de 12 voitures dans la tranche, on prend toute la catégorie, puis toutes les voitures. L'analyse le dit, et conseille de voir la voiture.
 
 ## Ce qu'il ne garde pas
 

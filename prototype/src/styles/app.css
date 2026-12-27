@@ -1966,6 +1966,21 @@ svg {
 .sum__chk {
   margin-top: 10px;
 }
+/* The repairs that are not counted, with their total. */
+.sum__oth {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line-2);
+}
+.sum__oth b {
+  color: var(--ink);
+  font-size: 13px;
+  white-space: nowrap;
+}
 .sum__row--profit {
   margin-top: 4px;
   padding-top: 12px;
@@ -2982,6 +2997,16 @@ svg {
 .tbl--rep {
   margin-top: 10px;
 }
+/* the same columns from one table of a car to the next */
+.tbl--rep .r-name {
+  width: 24%;
+}
+.tbl--rep .r-range {
+  width: 23%;
+}
+.tbl--rep .r-cost {
+  width: 13%;
+}
 .tbl--rep .r-name b {
   font-weight: 600;
 }
@@ -3009,6 +3034,15 @@ svg {
 .rep__sub {
   margin-top: 18px;
   color: var(--ink);
+}
+/* The repairs that are not counted: under a rule, their total in plain ink beside the violet one of those that are. */
+.rep__others {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line-2);
+}
+.rep__others .blk__v {
+  font-size: 18px;
 }
 .rep__noted {
   margin-top: 14px;
@@ -3106,6 +3140,15 @@ svg {
   font-size: 13.5px;
   white-space: nowrap;
 }
+/* the two groups: what the vehicle test asks for, then the others */
+.tbl--prices .merep__grp th {
+  padding-block: 18px 8px;
+  color: var(--ink);
+  font: 600 14px/1.35 var(--f-text);
+  letter-spacing: 0;
+  text-align: start;
+  text-transform: none;
+}
 .merep__worst {
   display: block;
   margin-top: 2px;
@@ -3201,7 +3244,8 @@ svg {
     grid-template-columns: 1fr 1fr;
     gap: 8px 16px;
   }
-  .tbl--prices tbody th[scope='row'] {
+  .tbl--prices tbody th[scope='row'],
+  .tbl--prices .merep__grp th {
     grid-column: 1 / -1;
     padding: 0 !important;
   }

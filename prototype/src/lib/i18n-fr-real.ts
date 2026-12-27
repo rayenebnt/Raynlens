@@ -102,6 +102,7 @@ export const FR_R: Record<RKey, string> = {
   'm.profitMax': 'Profit à votre enchère max',
   'x.max': 'Max',
   'x.rep': 'Répar.',
+  'x.repOthers': 'Autres rép.',
   'x.livePage': 'en direct sur la page',
   'x.open': "Voir l'analyse complète",
   'x.panelHint': "Pour l'ouvrir, cliquez sur le bouton Raynlens dans la barre d'outils du navigateur.",

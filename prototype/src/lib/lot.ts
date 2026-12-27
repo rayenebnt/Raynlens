@@ -403,7 +403,7 @@ export type RepairOp =
   | 'window'
   | 'fuel_tank'
   | 'diagnosis';
-export type RepairRisk = 'flood' | 'no_start' | 'no_engine';
+export type RepairRisk = 'flood' | 'no_start' | 'no_engine' | 'chassis';
 
 /** One repair: from a remark of the inspection report, priced for the car's class (collector/src/repairs.ts). */
 export interface RepairLine {
@@ -419,6 +419,8 @@ export interface RepairLine {
   cost: number;
   /** The report's items it comes from; empty for the diagnosis. */
   said: Said[];
+  /** The car can pass the technical inspection of the Emirates without it: told, not counted in its costs. */
+  other?: true;
 }
 
 /** An item of the inspection report and the inspector's words, in English as written. */
@@ -429,8 +431,9 @@ export interface Said {
 }
 
 export interface NotedLine extends Said {
-  /** wear: normal for a used car. past: an old repair. Neither is counted. */
-  why: 'wear' | 'past';
+  /** wear: normal for a used car. past: an old repair. unpriced: a damaged chassis, that no published price covers. None is
+   *  counted. */
+  why: 'wear' | 'past' | 'unpriced';
 }
 
 export interface Repairs {
@@ -441,15 +444,19 @@ export interface Repairs {
   basis: 'report' | 'typical' | 'damage';
   class: CarClass;
   inspectedAt: string | null;
+  /** What is counted in the car's costs: the repairs it needs to pass the technical inspection of the Emirates. */
   cost: number;
   low: number;
   high: number;
+  /** The other repairs (paint, dents, air conditioning, seats…), not counted; absent when there are none. */
+  other?: { cost: number; low: number; high: number };
+  /** One by one, those counted first. */
   lines: RepairLine[];
   noted: NotedLine[];
   risks: RepairRisk[];
   /** With basis typical: the inspected cars the figures come from. */
   of?: number;
-  /** With basis typical: what those cars needed most often, the most frequent first. */
+  /** With basis typical: what those cars needed most often, the most frequent first; those counted, then the others. */
   usual?: UsualRepair[];
 }
 
@@ -458,6 +465,8 @@ export interface UsualRepair {
   op: RepairOp;
   share: number;
   cost: number;
+  /** One of those not counted. */
+  other?: true;
 }
 
 export interface PriceSource {
@@ -481,7 +490,8 @@ export interface RepairPrice {
 /** The price table the repairs come from, with its sources: the method page shows it. */
 export interface RepairPrices {
   tyreLifeYears: number;
-  prices: Record<RepairOp, RepairPrice>;
+  /** `other`: a repair the technical inspection does not ask for, not counted in a car's costs. */
+  prices: Record<RepairOp, RepairPrice & { other?: true }>;
   inspected: number;
 }
 

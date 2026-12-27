@@ -196,7 +196,8 @@ export const FR_A: Record<AKey, string> = {
   'me.likely.d': "Le prix auquel la voiture devrait partir à cette vente. Emirates Auction ne publie pas ses prix d'adjudication passés : Raynlens les relève depuis le {date}, et le prix probable viendra avec les premiers mois de résultats.",
   'me.likely.s': "Ici : pas encore. Les premiers prix d'adjudication sont en cours de relevé.",
   'me.costs.t': 'Frais',
-  'me.costs.d': "Tout ce qui se paie en plus du prix d'adjudication, selon les conditions du lot : les frais administratifs de la maison de ventes par tranche de prix (plus 5 % de TVA), 5 % de TVA sur le prix quand le lot le prévoit, les frais de chargement et de mise en possession. Puis nos estimations du transfert de propriété et du transport, et les réparations : d'après le rapport d'inspection du lot, chiffrées avec des prix publiés aux Émirats.",
+  'me.costs.d':
+    "Tout ce qui se paie en plus du prix d'adjudication, selon les conditions du lot : les frais administratifs de la maison de ventes par tranche de prix (plus 5 % de TVA), 5 % de TVA sur le prix quand le lot le prévoit, les frais de chargement et de mise en possession. Puis nos estimations du transfert de propriété et du transport, et les réparations qu'il faut pour passer le contrôle technique : d'après le rapport d'inspection du lot, chiffrées avec des prix publiés aux Émirats.",
   'me.costs.s': "Ici, à l'enchère actuelle : {aed}.",
   'me.profit.t': 'Profit',
   'me.profit.d': "La valeur de revente moins le coût total. La marge, c'est ce profit divisé par le coût total.",

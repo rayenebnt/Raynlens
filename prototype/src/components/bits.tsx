@@ -331,14 +331,18 @@ export function OutcomeChip({ is }: { is: Outcome }) {
 }
 
 /** « Réparations 6 000 AED »: of a car without a forecast, in place of its max bid (lib/car.ts repairsAlone); « ≈ » when they are
- *  those usual for a car like it. */
+ *  those usual for a car like it. « Autres réparations » when it only has some it can pass the vehicle test without. */
 export function RepairsAlone({ car, className }: { car: Car; className?: string }) {
   const { t, f } = useApp();
   const r = repairsAlone(car);
   if (!r) return null;
+  const others = r.cost === 0 && r.other ? r.other : null;
   return (
     <span className={cx('num', className)}>
-      <Tpl text={t('vt.rep')} parts={{ aed: <Hide>{(r.basis === 'typical' ? '\u2248\u00a0' : '') + f.aed(r.cost)}</Hide> }} />
+      <Tpl
+        text={t(others !== null ? 'vt.repOthers' : 'vt.rep')}
+        parts={{ aed: <Hide>{(r.basis === 'typical' ? '\u2248\u00a0' : '') + f.aed(others ?? r.cost)}</Hide> }}
+      />
     </span>
   );
 }

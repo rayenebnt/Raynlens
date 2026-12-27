@@ -962,13 +962,17 @@ function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
   if (m.band === 'none') {
     const word = unpriced ? UNPRICED[unpriced] : 'none';
     // What its repairs cost is known all the same, as in the site's lists (lib/car.ts repairsAlone).
-    const fix = lot && lot.repairs !== null && !lot.heavy ? lot.repairs : null;
+    const all = lot && lot.repairs !== null && !lot.heavy ? lot : null;
+    const others = all?.repairs === 0 && all.others !== undefined;
+    const fix = others ? (all.others ?? null) : (all?.repairs ?? null);
     const usually = lot?.repairsFrom === 'typical' ? '\u2248\u00a0' : '';
-    const said = [`Raynlens · ${wordOf(lot, word)}`, fix === null ? '' : `${t('fee.repairs')} ${usually}${f.aed(fix)}`].filter(Boolean).join(' · ');
+    const said = [`Raynlens · ${wordOf(lot, word)}`, fix === null ? '' : `${t(others ? 'rp.others' : 'fee.repairs')} ${usually}${f.aed(fix)}`]
+      .filter(Boolean)
+      .join(' · ');
     return (
-      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">` +
+      `<div class="badge is-none is-bare" ${langAttrs()} role="img" aria-label="${esc(said)}">` +
       `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(wordOf(lot, word, true))}</span>` +
-      (fix === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.rep'))}</small> ${esc(usually + f.num(fix))}</span>`) +
+      (fix === null ? '' : `<span class="badge__mx num"><small>${esc(t(others ? 'x.repOthers' : 'x.rep'))}</small> ${esc(usually + f.num(fix))}</span>`) +
       `</div>`
     );
   }
@@ -1043,19 +1047,21 @@ function fitBadges(drawn: [Element, Element][]) {
       ? crit.getBoundingClientRect().width +
         (crit.classList.contains('no-lb') ? (crit.querySelector('.crit__lb')?.getBoundingClientRect().width ?? 0) + CRIT_GAP : 0)
       : 0;
-    return { badge, drop, size: Math.round(room), crit, critDrop: room > 0 && critWhole > room };
+    // A car without a forecast says what its repairs cost, which takes more room: it drops its word without the others'.
+    const alike = `${Math.round(room)}${badge.classList.contains('is-bare') ? ' bare' : ''}`;
+    return { badge, drop, size: Math.round(room), alike, crit, critDrop: room > 0 && critWhole > room };
   });
   // Photos of one size show their badges alike: a word dropped on one of a row is dropped on all of them.
-  const most = new Map<number, number>();
+  const most = new Map<string, number>();
   const critMost = new Set<number>();
   for (const plan of plans) {
     if (!plan) continue;
-    most.set(plan.size, Math.max(most.get(plan.size) ?? 0, plan.drop));
+    most.set(plan.alike, Math.max(most.get(plan.alike) ?? 0, plan.drop));
     if (plan.crit && plan.critDrop) critMost.add(plan.size);
   }
   for (const plan of plans) {
     if (!plan) continue;
-    const drop = most.get(plan.size) ?? plan.drop;
+    const drop = most.get(plan.alike) ?? plan.drop;
     plan.badge.classList.toggle('no-lb', drop >= 1);
     plan.badge.classList.toggle('no-mx', drop >= 2);
     plan.crit?.classList.toggle('no-lb', critMost.has(plan.size));
@@ -1194,12 +1200,14 @@ function costFigHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | nu
   const priceText = p.none ? esc(t('tc.toAdd')) : p.paid ? hide(f.aed(p.price)) : esc(f.aed(p.price));
   const total = hide(about + f.aed(o.total)) + (p.none ? `<small class="fig__plus">${esc(t(lot.fixed ? 'pl.plus' : 'tc.plusPrice'))}</small>` : '');
   const part = (cls: string, name: string, value: string) => `<li class="${cls}"><span>${esc(name)}</span><b class="num">${value}</b></li>`;
+  // The repairs it can pass the vehicle test without are not in that total.
+  const note = !from ? esc(t('tc.noRep')) : lot.others ? fill(t('tc.repOthers', { aed: '{aed}' }), { aed: hide(about + f.aed(lot.others)) }) : '';
   const parts =
     `<dd class="fig__more"><ul class="fig__parts">` +
     part('is-price', t('fig.price'), priceText) +
     part('is-fees', t('tc.fees'), hide(f.aed(o.sale + o.road))) +
     part('is-repairs', t('fee.repairs'), from ? hide(about + f.aed(o.repairs ?? 0)) : '\u2014') +
-    `</ul>${from ? '' : `<p class="fig__note">${esc(t('tc.noRep'))}</p>`}</dd>`;
+    `</ul>${note && `<p class="fig__note">${note}</p>`}</dd>`;
   return figHtml('fig--cost', t('fig.cost'), esc(t(p.none ? 'fig.noPrice' : p.at)), total, parts);
 }
 

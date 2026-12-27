@@ -198,7 +198,8 @@ export const EN_A = {
   'me.likely.d': 'What the car should sell for at this auction. Emirates Auction does not publish its past hammer prices: Raynlens records them from {date}, and the likely price will come with the first months of results.',
   'me.likely.s': 'Here: not yet. The first hammer prices are being recorded.',
   'me.costs.t': 'Costs',
-  'me.costs.d': "Everything paid on top of the hammer price, from the lot's own terms: the auction house's administrative fee by price band (plus 5% VAT), 5% VAT on the price when the lot says so, loading and possession fees. Then our estimates of the transfer of ownership and the transport, and the repairs: from the lot's inspection report, priced from published UAE prices.",
+  'me.costs.d':
+    "Everything paid on top of the hammer price, from the lot's own terms: the auction house's administrative fee by price band (plus 5% VAT), 5% VAT on the price when the lot says so, loading and possession fees. Then our estimates of the transfer of ownership and the transport, and the repairs it takes to pass the vehicle test: from the lot's inspection report, priced from published UAE prices.",
   'me.costs.s': 'Here, at the current bid: {aed}.',
   'me.profit.t': 'Profit',
   'me.profit.d': 'The resale value minus the total cost. The margin is this profit divided by the total cost.',

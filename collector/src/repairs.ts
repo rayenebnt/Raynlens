@@ -8,17 +8,32 @@
 //          A diagnosis is counted; the repair only in the high end of the range, as the worst case.
 //   wear   normal wear for a used car (a worn gear knob, rusty brake discs): shown, not counted.
 //   past   an old repair (repainted, refitted): shown, not counted.
-// Signs that no repair price covers (a flood, an engine that does not start) are risks: they lower the confidence of the
-// analysis instead.
+// The repairs then make two groups. Those the car needs to pass the technical inspection of the Emirates, without which its
+// buyer cannot register it, are counted in its costs. The others (OTHERS: paint, dents, air conditioning, seats…) are priced
+// all the same, and told apart.
+// Signs that no repair price covers are risks: a flood, an engine that does not start lower the confidence of the analysis; a
+// bent or cracked chassis, the first reason to fail that inspection, is something to look at before bidding.
 import type { Report, ReportItem } from './report.ts';
 import { PRICES } from './repair-prices.ts';
 import type { CarClass, RepairOp } from './repair-prices.ts';
 
 export type { CarClass, RepairOp } from './repair-prices.ts';
 
+/**
+ * The repairs a car can pass the technical inspection of the Emirates without (RTA, Tasjeel…). That inspection looks at the
+ * lights, wipers, axles, wheels, tyres, suspension, chassis, bodywork, belts, horn and emissions (the RTA's own list); it is
+ * known to fail cars for tyres over five years old, weak brakes, play in the steering, leaks, a crack in the driver's view, a
+ * part of the body that is loose or has sharp edges. No source names faded paint, a dent, a torn seat or an air conditioning
+ * that does not cool. An engine or a gearbox at fault is counted: the car has to drive there, and through its lanes.
+ */
+export const OTHERS: ReadonlySet<RepairOp> = new Set<RepairOp>([
+  'faded_paint', 'panel_paint', 'bumper', 'windshield_chip', 'gearbox_service', 'ac', 'ac_recharge', 'seat', 'headliner', 'window',
+]);
+
 export type RepairKind = 'fix' | 'check';
-export type NotedWhy = 'wear' | 'past';
-export type RepairRisk = 'flood' | 'no_start' | 'no_engine';
+/** unpriced: a damage no published price covers (a bent chassis), said by a risk too. */
+export type NotedWhy = 'wear' | 'past' | 'unpriced';
+export type RepairRisk = 'flood' | 'no_start' | 'no_engine' | 'chassis';
 
 export interface RepairLine {
   op: RepairOp;
@@ -32,6 +47,8 @@ export interface RepairLine {
   cost: number;
   /** The report's items it comes from, with the inspector's words as written. Empty for the diagnosis. */
   said: Said[];
+  /** Not needed to pass the technical inspection (OTHERS): not counted in the car's costs. */
+  other?: true;
 }
 
 export interface Said {
@@ -52,16 +69,19 @@ export interface Repairs {
   basis: 'report' | 'typical' | 'damage';
   class: CarClass;
   inspectedAt: string | null;
-  /** AED: what is counted in the costs, then the range. */
+  /** AED: what is counted in the costs, the repairs the technical inspection asks for; then their range. */
   cost: number;
   low: number;
   high: number;
+  /** The other repairs, not counted: what they come to, and their range. Absent when there are none. */
+  other?: { cost: number; low: number; high: number };
+  /** One by one, those counted first. */
   lines: RepairLine[];
   noted: NotedLine[];
   risks: RepairRisk[];
   /** With basis 'typical': the number of inspected cars the figures come from. */
   of?: number;
-  /** With basis 'typical': what those cars needed most often, the most frequent first. */
+  /** With basis 'typical': what those cars needed most often, the most frequent first; those counted, then the others. */
   usual?: UsualRepair[];
 }
 
@@ -72,6 +92,8 @@ export interface UsualRepair {
   share: number;
   /** AED: what it comes to on them, the middle one. */
   cost: number;
+  /** One of those not counted (OTHERS). */
+  other?: true;
 }
 
 // ---------------------------------------------------------------- the class of a car
@@ -373,7 +395,24 @@ const fuelTank: Rule = (r) => {
   return { found: [] };
 };
 
-/** Items whose remarks are history or wear only: accidents repaired, chassis, floor, interior trim. */
+/** What hangs on the chassis (a bracket, the radiator's support, a skirt) is not the chassis. */
+const ON_CHASSIS = /\bBRACKET\w*|\bSUPPORT\w*|\bSKIRT\w*/;
+/** A chassis bent, cracked, or holed by rust; not one repaired, dented or rusty on its surface. */
+const UNSOUND = /\bBEN[DT]\b|\bKINK\w*|\bCRACK\w*|\bHOLES?\b|\bBROKEN\b|\bDETACHED\b|\bDAMAGE\w*|\bWEAK\b/;
+/**
+ * The chassis. What is wrong with it has no published price, and is the first reason for a car to fail the technical
+ * inspection: a risk, said as such. The rest is history.
+ */
+const chassis: Rule = (r, ctx) => {
+  const own = r
+    .split(/[,.;&/]/)
+    .filter((c) => !ON_CHASSIS.test(c))
+    .join(',')
+    .replace(/\b(SLIGHT(LY)?|MINOR)\s+BEN[DT]\b/g, '');
+  return UNSOUND.test(own) ? { found: [], noted: 'unpriced', risks: ['chassis'] } : history(r, ctx);
+};
+
+/** Items whose remarks are history or wear only: accidents repaired, floor, interior trim. */
 const history: Rule = (r) => {
   if (!r || /^\W*(OK|GOOD|NORMAL|VISUAL\s+OK)\W*$/.test(r)) return { found: [] };
   if (has(r, ELECTRIC)) return { found: [check('electrical')] };
@@ -397,6 +436,7 @@ const PARTS: [RegExp, Rule][] = [
   [/\bBATTERY\b/, (r, c) => battery(r, c)],
   [/\bEXHAUST\b|\bSILENCER\b|\bMUFFLER\b/, (r, c) => exhaust(r, c)],
   [/\bSHOCK\s*ABSORBERS?\b/, (r, c) => shocks(r, c)],
+  [/\bCHASSIS\b(?!\s+(NO\b|NUM))/, (r, c) => chassis(r, c)],
 ];
 
 /**
@@ -413,7 +453,7 @@ const freeText: Rule = (r, ctx) => {
       const out = rule(sentence, ctx);
       found.push(...out.found);
       risks.push(...(out.risks ?? []));
-      if (!out.found.length && out.noted) noted ??= out.noted;
+      if (!out.found.length && out.noted) noted = out.noted === 'unpriced' ? out.noted : (noted ?? out.noted);
     }
   }
   return { found, ...(found.length ? {} : noted ? { noted } : {}), ...(risks.length ? { risks } : {}) };
@@ -454,6 +494,7 @@ const RULES: [RegExp, Rule][] = [
   [/^door\s+handle/i, doorHandles],
   [/^fuel\s+tank/i, fuelTank],
   [/^exhaust/i, exhaust],
+  [/^chassis|sub\s*frame/i, chassis],
 ];
 
 /** Items of a section: "Other" says something else in each section. */
@@ -498,6 +539,53 @@ const WHOLE_BODY = /^paint$/i;
 /** Repairs whose units add up when two items call for them: the front and rear tyres, two body panels, two bumpers. */
 const ADDS_UP: ReadonlySet<RepairOp> = new Set(['tyre', 'panel_paint', 'bumper', 'bumper_new', 'bumper_refit', 'rim']);
 
+/** A repair several items or words of a car call for, with all of them. */
+type Merged = Found & { said: Said[] };
+
+/** What some repairs come to: what is counted, and the range. */
+const sumOf = (lines: RepairLine[]) => {
+  const sum = (k: 'cost' | 'low' | 'high') => lines.reduce((s, l) => s + l[k], 0);
+  return { cost: sum('cost'), low: sum('low'), high: sum('high') };
+};
+
+/**
+ * The repairs of a car priced for its class, those the technical inspection asks for first, and what each group comes to.
+ */
+function addedUp(merged: Merged[], cls: CarClass): Pick<Repairs, 'cost' | 'low' | 'high' | 'other' | 'lines'> {
+  const fixed = new Set(merged.filter((f) => f.kind === 'fix').map((f) => f.op));
+  const lines = merged
+    // A check already covered by a fix of the same part is not a worst case of its own.
+    .filter((f) => f.kind === 'fix' || !fixed.has(f.op))
+    .map((f): RepairLine => {
+      const p = PRICES[f.op];
+      const [lo, hi] = p[cls];
+      const unsure = f.kind === 'check';
+      return {
+        op: f.op,
+        kind: f.kind,
+        qty: f.qty,
+        low: unsure ? 0 : round50(lo * f.qty[0]),
+        high: round50((unsure ? (p.worst?.[cls] ?? hi) : hi) * f.qty[1]),
+        cost: unsure ? 0 : round50((lo * f.qty[0] + hi * f.qty[1]) / 2),
+        said: f.said,
+        ...(OTHERS.has(f.op) ? { other: true as const } : {}),
+      };
+    });
+  // Anything to check means a garage has to look first: one diagnosis, counted as soon as one of the checks is.
+  const checks = lines.filter((l) => l.kind === 'check');
+  if (checks.length) {
+    const [lo, hi] = PRICES.diagnosis[cls];
+    const other = checks.every((l) => l.other);
+    lines.push({ op: 'diagnosis', kind: 'fix', qty: one, low: lo, high: hi, cost: round50((lo + hi) / 2), said: [], ...(other ? { other } : {}) });
+  }
+  lines.sort(
+    (a, b) =>
+      Number(!!a.other) - Number(!!b.other) || Number(a.kind === 'check') - Number(b.kind === 'check') || b.cost - a.cost || b.high - a.high,
+  );
+  const others = lines.filter((l) => l.other);
+  return { ...sumOf(lines.filter((l) => !l.other)), ...(others.length ? { other: sumOf(others) } : {}), lines };
+}
+
 /** The repairs of a car from its report, priced for its class. */
 export function repairsOf(report: Report, car: { make: string | null; model: string | null; body: string | null }): Repairs {
   const cls = classOf(car);
@@ -505,13 +593,13 @@ export function repairsOf(report: Report, car: { make: string | null; model: str
   // One line per repair. Front and rear tyres, panels and bumpers of two items add up; any other repair seen on two items
   // (an oil leak) is counted once. The Paint item speaks of the whole body, the fenders, doors and bonnet of their own:
   // the same dents, so the larger of the two counts, not both.
-  type Merged = Found & { said: Said[]; whole: [number, number]; parts: [number, number] };
-  const byOp = new Map<string, Merged>();
+  type Seen = Merged & { whole: [number, number]; parts: [number, number] };
+  const byOp = new Map<string, Seen>();
   const none: [number, number] = [0, 0];
   for (const f of found) {
     const k = `${f.op}:${f.kind}`;
     const said = { code: f.at.code, item: clean(f.at.item), words: clean(f.at.remark) };
-    const seen: Merged = byOp.get(k) ?? { op: f.op, kind: f.kind, qty: none, said: [], whole: none, parts: none };
+    const seen: Seen = byOp.get(k) ?? { op: f.op, kind: f.kind, qty: none, said: [], whole: none, parts: none };
     const add = (q: [number, number]): [number, number] =>
       ADDS_UP.has(f.op) ? [q[0] + f.qty[0], q[1] + f.qty[1]] : [Math.max(q[0], f.qty[0]), Math.max(q[1], f.qty[1])];
     if (WHOLE_BODY.test(said.item)) seen.whole = add(seen.whole);
@@ -520,41 +608,18 @@ export function repairsOf(report: Report, car: { make: string | null; model: str
     if (!seen.said.some((x) => x.code === said.code)) seen.said.push(said);
     byOp.set(k, seen);
   }
-  // A check already covered by a fix of the same part is not a worst case of its own.
-  for (const [k, f] of byOp) if (f.kind === 'check' && byOp.has(`${f.op}:fix`)) byOp.delete(k);
-  const lines: RepairLine[] = [];
-  for (const f of byOp.values()) {
-    const p = PRICES[f.op];
-    const [lo, hi] = p[cls];
-    const low = f.kind === 'check' ? 0 : lo * f.qty[0];
-    const high = (f.kind === 'check' ? (p.worst?.[cls] ?? hi) : hi) * f.qty[1];
-    lines.push({
-      op: f.op,
-      kind: f.kind,
-      qty: f.qty,
-      low: round50(low),
-      high: round50(high),
-      cost: f.kind === 'check' ? 0 : round50((lo * f.qty[0] + hi * f.qty[1]) / 2),
-      said: f.said,
-    });
-  }
-  // Anything to check means a garage has to look first: one diagnosis, counted.
-  if (lines.some((l) => l.kind === 'check')) {
-    const [lo, hi] = PRICES.diagnosis[cls];
-    lines.push({ op: 'diagnosis', kind: 'fix', qty: one, low: lo, high: hi, cost: round50((lo + hi) / 2), said: [] });
-  }
-  lines.sort((a, b) => Number(a.kind === 'check') - Number(b.kind === 'check') || b.cost - a.cost || b.high - a.high);
-  const sum = (k: 'cost' | 'low' | 'high') => lines.reduce((s, l) => s + l[k], 0);
-  return { basis: 'report', class: cls, inspectedAt: report.inspectedAt, cost: sum('cost'), low: sum('low'), high: sum('high'), lines, noted, risks };
+  return { basis: 'report', class: cls, inspectedAt: report.inspectedAt, ...addedUp([...byOp.values()], cls), noted, risks };
 }
 
 // ---------------------------------------------------------------- lots without a report
 
-/** An inspected car: its class, its age at the inspection, what its repairs come to, and those counted, one by one. */
+/** An inspected car: its class, its age at the inspection, what its repairs come to, those counted and the others, and each
+ *  of them. */
 export interface RepairSample {
   cls: CarClass;
   age: number | null;
   cost: number;
+  other?: number;
   fixes?: { op: RepairOp; cost: number }[];
 }
 
@@ -572,11 +637,21 @@ function quantile(sorted: number[], q: number): number {
   return a + (b - a) * (pos - Math.floor(pos));
 }
 
-/** A repair is told as usual when at least this part of those cars needed it; at most this many, those that weigh the most. */
+/** The middle of some amounts, rounded, and their middle half. */
+function middleOf(amounts: number[]): { cost: number; low: number; high: number } {
+  const sorted = [...amounts].sort((a, b) => a - b);
+  const at = (q: number) => round50(quantile(sorted, q));
+  return { cost: at(0.5), low: at(0.25), high: at(0.75) };
+}
+
+/** A repair is told as usual when at least this part of those cars needed it; at most this many of those counted, and of the
+ *  others, those that weigh the most. */
 const USUAL_SHARE = 0.25;
 const USUAL_MOST = 4;
+const USUAL_OTHERS = 3;
 
-/** What the cars of a group needed most often: by how much each repair weighs in what they cost, then the most frequent first. */
+/** What the cars of a group needed most often, those counted then the others: in each, by how much a repair weighs in what
+ *  they cost, then the most frequent first. */
 function usualOf(group: RepairSample[]): UsualRepair[] {
   const costs = new Map<RepairOp, number[]>();
   for (const s of group) {
@@ -586,19 +661,23 @@ function usualOf(group: RepairSample[]): UsualRepair[] {
       else costs.set(op, [cost]);
     }
   }
-  return [...costs]
-    .map(([op, list]) => ({
+  const often = [...costs]
+    .map(([op, list]): UsualRepair => ({
       op,
       share: Math.round((list.length / group.length) * 100) / 100,
-      cost: round50(quantile(list.sort((a, b) => a - b), 0.5)),
+      cost: middleOf(list).cost,
+      ...(OTHERS.has(op) ? { other: true as const } : {}),
     }))
-    .filter((u) => u.share >= USUAL_SHARE)
-    .sort((a, b) => b.share * b.cost - a.share * a.cost)
-    .slice(0, USUAL_MOST)
-    .sort((a, b) => b.share - a.share || b.cost - a.cost);
+    .filter((u) => u.share >= USUAL_SHARE);
+  const most = (of: UsualRepair[], n: number) =>
+    of
+      .sort((a, b) => b.share * b.cost - a.share * a.cost)
+      .slice(0, n)
+      .sort((a, b) => b.share - a.share || b.cost - a.cost);
+  return [...most(often.filter((u) => !u.other), USUAL_MOST), ...most(often.filter((u) => u.other), USUAL_OTHERS)];
 }
 
-export type TypicalRepairs = (cls: CarClass, age: number | null) => { cost: number; low: number; high: number; of: number; usual: UsualRepair[] } | null;
+export type TypicalRepairs = (cls: CarClass, age: number | null) => (Pick<Repairs, 'cost' | 'low' | 'high' | 'other'> & { of: number; usual: UsualRepair[] }) | null;
 
 /**
  * What cars like a lot without a report need, from the inspected ones: the median of their repairs, its middle half as the
@@ -626,8 +705,8 @@ export function typicalRepairs(samples: RepairSample[]): TypicalRepairs {
     if (!g) return null;
     let t = known.get(g);
     if (!t) {
-      const costs = g.map((s) => s.cost).sort((a, b) => a - b);
-      t = { cost: round50(quantile(costs, 0.5)), low: round50(quantile(costs, 0.25)), high: round50(quantile(costs, 0.75)), of: g.length, usual: usualOf(g) };
+      const other = middleOf(g.map((s) => s.other ?? 0));
+      t = { ...middleOf(g.map((s) => s.cost)), ...(other.high > 0 ? { other } : {}), of: g.length, usual: usualOf(g) };
       known.set(g, t);
     }
     return t;
@@ -639,8 +718,8 @@ export function typicalOf(typical: TypicalRepairs, car: { make: string | null; m
   const cls = classOf(car);
   const t = typical(cls, car.year === null ? null : year - car.year);
   if (!t) return null;
-  const { cost, low, high, of, usual } = t;
-  return { basis: 'typical', class: cls, inspectedAt: null, cost, low, high, lines: [], noted: [], risks: [], of, ...(usual.length ? { usual } : {}) };
+  const { usual, ...figures } = t;
+  return { basis: 'typical', class: cls, inspectedAt: null, ...figures, lines: [], noted: [], risks: [], ...(usual.length ? { usual } : {}) };
 }
 
 // ---------------------------------------------------------------- cars with declared damage, without a report (Marhaba)
@@ -708,7 +787,6 @@ export function damageRepairs(
   const unknown: string[] = [];
   const noted: NotedLine[] = [];
   const risks = new Set<RepairRisk>();
-  type Merged = Found & { said: Said[] };
   const byOp = new Map<string, Merged>();
   const add = (f: Found, said: Said) => {
     const k = `${f.op}:${f.kind}`;
@@ -747,28 +825,8 @@ export function damageRepairs(
     for (const f of rule.found) add(f, said);
     for (const r of rule.risks) risks.add(r);
   }
-  for (const [k, f] of byOp) if (f.kind === 'check' && byOp.has(`${f.op}:fix`)) byOp.delete(k);
-  const lines: RepairLine[] = [...byOp.values()].map((f) => {
-    const p = PRICES[f.op];
-    const [lo, hi] = p[cls];
-    return {
-      op: f.op,
-      kind: f.kind,
-      qty: f.qty,
-      low: round50(f.kind === 'check' ? 0 : lo * f.qty[0]),
-      high: round50((f.kind === 'check' ? (p.worst?.[cls] ?? hi) : hi) * f.qty[1]),
-      cost: f.kind === 'check' ? 0 : round50((lo * f.qty[0] + hi * f.qty[1]) / 2),
-      said: f.said,
-    };
-  });
-  if (lines.some((l) => l.kind === 'check')) {
-    const [lo, hi] = PRICES.diagnosis[cls];
-    lines.push({ op: 'diagnosis', kind: 'fix', qty: one, low: lo, high: hi, cost: round50((lo + hi) / 2), said: [] });
-  }
-  lines.sort((a, b) => Number(a.kind === 'check') - Number(b.kind === 'check') || b.cost - a.cost || b.high - a.high);
-  const sum = (k: 'cost' | 'low' | 'high') => lines.reduce((s, l) => s + l[k], 0);
   return {
-    repairs: { basis: 'damage', class: cls, inspectedAt: null, cost: sum('cost'), low: sum('low'), high: sum('high'), lines, noted, risks: [...risks] },
+    repairs: { basis: 'damage', class: cls, inspectedAt: null, ...addedUp([...byOp.values()], cls), noted, risks: [...risks] },
     heavy,
     unknown,
   };

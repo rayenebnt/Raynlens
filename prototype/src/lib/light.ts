@@ -11,6 +11,8 @@ import type { House, Repairs, ResaleValue, Snapshot, SnapshotLot } from './lot.t
 
 /** What a light lot says of the car's repairs: what they come to. Each one is in its details. */
 export interface LightRepairs extends Pick<Repairs, 'basis' | 'cost' | 'risks' | 'of'> {
+  /** What the repairs that are not counted come to; absent when there are none. */
+  other?: number;
   /** Its report, or its house, names nothing to repair. */
   nothing?: true;
 }
@@ -49,6 +51,7 @@ export function lightOf(l: SnapshotLot): LightLot {
     repairs: repairs && {
       basis: repairs.basis,
       cost: repairs.cost,
+      ...(repairs.other ? { other: repairs.other.cost } : {}),
       risks: repairs.risks,
       ...(repairs.of !== undefined ? { of: repairs.of } : {}),
       ...(repairs.lines.length ? {} : { nothing: true as const }),

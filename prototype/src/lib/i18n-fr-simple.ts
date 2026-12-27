@@ -38,6 +38,7 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'w.less': 'Voir moins',
   'vt.max': 'max {aed}',
   'vt.rep': 'Réparations {aed}',
+  'vt.repOthers': 'Autres réparations {aed}',
   'so.title': "Toutes les voitures, dans l'ordre de la vente",
   'so.session': `Vente n°${NB}{id} · {time}`,
   'so.eaLater': "Emirates Auction donne l'heure de fermeture de chaque lot une heure avant la vente, à {time}. D'ici là, par nom.",

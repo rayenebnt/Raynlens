@@ -36,6 +36,7 @@ export const AR_SIMPLE: Record<SimpleKey, string> = {
   'w.less': 'اعرض أقل',
   'vt.max': 'الأقصى {aed}',
   'vt.rep': 'الإصلاحات {aed}',
+  'vt.repOthers': 'إصلاحات أخرى {aed}',
   'so.title': 'كل السيارات، بترتيب المزاد',
   'so.session': 'المزاد رقم {id} · {time}',
   'so.eaLater': 'تحدد Emirates Auction وقت إغلاق كل لوت قبل المزاد بساعة، عند {time}. حتى ذلك الحين، حسب الاسم.',

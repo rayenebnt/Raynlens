@@ -3,17 +3,25 @@ import type { RpKey } from './i18n-rep';
 
 export const FR_REP: Record<RpKey, string> = {
   'rp.title': 'Réparations',
-  'rp.how': "D'après le rapport d'inspection du {date} : {n} réparations. Entre {low} et {high} ; le haut compte le pire cas de ce qui n'a pas été vérifié.",
-  'rp.howOne': "D'après le rapport d'inspection du {date} : 1 réparation. Entre {low} et {high} ; le haut compte le pire cas de ce qui n'a pas été vérifié.",
+  'rp.how':
+    "D'après le rapport d'inspection du {date} : {n} réparations pour passer le contrôle technique. Entre {low} et {high} ; le haut compte le pire cas de ce qui n'a pas été vérifié.",
+  'rp.howOne':
+    "D'après le rapport d'inspection du {date} : 1 réparation pour passer le contrôle technique. Entre {low} et {high} ; le haut compte le pire cas de ce qui n'a pas été vérifié.",
   'rp.howNone': "D'après le rapport d'inspection du {date} : rien à réparer.",
+  'rp.howTest0': "D'après le rapport d'inspection du {date} : rien à réparer pour passer le contrôle technique.",
   'rp.typical':
-    "Pas de rapport d'inspection pour ce lot : une estimation, la médiane de {n} voitures inspectées de la même catégorie et du même âge. La moitié d'entre elles demandent entre {low} et {high}. Voyez la voiture avant d'enchérir.",
+    "Pas de rapport d'inspection pour ce lot : une estimation de ce qu'il faut pour passer le contrôle technique, la médiane de {n} voitures inspectées de la même catégorie et du même âge. La moitié d'entre elles demandent entre {low} et {high}. Voyez la voiture avant d'enchérir.",
   'rp.unknown': "Pas de rapport d'inspection, et trop peu de voitures inspectées comparables : réparations non comptées. Voyez la voiture avant d'enchérir.",
+  'rp.test': 'Pour passer le contrôle technique',
+  'rp.others': 'Autres réparations, pas comptées',
+  'rp.othersD': 'La voiture peut passer le contrôle technique sans elles. Si vous les faites pour mieux la vendre, retirez leur prix de votre profit.',
+  'rp.othersTyp': 'Sur les voitures inspectées comme elle : entre {low} et {high}.',
   'rp.class': "Prix d'une {class}.",
   'rp.th.repair': 'Réparation',
   'rp.th.report': 'Le rapport dit',
   'rp.th.range': 'Fourchette',
   'rp.th.counted': 'Compté',
+  'rp.th.price': 'Prix',
   'rp.check': 'À vérifier',
   'rp.checkD': "Pas vérifié à l'inspection, ou cause inconnue : le diagnostic est compté, la réparation seulement dans le haut de la fourchette.",
   'rp.upTo': "jusqu'à {aed}",
@@ -23,10 +31,14 @@ export const FR_REP: Record<RpKey, string> = {
   'rp.notedOne': '1 autre remarque, non comptée',
   'rp.why.wear': 'usure',
   'rp.why.past': 'ancienne réparation',
-  'rp.src': "Prix publiés par des garages et des vendeurs de pneus et de pièces aux Émirats, pièces et main-d'œuvre, en garage indépendant. Sources dans la méthode.",
+  'rp.why.unpriced': 'sans prix publié',
+  'rp.src':
+    "Prix publiés par des garages et des vendeurs de pneus et de pièces aux Émirats, pièces et main-d'œuvre, en garage indépendant. Ce que demande le contrôle technique est notre lecture de ses règles publiées : c'est le centre de contrôle qui décide. Sources dans la méthode.",
   'rp.pdf': "Rapport d'inspection (PDF)",
   'rp.risk.flood': "Signes d'inondation : dégâts électriques possibles, non chiffrés.",
   'rp.risk.no_start': "Le moteur n'a pas démarré : ce qu'il lui faut n'est pas connu.",
+  'rp.risk.chassis':
+    "D'après le rapport, le châssis est plié, fissuré ou percé : c'est la première cause d'échec au contrôle technique. Sa réparation n'est pas chiffrée.",
 
   'rp.class.A': 'petite voiture',
   'rp.class.B': 'berline ou SUV moyen',
@@ -104,6 +116,9 @@ export const FR_REP: Record<RpKey, string> = {
   'w.noStart.d': "Le moteur n'a pas démarré à l'inspection : ce qu'il lui faut n'est pas connu. Un diagnostic est compté, le pire cas est dans la fourchette.",
   'w.flood.t': "Signes d'inondation",
   'w.flood.d': "L'inspecteur a vu des signes d'inondation : des dégâts électriques sont possibles, et non chiffrés. L'analyse reste incertaine.",
+  'w.chassis.t': 'Châssis abîmé',
+  'w.chassis.d':
+    "Le rapport d'inspection dit le châssis plié, fissuré ou percé : c'est la première cause d'échec au contrôle technique à Dubaï. Sa réparation n'est pas chiffrée : faites voir la voiture avant d'enchérir.",
   'w.noReport.t': "Pas de rapport d'inspection",
   'w.noReport.d': "Réparations estimées d'après {n} voitures inspectées comparables, pas d'après cette voiture. Voyez-la avant d'enchérir.",
   'w.noReport.none': "Réparations non comptées : pas de rapport, et trop peu de voitures inspectées comparables. Voyez-la avant d'enchérir.",
@@ -117,18 +132,27 @@ export const FR_REP: Record<RpKey, string> = {
   'tc.noRep': 'Hors réparations, inconnues.',
   'tc.price': "Prix à l'enchère",
   'tc.fees': 'Frais',
-  'tc.rep': "D'après le rapport d'inspection : {n} réparations, entre {low} et {high}.",
-  'tc.repOne': "D'après le rapport d'inspection : 1 réparation, entre {low} et {high}.",
+  'tc.rep': "D'après le rapport d'inspection : {n} réparations pour le contrôle technique, entre {low} et {high}.",
+  'tc.repOne': "D'après le rapport d'inspection : 1 réparation pour le contrôle technique, entre {low} et {high}.",
   'tc.repNone': "D'après le rapport d'inspection : rien à réparer.",
-  'tc.repCheck': "D'après le rapport d'inspection : aucune réparation sûre, des points à vérifier, entre {low} et {high}.",
-  'tc.repTypical': "Pas de rapport : ce qu'il faut d'habitude aux voitures inspectées comme elle, entre {low} et {high}.",
+  'tc.repTest0': "D'après le rapport d'inspection : rien à réparer pour le contrôle technique.",
+  'tc.repCheck': "D'après le rapport d'inspection : aucune réparation sûre pour le contrôle technique, des points à vérifier, entre {low} et {high}.",
+  'tc.repTypical': "Pas de rapport : ce qu'il faut d'habitude aux voitures inspectées comme elle pour le contrôle technique, entre {low} et {high}.",
+  'tc.repOthers': "Réparations : ce qu'il faut pour le contrôle technique. Les autres, {aed}, ne sont pas comptées.",
 
   'me.rep.t': 'Réparations',
   'me.rep.d':
-    "La plupart des lots renvoient à un rapport d'inspection de Car Check : élément par élément, ce que l'inspecteur a vu. Nous lisons chaque remarque et la traduisons en réparation. Les pneus fabriqués il y a {years} ans ou plus, fissurés ou périmés, sont remplacés : au-delà de cinq ans, ils font échouer le contrôle technique aux Émirats. Un amortisseur qui fuit est remplacé avec son pareil, un pare-chocs fissuré est réparé et peint, des phares ternis sont rénovés. Chaque réparation est chiffrée d'après des prix publiés aux Émirats, pour la catégorie de la voiture, et comptée au milieu de sa fourchette.",
+    "La plupart des lots renvoient à un rapport d'inspection de Car Check : élément par élément, ce que l'inspecteur a vu. Nous lisons chaque remarque et la traduisons en réparation. Les pneus fabriqués il y a {years} ans ou plus, fissurés ou périmés, sont remplacés : au-delà de cinq ans, ils font échouer le contrôle technique aux Émirats. Un amortisseur qui fuit est remplacé avec son pareil, des phares ternis sont rénovés. Chaque réparation est chiffrée d'après des prix publiés aux Émirats, pour la catégorie de la voiture, au milieu de sa fourchette.",
+  'me.rep.test':
+    "Le coût compte ce qu'il faut à une voiture pour passer le contrôle technique des Émirats (RTA, Tasjeel), sans lequel elle ne peut pas être immatriculée : pneus, freins, direction, suspension, éclairage, pare-brise, fuites, pare-chocs manquant, et un moteur et une boîte de vitesses qui la font rouler. La peinture, les bosses, la climatisation, les sièges et les vitres électriques sont chiffrés à part, sans être comptés : nous n'avons trouvé aucune règle publiée qui en fasse une cause d'échec. C'est notre lecture de ces règles ; c'est le centre de contrôle qui décide.",
+  'me.rep.testSrc': 'Sources : {rta} · {gulf} · {why}.',
+  'me.rep.src.rta': 'ce que contrôle la RTA',
+  'me.rep.src.gulf': "les causes d'échec, chiffres de la RTA (Gulf News)",
+  'me.rep.src.why': 'une voiture sur cinq échoue (Emirates 24|7)',
   'me.rep.check':
-    "Ce qui n'a pas été vérifié (un moteur qui n'a pas démarré, une climatisation pas essayée) compte un diagnostic en garage, et son pire cas seulement dans le haut de la fourchette. L'usure (un pommeau usé, des disques rouillés) et les anciennes réparations sont montrées, pas comptées. Des signes d'inondation et un moteur qui n'a pas démarré abaissent la confiance : aucun prix de réparation ne les couvre.",
-  'me.rep.short': "Nous lisons le rapport d'inspection de chaque lot et traduisons chaque remarque en réparation, chiffrée d'après des prix publiés aux Émirats. Sans rapport, une voiture reçoit les réparations habituelles des voitures de sa catégorie et de son âge.",
+    "Ce qui n'a pas été vérifié (un moteur qui n'a pas démarré, une boîte de vitesses pas essayée) compte un diagnostic en garage, et son pire cas seulement dans le haut de la fourchette. L'usure (un pommeau usé, des disques rouillés) et les anciennes réparations sont montrées, pas comptées. Des signes d'inondation et un moteur qui n'a pas démarré abaissent la confiance : aucun prix de réparation ne les couvre. Un châssis plié ou fissuré n'a pas non plus de prix publié : l'analyse le signale.",
+  'me.rep.short':
+    "Nous lisons le rapport d'inspection de chaque lot et traduisons chaque remarque en réparation, chiffrée d'après des prix publiés aux Émirats. Seules celles qu'il faut pour passer le contrôle technique comptent dans le coût ; les autres sont montrées à part. Sans rapport, une voiture reçoit les réparations habituelles des voitures de sa catégorie et de son âge.",
   'me.rep.typ': "Les lots sans rapport reçoivent la médiane des voitures inspectées de la même catégorie et du même âge ({n} voitures lues à ce jour), indiquée comme telle sur leur analyse.",
   'me.rep.table': 'Prix par réparation et catégorie de voiture',
   'me.rep.th.op': 'Réparation',

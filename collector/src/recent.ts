@@ -611,8 +611,9 @@ const toMatch = (view: Viewed): LotToMatch => ({
   // A meter its house says is wrong is no mileage to match on.
   km: view.flags?.includes('wrong_odometer') ? null : view.km,
   comparable: view.resale.none !== 'not_comparable',
-  // A car its report says was flooded, or does not start, does not go for the price of the others.
-  short: view.resale.none === 'not_enough' && !view.repairs?.risks.length,
+  // A car its report says was flooded, or does not start, does not go for the price of the others. A bent chassis is only
+  // known of the cars whose report was read: the others it is compared with have some too.
+  short: view.resale.none === 'not_enough' && !view.repairs?.risks.some((k) => k !== 'chassis'),
   accident: view.flags?.includes('accident') ?? false,
   bid: view.price,
 });

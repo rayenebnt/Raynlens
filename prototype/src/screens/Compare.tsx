@@ -30,6 +30,8 @@ interface Figs {
   total: number;
   /** The repairs counted, or null: not known, or left out for heavy damage. */
   repairs: number | null;
+  /** The other repairs, those the vehicle test does not ask for: not counted. */
+  others: number;
   /** The repairs at a typical price for what the report says: « ≈ ». */
   about: boolean;
   heavy: boolean;
@@ -55,6 +57,7 @@ function figsOf(car: Car, locked: boolean): Figs {
     cost,
     total: o.total,
     repairs: r ? (o.repairs ?? 0) : null,
+    others: r?.other ?? 0,
     about: r?.basis === 'typical',
     heavy,
     profit,
@@ -201,6 +204,10 @@ export function CompareView({ panel = false, sees }: { panel?: boolean; sees?: (
             </b>
           ),
         )}
+        {figs.some((x) => x.others > 0) &&
+          row(t('rp.others'), (x) => (
+            <span className="cmpt__a num">{x.others > 0 ? <Hide>{(x.about ? ABOUT : '') + loose(f.aed(x.others))}</Hide> : '\u2014'}</span>
+          ))}
         {row(t('fig.cost'), (x) => (
           <>
             <b className="cmpt__a num">

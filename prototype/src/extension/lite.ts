@@ -69,9 +69,12 @@ export interface LiteLot {
   gcc?: true;
   /** Its fees, VAT and yard: an index in Lite.bases (most lots share Emirates Auction's standard terms). */
   basis: number;
-  /** Repairs counted, AED: from its inspection report ('report') or typical of inspected cars like it ('typical'). */
+  /** Repairs counted, AED: what it takes to pass the vehicle test, from its inspection report ('report'), the damage its house
+   *  declares ('damage') or typical of inspected cars like it ('typical'). */
   repairs: number | null;
   repairsFrom: Repairs['basis'] | null;
+  /** Its other repairs, AED, which are not counted; absent when it has none. */
+  others?: number;
   /** Its house declares damage that no repair price covers: those repairs are not all of them. */
   heavy?: true;
   /** Marhaba, Al Qaryah: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
@@ -191,6 +194,7 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       basis: i,
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
+      ...(c.repairs?.other && !heavyOf(c).length ? { others: c.repairs.other } : {}),
       ...(heavyOf(c).length ? { heavy: true as const } : {}),
       ...(c.hall ? { hall: hallIn(c.hall) } : {}),
       ...(c.tender ? { aw: true as const } : {}),

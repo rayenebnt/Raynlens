@@ -12,7 +12,7 @@ import type { City, Fees, LotDetail, Specs } from './normalize.ts';
 import { aedOf, PL_FEE, PL_LIST, PL_NAME, plAuction, plId, plRef } from './plc.ts';
 import type { PlCar } from './plc.ts';
 import { PRICES, type RepairPrice } from './repair-prices.ts';
-import { classOf, COLLISION, REPAIRED, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
+import { classOf, COLLISION, OTHERS, REPAIRED, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
 import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
 import type { PastSales, RecentIndex, RecentSales } from './recent.ts';
 import type { Report } from './report.ts';
@@ -268,7 +268,8 @@ export function lightDetail(d: LotDetail, id: number, listed: string | null): Lo
 export interface RepairPrices {
   /** Tyres older than this, from their date of manufacture, are replaced. */
   tyreLifeYears: number;
-  prices: Record<RepairOp, RepairPrice>;
+  /** Each repair's; `other`: one the technical inspection does not ask for, not counted in a car's costs. */
+  prices: Record<RepairOp, RepairPrice & { other?: true }>;
   /** Inspected cars the typical repairs of lots without a report come from. */
   inspected: number;
 }
@@ -296,12 +297,15 @@ export function repairBookOf(reports: Map<number, Report>, reported: LotRow[]): 
     const inspected = report.inspectedAt ? Number(report.inspectedAt.slice(0, 4)) : null;
     // The garage's own look is no repair of the car.
     const fixes = r.lines.filter((x) => x.kind === 'fix' && x.cost > 0 && x.op !== 'diagnosis').map(({ op, cost }) => ({ op, cost }));
-    return [{ cls: classOf(car), age: l.year !== null && inspected !== null ? inspected - l.year : null, cost: r.cost, fixes }];
+    return [{ cls: classOf(car), age: l.year !== null && inspected !== null ? inspected - l.year : null, cost: r.cost, other: r.other?.cost ?? 0, fixes }];
   });
   return { reports, typical: typicalRepairs(samples), inspected: samples.length };
 }
 
-export const repairPricesOf = (book: RepairBook): RepairPrices => ({ tyreLifeYears: TYRE_LIFE_YEARS, prices: PRICES, inspected: book.inspected });
+const TABLE = Object.fromEntries(
+  Object.entries(PRICES).map(([op, p]) => [op, OTHERS.has(op as RepairOp) ? { ...p, other: true as const } : p]),
+) as RepairPrices['prices'];
+export const repairPricesOf = (book: RepairBook): RepairPrices => ({ tyreLifeYears: TYRE_LIFE_YEARS, prices: TABLE, inspected: book.inspected });
 
 const NO_BOOK: RepairBook = { reports: new Map(), typical: () => null, inspected: 0 };
 

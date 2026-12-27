@@ -5,7 +5,7 @@
 
 import { cx, useApp } from '../../lib/app';
 import { useDetails } from '../../lib/details';
-import { basisOf, fixesOf, GONE, heavyOf, isEarly, isOpen, repairsSay, type Valued } from '../../lib/data';
+import { basisOf, fixesOf, GONE, heavyOf, isEarly, isOpen, repairGroups, repairsSay, type Valued } from '../../lib/data';
 import { hallPriceOf, houseShort, type HallPrice } from '../../lib/house';
 import { costLines, outlayAt, TARGET_MARGIN, type CostKey, type CostLine } from '../../lib/money';
 import type { RepairLine } from '../../lib/snapshot';
@@ -71,7 +71,7 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
             ? 'tc.at'
             : 'tc.atLast';
   const priceText = early ? <Hide>{f.aed(price)}</Hide> : f.aed(price);
-  const n = r ? fixesOf(r) : 0;
+  const reps = repairGroups(r?.lines ?? []);
   const parts = (keys: CostKey[]) => {
     const shown = lines.filter((x) => keys.includes(x.key));
     return shown.map((x: CostLine, i) => (
@@ -140,14 +140,25 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
           <small className="sum__sub">
             {r ? (
               <Tpl
-                text={t(repairsSay(r.basis, n, r.lines.length), { n, house: houseShort(car.house, t), low: '{low}', high: '{high}' })}
+                text={t(repairsSay(r), { n: fixesOf(r), house: houseShort(car.house, t), low: '{low}', high: '{high}' })}
                 parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }}
               />
             ) : (
               t('fee.repairsNA')
             )}
           </small>
-          {r && <RepairList lines={r.lines} box={box} />}
+          <RepairList lines={reps.test} box={box} />
+          {r?.other && (
+            <>
+              <p className="lbl sum__chk sum__oth">
+                <span>{t('rp.others')}</span>
+                <b className="num">
+                  <Hide>{(typical ? '≈\u00a0' : '') + f.num(r.other.cost)}</Hide>
+                </b>
+              </p>
+              <RepairList lines={reps.others} box={box} />
+            </>
+          )}
         </li>
         <li className="sum__row sum__row--profit">
           <i className="sum__op" aria-hidden="true">
@@ -170,9 +181,8 @@ export function Sum({ car, box = false }: { car: Valued; box?: boolean }) {
 }
 
 /**
- * The repairs one by one: those counted with what each costs, then the points to check with how dear they may be. With
- * `box`, as the extension's box lists them (past eight, the first six and how many more); without, every one. The sum
- * and the side panel's live sale both show them.
+ * The repairs of a group one by one: what each costs, then the points to check with how dear they may be. With `box`, as the
+ * extension's box lists them (past eight, the first six and how many more); without, every one.
  */
 export function RepairList({ lines, box = false }: { lines: RepairLine[]; box?: boolean }) {
   const { t, f } = useApp();

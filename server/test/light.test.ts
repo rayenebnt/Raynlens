@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { SnapshotLot } from '../../collector/src/view.ts';
+import { repairsOf } from '../../collector/src/repairs.ts';
 import { carFrom, carOf, checks, detailsOf, watchOuts } from '../../prototype/src/lib/car.ts';
 import { lightOf, pack, packed, unpack } from '../../prototype/src/lib/light.ts';
 import { ALONE, createFeed } from '../src/feed.ts';
@@ -95,4 +96,22 @@ test('to a viewer without a paid plan, the details give no figure of the analysi
   assert.deepEqual(hidden.comps, []);
   // The range is made up from the bid, to be drawn blurred: not that of the car.
   assert.notDeepEqual([hidden.low, hidden.high], [37_000, 43_000]);
+});
+
+test('a light car says what its other repairs come to, and that its chassis is bent', () => {
+  /** The made-up car with the repairs of a made-up report: each item with the inspector's words. */
+  const having = (...items: [string, string][]) => {
+    const report = { inspectedAt: '2026-12-01', items: items.map(([item, remark], i) => ({ code: String(i + 1), item, remark })) };
+    return { ...mh, repairs: repairsOf(report as unknown as Parameters<typeof repairsOf>[0], { make: 'NISSAN', model: 'ROGUE', body: 'SUV' }) } as SnapshotLot;
+  };
+  const both = having(['Front Tyre', 'EXPIRED'], ['Paint', 'FADED'], ['Chassis Condition', 'BENT ON THE LEFT']);
+  const light = lightOf(both).repairs!;
+  assert.deepEqual([light.cost, light.other, light.risks, light.nothing], [both.repairs!.cost, both.repairs!.other!.cost, ['chassis'], undefined]);
+  assert.ok(light.cost > 0 && light.other! > 0);
+  assert.ok(watchOuts(carOf(both, ALONE)).some((w) => w.key === 'chassis' && w.level === 'risky'));
+  // No other repair: left out. Nothing to repair at all: said so, and not when it has others.
+  assert.equal('other' in lightOf(having(['Front Tyre', 'EXPIRED'])).repairs!, false);
+  assert.equal(lightOf(having(['Paint', 'OK'])).repairs!.nothing, true);
+  assert.deepEqual([lightOf(having(['Paint', 'FADED'])).repairs!.nothing, lightOf(having(['Paint', 'FADED'])).repairs!.cost], [undefined, 0]);
+  assert.ok(!watchOuts(carOf(having(['Paint', 'FADED']), ALONE)).some((w) => w.key === 'chassis'));
 });

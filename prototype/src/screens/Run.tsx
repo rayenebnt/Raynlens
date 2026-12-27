@@ -11,12 +11,14 @@ import {
   isUsualEarly,
   isValued,
   maxBidOf,
+  repairGroups,
   repairsAlone,
   resultOf,
   stopAt,
   type Car,
   type CarDetails,
   type Outcome,
+  type RepairOp,
   type Usual,
   type Valued,
 } from '../lib/data';
@@ -742,6 +744,11 @@ export function LiveTiles({ car: c }: { car: Car }) {
         <p className="lbl">{t('fee.repairs')}</p>
         <p className={cx('rtile__v num', !r && 'is-none')}>{r ? <Hide>{`${r.cost > 0 ? '≈ ' : ''}${f.aed(r.cost)}`}</Hide> : '—'}</p>
         <p className="rtile__s">{heavy ? t('tc.repDamageHeavy', { words: heavyWords(c, lang), house: houseShort(c.house, t) }) : r ? t(`run.rep.${r.basis === 'damage' && byListAlone(c) ? 'listed' : r.basis}`) : t('fee.repairsNA')}</p>
+        {r?.other ? (
+          <p className="rtile__s">
+            <Tpl text={t('run.repOthers', { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(r.other)}</Hide> }} />
+          </p>
+        ) : null}
       </div>
     </div>
   );
@@ -760,65 +767,71 @@ export function LiveDetail({ car }: { car: Car }) {
   );
 }
 
-/**
- * The repairs counted in the cost, one by one with what each costs, four at once: a button shows the others. A car without
- * a report nor declared damage gets the repairs inspected cars like it needed most often, said so; nothing to repair, said
- * too.
- */
-function LiveRepairs({ car: c, d }: { car: Car; d: CarDetails }) {
+/** A repair of a live card. `share`: how often cars like it need that one. */
+interface LiveRepair {
+  op: RepairOp;
+  cost: number;
+  share?: number;
+  other?: true;
+}
+
+/** Repairs of a live card with what each costs, four at once: a button shows the others. */
+function LiveRepairList({ of, id }: { of: LiveRepair[]; id: string }) {
   const { t, f } = useApp();
-  const r = heavyOf(c).length ? null : d.repairs;
-  const fixes = (r?.lines ?? []).filter((l) => l.kind === 'fix' && l.cost > 0);
-  const more = useMore(fixes.length, REPS_SHOWN);
-  const id = `live-reps-${c.id}`;
-  if (!fixes.length) {
-    if (!r) return null;
-    if (r.usual?.length)
-      return (
-        <div className="rreps">
-          <p className="lbl">{t('run.usual')}</p>
-          <p className="rreps__how">{t('run.usualHow', { n: r.of ?? 0 })}</p>
-          <ul className="rreps__list">
-            {r.usual.map((u) => (
-              <li key={u.op}>
-                <span>
-                  {t(`rp.op.${u.op}`)}
-                  <small>{t('run.usualOf', { n: Math.max(1, Math.min(u.share < 1 ? 9 : 10, Math.round(u.share * 10))) })}</small>
-                </span>
-                <b className="num">
-                  <Hide>{`≈ ${f.aed(u.cost)}`}</Hide>
-                </b>
-              </li>
-            ))}
-          </ul>
-        </div>
-      );
-    if (r.lines.length || r.basis === 'typical') return null;
-    return (
-      <div className="rreps">
-        <p className="lbl">{t('run.reps')}</p>
-        <p className="rreps__how">
-          {r.basis === 'damage'
-            ? t('rp.damageNone', { house: houseShort(c.house, t) })
-            : t('rp.howNone', { date: r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—' })}
-        </p>
-      </div>
-    );
-  }
+  const more = useMore(of.length, REPS_SHOWN);
   return (
-    <div className="rreps">
-      <p className="lbl">{t('run.reps')}</p>
+    <>
       <ul className="rreps__list" id={id}>
-        {fixes.slice(0, more.rows).map((l) => (
-          <li key={l.op}>
-            <span>{t(`rp.op.${l.op}`)}</span>
+        {of.slice(0, more.rows).map((x) => (
+          <li key={x.op}>
+            <span>
+              {t(`rp.op.${x.op}`)}
+              {x.share !== undefined && (
+                <small>{t('run.usualOf', { n: Math.max(1, Math.min(x.share < 1 ? 9 : 10, Math.round(x.share * 10))) })}</small>
+              )}
+            </span>
             <b className="num">
-              <Hide>{`≈ ${f.aed(l.cost)}`}</Hide>
+              <Hide>{`≈ ${f.aed(x.cost)}`}</Hide>
             </b>
           </li>
         ))}
       </ul>
       <MoreButton more={more} controls={id} />
+    </>
+  );
+}
+
+/**
+ * The repairs counted in the cost, one by one: those the vehicle test asks for; under them the others, not counted. A car
+ * without a report nor declared damage gets the repairs inspected cars like it needed most often, said so; nothing to
+ * repair, said too.
+ */
+function LiveRepairs({ car: c, d }: { car: Car; d: CarDetails }) {
+  const { t, f } = useApp();
+  const r = heavyOf(c).length ? null : d.repairs;
+  if (!r) return null;
+  const typical = r.basis === 'typical';
+  if (typical && !r.usual?.length) return null;
+  const { test, others } = repairGroups<LiveRepair>(typical ? (r.usual ?? []) : r.lines.filter((l) => l.kind === 'fix' && l.cost > 0));
+  const nothing = r.basis === 'damage' ? (others.length ? 'rp.damageTest0' : 'rp.damageNone') : others.length ? 'rp.howTest0' : 'rp.howNone';
+  const id = `live-reps-${c.id}`;
+  return (
+    <div className="rreps">
+      <p className="lbl">{t(typical ? 'run.usual' : 'run.reps')}</p>
+      {typical && <p className="rreps__how">{t('run.usualHow', { n: r.of ?? 0 })}</p>}
+      {test.length > 0 ? (
+        <LiveRepairList of={test} id={id} />
+      ) : (
+        !typical && (
+          <p className="rreps__how">{t(nothing, { house: houseShort(c.house, t), date: r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—' })}</p>
+        )
+      )}
+      {others.length > 0 && (
+        <>
+          <p className="lbl rreps__oth">{t('rp.others')}</p>
+          <LiveRepairList of={others} id={`${id}-others`} />
+        </>
+      )}
     </div>
   );
 }

@@ -721,6 +721,13 @@ body:has(.rband) .tape {
   font-size: 13px;
   line-height: 1.4;
 }
+/* its repairs that are not counted: apart, on a plain ground */
+.rreps > .rreps__oth {
+  margin-top: 8px;
+}
+.rreps__oth + .rreps__list {
+  background: var(--panel);
+}
 .rreps__list small {
   display: block;
   color: var(--ink-2);

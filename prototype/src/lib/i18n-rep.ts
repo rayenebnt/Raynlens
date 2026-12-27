@@ -4,17 +4,25 @@
 
 export const EN_REP = {
   'rp.title': 'Repairs',
-  'rp.how': 'From the inspection report of {date}: {n} repairs. Range {low} to {high}; the high end counts the worst case of what was not checked.',
-  'rp.howOne': 'From the inspection report of {date}: 1 repair. Range {low} to {high}; the high end counts the worst case of what was not checked.',
+  'rp.how':
+    'From the inspection report of {date}: {n} repairs to pass the vehicle test. Range {low} to {high}; the high end counts the worst case of what was not checked.',
+  'rp.howOne':
+    'From the inspection report of {date}: 1 repair to pass the vehicle test. Range {low} to {high}; the high end counts the worst case of what was not checked.',
   'rp.howNone': 'From the inspection report of {date}: nothing to repair.',
+  'rp.howTest0': 'From the inspection report of {date}: nothing to repair to pass the vehicle test.',
   'rp.typical':
-    'No inspection report for this lot: an estimate, the median of {n} inspected cars of the same class and age. Half of them need between {low} and {high}. See the car before bidding.',
+    'No inspection report for this lot: an estimate of what it takes to pass the vehicle test, the median of {n} inspected cars of the same class and age. Half of them need between {low} and {high}. See the car before bidding.',
   'rp.unknown': 'No inspection report, and too few inspected cars like it: repairs not counted. See the car before bidding.',
+  'rp.test': 'To pass the vehicle test',
+  'rp.others': 'Other repairs, not counted',
+  'rp.othersD': 'The car can pass the vehicle test without them. If you do them to sell it better, take their price off your profit.',
+  'rp.othersTyp': 'On inspected cars like it: between {low} and {high}.',
   'rp.class': 'Prices of a {class}.',
   'rp.th.repair': 'Repair',
   'rp.th.report': 'The report says',
   'rp.th.range': 'Range',
   'rp.th.counted': 'Counted',
+  'rp.th.price': 'Price',
   'rp.check': 'To check',
   'rp.checkD': 'Not checked at the inspection, or cause unknown: the diagnosis is counted, the repair only in the high end.',
   'rp.upTo': 'up to {aed}',
@@ -24,10 +32,13 @@ export const EN_REP = {
   'rp.notedOne': '1 other remark, not counted',
   'rp.why.wear': 'wear',
   'rp.why.past': 'old repair',
-  'rp.src': 'Prices published by UAE garages, tyre and parts sellers, parts and labour, at independent garages. Sources on the method page.',
+  'rp.why.unpriced': 'no published price',
+  'rp.src':
+    'Prices published by UAE garages, tyre and parts sellers, parts and labour, at independent garages. What the vehicle test asks for is our reading of its published rules: the test centre decides. Sources on the method page.',
   'rp.pdf': 'Inspection report (PDF)',
   'rp.risk.flood': 'Signs of a flood: electrical damage possible, not priced.',
   'rp.risk.no_start': 'The engine did not start: what it needs is not known.',
+  'rp.risk.chassis': 'The report says the chassis is bent, cracked or holed: the first reason cars fail the vehicle test. Its repair is not priced.',
 
   'rp.class.A': 'small car',
   'rp.class.B': 'mid-size saloon or SUV',
@@ -105,6 +116,9 @@ export const EN_REP = {
   'w.noStart.d': 'The engine did not start at the inspection: what it needs is not known. A diagnosis is counted, the worst case is in the range.',
   'w.flood.t': 'Signs of a flood',
   'w.flood.d': 'The inspector saw signs of a flood: electrical damage is possible and not priced. The analysis stays uncertain.',
+  'w.chassis.t': 'Damaged chassis',
+  'w.chassis.d':
+    'The inspection report says the chassis is bent, cracked or holed: the first reason cars fail the vehicle test in Dubai. Its repair is not priced: have the car seen before bidding.',
   'w.noReport.t': 'No inspection report',
   'w.noReport.d': 'Repairs estimated from {n} inspected cars like it, not from this car. See it before bidding.',
   'w.noReport.none': 'Repairs not counted: no report, and too few inspected cars like it. See it before bidding.',
@@ -118,18 +132,27 @@ export const EN_REP = {
   'tc.noRep': 'Without the repairs: not known.',
   'tc.price': 'Price at auction',
   'tc.fees': 'Fees',
-  'tc.rep': 'From the inspection report: {n} repairs, between {low} and {high}.',
-  'tc.repOne': 'From the inspection report: 1 repair, between {low} and {high}.',
+  'tc.rep': 'From the inspection report: {n} repairs for the vehicle test, between {low} and {high}.',
+  'tc.repOne': 'From the inspection report: 1 repair for the vehicle test, between {low} and {high}.',
   'tc.repNone': 'From the inspection report: nothing to repair.',
-  'tc.repCheck': 'From the inspection report: no sure repair, points to check, between {low} and {high}.',
-  'tc.repTypical': 'No report: what inspected cars like it usually need, between {low} and {high}.',
+  'tc.repTest0': 'From the inspection report: nothing to repair for the vehicle test.',
+  'tc.repCheck': 'From the inspection report: no sure repair for the vehicle test, points to check, between {low} and {high}.',
+  'tc.repTypical': 'No report: what inspected cars like it usually need for the vehicle test, between {low} and {high}.',
+  'tc.repOthers': 'Repairs: what the vehicle test asks for. The others, {aed}, are not counted.',
 
   'me.rep.t': 'Repairs',
   'me.rep.d':
-    'Most lots link an inspection report by Car Check: item by item, what the inspector saw. We read each remark and turn it into a repair. Tyres made {years} years ago or more, cracked or expired, are replaced: past five years they fail the UAE vehicle test. A leaking shock absorber is replaced with its pair, a cracked bumper is repaired and painted, faded headlights are restored. Each repair is priced from prices published in the UAE, for the class of the car, and counted at the middle of its range.',
+    'Most lots link an inspection report by Car Check: item by item, what the inspector saw. We read each remark and turn it into a repair. Tyres made {years} years ago or more, cracked or expired, are replaced: past five years they fail the UAE vehicle test. A leaking shock absorber is replaced with its pair, faded headlights are restored. Each repair is priced from prices published in the UAE, for the class of the car, at the middle of its range.',
+  'me.rep.test':
+    'The cost counts what a car needs to pass the UAE vehicle test (RTA, Tasjeel), without which it cannot be registered: tyres, brakes, steering, suspension, lights, windscreen, leaks, a missing bumper, and an engine and a gearbox that make it drive. Paint, dents, air conditioning, seats and power windows are priced apart, not counted: we found no published rule that fails a car for them. This is our reading of those rules; the test centre decides.',
+  'me.rep.testSrc': 'Sources: {rta} · {gulf} · {why}.',
+  'me.rep.src.rta': 'what the RTA checks',
+  'me.rep.src.gulf': "why cars fail, the RTA's figures (Gulf News)",
+  'me.rep.src.why': 'one car in five fails (Emirates 24|7)',
   'me.rep.check':
-    'What was not checked (an engine that did not start, an air conditioning not tried) counts a garage diagnosis, and its worst case only in the high end of the range. Wear (a worn gear knob, rusty brake discs) and old repairs are shown, not counted. Signs of a flood and an engine that did not start lower the confidence: no repair price covers them.',
-  'me.rep.short': "We read each lot's inspection report and turn every remark into a repair, priced from published UAE prices. Without a report, a car gets the usual repairs of cars of its class and age.",
+    'What was not checked (an engine that did not start, a gearbox not tried) counts a garage diagnosis, and its worst case only in the high end of the range. Wear (a worn gear knob, rusty brake discs) and old repairs are shown, not counted. Signs of a flood and an engine that did not start lower the confidence: no repair price covers them. A bent or cracked chassis has no published price either: the analysis says so.',
+  'me.rep.short':
+    "We read each lot's inspection report and turn every remark into a repair, priced from published UAE prices. Only those needed to pass the vehicle test count in the cost; the others are told apart. Without a report, a car gets the usual repairs of cars of its class and age.",
   'me.rep.typ': 'Lots without a report get the median of the inspected cars of the same class and age ({n} cars read so far), said as such on their analysis.',
   'me.rep.table': 'Prices by repair and class of car',
   'me.rep.th.op': 'Repair',

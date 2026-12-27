@@ -45,6 +45,7 @@ export const EN_SIMPLE = {
   // a car's verdict in a list, and the max bid under it; without a forecast, its repairs
   'vt.max': 'max {aed}',
   'vt.rep': 'Repairs {aed}',
+  'vt.repOthers': 'Other repairs {aed}',
   // a sale's cars in the order of the sale
   'so.title': 'All the cars, in the order of the sale',
   'so.session': `Sale no.${NB}{id} · {time}`,

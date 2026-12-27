@@ -704,8 +704,12 @@ export const isPastUsual = (c: Car) => isUsual(c) && !c.usual.hidden && c.bid > 
 /** Within one verdict, the cars whose bid has already climbed come first. */
 export const byEarly = (a: Car, b: Car) => Number(isEarly(a)) - Number(isEarly(b));
 
-/** The repairs a report is sure of: neither the diagnosis nor a point to check. */
-export const fixesOf = (r: Repairs) => r.lines.filter((l) => l.kind === 'fix' && l.op !== 'diagnosis').length;
+/** The repairs of a car in two groups: those it needs to pass the technical inspection of the Emirates, which its costs count,
+ *  and the others, told apart. */
+export const repairGroups = <T extends { other?: true }>(lines: T[]) => ({ test: lines.filter((l) => !l.other), others: lines.filter((l) => l.other) });
+
+/** Among the repairs counted, those a report is sure of: neither the diagnosis nor a point to check. */
+export const fixesOf = (r: Repairs) => repairGroups(r.lines).test.filter((l) => l.kind === 'fix' && l.op !== 'diagnosis').length;
 
 /** A car of PLC Auction that Emirates Auction sells: its key on the site is that lot's number alone (keyOf). */
 const ofEa = (c: Pick<Car, 'same'>) => c.same !== null && /^\d+$/.test(c.same);
@@ -726,11 +730,17 @@ export function kmWhyOf(c: Pick<Car, 'km' | 'keys' | 'flags'>): KmWhy {
   return c.keys !== null && /no keys/i.test(c.keys) ? 'keys' : 'none';
 }
 
-/** The sentence of the total cost that says where its repairs come from, on the site and in the extension. */
-export function repairsSay(from: Repairs['basis'], fixes: number, lines: number) {
-  if (from === 'typical') return 'tc.repTypical';
-  if (from === 'damage') return !lines ? 'tc.repDamageNone' : !fixes ? 'tc.repDamageCheck' : fixes === 1 ? 'tc.repDamageOne' : 'tc.repDamage';
-  if (!lines) return 'tc.repNone';
+/** The sentence that says where the repairs counted come from: how many are sure, among how many; and whether the car has
+ *  others, which are not counted. */
+export function repairsSay(r: Repairs) {
+  const fixes = fixesOf(r);
+  const { test, others } = repairGroups(r.lines);
+  if (r.basis === 'typical') return 'tc.repTypical';
+  if (r.basis === 'damage') {
+    if (!test.length) return others.length ? 'tc.repDamageTest0' : 'tc.repDamageNone';
+    return !fixes ? 'tc.repDamageCheck' : fixes === 1 ? 'tc.repDamageOne' : 'tc.repDamage';
+  }
+  if (!test.length) return others.length ? 'tc.repTest0' : 'tc.repNone';
   if (!fixes) return 'tc.repCheck';
   return fixes === 1 ? 'tc.repOne' : 'tc.rep';
 }
@@ -862,6 +872,7 @@ export type WatchKey =
   | 'noEngine'
   | 'noStart'
   | 'flood'
+  | 'chassis'
   | 'notWorking'
   | 'insurance'
   | 'odometer'
@@ -899,6 +910,8 @@ export function watchOuts(c: Car): Watch[] {
   if (said(/\bno engine\b/i) || risks.includes('no_engine')) out.push({ key: 'noEngine', level: 'risky' });
   else if (risks.includes('no_start')) out.push({ key: 'noStart', level: 'risky' });
   if (risks.includes('flood')) out.push({ key: 'flood', level: 'risky' });
+  // The first reason for a car to fail the technical inspection, and nothing in its costs says so.
+  if (risks.includes('chassis')) out.push({ key: 'chassis', level: 'risky' });
   if (c.defects.some((d) => /not working/i.test(d))) out.push({ key: 'notWorking', level: 'risky' });
   if (c.flags.includes('insurance_cancelled')) out.push({ key: 'insurance', level: 'fair' });
   if (c.flags.includes('wrong_odometer')) out.push({ key: 'odometer', level: 'fair' });

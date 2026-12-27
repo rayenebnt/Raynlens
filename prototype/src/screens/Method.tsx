@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { basisOf, RECORDING_SINCE, VALUED, type Conf, type RepairOp, type Valued } from '../lib/data';
 import { useDetails, useRepairPrices } from '../lib/details';
 import { outlayAt } from '../lib/money';
@@ -172,12 +172,32 @@ function bySite(sources: Source[]): [string, Source[]][] {
   return [...sites];
 }
 
+/** What says which repairs the vehicle test asks for: what the RTA checks, and why cars fail it. */
+const TEST_SOURCES = {
+  rta: 'https://rta.ae/wps/wcm/connect/rta/cd2510db-ec7e-42a7-a58d-30a4abd73386/VIMS.pdf?MOD=AJPERES&useDefaultText=0&useDefaultDesc=0',
+  gulf: 'https://gulfnews.com/uae/transport/25-of-vehicles-in-dubai-fail-annual-test-1.1700831',
+  why: 'https://www.emirates247.com/news/emirates/why-1-in-5-cars-fails-rta-test-2015-08-10-1.599736',
+} as const;
+function TestSource({ of }: { of: keyof typeof TEST_SOURCES }) {
+  const { t } = useApp();
+  return (
+    <a className="link" href={TEST_SOURCES[of]} target="_blank" rel="noreferrer">
+      {t(`me.rep.src.${of}`)}
+    </a>
+  );
+}
+
 /** How the repairs are read from the inspection reports, and the price of each repair by class of car, with its sources. */
 function RepairTable() {
   const { t, f } = useApp();
   const rp = useRepairPrices();
   if (!rp) return null;
   const ops = (Object.keys(rp.prices) as RepairOp[]).filter((op) => rp.prices[op].sources.length > 0);
+  // Those the vehicle test asks for, which the cost of a car counts, then the others.
+  const groups = [
+    { t: 'rp.test', ops: ops.filter((op) => !rp.prices[op].other) },
+    { t: 'rp.others', ops: ops.filter((op) => rp.prices[op].other) },
+  ] as const;
   return (
     <section className="alsec" aria-labelledby="me-rep" id="repairs">
       <div>
@@ -188,6 +208,17 @@ function RepairTable() {
       </div>
       <More>
         <div className="merep__txt">
+          <p>{t('me.rep.test')}</p>
+          <p>
+            <Tpl
+              text={t('me.rep.testSrc', { rta: '{rta}', gulf: '{gulf}', why: '{why}' })}
+              parts={{
+                rta: <TestSource of="rta" />,
+                gulf: <TestSource of="gulf" />,
+                why: <TestSource of="why" />,
+              }}
+            />
+          </p>
           <p>{t('me.rep.d', { years: rp.tyreLifeYears })}</p>
           <p>{t('me.rep.check')}</p>
           <p>{t('me.rep.typ', { n: f.num(rp.inspected) })}</p>
@@ -205,42 +236,53 @@ function RepairTable() {
                 ))}
               </tr>
             </thead>
-            {ops.map((op) => {
-              const p = rp.prices[op];
-              return (
-                <tbody key={op}>
-                  <tr>
-                    <th scope="row">
-                      {t(`rp.op.${op}`)}
-                      <small>{t('me.rep.per', { unit: t(`rp.unit.${p.unit}`) })}</small>
-                      {CHECK_ONLY.has(op) && <small>{t(`rp.worst.${op as 'engine'}`)}</small>}
+            {groups.map((g) => (
+              <Fragment key={g.t}>
+                <tbody>
+                  <tr className="merep__grp">
+                    <th scope="colgroup" colSpan={CLASSES.length + 1}>
+                      {t(g.t)}
                     </th>
-                    {CLASSES.map((c) => (
-                      <td className="num ta-e" key={c} data-label={t(`rp.class.${c}`)}>
-                        <span>{p[c][0] === p[c][1] ? f.num(p[c][0]) : `${f.num(p[c][0])}–${f.num(p[c][1])}`}</span>
-                        {p.worst && <small className="merep__worst">{t('me.rep.worst', { aed: f.num(p.worst[c]) })}</small>}
-                      </td>
-                    ))}
-                  </tr>
-                  <tr className="merep__srcrow">
-                    <td colSpan={CLASSES.length + 1}>
-                      <div className="merep__src">
-                        <span className="merep__srclbl">{t('me.rep.th.src')}</span>
-                        {bySite(p.sources).map(([site, pages]) => (
-                          <span key={site} className="merep__site">
-                            {pages.map((s, i) => (
-                              <a key={s.url} className="link" href={s.url} target="_blank" rel="noreferrer" title={s.quote}>
-                                {i === 0 ? site : i + 1}
-                              </a>
-                            ))}
-                          </span>
-                        ))}
-                      </div>
-                    </td>
                   </tr>
                 </tbody>
-              );
-            })}
+                {g.ops.map((op) => {
+                  const p = rp.prices[op];
+                  return (
+                    <tbody key={op}>
+                      <tr>
+                        <th scope="row">
+                          {t(`rp.op.${op}`)}
+                          <small>{t('me.rep.per', { unit: t(`rp.unit.${p.unit}`) })}</small>
+                          {CHECK_ONLY.has(op) && <small>{t(`rp.worst.${op as 'engine'}`)}</small>}
+                        </th>
+                        {CLASSES.map((c) => (
+                          <td className="num ta-e" key={c} data-label={t(`rp.class.${c}`)}>
+                            <span>{p[c][0] === p[c][1] ? f.num(p[c][0]) : `${f.num(p[c][0])}–${f.num(p[c][1])}`}</span>
+                            {p.worst && <small className="merep__worst">{t('me.rep.worst', { aed: f.num(p.worst[c]) })}</small>}
+                          </td>
+                        ))}
+                      </tr>
+                      <tr className="merep__srcrow">
+                        <td colSpan={CLASSES.length + 1}>
+                          <div className="merep__src">
+                            <span className="merep__srclbl">{t('me.rep.th.src')}</span>
+                            {bySite(p.sources).map(([site, pages]) => (
+                              <span key={site} className="merep__site">
+                                {pages.map((s, i) => (
+                                  <a key={s.url} className="link" href={s.url} target="_blank" rel="noreferrer" title={s.quote}>
+                                    {i === 0 ? site : i + 1}
+                                  </a>
+                                ))}
+                              </span>
+                            ))}
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
+                  );
+                })}
+              </Fragment>
+            ))}
           </table>
         </div>
         <p className="alsec__sub">{t('me.rep.note')}</p>
