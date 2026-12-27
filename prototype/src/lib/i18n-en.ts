@@ -23,6 +23,7 @@ import { EN_FORECAST } from './i18n-forecast';
 import { EN_RM } from './i18n-remind';
 import { EN_AD } from './i18n-ads';
 import { EN_GA } from './i18n-gather';
+import { EN_OUTCOME } from './i18n-outcome';
 
 export const EN = {
   ...EN_CORE,
@@ -49,4 +50,5 @@ export const EN = {
   ...EN_RM,
   ...EN_AD,
   ...EN_GA,
+  ...EN_OUTCOME,
 } as const;

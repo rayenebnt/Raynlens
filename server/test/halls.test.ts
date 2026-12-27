@@ -245,7 +245,9 @@ test('the pages of the cars themselves find the last bids of the hall in one lis
   halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014)], 'a');
   clock.at += 6_000;
   halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 6_000, { bid: 9_000, bidAge: 0 })], 'a');
-  assert.deepEqual(halls.bids(), { 'mh-1': { bid: 12_000, on: false, done: true }, 'mh-2': { bid: 9_000, on: true, done: false } });
+  // Its last bid was its starting price: nobody bid.
+  const unsold = { is: 'unsold', why: 'noBid' };
+  assert.deepEqual(halls.bids(), { 'mh-1': { bid: 12_000, on: false, done: true, result: unsold }, 'mh-2': { bid: 9_000, on: true, done: false } });
   clock.at += 10 * MIN;
   halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 10 * MIN + 6_000, { bid: 9_000, bidAge: 10 * MIN })], 'a');
   assert.deepEqual(halls.bids(), { 'mh-2': { bid: 9_000, on: true, done: false } });
@@ -256,6 +258,32 @@ test('the pages of the cars themselves find the last bids of the hall in one lis
   assert.deepEqual(halls.bids(), {});
   halls.stop();
   store.close();
+});
+
+test('as soon as its turn is over, that list says what became of a car: sold at a green light, else its seller has to say', () => {
+  for (const [green, result] of [[true, { is: 'sold', why: 'light' }], [false, { is: 'waiting', why: 'seller' }]] as const) {
+    const { store, clock, make } = hallOf(three);
+    const { halls } = make();
+    const rogue = (age: number) => block(14, 'NISSAN ROGUE', 2016, age, { bid: 15_000, bidAge: 0, green });
+    halls.report('mh', [rogue(0)], 'a');
+    clock.at += 6_000;
+    halls.report('mh', [rogue(6_000)], 'a');
+    assert.deepEqual(halls.bids(), { 'mh-1': { bid: 15_000, on: true, done: false } }, 'nothing before the end of its turn');
+    clock.at += 20_000;
+    halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014)], 'a');
+    clock.at += 6_000;
+    halls.report('mh', [block(15, 'TOYOTA CAMRY', 2014, 6_000)], 'a');
+    assert.deepEqual(halls.bids()['mh-1'], { bid: 15_000, on: false, done: true, result });
+    // The hall comes back to it: its room says so for a while before it is believed.
+    clock.at += 20_000;
+    for (const age of [0, 12_000]) {
+      clock.at += age;
+      halls.report('mh', [rogue(age)], 'a');
+    }
+    assert.deepEqual(halls.bids()['mh-1'], { bid: 15_000, on: true, done: false });
+    halls.stop();
+    store.close();
+  }
 });
 
 /** The cars about to come up, as [number, how many away, run number], and all those still to come. */

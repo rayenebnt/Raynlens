@@ -72,16 +72,8 @@ export const FR_H: Record<HKey, string> = {
   'h.saleAt': 'Le {day} à {time}, heure des Émirats',
   'h.saleNow': 'En cours : les voitures passent une par une',
   'h.saleRunsOn': "Prévue jusqu'à {time}, la vente peut se prolonger",
-  'h.pending': 'Vente terminée · résultat en attente',
-  'h.pendingNote':
-    "La vente du {day} est terminée. Marhaba ne publie pas ses résultats : si la voiture revient dans une vente suivante, Raynlens l'affiche ici avec sa nouvelle date.",
-  'h.pendingAq': 'Vente terminée · résultat non connu',
-  'h.pendingNoteAq':
+  'h.unknownNote':
     "La vente du {day} est terminée, et Raynlens n'en connaît pas le résultat. Si la voiture revient dans une vente suivante, elle s'affiche ici avec sa nouvelle date.",
-  'h.left': 'Plus en vente chez Marhaba',
-  'h.leftOn': 'Plus en vente chez Marhaba depuis le {day}',
-  'h.leftNote': 'Elle a quitté les listes de Marhaba le {day} : vendue ou retirée, Marhaba ne le précise pas.',
-  'h.leftShort': 'Plus en vente',
   'h.keptNote': 'Raynlens la garde ici et dans vos suivis 30 jours après sa vente.',
   'h.startsIn': 'Commence dans',
   'h.runOf': `Cette voiture passe en n°${NB}{n}`,
@@ -195,24 +187,15 @@ export const FR_H: Record<HKey, string> = {
   'aq.ph.fail': "Les photos n'ont pas pu être ajoutées. Réessayez dans un instant.",
   'aq.ph.again': 'Réessayer',
   // Ventes récentes de voitures identiques à celle-ci (screens/car/recent.tsx)
-  'rs.title': 'Ventes récentes',
+  'rs.title': 'Ventes récentes sur les sites de revente',
   'rs.sub': 'Des voitures identiques à celle-ci : {name} de {y1} à {y2}, {kms}.',
-  'rs.auction': 'Aux enchères',
-  'rs.auctionCap': "Résultats d'enchères de voitures identiques",
-  'rs.auctionOne': "Une voiture identique s'est arrêtée à ce prix.",
-  'rs.auctionSum': '{n|one:# voiture identique s’est arrêtée|other:# voitures identiques se sont arrêtées} dans cette fourchette.',
   'rs.yourMax': 'Votre enchère max conseillée : {aed}.',
-  'rs.auctionHow':
-    "La dernière enchère à la clôture, lue par Raynlens. Le vendeur doit encore l'accepter : les maisons d'enchères ne publient pas le prix final.",
   'rs.leastHow': '« Au moins » : lue quelques minutes avant la clôture.',
-  'rs.mhNone': 'Marhaba ne publie pas les prix atteints par ses voitures.',
   'rs.thDate': 'Date',
   'rs.thLast': 'Dernière enchère',
   'rs.least': 'au moins',
-  'rs.bids': '{n|one:# offre|other:# offres}',
   'rs.import': 'Importée',
   'rs.accident': 'Accidentée',
-  'rs.resale': 'Sites de revente',
   'rs.resaleCap': 'Annonces de voitures identiques parties de Cars24 ou de CarSwitch',
   'rs.goneSum': '{n|one:# voiture identique a quitté Cars24 ou CarSwitch.|other:# voitures identiques ont quitté Cars24 ou CarSwitch.}',
   'rs.reservedSum':
@@ -226,9 +209,9 @@ export const FR_H: Record<HKey, string> = {
   'rs.resaleHow':
     'Le dernier prix affiché sur Cars24 ou CarSwitch. Vendue : le site l’a marquée vendue (CarSwitch). Réservée : un acheteur avait versé un acompte remboursable (Cars24), la voiture est très probablement vendue. Partie : vendue, ou retirée par le vendeur.',
   // La page Méthode : ventes récentes (screens/Method.tsx)
-  'me.recent.t': 'Ventes récentes',
+  'me.recent.t': 'Voitures similaires déjà vendues',
   'me.recent.d':
-    "Des voitures identiques à celle-ci (même modèle, à un an près, de kilométrage comparable) et ce qu'elles sont devenues. Aux enchères : les voitures d'Emirates Auction et d'Al Wataneya, avec leur dernière enchère lue par Raynlens à la clôture ; la vente reste soumise à l'accord du vendeur. Raynlens ne connaît pas les prix atteints chez Marhaba, Al Qaryah et PLC Auction. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer ; elles ne donnent l'enchère max que s'il y a moins de deux voitures identiques en vente.",
+    "Des voitures identiques à celle-ci (même modèle, à un an près, de kilométrage comparable) et ce qu'elles sont devenues. Aux enchères : leur dernière enchère, et si elles ont été vendues. Les maisons ne publient pas leurs résultats : Raynlens le déduit de ce qu'elles montrent (le feu de la salle, aucune enchère, la voiture remise en vente, ou sortie des listes de Marhaba). Chez Marhaba et Al Qaryah, la dernière enchère est connue quand quelqu'un a suivi la voiture en salle ; chez PLC Auction, elle ne l'est pas. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer ; elles ne donnent l'enchère max que s'il y a moins de deux voitures identiques en vente.",
   'me.recent.s':
     "Ici : {r|zero:aucun résultat d'enchères pour l'instant|one:# résultat d'enchères|other:# résultats d'enchères} et {d|zero:aucune annonce de revente partie|one:# annonce de revente partie|other:# annonces de revente parties}.",
 };

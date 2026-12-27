@@ -78,16 +78,8 @@ export const EN_H = {
   'h.saleAt': '{day} at {time}, UAE time',
   'h.saleNow': 'Under way: the cars come up one by one',
   'h.saleRunsOn': 'Due to end at {time}, the sale may run on',
-  'h.pending': 'Sale over · result to come',
-  'h.pendingNote':
-    'The sale of {day} is over. Marhaba does not publish its results: if the car comes back in a later sale, Raynlens shows it here with its new date.',
-  'h.pendingAq': 'Sale over · result not known',
-  'h.pendingNoteAq':
+  'h.unknownNote':
     'The sale of {day} is over, and Raynlens does not know its result. If the car comes back in a later sale, it shows here with its new date.',
-  'h.left': 'No longer for sale at Marhaba',
-  'h.leftOn': 'No longer for sale at Marhaba since {day}',
-  'h.leftNote': "It left Marhaba's lists on {day}: sold or withdrawn, Marhaba does not say which.",
-  'h.leftShort': 'No longer listed',
   'h.keptNote': 'Raynlens keeps it here and in your watchlist for 30 days after its sale.',
   'h.startsIn': 'Starts in',
   'h.runOf': `This car comes up no.${NB}{n}`,
@@ -207,23 +199,15 @@ export const EN_H = {
   'aq.ph.fail': 'The photos could not be added. Try again in a moment.',
   'aq.ph.again': 'Try again',
   // Recent sales of cars identical to this one (screens/car/recent.tsx)
-  'rs.title': 'Recent sales',
+  'rs.title': 'Recent sales on the resale sites',
   'rs.sub': 'Cars identical to this one: {name} from {y1} to {y2}, {kms}.',
-  'rs.auction': 'At auction',
-  'rs.auctionCap': 'Auction results of identical cars',
-  'rs.auctionOne': 'An identical car closed at this price.',
-  'rs.auctionSum': '{n|one:# identical car|other:# identical cars} closed in this range.',
   'rs.yourMax': 'Your recommended max bid: {aed}.',
-  'rs.auctionHow': 'The last bid when the car closed, as Raynlens read it. The seller still has to accept it: the houses publish no final price.',
   'rs.leastHow': '“At least”: read a few minutes before the close.',
-  'rs.mhNone': 'Marhaba does not publish the prices its cars reach.',
   'rs.thDate': 'Date',
   'rs.thLast': 'Last bid',
   'rs.least': 'at least',
-  'rs.bids': '{n|one:# bid|other:# bids}',
   'rs.import': 'Imported',
   'rs.accident': 'Accident',
-  'rs.resale': 'Resale sites',
   'rs.resaleCap': 'Listings of identical cars that left Cars24 or CarSwitch',
   'rs.goneSum': '{n|one:# identical car left Cars24 or CarSwitch.|other:# identical cars left Cars24 or CarSwitch.}',
   'rs.reservedSum':
@@ -237,9 +221,9 @@ export const EN_H = {
   'rs.resaleHow':
     'The last asking price on Cars24 or CarSwitch. Sold: the site marked it sold (CarSwitch). Reserved: a buyer had paid a refundable deposit (Cars24), so the car was most likely sold. Gone: sold, or taken down by the seller.',
   // The method page: recent sales (screens/Method.tsx)
-  'me.recent.t': 'Recent sales',
+  'me.recent.t': 'Similar cars already sold',
   'me.recent.d':
-    'Cars identical to this one (the same model, built at most a year apart, with a similar mileage) and what became of them. At auction: the cars of Emirates Auction and Al Wataneya, with their last bid as Raynlens read it at the close; the seller still has to approve the sale. Raynlens does not know the prices reached at Marhaba, Al Qaryah and PLC Auction. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with; they give the max bid only when fewer than two identical cars are for sale.',
+    "Cars identical to this one (the same model, built at most a year apart, with a similar mileage) and what became of them. At auction: their last bid, and whether they were sold. The houses publish no results: Raynlens works it out from what they show (the light of the hall, no bid, the car back on sale, or gone from Marhaba's lists). At Marhaba and Al Qaryah, the last bid is known when someone followed the car in its hall; at PLC Auction, it is not. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with; they give the max bid only when fewer than two identical cars are for sale.",
   'me.recent.s':
     'Here: {r|zero:no auction result yet|one:# auction result|other:# auction results} and {d|zero:no resale listing gone yet|one:# resale listing gone|other:# resale listings gone}.',
 } as const;

@@ -42,13 +42,13 @@ import { countdownIn, isMhPhoto, isPrayer, latinDigits, pauseEnd, photoToTell, r
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
 import { cameUp } from '../lib/block';
-import { isEarlyBid, sayOf, type Band, type Usual } from '../lib/car';
+import { isEarlyBid, isSold, sayOf, type Band, type Outcome, type Result, type Usual } from '../lib/car';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
 import { aedOf, outlayAt, TARGET_MARGIN, usdOf } from '../lib/money';
 import { EXTENSION_SERVER, type House } from '../lib/snapshot';
 import { AVERAGES } from '../lib/lot';
 import { fcFrom, fcKm, forecastYears } from '../lib/forecast';
-import { houseName, houseShort } from '../lib/house';
+import { houseName, houseShort, OUTCOME_BAND, whyText } from '../lib/house';
 import { hasCriteria, missedOf, type Miss } from '../lib/criteria';
 import { isKept, isLate } from '../lib/late';
 import { isStill, ROLL_MS } from '../lib/fx';
@@ -789,6 +789,13 @@ const bandSvg = (band: Band, size = 8) =>
 /** « Mes critères »: the check of a car that meets them, the sliders of the criteria (components/bits.tsx, Icon). */
 const CHECK_SVG = (size: number) =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+/** What became of a car: its seller has yet to say, or it was not sold (components/bits.tsx, OutcomeIcon). */
+const CLOCK_SVG =
+  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+  '<circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg>';
+const CROSS_SVG =
+  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const outcomeSvg = (is: Outcome) => (isSold(is) ? CHECK_SVG(12) : is === 'waiting' ? CLOCK_SVG : CROSS_SVG);
 const SLIDERS_SVG =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">' +
   '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>';
@@ -920,8 +927,16 @@ function badgeHtml(id: string, m: Mark, unpriced: Unpriced = null, fits = false,
   const crit = fits
     ? `<div class="crit" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t('xc.fits')}`)}">${CHECK_SVG(11)}<span class="crit__lb">${esc(t('xc.badge'))}</span></div>`
     : '';
+  const lot = lite?.lots[id];
+  const is = lot && resultIn(lot);
+  if (is) return `<div class="pin">${badgeOver(is)}</div>`;
   return `<div class="pin">${m.band === 'none' && usual ? badgeUsual(id, usual, m.bid) : badgeOnly(id, m, unpriced)}${crit}</div>`;
 }
+
+/** The badge of a car whose turn or bids are over: what became of it, in place of the verdict and of the bid not to go above. */
+const badgeOver = (is: Outcome): string =>
+  `<div class="badge is-${OUTCOME_BAND[is]}" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t(`oc.${is}`)}`)}">${LOGO_SVG}` +
+  `<span class="badge__sc">${outcomeSvg(is)}</span><span class="badge__lb">${esc(t(`oc.${is}`))}</span></div>`;
 
 /** The badge of a car whose max bid comes from other auctions: no verdict, its profit unknown, that max bid. Red once the
  *  bid is above it. */
@@ -937,11 +952,13 @@ function badgeUsual(id: string, usual: Usual, bid: number): string {
   );
 }
 
+/** « ≈ » before a max bid that is a forecast, as in the site's lists; and for a car of Al Qaryah or PLC Auction whose card does not
+ *  show its damage: typical repairs are counted, until its page is opened. */
+const aboutMax = (lot: LiteLot) => (lot.fc || (ASKS && lot.repairsFrom === 'typical') ? '\u2248\u00a0' : '');
+
 function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
-  // Before a max bid that is a forecast, as in the site's lists; and for a car of Al Qaryah or PLC Auction whose card does not
-  // show its damage: typical repairs are counted, until its page is opened.
   const lot = lite?.lots[id];
-  const about = lot?.fc || (ASKS && lot?.repairsFrom === 'typical') ? '\u2248\u00a0' : '';
+  const about = lot ? aboutMax(lot) : '';
   if (m.band === 'none') {
     const word = unpriced ? UNPRICED[unpriced] : 'none';
     // What its repairs cost is known all the same, as in the site's lists (lib/car.ts repairsAlone).
@@ -1108,6 +1125,14 @@ type Verdict = Exclude<Mark, { band: 'none' }>;
 
 /** Its live sale, or its bids (Al Wataneya, PLC Auction), over: nothing left to do. */
 const isOver = (lot: LiteLot) => lot.over !== undefined && Date.now() >= lot.over;
+/** What became of the car then, as far as anything tells (lib/outcome.ts). */
+const resultIn = (lot: LiteLot): Outcome | undefined => (isOver(lot) ? lot.result?.is : undefined);
+/** What tells it, in a sentence, as on the car's page of the site. */
+const whyHtml = (lot: LiteLot): string => {
+  if (!isOver(lot) || !lot.result) return '';
+  const { greenBid = null, left = null } = lot.hall ?? {};
+  return `<p class="say">${esc(whyText({ house: HOUSE, hall: { greenBid, left } }, lot.result, t, f))}</p>`;
+};
 /** The word for a car with no price to judge, as on the site (lib/house.ts noBidKey). */
 const noBidWord = (lot: LiteLot, unread: boolean) =>
   lot.fixed
@@ -1197,6 +1222,8 @@ const beforeHall = (lot: LiteLot) => !!lot.hall && lot.hall.bid === undefined;
 
 /** The verdict in a sentence, as on the site; above the max bid, a red stop. Locked, what opens the figures. */
 function sayHtml(lot: LiteLot, m: Verdict, locked: boolean): string {
+  const why = whyHtml(lot);
+  if (why) return why;
   if (locked) return `<p class="say">${esc(t('x.lockLead'))}</p>`;
   // Over, the verdict was that of the last price seen.
   const over = isOver(lot);
@@ -1247,7 +1274,7 @@ function wonHtml(id: string, lot: LiteLot): string {
   const b = state.buys[id];
   const now = Date.now();
   if (!b) {
-    if (now < lot.ends || lot.unsold || lot.apart || (hallOn.on && hallOn.id === id)) return '';
+    if (now < lot.ends || lot.unsold || resultIn(lot) === 'unsold' || lot.apart || (hallOn.on && hallOn.id === id)) return '';
     return (
       `<div class="won"><p class="won__t">${esc(t('by.wonQ'))}</p>` +
       `<button class="won__do" type="button" data-ask="won" data-car="${esc(id)}">${TROPHY_SVG}${esc(t('by.iWon'))}</button></div>`
@@ -1274,8 +1301,14 @@ function wonHtml(id: string, lot: LiteLot): string {
   );
 }
 
-const headHtml = (chip: string, band: Band) =>
-  `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span><span class="chip">${bandSvg(band)}${esc(chip)}</span></header>${lateHtml()}`;
+/** The box's head, with its verdict in a word; once the sale is over, what became of the car in its place, as on the site. */
+const headHtml = (lot: LiteLot, chip: string, band: Band) => {
+  const is = resultIn(lot);
+  return (
+    `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span>` +
+    `<span class="chip">${is ? outcomeSvg(is) : bandSvg(band)}${esc(is ? t(`oc.${is}`) : chip)}</span></header>${lateHtml()}`
+  );
+};
 
 /** While the Raynlens server does not answer: it does not, and when the figures of the box are from. */
 function lateHtml(): string {
@@ -1303,7 +1336,7 @@ function critHtml(lot: LiteLot, price: number): string {
 function verdictHtml(id: string, lot: LiteLot, m: Verdict, onPage: number | null): string {
   const locked = !shows(id);
   return (
-    headHtml(m.noBid ? noBidWord(lot, !!m.unread) : t(`band.${m.band}`), m.noBid ? 'none' : m.band) +
+    headHtml(lot, m.noBid ? noBidWord(lot, !!m.unread) : t(`band.${m.band}`), m.noBid ? 'none' : m.band) +
     wonHtml(id, lot) +
     critHtml(lot, priceOn(lot, onPage)) +
     sayHtml(lot, m, locked) +
@@ -1324,10 +1357,10 @@ function usualHtml(id: string, lot: LiteLot, usual: Usual, m: Mark, onPage: numb
       ? `<p class="say is-stop">${STOP_SVG}<span>${esc(t(lot.fixed ? 'pl.usOver' : beforeHall(lot) ? 'us.overHall' : 'us.over', { aed: f.aed(m.bid - usual.maxBid) }))}</span></p>`
       : `<p class="say">${esc(t(over ? 'us.ended' : 'us.say', { aed: f.aed(usual.maxBid) }))}</p>`;
   return (
-    headHtml(t('us.band'), 'none') +
+    headHtml(lot, t('us.band'), 'none') +
     wonHtml(id, lot) +
     critHtml(lot, priceOn(lot, onPage)) +
-    say +
+    (whyHtml(lot) || say) +
     `<dl class="figs">${maxHtml(lot, usual.maxBid, locked, 'us.hint')}${costFigHtml(lot, m, locked, onPage)}</dl>` +
     `<p class="vfrom">${esc(t('us.profit'))} ${esc(t(usual.near ? 'us.fromNear' : 'us.from', { n: usual.count }))}</p>`
   );
@@ -1344,9 +1377,10 @@ function noValueText(lot: LiteLot): string {
 function noValueHtml(id: string, lot: LiteLot, m: Mark, onPage: number | null): string {
   const word = lot.none === 'no_bid' || lot.none === 'no_price' ? noBidWord(lot, !!lot.unread && onPage === null) : t('band.none');
   return (
-    headHtml(word, 'none') +
+    headHtml(lot, word, 'none') +
     wonHtml(id, lot) +
     critHtml(lot, priceOn(lot, onPage)) +
+    whyHtml(lot) +
     `<p class="say">${esc(noValueText(lot))}</p>` +
     `<dl class="figs">${costFigHtml(lot, m, false, onPage)}</dl>`
   );
@@ -1374,8 +1408,10 @@ function boxHtml(id: string, read: LotRead): string {
       `<button class="open" type="button">${esc(locked ? t('lock.bar') : t('x.open'))}${icon}</button>` +
       (hint ? `<p class="hint" role="status">${esc(t('x.panelHint'))}</p>` : '');
   }
+  const is = lot && resultIn(lot);
+  const band = is ? OUTCOME_BAND[is] : !m || m.noBid ? 'none' : m.band;
   return (
-    `<section class="box is-${!m || m.noBid ? 'none' : m.band}${m && m.band !== 'none' && state.fx !== 'off' && isWin(id, m) ? ' is-glow' : ''}" ${langAttrs()} aria-label="${esc(t('x.boxLabel'))}">` +
+    `<section class="box is-${band}${m && !is && m.band !== 'none' && state.fx !== 'off' && isWin(id, m) ? ' is-glow' : ''}" ${langAttrs()} aria-label="${esc(t('x.boxLabel'))}">` +
     `${top}${button}${photosHtml()}<p class="legal">${esc(t('x.legal'))}</p></section>`
   );
 }
@@ -1786,8 +1822,18 @@ function tellEnd(said: EndSaid | null) {
 const ON_BLOCK_MS = 2_000;
 const TO_COME_MS = 5_000;
 const CAME_UP_MS = 60_000;
-/** The car whose bid is asked for, the bid as last said, whether it was then on the block, and until when that answer holds. */
-let hallOn: { id: string; bid: number | null; on: boolean; until: number } = { id: '', bid: null, on: false, until: 0 };
+/** Off the block, its turn is over a few seconds later: asked for as often as on it until then, at most this long. */
+const TURNING_MS = 20_000;
+/** The car whose bid is asked for, the bid as last said, whether it was then on the block and when it last was, what became of it
+ *  once its turn was said to be over, and until when that answer holds. */
+let hallOn: { id: string; bid: number | null; on: boolean; at: number; done: { result?: Result } | null; until: number } = {
+  id: '',
+  bid: null,
+  on: false,
+  at: 0,
+  done: null,
+  until: 0,
+};
 
 /** The bid seen in the hall on a car, in the data its box is drawn from. */
 function seeBid(id: string, bid: number) {
@@ -1795,15 +1841,25 @@ function seeBid(id: string, bid: number) {
   if (lite && lot?.hall) lite = { ...lite, lots: { ...lite.lots, [id]: { ...lot, hall: { ...lot.hall, bid } } } };
 }
 
-/** The box on that page follows the hall too: the server says the last bid seen on the car (from whoever has the room open),
- *  as long as its sale goes on and the page is in view. */
+/** Its turn over there, and what became of it; or under way again, until the data of the lots say when its sale is over. */
+function seeTurn(id: string, done: { result?: Result } | null) {
+  const lot = lite?.lots[id];
+  if (lite && lot?.hall) lite = { ...lite, lots: { ...lite.lots, [id]: { ...lot, over: done ? 0 : Infinity, result: done?.result } } };
+}
+
+/** The box on that page follows the hall too: the server says the last bid seen on the car (from whoever has the room open), then
+ *  what became of it, as long as its sale goes on and the page is in view. */
 function followHall(id: string, lot: LiteLot) {
   const now = Date.now();
-  if (!EXTENSION_SERVER || !lot.hall || lot.apart || document.hidden || now < lot.ends || isOver(lot)) return;
-  if (hallOn.id !== id) hallOn = { id, bid: null, on: false, until: 0 };
+  if (hallOn.id !== id) hallOn = { id, bid: null, on: false, at: 0, done: null, until: 0 };
+  if (!EXTENSION_SERVER || !lot.hall || lot.apart || document.hidden || now < lot.ends || (isOver(lot) && !hallOn.done)) return;
   // The data of the lots were read again: they may be a minute behind, or ahead.
   if (hallOn.bid !== null && lot.hall.bid !== hallOn.bid) {
     seeBid(id, hallOn.bid);
+    hallOn.until = Math.min(hallOn.until, now);
+  }
+  if (hallOn.done && !isOver(lot)) {
+    seeTurn(id, hallOn.done);
     hallOn.until = Math.min(hallOn.until, now);
   }
   if (now < hallOn.until) return lookAgain(hallOn.until - now);
@@ -1818,9 +1874,13 @@ function followHall(id: string, lot: LiteLot) {
       seeBid(id, d.bid);
     }
     hallOn.on = !!d?.on;
+    const t = Date.now();
+    if (hallOn.on) hallOn.at = t;
+    if (d && (d.done && !d.on || hallOn.done)) seeTurn(id, (hallOn.done = d.done && !d.on ? { result: d.result } : null));
     // Not among them: its turn has not come, or came a while ago, its last bid being then in the data of the lots.
+    if (cars && !d) hallOn.done = null;
     const over = d ? d.done : !!lite?.lots[id]?.hall?.bid;
-    hallOn.until = Date.now() + (!cars ? RETRY_MS : d?.on ? ON_BLOCK_MS : over ? CAME_UP_MS : TO_COME_MS);
+    hallOn.until = t + (!cars ? RETRY_MS : hallOn.on ? ON_BLOCK_MS : over ? CAME_UP_MS : t - hallOn.at < TURNING_MS ? ON_BLOCK_MS : TO_COME_MS);
     scan();
   });
 }

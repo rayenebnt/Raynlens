@@ -19,7 +19,7 @@ export interface LightRepairs extends Pick<Repairs, 'basis' | 'cost' | 'risks' |
 export type LightValue = Omit<ResaleValue, 'low' | 'high' | 'comps' | 'wants'>;
 
 /** What is in the details of a car, and not in its light lot. */
-type Detail = 'body' | 'fuel' | 'gearbox' | 'color' | 'doors' | 'seats' | 'origin' | 'features' | 'report' | 'detailsAt' | 'recent';
+type Detail = 'body' | 'fuel' | 'gearbox' | 'color' | 'doors' | 'seats' | 'origin' | 'features' | 'report' | 'detailsAt' | 'recent' | 'past';
 
 export interface LightLot extends Omit<SnapshotLot, Detail | 'url' | 'resale' | 'repairs'> {
   /** Null at Al Wataneya, whose pages have long addresses that nothing else tells: they come with the details. */
@@ -37,7 +37,7 @@ export interface LightLot extends Omit<SnapshotLot, Detail | 'url' | 'resale' | 
 
 /** A lot without its details. */
 export function lightOf(l: SnapshotLot): LightLot {
-  const { body, fuel, gearbox, color, doors, seats, origin, features, report, detailsAt, recent, resale, repairs, ...rest } = l;
+  const { body, fuel, gearbox, color, doors, seats, origin, features, report, detailsAt, recent, past: _, resale, repairs, ...rest } = l;
   const { low, high, comps, wants, ...value } = resale;
   const usual = recent?.usual;
   return {
@@ -75,7 +75,7 @@ export const packed = (lots: SnapshotLot[]): PackedLots => pack(lots.map(lightOf
 export type LightSnapshot = Omit<Snapshot, 'lots' | 'repairPrices'> & { lots: PackedLots };
 
 /** The fields a light lot may go without. The others always come, null when not known. */
-const MAY_LACK = ['house', 'status', 'sale', 'declared', 'tender', 'ref', 'from', 'same', 'fixed', 'pub', 'usual'] as const satisfies (keyof LightLot)[];
+const MAY_LACK = ['house', 'status', 'sale', 'declared', 'tender', 'ref', 'from', 'same', 'fixed', 'again', 'pub', 'usual'] as const satisfies (keyof LightLot)[];
 type MayLack = { [K in keyof LightLot]-?: undefined extends LightLot[K] ? K : never }[keyof LightLot];
 /** A field a lot may go without that is not in that list would come back null instead: the compiler says so here. */
 const ALL_NAMED: [MayLack] extends [(typeof MAY_LACK)[number]] ? true : never = true;

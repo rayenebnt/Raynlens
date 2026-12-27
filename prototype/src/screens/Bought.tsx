@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { basisOf, CAR_BY_ID, GONE, isValued, onSite, type Car, type House } from '../lib/data';
+import { basisOf, CAR_BY_ID, GONE, isUnsold, isValued, onSite, type Car, type House } from '../lib/data';
 import { marginAt, profitAt } from '../lib/money';
 import { BOUGHT_HREF, cx, GUIDE_HREF, lotHref, SALE_HREF, useApp, type Dialog } from '../lib/app';
 import {
@@ -26,7 +26,7 @@ import { Sheet } from '../components/chrome';
 import { CarPhoto } from '../components/CarPhoto';
 import { Roll, useFx } from '../components/fx';
 import { placeOf, useHalls } from '../lib/halls';
-import { endedNoBid, houseName, lotText } from '../lib/house';
+import { houseName, lotText } from '../lib/house';
 import { Out } from './car/parts';
 
 // « Mes achats »: a car won is noted with its price and the day the house gave the result; then each step after the
@@ -40,10 +40,10 @@ const toSell = (c: Car) => {
   const p = placeOf(c)?.is;
   return p === 'now' || p === 'next';
 };
-/** Whether the car can have been won by now: its lot or its bids closed, unless known to have had none, or its live sale
- *  started, unless its turn is known not to be over. */
+/** Whether the car can have been won by now: its lot or its bids closed, or its live sale started, unless its turn is known not
+ *  to be over, or that it was not sold. */
 export const canWin = (c: Car, now: number) =>
-  GONE.has(c.id) || (c.hall ? now >= c.hall.at && !toSell(c) : now >= c.endsAt && !endedNoBid(c));
+  GONE.has(c.id) || ((c.hall ? now >= c.hall.at && !toSell(c) : now >= c.endsAt) && !isUnsold(c, now));
 
 /** What « I won it » opens: the sign-up first for a visitor, the car's price and result for an account. */
 export const wonDialog = (id: string, visitor: boolean): Dialog => (visitor ? { kind: 'signup', car: id, why: 'buy' } : { kind: 'won', car: id });

@@ -305,7 +305,7 @@ export function createWeb(o: WebOptions) {
     if (!Array.isArray(ids) || ids.length > DETAILS_AT_ONCE || !ids.every((id): id is string => typeof id === 'string' && CAR_KEY.test(id))) {
       return json(req, res, 400, { error: 'body' });
     }
-    const found = ids.flatMap((id) => o.feed.lot(id) ?? []);
+    const found = ids.flatMap((id) => o.feed.whole(id) ?? []);
     const viewer = acc?.routes.viewerOf(req, url);
     smallJson(req, res, { lots: !viewer || viewer.full ? found : acc!.access.seen(found, viewer.open) });
   }

@@ -44,13 +44,6 @@ export const FR_T: Record<TKey, string> = {
   't.overLbl': 'Vente',
   't.over': 'Terminée',
   't.closedOn': 'Clôturée le {day} à {time}, heure des Émirats',
-  't.review': 'Enchères closes : en attente de validation',
-  't.reviewNote':
-    "Enchères closes le {day}. Al Wataneya valide l'enchère la plus haute, en général sous {min} à {max} jours ouvrés, puis prévient le gagnant. Elle ne publie aucun résultat.",
-  't.none': 'Clôturée sans enchère',
-  't.noneNote': "Personne n'a enchéri avant sa clôture, le {day}.",
-  't.left': "Plus en vente chez Al Wataneya",
-  't.leftNote': "Elle a quitté les listes d'Al Wataneya le {day} : vendue ou retirée, Al Wataneya ne le précise pas.",
   't.keptNote': 'Raynlens la garde ici et dans vos suivis 30 jours après la clôture.',
   't.vTitle': 'Votre enchère max',
   't.adv': "Pas encore d'enchère. Enchérissez au plus {max} : cela garde 10 % de marge après tous les frais.",

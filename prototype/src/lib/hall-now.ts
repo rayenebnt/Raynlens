@@ -10,7 +10,7 @@
 // Without React, which the extension's boxes on the houses' pages do without: the pages follow it with useHalls (lib/halls.ts).
 
 import { inLane, lanesOf, type Lane } from './block.ts';
-import type { Car, Hall, House } from './car.ts';
+import { resultOf, turnResult, type Car, type Hall, type House, type Result } from './car.ts';
 import type { PhotoSpot } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
 
@@ -170,6 +170,11 @@ export function placeOf(c: Pick<Car, 'id' | 'house' | 'hall'>, all = halls): Pla
   if (now && !now.lost && h.run !== null && h.run > reachedBy(now)) return { is: 'next', n: h.run - reachedBy(now), run: h.run };
   return null;
 }
+
+/** What became of a car (car.ts resultOf); of its turn in a hall, the moment the next car is on the block: a few seconds before the
+ *  server has settled it. */
+export const resultNow = (c: Parameters<typeof resultOf>[0] & Pick<Car, 'id'>, now: number, all = halls): Result | null =>
+  resultOf(c, now) ?? (c.hall && placeOf(c, all)?.is === 'past' ? turnResult(c.house, c.hall, c.hall.up ?? now, now) : null);
 
 /** The order of a sale's cars from its block on: the car on it, those to come, then those whose place is not known. */
 export function rankOf(c: Pick<Car, 'id' | 'house' | 'hall'>, all = halls): number {

@@ -5,7 +5,7 @@
 // auctions of other houses (Copart…), each car closing at its own time.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
-import { bidUnread, isOpen, isUsual, type Car, type Hall, type HallEnd, type House } from './car';
+import { bidUnread, isOpen, isUsual, TENDER_DAYS, type Car, type Hall, type House, type Outcome, type Result } from './car';
 import { placeOf } from './hall-now';
 import type { Fmt, T } from './i18n';
 import { LISTS } from './light';
@@ -23,14 +23,21 @@ export const houseShort = (h: House, t: T) => t(h === 'ea' ? 'h.ea' : `h.${h}Sho
 export const inHall = (h: House | null) => h === 'mh' || h === 'aq';
 /** A car whose own page has no address to give: its link opens the list of its house (lib/light.ts LISTS). */
 export const listOnly = (c: Pick<Car, 'house' | 'url'>) => c.url !== null && c.url === (LISTS as Partial<Record<House, string>>)[c.house];
-/** A live sale over: what its house lets know of a car's result. Marhaba takes it off its lists; Al Qaryah's say nothing. */
-export const pendingKey = (h: House) => (h === 'aq' ? 'h.pendingAq' : 'h.pending');
-/** The same for an online sale read now and then: Al Wataneya approves the highest bid, then takes the vehicle off its lists;
- *  PLC Auction's say nothing. */
-export const closedKey = (c: Pick<Car, 'house' | 'tender'>) => (c.house === 'pl' ? 'h.pendingAq' : c.tender?.left ? 't.left' : 't.review');
 
-/** The sign and colour of how a car's turn in the hall ended (lib/car.ts hallEndOf): the light, green or not, or no bid. */
-export const END_BAND = { none: 'none', green: 'good', red: 'fair' } as const satisfies Record<HallEnd, Car['band']>;
+/** The colour of what became of a car (lib/outcome.ts): green once sold, or most likely so; amber while its seller has yet to say;
+ *  grey when it was not: red stands for a risk, and there is none left to take. */
+export const OUTCOME_BAND = { sold: 'good', likely: 'good', waiting: 'fair', unlikely: 'none', unsold: 'none' } as const satisfies Record<Outcome, Car['band']>;
+/** What says so, in a sentence. */
+export function whyText(c: { house: House; hall: Pick<Hall, 'greenBid' | 'left'> | null }, { why }: Result, t: T, f: Pick<Fmt, 'day' | 'aed'>): string {
+  const house = houseShort(c.house, t);
+  const at = c.hall?.greenBid ?? null;
+  const left = c.hall?.left ?? null;
+  if (why === 'light') return at !== null ? t('oc.why.lightAt', { aed: f.aed(at) }) : t('oc.why.light');
+  if (why === 'left') return left !== null ? t('oc.why.left', { house, day: f.day(left) }) : t('oc.why.away');
+  if (why === 'seller') return t(c.house === 'ea' ? 'oc.why.sellerEa' : 'oc.why.seller');
+  if (why === 'approval') return t('oc.why.approval', { min: TENDER_DAYS.min, max: TENDER_DAYS.max });
+  return why === 'kept' ? t('oc.why.kept', { house }) : t(`oc.why.${why}`);
+}
 
 /** When a bid of Al Wataneya or PLC Auction was read, in words: "at 15:05", with the day once that is not today. */
 export const whenRead = (ms: number, now: number, t: T, f: Pick<Fmt, 'day' | 'time'>): string =>
@@ -60,10 +67,8 @@ export function bandName(c: Pick<Car, 'band' | 'none' | 'hall' | 'tender' | 'bid
 /** A band's short name where cars are counted or filtered: "no verdict" holds the cars with no value and those with no price. */
 export const bandShortCount = (b: Car['band'], t: T) => (b === 'none' ? t('f.noBand') : t(`bandShort.${b}`));
 
-/** A car of Al Wataneya or PLC Auction whose highest bid was read once its sale was over: how that sale ended is known. */
+/** A car of Al Wataneya or PLC Auction whose highest bid was read once its sale was over: it is its last one. */
 export const endRead = (c: Pick<Car, 'tender' | 'endsAt'>) => !!c.tender && c.tender.bidAt !== null && c.tender.bidAt >= c.endsAt && Date.now() >= c.endsAt;
-/** The same, with no bid at all: nobody won it. */
-export const endedNoBid = (c: Pick<Car, 'bid' | 'tender' | 'endsAt'>) => !c.bid && endRead(c);
 
 /**
  * What the price of a car of a live sale is: the highest bid in the hall while it is on the block, the last one seen there

@@ -49,13 +49,6 @@ export const EN_T = {
   't.overLbl': 'Sale',
   't.over': 'Over',
   't.closedOn': 'Closed {day} at {time}, UAE time',
-  't.review': 'Bids closed: awaiting approval',
-  't.reviewNote':
-    'Bids closed on {day}. Al Wataneya approves the highest bid, usually within {min} to {max} working days, then tells the winner. It publishes no result.',
-  't.none': 'Closed without a bid',
-  't.noneNote': 'No one bid on it before it closed on {day}.',
-  't.left': 'No longer listed by Al Wataneya',
-  't.leftNote': "It left Al Wataneya's lists on {day}: sold or withdrawn, Al Wataneya does not say which.",
   't.keptNote': 'Raynlens keeps it here and in your watchlist for 30 days after the close.',
   // the verdict with no bid yet: the highest bid to make
   't.vTitle': 'Your max bid',

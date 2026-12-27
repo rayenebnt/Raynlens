@@ -1,6 +1,7 @@
 // What the parts of the extension tell each other: the content script (on the auction houses' pages), the service worker
 // and the side panel.
 
+import type { Result } from '../lib/outcome';
 import type { AdSeen, AdsPage } from './ads';
 import type { AqCalendar, AqRoom } from './aq-days';
 import type { AqSeen } from './aq-read';
@@ -68,11 +69,12 @@ export function askOf(v: unknown): (PanelAsk & { at: number }) | null {
 }
 
 /** What the server knows of a car in the hall: the last bid seen on it (null before the first), whether it is on the block now,
- *  as someone has the room open, and whether its turn is over. */
+ *  as someone has the room open, whether its turn is over, and what became of it then, with what tells it, when something does. */
 export interface HallBid {
   bid: number | null;
   on: boolean;
   done: boolean;
+  result?: Result;
 }
 
 export type Message =

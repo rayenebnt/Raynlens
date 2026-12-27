@@ -91,7 +91,7 @@ function here(k: Def, car: Valued, t: T, f: Fmt) {
 function RecentHere({ car }: { car: Valued }) {
   const { t } = useApp();
   const { d } = useDetails(car);
-  return d && <>{t('me.recent.s', { r: d.recent?.resultsAll ?? 0, d: d.recent?.departuresAll ?? 0 })}</>;
+  return d && <>{t('me.recent.s', { r: d.past?.all ?? 0, d: d.recent?.departuresAll ?? 0 })}</>;
 }
 
 function Numbers({ car }: { car: Valued }) {

@@ -13,7 +13,6 @@ import {
   depositPrice,
   expectsNow,
   GONE,
-  hallEndOf,
   heavyOf,
   isEarly,
   isOpen,
@@ -49,11 +48,11 @@ import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import type { Fmt, Lang, T } from '../../lib/i18n';
-import { approx, BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, SpecsTag, WayTags } from '../../components/bits';
+import { approx, BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, OutcomeIcon, SpecsTag, WayTags } from '../../components/bits';
 import { HallLight } from '../HallLight';
 import { pauseShort, resumeText } from '../HallPause';
 import { PriceAmount } from '../list/model';
-import { hallNow, pauseNow, placeOf, useHalls } from '../../lib/halls';
+import { hallNow, pauseNow, placeOf, resultNow, useHalls } from '../../lib/halls';
 import { carsOfSale, dayIdOf, saleOn } from '../../lib/sales';
 import { useEvery, useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
@@ -67,8 +66,6 @@ import {
   bandName,
   branchText,
   byPages,
-  closedKey,
-  endedNoBid,
   endRead,
   hallPriceOf,
   houseName,
@@ -77,10 +74,11 @@ import {
   listOnly,
   lotText,
   noBidKey,
+  OUTCOME_BAND,
   pastEndText,
-  pendingKey,
   priceKey,
   whenRead,
+  whyText,
   type HallPrice,
 } from '../../lib/house';
 import { AQ_RULES, PL_RULES } from '../../lib/guide';
@@ -252,7 +250,7 @@ export function LiveBox({ car, join = false }: { car: Car; join?: boolean }) {
       <>
         <HallBox car={car} join={join} />
         <WhenWon car={car} />
-        {onSite(car) && <HallAfter car={car} />}
+        {onSite(car) && <AfterSale car={car} />}
         <HallPasses car={car} />
       </>
     );
@@ -261,7 +259,7 @@ export function LiveBox({ car, join = false }: { car: Car; join?: boolean }) {
       <>
         <TenderBox car={car} />
         <WhenWon car={car} />
-        <TenderAfter car={car} />
+        <AfterSale car={car} />
       </>
     );
   // PLC Auction, in the extension: no auction, so no bid to follow and no end.
@@ -310,6 +308,7 @@ export function LiveBox({ car, join = false }: { car: Car; join?: boolean }) {
         </div>
       </dl>
       {!gone && <WhenWon car={car} />}
+      {!gone && <AfterSale car={car} />}
     </>
   );
 }
@@ -366,36 +365,37 @@ function TenderBox({ car }: { car: Car }) {
 }
 
 /**
- * Al Wataneya once its bids closed. It publishes no result: it approves the highest bid, then tells the bidders. While
- * the vehicle stays on its lists, that is still to come; once it leaves them, Al Wataneya does not say whether it was
- * sold. With no bid at all, there is nothing to approve. PLC Auction: what became of the car is not known.
+ * Once the car's turn in the hall, its lot or its bids are over: what became of it, sold or not, and what says so, as soon as
+ * something tells (lib/outcome.ts): no house publishes its results. While the hall's sale goes on, at what time the car came up
+ * too, the moment the next one is on the block. Back in a later sale, it shows here with its new date.
  */
-function TenderAfter({ car }: { car: Car }) {
+function AfterSale({ car }: { car: Car }) {
   const { t, f } = useApp();
   const now = useNow();
-  const s = car.tender!;
-  if (now < car.endsAt) return null;
-  const none = endedNoBid(car);
-  const left = s.left !== null;
-  const title = t(none ? 't.none' : closedKey(car));
+  const halls = useHalls();
+  const h = car.hall;
+  const after = h && (afterSale(h, now) ?? (placeOf(car, halls)?.is === 'past' ? 'past' : null));
+  if (h ? !after : now < car.endsAt) return null;
+  const up = after === 'past' && h?.up ? f.time(h.up) : null;
+  const r = resultNow(car, now, halls);
+  const title = t(r ? `oc.${r.is}` : 'oc.unknown');
+  const say = r
+    ? [up !== null && t('hb.at', { time: up }), whyText(car, r, t, f)].filter(Boolean).join(' · ')
+    : h
+      ? up !== null
+        ? t('hb.pastAt', { time: up })
+        : after === 'past'
+          ? t('hb.pastGone')
+          : t('h.unknownNote', { day: f.day(h.at) })
+      : hasEnd(car) && t('pl.overNote', { day: f.day(car.endsAt) });
   return (
-    <section className="hpass" aria-label={title}>
+    <section className={cx('hpass', r && `is-${OUTCOME_BAND[r.is]}`)} aria-label={title}>
       <p className="hpass__t">
-        <Icon name={left || none || car.house === 'pl' ? 'gavel' : 'clock'} size={16} />
+        {r ? <OutcomeIcon is={r.is} size={16} /> : <Icon name="gavel" size={16} />}
         <b>{title}</b>
       </p>
-      {hasEnd(car) && (
-        <p className="hpass__d">
-          {none
-            ? t('t.noneNote', { day: f.day(car.endsAt) })
-            : car.house === 'pl'
-              ? t('pl.overNote', { day: f.day(car.endsAt) })
-              : left
-                ? t('t.leftNote', { day: f.day(s.left!) })
-                : t('t.reviewNote', { day: f.day(car.endsAt), min: TENDER_DAYS.min, max: TENDER_DAYS.max })}
-        </p>
-      )}
-      {onSite(car) && <small>{t('t.keptNote')}</small>}
+      {say && <p className="hpass__d num">{say}</p>}
+      {(h || car.tender) && onSite(car) && <small>{t(h ? 'h.keptNote' : 't.keptNote')}</small>}
     </section>
   );
 }
@@ -475,46 +475,6 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
       {box}
       <JoinHall house={car.house} sale={h.id} cars={carsOfSale(sale)} car={car} />
     </>
-  );
-}
-
-/**
- * A car whose live sale is over, or whose turn in it is (seen in its hall): nobody bid on it, or the light the room showed,
- * green or not. Marhaba publishes no result: while the car
- * stays on its lists, its result is still to come (back in a later sale, it shows again here with its new date); once it
- * leaves them, it was sold or withdrawn. What became of a car of Al Qaryah is not known, unless it comes back in a later
- * sale.
- */
-function HallAfter({ car }: { car: Car }) {
-  const { t, f } = useApp();
-  const now = useNow();
-  const h = car.hall!;
-  const after = afterSale(h, now);
-  if (!after) return null;
-  const title = t(after === 'left' ? 'h.left' : after === 'past' ? 'hb.past' : pendingKey(car.house));
-  const end = hallEndOf(car, now);
-  return (
-    <section className="hpass" aria-label={title}>
-      <p className="hpass__t">
-        <Icon name={after === 'left' ? 'gavel' : 'clock'} size={16} />
-        <b>{title}</b>
-      </p>
-      {end && (
-        <p className="hpass__m num">
-          {end === 'green' && h.greenBid !== null ? t('hb.endD.greenAt', { aed: f.aed(h.greenBid) }) : t(`hb.endD.${end}`)}
-        </p>
-      )}
-      <p className="hpass__d">
-        {after === 'left'
-          ? t('h.leftNote', { day: f.day(h.left!) })
-          : after === 'past'
-            ? h.up !== null
-              ? t('hb.pastAt', { time: f.time(h.up) })
-              : t('hb.pastGone')
-            : t(car.house === 'aq' ? 'h.pendingNoteAq' : 'h.pendingNote', { day: f.day(h.at) })}
-      </p>
-      <small>{t('h.keptNote')}</small>
-    </section>
   );
 }
 

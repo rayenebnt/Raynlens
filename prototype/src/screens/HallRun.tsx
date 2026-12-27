@@ -1,12 +1,12 @@
 import { useRef, useState } from 'react';
 import { cx, lotHref, useApp } from '../lib/app';
-import { atMaxBid, CAR_BY_ID, endOf, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, maxBidOf, photoAt, type Car, type Hall, type House } from '../lib/data';
+import { atMaxBid, CAR_BY_ID, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, maxBidOf, photoAt, turnResult, type Car, type Hall, type House } from '../lib/data';
 import { useAhead } from '../lib/details';
-import { blockId, hallNow, lanesNow, otherName, pauseNow, placeOf, reachedBy, saleLanes, useHalls, type HallNow, type HallOther, type HallPause, type Halls } from '../lib/halls';
-import { branchText, END_BAND, houseShort, priceKey } from '../lib/house';
+import { blockId, hallNow, lanesNow, otherName, pauseNow, placeOf, reachedBy, resultNow, saleLanes, useHalls, type HallNow, type HallOther, type HallPause, type Halls } from '../lib/halls';
+import { branchText, houseShort, OUTCOME_BAND, priceKey } from '../lib/house';
 import { carsOfSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
-import { BandChip, BandIcon, BidNow, Icon, More, SpecsTag } from '../components/bits';
+import { BandChip, BandIcon, BidNow, Icon, More, OutcomeIcon, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { HouseIcon, HouseLink } from '../components/HouseLink';
 import { JoinHall } from '../components/JoinHall';
@@ -19,8 +19,8 @@ import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles, MiniVerdict, useFl
 
 // A sale in the hall, car by car, at the same time as the hall (lib/hall-now.ts): the car on the block, large, as the live
 // board shows the lot closing (Run.tsx), its bid as it is called in the hall, whether that bid wins it (HallLight.tsx), what it
-// costs in all and the profit it leaves at it; then the next three; then those that came up, folded, with the last bid seen on
-// each and whether the light was green. Before a bid is seen, the
+// costs in all and the profit it leaves at it; the one that came up just before, with the last bid seen on it and what became of
+// it (lib/outcome.ts); then the next three; then those that came up before, folded. Before a bid is seen, the
 // card counts at the max bid. During a pause of the hall, when it resumes takes the place of the time on the block. On the
 // sales page, for each sale whose hall is followed; on a sale's page, a line in its place says when it is not. Either way, a
 // button leads to the live room itself, on the house's site (components/JoinHall.tsx).
@@ -33,7 +33,8 @@ import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles, MiniVerdict, useFl
 // follows.
 
 const NEXT_ROWS = 3;
-const DONE_ROWS = 5;
+/** The last one, in sight, and those before it. */
+const DONE_ROWS = 6;
 
 interface Session {
   hall: Hall;
@@ -205,8 +206,14 @@ function HallBoard({ house, hall, cars, state, beside, join = false }: { house: 
   const next = comingOf(state, cars);
   const passed = passedOf(state, cars, halls);
   const bids = passed.some((c) => c.bid !== null);
+  // With nobody in its room any more, the large card is that of the last car seen: no other one just came up.
+  const just = state.lost ? null : (passed[0] ?? null);
+  const before = just ? passed.slice(1) : passed;
+  const row = (c: Passed) => <HallRow key={c.key} k={c.key} car={c.car} other={c.other} house={house} run={c.run} when={f.time(c.at)} passed bids={bids} />;
+  const justRef = useRef<HTMLOListElement>(null);
   const nextRef = useRef<HTMLOListElement>(null);
   const doneRef = useRef<HTMLOListElement>(null);
+  useFlip(justRef, -10);
   useFlip(nextRef, 10);
   useFlip(doneRef, -10);
   useAhead(next.flatMap((c) => c.car ?? []));
@@ -237,6 +244,17 @@ function HallBoard({ house, hall, cars, state, beside, join = false }: { house: 
       </header>
       {join && <JoinHall house={house} sale={hall.id} cars={cars} main={state.lost} />}
       {pause && <PauseNote pause={pause} />}
+      {/* Above the card: seen without scrolling. */}
+      {just && (
+        <section className="rlist" aria-labelledby={`${key}-just`}>
+          <h4 className="rlist__t lbl" id={`${key}-just`}>
+            {t('oc.just')}
+          </h4>
+          <ol className="rrows rrows--just" ref={justRef}>
+            {row(just)}
+          </ol>
+        </section>
+      )}
       {car ? <BlockCard key={car.id} id={key} car={car} state={state} pause={pause} /> : <OtherCard key={`${state.run} ${state.since}`} id={key} state={state} pause={pause} />}
       {state.lost && !pause && (
         <p className="rwait is-in">
@@ -256,12 +274,10 @@ function HallBoard({ house, hall, cars, state, beside, join = false }: { house: 
           </ol>
         </section>
       )}
-      {passed.length > 0 && (
+      {before.length > 0 && (
         <More label={t('hb.doneShow')} hide={t('hb.doneHide')} className="rdone">
           <ol className="rrows rrows--done" ref={doneRef}>
-            {passed.map((c) => (
-              <HallRow key={c.key} k={c.key} car={c.car} other={c.other} house={house} run={c.run} when={f.time(c.at)} passed bids={bids} />
-            ))}
+            {before.map(row)}
           </ol>
           <p className="rlist__note">{t(bids ? 'hb.doneBids' : 'hb.doneNote')}</p>
         </More>
@@ -398,7 +414,7 @@ function OtherCard({ id, state, pause }: { id: string; state: HallNow; pause: Ha
   );
 }
 
-/** A car to come (in so many cars) or that came up (at what time), with its verdict, or how its turn ended when its room showed
+/** A car to come (in so many cars) or that came up (at what time), with its verdict, or what became of it as soon as something tells
  *  it, and its max bid. One the site does not have, by what its room showed of it once it came up (`other`): it has no forecast.
  *  `bids`: the last bid seen on each has its column, as on the board of an online sale. */
 function HallRow({
@@ -421,8 +437,11 @@ function HallRow({
   bids?: boolean;
 }) {
   const { t, f, canSee } = useApp();
-  const bid = (c ? c.hall?.bid : o?.bid) ?? null;
-  const end = o && endOf(house, { bid: o.bid, green: o.green ?? null, start: null });
+  const now = Date.now();
+  const end = c ? resultNow(c, now) : o && turnResult(house, { bid: o.bid, green: o.green ?? null, start: null }, Date.parse(o.since), now);
+  // With nobody bidding, the amount seen is the price it was opened at.
+  const noBid = end?.why === 'noBid';
+  const bid = noBid ? null : ((c ? c.hall?.bid : o?.bid) ?? null);
   return (
     <Locked on={!!c && hasAnalysis(c) && !canSee(c.id)}>
       <li className={cx('rrow has-out', !bids && 'rrow--hall', passed && 'is-closed')} data-k={k}>
@@ -443,22 +462,24 @@ function HallRow({
             </>
           )}
         </span>
-        {bids && (
-          <span className="rrow__bid num">
-            {bid !== null && <span className="sr">{t('hb.lastBid')} </span>}
-            {bid !== null ? f.aed(bid) : '—'}
-          </span>
-        )}
-        {c ? (
-          <MiniVerdict car={isNoBid(c) ? atMaxBid(c) : c} unknown={!c.bid} words />
-        ) : (
-          <span className={cx('rmv', `is-${end ? END_BAND[end] : 'none'}`)}>
-            <BandIcon band={end ? END_BAND[end] : 'none'} />
-            {end && <span>{t(`hb.end.${end}`)}</span>}
-            {end && <span className="rmv__dot">·</span>}
-            <span>{t('band.none')}</span>
-          </span>
-        )}
+        <span className="rrow__figs">
+          {bids && (
+            <span className={cx('rrow__bid num', noBid && 'is-none')}>
+              {bid !== null && <span className="sr">{t('hb.lastBid')} </span>}
+              {bid !== null ? f.aed(bid) : noBid ? t('oc.noBid') : '—'}
+            </span>
+          )}
+          {c ? (
+            <MiniVerdict car={isNoBid(c) ? atMaxBid(c) : c} unknown={!c.bid} words end={end?.is ?? (passed ? 'unknown' : null)} />
+          ) : (
+            <span className={cx('rmv', `is-${end ? OUTCOME_BAND[end.is] : 'none'}`)}>
+              {end ? <OutcomeIcon is={end.is} /> : !passed && <BandIcon band="none" />}
+              {(end || passed) && <span>{t(end ? `oc.${end.is}` : 'oc.unknown')}</span>}
+              {(end || passed) && <span className="rmv__dot">·</span>}
+              <span>{t('band.none')}</span>
+            </span>
+          )}
+        </span>
         {c && <HouseIcon car={c} />}
       </li>
     </Locked>

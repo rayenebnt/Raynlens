@@ -521,8 +521,9 @@ export interface MhRun {
   prebid: number | null;
 }
 
-/** A Marhaba car as the site may show it: when its page was read, left the site, and when it left Marhaba's lists. */
-export type MhShownCar = MhCar & { readAt: string; goneAt: string | null; leftAt: string | null };
+/** A Marhaba car as the site may show it: when its page was read, left the site, and when it left Marhaba's lists; and when
+ *  they last showed it. */
+export type MhShownCar = MhCar & { readAt: string; goneAt: string | null; leftAt: string | null; listedAt: string | null };
 /**
  * What was seen of a car while its sale was held in the hall: its run number on the block and when it came up (null when it
  * was not seen there), and since when its turn is over: sold, not sold or withdrawn, nothing says which. Null while it is on
@@ -611,7 +612,7 @@ export type Store = ReturnType<typeof openStore>;
 /** An Al Wataneya vehicle that leaves the lists this shortly before its close was not withdrawn: the lists drop it a little early. */
 const AW_LEFT_EARLY_MS = 10 * 60_000;
 /** Two closes of an Al Wataneya vehicle closer than this are one sale's: a late bid moves it by minutes; it comes back days later. */
-const AW_SAME_CLOSE_MS = 3 * 3_600_000;
+export const AW_SAME_CLOSE_MS = 3 * 3_600_000;
 /** What awShownOf reads: an Al Wataneya vehicle, its report, and how its present sale ended. */
 const AW_SHOWN = `c.listed, c.data, c.status, c.ends_at, c.seen_at, c.data_at, c.closed_at, r.report,
   s.bid AS end_bid, s.read_at AS end_read_at, s.after AS end_after, s.tries AS end_tries, s.tried_at AS end_tried_at FROM aw_cars c
@@ -758,7 +759,7 @@ export function openStore(path: string) {
     mhCarGone: db.prepare('UPDATE mh_cars SET gone_at = ?, changed_at = ? WHERE id = ? AND gone_at IS NULL'),
     mhCars: db.prepare(`SELECT car, read_at FROM mh_cars WHERE gone_at IS NULL AND sold = 0 AND sale_day >= ? ORDER BY sale_day, id`),
     mhShownCars: db.prepare(
-      `SELECT c.car, c.read_at, c.gone_at, l.left_at FROM mh_cars c LEFT JOIN mh_list l ON l.id = c.id WHERE c.sold = 0 AND c.sale_day >= ? ORDER BY c.sale_day, c.id`,
+      `SELECT c.car, c.read_at, c.gone_at, l.left_at, l.seen_at FROM mh_cars c LEFT JOIN mh_list l ON l.id = c.id WHERE c.sold = 0 AND c.sale_day >= ? ORDER BY c.sale_day, c.id`,
     ),
     mhPull: db.prepare('INSERT INTO mh_pulls (at, sales, listed, read, added, changed, gone, upcoming, held, rerun, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     mhList: db.prepare('SELECT id, permalink, sale_day, seen_at FROM mh_list WHERE left_at IS NULL'),
@@ -1457,14 +1458,17 @@ export function openStore(path: string) {
 
     /**
      * The cars of sales on this Dubai day or later, not known as sold, gone from the site or not: with when their page
-     * was read, when it left the site, and when the car left Marhaba's lists. The site's choice among them is mhShown's.
+     * was read, when it left the site, when the car left Marhaba's lists, and when they last showed it. The site's choice
+     * among them is mhShown's.
      */
     mhShownCars(fromDay: string): MhShownCar[] {
-      return (q.mhShownCars.all(fromDay) as { car: string; read_at: string; gone_at: string | null; left_at: string | null }[]).map((r) => ({
+      type Row = { car: string; read_at: string; gone_at: string | null; left_at: string | null; seen_at: string | null };
+      return (q.mhShownCars.all(fromDay) as Row[]).map((r) => ({
         ...(JSON.parse(r.car) as MhCar),
         readAt: r.read_at,
         goneAt: r.gone_at,
         leftAt: r.left_at,
+        listedAt: r.seen_at,
       }));
     },
 

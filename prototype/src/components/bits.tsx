@@ -5,9 +5,9 @@ import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
-import { hallEndOf, hallOver, isAbout, maxBidOf, repairsAlone } from '../lib/car';
+import { hallOver, isAbout, isSold, maxBidOf, repairsAlone, resultOf, type Outcome } from '../lib/car';
 import { hallNow, pauseNow, placeOf, SOON_CARS, useHalls } from '../lib/halls';
-import { bandName, END_BAND, HOUSE_MARK, houseName, pastEndText } from '../lib/house';
+import { bandName, HOUSE_MARK, houseName, OUTCOME_BAND, pastEndText } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
@@ -287,21 +287,21 @@ export const approx = (car: Pick<Car, 'forecast' | 'house' | 'repairs'>) => (isA
  * A car's verdict in a list: its word, and under it the max bid (with no price yet, the highest bid to make), blurred while
  * the analysis is locked and red once the bid has gone past it; « ≈ » before a forecast. A car whose max bid comes from other
  * auctions says that its profit is unknown. A car without a reliable resale value has no max to give: what its repairs cost
- * comes in its place. A car whose turn in the hall is over says how it ended there, when its room showed it. `max`: false for the
- * word alone.
+ * comes in its place. Once its turn in the hall, its lot or its bids are over, what became of the car comes in place of the verdict,
+ * as soon as something tells it (lib/outcome.ts); `end`: when the row knows it by itself. `max`: false for the word alone.
  */
-export function VerdictTag({ car, max = true, className }: { car: Car; max?: boolean; className?: string }) {
+export function VerdictTag({ car, max = true, end = null, className }: { car: Car; max?: boolean; end?: Outcome | null; className?: string }) {
   const { t, f } = useApp();
   const locked = useLocked();
   const amount = maxBidOf(car) ?? 0;
   const over = !locked && amount > 0 && car.bid > amount;
-  const end = hallEndOf(car, Date.now());
-  const band = end ? END_BAND[end] : car.band;
+  const is = end ?? resultOf(car, Date.now())?.is;
+  const band = is ? OUTCOME_BAND[is] : car.band;
   return (
     <span className={cx('vt', `is-${band}`, className)}>
       <span className="vt__w">
-        <BandIcon band={band} />
-        {end ? t(`hb.end.${end}`) : bandName(car, t)}
+        {is ? <OutcomeIcon is={is} /> : <BandIcon band={band} />}
+        {is ? t(`oc.${is}`) : bandName(car, t)}
       </span>
       {max && amount > 0 && (
         <span className={cx('vt__m num', over && 'is-over')}>
@@ -309,6 +309,23 @@ export function VerdictTag({ car, max = true, className }: { car: Car; max?: boo
         </span>
       )}
       {max && <RepairsAlone car={car} className="vt__m is-rep" />}
+    </span>
+  );
+}
+
+/** The sign of what became of a car (lib/outcome.ts): a tick once sold, a clock while its seller has yet to say, a cross when it was
+ *  not; never the shapes of a verdict. */
+export function OutcomeIcon({ is, size = 13 }: { is: Outcome; size?: number }) {
+  return <Icon name={isSold(is) ? 'check' : is === 'waiting' ? 'clock' : 'close'} size={size} className="ocic" />;
+}
+
+/** What became of a car, where the large card of a live board has its verdict. */
+export function OutcomeChip({ is }: { is: Outcome }) {
+  const { t } = useApp();
+  return (
+    <span className={cx('bchip num', `is-${OUTCOME_BAND[is]}`)}>
+      <OutcomeIcon is={is} />
+      {t(`oc.${is}`)}
     </span>
   );
 }
@@ -417,7 +434,7 @@ export function HallTime({ hall, className }: { hall: Hall; className?: string }
   const { t, f } = useApp();
   // A car of Al Qaryah read on its card, which gives no date.
   if (hall.undated) return null;
-  if (now >= hallOver(hall)) return <span className={cx('cd cd--closed', className)}>{t(hall.left !== null ? 'h.leftShort' : 'h.over')}</span>;
+  if (now >= hallOver(hall)) return <span className={cx('cd cd--closed', className)}>{t('h.over')}</span>;
   if (now >= hall.endsAt)
     return (
       <span className={cx('cd cd--soon', className)} title={pastEndText(hall, t, f)}>

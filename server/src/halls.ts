@@ -51,8 +51,9 @@ import type { HallSale, SnapshotLot } from '../../collector/src/view.ts';
 import type { PhotoSpot } from '../../collector/src/sheets.ts';
 import type { HallCar, Store } from '../../collector/src/store.ts';
 import { cameUp, carOnBlock, inLane, isNamed, laneIn, lanesOf, type Lane } from '../../prototype/src/lib/block.ts';
-import { carOf, isAbout, maxBidOf } from '../../prototype/src/lib/car.ts';
+import { carOf, isAbout, maxBidOf, turnResult } from '../../prototype/src/lib/car.ts';
 import { makeName } from '../../prototype/src/lib/makes.ts';
+import type { Result } from '../../prototype/src/lib/outcome.ts';
 import { ALONE, type Feed } from './feed.ts';
 
 /** The houses that sell in the hall. */
@@ -147,11 +148,12 @@ export interface HallNow {
 }
 
 /** The last bid seen on a car in the hall (null before the first), whether it is on the block now, as someone in the room says,
- *  and whether its turn is over. */
+ *  whether its turn is over, and what became of it then, with what tells it (lib/outcome.ts), left out when nothing does. */
 export interface HallBid {
   bid: number | null;
   on: boolean;
   done: boolean;
+  result?: Result;
 }
 
 /** A car on a block, or about to come up there: its number at the house, how many cars away its turn is (1: just after the one on
@@ -1165,7 +1167,10 @@ export function createHalls({
     for (const house of new Set(going.map((x) => x.house)))
       for (const { id, sale: s } of feed.hallCars(house)) {
         const key = `${house}-${id}`;
-        if (on.has(key) || (s?.up && t - Date.parse(s.done ?? s.up) < LATELY_MS)) out[key] = { bid: s?.bid ?? null, on: on.has(key), done: !!s?.done };
+        if (!on.has(key) && !(s?.up && t - Date.parse(s.done ?? s.up) < LATELY_MS)) continue;
+        const bid = s?.bid ?? null;
+        const became = s?.done && !on.has(key) ? turnResult(house, { bid, green: s.green ?? null, start: s.start ?? null }, Date.parse(s.done), t) : null;
+        out[key] = { bid, on: on.has(key), done: !!s?.done, ...(became && { result: became }) };
       }
     return out;
   }

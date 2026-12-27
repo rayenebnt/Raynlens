@@ -1108,6 +1108,12 @@ svg {
   }
 }
 
+/* What became of a car once its sale is over: a tick, a clock or a cross, drawn bolder than the other icons at this size. */
+.ocic {
+  flex: none;
+  stroke-width: 2.6;
+}
+
 /* A car's verdict in a list: its word in a pill, the max bid under it. Then the specs tag, countdown, verdict chip. */
 .vt {
   display: grid;
@@ -1667,6 +1673,12 @@ svg {
   flex: none;
   color: var(--ink-2);
 }
+.hpass.is-good .hpass__t svg {
+  color: var(--good);
+}
+.hpass.is-fair .hpass__t svg {
+  color: var(--fair);
+}
 .hpass__l {
   display: grid;
   gap: 2px;
@@ -1695,7 +1707,7 @@ svg {
 .hpass__m--max.is-fair svg {
   color: var(--fair);
 }
-/* a car whose live sale is over: its result still to come, or gone from Marhaba's lists */
+/* what says so */
 .hpass__d {
   margin: 0;
   font-size: 13px;
@@ -2540,6 +2552,34 @@ svg {
     text-align: end;
     white-space: nowrap;
   }
+  /* similar cars at auction: what became of it across, its last bid at the end; under them the year, the mileage, then the
+     house and the day at the end */
+  .tbl--past .c-out {
+    grid-column: 1 / 4;
+    grid-row: 1;
+  }
+  .tbl--past .c-days {
+    grid-column: 3 / 5;
+    justify-self: end;
+    text-align: end;
+  }
+  /* a car said imported or in an accident takes the row: the house and the day go under it */
+  .tbl--past tr:has(.rsales__tag) .c-days {
+    grid-column: 1 / 5;
+    grid-row: 3;
+    justify-self: start;
+    text-align: start;
+  }
+  .tbl--past .c-year {
+    white-space: nowrap;
+  }
+  .tbl--past .c-days .rsales__site {
+    display: inline;
+    font-size: inherit;
+  }
+  .tbl--past .c-days .rsales__site::before {
+    content: ' · ';
+  }
   .c-year,
   .c-km,
   .c-days {
@@ -2548,7 +2588,42 @@ svg {
   }
 }
 
-/* Recent sales of cars identical to this one (screens/car/recent.tsx): auction results, then resale listings that left */
+/* The cars like this one that went through an auction (screens/car/past.tsx): how many were sold, and not; and what became of
+   each one */
+.osum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+  list-style: none;
+}
+.osum li,
+.ores {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.osum__r {
+  color: var(--ink);
+}
+.ores {
+  color: var(--ink-2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.osum .is-good,
+.ores.is-good {
+  color: var(--good);
+}
+.ores.is-fair {
+  color: var(--fair);
+}
+
+/* Listings like this one that left the resale sites (screens/car/recent.tsx) */
 .rsales__sub {
   margin-top: -10px;
   color: var(--ink-2);
@@ -2579,7 +2654,7 @@ svg {
 .rsales__st.is-reserved {
   color: var(--good);
 }
-/* the resale site it left, or the number of bids at its auction house */
+/* the resale site it left, or the day it was sold in its house; the price it started at when nobody bid */
 .rsales__site {
   display: block;
   color: var(--ink-2);

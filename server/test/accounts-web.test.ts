@@ -73,7 +73,9 @@ const USUAL = { price: 9_200, count: 3 };
 const AVERAGE = { price: 44_000, years: [2020], km: 100_000, cars: 9, day: '2026-11-20', adjusted: 42_000 };
 // That of lot 7 is a forecast, its mileage not known.
 const FORECAST = { cut: 0.2, km: 122_000 };
-const RECENT: SnapshotLot['recent'] = { results: [], resultsAll: 3, low: 8_000, high: 10_000, departures: [], departuresAll: 0, reservedAll: 0, soldAll: 0, usual: USUAL };
+const RECENT: SnapshotLot['recent'] = { departures: [], departuresAll: 0, reservedAll: 0, soldAll: 0, usual: USUAL };
+// The cars like lot 5 that went through an auction, which its details give.
+const PAST: SnapshotLot['past'] = { same: [{ id: 900_001, year: 2020, km: 100_000, specs: 'gcc', price: 8_000, bids: 4, at: new Date().toISOString(), is: 'likely' }], all: 1, sold: 1, unsold: 0, low: 8_000, high: 8_000, near: [] };
 
 /** The sale as a feed whose changes the test makes. */
 function testFeed(base: Snapshot) {
@@ -99,6 +101,7 @@ function testFeed(base: Snapshot) {
       return kept.filter((e) => e.seq > Number(m[2]));
     },
     lot: (key: string) => lots.get(key),
+    whole: (key: string) => (key === '5' ? { ...lots.get(key)!, past: PAST } : lots.get(key)),
     subscribe(l: (e: FeedEvent) => void) {
       listeners.add(l);
       return () => listeners.delete(l);
@@ -383,7 +386,8 @@ test('a max bid that comes from other auctions: its amount for the free analysis
   const usualIn = (lots: SnapshotLot[]) => lots.find((l) => keyOf(l) === '5')!.recent!;
   const seen = (await lotsAs()).lots as PubLot[];
   assert.deepEqual(usualIn(seen).usual, { price: null, count: 3 }, 'how many cars it rests on, not the amount');
-  assert.deepEqual([usualIn(seen).resultsAll, usualIn(seen).low, usualIn(seen).high], [3, 8_000, 10_000], 'the sales themselves are for everyone');
+  const details = await post('/api/details', { ids: ['5'] });
+  assert.deepEqual(((await details.json()) as { lots: SnapshotLot[] }).lots[0]!.past, PAST, 'the sales themselves are for everyone');
   const pub = seen.find((l) => keyOf(l) === '5')!.pub!;
   assert.deepEqual([pub.band, pub.hidden], ['none', undefined], 'no made-up figure in a site or an extension that does not know it');
 

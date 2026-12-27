@@ -18,5 +18,4 @@ export const FR_USUAL: Record<UsKey, string> = {
   'us.lead': "L'enchère max et tous les frais de cette voiture. Pas de profit estimé : aucune voiture de ce modèle n'est en vente.",
   'us.lockX': "L'enchère max de cette voiture vient avec un abonnement Pro ou Marchand.",
   'us.grp': "Aucune voiture du modèle en vente : l'enchère max vient de ce que le même modèle atteint aux enchères.",
-  'us.near': "{n|one:La voiture la plus proche|other:Les # voitures les plus proches} du même modèle passées aux enchères, d'autres années ou kilométrages.",
 };

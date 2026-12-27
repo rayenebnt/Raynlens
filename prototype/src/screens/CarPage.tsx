@@ -5,6 +5,7 @@ import { Locked } from '../components/lock';
 import { CarMeta } from './list/model';
 import { houseShort, lotText } from '../lib/house';
 import { Actions, ActionBar, Breakdown, CarBars, Costs, Details, HouseStrip, LiveBox, NoBidVerdict, NoValue, Photo, UsualVerdict, Verdict, WatchOuts } from './car/parts';
+import { PastAuctions } from './car/past';
 import { RecentSales } from './car/recent';
 import { BuyBox } from './Bought';
 import { CompareButton } from './Compare';
@@ -73,6 +74,7 @@ export function CarPage({ id }: { id: string }) {
 
           <div className="cmore">
             <WatchOuts car={car} />
+            <PastAuctions car={car} />
             <RecentSales car={car} />
             <Details car={car} />
             {valued ? <Breakdown car={car} /> : atMax ? <Breakdown car={atMax} /> : <Costs car={car} />}

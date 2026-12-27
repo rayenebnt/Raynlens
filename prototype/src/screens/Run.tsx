@@ -3,7 +3,6 @@ import { calendarHref, cx, lotHref, useApp, type Route } from '../lib/app';
 import {
   basisOf,
   byListAlone,
-  hallEndOf,
   hasAnalysis,
   heavyOf,
   isEarly,
@@ -13,9 +12,11 @@ import {
   isValued,
   maxBidOf,
   repairsAlone,
+  resultOf,
   stopAt,
   type Car,
   type CarDetails,
+  type Outcome,
   type Usual,
   type Valued,
 } from '../lib/data';
@@ -24,21 +25,22 @@ import { isStill } from '../lib/fx';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { noonOf } from '../lib/sales';
 import { isFresh, isPushed, setRunPaused, useRun, useRunPaused, type Run, type RunLot } from '../lib/run';
-import { approx, BandChip, BandIcon, Icon, More, RepairsAlone, SpecsTag } from '../components/bits';
+import { approx, BandChip, BandIcon, Icon, More, OutcomeChip, OutcomeIcon, RepairsAlone, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { HouseIcon, HouseLink } from '../components/HouseLink';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
 import { AVERAGE_CREDIT, basisText, CREDIT_KEYS } from '../components/average';
 import { heavyWords, importedAmong, InLine, listingOf, MoreButton, Out, useMore } from './car/parts';
-import { END_BAND, houseShort } from '../lib/house';
+import { houseShort, OUTCOME_BAND } from '../lib/house';
 
 // The sale being played, lot by lot (lib/run.ts), shown two ways that go together:
 //   the band under the top bar, on every page but those where the board is: the next lots to close pass by, each at its
 //   bid, with its time left; a click on it opens the board;
 //   the board, on the sales page and on the page of the sale played live: the lot closing now, large, with what it costs
-//   in all at its bid and the profit it leaves, its repairs and the cars it is compared with, then the next three, then
-//   those that just closed, folded. The extension's side panel shows the same board beside Emirates Auction, and the large
-//   card's parts for the car on the block of a hall.
+//   in all at its bid and the profit it leaves, its repairs and the cars it is compared with; the one that closed just before,
+//   with its last bid and what became of it (lib/outcome.ts); then the next three; then those closed before, folded. The
+//   extension's side panel shows the same board beside Emirates Auction, and the large card's parts for the car on the block of
+//   a hall.
 // On a phone, the band takes the place of the profit strip (fx.css): never two strips one over the other (run.css).
 // Live from the server during an Emirates Auction sale; without it, the replay of the last sale recorded, said so. A sale
 // in the hall has its own board, made of the same parts (HallRun.tsx).
@@ -118,20 +120,34 @@ function Pushed({ lot, at, short = false }: { lot: RunLot; at: number; short?: b
  * The verdict in short: the band at this bid and the max bid; nothing to judge without a resale value, only the max bid
  * when it comes from other auctions, red once the bid is above it, or else what its repairs cost. With `words`, the band and the
  * lack of a value are said in words too (the boards' rows); the band under the top bar keeps the signs alone. `unknown`: its
- * price is not known. A car whose turn in the hall is over: how it ended there, when its room showed it, in place of the verdict.
+ * price is not known. With `words`, once the car's turn in the hall or its lot is over, what became of it in place of the verdict,
+ * as soon as something tells it (lib/outcome.ts); `at`: the sale's clock, null when nothing can be told; `end`: what became of it
+ * when the row knows it by itself, or that nothing tells it.
  */
-export function MiniVerdict({ car: c, unknown = false, words = false }: { car: Car; unknown?: boolean; words?: boolean }) {
+export function MiniVerdict({
+  car: c,
+  unknown = false,
+  words = false,
+  at = Date.now(),
+  end = null,
+}: {
+  car: Car;
+  unknown?: boolean;
+  words?: boolean;
+  at?: number | null;
+  end?: Outcome | 'unknown' | null;
+}) {
   const { t, f } = useApp();
   const locked = useLocked();
-  const end = words ? hallEndOf(c, Date.now()) : null;
-  if (end) {
+  const is = end ?? (words && at !== null ? resultOf(c, at)?.is : null);
+  if (is) {
     const max = maxBidOf(c) ?? 0;
     return (
-      <span className={cx('rmv num', `is-${END_BAND[end]}`)}>
-        <BandIcon band={END_BAND[end]} />
-        <span>{t(`hb.end.${end}`)}</span>
-        {max > 0 && <span className="rmv__dot">·</span>}
-        {max > 0 && <Hide>{t('run.max', { aed: approx(c) + f.aed(max) })}</Hide>}
+      <span className={cx('rmv num', `is-${is === 'unknown' ? 'none' : OUTCOME_BAND[is]}`)}>
+        {is !== 'unknown' && <OutcomeIcon is={is} />}
+        <span>{t(`oc.${is}`)}</span>
+        {(max > 0 || repairsAlone(c)) && <span className="rmv__dot">·</span>}
+        {max > 0 ? <Hide>{t('run.max', { aed: approx(c) + f.aed(max) })}</Hide> : <RepairsAlone car={c} />}
       </span>
     );
   }
@@ -418,6 +434,8 @@ function Tick({ lot, at, k }: { lot: RunLot; at: number; k?: number }) {
 
 /** How long the lot that just closed stays in the large card, said closed, before the next one takes its place. */
 const HAMMER_MS = 3_000;
+/** How long it then stays in sight above that card, with what became of it: said to have just finished. The panel's hall too. */
+export const JUST_MS = 15 * 60_000;
 const NEXT_ROWS = 3;
 const DONE_ROWS = 5;
 /** The repairs the large card lists: all of them up to this many; past it, one fewer and how many more. */
@@ -457,11 +475,15 @@ function Board({ run, panel }: { run: Run; panel?: InPanel }) {
   const hammer = last && run.at - last.car.endsAt < HAMMER_MS ? last : null;
   const now = hammer ?? run.open[0] ?? null;
   const next = run.open.slice(hammer ? 0 : 1, (hammer ? 0 : 1) + NEXT_ROWS);
-  const done = run.closed.slice(hammer ? 1 : 0, (hammer ? 1 : 0) + DONE_ROWS);
+  const closed = run.closed.slice(hammer ? 1 : 0);
+  const just = closed[0] && run.at - closed[0].car.endsAt < JUST_MS ? closed[0] : null;
+  const done = closed.slice(just ? 1 : 0, (just ? 1 : 0) + DONE_ROWS);
+  const justRef = useRef<HTMLOListElement>(null);
   const nextRef = useRef<HTMLOListElement>(null);
   const doneRef = useRef<HTMLOListElement>(null);
   const box = useRef<HTMLElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
+  useFlip(justRef, -10);
   useFlip(nextRef, 10);
   useFlip(doneRef, -10);
   useAhead(next.map((l) => l.car));
@@ -491,6 +513,17 @@ function Board({ run, panel }: { run: Run; panel?: InPanel }) {
       </header>
       {now ? (
         <>
+          {/* Above the card: seen without scrolling. */}
+          {just && (
+            <section className="rlist" aria-labelledby="rjust-t">
+              <H2 className="rlist__t lbl" id="rjust-t">
+                {t('oc.just')}
+              </H2>
+              <ol className="rrows rrows--just" ref={justRef}>
+                <Row key={just.car.id} lot={just} at={run.at} live={live} panel={panel} />
+              </ol>
+            </section>
+          )}
           <NowCard key={now.car.id} lot={now} at={run.at} live={live} panel={panel} H={H2} />
           {next.length > 0 && (
             <section className="rlist" aria-labelledby="rnext-t">
@@ -527,13 +560,14 @@ function Board({ run, panel }: { run: Run; panel?: InPanel }) {
  * costs in all at that price and the profit it leaves, where the bid stands against the max bid, and the three figures
  * the verdict rests on: resale value, max bid, repairs. Under them, its repairs one by one and the cars it is compared
  * with. While the bid is far below the max bid, the cost and the profit are those of the max bid, said so (lib/car.ts
- * isEarly).
+ * isEarly). The few seconds it stays there once closed, what became of it in place of its verdict.
  */
 function NowCard({ lot, at, live, panel, H }: { lot: RunLot; at: number; live: boolean; panel?: InPanel; H: 'h3' | 'h4' }) {
   const { t, f, canSee } = useApp();
   const c = lot.car;
   const left = c.endsAt - at;
   const kicker = lot.closed ? t('run.closed') : left <= 60_000 ? t('run.now') : t('run.nextOne');
+  const is = lot.closed && !lot.unknown ? resultOf(c, at)?.is : null;
   return (
     <Locked on={hasAnalysis(c) && !(panel?.sees ?? canSee)(c.id)}>
       <article
@@ -559,7 +593,7 @@ function NowCard({ lot, at, live, panel, H }: { lot: RunLot; at: number; live: b
             <SpecsTag specs={c.specs} />
             <span className="num">{t('car.lot', { id: c.num })}</span>
           </p>
-          <LiveBand car={c} unknown={lot.unknown} />
+          {is ? <OutcomeChip is={is} /> : <LiveBand car={c} unknown={lot.unknown} />}
           {live && (
             <p className="rnow__links">
               {!panel && (
@@ -864,6 +898,8 @@ function LiveComps({ car, d }: { car: Car; d: CarDetails }) {
 function Row({ lot, at, live, panel }: { lot: RunLot; at: number; live: boolean; panel?: InPanel }) {
   const { t, f, canSee } = useApp();
   const c = lot.car;
+  // Without a bid, the amount would be the price it started at.
+  const noBid = lot.closed && !lot.unknown && resultOf(c, at)?.why === 'noBid';
   const name = (
     <>
       {c.name}
@@ -883,11 +919,13 @@ function Row({ lot, at, live, panel }: { lot: RunLot; at: number; live: boolean;
           </span>
         )}
         <span className="rrow__name">{live ? <a href={lotHref(c.id)}>{name}</a> : name}</span>
-        <span className="rrow__bid">
-          {lot.closed && !lot.unknown && <span className="sr">{t('run.lastBidT')} </span>}
-          <Bid lot={lot} at={at} />
+        <span className="rrow__figs">
+          <span className={cx('rrow__bid', noBid && 'is-none')}>
+            {lot.closed && !lot.unknown && !noBid && <span className="sr">{t('run.lastBidT')} </span>}
+            {noBid ? t('oc.noBid') : <Bid lot={lot} at={at} />}
+          </span>
+          <MiniVerdict car={c} unknown={lot.unknown} at={lot.unknown ? null : at} words />
         </span>
-        <MiniVerdict car={c} unknown={lot.unknown} words />
         {live && <HouseIcon car={c} onGo={panel?.go} />}
       </li>
     </Locked>

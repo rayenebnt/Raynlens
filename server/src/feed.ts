@@ -8,7 +8,7 @@
 import type { AqCalendar, AqCar } from '../../collector/src/alqaryah.ts';
 import { carKey, indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
 import { keptAverages } from '../../collector/src/gccdeals.ts';
-import { recentOf, withRecent } from '../../collector/src/recent.ts';
+import { recentOf, withPast, withRecent } from '../../collector/src/recent.ts';
 import { dubaiDay } from '../../collector/src/marhaba.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
@@ -88,8 +88,9 @@ export function createFeed(
   /** What the values compare with: the cars for sale, and the average prices of the models that lack them. */
   const readIndex = () => indexListings(store.valueListings(), keptAverages(store), new Date(now()));
   let index = readIndex();
-  /** How cars like each lot sold lately: auctions that ended with a bid, resale listings that left the sites. */
-  const readRecent = () => recentOf(store, new Date(now()));
+  /** How cars like each lot sold lately: auctions that ended, resale listings that left the sites. `open`: the lots for sale now,
+   *  among which some of those closed came back. */
+  const readRecent = (open?: LotRow[]) => recentOf(store, new Date(now()), undefined, open);
   let recent = readRecent();
   // The inspection reports read, and what inspected cars need, for the lots without one.
   const readBook = () => repairBookOf(store.reports(), store.reportedLots());
@@ -122,12 +123,14 @@ export function createFeed(
 
   function viewOf(row: LotRow): SnapshotLot | null {
     const v = lotView(row, index, book);
-    return v ? { ...withRecent(v, recent), photo: photoOf(row), status: row.status === 'closed' ? 'closed' : 'open' } : null;
+    if (!v) return null;
+    const closed = row.status === 'closed';
+    return { ...withRecent(v, recent), photo: photoOf(row), status: closed ? 'closed' : 'open', ...(closed && recent.again.has(row.id) ? { again: true as const } : {}) };
   }
 
   /**
    * Marhaba's cars: those of the sales to come and under way, and for a while those whose sale is over (mhShownLots).
-   * Its reading every half hour refreshes them; a car whose sale is over is closed, its result not known.
+   * Its reading every half hour refreshes them; a car whose sale is over is closed.
    */
   function mhViews(): SnapshotLot[] {
     const at = Date.parse(now());
@@ -150,7 +153,7 @@ export function createFeed(
     }));
   }
 
-  /** A car of a live sale closes once its sale is over (hallOverAt): its result is not known. */
+  /** A car of a live sale closes once its sale is over (hallOverAt). */
   const hallStatus = (v: Pick<SnapshotLot, 'sale'>, at: number) => (v.sale && hallOverAt(v.sale) <= at ? ('closed' as const) : ('open' as const));
 
   /**
@@ -210,13 +213,14 @@ export function createFeed(
    */
   function refresh(resale = false): void {
     if (resale) index = readIndex();
+    const all = rows();
     // Lots that closed, and listings that left the sites, are new recent sales.
-    recent = readRecent();
+    recent = readRecent(all.filter((row) => row.status === 'open'));
     book = readBook();
     bookStale = false;
     const changed: SnapshotLot[] = [];
     const seen = new Set<string>();
-    for (const row of rows()) {
+    for (const row of all) {
       const v = viewOf(row);
       if (!v) continue;
       seen.add(keyOf(v));
@@ -410,6 +414,13 @@ export function createFeed(
     /** A lot as the sale shows it now, by its key (lib/car.ts keyOf). */
     lot(key: string): SnapshotLot | undefined {
       return lots.get(key);
+    },
+
+    /** The same, for a page that shows its details: with the cars like it that went through an auction lately (recent.ts). They are
+     *  looked up then: in every lot, each lot that closes would change all those like it. */
+    whole(key: string): SnapshotLot | undefined {
+      const lot = lots.get(key);
+      return lot && withPast(lot, recent, lot.house === 'ea' ? store.getLot(lot.id)?.image : null, new Date(now()));
     },
 
     /**

@@ -1,20 +1,19 @@
-// How cars identical to a lot sold lately (the same model, built the same year or one year apart, in the same band of
-// mileage: compare.ts), in the words each source allows:
+// How cars like a lot sold lately, in the words each source allows. Identical ones: the same model, built the same year or one
+// year apart, in the same band of mileage (compare.ts).
 //
-//   - Emirates Auction lots followed to their end, with their last bid when they closed. That is not a confirmed sale
-//     price: the sale stays subject to the seller's approval, and Emirates Auction publishes no final price.
-//   - Al Wataneya's cars, with their last bid as read just after their close or in its last minutes (wataneya.ts
-//     readAwCloses). Not a confirmed sale either: Al Wataneya still has to approve it, and publishes no result.
+//   - At auction (pastSales): the lots of Emirates Auction followed to their end; Al Wataneya's cars, their last bid read just
+//     after their close or in its last minutes (wataneya.ts readAwCloses); the cars of Marhaba and of Al Qaryah whose turn in
+//     the hall somebody saw (../../server/src/halls.ts). Each with its last bid, and what became of it, sold or not, as far as
+//     anything tells: no house publishes its results (../../prototype/src/lib/outcome.ts).
 //   - Resale listings that left their site, with their last asking price: sold, or taken down. One a buyer had reserved
 //     before it left was most likely sold, at about that price (Cars24 sells at the price it shows); one the site marked
-//     sold (CarSwitch) was sold.
+//     sold (CarSwitch) was sold. One whose mileage is not known is left out: it cannot be said identical.
 //
-// The site shows them beside a car's analysis. Nothing here changes a resale value (compare.ts). A sale whose mileage is
-// not known is left out: it cannot be said identical.
+// The site shows them beside a car's analysis. Nothing here changes a resale value (compare.ts).
 //
-// They give one figure of their own (`usual`): a car whose model is not for sale on the resale sites has no resale value, but
-// when identical cars, or others of its model, ended their auction lately, what they ended at says how high to bid for it. It
-// says nothing of a profit.
+// The auctions give one figure of their own (`usual`): a car whose model is not for sale on the resale sites has no resale
+// value, but when identical cars, or others of its model, ended their auction lately, what they ended at says how high to bid
+// for it. It says nothing of a profit.
 import { republished, soldOnSite, type ResaleListing } from './resale.ts';
 import {
   adjust,
@@ -37,9 +36,12 @@ import {
 import { isCar, specsOf } from './normalize.ts';
 import type { Specs } from './normalize.ts';
 import { repairsOf } from './repairs.ts';
+import { mediaOf } from './sheets.ts';
+import { AW_SAME_CLOSE_MS } from './store.ts';
 import type { AwEnded, LotRow, Store } from './store.ts';
-import { awFacts, detailOf, modelFor } from './view.ts';
-import type { House, SnapshotLot } from './view.ts';
+import { aqFacts, aqOverAt, aqPassesOf, aqSaleId, awFacts, bidsSeen, detailOf, hallSeen, mhAtSales, mhFacts, modelFor } from './view.ts';
+import type { HallPass, HallSale, House, SnapshotLot } from './view.ts';
+import { asksSeller, isOpening, isSold, outcomeOf, type Outcome } from '../../prototype/src/lib/outcome.ts';
 
 /**
  * A lot is followed to its end when the collector saw it this close before its end (a list reading, or a bid on the
@@ -48,16 +50,18 @@ import type { House, SnapshotLot } from './view.ts';
  */
 export const SEEN_BEFORE_END_MS = 10 * 60_000;
 export const FOUND_AFTER_END_MS = 20 * 60_000;
-/** Shown with a lot: the closest of each kind. */
+/** Shown with a lot: the closest listings that left the resale sites, and the closest cars that went through an auction. */
 const KEEP = 4;
+const PAST_KEPT = 5;
 /** With this many sales of the lot's specs (GCC or imported), only those are shown. */
 const ENOUGH = 3;
-/** For want of identical cars, the usual price comes from others of the model, this many years apart at most. */
+/** For want of identical cars, the usual price comes from others of the model, this many years apart at most; so do those shown. */
 const USUAL_YEARS = 5;
-/** A car whose sale ended with a bid: an Emirates Auction lot followed to its end, or an Al Wataneya car. */
+/** A car whose auction is over: an Emirates Auction lot followed to its end, an Al Wataneya car, or one of Marhaba or Al Qaryah
+ *  whose turn in the hall was seen. */
 export interface AuctionResult {
-  /** Al Wataneya's; absent for Emirates Auction's. */
-  house?: 'aw';
+  /** Absent for Emirates Auction's. */
+  house?: 'aw' | 'mh' | 'aq';
   /** The lot's number at its house. */
   id: number;
   year: number;
@@ -65,14 +69,18 @@ export interface AuctionResult {
   specs: Specs;
   /** Its page or the list says it had an accident. */
   accident?: true;
-  /** AED: the last bid when it closed. The sale stays subject to the seller's approval. */
-  price: number;
+  /** AED: the last bid on it; null when there was none. */
+  price: number | null;
+  /** AED: without a bid, the price it started at. */
+  start?: number;
   /** Read in the last minutes before its close only: its last bid is that much or more. */
   atLeast?: true;
-  /** How many bids; 0 when not known (Al Wataneya does not say). */
+  /** How many bids; 0 without any, and when not known (only Emirates Auction says). */
   bids: number;
-  /** UTC: when it closed. */
+  /** UTC: when it closed, or its sale in the hall started. */
   at: string;
+  /** What became of it (../../prototype/src/lib/outcome.ts). Absent when nothing tells. */
+  is?: Outcome;
   /** The same car under another name (an X-Trail beside a Rogue): the name the lot had. */
   model?: string;
 }
@@ -109,15 +117,25 @@ export interface UsualPrice {
   near?: AuctionResult[];
 }
 
-/** Recent sales of cars identical to a lot. */
-export interface RecentSales {
-  /** Cars identical to it whose auction ended with a bid, closest first (at most four). */
-  results: AuctionResult[];
-  /** How many there are in all, and the lowest and highest of their last bids (AED). */
-  resultsAll: number;
+/** The cars like a lot that went through an auction lately, each car once, at its latest result. */
+export interface PastSales {
+  /** The lot's own car, on sale before under another number, or at another house. */
+  own?: AuctionResult;
+  /** The cars identical to it, closest first (at most five). */
+  same: AuctionResult[];
+  /** How many there are in all; those sold, or most likely so, and those not; and the lowest and highest last bids of the sold ones (AED). */
+  all: number;
+  sold: number;
+  unsold: number;
   low: number | null;
   high: number | null;
-  /** Resale listings identical to it that left their site, closest first (at most four). */
+  /** To make up five: the closest of its model, of other years or mileages. First those its usual price rests on. */
+  near: AuctionResult[];
+}
+
+/** The resale listings like a lot that left their site lately, and its usual price at auction when it has no resale value. */
+export interface RecentSales {
+  /** Identical to it, closest first (at most four). */
   departures: Departure[];
   departuresAll: number;
   /** Of all those, the ones a buyer had reserved before they left, and the ones the site marked sold. */
@@ -127,13 +145,16 @@ export interface RecentSales {
   usual?: UsualPrice;
 }
 
-/** A sale in the index, with the car's own name (compare.ts nameKey) and the name its source gave it. */
-export type Named<T> = T & { name: string | null; label: string };
+/** A sale in the index, with the car's own name (compare.ts nameKey) and the name its source gave it; and, on Emirates Auction,
+ *  its picture. */
+export type Named<T> = T & { name: string | null; label: string; pic?: string };
 
 /** The recent sales, by car (compare.ts carKey), ready for many lookups. */
 export interface RecentIndex {
   results: Map<string, Named<AuctionResult>[]>;
   departures: Map<string, Named<Departure>[]>;
+  /** Emirates Auction's lots whose car has been for sale again since (backForSale). */
+  again: Set<number>;
   /** In all: results; departures, and of those the reserved ones and the ones marked sold. */
   totals: { results: number; departures: number; reserved: number; sold: number };
 }
@@ -153,27 +174,50 @@ export function followedToEnd(l: Pick<LotRow, 'ends_at' | 'last_seen_at' | 'last
   return end - seen <= SEEN_BEFORE_END_MS && found - end >= 0 && found - end <= FOUND_AFTER_END_MS;
 }
 
+/** The picture of an Emirates Auction car: a car put back on sale comes under another number, with the same one. */
+export const pictureOf = (image: string | null): string | undefined => (image ? mediaOf(image) : undefined);
+
 /**
- * An Emirates Auction lot as a result: closed with at least one bid, followed to its end, a car that runs (a wreck's
- * price says nothing of a running car's). Null for any other.
+ * Emirates Auction's lots, among those closed, whose car has been for sale again since: its seller did not let it go. It comes
+ * back a day or so after its close, under another number and with the same picture.
  */
-export function resultOf(l: LotRow): AuctionResult | null {
-  if (l.status !== 'closed' || l.bids < 1 || l.final_price === null || l.year === null || !l.ends_at) return null;
+export function backForSale(closed: LotRow[], open: LotRow[]): Set<number> {
+  const lots = new Map<string, LotRow[]>();
+  const carOf = (l: LotRow) => l.image && [pictureOf(l.image), l.year, l.make, l.model].join(' ');
+  for (const l of [...closed, ...open]) {
+    const k = carOf(l);
+    if (k) add(lots, k, l);
+  }
+  return new Set(closed.filter((l) => lots.get(carOf(l) ?? '')?.some((x) => x.id !== l.id && ms(x.first_seen_at) > ms(l.ends_at))).map((l) => l.id));
+}
+
+/**
+ * An Emirates Auction lot as a result: closed, followed to its end, a car that runs (a wreck's price says nothing of a running
+ * car's). Null for any other. `again`: its car has been for sale again since.
+ */
+export function resultOf(l: LotRow, now = new Date(), again = false): AuctionResult | null {
+  if (l.status !== 'closed' || (l.bids > 0 && l.final_price === null) || l.year === null || !l.ends_at) return null;
   if (!followedToEnd(l)) return null;
   const d = detailOf(l);
   if (!isCar({ body: d?.bodyType ?? null, title: l.title, make: l.make, model: l.model })) return null;
   const flags = JSON.parse(l.flags) as string[];
   const notes = d?.notes ?? [];
   if (notComparable({ make: l.make, model: l.model, year: l.year, km: l.odometer_km, specs: null, title: l.title, flags, notes, defects: d?.defects ?? [] })) return null;
+  const bid = l.bids > 0;
+  // Its page, once cut down, no longer says whether its seller's approval was asked for: nearly all of them ask for it.
+  const firm = !!d && !d.light && !asksSeller(d.conditions);
+  const end = outcomeOf({ house: 'ea', over: ms(l.ends_at), bid, none: !bid, firm, again }, now.getTime());
   return {
     id: l.id,
     year: l.year,
     km: l.odometer_km,
     specs: specsOf(l.specs, notes, d?.options ?? []),
     ...(flags.includes('accident') ? { accident: true as const } : {}),
-    price: l.final_price,
+    price: bid ? l.final_price : null,
+    ...(!bid && l.price ? { start: l.price } : {}),
     bids: l.bids,
     at: l.ends_at,
+    ...(end ? { is: end.is } : {}),
   };
 }
 
@@ -183,6 +227,9 @@ export function awResultOf(c: AwEnded, now: Date): AuctionResult | null {
   if (!facts || facts.year === null || Date.parse(c.endsAt) > now.getTime()) return null;
   const risks = c.report ? repairsOf(c.report, facts).risks : [];
   if (notComparable({ ...facts, flags: [], notes: [], defects: [], risks })) return null;
+  // Its lists give it a later close: it is for sale again.
+  const again = ms(c.listed.endsAt) - ms(c.endsAt) > AW_SAME_CLOSE_MS;
+  const end = outcomeOf({ house: 'aw', over: ms(c.endsAt), bid: true, again }, now.getTime());
   return {
     house: 'aw',
     id: c.listed.lot,
@@ -193,31 +240,102 @@ export function awResultOf(c: AwEnded, now: Date): AuctionResult | null {
     ...(c.after ? {} : { atLeast: true as const }),
     bids: 0,
     at: c.endsAt,
+    ...(end ? { is: end.is } : {}),
   };
 }
 
+/** What the results of the halls are read from (store.ts). */
+type HallStore = Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns' | 'aqShownCars' | 'aqRuns' | 'hallCars' | 'hallEnds'>;
+/** A result, with its car as its house writes it. */
+export interface HallResult {
+  r: AuctionResult;
+  make: string | null;
+  model: string | null;
+}
+/** A turn of a car in the hall that is over, since `over` (UTC ms); `again`: it came back in a later sale. */
+type Turn = HallPass & Pick<HallSale, 'left' | 'kept'> & { over: number; again?: true };
+
+/**
+ * The cars of Marhaba and of Al Qaryah that had their turn in the hall in the last HISTORY_DAYS days while somebody followed
+ * it (store.ts hall_cars), each at the last turn whose bids were seen: cars that run.
+ */
+export function hallResults(store: HallStore, now = new Date()): HallResult[] {
+  const at = now.getTime();
+  const out: HallResult[] = [];
+  const passed = (p: HallPass): Turn => ({ ...p, over: Date.parse(p.at), again: true });
+  const file = (house: 'mh' | 'aq', id: number, facts: (NonNullable<ReturnType<typeof aqFacts>> & { specs?: Specs }) | null, turns: Turn[]) => {
+    const t = turns.findLast((x) => x.bid !== undefined && x.over <= at);
+    if (!facts || facts.year === null || t?.bid === undefined) return;
+    if (notComparable({ ...facts, specs: null, notes: [], defects: facts.heavy, risks: facts.repairs?.risks ?? [] })) return;
+    // Nobody bid: Marhaba opens a car at its starting price, and Al Qaryah shows that price until a bid tops it.
+    const none = !t.green && (isOpening(house, t.bid, t.start) || (house === 'aq' && t.start !== null && t.bid <= t.start));
+    const end = outcomeOf({ house, over: t.over, bid: true, none: none && house === 'mh', green: t.green ?? null, left: !!t.left, kept: t.kept, again: t.again }, at);
+    out.push({
+      r: {
+        house,
+        id,
+        year: facts.year,
+        km: facts.km,
+        specs: facts.specs ?? null,
+        ...(facts.flags.includes('accident') ? { accident: true as const } : {}),
+        price: none ? null : t.bid,
+        ...(none ? { start: t.bid } : {}),
+        bids: 0,
+        at: t.at,
+        ...(end ? { is: end.is } : {}),
+      },
+      make: facts.make,
+      model: facts.model,
+    });
+  };
+  const mh = mhAtSales(store, at, HISTORY_DAYS);
+  for (const { car, passes, at: start, over, after } of mh.cars) {
+    const last = { at: start, start: car.startBid || null, ...bidsSeen(mh.seen.get(`${car.saleId}-${car.id}`)), ...after, over };
+    file('mh', car.id, mhFacts(car), [...passes.map(passed), last]);
+  }
+  const runs = store.aqRuns();
+  const seen = hallSeen(store, 'aq', at, HISTORY_DAYS);
+  const ends = store.hallEnds('aq');
+  for (const car of store.aqShownCars(new Date(at - HISTORY_DAYS * 86_400_000).toISOString())) {
+    if (!car.sale) continue;
+    const s = seen.get(`${aqSaleId(car.sale.at)}-${car.lot}`);
+    const last = { at: car.sale.at, start: car.start, ...bidsSeen(s), over: s?.done ? Date.parse(s.done) : aqOverAt(car.sale.at, ends) };
+    file('aq', car.lot, aqFacts(car), [...aqPassesOf(car, runs, seen).map(passed), last]);
+  }
+  return out;
+}
+
 /** Where the recent sales are kept (store.ts). */
-type RecentStore = Pick<Store, 'closedSince' | 'awEnded' | 'valueListings'>;
-/** The recent sales of the last HISTORY_DAYS days, as the store keeps them (snapshot.ts, and the server's feed). */
-export const recentOf = (store: RecentStore, now = new Date(), listings = store.valueListings()): RecentIndex => {
+type RecentStore = Pick<Store, 'closedSince' | 'awEnded' | 'valueListings' | 'lots'> & HallStore;
+/** The recent sales of the last HISTORY_DAYS days, as the store keeps them (snapshot.ts, and the server's feed). `open`: Emirates
+ *  Auction's lots for sale now. */
+export const recentOf = (store: RecentStore, now = new Date(), listings = store.valueListings(), open = store.lots('open')): RecentIndex => {
   const since = new Date(now.getTime() - HISTORY_DAYS * 86_400_000).toISOString();
-  return indexRecent(store.closedSince(since), listings, now, store.awEnded(since, now.toISOString()));
+  return indexRecent(store.closedSince(since), listings, now, { open, aw: store.awEnded(since, now.toISOString()), halls: hallResults(store, now) });
 };
 
 /**
  * The recent sales: the closed lots (those of the last HISTORY_DAYS days; store.closedSince), the resale listings that
- * left the sites in that time (store.valueListings keeps only those), and Al Wataneya's cars that closed with a bid.
+ * left the sites in that time (store.valueListings keeps only those), Al Wataneya's cars that closed with a bid (`aw`), and
+ * the cars seen in the halls (`halls`). `open`: the lots for sale now, among which some closed ones came back.
  */
-export function indexRecent(closed: LotRow[], listings: ResaleListing[], now = new Date(), aw: AwEnded[] = []): RecentIndex {
+export function indexRecent(
+  closed: LotRow[],
+  listings: ResaleListing[],
+  now = new Date(),
+  { open = [], aw = [], halls = [] }: { open?: LotRow[]; aw?: AwEnded[]; halls?: HallResult[] } = {},
+): RecentIndex {
   const since = now.getTime() - HISTORY_DAYS * 86_400_000;
+  const again = backForSale(closed, open);
   const results = new Map<string, Named<AuctionResult>[]>();
   const departures = new Map<string, Named<Departure>[]>();
   const totals = { results: 0, departures: 0, reserved: 0, sold: 0 };
   for (const l of closed) {
     const k = carKey(l.make, l.model, l.year);
-    const r = k ? resultOf(l) : null;
+    const r = k ? resultOf(l, now, again.has(l.id)) : null;
     if (!k || !r || ms(r.at) < since) continue;
-    add(results, k, { ...r, name: nameKey(l.make, l.model), label: displayModel(l.model ?? '') });
+    const pic = pictureOf(l.image);
+    add(results, k, { ...r, name: nameKey(l.make, l.model), label: displayModel(l.model ?? ''), ...(pic ? { pic } : {}) });
     totals.results += 1;
   }
   const known = new Set(results.keys());
@@ -246,18 +364,24 @@ export function indexRecent(closed: LotRow[], listings: ResaleListing[], now = n
     if (reserved) totals.reserved += 1;
     if (sold) totals.sold += 1;
   }
-  for (const c of aw) {
-    const r = awResultOf(c, now);
-    const facts = r && awFacts(c);
-    if (!r || !facts || ms(r.at) < since) continue;
-    // Al Wataneya writes models its own way: filed under the name the other sites know, for their cars to find it.
-    const model = modelFor({ exact: known }, facts.make, facts.model, r.year);
-    const k = carKey(facts.make, model, r.year);
+  // The other houses write models their own way: filed under the name the other sites know, for their cars to find it.
+  const others = [
+    ...aw.flatMap((c) => {
+      const r = awResultOf(c, now);
+      const facts = r && awFacts(c);
+      return facts ? [{ r, make: facts.make, model: facts.model }] : [];
+    }),
+    ...halls,
+  ];
+  for (const { r, make, model: written } of others) {
+    if (ms(r.at) < since) continue;
+    const model = modelFor({ exact: known }, make, written, r.year);
+    const k = carKey(make, model, r.year);
     if (!k) continue;
-    add(results, k, { ...r, name: nameKey(facts.make, model), label: displayModel(model ?? '') });
+    add(results, k, { ...r, name: nameKey(make, model), label: displayModel(model ?? '') });
     totals.results += 1;
   }
-  return { results, departures, totals };
+  return { results, departures, again, totals };
 }
 
 const imported = (s: Specs) => s === 'us' || s === 'imported';
@@ -302,7 +426,31 @@ export interface LotToMatch {
   accident?: boolean;
   /** Its price now: its bid, or the price its sale starts at. */
   bid?: number | null;
+  /** On Emirates Auction, its picture (pictureOf). */
+  pic?: string;
 }
+
+/** The lot's car in a map of the index, and its own name: a sale of the same car under another name says that name. */
+function carIn(lot: LotToMatch & { year: number }, map: Map<string, unknown>) {
+  const model = lot.house === 'ea' ? lot.model : modelFor({ exact: map }, lot.make, lot.model, lot.year);
+  return { key: carKey(lot.make, model, lot.year), own: nameKey(lot.make, model) };
+}
+const shown =
+  <T>(own: string | null) =>
+  ({ name, label, pic: _, ...x }: Named<T>): T =>
+    (name !== own ? { ...x, model: label } : x) as T;
+
+/** How far a car is from the lot, in years and in mileage: the usual one for its age where it is not known. */
+function apart(lot: { year: number; km: number | null }, now: Date) {
+  const at = (x: { year: number; km: number | null }) => ({ year: x.year, km: believable(x.km, x.year, now) ? x.km : usualKm(x.year, now.toISOString()) });
+  const to = at(lot);
+  const far = (x: { year: number; km: number | null }) => Math.abs(x.year - to.year) / 1.5 + Math.abs(at(x).km - to.km) / 50_000;
+  return { at, to, far };
+}
+
+/** A result the usual price may rest on: a last bid of Emirates Auction or of Al Wataneya, those it was measured on. */
+type Priced = Named<AuctionResult> & { price: number };
+const priced = (x: Named<AuctionResult>): x is Priced => x.price !== null && (x.house === undefined || x.house === 'aw');
 
 /**
  * The different cars of some results that can be set beside the lot: a car put back on sale is one car, at its latest price.
@@ -337,7 +485,7 @@ function different<T extends AuctionResult>(results: T[], lot: LotToMatch & { ye
  * accident, sell for less: each kind on its own. Null too when the last bids are too far apart to say anything (APART_MAX),
  * or when the lot's own bid is already that far above the lowest: buyers see a better car in it.
  */
-function usualPrice<T extends AuctionResult>(
+function usualPrice<T extends AuctionResult & { price: number }>(
   results: T[],
   lot: LotToMatch & { year: number },
   k: string,
@@ -359,9 +507,7 @@ function usualPrice<T extends AuctionResult>(
       return price === null ? null : { price, count: same.length };
     }
   }
-  const at = (x: { year: number; km: number | null }) => ({ year: x.year, km: believable(x.km, x.year, now) ? x.km : usualKm(x.year, now.toISOString()) });
-  const to = at(lot);
-  const far = (x: T) => Math.abs(x.year - to.year) / 1.5 + Math.abs(at(x).km - to.km) / 50_000;
+  const { at, to, far } = apart(lot, now);
   const near = different(results, lot, USUAL_YEARS, now)
     .sort((a, b) => far(a) - far(b))
     .slice(0, CLOSEST);
@@ -369,44 +515,31 @@ function usualPrice<T extends AuctionResult>(
   return price === null ? null : { price, count: near.length, near };
 }
 
+/** The results of the lot's car, but for the lot's own: the server shows a car after its sale, two days or a month. */
+const resultsFor = (lot: LotToMatch, key: string | null, index: RecentIndex): Named<AuctionResult>[] =>
+  (key ? (index.results.get(key) ?? []) : []).filter((x) => !((x.house ?? 'ea') === lot.house && x.id === lot.id));
+
 /**
- * Recent sales of cars identical to the lot; null when there is none, or when the lot is no running car (its value is not
- * that of one either). Without its mileage, none is identical: only its usual price at auction can be known. Marhaba and
- * Al Wataneya write models their own way ("K5 GT-Line"): as for their resale value, the model the other site knows is taken
- * (view.ts modelFor).
+ * The resale listings identical to the lot that left their site, and its usual price at auction; null when there is neither, or
+ * when the lot is no running car (its value is not that of one either). Without its mileage, none is identical: only its usual
+ * price can be known. Marhaba and Al Wataneya write models their own way ("K5 GT-Line"): as for their resale value, the model
+ * the other site knows is taken (view.ts modelFor).
  */
 export function recentSales(lot: LotToMatch, index: RecentIndex, now = new Date()): RecentSales | null {
   if (!lot.comparable || lot.year === null) return null;
   const year = lot.year;
   const km = believable(lot.km, year, now) ? lot.km : null;
-  // The lot's car in each map, and its own name: a sale of the same car under another name says that name.
-  const carIn = (map: Map<string, unknown>) => {
-    const model = lot.house === 'ea' ? lot.model : modelFor({ exact: map }, lot.make, lot.model, year);
-    return { key: carKey(lot.make, model, year), own: nameKey(lot.make, model) };
-  };
-  const shown =
-    <T>(own: string | null) =>
-    ({ name, label, ...x }: Named<T>): T =>
-      (name !== own ? { ...x, model: label } : x) as T;
-  const rk = carIn(index.results);
-  const dk = carIn(index.departures);
-  // The server shows a car after its sale, two days or a month: its own result is not a car like it.
-  const results = (rk.key ? (index.results.get(rk.key) ?? []) : []).filter((x) => !((x.house ?? 'ea') === lot.house && x.id === lot.id));
-  const r = km === null ? [] : like(results, year, km, lot.specs, (x) => x.at, now);
+  const rk = carIn({ ...lot, year }, index.results);
+  const dk = carIn({ ...lot, year }, index.departures);
   const d = km === null || !dk.key ? [] : like(index.departures.get(dk.key) ?? [], year, km, lot.specs, (x) => x.gone, now);
-  const found = lot.short && rk.key ? usualPrice(results, { ...lot, year, km }, rk.key, now) : null;
-  if (!r.length && !d.length && !found) return null;
-  const prices = r.map((x) => x.price);
+  const found = lot.short && rk.key ? usualPrice(resultsFor(lot, rk.key, index).filter(priced), { ...lot, year, km }, rk.key, now) : null;
+  if (!d.length && !found) return null;
   const usual = found && {
     price: found.price,
     count: found.count,
     ...(found.near ? { near: found.near.map(shown<AuctionResult>(rk.own)) } : {}),
   };
   return {
-    results: r.slice(0, KEEP).map(shown<AuctionResult>(rk.own)),
-    resultsAll: r.length,
-    low: prices.length ? Math.min(...prices) : null,
-    high: prices.length ? Math.max(...prices) : null,
     departures: d.slice(0, KEEP).map(shown<Departure>(dk.own)),
     departuresAll: d.length,
     reservedAll: d.filter((x) => x.reserved).length,
@@ -415,23 +548,84 @@ export function recentSales(lot: LotToMatch, index: RecentIndex, now = new Date(
   };
 }
 
+/** What tells a car from the others of its model when it is put back on sale: its picture on Emirates Auction, or its year and
+ *  its mileage, but for one in round thousands, which two cars may share. */
+const marksOf = (x: { pic?: string; year: number; km: number | null }, now: Date): string[] => [
+  ...(x.pic ? [x.pic] : []),
+  ...(believable(x.km, x.year, now) && x.km % 1000 !== 0 ? [`${x.year} ${x.km}`] : []),
+];
+
+/**
+ * The cars like the lot that went through an auction lately, sold or not: those identical to it, and to make up PAST_KEPT, the
+ * closest of its model, up to USUAL_YEARS apart. Those of its kind come first (GCC or imported, with an accident or not). Each
+ * car once, at its latest result (marksOf). When it is the lot's own, it stands apart. Null when there is none, or for a lot
+ * that is no running car.
+ */
+export function pastSales(lot: LotToMatch, index: RecentIndex, now = new Date()): PastSales | null {
+  if (!lot.comparable || lot.year === null) return null;
+  const year = lot.year;
+  const km = believable(lot.km, year, now) ? lot.km : null;
+  const { key, own } = carIn({ ...lot, year }, index.results);
+  const results = resultsFor(lot, key, index);
+  const seen = new Set<string>();
+  const cars = [...results]
+    .sort((a, b) => b.at.localeCompare(a.at))
+    .filter((x) => {
+      const marks = [`${x.house ?? 'ea'}-${x.id}`, ...marksOf(x, now)];
+      const known = marks.some((m) => seen.has(m));
+      for (const m of marks) seen.add(m);
+      return !known;
+    });
+  const mine = new Set(marksOf({ ...lot, year, km }, now));
+  const itself = (x: Named<AuctionResult>) => marksOf(x, now).some((m) => mine.has(m));
+  const before = cars.find(itself);
+  const others = cars.filter((x) => !itself(x));
+  const same = km === null ? [] : like(others, year, km, lot.specs, (x) => x.at, now);
+  const basis = new Set<AuctionResult>(lot.short && key ? usualPrice(results.filter(priced), { ...lot, year, km }, key, now)?.near : []);
+  const { far } = apart({ year, km }, now);
+  const kind = (x: AuctionResult) => Number(!!x.specs && !!lot.specs && imported(x.specs) !== imported(lot.specs)) + Number(!!x.accident !== !!lot.accident);
+  const near = others
+    .filter((x) => !same.includes(x) && Math.abs(x.year - year) <= USUAL_YEARS)
+    .sort((a, b) => Number(basis.has(b)) - Number(basis.has(a)) || kind(a) - kind(b) || far(a) - far(b) || b.at.localeCompare(a.at))
+    .slice(0, Math.max(0, PAST_KEPT - same.length));
+  if (!before && !same.length && !near.length) return null;
+  const sold = same.filter((x) => isSold(x.is));
+  const prices = sold.flatMap((x) => x.price ?? []);
+  const as = shown<AuctionResult>(own);
+  return {
+    ...(before ? { own: as(before) } : {}),
+    same: same.slice(0, PAST_KEPT).map(as),
+    all: same.length,
+    sold: sold.length,
+    unsold: same.filter((x) => x.is === 'unlikely' || x.is === 'unsold').length,
+    low: prices.length ? Math.min(...prices) : null,
+    high: prices.length ? Math.max(...prices) : null,
+    near: near.map(as),
+  };
+}
+
+/** What the recent sales are looked up with for a lot. */
+type Viewed = Pick<SnapshotLot, 'id' | 'house' | 'make' | 'model' | 'year' | 'km' | 'specs' | 'resale'> & Partial<Pick<SnapshotLot, 'flags' | 'repairs' | 'price'>>;
+const toMatch = (view: Viewed): LotToMatch => ({
+  ...view,
+  // A meter its house says is wrong is no mileage to match on.
+  km: view.flags?.includes('wrong_odometer') ? null : view.km,
+  comparable: view.resale.none !== 'not_comparable',
+  // A car its report says was flooded, or does not start, does not go for the price of the others.
+  short: view.resale.none === 'not_enough' && !view.repairs?.risks.length,
+  accident: view.flags?.includes('accident') ?? false,
+  bid: view.price,
+});
+
 /** The lot's view with its recent sales, when there are any (snapshot.ts, and the server's feed). */
-export function withRecent<
-  T extends Pick<SnapshotLot, 'id' | 'house' | 'make' | 'model' | 'year' | 'km' | 'specs' | 'resale'> & Partial<Pick<SnapshotLot, 'flags' | 'repairs' | 'price'>>,
->(view: T, index: RecentIndex): T {
-  const { none } = view.resale;
-  const recent = recentSales(
-    {
-      ...view,
-      // A meter its house says is wrong is no mileage to match on.
-      km: view.flags?.includes('wrong_odometer') ? null : view.km,
-      comparable: none !== 'not_comparable',
-      // A car its report says was flooded, or does not start, does not go for the price of the others.
-      short: none === 'not_enough' && !view.repairs?.risks.length,
-      accident: view.flags?.includes('accident') ?? false,
-      bid: view.price,
-    },
-    index,
-  );
+export function withRecent<T extends Viewed>(view: T, index: RecentIndex): T {
+  const recent = recentSales(toMatch(view), index);
   return recent ? { ...view, recent } : view;
+}
+
+/** The lot's view with the cars like it that went through an auction, when there are any; `image`: Emirates Auction's own photo of it. */
+export function withPast<T extends Viewed>(view: T, index: RecentIndex, image: string | null = null, now = new Date()): T {
+  const pic = pictureOf(image);
+  const past = pastSales({ ...toMatch(view), ...(pic ? { pic } : {}) }, index, now);
+  return past ? { ...view, past } : view;
 }

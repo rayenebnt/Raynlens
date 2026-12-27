@@ -593,6 +593,39 @@
   font-size: 12.5px;
 }
 
+/* the car that came up just before, above the one on the block, with what became of it */
+.xs-just {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+}
+.xs-just__c {
+  grid-column: 1;
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.xs-just__c b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.xs-just > .vt,
+.xs-just > small {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+}
+.xs-just > small {
+  max-width: 9em;
+  color: var(--ink-2);
+  font-size: 12px;
+  text-align: end;
+}
+
 /* the run order */
 .xs-order {
   display: grid;

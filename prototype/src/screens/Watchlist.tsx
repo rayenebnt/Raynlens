@@ -1,16 +1,16 @@
-import { afterSale, ALL_CARS, basisOf, hasAnalysis, isOpen, isValued, openUntil, stopAt, type Car, type Valued } from '../lib/data';
+import { ALL_CARS, basisOf, hasAnalysis, isOpen, isValued, lastBidOf, openUntil, resultOf, stopAt, type Car, type Valued } from '../lib/data';
 import { profitAt } from '../lib/money';
 import { dealsOf, totalOf } from '../lib/gain';
 import { ALERTS_HREF, BOUGHT_HREF, COMPARE_HREF, cx, isPro, SALE_HREF, useApp, WATCHLIST_HREF } from '../lib/app';
 import { gainOf, nextOf, remindersOf, stepsOf } from '../lib/buys';
 import { rankOf, useHalls } from '../lib/halls';
-import { closedKey, pendingKey } from '../lib/house';
+import { whyText } from '../lib/house';
 import { useEvery } from '../lib/time';
 import { Icon } from '../components/bits';
 import { Locked, useLocked } from '../components/lock';
 import { Roll, useFx } from '../components/fx';
 import { CarRow } from './list/model';
-import { BoughtList, wonDialog } from './Bought';
+import { BoughtList, canWin, wonDialog } from './Bought';
 import { gainText, statusText, stepTitle } from '../lib/buy-words';
 
 // The watchlist: every followed car with its bid, its max bid and the time left, closing first.
@@ -27,7 +27,7 @@ export function Watchlist({ tab }: { tab?: 'bought' }) {
   useHalls();
   const bought = tab === 'bought';
   const due = remindersOf(buys, now).length;
-  // Marhaba's cars stay after their sale, up to 30 days, with what became of them (car.ts afterSale).
+  // Marhaba's cars stay after their sale, up to 30 days, with what became of them (car.ts resultOf).
   const cars = ALL_CARS.filter((c) => watched.has(c.id));
   // A live sale's car is soon from an hour before the sale starts until it ends; its end time is the start.
   const open = cars.filter((c) => isOpen(c, now));
@@ -221,7 +221,7 @@ function Portfolio({ cars, now }: { cars: Car[]; now: number }) {
 
 /**
  * The state of a followed car, under its row. Resold: its price and the real gain. Bought: the price and the next step
- * (« Mes achats »). Closed: the last bid seen, or what became of a live sale's car or an Al Wataneya vehicle, and « I won it ».
+ * (« Mes achats »). Closed: what says what became of it, and « I won it », unless nobody did.
  * With the effects on, an open car above its max says stop, a car gone above it says the money kept, and a car bought its
  * estimated profit. The paid figures stay out of a locked analysis; the real gain is the person's own.
  */
@@ -298,28 +298,25 @@ function RowFx({ car }: { car: Car }) {
     );
   }
 
-  // Over: a live sale's last price is not known here, only that the sale, or the car's turn in it, ended and, at Marhaba,
-  // whether the car left its lists;
-  // Al Wataneya publishes no result, only whether the vehicle left its lists; PLC Auction's is not known.
-  const kept = !!paid && !car.hall && car.bid > paid.maxBid;
-  const after = car.hall && afterSale(car.hall, now);
-  const text = car.hall
-    ? after === 'left'
-      ? t('h.leftOn', { day: f.day(car.hall.left!) })
-      : t(after === 'past' ? 'hb.past' : pendingKey(car.house))
-    : car.tender
-      ? t(closedKey(car))
-      : kept
-        ? t('pf.keptRow', { aed: f.aed(car.bid), over: f.aed(car.bid - paid!.maxBid) })
-        : t('pf.closedAt', { aed: f.aed(car.bid) });
+  // Over: its row says what became of it, its last bid too; here, what says so (lib/outcome.ts), or the money kept.
+  const last = lastBidOf(car);
+  const kept = !!paid && last !== null && last > paid.maxBid;
+  const result = resultOf(car, now);
+  const text = kept
+    ? t('pf.keptRow', { aed: f.aed(last), over: f.aed(last - paid.maxBid) })
+    : result
+      ? whyText(car, result, t, f)
+      : t('oc.unknown');
   return (
     <div className={cx('wfx', kept && 'is-kept')}>
       {kept && <Icon name="saved" size={16} />}
       <span>{text}</span>
-      <button type="button" className="btn btn--line btn--sm" onClick={() => open(wonDialog(car.id, account.plan === 'visitor'))}>
-        <Icon name="trophy" size={16} />
-        {t('by.iWon')}
-      </button>
+      {canWin(car, now) && (
+        <button type="button" className="btn btn--line btn--sm" onClick={() => open(wonDialog(car.id, account.plan === 'visitor'))}>
+          <Icon name="trophy" size={16} />
+          {t('by.iWon')}
+        </button>
+      )}
     </div>
   );
 }

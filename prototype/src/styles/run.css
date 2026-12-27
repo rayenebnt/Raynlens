@@ -752,7 +752,7 @@ body:has(.rband) .tape {
   color: var(--ink-2);
 }
 
-/* the next ones, then those that just closed */
+/* the one that just closed, above the card; under it, the next ones, then those closed before */
 .rlist {
   display: grid;
   gap: 8px;
@@ -818,6 +818,10 @@ body:has(.rband) .tape {
 .rrow__yr {
   color: var(--ink-2);
 }
+/* the bid and the verdict: a column each */
+.rrow__figs {
+  display: contents;
+}
 .rrow__bid {
   justify-self: end;
   font-weight: 600;
@@ -828,6 +832,15 @@ body:has(.rband) .tape {
 }
 .rrow.is-closed {
   color: var(--ink-2);
+}
+/* the one that closed, or came up, just before: as clear as those to come */
+.rrows--just .rrow.is-closed {
+  color: var(--ink);
+}
+/* nobody bid on it */
+.rrow__bid.is-none {
+  color: var(--ink-2);
+  font-weight: 500;
 }
 /* a sale in the hall: "In 3 cars" in place of a time left, and no bid */
 .rrow--hall {
@@ -1276,62 +1289,62 @@ body:has(.rband) .tape {
   .rboard__clock {
     font-size: 17px;
   }
+  /* the name on a line of its own; the bid and the verdict under it, on two lines where both do not fit */
   .rrow {
-    grid-template-columns: 4.2em 44px minmax(0, 1fr) auto;
+    grid-template-columns: 4.2em 44px minmax(0, 1fr);
+    row-gap: 3px;
     padding-inline: 10px;
+  }
+  .rrow--hall {
+    grid-template-columns: 7.4em 44px minmax(0, 1fr);
+  }
+  .rrow.is-bare {
+    grid-template-columns: 4.2em minmax(0, 1fr);
+  }
+  .rrow.has-out {
+    grid-template-columns: 4.2em 44px minmax(0, 1fr) 32px;
+  }
+  .rrow.is-bare.has-out {
+    grid-template-columns: 4.2em minmax(0, 1fr) 32px;
+  }
+  .rrow--hall.has-out {
+    grid-template-columns: 7.4em 44px minmax(0, 1fr) 32px;
+  }
+  .rrow > .rrow__when,
+  .rrow > .rrow__img,
+  .rrow > .hicon {
+    grid-row: 1 / span 2;
+  }
+  .rrow > .rrow__name {
+    grid-row: 1;
+    white-space: normal;
+  }
+  .rrow > .rrow__figs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    grid-row: 2;
+    grid-column: 3;
+  }
+  .rrow.is-bare > .rrow__figs {
+    grid-column: 2;
   }
   .rrow .rmv {
     /* Where both do not fit (Arabic), the max bid goes under the verdict. */
     flex-wrap: wrap;
     row-gap: 2px;
-    grid-column: 3 / -1;
-    justify-self: start;
-    margin-top: -6px;
   }
-  .rrow--hall {
-    grid-template-columns: 7.4em 44px minmax(0, 1fr);
+  /* the one that just closed, above the card, short: its name, then its bid and what became of it */
+  .rrows--just .rrow {
+    grid-template-columns: minmax(0, 1fr) 32px;
   }
-  .rrow--hall .rmv {
-    grid-column: 3;
+  .rrows--just .rrow > .rrow__when,
+  .rrows--just .rrow > .rrow__img {
+    display: none;
   }
-  .rrow.is-bare {
-    grid-template-columns: 4.2em minmax(0, 1fr) auto;
-  }
-  .rrow.is-bare .rmv {
-    grid-column: 2 / -1;
-  }
-  /* with the way to the house at its end: the name on a line of its own, the bid and the verdict under it */
-  .rrow.has-out {
-    grid-template-columns: 4.2em 44px auto minmax(0, 1fr) 32px;
-    row-gap: 3px;
-  }
-  .rrow.is-bare.has-out {
-    grid-template-columns: 4.2em auto minmax(0, 1fr) 32px;
-  }
-  .rrow--hall.has-out {
-    grid-template-columns: 7.4em 44px minmax(0, 1fr) 32px;
-  }
-  .rrow.has-out > .rrow__when,
-  .rrow.has-out > .rrow__img,
-  .rrow.has-out > .hicon {
-    grid-row: 1 / span 2;
-  }
-  .rrow.has-out > .rrow__name {
-    grid-column: -4 / -2;
-    white-space: normal;
-  }
-  .rrow--hall.has-out > .rrow__name {
-    grid-column: 3;
-  }
-  .rrow.has-out > .rrow__bid {
-    grid-row: 2;
-    grid-column: -4;
-    justify-self: start;
-  }
-  .rrow.has-out > .rmv {
-    grid-row: 2;
-    grid-column: -3;
-    margin-top: 0;
+  .rrows--just .rrow > .rrow__figs {
+    grid-column: 1;
   }
   .rrow__img {
     width: 44px;

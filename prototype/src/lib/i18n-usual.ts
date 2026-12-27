@@ -27,7 +27,6 @@ export const EN_USUAL = {
   // the group of these cars in a list
   'us.grp': 'No car of the model for sale: the max bid comes from what the same model reaches at auction.',
   // with the recent sales, those a max bid rests on when they are not identical cars
-  'us.near': 'The {n|one:# car|other:# cars} of this model closest to it at auction, of other years or mileages.',
 };
 
 export type UsKey = keyof typeof EN_USUAL;

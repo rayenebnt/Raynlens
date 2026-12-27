@@ -13,7 +13,7 @@ const { awBidDue, awBidOf, awBidsDue, awCloseDue, awClosesDue, awKeepLastBids, a
 const { openStore } = await import('../src/store.ts');
 const { awLotView } = await import('../src/view.ts');
 const { indexListings } = await import('../src/compare.ts');
-const { recentOf, recentSales } = await import('../src/recent.ts');
+const { pastSales, recentOf } = await import('../src/recent.ts');
 
 const END = '2027-03-02T17:00:00.000Z';
 /** A moment, in minutes from the close. */
@@ -666,15 +666,15 @@ test("Al Wataneya's last bids are recent sales of identical cars, said to be its
   const index = recentOf(store, NOW, [listing]);
   assert.equal(index.totals.results, 4, 'with a bid, closed, and a car');
   const like = { id: 1, house: 'ea' as const, make: 'TOYOTA', model: 'COROLLA', year: 2019, km: 118_000, specs: 'gcc' as const, comparable: true };
-  const r = recentSales(like, index, NOW);
-  assert.deepEqual(r?.results.map((x) => [x.house, x.id, x.price, x.atLeast, x.bids]), [
-    ['aw', 1, 26_500, undefined, 0],
-    ['aw', 5, 24_000, undefined, 0],
-    ['aw', 2, 31_000, true, 0],
+  const r = pastSales(like, index, NOW);
+  assert.deepEqual(r?.same.map((x) => [x.house, x.id, x.price, x.atLeast, x.bids, x.is]), [
+    ['aw', 1, 26_500, undefined, 0, 'waiting'],
+    ['aw', 5, 24_000, undefined, 0, 'waiting'],
+    ['aw', 2, 31_000, true, 0, 'waiting'],
   ]);
-  assert.deepEqual([r?.resultsAll, r?.low, r?.high], [3, 24_000, 31_000]);
+  assert.deepEqual([r?.all, r?.sold, r?.low, r?.high, r?.near.map((x) => x.id)], [3, 0, null, null, [7]], 'Al Wataneya has yet to approve them');
   // A car's own last bid is not a sale of a car like it; another house's car with the same number is.
-  assert.deepEqual(recentSales({ ...like, house: 'aw' }, index, NOW)?.results.map((x) => x.id), [5, 2]);
+  assert.deepEqual(pastSales({ ...like, house: 'aw' }, index, NOW)?.same.map((x) => x.id), [5, 2]);
   assert.equal(awPageOf(listed(1)).includes(guid(1)), true);
   store.close();
 });

@@ -3,9 +3,30 @@
 // collected data, or for Al Qaryah and PLC Auction from the server's estimates, with the site's own rules (lib/car.ts,
 // lib/money.ts).
 
-import { adviceOf, bidUnread, carOf, declares, hasEnd, heavyOf, isEarlyBid, keyOf, kmWhyOf, openUntil, sampleOf, type Advice, type Band, type Car, type Conf, type KmWhy, type Usual } from '../lib/car';
+import {
+  adviceOf,
+  bidUnread,
+  carOf,
+  declares,
+  hasEnd,
+  heavyOf,
+  isEarlyBid,
+  isUnsold,
+  keyOf,
+  kmWhyOf,
+  openUntil,
+  resultOf,
+  sampleOf,
+  type Advice,
+  type Band,
+  type Car,
+  type Conf,
+  type Hall,
+  type KmWhy,
+  type Result,
+  type Usual,
+} from '../lib/car';
 import { awObjOf } from './aw';
-import { endedNoBid } from '../lib/house';
 import type { Out } from '../lib/late';
 import { bandAt, marginAt, profitAt, scoreOf, type CostBasis } from '../lib/money';
 import type { ForecastUsed, NoValue, Repairs, Snapshot, SnapshotLot } from '../lib/snapshot';
@@ -54,7 +75,7 @@ export interface LiteLot {
   /** Its house declares damage that no repair price covers: those repairs are not all of them. */
   heavy?: true;
   /** Marhaba, Al Qaryah: a car of a live sale, its starting price and the highest bid placed online before it (AED, null when none). */
-  hall?: { start: number | null; prebid: number | null; bid?: number };
+  hall?: { start: number | null; prebid: number | null; bid?: number; greenBid?: number; left?: number };
   /** Al Wataneya, PLC Auction: its price is its highest bid. With none yet, no price to rate: it is marked at its max bid,
    *  the highest bid to make. */
   aw?: true;
@@ -66,8 +87,10 @@ export interface LiteLot {
   /** From when the car can have been won, as the site's car page asks it (screens/Bought.tsx, canWin): its lot or its
    *  bids close, or its live sale starts. */
   ends: number;
-  /** Al Wataneya: its sale closed without a bid, nobody won it. */
+  /** Nobody won it, and that is sure: its bids closed without any, or it is for sale again. */
   unsold?: true;
+  /** What became of it, once its sale is over, and what tells it (lib/outcome.ts); absent when nothing does. */
+  result?: Result;
   /** PLC Auction: a car the Raynlens site leaves out (Emirates Auction's own, there under that house; one at a fixed price;
    *  one whose end is not known): it cannot be noted won, nor followed. */
   apart?: true;
@@ -131,6 +154,7 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
   const index = new Map<string, number>();
   const lots: Record<string, LiteLot> = {};
   const aw: Record<string, string> = {};
+  const now = Date.now();
   for (const c of cars) {
     if (c.house === 'aw') {
       const obj = awObjOf(c.url);
@@ -143,6 +167,7 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       i = bases.push(basis) - 1;
       index.set(key, i);
     }
+    const result = resultOf(c, now);
     lots[c.id] = {
       name: c.name,
       bid: c.bid,
@@ -167,12 +192,13 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
       ...(heavyOf(c).length ? { heavy: true as const } : {}),
-      ...(c.hall ? { hall: { start: c.hall.start, prebid: c.hall.prebid, ...(c.hall.bid !== null ? { bid: c.hall.bid } : {}) } } : {}),
+      ...(c.hall ? { hall: hallIn(c.hall) } : {}),
       ...(c.tender ? { aw: true as const } : {}),
       ...(c.fixed ? { fixed: true as const } : {}),
       ...(bidUnread(c) ? { unread: true as const } : {}),
       ends: c.hall ? c.hall.at : c.endsAt,
-      ...(endedNoBid(c) ? { unsold: true as const } : {}),
+      ...(isUnsold(c, now) ? { unsold: true as const } : {}),
+      ...(result && c.house !== 'ea' ? { result } : {}),
       ...(c.house === 'pl' && (c.same || c.fixed || !hasEnd(c)) ? { apart: true as const } : {}),
       ...(c.house !== 'ea' ? { over: openUntil(c) } : {}),
       ...(c.pub?.hidden ? { pub: { band: c.pub.band, early: c.pub.early } } : {}),
@@ -180,6 +206,14 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
   }
   return { at: snap.at, sample: sampleOf(cars), bases, lots, aw };
 }
+
+const hallIn = ({ start, prebid, bid, greenBid, left }: Hall): LiteLot['hall'] => ({
+  start,
+  prebid,
+  ...(bid !== null ? { bid } : {}),
+  ...(greenBid !== null ? { greenBid } : {}),
+  ...(left !== null ? { left } : {}),
+});
 
 /** A lot's verdict at a bid. */
 export type Mark =

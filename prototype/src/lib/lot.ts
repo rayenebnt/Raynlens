@@ -2,6 +2,8 @@
 // repairs and recent sales. Pure types and constants, without the browser: the Raynlens server reads them too, with
 // the analysis of lib/car.ts (which is why these files import each other with their .ts extension).
 
+import type { Outcome } from './outcome.ts';
+
 export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' | 'rak' | 'fujairah';
 
 /**
@@ -48,10 +50,12 @@ export interface HallSale {
   /** The earlier sales the car was in and came back from, not sold, the earliest first. */
   passes?: HallPass[];
   /**
-   * UTC: when the car left Marhaba's site or its lists, for a car whose sale is over: sold or withdrawn, Marhaba does not
-   * say. Absent while its sale is to come or under way, and when it is still listed.
+   * UTC: when the car left Marhaba's site or its lists, once its turn, or its sale, was over: most likely sold (lib/outcome.ts).
+   * Absent before that, while it is still listed, and when it was `kept`.
    */
   left?: string;
+  /** Marhaba still offered it days after its turn (outcome.ts KEPT_MS): it was not sold there. */
+  kept?: true;
   /** Al Qaryah, in the extension: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
   undated?: true;
   /** UTC: when the car came up on the block, as seen in the house's live room (lib/hall-now.ts). Absent when nobody saw it there. */
@@ -269,28 +273,46 @@ export interface ResaleValue {
   wants?: string;
 }
 
-/**
- * A car like this one whose auction ended with a bid, on Emirates Auction or Al Wataneya (collector/src/recent.ts): its
- * last bid when it closed. Not a confirmed sale price: the sale stays subject to the seller's approval.
- */
+/** A car like this one whose auction is over (collector/src/recent.ts): on Emirates Auction, at Al Wataneya, or in the hall of
+ *  Marhaba or Al Qaryah when somebody followed it. */
 export interface AuctionResult {
-  /** Al Wataneya's; absent for Emirates Auction's. */
-  house?: 'aw';
+  /** Absent for Emirates Auction's. */
+  house?: 'aw' | 'mh' | 'aq';
   id: number;
   year: number;
   km: number | null;
   specs: 'gcc' | 'us' | 'imported' | null;
   accident?: true;
-  /** AED. */
-  price: number;
+  /** AED: the last bid on it; null when there was none. */
+  price: number | null;
+  /** AED: without a bid, the price it started at. */
+  start?: number;
   /** Read a few minutes before its close only: its last bid is that much or more. */
   atLeast?: true;
-  /** 0 when not known. */
+  /** 0 without any, and when not known. */
   bids: number;
-  /** UTC: when it closed. */
+  /** UTC: when it closed, or its sale in the hall started. */
   at: string;
+  /** What became of it (lib/outcome.ts). Absent when nothing tells. */
+  is?: Outcome;
   /** The same car under another name (an X-Trail beside a Rogue): the name the lot had. */
   model?: string;
+}
+
+/** The cars like a lot that went through an auction lately, each car once, at its latest result. */
+export interface PastSales {
+  /** The lot's own car, on sale before under another number, or at another house. */
+  own?: AuctionResult;
+  /** The cars identical to it (its model, a year apart at most, the same band of mileage), closest first, five at most. */
+  same: AuctionResult[];
+  /** How many there are in all; those sold, or most likely so, and those not; the lowest and highest last bids of the sold ones (AED). */
+  all: number;
+  sold: number;
+  unsold: number;
+  low: number | null;
+  high: number | null;
+  /** To make up five: the closest of its model, of other years or mileages. */
+  near: AuctionResult[];
 }
 
 /** A resale listing like the car that left the site: sold, or taken down; most likely sold when a buyer had reserved it. */
@@ -324,12 +346,9 @@ export interface UsualPrice {
   near?: AuctionResult[];
 }
 
-/** How cars like a lot sold lately: the closest of each kind (four at most), how many in all, the range of the results. */
+/** The resale listings identical to a lot that left their site lately: the closest (four at most), how many in all; and its usual
+ *  price at auction. */
 export interface RecentSales {
-  results: AuctionResult[];
-  resultsAll: number;
-  low: number | null;
-  high: number | null;
   departures: Departure[];
   departuresAll: number;
   reservedAll: number;
@@ -547,8 +566,13 @@ export interface SnapshotLot {
   same?: string;
   /** PLC Auction, in the extension: sold at a fixed price, which is its price here. No auction. */
   fixed?: true;
-  /** How cars like it sold lately; absent when none did, or when it is no running car. */
+  /** Emirates Auction, once closed: the car has been for sale again since, under another number. Its seller did not let it go. */
+  again?: true;
+  /** The resale listings like it that left their site lately, and its usual price at auction; absent without any, or when it is no
+   *  running car. */
   recent?: RecentSales;
+  /** The cars like it that went through an auction lately, sold or not. From the server, with the lot's details only. */
+  past?: PastSales;
   /**
    * From the server, to a viewer without a paid plan: what anyone may know of the car's analysis. With `hidden`, the
    * figures themselves are left out (no resale value, no comparable listing): the site shows them blurred.
@@ -603,7 +627,7 @@ export interface Snapshot {
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];
   repairPrices: RepairPrices;
-  /** The recent sales the lots are compared with, in all: auction results, and listings gone (some reserved before). */
+  /** The recent sales the lots are compared with, in all: cars whose auction is over, and listings gone (some reserved before). */
   recentTotals?: { results: number; departures: number; reserved: number; sold?: number };
   live?: LiveCursor;
   /** From the server: the car whose whole analysis everyone sees, as an example (lib/car.ts sampleOf). */

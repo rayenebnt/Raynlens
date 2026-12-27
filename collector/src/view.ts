@@ -14,12 +14,13 @@ import type { PlCar } from './plc.ts';
 import { PRICES, type RepairPrice } from './repair-prices.ts';
 import { classOf, COLLISION, REPAIRED, damageRepairs, repairsOf, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
 import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
-import type { RecentIndex, RecentSales } from './recent.ts';
+import type { PastSales, RecentIndex, RecentSales } from './recent.ts';
 import type { Report } from './report.ts';
 import { AW_NAME, awBidOf, awBody, awPageOf, isAwCar } from './wataneya.ts';
 import { eaPhotos, mediaOf } from './sheets.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
 import type { AqKept, AqRun, AwShownCar, HallCar, LotRow, MhRun, MhShownCar, PlKept, Store } from './store.ts';
+import { KEPT_MS } from '../../prototype/src/lib/outcome.ts';
 
 export { MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver };
 
@@ -65,10 +66,12 @@ export interface HallSale {
   /** The earlier sales the car was in, and came back from not sold, the earliest first. Absent when there was none. */
   passes?: HallPass[];
   /**
-   * UTC: when the car left Marhaba's site or its lists, for a car whose sale is over: sold or withdrawn, Marhaba does
-   * not say. Absent while its sale is to come or under way, and when it is still listed.
+   * UTC: when the car left Marhaba's site or its lists, once its turn, or its sale, was over: most likely sold
+   * (../../prototype/src/lib/outcome.ts). Absent before that, while it is still listed, and when it was `kept`.
    */
   left?: string;
+  /** Marhaba still offered it days after its turn (KEPT_MS): it was not sold there. */
+  kept?: true;
   /** Al Qaryah, in the extension: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
   undated?: true;
   /** UTC: when the car came up on the block, as seen in the house's live room. Absent when nobody saw it there. */
@@ -184,8 +187,13 @@ export interface SnapshotLot {
   same?: string;
   /** PLC Auction, in the extension only: sold at a fixed price, which is its price here. No auction. */
   fixed?: true;
-  /** How cars like it sold lately (recent.ts): absent when none did, or when it is no running car. */
+  /** Emirates Auction, once closed: the car has been for sale again since, under another number (recent.ts backForSale). */
+  again?: true;
+  /** How cars like it sold lately on the resale sites, and its usual price at auction without them (recent.ts): absent when none
+   *  did, or when it is no running car. */
   recent?: RecentSales;
+  /** The cars like it that went through an auction lately (recent.ts). The server gives them with the car's details alone. */
+  past?: PastSales;
 }
 
 /** The live sales to come of a house (Marhaba, Al Qaryah), with the cars each has. */
@@ -459,37 +467,52 @@ export function modelFor(
 /** The second damage most of Marhaba's cars declare, in its words, and what says that it is the main one already. */
 const MH_LIGHT_DAMAGE = 'Minor Dent/Scratches';
 const LIGHT = /\bminor\b|\bdents?\b|\bscratch/i;
-/**
- * A Marhaba car as the site reads it, without its photo; null when it is not a car, or its sale is not known. Its price
- * is its starting bid, or the highest bid placed online before the sale; its end is the start of its sale. Its repairs
- * come from the damage Marhaba declares; damage no price covers makes it not comparable with running cars.
- */
-export function mhLotView(
-  c: MhCar & { readAt?: string },
-  sale: MhSale | null,
-  index: ListingIndex,
-  passes: HallPass[] = [],
-  left: string | null = null,
-): Omit<SnapshotLot, 'photo'> | null {
+/** A Marhaba car's own facts, as the site shows them, and what the damage it declares needs; null when it is not a car. */
+export function mhFacts(c: MhCar) {
   const make = nameCase(c.make);
   const model = nameCase(c.model);
   const body = nameCase(c.body);
   const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
   if (c.type !== null && c.type !== 1) return null;
   if (!isCar({ body, title, make, model })) return null;
+  // The lists give a car's main damage alone. Most pages declare a second one, light dents nearly always: a car known by the
+  // lists only counts them too, as not declared, and its repairs come far closer to what its page would say.
+  const usual = c.listed && c.damage.length === 1 && !LIGHT.test(c.damage[0]!) ? [MH_LIGHT_DAMAGE] : [];
+  return {
+    make,
+    model,
+    year: c.year,
+    body,
+    title,
+    km: c.odometer && c.odometer > 0 && c.unit ? Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer) : null,
+    specs: mhSpecs(c.spec),
+    flags: c.damage.some((d) => COLLISION.test(d)) ? ['accident'] : [],
+    ...damageRepairs(c.damage, c.tags, { make, model, body }, usual),
+  };
+}
+
+/**
+ * A Marhaba car as the site reads it, without its photo; null when it is not a car, or its sale is not known. Its price
+ * is its starting bid, or the highest bid placed online before the sale; its end is the start of its sale. Its repairs
+ * come from the damage Marhaba declares; damage no price covers makes it not comparable with running cars. `after`: what the
+ * house says of it once its turn is over.
+ */
+export function mhLotView(
+  c: MhCar & { readAt?: string },
+  sale: MhSale | null,
+  index: ListingIndex,
+  passes: HallPass[] = [],
+  after: Pick<HallSale, 'left' | 'kept'> = {},
+): Omit<SnapshotLot, 'photo'> | null {
+  const facts = mhFacts(c);
+  if (!facts) return null;
+  const { make, model, body, title, km, specs, flags, repairs, heavy } = facts;
   // A car Marhaba has not placed in a sale yet has no time to show: it comes once it is in one.
   if (!sale) return null;
   const at = sale.startsAt ?? (c.saleTime ? dubaiAt(c.saleDay, c.saleTime) : null);
   if (!at) return null;
   const run = sale.runs[String(c.id)];
   const yard = nameCase(run?.yard ?? null);
-  const specs = mhSpecs(c.spec);
-  const km = c.odometer && c.odometer > 0 && c.unit ? Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer) : null;
-  // The lists give a car's main damage alone. Most pages declare a second one, light dents nearly always: a car known by the
-  // lists only counts them too, as not declared, and its repairs come far closer to what its page would say.
-  const usual = c.listed && c.damage.length === 1 && !LIGHT.test(c.damage[0]!) ? [MH_LIGHT_DAMAGE] : [];
-  const { repairs, heavy } = damageRepairs(c.damage, c.tags, { make, model, body }, usual);
-  const flags = c.damage.some((d) => COLLISION.test(d)) ? ['accident'] : [];
   const price = Math.max(c.startBid ?? 0, c.prebid ?? 0);
   return {
     id: c.id,
@@ -543,7 +566,7 @@ export function mhLotView(
       start: positive(c.startBid),
       prebid: positive(c.prebid),
       ...(passes.length ? { passes } : {}),
-      ...(left ? { left } : {}),
+      ...after,
     },
     declared: { damage: c.damage, state: c.tags },
   };
@@ -570,11 +593,11 @@ const DAY_MS = 86_400_000;
 
 /** What was seen of a house's cars in its halls lately (store.ts hallCars), by sale and car: "1874-12345". */
 export type SeenInHall = Map<string, HallCar>;
-export const hallSeen = (store: Pick<Store, 'hallCars'>, house: House, now: number): SeenInHall =>
-  new Map(store.hallCars(house, new Date(now - (MH_AFTER_DAYS + 2) * DAY_MS).toISOString()).map((c) => [`${c.sale}-${c.car}`, c]));
+export const hallSeen = (store: Pick<Store, 'hallCars'>, house: House, now: number, days = MH_AFTER_DAYS): SeenInHall =>
+  new Map(store.hallCars(house, new Date(now - (days + 2) * DAY_MS).toISOString()).map((c) => [`${c.sale}-${c.car}`, c]));
 
 /** How far the bids on a car went in the hall, and the light there, as far as anybody saw them. */
-const bidsSeen = (seen: Pick<HallCar, 'bid' | 'green' | 'greenBid'> | undefined): Pick<HallSale, 'bid' | 'green' | 'greenBid'> => ({
+export const bidsSeen = (seen: Pick<HallCar, 'bid' | 'green' | 'greenBid'> | undefined): Pick<HallSale, 'bid' | 'green' | 'greenBid'> => ({
   ...(seen?.bid ? { bid: seen.bid } : {}),
   ...(seen && seen.green !== null ? { green: seen.green } : {}),
   ...(seen?.greenBid ? { greenBid: seen.greenBid } : {}),
@@ -618,45 +641,82 @@ function withSeen<T extends { view: Omit<SnapshotLot, 'photo'> }>(cars: T[], see
   });
 }
 
+/** What Marhaba's cars are read from (store.ts). */
+type MhStore = Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns' | 'hallCars' | 'hallEnds'>;
+/** A Marhaba car with its sale, its earlier ones, and what is known of it once its turn there is over. */
+export interface MhAtSale {
+  car: MhShownCar;
+  sale: MhSale | null;
+  passes: HallPass[];
+  /** UTC: when its sale starts. */
+  at: string;
+  /** UTC ms: when its turn is over: as seen in the hall, else with its sale. */
+  over: number;
+  /** What the house shows of it since: it left its site or its lists, as the cars sold do, or it was still there long after. */
+  after: Pick<HallSale, 'left' | 'kept'>;
+}
+/** A reading of Marhaba's lists that misses so many cars of a sale at once, and more than this share of them, says nothing of each:
+ *  the house took the whole sale off its lists. */
+const MASS_LEAST = 5;
+const MASS_SHARE = 0.5;
+
 /**
- * Marhaba's cars the site shows at `now`, as lots without their photo. A car stays until its sale is over (seen to end in its
- * hall, else past its announced end while it may run on: mhSaleOver), the cars coming up one after another until then, and MH_AFTER_DAYS
- * more when nothing says it was sold: the site then shows its
- * sale as over and the result as not known, or that it left Marhaba's site or lists (sold or withdrawn). A car put in a
- * later sale is shown in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is not shown,
- * while one that left since stays among the others of its sale, sold or not; nor is a car of a sale held in Oman shown,
- * priced in rials.
+ * Marhaba's cars of the sales of the last `days` days, of those under way and of those to come. A car put in a later sale is
+ * in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is left out, while one that left since
+ * stays among the others of its sale; so is a car of a sale held in Oman, priced in rials. `listed`: with the run numbers of
+ * the sales' run lists.
  */
-export function mhShownLots(
-  store: Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns' | 'hallCars' | 'hallEnds'>,
-  index: ListingIndex,
-  now: number,
-): { car: MhShownCar; view: Omit<SnapshotLot, 'photo'> }[] {
-  const cars = store.mhShownCars(dubaiDay(new Date(now - (MH_AFTER_DAYS + 1) * DAY_MS)));
+export function mhAtSales(store: MhStore, now: number, days: number, listed = false): { cars: MhAtSale[]; seen: SeenInHall; ends: Map<number, string> } {
+  const cars = store.mhShownCars(dubaiDay(new Date(now - (days + 1) * DAY_MS)));
   // Each sale's run numbers: its page's first ones, and the rest from its run list, matched with the cars of that sale.
   const sales = new Map<number, MhSale>(
     store.mhSales().map((s) => {
-      if (!s.runRows.length) return [s.id, s];
-      const listed = runsOf(s.runRows, cars.filter((c) => c.saleId === s.id));
-      const fromList = Object.fromEntries([...listed].map(([id, run]) => [String(id), { run, yard: null }]));
+      if (!listed || !s.runRows.length) return [s.id, s];
+      const rows = runsOf(s.runRows, cars.filter((c) => c.saleId === s.id));
+      const fromList = Object.fromEntries([...rows].map(([id, run]) => [String(id), { run, yard: null }]));
       return [s.id, { ...s, runs: { ...fromList, ...s.runs } }];
     }),
   );
   const runs = store.mhRuns();
-  const seen = hallSeen(store, 'mh', now);
+  const seen = hallSeen(store, 'mh', now, days);
   const ends = store.hallEnds('mh');
-  const shown = cars.flatMap((c) => {
-    const sale = c.saleId === null ? null : (sales.get(c.saleId) ?? null);
+  const found = cars.flatMap((car): MhAtSale[] => {
+    const sale = car.saleId === null ? null : (sales.get(car.saleId) ?? null);
     if (sale?.abroad) return [];
     // As mhLotView counts it: the sale's start, else the car's own day and time.
-    const at = sale ? (sale.startsAt ?? (c.saleTime ? dubaiAt(c.saleDay, c.saleTime) : null)) : null;
+    const at = sale ? (sale.startsAt ?? (car.saleTime ? dubaiAt(car.saleDay, car.saleTime) : null)) : null;
     if (!at) return [];
-    if (c.goneAt && c.goneAt < at) return [];
-    const end = hallOverAt({ at, endsAt: sale?.endsAt ?? null, over: ends.get(c.saleId ?? 0) });
-    if (now - end > MH_AFTER_DAYS * DAY_MS) return [];
-    const left = now < end ? null : ([c.goneAt, c.leftAt].filter((x): x is string => x !== null).sort()[0] ?? null);
-    const view = mhLotView(c, sale, index, mhPassesOf(c, runs, sales, seen), left);
-    return view ? [{ car: c, view }] : [];
+    if (car.goneAt && car.goneAt < at) return [];
+    const end = hallOverAt({ at, endsAt: sale?.endsAt ?? null, over: ends.get(car.saleId ?? 0) });
+    if (now - end > days * DAY_MS) return [];
+    const done = seen.get(`${car.saleId}-${car.id}`)?.done;
+    const over = done ? Date.parse(done) : end;
+    const left = now < over ? null : ([car.goneAt, car.leftAt].filter((x): x is string => x !== null).sort()[0] ?? null);
+    const kept = car.listedAt !== null && Date.parse(car.listedAt) >= over + KEPT_MS;
+    return [{ car, sale, passes: mhPassesOf(car, runs, sales, seen), at, over, after: kept ? { kept } : left ? { left } : {} }];
+  });
+  // The cars of a sale that left at the same reading.
+  const together = new Map<string, number>();
+  const key = (c: MhAtSale) => `${c.car.saleId} ${c.after.left}`;
+  for (const c of found) if (c.after.left) together.set(key(c), (together.get(key(c)) ?? 0) + 1);
+  const whole = (c: MhAtSale) => {
+    const n = together.get(key(c)) ?? 0;
+    return n >= MASS_LEAST && n > (c.sale?.total ?? found.filter((x) => x.car.saleId === c.car.saleId).length) * MASS_SHARE;
+  };
+  return { cars: found.map((c) => (c.after.left && whole(c) ? { ...c, after: {} } : c)), seen, ends };
+}
+
+/**
+ * Marhaba's cars the site shows at `now`, as lots without their photo. A car stays until its sale is over (seen to end in its
+ * hall, else past its announced end while it may run on: mhSaleOver), the cars coming up one after another until then, and
+ * MH_AFTER_DAYS more, unless it is put in a later sale: the site then says what became of it, as far as its hall and
+ * Marhaba's lists tell (outcome.ts).
+ */
+export function mhShownLots(store: MhStore, index: ListingIndex, now: number): { car: MhShownCar; view: Omit<SnapshotLot, 'photo'> }[] {
+  const { cars, seen, ends } = mhAtSales(store, now, MH_AFTER_DAYS, true);
+  const shown = cars.flatMap(({ car, sale, passes, after }) => {
+    const view = mhLotView(car, sale, index, passes, after);
+    return view ? [{ car, view }] : [];
   });
   return withSeen(shown, seen, ends);
 }
@@ -694,9 +754,32 @@ export const DOC_FEE = 'Document fees apply (amount not published)';
 /** Where the start of a sale stands when it is not known (HallSale undated): the car then stays on sale. */
 const UNDATED_MS = 30 * 86_400_000;
 /** A sale of Al Qaryah by its day in Dubai: it holds one a day at most, and gives them no number. 20261223. */
-const aqSaleId = (at: string): number => Number(dubaiDay(new Date(at)).replaceAll('-', ''));
+export const aqSaleId = (at: string): number => Number(dubaiDay(new Date(at)).replaceAll('-', ''));
 /** UTC ms: when its sale that starts then is over, `ends` as its hall says (store.ts hallEnds). */
 export const aqOverAt = (at: string, ends: Map<number, string>): number => hallOverAt({ at, endsAt: null, over: ends.get(aqSaleId(at)) });
+
+/** A car of Al Qaryah's own facts, as the site shows them, and what the damage its page declares needs (none known from a card
+ *  alone); null when it is not a car. */
+export function aqFacts(c: AqCar) {
+  const make = nameCase(c.make);
+  const model = nameCase(c.model);
+  const body = nameCase(c.body);
+  const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
+  if (!isCar({ body, title, make, model })) return null;
+  const declared = c.damage ? damageRepairs(c.damage, c.state, { make, model, body }) : null;
+  return {
+    make,
+    model,
+    year: c.year,
+    body,
+    title,
+    km: c.odometer && c.unit ? Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer) : null,
+    // Damage repaired already ("REPAIRED IN UAE") is no repair to count, but the car's history all the same.
+    flags: c.damage?.some((d) => COLLISION.test(d) || REPAIRED.test(d)) ? ['accident'] : [],
+    repairs: declared?.repairs ?? null,
+    heavy: declared?.heavy ?? [],
+  };
+}
 
 /**
  * A car of Al Qaryah as the extension read it, valued as Marhaba's are; null when it is not a car. Its price is its starting
@@ -714,18 +797,11 @@ export function aqLotView(
   now = new Date(),
   passes: HallPass[] = [],
 ): Omit<SnapshotLot, 'photo'> | null {
-  const make = nameCase(c.make);
-  const model = nameCase(c.model);
-  const body = nameCase(c.body);
-  const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
-  if (!isCar({ body, title, make, model })) return null;
-  const km = c.odometer && c.unit ? Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer) : null;
+  const facts = aqFacts(c);
+  if (!facts) return null;
+  const { make, model, body, title, km, flags, heavy } = facts;
   const valuedAs = c.unit === 'mi' ? ('imported' as const) : null;
-  const declared = c.damage ? damageRepairs(c.damage, c.state, { make, model, body }) : null;
-  const repairs = declared?.repairs ?? typicalOf(book.typical, { make, model, body, year: c.year }, now.getUTCFullYear());
-  const heavy = declared?.heavy ?? [];
-  // Damage repaired already ("REPAIRED IN UAE") is no repair to count, but the car's history all the same.
-  const flags = c.damage?.some((d) => COLLISION.test(d) || REPAIRED.test(d)) ? ['accident'] : [];
+  const repairs = facts.repairs ?? typicalOf(book.typical, facts, now.getUTCFullYear());
   const price = Math.max(c.start ?? 0, c.prebid ?? 0);
   const at = c.sale?.at ?? new Date(now.getTime() + UNDATED_MS).toISOString();
   const place = c.sale?.place ?? null;

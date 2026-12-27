@@ -22,10 +22,12 @@ import {
 } from './money.ts';
 import { lightOf, type LightLot, type LightRepairs, type LightValue } from './light.ts';
 import { byPages } from './lot.ts';
-import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, SnapshotLot, ValueNote } from './lot.ts';
+import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PastSales, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, SnapshotLot, ValueNote } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
+import { asksSeller, isOpening, outcomeOf, type Result } from './outcome.ts';
 
 export type { House } from './lot.ts';
+export { isOpening, isSold, type Outcome, type OutcomeWhy, type Result } from './outcome.ts';
 
 export type Conf = Confidence;
 /** GCC, imported from the US, imported from elsewhere, or not said by the site. */
@@ -76,11 +78,11 @@ export interface Hall {
   prebid: number | null;
   /** The earlier sales the car was in and came back from, not sold, the earliest first. */
   passes: HallTurn[];
-  /**
-   * Once its sale is over: when the car left Marhaba's site or its lists, sold or withdrawn (Marhaba does not say which).
-   * Null while it is still listed: its result is not known yet.
-   */
+  /** Once its turn or its sale is over: when the car left Marhaba's site or its lists, most likely sold (outcome.ts). Null while it is
+   *  still listed. */
   left: number | null;
+  /** Marhaba still offered it days after its turn. */
+  kept: boolean;
   /** The start is not known (Al Qaryah: a car read on its card, in a list): `at` is then some weeks away, never shown. */
   undated: boolean;
   /** When the car came up on the block, and since when its turn is over, as seen in the live room (lib/lot.ts); else null. */
@@ -98,12 +100,6 @@ export interface Hall {
   /** When the sale was seen to end in its hall, or until when it was seen to go on at least; null otherwise. */
   over: number | null;
 }
-
-/** Marhaba opens a car of its hall at the starting price it announced for it, at this one without any; its bids go up by it (AED). */
-const MH_STEP = 500;
-/** That amount in the hall is the price the car was opened at, `start` being the one announced for that sale: nobody has bid. */
-export const isOpening = (house: House, bid: number | null, start: number | null): boolean =>
-  house === 'mh' && bid !== null && (bid <= MH_STEP || (start !== null && bid >= start && bid < start + MH_STEP));
 
 /** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight. */
 export const HALL_HOURS = 8;
@@ -152,6 +148,8 @@ export interface Car {
   same: string | null;
   /** Sold at a fixed price, without an auction (PLC Auction, in the extension): its bid is that price. */
   fixed: boolean;
+  /** Emirates Auction, once closed: it has been for sale again since, under another number. */
+  again: boolean;
   /** The damage and the state the house declares, as written (Marhaba, Al Qaryah, PLC Auction). */
   declared: { damage: string[]; state: string[] } | null;
   /** Make and model: "Toyota Land Cruiser". */
@@ -255,8 +253,10 @@ export interface CarDetails {
   comps: Comp[];
   /** More ads of its model would give it a value, or a surer one: that model, as the sites of the UAE name it. */
   wants: string | null;
-  /** How cars like it sold lately: at auction, and on the resale sites. Null when none did, or for a car that does not run. */
+  /** The resale listings like it that left their site lately. Null when none did, or for a car that does not run. */
   recent: RecentSales | null;
+  /** The cars like it that went through an auction lately, sold or not. Null likewise. */
+  past: PastSales | null;
 }
 
 /** The value of a car that waits for a price: a car of a live sale, or an Al Wataneya vehicle with no bid yet. */
@@ -378,6 +378,7 @@ function hallOf(l: LightLot): Hall | null {
     prebid: s.prebid ?? null,
     passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start, bid: p.bid ?? null, green: p.green ?? null, greenBid: p.greenBid ?? null })),
     left: s.left ? Date.parse(s.left) : null,
+    kept: s.kept === true,
     undated: s.undated === true,
     up: s.up ? Date.parse(s.up) : null,
     done: s.done ? Date.parse(s.done) : null,
@@ -388,21 +389,39 @@ function hallOf(l: LightLot): Hall | null {
   };
 }
 
-/**
- * How the turn of a car in the hall ended, as far as its room showed it:
- *   none   nobody bid
- *   green  the light was green: the highest bid wins it
- *   red    it was not: the seller has yet to accept the last bid
- * Null before that, and when nobody saw it. It never says that the car was sold, which the house does not tell.
- */
-export type HallEnd = 'none' | 'green' | 'red';
-export function hallEndOf(c: Pick<Car, 'house' | 'hall'>, now: number): HallEnd | null {
-  const h = c.hall;
-  return h && afterSale(h, now) ? endOf(c.house, h) : null;
+/** What became of a car once its turn in the hall, its lot or its bids are over (outcome.ts): sold, not sold, or waiting for its
+ *  seller. Null before that, and when nothing tells. */
+export function resultOf(
+  c: Pick<Car, 'house' | 'hall' | 'tender' | 'endsAt' | 'bid' | 'bids' | 'atMax' | 'fixed' | 'conditions' | 'detailed' | 'again'>,
+  now: number,
+): Result | null {
+  const { house, hall: h, tender } = c;
+  if (h) return afterSale(h, now) ? turnResult(house, h, h.done ?? hallOver(h), now) : null;
+  if (c.fixed || now < c.endsAt) return null;
+  // Read before the close only, no bid does not mean that none came.
+  if (tender) {
+    const bid = !c.atMax && c.bid > 0;
+    return outcomeOf({ house, over: c.endsAt, bid, none: !bid && tender.bidAt !== null && tender.bidAt >= c.endsAt }, now);
+  }
+  return outcomeOf({ house, over: c.endsAt, bid: c.bids > 0, none: !c.bids, firm: c.detailed && !asksSeller(c.conditions), again: c.again }, now);
 }
-/** The same, by what its room showed last. */
-export const endOf = (house: House, h: Pick<Hall, 'bid' | 'green' | 'start'>): HallEnd | null =>
-  !h.green && isOpening(house, h.bid, h.start) ? 'none' : h.green === null ? null : h.green ? 'green' : 'red';
+/** The same for a turn in the hall, over since `over` (ms), by what its room showed of it, and Marhaba's lists since. */
+export const turnResult = (house: House, h: Pick<Hall, 'bid' | 'green' | 'start'> & Partial<Pick<Hall, 'left' | 'kept'>>, over: number, now: number): Result | null =>
+  outcomeOf(
+    { house, over, bid: h.bid !== null, none: isOpening(house, h.bid, h.start), green: h.green, left: !!h.left, kept: h.kept === true },
+    now,
+  );
+/** Not sold, and that is sure: nobody bid online, or it is for sale again. A room followed now and then may have missed a bid. */
+export function isUnsold(c: Parameters<typeof resultOf>[0], now: number): boolean {
+  const r = resultOf(c, now);
+  return r?.is === 'unsold' && !(c.hall && r.why === 'noBid');
+}
+/** The last bid seen on such a car (AED); null when nobody bid, as far as its room or its page tells, and when nobody saw it. */
+export function lastBidOf(c: Pick<Car, 'house' | 'hall' | 'bid' | 'bids' | 'tender' | 'atMax'>): number | null {
+  const h = c.hall;
+  if (h) return h.bid === null || isOpening(c.house, h.bid, h.start) || (c.house === 'aq' && h.start !== null && h.bid <= h.start && !h.green) ? null : h.bid;
+  return !c.atMax && c.bid > 0 && (c.tender || c.bids > 0) ? c.bid : null;
+}
 
 /**
  * How far a car went in the hall at an earlier sale, as its room showed it:
@@ -513,6 +532,7 @@ export function detailsOf(l: SnapshotLot): CarDetails {
     ...(l.pub?.hidden ? { ...standInRange(standInPrice(priceOf(l))), comps: [] } : { low: low ?? value, high: high ?? value, comps }),
     wants: wants ? makeModel(l.make ?? '', wants).model : null,
     recent: l.recent ?? null,
+    past: l.past ?? null,
   };
 }
 
@@ -553,6 +573,7 @@ export function carFrom(l: LightLot, sheets: PhotoSheets): Car {
     from: l.from ?? null,
     same: l.same ?? null,
     fixed: l.fixed === true,
+    again: l.again === true,
     declared: l.declared ?? null,
     name,
     title: l.title,
@@ -820,9 +841,6 @@ export function sayOf(
 /** Said by the verdict on the car page and in the side panel: not repeated among the attention points. */
 export const SAID_ABOVE: ReadonlySet<WatchKey> = new Set(['over', 'early', 'conf']);
 
-/** The seller has yet to accept the highest bid of the car once it closes, says its page. */
-const asksSeller = (c: Pick<Car, 'conditions'>) => c.conditions.some((x) => /provider'?s approval/i.test(x));
-
 /**
  * What it takes to win the car, by the rule of its house, while it can be bid on:
  *   ea      the highest bid at the close, once the seller accepts it; eaSure: this lot's page asks for no such approval
@@ -832,7 +850,7 @@ const asksSeller = (c: Pick<Car, 'conditions'>) => c.conditions.some((x) => /pro
  */
 export type WinKey = 'ea' | 'eaSure' | 'hall' | 'aw';
 export function winKeyOf(c: Pick<Car, 'house' | 'conditions' | 'detailed'>): WinKey | null {
-  if (c.house === 'ea') return c.detailed && !asksSeller(c) ? 'eaSure' : 'ea';
+  if (c.house === 'ea') return c.detailed && !asksSeller(c.conditions) ? 'eaSure' : 'ea';
   return c.house === 'pl' ? null : c.house === 'aw' ? 'aw' : 'hall';
 }
 
@@ -898,7 +916,7 @@ export function watchOuts(c: Car): Watch[] {
   if (c.repairs?.basis !== 'report') out.push({ key: 'noReport', level: 'fair' });
   if (c.km === null) out.push({ key: 'kmUnknown', level: 'fair' });
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
-  if (asksSeller(c)) out.push({ key: 'approval', level: 'fair' });
+  if (asksSeller(c.conditions)) out.push({ key: 'approval', level: 'fair' });
   if (c.conditions.some((x) => /company recovery/i.test(x))) out.push({ key: 'recovery', level: 'fair' });
   // A car of a live sale waiting in a yard abroad: its transport home and its customs are not counted.
   if (c.hall && c.yard && /\boman\b/i.test(c.yard)) out.push({ key: 'abroad', level: 'fair' });

@@ -161,7 +161,7 @@ test('for the site, the lots light: the same cars, without what their own pages 
 
 test('the details of a car: its lot whole, asked for without an address that names it', async () => {
   const ask = (body: string) => fetch(`${base}/api/details`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
-  const whole = JSON.parse(JSON.stringify(feed.lot('2')));
+  const whole = JSON.parse(JSON.stringify(feed.whole('2')));
   const res = await ask(JSON.stringify({ ids: ['2', 'mh-2', '99999'] }));
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('cache-control'), 'no-store');

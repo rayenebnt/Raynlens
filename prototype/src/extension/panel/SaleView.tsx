@@ -12,9 +12,10 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
 import { carOnBlock, inLane, laneIn, lanesOf, type Lane } from '../../lib/block';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
-import { ALL_CARS, atMaxBid, carAt, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, stopAt, type Car } from '../../lib/data';
+import { ALL_CARS, atMaxBid, carAt, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, lastBidOf, resultOf, stopAt, turnResult, type Car } from '../../lib/data';
 import { blockId, lanesNow, otherName, pauseNow, useHalls, type HallNow, type HallPause, type Halls } from '../../lib/halls';
 import { houseShort, pastEndText } from '../../lib/house';
+import type { Fmt, T } from '../../lib/i18n';
 import type { House } from '../../lib/snapshot';
 import { useEvery } from '../../lib/time';
 import { BandChip, BidNow, Icon, SpecsTag, VerdictTag } from '../../components/bits';
@@ -24,7 +25,7 @@ import { Locked } from '../../components/lock';
 import { LanePicks, type LanePick } from '../../screens/HallLanes';
 import { HallLight } from '../../screens/HallLight';
 import { PauseNote } from '../../screens/HallPause';
-import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles } from '../../screens/Run';
+import { JUST_MS, LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles } from '../../screens/Run';
 import type { Block } from '../messages';
 import { openRoom } from '../notes';
 import type { HallHouse } from '../remind';
@@ -394,6 +395,7 @@ export function SaleView({
   const rows = ordered.filter((c) => inTab(c, tab));
   const aside = loose.filter((c) => inTab(c, tab));
   const noRun = cars.filter(standing.unknown).length;
+  const just = justPast(cars, standing, now);
   const house = all[0]!.house;
 
   return (
@@ -440,6 +442,7 @@ export function SaleView({
       {several && <LanePicks lanes={stands.map((x) => pickOf(x, sees))} on={stand.lane!} onPick={setPicked} />}
       {pause && <PauseNote pause={pause} />}
 
+      {just && <Just car={just} />}
       {other ? (
         <Elsewhere block={other} house={house} paused={!!pause} />
       ) : current ? (
@@ -517,6 +520,38 @@ export function SaleView({
         )}
         {noRun > 0 && tab === 'all' && <p className="xp-sub">{t('x.sNoRun', { n: noRun })}</p>}
       </section>
+    </section>
+  );
+}
+
+/** The last of these cars seen on the block before the one there now, for as long as it can be said to have just come up. */
+const justPast = (cars: Car[], standing: Standing, now: number): Car | null =>
+  cars
+    .filter((c) => standing.past(c) && c.hall?.up != null && now - (c.hall.done ?? c.hall.up) < JUST_MS)
+    .reduce<Car | null>((last, c) => (last && last.hall!.up! >= c.hall!.up! ? last : c), null);
+
+/** What became of a car once another one is on the block, a few seconds before the server has settled its turn too. */
+const endOf = (car: Car, now = Date.now()) => resultOf(car, now) ?? (car.hall?.up != null ? turnResult(car.house, car.hall, car.hall.up, now) : null);
+
+/** The last bid seen on a car whose turn is over, or that nobody bid; null when nobody saw it. */
+function lastText(car: Car, t: T, f: Fmt): string | null {
+  const bid = lastBidOf(car);
+  return bid !== null ? f.aed(bid) : endOf(car)?.why === 'noBid' ? t('oc.noBid') : null;
+}
+
+/** Above the car on the block, the one that came up just before it: the last bid seen on it, and what became of it (lib/outcome.ts). */
+function Just({ car }: { car: Car }) {
+  const { t, f } = useApp();
+  const is = endOf(car)?.is;
+  return (
+    <section className="xs-just" aria-labelledby="xs-just-t">
+      <h2 className="lbl" id="xs-just-t">
+        {t('oc.just')}
+      </h2>
+      <p className="xs-just__c num">
+        <b>{car.name}</b> {[car.year, lastText(car, t, f)].filter((x) => x !== null).join(' · ')}
+      </p>
+      {is ? <VerdictTag car={car} end={is} max={false} /> : <small>{t('oc.unknown')}</small>}
     </section>
   );
 }
@@ -786,7 +821,7 @@ function Amount({ car, amount, onType }: { car: Car; amount: number | null; onTy
 
 /** Without `onPick`, a car whose lane is not known yet: the mark of no lane can go to it. */
 function Row({ car, current, past, sees, onPick }: { car: Car; current: boolean; past: boolean; sees: Sees; onPick?(): void }) {
-  const { t, watched, toggleWatch } = useApp();
+  const { t, f, watched, toggleWatch } = useApp();
   const on = watched.has(car.id);
   const run = runOf(car);
   return (
@@ -797,10 +832,10 @@ function Row({ car, current, past, sees, onPick }: { car: Car; current: boolean;
           <span className="xs-row__main">
             <b>{car.name}</b>
             <small className="num">
-              {[car.year, past ? t('x.sPast') : null, current ? t('x.sBlock') : null].filter((x) => x !== null).join(' · ')}
+              {[car.year, past ? (lastText(car, t, f) ?? t('x.sPast')) : null, current ? t('x.sBlock') : null].filter((x) => x !== null).join(' · ')}
             </small>
           </span>
-          <VerdictTag car={car} />
+          <VerdictTag car={car} end={past ? endOf(car)?.is : null} />
         </button>
       </Locked>
       <button

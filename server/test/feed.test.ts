@@ -370,23 +370,27 @@ test("an Al Wataneya car's last bid, once read, is its price, and a recent sale 
   const events: FeedEvent[] = [];
   feed.subscribe((e) => events.push(e));
   const car = (lot: number) => feed.snapshot().lots.find((l) => l.id === lot);
-  assert.equal(car(900_000_000_002)?.recent, undefined);
+  // The cars like it that went through an auction come with its details, not with the sale's cars.
+  const past = () => feed.whole('aw-900000000002')?.past?.same.map((r) => [r.house, r.price, r.atLeast, r.is]);
+  assert.equal(past(), undefined);
 
   // Read in its last minutes, then after its close.
   store.saveAwResult(900_000_000_001, END, 7_500, '2026-12-21T12:57:00.000Z', false);
   at = '2026-12-21T13:00:30.000Z';
   feed.refresh();
   assert.deepEqual([car(900_000_000_001)?.price, car(900_000_000_001)?.status], [7_500, 'closed']);
-  assert.deepEqual(car(900_000_000_002)?.recent?.results.map((r) => [r.house, r.price, r.atLeast]), [['aw', 7_500, true]]);
+  assert.deepEqual(past(), [['aw', 7_500, true, 'waiting']]);
   store.saveAwResult(900_000_000_001, END, 7_900, '2026-12-21T13:01:00.000Z', true);
   at = '2026-12-21T13:01:00.000Z';
   feed.refresh();
   const last = events.at(-1)?.change;
   assert.ok(last?.type === 'lots');
-  assert.deepEqual(last.lots.map((l) => l.id).sort(), [900_000_000_001, 900_000_000_002], 'both go out');
+  assert.deepEqual(last.lots.map((l) => l.id), [900_000_000_001], 'the one like it does not go out for that');
+  assert.equal(car(900_000_000_002)?.past, undefined);
   assert.deepEqual([car(900_000_000_001)?.price, car(900_000_000_001)?.tender?.bidAt], [7_900, '2026-12-21T13:01:00.000Z']);
-  assert.deepEqual(car(900_000_000_002)?.recent?.results.map((r) => [r.house, r.price, r.atLeast]), [['aw', 7_900, undefined]]);
-  assert.equal(car(900_000_000_001)?.recent, undefined, 'its own last bid is no sale of a car like it');
+  assert.deepEqual(past(), [['aw', 7_900, undefined, 'waiting']]);
+  assert.equal(feed.whole('aw-900000000001')?.past, undefined, 'its own last bid is no sale of a car like it');
+  assert.equal(feed.whole('aw-900000000009'), undefined);
   assert.equal(feed.snapshot().recentTotals?.results, 1);
   store.close();
 });

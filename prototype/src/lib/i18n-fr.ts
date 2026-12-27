@@ -23,6 +23,7 @@ import { FR_FORECAST } from './i18n-fr-forecast';
 import { FR_RM } from './i18n-fr-remind';
 import { FR_AD } from './i18n-fr-ads';
 import { FR_GA } from './i18n-fr-gather';
+import { FR_OUTCOME } from './i18n-fr-outcome';
 import type { Key } from './i18n';
 import { frenchText } from './lang';
 
@@ -51,6 +52,7 @@ const texts: Record<Key, string> = {
   ...FR_RM,
   ...FR_AD,
   ...FR_GA,
+  ...FR_OUTCOME,
 };
 
 export const FR = Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, frenchText(v)])) as Record<Key, string>;

@@ -17,7 +17,7 @@ import { dubaiDay } from './marhaba.ts';
 import { photoAt } from './normalize.ts';
 import { aqPhotoName, awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
-import { recentOf, withRecent } from './recent.ts';
+import { recentOf, withPast, withRecent } from './recent.ts';
 import { openStore } from './store.ts';
 import type { LotRow } from './store.ts';
 import { lastFollowedSale, tapeOf } from './tape.ts';
@@ -151,7 +151,10 @@ async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>
 
 // How cars identical to each lot sold lately: auctions that ended with a bid, resale listings that left their site.
 const recentIndex = recentOf(store, new Date(now), listings);
-const base: Omit<SnapshotLot, 'photo'>[] = [...viewed, ...mhViewed, ...awViewed, ...aqViewed, ...plViewed].map((x) => withRecent(x.view, recentIndex));
+// The server gives the cars that went through an auction when a page asks for them; a data file has them all.
+const base: Omit<SnapshotLot, 'photo'>[] = [...viewed, ...mhViewed, ...awViewed, ...aqViewed, ...plViewed].map((x) =>
+  withPast(withRecent(x.view, recentIndex), recentIndex, 'row' in x ? x.row.image : null, new Date(now)),
+);
 const cache = join(dirname(config.dbPath), 'photos');
 mkdirSync(cache, { recursive: true });
 /** An Emirates Auction lot's photo: its first front view, never a photo of its VIN (eaPhotos). */
@@ -273,8 +276,8 @@ for (const [house, list] of [
 }
 const { totals } = recentIndex;
 console.log(
-  `recent sales: ${totals.results} Emirates Auction lots followed to their end, ${totals.departures} resale listings gone ` +
-    `(${totals.reserved} reserved before, ${totals.sold} marked sold) · ${lots.filter((l) => l.recent?.resultsAll).length} lots with auction results, ` +
+  `recent sales: ${totals.results} cars whose auction was followed to its end, ${totals.departures} resale listings gone ` +
+    `(${totals.reserved} reserved before, ${totals.sold} marked sold) · ${lots.filter((l) => l.past).length} lots with cars like them seen at auction, ` +
     `${lots.filter((l) => l.recent?.departuresAll).length} with resale departures`,
 );
 const fromReport = lots.filter((l) => l.repairs?.basis === 'report');
