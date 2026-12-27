@@ -9,9 +9,9 @@ import { AQ_CALENDAR, AQ_CARS, AQ_PAGES, isAqCalendar, isAqList, isAqRoom } from
 import { feedsHalls } from './dev';
 import { AUTO_KEY, DEV_KEY, HALLS_OFF_KEY, OPENED_KEY, readLang, SALES_KEY, VISITS_KEY } from './keep';
 import { isMhRoom, MH_PAGES } from './mh';
-import { clearNotes, openRoom, openTab, readHalls, readSales, showNote } from './notes';
+import { clearNotes, openRoom, openTab, readHalls, readSales, roomOf, showNote } from './notes';
 import {
-  autoOf, heardIn, houseOf, loadedAgain, NO_AUTO, noteOfWrong, NOTHING_OPENED, planOf, tabFor, visited, visitsOf,
+  autoOf, closedIn, HEARD_MS, heardIn, houseOf, loadedAgain, NO_AUTO, noteOfWrong, NOTHING_OPENED, planOf, tabFor, visited, visitsOf,
   type Auto, type Opened, type OwnTab, type Page, type Seen, type Shown, type Spot, type Warning, type Wrong,
 } from './opening';
 import { saleKey, salesOf, type HallHouse } from './remind';
@@ -92,14 +92,15 @@ async function drawing(auto: Auto): Promise<void> {
   if (matches.length) await chrome.scripting.registerContentScripts([{ id: DRAW, matches, js: ['draw.js'], runAt: 'document_start', world: 'MAIN', persistAcrossSessions: false }]);
 }
 
-/** Opens a page in a tab aside, without a sound; its number, null when the browser does not. */
-async function openAside(url: string): Promise<number | null> {
+/** Opens a page in a tab aside, without a sound, or in `front` of the reader; its number, null when the browser does not. */
+async function openPage(url: string, front = false): Promise<number | null> {
   // The browser may have no window open: one is made, out of the way.
   const tab =
-    (await chrome.tabs.create({ url: 'about:blank', active: false }).catch(() => null)) ??
-    (await chrome.windows.create({ url: 'about:blank', state: 'minimized' }).catch(() => null))?.tabs?.[0];
+    (await chrome.tabs.create({ url: 'about:blank', active: front }).catch(() => null)) ??
+    (await chrome.windows.create({ url: 'about:blank', ...(front ? { focused: true } : { state: 'minimized' as const }) }).catch(() => null))?.tabs?.[0];
   if (tab?.id === undefined) return null;
-  await chrome.tabs.update(tab.id, { url, autoDiscardable: false, muted: true });
+  await chrome.tabs.update(tab.id, { url, autoDiscardable: false, muted: !front });
+  if (front) await chrome.windows.update(tab.windowId, { focused: true });
   return tab.id;
 }
 
@@ -137,7 +138,7 @@ async function look(): Promise<void> {
   opened = {
     ...opened,
     tabs: opened.tabs.filter((t) => seen.has(t.tab) && !done.includes(t.tab)).map((t) => (plan.load.includes(t.tab) ? loadedAgain(t, now) : t)),
-    left: opened.left.filter((sale) => !listed || sales.some((s) => saleKey(s) === sale)),
+    left: Object.fromEntries(Object.entries(opened.left).filter(([sale]) => !plan.resumed.includes(sale) && (!listed || sales.some((s) => saleKey(s) === sale)))),
     wrong: { ...Object.fromEntries(Object.entries(opened.wrong).filter(([sale]) => !plan.fine.includes(sale))), ...Object.fromEntries(plan.warn.map((w): [string, Wrong] => [w.sale, w.why])) },
   };
   await keep(opened);
@@ -149,7 +150,7 @@ async function look(): Promise<void> {
     await chrome.tabs.update(id, { url: addressOf(page, roomFor(page.sale)) }).catch(() => {});
   }
   for (const page of plan.open) {
-    const tab = await openAside(addressOf(page, roomFor(page.sale)));
+    const tab = await openPage(addressOf(page, roomFor(page.sale)));
     if (tab === null) continue;
     opened = { ...opened, tabs: [...opened.tabs, tabFor(page, tab, now)] };
     await keep(opened);
@@ -162,7 +163,7 @@ async function look(): Promise<void> {
 async function stop(was: Opened): Promise<void> {
   await chrome.alarms.clear(ALARM);
   chrome.power.releaseKeepAwake();
-  if (was.left.length || Object.keys(was.wrong).length) await keep(NOTHING_OPENED);
+  if (Object.keys({ ...was.left, ...was.wrong }).length) await keep(NOTHING_OPENED);
   await clearNotes((id) => id.startsWith(NOTE));
 }
 
@@ -181,15 +182,20 @@ const change = (tabId: number, news: (opened: Opened) => Opened) =>
 const changeTab = (tabId: number, news: (t: OwnTab) => OwnTab) =>
   change(tabId, (o) => ({ ...o, tabs: o.tabs.map((t) => (t.tab === tabId ? news(t) : t)) }));
 
+/** What each tab showed last, and when: those of the reader among them. Started again, the worker hears of them all within half a minute. */
+const heard = new Map<number, { rooms: Shown[]; at: number }>();
 /** The server took what the room in this tab shows: of these sales. */
 export function roomHeard(tabId: number, rooms: Shown[]): void {
+  const now = Date.now();
+  heard.set(tabId, { rooms, at: now });
   change(tabId, (o) => {
-    const tabs = heardIn(o.tabs, tabId, rooms, Date.now());
+    const theirs = [...heard].flatMap(([tab, h]) => (now - h.at < HEARD_MS && !o.tabs.some((t) => t.tab === tab) ? h.rooms : []));
+    const tabs = heardIn(o.tabs, tabId, rooms, now, theirs);
     return tabs === o.tabs ? o : { ...o, tabs };
   });
 }
 /** The page of a room says that no sale is live. */
-export const roomQuiet = (tabId: number): void => changeTab(tabId, (t) => ({ ...t, quiet: true }));
+export const roomQuiet = (tabId: number): void => changeTab(tabId, (t) => ({ ...t, quiet: 'all' }));
 /** A page of Al Qaryah was read: the list of a sale, or the calendar. */
 export const pageRead = (tabId: number): void => changeTab(tabId, (t) => (t.purpose === 'room' ? t : { ...t, heard: Date.now() }));
 
@@ -206,6 +212,20 @@ const lookedAt = () =>
     changeTab(front.id, (t) => ({ ...t, looked: Date.now() }));
   });
 
+/** The room of a sale whose tab the reader had closed, open again at their click: in front of them, and one of its own again. */
+export const reopen = (sale: string): void =>
+  void inTurn(async () => {
+    const { tabs, left, wrong } = await read();
+    // Asked for twice, or followed again meanwhile.
+    if (wrong[sale] !== 'closed') return seeSale(sale);
+    const page: Page = { purpose: 'room', house: houseOf(sale), sale, lane: null };
+    const tab = await openPage(addressOf(page, await roomOf(sale)), true);
+    if (tab === null) return;
+    const others = <V>(of: Record<string, V>) => Object.fromEntries(Object.entries(of).filter(([key]) => key !== sale));
+    await keep({ tabs: [...tabs, tabFor(page, tab, Date.now())], left: others(left), wrong: others(wrong) });
+    await clearNotes((id) => id === `${NOTE}${sale}`);
+  });
+
 /** At the reader's click on what is wrong with a sale: its tab, in front; else the page to open themselves. */
 export async function seeSale(sale: string): Promise<void> {
   const { tabs, wrong } = await read();
@@ -218,7 +238,9 @@ export async function seeSale(sale: string): Promise<void> {
 async function go(note: string): Promise<void> {
   if (!note.startsWith(NOTE)) return;
   void chrome.notifications.clear(note);
-  await seeSale(note.slice(NOTE.length));
+  const sale = note.slice(NOTE.length);
+  if ((await read()).wrong[sale] === 'closed') return reopen(sale);
+  await seeSale(sale);
 }
 
 /** In the worker, as it starts. */
@@ -231,13 +253,11 @@ export function startOpener(): void {
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && [AUTO_KEY, DEV_KEY, HALLS_OFF_KEY].some((key) => key in changes)) lookSoon();
   });
-  // The reader closes the tab of a room: they do not want it. One the plan closes is no longer among them by then.
-  chrome.tabs.onRemoved.addListener((id) =>
-    change(id, (o) => {
-      const gone = o.tabs.find((t) => t.tab === id)!;
-      return { ...o, tabs: o.tabs.filter((t) => t !== gone), left: gone.purpose === 'room' ? [...o.left, gone.sale] : o.left };
-    }),
-  );
+  // One the plan closes is no longer among them by then.
+  chrome.tabs.onRemoved.addListener((id) => {
+    heard.delete(id);
+    change(id, (o) => closedIn(o, id, Date.now()));
+  });
   chrome.tabs.onActivated.addListener(lookedAt);
   chrome.windows.onFocusChanged.addListener(lookedAt);
   chrome.notifications.onClicked.addListener((id) => void go(id).catch(() => {}));

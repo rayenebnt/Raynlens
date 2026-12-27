@@ -18,7 +18,7 @@ export const FR_DV: Record<DvKey, string> = {
   'dv.auto': 'Ouverture automatique',
   'dv.autoD': "À l'heure de chaque vente, la salle s'ouvre toute seule dans un onglet en arrière-plan, qui se ferme à la fin.",
   'dv.autoAq': 'Avec la liste de ses voitures, avant la vente.',
-  'dv.autoOn': "Laissez l'ordinateur allumé, le navigateur ouvert et votre compte connecté sur leur site.",
+  'dv.autoOn': "Laissez l'ordinateur allumé, le navigateur ouvert et votre compte connecté sur leur site. Ne fermez pas cet onglet pendant la vente.",
   'dv.autoWait': 'Salle ouverte, en attente de la vente : {rooms}',
   'dv.cal': "Ventes d'Al Qaryah",
   'dv.calD': "Ouvrez leur calendrier : les ventes annoncées s'ajoutent toutes seules au site.",

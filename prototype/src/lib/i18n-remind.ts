@@ -31,6 +31,9 @@ export const EN_RM = {
   'op.refused': 'The site turns the page down. Open the room yourself.',
   'op.unknown': 'Its address is not known yet. Open the room yourself.',
   'op.see': 'See the tab',
+  'op.closedT': '{house}: live room closed',
+  'op.closed': 'Its tab was closed: Raynlens no longer follows this sale.',
+  'op.reopen': 'Open it again',
   'op.carsT': '{house}: cars missing',
   'op.cars': 'Raynlens has none of the cars of this sale. Open their list on the site.',
   // the side panel

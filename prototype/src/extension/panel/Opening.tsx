@@ -3,6 +3,7 @@ import { Fragment } from 'react';
 import { useApp } from '../../lib/app';
 import { useNow } from '../../lib/time';
 import { AUTO_KEY, OPENED_KEY, SALES_KEY } from '../keep';
+import type { Message } from '../messages';
 import { seeSale } from '../opener';
 import { autoOf, houseOf, NOTHING_OPENED, noteOfWrong, toOpen, waiting, type Opened } from '../opening';
 import { salesOf } from '../remind';
@@ -15,6 +16,8 @@ const KEYS = [AUTO_KEY, SALES_KEY];
 const read = (kept: Record<string, unknown>) => ({ auto: autoOf(kept[AUTO_KEY]), sales: salesOf(kept[SALES_KEY]) });
 const OPENED = [OPENED_KEY];
 const readOpened = (kept: Record<string, unknown>): Opened => ({ ...NOTHING_OPENED, ...(kept[OPENED_KEY] as Opened | undefined) });
+/** What was opened is the worker's to write. */
+const reopen = (sale: string) => void chrome.runtime.sendMessage({ type: 'rl:reopen', sale } satisfies Message).catch(() => {});
 
 export function Opening() {
   const { t, f, lang } = useApp();
@@ -51,7 +54,7 @@ export function Opening() {
                   <p>
                     <b>{title}.</b> {message}
                   </p>
-                  <button type="button" className="link" onClick={() => void seeSale(sale)}>
+                  <button type="button" className="link" onClick={() => (why === 'closed' ? reopen(sale) : void seeSale(sale))}>
                     {button}
                   </button>
                 </Fragment>

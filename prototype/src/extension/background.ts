@@ -42,7 +42,7 @@ import type { HallHouse } from './remind';
 import { followed, remind, startReminder } from './reminder';
 import { startPasser } from './passer';
 import { gather, gathered, startGatherer } from './gatherer';
-import { pageRead, roomHeard, roomQuiet, startOpener } from './opener';
+import { pageRead, reopen, roomHeard, roomQuiet, startOpener } from './opener';
 import { laneIn } from '../lib/block';
 import { keyOf, type Band } from '../lib/car';
 import { isKept } from '../lib/late';
@@ -282,6 +282,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     }
     return true;
   }
+  if (msg.type === 'rl:reopen' && typeof msg.sale === 'string') reopen(msg.sale);
   if (msg.type === 'rl:gather') gather(msg.on === true, msg.all === true, typeof msg.window === 'number' ? msg.window : undefined);
   if (msg.type === 'rl:page' && msg.page && tabId !== undefined) {
     if (msg.page.kind === 'ads') gathered(tabId, msg.page);

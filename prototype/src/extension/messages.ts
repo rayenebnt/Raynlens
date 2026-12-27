@@ -114,6 +114,8 @@ export type Message =
   /** The Raynlens site's page → worker: « Développeur » as it remembers it, for this extension, which has none. Its answer: what the
    *  server says of the code (dev.ts DevSaid). */
   | { type: 'rl:team'; team: Category }
+  /** Panel → worker: open again the live room of this sale, whose tab the reader had closed (opener.ts). */
+  | { type: 'rl:reopen'; sale: string }
   /** Panel → worker: gather the ads the auctions' cars wait for, on dubizzle and YallaMotor, in tabs of this window, those that
    *  matter first or `all` of them (gather.ts); or stop. */
   | { type: 'rl:gather'; on: boolean; all?: boolean; window?: number }
