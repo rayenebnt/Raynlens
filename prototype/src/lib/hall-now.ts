@@ -4,9 +4,10 @@
 // seconds (`every`). When nothing says where a sale stands, it is not known (`lost`): the site then gives the last car seen and the
 // planned order, and guesses nothing from the time gone by. The highest bid comes with the car itself (lib/car.ts Hall.bid).
 //
-// Al Qaryah sells on several lanes at the same time: each stands where it is, and a car waits for the block of its own. Marhaba may hold
-// two sales at the same time, each in its hall. With where the sales stand comes the number of the live room of each, for the way straight
-// there (extension/way.ts), and those whose hour has come but whose room is not open: they have not begun (isShut).
+// Al Qaryah sells on several lanes at the same time: each stands where it is, and a car waits for the block of its own. One may be over
+// hours before the other (`ended`). Marhaba may hold two sales at the same time, each in its hall. With where the sales stand comes the
+// number of the live room of each, for the way straight there (extension/way.ts), and those whose hour has come but whose room is not
+// open: they have not begun (isShut).
 //
 // Without React, which the extension's boxes on the houses' pages do without: the pages follow it with useHalls (lib/halls.ts).
 
@@ -50,7 +51,7 @@ export interface HallNow extends HallOther {
   reached?: number;
   /** The car on the block, by its number at the house; null when the site does not have it. */
   id: number | null;
-  /** Nobody has said where the sale stands for a while; or the last car, that of its lane, came up a while ago. */
+  /** Nobody has said where the sale stands for a while; or its lane is over. */
   lost: boolean;
   /** The last cars that came up before it and that the site does not have, the last one first. */
   gone?: HallOther[];
@@ -62,6 +63,8 @@ export interface HallNow extends HallOther {
   every?: number;
   /** UTC: since when nothing has moved there, for minutes, though the room is open. */
   still?: string;
+  /** UTC: when something last moved on a lane that is over, its last car having come up, while its sale goes on, on another one. */
+  ended?: string;
 }
 
 /** A pause of a sale in the hall: for the prayer, or for another reason, and when it ends (ms; null when it is not said). */
@@ -127,6 +130,10 @@ export const lanesNow = (house: House, hall: Pick<Hall, 'id'>, all = halls): rea
  *  none at a house that has one. */
 export const saleLanes = (house: House, hall: Pick<Hall, 'id'>, cars: Iterable<Pick<Car, 'hall'>>, all = halls): Lane[] =>
   lanesOf([...cars].flatMap((c) => c.hall ?? []), lanesNow(house, hall, all).map((l) => ({ lane: l.lane ?? null, run: reachedBy(l) })));
+
+/** That lane of a sale is over, while the sale goes on. */
+export const isOver = (house: House, hall: Pick<Hall, 'id'>, lane: string | null, all = halls): boolean =>
+  lanesNow(house, hall, all).some((l) => (l.lane ?? null) === lane && l.ended !== undefined);
 
 /** Where the sale of a car stands, on the lane the car goes to; null when no room of it was ever seen, or when nothing says which
  *  lane that is. */

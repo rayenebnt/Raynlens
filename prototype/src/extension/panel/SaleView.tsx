@@ -361,16 +361,24 @@ export function SaleView({
     [...told.map((l) => ({ lane: l.lane ?? null, run: l.run })), ...rooms.flatMap((r) => (r.block?.run != null ? [{ lane: r.lane, run: r.block.run }] : []))],
   );
   const several = lanes.length > 1;
+  // Those that are over (HallNow.ended), unless the room beside the panel shows another car there: nothing is on their block any more.
+  const ended = told.filter((l) => {
+    const run = rooms.find((r) => r.lane === l.lane)?.block?.run ?? null;
+    return several && l.ended && (run === null || run === l.run);
+  });
   const stands = several
     ? lanes.map((l) => {
+        const its = all.filter((c) => inLane(c.hall!, l));
+        if (laneNow(ended, l.lane)) return standOf(l.lane, its, null, null, null, null, now);
         const view = rooms.find((r) => r.lane === l.lane) ?? null;
-        return standOf(l.lane, all.filter((c) => inLane(c.hall!, l)), view, view?.block ?? null, laneNow(told, l.lane), marks[markKey(sale, l.lane)], now);
+        return standOf(l.lane, its, view, view?.block ?? null, laneNow(told, l.lane), marks[markKey(sale, l.lane)], now);
       })
     : [standOf(null, all, rooms[0] ?? null, shown ?? rooms[0]?.block ?? null, told[0] ?? null, marks[markKey(sale, null)], now)];
   // The cars whose lane is not known yet: their place is on neither.
   const loose = several ? all.filter((c) => !lanes.some((l) => inLane(c.hall!, l))) : [];
+  const open = stands.filter((x) => !laneNow(ended, x.lane));
   // The lane the reader picked; else the first one that sells, in the room beside the panel before any other.
-  const stand = stands.find((x) => picked !== null && x.lane === picked) ?? stands.find((x) => x.block) ?? stands.find((x) => x.from) ?? stands[0]!;
+  const stand = open.find((x) => picked !== null && x.lane === picked) ?? open.find((x) => x.block) ?? open.find((x) => x.from) ?? open[0] ?? stands[0]!;
   const { cars, room, block, from, pause, auto, other, current, follows, nowRun, standing } = stand;
   const at = current ? cars.indexOf(current) : -1;
   const move = (id: string | null, lane = stand.lane) => {
@@ -475,7 +483,12 @@ export function SaleView({
         </section>
       )}
       <Mine stands={stands} loose={loose} />
-      {several && <LanePicks lanes={stands.map((x) => pickOf(x, sees, waits))} on={stand.lane!} onPick={setPicked} />}
+      {ended.map(({ lane, since }) => (
+        <p key={lane} className="xs-how">
+          {t('hb.laneOver', { lane: lane!.toUpperCase() })} {t('hb.laneOverD', { time: f.time(Date.parse(since)) })}
+        </p>
+      ))}
+      {open.length > 1 && <LanePicks lanes={open.map((x) => pickOf(x, sees, waits))} on={stand.lane!} onPick={setPicked} />}
       {pause && <PauseNote pause={pause} />}
 
       {just && <Just car={just} />}

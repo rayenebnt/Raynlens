@@ -326,10 +326,9 @@ test('a hall that stands still, its room left open: its sale is over all the sam
     assert.deepEqual([at(halls.now()), ended()], [[[1874, 21, 8, 10], [1875, 15, 52, 10]], []]);
     read(2);
     assert.match(ended().at(-1)!, /the mh sale 1875 ended by its lists/);
-    // No car is to come after the one of the first sale: it no longer shows as selling.
-    assert.deepEqual([at(halls.now()), halls.now()[0]!.still, halls.now()[0]!.every], [[[1874, 21, 8, 'lost']], undefined, undefined]);
+    // No car is to come after the one of the first sale: its room would be gone, had it closed. It has some minutes more.
     read(28);
-    assert.deepEqual(at(halls.now()), [[1874, 21, 8, 'lost']]);
+    assert.deepEqual([at(halls.now()), halls.now()[0]!.still], [[[1874, 21, 8, 10]], new Date(START + 10 * MIN).toISOString()]);
     read(1);
     assert.deepEqual(halls.now(), []);
     assert.equal(ended().at(-1), `halls: the mh sale 1874 ended with its run 21, last seen at ${new Date(START + 16 * MIN).toISOString()}`);

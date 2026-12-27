@@ -48,7 +48,7 @@ import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles, MiniVerdict, useFl
 //
 // Al Qaryah sells on two lanes at the same time: each has its board, side by side, with the cars of that lane. Where there is no
 // room for both, a small card for each (HallLanes.tsx), and the board of the one the reader picks. A line says it of a lane nobody
-// follows.
+// follows, and of one that is over: it has no board any more, only its last cars, folded, and the other one has the whole width.
 //
 // Marhaba may hold two sales at the same time, each in its own hall: a line says so, then each has its board, which bears the name of the
 // place. One line is enough for a sale whose hall is not followed while another one is, or whose room its house has not opened yet.
@@ -137,13 +137,15 @@ export function HallBoards({ sale, wait = false }: { sale: Sale; wait?: boolean 
 }
 
 /** A sale under way: its board, or one for each of its lanes. `among`: its house has several that day at the same time. */
-function SessionBoards({ house, session: { hall, cars, lanes }, among }: { house: House; session: Session; among: boolean }) {
+function SessionBoards({ house, session: { hall, cars, lanes: seen }, among }: { house: House; session: Session; among: boolean }) {
   const { t, canSee } = useApp();
   const halls = useHalls();
   const now = useEvery(5_000);
   const [picked, setPicked] = useState<string | null>(null);
-  const others = saleLanes(house, hall, cars, halls).filter(({ lane }) => !lanes.some((l) => l.lane === lane));
-  if (lanes.length + others.length < 2) return <HallBoard house={house} hall={hall} cars={cars} state={lanes[0]!} among={among} join />;
+  const over = seen.filter((l) => l.ended);
+  const lanes = seen.filter((l) => !l.ended);
+  const others = saleLanes(house, hall, cars, halls).filter(({ lane }) => !seen.some((l) => l.lane === lane));
+  if (seen.length + others.length < 2) return <HallBoard house={house} hall={hall} cars={cars} state={seen[0]!} among={among} join />;
   const itsOf = (l: HallNow) => cars.filter((c) => hallNow(c, halls) === l);
   const cards = lanes.map((l): LanePick => {
     const id = blockId(l);
@@ -155,11 +157,11 @@ function SessionBoards({ house, session: { hall, cars, lanes }, among }: { house
       name: otherName(l) && [l.year, otherName(l)].filter(Boolean).join(' '),
       amount: car ? (car.hall?.bid ?? null) : l.bid,
       locked: !!car && !canSee(car.id),
-      state: pauseNow(l, now) ? 'paused' : !l.lost ? 'now' : comingOf(l, itsOf(l)).length ? 'last' : 'spent',
+      state: pauseNow(l, now) ? 'paused' : l.lost ? 'last' : 'now',
     };
   });
   // The lane the reader picked, else the first one that sells.
-  const on = (cards.find((c) => c.lane === picked) ?? cards.find((c) => c.state === 'now' || c.state === 'paused') ?? cards[0]!).lane;
+  const on = (cards.find((c) => c.lane === picked) ?? cards.find((c) => c.state !== 'last') ?? cards[0])?.lane;
   return (
     <div className={cx('rlanes', lanes.length > 1 && 'is-several')}>
       <JoinHall house={house} sale={hall.id} cars={cars} main={lanes.every((l) => l.lost)} />
@@ -175,6 +177,35 @@ function SessionBoards({ house, session: { hall, cars, lanes }, among }: { house
           </span>
         </p>
       ))}
+      {over.map((l) => (
+        <LaneOver key={l.lane ?? ''} house={house} state={l} cars={itsOf(l)} />
+      ))}
+    </div>
+  );
+}
+
+/** A lane that is over, while its sale goes on: when its last car came up, and the last ones, folded. */
+function LaneOver({ house, state, cars }: { house: House; state: HallNow; cars: Car[] }) {
+  const { t, f } = useApp();
+  const passed = passedOf(state, cars, useHalls());
+  const bids = passed.some((c) => c.bid !== null);
+  return (
+    <div className="rwait">
+      <Icon name="check" size={18} />
+      <div className="rwait__in">
+        <p>
+          <b>{t('hb.laneOver', { lane: (state.lane ?? '').toUpperCase() })}</b> {t('hb.laneOverD', { time: f.time(Date.parse(state.since)) })}
+        </p>
+        {passed.length > 0 && (
+          <More label={t('hb.doneShow')} hide={t('hb.doneHide')} className="rdone">
+            <ol className="rrows rrows--done">
+              {passed.map((c) => (
+                <HallRow key={c.key} k={c.key} car={c.car} other={c.other} house={house} run={c.run} when={f.time(c.at)} passed bids={bids} />
+              ))}
+            </ol>
+          </More>
+        )}
+      </div>
     </div>
   );
 }
@@ -280,8 +311,6 @@ function HallBoard({
   const id = blockId(state);
   const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
   const next = comingOf(state, cars);
-  /** Its last car came up a while ago, by the planned order. */
-  const spent = state.lost && !pause && !next.length;
   const passed = passedOf(state, cars, halls);
   const bids = passed.some((c) => c.bid !== null);
   // With nobody in its room any more, the large card is that of the last car seen: no other one just came up.
@@ -308,7 +337,7 @@ function HallBoard({
         <div className="rboard__title">
           <p className={cx('rstate', pause || still ? 'is-pause' : state.lost ? 'is-replay' : 'is-live')}>
             {pause || still ? <Icon name="pause" size={14} /> : <span className={state.lost ? 'rstate__rec' : 'live'} aria-hidden="true" />}
-            {still ? t('hb.still', { time: f.time(still) }) : t(pause ? 'hb.paused' : spent ? 'hb.spent' : state.lost ? 'hb.lost' : 'run.live')}
+            {still ? t('hb.still', { time: f.time(still) }) : t(pause ? 'hb.paused' : state.lost ? 'hb.lost' : 'run.live')}
           </p>
           <h3 className="rboard__t" id={`${key}-t`}>
             {name ?? title}
@@ -339,7 +368,7 @@ function HallBoard({
       {(still || (state.lost && !pause)) && (
         <p className="rwait is-in">
           <Icon name="clock" size={18} />
-          <span>{t(still ? 'hb.stillNote' : spent ? 'hb.spentNote' : 'hb.lostNote')}</span>
+          <span>{t(still ? 'hb.stillNote' : 'hb.lostNote')}</span>
         </p>
       )}
       {next.length > 0 && (

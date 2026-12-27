@@ -7,8 +7,7 @@
 // That page says, too, which sales have begun, whatever the hour they were announced for, and which are over. Al Qaryah has no such page.
 //
 // A hall that stands still in its open room makes a pause its house does not say: the site says since when nothing has moved (still). Known by
-// that page of Marhaba's, and of a lane of Al Qaryah as long as the other one moves in the same page: else that page may have stopped. A lane
-// that stands on its last car has no other to come (spent).
+// that page of Marhaba's, and of a lane of Al Qaryah as long as the other one moves in the same page: else that page may have stopped.
 //
 // Only where the sale stands is taken: the car's run and lot numbers, its name and its year, the address of its photo, the amount of
 // the highest bid, the hall's light (green: that bid wins; else the seller has yet to accept it), the numbers of the cars the room
@@ -53,6 +52,9 @@
 //   Al Qaryah says nothing of that kind: with nobody there, once the cars left have had the time to come up (endGuessed).
 // Else it closes some time after its announced end (mhSaleOver), later when its cars still come up by then (putOff). It opens again when
 // others come up (goesOn).
+//
+// Each lane of Al Qaryah ends at its own time, hours apart at times: one whose last car has come up, and where nothing has moved since for a
+// while, is over, and the site closes it while the other one goes on (close). It opens again with a bid, another car, or more cars to come.
 //
 // The number of a sale's room is in the address of its page; Al Qaryah's lists give it too, before the sale, and Marhaba's page of those
 // that are open. With it, the site and the extension lead straight there (rooms), and what Marhaba's says of the end is that of its own sale.
@@ -148,8 +150,7 @@ export interface HallNow {
   green: boolean | null;
   /** UTC: when it came up. */
   since: string;
-  /** Nobody has said where the sale stands for a while: it may have gone on since. Or its last car, or that of the lane, came up a while
-   *  ago. */
+  /** Nobody has said where the sale stands for a while: it may have gone on since. Or its lane is over (`ended`). */
   lost: boolean;
   /** The last cars that came up on that block before it and that the site does not have, the last one first; left out when there are
    *  none. */
@@ -165,6 +166,9 @@ export interface HallNow {
   /** UTC: since when nothing has moved in a hall, though its room is open: neither the car on the block, nor its bid. Left out while something
    *  does, and during a pause. Of one somebody's page shows, known as long as another one moves there: else that page may have stopped. */
   still?: string;
+  /** UTC: when something last moved on a lane that is over, its last car having come up, while its sale goes on, on another one. Left out
+   *  while it goes. */
+  ended?: string;
 }
 
 /** The last bid seen on a car in the hall (null before the first), whether it is on the block now, as someone in the room says,
@@ -274,6 +278,12 @@ const STIRS = 3;
 /** The site has all the cars of a lane when their numbers are at least this share of those up to the last one: its house leaves out a few.
  *  Else that one may not be the lane's last. */
 const KNOWN_SHARE = 0.85;
+/** Its house has said the lane of its cars when at least this share of the last ones, by their numbers, have one: so many of them. */
+const NAMED_SHARE = 0.75;
+const LANE_ENDS = 20;
+/** For how long a pause holds a lane of Al Qaryah that has had its last car: longer than a prayer. Its room gives no end to it, and may show
+ *  it for good. */
+const PAUSE_HELD_MS = 30 * 60_000;
 /** The time Al Qaryah's cars take, one with another, a start that comes late and pauses included: a little more than on any of its sales
  *  seen until now. A sale's own pace counts instead once this many of its cars were seen (PACED), within these limits. */
 const PACE_MS = 3.5 * 60_000;
@@ -504,10 +514,12 @@ export function createHalls({
     /** Since when the server alone says where it stands (opened); null while somebody's page does. */
     own: number | null;
     /** When something last moved there: its car, its bid, its light, or a pause that began or ended; since when nothing has, for STILL_MS at
-     *  least (HallNow.still); and whether that was its last car. */
+     *  least (HallNow.still); and since when its lane is over, while the sale goes on, on another one (HallNow.ended), with the cars that had
+     *  not come up by then: their turn is over too, unless it goes on. */
     moved: number;
     still: number | null;
-    spent: boolean;
+    closed: number | null;
+    left: Set<number>;
     /** When the sale is surely over; and when it was seen to end, before that: null while it goes on. */
     over: number;
     ended: number | null;
@@ -525,6 +537,8 @@ export function createHalls({
     /** The last cars that came up before it and that the site does not have, the last one first. */
     gone: Gone[];
   }
+  /** How far a hall has come (wayTo). */
+  type Way = Pick<At, 'run' | 'reached' | 'row'>;
   /** A car the site does not have, as it was on the block, and until when. */
   type Gone = Pick<At, 'run' | 'lot' | 'name' | 'make' | 'model' | 'photo' | 'year' | 'since' | 'bid' | 'green' | 'greenBid'> & { until: number };
   /** Each lane of each sale, by its key (keyOf). */
@@ -611,6 +625,13 @@ export function createHalls({
   const reach = (lanes: Lane[], lane: string | null): Lane => lanes.find((l) => l.lane === lane) ?? { lane, from: null, to: null };
   /** The lane a run number goes to, as far as is known. */
   const laneOf = (lanes: Lane[], run: number | null): string | null => (run === null ? null : (lanes.find((l) => inLane({ lane: null, run }, l))?.lane ?? null));
+
+  /** Where a hall has come to with the car at that run number, after what it was at: a car called back takes nothing off the way made, the one
+   *  after it is further on again. Several in a row are the lane's way. */
+  function wayTo(was: Way | null, run: number): Way {
+    const row = was && (run === was.run || run === was.run + 1) ? was.row + run - was.run : 1;
+    return { run, row, reached: was && row < NEAR ? Math.max(was.reached, run) : run };
+  }
 
   /** Whether the lanes of a sale reach further than they did: the site is told. */
   function spread(house: HallHouse, sale: number, cars: HallLot[] | undefined): boolean {
@@ -909,11 +930,12 @@ export function createHalls({
    * (until now, or until the next one), its own run number, its lane and when it came up; those to come; and those whose turn is over:
    * seen on the block before it, no longer in the room's whole list, or well before it in the run order. In a sale on several
    * lanes, only the cars known to be of its own: it says nothing of the others. A car whose number is not its place is still to come.
+   * Once its lane is over (closed), so is the turn of the car on the block, and of every one of that lane but those its house adds after it.
    * The store keeps it, and the site hears it. True when the site has, since, one of those shown apart for want of it (`gone`): what was
    * seen of it on the block is that car's.
    */
   function settle(x: At, cars: HallLot[] | undefined, until = now()): boolean {
-    if (!cars || x.lost) return false;
+    if (!cars || (x.lost && x.closed === null)) return false;
     const settled = until - x.since >= SETTLED_MS;
     const t = new Date(now()).toISOString();
     const up = new Date(x.since).toISOString();
@@ -925,6 +947,7 @@ export function createHalls({
     // A twin whose house gives it another number meanwhile has a place.
     const wrong = new Set(settled ? [...cars.flatMap((l) => (l.sale.run === x.run && x.twins.includes(l.id) ? [l.id] : [])), ...strays(cars, lanes)] : []);
     const isPast = (run: number | null) => run !== null && run < x.run - NEAR && run >= (its.from ?? 0);
+    const isOver = (s: HallSale) => x.closed !== null && !(s.lane === x.lane && s.run !== null && s.run > x.reached);
     const found = new Map<number, Gone>();
     x.gone = x.gone.filter((g) => {
       const its = cars.find((l) => isThat(x.house, l, g));
@@ -943,14 +966,14 @@ export function createHalls({
       const is = !settled
         ? told
         : id === x.id
-          ? { ...told, run: x.run, up, done: null, lane: x.lane ?? was.lane }
+          ? { ...told, run: x.run, up, done: x.closed === null ? null : new Date(x.closed).toISOString(), lane: x.lane ?? was.lane }
           : coming.has(id)
             ? { ...was, done: null }
             : wrong.has(id) && s.run !== null && !s.up
               ? { ...was, run: null, done: null, given: s.run }
               : !inLane({ lane: s.lane ?? null, run: s.run }, its)
                 ? was
-                : { ...was, done: was.done ?? (was.up ? up : whole || isPast(s.run) ? t : null) };
+                : { ...was, done: (x.closed === null && x.left.delete(id) ? null : was.done) ?? (was.up ? up : whole || isPast(s.run) || isOver(s) ? t : null) };
       const same = (Object.keys(was) as (keyof typeof was)[]).every((k) => is[k] === was[k]);
       return same ? [] : [is];
     });
@@ -1084,12 +1107,20 @@ export function createHalls({
     log(`halls: the aq sale ${sale}: its house gave another number to ${changed.length} of its cars, ${changed.filter((c) => !c.done).length} of them to come`);
   }
 
-  /** The last run number the site has among the cars of a lane; null when it lacks too many of those before it, or when the hall went well
+  /** Those of a lane's cars that are to come up there: not one its house has put in no lane, once it has said that of the others. It has
+   *  withdrawn it, and leaves it its number, which may be after the lane's last one. */
+  function dueIn(cars: HallLot[], { lane }: Lane): HallLot[] {
+    const ends = cars.filter((c) => c.sale.run !== null).sort((a, b) => b.sale.run! - a.sale.run!).slice(0, LANE_ENDS);
+    const said = lane !== null && ends.filter((c) => c.sale.lane === lane).length >= ends.length * NAMED_SHARE;
+    return said ? cars.filter((c) => c.sale.lane === lane) : cars;
+  }
+
+  /** The last run number of a lane, by the cars the site has; null when it lacks too many of those before it, or when the hall went well
    *  past it: others come after. */
-  function lastOf(cars: HallLot[], { from }: Lane, reached = 0): number | null {
-    const runs = new Set(cars.flatMap(({ sale: s }) => (s.run === null ? [] : [s.run])));
-    const last = Math.max(0, ...runs);
-    return runs.size >= (last - (from ?? 1) + 1) * KNOWN_SHARE && last > 0 && reached <= last + NEAR ? last : null;
+  function lastOf(cars: HallLot[], l: Lane, reached = 0): number | null {
+    const runsOf = (its: HallLot[]) => new Set(its.flatMap(({ sale: s }) => (s.run === null ? [] : [s.run])));
+    const last = Math.max(0, ...runsOf(dueIn(cars, l)));
+    return runsOf(cars).size >= (last - (l.from ?? 1) + 1) * KNOWN_SHARE && last > 0 && reached <= last + NEAR ? last : null;
   }
 
   /** The cars of a sale that go to a lane; all of them when it is the only one known. */
@@ -1098,12 +1129,12 @@ export function createHalls({
 
   /** The car on the block is the last of its sale, or of its lane. Marhaba: its room lists nobody after it, and it has the last place there, by
    *  the last whole list, or by the cars its house counts and those the site has: a house adds some to a sale without counting them. Never
-   *  without a list or a count. Al Qaryah gives none: once the hall has come to the last number it gave to a car. */
+   *  without a list or a count. Al Qaryah gives none: once no car has a number after those the hall has come to, but one that had its turn. */
   function isLast(x: At, cars: HallLot[], lanes: Lane[]): boolean {
     if (x.house === 'aq') {
       const l = reach(lanes, x.lane);
-      const last = lastOf(carsOf(cars, lanes, l), l, x.reached);
-      return last !== null && x.reached >= last;
+      const its = carsOf(cars, lanes, l);
+      return lastOf(its, l, x.reached) !== null && dueIn(its, l).every(({ sale: s }) => s.run === null || s.run <= x.reached || !!s.up || !!s.done);
     }
     const total = cars[0]!.sale.cars;
     return x.told && !x.next.length && ((x.last !== null && x.run >= x.last) || (total !== null && x.run >= Math.max(total, cars.length)));
@@ -1113,14 +1144,55 @@ export function createHalls({
    *  long after its last car. */
   const heardAt = (x: At): number => (x.still === null ? x.seenAt : x.still + STILL_MS);
 
-  /** When a room last said something of a sale (ms), once the last car of each of its lanes has come up and none has said anything for a
-   *  while: it is over since. Else null: a lane may go on, or a pause. */
+  /** Since when a block is over (ms): its last car has come up, and for a while nothing has moved there, or at Marhaba, whose rooms say
+   *  themselves that they close, no room has said anything. Else null: it may go on, or rests. After a start of the server, not before a
+   *  page has had the time to say what moves there. */
+  function overSince(x: At, cars: HallLot[], lanes: Lane[], t: number): number | null {
+    const at = x.house === 'aq' ? x.moved : heardAt(x);
+    if (x.pause && (x.house === 'mh' || t - at <= PAUSE_HELD_MS)) return null;
+    if (t - at <= ENDED_MS || (!x.told && t - born <= NEWS_MS)) return null;
+    return isLast(x, cars, lanes) ? at : null;
+  }
+
+  /** Since when a sale is over (ms): when the last of its lanes is. Else null: one of them goes on, or nobody has been there. */
   function endedAt(house: HallHouse, sale: number, cars: HallLot[], t: number): number | null {
     const here = lanesHere(house, sale);
     const lanes = lanesIn(house, sale, cars);
     if (!here.length || lanes.some((l) => !here.some((x) => x.lane === l.lane || x.lane === null))) return null;
-    if (here.some((x) => x.ended !== null || x.pause || t - heardAt(x) <= ENDED_MS || !isLast(x, cars, lanes))) return null;
-    return Math.max(...here.map(heardAt));
+    const since = here.map((x) => (x.ended === null ? (x.closed ?? overSince(x, cars, lanes, t)) : null));
+    return since.every((at) => at !== null) ? Math.max(...since) : null;
+  }
+
+  /** A lane is over since that time: its hall has come to its last number, whichever car came up last. */
+  function shutLane(x: At, cars: HallLot[], lanes: Lane[], at: number): void {
+    const l = reach(lanes, x.lane);
+    const its = carsOf(cars, lanes, l);
+    x.closed = at;
+    x.still = null;
+    x.reached = Math.max(x.reached, lastOf(its, l, x.reached) ?? 0);
+    x.left = new Set(its.flatMap((c) => (c.sale.up || c.sale.done ? [] : [c.id])));
+  }
+
+  /** The lanes of a sale of Al Qaryah that are over while another one goes on: the site closes them; and those its house has given more cars
+   *  since: it opens them again. */
+  function close(sale: number, cars: HallLot[], t: number): boolean {
+    const lanes = lanesIn('aq', sale, cars);
+    let changed = false;
+    for (const x of lanesHere('aq', sale)) {
+      const at = x.lane === null ? null : (x.closed ?? overSince(x, cars, lanes, t));
+      if (at === null || (x.closed !== null && isLast(x, cars, lanes))) continue;
+      if (x.closed === null) {
+        shutLane(x, cars, lanes, at);
+        stirring.delete(keyOf('aq', sale, null));
+        log(`halls: the aq sale ${sale}, lane ${x.lane}, is over with its run ${x.run}, last seen to move at ${new Date(at).toISOString()}: the sale goes on`);
+      } else {
+        x.closed = null;
+        log(`halls: the aq sale ${sale}, lane ${x.lane}, is not over: its house has more cars for it`);
+      }
+      settle(x, cars);
+      changed = true;
+    }
+    return changed;
   }
 
   /**
@@ -1138,7 +1210,7 @@ export function createHalls({
         const its = carsOf(cars, lanes, l);
         const last = lastOf(its, l, x?.reached);
         if (last === null) return Infinity;
-        const left = x ? last - x.reached : Math.max(LANE_LEAST, its.length);
+        const left = !x ? Math.max(LANE_LEAST, its.length) : isLast(x, cars, lanes) ? 0 : last - x.reached;
         const ups = its.flatMap(({ sale: s }) => (s.up && s.run !== null ? [{ run: s.run, up: Date.parse(s.up) }] : [])).sort((a, b) => a.up - b.up);
         const [one, two] = [ups[0], ups.at(-1)];
         const own = one && two && two.run - one.run >= PACED ? (two.up - one.up) / (two.run - one.run) : PACE_MS;
@@ -1254,9 +1326,9 @@ export function createHalls({
     return true;
   }
 
-  /** Nothing sells there now, as far as is known: nobody says where it stands, or it has had its last car a while ago, though its room is
-   *  still open, for its other lane. */
-  const isOff = (x: At): boolean => x.lost || x.spent;
+  /** Nothing sells there now, as far as is known: nobody says where it stands, or its lane is over, though its room is still open, for
+   *  another one. */
+  const isOff = (x: At): boolean => x.lost || x.closed !== null;
 
   function list(): HallNow[] {
     const t = now();
@@ -1279,6 +1351,7 @@ export function createHalls({
         pause: pauseSaid(x),
         ...(x.own !== null && !isOff(x) && { every: OWN_MS / 1000 }),
         ...(x.still !== null && !isOff(x) && { still: new Date(x.still).toISOString() }),
+        ...(x.closed !== null && { ended: new Date(x.closed).toISOString() }),
       }));
   }
 
@@ -1347,7 +1420,7 @@ export function createHalls({
                 .map((l) => unseen(l.lane, cars.filter((c) => inLane({ lane: c.sale.lane ?? null, run: c.sale.run }, l))))
             : [];
         const seen = lanes
-          .filter((x) => x.over > t && x.ended === null)
+          .filter((x) => x.over > t && x.ended === null && x.closed === null)
           .map((x): HallAhead => {
             const listed = new Map(x.next.map((id, i) => [id, i + 1]));
             const unknown = isOff(x) ? 0 : unknownOn(x);
@@ -1398,24 +1471,31 @@ export function createHalls({
   // more until a room says it.
   for (const house of HALL_HOUSES)
     for (const [sale, cars] of underWay(house)) {
-      const last = new Map<string | null, HallLot>();
-      for (const l of cars) {
+      const last = new Map<string | null, HallLot & { way: Way }>();
+      for (const l of cars.filter((c) => c.sale.up && c.sale.run !== null).sort((a, b) => Date.parse(a.sale.up!) - Date.parse(b.sale.up!))) {
         const lane = l.sale.lane ?? null;
-        if (l.sale.up && l.sale.run !== null && l.sale.up > (last.get(lane)?.sale.up ?? '')) last.set(lane, l);
+        last.set(lane, { ...l, way: wayTo(last.get(lane)?.way ?? null, l.sale.run!) });
       }
       // What was followed before the lanes were named was one of them.
       if (last.size > 1) last.delete(null);
-      for (const [lane, { id, sale: s }] of last) {
+      for (const [lane, { id, sale: s, way }] of last) {
         const since = Date.parse(s.up!);
         halls.set(keyOf(house, sale, lane), {
-          house, sale, lane, from: null, to: null, run: s.run!, reached: s.run!, row: 1, twins: [], id, lot: id, sure: false, was: null, photo: null, before: null, name: null, year: null, make: null, model: null,
+          house, sale, lane, from: null, to: null, ...way, twins: [], id, lot: id, sure: false, was: null, photo: null, before: null, name: null, year: null, make: null, model: null,
           since, bid: s.bid ?? null, bidSince: since, page: '', pageAt: 0,
-          seenAt: since, lost: true, own: null, moved: since, still: null, spent: false, over: overOf(s), ended: s.over && Date.parse(s.over) <= now() ? Date.parse(s.over) : null,
+          seenAt: since, lost: true, own: null, moved: since, still: null, closed: null, left: new Set(), over: overOf(s), ended: s.over && Date.parse(s.over) <= now() ? Date.parse(s.over) : null,
           green: s.green ?? null, greenBid: s.greenBid ?? null, lit: new Set(), litAt: 0,
           next: [], whole: false, last: null, told: false, pause: null, woke: 0, gone: [],
         });
       }
       spread(house, sale, cars);
+      // The last car of a lane had had its turn: it was over.
+      const lanes = lanesIn(house, sale, cars);
+      if (house === 'aq' && lanes.length > 1)
+        for (const [lane, { sale: s }] of last) {
+          const x = halls.get(keyOf(house, sale, lane))!;
+          if (lane !== null && s.done && isLast(x, cars, lanes)) shutLane(x, cars, lanes, Date.parse(s.done));
+        }
     }
 
   /** The numbers cars have been given since, the lists that have come in, the cars that have stayed on their block since they came up,
@@ -1465,6 +1545,7 @@ export function createHalls({
           if (endEmptied(sale)) changed = true;
           continue;
         }
+        if (close(sale, cars, t)) changed = true;
         if (here.some((x) => !x.lost)) continue;
         const guess = endGuessed(sale, cars);
         if (guess > t) continue;
@@ -1506,7 +1587,9 @@ export function createHalls({
           }
       }
       const ended = x ? x.ended !== null : hallOverAt(its) <= t;
-      if (ended && !goesOn(house, hit.sale, x, b, page)) continue;
+      // A lane that is over, and that no page follows any more, is as a sale that is.
+      const over = ended || (!!x && x.closed !== null && x.lost);
+      if (over && !goesOn(house, hit.sale, x, b, page)) continue;
       if (b.next.length >= SOME_NEXT) emptied.delete(hit.sale);
       // The car that waited there for the hour of the sale is on the block from then on.
       const start = Date.parse(its.at);
@@ -1533,9 +1616,10 @@ export function createHalls({
           changed = true;
         }
         x.lot = id ?? lotOf(x, b, cars);
+        const back = x.lost;
         if (x.lost || (id !== null && x.id === null)) {
-          // What moved there meanwhile, nobody has seen; after its last car, nothing.
-          if (x.lost && !x.spent) x.moved = t - b.bidAge;
+          // What moved there meanwhile, nobody has seen.
+          if (x.lost) x.moved = t - b.bidAge;
           x.lost = false;
           if (hit.car && x.id === null) Object.assign(x, { id, was: keptOf(hit.car), make: null, model: null });
           changed = true;
@@ -1564,10 +1648,14 @@ export function createHalls({
         const pause = rest(x, b, page, t, bid);
         if (pause) changed = true;
         if (bid || light || pause) x.moved = light || pause ? t : Math.max(x.moved, x.bidSince);
-        const still = x.pause === null && t - x.moved > STILL_MS ? x.moved : null;
-        const spent = still !== null && isLast(x, cars, lanesIn(house, hit.sale, cars));
-        if (still !== x.still || spent !== x.spent) {
-          Object.assign(x, { still, spent });
+        if (x.closed !== null && (back || bid)) {
+          x.closed = null;
+          changed = true;
+          log(`halls: the ${house} sale ${hit.sale}, lane ${lane}, goes on after its run ${x.run}`);
+        }
+        const still = x.pause === null && x.closed === null && t - x.moved > STILL_MS ? x.moved : null;
+        if (still !== x.still) {
+          x.still = still;
           changed = true;
         }
         if (settle(x, cars)) changed = true;
@@ -1581,7 +1669,7 @@ export function createHalls({
       if (x && !mistaken && since < x.since) continue;
       // Back, or far ahead: a page just opened may show an old car for a moment. Not when the cars passed over have left the
       // room's list: they were withdrawn.
-      if (x && (!x.lost || ended) && (b.run < x.run || (b.run > x.run + STEP && !isAfter(b.next, x.next))) && b.age < ODD_MS) continue;
+      if (x && (!x.lost || over) && (b.run < x.run || (b.run > x.run + STEP && !isAfter(b.next, x.next))) && b.age < ODD_MS) continue;
       if (ended) goOn(house, cars[0]!.sale, x ? `its run ${x.run}` : 'it was taken as over');
       if (mistaken) {
         giveBack(x);
@@ -1589,17 +1677,13 @@ export function createHalls({
         if (x.id !== null) log(`halls: the ${house} sale ${hit.sale}: the car at run ${b.run} is another one than its name had told`);
       } else if (x) settle(x, cars, since);
       const s = cars[0]!.sale;
-      const row = x && !x.lost && (b.run === x.run || b.run === x.run + 1) ? x.row + b.run - x.run : 1;
       const fresh: At = {
         house,
         sale: hit.sale,
         lane,
         from: null,
         to: null,
-        run: b.run,
-        // A car called back takes nothing off the way made: the one after it is further on again. Several in a row are the lane's way.
-        reached: x && !x.lost && row < NEAR ? Math.max(x.reached, b.run) : b.run,
-        row,
+        ...wayTo(x && !x.lost ? x : null, b.run),
         twins: twinsOf(house, hit.sale, lane, hit.car, b.run, cars),
         id,
         lot: id ?? lotSaid(x, b, cars),
@@ -1624,7 +1708,8 @@ export function createHalls({
         own: own ? (x?.own ?? t) : null,
         moved: Math.max(since, t - b.bidAge),
         still: null,
-        spent: false,
+        closed: null,
+        left: x?.left ?? new Set(),
         over: Math.max(x?.over ?? 0, overOf(s)),
         ended: null,
         next: b.next,
@@ -1640,6 +1725,7 @@ export function createHalls({
       if (!x) log(`halls: the ${house} sale ${hit.sale}${lane === null ? '' : `, lane ${lane},`} is followed ${own ? 'by the page of its house' : 'from its room'}, at run ${b.run}`);
       halls.set(key, fresh);
       if (x && !x.lost) putOff(house, s, t, `at its run ${b.run}`);
+      if (x && x.closed !== null) log(`halls: the ${house} sale ${hit.sale}, lane ${lane}, goes on after its run ${x.run}`);
       // The feed may have new lots in place of these since: read again.
       const last = underWay(house).get(hit.sale);
       settle(fresh, last);
