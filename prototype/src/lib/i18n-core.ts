@@ -37,7 +37,7 @@ export const EN_CORE = {
   'list.of': '{n} of {total}',
   'list.empty': 'No car matches these filters.',
   'list.clear': 'Clear the filters',
-  'list.bids': '{n} bids',
+  'list.bids': '{n|one:# bid|other:# bids}',
   'list.lot': 'Lot {id}',
   'list.closed': 'Closed',
 
@@ -97,7 +97,7 @@ export const EN_CORE = {
   'car.watching': 'Watching',
   'car.currentBid': 'Current bid',
   'car.endsIn': 'Ends in',
-  'car.bidSteps': '{n} bids · steps of {aed}',
+  'car.bidSteps': '{n|one:# bid|other:# bids} · steps of {aed}',
   'car.endsAt': 'Closes {day} at {time}, UAE time',
 
   'g.label': 'Photos',

@@ -18,7 +18,7 @@ export const FR_REP: Record<RpKey, string> = {
   'rp.othersTyp': 'Sur les voitures inspectées comme elle : entre {low} et {high}.',
   'rp.class': "Prix d'une {class}.",
   'rp.th.repair': 'Réparation',
-  'rp.th.report': 'Le rapport dit',
+  'rp.th.report': 'Constat',
   'rp.th.range': 'Fourchette',
   'rp.th.counted': 'Compté',
   'rp.th.price': 'Prix',

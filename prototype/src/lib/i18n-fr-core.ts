@@ -38,7 +38,7 @@ export const FR_CORE: Record<CoreKey, string> = {
   'list.of': '{n} sur {total}',
   'list.empty': 'Aucune voiture ne correspond à ces filtres.',
   'list.clear': 'Effacer les filtres',
-  'list.bids': '{n} offres',
+  'list.bids': '{n|one:# offre|other:# offres}',
   'list.lot': 'Lot {id}',
   'list.closed': 'Terminée',
 
@@ -98,7 +98,7 @@ export const FR_CORE: Record<CoreKey, string> = {
   'car.watching': 'Suivie',
   'car.currentBid': 'Enchère actuelle',
   'car.endsIn': 'Fin dans',
-  'car.bidSteps': '{n} offres · paliers de {aed}',
+  'car.bidSteps': '{n|one:# offre|other:# offres} · paliers de {aed}',
   'car.endsAt': 'Clôture le {day} à {time}, heure des Émirats',
 
   'g.label': 'Photos',

@@ -19,7 +19,7 @@ export const EN_REP = {
   'rp.othersTyp': 'On inspected cars like it: between {low} and {high}.',
   'rp.class': 'Prices of a {class}.',
   'rp.th.repair': 'Repair',
-  'rp.th.report': 'The report says',
+  'rp.th.report': 'What was noted',
   'rp.th.range': 'Range',
   'rp.th.counted': 'Counted',
   'rp.th.price': 'Price',

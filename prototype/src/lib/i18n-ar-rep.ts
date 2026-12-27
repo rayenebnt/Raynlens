@@ -17,7 +17,7 @@ export const AR_REP: Record<RpKey, string> = {
   'rp.othersTyp': 'في السيارات المفحوصة المماثلة: بين {low} و{high}.',
   'rp.class': 'أسعار فئة {class}.',
   'rp.th.repair': 'الإصلاح',
-  'rp.th.report': 'ما يقوله التقرير',
+  'rp.th.report': 'الملاحظة',
   'rp.th.range': 'النطاق',
   'rp.th.counted': 'المحتسب',
   'rp.th.price': 'السعر',
