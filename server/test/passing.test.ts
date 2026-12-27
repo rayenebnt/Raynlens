@@ -177,6 +177,14 @@ test('nobody in the room of a car followed still to come: told after a while, on
   assert.deepEqual(other.see(said(1, { empty: iso(T0 - 20 * MIN), soon: [] })), none);
 });
 
+test('the server follows a hall by itself, by the page of its house: the cars are told as they come up, and nobody is missing there', () => {
+  const me = reader('mh-20');
+  const alone = (on: number) => said(on, { alone: iso(T0) });
+  assert.equal(hallsOf(alone(3))[0]!.alone, T0);
+  for (let i = 0; i < 10; i++) assert.deepEqual(me.see(alone(3)), none);
+  assert.deepEqual(me.see(alone(15)), { ...none, tell: [['mh-20', 5]], stay: ['mh-20'] });
+});
+
 test('asked again a minute later while a sale is under way, sooner once a car is near, else as the next sale starts, or in a quarter of an hour', () => {
   const later = (halls: HallAhead[], next: number | null, near = false) => (nextLookAt({ halls, next }, near, T0) - T0) / MIN;
   assert.equal(later(hallsOf(said(1)), T0 + 5 * MIN), 1);
@@ -198,7 +206,7 @@ test('what the server says is taken as far as it makes sense', () => {
   });
   assert.deepEqual(odd, {
     next: null,
-    halls: [{ key: 'mh-1874', house: 'mh', sale: 'mh-1874', lane: null, empty: null, pause: null, soon: [{ key: 'mh-5', n: 1, run: 2, name: 'Kia Rio', max: undefined, about: false }], left: ['mh-5'] }],
+    halls: [{ key: 'mh-1874', house: 'mh', sale: 'mh-1874', lane: null, empty: null, alone: null, pause: null, soon: [{ key: 'mh-5', n: 1, run: 2, name: 'Kia Rio', max: undefined, about: false }], left: ['mh-5'] }],
   });
 });
 

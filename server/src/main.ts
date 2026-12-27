@@ -78,6 +78,8 @@ const engine = config.collect
         marhaba: () => feed.refresh(),
         // By its lists, a sale is over, or goes on.
         marhabaTurns: (sale, says, since) => halls.turns(sale, says, since),
+        // Its live rooms, by its own page of them: the halls nobody of the team is in are followed by it.
+        marhabaRooms: (open) => halls.opened(open),
         wataneya: () => feed.refresh(),
         closes: () => feed.refresh(),
         awBid: () => feed.awBid(),

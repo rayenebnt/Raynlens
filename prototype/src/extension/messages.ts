@@ -70,7 +70,7 @@ export function askOf(v: unknown): (PanelAsk & { at: number }) | null {
 }
 
 /** What the server knows of a car in the hall: the last bid seen on it (null before the first), whether it is on the block now,
- *  as someone has the room open, whether its turn is over, and what became of it then, with what tells it, when something does. */
+ *  as the hall is followed, whether its turn is over, and what became of it then, with what tells it, when something does. */
 export interface HallBid {
   bid: number | null;
   on: boolean;

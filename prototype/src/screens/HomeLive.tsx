@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { CALENDAR_HREF, calendarHref, cx, lotHref, saleDayHref, useApp } from '../lib/app';
 import { atMaxBid, CAR_BY_ID, hasAnalysis, isNoBid, photoAt } from '../lib/data';
 import { blockId, otherName, pauseNow, type HallNow } from '../lib/halls';
-import { houseName } from '../lib/house';
+import { hallName, houseName } from '../lib/house';
 import { calendarSales, carsOfSale, dubaiMidnight, isLiveSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandIcon, BidNow, Countdown, HouseMark, Icon, WayTags } from '../components/bits';
@@ -103,15 +103,16 @@ function Now({ photo, kicker, name, year, price, verdict, href }: { photo: React
   );
 }
 
-/** The car on a block of the hall, as the site has it, or as its room shows it (HallRun.tsx). */
-function Block({ state, total }: { state: HallNow; total: number | null }) {
+/** The car on a block of the hall, as the site has it, or as its room shows it (HallRun.tsx). `hall`: the name of that hall, when its house
+ *  sells in several at the same time. */
+function Block({ state, total, hall }: { state: HallNow; total: number | null; hall: string | null }) {
   const { t, f, canSee } = useApp();
   const pause = pauseNow(state, useEvery(5_000));
   const id = blockId(state);
   const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
   const lane = state.lane?.toUpperCase();
   const place = lane ? t('hb.laneRun', { lane, n: state.run }) : total !== null && total >= state.run ? t('hb.placeOf', { n: state.run, total }) : t('hb.place', { n: state.run });
-  const kicker = pause ? pauseShort(pause, Date.now(), t, f) : place;
+  const kicker = [hall, pause ? pauseShort(pause, Date.now(), t, f) : place].filter(Boolean).join(' · ');
   const bid = car ? (car.hall?.bid ?? null) : state.bid;
   // Before the room's first bid is read, the price it opens at, which says so.
   const price =
@@ -151,7 +152,8 @@ function Block({ state, total }: { state: HallNow; total: number | null }) {
 function HallCard({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
   const sessions = useBlocksNow(sale);
-  const blocks = sessions.flatMap(({ hall, blocks }) => blocks.map((state) => ({ state, total: hall.cars })));
+  const several = sessions.filter((s) => s.blocks.length).length > 1;
+  const blocks = sessions.flatMap(({ hall, blocks }) => blocks.map((state) => ({ state, total: hall.cars, hall: several ? hallName(hall, t, f.time) : null })));
   // The first of the day's sales that goes on: the one its button leads into.
   const first = sessions.find((s) => s.blocks.length) ?? sessions[0];
   const hall = first?.hall ?? sale.hall!;
@@ -164,12 +166,12 @@ function HallCard({ sale }: { sale: Sale }) {
             {blocks.length || !sale.cars ? t('hl.follow') : t('cal.see', { n: f.num(sale.cars) })}
             <Icon name="right" size={16} />
           </a>
-          <JoinHall house={sale.house} sale={hall.id} cars={first?.cars ?? carsOfSale(sale)} />
+          <JoinHall house={sale.house} sale={hall.id} cars={first?.cars ?? carsOfSale(sale)} all={several} />
         </>
       }
     >
-      {blocks.slice(0, BLOCKS).map(({ state, total }) => (
-        <Block key={`${state.sale}-${state.lane ?? ''}`} state={state} total={total} />
+      {blocks.slice(0, BLOCKS).map(({ state, total, hall }) => (
+        <Block key={`${state.sale}-${state.lane ?? ''}`} state={state} total={total} hall={hall} />
       ))}
       {!blocks.length && (
         <p className="hcard__wait num">

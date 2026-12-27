@@ -54,7 +54,7 @@ import { approx, BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, I
 import { HallLight } from '../HallLight';
 import { pauseShort, resumeText } from '../HallPause';
 import { PriceAmount } from '../list/model';
-import { hallNow, pauseNow, placeOf, resultNow, useHalls } from '../../lib/halls';
+import { everyOf, hallNow, pauseNow, placeOf, resultNow, useHalls } from '../../lib/halls';
 import { carsOfSale, dayIdOf, saleOn } from '../../lib/sales';
 import { useEvery, useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
@@ -414,11 +414,14 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
   const h = car.hall!;
   const key = priceKey(car);
   const none = isOpening(car.house, h.bid, h.start);
-  const note =
-    key === 'hb.bid' || key === 'hb.lastBid' || key === 'h.prebid'
-      ? t(key === 'hb.bid' ? (none ? 'hb.noBidYet' : 'hb.bidNote') : key === 'hb.lastBid' ? (none ? 'hb.noBidLast' : 'hb.lastNote') : 'h.prebidNote')
-      : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
   const halls = useHalls();
+  const every = everyOf(hallNow(car, halls));
+  const note =
+    key === 'hb.bid' && !none && every !== null
+      ? t('hb.everyNote', { n: every })
+      : key === 'hb.bid' || key === 'hb.lastBid' || key === 'h.prebid'
+        ? t(key === 'hb.bid' ? (none ? 'hb.noBidYet' : 'hb.bidNote') : key === 'hb.lastBid' ? (none ? 'hb.noBidLast' : 'hb.lastNote') : 'h.prebidNote')
+        : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
   const place = now < hallOver(h) ? placeOf(car, halls) : null;
   const at = hallNow(car, halls);
   const pause = place && place.is !== 'past' ? pauseNow(at, now) : null;

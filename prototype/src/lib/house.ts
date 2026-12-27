@@ -1,5 +1,5 @@
 // The auction houses a car comes from: Emirates Auction, whose lots close online one by one; Marhaba, whose cars come up
-// one after another in a live sale, in the hall at Al Sajaa (Sharjah) and online at the same time; Al Wataneya, whose
+// one after another in a live sale, in one of its halls in Sharjah and online at the same time; Al Wataneya, whose
 // vehicles are sold online, closing together, each showing its highest bid; Al Qaryah, whose live sales go as
 // Marhaba's, in one of its two halls in Sharjah and online; and PLC Auction, which bids online for its buyers at the
 // auctions of other houses (Copart…), each car closing at its own time.
@@ -10,7 +10,7 @@ import { placeOf } from './hall-now';
 import type { Fmt, T } from './i18n';
 import { LISTS } from './light';
 
-export { branchText } from './branch';
+export { branchText, hallName } from './branch';
 export { byPages } from './lot';
 
 export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl'];

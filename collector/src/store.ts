@@ -746,6 +746,7 @@ export function openStore(path: string) {
     saveMhSale: db.prepare(`INSERT INTO mh_sales (id, starts_at, ends_at, branch, total, runs, abroad, first_seen_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET starts_at = excluded.starts_at, ends_at = excluded.ends_at, branch = excluded.branch, total = excluded.total,
         runs = excluded.runs, abroad = COALESCE(excluded.abroad, abroad), read_at = excluded.read_at`),
+    saveMhPlace: db.prepare('UPDATE mh_sales SET branch = ? WHERE id = ? AND branch IS NULL'),
     mhSales: db.prepare('SELECT id, starts_at, ends_at, branch, total, runs, abroad, read_at, run_list, run_rows, run_list_currency FROM mh_sales ORDER BY starts_at, id'),
     saveMhRunList: db.prepare('UPDATE mh_sales SET run_list = ?, run_rows = ?, run_list_currency = ?, run_list_at = ? WHERE id = ?'),
     mhKnown: db.prepare(
@@ -1295,6 +1296,11 @@ export function openStore(path: string) {
 
     saveMhSale(s: MhSale, now: string): void {
       q.saveMhSale.run(s.id, s.startsAt, s.endsAt, s.branch, s.total, JSON.stringify(s.runs), s.abroad == null ? null : Number(s.abroad), now, now);
+    },
+
+    /** Where a sale of Marhaba takes place, when its page does not say it. True when that is news. */
+    saveMhPlace(sale: number, place: string): boolean {
+      return Number(q.saveMhPlace.run(place.slice(0, 80), sale).changes) > 0;
     },
 
     /** Every sale read, the soonest first, with its run list when one was read. */

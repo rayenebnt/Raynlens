@@ -43,6 +43,7 @@ export const EN_H = {
   'cal.liveNone': 'No sale is live right now.',
   'cal.liveNext': 'Next: {house}, {when}.',
   'cal.liveNextAt': 'Next: {house}, {day} at {time}.',
+  'cal.liveShut': '{house}: the hall is not open yet (sale announced for {time}).',
   'cal.goAt': 'See it on {house}',
   // the sales under way, at the top of the home page
   'hl.t': 'Live now',
@@ -114,12 +115,13 @@ export const EN_H = {
   'sale.metaAll': 'Online: Emirates Auction, Al Wataneya, PLC Auction · In person and online: Marhaba, Al Qaryah',
   'sale.nameMh': 'Car sale in the hall',
   'sale.kickerMh': 'Marhaba · In person and online',
-  'sale.metaMh': 'Marhaba Auctions · in person in the hall at Al Sajaa (Sharjah), and online · the cars come up one by one',
+  'sale.metaMh': 'Marhaba Auctions · in person in the hall in Sharjah, and online · the cars come up one by one',
   'sale.kickerAq': 'Al Qaryah · In person and online',
   'sale.metaAq': 'Al Qaryah Auctions · in person in the hall in Sharjah, and online · the cars come up one by one',
   'stat.nextSale': 'Next sale',
   'stat.saleStart': 'Sale starts',
   'cal.startsAt': 'Starts at {time}',
+  'cal.shut': 'Announced for {time}: hall not open yet',
   'cal.now': 'Under way',
   // announced by its house, none of its cars here yet
   'cal.usual': 'usual time',

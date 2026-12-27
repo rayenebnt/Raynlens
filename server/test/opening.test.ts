@@ -22,8 +22,8 @@ const mh = (id = 1874, over: Partial<HallSaleAhead> = {}): HallSaleAhead => ({ h
 const aq = (over: Partial<HallSaleAhead> = {}): HallSaleAhead => ({ house: 'aq', id: 20270114, at: START, endsAt: null, branch: 'ACA - Al Sajaa', cars: 90, room: NUMBER, ...over });
 /** One announced long enough ahead for the calendar not to be asked. */
 const LATER = aq({ id: 20270118, at: START + 4 * 24 * HOUR, cars: 0 });
-const hall = (sale: string, empty: number | null, lane: string | null = null): HallAhead => ({
-  key: `${sale}${lane ? `-${lane}` : ''}`, house: sale.startsWith('mh') ? 'mh' : 'aq', sale, lane, empty, pause: null, soon: [], left: [],
+const hall = (sale: string, empty: number | null, lane: string | null = null, alone: number | null = null): HallAhead => ({
+  key: `${sale}${lane ? `-${lane}` : ''}`, house: sale.startsWith('mh') ? 'mh' : 'aq', sale, lane, empty, alone, pause: null, soon: [], left: [],
 });
 const room = (sale: string, lane: string | null = null): Page => ({ purpose: 'room', house: sale.startsWith('mh') ? 'mh' : 'aq', sale, lane });
 const THERE: Seen = { spot: 'there', front: false };
@@ -270,10 +270,37 @@ test('a sale whose tab the reader had closed opens by itself again once somebody
   const at = (halls: HallAhead[], seconds: number) =>
     plan({ now: START + seconds * SEC, halls, opened: { ...NOTHING_OPENED, left: { 'mh-1874': START }, wrong: { 'mh-1874': 'closed' } } });
   // The server takes a while to know that a tab is gone.
-  assert.deepEqual([at([hall('mh-1874', null)], 89).resumed, at([hall('mh-1874', null)], 90).resumed], [[], ['mh-1874']]);
-  assert.deepEqual(at([hall('mh-1874', null)], 90).fine, ['mh-1874']);
+  assert.deepEqual([at([hall('mh-1874', null)], 149).resumed, at([hall('mh-1874', null)], 150).resumed], [[], ['mh-1874']]);
+  assert.deepEqual(at([hall('mh-1874', null)], 150).fine, ['mh-1874']);
   // Of two lanes, one that nobody follows is still theirs to open.
-  assert.deepEqual(at([hall('mh-1874', null, 'a'), hall('mh-1874', START, 'b')], 90).resumed, []);
+  assert.deepEqual(at([hall('mh-1874', null, 'a'), hall('mh-1874', START, 'b')], 150).resumed, []);
+});
+
+test('the server follows a hall of Marhaba by itself: its room opens all the same, and nothing is told as wrong', () => {
+  const alone = (sale = 'mh-1874', since = START) => hall(sale, null, null, since);
+  assert.deepEqual(plan({ halls: [alone()] }).open.map(nameOf), ['mh-1874']);
+  // One whose room is not open yet: there is nothing to open.
+  assert.deepEqual(plan({ halls: [hall('mh-1874', null)] }).open, []);
+  // The reader has a room of that house open: it has its four minutes there too.
+  const theirs = new Set(['mh'] as const);
+  assert.deepEqual([3, 4].map((m) => plan({ now: START + m * MIN, halls: [alone()], theirs }).open.length), [0, 1]);
+
+  // Its tab is loaded again as any other; of one that asks to sign in, that is turned down or that shows nothing, the reader hears nothing.
+  const mine = tabFor(room('mh-1874'), 7, START);
+  const look = (spot: Seen['spot'], minutes: number, halls: HallAhead[], opened: Partial<Opened> = {}) =>
+    plan({ now: START + minutes * MIN, halls, opened: { ...NOTHING_OPENED, tabs: [mine], ...opened }, seen: new Map([[7, { spot, front: false }]]) });
+  assert.deepEqual([look('there', 1, [alone()]).load, look('there', 2, [alone()]).load], [[], [7]]);
+  for (const [spot, why] of [['away', 'away'], ['refused', 'refused'], ['there', 'empty']] as const) {
+    assert.deepEqual(look(spot, 20, [hall('mh-1874', START)]).warn.map((w) => w.why), [why]);
+    assert.deepEqual(look(spot, 20, [alone()]).warn, []);
+    // What was told is no longer so.
+    assert.deepEqual(look(spot, 20, [alone()], { wrong: { 'mh-1874': why } }).fine, ['mh-1874']);
+  }
+
+  // The reader closed it: no other opens for that sale, as long as only the server follows it.
+  const left = (halls: HallAhead[]) => plan({ now: START + 20 * MIN, halls, opened: { ...NOTHING_OPENED, left: { 'mh-1874': START } } });
+  assert.deepEqual([left([alone()]).open, left([alone()]).warn, left([alone()]).resumed], [[], [], []]);
+  assert.deepEqual(left([hall('mh-1874', null)]).resumed, ['mh-1874']);
 });
 
 test('once the sale is over its tab is closed, a little later; not the one the reader looks at, nor went elsewhere with', () => {

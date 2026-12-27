@@ -14,7 +14,8 @@
 //   /api/hall              (POST) the car on the block of a sale in the hall, its photo, the highest bid on it and the hall's
 //                          light, as the team's extension reads them in the live room its visitor has open: told at once to
 //                          all who follow (/api/live); the number of that room, which is in its address; and that the sale has
-//                          ended, once its page says so
+//                          ended, once its page says so. Marhaba's halls nobody of the team is in are followed all the same, by
+//                          its own page of its live rooms (halls.ts)
 //   /api/hall              (GET) the last bids seen in the halls, on the cars that came up these last minutes, for the box of
 //                          the extension on a car's own page: one list, the same for all
 //   /api/passing           the cars about to come up in the sales in the hall under way, and all those still to come there, for
@@ -433,7 +434,8 @@ export function createWeb(o: WebOptions) {
   function hallSales(req: IncomingMessage, res: ServerResponse) {
     const rooms = o.halls?.rooms() ?? {};
     const sales = o.feed.hallSales().map((s) => {
-      const room = rooms[`${s.house}-${s.id}`];
+      // At Marhaba, one address leads to all those that are open.
+      const room = s.house === 'aq' ? rooms[`aq-${s.id}`] : undefined;
       return room === undefined ? s : { ...s, room };
     });
     json(req, res, 200, { sales });
@@ -537,8 +539,12 @@ export function createWeb(o: WebOptions) {
       if (!res.writableEnded) res.write(text);
     };
     const status = () => write(`event: status\ndata: ${JSON.stringify(o.status())}\n\n`);
-    // Where the sales in the hall stand, and the numbers of Al Qaryah's rooms: all of them each time, first of all to who just came.
-    const halls = (now: HallNow[]) => write(`event: halls\ndata: ${JSON.stringify({ halls: now, rooms: o.halls!.rooms() })}\n\n`);
+    // Where the sales in the hall stand, the numbers of their rooms, and the sales whose hour has come but whose room is not open: all of
+    // them each time, first of all to who just came.
+    const halls = (now: HallNow[]) => {
+      const shut = o.halls!.shut();
+      write(`event: halls\ndata: ${JSON.stringify({ halls: now, rooms: o.halls!.rooms(), ...(shut.length > 0 && { shut }) })}\n\n`);
+    };
     // Who follows: with accounts, a viewer without a paid plan gets the changes without the figures (src/access.ts).
     let viewer = acc ? acc.routes.viewerOf(req, url) : null;
     const locked = () => acc !== null && viewer !== null && !viewer.full;

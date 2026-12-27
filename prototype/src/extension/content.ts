@@ -1874,8 +1874,8 @@ function seeTurn(id: string, done: { result?: Result } | null) {
   if (lite && lot?.hall) lite = { ...lite, lots: { ...lite.lots, [id]: { ...lot, over: done ? 0 : Infinity, result: done?.result } } };
 }
 
-/** The box on that page follows the hall too: the server says the last bid seen on the car (from whoever has the room open), then
- *  what became of it, as long as its sale goes on and the page is in view. */
+/** The box on that page follows the hall too: the server says the last bid seen on the car (from whoever has the room open, else by its
+ *  house's own page), then what became of it, as long as its sale goes on and the page is in view. */
 function followHall(id: string, lot: LiteLot) {
   const now = Date.now();
   if (hallOn.id !== id) hallOn = { id, bid: null, on: false, at: 0, done: null, until: 0 };

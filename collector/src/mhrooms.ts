@@ -1,21 +1,40 @@
 // The live rooms Marhaba has open now, by its public page of them (/auctions/live/join, which its robots.txt allows).
 //
-// A sale is announced for an hour. Its room opens when Marhaba opens it, some minutes later, much later, or not at all, and closes
-// with the sale, often long before the end its page announces. That page shows everyone the rooms that are open: with one, it leads to
-// it; with several, it lists them.
+// A sale is announced for an hour. Its room opens when Marhaba opens it: some minutes later, much later, or not at all; and closes with the
+// sale, often long before the end its page announces. That page shows everyone the rooms that are open, each with the car on its block.
+// With only one open, it leads to the page of that room, which shows the same.
 //
-// Only which rooms are open is read there: the number of each, and what the page says of its sale. Nothing of the car on its block, nor
-// of anyone who sells, bids or calls the sale.
-import { dataOf, dubaiAt, jsonAt, wordsOf } from './marhaba.ts';
+// Read there, of each room: its number and that of its sale, where it takes place, the run number of the car on its block and the
+// address of its page, the amount of the last bid, the label above it (« PURE SALE »: the highest bid wins the car), and whether the sale is
+// paused. Never who bids, calls or sells, nor anything else the page is written with and does not show: the rest is not looked at.
+import { dataOf, idOf, jsonAt, valueOf, wordsOf } from './marhaba.ts';
 
-/** A live room that is open. */
+/** A live room that is open, and the car on its block. */
 export interface MhRoom {
   /** Its own number, at the end of the address of its page. */
   room: string;
-  /** What the page says of its sale, when it lists it: the numbers that may be the sale's, the hours given for its start (UTC), its place. */
-  numbers: number[];
-  at: string[];
+  /** The number of its sale; null when the page gives none. */
+  sale: number | null;
+  /** Where it takes place, as the page writes it. */
   place: string | null;
+  /** The car on its block: its run number, then its number, its name ("TOYOTA CAMRY") and its year by the address of its page. Null when
+   *  there is none yet. */
+  run: number | null;
+  car: number | null;
+  name: string | null;
+  year: number | null;
+  /** AED: the last bid on it, or the price it opens at while nobody bids; null when the page gives none. */
+  bid: number | null;
+  /** The highest bid wins it; else its seller has yet to accept it. Null when the page does not say. */
+  green: boolean | null;
+  /** The sale is paused. */
+  paused: boolean;
+}
+
+/** What the page says: the rooms open now, none when no sale is live; or the only one, whose own page shows it. */
+export interface MhRooms {
+  open: MhRoom[];
+  to?: string;
 }
 
 const ROOM = /^[0-9a-f]{24}$/;
@@ -27,9 +46,10 @@ const CARD = /<a\b[^>]*?\bhref="(?:https:\/\/(?:www\.)?marhabaauctions\.com)?\/a
 
 type Obj = Record<string, unknown>;
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
-const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.replace(/\s+/g, ' ').trim() : null);
+const whole = (v: unknown): number | null => (v !== null && v !== '' && Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : null);
 
-/** The sales under one of the page's lists of them; null when it has no such list. */
+/** The sales of the page's list of them; null when it has none. */
 function listed(data: string): Obj[] | null {
   const out: Obj[] = [];
   let found = false;
@@ -42,59 +62,67 @@ function listed(data: string): Obj[] | null {
   return found ? out : null;
 }
 
-/** Whether a sale of that list is live, as the page tells it: it draws the room of each one it is given, and may be given others. */
-const isLive = (a: Obj): boolean => [a.actual_live, a.is_live, a.auction_status].every((v) => v === undefined || v === null) || [a.actual_live, a.is_live].some((v) => Number(v) === 1) || Number(a.auction_status) === 1;
+/** Whether a sale of that list is live, as the page tells it. */
+const isLive = (a: Obj): boolean => {
+  const said = [a.actual_live, a.is_live, a.auction_status].filter((v) => v !== undefined && v !== null);
+  return !said.length || said.some((v) => Number(v) === 1);
+};
 
-/** The rooms open now; none: the page says that no sale is live. Null when it is not a page we know: it says nothing. */
-export function readRooms(html: string): MhRoom[] | null {
+/** The car an address leads to: "2019-toyota-camry-12345". */
+function carAt(permalink: unknown): Pick<MhRoom, 'car' | 'name' | 'year'> {
+  const car = idOf(permalink);
+  const m = car === null ? null : /^(?:(\d{4})-)?(.*)-\d+$/.exec(String(permalink));
+  return { car, name: m?.[2] ? m[2].replaceAll('-', ' ').toUpperCase().slice(0, 80) : null, year: m?.[1] ? Number(m[1]) : null };
+}
+
+/** The last bid of a list of them: its amount only. */
+const lastOf = (bids: unknown): number | null => {
+  const last: unknown = Array.isArray(bids) ? bids.at(-1) : null;
+  return isObj(last) ? whole(last.bid_amount) : null;
+};
+
+/** Its state, as its page draws it: 1 is the label « PURE SALE ». */
+const greenOf = (state: unknown): boolean | null => (state === null || state === undefined || state === '' || !Number.isFinite(Number(state)) ? null : Number(state) === 1);
+
+/** A room as the list gives it: with its sale, the car on its block. */
+function roomOf(a: Obj): MhRoom[] {
+  const room = text(a._id);
+  if (!room || !ROOM.test(room) || !isLive(a)) return [];
+  const run = whole(a.order);
+  const car = run === null ? { car: null, name: null, year: null } : carAt(a.permalink);
+  return [{ room, sale: whole(a.new_index), place: text(a.location_id), run, ...car, bid: run === null ? null : lastOf(a.vehicle_bids), green: run === null ? null : greenOf(a.approval_status), paused: Number(a.is_paused) === 2 }];
+}
+
+/** The room a page is of, as it gives it apart from the list: its sale, and the car on its block. */
+function ownRoom(data: string): MhRoom[] {
+  const inside = (v: unknown, key: string): Obj | null => (isObj(v) && isObj(v[key]) ? v[key] : null);
+  const sale = inside(valueOf(data, 'initialDetails'), 'auction');
+  const room = text(sale?._id);
+  if (!sale || !room || !ROOM.test(room) || !isLive(sale)) return [];
+  const its = inside(valueOf(data, 'initialVehicle'), 'auction_vehicle');
+  const on = inside(its, 'current_vehicle');
+  const run = whole(on?.new_index) ?? whole(on?.run_number);
+  const at = { room, sale: whole(sale.new_index), place: text(sale.location_id), paused: Number(sale.is_paused) === 2 };
+  if (!its || !on || run === null) return [{ ...at, run: null, car: null, name: null, year: null, bid: null, green: null }];
+  return [{ ...at, run, ...carAt(its.permalink), bid: lastOf(on.vehicle_bids) ?? whole(its.bid_starting), green: greenOf(on.approval_status) }];
+}
+
+/** What a page of the live rooms says, or that of one of them. Null when it is not a page we know: nothing follows from it. */
+export function readRooms(html: string): MhRooms | null {
   const to = LEADS_TO.exec(html)?.[1];
-  if (to) return [{ room: to, numbers: [], at: [], place: null }];
-  const sales = listed(dataOf(html));
-  const rooms = new Map<string, MhRoom>();
-  for (const a of sales ?? []) {
-    const room = text(a._id);
-    if (!room || !ROOM.test(room) || !isLive(a)) continue;
-    const at = [dubaiAt(text(a.auction_actual_date), text(a.auction_actual_time)), dubaiAt(text(a.auction_date), text(a.auction_time))];
-    rooms.set(room, {
-      room,
-      numbers: [...new Set([a.new_index, a.auction_index, a.auction_number, a.index].map(Number).filter((n) => Number.isInteger(n) && n > 0))],
-      at: [...new Set(at.filter((x) => x !== null))],
-      place: text(a.location_id),
-    });
-  }
-  if (sales?.length && !rooms.size) return null;
-  return rooms.size || sales || NONE.test(wordsOf(html)) || CARD.test(html) ? [...rooms.values()] : null;
-}
-
-/** A room's number, short: its end is enough to tell it from another. */
-export const shortRoom = (room: string): string => `…${room.slice(-4)}`;
-
-/** What the log tells of a room is what its page shows to everyone. Of anything else, no more than its name: whose bid, whose car, its
- *  chassis number, the price its seller keeps to themselves… */
-const SHOWN = /^(?:new_index|run_number|run_no|lot_no|order|sequence|completed_sequence|index|bid_amount|current_bid|highest_bid|starting_bid|bid_starting|total_bids|bid_increment|totalvehicles|is_live|actual_live|is_in_live|auction_status|approval_status|vehicle_status|is_paused|pause_seconds|before_auction|status|year|make|model|location_id|auction_date|auction_time|auction_actual_date|auction_actual_time|auction_end_date|auction_end_time)$/;
-
-/** The names under which the page writes what it gives of a room, with the values of those SHOWN. */
-function namesIn(v: unknown, key = '', deep = 0): string {
-  if (Array.isArray(v)) return `[${v.length}${v.length && deep < 4 ? `: ${namesIn(v.at(-1), key, deep + 1)}` : ''}]`;
-  if (isObj(v)) return deep < 4 ? `{${Object.entries(v).map(([k, x]) => `${k} ${namesIn(x, k, deep + 1)}`).join(', ')}}` : '{…}';
-  if (v === null || typeof v === 'boolean') return String(v);
-  if (SHOWN.test(key)) return JSON.stringify(v).slice(0, 48);
-  return typeof v === 'string' ? `text(${v.length})` : typeof v;
-}
-
-/** How the page is written, for the log: what it gives of each room. */
-export function shapeOfRooms(html: string): string {
+  if (to) return { open: [], to };
   const data = dataOf(html);
-  const sales = (listed(data) ?? []).slice(0, 4).map((a) => `${shortRoom(String(a._id ?? '?'))} ${namesIn(a)}`).sort();
-  const lists = [...data.matchAll(/"auctions":(.{1,12})/g)].map((m) => m[1]);
-  return [
-    `${html.length} characters`,
-    LEADS_TO.test(html) ? 'leads to a room' : '',
-    NONE.test(wordsOf(html)) ? 'says there is none' : '',
-    CARD.test(html) ? 'shows cards' : '',
-    lists.length ? `lists ${lists.join(' | ')}` : '',
-    sales.length ? `sales: ${sales.join('; ')}` : '',
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const sales = listed(data);
+  const rooms = new Map<string, MhRoom>();
+  // The list may name the room of a page without the car on its block.
+  for (const r of [...ownRoom(data), ...(sales ?? []).flatMap(roomOf)]) if (r.run !== null || !rooms.has(r.room)) rooms.set(r.room, r);
+  if (sales?.length && !rooms.size) return null;
+  return rooms.size || sales || NONE.test(wordsOf(html)) || CARD.test(html) ? { open: [...rooms.values()].sort((a, b) => (a.sale ?? 0) - (b.sale ?? 0) || a.room.localeCompare(b.room)) } : null;
+}
+
+/** The names a page writes its data under, for the log, when it is not one we know: never what stands under them. */
+export function namesIn(html: string): string {
+  const data = dataOf(html);
+  const names = new Set([...data.matchAll(/"([A-Za-z_]\w{2,30})":/g)].map((m) => m[1]!));
+  return `${html.length} characters, ${[...names].slice(0, 60).join(' ')}`;
 }

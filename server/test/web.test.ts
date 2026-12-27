@@ -628,6 +628,43 @@ test("Al Qaryah's calendar is sent by the extension with the access code; the si
   assert.equal((await fetch(`${base}/api/sales`, { method: 'POST', body: calendar })).status, 404, 'an open site keeps nothing of just anyone');
 });
 
+test('a sale of Marhaba followed by its own page, and one whose room is not open: the site is told of both, and of the way there', async () => {
+  const own = openStore(':memory:');
+  const from = Date.now() - 20 * 60_000;
+  const car = { url: 'https://example.com', lot: null, saleDay: new Date(from + 4 * 3_600_000).toISOString().slice(0, 10), saleTime: null, engine: null, gearbox: null, fuel: null, drive: null, body: null, cylinders: null, color: null, interior: null, odometer: null, unit: null, spec: null, damage: [], tags: [], keys: null, testDrive: false, warranty: false, startBid: 9000, step: 500, prebid: 0, buyerFee: false, status: 'Participating', sold: false, type: 1, photos: [] };
+  for (const [id, first] of [[1874, 1], [1875, 11]] as const) {
+    own.saveMhSale({ id, startsAt: new Date(from).toISOString(), endsAt: null, branch: null, total: 80, runs: { [first]: { run: 1, yard: null } } }, new Date(from).toISOString());
+    own.saveMhCar({ ...car, id: first, permalink: `2020-kia-rio-${first}`, saleId: id, year: 2020, make: 'KIA', model: 'RIO' }, null, new Date(from).toISOString());
+  }
+  const sale = createFeed(own, () => null);
+  const halls = createHalls({ feed: sale, store: own, log: () => {} });
+  const locked = createWeb({ feed: sale, photos, halls, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const { port } = await locked.listen(0, '127.0.0.1');
+  const there = `http://127.0.0.1:${port}`;
+  const ctl = new AbortController();
+  try {
+    const reader = (await fetch(`${there}/api/live`, { signal: ctl.signal })).body!.getReader();
+    const dec = new TextDecoder();
+    let text = '';
+    const until = async (re: RegExp) => {
+      while (!re.test(text)) text += dec.decode((await reader.read()).value);
+    };
+    await until(/event: halls\ndata: \{"halls":\[\],"rooms":\{\}\}\n\n/);
+    const room = 'a1b2'.repeat(6);
+    halls.opened([{ room, sale: 1874, place: null, run: 1, car: 1, name: 'KIA RIO', year: 2020, bid: 9000, green: false, paused: false }]);
+    await until(new RegExp(`event: halls\\ndata: \\{"halls":\\[\\{"house":"mh","sale":1874,.*"pause":null,"every":10\\}\\],"rooms":\\{"mh-1874":"${room}"\\},"shut":\\["mh-1875"\\]\\}\\n\\n`));
+    const { sales } = (await (await fetch(`${there}/api/sales`)).json()) as { sales: { id: number; room?: string }[] };
+    assert.deepEqual(sales.map((s) => [s.id, s.room]), [[1874, undefined], [1875, undefined]], 'one address leads to all those that are open');
+    const { halls: ahead } = (await (await fetch(`${there}/api/passing`)).json()) as { halls: { sale: number; empty: string | null; alone?: string }[] };
+    assert.deepEqual(ahead.map((h) => [h.sale, h.empty, typeof h.alone]), [[1874, null, 'string'], [1875, null, 'undefined']]);
+  } finally {
+    ctl.abort();
+    halls.stop();
+    await locked.close();
+    own.close();
+  }
+});
+
 test('the numbers of Al Qaryah’s live rooms, as its lists of cars give them, lead there from the site and the reminder', async () => {
   const own = openStore(':memory:');
   const sale = createFeed(own, () => null);

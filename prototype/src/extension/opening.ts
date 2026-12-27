@@ -7,6 +7,9 @@
 // turns a page down is left alone until its next sale; one that asks to sign in is the reader's to answer: they are told, once. A room
 // somebody of the team has open, in whatever browser, is not opened a second time.
 //
+// The server follows Marhaba's halls by itself too, some seconds behind, once their rooms are open (server/src/halls.ts opened): a room
+// opened here follows them to the second, but nothing is wrong without it, and nothing is then told of it.
+//
 // Here, without the browser: what to open, load again and close now, what to tell the reader, and when to look again. The rest is the
 // worker's (opener.ts).
 
@@ -187,6 +190,9 @@ const SHOWS_MS = MIN;
 /** A room open says where its hall stands every half minute, even while nothing moves (hall.ts): silent for longer, it is not heard. */
 export const HEARD_MS = 90_000;
 const isHeard = (t: OwnTab, now: number) => t.heard !== null && t.heard > t.loaded && now - t.heard < HEARD_MS;
+/** The server knows within this long that a tab was closed (server/src/halls.ts NEWS_MS): of a hall it still says followed after that,
+ *  somebody else says where it stands. */
+const GONE_MS = 150_000;
 /** The tab of a sale that is over is closed once its room has been silent for this long. */
 const SILENT_MS = 5 * MIN;
 /** Another page is closed a little after it was last read, or once it has had this long to be. */
@@ -251,7 +257,9 @@ export function planOf({ now, auto, sales, known, halls, opened, seen, theirs, v
   const mine = sales.filter((s) => auto[s.house]);
   const rooms = tabs.filter((t) => t.purpose === 'room');
   const going = (halls ?? []).filter((h) => auto[h.house]);
-  const empty = going.flatMap((h) => (h.empty === null ? [] : [{ ...h, since: h.empty }]));
+  // Those nobody is in. The server follows some by itself: a room open here is better, but nothing is wrong there.
+  const nobody = going.flatMap((h) => ((h.empty ?? h.alone) === null ? [] : [{ ...h, since: (h.empty ?? h.alone)! }]));
+  const isLost = (sale: string) => nobody.some((h) => h.sale === sale && h.empty !== null);
   const rests = visits.refused !== null && now - visits.refused < REST_MS;
   const listOf = (s: HallSaleAhead) => (s.house === 'aq' ? listAt(s, visits.lists[saleKey(s)] ?? [], now) : Infinity);
   /** One of its other pages is open: one at a time. */
@@ -260,37 +268,37 @@ export function planOf({ now, auto, sales, known, halls, opened, seen, theirs, v
     if (!(sale in opened.wrong) && !plan.warn.some((w) => w.sale === sale)) plan.warn.push({ house, sale, why });
   };
 
-  for (const h of empty) {
+  for (const h of nobody) {
+    const wrong = (why: Wrong) => (h.empty === null ? undefined : warn(h.house, h.sale, why));
     const own = rooms.find((t) => isSame(t, h));
     if (own) {
       const { spot, front } = seen.get(own.tab)!;
       // Before the reader's eyes, it is theirs; but the page that says no sale is live does not refresh itself, and they may have gone.
       if (spot === 'loading' || (front && own.quiet !== 'all')) continue;
       const loaded = now - own.loaded;
-      if (spot === 'refused') warn(h.house, h.sale, 'refused');
-      else if (spot === 'away' && loaded >= SETTLE_MS) warn(h.house, h.sale, 'away');
-      else if (spot === 'there' && own.heard === null && own.quiet === null && loaded >= SHOWS_MS && now - own.at >= EMPTY_MS) warn(h.house, h.sale, 'empty');
+      if (spot === 'refused') wrong('refused');
+      else if (spot === 'away' && loaded >= SETTLE_MS) wrong('away');
+      else if (spot === 'there' && own.heard === null && own.quiet === null && loaded >= SHOWS_MS && now - own.at >= EMPTY_MS) wrong('empty');
       if (spot !== 'refused' && now >= (spot === 'away' ? awayUntil(own) : own.loaded + waitOf(h.house, own.again))) plan.load.push(own.tab);
       continue;
     }
     if (h.sale in opened.left) {
-      warn(h.house, h.sale, 'closed');
+      wrong('closed');
       continue;
     }
     // Another page of that house, just loaded, may show it as well.
     if (plan.open.some((p) => p.house === h.house) || rooms.some((t) => t.house === h.house && (now - t.loaded < SHOWS_MS || plan.load.includes(t.tab)))) continue;
     const other = rooms.find((t) => t.sale === h.sale);
     if (other ? !isHeard(other, now) : theirs.has(h.house) && now - h.since < THEIRS_MS) continue;
-    if (h.house === 'aq' && rests) warn('aq', h.sale, 'refused');
+    if (h.house === 'aq' && rests) wrong('refused');
     else if (h.house === 'mh' || mine.find((s) => saleKey(s) === h.sale)?.room) plan.open.push({ purpose: 'room', house: h.house, sale: h.sale, lane: h.lane });
-    else if (now - h.since >= EMPTY_MS) warn('aq', h.sale, 'unknown');
+    else if (now - h.since >= EMPTY_MS) wrong('unknown');
   }
-  // Its tab only just closed, the server may not know it yet.
-  plan.resumed = Object.entries(opened.left).flatMap(([sale, at]) => (now - at >= HEARD_MS && going.some((h) => h.sale === sale) && !empty.some((h) => h.sale === sale) ? [sale] : []));
+  plan.resumed = Object.entries(opened.left).flatMap(([sale, at]) => (now - at >= GONE_MS && going.some((h) => h.sale === sale) && !nobody.some((h) => h.sale === sale) ? [sale] : []));
   const lacking = mine.filter((s) => lacksCars(s, now));
   if (known && !reads) for (const s of lacking) if (rests || listOf(s) > now) warn(s.house, saleKey(s), 'cars');
   if (halls && known) {
-    const still = (sale: string, why: Wrong) => (why === 'cars' ? lacking.some((s) => saleKey(s) === sale) : empty.some((h) => h.sale === sale));
+    const still = (sale: string, why: Wrong) => (why === 'cars' ? lacking.some((s) => saleKey(s) === sale) : isLost(sale));
     plan.fine = Object.entries(opened.wrong).flatMap(([sale, why]) => (still(sale, why) ? [] : [sale]));
   }
 

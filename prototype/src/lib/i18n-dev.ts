@@ -14,7 +14,7 @@ export const EN_DV = {
   // with it: what this browser gives the site
   'dv.d': 'The pages you open feed the site, for everyone: the cars of Al Qaryah and PLC Auction, and what follows.',
   'dv.hall': 'Send the hall sales I open',
-  'dv.hallD': 'The site follows the hall as long as its page stays open.',
+  'dv.hallD': 'Al Qaryah: its hall is followed as long as its page stays open. Marhaba: the site follows by itself, every 10 seconds; with the page open, second by second.',
   'dv.rooms': 'Halls followed: {rooms}',
   'dv.noRoom': 'No hall followed right now.',
   'dv.auto': 'Automatic opening',

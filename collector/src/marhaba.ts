@@ -25,7 +25,7 @@
 // Marhaba puts cars in a sale until its last hour, and after. Each car the lists show is put at once in the sale of its
 // day (fileListed), by what the list says of it, until its page is read; one whose sale has begun stays known by the lists
 // alone (`listed`: one damage, one photo). The live room, when somebody follows it, lists the cars to come: those of
-// another sale are put in this one (mhInRoom).
+// another sale are put in this one (mhInRoom). Where its live rooms stand, with nobody in them, is read apart (mhrooms.ts).
 // The site's /api/ is not used (its robots.txt keeps robots out of it). Requests go one at a time, two seconds apart
 // (config.ts).
 import { config } from './config.ts';
@@ -524,8 +524,6 @@ export interface MhOptions {
   onTurns?: (sale: number, says: 'over' | 'on', since: string) => void;
   /** Filled with the page of the lists each car stands on, by their last whole reading (stillWaiting). */
   where?: Map<number, number>;
-  /** The page of a sale, as it was just read. */
-  onSalePage?: (sale: number, html: string) => void;
   say?: (msg: string) => void;
   stopping?: () => boolean;
 }
@@ -853,7 +851,6 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     if (kept?.startsAt && Date.parse(kept.startsAt) < now().getTime() - 86_400_000) return;
     const page = await getText(`${MH_BASE}/auctions/live/${id}`);
     if (!page.data) return;
-    o.onSalePage?.(id, page.data);
     const sale = keptSale(readSale(id, page.data), kept, now().getTime());
     store.saveMhSale(sale, iso());
     res.sales += 1;

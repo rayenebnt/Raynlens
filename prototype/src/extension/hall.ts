@@ -5,7 +5,8 @@
 // been there, the amount of the highest bid, whether the hall's light is green (the highest bid wins) and at what bid it turned so,
 // the numbers of the cars the room lists after it, that the sale is paused, until when, and that it is over (endTeller); and the
 // number of the room, which is in the address of its page and the same for everyone. Never who bids, nor the visitor's own bids,
-// nor anything else of the visitor.
+// nor anything else of the visitor. With none of these browsers in a room of Marhaba, the server follows it by its house's own
+// page, some seconds late (collector/src/mhrooms.ts); a room of Al Qaryah is followed by them alone.
 
 import type { Room } from './room.ts';
 

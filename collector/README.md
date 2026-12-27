@@ -55,6 +55,8 @@ Il note aussi, champ par champ, chaque modification faite par le site (table `ch
 
 Seul le montant est gardé, jamais le nom de l'enchérisseur. Al Wataneya doit encore accepter cette enchère : ce n'est pas une vente confirmée.
 
+**Marhaba** (`src/marhaba.ts`) vend en salle et en ligne à la fois. Ses listes publiques sont lues toutes les 2 heures, et toutes les 25 minutes pendant une vente. Sa page des salles en direct (`src/mhrooms.ts`) est lue pendant ses ventes seulement, de 5 minutes avant l'heure à 20 minutes après la fin : toutes les 2 minutes par le collecteur seul ; avec le serveur, toutes les 10 secondes tant qu'une salle ouverte n'est suivie par aucun navigateur de l'équipe, sinon une fois par minute. Quand une seule salle est ouverte, cette page renvoie vers la sienne, lue directement. Pour chaque salle : le numéro de la vente, son lieu, le numéro de passage, la voiture, le montant de la dernière enchère, l'étiquette verte et la pause ; jamais qui enchérit, ni le prix minimum du vendeur. Une page qu'il ne reconnaît pas ne change rien, et il le dit une fois dans son journal.
+
 ## Les sites de revente
 
 | Site | Ce que fait le collecteur |

@@ -1,6 +1,6 @@
 // The reminder of the sales in the hall: as a sale of Marhaba or Al Qaryah starts, the browser shows a notification, one
-// click from the live room. Someone of the team who then has that room open lets everyone follow the hall on the Raynlens site
-// (hall.ts, dev.ts). Here, without the browser: which sale to tell now, when to look again, and the words. The rest is the
+// click from the live room. Someone of the team who then has that room open lets everyone follow the hall on the Raynlens site,
+// second by second (hall.ts, dev.ts). Here, without the browser: which sale to tell now, when to look again, and the words. The rest is the
 // worker's (reminder.ts).
 
 import { branchText } from '../lib/branch.ts';

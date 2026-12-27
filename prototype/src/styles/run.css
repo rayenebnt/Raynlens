@@ -885,6 +885,14 @@ body:has(.rband) .tape {
   display: grid;
   gap: 16px;
 }
+/* a house that holds several sales at the same time: said over their boards */
+.rboards__t {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
 /* a sale on several lanes at the same time: a board each, side by side; where there is no room for both, a small card each and
    the board of the lane picked */
 .rlanes {

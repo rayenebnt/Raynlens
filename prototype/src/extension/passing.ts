@@ -1,8 +1,9 @@
 // The alert of a car's turn in the hall: a few cars before one its reader follows comes up on the block, the browser shows a
 // notification, as nobody watches a sale of several hundred cars for a whole day. The Raynlens server says which cars are about to
 // come up in each hall (GET /api/passing), in one answer, the same for everyone; the cars followed are looked for in it here, in the
-// browser, and told to nobody. When nobody of the team has the live room of their sale open (dev.ts), no alert can come: that is told
-// too. Here, without the browser: what to tell now, when to ask again, and the words. The rest is the worker's (passer.ts).
+// browser, and told to nobody. When nothing says where their sale stands, neither somebody of the team in its live room (dev.ts) nor, at
+// Marhaba, the page the server reads by itself, no alert can come: that is told too. Here, without the browser: what to tell now, when to
+// ask again, and the words. The rest is the worker's (passer.ts).
 
 import { makeFmt } from '../lib/fmt.ts';
 import { SOON_CARS } from '../lib/hall-now.ts';
@@ -30,8 +31,10 @@ export interface HallAhead {
   house: HallHouse;
   sale: string;
   lane: string | null;
-  /** Since when nobody is in its room; null while somebody is. */
+  /** Since when nothing says where it stands; null while something does, and as long as its room is not open. */
   empty: number | null;
+  /** Since when the server follows it by itself, by its house's page, some seconds behind the hall; null while somebody is in its room. */
+  alone: number | null;
   /** Paused, and until when: null when the room does not say. */
   pause: { until: number | null } | null;
   /** The car on the block and the next ones, the first first; none while nobody is in the room. */
@@ -71,6 +74,7 @@ export function aheadOf(answer: unknown): Ahead | null {
           sale: `${house}-${sale}`,
           lane,
           empty: at(h.empty),
+          alone: at(h.alone),
           pause: pause ? { until: at(pause.until) } : null,
           soon: list(h.soon).flatMap(({ id, n, run, name, year, max, about }) =>
             count(id) && count(n) && count(run) && typeof name === 'string'

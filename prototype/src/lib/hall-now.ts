@@ -1,11 +1,12 @@
 // Where each sale in the hall stands: the car on its block and those to come, as the Raynlens server says it at each change
 // (server/src/halls.ts). It learns it from the houses' live rooms, read by the extension in the browser of someone of the Raynlens
-// team who has one open (extension/hall.ts). With nobody in a room, where its sale stands is not known (`lost`): the site then
-// gives the last car seen and the planned order, and guesses nothing from the time gone by. The highest bid comes with the car
-// itself (lib/car.ts Hall.bid).
+// team who has one open (extension/hall.ts); at Marhaba, with nobody there, from its own page of the rooms that are open, every few
+// seconds (`every`). When nothing says where a sale stands, it is not known (`lost`): the site then gives the last car seen and the
+// planned order, and guesses nothing from the time gone by. The highest bid comes with the car itself (lib/car.ts Hall.bid).
 //
-// Al Qaryah sells on several lanes at the same time: each stands where it is, and a car waits for the block of its own. With where
-// its sales stand comes the number of the live room of each, for the way straight there (extension/way.ts).
+// Al Qaryah sells on several lanes at the same time: each stands where it is, and a car waits for the block of its own. Marhaba may hold
+// two sales at the same time, each in its hall. With where the sales stand comes the number of the live room of each, for the way straight
+// there (extension/way.ts), and those whose hour has come but whose room is not open: they have not begun (isShut).
 //
 // Without React, which the extension's boxes on the houses' pages do without: the pages follow it with useHalls (lib/halls.ts).
 
@@ -57,6 +58,8 @@ export interface HallNow extends HallOther {
   next: number[];
   /** The sale is paused: for the prayer or not, and when it resumes (UTC), null when the room does not say. */
   pause?: { prayer: boolean; until: string | null } | null;
+  /** Its bid is read every so many seconds only, by its house's page: nobody of the team is in the room. */
+  every?: number;
 }
 
 /** A pause of a sale in the hall: for the prayer, or for another reason, and when it ends (ms; null when it is not said). */
@@ -69,11 +72,12 @@ export interface HallPause {
  *  first. */
 export type Halls = ReadonlyMap<string, readonly HallNow[]>;
 
-/** The numbers of the live rooms of Al Qaryah's sales, by house and sale ("aq-20270114"): those Raynlens knows. */
+/** The numbers of the live rooms, by house and sale ("aq-20270114"): those Raynlens knows. */
 export type Rooms = Readonly<Record<string, string>>;
 
 let halls: Halls = new Map();
 let rooms: Rooms = {};
+let shut: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();
 
 const keyOfHall = (house: House, sale: number) => `${house}-${sale}`;
@@ -83,9 +87,11 @@ function put(next: Halls) {
   for (const l of listeners) l();
 }
 
-/** What the server says now of every sale in the hall under way, and of the live rooms: it takes the place of what was known. */
-export function takeHalls(now: HallNow[], known: Rooms = {}): void {
+/** What the server says now of every sale in the hall under way, of the live rooms, and of the sales whose room is not open: it takes the
+ *  place of what was known. */
+export function takeHalls(now: HallNow[], known: Rooms = {}, closed: readonly string[] = []): void {
   rooms = known;
+  shut = new Set(closed);
   const next = new Map<string, HallNow[]>();
   for (const h of [...now].sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''))) {
     const key = keyOfHall(h.house, h.sale);
@@ -108,6 +114,9 @@ export function onHalls(cb: () => void): () => void {
 
 /** The live rooms known now. */
 export const allRooms = () => rooms;
+
+/** The hour of that sale may have come, but not its beginning: its house has not opened its room. */
+export const isShut = (house: House, sale: number): boolean => shut.has(keyOfHall(house, sale));
 
 /** Where a sale stands on each of its lanes that somebody followed; empty when no room of it was ever seen. */
 export const lanesNow = (house: House, hall: Pick<Hall, 'id'>, all = halls): readonly HallNow[] => all.get(keyOfHall(house, hall.id)) ?? [];
@@ -133,6 +142,9 @@ export function pauseNow(h: HallNow | null, now: number): HallPause | null {
   const until = p.until === null ? null : Date.parse(p.until);
   return h.lost && (until ?? 0) <= now ? null : { prayer: p.prayer, until };
 }
+
+/** How often the bid of the car on that block is read, in seconds, when it is not at once; null when it is. */
+export const everyOf = (h: Pick<HallNow, 'every' | 'lost'> | null): number | null => (h && !h.lost ? (h.every ?? null) : null);
 
 /** How far that sale has come in its run order: the car on the block, or a later one when it was called back. */
 export const reachedBy = (h: Pick<HallNow, 'run' | 'reached'>): number => Math.max(h.run, h.reached ?? 0);

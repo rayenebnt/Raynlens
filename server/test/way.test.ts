@@ -6,7 +6,7 @@ import { AQ_AUCTIONS, aqRoom, aqRoomOf, isAqRoom } from '../../prototype/src/ext
 import { endTeller } from '../../prototype/src/extension/hall.ts';
 import { isMhRoom, MH_ROOM, mhRoomOf } from '../../prototype/src/extension/mh.ts';
 import { isStraight, wayTo } from '../../prototype/src/extension/way.ts';
-import { allRooms, onHalls, takeHalls } from '../../prototype/src/lib/hall-now.ts';
+import { allRooms, everyOf, isShut, onHalls, takeHalls } from '../../prototype/src/lib/hall-now.ts';
 
 // The way to the live rooms of the sales in the hall: their addresses, the numbers of Al Qaryah's in the pages of its cars, and what a page
 // of Marhaba says of the end of a sale. The numbers are made up.
@@ -17,12 +17,14 @@ const NOW = Date.parse('2027-01-14T10:00:00.000Z');
 
 test('the button leads into the room itself, on the lane asked for; to the sales of Al Qaryah while its number is not known', () => {
   assert.equal(wayTo('mh', null, null), MH_ROOM);
+  assert.equal(wayTo('mh', ROOM, null), `https://marhabaauctions.com/auctions/live/join/${ROOM}`, 'of the sales it holds at the same time, that one');
   assert.equal(wayTo('aq', null, 'b'), AQ_AUCTIONS);
   assert.equal(wayTo('aq', ROOM, 'b'), `https://alqaryahauction.com/auction-join?id=${ROOM}&lane=lane-b`);
   assert.equal(wayTo('aq', ROOM, null), `https://alqaryahauction.com/auction-join?id=${ROOM}&lane=lane-a`, 'the first lane: the only one of most sales');
   assert.deepEqual([isStraight('mh', null), isStraight('aq', null), isStraight('aq', ROOM)], [true, false, true]);
   // What the button opens is what the extension knows as a room.
   assert.deepEqual([isMhRoom(wayTo('mh', null, null)), isAqRoom(aqRoom(ROOM, 'a')), aqRoomOf(aqRoom(ROOM, 'a'))], [true, true, ROOM]);
+  assert.equal(mhRoomOf(wayTo('mh', ROOM, null)), ROOM);
 });
 
 test('the number of a room is read in its address alone, in English and in Arabic', () => {
@@ -49,7 +51,16 @@ test('a page already open learns the number of a room with where the halls stand
   assert.deepEqual([allRooms(), heard], [{ 'aq-20270114': ROOM }, 1]);
   takeHalls([]);
   assert.deepEqual([allRooms(), heard], [{}, 2]);
+  // So it does of the sales whose room is not open, though their hour has come.
+  takeHalls([], {}, ['mh-1875']);
+  assert.deepEqual([isShut('mh', 1875), isShut('mh', 1874), isShut('aq', 1875)], [true, false, false]);
+  takeHalls([]);
+  assert.equal(isShut('mh', 1875), false);
   stop();
+});
+
+test('how often the bid of a hall is read, when nobody is in its room', () => {
+  assert.deepEqual([everyOf({ lost: false, every: 10 }), everyOf({ lost: false }), everyOf({ lost: true, every: 10 }), everyOf(null)], [10, null, null, null]);
 });
 
 /** The data a list of Al Qaryah's cars carries for its own script. */

@@ -225,8 +225,8 @@ export function startLive(): () => void {
     // Where the sales in the hall stand, whole each time: drawn at once, the page goes on with the hall.
     es.addEventListener('halls', (e) => {
       try {
-        const { halls, rooms } = JSON.parse(e.data) as { halls: HallNow[]; rooms?: Rooms };
-        takeHalls(halls, rooms);
+        const { halls, rooms, shut } = JSON.parse(e.data) as { halls: HallNow[]; rooms?: Rooms; shut?: string[] };
+        takeHalls(halls, rooms, shut);
       } catch {
         /* not one */
       }

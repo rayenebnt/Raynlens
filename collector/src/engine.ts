@@ -12,8 +12,8 @@ import { getBytes, Refused, sleep } from './http.ts';
 import { startLive } from './live.ts';
 import type { Live } from './live.ts';
 import { getText } from './http.ts';
-import { dubaiDay, listsDue, MH_BASE, mhSaleOver, pullMarhaba as readMarhaba, readSale, stillWaiting } from './marhaba.ts';
-import { readRooms, shapeOfRooms, shortRoom } from './mhrooms.ts';
+import { dubaiDay, listsDue, MH_BASE, mhSaleOver, pullMarhaba as readMarhaba, stillWaiting } from './marhaba.ts';
+import { namesIn, readRooms, type MhRoom } from './mhrooms.ts';
 import type { MhPull } from './marhaba.ts';
 import { turnsDue } from './mhturns.ts';
 import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
@@ -45,6 +45,9 @@ export interface Hooks {
   /** What its lists say of a sale under way (mhturns.ts): it is over since `since` (UTC), or cars had their turn after that. Without this
    *  hook, the store keeps the end by itself. */
   marhabaTurns?: (sale: number, says: 'over' | 'on', since: string) => void;
+  /** The live rooms it has open now, around its sales, each with the car on its block (mhrooms.ts). Returns how long until they are to be
+   *  read again (ms). */
+  marhabaRooms?: (open: MhRoom[]) => number;
   /** Al Wataneya's lists and vehicles were read. */
   wataneya?: (res: AwPull) => void;
   /** Its cars about to close, or just closed, were read for their last bid. */
@@ -82,10 +85,15 @@ const SIDES: AwSide[] = ['before', 'after'];
 /** Marhaba's lists, due around a sale in the hall or asked for by its live room, are not read sooner than this after a reading
  *  began, one that failed included. */
 const MH_AGAIN_MS = 10 * 60_000;
-/** Around its sales, the page of Marhaba's live rooms is read this often: a room opens late, and closes early. */
+/** Around its sales, the page of Marhaba's live rooms is read this often, unless the hook asks for it sooner: a room opens late, and
+ *  closes early. From this long before the hour a sale is announced for, until this long after its end, in case it goes on. */
 const MH_ROOMS_MS = 2 * 60_000;
-/** From this long before the hour a sale is announced for. */
 const MH_ROOMS_BEFORE_MS = 5 * 60_000;
+const MH_ROOMS_AFTER_MS = 20 * 60_000;
+/** Whether one is due is looked at this often. */
+const MH_ROOMS_LOOK_MS = 20_000;
+/** With only one of them open, the page of them all is read this often: another one may open. */
+const MH_ALL_ROOMS_MS = 60_000;
 /** After a reading of its cars' bids that the site did not answer, the next one waits. */
 const AW_BIDS_WAIT_MS = 5 * 60_000;
 
@@ -130,10 +138,14 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   /** The page of its lists each car stood on, by their last whole reading; and when the waiting cars of a sale were last looked for there. */
   const mhWhere = new Map<number, number>();
   const mhLooked = new Map<number, number>();
-  /** Its live rooms: when their page was last read, and what the log last said of it. */
+  /** Its live rooms: when they are to be looked at again; the only one open, and when the page of them all was read; what the log last said
+   *  of them, and which of their pages it last said is not one we know. */
   let mhRoomsAt = 0;
   let mhRoomsTask: Promise<void> | null = null;
+  let mhOnly: string | null = null;
+  let mhAllAt = 0;
   let mhRoomsSaid = '';
+  let mhOddSaid = '';
   let lastMhAt: string | null = store.lastMhPullAt();
   // Al Wataneya too: its own pause after a refusal, one reading at a time, of its lists and vehicles or of its closes.
   let awPausedUntil = 0;
@@ -392,7 +404,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       const t0 = Date.now();
       mhBeganAt = t0;
       try {
-        const res = await readMarhaba(store, { say, limit, lists, listsOnly, stopping: () => stopping, onFiled: () => tell(hooks.marhaba), onTurns: mhTurned, where: mhWhere, onSalePage: mhSalePage });
+        const res = await readMarhaba(store, { say, limit, lists, listsOnly, stopping: () => stopping, onFiled: () => tell(hooks.marhaba), onTurns: mhTurned, where: mhWhere });
         if (listsOnly) return res;
         const at = nowIso();
         store.logMhPull(at, res, Date.now() - t0);
@@ -450,46 +462,80 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     })();
   }
 
-  /** What the page of a sale says of its room, once its hour has come. */
-  const mhSalePages = new Map<number, string>();
-  function mhSalePage(id: number, html: string) {
-    const kept = store.mhSales().find((s) => s.id === id);
-    if (!kept?.startsAt || Date.parse(kept.startsAt) > Date.now() + MH_ROOMS_BEFORE_MS) return;
-    const { startsAt, endsAt, total, live } = readSale(id, html);
-    const said = `room ${live ? 'open' : 'not said open'}, ${total ?? '?'} cars, from ${startsAt ?? '?'} to ${endsAt ?? '?'}`;
-    if (mhSalePages.get(id) === said) return;
-    mhSalePages.set(id, said);
-    say(`marhaba: the page of sale ${id}: ${said}`);
+  /** The live rooms Marhaba has open now, by its own page of them; null when it says nothing we know. With only one open, that page leads to
+   *  the room's: it is then read straight, and the other now and then, for the rooms that open since. */
+  async function openRooms(): Promise<MhRoom[] | null> {
+    const all = `${MH_BASE}/auctions/live/join`;
+    const read = async (url: string) => (await getText(url)).data ?? '';
+    /** The rooms of the page of one of them, with the car on its block; null when it does not show it. */
+    const shown = (html: string, room: string) => {
+      const open = readRooms(html)?.open;
+      return open?.some((r) => r.room === room && r.run !== null) ? open : null;
+    };
+    /** Said once, until the page is one we know again. */
+    const odd = (page: string, which: string, html: string) => {
+      if (mhOddSaid !== page) say(`marhaba: the page of ${which} is not one we know: ${namesIn(html)}`);
+      mhOddSaid = page;
+    };
+    if (mhOnly !== null && Date.now() - mhAllAt < MH_ALL_ROOMS_MS) {
+      const own = shown(await read(`${all}/${mhOnly}`), mhOnly);
+      if (own) return own;
+    }
+    mhOnly = null;
+    mhAllAt = Date.now();
+    const html = await read(all);
+    const rooms = readRooms(html);
+    if (!rooms) {
+      odd('all', 'its live rooms', html);
+      return null;
+    }
+    if (rooms.to) {
+      const page = await read(`${all}/${rooms.to}`);
+      const own = shown(page, rooms.to);
+      if (!own) {
+        // It is open: nothing more is known of it.
+        odd(rooms.to, 'its only live room', page);
+        return [{ room: rooms.to, sale: null, place: null, run: null, car: null, name: null, year: null, bid: null, green: null, paused: false }];
+      }
+      mhOnly = rooms.to;
+      mhOddSaid = '';
+      return own;
+    }
+    mhOddSaid = '';
+    return rooms.open;
   }
 
-  /** Around the sales of Marhaba, which of its live rooms are open, by its own page of them (mhrooms.ts). */
-  function marhabaRooms() {
+  /** Around the sales of Marhaba, its live rooms, each with the car on its block (mhrooms.ts): as often as the hook asks for it. */
+  function marhabaRooms(): Promise<void> | null {
     const now = Date.now();
-    if (mhRoomsTask || now < mhPausedUntil || now - mhRoomsAt < MH_ROOMS_MS) return;
+    if (mhRoomsTask || stopping || now < mhPausedUntil || now < mhRoomsAt) return mhRoomsTask;
     const ends = store.hallEnds('mh');
-    const due = store.mhSales().filter((s) => {
+    const due = store.mhSales().some((s) => {
       if (!s.startsAt || s.abroad || now < Date.parse(s.startsAt) - MH_ROOMS_BEFORE_MS) return false;
-      return now < Math.min(mhSaleOver(s, s.startsAt), Date.parse(ends.get(s.id) ?? '') || Infinity);
+      // Its hall may have ended before its hour, or gone on past it.
+      const end = Date.parse(ends.get(s.id) ?? '');
+      return now < (Number.isNaN(end) ? mhSaleOver(s, s.startsAt) : end + MH_ROOMS_AFTER_MS);
     });
-    if (!due.length) return;
-    mhRoomsAt = now;
+    mhRoomsAt = now + (due ? MH_ROOMS_MS : MH_ROOMS_LOOK_MS);
+    if (!due) return null;
     mhRoomsTask = (async () => {
       try {
-        const html = (await getText(`${MH_BASE}/auctions/live/join`)).data ?? '';
-        const rooms = readRooms(html);
-        const known = new Map([...store.hallRooms('mh')].map(([sale, room]) => [room, sale]));
-        const open = rooms ? rooms.map((r) => `${shortRoom(r.room)}${known.has(r.room) ? ` (sale ${known.get(r.room)})` : ''}`).sort().join(' ') : '?';
-        const shape = shapeOfRooms(html);
-        const said = `${open} · ${shape.replace(/^\d+ characters/, '')}`;
-        if (said === mhRoomsSaid) return;
-        mhRoomsSaid = said;
-        say(`marhaba: its live rooms open now: ${open || 'none'}, for the sales ${due.map((s) => s.id).join(' ')} · the page: ${shape}`);
+        const open = await openRooms();
+        if (!open || stopping) return;
+        // The place of a sale whose own page gives none.
+        if (open.filter((r) => r.sale !== null && r.place !== null && store.saveMhPlace(r.sale, r.place)).length) tell(hooks.marhaba);
+        const which = (r: MhRoom) => (r.sale === null ? `…${r.room.slice(-4)}` : `of sale ${r.sale}`);
+        const says = open.map(which).join(', ') || 'none';
+        if (says !== mhRoomsSaid) say(`marhaba: its live rooms open now: ${open.map((r) => `${which(r)}${r.run === null ? '' : ` at run ${r.run}`}`).join(', ') || 'none'}`);
+        mhRoomsSaid = says;
+        if (hooks.marhabaRooms) mhRoomsAt = now + hooks.marhabaRooms(open);
       } catch (err) {
         mhFailed(err);
       } finally {
         mhRoomsTask = null;
       }
     })();
+    return mhRoomsTask;
   }
 
   /** The live room of a sale of Marhaba shows these cars, not known here: it has just added them, and its lists may hold them. */
@@ -773,7 +819,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         }, mhIn),
       );
       timers.push(setInterval(marhabaAround, 60_000));
-      timers.push(setInterval(marhabaRooms, 20_000));
+      timers.push(setInterval(() => void marhabaRooms(), 2_000));
       // Al Wataneya, the same way.
       const lastAw = Date.parse(store.lastAwPullAt() ?? '') || 0;
       const awIn = Math.max(0, lastAw + config.awEverySec * 1000 - Date.now());

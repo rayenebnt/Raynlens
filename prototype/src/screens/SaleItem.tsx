@@ -1,7 +1,7 @@
 import type { Car } from '../lib/data';
 import { cx, saleDayHref, useApp } from '../lib/app';
 import { branchText, houseName, houseShort } from '../lib/house';
-import { carsOfSale, goodIn, noonOf, toBid, type Sale } from '../lib/sales';
+import { carsOfSale, goodIn, hallsOn, noonOf, toBid, type Sale } from '../lib/sales';
 import { useNow } from '../lib/time';
 import { BandIcon, Countdown, HouseMark, Icon, WayTags } from '../components/bits';
 import { dealsOf } from '../lib/gain';
@@ -14,18 +14,22 @@ import { useRunNow } from './HallRun';
 
 // One sale, in a line of the sales page (Calendar.tsx), and the parts of it the home page shows of those under way (HomeLive.tsx).
 
-/** No sale being played now: says so, and which one comes next, and when: today or tomorrow by name, else its weekday. */
+/** No sale being played now: says so, and which one comes next, and when: today or tomorrow by name, else its weekday; or that its hour has
+ *  come, and not yet the opening of its hall. */
 export function NoLive({ next, day }: { next?: Sale; day: number }) {
   const { t, f, lang } = useApp();
+  const now = useNow();
   if (!next) return <p className="calsec__none">{t('cal.liveNone')}</p>;
   const house = houseName(next.house, t);
   const near = day === 0 ? t('cal.today') : day === 1 ? t('cal.tomorrow') : null;
   return (
     <p className="calsec__none">
       {t('cal.liveNone')}{' '}
-      {near
-        ? t('cal.liveNextAt', { house, day: near.toLocaleLowerCase(lang), time: f.time(next.first) })
-        : t('cal.liveNext', { house, when: f.wdTime(next.first) })}
+      {next.hall && next.first <= now
+        ? t('cal.liveShut', { house, time: f.time(next.first) })
+        : near
+          ? t('cal.liveNextAt', { house, day: near.toLocaleLowerCase(lang), time: f.time(next.first) })
+          : t('cal.liveNext', { house, when: f.wdTime(next.first) })}
     </p>
   );
 }
@@ -42,10 +46,13 @@ export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: num
   const d = f.dayParts(at);
   const Name = level === 3 ? 'h3' : 'h4';
   const when = day === 0 ? t('cal.today') : day === 1 ? t('cal.tomorrow') : null;
-  const hall = sale.hall;
-  // A sale in the hall: its branch, as the house names it; online lots: the emirates of their yards.
-  const branch = hall && branchText(hall.branch, t);
-  const where = branch ? [branch] : sale.cities.slice(0, 3).map((c) => t(`city.${c}`));
+  // The halls of a sale on the spot: under way, those where it goes on; else those still to come.
+  const halls = live ? hallsOn(sale, now) : sale.halls.filter((h) => now < h.until);
+  const hall = halls[0] ?? sale.hall;
+  // Their places, as the house names them; online lots: the emirates of their yards.
+  const places = [...new Set(halls.flatMap((h) => branchText(h.branch, t) ?? []))];
+  const where = places.length ? places : sale.cities.slice(0, 3).map((c) => t(`city.${c}`));
+  const starts = [...new Set(halls.map((h) => f.time(h.at)))];
   const good = goodIn(sale, now);
   const worth = good === 0 ? toBid(sale, now) : 0;
   const usual = sale.usual && <span className="sl__k">{live ? t('cal.usualAt', { time: f.time(sale.first) }) : t('cal.usual')}</span>;
@@ -68,14 +75,14 @@ export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: num
           <span className="sr">{f.day(at)} · </span>
           {when && <b>{when}</b>}
           {when && where.length > 0 && <span aria-hidden="true"> · </span>}
-          {where.length > 0 && <span>{where.join(', ')}</span>}
+          {where.length > 0 && <span>{f.list(where)}</span>}
         </p>
       </div>
       <div className="sl__facts">
         <p className="sl__time num">
           {hall ? (
             <>
-              {live ? <SellingNow sale={sale} /> : <span>{t('cal.startsAt', { time: f.time(hall.at) })}</span>}
+              {live ? <SellingNow sale={sale} /> : <span>{hall.at <= now ? t('cal.shut', { time: f.time(hall.at) }) : t('cal.startsAt', { time: f.list(starts) })}</span>}
               {usual}
             </>
           ) : live ? (
@@ -102,7 +109,7 @@ export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: num
         <DayGain sale={sale} />
       </div>
       <div className={cx('sl__act', live && 'is-two')}>
-        {live && hall && <JoinHall house={sale.house} sale={hall.id} cars={carsOfSale(sale)} main />}
+        {live && hall && <JoinHall house={sale.house} sale={hall.id} cars={carsOfSale(sale)} all={halls.length > 1} main />}
         {sale.cars ? (
           <a className={cx('btn btn--sm', live && !hall ? 'btn--pri' : 'btn--line')} href={saleDayHref(sale.id, sale.house)}>
             {t('cal.see', { n: f.num(sale.cars) })}
@@ -141,7 +148,7 @@ function DayGain({ sale }: { sale: Sale }) {
 }
 
 /** A sale under way in the hall: the car on its block, by its place, when the hall is followed, on each lane of a sale that has
- *  several; or its pause. */
+ *  several, and in each hall of a house that has several; or its pause. */
 export function SellingNow({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
   const { runs, pause } = useRunNow(sale);
@@ -149,9 +156,9 @@ export function SellingNow({ sale }: { sale: Sale }) {
   if (runs.length > 1)
     return (
       <span className="sl__lanes">
-        {runs.map(({ lane, run }) => (
-          <span key={lane} className="cd cd--now num">
-            {t('hb.laneRun', { lane: (lane ?? '').toUpperCase(), n: run })}
+        {runs.map(({ key, hall, lane, run }) => (
+          <span key={key} className="cd cd--now num">
+            {hall !== null ? t('hb.hallRun', { hall, n: run }) : t('hb.laneRun', { lane: (lane ?? '').toUpperCase(), n: run })}
           </span>
         ))}
       </span>

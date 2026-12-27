@@ -1242,6 +1242,15 @@ a.hnow:hover .hnow__name {
   display: grid;
   gap: 2px;
 }
+/* the halls of a house that sells in several at once are named: the longest name takes the room it needs, else it goes to the line */
+.sl__lanes .cd {
+  white-space: normal;
+}
+@media (min-width: 1280px) {
+  .sl.is-live .sl__facts {
+    grid-template-columns: minmax(156px, max-content) 152px 168px;
+  }
+}
 .sl__time .cd {
   font-weight: 600;
   font-size: 15px;

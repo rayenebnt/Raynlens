@@ -20,19 +20,22 @@ interface Props {
   car?: Car;
   /** The first thing to do where it stands. */
   main?: boolean;
+  /** For every hall of a day that has several under way: the page that shows them all. */
+  all?: boolean;
   /** In the extension's panel, which shows the room's tab when it is open already; else a link, in a new tab. */
   onGo?: (lane: string | null) => void;
 }
 
-export function JoinHall({ house, sale, cars, car, main = false, onGo }: Props) {
+export function JoinHall({ house, sale, cars, car, main = false, all = false, onGo }: Props) {
   const { t } = useApp();
   const halls = useHalls();
-  const room = useRoom(house, sale);
+  const its = useRoom(house, sale);
+  const room = all ? null : its;
   const straight = isStraight(house, room);
-  const all = saleLanes(house, { id: sale }, cars, halls);
-  const its = all.filter((l) => car?.hall && inLane(car.hall, l));
-  const several = straight && all.length > 1;
-  const lanes = its.length ? its : several ? all : all.slice(0, 1);
+  const every = saleLanes(house, { id: sale }, cars, halls);
+  const own = every.filter((l) => car?.hall && inLane(car.hall, l));
+  const several = straight && every.length > 1;
+  const lanes = own.length ? own : several ? every : every.slice(0, 1);
   const look = cx('btn btn--sm', main ? 'btn--pri' : 'btn--line');
   return (
     <div className="join">
