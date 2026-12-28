@@ -12,11 +12,11 @@
 // Qaryah, PLC Auction and Copart it is sent, with their photos (Al Qaryah's by their address; the others' as small copies,
 // photos.ts). In a house's live room, it is told which car is on the block, its photo, the highest bid on it, whether the
 // hall's light is green, the next ones, the sale's pauses, its end and the number of the room, for its site to follow the hall and
-// lead there (hall.ts); in Copart's live sales online, the same of each of their lanes (cp-live.ts). On Marhaba's other pages, which it
-// reads by itself, it is told the numbers of the cars and of the sales they show: it says which of them the site has, and reads at once
-// those that are new (mh.ts). On Al Qaryah's calendar, it is
-// sent the sales it announces, their day and their yard, for its site to show
-// them before it has any of their cars, and on its lists of cars the number of each sale's live room, with its day (aq-days.ts). On
+// lead there (hall.ts); in Copart's live sales online, the same of each of their lanes (cp-live.ts). On Marhaba's lists of cars and on the
+// pages of its sales, those that show everyone the same, it is told the numbers of the cars and of the sales they show: it reads that
+// house by itself, says which of them the site has, and reads at once those that are new (mh.ts); not on the page of one car, nor on
+// what is the reader's own there. On Al Qaryah's calendar, it is sent the sales it announces, their day and their yard, for its site to
+// show them before it has any of their cars, and on its lists of cars the number of each sale's live room, with its day (aq-days.ts). On
 // dubizzle and YallaMotor, it is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with
 // them; once the reader asks for those missing in one click, the pages open one after the other in tabs of their own (gatherer.ts).
 // And once they ask for it, the live rooms of Marhaba and Al Qaryah open by themselves as their sales start (opener.ts).

@@ -79,6 +79,23 @@ export function mhSaleIdOf(url: string | null | undefined): number | null {
   }
 }
 
+/** The lists of cars and the pages of the sales, in English or Arabic. */
+const OPEN_PATH = /^(?:\/ar)?\/(?:vehicles|auctions(?:\/.*)?)\/?$/i;
+/** What an address says of a list narrowed to the reader's own cars. */
+const OWN_LIST = /(?:^|[?&=_-])(?:my|mine|fav\w*|wish\w*|watch\w*|bids|won)(?:$|[&=_-])/i;
+
+/** Whether an address opens a page that shows everyone the same: a list of cars, or a sale; neither the page of one car, which would tell
+ *  which one the reader looks at, nor anything that is theirs on that site. */
+export function isMhForAll(url: string | null | undefined): boolean {
+  if (!isMhUrl(url)) return false;
+  try {
+    const { pathname, search } = new URL(url);
+    return OPEN_PATH.test(pathname) && !OWN_LIST.test(search);
+  } catch {
+    return false;
+  }
+}
+
 /** Marhaba's live room: /auctions/live/join, and the room it leads to, /auctions/live/join/<the room's own id>, in
  *  English or Arabic. Its page shows each sale under way: the car on the block and the highest bid. */
 const ROOM_PATH = /^(?:\/ar)?\/auctions\/live\/join(?:\/([0-9a-f]{8,40}))?\/?$/i;

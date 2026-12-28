@@ -28,7 +28,7 @@
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
-import { isMhRoom, isMhUrl, mhLotIdOf, mhRoomOf, mhSaleIdOf, type MhSite } from './mh';
+import { isMhForAll, isMhRoom, isMhUrl, mhLotIdOf, mhRoomOf, mhSaleIdOf, type MhSite } from './mh';
 import { CP_FRAME, CP_MOST, cpKey, cpListOf, isCpUrl } from './cp';
 import { NO_CP, readCp, type CpRead } from './cp-read';
 import { awObjOf, isAwUrl } from './aw';
@@ -1806,19 +1806,18 @@ const MH_APART_MS = 8_000;
 /** So many cars at most of a page, the first ones, and so many sales. */
 const MH_MOST = { cars: 600, sales: 60 };
 
-/** The numbers of the cars the page shows, its own first, and of the sales it leads to. */
+/** The numbers of the cars the page shows, and of the sales it leads to. */
 function shownOnMh(cards: CardRead[]): { cars: number[]; sales: number[] } {
-  const own = mhLotIdOf(location.href);
-  const cars = [...(own ? [own] : []), ...cards.map((c) => c.id)].map((id) => Number(id.slice(3)));
+  const cars = cards.map((c) => Number(c.id.slice(3)));
   const links = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/auctions/live/"]')].map((a) => mhSaleIdOf(a.href));
   const sales = new Set([mhSaleIdOf(location.href), ...links].filter((id) => id !== null));
   return { cars: cars.slice(0, MH_MOST.cars), sales: [...sales].slice(0, MH_MOST.sales) };
 }
 
-/** Has the Raynlens server told of them, from the team: it reads Marhaba by itself, says what the site has of them, and reads at once what is
- *  new. Asked again as the page changes, and as long as it is in view. */
+/** Has the Raynlens server told of them, from the team, on the pages that show everyone the same (isMhForAll): it reads Marhaba by itself, says
+ *  what the site has of them, and reads at once what is new. Asked again as the page changes, and as long as it is in view. */
 function lookMh(cards: CardRead[]) {
-  const { cars, sales } = shownOnMh(cards);
+  const { cars, sales } = isMhForAll(location.href) ? shownOnMh(cards) : { cars: [], sales: [] };
   if (!team || !EXTENSION_SERVER || !(cars.length || sales.length)) {
     mhPage = null;
     return;
