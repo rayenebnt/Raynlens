@@ -17,7 +17,7 @@ import { AR_AD } from '../lib/i18n-ar-ads';
 import { EN_AD } from '../lib/i18n-ads';
 import { FR_AD } from '../lib/i18n-fr-ads';
 import { filler, frenchText } from '../lib/lang';
-import { LOGO_SVG } from '../lib/glyphs';
+import { MARK_SVG } from '../lib/glyphs';
 import { EXTENSION_SERVER } from '../lib/snapshot';
 
 const SITE = adSiteOf(location.href);
@@ -139,7 +139,7 @@ async function note(n: number) {
     host = document.createElement(NOTE);
     host.setAttribute(OWNER, token);
     const root = shadowOf(host, css).lastElementChild!;
-    root.innerHTML = `<p class="note" role="status">${LOGO_SVG}<span></span></p>`;
+    root.innerHTML = `<p class="note" role="status">${MARK_SVG}<span></span></p>`;
     document.documentElement.append(host);
   }
   const p = host.shadowRoot!.querySelector<HTMLElement>('.note')!;

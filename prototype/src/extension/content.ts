@@ -46,7 +46,7 @@ import { isMessage, type CalendarPage, type HallBid, type Message, type PageInfo
 import { alive, OWNER, shadowOf, token } from './own';
 import { countdownIn, isMhPhoto, isPrayer, latinDigits, pauseEnd, photoToTell, roomAmount, wholeIn, type Pause, type Room } from './room';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
-import { BAND_PATH, LOGO_SVG } from '../lib/glyphs';
+import { BAND_PATH, LOGO_SVG, MARK_SVG } from '../lib/glyphs';
 import { cameUp } from '../lib/block';
 import { isEarlyBid, isSold, sayOf, usOverKey, type Band, type Judged, type Outcome, type Result, type Usual } from '../lib/car';
 import { siteWord } from '../lib/ea';
@@ -1022,7 +1022,7 @@ function badgeHtml(id: string, m: Mark, unpriced: Unpriced, fits: boolean, usual
 
 /** The badge of a car whose turn or bids are over: what became of it, in place of the verdict and of the bid not to go above. */
 const badgeOver = (is: Outcome): string =>
-  `<div class="badge is-${OUTCOME_BAND[is]}" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t(`oc.${is}`)}`)}">${LOGO_SVG}` +
+  `<div class="badge is-${OUTCOME_BAND[is]}" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t(`oc.${is}`)}`)}">${MARK_SVG}` +
   `<span class="badge__sc">${outcomeSvg(is)}</span><span class="badge__lb">${esc(t(`oc.${is}`))}</span></div>`;
 
 /** The badge of a car whose max bid comes from other auctions: no verdict, its profit unknown, that max bid. Red once the
@@ -1032,7 +1032,7 @@ function badgeUsual(id: string, usual: Usual, bid: number): string {
   const past = max !== null && bid > max;
   const said = [`Raynlens · ${t('us.band')}`, max === null ? '' : `${maxName(lite?.lots[id])} ${f.aed(max)}`].filter(Boolean).join(' · ');
   return (
-    `<div class="badge is-${past ? 'risky' : 'none'}" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
+    `<div class="badge is-${past ? 'risky' : 'none'}" ${langAttrs()} role="img" aria-label="${esc(said)}">${MARK_SVG}` +
     `<span class="badge__sc">${bandSvg(past ? 'risky' : 'none')}</span><span class="badge__lb">${esc(t('us.band'))}</span>` +
     (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(f.num(max))}</span>`) +
     `</div>`
@@ -1061,7 +1061,7 @@ function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
       .join(' · ');
     return (
       `<div class="badge is-none is-bare" ${langAttrs()} role="img" aria-label="${esc(said)}">` +
-      `${LOGO_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(wordOf(lot, word, true))}</span>` +
+      `${MARK_SVG}<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(wordOf(lot, word, true))}</span>` +
       (fix === null ? '' : `<span class="badge__mx num"><small>${esc(t(others ? 'x.repOthers' : 'x.rep'))}</small> ${esc(usually + f.num(fix))}</span>`) +
       `</div>`
     );
@@ -1072,7 +1072,7 @@ function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
     const word = m.unread ? 'unread' : lot?.hall ? 'noPrice' : 'noBid';
     const said = [`Raynlens · ${wordOf(lot, word)}`, max === null ? '' : `${maxName(lot)} ${about}${f.aed(max)}`].filter(Boolean).join(' · ');
     return (
-      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">${LOGO_SVG}` +
+      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">${MARK_SVG}` +
       `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(wordOf(lot, word, true))}</span>` +
       (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(about + f.num(max))}</span>`) +
       `</div>`
@@ -1082,7 +1082,7 @@ function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
   // With the effects on, a good deal on a value of some confidence gets a green edge.
   const glow = state.fx !== 'off' && m.band === 'good' && m.conf !== 'low' ? ' is-glow' : '';
   return (
-    `<div class="badge is-${m.band}${glow}" ${langAttrs()} role="img" aria-label="${esc(label)}">${LOGO_SVG}` +
+    `<div class="badge is-${m.band}${glow}" ${langAttrs()} role="img" aria-label="${esc(label)}">${MARK_SVG}` +
     `<span class="badge__sc">${bandSvg(m.band)}</span><span class="badge__lb">${esc(t(`bandShort.${m.band}`))}</span>` +
     (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(about + f.num(max))}</span>`) +
     `</div>`
@@ -1417,7 +1417,7 @@ function wonHtml(id: string, lot: LiteLot): string {
 const headHtml = (lot: LiteLot, chip: string, band: Band) => {
   const is = resultIn(lot);
   return (
-    `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span>` +
+    `<header class="box__hd"><span class="brand">${LOGO_SVG}<span class="sr">Raynlens</span></span>` +
     `<span class="chip">${is ? outcomeSvg(is) : bandSvg(band)}${esc(is ? t(`oc.${is}`) : chip)}</span></header>${lateHtml()}`
   );
 };
@@ -1505,7 +1505,7 @@ function boxHtml(id: string, read: LotRead): string {
   let top: string;
   let button = '';
   if (!lot || !m) {
-    top = `<header class="box__hd"><span class="brand">${LOGO_SVG}Raynlens</span></header><p class="say">${esc(whyNothing())}</p>`;
+    top = `<header class="box__hd"><span class="brand">${LOGO_SVG}<span class="sr">Raynlens</span></span></header><p class="say">${esc(whyNothing())}</p>`;
   } else {
     const locked = (m.band !== 'none' || !!lot.usual) && !shows(id);
     top =
@@ -1712,13 +1712,13 @@ function drawBar() {
     document.documentElement.append(host);
   }
   if (!run || !n) {
-    paint(host, `<div class="bar bar--note" ${langAttrs()} role="status">${LOGO_SVG}<p class="bar__t num">${esc(note)}</p>${CHECK_SVG(18)}</div>`);
+    paint(host, `<div class="bar bar--note" ${langAttrs()} role="status">${MARK_SVG}<p class="bar__t num">${esc(note)}</p>${CHECK_SVG(18)}</div>`);
     return;
   }
   // What moves is written in place: a button drawn anew between press and release would miss the click.
   paint(
     host,
-    `<div class="bar" ${langAttrs()} role="group" aria-label="Raynlens">${LOGO_SVG}<p class="bar__t num"></p>` +
+    `<div class="bar" ${langAttrs()} role="group" aria-label="Raynlens">${MARK_SVG}<p class="bar__t num"></p>` +
       `<button class="won__do" type="button">${esc(t('aq.ph.stop'))}</button>` +
       `<progress max="${run.of}" aria-label="${esc(t('aq.ph.on'))}"></progress></div>`,
   );

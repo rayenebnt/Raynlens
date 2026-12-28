@@ -5,7 +5,8 @@ import { cx, emailOf, isPro, load, lotHref, PRICING_HREF, save, SAMPLE_LOT, useA
 import { dayIdOf } from '../lib/sales';
 import type { Key } from '../lib/i18n';
 import { foundersLeft, PRICE } from '../lib/plans';
-import { BandChip, BandIcon, Icon, Logo, VerdictTag, type IconName } from '../components/bits';
+import { BandChip, BandIcon, Icon, VerdictTag, type IconName } from '../components/bits';
+import { AppIcon, Logo, Mark } from '../components/Logo';
 import { CarPhoto } from '../components/CarPhoto';
 import { Locked } from '../components/lock';
 import { useSend } from '../components/motion';
@@ -119,7 +120,7 @@ function XBadge({ car }: { car: Valued }) {
   const label = `${t(`band.${car.band}`)} · ${t('v.maxBid')} ${f.aed(car.maxBid)}`;
   return (
     <span className={cx('xsb', `is-${car.band}`)} role="img" aria-label={label}>
-      <Logo size={14} />
+      <Mark size={15} />
       <span className="xsb__sc">
         <BandIcon band={car.band} />
       </span>
@@ -166,10 +167,7 @@ function BoxShot({ car }: { car: Valued }) {
   return (
     <section className={cx('verdict xsbox', `is-${car.band}`)} aria-label={t('x.boxLabel')}>
       <header className="verdict__head">
-        <span className="xsbox__brand">
-          <Logo size={22} />
-          Raynlens
-        </span>
+        <Logo size={17} />
         <BandChip band={car.band} />
       </header>
       <Say car={car} />
@@ -215,7 +213,7 @@ function PanelShot() {
           <Icon name="puzzle" size={16} />
         </span>
         <span className="xsweb__me">
-          <Logo size={18} />
+          <AppIcon size={16} />
           {good > 0 && <b className="num">{good}</b>}
         </span>
       </div>
@@ -230,8 +228,7 @@ function PanelShot() {
         </div>
         <div className="xsweb__side">
           <p className="xsweb__brand">
-            <Logo size={16} />
-            <b lang="en">RAYNLENS</b>
+            <Logo size={12} />
           </p>
           <p className="xsweb__h">{t('x.listTitle')}</p>
           <p className="xsweb__sub">{t('x.listSub', { n: page.length, good })}</p>

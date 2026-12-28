@@ -2,7 +2,8 @@ import { VALUED, type Valued } from '../lib/data';
 import { dayIdOf, firstDay, noonOf } from '../lib/sales';
 import { CALENDAR_HREF, EXTENSION_HREF, GUIDE_HREF, isPro, lotHref, METHOD_HREF, PRICING_HREF, SALE_HREF, SAMPLE_LOT, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
-import { BandChip, Icon, Logo, type IconName } from '../components/bits';
+import { BandChip, Icon, type IconName } from '../components/bits';
+import { Logo } from '../components/Logo';
 import { CarPhoto } from '../components/CarPhoto';
 import { PRICE } from '../lib/plans';
 import { CarMeta } from './list/model';
@@ -27,8 +28,7 @@ export function Home() {
         <div className="wrap hero__in">
           <div className="hero__text">
             <p className="hero__brand">
-              <Logo size={40} />
-              <span className="hero__word">RAYNLENS</span>
+              <Logo size={30} />
               <span className="hero__slogan">{t('foot.tag')}</span>
             </p>
             <h1 id="page-title" tabIndex={-1}>

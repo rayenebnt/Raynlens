@@ -18,13 +18,6 @@
   border-bottom: 1px solid var(--line);
   background: rgba(10, 15, 22, 0.97);
 }
-.xp-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font: 600 14px/1 var(--f-title);
-  letter-spacing: 0.14em;
-}
 .xp-main {
   display: grid;
   flex: 1;

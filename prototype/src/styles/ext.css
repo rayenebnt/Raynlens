@@ -215,12 +215,6 @@
 .xsbox .sum__row--profit > .sum__v {
   font-size: 20px;
 }
-.xsbox__brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font: 600 16px/1 var(--f-title);
-}
 .xsbox__live {
   display: flex;
   align-items: center;
@@ -337,14 +331,9 @@
   background: var(--panel);
 }
 .xsweb__brand {
-  display: flex;
-  align-items: center;
-  gap: 6px;
   margin-bottom: 4px;
   padding-bottom: 8px;
   border-bottom: 1px solid var(--line);
-  font: 600 11px/1 var(--f-title);
-  letter-spacing: 0.14em;
 }
 .xsweb__h {
   font: var(--w-title) 15px/1.2 var(--f-title);

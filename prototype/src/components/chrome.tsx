@@ -5,7 +5,8 @@ import { ACCOUNTS_ON } from '../lib/account';
 import { useLive } from '../lib/live';
 import { useDue, useUnread } from '../lib/unread';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from './average';
-import { Icon, LangToggle, Logo } from './bits';
+import { Icon, LangToggle } from './bits';
+import { Logo } from './Logo';
 import { Tpl } from './lock';
 
 // ---------------------------------------------------------------- top bar
@@ -43,10 +44,7 @@ export function TopBar({ route, query, onQuery }: { route: Route; query: string;
     <header className={cx('top', route.name === 'lot' && 'top--hm')}>
       <div className="wrap top__in">
         <a className="brand" href={HOME_HREF} aria-label={t('nav.home')}>
-          <Logo size={28} />
-          <span className="brand__word" aria-hidden="true" lang="en">
-            RAYNLENS
-          </span>
+          <Logo size={22} named />
         </a>
         <nav className="top__nav" aria-label={t('nav.main')}>
           <a href={CALENDAR_HREF} {...here(onSales)}>
@@ -199,7 +197,8 @@ export function Footer() {
     <footer className="foot">
       <div className="wrap foot__in">
         <p className="foot__brand">
-          <b lang="en">RAYNLENS</b> · {t('foot.tag')}
+          <Logo size={15} />
+          <span>{t('foot.tag')}</span>
         </p>
         <nav className="foot__nav" aria-label={t('foot.tag')}>
           <a href={CALENDAR_HREF}>{t('cal.title')}</a>

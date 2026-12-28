@@ -12,25 +12,6 @@ import { Hide, Tpl, useLocked } from './lock';
 
 export const LANG_NAME: Record<Lang, string> = { en: 'English', fr: 'Français', ar: 'العربية' };
 
-// ---------------------------------------------------------------- logo: the gauge magnifier
-
-/** The logo; lib/glyphs.ts has the same drawing as markup, for the extension. */
-export function Logo({ size = 28 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" fill="none" aria-hidden="true" className="logo">
-      <circle cx="20" cy="20" r="13" stroke="#E6EDF7" strokeWidth="3.6" />
-      <path d="M30.47 30.47L41.2 41.2" stroke="#E6EDF7" strokeWidth="5.5" strokeLinecap="square" />
-      <path
-        d="M13.5 20H10.8M15.4 15.4L13.49 13.49M20 13.5V10.8M24.6 15.4L26.51 13.49M26.5 20H29.2"
-        stroke="#8E9BB0"
-        strokeWidth="1.8"
-      />
-      <path d="M20 20L28.27 14.75" stroke="#4F9DFF" strokeWidth="3" strokeLinecap="round" />
-      <circle cx="20" cy="20" r="2.6" fill="#4F9DFF" />
-    </svg>
-  );
-}
-
 // ---------------------------------------------------------------- line icons, 1.5 px
 
 const ICONS = {

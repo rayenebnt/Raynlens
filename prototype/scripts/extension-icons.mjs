@@ -1,36 +1,26 @@
-// Draws the extension's icons from the logo (src/lib/glyphs.ts), with a Playwright installed on the machine:
-// the logo on a dark tile, so it reads on a light toolbar as on a dark one. Run once after the logo changes:
+// Draws the extension's icons from the logo (src/lib/glyphs.ts), with a Playwright installed on the machine: the R in white on
+// its blue tile, as the site's own icons (public/). Run once after the logo changes:
 //   node scripts/extension-icons.mjs
 import { createRequire } from 'node:module';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
+import { R_PATH, SMALL_R_PATH } from '../src/lib/glyphs.ts';
 
 // Playwright is not a dependency of the prototype: it is taken where the machine has it (NODE_PATH, global modules).
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const glyphs = await readFile(new URL('../src/lib/glyphs.ts', import.meta.url), 'utf8');
-// The logo's markup, as glyphs.ts writes it: the quoted pieces joined.
-const logo = [...glyphs.slice(glyphs.indexOf('LOGO_SVG')).matchAll(/'(<[^']*)'/g)].map((m) => m[1]).join('');
-// [icon size, tile size]: the store's 128 px icon keeps a transparent margin; the toolbar's fill their box.
-const SIZES = [
-  [16, 16],
-  [32, 32],
-  [48, 44],
-  [128, 112],
-];
+const tile = (box, corner, r) => `<rect width="${box}" height="${box}" rx="${corner}" fill="#1746FF"/>${r}`;
+// The small ones fill their box, on the grid of 16 their three bars are drawn for. The store's 128 px icon keeps a transparent
+// margin, and has the five bars of the large logo.
+const SMALL = { box: '0 0 16 16', art: tile(16, 3.5, `<path fill="#fff" d="${SMALL_R_PATH}"/>`) };
+const LARGE = { box: '-12 -12 192 192', art: tile(168, 36, `<path fill="#fff" transform="translate(37 34)" d="${R_PATH}"/>`) };
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ deviceScaleFactor: 1 });
-for (const [size, tile] of SIZES) {
-  const pad = (size - tile) / 2;
-  const radius = Math.round(tile * 0.22);
-  const art = Math.round(tile * 0.84);
+for (const size of [16, 32, 48, 128]) {
+  const { box, art } = size < 128 ? SMALL : LARGE;
   await page.setViewportSize({ width: size, height: size });
   await page.setContent(
-    `<html><body style="margin:0;background:transparent">
-      <div style="position:absolute;left:${pad}px;top:${pad}px;width:${tile}px;height:${tile}px;border-radius:${radius}px;background:#0a0f16;
-        box-shadow:inset 0 0 0 ${size >= 48 ? 1 : 0}px #263246;display:grid;place-items:center">
-        <div style="width:${art}px;height:${art}px">${logo.replace('class="logo"', `width="${art}" height="${art}"`)}</div>
-      </div></body></html>`,
+    `<html><body style="margin:0;background:transparent"><svg style="display:block" width="${size}" height="${size}" viewBox="${box}">${art}</svg></body></html>`,
   );
   const png = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } });
   await writeFile(new URL(`../src/extension/static/icons/${size}.png`, import.meta.url), png);

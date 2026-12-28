@@ -3,6 +3,7 @@
 // in the visitor's language: those of the app are not needed yet.
 
 import { keptLang, type Lang } from '../lib/lang';
+import { Logo } from './Logo';
 
 const WORDS: Record<Lang, { text: string; label: string; enter: string; wrong: string }> = {
   en: { text: 'Enter your access code to see the cars.', label: 'Access code', enter: 'Enter', wrong: 'That code is not the right one.' },
@@ -17,7 +18,9 @@ export function KeyGate() {
   return (
     <main className="gate" lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
       <form className="gate__card" method="get" action="/">
-        <h1 className="gate__brand">Raynlens</h1>
+        <h1 className="gate__brand">
+          <Logo size={28} />
+        </h1>
         <p className="gate__text">{w.text}</p>
         <div className="field">
           <label className="field__l" htmlFor="gate-key">

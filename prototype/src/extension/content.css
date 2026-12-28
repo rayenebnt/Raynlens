@@ -106,9 +106,10 @@ svg {
   white-space: nowrap;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
 }
-.badge .logo {
-  width: 14px;
-  height: 14px;
+.badge .mark {
+  flex: none;
+  width: 15px;
+  height: 15px;
 }
 .badge__sc {
   display: flex;
@@ -184,17 +185,9 @@ svg {
   justify-content: space-between;
   gap: 12px;
 }
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-}
 .brand .logo {
-  width: 24px;
-  height: 24px;
+  display: block;
+  width: 109px;
 }
 .chip {
   display: inline-flex;
@@ -559,9 +552,9 @@ svg {
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
   pointer-events: auto;
 }
-.bar .logo {
-  width: 24px;
-  height: 24px;
+.bar .mark {
+  width: 20px;
+  height: 20px;
 }
 .bar__t {
   margin: 0;

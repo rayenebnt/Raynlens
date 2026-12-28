@@ -7,7 +7,8 @@ import { latestResults } from '../lib/track';
 import { cx, emailOf, useApp } from '../lib/app';
 import { PRICE } from '../lib/plans';
 import type { Fmt, Key, T } from '../lib/i18n';
-import { Icon, Logo, type IconName } from '../components/bits';
+import { Icon, type IconName } from '../components/bits';
+import { AppIcon, Logo, Mark } from '../components/Logo';
 import { Tpl } from '../components/lock';
 import { ruleName } from './Alerts';
 import { houseName, lotText } from '../lib/house';
@@ -188,12 +189,10 @@ function AppPanel() {
         <ul className="notifs">
           {notes.map((n) => (
             <li key={n.k} className="notif">
-              <span className="notif__ic" aria-hidden="true">
-                <Logo size={20} />
-              </span>
+              <AppIcon size={32} />
               <div className="notif__body">
                 <p className="notif__head">
-                  <span lang="en">RAYNLENS</span>
+                  <span lang="en">Raynlens</span>
                   <span className="num">{ago(n.mins)}</span>
                 </p>
                 <p className="notif__t">{n.title}</p>
@@ -251,7 +250,7 @@ function WaPanel() {
       <div className="wa" role="group" aria-label={t('ms.tab.wa')}>
         <div className="wa__head">
           <span className="wa__av" aria-hidden="true">
-            <Logo size={22} />
+            <Mark size={20} />
           </span>
           <span className="wa__who">
             <b lang="en">Raynlens</b>
@@ -392,8 +391,7 @@ function MailPanel({ first }: { first: Mail }) {
           </header>
           <div className="em__paper">
             <div className="em__brand">
-              <Logo size={22} />
-              <span lang="en">RAYNLENS</span>
+              <Logo size={18} />
             </div>
             <div className="em__body">{m.body}</div>
             <footer className="em__foot">

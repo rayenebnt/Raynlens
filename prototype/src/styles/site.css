@@ -104,11 +104,6 @@
     padding: 0;
   }
 }
-@media (max-width: 389px) {
-  .brand__word {
-    display: none;
-  }
-}
 
 /* ---------------------------------------------------------------- dialogs */
 
@@ -673,10 +668,6 @@ a.hnow:hover .hnow__name {
   align-items: center;
   flex-wrap: wrap;
   gap: 10px 14px;
-}
-.hero__word {
-  font: 700 22px/1 var(--f-title);
-  letter-spacing: 0.18em;
 }
 .hero__slogan {
   padding-inline-start: 14px;
@@ -1813,8 +1804,7 @@ a.hnow:hover .hnow__name {
   background: var(--panel);
 }
 .gate__brand {
-  font: 600 24px/1.2 var(--f-title);
-  color: var(--ink);
+  margin-bottom: 4px;
 }
 .gate__text {
   color: var(--ink-2);

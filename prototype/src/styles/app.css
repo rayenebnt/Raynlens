@@ -288,13 +288,14 @@ svg {
 }
 .brand {
   display: flex;
+  flex: none;
   align-items: center;
-  gap: 10px;
   min-height: 44px;
 }
-.brand__word {
-  font: 700 18px/1 var(--f-title);
-  letter-spacing: 0.16em;
+.logo,
+.mark {
+  display: block;
+  flex: none;
 }
 .top__nav {
   display: flex;
@@ -1260,10 +1261,10 @@ svg {
   display: grid;
   gap: 6px;
 }
-.foot__brand b {
-  color: var(--ink);
-  font-family: var(--f-title);
-  letter-spacing: 0.16em;
+.foot__brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
 }
 @media (max-width: 1099px) {
   .foot {

@@ -1,5 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import { LOGO_SVG } from './src/lib/glyphs';
 
 /**
  * Names the app's code in the page: the browser asks for it at once, beside the data it waits for (src/main.ts), instead of
@@ -25,9 +26,15 @@ const appInPage: Plugin = {
   },
 };
 
+/** The logo in the page itself, for the moment before the app: the drawing the app shows (src/lib/glyphs.ts). */
+const logoInPage: Plugin = {
+  name: 'raynlens-logo-in-page',
+  transformIndexHtml: (html) => html.replace('<!-- logo -->', LOGO_SVG.replace('aria-hidden="true"', 'role="img" aria-label="Raynlens"')),
+};
+
 // Relative base so the built files work from any folder or host.
 export default defineConfig({
   base: './',
-  plugins: [react(), appInPage],
+  plugins: [react(), appInPage, logoInPage],
   build: { outDir: 'dist', assetsInlineLimit: 0 },
 });

@@ -11,7 +11,8 @@ import { useEvery, useNow } from '../../lib/time';
 import { startLive, useLive } from '../../lib/live';
 import { useHalls } from '../../lib/halls';
 import { startMotion } from '../../lib/motion';
-import { Countdown, Icon, LangToggle, Logo, VerdictTag } from '../../components/bits';
+import { Countdown, Icon, LangToggle, VerdictTag } from '../../components/bits';
+import { Logo, Mark } from '../../components/Logo';
 import { Locked, LockSr, useLocked } from '../../components/lock';
 import { DemoBar, Dialogs } from '../../components/account';
 import { ToastView } from '../../components/chrome';
@@ -205,10 +206,7 @@ function Panel() {
   return (
     <div className="xp">
       <header className="xp-top">
-        <span className="xp-brand">
-          <Logo size={26} />
-          <b lang="en">RAYNLENS</b>
-        </span>
+        <Logo size={19} />
         <span className="xp-top__end">
           <CompareHead on={inCompare} onClick={() => show(inCompare ? PAGE : COMPARE)} />
           <BuysButton on={inBought} onClick={() => show(inBought ? PAGE : BOUGHT)} />
@@ -907,7 +905,7 @@ function OffSite({ here }: { here: Here }) {
   const { t } = useApp();
   return (
     <section className="xp-off" aria-labelledby="page-title">
-      <Logo size={44} />
+      <Mark size={44} />
       <h1 className="xp-h" id="page-title" tabIndex={-1}>
         {t('x.offTitle')}
       </h1>
