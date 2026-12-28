@@ -26,5 +26,6 @@ export function makeT(lang: Lang): T {
   const words = WORDS.get(lang);
   if (!words) throw new Error(`The texts are not there: ${lang}.`);
   const fill = filler(lang);
-  return (key, vars) => fill(words[key], vars);
+  // A word a newer server sends, that this version does not know, is left out.
+  return (key, vars) => fill(words[key] ?? '', vars);
 }

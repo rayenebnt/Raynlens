@@ -10,7 +10,8 @@ import { approx, CarTime, HouseMark, Icon, VerdictTag } from '../components/bits
 import { CarPhoto } from '../components/CarPhoto';
 import { Hide, Locked } from '../components/lock';
 import { CarMeta, PriceAmount, priceLabel } from './list/model';
-import { heavyWords, priceOfCost } from './car/parts';
+import { priceOfCost } from './car/parts';
+import { heavyWords } from './car/words';
 
 // « Comparer des voitures »: two or three cars side by side, with the figures of each car's page (verdict, max bid,
 // repairs, total cost, profit) and the one with the best estimated profit said in a line and marked. A car whose analysis

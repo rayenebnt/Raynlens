@@ -32,7 +32,7 @@ export function carsShort(
   const book = repairBookOf(store.reports(), store.reportedLots());
   const lots = [
     ...store.lots('open').flatMap((l) => lotView(l, index, book, now) ?? []),
-    ...mhShownLots(store, index, at).flatMap(({ view }) => (view.sale && hallOverAt(view.sale) <= at ? [] : view)),
+    ...mhShownLots(store, index, book, at).flatMap(({ view }) => (view.sale && hallOverAt(view.sale) <= at ? [] : view)),
     ...awShownLots(store, index, book, at).flatMap(({ view }) => (view.status === 'closed' ? [] : view)),
   ];
   return lots

@@ -81,7 +81,7 @@ export const EN_R = {
   'w.accident.t': 'Accident reported',
   'w.accident.d': 'Check the body and the chassis at the inspection.',
   'w.noKeys.t': 'No keys',
-  'w.noKeys.d': 'Sold without keys: plan a new key and its programming.',
+  'w.noKeys.d': 'Sold without a key: a new one, cut and programmed, is counted in the repairs.',
   'w.kmUnknown.t': 'Mileage not given',
   'w.kmUnknown.d': 'Read the odometer at the inspection: the resale value depends on it.',
   'w.approval.t': "Seller's approval",

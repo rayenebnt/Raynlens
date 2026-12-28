@@ -21,13 +21,12 @@ import { AQ_RULES, AW_RULES, CP_RULES, EA_RULES, GUIDE_READ, GUIDE_TRANSFER, MH_
 import { gainText, statusText, stepTitle } from '../lib/buy-words';
 import { useEvery } from '../lib/time';
 import type { Fmt, T } from '../lib/i18n';
-import { HouseMark, Icon } from '../components/bits';
+import { HouseMark, Icon, Out } from '../components/bits';
 import { Sheet } from '../components/chrome';
 import { CarPhoto } from '../components/CarPhoto';
 import { Roll, useFx } from '../components/fx';
 import { placeOf, useHalls } from '../lib/halls';
 import { houseName, lotText } from '../lib/house';
-import { Out } from './car/parts';
 
 // « Mes achats »: a car won is noted with its price and the day the house gave the result; then each step after the
 // sale (pay, collect, papers, transfer) shows its deadline by the house's terms (lib/buys.ts), what it costs when late,

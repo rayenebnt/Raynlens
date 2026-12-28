@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import { aqCarOf } from '../../collector/src/alqaryah.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { SnapshotLot } from '../../collector/src/view.ts';
+import { REPAIRS_PARAM } from '../../prototype/src/lib/repair-ops.ts';
 import type { Ads } from '../src/ads.ts';
 import { createFeed } from '../src/feed.ts';
 import { createHalls } from '../src/halls.ts';
@@ -57,7 +58,7 @@ async function server(over: { devKey?: string; devFrom?: number; key?: string } 
   /** The status of the answer, and what it says. */
   const call = async (path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const access: Record<string, string> = over.key === '' ? {} : { 'X-Raynlens-Key': KEY };
-    const res = await fetch(`${at}${path}`, { headers: { ...access, ...headers }, ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }) });
+    const res = await fetch(`${at}${path}?${REPAIRS_PARAM}`, { headers: { ...access, ...headers }, ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }) });
     return [res.status, (await res.json()) as Record<string, unknown>] as const;
   };
   const day = (n: number) => new Date(now + 4 * HOUR + n * 24 * HOUR).toISOString().slice(0, 10);

@@ -9,7 +9,7 @@ export interface LotCore {
   odometerKm: number | null;
   /** 'gcc' for GCC specs, 'imported', or null when the site does not say. */
   specs: 'gcc' | 'imported' | null;
-  /** salvage, insurance_cancelled, wrong_odometer, accident. */
+  /** salvage, insurance_cancelled, wrong_odometer, accident; of other houses' cars, totalled and wreck too (view.ts). */
   flags: string[];
   price: number | null;
   bids: number;

@@ -695,6 +695,9 @@ export function openStore(path: string) {
     SELECT r.source, r.id, r.last_seen_at, r.site_status FROM resale r
     WHERE NOT EXISTS (SELECT 1 FROM resale_statuses s WHERE s.source = r.source AND s.id = r.id)`);
 
+  /** The reports read, as last given (reports()). */
+  let reportsKept = new Map<number, { version: string; report: Report }>();
+
   const q = {
     getMeta: db.prepare('SELECT value FROM meta WHERE key = ?'),
     setMeta: db.prepare('INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value'),
@@ -742,7 +745,8 @@ export function openStore(path: string) {
         items = excluded.items, cells = excluded.cells, reader = excluded.reader, read_at = excluded.read_at`),
     keptReports: db.prepare('SELECT lot_id, cells FROM reports WHERE cells IS NOT NULL AND reader < ?'),
     rereadReport: db.prepare('UPDATE reports SET status = ?, inspected_at = ?, items = ?, reader = ? WHERE lot_id = ?'),
-    reports: db.prepare(`SELECT lot_id, inspected_at, items FROM reports WHERE status = 'read'`),
+    reportVersions: db.prepare(`SELECT lot_id, read_at || ' ' || reader AS version FROM reports WHERE status = 'read'`),
+    report: db.prepare('SELECT inspected_at, items FROM reports WHERE lot_id = ?'),
     saveMhSale: db.prepare(`INSERT INTO mh_sales (id, starts_at, ends_at, branch, total, runs, abroad, first_seen_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET starts_at = excluded.starts_at, ends_at = excluded.ends_at, branch = excluded.branch, total = excluded.total,
         runs = excluded.runs, abroad = COALESCE(excluded.abroad, abroad), read_at = excluded.read_at`),
@@ -1092,10 +1096,20 @@ export function openStore(path: string) {
       });
     },
 
-    /** Every report read, by lot. */
+    /** Every report read, by lot. One is the same object from a call to the next, until it is read again: what its remarks
+     *  say (repair-rules.ts readFindings) is then looked for once. */
     reports(): Map<number, Report> {
-      const rows = q.reports.all() as unknown as { lot_id: number; inspected_at: string | null; items: string }[];
-      return new Map(rows.map((r) => [r.lot_id, { inspectedAt: r.inspected_at, items: JSON.parse(r.items) as Report['items'] }]));
+      const before = reportsKept;
+      reportsKept = new Map();
+      for (const { lot_id: id, version } of q.reportVersions.all() as unknown as { lot_id: number; version: string }[]) {
+        let kept = before.get(id);
+        if (kept?.version !== version) {
+          const r = q.report.get(id) as unknown as { inspected_at: string | null; items: string };
+          kept = { version, report: { inspectedAt: r.inspected_at, items: JSON.parse(r.items) as Report['items'] } };
+        }
+        reportsKept.set(id, kept);
+      }
+      return new Map([...reportsKept].map(([id, k]) => [id, k.report]));
     },
 
     /** The page of the lot could not be read (gone): note the attempt so that it is not asked again at once. */

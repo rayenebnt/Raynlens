@@ -709,11 +709,18 @@ export const byEarly = (a: Car, b: Car) => Number(isEarly(a)) - Number(isEarly(b
  *  and the others, told apart. */
 export const repairGroups = <T extends { other?: true }>(lines: T[]) => ({ test: lines.filter((l) => !l.other), others: lines.filter((l) => l.other) });
 
-/** What the repairs come to is one more or less (« ≈ »): those cars like it needed, or a share of the value of a car sold as a total loss. */
-export const isRough = (r: Pick<Repairs, 'basis' | 'totalled'> | null | undefined): boolean => r?.basis === 'typical' || !!r?.totalled;
+/** What the repairs come to is one more or less (« ≈ »): no inspector saw the car. */
+export const isRough = (r: Pick<Repairs, 'basis' | 'totalled'> | null | undefined): boolean => !!r && (r.basis !== 'report' || !!r.totalled);
 
-/** Among the repairs counted, those a report is sure of: neither the diagnosis nor a point to check. */
-export const fixesOf = (r: Repairs) => repairGroups(r.lines).test.filter((l) => l.kind === 'fix' && l.op !== 'diagnosis').length;
+/** Among the repairs counted, those a report is sure of: neither one it may need, nor what goes with the others. */
+export const fixesOf = (r: Repairs) => repairGroups(r.lines).test.filter((l) => l.odds === undefined && l.said.length > 0).length;
+
+/** The whole repair of the car: what is counted in its costs, and the others. */
+export const wholeOf = (r: Pick<Repairs, 'cost' | 'low' | 'high' | 'other'>) => ({
+  cost: r.cost + (r.other?.cost ?? 0),
+  low: r.low + (r.other?.low ?? 0),
+  high: r.high + (r.other?.high ?? 0),
+});
 
 /** A car of PLC Auction that Emirates Auction sells: its key on the site is that lot's number alone (keyOf). */
 const ofEa = (c: Pick<Car, 'same'>) => c.same !== null && /^\d+$/.test(c.same);
@@ -734,17 +741,12 @@ export function kmWhyOf(c: Pick<Car, 'km' | 'keys' | 'flags'>): KmWhy {
   return c.keys !== null && /no keys/i.test(c.keys) ? 'keys' : 'none';
 }
 
-/** The sentence that says where the repairs counted come from: how many are sure, among how many; and whether the car has
- *  others, which are not counted. */
+/** The sentence that says where the repairs counted come from; of an inspected car, how many are sure. */
 export function repairsSay(r: Repairs) {
   if (r.totalled) return r.totalled === 'half' ? 'tc.repHalf' : 'tc.repLeast';
+  if (r.basis !== 'report') return r.basis === 'damage' ? 'tc.repDamage' : 'tc.repTypical';
   const fixes = fixesOf(r);
   const { test, others } = repairGroups(r.lines);
-  if (r.basis === 'typical') return 'tc.repTypical';
-  if (r.basis === 'damage') {
-    if (!test.length) return others.length ? 'tc.repDamageTest0' : 'tc.repDamageNone';
-    return !fixes ? 'tc.repDamageCheck' : fixes === 1 ? 'tc.repDamageOne' : 'tc.repDamage';
-  }
   if (!test.length) return others.length ? 'tc.repTest0' : 'tc.repNone';
   if (!fixes) return 'tc.repCheck';
   return fixes === 1 ? 'tc.repOne' : 'tc.rep';
@@ -858,7 +860,7 @@ export function sayOf(
   const room = maxBid - bid;
   switch (advice) {
     case 'loss':
-      return { key: repairs === 'report' ? 'adv.lossRep' : repairs === 'typical' ? 'adv.lossTyp' : 'adv.loss', aed: 0, stop: false };
+      return { key: repairs === 'report' ? 'adv.lossRep' : repairs ? 'adv.lossTyp' : 'adv.loss', aed: 0, stop: false };
     case 'over':
       return { key: fixed ? 'pl.say.over' : SAY.over[at], aed: -room, stop: true };
     case 'unsure':
@@ -894,6 +896,7 @@ export type WatchKey =
   | 'over'
   | 'scrap'
   | 'totalled'
+  | 'wreck'
   | 'noDocs'
   | 'noEngine'
   | 'noStart'
@@ -932,19 +935,22 @@ export function watchOuts(c: Car): Watch[] {
   if (isValued(c) && !c.pub?.hidden && c.bid > c.maxBid) out.push({ key: 'over', level: 'risky' });
   if (c.flags.includes('salvage') || said(/\bscrap\b|\bsalvage\b/i)) out.push({ key: 'scrap', level: 'risky' });
   if (c.flags.includes('totalled')) out.push({ key: 'totalled', level: 'risky' });
+  // Hit all over, rolled over or bent, as its house declares it.
+  if (c.flags.includes('wreck')) out.push({ key: 'wreck', level: 'risky' });
   if (said(/without (documents|papers)/i)) out.push({ key: 'noDocs', level: 'risky' });
   const risks = c.repairs?.risks ?? [];
   if (said(/\bno engine\b/i) || risks.includes('no_engine')) out.push({ key: 'noEngine', level: 'risky' });
   else if (risks.includes('no_start')) out.push({ key: 'noStart', level: 'risky' });
   if (risks.includes('flood')) out.push({ key: 'flood', level: 'risky' });
-  // The first reason for a car to fail the technical inspection, and nothing in its costs says so.
-  if (risks.includes('chassis')) out.push({ key: 'chassis', level: 'risky' });
+  // The first reason for a car to fail the technical inspection: its price is counted, but only a body shop can tell it. A car hit
+  // all over says so already.
+  if (risks.includes('chassis') && !c.flags.includes('wreck')) out.push({ key: 'chassis', level: 'risky' });
   if (c.defects.some((d) => /not working/i.test(d))) out.push({ key: 'notWorking', level: 'risky' });
   if (c.flags.includes('insurance_cancelled')) out.push({ key: 'insurance', level: 'fair' });
   if (c.flags.includes('wrong_odometer')) out.push({ key: 'odometer', level: 'fair' });
   // Damage its house declares as repaired already: said so, rather than an accident.
   if (c.declared?.damage.some((x) => /\brepaired\b/i.test(x) && !/\bnot\b|\bto\s+be\b/i.test(x))) out.push({ key: 'repaired', level: 'fair' });
-  else if (c.flags.includes('accident')) out.push({ key: 'accident', level: 'fair' });
+  else if (c.flags.includes('accident') && !c.flags.includes('wreck')) out.push({ key: 'accident', level: 'fair' });
   if (c.specs === 'US') out.push({ key: 'us', level: 'risky' });
   if (c.specs === 'IMPORT') out.push({ key: 'import', level: 'fair' });
   // Al Qaryah does not say where a car comes from: its meter in miles has it valued as an imported one.
@@ -952,9 +958,9 @@ export function watchOuts(c: Car): Watch[] {
   // Nor does PLC Auction, which sells for other houses: the car counts as one made for the region, though many are imported.
   else if (c.house === 'pl' && c.specs === 'NA') out.push({ key: 'origin', level: 'fair' });
   if (c.keys && /no keys/i.test(c.keys)) out.push({ key: 'noKeys', level: 'fair' });
-  // Without a report, the repairs are those of inspected cars like it: the car itself is to be seen before bidding. That of a car sold
-  // as a total loss says more.
-  if (c.repairs?.basis !== 'report' && !c.flags.includes('totalled')) out.push({ key: 'noReport', level: 'fair' });
+  // Without a report, the repairs are no inspector's: the car itself is to be seen before bidding. A car sold as a total loss, or whose
+  // damage no price covers, says more.
+  if (c.repairs?.basis !== 'report' && !c.flags.includes('totalled') && !heavyOf(c).length) out.push({ key: 'noReport', level: 'fair' });
   if (c.km === null) out.push({ key: 'kmUnknown', level: 'fair' });
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
   if (asksSeller(c.conditions)) out.push({ key: 'approval', level: 'fair' });

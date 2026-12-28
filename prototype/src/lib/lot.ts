@@ -3,6 +3,7 @@
 // the analysis of lib/car.ts (which is why these files import each other with their .ts extension).
 
 import type { Outcome } from './outcome.ts';
+import type { CarClass, RepairOp } from './repair-ops.ts';
 
 export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' | 'rak' | 'fujairah';
 
@@ -162,7 +163,7 @@ export type Confidence = 'high' | 'medium' | 'low';
  * sale with neither a starting price nor an online bid yet; no_bid, an Al Wataneya vehicle with no bid yet.
  */
 export type NoValue = 'unknown_car' | 'not_comparable' | 'odd_km' | 'not_enough' | 'no_price' | 'no_bid';
-export type ValueNote = 'imported' | 'condition' | 'few' | 'average' | 'closest' | 'no_km' | 'high_km' | 'flood' | 'no_start' | 'totalled';
+export type ValueNote = 'imported' | 'condition' | 'few' | 'average' | 'closest' | 'no_km' | 'high_km' | 'flood' | 'no_start' | 'totalled' | 'wreck';
 
 /** Bands of mileage 50,000 km wide, then a single one from 200,000 km (collector/src/compare.ts). */
 export const KM_BAND = 50_000;
@@ -359,67 +360,27 @@ export interface RecentSales {
   usual?: UsualPrice;
 }
 
-export type CarClass = 'A' | 'B' | 'C' | 'D';
-export type RepairOp =
-  | 'tyre'
-  | 'rim'
-  | 'faded_paint'
-  | 'panel_paint'
-  | 'bumper'
-  | 'bumper_new'
-  | 'bumper_refit'
-  | 'windshield'
-  | 'windshield_chip'
-  | 'headlight'
-  | 'headlight_restore'
-  | 'taillight'
-  | 'warning'
-  | 'engine'
-  | 'ignition'
-  | 'oil_leak'
-  | 'alternator'
-  | 'electrical'
-  | 'engine_mount'
-  | 'head_gasket'
-  | 'cooling'
-  | 'gearbox'
-  | 'gearbox_service'
-  | 'gearbox_leak'
-  | 'ac'
-  | 'ac_recharge'
-  | 'shocks'
-  | 'arm_bushes'
-  | 'ball_joint'
-  | 'link_rods'
-  | 'tie_rod_ends'
-  | 'rack_boots'
-  | 'cv_boot'
-  | 'steering_rack'
-  | 'brake_fluid'
-  | 'brakes'
-  | 'caliper'
-  | 'battery'
-  | 'exhaust'
-  | 'seat'
-  | 'headliner'
-  | 'window'
-  | 'fuel_tank'
-  | 'diagnosis';
+export type { CarClass, RepairFamily, RepairOp } from './repair-ops.ts';
 export type RepairRisk = 'flood' | 'no_start' | 'no_engine' | 'chassis';
 
-/** One repair: from a remark of the inspection report, priced for the car's class (collector/src/repairs.ts). */
+/** One repair: from a remark of the inspection report or the damage the house declares, priced for the car's class
+ *  (collector/src/repairs.ts). */
 export interface RepairLine {
   op: RepairOp;
-  /** fix: counted at the middle of its range. check: not checked or cause unknown, only in the high end. */
+  /** fix: something to repair. check: a part nobody could try, or a sign that has several causes. */
   kind: 'fix' | 'check';
-  /** Units: tyres, pairs, panels; a range when the report does not say how many. */
+  /** Units: tyres, pairs, panels; a range when nothing says how many. */
   qty: [number, number];
   /** AED, this car, all units. */
   low: number;
   high: number;
-  /** What is counted in the costs. */
+  /** What is counted. */
   cost: number;
-  /** The report's items it comes from; empty for the diagnosis. */
+  /** When the repair is not sure: how likely it is (0 to 1), and what it comes to when it is needed. `cost` is that share of it. */
+  odds?: number;
+  full?: number;
+  /** The report's items or the house's words it comes from; empty for what goes with other repairs (a garage's own look, the
+   *  alignment of the wheels). */
   said: Said[];
   /** The car can pass the technical inspection of the Emirates without it: told, not counted in its costs. */
   other?: true;
@@ -433,15 +394,15 @@ export interface Said {
 }
 
 export interface NotedLine extends Said {
-  /** wear: normal for a used car. past: an old repair. unpriced: a damaged chassis, that no published price covers. None is
-   *  counted. */
-  why: 'wear' | 'past' | 'unpriced';
+  /** wear: normal for a used car. past: an old repair. Neither is counted. */
+  why: 'wear' | 'past';
 }
 
 export interface Repairs {
   /**
-   * report: from the lot's inspection report. typical: no report, the middle of inspected cars of its class and age.
-   * damage: from the damage the auction house declares (Marhaba, Al Qaryah).
+   * report: from the lot's inspection report. typical: no report, the middle of inspected cars of its age, at the prices of its
+   * class. damage: no report, the damage its house declares and what cars of its age usually need besides. In all three, a key
+   * when its house sells it without one.
    */
   basis: 'report' | 'typical' | 'damage';
   class: CarClass;
@@ -452,20 +413,22 @@ export interface Repairs {
   high: number;
   /** The other repairs (paint, dents, air conditioning, seats…), not counted; absent when there are none. */
   other?: { cost: number; low: number; high: number };
-  /** One by one, those counted first. */
+  /** One by one, those counted first. Without a report, those known of this very car: its declared damage, its missing key. */
   lines: RepairLine[];
   noted: NotedLine[];
   risks: RepairRisk[];
-  /** With basis typical: the inspected cars the figures come from. */
+  /** Without a report: the inspected cars the usual repairs come from. */
   of?: number;
-  /** With basis typical: what those cars needed most often, the most frequent first; those counted, then the others. */
+  /** Without a report: what those cars needed most often, the most frequent first; those counted, then the others. */
   usual?: UsualRepair[];
-  /** With basis damage, a car sold as a total loss (Copart): what is counted is half of its value, or, when that comes to more
-   *  or its value is not known, all that its declared damage takes, at least (collector/src/repairs.ts totalLoss). */
+  /** Without a report, with `lines`: what they come to, and what the usual repairs add to them; counted, and the others. */
+  parts?: { own: { cost: number; other: number }; usual: { cost: number; other: number } };
+  /** A car sold as a total loss (Copart) or hit all over: what is counted is half of its value, or, when that comes to more or
+   *  its value is not known, all it is known to need, at least (collector/src/repairs.ts totalLoss). */
   totalled?: 'half' | 'least';
 }
 
-/** A repair inspected cars of a class and age often need: the part of them that needed it (0 to 1), and what it comes to. */
+/** A repair inspected cars of an age often need: the part of them that needed it (0 to 1), and what it comes to. */
 export interface UsualRepair {
   op: RepairOp;
   share: number;
@@ -481,16 +444,13 @@ export interface PriceSource {
   quote: string;
 }
 
-export interface RepairPrice {
+/** A repair's price for each class of car, AED: what a cheap garage asks, what one usually pays, what a dear one asks. */
+export type RepairPrice = Record<CarClass, readonly [low: number, typical: number, high: number]> & {
   unit: 'tyre' | 'rim' | 'pair' | 'unit' | 'panel' | 'job' | 'seat' | 'side' | 'door';
-  A: [number, number];
-  B: [number, number];
-  C: [number, number];
-  D: [number, number];
-  /** The price of the worst case of a check, when it is not the high end of the range (another gearbox). */
-  worst?: { A: number; B: number; C: number; D: number };
+  /** The classes UAE garages publish a price for ("ABC"); the others are worked out from them. */
+  published: string;
   sources: PriceSource[];
-}
+};
 
 /** The price table the repairs come from, with its sources: the method page shows it. */
 export interface RepairPrices {

@@ -130,7 +130,6 @@ export const AR_S: Record<SKey, string> = {
   'pl.current': 'باقتك',
   'pl.included': 'مشمولة في باقتك',
 
-
   'pr.title': 'الباقات والأسعار',
   'pr.lead': 'الأحكام مجانية للجميع. ادفع فقط مقابل التحليلات التي تحتاجها.',
   'cmp.title': 'قارن بين الباقات',

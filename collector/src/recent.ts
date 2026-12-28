@@ -35,7 +35,7 @@ import {
 } from './compare.ts';
 import { isCar, specsOf } from './normalize.ts';
 import type { Specs } from './normalize.ts';
-import { repairsOf } from './repairs.ts';
+import { readFindings } from './repair-rules.ts';
 import { mediaOf } from './sheets.ts';
 import { AW_SAME_CLOSE_MS } from './store.ts';
 import type { AwEnded, LotRow, Store } from './store.ts';
@@ -225,7 +225,7 @@ export function resultOf(l: LotRow, now = new Date(), again = false): AuctionRes
 export function awResultOf(c: AwEnded, now: Date): AuctionResult | null {
   const facts = awFacts(c);
   if (!facts || facts.year === null || Date.parse(c.endsAt) > now.getTime()) return null;
-  const risks = c.report ? repairsOf(c.report, facts).risks : [];
+  const risks = c.report ? readFindings(c.report).risks : [];
   if (notComparable({ ...facts, flags: [], notes: [], defects: [], risks })) return null;
   // Its lists give it a later close: it is for sale again.
   const again = ms(c.listed.endsAt) - ms(c.endsAt) > AW_SAME_CLOSE_MS;
@@ -266,7 +266,8 @@ export function hallResults(store: HallStore, now = new Date()): HallResult[] {
   const file = (house: 'mh' | 'aq', id: number, facts: (NonNullable<ReturnType<typeof aqFacts>> & { specs?: Specs }) | null, turns: Turn[]) => {
     const t = turns.findLast((x) => x.bid !== undefined && x.over <= at);
     if (!facts || facts.year === null || t?.bid === undefined) return;
-    if (notComparable({ ...facts, specs: null, notes: [], defects: facts.heavy, risks: facts.repairs?.risks ?? [] })) return;
+    // Nor what a car hit all over went for.
+    if (facts.declared.wreck || notComparable({ ...facts, specs: null, notes: [], defects: facts.declared.heavy, risks: facts.declared.repairs.risks })) return;
     // Nobody bid: Marhaba opens a car at its starting price, and Al Qaryah shows that price until a bid tops it.
     const none = !t.green && (isOpening(house, t.bid, t.start) || (house === 'aq' && t.start !== null && t.bid <= t.start));
     const end = outcomeOf({ house, over: t.over, bid: true, none: none && house === 'mh', green: t.green ?? null, left: !!t.left, kept: t.kept, again: t.again }, at);
@@ -610,7 +611,8 @@ const toMatch = (view: Viewed): LotToMatch => ({
   ...view,
   // A meter its house says is wrong is no mileage to match on.
   km: view.flags?.includes('wrong_odometer') ? null : view.km,
-  comparable: view.resale.none !== 'not_comparable',
+  // What sound cars like it reach says nothing of one hit all over, or sold as a total loss.
+  comparable: view.resale.none !== 'not_comparable' && !view.flags?.some((f) => f === 'wreck' || f === 'totalled'),
   // A car its report says was flooded, or does not start, does not go for the price of the others. A bent chassis is only
   // known of the cars whose report was read: the others it is compared with have some too.
   short: view.resale.none === 'not_enough' && !view.repairs?.risks.some((k) => k !== 'chassis'),

@@ -9,7 +9,7 @@ process.env.RETRY_MS = '1';
 const { awDataDue, awKm, awTime, pullWataneya, readData, readDataResource, readListed, readListPage, readTabs } = await import('../src/wataneya.ts');
 const { readTasjeel, tasjeelDay } = await import('../src/awreport.ts');
 const { openStore } = await import('../src/store.ts');
-const { readFindings } = await import('../src/repairs.ts');
+const { readFindings } = await import('../src/repair-rules.ts');
 
 /** Stand-ins for what Al Wataneya's answers hold besides the vehicle: none of these may come out of the readers. */
 const PRIVATE = ['SECRET-OWNER', 'SECRETCHASSIS0001', 'SECRET-BIDDER', 'SECRET-NOTE', 'SECRET-SIMILAR', 'SECRET-DOC', 'SECRET-RSA'];
@@ -263,9 +263,10 @@ test('a Tasjeel report: its condition table and three fields, nothing of its hea
     ],
   );
   noSecret(report);
-  // Its remarks as repairs: a tail light, the exhaust, a seat; the minor dents are wear.
+  // Its remarks as repairs: a tail light, the exhaust, a seat, and the leather of the steering wheel, not what steers; the minor dents
+  // are wear.
   const { found, noted } = readFindings(report);
-  assert.deepEqual(found.map((f) => f.op).sort(), ['exhaust', 'seat', 'taillight']);
+  assert.deepEqual(found.map((f) => f.op).sort(), ['exhaust', 'seat', 'steering_wheel', 'taillight']);
   assert.deepEqual(noted.map((n) => [n.item, n.why]), [['Paint', 'wear']]);
   // A generic certificate is no report.
   assert.equal(await readTasjeel(pdfOf([{ x: 54, y: 585, text: 'TEST CERTIFICATE' }, { x: 59, y: 460, text: 'The vehicle is sold in its current condition' }])), null);
@@ -545,11 +546,11 @@ test('a vehicle as the site shows it: its highest bid, its fees, deposit, yard a
   try {
     store.saveAwList([listed], '2026-12-19T07:00:00Z', true);
     store.saveAwData(listed.lot, data, '2026-12-19T07:00:00Z');
-    const lots = awShownLots(store, index, { reports: new Map(), typical: () => null, inspected: 0 }, now.getTime()).map(({ view }) => view);
+    const lots = awShownLots(store, index, { reports: new Map(), typical: () => null, untried: {}, inspected: 0 }, now.getTime()).map(({ view }) => view);
     assert.deepEqual(lots.map((l) => l.id), [111559]);
     assert.deepEqual(tenderSalesOf(lots, 1, null, now.getTime()), { name: 'Al Wataneya Auctions', at: null, open: 1, cars: 1, closes: [{ at: '2026-12-21T17:00:00.000Z', cars: 1 }] });
     store.saveAwList([], '2026-12-21T19:00:00Z', true);
-    const later = (iso: string) => awShownLots(store, index, { reports: new Map(), typical: () => null, inspected: 0 }, Date.parse(iso)).map(({ view }) => [view.id, view.status, view.tender?.left]);
+    const later = (iso: string) => awShownLots(store, index, { reports: new Map(), typical: () => null, untried: {}, inspected: 0 }, Date.parse(iso)).map(({ view }) => [view.id, view.status, view.tender?.left]);
     assert.deepEqual(later('2026-12-22T08:00:00Z'), [[111559, 'closed', '2026-12-21T19:00:00Z']]);
     assert.deepEqual(later('2027-01-20T16:00:00Z'), [[111559, 'closed', '2026-12-21T19:00:00Z']], 'still kept 30 days after its close');
     assert.deepEqual(later('2027-01-20T18:00:00Z'), [], 'and no longer after');

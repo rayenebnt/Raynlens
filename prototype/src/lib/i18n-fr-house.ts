@@ -123,24 +123,15 @@ export const FR_H: Record<HKey, string> = {
   'cal.seeAt': 'Voir chez {house}',
   'tc.atStart': 'Si vous gagnez à la mise à prix de {aed}.',
   'tc.atPrebid': "Si vous gagnez à l'offre en ligne de {aed}.",
-  'tc.repDamage': "Sans rapport d'inspection : d'après les dommages que déclare {house}, {n} réparations pour le contrôle technique, entre {low} et {high}.",
-  'tc.repDamageOne': "Sans rapport d'inspection : d'après les dommages que déclare {house}, 1 réparation pour le contrôle technique, entre {low} et {high}.",
-  'tc.repDamageCheck':
-    "Sans rapport d'inspection : d'après les dommages que déclare {house}, aucune réparation sûre pour le contrôle technique, des points à vérifier, entre {low} et {high}.",
-  'tc.repDamageNone': "Sans rapport d'inspection, et {house} ne déclare aucun dommage à réparer.",
-  'tc.repDamageTest0': "Sans rapport d'inspection : d'après les dommages que déclare {house}, rien à réparer pour le contrôle technique.",
+  'tc.repDamage':
+    "Pas de rapport d'inspection : les dommages que déclare {house} et ce qu'il faut d'habitude à cet âge pour le contrôle technique, entre {low} et {high}.",
   'rp.damage':
-    "Sans rapport d'inspection : d'après les dommages que {house} déclare sur la page de la voiture, {n} réparations pour passer le contrôle technique, entre {low} et {high} ; le haut de la fourchette compte le pire cas de ce qui n'est pas vérifié. Voyez la voiture avant d'enchérir.",
-  'rp.damageOne':
-    "Sans rapport d'inspection : d'après les dommages que {house} déclare sur la page de la voiture, 1 réparation pour passer le contrôle technique, entre {low} et {high} ; le haut de la fourchette compte le pire cas de ce qui n'est pas vérifié. Voyez la voiture avant d'enchérir.",
-  'rp.damageNone': "Sans rapport d'inspection, et {house} ne déclare aucun dommage à réparer. Voyez la voiture avant d'enchérir.",
-  'rp.damageTest0':
-    "Sans rapport d'inspection : d'après les dommages que {house} déclare sur la page de la voiture, rien à réparer pour passer le contrôle technique. Voyez la voiture avant d'enchérir.",
+    "Pour tout réparer : les dommages que déclare {house}, au prix habituel de tels dommages, et ce qu'il faut d'habitude aux voitures de son âge. Entre {low} et {high}. Pas de rapport d'inspection : voyez la voiture avant d'enchérir.",
   'rp.said.damage': 'Dommage déclaré',
   'rp.said.state': 'État déclaré',
   'rp.said.usual': 'Non déclaré, mais habituel',
   'w.noReport.damage':
-    "{house} ne donne pas de rapport d'inspection : les réparations viennent des dommages qu'elle déclare, pas d'une inspection. Voyez la voiture avant d'enchérir.",
+    "{house} ne donne pas de rapport d'inspection : les réparations viennent des dommages qu'elle déclare et de l'habituel à cet âge, pas d'une inspection. Voyez la voiture avant d'enchérir.",
   'w.repaired.t': 'Déjà réparée',
   'w.repaired.d': "{house} indique que la voiture a été endommagée puis réparée. Vérifiez la carrosserie et le châssis avant d'enchérir.",
   'w.asImport.t': 'Comptée comme importée',

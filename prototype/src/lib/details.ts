@@ -7,6 +7,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { detailsOf, keyOf, type Car, type CarDetails } from './car';
+import { REPAIRS_PARAM } from './repair-ops';
 import { apiBase, keyHeaders, snapshot, type RepairPrices, type SnapshotLot } from './snapshot';
 
 /**
@@ -74,7 +75,7 @@ async function ask(): Promise<void> {
   const mine = viewer;
   for (const id of ids) asked.add(id);
   try {
-    const res = await fetch(`${api}details`, {
+    const res = await fetch(`${api}details?${REPAIRS_PARAM}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...keyHeaders() },
       body: JSON.stringify({ ids }),
@@ -176,7 +177,7 @@ async function readPrices(): Promise<void> {
   if (prices || reading || !api) return;
   reading = true;
   try {
-    const res = await fetch(`${api}repair-prices`, { headers: keyHeaders(), signal: patience() });
+    const res = await fetch(`${api}repair-prices?${REPAIRS_PARAM}`, { headers: keyHeaders(), signal: patience() });
     if (res.ok) prices = (await res.json()) as RepairPrices;
   } catch {
     /* the page goes without them */

@@ -270,6 +270,16 @@ export function Icon({ name, size = 20, filled, className }: { name: IconName; s
   );
 }
 
+/** A link that opens on the other site, in a new tab. Without its address yet (lib/details.ts usePageOf), it is no link. */
+export function Out({ href, className, children }: { href: string | undefined; className?: string; children: ReactNode }) {
+  return (
+    <a className={className} href={href} target="_blank" rel="noopener noreferrer">
+      {children}
+      <Icon name="ext" size={14} />
+    </a>
+  );
+}
+
 // ---------------------------------------------------------------- verdict shapes: ▲ good, ◆ fair, ▼ risky, – no value
 
 export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {

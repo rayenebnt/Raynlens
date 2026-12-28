@@ -1,5 +1,6 @@
-import { Fragment, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { basisOf, RECORDING_SINCE, VALUED, type Conf, type RepairOp, type Valued } from '../lib/data';
+import { CLASSES, FAMILIES, type CarClass, type RepairFamily } from '../lib/repair-ops';
 import { useDetails, useRepairPrices } from '../lib/details';
 import { outlayAt } from '../lib/money';
 import { cx, lotHref, SAMPLE_LOT, useApp } from '../lib/app';
@@ -10,6 +11,7 @@ import { Icon, More, type IconName } from '../components/bits';
 import { Tpl } from '../components/lock';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from '../components/average';
 import { priceOfCost } from './car/parts';
+import { repairName } from './car/repairs';
 
 // Method and accuracy: what each number of an analysis means, on a real lot; how close our likely price will come
 // to the final hammer price (sample figures until the recorded results); and where the data comes from. What a reader
@@ -152,11 +154,17 @@ function DefItem({ k, n, car }: { k: Def; n: number; car: Valued }) {
 
 // ---------------------------------------------------------------- repairs
 
-const CLASSES = ['A', 'B', 'C', 'D'] as const;
-/** Repairs that are only ever checked: their range is the repair a check may lead to, named under the repair. */
-/** A label whose hyphenated words do not break at the hyphen ("pick-up"). */
-const keepHyphens = (s: string) => s.split(/(\S*-\S*)/).map((part, i) => (i % 2 ? <span key={i} className="merep__nobr">{part}</span> : part));
-const CHECK_ONLY: ReadonlySet<RepairOp> = new Set<RepairOp>(['engine', 'cooling', 'brakes']);
+/** Cars of each class, as their makers name them. */
+const EXAMPLES: Record<CarClass, string> = {
+  A: 'Nissan Sunny, Toyota Corolla',
+  B: 'Toyota Camry, Nissan X-Trail',
+  C: 'Toyota Land Cruiser, Nissan Patrol',
+  E: 'Ford, Volkswagen',
+  D: 'Lexus, Infiniti, Cadillac',
+  G: 'Mercedes, BMW, Volvo',
+  L: 'Range Rover, Porsche, Bentley',
+};
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const host = (url: string) => {
   try {
     return new URL(url).hostname.replace(/^www\./, '');
@@ -187,17 +195,12 @@ function TestSource({ of }: { of: keyof typeof TEST_SOURCES }) {
   );
 }
 
-/** How the repairs are read from the inspection reports, and the price of each repair by class of car, with its sources. */
+/** How the repairs are found and counted, and the price of each by part of the car, for the type of car chosen, with its sources. */
 function RepairTable() {
   const { t, f } = useApp();
   const rp = useRepairPrices();
+  const [cls, setCls] = useState<CarClass>('B');
   if (!rp) return null;
-  const ops = (Object.keys(rp.prices) as RepairOp[]).filter((op) => rp.prices[op].sources.length > 0);
-  // Those the vehicle test asks for, which the cost of a car counts, then the others.
-  const groups = [
-    { t: 'rp.test', ops: ops.filter((op) => !rp.prices[op].other) },
-    { t: 'rp.others', ops: ops.filter((op) => rp.prices[op].other) },
-  ] as const;
   return (
     <section className="alsec" aria-labelledby="me-rep" id="repairs">
       <div>
@@ -220,74 +223,83 @@ function RepairTable() {
             />
           </p>
           <p>{t('me.rep.d', { years: rp.tyreLifeYears })}</p>
+          <p>{t('me.rep.hit', { n: f.num(rp.inspected) })}</p>
           <p>{t('me.rep.check')}</p>
-          <p>{t('me.rep.typ', { n: f.num(rp.inspected) })}</p>
         </div>
-        <div className="merep__scroll">
-          <table className="tbl tbl--prices">
-            <caption className="merep__cap">{t('me.rep.table')}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{t('me.rep.th.op')}</th>
+        <div className="merep__prices">
+          <h3 className="merep__cap">{t('me.rep.table')}</h3>
+          <div className="fld merep__cls">
+            <label className="fld__l" htmlFor="me-cls">
+              {t('me.rep.cls')}
+            </label>
+            <span className="sel">
+              <select id="me-cls" value={cls} onChange={(e) => setCls(e.target.value as CarClass)}>
                 {CLASSES.map((c) => (
-                  <th scope="col" className="ta-e" key={c}>
-                    {keepHyphens(t(`rp.class.${c}`))}
-                  </th>
+                  <option value={c} key={c}>
+                    {`${capital(t(`rp.class.${c}`))} (${EXAMPLES[c]})`}
+                  </option>
                 ))}
-              </tr>
-            </thead>
-            {groups.map((g) => (
-              <Fragment key={g.t}>
-                <tbody>
-                  <tr className="merep__grp">
-                    <th scope="colgroup" colSpan={CLASSES.length + 1}>
-                      {t(g.t)}
-                    </th>
-                  </tr>
-                </tbody>
-                {g.ops.map((op) => {
-                  const p = rp.prices[op];
-                  return (
-                    <tbody key={op}>
-                      <tr>
-                        <th scope="row">
-                          {t(`rp.op.${op}`)}
-                          <small>{t('me.rep.per', { unit: t(`rp.unit.${p.unit}`) })}</small>
-                          {CHECK_ONLY.has(op) && <small>{t(`rp.worst.${op as 'engine'}`)}</small>}
-                        </th>
-                        {CLASSES.map((c) => (
-                          <td className="num ta-e" key={c} data-label={t(`rp.class.${c}`)}>
-                            <span>{p[c][0] === p[c][1] ? f.num(p[c][0]) : `${f.num(p[c][0])}–${f.num(p[c][1])}`}</span>
-                            {p.worst && <small className="merep__worst">{t('me.rep.worst', { aed: f.num(p.worst[c]) })}</small>}
-                          </td>
-                        ))}
-                      </tr>
-                      <tr className="merep__srcrow">
-                        <td colSpan={CLASSES.length + 1}>
-                          <div className="merep__src">
-                            <span className="merep__srclbl">{t('me.rep.th.src')}</span>
-                            {bySite(p.sources).map(([site, pages]) => (
-                              <span key={site} className="merep__site">
-                                {pages.map((s, i) => (
-                                  <a key={s.url} className="link" href={s.url} target="_blank" rel="noreferrer" title={s.quote}>
-                                    {i === 0 ? site : i + 1}
-                                  </a>
-                                ))}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                      </tr>
-                    </tbody>
-                  );
-                })}
-              </Fragment>
+              </select>
+              <Icon name="down" size={16} />
+            </span>
+          </div>
+          <div className="rparts">
+            {(Object.keys(FAMILIES) as RepairFamily[]).map((family) => (
+              <PricesOf key={family} family={family} cls={cls} prices={rp.prices} />
             ))}
-          </table>
+          </div>
         </div>
         <p className="alsec__sub">{t('me.rep.note')}</p>
       </More>
     </section>
+  );
+}
+
+/** The prices of a part of the car for a class: those its cost counts first. */
+function PricesOf({ family, cls, prices }: { family: RepairFamily; cls: CarClass; prices: RepairPrices['prices'] }) {
+  const { t, f } = useApp();
+  const ops = FAMILIES[family].filter((op) => prices[op]?.sources.length > 0).sort((a, b) => Number(!!prices[a].other) - Number(!!prices[b].other));
+  return (
+    <details className="rpart">
+      <summary>
+        <Icon name="down" size={16} />
+        <span className="rpart__n">
+          <b>{t(`rp.fam.${family}`)}</b>
+        </span>
+        <span className="rpart__v num muted">{ops.length}</span>
+      </summary>
+      <ul className="rpart__all">
+        {ops.map((op) => {
+          const p = prices[op];
+          const [low, usual, high] = p[cls];
+          return (
+            <li key={op}>
+              <span className="rpart__n">
+                {repairName(t, op)}
+                <small>{[t('me.rep.per', { unit: t(`rp.unit.${p.unit}`) }), ...(p.other ? [t('me.rep.apart')] : [])].join(' · ')}</small>
+                <small className="merep__src">
+                  <span>{t('me.rep.th.src')}</span>
+                  {bySite(p.sources).map(([site, pages]) => (
+                    <span key={site} className="merep__site">
+                      {pages.map((s, i) => (
+                        <a key={s.url} className="link" href={s.url} target="_blank" rel="noreferrer" title={s.quote}>
+                          {i === 0 ? site : i + 1}
+                        </a>
+                      ))}
+                    </span>
+                  ))}
+                </small>
+              </span>
+              <span className="rpart__v num">
+                <span className="sr">{t('me.rep.th.price')} </span>
+                {(p.published.includes(cls) ? '' : '≈\u00a0') + f.aed(usual)}
+                <small>{t('me.rep.range', { low: f.num(low), high: f.num(high) })}</small>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </details>
   );
 }
 

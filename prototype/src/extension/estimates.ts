@@ -10,6 +10,7 @@ import { devHeaders } from './dev';
 import { readDev, readSession } from './keep';
 import { keyOf } from '../lib/car';
 import { isKept, type Out } from '../lib/late';
+import { REPAIRS_PARAM } from '../lib/repair-ops';
 import { EXTENSION_SERVER, keyHeaders, type SnapshotLot } from '../lib/snapshot';
 
 /** The cars of a house, as its pages show them. */
@@ -75,7 +76,7 @@ interface Answer {
 /** The server's answer; without one, why: it does not answer, or no longer takes this version of the extension. */
 async function ask(request: unknown, headers: Record<string, string>): Promise<Answer | Exclude<Out, 'old'>> {
   try {
-    const res = await fetch(`${EXTENSION_SERVER}api/estimate`, {
+    const res = await fetch(`${EXTENSION_SERVER}api/estimate?${REPAIRS_PARAM}`, {
       method: 'POST',
       cache: 'no-store',
       credentials: 'omit',

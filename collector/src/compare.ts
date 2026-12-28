@@ -190,7 +190,9 @@ export type ValueNote =
   /** The engine did not start at the inspection: what it needs is not known. */
   | 'no_start'
   /** Sold as a total loss (Copart): the value is that of a car like it that was never hit, and its repairs are a rule of thumb. */
-  | 'totalled';
+  | 'totalled'
+  /** Its house declares it hit all over, rolled over or its frame bent: the same. */
+  | 'wreck';
 
 /**
  * The average price of a model that a value rests on, for want of two identical cars. Its amounts are null when the server
@@ -754,8 +756,9 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
     notes.push('imported');
     conf = lower(conf);
   }
-  if (lot.flags.includes('totalled')) {
-    notes.push('totalled');
+  const lost = (['totalled', 'wreck'] as const).find((f) => lot.flags.includes(f));
+  if (lost) {
+    notes.push(lost);
     conf = 'low';
   } else if (lot.flags.some((f) => f === 'accident' || f === 'insurance_cancelled')) {
     notes.push('condition');

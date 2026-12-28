@@ -15,6 +15,7 @@ import { loseHalls, takeHalls, type HallNow, type Rooms } from './hall-now';
 import { ACCOUNTS_ON, readAccount } from './account';
 import { forgetDetails } from './details';
 import type { PackedLots } from './light';
+import { REPAIRS_PARAM } from './repair-ops';
 import { apiBase, EXTENSION_SERVER, keyParam, readLive, snapshot, type Pub, type SnapshotLot, type Teaser } from './snapshot';
 
 /**
@@ -193,7 +194,7 @@ export function startLive(): () => void {
 
   function open() {
     // After this, the browser itself comes back after a cut, giving the last change it saw (Last-Event-ID).
-    const es = new EventSource(`${api}live?since=${encodeURIComponent(`${at.run}.${at.seq}`)}${EXTENSION_SERVER ? '' : '&light=1'}${keyParam()}`);
+    const es = new EventSource(`${api}live?since=${encodeURIComponent(`${at.run}.${at.seq}`)}${EXTENSION_SERVER ? '' : '&light=1'}&${REPAIRS_PARAM}${keyParam()}`);
     source = es;
     es.addEventListener('bid', (e) => {
       const d = JSON.parse(e.data) as { id: number; price: number | null; bids: number; endsAt: string | null; pub?: Pub };

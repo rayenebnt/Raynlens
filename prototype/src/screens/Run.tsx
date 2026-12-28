@@ -11,14 +11,12 @@ import {
   isUsualEarly,
   isValued,
   maxBidOf,
-  repairGroups,
   repairsAlone,
   resultOf,
   stopAt,
   type Car,
   type CarDetails,
   type Outcome,
-  type RepairOp,
   type Usual,
   type Valued,
 } from '../lib/data';
@@ -27,12 +25,14 @@ import { isStill } from '../lib/fx';
 import { outlayAt, TARGET_MARGIN } from '../lib/money';
 import { noonOf } from '../lib/sales';
 import { isFresh, isPushed, setRunPaused, useRun, useRunPaused, type Run, type RunLot } from '../lib/run';
-import { approx, BandChip, BandIcon, Icon, More, OutcomeChip, OutcomeIcon, RepairsAlone, SpecsTag } from '../components/bits';
+import { approx, BandChip, BandIcon, Icon, More, Out, OutcomeChip, OutcomeIcon, RepairsAlone, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
 import { HouseIcon, HouseLink } from '../components/HouseLink';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
 import { AVERAGE_CREDIT, basisText, CREDIT_KEYS } from '../components/average';
-import { heavyWords, importedAmong, InLine, listingOf, MoreButton, Out, useMore } from './car/parts';
+import { importedAmong, InLine, listingOf, MoreButton, useMore } from './car/parts';
+import { RepairParts } from './car/repairs';
+import { heavyWords } from './car/words';
 import { houseShort, OUTCOME_BAND } from '../lib/house';
 
 // The sale being played, lot by lot (lib/run.ts), shown two ways that go together:
@@ -440,8 +440,6 @@ const HAMMER_MS = 3_000;
 export const JUST_MS = 15 * 60_000;
 const NEXT_ROWS = 3;
 const DONE_ROWS = 5;
-/** The repairs the large card lists: all of them up to this many; past it, one fewer and how many more. */
-const REPS_SHOWN = 4;
 
 /** In the extension's side panel: the figures its plan opens, and no photos (the house's page beside shows them); a car's own
  *  page opens there, in place of that page. */
@@ -743,7 +741,7 @@ export function LiveTiles({ car: c }: { car: Car }) {
       <div className="rtile is-rep">
         <p className="lbl">{t('fee.repairs')}</p>
         <p className={cx('rtile__v num', !r && 'is-none')}>{r ? <Hide>{`${r.cost > 0 ? '≈ ' : ''}${f.aed(r.cost)}`}</Hide> : '—'}</p>
-        <p className="rtile__s">{heavy ? t('tc.repDamageHeavy', { words: heavyWords(c, lang), house: houseShort(c.house, t) }) : r ? t(`run.rep.${r.basis === 'damage' && byListAlone(c) ? 'listed' : r.basis}`) : t('fee.repairsNA')}</p>
+        <p className="rtile__s">{heavy ? t('tc.repDamageHeavy', { words: heavyWords(c, lang), house: houseShort(c.house, t) }) : r ? t(r.totalled ? (r.totalled === 'half' ? 'tc.repHalf' : 'tc.repLeast') : `run.rep.${r.basis === 'damage' && byListAlone(c) ? 'listed' : r.basis}`) : t('fee.repairsNA')}</p>
         {r?.other ? (
           <p className="rtile__s">
             <Tpl text={t('run.repOthers', { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(r.other)}</Hide> }} />
@@ -754,7 +752,7 @@ export function LiveTiles({ car: c }: { car: Car }) {
   );
 }
 
-/** What the figures rest on, under the card: the repairs one by one, and the cars it is compared with; side by side where
+/** What the figures rest on, under the card: the repairs by part of the car, and the cars it is compared with; side by side where
  *  there is room for both (run.css). */
 export function LiveDetail({ car }: { car: Car }) {
   const { d } = useDetails(car);
@@ -767,69 +765,32 @@ export function LiveDetail({ car }: { car: Car }) {
   );
 }
 
-/** A repair of a live card. `share`: how often cars like it need that one. */
-interface LiveRepair {
-  op: RepairOp;
-  cost: number;
-  share?: number;
-  other?: true;
-}
-
-/** Repairs of a live card with what each costs, four at once: a button shows the others. */
-function LiveRepairList({ of, id }: { of: LiveRepair[]; id: string }) {
-  const { t, f } = useApp();
-  const more = useMore(of.length, REPS_SHOWN);
-  return (
-    <>
-      <ul className="rreps__list" id={id}>
-        {of.slice(0, more.rows).map((x) => (
-          <li key={x.op}>
-            <span>
-              {t(`rp.op.${x.op}`)}
-              {x.share !== undefined && (
-                <small>{t('run.usualOf', { n: Math.max(1, Math.min(x.share < 1 ? 9 : 10, Math.round(x.share * 10))) })}</small>
-              )}
-            </span>
-            <b className="num">
-              <Hide>{`≈ ${f.aed(x.cost)}`}</Hide>
-            </b>
-          </li>
-        ))}
-      </ul>
-      <MoreButton more={more} controls={id} />
-    </>
-  );
-}
-
 /**
- * The repairs counted in the cost, one by one: those the vehicle test asks for; under them the others, not counted. A car
- * without a report nor declared damage gets the repairs inspected cars like it needed most often, said so; nothing to
- * repair, said too.
+ * The repairs counted in the cost, by part of the car: those the vehicle test asks for; under them the others, not counted. A car
+ * without a report nor declared damage gets the repairs inspected cars of its age needed most often, said so; nothing to repair, said
+ * too.
  */
 function LiveRepairs({ car: c, d }: { car: Car; d: CarDetails }) {
   const { t, f } = useApp();
   const r = heavyOf(c).length ? null : d.repairs;
   if (!r) return null;
-  const typical = r.basis === 'typical';
+  // Nothing known of this very car, but what cars of its age need.
+  const typical = r.basis === 'typical' && !r.lines.length;
   if (typical && !r.usual?.length) return null;
-  const { test, others } = repairGroups<LiveRepair>(typical ? (r.usual ?? []) : r.lines.filter((l) => l.kind === 'fix' && l.cost > 0));
-  const nothing = r.basis === 'damage' ? (others.length ? 'rp.damageTest0' : 'rp.damageNone') : others.length ? 'rp.howTest0' : 'rp.howNone';
-  const id = `live-reps-${c.id}`;
+  const none = r.basis === 'report' && !r.lines.some((l) => !l.other);
   return (
     <div className="rreps">
-      <p className="lbl">{t(typical ? 'run.usual' : 'run.reps')}</p>
+      <p className="lbl">{t(typical ? 'run.usual' : r.totalled ? 'rp.title' : 'run.reps')}</p>
       {typical && <p className="rreps__how">{t('run.usualHow', { n: r.of ?? 0 })}</p>}
-      {test.length > 0 ? (
-        <LiveRepairList of={test} id={id} />
+      {none ? (
+        <p className="rreps__how">{t(r.other ? 'tc.repTest0' : 'rp.howNone', { date: r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—' })}</p>
       ) : (
-        !typical && (
-          <p className="rreps__how">{t(nothing, { house: houseShort(c.house, t), date: r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—' })}</p>
-        )
+        <RepairParts r={r} />
       )}
-      {others.length > 0 && (
+      {r.other && (
         <>
           <p className="lbl rreps__oth">{t('rp.others')}</p>
-          <LiveRepairList of={others} id={`${id}-others`} />
+          <RepairParts r={r} others />
         </>
       )}
     </div>

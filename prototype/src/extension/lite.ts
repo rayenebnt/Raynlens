@@ -33,7 +33,7 @@ import type { ForecastUsed, NoValue, Repairs, Snapshot, SnapshotLot } from '../l
 
 /** Why a value is of low confidence, as the site says it: a car sold as a total loss, a forecast, an average price, few
  *  identical cars, its mileage, the findings of the inspection or of the house (Marhaba, Al Qaryah, Copart). */
-export type LowWhy = 'totalled' | 'forecast' | 'average' | 'few' | 'km' | 'report' | 'declared' | 'other';
+export type LowWhy = 'totalled' | 'wreck' | 'forecast' | 'average' | 'few' | 'km' | 'report' | 'declared' | 'other';
 
 export interface LiteLot {
   /** Make and model. */
@@ -132,19 +132,21 @@ export interface Lite {
 const lowWhy = ({ valueNotes: notes, ...c }: Pick<Car, 'valueNotes' | 'house' | 'same'>): LowWhy =>
   notes.includes('totalled')
     ? 'totalled'
-    : notes.includes('flood') || notes.includes('no_start')
-      ? declares(c)
-        ? 'declared'
-        : 'report'
-      : notes.includes('closest')
-        ? 'forecast'
-        : notes.includes('average')
-          ? 'average'
-          : notes.includes('few')
-            ? 'few'
-            : notes.includes('high_km')
-              ? 'km'
-              : 'other';
+    : notes.includes('wreck')
+      ? 'wreck'
+      : notes.includes('flood') || notes.includes('no_start')
+        ? declares(c)
+          ? 'declared'
+          : 'report'
+        : notes.includes('closest')
+          ? 'forecast'
+          : notes.includes('average')
+            ? 'average'
+            : notes.includes('few')
+              ? 'few'
+              : notes.includes('high_km')
+                ? 'km'
+                : 'other';
 
 /** No data to show: the server does not answer, or no longer takes this version of the extension. */
 export const noLots = (out: Exclude<Out, 'old'>): Lite => ({ at: new Date().toISOString(), out, sample: '', bases: [], lots: {}, aw: {} });

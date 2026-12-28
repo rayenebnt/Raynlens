@@ -721,12 +721,26 @@ body:has(.rband) .tape {
   font-size: 13px;
   line-height: 1.4;
 }
-/* its repairs that are not counted: apart, on a plain ground */
+/* its repairs by part of the car (app.css .rparts), on the colour of repairs; those that are not counted apart, on a plain ground */
+.rreps .rparts {
+  padding: 2px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--rep-bg);
+  font-size: 14px;
+}
+.rreps .rpart > .rpart__all {
+  margin-inline-start: 0;
+  background: var(--panel);
+}
 .rreps > .rreps__oth {
   margin-top: 8px;
 }
-.rreps__oth + .rreps__list {
+.rreps__oth + .rparts {
   background: var(--panel);
+}
+.rreps__oth + .rparts .rpart > .rpart__all {
+  background: var(--panel-2);
 }
 .rreps__list small {
   display: block;

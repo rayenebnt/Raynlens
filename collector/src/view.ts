@@ -14,8 +14,9 @@ import type { City, Fees, LotDetail, Specs } from './normalize.ts';
 import { aedOf, PL_FEE, PL_LIST, PL_NAME, plAuction, plId, plRef } from './plc.ts';
 import type { PlCar } from './plc.ts';
 import { PRICES, type RepairPrice } from './repair-prices.ts';
-import { classOf, COLLISION, OTHERS, REPAIRED, damageRepairs, repairsOf, totalLoss, TYRE_LIFE_YEARS, typicalOf, typicalRepairs } from './repairs.ts';
-import type { RepairOp, Repairs, TypicalRepairs } from './repairs.ts';
+import { readFindings } from './repair-rules.ts';
+import { COLLISION, OTHERS, REPAIRED, damageRepairs, repairsOf, sampleOf, totalLoss, TYRE_LIFE_YEARS, typicalRepairs, untriedOf, withUsual } from './repairs.ts';
+import type { Declared, RepairOp, Repairs, TypicalRepairs, Untried } from './repairs.ts';
 import type { PastSales, RecentIndex, RecentSales } from './recent.ts';
 import type { Report } from './report.ts';
 import { AW_NAME, awBidOf, awBody, awPageOf, isAwCar } from './wataneya.ts';
@@ -281,28 +282,34 @@ export interface RepairPrices {
 export interface RepairBook {
   reports: Map<number, Report>;
   typical: TypicalRepairs;
+  /** How often what an inspector could not try needs work, by the cars where it was tried. */
+  untried: Untried;
   inspected: number;
 }
 
+/** The usual repairs are worked out again once this share more cars were inspected: each report would else move by a few
+ *  dirhams the cost of a thousand cars that have none. */
+const SETTLED = 0.03;
+
 /**
- * The repair book from the reports read and the lots they belong to. The typical repairs come from the cars a resale value
- * applies to only: a wreck sold for parts says nothing of what a running car needs.
+ * The repair book from the reports read and the lots they belong to; `before`: the one it replaces. The typical repairs come
+ * from the cars a resale value applies to only: a wreck sold for parts says nothing of what a running car needs.
  */
-export function repairBookOf(reports: Map<number, Report>, reported: LotRow[]): RepairBook {
-  const samples = reported.flatMap((l) => {
+export function repairBookOf(reports: Map<number, Report>, reported: LotRow[], before?: RepairBook): RepairBook {
+  const cars = reported.flatMap((l) => {
     const report = reports.get(l.id);
     if (!report) return [];
     const d = detailOf(l);
-    const car = { make: l.make, model: l.model, body: d?.bodyType ?? null };
-    const r = repairsOf(report, car);
-    const lot = { make: l.make, model: l.model, year: l.year, km: l.odometer_km, specs: null, title: l.title, flags: JSON.parse(l.flags) as string[], notes: d?.notes ?? [], defects: d?.defects ?? [], risks: r.risks };
-    if (notComparable(lot) || !isCar({ body: car.body, title: l.title, make: l.make, model: l.model })) return [];
-    const inspected = report.inspectedAt ? Number(report.inspectedAt.slice(0, 4)) : null;
-    // The garage's own look is no repair of the car.
-    const fixes = r.lines.filter((x) => x.kind === 'fix' && x.cost > 0 && x.op !== 'diagnosis').map(({ op, cost }) => ({ op, cost }));
-    return [{ cls: classOf(car), age: l.year !== null && inspected !== null ? inspected - l.year : null, cost: r.cost, other: r.other?.cost ?? 0, fixes }];
+    const car = { make: l.make, model: l.model, body: d?.bodyType ?? null, year: l.year };
+    if (!isCar({ body: car.body, title: l.title, make: l.make, model: l.model })) return [];
+    const { risks } = readFindings(report);
+    const lot = { make: l.make, model: l.model, year: l.year, km: l.odometer_km, specs: null, title: l.title, flags: JSON.parse(l.flags) as string[], notes: d?.notes ?? [], defects: d?.defects ?? [], risks };
+    return notComparable(lot) ? [] : [{ report, car, noKey: hasNoKey(d) }];
   });
-  return { reports, typical: typicalRepairs(samples), inspected: samples.length };
+  if (before && Math.abs(cars.length - before.inspected) <= before.inspected * SETTLED) return { ...before, reports };
+  const untried = untriedOf(cars.map((c) => readFindings(c.report)));
+  const samples = cars.map(({ report, car, noKey }) => sampleOf(report, car, untried, noKey));
+  return { reports, typical: typicalRepairs(samples), untried, inspected: samples.length };
 }
 
 const TABLE = Object.fromEntries(
@@ -310,7 +317,25 @@ const TABLE = Object.fromEntries(
 ) as RepairPrices['prices'];
 export const repairPricesOf = (book: RepairBook): RepairPrices => ({ tyreLifeYears: TYRE_LIFE_YEARS, prices: TABLE, inspected: book.inspected });
 
-const NO_BOOK: RepairBook = { reports: new Map(), typical: () => null, inspected: 0 };
+const NO_BOOK: RepairBook = { reports: new Map(), typical: () => null, untried: {}, inspected: 0 };
+
+/** Its page says that the car is sold without a key. */
+const hasNoKey = (d: Pick<LotDetail, 'keys'> | null): boolean => /\bno\s+keys?\b/i.test(d?.keys ?? '');
+
+/**
+ * The repairs of a car without a report: what is known of it (`declared`: the damage its house declares, a missing key), and
+ * what inspected cars of its age usually need besides. A car hit all over takes at least what a total loss does. `value`: what
+ * it is worth once repaired.
+ */
+function repairsWithout(declared: Pick<Declared, 'repairs' | 'heavy' | 'wreck' | 'drives'>, year: number | null, book: RepairBook, now: Date, value: number | null): Repairs | null {
+  // No price covers its damage: nothing is counted, and the site says why.
+  if (declared.heavy.length) {
+    const { other: _, ...rest } = declared.repairs;
+    return { ...rest, cost: 0, low: 0, high: 0, lines: [] };
+  }
+  const all = withUsual(declared.repairs, book.typical, { year }, now.getUTCFullYear(), declared.drives);
+  return declared.wreck ? totalLoss(all ?? declared.repairs, value) : all;
+}
 
 /** The lot as the site reads it, without its photo; null when it is not a car (motorbikes, buses, trucks, machines, boats). */
 export function lotView(l: LotRow, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date()): Omit<SnapshotLot, 'photo'> | null {
@@ -319,7 +344,8 @@ export function lotView(l: LotRow, index: ListingIndex, book: RepairBook = NO_BO
   const report = book.reports.get(l.id);
   const car = { make: l.make, model: l.model, body: d?.bodyType ?? null, year: l.year };
   // A lot whose page links no report, or one not read yet, gets the repairs of inspected cars like it.
-  const repairs = report ? repairsOf(report, car) : typicalOf(book.typical, car, now.getUTCFullYear());
+  const noKey = hasNoKey(d);
+  const repairs = report ? repairsOf(report, car, book.untried, noKey) : repairsWithout(damageRepairs([], [], car, { noKey }), l.year, book, now, null);
   const flags = JSON.parse(l.flags) as string[];
   const notes = d?.notes ?? [];
   const defects = d?.defects ?? [];
@@ -476,6 +502,10 @@ export function modelFor(
 /** The second damage most of Marhaba's cars declare, in its words, and what says that it is the main one already. */
 const MH_LIGHT_DAMAGE = 'Minor Dent/Scratches';
 const LIGHT = /\bminor\b|\bdents?\b|\bscratch/i;
+/** What its declared damage says of a car: that it had an accident, and that it was hit all over. */
+const hitFlags = (damage: string[], { wreck }: Pick<Declared, 'wreck'>, old = false): string[] =>
+  damage.some((d) => COLLISION.test(d) || (old && REPAIRED.test(d))) ? ['accident', ...(wreck ? ['wreck'] : [])] : [];
+
 /** A Marhaba car's own facts, as the site shows them, and what the damage it declares needs; null when it is not a car. */
 export function mhFacts(c: MhCar) {
   const make = nameCase(c.make);
@@ -487,6 +517,7 @@ export function mhFacts(c: MhCar) {
   // The lists give a car's main damage alone. Most pages declare a second one, light dents nearly always: a car known by the
   // lists only counts them too, as not declared, and its repairs come far closer to what its page would say.
   const usual = c.listed && c.damage.length === 1 && !LIGHT.test(c.damage[0]!) ? [MH_LIGHT_DAMAGE] : [];
+  const declared = damageRepairs(c.damage, c.tags, { make, model, body }, { usual, noKey: c.keys === false });
   return {
     make,
     model,
@@ -495,27 +526,30 @@ export function mhFacts(c: MhCar) {
     title,
     km: c.odometer && c.odometer > 0 && c.unit ? Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer) : null,
     specs: mhSpecs(c.spec),
-    flags: c.damage.some((d) => COLLISION.test(d)) ? ['accident'] : [],
-    ...damageRepairs(c.damage, c.tags, { make, model, body }, usual),
+    flags: hitFlags(c.damage, declared),
+    declared,
   };
 }
 
 /**
  * A Marhaba car as the site reads it, without its photo; null when it is not a car, or its sale is not known. Its price
  * is its starting bid, or the highest bid placed online before the sale; its end is the start of its sale. Its repairs
- * come from the damage Marhaba declares; damage no price covers makes it not comparable with running cars. `after`: what the
+ * come from the damage Marhaba declares, and from what inspected cars of its age need besides; damage no price covers makes it
+ * not comparable with running cars. `after`: what the
  * house says of it once its turn is over.
  */
 export function mhLotView(
   c: MhCar & { readAt?: string },
   sale: MhSale | null,
   index: ListingIndex,
+  book: RepairBook = NO_BOOK,
+  now = new Date(),
   passes: HallPass[] = [],
   after: Pick<HallSale, 'left' | 'kept'> = {},
 ): Omit<SnapshotLot, 'photo'> | null {
   const facts = mhFacts(c);
   if (!facts) return null;
-  const { make, model, body, title, km, specs, flags, repairs, heavy } = facts;
+  const { make, model, body, title, km, specs, flags, declared } = facts;
   // A car Marhaba has not placed in a sale yet has no time to show: it comes once it is in one.
   if (!sale) return null;
   const at = sale.startsAt ?? (c.saleTime ? dubaiAt(c.saleDay, c.saleTime) : null);
@@ -523,6 +557,11 @@ export function mhLotView(
   const run = sale.runs[String(c.id)];
   const yard = nameCase(run?.yard ?? null);
   const price = Math.max(c.startBid ?? 0, c.prebid ?? 0);
+  const { heavy } = declared;
+  const resale = resaleValue(
+    { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: specs === 'us' ? 'imported' : specs, title, flags, notes: [], defects: heavy, risks: declared.repairs.risks },
+    index,
+  );
   return {
     id: c.id,
     house: 'mh',
@@ -560,11 +599,8 @@ export function mhLotView(
     report: null,
     // Known by Marhaba's lists alone: its page is not read (marhaba.ts listed).
     detailsAt: c.listed ? null : (c.readAt ?? null),
-    resale: resaleValue(
-      { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: specs === 'us' ? 'imported' : specs, title, flags, notes: [], defects: heavy, risks: repairs.risks },
-      index,
-    ),
-    repairs,
+    resale,
+    repairs: repairsWithout(declared, c.year, book, now, resale.value),
     sale: {
       id: sale.id,
       at,
@@ -721,10 +757,10 @@ export function mhAtSales(store: MhStore, now: number, days: number, listed = fa
  * MH_AFTER_DAYS more, unless it is put in a later sale: the site then says what became of it, as far as its hall and
  * Marhaba's lists tell (outcome.ts).
  */
-export function mhShownLots(store: MhStore, index: ListingIndex, now: number): { car: MhShownCar; view: Omit<SnapshotLot, 'photo'> }[] {
+export function mhShownLots(store: MhStore, index: ListingIndex, book: RepairBook | undefined, now: number): { car: MhShownCar; view: Omit<SnapshotLot, 'photo'> }[] {
   const { cars, seen, ends } = mhAtSales(store, now, MH_AFTER_DAYS, true);
   const shown = cars.flatMap(({ car, sale, passes, after }) => {
-    const view = mhLotView(car, sale, index, passes, after);
+    const view = mhLotView(car, sale, index, book, new Date(now), passes, after);
     return view ? [{ car, view }] : [];
   });
   return withSeen(shown, seen, ends);
@@ -767,15 +803,15 @@ export const aqSaleId = (at: string): number => Number(dubaiDay(new Date(at)).re
 /** UTC ms: when its sale that starts then is over, `ends` as its hall says (store.ts hallEnds). */
 export const aqOverAt = (at: string, ends: Map<number, string>): number => hallOverAt({ at, endsAt: null, over: ends.get(aqSaleId(at)) });
 
-/** A car of Al Qaryah's own facts, as the site shows them, and what the damage its page declares needs (none known from a card
- *  alone); null when it is not a car. */
+/** A car of Al Qaryah's own facts, as the site shows them, and what the damage its page declares needs (a card tells none);
+ *  null when it is not a car. */
 export function aqFacts(c: AqCar) {
   const make = nameCase(c.make);
   const model = nameCase(c.model);
   const body = nameCase(c.body);
   const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
   if (!isCar({ body, title, make, model })) return null;
-  const declared = c.damage ? damageRepairs(c.damage, c.state, { make, model, body }) : null;
+  const declared = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { noKey: c.keys === false });
   return {
     make,
     model,
@@ -784,16 +820,15 @@ export function aqFacts(c: AqCar) {
     title,
     km: c.odometer && c.unit ? Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer) : null,
     // Damage repaired already ("REPAIRED IN UAE") is no repair to count, but the car's history all the same.
-    flags: c.damage?.some((d) => COLLISION.test(d) || REPAIRED.test(d)) ? ['accident'] : [],
-    repairs: declared?.repairs ?? null,
-    heavy: declared?.heavy ?? [],
+    flags: hitFlags(c.damage ?? [], declared, true),
+    declared,
   };
 }
 
 /**
  * A car of Al Qaryah as the extension read it, valued as Marhaba's are; null when it is not a car. Its price is its starting
- * price, or the highest bid placed online before the sale. Its page declares the damage, which gives its repairs; read on a
- * card only, they are typical of inspected cars like it.
+ * price, or the highest bid placed online before the sale. Its page declares the damage, which gives its repairs with what
+ * inspected cars of its age need besides; read on a card only, those alone.
  *
  * Its pages do not say where a car comes from, and give every meter in miles, as an imported car's is. Raynlens takes their
  * word: the car is valued as an imported one, which sells for less, but not shown as one (its `specs` stay unknown). Where
@@ -808,12 +843,17 @@ export function aqLotView(
 ): Omit<SnapshotLot, 'photo'> | null {
   const facts = aqFacts(c);
   if (!facts) return null;
-  const { make, model, body, title, km, flags, heavy } = facts;
+  const { make, model, body, title, km, flags, declared } = facts;
   const valuedAs = c.unit === 'mi' ? ('imported' as const) : null;
-  const repairs = facts.repairs ?? typicalOf(book.typical, facts, now.getUTCFullYear());
   const price = Math.max(c.start ?? 0, c.prebid ?? 0);
   const at = c.sale?.at ?? new Date(now.getTime() + UNDATED_MS).toISOString();
   const place = c.sale?.place ?? null;
+  const { heavy } = declared;
+  const resale = resaleValue(
+    { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: valuedAs, title, flags, notes: [], defects: heavy, risks: declared.repairs.risks },
+    index,
+    now,
+  );
   return {
     id: c.lot,
     house: 'aq',
@@ -850,12 +890,8 @@ export function aqLotView(
     url: c.url ?? AQ_LIST,
     report: null,
     detailsAt: c.damage ? (c.pageAt ?? now.toISOString()) : null,
-    resale: resaleValue(
-      { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: valuedAs, title, flags, notes: [], defects: heavy, risks: repairs?.risks ?? [] },
-      index,
-      now,
-    ),
-    repairs,
+    resale,
+    repairs: repairsWithout(declared, c.year, book, now, resale.value),
     sale: {
       id: c.sale ? aqSaleId(at) : 0,
       at,
@@ -976,7 +1012,7 @@ export function awLotView(c: AwShownCar, index: ListingIndex, book: RepairBook =
   const facts = awFacts(c);
   if (!facts) return null;
   const { make, model, body, title, km, specs } = facts;
-  const repairs = report ? repairsOf(report, facts) : typicalOf(book.typical, facts, now.getUTCFullYear());
+  const repairs = report ? repairsOf(report, facts, book.untried) : repairsWithout(damageRepairs([], [], facts), l.year, book, now, null);
   const yard = l.yard;
   const closed = c.status === 'closed' || (l.endsAt !== null && Date.parse(l.endsAt) <= now.getTime());
   const bid = awBidOf(c);
@@ -1068,9 +1104,9 @@ export function tenderSalesOf(lots: Pick<SnapshotLot, 'endsAt' | 'status'>[], op
 
 /**
  * A car of Copart as the extension read it, valued as the other houses' are; null when it is not a car. Its price is the best bid
- * placed online before its sale, none before the first. The damage it is declared with gives its repairs; when that is not
- * known, they are typical of inspected cars like it. A car sold as a total loss (copart.ts isTotalled) takes more than what
- * shows (repairs.ts totalLoss), and its value is never a firm one.
+ * placed online before its sale, none before the first. The damage it is declared with gives its repairs, with what inspected
+ * cars of its age need besides. A car sold as a total loss (copart.ts isTotalled) took a hard hit, takes more than what shows
+ * (repairs.ts totalLoss), and its value is never a firm one.
  */
 export function cpLotView(c: CpCar, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date()): Omit<SnapshotLot, 'photo'> | null {
   const make = nameCase(c.make);
@@ -1078,13 +1114,11 @@ export function cpLotView(c: CpCar, index: ListingIndex, book: RepairBook = NO_B
   const body = nameCase(c.body);
   const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
   if (!isCar({ body, title, make, model })) return null;
-  const said = damageRepairs(c.damage ?? [], c.state, { make, model, body });
-  // Not known, or in words Raynlens does not know, and no other: what it takes is not known, rather than nothing.
-  const declared = c.damage && (!said.unknown.length || said.unknown.length < c.damage.length) ? said : null;
   const parts = CP_PARTS.test(c.note ?? '');
-  const totalled = !parts && !said.heavy.length && isTotalled(c);
-  const hit = c.damage?.some((d) => COLLISION.test(d) || REPAIRED.test(d)) === true;
-  const flags = parts ? ['salvage'] : totalled ? ['totalled'] : hit ? ['accident'] : [];
+  const lost = !parts && isTotalled(c);
+  const said = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { severe: lost, noKey: c.keys === false });
+  const totalled = lost && !said.heavy.length;
+  const flags = parts ? ['salvage'] : totalled ? ['totalled'] : hitFlags(c.damage ?? [], said, true);
   const notes = c.note ? [c.note] : [];
   const resale = resaleValue(
     { make, model: modelFor(index, make, model, c.year), year: c.year, km: c.km, specs: null, title, flags, notes, defects: said.heavy, risks: said.repairs.risks },
@@ -1129,9 +1163,7 @@ export function cpLotView(c: CpCar, index: ListingIndex, book: RepairBook = NO_B
     report: null,
     detailsAt: c.page ? now.toISOString() : null,
     resale,
-    repairs: totalled
-      ? totalLoss(said.repairs, resale.value)
-      : (declared?.repairs ?? typicalOf(book.typical, { make, model, body, year: c.year }, now.getUTCFullYear())),
+    repairs: repairsWithout({ ...said, wreck: totalled || said.wreck }, c.year, book, now, resale.value),
     sale: {
       id: c.at ? cpSaleId(at) : 0,
       at,
@@ -1159,7 +1191,7 @@ export const SALE_FEE = "The selling house's own fee applies (amount not publish
 /**
  * A car of PLC Auction as the extension read it, valued as the other houses' are; null when it is not a car. Its price is its
  * bid, in dirhams (null before the first), or for a dealer's car the price it is sold at. The damage it is declared with
- * gives its repairs; when that is not known, they are typical of inspected cars like it.
+ * gives its repairs, with what inspected cars of its age need besides.
  */
 export function plLotView(
   c: PlCar & { bidAt?: string | null; pageAt?: string | null },
@@ -1173,12 +1205,14 @@ export function plLotView(
   const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
   if (!isCar({ body, title, make, model })) return null;
   const km = c.km || null;
-  const said = c.damage ? damageRepairs(c.damage, c.state, { make, model, body }) : null;
-  // Damage in words Raynlens does not know, and no other: what it takes is not known, rather than nothing.
-  const declared = said && said.unknown.length && said.unknown.length === c.damage?.length ? null : said;
-  const repairs = declared?.repairs ?? typicalOf(book.typical, { make, model, body, year: c.year }, now.getUTCFullYear());
-  const heavy = declared?.heavy ?? [];
-  const flags = c.damage?.some((d) => COLLISION.test(d) || REPAIRED.test(d)) ? ['accident'] : [];
+  const declared = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { noKey: c.keys === false });
+  const { heavy } = declared;
+  const flags = hitFlags(c.damage ?? [], declared, true);
+  const resale = resaleValue(
+    { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: null, title, flags, notes: [], defects: heavy, risks: declared.repairs.risks },
+    index,
+    now,
+  );
   const auction = plAuction(c);
   const usd = auction ? c.bid : c.price;
   const closed = c.over || (auction && c.endsAt !== null && Date.parse(c.endsAt) <= now.getTime());
@@ -1217,12 +1251,8 @@ export function plLotView(
     url: c.url ?? PL_LIST,
     report: null,
     detailsAt: c.page ? (c.pageAt ?? now.toISOString()) : null,
-    resale: resaleValue(
-      { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: null, title, flags, notes: [], defects: heavy, risks: repairs?.risks ?? [] },
-      index,
-      now,
-    ),
-    repairs,
+    resale,
+    repairs: repairsWithout(declared, c.year, book, now, resale.value),
     ...(closed ? { status: 'closed' as const } : {}),
     ...(auction ? { tender: { opens: null, upcoming: false, min: null, government: false, bidAt: c.bidAt ?? null } } : { fixed: true as const }),
     declared: { damage: c.damage ?? [], state: c.state },

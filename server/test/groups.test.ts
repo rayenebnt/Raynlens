@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { repairsOf } from '../../collector/src/repairs.ts';
-import { fixesOf, repairGroups, repairsSay } from '../../prototype/src/lib/car.ts';
+import { fixesOf, isRough, repairGroups, repairsSay, wholeOf } from '../../prototype/src/lib/car.ts';
 import type { Repairs } from '../../prototype/src/lib/lot.ts';
 
 const NISSAN = { make: 'NISSAN', model: 'SUNNY', body: 'Sedan' };
@@ -26,10 +26,21 @@ test('the sentence that says where the repairs come from', () => {
   // Nothing the inspection asks for, but other repairs; then nothing at all.
   assert.equal(says(said(['Paint', 'FADED'])), 'tc.repTest0');
   assert.equal(says(said(['Paint', 'OK'])), 'tc.repNone');
-  // The same from the damage a house declares, and the usual repairs of cars like it.
-  const as = (r: Repairs, basis: Repairs['basis']): Repairs => ({ ...r, basis });
-  assert.equal(says(as(said(['Front Tyre', 'EXPIRED']), 'damage')), 'tc.repDamageOne');
-  assert.equal(says(as(said(['Paint', 'FADED']), 'damage')), 'tc.repDamageTest0');
-  assert.equal(says(as(said(['Paint', 'OK']), 'damage')), 'tc.repDamageNone');
-  assert.equal(says(as(said(['Paint', 'OK']), 'typical')), 'tc.repTypical');
+  // Nothing sure, only what may need one.
+  assert.equal(says(said(['Gear Box Visual', 'NOT CHECKED'])), 'tc.repCheck');
+  // The damage a house declares, the usual repairs of cars like it, and a total loss.
+  const as = (over: Partial<Repairs>): Repairs => ({ ...said(['Front Tyre', 'EXPIRED']), ...over });
+  assert.equal(says(as({ basis: 'damage' })), 'tc.repDamage');
+  assert.equal(says(as({ basis: 'typical', lines: [] })), 'tc.repTypical');
+  assert.equal(says(as({ basis: 'damage', totalled: 'half' })), 'tc.repHalf');
+  assert.equal(says(as({ basis: 'damage', totalled: 'least' })), 'tc.repLeast');
+});
+
+test('the whole repair: what is counted and the others; an estimate only when no inspector saw the car', () => {
+  const both = said(['Front Tyre', 'EXPIRED'], ['Paint', 'FADED']);
+  assert.deepEqual(wholeOf(both), { cost: both.cost + both.other!.cost, low: both.low + both.other!.low, high: both.high + both.other!.high });
+  assert.deepEqual([isRough(both), isRough({ ...both, basis: 'damage' }), isRough({ ...both, totalled: 'half' }), isRough(null)], [false, true, true, false]);
+  // What goes with the other repairs, and what the car may need, is not said to be sure.
+  const more = said(['Shock Absorbers', 'FRONT OIL LEAK'], ['Gear Box Visual', 'NOT CHECKED']);
+  assert.deepEqual([more.lines.map((l) => l.op).sort(), fixesOf(more)], [['alignment', 'diagnosis', 'gearbox', 'shocks'], 1]);
 });

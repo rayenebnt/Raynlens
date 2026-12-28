@@ -13,6 +13,7 @@ import type { RawListItem } from '../../collector/src/types.ts';
 import { createFeed } from '../src/feed.ts';
 import { createHalls } from '../src/halls.ts';
 import { lightOf, unpack, type LightSnapshot, type PackedLots } from '../../prototype/src/lib/light.ts';
+import { REPAIRS_PARAM } from '../../prototype/src/lib/repair-ops.ts';
 import { createPhotos } from '../src/photos.ts';
 import { createWeb } from '../src/web.ts';
 
@@ -144,8 +145,8 @@ test('the lots, with the cursor to follow them, and not sent again when unchange
 });
 
 test('for the site, the lots light: the same cars, without what their own pages show', async () => {
-  const snap = (await (await fetch(`${base}/api/lots`)).json()) as ReturnType<typeof feed.snapshot>;
-  const res = await fetch(`${base}/api/lots?light=1`);
+  const snap = (await (await fetch(`${base}/api/lots?${REPAIRS_PARAM}`)).json()) as ReturnType<typeof feed.snapshot>;
+  const res = await fetch(`${base}/api/lots?light=1&${REPAIRS_PARAM}`);
   const light = (await res.json()) as LightSnapshot;
   assert.deepEqual(unpack(light.lots), JSON.parse(JSON.stringify(snap.lots.map(lightOf))));
   // The rest as it was, but the repair prices, which the method page asks for. (Nothing read yet: the date is that of the answer.)
@@ -154,13 +155,13 @@ test('for the site, the lots light: the same cars, without what their own pages 
   // Its own copy in the browser, not that of the whole lots.
   const etag = res.headers.get('etag')!;
   assert.match(etag, /^"light-/);
-  assert.equal((await raw('/api/lots?light=1', 'GET', { 'If-None-Match': etag })).status, 304);
-  assert.equal((await raw('/api/lots', 'GET', { 'If-None-Match': etag })).status, 200);
-  assert.deepEqual(await (await fetch(`${base}/api/repair-prices`)).json(), JSON.parse(JSON.stringify(repairPrices)));
+  assert.equal((await raw(`/api/lots?light=1&${REPAIRS_PARAM}`, 'GET', { 'If-None-Match': etag })).status, 304);
+  assert.equal((await raw(`/api/lots?${REPAIRS_PARAM}`, 'GET', { 'If-None-Match': etag })).status, 200);
+  assert.deepEqual(await (await fetch(`${base}/api/repair-prices?${REPAIRS_PARAM}`)).json(), JSON.parse(JSON.stringify(repairPrices)));
 });
 
 test('the details of a car: its lot whole, asked for without an address that names it', async () => {
-  const ask = (body: string) => fetch(`${base}/api/details`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+  const ask = (body: string) => fetch(`${base}/api/details?${REPAIRS_PARAM}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
   const whole = JSON.parse(JSON.stringify(feed.whole('2')));
   const res = await ask(JSON.stringify({ ids: ['2', 'mh-2', '99999'] }));
   assert.equal(res.status, 200);
@@ -216,8 +217,8 @@ test('the live changes for the site: its lots light; for the extension, whole', 
   feed.refresh();
   const lotsIn = (text: string) => JSON.parse(/event: lots\ndata: (.+)/.exec(text)![1]!) as { lots: unknown; drop: unknown[] };
   const has = (t: string) => /event: lots\ndata: .+\n/.test(t);
-  const whole = lotsIn(await events(`/api/live?since=${cursor}`, has));
-  const light = lotsIn(await events(`/api/live?since=${cursor}&light=1`, has));
+  const whole = lotsIn(await events(`/api/live?since=${cursor}&${REPAIRS_PARAM}`, has));
+  const light = lotsIn(await events(`/api/live?since=${cursor}&light=1&${REPAIRS_PARAM}`, has));
   const changed = feed.lot('2')!;
   assert.ok((whole.lots as { id: number }[]).some((l) => l.id === 2 && JSON.stringify(l) === JSON.stringify(changed)));
   assert.deepEqual(unpack(light.lots as PackedLots).find((l) => l.id === 2), JSON.parse(JSON.stringify(lightOf(changed))));

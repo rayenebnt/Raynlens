@@ -132,23 +132,14 @@ export const EN_H = {
   // the analysis
   'tc.atStart': 'If you win at the starting price of {aed}.',
   'tc.atPrebid': 'If you win at the online pre-bid of {aed}.',
-  'tc.repDamage': 'No inspection report: from the damage {house} declares, {n} repairs for the vehicle test, between {low} and {high}.',
-  'tc.repDamageOne': 'No inspection report: from the damage {house} declares, 1 repair for the vehicle test, between {low} and {high}.',
-  'tc.repDamageCheck':
-    'No inspection report: from the damage {house} declares, no sure repair for the vehicle test, points to check, between {low} and {high}.',
-  'tc.repDamageNone': 'No inspection report, and {house} declares no damage to repair.',
-  'tc.repDamageTest0': 'No inspection report: from the damage {house} declares, nothing to repair for the vehicle test.',
+  'tc.repDamage': 'No inspection report: the damage {house} declares and what cars of its age usually need for the vehicle test, between {low} and {high}.',
   'rp.damage':
-    "No inspection report: from the damage {house} declares on the car's page, {n} repairs to pass the vehicle test, between {low} and {high}; the high end includes the worst case of what is not checked. See the car before bidding.",
-  'rp.damageOne':
-    "No inspection report: from the damage {house} declares on the car's page, 1 repair to pass the vehicle test, between {low} and {high}; the high end includes the worst case of what is not checked. See the car before bidding.",
-  'rp.damageNone': 'No inspection report, and {house} declares no damage to repair. See the car before bidding.',
-  'rp.damageTest0':
-    "No inspection report: from the damage {house} declares on the car's page, nothing to repair to pass the vehicle test. See the car before bidding.",
+    'To repair everything: the damage {house} declares, at the usual price of such damage, and what cars of its age usually need. Between {low} and {high}. No inspection report: see the car before bidding.',
   'rp.said.damage': 'Declared damage',
   'rp.said.state': 'Declared state',
   'rp.said.usual': 'Not declared, but usual',
-  'w.noReport.damage': '{house} gives no inspection report: the repairs come from the damage it declares, not from an inspection. See the car before bidding.',
+  'w.noReport.damage':
+    '{house} gives no inspection report: the repairs come from the damage it declares and from what cars of its age usually need, not from an inspection. See the car before bidding.',
   'w.repaired.t': 'Already repaired',
   'w.repaired.d': '{house} says the car was damaged, then repaired. Check the body and the chassis before bidding.',
   'w.asImport.t': 'Counted as imported',

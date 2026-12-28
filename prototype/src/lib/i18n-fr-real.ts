@@ -81,7 +81,7 @@ export const FR_R: Record<RKey, string> = {
   'w.accident.t': 'Accident signalé',
   'w.accident.d': "Vérifiez la carrosserie et le châssis à l'inspection.",
   'w.noKeys.t': 'Pas de clé',
-  'w.noKeys.d': 'Vendue sans clé : prévoyez une clé neuve et sa programmation.',
+  'w.noKeys.d': 'Vendue sans clé : une clé neuve, taillée et programmée, est comptée dans les réparations.',
   'w.kmUnknown.t': 'Kilométrage non indiqué',
   'w.kmUnknown.d': "Relevez le compteur à l'inspection : la valeur de revente en dépend.",
   'w.approval.t': 'Accord du vendeur',

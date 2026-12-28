@@ -6,6 +6,7 @@
 import { isKept } from './late';
 import type { LightSnapshot } from './light';
 import type { Snapshot } from './lot';
+import { REPAIRS_PARAM } from './repair-ops';
 
 export * from './lot';
 
@@ -99,14 +100,14 @@ const read = <S = Snapshot>(url: string, headers: Record<string, string> = {}): 
   });
 
 /** The lots from the server now, with the number of the last change they include: light for the site. */
-export const readLive = (api: string) => read<Snapshot | LightSnapshot>(`${api}lots${EXTENSION_SERVER ? '' : '?light=1'}`, keyHeaders());
+export const readLive = (api: string) => read<Snapshot | LightSnapshot>(`${api}lots?${EXTENSION_SERVER ? '' : 'light=1&'}${REPAIRS_PARAM}`, keyHeaders());
 
 /**
  * The lots for the extension, from its server: now, or while it does not answer, as it last gave them, in the browser's copy
  * of that answer, when it is recent enough (lib/late.ts). `copy`: whether that copy is wanted.
  */
 export async function readServer(headers: Record<string, string>, copy = true): Promise<{ snap: Snapshot; old: boolean }> {
-  const url = `${EXTENSION_SERVER}api/lots`;
+  const url = `${EXTENSION_SERVER}api/lots?${REPAIRS_PARAM}`;
   // Whatever its age, and before the server is asked: the browser throws its copy away with a request that is given up.
   const spare = copy ? ask(url, { cache: 'force-cache', headers }, (res) => (res.ok ? res.text() : Promise.resolve(''))).catch(() => '') : '';
   try {

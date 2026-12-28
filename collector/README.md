@@ -138,43 +138,66 @@ L'extension lit les annonces des pages que son visiteur ouvre sur ces sites, une
 
 ## Réparations
 
-Le code est dans `src/report.ts` (lecture du certificat), `src/repairs.ts` (des remarques aux réparations) et `src/repair-prices.ts` (les prix).
+Le but : le prix d'une réparation complète, et dedans, ce qu'il faut pour passer le contrôle technique.
+
+| Fichier | Rôle |
+|---|---|
+| `src/report.ts` | lire le certificat d'inspection |
+| `src/repair-words.ts` | corriger les fautes de frappe des remarques |
+| `src/repair-rules.ts` | des remarques aux réparations |
+| `src/repairs.ts` | les réparations d'une voiture, et ce qu'elles coûtent |
+| `src/repair-prices.ts`, `src/repair-sources.ts` | les prix, et les pages d'où ils viennent |
+| `../prototype/src/lib/repair-ops.ts` | la liste des réparations par partie de la voiture, la même pour le site |
+
+**Ce qui dit les réparations d'une voiture :**
+- son **rapport d'inspection**, remarque par remarque ;
+- à défaut, les **dommages que sa maison déclare** (« Front End ») : les pièces qu'un tel choc touche, chacune comptée selon le nombre de fois où il la touche (un pare-chocs à chaque choc avant, un radiateur bien plus rarement). Une voiture qui ne démarre plus, ou vendue comme perte totale, a pris un choc fort : airbags, châssis et ceintures s'ajoutent ;
+- avec ces dommages, ou sans rien de déclaré, ce dont les **voitures inspectées du même âge** ont eu besoin (pneus, silentblocs, fuites…) ;
+- et dans tous les cas la **clé**, quand la voiture est vendue sans.
+
+Personne ne publie combien de pièces prend un choc : ces parts sont réglées pour que le total rejoigne ce que les carrossiers des Émirats annoncent pour un tel choc.
 
 **Des remarques aux réparations.** Chaque remarque de l'inspecteur devient l'une de ces lignes :
-- **à réparer**, au milieu de sa fourchette de prix : amortisseur qui fuit, phares ternis, pneus à remplacer, pare-chocs fissuré ;
-- **à vérifier**, quand l'élément n'a pas été contrôlé ou que la cause est inconnue (moteur qui n'a pas démarré, climatisation pas essayée). Un diagnostic en garage est compté ; la réparation n'entre que dans le haut de la fourchette, comme pire cas ;
+- **à réparer**, au prix habituel : amortisseur qui fuit, phare fissuré, pneus à remplacer, airbag ouvert ;
+- **à vérifier**, quand l'élément n'a pas été contrôlé ou que la cause est inconnue. La réparation compte alors pour la part des voitures contrôlées qui en ont besoin (un quart, tant que moins de 30 voitures le disent), et tout entière dans le haut de la fourchette ; un diagnostic en garage est compté une fois. Une voiture qui ne démarre pas compte la moyenne de ce qui peut l'en empêcher, de la batterie au moteur ;
 - **usure** (pommeau usé, disques de frein rouillés, craquelures sèches d'un caoutchouc) et **ancienne réparation** (repeint, remplacé) : montrées, pas comptées.
 
-**Deux groupes** (`OTHERS`, dans `src/repairs.ts`). Le coût d'une voiture ne compte que ce qu'il lui faut pour passer le contrôle technique des Émirats (RTA, Tasjeel), sans lequel elle ne peut pas être immatriculée :
+Une fuite nette se répare ; une fuite mineure, un signe de fuite ou une trace d'huile comptent pour moitié. Une réparation en couvre d'autres (`COVERS`) : un moteur remplacé vient avec ses joints et son refroidissement. Ce qui tient les roues demande ensuite un réglage de la géométrie.
+
+**Deux groupes** (`OTHERS`, dans `src/repairs.ts`). Le coût d'une voiture ne compte que ce qu'il lui faut pour passer le contrôle technique des Émirats (RTA, Tasjeel), sans lequel elle ne peut pas être immatriculée. Les deux groupes ensemble font la réparation complète :
 
 | Comptées : le contrôle technique | À part : les autres |
 |---|---|
-| pneus, jantes, freins, liquide de frein | peinture ternie, panneaux (bosse, rouille, peinture) |
-| direction, rotules, silentblocs, amortisseurs, soufflets | pare-chocs fissuré ou rayé |
-| phares, feux, pare-brise | impact de pare-brise |
-| fuites (huile, boîte, carburant), échappement | climatisation |
-| moteur, boîte de vitesses, refroidissement, batterie, électricité | sièges, ciel de toit, vitres électriques |
-| pare-chocs manquant ou décroché | vidange de la boîte |
+| pneus, jantes, freins, étriers, frein à main, ABS | peinture ternie, panneaux (bosse, peinture), jantes rayées |
+| direction, rotules, silentblocs, amortisseurs, roulements, géométrie | pare-chocs fissuré ou rayé, vérins de capot |
+| phares, feux, rétroviseurs, vitres, essuie-glaces | impact de pare-brise |
+| airbags, ceintures, klaxon | climatisation |
+| moteur, démarrage, boîte de vitesses, transmission, refroidissement, clé | sièges, ciel de toit, tableau de bord, habillages, nettoyage |
+| fuites (huile, boîte, carburant), échappement, catalyseur | lève-vitres, toit ouvrant, autoradio, capteurs de stationnement |
+| capot, aile, porte ou pare-chocs à changer, châssis, trou de rouille | vidange de la boîte, roue de secours |
 
 La RTA publie [ce qu'elle contrôle](https://rta.ae/wps/wcm/connect/rta/cd2510db-ec7e-42a7-a58d-30a4abd73386/VIMS.pdf?MOD=AJPERES&useDefaultText=0&useDefaultDesc=0) (éclairage, essuie-glaces, essieux, roues, pneus, suspension, châssis, carrosserie, ceintures, émissions) et la presse a donné [les causes d'échec](https://gulfnews.com/uae/transport/25-of-vehicles-in-dubai-fail-annual-test-1.1700831) ; aucune règle publiée que nous ayons trouvée ne refuse une voiture pour une peinture ternie, une bosse, la climatisation ou un siège. C'est notre lecture : le centre de contrôle décide. Le moteur et la boîte sont comptés parce qu'une voiture doit rouler pour passer le contrôle. Le diagnostic en garage est compté dès qu'un point du contrôle technique est à vérifier ; sinon il est avec les autres. Chaque groupe a son total (`cost`, et `other.cost`).
 
-**Un châssis plié, fissuré ou percé** est la première cause d'échec. Aucun prix publié ne couvre sa réparation : la voiture porte un point d'attention rouge (`risks: ['chassis']`), et rien n'est compté.
+**Un châssis plié, fissuré ou percé** est la première cause d'échec : la voiture porte un point d'attention rouge (`risks: ['chassis']`), et son redressement est compté. Déjà réparé mais encore plié, il compte pour moitié ; à peine plié, pour un quart.
 
 Les pneus sont remplacés quand ils ont 5 ans ou plus à la date de l'inspection, ou quand ils sont fissurés, usés ou abîmés. Aux Émirats, un pneu de plus de 5 ans échoue au contrôle technique ([Dubai Media Office, octobre 2020](https://www.mediaoffice.ae/en/news/2020/october/06-10/rta-carries-field-inspection-of-vehicle-tyres-in-dubai)). Le contrôle sur route n'est jamais fait au parc : il est ignoré.
 
-**Ce qu'aucun prix ne couvre** abaisse la confiance au lieu d'être compté : des traces d'inondation, ou un moteur qui n'a pas démarré. La valeur reste affichée, mais l'affaire n'est jamais « bonne ». Une voiture sans moteur n'est pas comparable.
+**Ce qui abaisse la confiance.** Des traces d'inondation dans un rapport ne sont pas chiffrées : personne ne sait jusqu'où l'eau est montée. Avec elles, comme avec un moteur qui n'a pas démarré, la valeur reste affichée, mais l'affaire n'est jamais « bonne ». Une voiture sans moteur n'est pas comparable, ni une voiture brûlée, démontée, vendue pour la casse ou sans numéro de châssis : rien n'est compté, et le site dit pourquoi.
 
-**Les prix** viennent de pages publiques de garages indépendants, de vendeurs de pneus et de pièces, et d'articles de presse aux Émirats, lues en décembre 2026. Chaque prix garde ses sources (lien, date, phrase citée). Ce sont des fourchettes par réparation et par catégorie de voiture :
+**Les prix** viennent de pages publiques de garages indépendants, de carrossiers, de vendeurs de pneus et de pièces, d'assureurs et d'articles de presse aux Émirats, lues en décembre 2026. Chaque prix garde ses sources (lien, date, ce que la page en dit). Pour chaque réparation et chaque catégorie de voiture, trois montants : ce que demande un garage bon marché, ce qu'on paie d'habitude (le seul compté), ce que demande un garage cher. Les catégories :
 - **A** : petites voitures (Sunny, Corolla, Elantra) ;
-- **B** : berlines et SUV moyens (Camry, Altima, X-Trail) ;
-- **C** : grands 4x4 et pick-up (Land Cruiser, Patrol, Hilux) ;
-- **D** : marques premium (BMW, Mercedes, Lexus, Range Rover).
+- **B** : berlines, SUV moyens et monospaces (Camry, Altima, X-Trail) ;
+- **C** : grands 4x4 et pick-up (Land Cruiser, Patrol, Hilux, Tahoe) ;
+- **E** : autres marques américaines et européennes (Ford, Chevrolet, Jeep, Volkswagen, Peugeot) ;
+- **D** : marques premium japonaises, coréennes et américaines (Lexus, Infiniti, Genesis, Cadillac) ;
+- **G** : marques premium allemandes et européennes (Mercedes, BMW, Audi, Volvo) ;
+- **L** : luxe (Range Rover, Porsche, Maserati, Bentley).
 
-Le bas de la fourchette correspond à la réparation la plus simple ou aux pièces les moins chères. Le haut correspond au remplacement complet ou aux pièces d'origine. Les prix sont repris tels que publiés : certains garages incluent la TVA de 5 %, d'autres l'ajoutent.
+`published` nomme les catégories pour lesquelles un prix est publié ; pour les autres, il est déduit de l'écart entre les catégories sur les réparations publiées pour toutes. Les prix sont repris tels que publiés, presque toujours avant la TVA de 5 %.
 
-**Les lots sans rapport** reçoivent les réparations typiques des voitures inspectées de la même catégorie et de la même tranche d'âge : la médiane de chaque groupe, avec la moitié centrale comme fourchette. S'il y a moins de 12 voitures dans la tranche, on prend toute la catégorie, puis toutes les voitures. L'analyse le dit, et conseille de voir la voiture.
+**Les réparations habituelles d'un âge** (`typicalRepairs`) sont la médiane de ce dont les voitures inspectées ont eu besoin, aux prix de la catégorie de la voiture, avec la moitié centrale comme fourchette. Les âges vont par tranches de 5 ans ; à moins de 12 voitures dans la tranche, on prend tous les âges ; à partir de 40 voitures de la même catégorie, celles-là seulement. Quand la maison dit que la voiture roule, on ne regarde que celles qui roulent. Ce que ses dommages déclarés comptent déjà n'est pas compté deux fois. L'analyse nomme les plus fréquentes, avec leur part (« 8 voitures sur 10 »), et conseille de voir la voiture.
 
-**Une voiture vendue comme perte totale** (les voitures sinistrées de Copart) n'a pas de rapport, et ses dommages déclarés disent où elle a été touchée, pas jusqu'où. Aux Émirats, la police d'assurance automobile unifiée dit une voiture perdue quand la réparer coûte plus de [50 % de sa valeur](https://rulebook.centralbank.ae/node/3013) : ses réparations comptent donc pour la moitié de sa valeur, ou pour ce que demandent ses dommages déclarés quand c'est plus (`totalLoss`, dans `src/repairs.ts`). C'est un ordre de grandeur prudent, et non un devis : la confiance est faible.
+**Une voiture vendue comme perte totale** (les voitures sinistrées de Copart) **ou touchée de partout** (« All Over », tonneau, structure) n'a pas de rapport, et ses dommages déclarés disent où elle a été touchée, pas jusqu'où. Aux Émirats, la police d'assurance automobile unifiée dit une voiture perdue quand la réparer coûte plus de [50 % de sa valeur](https://rulebook.centralbank.ae/node/3013) : ses réparations comptent donc pour la moitié de sa valeur, ou pour tout ce qu'on lui connaît à réparer quand c'est plus (`totalLoss`, dans `src/repairs.ts`). C'est un ordre de grandeur prudent, et non un devis : la confiance est faible.
 
 ## Ce qu'il ne garde pas
 

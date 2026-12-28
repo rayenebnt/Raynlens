@@ -1,40 +1,73 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { byFamily, CLASSES, FAMILIES, familyOf, isRepairOp } from '../../prototype/src/lib/repair-ops.ts';
 import { PRICES } from '../src/repair-prices.ts';
-import type { RepairOp } from '../src/repair-prices.ts';
-import { classOf, damageRepairs, OTHERS, repairsOf, typicalOf, typicalRepairs, TYPICAL_MIN } from '../src/repairs.ts';
-import type { RepairSample } from '../src/repairs.ts';
+import type { CarClass, RepairOp } from '../src/repair-prices.ts';
+import { readable } from '../src/repair-words.ts';
+import { classOf, damageRepairs, OTHERS, repairsOf, sampleOf, totalLoss, typicalRepairs, TYPICAL_MIN, untriedOf, withUsual } from '../src/repairs.ts';
+import type { Repairs, RepairSample } from '../src/repairs.ts';
+import { readFindings } from '../src/repair-rules.ts';
 import type { Report } from '../src/report.ts';
 
-const report = (items: [section: string, item: string, remark: string][], inspectedAt = '2026-12-11'): Report => ({
+type Items = [section: string, item: string, remark: string][];
+const report = (items: Items, inspectedAt = '2026-12-11'): Report => ({
   inspectedAt,
   items: items.map(([section, item, remark], i) => ({ code: `0${i}.A`, section, item, remark })),
 });
 const SUNNY = { make: 'Nissan', model: 'Sunny', body: 'Sedan' };
-const round50 = (n: number) => Math.round(n / 50) * 50;
-const mid = (op: RepairOp, qty = 1) => round50(((PRICES[op].A[0] + PRICES[op].A[1]) / 2) * qty);
+const ALTIMA = { make: 'Nissan', model: 'Altima', body: 'Sedan' };
+const round50 = (n: number) => (n <= 0 ? 0 : Math.max(50, Math.round(n / 50) * 50));
+/** What a repair usually costs on a car of a class, so many units of it. */
+const usual = (op: RepairOp, qty = 1, cls: CarClass = 'A') => round50(PRICES[op][cls][1] * qty);
+const sum = (n: number[]) => n.reduce((a, b) => a + b, 0);
+/** The repairs of a Sunny whose report says this: each with its units. */
+const found = (...items: Items) => repairsOf(report(items), SUNNY).lines.map((l) => [l.op, l.kind, l.qty]);
+const ops = (r: Repairs) => r.lines.map((l) => l.op);
 
-test('every repair has a price for each class, low to high, with its sources', () => {
-  for (const [op, p] of Object.entries(PRICES)) {
-    for (const c of ['A', 'B', 'C', 'D'] as const) {
-      const [lo, hi] = p[c];
-      assert.ok(Number.isFinite(lo) && Number.isFinite(hi) && lo >= 0 && lo <= hi, `${op} ${c}: ${lo}-${hi}`);
+test('every repair has a price for each class: what a cheap garage asks, the usual one, a dear one; and its sources', () => {
+  const named = Object.values(FAMILIES).flat() as RepairOp[];
+  assert.deepEqual(Object.keys(PRICES).sort(), [...named].sort(), 'the same repairs as the site names, each under one part of the car');
+  for (const op of named) {
+    const p = PRICES[op];
+    for (const c of CLASSES) {
+      const [low, typical, high] = p[c];
+      assert.ok(low > 0 && low < typical && typical < high, `${op} ${c}: ${low} ${typical} ${high}`);
     }
-    // Only the repairs priced by their cause have no price and no source.
-    if (op === 'warning' || op === 'electrical') assert.deepEqual([p.A, p.sources.length], [[0, 0], 0], op);
-    else assert.ok(p.sources.length > 0 && p.sources.every((s) => s.url.startsWith('https://') && s.quote.length > 0), op);
+    assert.ok([...p.published].every((c) => (CLASSES as readonly string[]).includes(c)), op);
+    // A sun visor is priced from its hours: nobody publishes one.
+    assert.ok(op === 'sun_visor' || p.sources.length > 0, op);
+    assert.ok(p.sources.every((s) => /^https:\/\/\S+$/.test(s.url) && s.quote.length > 0 && s.title.length > 0), op);
   }
 });
 
 test('the class of a car', () => {
-  assert.equal(classOf({ make: 'BMW', model: 'X5', body: 'SUV' }), 'D');
-  assert.equal(classOf({ make: 'Toyota', model: 'Land Cruiser', body: 'SUV' }), 'C');
-  assert.equal(classOf({ make: 'Toyota', model: 'Hiace', body: 'Pick-up' }), 'C');
+  const of = (make: string, model: string, body = 'SUV') => classOf({ make, model, body });
+  assert.equal(of('Porsche', 'Cayenne'), 'L');
+  assert.equal(of('Land Rover', 'Discovery'), 'L');
+  assert.equal(of('BMW', 'X5'), 'G');
+  assert.equal(of('Lexus', 'RX350'), 'D');
+  assert.equal(of('Toyota', 'Land Cruiser'), 'C');
+  assert.equal(of('Toyota', 'Hiace', 'Pick-up'), 'C');
+  assert.equal(of('Ford', 'Edge'), 'E');
+  // A small one of an American make is a small car first, as its large pick-ups are large.
+  assert.equal(of('Ford', 'Figo', 'Sedan'), 'A');
+  assert.equal(of('Ford', 'F-150', 'Pick-up'), 'C');
   assert.equal(classOf(SUNNY), 'A');
-  assert.equal(classOf({ make: 'Toyota', model: 'Camry', body: 'Sedan' }), 'B');
+  assert.equal(classOf(ALTIMA), 'B');
+  assert.equal(classOf({ make: null, model: null, body: null }), 'B');
+});
+
+test('the slips of the finger in a remark are put right, and the words that are right left alone', () => {
+  assert.equal(readable('left mirorr  brokn'), 'LEFT MIRROR BROKEN');
+  assert.equal(readable('MIRRORBROKEN'), 'MIRROR BROKEN');
+  assert.equal(readable('OILLEAK'), 'OIL LEAK');
+  assert.equal(readable('2019EXPIRED'), '2019 EXPIRED');
+  assert.equal(readable('REMOVE COVERS'), 'REMOVE COVERS');
 });
 
 test('tyres five years old or more are replaced, two per axle unless one side is named', () => {
+  const tyre = (item: string, remark: string) => found(['Tires and Rims Condition', item, remark]);
+  // 2021 is five years before the inspection: replaced; so is the one side that is as old. The missing spare is told apart.
   const r = repairsOf(
     report([
       ['Tires and Rims Condition', 'Front Tyre', 'BOTH SIDE 2021'],
@@ -43,21 +76,20 @@ test('tyres five years old or more are replaced, two per axle unless one side is
     ]),
     SUNNY,
   );
-  // 2021 is five years before the inspection: replaced. The spare tyre is not counted.
-  assert.deepEqual(
-    r.lines.map((l) => [l.op, l.kind, l.qty]),
-    [['tyre', 'fix', [3, 3]]],
-  );
-  assert.equal(r.lines[0]?.cost, mid('tyre', 3));
-  assert.equal(repairsOf(report([['Tires and Rims Condition', 'Front Tyre', 'BOTH SIDE 2023']]), SUNNY).lines.length, 0);
-  assert.deepEqual(repairsOf(report([['Tires and Rims Condition', 'Rear Tyre', 'LEFT SIDE 2019 & RIGHT SIDE 2020']]), SUNNY).lines[0]?.qty, [2, 2]);
+  assert.deepEqual(r.lines.map((l) => [l.op, l.qty, !!l.other]), [
+    ['tyre', [3, 3], false],
+    ['spare_wheel', [1, 1], true],
+  ]);
+  assert.equal(r.cost, usual('tyre', 3));
+  assert.deepEqual(tyre('Front Tyre', 'BOTH SIDE 2023'), []);
+  assert.deepEqual(tyre('Rear Tyre', 'LEFT SIDE 2019 & RIGHT SIDE 2020'), [['tyre', 'fix', [2, 2]]]);
+  assert.deepEqual(tyre('Front Tyre', 'BOTH SIDE 2024 CRACKED'), [['tyre', 'fix', [2, 2]]]);
   // The dry cracks of a younger tyre are age; cracks are not.
   const dry = repairsOf(report([['Tires and Rims Condition', 'Front Tyre', '2024 DRY CRACK']]), SUNNY);
   assert.deepEqual([dry.lines.length, dry.noted[0]?.why], [0, 'wear']);
-  assert.equal(repairsOf(report([['Tires and Rims Condition', 'Front Tyre', 'BOTH SIDE 2024 CRACKED']]), SUNNY).lines[0]?.qty[0], 2);
 });
 
-test('bushes and links by the pair, joints by the side', () => {
+test('bushes and links by the pair, joints by the side; then the wheels are aligned', () => {
   const r = repairsOf(
     report([
       ['Suspension', 'Arms', 'BOTH SIDE ARM BUSH TORN'],
@@ -69,71 +101,147 @@ test('bushes and links by the pair, joints by the side', () => {
     SUNNY,
   );
   const qty = Object.fromEntries(r.lines.map((l) => [l.op, l.qty]));
-  assert.deepEqual(qty, { arm_bushes: [1, 1], ball_joint: [2, 2], link_rods: [2, 2], shocks: [2, 2] });
+  assert.deepEqual(qty, { arm_bushes: [1, 1], ball_joint: [2, 2], link_rods: [2, 2], shocks: [2, 2], alignment: [1, 1] });
+  assert.deepEqual(r.lines.find((l) => l.op === 'alignment')?.said, [], 'no remark asks for it: it goes with the others');
   // Dry cracks are age: shown, not counted.
-  assert.deepEqual(
-    r.noted.map((n) => [n.item, n.why]),
-    [['Tie Rod', 'wear']],
-  );
+  assert.deepEqual(r.noted.map((n) => [n.item, n.why]), [['Tie Rod', 'wear']]);
+  // Links alone ask for no alignment.
+  assert.deepEqual(found(['Suspension', 'Stabilizer', 'LINK BOOT TORN']), [['link_rods', 'fix', [1, 1]]]);
+  // A German or a luxury make rides on air: the same low car, another repair.
+  const low = report([['Suspension', 'Shock Absorbers', 'REAR LEVEL LOW']]);
+  assert.deepEqual(ops(repairsOf(low, SUNNY)), ['shocks', 'alignment']);
+  assert.deepEqual(ops(repairsOf(low, { make: 'Audi', model: 'Q7', body: 'SUV' })), ['air_suspension', 'alignment']);
 });
 
-test('what was not checked counts a diagnosis, and its worst case only in the high end', () => {
-  const r = repairsOf(
+test('a bumper or a panel: painted when damaged, changed when missing or gone too far; its small parts apart', () => {
+  const of = (item: string, remark: string) => found(['Exterior', item, remark]).map(([op, , qty]) => [op, qty]);
+  assert.deepEqual(of('Bumper', 'FRONT PORTION DAMAGED'), [['bumper', [1, 1]]]);
+  assert.deepEqual(of('Bumper', 'FRONT MISSING'), [['bumper_new', [1, 1]]]);
+  assert.deepEqual(of('Bumper', 'REAR MISALIGNED'), [['bumper_refit', [1, 1]]]);
+  assert.deepEqual(of('Bumper', 'FRONT TOW HOOK COVER MISSING'), [['trim', [1, 1]]]);
+  assert.deepEqual(of('Bumper', 'FRONT REPAINTED'), []);
+  assert.deepEqual(of('Fenders', 'FRONT LEFT DENT'), [['panel_paint', [1, 1]]]);
+  assert.deepEqual(of('Fenders', 'FRONT BOTH SIDE BADLY DAMAGED'), [['fender', [2, 2]]]);
+  // The rear wing is welded, not bolted.
+  assert.deepEqual(of('Fenders', 'REAR RIGHT BADLY DAMAGED'), [['quarter_panel', [1, 1]]]);
+  assert.deepEqual(of('Doors', 'FRONT LEFT, REAR BOTH SIDE DENTS'), [['panel_paint', [3, 3]]]);
+  assert.deepEqual(of('Bonnet', 'MINOR DENT'), []);
+  // The Paint item speaks of the whole body: the same dents as those of the panels, not more of them.
+  const both = repairsOf(
     report([
-      ['Engine', 'Engine Visual', 'ENGINE NOT START'],
-      ['Transmission', 'Gear Box Visual', 'NOT CHECKED, OIL LEAK'],
-      ['A/C', 'AC Cooling', 'NOT CHECKED'],
+      ['Exterior', 'Paint', 'BODY DENTS'],
+      ['Exterior', 'Fenders', 'LEFT DENT'],
+      ['Exterior', 'Doors', 'RIGHT DENT'],
     ]),
     SUNNY,
   );
+  assert.deepEqual(both.lines.map((l) => [l.op, l.qty, l.said.length]), [['panel_paint', [2, 2], 3]]);
+});
+
+test('airbags that opened: the bags, and the unit that fired them; belts and lights by the side named', () => {
+  assert.deepEqual(found(['Safety', 'Air Bag', 'BOTH SIDE CURTAIN OPENED']), [
+    ['airbag', 'fix', [2, 2]],
+    ['srs', 'fix', [1, 1]],
+  ]);
+  assert.deepEqual(found(['Safety', 'Air Bag', 'OK']), []);
+  assert.deepEqual(found(['Lights', 'Head Light', 'LEFT CRACKED']), [['headlight', 'fix', [1, 1]]]);
+  assert.deepEqual(found(['Lights', 'Head Light', 'BOTH SIDE FADED']), [['headlight_restore', 'fix', [1, 1]]]);
+  assert.deepEqual(found(['Lights', 'Tail Light', 'RIGHT NOT WORKING']), [['bulb', 'fix', [1, 1]]]);
+  assert.deepEqual(found(['Lights', 'Warning Lights', 'AIR BAG LIGHT ON']), [['srs', 'fix', [1, 1]]]);
+  assert.deepEqual(found(['Seats Condition', 'Seat Belt', 'DRIVER SIDE STUCK']), [['seat_belt', 'fix', [1, 1]]]);
+});
+
+test('what nobody could try counts for the part of such cars that need it', () => {
+  const items: Items = [
+    ['Engine', 'Engine Visual', 'ENGINE NOT START'],
+    ['Transmission', 'Gear Box Visual', 'NOT CHECKED, OIL LEAK'],
+    ['A/C', 'AC Cooling', 'NOT CHECKED'],
+  ];
+  const r = repairsOf(report(items), SUNNY);
   assert.deepEqual(r.risks, ['no_start']);
-  const engine = r.lines.find((l) => l.op === 'engine');
-  assert.deepEqual([engine?.kind, engine?.low, engine?.cost, engine?.high], ['check', 0, 0, round50(PRICES.engine.A[1])]);
-  const diagnosis = r.lines.filter((l) => l.op === 'diagnosis');
-  assert.equal(diagnosis.length, 1);
-  assert.equal(diagnosis[0]?.cost, mid('diagnosis'));
-  // The gearbox leak is a repair; the gearbox itself is a check.
-  assert.deepEqual(
-    r.lines.filter((l) => l.op.startsWith('gearbox')).map((l) => [l.op, l.kind]),
-    [
-      ['gearbox_leak', 'fix'],
-      ['gearbox', 'check'],
-    ],
-  );
-  // A gearbox not checked may need another one: its worst case is a used gearbox, fitted.
-  assert.equal(r.lines.find((l) => l.op === 'gearbox')?.high, round50(PRICES.gearbox.worst!.A));
-  // Counted: the repairs and the diagnosis, never a worst case.
-  assert.equal(r.cost, mid('gearbox_leak') + mid('diagnosis'));
-  assert.ok(r.high > r.cost);
+  // Something keeps it from starting, that is sure: the average of what it may be, from a battery to an engine.
+  const start = r.lines.find((l) => l.op === 'start')!;
+  assert.deepEqual([start.kind, start.odds, start.cost, start.low > 0], ['check', undefined, usual('start'), true]);
+  // Its gearbox leaks: a repair. Whether it works is not known: one in four, or more in a class whose cars say so.
+  const gearbox = (x: Repairs) => x.lines.find((l) => l.op === 'gearbox')!;
+  assert.deepEqual(r.lines.filter((l) => l.op === 'gearbox_leak').map((l) => [l.kind, l.cost]), [['fix', usual('gearbox_leak')]]);
+  assert.deepEqual([gearbox(r).odds, gearbox(r).cost, gearbox(r).full, gearbox(r).low], [0.25, usual('gearbox', 0.25), usual('gearbox'), 0]);
+  // At worst, another gearbox.
+  assert.equal(gearbox(r).high, usual('gearbox_new'));
+  const more = repairsOf(report(items), SUNNY, { gearbox: 0.4 });
+  assert.deepEqual([gearbox(more).odds, gearbox(more).cost], [0.4, usual('gearbox', 0.4)]);
+  // One look at a garage for all of it.
+  const look = r.lines.filter((l) => l.op === 'diagnosis');
+  assert.deepEqual(look.map((l) => [l.cost, l.said, l.other]), [[usual('diagnosis'), [], undefined]]);
+  // The total is that of its lines; those that are not needed for the technical inspection have theirs.
+  const [test, others] = [r.lines.filter((l) => !l.other), r.lines.filter((l) => l.other)];
+  assert.deepEqual([r.cost, r.other?.cost], [sum(test.map((l) => l.cost)), sum(others.map((l) => l.cost))]);
+  assert.deepEqual(others.map((l) => [l.op, l.odds]), [['ac', 0.25]]);
+  assert.ok(r.low < r.cost && r.cost < r.high && r.low > 0);
 });
 
-test('a leaking caliper is replaced; brakes that do not work are checked, up to the ABS unit', () => {
-  const r = repairsOf(
+test('how often what nobody could try needs a repair: on the cars where it was tried', () => {
+  const tried = (remark: string) => readFindings(report([['Transmission', 'Gear Box Visual', remark]]));
+  const cars = [...Array.from({ length: 24 }, () => tried('OK')), ...Array.from({ length: 6 }, () => tried('JERKING')), ...Array.from({ length: 9 }, () => tried('NOT CHECKED'))];
+  assert.deepEqual(untriedOf(cars), { gearbox: 0.2 });
+  assert.deepEqual(untriedOf(cars.slice(1)), {}, 'too few cars to tell');
+});
+
+test('an oil leak is repaired; what only seeps may stay as it is', () => {
+  const of = (remark: string) => {
+    const r = repairsOf(report([['Engine', 'Engine Visual', remark]]), SUNNY);
+    return r.lines.map((l) => [l.op, l.odds]);
+  };
+  assert.deepEqual(of('OIL LEAK'), [['oil_leak', undefined]]);
+  // One in two; and no garage has to look for its cause.
+  assert.deepEqual(of('MINOR OIL LEAK'), [['oil_leak', 0.5]]);
+  assert.deepEqual(of('SIGN OF OIL LEAK'), [['oil_leak', 0.5]]);
+  assert.deepEqual(of('OIL WET'), [['oil_leak', 0.5]]);
+  assert.deepEqual(of('OK'), []);
+});
+
+test('a repair takes care of those it goes with', () => {
+  // Another engine comes with its seals, its ignition and its cooling.
+  const engine = repairsOf(
     report([
-      ['Brakes', 'Caliber Brake', 'REAR LEFT SIDE FLUID LEAKING.'],
-      ['Brakes', 'Brake Pedal', 'NOT WORKING'],
+      ['Engine', 'Engine Visual', 'ENGINE MISSING'],
+      ['Engine', 'Coolant', 'TANK BROKEN'],
+      ['Engine', 'Smoke', 'BLACK'],
     ]),
     SUNNY,
   );
-  const caliper = r.lines.find((l) => l.op === 'caliper');
-  assert.deepEqual([caliper?.kind, caliper?.qty, caliper?.cost], ['fix', [1, 1], mid('caliper')]);
-  const brakes = r.lines.find((l) => l.op === 'brakes');
-  assert.deepEqual([brakes?.kind, brakes?.cost, brakes?.high], ['check', 0, round50(PRICES.brakes.A[1])]);
-  assert.equal(r.cost, mid('caliper') + mid('diagnosis'));
-});
-
-test('a check the report also asks to repair is counted once, as a repair', () => {
-  const r = repairsOf(
-    report([
-      ['A/C', 'AC Cooling', 'NOT COOLING'],
-      ['A/C', 'AC Function', 'NOT CHECKED'],
-    ]),
-    SUNNY,
+  assert.deepEqual([ops(engine), engine.risks], [['engine'], ['no_engine']]);
+  // What is repaired is not looked at besides.
+  assert.deepEqual(
+    found(['A/C', 'AC Cooling', 'NOT COOLING'], ['A/C', 'AC Function', 'NOT CHECKED']),
+    [['ac', 'fix', [1, 1]]],
   );
   assert.deepEqual(
-    r.lines.map((l) => [l.op, l.kind]),
-    [['ac', 'fix']],
+    found(['Transmission', 'Gear Box Visual', 'MINOR JERK'], ['Transmission', 'Gear Box', 'DELAY']),
+    [['gearbox', 'fix', [1, 1]]],
   );
+});
+
+test('a leaking caliper is replaced, on the side named; brakes that do not work are repaired', () => {
+  assert.deepEqual(found(['Brakes', 'Caliber Brake', 'REAR LEFT SIDE FLUID LEAKING.'], ['Brakes', 'Brake Pedal', 'NOT WORKING']), [
+    ['brakes', 'fix', [1, 1]],
+    ['caliper', 'fix', [1, 1]],
+  ]);
+  assert.deepEqual(found(['Brakes', 'Hand Brake', 'WEAK']), [['hand_brake', 'fix', [1, 1]]]);
+  assert.deepEqual(found(['Brakes', 'Disc&Drum', 'RUSTY']), []);
+});
+
+test('a car sold without a key: its key is counted, once, whatever the report says', () => {
+  const r = repairsOf(report([['Interior', 'Seats', 'OK']]), SUNNY, {}, true);
+  assert.deepEqual(r.lines.map((l) => [l.op, l.cost, l.said[0]?.words]), [['key', usual('key'), 'No Keys']]);
+  const said = repairsOf(report([['Engine', 'Engine Visual', 'KEY NOT FOUND']]), SUNNY, {}, true);
+  assert.deepEqual(said.lines.map((l) => [l.op, l.said.map((s) => s.item)]), [['key', ['Engine Visual']]]);
+  // That key may be all that keeps it from starting.
+  const items: Items = [['Engine', 'Engine Visual', 'NOT START']];
+  assert.equal(repairsOf(report(items), SUNNY).lines.find((l) => l.op === 'start')?.odds, undefined);
+  assert.equal(repairsOf(report(items), SUNNY, {}, true).lines.find((l) => l.op === 'start')?.odds, 0.5);
+  // With no report either.
+  assert.deepEqual(ops(damageRepairs([], [], SUNNY, { noKey: true }).repairs), ['key']);
 });
 
 test('the repairs the technical inspection asks for are counted, the others priced and told apart', () => {
@@ -149,36 +257,35 @@ test('the repairs the technical inspection asks for are counted, the others pric
     SUNNY,
   );
   // Those counted come first; in each group, the dearest first.
-  assert.deepEqual(r.lines.map((l) => [l.op, l.other ?? false]), [
-    ['bumper_new', false],
-    ['shocks', false],
-    ['tyre', false],
-    ['ac', true],
-    ['faded_paint', true],
-    ['seat', true],
-  ]);
-  assert.equal(r.cost, mid('bumper_new') + mid('shocks') + mid('tyre', 2));
-  assert.equal(r.other?.cost, mid('ac') + mid('faded_paint') + mid('seat'));
-  const range = (ops: RepairOp[], i: 0 | 1) => ops.reduce((s, op) => s + round50(PRICES[op].A[i]), 0);
-  assert.deepEqual([r.other?.low, r.other?.high], [range(['ac', 'faded_paint', 'seat'], 0), range(['ac', 'faded_paint', 'seat'], 1)]);
+  const group = (other: boolean) => r.lines.filter((l) => !!l.other === other);
+  assert.deepEqual(group(false).map((l) => l.op).sort(), ['alignment', 'bumper_new', 'shocks', 'tyre']);
+  assert.deepEqual(group(true).map((l) => l.op).sort(), ['ac', 'faded_paint', 'seat']);
+  assert.deepEqual(r.lines, [...group(false), ...group(true)]);
+  for (const g of [group(false), group(true)]) assert.deepEqual(g.map((l) => l.cost), g.map((l) => l.cost).sort((a, b) => b - a));
+  assert.equal(r.cost, usual('bumper_new') + usual('shocks') + usual('tyre', 2) + usual('alignment'));
+  assert.equal(r.other?.cost, usual('ac') + usual('faded_paint') + usual('seat'));
+  // The range of several repairs is no wider than all of them at their cheapest, then all at their dearest.
+  assert.ok(r.low > sum(group(false).map((l) => l.low)) && r.high < sum(group(false).map((l) => l.high)));
+  assert.ok(r.low < r.cost && r.cost < r.high);
 
   // Nothing but the others: nothing is counted. Nothing of them: none is told.
   const paint = repairsOf(report([['Exterior', 'Paint', 'FADED']]), SUNNY);
-  assert.deepEqual([paint.cost, paint.low, paint.high, paint.other?.cost], [0, 0, 0, mid('faded_paint')]);
+  assert.deepEqual([paint.cost, paint.low, paint.high, paint.other?.cost], [0, 0, 0, usual('faded_paint')]);
   assert.equal('other' in repairsOf(report([['Tyres', 'Front Tyre', 'EXPIRED']]), SUNNY), false);
 
-  // What keeps a car from driving through the lanes is counted, and all that has to do with stopping and steering.
-  for (const op of ['tyre', 'brakes', 'caliper', 'steering_rack', 'tie_rod_ends', 'headlight', 'windshield', 'engine', 'gearbox', 'bumper_new'] as const)
-    assert.equal(OTHERS.has(op), false, op);
+  // What keeps a car from driving through the lanes is counted, and all that has to do with stopping, steering and an accident.
+  const needed = ['tyre', 'brakes', 'caliper', 'steering_rack', 'tie_rod_ends', 'headlight', 'windshield', 'engine', 'gearbox', 'bumper_new', 'airbag', 'seat_belt', 'chassis', 'key', 'start'] as const;
+  for (const op of needed) assert.equal(OTHERS.has(op), false, op);
+  for (const op of ['full_paint', 'rim_paint', 'audio', 'sunroof', 'interior_clean', 'condenser'] as const) assert.equal(OTHERS.has(op), true, op);
 });
 
-test('one diagnosis: counted as soon as one of the points to check is, else among the others', () => {
+test('one look at a garage: counted as soon as one of the points to check is, else among the others', () => {
   const alone = repairsOf(report([['A/C', 'AC Cooling', 'NOT CHECKED']]), SUNNY);
   assert.deepEqual(alone.lines.map((l) => [l.op, l.kind, l.other]), [
     ['diagnosis', 'fix', true],
     ['ac', 'check', true],
   ]);
-  assert.deepEqual([alone.cost, alone.other?.cost], [0, mid('diagnosis')]);
+  assert.deepEqual([alone.cost, alone.other?.cost], [0, usual('diagnosis') + usual('ac', 0.25)]);
   const both = repairsOf(
     report([
       ['A/C', 'AC Cooling', 'NOT CHECKED'],
@@ -191,35 +298,35 @@ test('one diagnosis: counted as soon as one of the points to check is, else amon
     ['gearbox', 'check', undefined],
     ['ac', 'check', true],
   ]);
-  assert.deepEqual([both.cost, both.other?.cost], [mid('diagnosis'), 0]);
-  assert.equal(both.other?.high, round50(PRICES.ac.A[1]), 'its worst case stays with the others');
 });
 
-test('a bent, cracked or holed chassis is a risk, with no price; repaired, dented or rusty, it is history', () => {
+test('a bent, cracked or holed chassis is a risk, and priced; repaired, dented or rusty, it is history', () => {
   const of = (remark: string, item = 'Chassis') => {
     const r = repairsOf(report([['Chassis Condition', item, remark]]), SUNNY);
-    return [r.risks, r.noted.map((n) => n.why), r.cost];
+    return [r.risks, r.lines.flatMap((l) => (l.op === 'chassis' ? [l.odds ?? 1] : [])), r.noted.map((n) => n.why)];
   };
-  const bad = [['chassis'], ['unpriced'], 0];
+  const bad = [['chassis'], [1], []];
   assert.deepEqual(of('FRONT LEFT SIDE END BEND'), bad);
-  assert.deepEqual(of('REPAIRED , DENT , KINK'), bad);
   assert.deepEqual(of('PORTION RUSTY HOLE'), bad);
   assert.deepEqual(of('CRACKED', 'Chassis Extension'), bad);
-  assert.deepEqual(of('FRONT BENT', 'Suspension Subframe'), bad);
+  // Repaired, and yet bent; slightly bent: it may pass as it is.
+  assert.deepEqual(of('REPAIRED , DENT , KINK'), [['chassis'], [0.5], []]);
+  assert.deepEqual(of('FRONT SLIGHTLY BEND'), [['chassis'], [0.25], []]);
   // Straightened already, marked, or only a part that hangs on it.
-  assert.deepEqual(of('FRONT BOTH SIDE REPAIRED'), [[], ['past'], 0]);
-  assert.deepEqual(of('PORTION DENT GETTING RUSTY'), [[], ['wear'], 0]);
-  assert.deepEqual(of('REAR LEFT SIDE BRACKET BEND , RUSTY'), [[], ['wear'], 0]);
-  assert.deepEqual(of('FRONT SLIGHTLY BEND'), [[], ['wear'], 0]);
-  assert.deepEqual(of('VISIBLE AREA / OK'), [[], [], 0]);
+  assert.deepEqual(of('FRONT BOTH SIDE REPAIRED'), [[], [], ['past']]);
+  assert.deepEqual(of('PORTION DENT GETTING RUSTY'), [[], [], ['wear']]);
+  assert.deepEqual(of('REAR LEFT SIDE BRACKET BEND , RUSTY'), [[], [], ['wear']]);
+  assert.deepEqual(of('VISIBLE AREA / OK'), [[], [], []]);
+  // What carries the suspension is not the chassis.
+  assert.deepEqual(ops(repairsOf(report([['Chassis Condition', 'Suspension Subframe', 'FRONT BENT']]), SUNNY)), ['subframe', 'alignment']);
   // Tasjeel says it in a sentence of its remarks; the chassis number is not the chassis.
   const words = (remark: string) => repairsOf(report([['Remarks', 'Others', remark]]), SUNNY);
-  assert.deepEqual(words('THE SEAT IS DIRTY. THE CHASSIS IS BENT AT THE FRONT.').noted.map((n) => n.why), ['unpriced']);
-  assert.deepEqual(words('THE FRONT BUMPER IS CRACKED. THE CHASSIS HAS A HOLE.').risks, ['chassis']);
+  assert.deepEqual(words('THE SEAT IS DIRTY. THE CHASSIS IS BENT AT THE FRONT.').risks, ['chassis']);
+  assert.deepEqual(ops(words('THE FRONT BUMPER IS CRACKED. THE CHASSIS HAS A HOLE.')).sort(), ['bumper', 'chassis']);
   assert.deepEqual(words('THE CHASSIS NUMBER IS DAMAGED').risks, []);
 });
 
-test('signs of a flood and a missing engine are risks, not prices', () => {
+test('signs of a flood are a risk; a missing engine is one, and another engine counted', () => {
   const r = repairsOf(
     report([
       ['Interior', 'Other', 'SIGN OF FLOODED'],
@@ -227,93 +334,181 @@ test('signs of a flood and a missing engine are risks, not prices', () => {
     ]),
     SUNNY,
   );
-  assert.deepEqual(r.risks.sort(), ['flood', 'no_engine']);
-  assert.equal(r.cost, 0);
+  assert.deepEqual([...r.risks].sort(), ['flood', 'no_engine']);
+  assert.equal(r.cost, usual('engine'));
 });
 
-test('lots without a report get the median of inspected cars like them', () => {
-  const samples: RepairSample[] = [];
-  // Class A, 10 to 14 years old: 1 000 to 2 400.
-  for (let i = 0; i < TYPICAL_MIN; i++) samples.push({ cls: 'A', age: 12, cost: 1000 + i * 127 });
-  // Class A, newer: too few for a band of their own.
-  for (let i = 0; i < 3; i++) samples.push({ cls: 'A', age: 2, cost: 300 });
-  const typical = typicalRepairs(samples);
-  const old = typicalOf(typical, { ...SUNNY, year: 2014 }, 2026);
-  assert.equal(old?.basis, 'typical');
-  assert.equal(old?.of, TYPICAL_MIN);
-  assert.equal(old?.cost, round50(1000 + 5.5 * 127));
-  // The new car falls back to every class A car.
-  const recent = typicalOf(typical, { ...SUNNY, year: 2024 }, 2026);
-  assert.equal(recent?.of, TYPICAL_MIN + 3);
-  // Too few cars of class D anywhere: every inspected car.
-  assert.equal(typicalOf(typical, { make: 'BMW', model: 'X5', body: 'SUV', year: 2014 }, 2026)?.of, TYPICAL_MIN + 3);
+// ---------------------------------------------------------------- cars without a report
+
+const sure = (op: RepairOp, units = 1) => ({ op, units, sure: true });
+const sample = (needs: RepairSample['needs'], over: Partial<RepairSample> = {}): RepairSample => ({ cls: 'A', age: 12, drives: true, needs, ...over });
+const times = <T>(n: number, of: (i: number) => T) => Array.from({ length: n }, (_, i) => of(i));
+
+test('an inspected car as a sample: what it needed in units, without its key, which each house tells of its own cars', () => {
+  const items: Items = [
+    ['Tyres', 'Front Tyre', 'EXPIRED'],
+    ['Transmission', 'Gear Box Visual', 'OK'],
+    ['Engine', 'Engine Visual', 'MINOR OIL LEAK'],
+  ];
+  const s = sampleOf(report(items), { ...SUNNY, year: 2014 }, {}, true);
+  assert.deepEqual([s.cls, s.age, s.drives], ['A', 12, true]);
+  assert.deepEqual(s.needs, [
+    { op: 'tyre', units: 2, sure: true },
+    { op: 'oil_leak', units: 0.5, sure: false },
+  ]);
+  // It drives when its gearbox was tried without a fault, and its engine started.
+  const drives = (...more: Items) => sampleOf(report(more), { ...SUNNY, year: 2014 }).drives;
+  assert.equal(drives(['Transmission', 'Gear Box Visual', 'NOT CHECKED']), false);
+  assert.equal(drives(['Transmission', 'Gear Box Visual', 'JERKING']), false);
+  assert.equal(drives(['Transmission', 'Gear Box Visual', 'OK'], ['Engine', 'Engine Visual', 'NOT START']), false);
+});
+
+test('lots without a report get the middle of what inspected cars of their age needed, at the prices of their class', () => {
+  // Twelve cars of 10 to 14 years: one tyre to six; three newer ones, too few for an age of their own.
+  const typical = typicalRepairs([...times(TYPICAL_MIN, (i) => sample([sure('tyre', 1 + Math.floor(i / 2))])), ...times(3, () => sample([sure('tyre', 1)], { age: 2 }))]);
+  const old = typical('A', 12)!;
+  assert.deepEqual([old.of, old.cost], [TYPICAL_MIN, usual('tyre', 3.5)]);
+  assert.ok(old.low < old.cost && old.cost < old.high);
+  // The same needs, at the prices of another class: a tyre of a Range Rover is not that of a Sunny.
+  assert.equal(typical('L', 12)?.cost, usual('tyre', 3.5, 'L'));
+  // The newer car falls back to every age.
+  assert.equal(typical('A', 2)?.of, TYPICAL_MIN + 3);
   assert.equal(typicalRepairs([])('A', 3), null);
 });
 
-test('lots without a report: the middle of what is counted, and that of the others', () => {
-  // 3 000 to 4 100 counted; nothing else on the first three cars, then 900 to 1 700.
-  const samples: RepairSample[] = Array.from({ length: TYPICAL_MIN }, (_, i) => ({ cls: 'A' as const, age: 12, cost: 3000 + i * 100, other: i < 3 ? 0 : 600 + i * 100 }));
-  const r = typicalOf(typicalRepairs(samples), { ...SUNNY, year: 2014 }, 2026);
-  assert.deepEqual([r?.cost, r?.low, r?.high], [3550, 3300, 3850]);
-  assert.deepEqual(r?.other, { cost: 1150, low: 700, high: 1450 });
-  const none = typicalOf(typicalRepairs(samples.map(({ other: _, ...s }) => s)), { ...SUNNY, year: 2014 }, 2026);
-  assert.equal(none && 'other' in none, false);
+test('lots without a report: the cars that drive only, when their house says that they do, and the class alone when it has enough', () => {
+  const needs = (i: number) => [sure('tyre', 2), ...(i % 2 ? [sure('gearbox')] : [])];
+  const typical = typicalRepairs([...times(40, (i) => sample(needs(i), { drives: i % 2 === 0 })), ...times(12, () => sample([sure('tyre', 4)], { cls: 'G' }))]);
+  assert.deepEqual([typical('A', 12)?.of, typical('A', 12, { drives: true })?.of], [40, 20 + 12]);
+  assert.equal(typical('A', 12, { drives: true })?.cost, usual('tyre', 2));
+  // Without what the car is known to need: its tyres are not counted twice.
+  assert.equal(typical('A', 12, { drives: true, without: new Set<RepairOp>(['tyre']) })?.cost, 0);
 });
 
-test('lots without a report: what inspected cars like them needed most often', () => {
+test('lots without a report: the middle of what is counted, and that of the others; what those cars needed most often', () => {
   // Twelve cars: tyres on nine, a bumper on six, a gearbox on two only, an oil leak on four.
-  const samples: RepairSample[] = Array.from({ length: TYPICAL_MIN }, (_, i) => ({
-    cls: 'A' as const,
-    age: 12,
-    cost: 5000,
-    fixes: [
-      ...(i < 9 ? [{ op: 'tyre' as const, cost: i < 8 ? 1350 : 2700 }] : []),
-      ...(i < 6 ? [{ op: 'bumper' as const, cost: 900 }] : []),
-      ...(i < 2 ? [{ op: 'gearbox' as const, cost: 3100 }] : []),
-      ...(i < 4 ? [{ op: 'oil_leak' as const, cost: 900 }] : []),
-    ],
-  }));
-  const r = typicalOf(typicalRepairs(samples), { ...SUNNY, year: 2014 }, 2026);
-  assert.deepEqual(r?.usual, [
-    { op: 'tyre', share: 0.75, cost: 1350 },
-    { op: 'oil_leak', share: 0.33, cost: 900 },
-    { op: 'bumper', share: 0.5, cost: 900, other: true },
+  const samples = times(TYPICAL_MIN, (i) =>
+    sample([...(i < 9 ? [sure('tyre', i < 8 ? 4 : 6)] : []), ...(i < 6 ? [sure('bumper')] : []), ...(i < 2 ? [sure('gearbox')] : []), ...(i < 4 ? [sure('oil_leak')] : [])]),
+  );
+  const r = typicalRepairs(samples)('A', 12)!;
+  assert.deepEqual(r.usual, [
+    { op: 'tyre', share: 0.75, cost: usual('tyre', 4) },
+    { op: 'oil_leak', share: 0.33, cost: usual('oil_leak') },
+    { op: 'bumper', share: 0.5, cost: usual('bumper'), other: true },
   ]);
-  assert.deepEqual(r?.lines, [], 'they are not its own repairs');
-  // Nothing known of what each car needed: the figure alone.
-  const bare = typicalOf(typicalRepairs(samples.map(({ fixes: _, ...s }) => s)), { ...SUNNY, year: 2014 }, 2026);
-  assert.equal(bare?.cost, 5000);
-  assert.equal(bare && 'usual' in bare, false);
+  assert.equal(r.other?.cost, round50(PRICES.bumper.A[1] / 2), 'half of them needed one');
+  assert.equal('other' in typicalRepairs(times(TYPICAL_MIN, () => sample([sure('tyre')])))('A', 12)!, false);
+  // None that often: the first two, so that an amount never comes without a word.
+  const rare = typicalRepairs(times(TYPICAL_MIN, (i) => sample([sure((['seat', 'ac', 'window', 'sunroof', 'audio', 'mats'] as const)[i % 6]!)])))('A', 12)!;
+  assert.deepEqual(rare.usual.map((u) => [u.op, u.share, u.other]), [
+    ['ac', 0.17, true],
+    ['audio', 0.17, true],
+  ]);
 });
 
-test('declared damage: each place a phrase names counts, both sides take two panels, heavy damage has no price', () => {
-  const car = { make: 'Nissan', model: 'Rogue', body: 'SUV' };
-  const qty = (damage: string[]) => Object.fromEntries(damageRepairs(damage, ['RUN & DRIVE'], car).repairs.lines.map((l) => [l.op, l.qty]));
-  // Front and rear: both bumpers, the lights at both ends.
-  const both = qty(['FRONT & REAR']);
-  assert.deepEqual(both.bumper_new, [2, 2]);
-  assert.deepEqual(both.panel_paint, [2, 4]);
+// ---------------------------------------------------------------- the damage a house declares
+
+const ROGUE = { make: 'Nissan', model: 'Rogue', body: 'SUV' };
+const declared = (damage: string[], state = ['RUN & DRIVE'], more: Parameters<typeof damageRepairs>[3] = {}) => damageRepairs(damage, state, ROGUE, more);
+const parts = (damage: string[], state?: string[]) => Object.fromEntries(declared(damage, state).repairs.lines.map((l) => [l.op, l.cost]));
+
+test('declared damage: the parts such a hit takes, each for how often it takes it', () => {
+  const front = declared(['Front End']).repairs;
+  assert.equal(front.basis, 'damage');
+  // The bumper goes with every front hit; the rest with some of them, and says so.
+  const bumper = front.lines.find((l) => l.op === 'bumper_new')!;
+  assert.deepEqual([bumper.cost, bumper.odds, bumper.said[0]?.words], [usual('bumper_new', 1, 'B'), undefined, 'Front End']);
+  const radiator = front.lines.find((l) => l.op === 'radiator')!;
+  assert.ok(radiator.odds! > 0 && radiator.odds! < 1);
+  assert.deepEqual([radiator.full, radiator.cost], [usual('radiator', 1, 'B'), round50(PRICES.radiator.B[1] * radiator.odds!)]);
+  for (const op of ['headlight', 'bonnet', 'fender'] as const) assert.ok(ops(front).includes(op), op);
+  // A front hit comes to what the body shops of the Emirates announce for a light one.
+  assert.ok(front.cost > 2_000 && front.cost < 8_000, String(front.cost));
+  assert.equal(front.cost, sum(front.lines.filter((l) => !l.other).map((l) => l.cost)));
+});
+
+test('declared damage: each place a phrase names counts, and both sides are two hits', () => {
+  assert.deepEqual(parts(['FRONT & REAR']), parts(['Front End', 'Rear End']));
+  const both = parts(['FRONT & REAR']);
+  assert.equal(both.bumper_new, usual('bumper_new', 2, 'B'));
   assert.ok(both.headlight && both.taillight);
-  assert.deepEqual(qty(['FRONT & REAR']), qty(['Front End', 'Rear End']));
-  // One side, then both.
-  assert.deepEqual(qty(['Left Side']).panel_paint, [1, 3]);
-  assert.deepEqual(qty(['Left & Right Side']).panel_paint, [2, 4]);
-  // Normal wear: nothing to repair. Damage all over: no price covers it.
-  assert.deepEqual(qty(['NORMAL WARE']), {});
-  const all = damageRepairs(['All Over'], [], car);
-  assert.deepEqual(all.heavy, ['All Over']);
-  assert.equal(all.repairs.cost, 0);
-  // A damaged side is dents and paint: told, not counted. At the front, the bumper and the lights are counted.
-  const side = damageRepairs(['Left Side'], [], car).repairs;
-  assert.deepEqual([side.cost, side.other?.cost, side.lines.map((l) => l.other)], [0, round50((PRICES.panel_paint.B[0] + PRICES.panel_paint.B[1] * 3) / 2), [true]]);
-  const front = damageRepairs(['Front End'], [], car).repairs;
-  assert.deepEqual(front.lines.map((l) => [l.op, l.other ?? false]), [
-    ['bumper_new', false],
-    ['headlight', false],
-    ['diagnosis', false],
-    ['cooling', false],
-    ['panel_paint', true],
+  // A corner of the front is no side.
+  assert.deepEqual(parts(['LEFT FRONT']), parts(['Front End']));
+  const [one, two] = [parts(['Left Side']), parts(['Left & Right Side'])];
+  assert.equal(two.panel_paint, usual('panel_paint', 3, 'B'));
+  assert.equal(one.panel_paint, usual('panel_paint', 1.5, 'B'));
+  assert.ok(two.door_new! > one.door_new!);
+  // Normal wear, or damage repaired already: nothing to repair.
+  assert.deepEqual([parts(['NORMAL WARE']), parts(['REPAIRED IN UAE'])], [{}, {}]);
+  assert.deepEqual(declared(['REPAIRED IN UAE']).repairs.noted.map((n) => n.why), ['past']);
+  // Words no rule knows are told, not priced.
+  assert.deepEqual(declared(['Something Else']).unknown, ['Something Else']);
+});
+
+test('declared damage: a car that no longer starts was hit hard', () => {
+  const [light, hard] = [declared(['Front End']), declared(['Front End'], ['NO START'])];
+  assert.ok(hard.repairs.cost > light.repairs.cost * 1.8);
+  for (const op of ['airbag', 'chassis', 'start'] as const) assert.deepEqual([ops(light.repairs).includes(op), ops(hard.repairs).includes(op)], [false, true], op);
+  assert.deepEqual([light.drives, hard.drives, hard.repairs.risks], [true, false, ['no_start']]);
+  // So was one its house gives up as a total loss.
+  assert.ok(ops(declared(['Front End'], [], { severe: true }).repairs).includes('airbag'));
+  assert.deepEqual([...declared(['Water/Flood'], ['NO START']).repairs.risks].sort(), ['flood', 'no_start']);
+  assert.ok(ops(declared(['Water/Flood']).repairs).includes('flood'));
+});
+
+test('declared damage: a car hit all over is priced, and more than what shows; a fire has no price', () => {
+  const all = declared(['All Over']);
+  assert.deepEqual([all.wreck, all.heavy], [true, []]);
+  assert.ok(all.repairs.cost > declared(['Front End', 'Rear End']).repairs.cost);
+  assert.equal(declared(['Rollover']).wreck, true);
+  assert.equal(declared(['Front End']).wreck, false);
+  for (const words of ['Burn', 'Burn - Engine', 'Stripped', 'ONLY FOR SCRAP', 'Missing/Altered VIN', 'Biohazard/Chemical']) assert.deepEqual(declared([words]).heavy, [words]);
+});
+
+test('declared damage, and what inspected cars of that age need besides', () => {
+  // Every inspected car needed tyres, half of them a front bumper besides, and a seat.
+  const typical = typicalRepairs(times(TYPICAL_MIN, (i) => sample([sure('tyre', 2), sure('seat'), ...(i % 2 ? [sure('bumper_new')] : [])], { cls: 'B' })));
+  const own = declared(['Front End']).repairs;
+  const r = withUsual(own, typical, { year: 2014 }, 2026, true)!;
+  // The bumper of the front hit is not counted again.
+  assert.equal(r.cost, own.cost + usual('tyre', 2, 'B'));
+  assert.equal(r.other?.cost, (own.other?.cost ?? 0) + usual('seat', 1, 'B'));
+  assert.deepEqual(r.parts, { own: { cost: own.cost, other: own.other?.cost ?? 0 }, usual: { cost: usual('tyre', 2, 'B'), other: usual('seat', 1, 'B') } });
+  assert.deepEqual([r.basis, r.of, r.usual?.map((u) => u.op)], ['damage', TYPICAL_MIN, ['tyre', 'seat']]);
+  assert.ok(r.low < r.cost && r.cost < r.high);
+  // Nothing declared but wear: the usual repairs alone, said so. A missing key is known of the car, and yet no damage.
+  const worn = withUsual(declared(['NORMAL WEAR']).repairs, typical, { year: 2014 }, 2026, true)!;
+  assert.deepEqual([worn.basis, worn.parts, worn.lines], ['typical', undefined, []]);
+  const key = withUsual(declared([], [], { noKey: true }).repairs, typical, { year: 2014 }, 2026, false)!;
+  assert.deepEqual([key.basis, key.parts?.own.cost, ops(key)], ['typical', usual('key', 1, 'B'), ['key']]);
+  // No inspected car to tell the usual needs: what is known alone, or nothing.
+  const none = typicalRepairs([]);
+  assert.equal(withUsual(own, none, { year: 2014 }, 2026, true), own);
+  assert.equal(withUsual(declared([]).repairs, none, { year: 2014 }, 2026, true), null);
+});
+
+test('a total loss: half of the value at least, or all the car is known to need when that is more', () => {
+  const known = declared(['All Over'], [], { severe: true }).repairs;
+  const all = known.cost + (known.other?.cost ?? 0);
+  const half = totalLoss(known, 200_000)!;
+  assert.deepEqual([half.totalled, half.cost, half.low, half.other], ['half', 100_000, 100_000, undefined]);
+  assert.deepEqual(half.lines, known.lines, 'its parts are told all the same');
+  // A cheap car: its parts come to more than half of it. One without a value: what is known of it.
+  for (const value of [10_000, null]) {
+    const least = totalLoss(known, value)!;
+    assert.deepEqual([least.totalled, least.cost, least.other], ['least', all, undefined]);
+  }
+  assert.equal(totalLoss(declared([]).repairs, null), null);
+});
+
+test('the repairs add up by part of the car, the dearest part first, and in it the dearest repair', () => {
+  const line = (op: RepairOp, cost: number) => ({ op, cost });
+  const rows = byFamily([line('tyre', 900), line('headlight', 500), line('bonnet', 700), line('bumper_new', 1300), line('radiator', 400)]);
+  assert.deepEqual(rows.map((r) => [r.family, r.cost, r.lines.map((l) => l.op)]), [
+    ['body', 2000, ['bumper_new', 'bonnet']],
+    ['wheels', 900, ['tyre']],
+    ['glass', 500, ['headlight']],
+    ['engine', 400, ['radiator']],
   ]);
-  // A flood is a risk, and an engine that does not start too.
-  assert.deepEqual(damageRepairs(['Water/Flood'], ['NO START'], car).repairs.risks.sort(), ['flood', 'no_start']);
+  assert.deepEqual([familyOf('airbag'), isRepairOp('airbag'), isRepairOp('something_new')], ['safety', true, false]);
 });

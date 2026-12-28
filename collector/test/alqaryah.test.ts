@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqPhotoIn, aqPhotoOdd, aqRoomsOf, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
 import { indexListings } from '../src/compare.ts';
+import { TYPICAL_MIN, typicalRepairs, type RepairSample } from '../src/repairs.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { aqPhotoName } from '../src/sheets.ts';
 import { nameOf } from '../src/sent.ts';
@@ -197,14 +198,22 @@ test('its price, its sale and its costs', () => {
 });
 
 test('its repairs come from the damage its page declares; a card does not know it', () => {
+  // Nothing declared, and no inspected car to tell what one of its age needs: nothing to say.
   const none = view(car());
-  assert.deepEqual([none.repairs?.basis, none.repairs?.cost, none.defects, none.flags], ['damage', 0, [], []]);
+  assert.deepEqual([none.repairs, none.defects, none.flags], [null, [], []]);
   assert.ok(none.detailsAt);
   const front = view(car({ damage: ['Front End'] }));
   assert.equal(front.repairs?.basis, 'damage');
   assert.ok(front.repairs!.cost > 0);
   assert.deepEqual(front.flags, ['accident']);
   assert.deepEqual(front.declared, { damage: ['Front End'], state: [] });
+  // With them: their usual repairs, added to those of its damage.
+  const samples: RepairSample[] = Array.from({ length: TYPICAL_MIN }, () => ({ cls: 'A', age: 6, drives: true, needs: [{ op: 'tyre', units: 2, sure: true }] }));
+  const usual = { ...book, typical: typicalRepairs(samples) };
+  const [worn, hit] = [car(), car({ damage: ['Front End'] })].map((c) => aqLotView(c, index, usual, new Date(NOW))!);
+  assert.deepEqual([worn!.repairs?.basis, hit!.repairs?.basis], ['typical', 'damage']);
+  assert.ok(worn!.repairs!.cost > 0);
+  assert.equal(hit!.repairs?.cost, front.repairs!.cost + worn!.repairs!.cost);
   // Repaired already: nothing left to count, but part of its history.
   for (const said of ['FRONT REPAIRED', 'REPAIRED IN UAE']) {
     const past = view(car({ damage: [said] }));

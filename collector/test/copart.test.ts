@@ -163,7 +163,7 @@ test('a used car: valued and priced as at the other houses', () => {
   const l = view(used());
   assert.deepEqual([l.house, l.id, l.title, l.km, l.city, l.price, l.endsAt, l.url], ['cp', 12345678, '2020 Toyota Corolla', 80_000, 'dubai', 9_000, MON, cpPageOf(12345678)]);
   assert.deepEqual([l.flags, l.defects, l.vat, l.keys, l.deposit, l.report], [[], [], false, 'Yes', null, null]);
-  assert.deepEqual([l.repairs?.basis, l.repairs?.cost, l.repairs?.totalled], ['damage', 0, undefined]);
+  assert.equal(l.repairs, null, 'nothing declared, and no inspected car to tell what one of its age needs');
   assert.deepEqual([l.resale.value, l.resale.conf, l.resale.notes?.includes('totalled')], [50_000, 'high', false]);
   assert.deepEqual(l.sale, { id: 20270118, at: MON, endsAt: null, branch: l.yard, run: null, cars: null, start: null, prebid: 9_000 });
   assert.deepEqual(l.declared, { damage: [], state: ['Run and Drive'] });
@@ -211,9 +211,15 @@ test('the repairs of a total loss: never less than its declared damage takes', (
   assert.equal(declared.other?.cost, 1_000, 'left as it was');
 });
 
-test('damage no price covers, and a car sold for its parts: no value', () => {
+test('a car hit all over is priced; damage no price covers, and a car sold for its parts: no value', () => {
   const all = view(car({ damage: ['ALL OVER'] }));
-  assert.deepEqual([all.defects, all.resale.value, all.resale.none, all.flags], [['ALL OVER'], null, 'not_comparable', ['accident']]);
+  assert.deepEqual([all.defects, all.resale.value, all.flags, all.repairs?.totalled], [[], 50_000, ['totalled'], 'half']);
+  // The same of a used car: its value is no firm one either, and at least half of it goes into its repairs.
+  const used_ = view(used({ damage: ['ALL OVER'] }));
+  assert.deepEqual([used_.flags, used_.resale.conf, used_.resale.notes?.includes('wreck'), used_.repairs?.totalled], [['accident', 'wreck'], 'low', true, 'half']);
+  const burnt = view(car({ damage: ['BURN'], state: ['NO START'] }));
+  assert.deepEqual([burnt.defects, burnt.resale.value, burnt.resale.none, burnt.flags], [['BURN'], null, 'not_comparable', []]);
+  assert.deepEqual([burnt.repairs?.cost, burnt.repairs?.lines, burnt.repairs?.risks, burnt.repairs?.totalled], [0, [], ['no_start'], undefined], 'nothing counted, and what is known said');
   for (const note of ['SCRAP', 'EXPORT ONLY', 'PARTS ONLY', 'NO TITLE']) {
     const l = view(car({ note }));
     assert.deepEqual([l.flags, l.resale.value, l.resale.none, l.repairs?.totalled], [['salvage'], null, 'not_comparable', undefined], note);

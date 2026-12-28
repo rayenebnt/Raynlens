@@ -94,8 +94,8 @@ export function createFeed(
   const readRecent = (open?: LotRow[]) => recentOf(store, new Date(now()), undefined, open);
   let recent = readRecent();
   // The inspection reports read, and what inspected cars need, for the lots without one.
-  const readBook = () => repairBookOf(store.reports(), store.reportedLots());
-  let book = readBook();
+  let book = repairBookOf(store.reports(), store.reportedLots());
+  const readBook = () => repairBookOf(store.reports(), store.reportedLots(), book);
   let bookStale = false;
   let counts = { open: 0, withDetails: 0 };
   const lots = new Map<string, SnapshotLot>();
@@ -135,7 +135,7 @@ export function createFeed(
    */
   function mhViews(): SnapshotLot[] {
     const at = Date.parse(now());
-    return mhShownLots(store, index, at).map(({ car, view }) => ({
+    return mhShownLots(store, index, book, at).map(({ car, view }) => ({
       ...withRecent(view, recent),
       photo: mhPhotoOf(car),
       status: hallStatus(view, at),
@@ -487,7 +487,7 @@ export function createFeed(
       const at = new Date(now());
       return cars.flatMap((c) => {
         const v = cpLotView(c, index, book, at);
-        return v ? [{ ...(v.flags.includes('totalled') ? v : withRecent(v, recent)), photo: null, status: 'open' as const }] : [];
+        return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
       });
     },
 

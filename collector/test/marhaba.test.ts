@@ -641,7 +641,7 @@ test('a car back in a later sale is read before it, and keeps the earlier one as
 async function shownAt(store: ReturnType<typeof openStore>, when: string) {
   const { mhShownLots } = await import('../src/view.ts');
   const { indexListings } = await import('../src/compare.ts');
-  return mhShownLots(store, indexListings([]), Date.parse(when)).map(({ view }) => view);
+  return mhShownLots(store, indexListings([]), undefined, Date.parse(when)).map(({ view }) => view);
 }
 const ROGUE = '2016-nissan-rogue-12345';
 const CAMRY = '2014-toyota-camry-23456';
@@ -683,8 +683,8 @@ test('a car the sitemap does not name yet is read before its sale; one added onc
     assert.deepEqual(
       [12345, 12346].map((id) => repairsOf(id)?.lines.find((l) => l.op === 'panel_paint')?.said.map((x) => [x.code, x.words])),
       [
-        [['damage', 'Front End'], ['damage', 'Minor Dent/Scratches']],
-        [['damage', 'Front End'], ['usual', 'Minor Dent/Scratches']],
+        [['damage', 'Minor Dent/Scratches']],
+        [['usual', 'Minor Dent/Scratches']],
       ],
     );
 
@@ -1048,7 +1048,7 @@ test('a car back in a sale says how far the bids went in the hall before, and wh
     assert.ok(car);
     store.saveMhCar(car, null, at);
   };
-  const passes = (now: string) => mhShownLots(store, indexListings([]), Date.parse(now)).map(({ view }) => view.sale?.passes ?? []);
+  const passes = (now: string) => mhShownLots(store, indexListings([]), undefined, Date.parse(now)).map(({ view }) => view.sale?.passes ?? []);
   const DAYS: [number, string][] = [
     [1870, '2026-12-16T14:45:00.000Z'],
     [1874, '2026-12-18T14:45:00.000Z'],
@@ -1097,7 +1097,7 @@ test('a car stays on the site through its sale, then 30 days with its sale over,
     store.saveMhList([{ id: 12345, permalink: rogue.permalink, saleDay: '2026-12-18' }, { id: 23456, permalink: camry.permalink, saleDay: '2026-12-18' }], '2026-12-18T10:00:00.000Z', true);
     // The Camry is withdrawn before its sale: its page is gone.
     store.mhCarGone(23456, '2026-12-18T12:00:00.000Z');
-    const shown = (iso: string) => mhShownLots(store, index, at(iso)).map(({ view }) => [view.id, view.sale?.left ?? null]);
+    const shown = (iso: string) => mhShownLots(store, index, undefined, at(iso)).map(({ view }) => [view.id, view.sale?.left ?? null]);
 
     assert.deepEqual(shown('2026-12-18T13:00:00.000Z'), [[12345, null]], 'before the sale');
     assert.deepEqual(shown('2026-12-18T20:30:00.000Z'), [[12345, null]], 'half past midnight in Dubai: the sale goes on, the car stays');
@@ -1109,12 +1109,12 @@ test('a car stays on the site through its sale, then 30 days with its sale over,
     assert.deepEqual(shown('2027-01-18T01:00:00.000Z'), [], 'and no longer after');
 
     // The sales the site lists: those to come and under way, whatever the day in Dubai.
-    const lots = mhShownLots(store, index, at('2026-12-18T20:30:00.000Z')).map(({ view }) => view);
+    const lots = mhShownLots(store, index, undefined, at('2026-12-18T20:30:00.000Z')).map(({ view }) => view);
     const during = hallSalesOf(store.mhSales(), lots, null, at('2026-12-18T20:30:00.000Z'));
     assert.deepEqual([during.sales.map((s) => s.id), during.cars], [[1874], 1]);
-    const late = hallSalesOf(store.mhSales(), mhShownLots(store, index, at('2026-12-18T23:30:00.000Z')).map(({ view }) => view), null, at('2026-12-18T23:30:00.000Z'));
+    const late = hallSalesOf(store.mhSales(), mhShownLots(store, index, undefined, at('2026-12-18T23:30:00.000Z')).map(({ view }) => view), null, at('2026-12-18T23:30:00.000Z'));
     assert.deepEqual([late.sales.map((s) => s.id), late.cars], [[1874], 1], 'past its announced end, while it may run on');
-    const after = hallSalesOf(store.mhSales(), mhShownLots(store, index, at('2026-12-19T10:00:00.000Z')).map(({ view }) => view), null, at('2026-12-19T10:00:00.000Z'));
+    const after = hallSalesOf(store.mhSales(), mhShownLots(store, index, undefined, at('2026-12-19T10:00:00.000Z')).map(({ view }) => view), null, at('2026-12-19T10:00:00.000Z'));
     assert.deepEqual([after.sales.map((s) => s.id), after.cars], [[], 0], 'a sale over is not listed, nor its cars counted');
   } finally {
     store.close();
@@ -1145,7 +1145,7 @@ test('a sale’s run list, linked from the join page, gives its cars their run n
   ]);
   const files = (file: string, pdf: Uint8Array) => ({ [`${B}/auctions/live/join`]: join(file), [`https://cdn.marhabaauctions.com/uploads/auction/${file}`]: pdf });
   const index = indexListings([]);
-  const runs = () => mhShownLots(store, index, Date.parse('2026-12-18T10:00:00.000Z')).map(({ view }) => [view.id, view.sale?.run ?? null]);
+  const runs = () => mhShownLots(store, index, undefined, Date.parse('2026-12-18T10:00:00.000Z')).map(({ view }) => [view.id, view.sale?.run ?? null]);
   try {
     const first = await readAt(store, { cars, list, sales: SALES, files: files('Run1874.pdf', tonight) }, '2026-12-18T09:00:00.000Z');
     assert.equal(first.res.runLists, 1);
@@ -1227,7 +1227,7 @@ test('a sale held in Oman is left aside with its cars, until they come back in a
   const inRials = runListPdf('Auction List Friday December 18th - 7:00 PM', [[1, 2016, 'NISSAN', 'ROGUE', 'WHITE', '000002', 'OMR 1,250']]);
   let store = openStore(db);
   const look = (iso: string) => {
-    const lots = mhShownLots(store, index, Date.parse(iso)).map(({ view }) => view);
+    const lots = mhShownLots(store, index, undefined, Date.parse(iso)).map(({ view }) => view);
     return { cars: lots.length, passes: lots.map((l) => l.sale?.passes?.length ?? 0), sales: hallSalesOf(store.mhSales(), lots, null, Date.parse(iso)).sales.map((s) => s.id) };
   };
   try {
@@ -1260,7 +1260,7 @@ test('a sale held in Oman is left aside with its cars, until they come back in a
     const back = { cars: cars(1875, '2026-12-20', { bid_starting: 14500 }), list: list('2026-12-20'), sales: { ...quiet.sales, 1875: uae } };
     await readAt(store, back, '2026-12-19T12:00:00.000Z');
     assert.deepEqual(look('2026-12-19T12:30:00.000Z'), { cars: 6, passes: [0, 0, 0, 0, 0, 0], sales: [1875] });
-    assert.equal(mhShownLots(store, index, Date.parse('2026-12-19T12:30:00.000Z')).find(({ view }) => view.url.endsWith(rogue))?.view.price, 14500);
+    assert.equal(mhShownLots(store, index, undefined, Date.parse('2026-12-19T12:30:00.000Z')).find(({ view }) => view.url.endsWith(rogue))?.view.price, 14500);
   } finally {
     store.close();
     rmSync(dir, { recursive: true, force: true });
@@ -1275,7 +1275,7 @@ test('the price a car had in rials, in a sale known by its cars only, is not tol
   const { join } = await import('node:path');
   const dir = mkdtempSync(join(tmpdir(), 'mh-oman-'));
   let store = openStore(join(dir, 'a.db'));
-  const passes = () => mhShownLots(store, indexListings([]), Date.parse('2026-12-18T12:00:00.000Z')).map(({ view }) => view.sale?.passes ?? []);
+  const passes = () => mhShownLots(store, indexListings([]), undefined, Date.parse('2026-12-18T12:00:00.000Z')).map(({ view }) => view.sale?.passes ?? []);
   try {
     // Offered in rials on the 10th, in a sale whose page was never read; then in a sale in the UAE, its step left as it was.
     const at = (sale: number, day: string, start: number) => {
@@ -1309,7 +1309,7 @@ test('a car seen in the hall during its sale: its place on the block, when it ca
     assert.ok(rogue && camry);
     for (const c of [rogue, camry]) store.saveMhCar(c, null, T);
     const seen = () => {
-      const lots = mhShownLots(store, index, Date.parse('2026-12-18T15:20:00.000Z')).map(({ view }) => view);
+      const lots = mhShownLots(store, index, undefined, Date.parse('2026-12-18T15:20:00.000Z')).map(({ view }) => view);
       return lots.map(({ id, sale }) => [id, sale?.run, sale?.up ?? null, sale?.done ?? null, sale?.bid ?? null, sale?.green ?? null, sale?.greenBid ?? null]).sort();
     };
     store.saveHallCars('mh', [{ sale: 1874, car: 12345, run: 9, up: '2026-12-18T15:10:00.000Z', done: null, bid: 14_500, green: false, greenBid: null, lane: null }], '2026-12-18T15:10:05.000Z');

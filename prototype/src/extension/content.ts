@@ -1026,6 +1026,9 @@ function badgeUsual(id: string, usual: Usual, bid: number): string {
   );
 }
 
+/** « ≈ » before its repairs: no inspector saw the car (lib/car.ts isRough). */
+const aboutRep = (lot: LiteLot) => (lot.repairsFrom !== 'report' || lot.totalled ? '\u2248\u00a0' : '');
+
 /** « ≈ » before a max bid that is a forecast, as in the site's lists; for a car of Al Qaryah or PLC Auction whose card does not
  *  show its damage: typical repairs are counted, until its page is opened; and for a car sold as a total loss. */
 const aboutMax = (lot: LiteLot) => (lot.fc || lot.totalled || (ASKS && lot.repairsFrom === 'typical') ? '\u2248\u00a0' : '');
@@ -1039,7 +1042,7 @@ function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
     const all = lot && lot.repairs !== null && !lot.heavy ? lot : null;
     const others = all?.repairs === 0 && all.others !== undefined;
     const fix = others ? (all.others ?? null) : (all?.repairs ?? null);
-    const usually = lot?.repairsFrom === 'typical' ? '\u2248\u00a0' : '';
+    const usually = lot ? aboutRep(lot) : '';
     const said = [`Raynlens · ${wordOf(lot, word)}`, fix === null ? '' : `${t(others ? 'rp.others' : 'fee.repairs')} ${usually}${f.aed(fix)}`]
       .filter(Boolean)
       .join(' · ');
@@ -1271,10 +1274,11 @@ function costFigHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | nu
   const hide = hider(locked);
   const p = priceOfBox(lot, m, onPage);
   const o = outlayAt({ ...terms, repairs: lot.repairs }, p.price);
-  // The repairs: from the inspection report, the damage declared, typical of inspected cars like it (≈), or a share of the value of a
-  // car sold as a total loss (≈). Heavy damage has no price: they are then left out, and the figure says why.
+  // The repairs: from the inspection report; without one, from the damage declared and what cars of its age usually need (≈); or a share
+  // of the value of a car sold as a total loss or hit all over (≈). Heavy damage has no price: they are then left out, and the figure
+  // says why.
   const from = lot.repairs !== null && !lot.heavy ? lot.repairsFrom : null;
-  const about = from === 'typical' || lot.totalled ? '\u2248\u00a0' : '';
+  const about = from ? aboutRep(lot) : '';
   const priceText = p.none ? esc(t('tc.toAdd')) : p.paid ? hide(f.aed(p.price)) : esc(f.aed(p.price));
   const total = hide(about + f.aed(o.total)) + (p.none ? `<small class="fig__plus">${esc(t(lot.fixed ? 'pl.plus' : 'tc.plusPrice'))}</small>` : '');
   const part = (cls: string, name: string, value: string) => `<li class="${cls}"><span>${esc(name)}</span><b class="num">${value}</b></li>`;

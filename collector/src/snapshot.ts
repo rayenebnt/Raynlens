@@ -51,7 +51,7 @@ const rows = viewed.map((x) => x.row);
 // Marhaba: the cars of its sales to come and under way, and for a while those whose sale is over (mhShownLots).
 const now = Date.now();
 const mhSales = store.mhSales();
-const mhViewed = mhShownLots(store, index, now);
+const mhViewed = mhShownLots(store, index, book, now);
 // Al Wataneya: the cars on offer, and for a while those whose offers closed (awShownLots).
 const awViewed = awShownLots(store, index, book, now);
 // Al Qaryah: the cars the extension read, whose sale is known (aqShownLots).

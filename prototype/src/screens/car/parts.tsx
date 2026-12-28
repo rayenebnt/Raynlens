@@ -27,7 +27,6 @@ import {
   kmWhyOf,
   maxBidOf,
   onSite,
-  repairGroups,
   TENDER_DAYS,
   SAID_ABOVE,
   judgedIn,
@@ -47,12 +46,10 @@ import {
 } from '../../lib/data';
 import { TARGET_MARGIN, costLines, outlayAt, usdOf, type CostKey } from '../../lib/money';
 import { useDetails, usePageOf } from '../../lib/details';
-import { siteWord, untranslated } from '../../lib/ea';
 import { cx, isPro, METHOD_HREF, SALE_HREF, useApp } from '../../lib/app';
 import { useLive } from '../../lib/live';
 import type { Fmt, Lang, T } from '../../lib/i18n';
-import type { RepairLine } from '../../lib/snapshot';
-import { approx, BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, OutcomeIcon, SpecsTag, WayTags } from '../../components/bits';
+import { approx, BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, Icon, Out, OutcomeIcon, SpecsTag, WayTags } from '../../components/bits';
 import { HallLight } from '../HallLight';
 import { pauseShort, resumeText } from '../HallPause';
 import { PriceAmount } from '../list/model';
@@ -64,7 +61,9 @@ import { JoinHall } from '../../components/JoinHall';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from '../../components/average';
+import { RepairsBlock } from './repairs';
 import { Unlock } from './Unlock';
+import { heavyWords, SiteWord } from './words';
 import {
   againText,
   bandName,
@@ -170,16 +169,6 @@ export function HouseStrip({ car }: { car: Car }) {
         <Icon name="ext" size={14} />
       </a>
     </div>
-  );
-}
-
-/** A link that opens on the other site, in a new tab. Without its address yet (lib/details.ts usePageOf), it is no link. */
-export function Out({ href, className, children }: { href: string | undefined; className?: string; children: ReactNode }) {
-  return (
-    <a className={className} href={href} target="_blank" rel="noopener noreferrer">
-      {children}
-      <Icon name="ext" size={14} />
-    </a>
   );
 }
 
@@ -601,12 +590,6 @@ function WithDetails({ car, children }: { car: Car; children: (d: CarDetails) =>
   );
 }
 
-/** The heavy damage a house declares, in the reader's language: "All Over, Burn". */
-export const heavyWords = (car: Car, lang: Lang) =>
-  heavyOf(car)
-    .map((w) => siteWord(lang, w))
-    .join(', ');
-
 /** The price the total cost and the profit are counted at, and the words that say which it is. */
 export function priceOfCost(car: Car) {
   const early = isEarly(car);
@@ -755,7 +738,7 @@ export function ProfitFig({ car }: { car: Valued }) {
 export function ValueFrom({ car, more }: { car: Valued; more: boolean }) {
   const { t, f } = useApp();
   const low = car.conf === 'low';
-  const said = car.valueNotes.some((n) => n === 'totalled' || n === 'flood' || n === 'no_start');
+  const said = car.valueNotes.some((n) => n === 'totalled' || n === 'wreck' || n === 'flood' || n === 'no_start');
   const why = !low
     ? ''
     : !said && car.forecast
@@ -1076,9 +1059,10 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'km':
       return t('w.km.d', { km: car.km !== null ? f.km(car.km) : '' });
     case 'conf':
-      // What made the confidence low: a total loss, a forecast, an average price, two identical cars only, its mileage, or the car
+      // What made the confidence low: a total loss, a car hit all over, a forecast, an average price, two identical cars only, its mileage, or the car
       // itself.
       if (car.valueNotes.includes('totalled')) return t('w.conf.totalled');
+      if (car.valueNotes.includes('wreck')) return t('w.conf.wreck');
       return car.valueNotes.includes('flood') || car.valueNotes.includes('no_start')
         ? t(declares(car) ? 'w.conf.declared' : 'w.conf.report', { house: houseShort(car.house, t) })
         : car.forecast
@@ -1097,6 +1081,7 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'asImport':
     case 'repaired':
     case 'totalled':
+    case 'wreck':
       return t(`w.${w.key}.d`, { house: houseShort(car.house, t) });
     case 'flood':
       return declares(car) ? t('w.flood.said', { house: houseShort(car.house, t) }) : t('w.flood.d');
@@ -1182,12 +1167,6 @@ export function Details({ car }: { car: Car }) {
       <WithDetails car={car}>{(d) => <Facts car={car} d={d} />}</WithDetails>
     </Fold>
   );
-}
-
-/** A word of the lot page in the reader's language; in its own direction run when it stays in English. */
-export function SiteWord({ lang, value }: { lang: Lang; value: string }) {
-  const shown = siteWord(lang, value);
-  return untranslated(lang, value) ? <bdi lang="en">{shown}</bdi> : <>{shown}</>;
 }
 
 /** The car's facts as the lot page gives them, with its notes, defects, features and sale conditions. */
@@ -1583,214 +1562,6 @@ function CostsOnly({ car, d }: { car: Car; d: CarDetails }) {
         </div>
       </div>
     </>
-  );
-}
-
-// ---------------------------------------------------------------- repairs
-
-const qtyOf = ([lo, hi]: [number, number]) => (hi <= 1 ? '' : lo === hi ? `×${hi}` : `×${lo}–${hi}`);
-/** The worst case each repair to check stands for; the others depend on the cause. */
-const WORST: ReadonlySet<string> = new Set(['engine', 'gearbox', 'ac', 'cooling', 'head_gasket', 'brakes']);
-
-/** The inspector's words, in English as the report writes them, after the item they are about. */
-function Said({ code, item, words }: { code?: string; item: string; words: string }) {
-  const { t, lang } = useApp();
-  if (!words) return null;
-  // What the house declares (Marhaba), or what its cars usually have when a list does not say: our label in the reader's
-  // language, the house's words translated when known.
-  if (code === 'damage' || code === 'state' || code === 'usual')
-    return (
-      <span className="said">
-        <b>{t(`rp.said.${code}`)}</b> <SiteWord lang={lang} value={words} />
-      </span>
-    );
-  return (
-    <span className="said" lang="en" dir="ltr">
-      {item && <b>{item}</b>} {words}
-    </span>
-  );
-}
-
-function SaidAll({ said }: { said: { code: string; item: string; words: string }[] }) {
-  return (
-    <>
-      {said.map((x, i) => (
-        <Said key={`${x.code}-${i}`} code={x.code} item={x.item} words={x.words} />
-      ))}
-    </>
-  );
-}
-
-/** Repairs in a table, one by one: what the report says of each, its range, and what is counted for it. A point to check has
- *  no price of its own, only how dear it may be. `caption` names the table for a screen reader; `last` heads the prices. */
-function RepairRows({ lines, caption, last }: { lines: RepairLine[]; caption: string; last?: string }) {
-  const { t, f } = useApp();
-  return (
-    <table className="tbl tbl--rep">
-      <caption className="sr">{caption}</caption>
-      {last && (
-        <thead>
-          <tr>
-            <th scope="col">{t('rp.th.repair')}</th>
-            <th scope="col">{t('rp.th.report')}</th>
-            <th scope="col" className="ta-e">
-              {t('rp.th.range')}
-            </th>
-            <th scope="col" className="ta-e">
-              {last}
-            </th>
-          </tr>
-        </thead>
-      )}
-      <tbody>
-        {lines.map((l) => {
-          const fix = l.kind === 'fix';
-          return (
-            <tr key={`${l.op}-${l.kind}`}>
-              <td className="r-name">
-                <b>{t(`rp.op.${l.op}`)}</b> {fix && qtyOf(l.qty) && <span className="num muted">{qtyOf(l.qty)}</span>}
-                {!fix && <small>{WORST.has(l.op) ? t(`rp.worst.${l.op as 'engine'}`) : t('rp.byCause')}</small>}
-              </td>
-              <td className="r-said">{l.op === 'diagnosis' ? <span className="muted">{t('rp.diagWhy')}</span> : <SaidAll said={l.said} />}</td>
-              <td className="r-range num ta-e" data-label={t('rp.th.range')}>
-                {fix ? (
-                  <>
-                    <Hide>{f.aed(l.low)}</Hide> – <Hide>{f.aed(l.high)}</Hide>
-                  </>
-                ) : l.high > 0 ? (
-                  <Tpl text={t('rp.upTo', { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(l.high)}</Hide> }} />
-                ) : (
-                  t('rp.byCause')
-                )}
-              </td>
-              <td className={cx('r-cost num ta-e', !fix && 'muted')}>{fix ? <Hide>{f.aed(l.cost)}</Hide> : '—'}</td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
-/**
- * What the car needs repaired, in two groups. First what it takes to pass the vehicle test, which its costs count: each repair
- * of its inspection report with the inspector's words and its price for its class, then what is to check. Then the others,
- * told and not counted; and the remarks that call for no repair. Without a report: the typical repairs of inspected cars like
- * it. Of a car sold as a total loss: half of its value, or what its declared damage takes when it is more (collector's
- * repairs.ts totalLoss), and that damage.
- */
-function RepairsBlock({ car, d }: { car: Car; d: CarDetails }) {
-  const { t, f, lang } = useApp();
-  const house = houseShort(car.house, t);
-  const r = d.repairs;
-  // Of a car sold as a total loss, every repair its declared damage takes counts, in one list.
-  const { test, others } = r?.totalled ? { test: r.lines, others: [] } : repairGroups(r?.lines ?? []);
-  const fixes = test.filter((l) => l.kind === 'fix');
-  const toCheck = test.filter((l) => l.kind === 'check');
-  const about = isRough(r) ? '≈ ' : '';
-  let how: ReactNode;
-  if (!r) how = t('rp.unknown');
-  else if (r.totalled) how = t(r.totalled === 'half' ? 'rp.half' : 'rp.least', { house });
-  else if (r.basis === 'damage') {
-    const n = fixes.filter((l) => l.op !== 'diagnosis').length;
-    how = heavyOf(car).length ? (
-      t('rp.damageHeavy', { words: heavyWords(car, lang), house })
-    ) : !test.length ? (
-      t(others.length ? 'rp.damageTest0' : 'rp.damageNone', { house })
-    ) : (
-      <Tpl
-        text={t(n === 1 ? 'rp.damageOne' : 'rp.damage', { n, house, low: '{low}', high: '{high}' })}
-        parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }}
-      />
-    );
-  } else if (r.basis === 'typical')
-    how = <Tpl text={t('rp.typical', { n: r.of ?? 0, low: '{low}', high: '{high}' })} parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }} />;
-  else {
-    const date = r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—';
-    const n = fixes.filter((l) => l.op !== 'diagnosis').length;
-    how = !test.length ? (
-      t(others.length ? 'rp.howTest0' : 'rp.howNone', { date })
-    ) : (
-      <Tpl
-        text={t(n === 1 ? 'rp.howOne' : 'rp.how', { date, n, low: '{low}', high: '{high}' })}
-        parts={{ low: <Hide>{f.aed(r.low)}</Hide>, high: <Hide>{f.aed(r.high)}</Hide> }}
-      />
-    );
-  }
-  return (
-    <div className="blk rep" id="repairs">
-      <div className="blk__head">
-        <h3 className="lbl" id="rp-title" tabIndex={-1}>
-          {t(r?.other ? 'run.reps' : 'rp.title')}
-        </h3>
-        <b className="blk__v num">{r ? <Hide>{about + f.aed(r.cost)}</Hide> : '—'}</b>
-      </div>
-      <p className="blk__how">{how}</p>
-      {r && r.risks.some((k) => k !== 'no_engine') && (
-        <ul className="vnotes">
-          {r.risks
-            .filter((k) => k !== 'no_engine')
-            .map((k) => (
-              <li key={k}>{t(`rp.risk.${k}`)}</li>
-            ))}
-        </ul>
-      )}
-      {fixes.length > 0 && (
-        <RepairRows lines={fixes} caption={r?.totalled ? t('rp.declared', { house }) : t('rp.test')} last={t(r?.totalled === 'half' ? 'rp.th.price' : 'rp.th.counted')} />
-      )}
-      {toCheck.length > 0 && (
-        <>
-          <h4 className="lbl rep__sub">{t('rp.check')}</h4>
-          <p className="blk__how">{t('rp.checkD')}</p>
-          <RepairRows lines={toCheck} caption={t('rp.check')} />
-        </>
-      )}
-      {r?.other && !heavyOf(car).length && (
-        <section className="rep__others" aria-labelledby="rp-others">
-          <div className="blk__head">
-            <h4 className="lbl" id="rp-others">
-              {t('rp.others')}
-            </h4>
-            <b className="blk__v num">
-              <Hide>{about + f.aed(r.other.cost)}</Hide>
-            </b>
-          </div>
-          <p className="blk__how">
-            {r.basis === 'typical' && (
-              <>
-                <Tpl
-                  text={t('rp.othersTyp', { low: '{low}', high: '{high}' })}
-                  parts={{ low: <Hide>{f.aed(r.other.low)}</Hide>, high: <Hide>{f.aed(r.other.high)}</Hide> }}
-                />{' '}
-              </>
-            )}
-            {t('rp.othersD')}
-          </p>
-          {others.length > 0 && <RepairRows lines={others} caption={t('rp.others')} last={t('rp.th.price')} />}
-        </section>
-      )}
-      {r && r.noted.length > 0 && (
-        <details className="rep__noted">
-          <summary>{r.noted.length === 1 ? t('rp.notedOne') : t('rp.noted', { n: r.noted.length })}</summary>
-          <ul>
-            {r.noted.map((n, i) => (
-              <li key={`${n.code}-${i}`}>
-                <Said code={n.code} item={n.item} words={n.words} /> <small className="muted">· {t(`rp.why.${n.why}`)}</small>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      <p className="blk__src muted">
-        {r && `${t('rp.class', { class: t(`rp.class.${r.class}`) })} `}
-        {t('rp.src')}{' '}
-        {d.report && (
-          <Out className="link" href={d.report}>
-            {t('rp.pdf')}
-          </Out>
-        )}
-      </p>
-    </div>
   );
 }
 

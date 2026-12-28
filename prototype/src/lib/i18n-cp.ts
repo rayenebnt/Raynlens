@@ -24,8 +24,8 @@ export const EN_CP = {
   'w.totalled.d': '{house} sells it as salvage, a total loss: repairing it usually costs more than half of its value. Once repaired, it also sells for less.',
   'w.conf.totalled': 'Salvage car: its repairs, and its price once repaired, are uncertain.',
   'vn.totalled': 'Salvage car: this is the value of a car that never had an accident. Once repaired, it sells for less: the confidence is low.',
-  'tc.repHalf': 'Salvage car: Raynlens counts half of its value for its repairs.',
-  'tc.repLeast': 'Salvage car: at least what its declared damage takes, often more.',
+  'tc.repHalf': 'Heavily damaged car: Raynlens counts half of its value in repairs.',
+  'tc.repLeast': 'Heavily damaged car: at least what its declared damage takes, often more.',
   'rp.half':
     'In the UAE, a car is a total loss when repairing it costs more than half of its value. {house} sells this one as such: Raynlens counts half of its value. Have it examined before you bid.',
   'rp.least':

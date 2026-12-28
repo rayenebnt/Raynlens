@@ -22,8 +22,8 @@ export const FR_CP: Record<CpKey, string> = {
   'w.totalled.d': '{house} la vend comme « salvage », une perte totale : la réparer coûte en général plus de la moitié de sa valeur. Réparée, elle se revend aussi moins cher.',
   'w.conf.totalled': 'Voiture sinistrée : ses réparations, et son prix une fois réparée, sont incertains.',
   'vn.totalled': "Voiture sinistrée : cette valeur est celle d'une voiture sans accident. Réparée, elle se revend moins cher : la confiance est faible.",
-  'tc.repHalf': 'Voiture sinistrée : Raynlens compte la moitié de sa valeur en réparations.',
-  'tc.repLeast': 'Voiture sinistrée : au moins ce que demandent ses dommages déclarés, souvent plus.',
+  'tc.repHalf': 'Voiture très abîmée : Raynlens compte la moitié de sa valeur en réparations.',
+  'tc.repLeast': 'Voiture très abîmée : au moins ce que demandent ses dommages déclarés, souvent plus.',
   'rp.half':
     "Aux Émirats, une voiture est une perte totale quand la réparer coûte plus de la moitié de sa valeur. {house} vend celle-ci comme telle : Raynlens compte la moitié de sa valeur. Faites-la examiner avant d'enchérir.",
   'rp.least':
