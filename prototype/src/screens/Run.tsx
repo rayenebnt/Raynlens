@@ -220,9 +220,11 @@ const ROTATION = 12;
 const RECENT_MS = 120_000;
 const RECENT_MAX = 3;
 
-/** Where the board shows (RunBoard): the online part of the sales page, and the page of the sale played live. The band stays off them. */
+/** Where the board shows (RunBoard): the online part of the sales page, unless it is on another house's sales, and the page of the sale
+ *  played live. The band stays off them. */
 const boardShows = (run: Run, route: Route) =>
-  (route.name === 'calendar' && route.way === 'online') || (route.name === 'sale' && route.house === 'ea' && run.source === 'live' && route.day === run.day);
+  (route.name === 'calendar' && route.way === 'online' && (route.house ?? 'ea') === 'ea') ||
+  (route.name === 'sale' && route.house === 'ea' && run.source === 'live' && route.day === run.day);
 
 /** Set when the band opens the board: the sales page then brings its board into view. */
 let boardAsked = false;

@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  categoryOf, countedOf, CP_CARS, CP_FRAME, CP_JOIN, CP_PAGES, cpKey, cpLotOf, isCpArabic, isCpJoin, isCpKey, isCpLive, isCpPhoto, isCpUrl, isUaeYard, keysOf, liveCategoryOf, whenOf, wholeIn,
+  categoryOf, countedOf, CP_CARS, CP_FRAME, CP_JOIN, CP_PAGES, cpKey, cpListOf, cpListsOf, cpLotOf, isCpArabic, isCpJoin, isCpKey, isCpLive, isCpPhoto, isCpUrl, isUaeYard, keysOf, liveCategoryOf,
+  whenOf, wholeIn, withCpList, type CpLists,
 } from '../../prototype/src/extension/cp.ts';
 
 const SITE = 'https://www.copartmea.com';
@@ -20,6 +21,31 @@ test('its addresses, and the car one of them opens', () => {
   assert.equal(cpLotOf('https://example.com/lot/12345678'), null);
   assert.deepEqual(['/ar', '/ar/lot/12345678', '/AR/lot/12345678', '/en/lot/12345678', '/lot/12345678', '/arrivals'].map((p) => isCpArabic(SITE + p)), [true, true, true, false, false, false]);
   assert.deepEqual([cpKey(12345678), isCpKey('cp-12345678'), isCpKey('pl-12345678'), isCpKey('cp-'), isCpKey('12345678')], ['cp-12345678', true, false, false, false]);
+});
+
+test('the list of a sale: the day and the yard its address gives', () => {
+  for (const path of ['/saleListResult/470/2027-01-18', '/saleListResult/470/2027-01-18?location=Some%20Yard&saleDate=1', '/en/saleListResult/470/2027-01-18/', '/ar/saleListResult/470/2027-01-18#x'])
+    assert.equal(cpListOf(SITE + path), '2027-01-18/470', path);
+  assert.equal(cpListOf(`${SITE}/saleListResult/472/2027-01-18`), '2027-01-18/472', 'two yards may sell the same day');
+  for (const path of ['/', '/salesListResult', '/saleListResult/470', '/saleListResult/470/today', '/lot/12345678?day=2027-01-18', '/vehicle-search/470/2027-01-18']) assert.equal(cpListOf(SITE + path), null, path);
+  assert.equal(cpListOf('https://example.com/saleListResult/470/2027-01-18'), null);
+  assert.equal(cpListOf(null), null);
+});
+
+test('what was read of the lists of its sales: page after page, for the last of them only', () => {
+  const MON = '2027-01-18/470';
+  const one = withCpList({}, MON, [70000001, 70000002]);
+  assert.deepEqual(one, { [MON]: [70000001, 70000002] });
+  assert.equal(withCpList(one, MON, [70000002, 70000001]), one, 'the same page again: nothing to write');
+  const two = withCpList(one, MON, [70000002, 70000003]);
+  assert.deepEqual(two, { [MON]: [70000001, 70000002, 70000003] });
+  assert.deepEqual(one, { [MON]: [70000001, 70000002] }, 'what was given stays as it was');
+  const later = ['18/472', '19/472', '20/470', '21/470', '22/470', '23/470'].map((d) => `2027-01-${d}`);
+  const all = later.reduce<CpLists>((lists, list) => withCpList(lists, list, [70000009]), two);
+  assert.deepEqual(Object.keys(all), later, 'the oldest goes');
+  assert.deepEqual(cpListsOf(JSON.parse(JSON.stringify(two))), two);
+  for (const odd of [undefined, null, 'x', 3, [], { today: [70000001] }, { '2027-01-18': [70000001] }, { [MON]: 'x' }]) assert.deepEqual(cpListsOf(odd), {}, JSON.stringify(odd));
+  assert.deepEqual(cpListsOf({ [MON]: [70000001, 'x', null, 1.5] }), { [MON]: [70000001] });
 });
 
 test('its live sales: the page to pick one, the frame that shows it, and the yards of the Emirates', () => {

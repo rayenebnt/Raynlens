@@ -29,8 +29,8 @@
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhRoomOf, mhSaleIdOf } from './mh';
-import { CP_FRAME, CP_MOST, cpKey, isCpUrl } from './cp';
-import { readCp, type CpRead } from './cp-read';
+import { CP_FRAME, CP_MOST, cpKey, cpListOf, isCpUrl } from './cp';
+import { NO_CP, readCp, type CpRead } from './cp-read';
 import { awObjOf, isAwUrl } from './aw';
 import { aqKey, aqRoomOf, isAqCalendar, isAqList, isAqRoom, isAqUrl, MOST_CARS } from './aq';
 import { readAqCalendar } from './aq-calendar';
@@ -576,7 +576,9 @@ const readPlCards = (): CardRead[] => pl.cards.map(({ seen, photo }) => ({ id: p
 // Copart
 
 /** What its page shows, as last looked at (cp-read.ts). */
-let cp: CpRead = { car: null, abroad: false, unread: false, picture: null, spots: [], cards: [] };
+let cp: CpRead = NO_CP;
+/** The most lots the list of each sale counted since the page was opened (cp.ts cpListOf): a filter chosen there leaves fewer. */
+const cpTotals = new Map<string, number>();
 /** The time left before each sale, as the page wrote it, and when it first did, by the page's address: it stays as it was written
  *  until the site writes it again. Null when nobody was looking then. */
 const cpSince = new Map<string, number | null>();
@@ -597,6 +599,8 @@ function lookCp() {
     if (cpSince.size > CP_LEFTS) cpSince.delete(cpSince.keys().next().value!);
     return cpSince.get(key) ?? null;
   });
+  const list = cpListOf(location.href);
+  if (list && cp.total) cpTotals.set(list, Math.max(cp.total, cpTotals.get(list) ?? 0));
 }
 
 /** The panel a car's page has its bids in, known by its name rather than by how it is drawn. */
@@ -630,6 +634,12 @@ function openCard(id: string) {
   const card = aq.cards.find((c) => aqKey(c.seen.lot) === id);
   if (card?.open) card.open.click();
   else card?.photo.scrollIntoView({ block: 'center', behavior: isStill() ? 'auto' : 'smooth' });
+}
+
+/** From the side panel: the foot of Copart's list, where its other pages are picked. */
+function showFoot() {
+  lookCp();
+  cp.foot?.scrollIntoView({ block: 'center', behavior: isStill() ? 'auto' : 'smooth' });
 }
 
 // Marhaba's live room
@@ -794,7 +804,8 @@ function listed(url: string, cards: CardRead[]): PageInfo {
   if (sale !== null) return { kind: 'sale', url, sale, lots, block: null, ...(listInRials(cards) && { abroad: true }) };
   if ((ON_PL && pl.abroad) || (ON_CP && cp.abroad)) return { kind: 'other', url, abroad: true };
   if (ON_CP && cp.unread) return { kind: 'other', url, unread: true };
-  return lots.length ? { kind: 'list', url, lots } : { kind: 'other', url };
+  const total = ON_CP && cpTotals.get(cpListOf(url) ?? '');
+  return lots.length ? { kind: 'list', url, lots, ...(total && { total }) } : { kind: 'other', url };
 }
 
 /** The page's address as the rest of the extension hears of it: PLC Auction's without the chassis number it may hold. */
@@ -1572,7 +1583,9 @@ function worthAsk(): { ask: Message & { type: 'rl:estimate' }; moves: string; ca
   if (ON_CP) {
     const cars = [...(cp.car ? [cp.car] : []), ...cp.cards.map((c) => c.seen)].slice(0, CP_MOST);
     const photos = photosOf([...(cp.car ? [{ seen: cp.car, picture: cp.picture }] : []), ...cp.cards], (c) => String(c.lot));
-    return { ask: { type: 'rl:estimate', house: 'cp', cars, photos }, moves: movesOf(photos, cars), car: cp.car && cpKey(cp.car.lot) };
+    const name = team ? cpListOf(location.href) : null;
+    const list = name ? { list: { name, lots: cp.lots } } : {};
+    return { ask: { type: 'rl:estimate', house: 'cp', cars, photos, ...list }, moves: movesOf(photos, cars), car: cp.car && cpKey(cp.car.lot) };
   }
   const cards = aq.cards.map((c) => c.seen).filter((c) => !onBlock.some((b) => b.lot === c.lot));
   const all = [...(aq.car ? [aq.car] : []), ...onBlock, ...cards].slice(0, MOST_CARS);
@@ -2153,6 +2166,7 @@ function onMessage(msg: unknown, _sender: chrome.runtime.MessageSender, reply: (
     return false;
   }
   if (ASKS && isMessage(msg) && msg.type === 'rl:open-card') openCard(msg.id);
+  if (ON_CP && isMessage(msg) && msg.type === 'rl:show-foot') showFoot();
   return false;
 }
 

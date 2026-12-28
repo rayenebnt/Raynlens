@@ -3240,7 +3240,7 @@ svg {
 .hchip .n {
   color: var(--ink-2);
 }
-.hchip[aria-pressed='true'] {
+.hchip:is([aria-pressed='true'], [aria-current='true']) {
   border-color: var(--accent);
   background: var(--accent-bg);
   font-weight: 600;

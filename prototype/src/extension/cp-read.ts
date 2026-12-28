@@ -70,7 +70,15 @@ export interface CpRead {
   spots: Element[];
   /** The cars of the page's list. */
   cards: CpCard[];
+  /** The lots of all its rows, those Raynlens leaves alone among them. */
+  lots: number[];
+  /** How many lots the list counts, on all its pages; null when it does not say. */
+  total: number | null;
+  /** Where another of its pages is picked, at its foot. */
+  foot: Element | null;
 }
+/** A page that shows none of this. */
+export const NO_CP: CpRead = { car: null, abroad: false, unread: false, picture: null, spots: [], cards: [], lots: [], total: null, foot: null };
 
 /** A piece of text of the page, as it is written, and the element it is in. */
 interface Piece {
@@ -222,6 +230,15 @@ function carOf(doc: Document, lot: number, pieces: Piece[], since: Since): CpSee
   };
 }
 
+/** The foot of a list, which shows its lots a page at a time: « Showing 1 to 20 of 45 entries », then its other pages. */
+function footOf(doc: Document): Pick<CpRead, 'total' | 'foot'> {
+  const said = [...doc.querySelectorAll('[class*="paginator-current"]')].flatMap((el) => {
+    const total = wholeIn(/\bof\s+([\d,]+)\s+entries\b/i.exec(tidy(el.textContent))?.[1] ?? '');
+    return total ? [{ total, foot: el.parentElement }] : [];
+  });
+  return said.at(-1) ?? { total: null, foot: null };
+}
+
 /** A row of a list: its car, in the Emirates; null for any other. */
 function rowOf(row: Element, since: Since): CpCard | null {
   const links = [...row.querySelectorAll<HTMLAnchorElement>('a[href*="/lot/"]')].filter((a) => cpLotOf(a.href) !== null);
@@ -285,16 +302,15 @@ function startIn(left: string | null | undefined, since: Since): string | null {
 /** What a page of Copart shows. */
 export function readCp(doc: Document, url: string, since: Since): CpRead {
   const lot = cpLotOf(url);
-  const nothing: CpRead = { car: null, abroad: false, unread: false, picture: null, spots: [], cards: [] };
-  if (!doc.body) return nothing;
+  if (!doc.body) return NO_CP;
   if (lot !== null) {
     const pieces = piecesOf(doc.body);
     const car = carOf(doc, lot, pieces, since);
-    if (car === 'abroad') return { ...nothing, abroad: true };
-    if (!car) return { ...nothing, unread: isOther(doc, url) && [...doc.querySelectorAll('h1')].some((h) => NAME.test(tidy(h.textContent))) };
+    if (car === 'abroad') return { ...NO_CP, abroad: true };
+    if (!car) return { ...NO_CP, unread: isOther(doc, url) && [...doc.querySelectorAll('h1')].some((h) => NAME.test(tidy(h.textContent))) };
     // Each time it is written: a page may hold one for each of its layouts.
     const spots = pieces.flatMap((p, i) => (labelOf(p.text) === 'bid' ? (pieces.slice(i + 1, i + 4).find((x) => wholeIn(x.text) !== null)?.el ?? []) : []));
-    return { ...nothing, car, picture: pictureOf(doc), spots };
+    return { ...NO_CP, car, picture: pictureOf(doc), spots };
   }
   const rows = [...doc.querySelectorAll('tr')].filter((r) => r.querySelector('a[href*="/lot/"]'));
   const cards = new Map<number, CpCard>();
@@ -302,5 +318,6 @@ export function readCp(doc: Document, url: string, since: Since): CpRead {
     const card = rowOf(row, since);
     if (card && !cards.has(card.seen.lot)) cards.set(card.seen.lot, card);
   }
-  return { ...nothing, cards: [...cards.values()], unread: rows.length > 0 && !cards.size && isOther(doc, url) };
+  const lots = new Set(rows.flatMap((r) => cpLotOf(r.querySelector<HTMLAnchorElement>('a[href*="/lot/"]')?.href) ?? []));
+  return { ...NO_CP, cards: [...cards.values()], lots: [...lots], ...footOf(doc), unread: rows.length > 0 && !cards.size && isOther(doc, url) };
 }

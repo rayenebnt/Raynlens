@@ -1,11 +1,28 @@
+/// <reference types="chrome" />
 // What the cars of Copart read on the visitor's pages are worth (estimates.ts): the server is sent their facts (cp-read.ts, and
-// cp-room.ts for those of a live sale), and keeps those the team sends (dev.ts).
+// cp-room.ts for those of a live sale), and keeps those the team sends (dev.ts). For the team too, how much of each sale's list was
+// read, which stays in this browser: the panel says what is left to open (panel/Panel.tsx CpSale).
 
-import { CP_MOST, cpKey } from './cp';
+import { CP_MOST, cpKey, cpListsOf, withCpList } from './cp';
 import type { CpSeen } from './cp-read';
 import { estimates } from './estimates';
 
 export const CP_STORE = 'rl.cp';
+/** Those lots, by their list (cp.ts CpLists), in the browser's storage. */
+export const CP_LISTS_KEY = 'rl.cpLists';
+
+let turn: Promise<void> = Promise.resolve();
+/** The lots a page of that list shows were read, and the server has them. One page after another: two tabs never write over each other's. */
+export function noteCpList(list: string, lots: number[]): Promise<void> {
+  turn = turn
+    .then(async () => {
+      const lists = cpListsOf(((await chrome.storage.local.get(CP_LISTS_KEY)) as Record<string, unknown>)[CP_LISTS_KEY]);
+      const more = withCpList(lists, list, lots);
+      if (more !== lists) await chrome.storage.local.set({ [CP_LISTS_KEY]: more });
+    })
+    .catch(() => {});
+  return turn;
+}
 
 export const { estimated, known } = estimates<CpSeen>({
   store: CP_STORE,

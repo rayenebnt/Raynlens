@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, emailOf, isPro, SAMPLE_LOT, useApp } from '../../lib/app';
+import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, emailOf, isPro, saleDayHref, SAMPLE_LOT, useApp } from '../../lib/app';
 import { ACCOUNTS_ON } from '../../lib/account';
 import { EXTENSION_SERVER, raynlensAt } from '../../lib/snapshot';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
@@ -22,13 +22,15 @@ import { UnlockAs } from '../../screens/car/Unlock';
 import { MineAlert } from '../../screens/list/Mine';
 import { BuyBox, wonDialog } from '../../screens/Bought';
 import { byPages, houseName, inTurn, listOnly, lotText } from '../../lib/house';
+import { saleOn } from '../../lib/sales';
 import type { House } from '../../lib/snapshot';
 import { EA_MOTORS, lotUrl } from '../ea';
 import { MH_CARS } from '../mh';
 import { AW_CARS } from '../aw';
 import { AQ_CALENDAR, AQ_CARS, aqPageOf, isAqKey } from '../aq';
 import { isPlKey, PL_CARS } from '../pl';
-import { CP_CARS, isCpJoin, isCpKey } from '../cp';
+import { CP_CARS, cpListOf, cpListsOf, isCpJoin, isCpKey } from '../cp';
+import { CP_LISTS_KEY } from '../cp-store';
 import { carPageOf } from '../site';
 import { writeState } from '../state';
 import { askOf, ASK_KEY, type CalendarPage } from '../messages';
@@ -42,7 +44,7 @@ import { Reminder } from './Reminder';
 import { Passing } from './Passing';
 import { AdsView, AdsWay } from './AdsView';
 import { Developer } from './Developer';
-import { useDev } from './kept';
+import { useDev, useKept } from './kept';
 import { GatherLine } from './Gather';
 
 // The side panel beside the auction houses' sites: on a car's page, the full analysis at the price the page
@@ -666,6 +668,48 @@ function AqWays({ here, cars = [] }: { here: Here; cars?: Car[] }) {
   );
 }
 
+// ---------------------------------------------------------------- Copart: the list of a sale, a page at a time
+
+const CP_LISTS_KEYS = [CP_LISTS_KEY];
+const readCpLists = (kept: Record<string, unknown>) => cpListsOf(kept[CP_LISTS_KEY]);
+
+/** To the team, whose pages feed the site, beside the list of one of Copart's sales: how many lots it counts, how many of them were read in
+ *  this browser, and the sale as the Raynlens site has it. Null on any other page. */
+function useCpSale({ page, team }: Here) {
+  const lists = useKept(CP_LISTS_KEYS, readCpLists);
+  const list = page?.kind === 'list' ? cpListOf(page.url) : null;
+  if (!team || page?.kind !== 'list' || !page.total || !list || !lists) return null;
+  return { all: page.total, read: Math.min(page.total, lists[list]?.length ?? 0), sale: saleOn('cp', list.slice(0, 10)) };
+}
+
+/** How far the reading of that list went, how to read the rest of it, and the way to the sale's cars on the site. */
+function CpSale({ here, of: { all, read, sale } }: { here: Here; of: NonNullable<ReturnType<typeof useCpSale>> }) {
+  const { t, f } = useApp();
+  const whole = read === all;
+  return (
+    <section className={cx('xs-go', whole && 'is-whole')} aria-labelledby="cp-read-t">
+      <h2 className="xs-go__t" id="cp-read-t" aria-live="polite">
+        {whole && <Icon name="check" size={16} />}
+        {whole ? t('cp.whole', { n: all }) : t('cp.read', { n: f.num(read), all: f.num(all) })}
+      </h2>
+      <div className="xp-part" aria-hidden="true">
+        <i style={{ inlineSize: `${(100 * read) / all}%` }} />
+      </div>
+      <p>{t(whole ? 'cp.wholeD' : 'cp.readD')}</p>
+      {!whole && (
+        <button type="button" className="btn btn--pri btn--sm" onClick={here.showFoot}>
+          {t('cp.foot')}
+        </button>
+      )}
+      {sale && (
+        <button type="button" className={cx('btn btn--sm', whole ? 'btn--pri' : 'btn--line')} onClick={() => here.open(raynlensAt(saleDayHref(sale.id, 'cp')))}>
+          {t('cp.see', { n: sale.cars })}
+        </button>
+      )}
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- « Mes critères »
 
 /** The criteria in force in the panel's lists (true), or set aside: one switch for every list, kept while the panel is
@@ -760,11 +804,13 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
     .sort(byVerdict);
   const cars = all.filter(mine.shows);
   const good = cars.filter((c) => c.band === 'good').length;
+  const cpSale = useCpSale(here);
   if (here.house && byPages(here.house) && !all.length) return <PageWait house={here.house} />;
   return (
     <>
       {here.house && inTurn(here.house) && <SaleEntry house={here.house} />}
       {here.house === 'aq' && <AqWays here={here} cars={all} />}
+      {cpSale && <CpSale here={here} of={cpSale} />}
       <section className="xp-sec" aria-labelledby="page-title">
         <h1 className="xp-h" id="page-title" tabIndex={-1}>
           {t('x.listTitle')}
@@ -772,7 +818,7 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
         {all.length > 0 && <MineBar mine={mine} />}
         <p className="xp-sub">{!all.length ? t('x.listNone') : cars.length ? t('x.listSub', { n: cars.length, good }) : t('xc.listNone')}</p>
         {/* The team's own pages feed the site: whether these cars got there. */}
-        {dev?.code && here.house && byPages(here.house) && <p className="xp-sub">{t('dv.onSite', { n: all.filter(onSite).length, all: all.length })}</p>}
+        {dev?.code && here.house && byPages(here.house) && !cpSale && <p className="xp-sub">{t('dv.onSite', { n: all.filter(onSite).length, all: all.length })}</p>}
         {cars.length > 0 && <Rows here={here} cars={cars} />}
       </section>
     </>

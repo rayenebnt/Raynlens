@@ -20,7 +20,7 @@ import { buyOf, gainOf, parseBuys, undoFrom, type Buys, type Resale, type StepKe
 import { COMPARE_KEY, parseCompare, withCar } from './compare';
 import { addWords, hasWords, isRtl, makeFmt, makeT, type Fmt, type Key, type Lang, type T, type Vars } from './i18n';
 import { load, save } from './saved';
-import { wayNow, type Way } from './sales';
+import { wayNow, wayOf, type Way } from './sales';
 import { savedWatch, saveWatch, sayWatch } from './watch';
 import { readWords } from './words';
 
@@ -715,7 +715,7 @@ export function useApp(): AppValue {
 }
 
 // ---------------------------------------------------------------- routes
-// #home, #calendar (#calendar-hall, #calendar-online: one of its two parts),
+// #home, #calendar (#calendar-hall, #calendar-online: one of its two parts; #calendar-cp: one house's sales),
 // #sale, #sale-2026-12-18 (the cars closing that day), #sale-mh-2026-12-18 (one house's cars that day),
 // #lot-588657 (Emirates Auction), #lot-mh-4327 (Marhaba), #lot-aw-111559 (Al Wataneya), #lot-aq-204100 (Al Qaryah),
 // #lot-pl-41012345678 (PLC Auction), #lot-cp-12345678 (Copart), #pricing, #watchlist, #alerts,
@@ -726,8 +726,8 @@ export function useApp(): AppValue {
 
 export type Route =
   | { name: 'home' }
-  /** The sales in a hall, or those online. */
-  | { name: 'calendar'; way: Way }
+  /** The sales in a hall, or those online; of one house alone. */
+  | { name: 'calendar'; way: Way; house?: House }
   | { name: 'sale'; day?: string; house?: House }
   | { name: 'pricing' }
   /** The cars followed, or (tab 'bought') the cars won. */
@@ -749,8 +749,11 @@ function parse(hash: string): Route {
   if (/^#?sale(?:-[a-d])?$/.test(hash)) return { name: 'sale' };
   const day = /^#?sale-(?:(ea|mh|aw|aq|pl|cp)-)?(\d{4}-\d{2}-\d{2})$/.exec(hash);
   if (day) return { name: 'sale', day: day[2], house: day[1] as House | undefined };
-  const sales = /^#calendar(?:-(hall|online))?$/.exec(hash);
-  if (sales) return { name: 'calendar', way: (sales[1] as Way | undefined) ?? wayNow(Date.now()) };
+  const sales = /^#calendar(?:-(hall|online)|-(ea|mh|aw|aq|pl|cp))?$/.exec(hash);
+  if (sales) {
+    const house = sales[2] as House | undefined;
+    return { name: 'calendar', way: house ? wayOf({ house }) : ((sales[1] as Way | undefined) ?? wayNow(Date.now())), house };
+  }
   if (hash === '#pricing') return { name: 'pricing' };
   if (hash === '#watchlist') return { name: 'watchlist' };
   if (hash === '#bought') return { name: 'watchlist', tab: 'bought' };
@@ -781,8 +784,8 @@ export function useRoute(): Route {
 export const lotHref = (id: string) => `#lot-${id}`;
 export const HOME_HREF = '#home';
 export const CALENDAR_HREF = '#calendar';
-/** The sales page, open on the sales in a hall or on those online. */
-export const calendarHref = (way: Way) => `${CALENDAR_HREF}-${way}`;
+/** The sales page, open on the sales in a hall, on those online, or on those of one house. */
+export const calendarHref = (of: Way | House) => `${CALENDAR_HREF}-${of}`;
 export const SALE_HREF = '#sale';
 /** The sale list, with the cars closing on one day (yyyy-mm-dd in Dubai), of one house or of all. */
 export const saleDayHref = (day: string, house?: House) => (house ? `#sale-${house}-${day}` : `#sale-${day}`);

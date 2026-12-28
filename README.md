@@ -34,7 +34,7 @@ Les écrans :
 | Écran | Adresse | Fichier |
 | --- | --- | --- |
 | 1. Accueil : les ventes en direct tout en haut, puis la promesse, le fonctionnement en 3 étapes, un exemple d'analyse, les formules, les questions fréquentes | `#home` | `src/screens/Home.tsx`, `HomeLive.tsx` |
-| 2. Ventes, en deux parties : en présentiel (en salle) et en ligne. Dans chacune, ce qui est en direct, puis ce qui vient : date, maison de vente, nombre de voitures, rappels | `#calendar-hall`, `#calendar-online` ; `#calendar` ouvre celle où une vente a lieu | `src/screens/Calendar.tsx`, `SaleItem.tsx` |
+| 2. Ventes, en deux parties : en présentiel (en salle) et en ligne. Dans chacune, ce qui est en direct, puis ce qui vient : date, maison de vente, nombre de voitures, rappels. Sous les deux parties, chaque maison qui y a une vente : un clic ne montre que les siennes | `#calendar-hall`, `#calendar-online` ; `#calendar` ouvre celle où une vente a lieu ; `#calendar-cp` : celles d'une maison (`ea`, `mh`, `aw`, `aq`, `pl` ou `cp`) | `src/screens/Calendar.tsx`, `SaleItem.tsx` |
 | 3. Liste des voitures d'une vente (sélection : meilleures affaires, ce qui ferme bientôt, puis le reste par verdict ; filtres, tris, score visible par tous) | `#sale` | `src/screens/SaleList.tsx` |
 | 4. Analyse d'une voiture (mise en page équilibrée : photos à gauche, verdict à droite). Une fois passée : vendue ou retirée. Les véhicules similaires déjà passés aux enchères, à quel prix, vendus ou retirés | `#lot-` puis le numéro du lot | `src/screens/CarPage.tsx`, `src/screens/car/past.tsx` |
 | 5. La même analyse sans formule payante : chiffres floutés, analyse gratuite, offres pour débloquer | une analyse, en visiteur | `src/screens/car/Unlock.tsx` |
@@ -193,7 +193,7 @@ Elle marche aussi sur les pages de Marhaba, d'Al Wataneya, d'**Al Qaryah**, de *
 
 L'ouverture automatique des salles, décrite plus bas, est dans la même catégorie.
 
-Sur une page de voitures de l'une de ces trois maisons, le panneau dit alors combien d'entre elles sont sur le site (« Sur le site Raynlens : 19 sur 20. »).
+Sur une page de voitures de l'une de ces trois maisons, le panneau dit alors combien d'entre elles sont sur le site (« Sur le site Raynlens : 19 sur 20. »), ou, à côté de la liste d'une vente de Copart, combien de ses lots ont été lus (voir plus bas).
 
 Sans ce code, les pages de dubizzle, de YallaMotor et du calendrier ne sont même pas lues. « Fermer l'accès développeur » y met fin ; un code que le serveur ne prend plus ferme la catégorie de lui-même. Dans ce même navigateur, le site Raynlens retient aussi ce code et ce qui est allumé (`raynlens-page.ts`, `remembered.ts`) : une extension retirée puis réinstallée les retrouve à la première page du site ouverte, sans rien retaper. Fermer l'accès l'efface des deux côtés.
 
@@ -290,7 +290,7 @@ Sur les pages de PLC Auction (`pl.ts`, `pl-read.ts`, `pl-words.ts`, `pl-store.ts
 
 Sur les pages de Copart (`cp.ts`, `cp-read.ts`, `cp-store.ts`), c'est encore le même système. Ce qui change :
 
-- **Une page de la liste suffit** pour toutes les voitures qu'elle montre (20 au départ, plus si on le choisit ; 150 au plus) : elles sont lues d'un coup, avec leur place dans la vente (« Item# ») quand Copart l'a donnée. Le site montre celles dont l'heure de vente est connue, dans cet ordre, puis pendant 30 jours. Le résultat des ventes n'est pas connu.
+- **Une page de la liste suffit** pour toutes les voitures qu'elle montre : elles sont lues d'un coup, avec leur place dans la vente (« Item# ») quand Copart l'a donnée. Mais Copart ne montre que 20 lots par page au départ, et l'extension ne lit que la page affichée. À côté de la liste d'une vente, le panneau de l'équipe dit donc combien de lots ont été lus sur combien (`Panel.tsx`, `CpSale`), comment avoir les autres (le plus grand nombre par page, tout en bas, puis les pages suivantes), et ouvre cette vente sur le site. Ce compte reste dans le navigateur (`cp-store.ts`), et l'extension ne clique sur rien : son bouton descend seulement jusqu'au bas de la liste. Le site montre celles dont l'heure de vente est connue, dans cet ordre, puis pendant 30 jours. Le résultat des ventes n'est pas connu.
 - **Les photos** (`photos.ts`), comme pour PLC Auction. Celles d'une liste sont petites : le site montre d'abord celle-là, puis la grande dès que quelqu'un de l'équipe ouvre la page de la voiture.
 - **Une vente en ligne et en direct** : les voitures passent une par une, mais pas dans une salle. Sur le site, elle est donc dans les ventes « En ligne ». Le bouton pour la rejoindre mène à la page des ventes en direct de Copart. Avant la vente, le site montre la dernière offre vue, et dit quand elle a été lue.
 - **Pendant la vente, chaque voie est suivie** (`cp-live.ts`, `cp-room.ts`). Copart vend sur cinq voies à la fois, A à E. Sa page « Join Auctions » montre, dans un cadre, celle que le visiteur a rejointe et celles qu'il y ajoute. L'extension y lit la voiture qui passe, son enchère, « Pure Sale » ou « On Reserve », et les voitures à venir, avec leur place et leurs faits : ouvrir une voie suffit donc à les mettre sur le site. Une voie que personne n'a ouverte est dite telle ; l'ouverture automatique ne vaut pas pour Copart.

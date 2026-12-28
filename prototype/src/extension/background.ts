@@ -224,6 +224,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     found.then(
       (e) => {
         if (e && !e.out && !msg.house && tabId !== undefined) pageRead(tabId);
+        if (e && !e.out && msg.house === 'cp' && msg.list) void cpStore.noteCpList(msg.list.name, msg.list.lots);
         reply(e && { ...liteOfLots(e.lots, new Date(e.at), e.off), ...(e.pics ? { pics: e.pics } : {}), ...(e.out ? { out: e.out } : {}) });
         if (!msg.house || !e?.wants.length) return;
         const shown = msg.photos ?? {};

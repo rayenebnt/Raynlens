@@ -1,32 +1,35 @@
+import { useEffect, useRef } from 'react';
 import { DATA_AT } from '../lib/data';
 import { useLive } from '../lib/live';
 import { calendarHref, cx, useApp } from '../lib/app';
-import { inTurn } from '../lib/house';
+import { HOUSES, houseShort, inTurn } from '../lib/house';
+import type { House } from '../lib/snapshot';
 import { calendarSales, dubaiMidnight, dubaiWeekday, isLiveSale, WAYS, wayOf, type Sale, type Way } from '../lib/sales';
 import { useEvery } from '../lib/time';
-import { Icon } from '../components/bits';
+import { HouseMark, Icon } from '../components/bits';
 import { GainTape } from './Gain';
 import { HallBoards } from './HallRun';
 import { RunBoard } from './Run';
 import { NoLive, SaleItem } from './SaleItem';
 
 // Screen 2: the sales, from the collected lots, in two parts the reader picks between: those in person, in a hall (Marhaba, Al
-// Qaryah), and those online (Emirates Auction, Al Wataneya, PLC Auction, Copart). In each, first what is being played now: the live
-// sales under way, in their hall or online, and the lots that close today; under them, the live boards, car by car (HallRun.tsx) or
-// lot by lot (Run.tsx). Then those to come, by week. A sale moves from one to the other by the clock. A sale in the hall its house has
-// announced shows before Raynlens has any of its cars: its day and its place, and the way to the house's own site.
+// Qaryah), and those online (Emirates Auction, Al Wataneya, PLC Auction, Copart); in each, those of every house, or of one. First
+// what is being played now: the live sales under way, in their hall or online, and the lots that close today; under them, the live
+// boards, car by car (HallRun.tsx) or lot by lot (Run.tsx). Then those to come, by week. A sale moves from one to the other by the
+// clock. A sale in the hall its house has announced shows before Raynlens has any of its cars: its day and its place, and the way to
+// the house's own site.
 
 type Week = 'thisWeek' | 'nextWeek' | 'later';
 const DAY = 86_400_000;
 
-export function Calendar({ way }: { way: Way }) {
+export function Calendar({ way, house }: { way: Way; house?: House }) {
   const { t, f } = useApp();
   const live = useLive();
   const now = useEvery(15_000);
   const today = dubaiMidnight(now);
   const left = 6 - dubaiWeekday(now); // days left in this week, Monday to Sunday
   const all = calendarSales(now);
-  const sales = all.filter((s) => wayOf(s) === way);
+  const sales = all.filter((s) => wayOf(s) === way && s.house === (house ?? s.house));
   const onNow = sales.filter((s) => isLiveSale(s, now));
   const coming = sales.filter((s) => !isLiveSale(s, now));
   const dayOf = (s: Sale) => Math.round((s.at - today) / DAY);
@@ -50,6 +53,7 @@ export function Calendar({ way }: { way: Way }) {
             <p className="cal__lead">{t('cal.lead')}</p>
           </div>
           <WayTabs way={way} sales={all} now={now} />
+          <HouseTabs way={way} house={house} sales={all} />
         </div>
       </section>
 
@@ -75,7 +79,7 @@ export function Calendar({ way }: { way: Way }) {
           )}
           {/* A sale whose cars come up one by one first: it moves by the second. */}
           {onNow.map((s) => inTurn(s.house) && s.cars > 0 && <HallBoards key={s.key} sale={s} />)}
-          {way === 'online' && <RunBoard />}
+          {way === 'online' && (house ?? 'ea') === 'ea' && <RunBoard />}
         </section>
 
         <section className="calsec" aria-labelledby="cal-up">
@@ -107,6 +111,41 @@ export function Calendar({ way }: { way: Way }) {
         <p className="calnote">{live.state === 'file' ? t('cal.note', { date: f.long(DATA_AT) }) : t('cal.live')}</p>
       </div>
     </main>
+  );
+}
+
+/** Under them, the houses that have sales that way: all of them, or one, with how many it has. Nothing to pick when a single one has. */
+function HouseTabs({ way, house, sales }: { way: Way; house?: House; sales: Sale[] }) {
+  const { t, f } = useApp();
+  const its = sales.filter((s) => wayOf(s) === way);
+  const count = (h: House) => its.filter((s) => s.house === h).length;
+  const houses = HOUSES.filter((h) => h === house || count(h) > 0);
+  // A row that scrolls on a phone: the one chosen comes to its middle, once more when the font has come.
+  const row = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const middle = (el: Element) => el.getBoundingClientRect().left + el.clientWidth / 2;
+    const show = () => {
+      const on = row.current?.querySelector('[aria-current]');
+      if (row.current && on) row.current.scrollLeft += middle(on) - middle(row.current);
+    };
+    show();
+    void document.fonts.ready.then(show);
+  }, [house]);
+  if (!house && houses.length < 2) return null;
+  return (
+    <nav className="hfilter hfilter--m" aria-label={t('h.label')} ref={row}>
+      <a className="hchip" href={calendarHref(way)} aria-current={house ? undefined : 'true'}>
+        {t('h.all')}
+        <span className="n num">{f.num(its.length)}</span>
+      </a>
+      {houses.map((h) => (
+        <a key={h} className="hchip" href={calendarHref(h)} aria-current={h === house ? 'true' : undefined}>
+          <HouseMark house={h} said={false} />
+          {houseShort(h, t)}
+          <span className="n num">{f.num(count(h))}</span>
+        </a>
+      ))}
+    </nav>
   );
 }
 

@@ -829,6 +829,32 @@
   color: var(--ink-2);
   font-size: 13.5px;
 }
+/* how much of a list was read: a thin bar that fills as its pages are opened */
+.xp-part {
+  justify-self: stretch;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line-2);
+}
+.xp-part i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--accent);
+  transition: inline-size 0.4s ease;
+}
+.xs-go.is-whole .xs-go__t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.xs-go.is-whole .xs-go__t .ic {
+  color: var(--good);
+}
+.xs-go.is-whole .xp-part i {
+  background: var(--good);
+}
 
 /* the bid as the reader hears or sees it, when the page does not say */
 .xs-amt {

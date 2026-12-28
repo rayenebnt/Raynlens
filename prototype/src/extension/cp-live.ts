@@ -8,7 +8,7 @@
 // It only reads: it draws nothing there, clicks nothing, and looks at nothing of the visitor (cp-room.ts). In the page around the frame,
 // content.ts leaves the word to this script.
 
-import { CP_JOIN, CP_MOST, cpKey, isCpLive } from './cp';
+import { CP_JOIN, cpKey, isCpLive } from './cp';
 import type { CpSeen } from './cp-read';
 import { readCpCars, readCpLive } from './cp-room';
 import { hallTeller } from './hall';
@@ -33,6 +33,7 @@ const RETRY_MS = 30_000;
 /** The cars to come are read this often while the server lacks some of them, a group at a time; else for their bids, which move until their
  *  turn. */
 let listed = 0;
+const GROUP = 150;
 const GROUP_MS = 5_000;
 const MOVES_MS = 60_000;
 
@@ -48,7 +49,7 @@ function giveCars(rooms: Room[], now: number) {
     const facts = JSON.stringify(seen);
     if (!news.has(seen.lot) && given.get(seen.lot) !== facts) news.set(seen.lot, { seen, facts, picture });
   }
-  const some = [...news].slice(0, CP_MOST);
+  const some = [...news].slice(0, GROUP);
   if (!some.length) return;
   const photos = Object.fromEntries(some.flatMap(([lot, { picture }]) => (picture && team ? [[String(lot), picture]] : [])));
   const ask: Message = { type: 'rl:estimate', house: 'cp', cars: some.map(([, c]) => c.seen), photos };

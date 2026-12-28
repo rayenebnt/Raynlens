@@ -64,6 +64,12 @@ export const EN_CP = {
   'cp.open': 'Open a sale, then one of its cars, on {house}: its figures show here.',
   'cp.join': 'Pick a sale under way on this page: Raynlens follows it on its own.',
   'cp.english': "Raynlens reads {house}'s pages in English: show this page in English, without translating it.",
+  'cp.read': '{n} of {all} lots read',
+  'cp.readD': 'Raynlens only reads the page of the list you have open. At its foot, pick the highest number per page, then open the next pages.',
+  'cp.foot': 'Go to the foot of the list',
+  'cp.whole': 'Whole list read: {n|one:# lot|other:# lots}',
+  'cp.wholeD': 'Raynlens keeps the cars, not the other vehicles.',
+  'cp.see': 'See {n|one:the car|other:the # cars} on Raynlens',
   // the guide
   'gd.account.dCp': 'Here, members pay. A deposit comes on top: it sets how high you can bid.',
   'gd.account.cp': '{fee} a year, and a deposit of {dep} to bid up to {max}.',

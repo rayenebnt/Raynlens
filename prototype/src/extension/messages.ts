@@ -34,10 +34,11 @@ export interface Block {
  *  following the sale). `abroad`: a car or a sale outside the Emirates, which Raynlens leaves alone: PLC Auction's and Copart's cars of other
  *  countries, Marhaba's sales in Oman, priced in rials. PLC Auction's addresses are given without the chassis number they
  *  may hold (pl.ts plShort). A Copart car's id is cp-<lot>, its bid the best one placed online; `unread`: its cars show there in
- *  another language than English, which Raynlens does not read (cp-read.ts). Al Qaryah's calendar is a 'calendar' (CalendarPage). */
+ *  another language than English, which Raynlens does not read (cp-read.ts); `total`: how many lots the list of one of its sales counts, which
+ *  shows them a page at a time. Al Qaryah's calendar is a 'calendar' (CalendarPage). */
 export type PageInfo =
   | { kind: 'lot'; url: string; id: string; bid: number | null; bids: number | null; abroad?: true }
-  | { kind: 'list'; url: string; lots: { id: string; bid: number | null }[] }
+  | { kind: 'list'; url: string; lots: { id: string; bid: number | null }[]; total?: number }
   | { kind: 'sale'; url: string; sale: number; lots: { id: string; bid: number | null }[]; block: Block | null; abroad?: true }
   | { kind: 'room'; url: string; rooms: Room[]; translated: boolean; lots: { id: string; bid: number | null }[] }
   | AdsPage
@@ -90,11 +91,14 @@ export type Message =
   /** The same for these cars of PLC Auction (pl-store.ts). `photos`: the addresses the page shows their photos from, by the
    *  car's name there; the worker alone uses them (photos.ts), the server is not told of them. */
   | { type: 'rl:estimate'; house: 'pl'; cars: PlSeen[]; photos: Record<string, string> }
-  /** The same for these cars of Copart (cp-store.ts), those of its live sales too (cp-live.ts), their photos by lot number. */
-  | { type: 'rl:estimate'; house: 'cp'; cars: CpSeen[]; photos: Record<string, string> }
+  /** The same for these cars of Copart (cp-store.ts), those of its live sales too (cp-live.ts), their photos by lot number. `list`, from the
+   *  team's browsers: the page is one of the list of a sale (cp.ts cpListOf), with every lot it shows; it stays in the browser. */
+  | { type: 'rl:estimate'; house: 'cp'; cars: CpSeen[]; photos: Record<string, string>; list?: { name: string; lots: number[] } }
   /** Panel → content script: open the page of this car of Al Qaryah, PLC Auction or Copart, from its card or its row: the first has
    *  no address, the second may have one with the chassis number. */
   | { type: 'rl:open-card'; id: string }
+  /** Panel → content script: bring into view the foot of Copart's list, where its other pages are picked. */
+  | { type: 'rl:show-foot' }
   /** Content script → worker: the car on the block of each sale the live room shows, its highest bid and the hall's light (hall.ts),
    *  which the worker tells the Raynlens server from the team's browsers only (dev.ts), as all that follows down to `rl:calendar`.
    *  `page`: a name drawn at random as the page opened, to tell it from another's; `room`: the number in the address of the room,

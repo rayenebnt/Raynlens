@@ -61,6 +61,12 @@ export const FR_CP: Record<CpKey, string> = {
   'cp.open': "Ouvrez une vente, puis l'une de ses voitures, sur {house} : l'analyse s'affiche ici.",
   'cp.join': 'Choisissez une vente en cours sur cette page : Raynlens la suit seul.',
   'cp.english': 'Raynlens lit les pages de {house} en anglais : affichez cette page en anglais, sans la traduire.',
+  'cp.read': '{n} lots lus sur {all}',
+  'cp.readD': 'Raynlens ne lit que la page de la liste que vous avez sous les yeux. Tout en bas, choisissez le plus grand nombre par page, puis ouvrez les pages suivantes.',
+  'cp.foot': 'Aller en bas de la liste',
+  'cp.whole': 'Toute la liste est lue : {n|one:# lot|other:# lots}',
+  'cp.wholeD': 'Raynlens garde les voitures, pas les autres véhicules.',
+  'cp.see': 'Voir {n|one:la voiture|other:les # voitures} sur Raynlens',
   // the guide
   'gd.account.dCp': "Ici, l'adhésion est payante. Un dépôt s'y ajoute : il fixe jusqu'où vous pouvez enchérir.",
   'gd.account.cp': "{fee} par an, et un dépôt de {dep} pour enchérir jusqu'à {max}.",

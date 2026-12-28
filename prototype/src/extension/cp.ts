@@ -38,6 +38,13 @@ const pathOf = (url: string): string => {
 /** It is the page of the sales under way, whichever is picked there. */
 export const isCpJoin = (url: string | null | undefined): boolean => isCpUrl(url) && /^\/(?:[a-z]{2}\/)?auctionDashboard\/?$/i.test(pathOf(url));
 
+/** The list of a sale's lots an address opens, by the day of the sale and its yard: 2027-01-18/470 for /saleListResult/470/2027-01-18; null
+ *  for any other page. */
+export function cpListOf(url: string | null | undefined): string | null {
+  const [, yard, day] = (isCpUrl(url) && /^\/(?:[a-z]{2}\/)?saleListResult\/(\d+)\/(20\d\d-\d\d-\d\d)(?:\/|$)/i.exec(pathOf(url))) || [];
+  return yard && day ? `${day}/${yard}` : null;
+}
+
 /** The number of the car whose page an address opens, or null. */
 export function cpLotOf(url: string | null | undefined): number | null {
   const lot = isCpUrl(url) ? /^\/(?:[a-z]{2}\/)?lot\/(\d{4,9})(?:\/|$)/i.exec(pathOf(url))?.[1] : null;
@@ -50,8 +57,34 @@ export const isCpArabic = (url: string | null | undefined): boolean => isCpUrl(u
 /** The key of a car of Copart: cp-<its lot number>. */
 export const cpKey = (lot: number): string => `cp-${lot}`;
 export const isCpKey = (id: string): boolean => /^cp-\d+$/.test(id);
-/** The most cars sent at once (collector/src/copart.ts says the same). */
-export const CP_MOST = 150;
+/** The most cars of a page sent: a sale's whole list, should the reader have it on one page. The server is asked of them a group at a time
+ *  (estimates.ts). */
+export const CP_MOST = 900;
+
+// ---------------------------------------------------------------- how much of a sale's list was read
+
+/** The lots of the pages of each list opened with the team's code (cpListOf), what is no car among them. */
+export type CpLists = Record<string, number[]>;
+/** As many lists are kept, those of the latest days. */
+const LISTS = 6;
+
+/** The same, as the storage gives them. */
+export const cpListsOf = (v: unknown): CpLists =>
+  Object.fromEntries(
+    Object.entries(v && typeof v === 'object' ? v : {}).flatMap(([list, lots]) =>
+      /^20\d\d-\d\d-\d\d\/\d+$/.test(list) && Array.isArray(lots) ? [[list, lots.filter((n): n is number => Number.isSafeInteger(n))]] : [],
+    ),
+  );
+
+/** With those of one more page; the very same object when it shows no other. */
+export function withCpList(lists: CpLists, list: string, lots: number[]): CpLists {
+  const had = new Set(lists[list]);
+  const all = new Set([...had, ...lots]);
+  if (all.size === had.size) return lists;
+  const kept: CpLists = { ...lists, [list]: [...all] };
+  const last = Object.keys(kept).sort().slice(-LISTS);
+  return Object.fromEntries(last.map((name) => [name, kept[name] ?? []]));
+}
 
 // ---------------------------------------------------------------- the words of its pages
 

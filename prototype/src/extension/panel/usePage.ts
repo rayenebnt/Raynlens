@@ -32,6 +32,8 @@ export interface Here {
   /** Opens the page of a car of Al Qaryah, PLC Auction or Copart from its card on the page beside the panel: the card has no
    *  address, or one with the chassis number, which stays on the page. */
   openCard(id: string): void;
+  /** Brings into view the foot of Copart's list beside the panel, where its other pages are picked. */
+  showFoot(): void;
 }
 
 const forced = Number(new URLSearchParams(location.search).get('tab')) || null;
@@ -125,6 +127,11 @@ export function usePage(): Here {
     if (tabRef.current !== null) void chrome.tabs.sendMessage(tabRef.current, ask).catch(() => {});
   }, []);
 
+  const showFoot = useCallback(() => {
+    const ask: Message = { type: 'rl:show-foot' };
+    if (tabRef.current !== null) void chrome.tabs.sendMessage(tabRef.current, ask).catch(() => {});
+  }, []);
+
   const url = tab?.url ?? '';
   return {
     tab: tab?.id ?? null,
@@ -135,5 +142,6 @@ export function usePage(): Here {
     go: (u) => void go(u),
     open: (u) => void chrome.tabs.create({ url: u }),
     openCard,
+    showFoot,
   };
 }
