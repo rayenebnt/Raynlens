@@ -161,7 +161,7 @@ Le site et l'extension ajoutent `repairs=2` à ces adresses (`REPAIRS_PARAM`, da
 
 Une machine toujours allumée suffit : 1 vCPU, 1 Go de mémoire, Node 22.18 ou plus récent, et un disque pour la base SQLite, les photos et les copies de la base. Comptez 300 à 450 Mo le premier mois, puis quelques Mo de plus par jour : le serveur fait le ménage lui-même (ci-dessous).
 
-**Railway** (le choix fait pour Raynlens) construit le serveur depuis le dépôt avec le `Dockerfile` de la racine, à chaque envoi sur la branche suivie qui touche `Dockerfile`, `collector/`, `server/` ou `prototype/` :
+**Railway** (le choix fait pour Raynlens) construit le serveur depuis le dépôt avec le `Dockerfile` de la racine. Envoyer un commit ne le met pas en ligne : la construction se lance à la main, sur le dernier commit envoyé (« Deploy latest commit » dans Railway, ou `serviceInstanceDeploy` par son API) :
 
 - l'image construit le site, installe les paquets du collecteur et lance `src/main.ts` ; elle écoute sur `0.0.0.0:8080` ;
 - un disque monté sur `/data` garde la base (`/data/raynlens.db`), les photos (`/data/photos`) et les copies (`/data/backups`) d'une version à l'autre ;
