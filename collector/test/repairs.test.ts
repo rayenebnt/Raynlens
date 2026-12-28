@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { byFamily, CLASSES, FAMILIES, familyOf, isRepairOp } from '../../prototype/src/lib/repair-ops.ts';
+import { byFamily, CLASSES, FAMILIES, familyOf, isRepairOp, ofTen, usualParts } from '../../prototype/src/lib/repair-ops.ts';
 import { PRICES } from '../src/repair-prices.ts';
 import type { CarClass, RepairOp } from '../src/repair-prices.ts';
 import { readable } from '../src/repair-words.ts';
-import { classOf, damageRepairs, OTHERS, repairsOf, sampleOf, totalLoss, typicalRepairs, TYPICAL_MIN, untriedOf, withUsual } from '../src/repairs.ts';
+import { classOf, damageRepairs, houseRepairs, OTHERS, repairsOf, sampleOf, totalLoss, typicalRepairs, TYPICAL_MIN, untriedOf, withUsual } from '../src/repairs.ts';
 import type { Repairs, RepairSample } from '../src/repairs.ts';
 import { readFindings } from '../src/repair-rules.ts';
 import type { Report } from '../src/report.ts';
@@ -363,7 +363,7 @@ test('an inspected car as a sample: what it needed in units, without its key, wh
   assert.equal(drives(['Transmission', 'Gear Box Visual', 'OK'], ['Engine', 'Engine Visual', 'NOT START']), false);
 });
 
-test('lots without a report get the middle of what inspected cars of their age needed, at the prices of their class', () => {
+test('lots without a report get what inspected cars of their age needed on average, at the prices of their class', () => {
   // Twelve cars of 10 to 14 years: one tyre to six; three newer ones, too few for an age of their own.
   const typical = typicalRepairs([...times(TYPICAL_MIN, (i) => sample([sure('tyre', 1 + Math.floor(i / 2))])), ...times(3, () => sample([sure('tyre', 1)], { age: 2 }))]);
   const old = typical('A', 12)!;
@@ -380,19 +380,19 @@ test('lots without a report: the cars that drive only, when their house says tha
   const needs = (i: number) => [sure('tyre', 2), ...(i % 2 ? [sure('gearbox')] : [])];
   const typical = typicalRepairs([...times(40, (i) => sample(needs(i), { drives: i % 2 === 0 })), ...times(12, () => sample([sure('tyre', 4)], { cls: 'G' }))]);
   assert.deepEqual([typical('A', 12)?.of, typical('A', 12, { drives: true })?.of], [40, 20 + 12]);
-  assert.equal(typical('A', 12, { drives: true })?.cost, usual('tyre', 2));
+  assert.equal(typical('A', 12, { drives: true })?.cost, usual('tyre', (20 * 2 + 12 * 4) / 32));
   // Without what the car is known to need: its tyres are not counted twice.
   assert.equal(typical('A', 12, { drives: true, without: new Set<RepairOp>(['tyre']) })?.cost, 0);
 });
 
-test('lots without a report: the middle of what is counted, and that of the others; what those cars needed most often', () => {
+test('lots without a report: what is counted on average, and the others; what those cars needed most often', () => {
   // Twelve cars: tyres on nine, a bumper on six, a gearbox on two only, an oil leak on four.
   const samples = times(TYPICAL_MIN, (i) =>
     sample([...(i < 9 ? [sure('tyre', i < 8 ? 4 : 6)] : []), ...(i < 6 ? [sure('bumper')] : []), ...(i < 2 ? [sure('gearbox')] : []), ...(i < 4 ? [sure('oil_leak')] : [])]),
   );
   const r = typicalRepairs(samples)('A', 12)!;
   assert.deepEqual(r.usual, [
-    { op: 'tyre', share: 0.75, cost: usual('tyre', 4) },
+    { op: 'tyre', share: 0.75, cost: usual('tyre', (8 * 4 + 6) / 9) },
     { op: 'oil_leak', share: 0.33, cost: usual('oil_leak') },
     { op: 'bumper', share: 0.5, cost: usual('bumper'), other: true },
   ]);
@@ -404,6 +404,27 @@ test('lots without a report: the middle of what is counted, and that of the othe
     ['ac', 0.17, true],
     ['audio', 0.17, true],
   ]);
+});
+
+test('the usual repairs add up: each counts for how often it is needed, then the rarer ones together', () => {
+  // Twelve cars: tyres on nine, an oil leak on six, another gearbox on one. Most needed no gearbox, and yet one costs more than the rest.
+  const needs = (i: number) => [...(i < 9 ? [sure('tyre', 4)] : []), ...(i < 6 ? [sure('oil_leak')] : []), ...(i < 1 ? [sure('gearbox_new')] : [])];
+  const r = typicalRepairs(times(TYPICAL_MIN, (i) => sample(needs(i))))('A', 12)!;
+  assert.equal(r.cost, round50((9 * 4 * PRICES.tyre.A[1] + 6 * PRICES.oil_leak.A[1] + PRICES.gearbox_new.A[1]) / 12));
+  assert.ok(r.low <= r.cost && r.cost <= r.high, 'its range holds it');
+  const { rows, rest } = usualParts(r.usual, r.cost);
+  assert.deepEqual(rows, [
+    { op: 'tyre', inTen: 8, cost: usual('tyre', 4), adds: round50(0.8 * usual('tyre', 4)) },
+    { op: 'oil_leak', inTen: 5, cost: usual('oil_leak'), adds: round50(0.5 * usual('oil_leak')) },
+  ]);
+  assert.equal(sum(rows.map((x) => x.adds)) + rest, r.cost);
+  assert.ok(rest > 0, 'the gearbox');
+  assert.deepEqual(r.rarer, { counted: [familyOf('gearbox_new')], others: [] }, 'and the part of the car it is of');
+  // Rounded to a car out of ten, a share may pass the total: the exact one then. Never more than the total, and never a line of nothing.
+  const tyre = (share: number, cost: number) => ({ op: 'tyre' as const, share, cost });
+  assert.deepEqual([usualParts([tyre(0.35, 1000)], 350).rows[0]!.adds, usualParts([tyre(0.35, 1000)], 350).rest], [350, 0]);
+  assert.deepEqual([usualParts([tyre(0.5, 1000), tyre(0.5, 1000)], 600).rows.map((x) => x.adds), usualParts([tyre(0.5, 1000)], 0).rows], [[300, 300], []]);
+  assert.deepEqual([0.01, 0.36, 0.97, 1].map(ofTen), [1, 4, 9, 10]);
 });
 
 // ---------------------------------------------------------------- the damage a house declares
@@ -474,7 +495,7 @@ test('declared damage, and what inspected cars of that age need besides', () => 
   assert.equal(r.cost, own.cost + usual('tyre', 2, 'B'));
   assert.equal(r.other?.cost, (own.other?.cost ?? 0) + usual('seat', 1, 'B'));
   assert.deepEqual(r.parts, { own: { cost: own.cost, other: own.other?.cost ?? 0 }, usual: { cost: usual('tyre', 2, 'B'), other: usual('seat', 1, 'B') } });
-  assert.deepEqual([r.basis, r.of, r.usual?.map((u) => u.op)], ['damage', TYPICAL_MIN, ['tyre', 'seat']]);
+  assert.deepEqual([r.basis, r.of, r.usual?.map((u) => u.op), 'weights' in r], ['damage', TYPICAL_MIN, ['tyre', 'seat'], false]);
   assert.ok(r.low < r.cost && r.cost < r.high);
   // Nothing declared but wear: the usual repairs alone, said so. A missing key is known of the car, and yet no damage.
   const worn = withUsual(declared(['NORMAL WEAR']).repairs, typical, { year: 2014 }, 2026, true)!;
@@ -485,6 +506,33 @@ test('declared damage, and what inspected cars of that age need besides', () => 
   const none = typicalRepairs([]);
   assert.equal(withUsual(own, none, { year: 2014 }, 2026, true), own);
   assert.equal(withUsual(declared([]).repairs, none, { year: 2014 }, 2026, true), null);
+});
+
+test('a car whose damage nobody read yet: counted as the cars of its house whose damage is known', () => {
+  const typical = typicalRepairs(times(TYPICAL_MIN, () => sample([sure('tyre', 2), sure('seat')], { cls: 'B' })));
+  const own = damageRepairs(['Front End'], [], 'B').repairs;
+  // Three cars out of four were hit at the front, and all of them need tyres. A burnt one has no price: it tells nothing of another.
+  const known = [{ damage: ['Front End'], cars: 9 }, { damage: [], cars: 3 }, { damage: ['Burn'], cars: 5 }];
+  const r = houseRepairs(known, typical)('B', 12, { drives: true })!;
+  assert.deepEqual([r.of, r.cost], [12, round50(own.cost * 0.75) + usual('tyre', 2, 'B')]);
+  assert.equal(r.other?.cost, round50((own.other?.cost ?? 0) * 0.75) + usual('seat', 1, 'B'));
+  assert.ok(r.low <= r.cost && r.cost < r.high);
+  const told = r.usual.filter((u) => !u.other);
+  assert.deepEqual(told.slice(0, 2).map((u) => [u.op, u.share, u.cost]), [['tyre', 1, usual('tyre', 2, 'B')], ['bumper_new', 0.75, usual('bumper_new', 1, 'B')]]);
+  const { rows, rest } = usualParts(told, r.cost);
+  assert.equal(sum(rows.map((x) => x.adds)) + rest, r.cost);
+  // The rarer ones: the parts of the car a front hit takes besides, none of them the tyres everybody needs.
+  assert.ok(r.rarer!.counted.includes('glass') && !r.rarer!.counted.includes('wheels'), JSON.stringify(r.rarer));
+  // What the car itself is known to need is not counted twice, whichever of them needed it.
+  const less = houseRepairs(known, typical)('B', 12, { without: new Set<RepairOp>(['tyre', 'bumper_new']) })!;
+  assert.equal(less.cost, round50((own.cost - usual('bumper_new', 1, 'B')) * 0.75));
+  assert.ok(!less.usual.some((u) => u.op === 'tyre' || u.op === 'bumper_new'));
+  // All of what a car hit all over needs is counted.
+  const over = damageRepairs(['All Over'], [], 'B').repairs;
+  const wrecks = houseRepairs([{ damage: ['All Over'], cars: TYPICAL_MIN }], typicalRepairs([]))('B', 12)!;
+  assert.deepEqual([wrecks.cost, wrecks.other], [over.cost + (over.other?.cost ?? 0), undefined]);
+  // Too few of them known: they tell nothing.
+  assert.equal(houseRepairs([{ damage: ['Front End'], cars: TYPICAL_MIN - 1 }], typical)('B', 12), null);
 });
 
 test('a total loss: half of the value at least, or all the car is known to need when that is more', () => {

@@ -7,7 +7,11 @@ export const EN_REP = {
   'rp.how': 'To repair everything, from the inspection report of {date}. Between {low} and {high}.',
   'rp.howNone': 'From the inspection report of {date}: nothing to repair.',
   'rp.typical':
-    'To repair everything: what {n} inspected cars of its age usually needed, at the prices of its type of car. Between {low} and {high}. This one was not inspected: see it before bidding.',
+    'To repair everything: what {n} inspected cars of its age needed on average, at the prices of its type of car. Between {low} and {high}. This one was not inspected: see it before bidding.',
+  'rp.unread':
+    'To repair everything. Its damage is not known yet: counted as the average of {n} cars sold at {house}, at the prices of its type of car. Between {low} and {high}. Look at its page and its photos before bidding.',
+  'rp.unreadAge':
+    'To repair everything. Its damage is not known yet: only what {n} inspected cars of its age needed on average is counted. Between {low} and {high}. Look at its page and its photos before bidding.',
   'rp.wreckHalf':
     '{house} declares a car hit all over, rolled over or with a bent frame: what shows is not all it needs. Raynlens counts half of its value in repairs. Have it examined before you bid.',
   'rp.wreckLeast':
@@ -16,6 +20,7 @@ export const EN_REP = {
   'rp.test': 'To pass the vehicle test',
   'rp.counted': 'counted in the total cost',
   'rp.usualAge': 'Usual at this age',
+  'rp.usualHouse': 'From the other cars of the house',
   'rp.unsure': 'Not certain: {pct} of {aed}',
   'rp.with': 'Goes with the other repairs',
   'rp.said.keys': 'Sold without a key',
@@ -175,6 +180,7 @@ export const EN_REP = {
   'vn.wreck': 'Heavy accident declared: this is the value of a car that never had an accident. Once repaired, it sells for less: the confidence is low.',
   'w.conf.report': 'What the inspection found makes the analysis uncertain.',
   'w.conf.wreck': 'A heavy accident is declared: its repairs, and its price once repaired, are uncertain.',
+  'w.conf.unread': 'Its damage is not known yet: its repairs are only estimated, and the analysis is uncertain.',
   'w.noStart.t': 'Engine did not start',
   'w.noStart.d': 'The engine did not start at the inspection: what it needs is not known. An average is counted, from a battery to another engine.',
   'w.flood.t': 'Signs of a flood',
@@ -189,6 +195,8 @@ export const EN_REP = {
   'w.noReport.t': 'No inspection report',
   'w.noReport.d': 'Repairs estimated from {n} inspected cars of its age, not from this car. See it before bidding.',
   'w.noReport.none': 'Repairs not counted: no report, and too few inspected cars like it. See it before bidding.',
+  'w.unread.t': 'Damage not known yet',
+  'w.unread.d': "{house} declares the damage of its cars, but nobody has read this one's yet: its repairs are estimated from the others. Look at its page and its photos before bidding.",
 
   'adv.lossRep': 'Even at a very low price, the costs and the repairs in the inspection report leave no margin. We would let this one go.',
   'adv.lossTyp': 'With the repairs we estimate, even a very low price leaves no margin. Without an inspection report, only seeing the car could say otherwise.',
@@ -204,14 +212,16 @@ export const EN_REP = {
   'tc.repNone': 'From the inspection report: nothing to repair.',
   'tc.repTest0': 'From the inspection report: nothing to repair for the vehicle test.',
   'tc.repCheck': 'From the inspection report: no sure repair for the vehicle test, points to check, between {low} and {high}.',
-  'tc.repTypical': 'No report: what inspected cars of its age usually need for the vehicle test, between {low} and {high}.',
+  'tc.repTypical': 'No report: what inspected cars of its age need on average for the vehicle test, between {low} and {high}.',
+  'tc.repUnread': 'Its damage is not known yet: counted as the average of {n} cars sold at {house}, between {low} and {high}.',
+  'tc.repUnreadAge': 'Its damage is not known yet: only the usual at its age is counted, between {low} and {high}. It often takes more.',
   'tc.repOthers': 'Repairs: what the vehicle test asks for. The others, {aed}, are not counted.',
 
   'me.rep.t': 'Repairs',
   'me.rep.d':
     'Most lots link an inspection report by Car Check: item by item, what the inspector saw. We read each remark and turn it into a repair. Tyres made {years} years ago or more, cracked or expired, are replaced: past five years they fail the UAE vehicle test. A leaking shock absorber is replaced with its pair, faded headlights are restored. Each repair counts what garages usually ask for that type of car.',
   'me.rep.hit':
-    'Without a report, the damage a house declares ("Front End") is priced with the parts such a hit usually takes: bumper, headlights, bonnet, wings, radiator…, and more of them when the car no longer starts. What cars of its age usually need (tyres, bushes, leaks) comes on top: the middle of what {n} inspected cars needed. A car sold as salvage, or hit all over, counts half of its value at least.',
+    'Without a report, the damage a house declares ("Front End") is priced with the parts such a hit usually takes: bumper, headlights, bonnet, wings, radiator…, and more of them when the car no longer starts. What cars of its age usually need (tyres, bushes, leaks) comes on top: each repair of {n} inspected cars, for how often it was needed. As long as nobody read the damage of a car, it counts as the other cars of its house. A car sold as salvage, or hit all over, counts half of its value at least.',
   'me.rep.test':
     'The cost counts what a car needs to pass the UAE vehicle test (RTA, Tasjeel), without which it cannot be registered: tyres, brakes, steering, suspension, chassis, lights, windscreen, airbags, seat belts, leaks, missing parts of the body, and an engine and a gearbox that make it drive. Paint, dents, air conditioning, seats and power windows are priced apart, not counted: we found no published rule that fails a car for them. This is our reading of those rules; the test centre decides.',
   'me.rep.testSrc': 'Sources: {rta} · {gulf} · {why}.',

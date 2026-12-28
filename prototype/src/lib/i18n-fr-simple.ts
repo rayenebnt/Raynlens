@@ -9,7 +9,7 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'say.atMax': "Le prix a atteint votre enchère max : n'allez pas plus haut.",
   'say.over': "L'enchère dépasse votre maximum de {aed} : la marge tombe sous 10 %. Mieux vaut passer votre tour.",
   'say.early': "L'enchère est encore loin du prix final : elle monte surtout dans les dernières heures.",
-  'say.unsure': "La marge semble bonne, mais la valeur est approximative : restez bien sous l'enchère max.",
+  'say.unsure': "La marge semble bonne, mais cette estimation est approximative : restez bien sous l'enchère max.",
   'say.goodHall': "La mise à prix laisse une bonne marge : pendant la vente, vous pouvez monter jusqu'à {aed} de plus.",
   'say.thinHall': 'Marge faible : pendant la vente, ne montez pas de plus de {aed} au-dessus de la mise à prix.',
   'say.overHall': 'La mise à prix dépasse votre maximum de {aed} : la marge tombe sous 10 %. Mieux vaut passer votre tour.',

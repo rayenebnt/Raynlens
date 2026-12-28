@@ -1076,10 +1076,11 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'km':
       return t('w.km.d', { km: car.km !== null ? f.km(car.km) : '' });
     case 'conf':
-      // What made the confidence low: a total loss, a car hit all over, a forecast, an average price, two identical cars only, its mileage, or the car
-      // itself.
+      // What made the confidence low: a total loss, a car hit all over, damage nobody read yet, a forecast, an average price, two identical cars
+      // only, its mileage, or the car itself.
       if (car.valueNotes.includes('totalled')) return t('w.conf.totalled');
       if (car.valueNotes.includes('wreck')) return t('w.conf.wreck');
+      if (car.repairs?.unread) return t('w.conf.unread');
       return car.valueNotes.includes('flood') || car.valueNotes.includes('no_start')
         ? t(declares(car) ? 'w.conf.declared' : 'w.conf.report', { house: houseShort(car.house, t) })
         : car.forecast
@@ -1096,6 +1097,7 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
       if (byPages(car.house) && !car.detailed) return t('aq.card', { house: houseShort(car.house, t) });
       return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
     case 'asImport':
+    case 'unread':
     case 'repaired':
     case 'totalled':
     case 'wreck':

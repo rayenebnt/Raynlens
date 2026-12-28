@@ -10,7 +10,7 @@ export const EN_SIMPLE = {
   'say.atMax': 'The price has reached your max bid: go no higher.',
   'say.over': 'The bid is {aed} above your max bid: the margin falls under 10%. Better to let this one go.',
   'say.early': 'The bid is still far from the final price: bids rise most in the last hours.',
-  'say.unsure': 'The margin looks good, but the value is approximate: stay well under the max bid.',
+  'say.unsure': 'The margin looks good, but this estimate is approximate: stay well under the max bid.',
   'say.goodHall': 'The starting price leaves a good margin: in the sale, you can go up to {aed} higher.',
   'say.thinHall': 'Thin margin: in the sale, go no more than {aed} above the starting price.',
   'say.overHall': 'The starting price is {aed} above your max bid: the margin falls under 10%. Better to let this one go.',

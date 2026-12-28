@@ -714,6 +714,18 @@ export function LiveGauge({ car: c, closed = false }: { car: Valued | (Car & { u
   );
 }
 
+/** What the repairs counted come from, in a few words. */
+const repairsFrom = (c: Car, r: NonNullable<Car['repairs']>) =>
+  r.totalled
+    ? r.totalled === 'half'
+      ? 'tc.repHalf'
+      : 'tc.repLeast'
+    : r.unread
+      ? r.unread === 'house'
+        ? 'run.rep.unread'
+        : 'run.rep.unreadAge'
+      : (`run.rep.${r.basis === 'damage' && byListAlone(c) ? 'listed' : r.basis}` as const);
+
 /**
  * The three figures the verdict rests on, each said in a few words: resale value, max bid, repairs. Heavy damage that no
  * repair price covers (Marhaba) is named in place of the repairs, as on the car's page.
@@ -741,7 +753,7 @@ export function LiveTiles({ car: c }: { car: Car }) {
       <div className="rtile is-rep">
         <p className="lbl">{t('fee.repairs')}</p>
         <p className={cx('rtile__v num', !r && 'is-none')}>{r ? <Hide>{`${r.cost > 0 ? '≈ ' : ''}${f.aed(r.cost)}`}</Hide> : '—'}</p>
-        <p className="rtile__s">{heavy ? t('tc.repDamageHeavy', { words: heavyWords(c, lang), house: houseShort(c.house, t) }) : r ? t(r.totalled ? (r.totalled === 'half' ? 'tc.repHalf' : 'tc.repLeast') : `run.rep.${r.basis === 'damage' && byListAlone(c) ? 'listed' : r.basis}`) : t('fee.repairsNA')}</p>
+        <p className="rtile__s">{heavy ? t('tc.repDamageHeavy', { words: heavyWords(c, lang), house: houseShort(c.house, t) }) : r ? t(repairsFrom(c, r), { house: houseShort(c.house, t) }) : t('fee.repairsNA')}</p>
         {r?.other ? (
           <p className="rtile__s">
             <Tpl text={t('run.repOthers', { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(r.other)}</Hide> }} />
@@ -767,21 +779,23 @@ export function LiveDetail({ car }: { car: Car }) {
 
 /**
  * The repairs counted in the cost, by part of the car: those the vehicle test asks for; under them the others, not counted. A car
- * without a report nor declared damage gets the repairs inspected cars of its age needed most often, said so; nothing to repair, said
- * too.
+ * without a report nor declared damage gets the repairs inspected cars of its age needed, each for how often they did, or those of the
+ * other cars of its house as long as its damage is not known, said so; nothing to repair, said too.
  */
 function LiveRepairs({ car: c, d }: { car: Car; d: CarDetails }) {
   const { t, f } = useApp();
   const r = heavyOf(c).length ? null : d.repairs;
   if (!r) return null;
-  // Nothing known of this very car, but what cars of its age need.
+  // Nothing known of this very car, but what cars of its age, or of its house, need.
   const typical = r.basis === 'typical' && !r.lines.length;
   if (typical && !r.usual?.length) return null;
   const none = r.basis === 'report' && !r.lines.some((l) => !l.other);
   return (
     <div className="rreps">
-      <p className="lbl">{t(typical ? 'run.usual' : r.totalled ? 'rp.title' : 'run.reps')}</p>
-      {typical && <p className="rreps__how">{t('run.usualHow', { n: r.of ?? 0 })}</p>}
+      <p className="lbl">{t(r.totalled ? 'rp.title' : 'run.reps')}</p>
+      {typical && !r.totalled && (
+        <p className="rreps__how">{t(r.unread === 'house' ? 'run.unreadHow' : 'run.usualHow', { n: r.of ?? 0, house: houseShort(c.house, t) })}</p>
+      )}
       {none ? (
         <p className="rreps__how">{t(r.other ? 'tc.repTest0' : 'rp.howNone', { date: r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—' })}</p>
       ) : (

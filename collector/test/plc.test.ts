@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexListings } from '../src/compare.ts';
 import { AED_PER_USD, aedOf, PL_FEE, PL_LIST, PL_MAX_CARS, PL_NAME, plAuction, plBidRead, plCarOf, plCarsOf, plId, plKeeps, plRef, plSeenAgain, type PlCar } from '../src/plc.ts';
+import { TYPICAL_MIN } from '../src/repairs.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { openStore } from '../src/store.ts';
-import { PL_FEES, plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots, repairBookOf, SALE_FEE, type SnapshotLot } from '../src/view.ts';
+import { PL_FEES, plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots, repairBookOf, SALE_FEE, withDamage, type SnapshotLot } from '../src/view.ts';
 
 const NOW = Date.parse('2026-12-20T08:00:00.000Z');
 const AT = new Date(NOW).toISOString();
@@ -232,6 +233,21 @@ test('its repairs come from the damage its page declares; a card may not know it
   assert.equal(view(car({ damage: ['REJECTED REPAINT JOB', 'Front End'] })).repairs?.cost, front.repairs!.cost);
   const burnt = view(car({ damage: ['Burn'] }));
   assert.deepEqual([burnt.defects, burnt.resale.value, burnt.resale.none], [['Burn'], null, 'not_comparable']);
+});
+
+test('a car at auction whose card says nothing of its damage is counted as the others are; a car of a dealer is a used car', () => {
+  const store = openStore(':memory:');
+  try {
+    store.keepPlCars(Array.from({ length: TYPICAL_MIN }, (_, i) => car({ ref: String(12345600 + i), url: null, damage: ['Front End'] })), AT);
+    const known = withDamage(book, store, NOW);
+    const at = (c: PlCar) => plLotView(c, index, known, new Date(NOW))!;
+    const [hit, unread] = [at(car({ damage: ['Front End'] })), at(card())];
+    assert.deepEqual([unread.repairs?.unread, unread.repairs?.cost, unread.resale.conf], ['house', hit.repairs!.cost, 'low']);
+    const dealer = at(card({ from: 42, ref: '1234567', url: null, bid: null, price: 12_000 }));
+    assert.deepEqual([dealer.fixed, dealer.repairs], [true, null]);
+  } finally {
+    store.close();
+  }
 });
 
 test('what is no car gets no view', () => {

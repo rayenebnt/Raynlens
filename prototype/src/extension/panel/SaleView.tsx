@@ -495,6 +495,7 @@ export function SaleView({
       {pause && <PauseNote pause={pause} />}
 
       {just && <Just car={just} />}
+      {house === 'aq' && room?.state === 'on' && auto?.repairs?.unread && <SheetHint key={auto.id} />}
       {other ? (
         <Elsewhere block={other} house={house} paused={!!pause} waits={waits} />
       ) : current ? (
@@ -647,6 +648,25 @@ function Just({ car }: { car: Car }) {
       {is ? <VerdictTag car={car} end={is} max={false} /> : <small>{t('oc.unknown')}</small>}
     </section>
   );
+}
+
+/** How long a car's sheet takes to be read and counted, when its room has it open. */
+const SHEET_MS = 6_000;
+
+/** Beside Al Qaryah's room, for a car on the block whose damage nobody has read: its sheet, which says it, is in the page only while its
+ *  tab is open there. The reader opens it: the extension clicks nothing on a house's page. */
+function SheetHint() {
+  const { t } = useApp();
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setLate(true), SHEET_MS);
+    return () => clearTimeout(id);
+  }, []);
+  return late ? (
+    <p className="xs-how is-warn" role="note">
+      {t('x.sSheet')}
+    </p>
+  ) : null;
 }
 
 /** Where the cars of a sale stand from the car on its block. */

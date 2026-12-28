@@ -7,7 +7,7 @@ import { useApp } from '../../lib/app';
 import { heavyOf, isRough, wholeOf, type Car, type CarDetails } from '../../lib/data';
 import { houseShort } from '../../lib/house';
 import type { T } from '../../lib/i18n';
-import { byFamily, isRepairOp, type RepairOp } from '../../lib/repair-ops';
+import { byFamily, isRepairOp, usualParts, type RepairFamily, type RepairOp } from '../../lib/repair-ops';
 import type { RepairLine, Repairs, Said as SaidOf, UsualRepair } from '../../lib/snapshot';
 import { Icon, Out } from '../../components/bits';
 import { Hide, Tpl } from '../../components/lock';
@@ -28,12 +28,9 @@ const inShort = (t: T, l: RepairLine) => {
   return shortName(t, l.op) + (units && `\u00a0\u2066${units}\u2069`);
 };
 
-/** The dearest repairs a part of the car names before it is opened; the others are a number. */
+/** The dearest repairs a part of the car names before it is opened, the others being a number; and the parts the rarer ones are of. */
 const NAMED = 3;
 const inBrief = (names: string[]) => [...names.slice(0, NAMED), ...(names.length > NAMED ? [`+${names.length - NAMED}`] : [])].join(' · ');
-
-/** Cars out of ten; one and nine at the ends, unless all of them did. */
-const ofTen = (share: number) => Math.max(1, Math.min(share < 1 ? 9 : 10, Math.round(share * 10)));
 
 /** What the report or the house says, that calls for a repair or not: an inspector's words in English as written, after the item they
  *  are about; a house's in the reader's language, after our label. */
@@ -120,30 +117,46 @@ function Lines({ lines, about, full }: { lines: RepairLine[]; about: string; ful
   );
 }
 
-/** Repairs cars of its age usually need, with how often. */
-function Usual({ of }: { of: UsualRepair[] }) {
+/** Repairs cars like it usually need: what each counts for, its price times how often it is needed; then all the rarer ones, so that
+ *  the lines come to the `total` they are under, with the parts of the car those are of (`rarer`). Without a total (half of the value of
+ *  a car sold as a total loss), the first alone. */
+function Usual({ of, total, rarer }: { of: UsualRepair[]; total: number | null; rarer: RepairFamily[] }) {
   const { t, f } = useApp();
+  const { rows, rest } = usualParts(of, total ?? Infinity);
   return (
     <>
-      {of.map((u) => (
+      {rows.map((u) => (
         <li key={u.op}>
           <span className="rpart__n">
             {repairName(t, u.op)}
-            <small>{t('run.usualOf', { n: ofTen(u.share) })}</small>
+            <small>
+              <Tpl text={t('run.usualOf', { n: u.inTen, aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(u.cost)}</Hide> }} />
+            </small>
           </span>
           <span className="rpart__v num">
-            <Hide>{ABOUT + f.aed(u.cost)}</Hide>
+            <Hide>{ABOUT + f.aed(u.adds)}</Hide>
           </span>
         </li>
       ))}
+      {total !== null && rest > 0 && (
+        <li>
+          <span className="rpart__n">
+            {t('run.usualRest')}
+            {rarer.length > 0 && <small>{rarer.map((x) => t(`rp.fam.${x}`)).join(' · ')}</small>}
+          </span>
+          <span className="rpart__v num">
+            <Hide>{ABOUT + f.aed(rest)}</Hide>
+          </span>
+        </li>
+      )}
     </>
   );
 }
 
 /**
  * The repairs of a car: those the vehicle test asks for, which its costs count, or the `others`. By part of the car, the dearest
- * first; then, for a car without a report, what is usual at its age: alone when nothing else is known, its repairs are shown at once.
- * Those of a car sold as a total loss, or hit all over, make one group.
+ * first; then, for a car without a report, what is usual at its age, or among the cars of its house when its damage is not known yet:
+ * alone when nothing else is known, its repairs are shown at once. Those of a car sold as a total loss, or hit all over, make one group.
  */
 export function RepairParts({ r, others = false, full = false }: { r: Repairs; others?: boolean; full?: boolean }) {
   const { t } = useApp();
@@ -151,10 +164,12 @@ export function RepairParts({ r, others = false, full = false }: { r: Repairs; o
   const here = (x: { other?: true }) => !!r.totalled || !!x.other === others;
   const lines = r.lines.filter(here);
   const usual = (r.usual ?? []).filter(here);
+  const { counted = [], others: apart = [] } = r.rarer ?? {};
+  const rarer = (r.totalled ? [...new Set([...counted, ...apart])] : others ? apart : counted).slice(0, NAMED);
   if (!lines.length) {
     return usual.length > 0 ? (
       <ul className="rparts rpart__all">
-        <Usual of={usual} />
+        <Usual of={usual} total={r.totalled === 'half' ? null : others ? (r.other?.cost ?? 0) : r.cost} rarer={rarer} />
       </ul>
     ) : null;
   }
@@ -168,8 +183,8 @@ export function RepairParts({ r, others = false, full = false }: { r: Repairs; o
         </Part>
       ))}
       {adds > 0 && usual.length > 0 && (
-        <Part name={t('rp.usualAge')} brief={inBrief(usual.map((u) => shortName(t, u.op)))} cost={adds} about={about}>
-          <Usual of={usual} />
+        <Part name={t(r.unread === 'house' ? 'rp.usualHouse' : 'rp.usualAge')} brief={inBrief(usual.map((u) => shortName(t, u.op)))} cost={adds} about={about}>
+          <Usual of={usual} total={adds} rarer={rarer} />
         </Part>
       )}
     </div>
@@ -281,7 +296,8 @@ export function RepairsBlock({ car, d }: { car: Car; d: CarDetails }) {
 }
 
 /** Where the figures come from: the inspection of this car; without one, the damage its house declares and what cars of its age
- *  usually need; half of its value, for a car sold as a total loss or hit all over. */
+ *  usually need, or, until that damage is known, what the other cars of the house need; half of its value, for a car sold as a total
+ *  loss or hit all over. */
 function How({ car, r }: { car: Car; r: Repairs }) {
   const { t, f } = useApp();
   const house = houseShort(car.house, t);
@@ -293,10 +309,12 @@ function How({ car, r }: { car: Car; r: Repairs }) {
   if (r.basis === 'report' && !r.lines.length) return t('rp.howNone', { date });
   const { low, high } = wholeOf(r);
   const at = { low: '{low}', high: '{high}' };
-  return (
-    <Tpl
-      text={r.basis === 'report' ? t('rp.how', { date, ...at }) : r.basis === 'damage' ? t('rp.damage', { house, ...at }) : t('rp.typical', { n: r.of ?? 0, ...at })}
-      parts={{ low: <Hide>{f.aed(low)}</Hide>, high: <Hide>{f.aed(high)}</Hide> }}
-    />
-  );
+  const text = r.unread
+    ? t(r.unread === 'house' ? 'rp.unread' : 'rp.unreadAge', { n: r.of ?? 0, house, ...at })
+    : r.basis === 'report'
+      ? t('rp.how', { date, ...at })
+      : r.basis === 'damage'
+        ? t('rp.damage', { house, ...at })
+        : t('rp.typical', { n: r.of ?? 0, ...at });
+  return <Tpl text={text} parts={{ low: <Hide>{f.aed(low)}</Hide>, high: <Hide>{f.aed(high)}</Hide> }} />;
 }

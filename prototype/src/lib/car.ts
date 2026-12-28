@@ -327,10 +327,10 @@ export const maxBidOf = (c: Car): number | null => stopAt(c) ?? (isNoBid(c) ? c.
  *  known all the same. Null for any other car, and for one whose heavy damage no repair price covers. */
 export const repairsAlone = (c: Car): Car['repairs'] => (hasAnalysis(c) || heavyOf(c).length ? null : c.repairs);
 /** That bid is one more or less: a forecast; that of a car of Al Qaryah, PLC Auction or Copart known from its card alone, as its page
- *  declares its damage: typical repairs are counted until it is opened; or that of a car sold as a total loss, whose repairs are a
- *  rule of thumb. */
+ *  declares its damage: the repairs of other cars are counted until it is opened; or that of a car sold as a total loss, whose repairs
+ *  are a rule of thumb. */
 export const isAbout = (c: Pick<Car, 'forecast' | 'house' | 'repairs'>): boolean =>
-  !!c.forecast || !!c.repairs?.totalled || (byPages(c.house) && c.repairs?.basis === 'typical');
+  !!c.forecast || !!c.repairs?.totalled || !!c.repairs?.unread || (byPages(c.house) && c.repairs?.basis === 'typical');
 /** The server left the car's figures out: whatever the plan says here, there is nothing to show. */
 export const figuresOut = (c: Pick<Car, 'pub' | 'usual'>) => c.pub?.hidden === true || c.usual?.hidden === true;
 /**
@@ -750,6 +750,7 @@ export function kmWhyOf(c: Pick<Car, 'km' | 'keys' | 'flags'>): KmWhy {
 /** The sentence that says where the repairs counted come from; of an inspected car, how many are sure. */
 export function repairsSay(r: Repairs) {
   if (r.totalled) return r.totalled === 'half' ? 'tc.repHalf' : 'tc.repLeast';
+  if (r.unread) return r.unread === 'house' ? 'tc.repUnread' : 'tc.repUnreadAge';
   if (r.basis !== 'report') return r.basis === 'damage' ? 'tc.repDamage' : 'tc.repTypical';
   const fixes = fixesOf(r);
   const { test, others } = repairGroups(r.lines);
@@ -919,6 +920,7 @@ export type WatchKey =
   | 'origin'
   | 'noKeys'
   | 'noReport'
+  | 'unread'
   | 'kmUnknown'
   | 'km'
   | 'approval'
@@ -964,9 +966,10 @@ export function watchOuts(c: Car): Watch[] {
   // Nor does PLC Auction, which sells for other houses: the car counts as one made for the region, though many are imported.
   else if (c.house === 'pl' && c.specs === 'NA') out.push({ key: 'origin', level: 'fair' });
   if (c.keys && /no keys/i.test(c.keys)) out.push({ key: 'noKeys', level: 'fair' });
-  // Without a report, the repairs are no inspector's: the car itself is to be seen before bidding. A car sold as a total loss, or whose
-  // damage no price covers, says more.
-  if (c.repairs?.basis !== 'report' && !c.flags.includes('totalled') && !heavyOf(c).length) out.push({ key: 'noReport', level: 'fair' });
+  // Without a report, the repairs are no inspector's: the car itself is to be seen before bidding, all the more when its house declares
+  // damage nobody read yet. A car sold as a total loss, or whose damage no price covers, says more.
+  if (c.repairs?.unread) out.push({ key: 'unread', level: 'fair' });
+  else if (c.repairs?.basis !== 'report' && !c.flags.includes('totalled') && !heavyOf(c).length) out.push({ key: 'noReport', level: 'fair' });
   if (c.km === null) out.push({ key: 'kmUnknown', level: 'fair' });
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
   if (asksSeller(c.conditions)) out.push({ key: 'approval', level: 'fair' });

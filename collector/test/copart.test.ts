@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import { adminFee, costsAt, maxBidFor, type CostBasis } from '../../prototype/src/lib/money.ts';
 import { indexListings } from '../src/compare.ts';
 import { CP_LIST, CP_MAX_CARS, cpCarOf, cpCarsOf, cpDated, cpFeesOf, cpOverAt, cpPageOf, cpSaleId, cpSeenAgain, isTotalled, type CpCar } from '../src/copart.ts';
-import { TOTAL_LOSS, totalLoss, type Repairs } from '../src/repairs.ts';
+import { TOTAL_LOSS, totalLoss, TYPICAL_MIN, type Repairs } from '../src/repairs.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { openStore } from '../src/store.ts';
-import { CP_AFTER_DAYS, cpLotView, cpSalesOf, cpShownLots, plOwnLot, repairBookOf } from '../src/view.ts';
+import { CP_AFTER_DAYS, cpLotView, cpSalesOf, cpShownLots, plOwnLot, repairBookOf, withDamage } from '../src/view.ts';
 
 const NOW = Date.parse('2027-01-15T08:00:00.000Z');
 /** A Monday sale, at 17:00 in the Emirates; the Tuesday's, at 19:00; and the Monday after. */
@@ -250,6 +250,26 @@ test('a car hit all over is priced; damage no price covers, and a car sold for i
   for (const note of ['SCRAP', 'EXPORT ONLY', 'PARTS ONLY', 'NO TITLE']) {
     const l = view(car({ note }));
     assert.deepEqual([l.flags, l.resale.value, l.resale.none, l.repairs?.totalled], [['salvage'], null, 'not_comparable', undefined], note);
+  }
+});
+
+test('a used car of a live sale, before its turn: its damage is not known, and it is counted as the others are', () => {
+  const store = openStore(':memory:');
+  try {
+    // Total losses are told by their value: they say nothing of a used car.
+    store.keepCpCars(Array.from({ length: TYPICAL_MIN }, (_, i) => car({ lot: 70000100 + i })), iso(NOW));
+    assert.equal(withDamage(book, store, NOW).unread.cp, undefined);
+    store.keepCpCars(Array.from({ length: TYPICAL_MIN }, (_, i) => used({ lot: 70000200 + i, damage: i % 2 ? ['REAR END'] : [] })), iso(NOW));
+    const known = withDamage(book, store, NOW);
+    const at = (c: CpCar) => cpLotView(c, index, known, new Date(NOW))!;
+    const [ahead, hit] = [at(used({ damage: null })), at(used({ damage: ['REAR END'] }))];
+    assert.deepEqual([ahead.repairs?.unread, ahead.repairs?.of, ahead.resale.conf], ['house', TYPICAL_MIN, 'low']);
+    assert.ok(ahead.repairs!.cost > 0 && ahead.repairs!.cost < hit.repairs!.cost, 'half of them were hit');
+    const lost = at(car({ damage: null }));
+    assert.deepEqual([lost.repairs?.totalled, lost.repairs?.unread], ['half', undefined]);
+    assert.equal(at(used({ damage: null, note: 'PARTS ONLY' })).repairs?.unread, undefined);
+  } finally {
+    store.close();
   }
 });
 

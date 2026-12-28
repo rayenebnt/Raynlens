@@ -20,9 +20,9 @@ import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AwShownCar, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
   aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpLotView, cpSalesOf, cpShownLots, hallOverAt, hallSalesOf, hallSeen, lotView, mhShownLots, plLotView, plOfEa, plOfOwn,
-  plOwnLot, plSalesOf, plShownLots, repairBookOf, repairPricesOf, saleEnded, saleOverAt, saleSeen, tenderSalesOf,
+  plOwnLot, plSalesOf, plShownLots, repairBookOf, repairPricesOf, saleEnded, saleOverAt, saleSeen, tenderSalesOf, withDamage,
 } from '../../collector/src/view.ts';
-import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
+import type { RepairBook, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { wantedAds, wantedPages, type Wanted, type WantedPages } from './ads.ts';
 
 export type Change =
@@ -96,8 +96,8 @@ export function createFeed(
   const readRecent = (open?: LotRow[]) => recentOf(store, new Date(now()), undefined, open);
   let recent = readRecent();
   // The inspection reports read, and what inspected cars need, for the lots without one.
-  let book = repairBookOf(store.reports(), store.reportedLots());
-  const readBook = () => repairBookOf(store.reports(), store.reportedLots(), book);
+  const readBook = (before?: RepairBook) => withDamage(repairBookOf(store.reports(), store.reportedLots(), before), store, Date.parse(now()), before);
+  let book = readBook();
   let bookStale = false;
   let counts = { open: 0, withDetails: 0 };
   const lots = new Map<string, SnapshotLot>();
@@ -232,7 +232,7 @@ export function createFeed(
     const all = rows();
     // Lots that closed, and listings that left the sites, are new recent sales.
     recent = readRecent(all.filter((row) => row.status === 'open'));
-    book = readBook();
+    book = readBook(book);
     bookStale = false;
     const changed: SnapshotLot[] = [];
     const seen = new Set<string>();
@@ -259,7 +259,7 @@ export function createFeed(
   function flush(): void {
     timer = null;
     if (bookStale) {
-      book = readBook();
+      book = readBook(book);
       bookStale = false;
     }
     const ids = [...pending];

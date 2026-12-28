@@ -129,6 +129,7 @@ export const EN_R = {
   'x.sPrev': 'Previous',
   'x.sNext': 'Next car',
   'x.sAuto': 'Followed live: the car and the amount move on their own.',
+  'x.sSheet': 'To read its damage, open the "Car Description" tab in the live room: the bid stays in view above it.',
   'x.sHall': 'The car selling moves on its own, with the sale. Open the live sale on the {house} site for the amount to follow too.',
   'x.sManual': 'Open the live sale on the {house} site and Raynlens follows it on its own. Else move the mark when the car changes.',
   'x.sTranslated':

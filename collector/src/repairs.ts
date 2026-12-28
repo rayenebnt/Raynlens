@@ -16,6 +16,7 @@
 // buyer cannot register it, are counted in its costs. The others (OTHERS: paint, dents, air conditioning, seats…) are priced
 // all the same, and told apart. The two together are the whole repair of the car.
 // Signs of something else are risks: a flood, an engine that does not start or is gone, a bent or cracked chassis.
+import { familyOf, type RepairFamily } from '../../prototype/src/lib/repair-ops.ts';
 import type { Report } from './report.ts';
 import { PRICES } from './repair-prices.ts';
 import type { CarClass, RepairOp } from './repair-prices.ts';
@@ -77,7 +78,7 @@ interface Sum {
 
 export interface Repairs {
   /**
-   * 'report': from the lot's inspection report. 'typical': no report; the middle of inspected cars of the same age, at the
+   * 'report': from the lot's inspection report. 'typical': no report; what inspected cars of the same age need on average, at the
    * prices of its class. 'damage': no report; the damage its auction house declares ("Front End"), priced as such damage
    * usually is, and what cars of its age usually need besides. In all three, a key when its house sells it without one.
    */
@@ -94,10 +95,18 @@ export interface Repairs {
   lines: RepairLine[];
   noted: NotedLine[];
   risks: RepairRisk[];
+  /**
+   * The house declares the damage of its cars, but this one's is not known yet: only its card was read. 'house': what is counted is
+   * what the cars of the house whose damage is known need on average, `of` and `usual` being theirs (houseRepairs). 'age': too few of
+   * them are known, and what is usual at its age is counted alone.
+   */
+  unread?: 'house' | 'age';
   /** Without a report: the number of inspected cars the figures, or the usual part of them, come from. */
   of?: number;
   /** Without a report: what those cars needed most often, the most frequent first; those counted, then the others. */
   usual?: UsualRepair[];
+  /** The parts of the car all the rarer repairs are of, which `usual` leaves out: those that weigh the most first. */
+  rarer?: { counted: RepairFamily[]; others: RepairFamily[] };
   /** Without a report, when something is known of this very car (`lines`): what that comes to, and what the usual needs of
    *  inspected cars add; counted, and the others. */
   parts?: { own: { cost: number; other: number }; usual: { cost: number; other: number } };
@@ -348,11 +357,13 @@ function quantile(sorted: number[], q: number): number {
   return a + (b - a) * (pos - Math.floor(pos));
 }
 
-/** The middle of some amounts, rounded, and their middle half. */
-function middleOf(amounts: number[]): Sum {
+/** The mean of some amounts, rounded, and their middle half. The mean, not the middle one: it is what the repairs come to over many
+ *  cars, those that need nothing and those that need a gearbox, and it is each repair times how often it is needed, so that the lines
+ *  told (usualOf) add up to it. */
+function meanOf(amounts: number[]): Sum {
   const sorted = [...amounts].sort((a, b) => a - b);
-  const at = (q: number) => round50(quantile(sorted, q));
-  return { cost: at(0.5), low: at(0.25), high: at(0.75) };
+  const cost = round50(total(amounts) / Math.max(1, amounts.length));
+  return { cost, low: Math.min(cost, round50(quantile(sorted, 0.25))), high: Math.max(cost, round50(quantile(sorted, 0.75))) };
 }
 
 /** A repair is told as usual when at least this part of those cars needed it; at most this many of those counted, and of the
@@ -374,12 +385,18 @@ function usualOf(group: RepairSample[], cls: CarClass, without: ReadonlySet<Repa
       else by.set(op, [units]);
     }
   }
-  const all = [...by].map(([op, list]): UsualRepair => ({
-    op,
-    share: Math.round((list.length / group.length) * 100) / 100,
-    cost: round50(quantile([...list].sort((a, b) => a - b), 0.5) * PRICES[op][cls][1]),
-    ...(OTHERS.has(op) ? { other: true as const } : {}),
-  }));
+  return mostUsual(
+    [...by].map(([op, list]): UsualRepair => ({
+      op,
+      share: Math.round((list.length / group.length) * 100) / 100,
+      cost: round50((total(list) / list.length) * PRICES[op][cls][1]),
+      ...(OTHERS.has(op) ? { other: true as const } : {}),
+    })),
+  );
+}
+
+/** Of what a group of cars needed, what is told: the most usual ones. */
+function mostUsual(all: UsualRepair[]): UsualRepair[] {
   const byShare = (a: UsualRepair, b: UsualRepair) => b.share - a.share || b.cost - a.cost;
   const most = (of: UsualRepair[], n: number) => {
     const often = of.filter((u) => u.share >= USUAL_SHARE);
@@ -392,15 +409,33 @@ function usualOf(group: RepairSample[], cls: CarClass, without: ReadonlySet<Repa
   return [...most(all.filter((u) => !u.other), USUAL_MOST), ...most(all.filter((u) => u.other), USUAL_OTHERS)];
 }
 
+/** What each repair weighs in what the cars of a group need: AED a car, those that do not need it included. */
+type Weights = ReadonlyMap<RepairOp, number>;
+
+/** How many parts of the car are named for the rarer repairs. */
+const RARER = 3;
+
+/** The parts of the car the repairs that are not told one by one are of. */
+function rarerOf(weights: Weights, told: UsualRepair[]): Pick<Repairs, 'rarer'> {
+  const named = new Set(told.map((u) => u.op));
+  const parts = (others: boolean) => {
+    const by = new Map<RepairFamily, number>();
+    for (const [op, aed] of weights) if (OTHERS.has(op) === others && !named.has(op)) by.set(familyOf(op), (by.get(familyOf(op)) ?? 0) + aed);
+    return [...by].sort((a, b) => b[1] - a[1]).slice(0, RARER).map(([family]) => family);
+  };
+  const rarer = { counted: parts(false), others: parts(true) };
+  return rarer.counted.length || rarer.others.length ? { rarer } : {};
+}
+
 /** What the inspected cars needed: at the prices of a class, for an age; those that drive only, and without some repairs. */
 export type TypicalRepairs = (
   cls: CarClass,
   age: number | null,
   only?: { drives?: boolean; without?: ReadonlySet<RepairOp> },
-) => (Pick<Repairs, 'cost' | 'low' | 'high' | 'other'> & { of: number; usual: UsualRepair[] }) | null;
+) => (Pick<Repairs, 'cost' | 'low' | 'high' | 'other' | 'rarer'> & { of: number; usual: UsualRepair[]; weights: Weights }) | null;
 
 /**
- * What cars like a lot without a report need, from the inspected ones: the median of what their repairs come to at the prices
+ * What cars like a lot without a report need, from the inspected ones: what their repairs come to on average at the prices
  * of its class, the middle half as the range, and the repairs they needed most often. The cars of its age, whatever their
  * class: a car's age tells what is worn, its class what that costs. Those of its class alone when there are enough of them;
  * those of every age when there are too few.
@@ -421,8 +456,11 @@ export function typicalRepairs(samples: RepairSample[]): TypicalRepairs {
       else {
         const sums = (others: boolean) =>
           g.map((s) => total(s.needs.filter((n) => OTHERS.has(n.op) === others && !without.has(n.op)).map((n) => n.units * PRICES[n.op][cls][1])));
-        const other = middleOf(sums(true));
-        t = { ...middleOf(sums(false)), ...(other.high > 0 ? { other } : {}), of: g.length, usual: usualOf(g, cls, without) };
+        const other = meanOf(sums(true));
+        const usual = usualOf(g, cls, without);
+        const weights = new Map<RepairOp, number>();
+        for (const { op, units } of g.flatMap((s) => s.needs)) if (!without.has(op)) weights.set(op, (weights.get(op) ?? 0) + (units * PRICES[op][cls][1]) / g.length);
+        t = { ...meanOf(sums(false)), ...(other.high > 0 ? { other } : {}), of: g.length, usual, ...rarerOf(weights, usual), weights };
       }
       known.set(key, t);
     }
@@ -594,10 +632,10 @@ export interface Declared {
 export function damageRepairs(
   damage: string[],
   state: string[],
-  car: Car,
+  car: Car | CarClass,
   { usual = [], severe = false, noKey = false }: { usual?: string[]; severe?: boolean; noKey?: boolean } = {},
 ): Declared {
-  const cls = classOf(car);
+  const cls = typeof car === 'string' ? car : classOf(car);
   const heavy: string[] = [];
   const unknown: string[] = [];
   const noted: NotedLine[] = [];
@@ -660,13 +698,16 @@ export function damageRepairs(
   };
 }
 
+/** The repairs a line leaves out of the usual ones: itself, and those it takes care of. */
+const takenBy = ({ op }: Pick<RepairLine, 'op'>): RepairOp[] => [op, ...(COVERS[op] ?? [])];
+
 /**
  * All a car without a report needs: what is known of it (the damage its house declares, its missing key), and what inspected
  * cars of its age needed besides, which no house says (tyres, bushes, leaks…), left out what the damage has repaired already.
  * Null when nothing is known, nor what such cars need.
  */
 export function withUsual(declared: Repairs, typical: TypicalRepairs, car: { year: number | null }, year: number, drives: boolean): Repairs | null {
-  const without = new Set(declared.lines.flatMap((l) => [l.op, ...(COVERS[l.op] ?? [])]));
+  const without = new Set(declared.lines.flatMap(takenBy));
   const t = typical(declared.class, car.year === null ? null : year - car.year, { drives, without });
   if (!t) return declared.lines.length || declared.noted.length ? declared : null;
   const both = (a: Sum, b: Sum): Sum => {
@@ -682,8 +723,72 @@ export function withUsual(declared: Repairs, typical: TypicalRepairs, car: { yea
     ...other,
     of: t.of,
     ...(t.usual.length ? { usual: t.usual } : {}),
+    ...(t.usual.length && t.rarer ? { rarer: t.rarer } : {}),
     ...(declared.lines.some((l) => l.said.some((s) => s.code !== NO_KEY.said[0]!.code)) ? {} : { basis: 'typical' as const }),
     ...(declared.lines.length ? { parts: { own: { cost: declared.cost, other: declared.other?.cost ?? 0 }, usual: { cost: t.cost, other: t.other?.cost ?? 0 } } } : {}),
+  };
+}
+
+/** Damage a house declares some of its cars with, in its words, and how many of them. */
+export interface HouseDamage {
+  damage: string[];
+  cars: number;
+}
+
+/**
+ * What a car needs whose house declares the damage of its cars, but whose own is not known yet, only its card having been read: what
+ * the cars of the house whose damage is known would need on average if each were this one, with what is usual at its age. Most cars of
+ * such a house were hit: counted as a sound one until its page is read, it would come thousands of dirhams too low. All that a car hit
+ * all over needs is counted (totalLoss), but not half of a value: this amount would tell it.
+ */
+export function houseRepairs(known: HouseDamage[], typical: TypicalRepairs): TypicalRepairs {
+  // Worked out once for each kind of car: many cars share them.
+  const worked = new Map<string, ReturnType<TypicalRepairs>>();
+  const workOut = (cls: CarClass, age: number | null, drives: boolean, without: ReadonlySet<RepairOp>): ReturnType<TypicalRepairs> => {
+    const weights = new Map<RepairOp, number>();
+    const weigh = (op: RepairOp, aed: number) => weights.set(op, (weights.get(op) ?? 0) + aed);
+    const needs = new Map<RepairOp, { cars: number; cost: number; other: boolean }[]>();
+    const need = (op: RepairOp, cars: number, cost: number, other = false) => {
+      const list = needs.get(op);
+      if (list) list.push({ cars, cost, other });
+      else needs.set(op, [{ cars, cost, other }]);
+    };
+    const rows = known.flatMap(({ damage, cars }) => {
+      const { repairs, heavy, wreck } = damageRepairs(damage, [], cls);
+      // No price covers it: such a car says nothing of what another needs.
+      if (heavy.length) return [];
+      const lines = repairs.lines.filter((l) => !without.has(l.op));
+      const t = typical(cls, age, { drives, without: new Set([...without, ...lines.flatMap(takenBy)]) });
+      for (const l of lines) need(l.op, cars * (l.odds ?? 1), l.full ?? l.cost, l.other);
+      for (const u of t?.usual ?? []) need(u.op, cars * u.share, u.cost, u.other);
+      for (const l of lines) weigh(l.op, cars * l.cost);
+      for (const [op, aed] of t?.weights ?? []) weigh(op, cars * aed);
+      const sum = (others: boolean) => total(lines.filter((l) => !!l.other === others).map((l) => l.cost)) + ((others ? t?.other?.cost : t?.cost) ?? 0);
+      const [cost, other] = [sum(false), sum(true)];
+      return [wreck ? { cars, cost: cost + other, other: 0 } : { cars, cost, other }];
+    });
+    const of = total(rows.map((r) => r.cars));
+    if (of < TYPICAL_MIN) return null;
+    const each = (amount: 'cost' | 'other') => meanOf(rows.flatMap((r) => Array<number>(r.cars).fill(r[amount])));
+    const other = each('other');
+    const usual = mostUsual(
+      [...needs].map(([op, list]): UsualRepair => {
+        const cars = total(list.map((n) => n.cars));
+        return {
+          op,
+          share: Math.round((cars / of) * 100) / 100,
+          cost: round50(total(list.map((n) => n.cars * n.cost)) / cars),
+          ...(list.every((n) => n.other) ? { other: true as const } : {}),
+        };
+      }),
+    );
+    return { ...each('cost'), ...(other.high > 0 ? { other } : {}), of, usual, ...rarerOf(weights, usual), weights };
+  };
+  return (cls, age, { drives = false, without = new Set<RepairOp>() } = {}) => {
+    const key = `${cls}:${bandOf(age)}:${drives}:${[...without].sort().join()}`;
+    let t = worked.get(key);
+    if (t === undefined) worked.set(key, (t = workOut(cls, age, drives, without)));
+    return t;
   };
 }
 

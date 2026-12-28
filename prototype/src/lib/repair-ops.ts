@@ -73,3 +73,36 @@ export function byFamily<T extends { op: RepairOp; cost: number }>(lines: readon
 /** Said in the address of what the site and the extension read from the server: they know the repairs and the classes above. A version
  *  from before them does not say it, and gets what it knows (server/src/older.ts). */
 export const REPAIRS_PARAM = 'repairs=2';
+
+/** Cars out of ten; one and nine at the ends, unless all of them did. */
+export const ofTen = (share: number) => Math.max(1, Math.min(share < 1 ? 9 : 10, Math.round(share * 10)));
+
+/** A usual repair (lib/lot.ts UsualRepair) as it counts: how many cars out of ten needed it, what it costs each time, and what that
+ *  adds for this car. */
+export interface UsualPart {
+  op: RepairOp;
+  inTen: number;
+  cost: number;
+  adds: number;
+}
+
+/**
+ * What the usual repairs of a group come to, line by line, the dearest first: each its price times the cars out of ten that needed it, so
+ * that anyone can check it, then the rest of the `total`: all the rarer ones together. Rounded shares may come to a little more than the
+ * total: the exact ones then, and never more than it.
+ */
+export function usualParts(usual: readonly { op: RepairOp; share: number; cost: number }[], total: number): { rows: UsualPart[]; rest: number } {
+  const sum = (amounts: number[]) => amounts.reduce((s, n) => s + n, 0);
+  const at = (part: (share: number) => number) => usual.map((u) => Math.max(50, Math.round((part(u.share) * u.cost) / 50) * 50));
+  let adds = at((share) => ofTen(share) / 10);
+  if (sum(adds) > total) adds = at((share) => share);
+  const over = sum(adds) / Math.max(1, total);
+  if (over > 1) adds = adds.map((n) => Math.floor(n / over / 50) * 50);
+  return {
+    rows: usual
+      .map((u, i) => ({ op: u.op, inTen: ofTen(u.share), cost: u.cost, adds: adds[i]! }))
+      .filter((r) => r.adds > 0)
+      .sort((a, b) => b.adds - a.adds),
+    rest: Math.max(0, total - sum(adds)),
+  };
+}

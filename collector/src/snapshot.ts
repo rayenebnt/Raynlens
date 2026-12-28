@@ -24,7 +24,7 @@ import { lastFollowedSale, tapeOf } from './tape.ts';
 import type { SaleTape } from './tape.ts';
 import {
   aqSalesOf, aqShownLots, awShownLots, cpSalesOf, cpShownLots, detailOf, hallOverAt, hallSalesOf, lotView, mhShownLots, plSalesOf, plShownLots, repairBookOf, repairPricesOf,
-  tenderSalesOf,
+  tenderSalesOf, withDamage,
 } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
@@ -39,10 +39,11 @@ const GONE = '.gone';
 export type { Snapshot, SnapshotLot } from './view.ts';
 
 const store = openStore(config.dbPath);
+const now = Date.now();
 const open = store.lots('open');
 const listings = store.valueListings();
 const index = indexListings(listings, keptAverages(store));
-const book = repairBookOf(store.reports(), store.reportedLots());
+const book = withDamage(repairBookOf(store.reports(), store.reportedLots()), store, now);
 const viewed = open.flatMap((l) => {
   const v = lotView(l, index, book);
   return v ? [{ row: l, view: v }] : [];
@@ -50,7 +51,6 @@ const viewed = open.flatMap((l) => {
 const rows = viewed.map((x) => x.row);
 
 // Marhaba: the cars of its sales to come and under way, and for a while those whose sale is over (mhShownLots).
-const now = Date.now();
 const mhSales = store.mhSales();
 const mhViewed = mhShownLots(store, index, book, now);
 // Al Wataneya: the cars on offer, and for a while those whose offers closed (awShownLots).

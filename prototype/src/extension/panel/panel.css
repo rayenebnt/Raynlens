@@ -640,7 +640,7 @@
   font-size: 13px;
   line-height: 1.45;
 }
-/* the browser translates Marhaba's page: the room's text may stop following the sale */
+/* what the reader has to do on the house's page: undo its translation, open the sheet of the car */
 .xs-how.is-warn {
   margin-top: 0;
   line-height: 1.45;

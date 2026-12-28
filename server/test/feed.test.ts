@@ -4,6 +4,7 @@ import type { AqCar } from '../../collector/src/alqaryah.ts';
 import { fromDetail, fromListItem } from '../../collector/src/normalize.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import { PL_FEE, type PlCar } from '../../collector/src/plc.ts';
+import { TYPICAL_MIN } from '../../collector/src/repairs.ts';
 import type { AwListed } from '../../collector/src/wataneya.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { RawDetail, RawListItem } from '../../collector/src/types.ts';
@@ -395,6 +396,12 @@ test("an Al Wataneya car's last bid, once read, is its price, and a recent sale 
   store.close();
 });
 
+/** A car of Al Qaryah as its card gives it, which does not say its damage. */
+const aqCard = (lot: number, over: Partial<AqCar> = {}): AqCar => ({
+  lot, year: 2020, make: 'EXAMPLE', model: 'Car', odometer: 50_000, unit: 'mi', fuel: null, body: null, gearbox: null, color: null, keys: null, damage: null,
+  state: [], start: 12_000, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: 'ACA - Ind 2', own: false }, run: null, lane: null, photos: 0, photo: null, url: null, ...over,
+});
+
 test('the cars of Al Qaryah the extension reads: kept, in the sale as aq-<lot> once their sale is known, closed after it', () => {
   const store = openStore(':memory:');
   let at = '2026-12-23T08:00:00.000Z';
@@ -403,10 +410,7 @@ test('the cars of Al Qaryah the extension reads: kept, in the sale as aq-<lot> o
   const feed = open();
   const events: FeedEvent[] = [];
   feed.subscribe((e) => events.push(e));
-  const car = (lot: number, over: Partial<AqCar> = {}): AqCar => ({
-    lot, year: 2020, make: 'EXAMPLE', model: 'Car', odometer: 50_000, unit: 'mi', fuel: null, body: null, gearbox: null, color: null, keys: null, damage: null,
-    state: [], start: 12_000, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: 'ACA - Ind 2', own: false }, run: null, lane: null, photos: 0, photo: null, url: null, ...over,
-  });
+  const car = aqCard;
 
   // Asked without being kept: an answer, and nothing else.
   assert.equal(feed.estimate([car(1)]).length, 1);
@@ -450,6 +454,28 @@ test('the cars of Al Qaryah the extension reads: kept, in the sale as aq-<lot> o
   at = '2027-01-24T08:00:00.000Z';
   feed.refresh();
   assert.equal(feed.lot('aq-2'), undefined);
+  store.close();
+});
+
+test('a car of Al Qaryah known by its card alone: counted as those whose page was read, once there are enough of them', () => {
+  const store = openStore(':memory:');
+  const feed = createFeed(store, () => null, () => '2026-12-23T08:00:00.000Z');
+  const repairs = (lot: number) => feed.lot(`aq-${lot}`)?.repairs;
+  const read = (from: number, n: number) => Array.from({ length: n }, (_, i) => aqCard(from + i, { damage: ['Front End'] }));
+  // Too few of them, and no inspected car to go by: nothing is said.
+  feed.estimate([...read(1, TYPICAL_MIN - 1), aqCard(500)], true);
+  feed.refresh();
+  assert.equal(repairs(500), null);
+  // One more page read: the next reading of the lots counts the car as they are, and tells its followers.
+  const events: FeedEvent[] = [];
+  feed.estimate(read(100, 1), true);
+  feed.subscribe((e) => events.push(e));
+  feed.refresh();
+  assert.deepEqual([repairs(500)?.unread, repairs(500)?.of, repairs(500)?.cost], ['house', TYPICAL_MIN, repairs(1)!.cost]);
+  assert.deepEqual(events.map((e) => e.change.type === 'lots' && e.change.lots.map((l) => l.id)), [[500]]);
+  // Its own page read: its own damage, at once.
+  feed.estimate([aqCard(500, { damage: ['Rear End'] })], true);
+  assert.deepEqual([repairs(500)?.basis, repairs(500)?.unread, repairs(500)?.lines.length !== 0], ['damage', undefined, true]);
   store.close();
 });
 

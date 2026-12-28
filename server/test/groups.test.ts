@@ -32,6 +32,8 @@ test('the sentence that says where the repairs come from', () => {
   const as = (over: Partial<Repairs>): Repairs => ({ ...said(['Front Tyre', 'EXPIRED']), ...over });
   assert.equal(says(as({ basis: 'damage' })), 'tc.repDamage');
   assert.equal(says(as({ basis: 'typical', lines: [] })), 'tc.repTypical');
+  // Damage nobody read yet, whatever else is known of the car.
+  assert.deepEqual([says(as({ basis: 'typical', lines: [], unread: 'house' })), says(as({ basis: 'damage', unread: 'age' }))], ['tc.repUnread', 'tc.repUnreadAge']);
   assert.equal(says(as({ basis: 'damage', totalled: 'half' })), 'tc.repHalf');
   assert.equal(says(as({ basis: 'damage', totalled: 'least' })), 'tc.repLeast');
 });

@@ -129,6 +129,7 @@ export const FR_R: Record<RKey, string> = {
   'x.sPrev': 'Précédente',
   'x.sNext': 'Voiture suivante',
   'x.sAuto': 'Suivi en direct : la voiture et le montant avancent seuls.',
+  'x.sSheet': "Pour lire ses dommages, ouvrez l'onglet « Car Description » dans la salle : l'enchère reste visible au-dessus.",
   'x.sHall': 'La voiture en vente avance seule, en même temps que la vente. Ouvrez la vente en direct sur le site {house} pour que le montant suive aussi.',
   'x.sManual': 'Ouvrez la vente en direct sur le site {house} : Raynlens la suit seul. Sinon, avancez le repère quand la voiture change.',
   'x.sTranslated':

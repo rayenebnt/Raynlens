@@ -3,7 +3,7 @@ import { keptAverages } from './gccdeals.ts';
 import type { ShortCar } from './okcom.ts';
 import { republished } from './resale.ts';
 import type { Store } from './store.ts';
-import { aqShownLots, awShownLots, cpShownLots, lotView, mhShownLots, modelFor, plShownLots, repairBookOf, saleOverAt } from './view.ts';
+import { aqShownLots, awShownLots, cpShownLots, lotView, mhShownLots, modelFor, plShownLots, repairBookOf, saleOverAt, withDamage } from './view.ts';
 import type { SnapshotLot } from './view.ts';
 
 /** From so many years between a car and the closest one for sale, republished ads closer to it make its forecast better. */
@@ -32,7 +32,7 @@ export function carsShort(
 ): ShortCar[] {
   const at = now.getTime();
   const index = indexListings(store.valueListings().filter((l) => !republished(l)), keptAverages(store), now);
-  const book = repairBookOf(store.reports(), store.reportedLots());
+  const book = withDamage(repairBookOf(store.reports(), store.reportedLots()), store, at);
   const own = [
     ...store.lots('open').flatMap((l) => lotView(l, index, book, now) ?? []),
     ...[...mhShownLots(store, index, book, at), ...awShownLots(store, index, book, at), ...aqShownLots(store, index, book, at), ...cpShownLots(store, index, book, at)].map(

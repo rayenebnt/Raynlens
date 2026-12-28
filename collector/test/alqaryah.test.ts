@@ -7,7 +7,7 @@ import type { ResaleListing } from '../src/resale.ts';
 import { aqPhotoName } from '../src/sheets.ts';
 import { nameOf } from '../src/sent.ts';
 import { openStore } from '../src/store.ts';
-import { AQ_FEES, aqLotView, aqSalesOf, aqShownLots, DOC_FEE, repairBookOf } from '../src/view.ts';
+import { AQ_FEES, aqLotView, aqSalesOf, aqShownLots, DOC_FEE, repairBookOf, withDamage } from '../src/view.ts';
 
 const NOW = Date.parse('2026-12-20T08:00:00.000Z');
 const PAGE = 'https://alqaryahauction.com/vehicle-details/toyota/corolla/2020-0123456789abcdef01234567';
@@ -225,6 +225,47 @@ test('its repairs come from the damage its page declares; a card does not know i
   assert.notEqual(card.repairs?.basis, 'damage');
   const burnt = view(car({ damage: ['Burn'] }));
   assert.deepEqual([burnt.defects, burnt.resale.value, burnt.resale.none], [['Burn'], null, 'not_comparable']);
+});
+
+test('a car known by its card only is counted as the cars of the house whose damage is known, and nothing of it is sure', () => {
+  const store = openStore(':memory:');
+  try {
+    const seen = new Date(NOW).toISOString();
+    const hits = (n: number, from = 1) => Array.from({ length: n }, (_, i) => car({ lot: from + i, damage: ['Front End'] }));
+    // Eight of them for sale, of as many mileages: its value is a firm one.
+    const eight = indexListings([1, 2, 3, 4, 5, 6, 7, 8].map((i) => listing(i, { km: 80_000 + i * 137 })), null, new Date(NOW));
+    const at = (among: ReturnType<typeof withDamage>, over: Record<string, unknown> = {}) =>
+      aqLotView(car({ odometer: 80_000, unit: 'km', ...over }), eight, among, new Date(NOW))!;
+    const typical = typicalRepairs(Array.from({ length: TYPICAL_MIN }, () => ({ cls: 'A' as const, age: 6, drives: true, needs: [{ op: 'tyre' as const, units: 2, sure: true }] })));
+    const usual = { ...book, typical };
+    // Too few cars whose damage is known: what is usual at its age, and said so.
+    store.keepAqCars([...hits(TYPICAL_MIN - 1), car({ lot: 500, damage: null })], seen);
+    const few = withDamage(usual, store, NOW);
+    const alone = at(few, { damage: null }).repairs!;
+    assert.deepEqual([alone.basis, alone.unread, alone.cost], ['typical', 'age', at(few).repairs!.cost]);
+    // One more: it is counted as they are, front end included.
+    store.keepAqCars(hits(1, 100), seen);
+    const known = withDamage(usual, store, NOW, few);
+    const [hit, card] = [at(known, { damage: ['Front End'] }), at(known, { damage: null })];
+    assert.deepEqual([card.repairs?.basis, card.repairs?.unread, card.repairs?.of, card.repairs?.cost], ['typical', 'house', TYPICAL_MIN, hit.repairs!.cost]);
+    assert.ok(card.repairs!.usual!.some((u) => u.op === 'bumper_new') && !card.repairs!.lines.length);
+    const sound = at(known).resale;
+    assert.deepEqual([sound.value, sound.conf, card.resale.value, card.resale.conf], [50_000, 'high', 50_000, 'low']);
+    // Its missing key is its own: it comes on top.
+    const key = at(known, { damage: null, keys: false }).repairs!;
+    assert.deepEqual([key.lines.map((l) => l.op), key.unread, key.cost], [['key'], 'house', card.repairs!.cost + key.lines[0]!.cost]);
+    // Its page says it has none: it is no longer counted as the others.
+    assert.deepEqual([at(known).repairs?.unread, at(known).repairs?.cost], [undefined, alone.cost]);
+    // A few more cars change nothing: the amounts of the others would move for nothing. Many do.
+    const same = withDamage(usual, store, NOW, known);
+    assert.equal(same.unread.aq, known.unread.aq);
+    store.keepAqCars(Array.from({ length: TYPICAL_MIN }, (_, i) => car({ lot: 200 + i, damage: [] })), seen);
+    const more = withDamage(usual, store, NOW, same);
+    assert.equal(more.unread.aq?.cars, 2 * TYPICAL_MIN);
+    assert.ok(at(more, { damage: null }).repairs!.cost < card.repairs!.cost);
+  } finally {
+    store.close();
+  }
 });
 
 test('what is no car gets no view', () => {

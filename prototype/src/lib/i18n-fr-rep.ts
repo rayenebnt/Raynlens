@@ -6,7 +6,11 @@ export const FR_REP: Record<RpKey, string> = {
   'rp.how': "Pour tout réparer, d'après le rapport d'inspection du {date}. Entre {low} et {high}.",
   'rp.howNone': "D'après le rapport d'inspection du {date} : rien à réparer.",
   'rp.typical':
-    "Pour tout réparer : ce qu'il a fallu d'habitude à {n} voitures inspectées de son âge, aux prix de sa catégorie. Entre {low} et {high}. Celle-ci n'a pas été inspectée : voyez-la avant d'enchérir.",
+    "Pour tout réparer : ce qu'il a fallu en moyenne à {n} voitures inspectées de son âge, aux prix de sa catégorie. Entre {low} et {high}. Celle-ci n'a pas été inspectée : voyez-la avant d'enchérir.",
+  'rp.unread':
+    "Pour tout réparer. Ses dommages ne sont pas encore connus : elle est comptée comme la moyenne de {n} voitures vendues chez {house}, aux prix de sa catégorie. Entre {low} et {high}. Regardez sa fiche et ses photos avant d'enchérir.",
+  'rp.unreadAge':
+    "Pour tout réparer. Ses dommages ne sont pas encore connus : seul est compté ce qu'il a fallu en moyenne à {n} voitures inspectées de son âge. Entre {low} et {high}. Regardez sa fiche et ses photos avant d'enchérir.",
   'rp.wreckHalf':
     "{house} déclare une voiture touchée de partout, retournée ou au châssis plié : ce qui se voit n'est pas tout. Raynlens compte la moitié de sa valeur en réparations. Faites-la examiner avant d'enchérir.",
   'rp.wreckLeast':
@@ -15,6 +19,7 @@ export const FR_REP: Record<RpKey, string> = {
   'rp.test': 'Pour passer le contrôle technique',
   'rp.counted': 'comptées dans le coût total',
   'rp.usualAge': 'Habituel à cet âge',
+  'rp.usualHouse': "D'après les autres voitures de la maison",
   'rp.unsure': 'Pas sûr : {pct} de {aed}',
   'rp.with': 'Va avec les autres réparations',
   'rp.said.keys': 'Vendue sans clé',
@@ -174,6 +179,7 @@ export const FR_REP: Record<RpKey, string> = {
   'vn.wreck': "Gros accident déclaré : cette valeur est celle d'une voiture sans accident. Réparée, elle se revend moins cher : la confiance est faible.",
   'w.conf.report': "Ce que l'inspection a trouvé rend l'analyse incertaine.",
   'w.conf.wreck': 'Un gros accident est déclaré : ses réparations, et son prix une fois réparée, sont incertains.',
+  'w.conf.unread': "Ses dommages ne sont pas encore connus : ses réparations sont seulement estimées, et l'analyse est incertaine.",
   'w.noStart.t': "Le moteur n'a pas démarré",
   'w.noStart.d': "Le moteur n'a pas démarré à l'inspection : ce qu'il lui faut n'est pas connu. Une moyenne est comptée, de la batterie au moteur.",
   'w.flood.t': "Signes d'inondation",
@@ -189,6 +195,9 @@ export const FR_REP: Record<RpKey, string> = {
   'w.noReport.t': "Pas de rapport d'inspection",
   'w.noReport.d': "Réparations estimées d'après {n} voitures inspectées de son âge, pas d'après cette voiture. Voyez-la avant d'enchérir.",
   'w.noReport.none': "Réparations non comptées : pas de rapport, et trop peu de voitures inspectées comparables. Voyez-la avant d'enchérir.",
+  'w.unread.t': 'Dommages pas encore connus',
+  'w.unread.d':
+    "{house} annonce les dommages de ses voitures, mais personne n'a encore lu ceux de celle-ci : ses réparations sont estimées d'après les autres. Regardez sa fiche et ses photos avant d'enchérir.",
 
   'adv.lossRep': "Même à très bas prix, les frais et les réparations du rapport d'inspection ne laissent aucune marge. Nous la laisserions passer.",
   'adv.lossTyp':
@@ -205,14 +214,16 @@ export const FR_REP: Record<RpKey, string> = {
   'tc.repNone': "D'après le rapport d'inspection : rien à réparer.",
   'tc.repTest0': "D'après le rapport d'inspection : rien à réparer pour le contrôle technique.",
   'tc.repCheck': "D'après le rapport d'inspection : aucune réparation sûre pour le contrôle technique, des points à vérifier, entre {low} et {high}.",
-  'tc.repTypical': "Pas de rapport : ce qu'il faut d'habitude aux voitures inspectées de son âge pour le contrôle technique, entre {low} et {high}.",
+  'tc.repTypical': "Pas de rapport : ce qu'il faut en moyenne aux voitures inspectées de son âge pour le contrôle technique, entre {low} et {high}.",
+  'tc.repUnread': 'Ses dommages ne sont pas encore connus : comptée comme la moyenne de {n} voitures vendues chez {house}, entre {low} et {high}.',
+  'tc.repUnreadAge': "Ses dommages ne sont pas encore connus : seul l'habituel à son âge est compté, entre {low} et {high}. Il en faut souvent plus.",
   'tc.repOthers': "Réparations : ce qu'il faut pour le contrôle technique. Les autres, {aed}, ne sont pas comptées.",
 
   'me.rep.t': 'Réparations',
   'me.rep.d':
     "La plupart des lots renvoient à un rapport d'inspection de Car Check : élément par élément, ce que l'inspecteur a vu. Nous lisons chaque remarque et la traduisons en réparation. Les pneus fabriqués il y a {years} ans ou plus, fissurés ou périmés, sont remplacés : au-delà de cinq ans, ils font échouer le contrôle technique aux Émirats. Un amortisseur qui fuit est remplacé avec son pareil, des phares ternis sont rénovés. Chaque réparation compte le prix que demandent d'habitude les garages pour ce type de voiture.",
   'me.rep.hit':
-    "Sans rapport, les dommages que déclare une maison (« Front End ») sont chiffrés avec les pièces qu'un tel choc abîme d'habitude : pare-chocs, phares, capot, ailes, radiateur…, et davantage quand la voiture ne démarre plus. S'y ajoute ce qu'il faut d'habitude aux voitures de son âge (pneus, silentblocs, fuites) : le milieu de ce qu'il a fallu à {n} voitures inspectées. Une voiture vendue sinistrée, ou touchée de partout, compte au moins la moitié de sa valeur.",
+    "Sans rapport, les dommages que déclare une maison (« Front End ») sont chiffrés avec les pièces qu'un tel choc abîme d'habitude : pare-chocs, phares, capot, ailes, radiateur…, et davantage quand la voiture ne démarre plus. S'y ajoute ce qu'il faut d'habitude aux voitures de son âge (pneus, silentblocs, fuites) : chaque réparation de {n} voitures inspectées, comptée selon sa fréquence. Tant que personne n'a lu les dommages d'une voiture, elle compte comme les autres voitures de sa maison. Une voiture vendue sinistrée, ou touchée de partout, compte au moins la moitié de sa valeur.",
   'me.rep.test':
     "Le coût compte ce qu'il faut à une voiture pour passer le contrôle technique des Émirats (RTA, Tasjeel), sans lequel elle ne peut pas être immatriculée : pneus, freins, direction, suspension, châssis, éclairage, pare-brise, airbags, ceintures, fuites, pièces de carrosserie manquantes, et un moteur et une boîte de vitesses qui la font rouler. La peinture, les bosses, la climatisation, les sièges et les vitres électriques sont chiffrés à part, sans être comptés : nous n'avons trouvé aucune règle publiée qui en fasse une cause d'échec. C'est notre lecture de ces règles ; c'est le centre de contrôle qui décide.",
   'me.rep.testSrc': 'Sources : {rta} · {gulf} · {why}.',

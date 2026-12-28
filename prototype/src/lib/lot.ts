@@ -3,7 +3,7 @@
 // the analysis of lib/car.ts (which is why these files import each other with their .ts extension).
 
 import type { Outcome } from './outcome.ts';
-import type { CarClass, RepairOp } from './repair-ops.ts';
+import type { CarClass, RepairFamily, RepairOp } from './repair-ops.ts';
 
 export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' | 'rak' | 'fujairah';
 
@@ -405,9 +405,9 @@ export interface NotedLine extends Said {
 
 export interface Repairs {
   /**
-   * report: from the lot's inspection report. typical: no report, the middle of inspected cars of its age, at the prices of its
-   * class. damage: no report, the damage its house declares and what cars of its age usually need besides. In all three, a key
-   * when its house sells it without one.
+   * report: from the lot's inspection report. typical: no report, what inspected cars of its age needed on average, at the prices of
+   * its class; or the cars of its house (`unread`). damage: no report, the damage its house declares and what cars of its age usually
+   * need besides. In all three, a key when its house sells it without one.
    */
   basis: 'report' | 'typical' | 'damage';
   class: CarClass;
@@ -422,10 +422,16 @@ export interface Repairs {
   lines: RepairLine[];
   noted: NotedLine[];
   risks: RepairRisk[];
+  /** Its house declares the damage of its cars, but this one's is not known yet: only its card was read. house: it is counted as the
+   *  cars of the house whose damage is known are, `of` and `usual` being theirs. age: too few of them are known, and what is usual at its
+   *  age is counted alone. */
+  unread?: 'house' | 'age';
   /** Without a report: the inspected cars the usual repairs come from. */
   of?: number;
   /** Without a report: what those cars needed most often, the most frequent first; those counted, then the others. */
   usual?: UsualRepair[];
+  /** The parts of the car all the rarer repairs are of, which `usual` leaves out: those that weigh the most first. */
+  rarer?: { counted: RepairFamily[]; others: RepairFamily[] };
   /** Without a report, with `lines`: what they come to, and what the usual repairs add to them; counted, and the others. */
   parts?: { own: { cost: number; other: number }; usual: { cost: number; other: number } };
   /** A car sold as a total loss (Copart) or hit all over: what is counted is half of its value, or, when that comes to more or
