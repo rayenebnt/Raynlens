@@ -57,6 +57,12 @@ Seul le montant est gardé, jamais le nom de l'enchérisseur. Al Wataneya doit e
 
 **Marhaba** (`src/marhaba.ts`) vend en salle et en ligne à la fois. Ses listes publiques sont lues toutes les 2 heures, et toutes les 25 minutes pendant une vente. Sa page des salles en direct (`src/mhrooms.ts`) est lue pendant ses ventes seulement, de 5 minutes avant l'heure à 20 minutes après la fin : toutes les 2 minutes par le collecteur seul ; avec le serveur, toutes les 10 secondes tant qu'une salle ouverte n'est suivie par aucun navigateur de l'équipe, sinon une fois par minute. Quand une seule salle est ouverte, cette page renvoie vers la sienne, lue directement. Pour chaque salle : le numéro de la vente, son lieu, le numéro de passage, la voiture, le montant de la dernière enchère, l'étiquette verte et la pause ; jamais qui enchérit, ni le prix minimum du vendeur. Une page qu'il ne reconnaît pas ne change rien, et il le dit une fois dans son journal.
 
+Les ventes de Marhaba changent sans prévenir : une vente est ajoutée la veille, reportée, ou reprend le numéro d'une ancienne. Le collecteur le voit seul :
+- **la page des salles annonce aussi les ventes à venir,** chacune avec son jour, ses heures et son lieu. Elle est lue au moins toutes les 10 minutes, jour et nuit (`engine.ts`, `marhabaCards`). Une vente inconnue, ou annoncée à un autre jour ou à une autre heure que ce qu'il sait, fait tout relire aussitôt : la page de la vente, les listes, puis ses voitures ;
+- **la page d'une voiture le dit aussi :** si elle place sa vente aujourd'hui ou plus tard, la page de cette vente est relue, même si elle semblait passée depuis longtemps ;
+- **si la page de la vente ne donne pas son nouveau jour,** l'annonce de la page des salles fait foi, sinon le jour écrit sur au moins trois de ses voitures ;
+- **un numéro repris pour un autre jour :** si la première vente a eu lieu, elle garde ses voitures, ses enchères et sa fin, sous un numéro à part (son numéro suivi de son jour). Sinon elle était reportée : rien ne reste de l'ancien jour, et ce n'est pas un passage de plus pour ses voitures (`store.ts`, `mhDayMoved`).
+
 ## Les sites de revente
 
 | Site | Ce que fait le collecteur |

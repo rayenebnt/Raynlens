@@ -767,6 +767,23 @@ export function openStore(path: string) {
       ON CONFLICT(id) DO UPDATE SET starts_at = excluded.starts_at, ends_at = excluded.ends_at, branch = excluded.branch, total = excluded.total,
         runs = excluded.runs, abroad = COALESCE(excluded.abroad, abroad), read_at = excluded.read_at`),
     saveMhPlace: db.prepare('UPDATE mh_sales SET branch = ? WHERE id = ? AND branch IS NULL'),
+    mhHeld: db.prepare(`SELECT 1 FROM hall_cars WHERE house = 'mh' AND sale = ?1 AND up IS NOT NULL UNION ALL SELECT 1 FROM mh_turns WHERE sale = ?1 AND turned = 1
+      UNION ALL SELECT 1 FROM mh_cars WHERE sale_id = ?1 AND sale_day = ?2 AND sold = 1 LIMIT 1`),
+    copyMhSale: db.prepare(`INSERT OR REPLACE INTO mh_sales (id, starts_at, ends_at, branch, total, runs, abroad, first_seen_at, read_at, run_list, run_rows, run_list_at, run_list_currency)
+      SELECT ?, starts_at, ends_at, branch, total, runs, abroad, first_seen_at, read_at, run_list, run_rows, run_list_at, run_list_currency FROM mh_sales WHERE id = ?`),
+    freeMhSale: db.prepare(`UPDATE mh_sales SET run_list = NULL, run_rows = '[]', run_list_at = NULL, run_list_currency = NULL WHERE id = ?`),
+    mhCarsOfDay: db.prepare('SELECT id, car FROM mh_cars WHERE sale_id = ? AND sale_day = ?'),
+    mhCarUnder: db.prepare('UPDATE mh_cars SET sale_id = ?, car = ? WHERE id = ?'),
+    mhRunsUnder: db.prepare('UPDATE mh_runs SET sale_id = ? WHERE sale_id = ? AND sale_day = ?'),
+    dropMhRuns: db.prepare('DELETE FROM mh_runs WHERE sale_id = ? AND sale_day = ?'),
+    mhSeenUnder: [
+      `UPDATE hall_cars SET sale = ? WHERE house = 'mh' AND sale = ?`, `UPDATE hall_ends SET sale = ? WHERE house = 'mh' AND sale = ?`,
+      `UPDATE hall_rooms SET sale = ? WHERE house = 'mh' AND sale = ?`, 'UPDATE mh_turns SET sale = ? WHERE sale = ?',
+    ].map((sql) => db.prepare(sql)),
+    dropMhSeen: [
+      `DELETE FROM hall_cars WHERE house = 'mh' AND sale = ?`, `DELETE FROM hall_ends WHERE house = 'mh' AND sale = ?`, `DELETE FROM hall_rooms WHERE house = 'mh' AND sale = ?`,
+      'DELETE FROM mh_turns WHERE sale = ?',
+    ].map((sql) => db.prepare(sql)),
     mhSales: db.prepare('SELECT id, starts_at, ends_at, branch, total, runs, abroad, read_at, run_list, run_rows, run_list_currency FROM mh_sales ORDER BY starts_at, id'),
     saveMhRunList: db.prepare('UPDATE mh_sales SET run_list = ?, run_rows = ?, run_list_currency = ?, run_list_at = ? WHERE id = ?'),
     mhKnown: db.prepare(
@@ -1344,6 +1361,28 @@ export function openStore(path: string) {
     /** Where a sale of Marhaba takes place, when its page does not say it. True when that is news. */
     saveMhPlace(sale: number, place: string): boolean {
       return Number(q.saveMhPlace.run(place.slice(0, 80), sale).changes) > 0;
+    },
+
+    /**
+     * Marhaba gives the number of a sale to another day than the one it was announced for, now past. When it was held that day (cars of it
+     * were seen to come up, or one was sold), all that is known of it stays, its cars of that day included, under the number `as`. Else it was put
+     * off: what was noted of that day is forgotten, and it is no pass for its cars. True when it was held.
+     */
+    mhDayMoved(id: number, day: string, as: number): boolean {
+      return tx(() => {
+        const held = q.mhHeld.get(id, day) !== undefined;
+        if (held) {
+          q.copyMhSale.run(as, id);
+          for (const r of q.mhCarsOfDay.all(id, day) as { id: number; car: string }[]) q.mhCarUnder.run(as, JSON.stringify({ ...(JSON.parse(r.car) as MhCar), saleId: as }), r.id);
+          q.mhRunsUnder.run(as, id, day);
+          for (const seen of q.mhSeenUnder) seen.run(as, id);
+        } else {
+          q.dropMhRuns.run(id, day);
+          for (const seen of q.dropMhSeen) seen.run(id);
+        }
+        q.freeMhSale.run(id);
+        return held;
+      });
     },
 
     /** Every sale read, the soonest first, with its run list when one was read. */

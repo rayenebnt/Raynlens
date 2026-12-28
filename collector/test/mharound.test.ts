@@ -40,7 +40,7 @@ test('the lists are read just before a sale, as it runs, and when its room shows
   };
   try {
     assert.equal(await read('10:00', () => engine.pullMarhaba()), 1);
-    assert.equal(told, 2, 'told once the lists have put their car in its sale, and at the end');
+    assert.equal(told, 3, 'told as the sale is new, once the lists have put their car in it, and at the end');
     assert.equal(await read('14:15', engine.marhabaAround), 1);
     assert.equal(await read('14:21', engine.marhabaAround), 2, 'just before the sale');
     assert.equal(await read('14:40', engine.marhabaAround), 2);

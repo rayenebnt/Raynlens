@@ -3,9 +3,10 @@
 //
 //   its sitemaps      the sales, and the page of every car with the day it last changed
 //   a sale's page     its day and time, its branch when it says, how many cars it has, the run order of the first ones:
-//                     the sales the sitemap names, and those of today or later the cars' pages name before it does
-//   its join page     the run list of each sale of today or later, a PDF on its file server: the order all its cars
-//                     come up in (mhrun.ts), read again when the link changes
+//                     the sales the sitemap names, and those to come its join page or the cars' pages name before it does
+//   its join page     the sales to come, each on a card with its day, its hours and its place (readCards); and the run list of
+//                     each, a PDF on its file server: the order all its cars come up in (mhrun.ts), read again when the link
+//                     changes
 //   its car lists     /vehicles, about 75 pages, every two hours, once more just before a sale and while it runs (listsDue):
 //                     the cars on offer, the day of their sale, what the list shows of each, and whether it still waits for its
 //                     turn there. The sale is over once none does (mhturns.ts); between two readings, the pages where some did
@@ -22,6 +23,9 @@
 // pass. A car put back on sale may still carry an earlier sale's records on its page (1 page of 283 on 18 December
 // 2026): nothing can tell before the page is opened, they are not read, and a page found sold is never opened again.
 //
+// Marhaba puts a sale off by giving it another day, and may give an old number to a new sale: a sale over for a day is
+// read again as soon as its join page or a car's page puts that number on a day to come (keepSale).
+//
 // Marhaba puts cars in a sale until its last hour, and after. Each car the lists show is put at once in the sale of its
 // day (fileListed), by what the list says of it, until its page is read; one whose sale has begun stays known by the lists
 // alone (`listed`: one damage, one photo). The live room, when somebody follows it, lists the cars to come: those of
@@ -32,7 +36,7 @@ import { config } from './config.ts';
 import { getBytes, getText } from './http.ts';
 import { readJoin, readRunList, runListUrl, type MhRunList } from './mhrun.ts';
 import { STILL_MS, stillOn, turnsAfter, waitsBy, type MhTurns } from './mhturns.ts';
-import type { MhKnown, MhOnList, Store } from './store.ts';
+import type { MhKnown, MhOnList, MhSaleKept, Store } from './store.ts';
 
 export const MH_BASE = 'https://marhabaauctions.com';
 export const MH_NAME = 'Marhaba Auctions';
@@ -244,7 +248,7 @@ const SEP = '[ |]*';
 /** "Fri, 18 Dec 2026 | 06:45 PM - 02:00 AM (UAE) | Sharjah Al Sajaa Branch": the end and the branch are not always there. */
 const WHEN = new RegExp(
   `\\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\\d{1,2}) (${MONTHS.join('|')}) (\\d{4})${SEP}(\\d{1,2}):(\\d{2}) ?([AP]M)` +
-    `(?:${SEP}-${SEP}(\\d{1,2}):(\\d{2}) ?([AP]M))?${SEP}\\(UAE\\)(?:${SEP}([A-Za-z][A-Za-z .'-]{2,50}?Branch)\\b)?`,
+    `(?:${SEP}[-–]${SEP}(\\d{1,2}):(\\d{2}) ?([AP]M))?${SEP}\\(UAE\\)(?:${SEP}([A-Za-z][A-Za-z .'-]{2,50}?Branch)\\b)?`,
 );
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -269,24 +273,22 @@ function soldAbroad(row: Obj): boolean | null {
   return step === 50 ? true : step === 500 ? false : null;
 }
 
+/** When and where a sale is, by the words of a page (WHEN). */
+function whenIn(w: RegExpMatchArray | null): Pick<MhSale, 'startsAt' | 'endsAt' | 'branch'> {
+  if (!w) return { startsAt: null, endsAt: null, branch: null };
+  const [, dd, mon, yyyy, h1, m1, p1, h2, m2, p2, br] = w;
+  const day = `${yyyy}-${pad(MONTHS.indexOf(mon ?? '') + 1)}-${pad(Number(dd))}`;
+  const startsAt = dubaiAt(day, `${pad(hour24(h1 ?? '0', p1 ?? 'AM'))}:${m1}`);
+  let endsAt = h2 && m2 && p2 && startsAt ? dubaiAt(day, `${pad(hour24(h2, p2))}:${m2}`) : null;
+  // "06:45 PM - 02:00 AM": the end is on the next day.
+  if (endsAt && startsAt && endsAt <= startsAt) endsAt = new Date(Date.parse(endsAt) + 86_400_000).toISOString();
+  return { startsAt, endsAt, branch: br ? br.trim() : null };
+}
+
 /** A sale's page: when it is, where, how many cars, and the order of the first ones; and whether its live room is open
  *  (`live`: a car it shows is in the live auction), when the page shows the room's state rather than the sale's. */
 export function readSale(id: number, html: string): MhSale & { live: boolean } {
-  const w = WHEN.exec(wordsOf(html));
-  let startsAt: string | null = null;
-  let endsAt: string | null = null;
-  let branch: string | null = null;
-  if (w) {
-    const [, dd, mon, yyyy, h1, m1, p1, h2, m2, p2, br] = w;
-    const day = `${yyyy}-${pad(MONTHS.indexOf(mon ?? '') + 1)}-${pad(Number(dd))}`;
-    startsAt = dubaiAt(day, `${pad(hour24(h1 ?? '0', p1 ?? 'AM'))}:${m1}`);
-    if (h2 && m2 && p2 && startsAt) {
-      endsAt = dubaiAt(day, `${pad(hour24(h2, p2))}:${m2}`);
-      // "06:45 PM - 02:00 AM": the end is on the next day.
-      if (endsAt && endsAt <= startsAt) endsAt = new Date(Date.parse(endsAt) + 86_400_000).toISOString();
-    }
-    branch = br ? br.trim() : null;
-  }
+  const { startsAt, endsAt, branch } = whenIn(WHEN.exec(wordsOf(html)));
   const data = dataOf(html);
   const total = /"totalCount":(\d+)/.exec(data);
   const runs: MhSale['runs'] = {};
@@ -308,28 +310,128 @@ export function readSale(id: number, html: string): MhSale & { live: boolean } {
   return { id, startsAt, endsAt, branch, total: total ? Number(total[1]) : null, runs, abroad, live };
 }
 
+/** The Dubai day a sale starts on; null when nothing says when. */
+const dayOf = (sale: Pick<MhSale, 'startsAt'> | undefined): string | null => (sale?.startsAt ? dubaiDay(new Date(sale.startsAt)) : null);
+
 /**
  * What a sale's page read at `at` leaves of the sale, given what was read before. Once the sale has begun, or its live
  * room is open, the page shows the room's state, not the sale's: no cars or a few, the time the room opened, no end. So
  * the time, the count and the run order read before stay; the page's are taken only before then, or when it puts the
- * sale back to later (postponed).
+ * sale back to later; on a later day, whatever it shows of a room. A page without a day, or of an earlier one that is over,
+ * leaves what is known as well. The end and the place stay when a page of the same day does not say them.
  */
 export function keptSale(read: MhSale & { live?: boolean }, before: MhSale | undefined, at: number): MhSale {
   const { live, ...sale } = read;
   if (!before) return sale;
+  const [was, is] = [dayOf(before) ?? '', dayOf(sale) ?? ''];
   const begun = before.startsAt !== null && Date.parse(before.startsAt) <= at;
   const open = !!live || (sale.total === 0 && !!before.total);
-  const postponed = !open && sale.startsAt !== null && Date.parse(sale.startsAt) > at;
-  if (!(begun || open) || postponed) return sale;
+  const toCome = sale.startsAt !== null && Date.parse(sale.startsAt) > at;
+  // Not begun: the page's time, whatever it is, but for a day gone by.
+  if (toCome ? !open || is > was : !begun && !open && is !== '' && is >= was)
+    return is === was ? { ...sale, endsAt: sale.endsAt ?? before.endsAt, branch: sale.branch ?? before.branch } : sale;
   return {
     ...sale,
     startsAt: before.startsAt ?? sale.startsAt,
-    endsAt: before.endsAt ?? sale.endsAt,
+    endsAt: before.endsAt ?? (is === was || !was ? sale.endsAt : null),
     branch: sale.branch ?? before.branch,
     total: before.total ?? sale.total,
     runs: Object.keys(before.runs).length ? before.runs : sale.runs,
     abroad: before.abroad ?? sale.abroad,
   };
+}
+
+/** A sale to come as Marhaba's join page shows it while no live room is open: on a card, with the way to its cars. */
+export interface MhCard {
+  id: number;
+  /** UTC. Null when the card gives no day we can read: the sale's own page does. */
+  startsAt: string | null;
+  endsAt: string | null;
+  /** Where it takes place, as written. */
+  place: string | null;
+  /** "120 Vehicles". */
+  total: number | null;
+}
+
+const SALE_LINK = /<a\b[^>]*?\bhref="(?:https:\/\/(?:www\.)?marhabaauctions\.com)?(?:\/[a-z]{2})?\/auctions\/live\/(\d+)\/?(?:[?#][^"]*)?"[^>]*>/gi;
+const VEHICLES = /(\d[\d,]*)[ |]*Vehicles?\b/gi;
+/** What a place is written with: an emirate or a country, an industrial area, a branch. */
+const PLACE = /\b(?:Dubai|Sharjah|Ajman|Abu Dhabi|Al Ain|Umm Al|Ras Al|Fujairah|U\.?A\.?E|Oman|Muscat|Industrial|Branch)\b/i;
+
+/**
+ * The sales to come on the join page, by the links to their cars. Each card gives the number of cars, the day and hours, the place, before
+ * its link or after a first one: the first thing the page shows says which.
+ */
+export function readCards(html: string): MhCard[] {
+  const words = wordsOf(html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(SALE_LINK, ' §$1§ '));
+  const links = [...words.matchAll(/§(\d+)§/g)].map((m) => ({ at: m.index, id: Number(m[1]) }));
+  const cards = new Map<number, MhCard>(links.map(({ id }) => [id, { id, startsAt: null, endsAt: null, place: null, total: null }]));
+  const dates = [...words.matchAll(new RegExp(WHEN, 'g'))];
+  const linkFirst = links.length > 0 && links[0]!.at < (dates[0]?.index ?? Number.POSITIVE_INFINITY);
+  let from = 0;
+  for (const [i, w] of dates.entries()) {
+    const next = dates[i + 1]?.index ?? words.length;
+    const link = linkFirst ? links.findLast((l) => l.at < w.index) : links.find((l) => l.at > w.index);
+    const card = link && cards.get(link.id);
+    if (card && card.startsAt === null) {
+      const { startsAt, endsAt, branch } = whenIn(w);
+      // What follows it on the same card: the next link, or the next one's date, ends it.
+      const after = (words.slice(w.index + w[0].length, next).split('§')[0] ?? '').split('|').map((t) => t.trim());
+      const place = branch ?? after.find((t) => t.length > 8 && PLACE.test(t))?.slice(0, 80) ?? null;
+      const count = [...words.slice(from, w.index).matchAll(VEHICLES)].at(-1)?.[1];
+      cards.set(card.id, { ...card, startsAt, endsAt, place, total: count ? Number(count.replaceAll(',', '')) : null });
+    }
+    from = w.index + w[0].length;
+  }
+  return [...cards.values()];
+}
+
+/** A sale as its card on the join page completes it: its end, its place, its count when nothing else says them; its day, when what is known of
+ *  it is over, or says none. Null when the card adds nothing. */
+export function withCard(sale: MhSale | undefined, card: MhCard, at: number): MhSale | null {
+  if (!card.startsAt || Date.parse(card.startsAt) <= at) return null;
+  const { startsAt, endsAt, place: branch, total } = card;
+  if (!sale?.startsAt || (Date.parse(sale.startsAt) <= at && dayOf(sale) !== dayOf(card)))
+    return { id: card.id, startsAt, endsAt, branch, total, runs: {}, abroad: sale?.abroad ?? null };
+  const lacks = (sale.endsAt === null && endsAt !== null) || (sale.branch === null && branch !== null) || (sale.total === null && total !== null);
+  return lacks && dayOf(sale) === dayOf(card) ? { ...sale, endsAt: sale.endsAt ?? endsAt, branch: sale.branch ?? branch, total: sale.total ?? total } : null;
+}
+
+/** The sales Marhaba announces that are not as the store knows them at `at` (ms): new, on another day or at another hour. */
+export function cardsNew(cards: MhCard[], sales: Pick<MhSale, 'id' | 'startsAt' | 'abroad'>[], at: number): MhCard[] {
+  const known = new Map(sales.map((s) => [s.id, s]));
+  return cards.filter((c) => {
+    const s = known.get(c.id);
+    // One held abroad is left aside, whatever its hour. One whose card gives no day is to come all the same.
+    if (s?.abroad && (!c.startsAt || !s.startsAt || dayOf(s) === dayOf(c))) return false;
+    return !s?.startsAt || (c.startsAt ? s.startsAt !== c.startsAt : Date.parse(s.startsAt) + 86_400_000 < at);
+  });
+}
+
+/** So many cars whose pages say the same day, at least, date a sale whose own page does not. */
+const CARS_SAY = 3;
+/** Marhaba's own numbers are far under this: above, it is a sale held under a number it has given to another day since. */
+const OWN_MOST = 100_000_000;
+/** The number such a sale is kept under: its own, then its day. */
+const heldAs = (id: number, day: string): number => Number(`${id}${day.replaceAll('-', '')}`);
+
+/** Keeps a sale as read at `at`. True when that is news: one that was not known, or that is on another day. */
+function keepSale(store: Store, sale: MhSale, before: MhSaleKept | undefined, at: string, say: (msg: string) => void): boolean {
+  const [was, is] = [dayOf(before), dayOf(sale)];
+  const news = is !== null && was !== is;
+  // Its day has passed, and it has another one.
+  const held = news && was !== null && Date.parse(before!.startsAt!) <= Date.parse(at) && store.mhDayMoved(sale.id, was, heldAs(sale.id, was));
+  store.saveMhSale(sale, at);
+  if (news) say(`marhaba: sale ${sale.id} is on ${is} (${sale.startsAt!.slice(11, 16)} UTC, ${sale.total ?? '?'} cars)${was === null ? '' : `, no more on ${was}, ${held ? 'when it was held' : 'when it was not held'}`}`);
+  return news;
+}
+
+/** What the page of a sale shows, in a few words, for the log: its day as written, how many cars, its titles. */
+function saleSays(html: string): string {
+  const [words, data] = [wordsOf(html), dataOf(html)];
+  const items = valueOf(data, 'initialData');
+  const titles = [...html.matchAll(/<h([1-3])\b[^>]*>([\s\S]*?)<\/h\1>/gi)].map((m) => wordsOf(m[2] ?? '').replace(/[ |]+/g, ' ').replace(/\b(?=\w*\d)[A-Z0-9]{8,}\b/gi, '…').trim().slice(0, 50));
+  return `${WHEN.exec(words)?.[0].replace(/[ |]+/g, ' ') ?? 'no day'}, ${/"totalCount":(\d+)/.exec(data)?.[1] ?? '?'} cars, ${Array.isArray(items) ? items.length : 'none'} shown, titles: ${titles.filter(Boolean).slice(0, 6).join(' / ') || 'none'}`;
 }
 
 /** The titles of a list of tags ([{ title: "RUN & DRIVE" }]). */
@@ -473,6 +575,8 @@ export function readSitemap(xml: string): { url: string; lastmod: string | null 
 export interface MhPull {
   /** Sale pages read. */
   sales: number;
+  /** Sales that were not known, or that are on another day. */
+  moved: number;
   /** Car pages in the sitemaps. */
   listed: number;
   /** Car pages read. */
@@ -518,12 +622,16 @@ export interface MhOptions {
   listsOnly?: boolean;
   /** Car pages read at most. */
   limit?: number;
-  /** The lists were read, and changed the cars of the sales: the pages, read next, take minutes. */
+  /** Sales whose own page is to be read, whatever is known of them: something says that they are to come. */
+  sales?: number[];
+  /** Sales are new or on another day, or the lists were read and changed the cars of the sales: the pages, read next, take minutes. */
   onFiled?: () => void;
   /** What a whole reading of the lists says of a sale (mhturns.ts turnsAfter): it is over since then (UTC), or cars had their turn after that. */
   onTurns?: (sale: number, says: 'over' | 'on', since: string) => void;
   /** Filled with the page of the lists each car stands on, by their last whole reading (stillWaiting). */
   where?: Map<number, number>;
+  /** What the log last said of the page of each sale that gives no day to come. */
+  told?: Map<number, string>;
   say?: (msg: string) => void;
   stopping?: () => boolean;
 }
@@ -630,13 +738,16 @@ export async function stillWaiting(cars: number[], where: Map<number, number>, s
   return false;
 }
 
-/** UTC ms: when the sale a car is in begins: that sale's start, else the car's own day and time. */
-function begins(k: Pick<MhKnown, 'saleId' | 'saleDay' | 'saleTime'>, sales: Map<number, MhSale>): number | null {
-  const at = (k.saleId === null ? null : sales.get(k.saleId)?.startsAt) ?? dubaiAt(k.saleDay, k.saleTime);
+/** UTC ms: when the sale a car is in begins: that sale's start, else the car's own day and time. Those win when they are of another day and
+ *  were read since: the sale's own page has not been read again yet. */
+function begins(k: Pick<MhKnown, 'saleId' | 'saleDay' | 'saleTime' | 'readAt'>, sales: Map<number, MhSaleKept>): number | null {
+  const sale = k.saleId === null ? undefined : sales.get(k.saleId);
+  const own = dubaiAt(k.saleDay, k.saleTime);
+  const at = sale?.startsAt && !(own && k.saleDay !== dayOf(sale) && k.readAt > sale.readAt) ? sale.startsAt : own;
   return at ? Date.parse(at) : null;
 }
 /** Its page, as last read, was of a sale already begun, against what the lists said: they are not taken at their word for a while. */
-function pageWins(k: MhKnown, sales: Map<number, MhSale>, now: number): boolean {
+function pageWins(k: MhKnown, sales: Map<number, MhSaleKept>, now: number): boolean {
   if (k.filed) return false;
   const read = Date.parse(k.readAt);
   const at = begins(k, sales);
@@ -649,7 +760,7 @@ const roomHolds = (k: MhKnown, sales: Map<number, MhSale>, now: number): boolean
 };
 /** A car leaves the sale it was in for another day's: a pass when that sale had begun, else a change of plan, forgotten.
  *  True for a pass. */
-function leaveSale(store: Store, id: number, was: MhKnown | undefined, day: string | null, sales: Map<number, MhSale>, now: number): boolean {
+function leaveSale(store: Store, id: number, was: MhKnown | undefined, day: string | null, sales: Map<number, MhSaleKept>, now: number): boolean {
   if (!was?.saleDay || !day || was.saleDay === day) return false;
   const at = begins(was, sales);
   if (at !== null && at <= now) return true;
@@ -740,8 +851,8 @@ function followTurns(store: Store, { cars, holes }: MhLists, at: string, o: MhOp
   }
 }
 
-/** Reads the car lists: puts their cars in their sales, and says which of those sales are over. */
-async function pullLists(store: Store, o: MhOptions, res: MhPull, at: string): Promise<void> {
+/** Reads the car lists: puts their cars in their sales, and says which of those sales are over. Gives the cars they show. */
+async function pullLists(store: Store, o: MhOptions, res: MhPull, at: string): Promise<MhListed[]> {
   const t0 = Date.now();
   const got = await readLists(config.mhListMaxPages, o.stopping ?? (() => false));
   if (got.cars.length) {
@@ -754,12 +865,13 @@ async function pullLists(store: Store, o: MhOptions, res: MhPull, at: string): P
   res.listCars = got.cars.length;
   o.say?.(`marhaba: car lists read, ${got.pages} pages, ${got.cars.length} cars${got.complete ? '' : ' (not to the end)'}`);
   // Only the whole lists say that no car waits any more.
-  if (!got.complete) return;
+  if (!got.complete) return got.cars;
   if (o.where) {
     o.where.clear();
     for (const [id, page] of got.where) o.where.set(id, page);
   }
   followTurns(store, got, at, o);
+  return got.cars;
 }
 
 /**
@@ -808,6 +920,7 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
   const iso = () => now().toISOString();
   const res: MhPull = {
     sales: 0,
+    moved: 0,
     listed: 0,
     read: 0,
     added: 0,
@@ -837,47 +950,86 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
   const carMaps = maps.filter((u) => /\/sitemap-vehicles-\d+\.xml$/.test(u));
   if (!saleMap || !carMaps.length) throw new Error('the sitemap index names no sale or car sitemap');
 
-  // The sales, and the first cars of those not begun, with when each begins. A sale over for a day is not read again.
+  // The sales, and the first cars of those not begun, with when each begins. A sale over for a day is not read again, unless something says
+  // that it is to come (`toCome`).
   const firstRows = new Map<number, number>();
   const saleIds = readSitemap((await getText(saleMap)).data ?? '').flatMap((x) => {
     const m = /\/auctions\/live\/(\d+)$/.exec(x.url);
     return m ? [Number(m[1])] : [];
   });
-  const readBefore = new Map(store.mhSales().map((s) => [s.id, s]));
+  const saleOf = (id: number) => store.mhSales().find((s) => s.id === id);
   const salesRead = new Set<number>();
-  const readSalePage = async (id: number) => {
-    salesRead.add(id);
-    const kept = readBefore.get(id);
-    if (kept?.startsAt && Date.parse(kept.startsAt) < now().getTime() - 86_400_000) return;
-    const page = await getText(`${MH_BASE}/auctions/live/${id}`);
-    if (!page.data) return;
-    const sale = keptSale(readSale(id, page.data), kept, now().getTime());
-    store.saveMhSale(sale, iso());
-    res.sales += 1;
+  /** Keeps a sale as read now. The site hears at once of those that are new, or on another day (moved). */
+  const keep = (sale: MhSale) => {
+    if (keepSale(store, sale, saleOf(sale.id), iso(), say)) res.moved += 1;
     const begins = sale.startsAt ? Date.parse(sale.startsAt) : null;
     if (begins !== null && begins > now().getTime()) for (const car of Object.keys(sale.runs)) firstRows.set(Number(car), begins);
   };
+  const readSalePage = async (id: number, toCome = false) => {
+    const kept = saleOf(id);
+    if (!toCome && kept?.startsAt && Date.parse(kept.startsAt) < now().getTime() - 86_400_000) return;
+    salesRead.add(id);
+    const page = await getText(`${MH_BASE}/auctions/live/${id}`);
+    const read = page.data ? readSale(id, page.data) : null;
+    if (!read?.startsAt || Date.parse(read.startsAt) <= now().getTime()) {
+      const says = page.data ? saleSays(page.data) : `gone (${page.status})`;
+      if (o.told?.get(id) !== says) say(`marhaba: the page of sale ${id} gives no day to come: ${says}`);
+      o.told?.set(id, says);
+    }
+    if (!read) return;
+    keep(keptSale(read, kept, now().getTime()));
+    res.sales += 1;
+  };
   /** The sales of today or later that the cars' pages name and this reading has not read: the sitemap can name a sale a
-   * day after its cars do. */
+   * day after its cars do, and they say first that it is put off. */
   const namedSales = () => {
     const today = dubaiDay(now());
     const ids = new Set<number>();
-    for (const k of store.mhKnown().values()) if (!k.gone && k.saleId && k.saleDay && k.saleDay >= today && !salesRead.has(k.saleId)) ids.add(k.saleId);
+    for (const k of store.mhKnown().values())
+      if (!k.gone && k.saleId && k.saleId < OWN_MOST && k.saleDay && k.saleDay >= today && !salesRead.has(k.saleId)) ids.add(k.saleId);
     return [...ids].sort((a, b) => a - b);
+  };
+  /** A sale over, or without a day, whose own page says no better while its cars' pages put it on a day to come without any other sale: that
+   *  one, as most of them say. */
+  const datedByCars = () => {
+    const t = now().getTime();
+    const days = new Set(store.mhSales().map(dayOf));
+    const starts = new Map<number, Map<string, number>>();
+    for (const k of store.mhKnown().values()) {
+      const at = k.gone || k.sold || k.listed || !k.saleId || !k.saleTime ? null : dubaiAt(k.saleDay, k.saleTime);
+      if (!at || Date.parse(at) <= t || !k.saleId) continue;
+      const those = starts.get(k.saleId) ?? starts.set(k.saleId, new Map()).get(k.saleId)!;
+      those.set(at, (those.get(at) ?? 0) + 1);
+    }
+    for (const s of store.mhSales()) {
+      const [startsAt, cars] = [...(starts.get(s.id) ?? [])].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0] ?? [null, 0];
+      if (startsAt === null || cars < CARS_SAY || days.has(dayOf({ startsAt })) || (s.startsAt && Date.parse(s.startsAt) > t)) continue;
+      keep({ id: s.id, startsAt, endsAt: null, branch: null, total: null, runs: {}, abroad: s.abroad ?? null });
+    }
   };
   for (const id of saleIds) {
     if (stopping()) return res;
     await readSalePage(id);
   }
-  for (const id of namedSales()) {
+  for (const id of new Set([...(o.sales ?? []).filter((x) => !salesRead.has(x)), ...namedSales()])) {
     if (stopping()) return res;
-    await readSalePage(id);
+    await readSalePage(id, true);
   }
+  // Those its join page announces, which says more of a sale than its own page, sometimes.
+  const join = (await getText(`${MH_BASE}/auctions/live/join`)).data ?? '';
+  for (const card of readCards(join)) {
+    if (stopping()) return res;
+    if (!salesRead.has(card.id)) await readSalePage(card.id, true);
+    const whole = withCard(saleOf(card.id), card, now().getTime());
+    if (whole) keep(whole);
+  }
+  datedByCars();
+  if (res.moved) o.onFiled?.();
 
-  // The run lists the join page links, for the sales read: each read once, and again when its link changes or when it
+  // The run lists that page links, for the sales read: each read once, and again when its link changes or when it
   // gave no rows (a list not filled yet, or one of another day). A list whose title names another day than its sale's
   // is kept without its rows.
-  const runLists = readJoin((await getText(`${MH_BASE}/auctions/live/join`)).data ?? '');
+  const runLists = readJoin(join);
   res.runListsLinked = runLists.size;
   const kept = new Map(store.mhSales().map((s) => [s.id, s]));
   // The page drops a sale's link once the sale begins: a list that gave no rows is read again from where it was, while the
@@ -906,7 +1058,7 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
 
   // The car lists, when they are due: the cars on offer, the day of their sale, and which of them wait for their turn there.
   const seen = { turns: store.mhTurns(), ends: store.hallEnds('mh') };
-  if (o.lists || listsDue(store.lastMhListReadAt(), store.mhSales(), now().getTime(), listEveryMs, seen)) await pullLists(store, o, res, iso());
+  const shown = o.lists || res.moved || listsDue(store.lastMhListReadAt(), store.mhSales(), now().getTime(), listEveryMs, seen) ? await pullLists(store, o, res, iso()) : [];
   if (stopping()) return res;
   const onList = store.mhList();
 
@@ -1002,7 +1154,7 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     }
     const car = readCar(page.data, x.permalink);
     if (!car) continue;
-    const own = begins(car, sales);
+    const own = begins({ ...car, readAt: iso() }, sales);
     if (own !== null && own <= now().getTime()) {
       res.late += 1;
       say(`marhaba: car ${id} turned out to be in a sale already begun (${car.saleDay ?? '?'}); its page is left alone for now`);
@@ -1014,11 +1166,14 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     if (res.read % 100 === 0) say(`marhaba: ${res.read} of ${due.length} car pages read`);
   }
   res.left = Math.max(0, due.length - res.read);
-  // The sales the pages just read name for the first time.
+  // The sales the pages just read name for the first time, or put on another day: the cars the lists show there are put in them.
+  const before = res.moved;
   for (const id of namedSales()) {
     if (stopping()) break;
-    await readSalePage(id);
+    await readSalePage(id, true);
   }
+  datedByCars();
+  if (res.moved > before) fileListed(store, shown, iso(), res);
   res.upcoming = store.mhCars(dubaiDay(now())).length;
   return res;
 }

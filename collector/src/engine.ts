@@ -12,7 +12,7 @@ import { getBytes, Refused, sleep } from './http.ts';
 import { startLive } from './live.ts';
 import type { Live } from './live.ts';
 import { getText } from './http.ts';
-import { dubaiDay, listsDue, MH_BASE, mhSaleOver, pullMarhaba as readMarhaba, stillWaiting } from './marhaba.ts';
+import { cardsNew, dubaiDay, listsDue, MH_BASE, mhSaleOver, pullMarhaba as readMarhaba, readCards, stillWaiting, wordsOf } from './marhaba.ts';
 import { namesIn, readRooms, type MhRoom } from './mhrooms.ts';
 import type { MhPull } from './marhaba.ts';
 import { turnsDue } from './mhturns.ts';
@@ -94,6 +94,10 @@ const MH_ROOMS_AFTER_MS = 20 * 60_000;
 const MH_ROOMS_LOOK_MS = 20_000;
 /** With only one of them open, the page of them all is read this often: another one may open. */
 const MH_ALL_ROOMS_MS = 60_000;
+/** That page announces the sales to come: it is read this often at least, day and night, for one that is added, or put on another day. */
+const MH_CARDS_MS = 10 * 60_000;
+/** The same news of a sale makes Marhaba read again this often at most: its own page may never say it. */
+const MH_NEWS_MS = 2 * 3_600_000;
 /** One of these pages may come without what it holds, its server having failed for a moment: it is read again as soon as the ones before it
  *  were, this many times in a row. */
 const MH_ODD_MOST = 5;
@@ -148,6 +152,12 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let mhRoomsTask: Promise<void> | null = null;
   let mhOnly: string | null = null;
   let mhAllAt = 0;
+  let mhCardsTask: Promise<void> | null = null;
+  /** What its join page last announced (cardsSeen), when each news of a sale last made Marhaba read again, and what the log last said of the
+   *  page of each sale that gives no day to come. */
+  let mhCardsSaid = 'none';
+  const mhNewsAt = new Map<string, number>();
+  const mhTold = new Map<number, string>();
   let mhRoomsSaid = '';
   let mhOddSaid = '';
   let mhOdd = 0;
@@ -402,20 +412,20 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   }
 
   /** Reads Marhaba's sales, its car lists when due (or `lists`), and the pages of its cars to come that are new, changed or due
-   *  (marhaba.ts). `listsOnly`: nothing but the lists. */
-  function pullMarhaba({ limit, lists, listsOnly }: { limit?: number; lists?: boolean; listsOnly?: boolean } = {}): Promise<MhPull | null> {
+   *  (marhaba.ts). `listsOnly`: nothing but the lists. `sales`: those whose own page is to be read, whatever is known of them. */
+  function pullMarhaba({ limit, lists, listsOnly, sales }: { limit?: number; lists?: boolean; listsOnly?: boolean; sales?: number[] } = {}): Promise<MhPull | null> {
     if (Date.now() < mhPausedUntil) return Promise.resolve(null);
     mhTask ??= (async () => {
       const t0 = Date.now();
       mhBeganAt = t0;
       try {
-        const res = await readMarhaba(store, { say, limit, lists, listsOnly, stopping: () => stopping, onFiled: () => tell(hooks.marhaba), onTurns: mhTurned, where: mhWhere });
+        const res = await readMarhaba(store, { say, limit, lists, listsOnly, sales, stopping: () => stopping, onFiled: () => tell(hooks.marhaba), onTurns: mhTurned, where: mhWhere, told: mhTold });
         if (listsOnly) return res;
         const at = nowIso();
         store.logMhPull(at, res, Date.now() - t0);
         lastMhAt = at;
         say(
-          `marhaba: ${res.sales} sales · ${res.listed} car pages listed · ${res.read} read · ${res.added} new · ${res.changed} changed · ` +
+          `marhaba: ${res.sales} sales${res.moved ? `, ${res.moved} new or on another day` : ''} · ${res.listed} car pages listed · ${res.read} read · ${res.added} new · ${res.changed} changed · ` +
             `${res.gone} gone · ${res.upcoming} cars to come` +
             (res.listPages ? ` · lists: ${res.listPages} pages, ${res.listCars} cars, ${res.listLeft} left them` : '') +
             (res.filed ? ` · ${res.filed} put in their sale by the lists` : '') +
@@ -467,6 +477,44 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     })();
   }
 
+  /** The sales to come that Marhaba's join page announces (marhaba.ts readCards). One that is new, or on another day than the one known, has all
+   *  its pages read at once, its lists too: they tell which cars it sells. */
+  function cardsSeen(html: string): void {
+    const cards = readCards(html);
+    const says = cards.map((c) => `sale ${c.id} on ${c.startsAt?.slice(0, 16) ?? 'a day it does not say'}`).join('; ') || 'none';
+    if (says !== mhCardsSaid) {
+      say(`marhaba: the sales to come its join page announces: ${says}`);
+      // How it writes them, when it is not as Raynlens reads them.
+      if (cards.some((c) => c.startsAt === null)) say(`marhaba: that page says: ${wordsOf(html).replace(/[ |]*\|[ |]*/g, ' | ').slice(0, 900)}`);
+    }
+    mhCardsSaid = says;
+    // A reading that began before this page was read may miss it: said again by the next one.
+    if (mhTask || !cards.length) return;
+    const now = Date.now();
+    const news = cardsNew(cards, store.mhSales(), now).filter((c) => now - (mhNewsAt.get(`${c.id} ${c.startsAt}`) ?? 0) >= MH_NEWS_MS);
+    if (!news.length) return;
+    for (const c of news) mhNewsAt.set(`${c.id} ${c.startsAt}`, now);
+    say(`marhaba: sale ${news.map((c) => c.id).join(', ')} is not as Raynlens knows it: Marhaba is read again`);
+    void pullMarhaba({ lists: true, sales: news.map((c) => c.id) });
+  }
+
+  /** Reads that page when nothing else has for a while. */
+  function marhabaCards(): Promise<void> | null {
+    const now = Date.now();
+    if (mhCardsTask || mhTask || mhRoomsTask || stopping || now < mhPausedUntil || now - mhAllAt < MH_CARDS_MS) return mhCardsTask;
+    mhAllAt = now;
+    mhCardsTask = (async () => {
+      try {
+        cardsSeen((await getText(`${MH_BASE}/auctions/live/join`)).data ?? '');
+      } catch (err) {
+        mhFailed(err);
+      } finally {
+        mhCardsTask = null;
+      }
+    })();
+    return mhCardsTask;
+  }
+
   /** The live rooms Marhaba has open now, by its own page of them; null when it says nothing we know. With only one open, that page leads to
    *  the room's: it is then read straight, and the other now and then, for the rooms that open since. */
   async function openRooms(): Promise<MhRoom[] | null> {
@@ -489,6 +537,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     mhOnly = null;
     mhAllAt = Date.now();
     const html = await read(all);
+    cardsSeen(html);
     const rooms = readRooms(html);
     if (!rooms) {
       odd('all', 'its live rooms', html);
@@ -780,6 +829,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     pullOk,
     pullMarhaba,
     marhabaAround,
+    marhabaCards,
     marhabaRooms,
     marhabaLists,
     pullWataneya,
@@ -833,6 +883,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         }, mhIn),
       );
       timers.push(setInterval(marhabaAround, 60_000));
+      timers.push(setInterval(() => void marhabaCards(), 30_000));
       timers.push(setInterval(() => void marhabaRooms(), 2_000));
       // Al Wataneya, the same way.
       const lastAw = Date.parse(store.lastAwPullAt() ?? '') || 0;
@@ -851,6 +902,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         if (!n) await pause(Date.now() < pausedUntil ? 60_000 : 20_000);
       }
       // A Marhaba, Al Wataneya, CarSwitch or ok.com reading under way ends at its next page: the store must stay open until then.
+      await mhCardsTask;
       await mhTask;
       await awTask;
       await closesTask;

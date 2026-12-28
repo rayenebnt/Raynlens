@@ -6,7 +6,8 @@ import type { SeenInHall } from '../src/view.ts';
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.MH_GAP_MS = '1';
 process.env.MH_PHOTO_GAP_MS = '1';
-const { dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCar, readList, readSale, readSitemap, stillWaiting } = await import('../src/marhaba.ts');
+const { cardsNew, dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCar, readCards, readList, readSale, readSitemap, stillWaiting, withCard } =
+  await import('../src/marhaba.ts');
 const { openStore } = await import('../src/store.ts');
 
 /** The page data as Next.js sends it: pieces of text pushed one by one. */
@@ -205,6 +206,75 @@ test('once a sale has begun or its live room is open, its page leaves the time, 
   assert.equal(keptSale(later, before, Date.parse('2026-12-18T15:20:00.000Z')).startsAt, '2026-12-19T15:15:00.000Z');
   // A sale read for the first time: as its page says.
   assert.equal(keptSale(open, undefined, Date.parse('2026-12-18T15:05:00.000Z')).startsAt, '2026-12-18T15:00:00.000Z');
+  // Its number given to another day, its cars not named yet: taken too, without what was of the first one.
+  const other = readSale(1874, salePage('<span>Wed, 30 Dec 2026</span><span>05:00 PM (UAE)</span>', '{"totalCount":0,"initialData":[]}'));
+  const next = keptSale(other, before, Date.parse('2026-12-27T09:00:00.000Z'));
+  assert.deepEqual([next.startsAt, next.endsAt, next.branch, next.total, next.runs], ['2026-12-30T13:00:00.000Z', null, null, 0, {}]);
+  // A page that gives no day, or still one that is over, leaves the one known; one that puts the sale sooner the same day is believed.
+  const early2 = Date.parse('2026-12-18T14:50:00.000Z');
+  assert.deepEqual(keptSale(readSale(1874, salePage('', '{"totalCount":154,"initialData":[]}')), before, early2), before);
+  assert.deepEqual(keptSale({ ...before, startsAt: '2026-12-10T13:00:00.000Z', endsAt: '2026-12-10T21:00:00.000Z' }, { ...before, endsAt: null }, early2), { ...before, endsAt: null });
+  assert.equal(keptSale({ ...before, startsAt: '2026-12-18T14:45:00.000Z' }, before, early2).startsAt, '2026-12-18T14:45:00.000Z');
+  // Its end and its place stay when a page of the same day does not say them.
+  const bare = keptSale({ ...before, endsAt: null, branch: null, total: 160 }, before, Date.parse('2026-12-18T12:00:00.000Z'));
+  assert.deepEqual([bare.endsAt, bare.branch, bare.total], [before.endsAt, before.branch, 160]);
+});
+
+const ROAD = '12 Some Road, Industrial Area-2, Sharjah, UAE';
+/** A sale to come on the join page: how many cars, its day, its hours, its place, and the way to its cars, last or first. */
+const card = (id: number, day: string, hours: string, { total = 120, place = ROAD, first = false }: { total?: number; place?: string; first?: boolean } = {}) => {
+  const link = `<a class="btn" href="/auctions/live/${id}"><span>View Vehicles</span></a>`;
+  const says = `<div><b>${total}</b><span>Vehicles</span></div><em>UAE</em><p>${day}</p><p>${hours} (UAE)</p>${place ? `<address>${place}</address>` : ''}`;
+  return `<section>${first ? link + says : says + link}</section>`;
+};
+/** That page while no live room is open. */
+const joinPage = (...cards: string[]) =>
+  `<html><body><nav><a href="/auctions/live/join">Live</a><a href="/vehicles">Vehicles</a></nav><h1>Live Auctions</h1><p>No live auction is running at the moment.</p>` +
+  `${cards.join('')}<footer>34 Other Street, Al Sajaa, Sharjah, UAE</footer>${pushed('{"auctions":[],"auctioneer":"SECRET-NAME"}')}</body></html>`;
+
+test('the join page announces the sales to come, each on its card: its day and hours, its place, how many cars', () => {
+  const two = (first: boolean) => joinPage(card(1875, 'Sat, 19 Dec 2026', '06:45 PM - 02:00 AM', { first }), card(1901, 'Mon, 21 Dec 2026', '05:00 PM – 11:30 PM', { total: 1204, place: '', first }));
+  for (const first of [false, true])
+    assert.deepEqual(
+      readCards(two(first)),
+      [
+        { id: 1875, startsAt: '2026-12-19T14:45:00.000Z', endsAt: '2026-12-19T22:00:00.000Z', place: ROAD, total: 120 },
+        // Its card gives no place: the one at the foot of the page is not taken for it when the link ends the card.
+        { id: 1901, startsAt: '2026-12-21T13:00:00.000Z', endsAt: '2026-12-21T19:30:00.000Z', place: first ? '34 Other Street, Al Sajaa, Sharjah, UAE' : null, total: 1204 },
+      ],
+      first ? 'the link first' : 'the link last',
+    );
+  assert.deepEqual(readCards(joinPage()), []);
+  assert.deepEqual(readCards(pushed('10:E{"digest":"NEXT_REDIRECT;replace;/auctions/live/join/a1b2;307;"}')), [], 'it leads to the only room open');
+  // A card whose day is written in another way: the sale is there to come all the same, and its own page says when.
+  const odd = joinPage('<div>Tomorrow evening <a href="https://marhabaauctions.com/auctions/live/1901">View Vehicles</a><a href="/auctions/live/1901">Photos</a></div>');
+  assert.deepEqual(readCards(odd), [{ id: 1901, startsAt: null, endsAt: null, place: null, total: null }]);
+});
+
+test('what a card adds to a sale, and which cards are news', () => {
+  const at = Date.parse('2026-12-18T09:00:00.000Z');
+  const [saturday] = readCards(joinPage(card(1875, 'Sat, 19 Dec 2026', '06:45 PM - 02:00 AM')));
+  assert.ok(saturday);
+  const known = { id: 1875, startsAt: saturday.startsAt, endsAt: null, branch: 'Example Branch', total: 80, runs: { '1': { run: 1, yard: null } }, abroad: null };
+  assert.deepEqual(withCard(undefined, saturday, at), { id: 1875, startsAt: saturday.startsAt, endsAt: saturday.endsAt, branch: ROAD, total: 120, runs: {}, abroad: null });
+  assert.deepEqual(withCard(known, saturday, at), { ...known, endsAt: saturday.endsAt }, 'its end, which its page does not say');
+  assert.equal(withCard({ ...known, endsAt: saturday.endsAt }, saturday, at), null);
+  assert.deepEqual(withCard({ ...known, startsAt: '2026-12-11T14:45:00.000Z' }, saturday, at)?.startsAt, saturday.startsAt, 'one of a day gone by');
+  assert.equal(withCard({ ...known, startsAt: '2026-12-20T14:45:00.000Z' }, saturday, at), null, 'its own page knows better which day to come it is');
+  assert.equal(withCard(undefined, { ...saturday, startsAt: null }, at), null);
+  assert.equal(withCard(undefined, saturday, Date.parse('2026-12-19T15:00:00.000Z')), null, 'it has begun');
+
+  const news = (sale: { startsAt: string | null; abroad?: boolean } | null, c = saturday) => cardsNew([c], sale ? [{ id: 1875, ...sale }] : [], at).length === 1;
+  assert.equal(news(null), true);
+  assert.equal(news({ startsAt: null }), true);
+  assert.equal(news({ startsAt: '2026-12-11T14:45:00.000Z' }), true);
+  assert.equal(news({ startsAt: '2026-12-19T13:00:00.000Z' }), true, 'at another hour');
+  assert.equal(news({ startsAt: saturday.startsAt }), false);
+  assert.equal(news({ startsAt: '2026-12-19T13:00:00.000Z', abroad: true }), false, 'held abroad: left aside');
+  assert.equal(news({ startsAt: '2026-12-11T13:00:00.000Z', abroad: true }), true, 'its number is of another day since');
+  const silent = { ...saturday, startsAt: null };
+  assert.equal(news({ startsAt: '2026-12-20T13:00:00.000Z' }, silent), false);
+  assert.equal(news({ startsAt: '2026-12-11T14:45:00.000Z' }, silent), true);
 });
 
 test('a reading during a sale does not change the sale', async () => {
@@ -1001,6 +1071,137 @@ test('a sale the cars name before the sitemap does is read, from today on', asyn
     assert.deepEqual(two.carPagesRead(), []);
   } finally {
     store.close();
+  }
+});
+
+/** Three cars of a sale announced for Friday 11 December, whose number Marhaba then gives to Saturday the 19th: with what their pages, the lists
+ *  and the page of the sale say of it. */
+const MOVED = [ROGUE, CAMRY, ALTIMA];
+const movedSite = (day: string, sale: string, files: Site['files'] = {}): Site => ({
+  cars: Object.fromEntries(MOVED.map((p) => [p, { html: page(p, { auction_index: 1870, auction_date: day }), lastmod: `${day}T00:00:00.000Z` }])),
+  list: MOVED.map((p) => ({ permalink: p, day, car: LISTED })),
+  sales: { ...SALES, 1870: sale },
+  files,
+});
+const FRIDAY = SALES[1870];
+const SATURDAY = salePage('<span>Sat, 19 Dec 2026</span><span>05:00 PM - 11:45 PM (UAE)</span><span>Example Branch</span>', '{"totalCount":3,"initialData":[{"permalink":"2016-nissan-rogue-12345","orderNo":7}]}');
+const saleOf = (store: ReturnType<typeof openStore>, id: number) => {
+  const s = store.mhSales().find((x) => x.id === id);
+  return s && [s.startsAt, s.endsAt, s.branch, s.total];
+};
+/** Each car the site shows: its sale, when that is, and its earlier ones. */
+const placed = async (store: ReturnType<typeof openStore>, when: string) =>
+  (await shownAt(store, when))
+    .sort((a, b) => a.id - b.id)
+    .map((v) => [v.id, v.sale?.id, v.sale?.at.slice(0, 10), (v.sale?.passes ?? []).map((p) => [p.at.slice(0, 10), p.bid ?? null])]);
+
+test('a sale put off before it was held, its number given to a later day, is seen as soon as a car of it says so, and is no pass', async () => {
+  const store = openStore(':memory:');
+  try {
+    await readAt(store, movedSite('2026-12-11', FRIDAY), '2026-12-10T09:00:00Z');
+    assert.deepEqual(await placed(store, '2026-12-10T10:00:00Z'), [12345, 12346, 23456].map((id) => [id, 1870, '2026-12-11', []]));
+    const said: string[] = [];
+    let told = 0;
+    const res = await readAt(store, movedSite('2026-12-19', SATURDAY), '2026-12-18T09:00:00Z', { say: (m) => said.push(m), onFiled: () => void (told += 1) });
+    assert.deepEqual([res.res.moved, res.res.late, res.carPagesRead().length], [1, 0, 3]);
+    assert.deepEqual(saleOf(store, 1870), ['2026-12-19T13:00:00.000Z', '2026-12-19T19:45:00.000Z', 'Example Branch', 3]);
+    assert.ok(said.includes('marhaba: sale 1870 is on 2026-12-19 (13:00 UTC, 3 cars), no more on 2026-12-11, when it was not held'), said.join('\n'));
+    assert.deepEqual(await placed(store, '2026-12-18T10:00:00Z'), [12345, 12346, 23456].map((id) => [id, 1870, '2026-12-19', []]));
+    assert.equal(store.mhSales().filter((s) => s.id > 100_000_000).length, 0);
+    // Read again: nothing is new, and its page is read like that of any sale to come.
+    const again = await readAt(store, movedSite('2026-12-19', SATURDAY), '2026-12-18T09:30:00Z');
+    assert.deepEqual([again.res.moved, again.seen.includes(`${B}/auctions/live/1870`), again.carPagesRead().length], [0, true, 0]);
+    holdsNoSecret(store);
+  } finally {
+    store.close();
+  }
+});
+
+test('a number given to a later day once its sale was held: that one stays with its cars and what was seen there, a pass for those back in the new one', async () => {
+  const store = openStore(':memory:');
+  const seen = (car: number, bid: number | null) => ({ sale: 1870, car, run: car % 10, up: '2026-12-11T15:00:00.000Z', done: '2026-12-11T15:02:00.000Z', bid, green: null, greenBid: null, lane: null });
+  try {
+    await readAt(store, movedSite('2026-12-11', FRIDAY), '2026-12-10T09:00:00Z');
+    store.saveHallCars('mh', [seen(12345, 9000), seen(12346, 4000)], '2026-12-11T15:02:00.000Z');
+    store.saveHallEnd('mh', 1870, '2026-12-11T17:00:00.000Z');
+    // Two of them come back; the third one has left the site.
+    const s = movedSite('2026-12-19', SATURDAY);
+    delete s.cars[ALTIMA];
+    s.list = s.list.filter((x) => x.permalink !== ALTIMA);
+    const { res } = await readAt(store, s, '2026-12-18T09:00:00Z');
+    assert.deepEqual([res.moved, res.late], [1, 0]);
+    const was = Number('187020261211');
+    assert.deepEqual([saleOf(store, was)?.[0], saleOf(store, 1870)?.[0]], ['2026-12-11T14:45:00.000Z', '2026-12-19T13:00:00.000Z']);
+    assert.deepEqual([...store.hallEnds('mh')], [[was, '2026-12-11T17:00:00.000Z']]);
+    assert.deepEqual(await placed(store, '2026-12-18T10:00:00Z'), [
+      [12345, 1870, '2026-12-19', [['2026-12-11', 9000]]],
+      [12346, was, '2026-12-11', []],
+      [23456, 1870, '2026-12-19', [['2026-12-11', null]]],
+    ]);
+    // Moved once: the next readings leave it there, and ask nothing of the one that was held.
+    const again = await readAt(store, s, '2026-12-18T12:00:00Z');
+    assert.equal(again.res.moved, 0);
+    assert.ok(!again.seen.some((u) => u.includes(String(was))));
+    assert.deepEqual((await placed(store, '2026-12-18T12:30:00Z')).map((c) => c[1]), [1870, was, 1870]);
+  } finally {
+    store.close();
+  }
+});
+
+test('the card of a sale on the join page has its page read, before any car names it; it says the day when that page does not', async () => {
+  const join = (sale: string) => ({ [`${B}/auctions/live/join`]: joinPage(sale) });
+  for (const [own, note] of [
+    [SATURDAY, 'its page says it'],
+    [salePage('<h1>Auction Vehicles</h1>', '{"totalCount":0,"initialData":[]}'), 'its page gives no day'],
+    [FRIDAY, 'its page has not changed'],
+  ] as const) {
+    const store = openStore(':memory:');
+    try {
+      await readAt(store, movedSite('2026-12-11', FRIDAY), '2026-12-10T09:00:00Z');
+      const s = movedSite('2026-12-19', own, join(card(1870, 'Sat, 19 Dec 2026', '05:00 PM - 11:45 PM')));
+      const order: string[] = [];
+      const one = await readAt(store, s, '2026-12-18T09:00:00Z', { onFiled: () => void order.push(String(saleOf(store, 1870)?.[0])) });
+      assert.equal(one.res.moved, 1, note);
+      assert.equal(order[0], '2026-12-19T13:00:00.000Z', `${note}: the site hears of it before the lists and the cars are read`);
+      assert.deepEqual(saleOf(store, 1870)?.slice(0, 2), ['2026-12-19T13:00:00.000Z', '2026-12-19T19:45:00.000Z'], note);
+      assert.deepEqual(await placed(store, '2026-12-18T10:00:00Z'), [12345, 12346, 23456].map((id) => [id, 1870, '2026-12-19', []]), note);
+      for (const when of ['2026-12-18T09:30:00Z', '2026-12-18T10:00:00Z']) assert.equal((await readAt(store, s, when)).res.moved, 0, `${note}: once`);
+      assert.equal(saleOf(store, 1870)?.[0], '2026-12-19T13:00:00.000Z', note);
+    } finally {
+      store.close();
+    }
+  }
+  // A sale nobody named before: known by its card, even when it has no page yet.
+  const store = openStore(':memory:');
+  try {
+    await readAt(store, { cars: {}, list: [], sales: SALES, files: join(card(1901, 'Mon, 21 Dec 2026', '05:00 PM')) }, '2026-12-18T09:00:00Z');
+    assert.deepEqual(saleOf(store, 1901), ['2026-12-21T13:00:00.000Z', null, ROAD, 120]);
+  } finally {
+    store.close();
+  }
+});
+
+test('when neither its page nor a card says the new day of a sale, several of its cars do, unless that day has another sale', async () => {
+  const silent = salePage('<h1>Auction Vehicles</h1>', '{"totalCount":0,"initialData":[]}');
+  for (const [cars, sales, want] of [
+    [3, {}, '2026-12-19T14:45:00.000Z'],
+    [2, {}, '2026-12-11T14:45:00.000Z'],
+    [3, { 1877: salePage('<span>Sat, 19 Dec 2026</span><span>05:00 PM (UAE)</span>', '{"totalCount":80,"initialData":[]}') }, '2026-12-11T14:45:00.000Z'],
+  ] as const) {
+    const store = openStore(':memory:');
+    try {
+      await readAt(store, movedSite('2026-12-11', FRIDAY), '2026-12-10T09:00:00Z');
+      const s = movedSite('2026-12-19', silent);
+      for (const p of MOVED.slice(cars)) delete s.cars[p];
+      s.list = s.list.slice(0, cars);
+      Object.assign(s.sales, sales);
+      await readAt(store, s, '2026-12-18T09:00:00Z');
+      await readAt(store, s, '2026-12-18T09:30:00Z');
+      // The hour is that of the cars' pages.
+      assert.equal(saleOf(store, 1870)?.[0], want, `${cars} cars${Object.keys(sales).length ? ', and another sale' : ''}`);
+    } finally {
+      store.close();
+    }
   }
 });
 
