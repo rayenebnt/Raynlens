@@ -22,5 +22,6 @@ export const AR_DV: Record<DvKey, string> = {
   'dv.autoWait': 'القاعة مفتوحة بانتظار المزاد: {rooms}',
   'dv.cal': 'مزادات القرية',
   'dv.calD': 'افتح تقويمهم: تُضاف المزادات المعلنة إلى الموقع تلقائيًا.',
+  'dv.onSite': 'على موقع Raynlens: {n} من {all}.',
   'dv.leave': 'إغلاق وصول المطوّر',
 };

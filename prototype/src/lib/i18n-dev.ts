@@ -24,6 +24,7 @@ export const EN_DV = {
   'dv.autoWait': 'Room open, waiting for the sale: {rooms}',
   'dv.cal': "Al Qaryah's sales",
   'dv.calD': 'Open their calendar: the sales it announces are added to the site by themselves.',
+  'dv.onSite': 'On the Raynlens site: {n} of {all}.',
   'dv.leave': 'Close the developer access',
 } as const;
 

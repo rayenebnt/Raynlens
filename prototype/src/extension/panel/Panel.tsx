@@ -42,6 +42,7 @@ import { Reminder } from './Reminder';
 import { Passing } from './Passing';
 import { AdsView, AdsWay } from './AdsView';
 import { Developer } from './Developer';
+import { useDev } from './kept';
 import { GatherLine } from './Gather';
 
 // The side panel beside the auction houses' sites: on a car's page, the full analysis at the price the page
@@ -746,6 +747,7 @@ const byVerdict = (a: Car, b: Car) => RANK[a.band] - RANK[b.band] || byEarly(a, 
 
 function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number | null }[] }) {
   const { t } = useApp();
+  const dev = useDev();
   const mine = useMine();
   const carBy = useCarBy();
   const all = lots
@@ -767,6 +769,8 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
         </h1>
         {all.length > 0 && <MineBar mine={mine} />}
         <p className="xp-sub">{!all.length ? t('x.listNone') : cars.length ? t('x.listSub', { n: cars.length, good }) : t('xc.listNone')}</p>
+        {/* The team's own pages feed the site: whether these cars got there. */}
+        {dev?.code && here.house && byPages(here.house) && <p className="xp-sub">{t('dv.onSite', { n: all.filter(onSite).length, all: all.length })}</p>}
         {cars.length > 0 && <Rows here={here} cars={cars} />}
       </section>
     </>

@@ -22,5 +22,6 @@ export const FR_DV: Record<DvKey, string> = {
   'dv.autoWait': 'Salle ouverte, en attente de la vente : {rooms}',
   'dv.cal': "Ventes d'Al Qaryah",
   'dv.calD': "Ouvrez leur calendrier : les ventes annoncées s'ajoutent toutes seules au site.",
+  'dv.onSite': 'Sur le site Raynlens : {n} sur {all}.',
   'dv.leave': "Fermer l'accès développeur",
 };
