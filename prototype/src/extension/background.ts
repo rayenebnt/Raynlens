@@ -12,7 +12,9 @@
 // Qaryah, PLC Auction and Copart it is sent, with their photos (Al Qaryah's by their address; the others' as small copies,
 // photos.ts). In a house's live room, it is told which car is on the block, its photo, the highest bid on it, whether the
 // hall's light is green, the next ones, the sale's pauses, its end and the number of the room, for its site to follow the hall and
-// lead there (hall.ts); in Copart's live sales online, the same of each of their lanes (cp-live.ts). On Al Qaryah's calendar, it is
+// lead there (hall.ts); in Copart's live sales online, the same of each of their lanes (cp-live.ts). On Marhaba's other pages, which it
+// reads by itself, it is told the numbers of the cars and of the sales they show: it says which of them the site has, and reads at once
+// those that are new (mh.ts). On Al Qaryah's calendar, it is
 // sent the sales it announces, their day and their yard, for its site to show
 // them before it has any of their cars, and on its lists of cars the number of each sale's live room, with its day (aq-days.ts). On
 // dubizzle and YallaMotor, it is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with
@@ -23,7 +25,7 @@
 // a site's page says of them.
 
 import { EA_PAGES } from './ea';
-import { MH_PAGES } from './mh';
+import { MH_PAGES, mhSiteOf, type MhSite } from './mh';
 import { AW_PAGES } from './aw';
 import { AQ_PAGES, isAqUrl } from './aq';
 import { isPlUrl, PL_PAGES } from './pl';
@@ -192,6 +194,12 @@ async function tellCalendar(calendar: AqCalendar): Promise<CalendarPage['state']
 /** Gives it the numbers of the live rooms of Al Qaryah's sales; true once it heard. */
 const tellRooms = async (rooms: AqRoom[]): Promise<boolean> => !!(await feed('api/sales', { rooms }))?.ok;
 
+/** Tells it which cars and which sales a page of Marhaba shows; what the site has of them, or null when it does not say. */
+async function mhOnSite(cars: number[], sales: number[]): Promise<MhSite | null> {
+  const res = await feed('api/marhaba', { cars, sales });
+  return res?.ok ? mhSiteOf(await res.json(), cars.length) : null;
+}
+
 /** Gives the server the ads of a page of dubizzle or YallaMotor; what it says of them, or null when it does not answer. */
 async function tellAds(ads: AdSeen[]): Promise<AdsTaken | null> {
   const res = await feed('api/listings', { ads });
@@ -258,6 +266,10 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
       },
       () => reply('down'),
     );
+    return true;
+  }
+  if (msg.type === 'rl:marhaba' && Array.isArray(msg.cars) && Array.isArray(msg.sales)) {
+    mhOnSite(msg.cars, msg.sales).then(reply, () => reply(null));
     return true;
   }
   if (msg.type === 'rl:ads' && Array.isArray(msg.ads)) {

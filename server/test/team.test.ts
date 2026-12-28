@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aqCarOf } from '../../collector/src/alqaryah.ts';
+import type { MhOnPage } from '../../collector/src/marhaba.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { SnapshotLot } from '../../collector/src/view.ts';
 import { REPAIRS_PARAM } from '../../prototype/src/lib/repair-ops.ts';
@@ -52,7 +53,9 @@ async function server(over: { devKey?: string; devFrom?: number; key?: string } 
   const ads: unknown[] = [];
   const photos = { spotOf: () => null, get: async () => null, keepSent: () => false, small: () => false } as unknown as Photos;
   const taker = { take: (some: unknown[]) => ads.push(...some) } as unknown as Ads;
-  const web = createWeb({ key: KEY, feed, photos, halls, ads: taker, siteDir: '.', log: () => {}, status: () => ({}), ...over });
+  const shown: MhOnPage[] = [];
+  const marhaba = (page: MhOnPage) => (shown.push(page), { cars: page.cars.slice(1), sales: [], reading: true, readAt: null });
+  const web = createWeb({ key: KEY, feed, photos, halls, ads: taker, marhaba, siteDir: '.', log: () => {}, status: () => ({}), ...over });
   const { port } = await web.listen(0, '127.0.0.1');
   const at = `http://127.0.0.1:${port}/api/`;
   /** The status of the answer, and what it says. */
@@ -68,12 +71,13 @@ async function server(over: { devKey?: string; devFrom?: number; key?: string } 
     sales: { from: day(0), to: day(9), sales: [{ day: day(3), place: 'ACA - Al Sajaa' }] },
     listings: { ads: [{ url: 'https://uae.dubizzle.com/motors/used-cars/nissan/altima/2026/12/1/a-car-1---0000000000000000000000000000000a/', year: 2019, km: 90_000, price: 40_000 }] },
     'photo/pl-41012345678': 'x',
+    marhaba: { cars: [12345], sales: [1875] },
   };
   const close = async () => {
     await web.close();
     store.close();
   };
-  return { store, feed, halls, ads, call, said, close };
+  return { store, feed, halls, ads, shown, call, said, close };
 }
 /** Its answer to who tells it of the hall of that sale. */
 const heard = ({ feed }: Awaited<ReturnType<typeof server>>) => [200, { taken: 1, halls: [{ sale: feed.hallSales()[0]!.id, lane: null }] }];
@@ -83,7 +87,7 @@ test("with the team's code set, what feeds the site is taken with it only", asyn
   try {
     for (const [path, body] of Object.entries(s.said)) assert.deepEqual(await s.call(path, body), [403, { error: 'dev' }], path);
     assert.deepEqual(await s.call('wanted'), [403, { error: 'dev' }]);
-    assert.deepEqual([s.halls.bids(), s.ads, s.feed.hallSales().length], [{}, [], 1], 'nothing was taken');
+    assert.deepEqual([s.halls.bids(), s.ads, s.shown, s.feed.hallSales().length], [{}, [], [], 1], 'nothing was taken');
     // A wrong code, a little later.
     const from = Date.now();
     assert.deepEqual(await s.call('hall', s.said.hall, { 'X-Raynlens-Dev': 'TEST-CODA' }), [403, { error: 'dev' }]);
@@ -95,6 +99,9 @@ test("with the team's code set, what feeds the site is taken with it only", asyn
     assert.deepEqual(await s.call('hall', s.said.hall, team), heard(s));
     assert.deepEqual(await s.call('sales', s.said.sales, team), [200, { kept: 1 }]);
     assert.deepEqual([(await s.call('listings', s.said.listings, team))[0], s.ads.length], [200, 1]);
+    assert.deepEqual(await s.call('marhaba', s.said.marhaba, team), [200, { on: 0, sales: [], news: { cars: 0, sales: 0 }, reading: true, readAt: null }]);
+    assert.deepEqual(s.shown, [s.said.marhaba]);
+    assert.deepEqual(await s.call('marhaba', { cars: ['12345'], sales: [] }, team), [400, { error: 'body' }]);
     assert.equal((await s.call('wanted', undefined, team))[0], 200);
     assert.deepEqual(await s.call('photo/pl-41012345678', 'x', team), [404, { error: 'not_found' }], 'the site has no such car');
     // The access code is still asked for.

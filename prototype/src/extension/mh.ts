@@ -10,6 +10,45 @@ export const MH_CARS = `${MH_ORIGIN}/vehicles`;
 /** The live room of its sale under way; with several at the same time, the page to pick one. */
 export const MH_ROOM = `${MH_ORIGIN}/auctions/live/join`;
 
+/** What the Raynlens site has of what a page of Marhaba shows, which it reads by itself: as its server says it (server/src/web.ts, marhabaShown). */
+export interface MhSite {
+  /** The cars the page shows, how many of them the site has, and how many are new to it. */
+  all: number;
+  on: number;
+  fresh: number;
+  /** The sales the page leads to that the site has, to come or under way: when each starts (ms), how many of its cars the site has, and how many
+   *  the house announces; and how many sales are new to it. */
+  sales: { at: number; cars: number; total: number }[];
+  freshSales: number;
+  /** The site is reading Marhaba at this moment; when it last did (ms), null when it does not say. */
+  reading: boolean;
+  readAt: number | null;
+}
+
+const count = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : null);
+
+/** The server's answer for a page that shows `all` cars; null when it is nothing of the kind. */
+export function mhSiteOf(answer: unknown, all: number): MhSite | null {
+  const a = (answer ?? {}) as { on?: unknown; sales?: unknown; news?: { cars?: unknown; sales?: unknown }; reading?: unknown; readAt?: unknown };
+  const on = count(a.on);
+  if (on === null || !Array.isArray(a.sales)) return null;
+  const sales = (a.sales as { at?: unknown; cars?: unknown; total?: unknown }[]).flatMap((s) => {
+    const at = Date.parse(String(s?.at));
+    const cars = count(s?.cars) ?? 0;
+    return Number.isNaN(at) ? [] : [{ at, cars, total: Math.max(cars, count(s.total) ?? 0) }];
+  });
+  const readAt = Date.parse(String(a.readAt));
+  return {
+    all,
+    on,
+    fresh: count(a.news?.cars) ?? 0,
+    sales: sales.sort((x, y) => x.at - y.at),
+    freshSales: count(a.news?.sales) ?? 0,
+    reading: a.reading === true,
+    readAt: Number.isNaN(readAt) ? null : readAt,
+  };
+}
+
 export const isMhUrl = (url: string | null | undefined): url is string => !!url && ORIGINS.some((o) => url === o || url.startsWith(`${o}/`));
 
 /** A car's page: /vehicles/<its name>-<its number>, as "/vehicles/2020-mitsubishi-pajero-67777". */

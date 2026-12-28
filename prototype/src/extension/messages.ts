@@ -8,6 +8,7 @@ import type { AqSeen } from './aq-read';
 import type { CpSeen } from './cp-read';
 import type { EndSaid, HallBlock } from './hall';
 import type { PlSeen } from './pl-read';
+import type { MhSite } from './mh';
 import type { Category } from './remembered';
 import type { Room } from './room';
 
@@ -35,15 +36,16 @@ export interface Block {
  *  countries, Marhaba's sales in Oman, priced in rials. PLC Auction's addresses are given without the chassis number they
  *  may hold (pl.ts plShort). A Copart car's id is cp-<lot>, its bid the best one placed online; `unread`: its cars show there in
  *  another language than English, which Raynlens does not read (cp-read.ts); `total`: how many lots the list of one of its sales counts, which
- *  shows them a page at a time. Al Qaryah's calendar is a 'calendar' (CalendarPage). */
+ *  shows them a page at a time. Al Qaryah's calendar is a 'calendar' (CalendarPage). `site`, on Marhaba's, to the team: what the Raynlens site
+ *  has of what the page shows. */
 export type PageInfo =
   | { kind: 'lot'; url: string; id: string; bid: number | null; bids: number | null; abroad?: true }
-  | { kind: 'list'; url: string; lots: { id: string; bid: number | null }[]; total?: number }
-  | { kind: 'sale'; url: string; sale: number; lots: { id: string; bid: number | null }[]; block: Block | null; abroad?: true }
-  | { kind: 'room'; url: string; rooms: Room[]; translated: boolean; lots: { id: string; bid: number | null }[] }
+  | { kind: 'list'; url: string; lots: { id: string; bid: number | null }[]; total?: number; site?: MhSite }
+  | { kind: 'sale'; url: string; sale: number; lots: { id: string; bid: number | null }[]; block: Block | null; abroad?: true; site?: MhSite }
+  | { kind: 'room'; url: string; rooms: Room[]; translated: boolean; lots: { id: string; bid: number | null }[]; site?: MhSite }
   | AdsPage
   | CalendarPage
-  | { kind: 'other'; url: string; abroad?: true; unread?: true };
+  | { kind: 'other'; url: string; abroad?: true; unread?: true; site?: MhSite };
 
 /** Al Qaryah's calendar, and what became of it: being read (and sent), on the Raynlens site (`kept`), waiting for the server,
  *  which does not answer (`down`) or no longer takes this version of the extension (`key`), or not a calendar Raynlens knows
@@ -113,6 +115,9 @@ export type Message =
   /** Content script → worker: the sales Al Qaryah's calendar announces (aq-days.ts), for the Raynlens server. Its answer: what
    *  became of them, as the page's state says it (CalendarPage). */
   | { type: 'rl:calendar'; calendar: AqCalendar }
+  /** Content script → worker: the numbers of the cars and of the sales a page of Marhaba shows, for that server too, which reads that house by
+   *  itself. Its answer: what the site has of them (mh.ts), or null when it does not say. */
+  | { type: 'rl:marhaba'; cars: number[]; sales: number[] }
   /** Content script → worker: the last bids seen in the halls, for the box on a car's own page. Its answer: a HallBid by car
    *  (its key), those on a block or that came up these last minutes, or null when the server does not answer. */
   | { type: 'rl:hall-bids' }

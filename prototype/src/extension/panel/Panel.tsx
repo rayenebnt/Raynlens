@@ -1,5 +1,5 @@
 /// <reference types="chrome" />
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, emailOf, isPro, saleDayHref, SAMPLE_LOT, useApp } from '../../lib/app';
 import { ACCOUNTS_ON } from '../../lib/account';
 import { EXTENSION_SERVER, raynlensAt } from '../../lib/snapshot';
@@ -23,10 +23,10 @@ import { UnlockAs } from '../../screens/car/Unlock';
 import { MineAlert } from '../../screens/list/Mine';
 import { BuyBox, wonDialog } from '../../screens/Bought';
 import { byPages, houseName, inTurn, listOnly, lotText } from '../../lib/house';
-import { saleOn } from '../../lib/sales';
+import { dayIdOf, saleOn } from '../../lib/sales';
 import type { House } from '../../lib/snapshot';
 import { EA_MOTORS, lotUrl } from '../ea';
-import { MH_CARS } from '../mh';
+import { MH_CARS, type MhSite } from '../mh';
 import { AW_CARS } from '../aw';
 import { AQ_CALENDAR, AQ_CARS, aqPageOf, isAqKey } from '../aq';
 import { isPlKey, PL_CARS } from '../pl';
@@ -365,7 +365,7 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   const sale = rooms.find((r) => !r.ahead)?.sale ?? rooms[0]?.sale;
   if (followed !== null && !(rooms.length && rooms.every((r) => r.ahead))) {
     const block = p?.kind === 'sale' && p.sale === followed ? p.block : null;
-    return <SaleView key={followed} sale={followed} block={block} rooms={rooms.filter((r) => r.sale === followed)} sees={sees} onClose={onUnfollow} />;
+    return <SaleView key={followed} sale={followed} block={block} rooms={rooms.filter((r) => r.sale === followed)} asking={!p} sees={sees} onClose={onUnfollow} />;
   }
   if (!p) return <p className="xp-wait">{t('x.wait')}</p>;
   if (p.kind === 'ads') return <AdsView key={p.site} here={here} page={p} />;
@@ -385,14 +385,28 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
         <BestView here={here} />
       </>
     );
-  if (p.kind === 'sale') return <SaleView key={p.sale} sale={p.sale} block={p.block} sees={sees} />;
+  const onIt = here.team && 'site' in p && p.site ? <MhOnSite here={here} site={p.site} /> : null;
+  if (p.kind === 'sale')
+    return (
+      <>
+        {onIt}
+        <SaleView key={p.sale} sale={p.sale} block={p.block} sees={sees} />
+      </>
+    );
   if (p.kind === 'room') {
-    if (sale !== undefined) return <SaleView key={sale} sale={sale} rooms={rooms.filter((r) => r.sale === sale)} sees={sees} />;
+    if (sale !== undefined)
+      return (
+        <>
+          {onIt}
+          <SaleView key={sale} sale={sale} rooms={rooms.filter((r) => r.sale === sale)} sees={sees} />
+        </>
+      );
     // None of its sales Raynlens has: a car is on the block all the same, or none.
     if (here.house === 'cp' && p.rooms.length && !p.translated) return <LiveAlone house={here.house} rooms={p.rooms} sees={sees} />;
     return (
       <>
         <HouseNote house={here.house}>{t(p.translated ? 'x.sTranslated' : p.rooms.length ? 'x.sNone' : 'x.sRoomNone')}</HouseNote>
+        {onIt}
         {here.house === 'aq' && <AqWays here={here} />}
       </>
     );
@@ -403,7 +417,7 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   return (
     <>
       {board}
-      {p.kind === 'list' ? <ListView here={here} lots={p.lots} /> : <BestView here={here} />}
+      {p.kind === 'list' ? <ListView here={here} lots={p.lots} onSiteNote={onIt} /> : <BestView here={here} onSiteNote={onIt} />}
     </>
   );
 }
@@ -708,6 +722,37 @@ function CpSale({ here, of: { all, read, sale } }: { here: Here; of: NonNullable
   );
 }
 
+/** The site reads Marhaba every ten minutes at least: past this long without it, it cannot. */
+const MH_DOWN_MS = 45 * 60_000;
+
+/** To the team, beside a page of Marhaba, which the site reads by itself: how many of the page's cars it has, which of them it is about to
+ *  read, the way there to the sales the page announces, and when it last read that house. */
+function MhOnSite({ here, site: { all, on, fresh, sales, freshSales, reading, readAt } }: { here: Here; site: MhSite }) {
+  const { t, f } = useApp();
+  const now = useEvery(30_000);
+  if (!all && !sales.length && !freshSales) return null;
+  const down = readAt !== null && now - readAt > MH_DOWN_MS;
+  const calm = !fresh && !freshSales && !down;
+  const newSales = freshSales > 0 && t(reading ? 'dv.mhNewSale' : 'dv.mhNewSaleSoon', { n: freshSales });
+  return (
+    <section className={cx('xs-go', calm && 'is-whole')} aria-labelledby="mh-site-t">
+      <h2 className="xs-go__t" id="mh-site-t">
+        {calm && <Icon name="check" size={16} />}
+        {all ? t('dv.onSite', { n: on, all }) : sales.length ? t('dv.mhSales', { n: sales.length }) : newSales}
+      </h2>
+      {newSales && (all > 0 || sales.length > 0) && <p>{newSales}</p>}
+      {fresh > 0 && <p>{t(reading ? 'dv.mhNew' : 'dv.mhNewSoon', { n: fresh })}</p>}
+      {!fresh && all > on && <p>{t('dv.mhRest', { n: all - on })}</p>}
+      {sales.slice(0, 3).map((s) => (
+        <button key={s.at} type="button" className="btn btn--line btn--sm" onClick={() => here.open(raynlensAt(saleDayHref(dayIdOf(s.at), 'mh')))}>
+          {t(s.total > s.cars ? 'dv.mhSaleOf' : 'dv.mhSale', { day: f.day(s.at), time: f.time(s.at), n: s.cars, all: s.total })}
+        </button>
+      ))}
+      {readAt !== null && <p>{down ? t('dv.mhDown', { time: f.time(readAt) }) : t('dv.mhAuto', { n: Math.max(0, Math.round((now - readAt) / 60_000)) })}</p>}
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- « Mes critères »
 
 /** The criteria in force in the panel's lists (true), or set aside: one switch for every list, kept while the panel is
@@ -789,7 +834,7 @@ const RANK: Record<Band, number> = { good: 0, fair: 1, risky: 2, none: 3 };
 /** By verdict; within one, the cars whose bid has already climbed, then the highest score. */
 const byVerdict = (a: Car, b: Car) => RANK[a.band] - RANK[b.band] || byEarly(a, b) || (b.score ?? -1) - (a.score ?? -1);
 
-function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number | null }[] }) {
+function ListView({ here, lots, onSiteNote }: { here: Here; lots: { id: string; bid: number | null }[]; onSiteNote: ReactNode }) {
   const { t } = useApp();
   const dev = useDev();
   const mine = useMine();
@@ -809,6 +854,7 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
       {here.house && inTurn(here.house) && <SaleEntry house={here.house} />}
       {here.house === 'aq' && <AqWays here={here} cars={all} />}
       {cpSale && <CpSale here={here} of={cpSale} />}
+      {onSiteNote}
       <section className="xp-sec" aria-labelledby="page-title">
         <h1 className="xp-h" id="page-title" tabIndex={-1}>
           {t('x.listTitle')}
@@ -824,7 +870,7 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
 }
 
 /** Elsewhere on a house's site: its good deals still to be had, soonest first. */
-function BestView({ here }: { here: Here }) {
+function BestView({ here, onSiteNote }: { here: Here; onSiteNote?: ReactNode }) {
   const { t } = useApp();
   const now = useNow();
   const mine = useMine();
@@ -848,6 +894,7 @@ function BestView({ here }: { here: Here }) {
   return (
     <>
       {pick ? <HouseNote house={house}>{t('cp.join')}</HouseNote> : inTurn(house) && <SaleEntry house={house} />}
+      {onSiteNote}
       {house === 'aq' && <AqWays here={here} />}
       <section className="xp-sec" aria-labelledby="best-title">
         <h2 className="xp-h" id="best-title">

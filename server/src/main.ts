@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { config as collector } from '../../collector/src/config.ts';
 import { createEngine, log } from '../../collector/src/engine.ts';
-import { mhInRoom } from '../../collector/src/marhaba.ts';
+import { mhInRoom, mhNews } from '../../collector/src/marhaba.ts';
 import { openStore } from '../../collector/src/store.ts';
 import { createAccess } from './access.ts';
 import { createAccountRoutes } from './account-routes.ts';
@@ -142,6 +142,8 @@ const web = createWeb({
   photos,
   halls,
   ads,
+  // Without a collector, nothing reads Marhaba: what is new on that page stays new.
+  marhaba: (shown) => engine?.marhabaSeen(shown) ?? { ...mhNews(store, shown), reading: false, readAt: store.lastMhPullAt() },
   siteDir: config.siteDir,
   log,
   status: () => ({

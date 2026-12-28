@@ -917,6 +917,49 @@ export function mhInRoom(store: Store, saleId: number, cars: number[], at: strin
   return { filed, unknown };
 }
 
+/** What a page of Marhaba shows, open in the browser of someone of the team: the numbers of its cars, and of its sales. */
+export interface MhOnPage {
+  cars: number[];
+  sales: number[];
+}
+
+/** So many of each at most, on a page: its lists show their cars a few at a time, and those of a long page add up. */
+const ON_PAGE_CARS = 600;
+const ON_PAGE_SALES = 60;
+
+/** The same as the extension sends it, once checked; null when it is nothing of the kind. */
+export function mhOnPageOf(data: unknown): MhOnPage | null {
+  const said = (data ?? {}) as { cars?: unknown; sales?: unknown };
+  const numbers = (v: unknown, most: number): number[] | null =>
+    Array.isArray(v) && v.length <= most && v.every((n) => Number.isInteger(n) && n > 0 && n < 100_000_000) ? [...new Set(v as number[])] : null;
+  const cars = numbers(said.cars, ON_PAGE_CARS);
+  const sales = numbers(said.sales, ON_PAGE_SALES);
+  return cars && sales && cars.length + sales.length ? { cars, sales } : null;
+}
+
+/** What of it is new here: the cars that neither its lists, at their last reading, nor a page read since have shown, and the sales never
+ *  read; but not those whose number comes before the first one known here, over long ago. */
+export function mhNews(store: Store, { cars, sales }: MhOnPage): MhOnPage {
+  const list = store.mhList();
+  const known = store.mhKnown();
+  const kept = new Set(store.mhSales().map((s) => s.id));
+  const first = kept.size ? Math.min(...kept) : 0;
+  return { cars: cars.filter((id) => !list.has(id) && (known.get(id)?.gone ?? true)), sales: sales.filter((id) => id > first && !kept.has(id)) };
+}
+
+/** A sale to come with this many cars announced at least, and less than this share of them known here, lacks some. */
+const SHORT_FROM = 10;
+const SHORT_SHARE = 0.5;
+
+/** The sales to come of the UAE that lack cars here: how many Marhaba announces, and how many are in it here. */
+export function mhShort(store: Store, now: number): { id: number; total: number; here: number }[] {
+  const to = store.mhSales().filter((s) => s.startsAt && !s.abroad && !s.off && (s.total ?? 0) >= SHORT_FROM && Date.parse(s.startsAt) > now);
+  if (!to.length) return [];
+  const its = new Map<number, number>();
+  for (const c of store.mhCars(dubaiDay(new Date(now)))) if (c.saleId !== null) its.set(c.saleId, (its.get(c.saleId) ?? 0) + 1);
+  return to.flatMap((s) => ((its.get(s.id) ?? 0) < s.total! * SHORT_SHARE ? [{ id: s.id, total: s.total!, here: its.get(s.id) ?? 0 }] : []));
+}
+
 /**
  * Reads Marhaba once: its sales, its car lists when they are due (listsDue), which put their cars in their sales; then the
  * pages of the cars whose sale has not begun and that are new, changed, moved to another day, known by the lists alone, or

@@ -12,7 +12,7 @@ import type { CpSent } from '../../collector/src/copart.ts';
 import { keptAverages } from '../../collector/src/gccdeals.ts';
 import { recentOf, withPast, withRecent } from '../../collector/src/recent.ts';
 import { dubaiDay } from '../../collector/src/marhaba.ts';
-import type { MhCar } from '../../collector/src/marhaba.ts';
+import type { MhCar, MhOnPage } from '../../collector/src/marhaba.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import { PL_EA, plAuction, plId, plKeeps, plRef } from '../../collector/src/plc.ts';
 import type { PlCar } from '../../collector/src/plc.ts';
@@ -391,6 +391,18 @@ export function createFeed(
         )
         .filter((s) => hallOverAt({ at: s.at, endsAt: s.endsAt, over: ends[s.house].get(s.id) }) > at)
         .sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
+    },
+
+    /** What the site has of what a page of Marhaba shows: how many of its cars, and which of its sales, to come or under way, with how many of
+     *  their cars, and how many the house announces (`total`). */
+    marhabaOn({ cars, sales }: MhOnPage): { on: number; sales: { id: number; at: string; cars: number; total: number }[] } {
+      const its = this.hallCars('mh');
+      return {
+        on: cars.filter((id) => lots.has(`mh-${id}`)).length,
+        sales: this.hallSales()
+          .filter((s) => s.house === 'mh' && sales.includes(s.id))
+          .map((s) => ({ id: s.id, at: s.at, cars: its.filter((l) => l.sale!.id === s.id).length, total: s.cars })),
+      };
     },
 
     /** The ads that would help the most cars to come, the first first (ads.ts). */

@@ -195,7 +195,8 @@ Elle marche aussi sur les pages de Marhaba, d'Al Wataneya, d'**Al Qaryah**, de *
 - les ventes en direct ouvertes dans ce navigateur, en salle ou, chez Copart, en ligne (un interrupteur les arrête) ;
 - les annonces de dubizzle et de YallaMotor ;
 - les ventes qu'annonce le calendrier d'Al Qaryah, et le numéro de leurs salles ;
-- les voitures et les photos des pages d'Al Qaryah, de PLC Auction et de Copart.
+- les voitures et les photos des pages d'Al Qaryah, de PLC Auction et de Copart ;
+- les numéros des voitures et des ventes que montrent les pages de Marhaba, que le serveur lit lui-même (voir plus bas).
 
 L'ouverture automatique des salles, décrite plus bas, est dans la même catégorie.
 
@@ -216,6 +217,8 @@ Les deux voies **ne finissent pas ensemble** : l'une peut s'arrêter des heures 
 Al Qaryah donne parfois le **même numéro de passage à deux voitures** : l'une passe à ce numéro, l'autre plus tard, à un numéro libre. Le serveur met alors ce numéro de côté (`given`) : la voiture reste « à venir » dans sa voie, sans numéro, jusqu'à son passage. Il fait de même pour une voiture laissée de côté à son tour. Il le sait par la salle, et par la liste du jour d'Al Qaryah, qui ne montre que les voitures encore à venir : quand un visiteur l'ouvre avec l'extension, les voitures passées sans que personne les voie sont dites passées. Et quand personne n'a vu laquelle des deux est passée, le nouveau numéro qu'Al Qaryah donne ensuite à l'une d'elles, si aucune autre voiture ne l'a et s'il ne dépasse pas le dernier de la vente, est sa place (au-delà, c'est celui d'une prochaine vente) ; la salle la reconnaît aussi, à un numéro libre, à sa photo, la même que dans la liste, ou à son nom (`halls.ts`, `twinsOf`, `strays`, `read`, `moved`, `picturedIn`, `carIn`).
 
 Marhaba ajoute, reporte ou retire aussi des ventes entières, parfois la veille. Le serveur lit donc toutes les 10 minutes la page où elle annonce ses ventes à venir : une vente ajoutée ou déplacée arrive sur le site en quelques minutes, avec ses voitures, sans que personne n'ait à ouvrir le site de Marhaba.
+
+**À côté des pages de Marhaba, le panneau dit à l'équipe ce que le site en a déjà** (`mh.ts`, `mhSiteOf` ; `panel/Panel.tsx`, `MhOnSite`) : sur la liste de tous les véhicules, sur la page d'une vente et sur celle des salles en direct. On y lit combien des voitures affichées sont sur le site (« Sur le site Raynlens : 12 sur 15. »), pourquoi les autres n'y sont pas, les ventes annoncées, avec un bouton vers chacune, et l'heure de la dernière lecture de Marhaba. L'extension envoie pour cela au serveur les numéros des voitures et des ventes que la page montre, rien d'autre (`content.ts`, `lookMh`). Ce que le serveur ne connaît pas encore est lu aussitôt, sans aucun clic, ou dix minutes après sa lecture précédente. Sans le code de l'équipe, rien n'est envoyé ni affiché.
 
 Marhaba ajoute des voitures à une vente jusqu'à la dernière heure, et même pendant. Le serveur relit donc ses listes publiques juste avant chaque vente en salle, puis toutes les 25 minutes tant qu'elle dure (`marhaba.ts`, `listsDue`), et range chaque voiture dans la vente de son jour. La salle ouverte avec l'extension complète : une voiture qu'elle annonce, rangée jusque-là dans une autre vente, rejoint aussitôt celle-ci (`mhInRoom`). Une voiture connue par la liste seule n'a qu'un dommage et une photo : le site et le panneau le disent.
 

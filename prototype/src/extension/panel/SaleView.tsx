@@ -333,6 +333,7 @@ export function SaleView({
   sale,
   rooms = [],
   block: shown = null,
+  asking = false,
   sees,
   onClose,
 }: {
@@ -341,6 +342,8 @@ export function SaleView({
   rooms?: RoomView[];
   /** The car on the block as the sale's own page says it. */
   block?: Block | null;
+  /** The page beside the panel has not answered yet: it may be the sale's live room. */
+  asking?: boolean;
   sees: Sees;
   onClose?: () => void;
 }) {
@@ -538,7 +541,7 @@ export function SaleView({
         </div>
       )}
       {/* No room beside the panel: the way to it, or to the reader's tab that has it. */}
-      {state === 'live' && !closed && !rooms.length && <Join house={house} sale={sale} />}
+      {state === 'live' && !closed && !rooms.length && !asking && <Join house={house} sale={sale} />}
       {!waits && !closed && (room?.state !== 'translated' || from) && (
         <p className="xs-how">
           {t(auto || other ? (block || follows || other?.amount != null ? 'x.sAuto' : 'x.sHall') : room?.state === 'empty' ? 'x.sRoomWait' : 'x.sManual', { house: houseShort(house, t) })}

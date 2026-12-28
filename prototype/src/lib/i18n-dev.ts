@@ -12,7 +12,7 @@ export const EN_DV = {
   'dv.down': 'Raynlens is not answering. Try again in a moment.',
   'dv.gone': 'This code no longer works. Type the new one.',
   // with it: what this browser gives the site
-  'dv.d': 'The pages you open feed the site, for everyone: the cars of Al Qaryah, PLC Auction and Copart, and what follows.',
+  'dv.d': 'The site reads Emirates Auction, Marhaba and Al Wataneya by itself. The pages you open feed it too, for everyone: the cars of Al Qaryah, PLC Auction and Copart, and what follows.',
   'dv.hall': 'Send the live sales I open',
   'dv.hallD': 'Al Qaryah and Copart: each lane is followed as long as its page stays open. Marhaba: the site follows by itself, every 10 seconds; with the page open, second by second.',
   'dv.rooms': 'Sales followed: {rooms}',
@@ -25,6 +25,16 @@ export const EN_DV = {
   'dv.cal': "Al Qaryah's sales",
   'dv.calD': 'Open their calendar: the sales it announces are added to the site by themselves.',
   'dv.onSite': 'On the Raynlens site: {n} of {all}.',
+  'dv.mhSales': '{n|one:The sale announced here is|other:The # sales announced here are} on the Raynlens site.',
+  'dv.mhSale': '{day}, {time}: {n|one:# car|other:# cars}',
+  'dv.mhSaleOf': '{day}, {time}: {n} of {all} cars',
+  'dv.mhRest': '{n|one:The other one has no sale to come in the UAE, or is not a car.|other:The # others have no sale to come in the UAE, or are not cars.}',
+  'dv.mhNew': '{n|one:# new car: the site reads it now.|other:# new cars: the site reads them now.}',
+  'dv.mhNewSoon': '{n|one:# new car: the site reads it within 10 minutes.|other:# new cars: the site reads them within 10 minutes.}',
+  'dv.mhNewSale': '{n|one:New sale: the site reads it now.|other:# new sales: the site reads them now.}',
+  'dv.mhNewSaleSoon': '{n|one:New sale: the site reads it within 10 minutes.|other:# new sales: the site reads them within 10 minutes.}',
+  'dv.mhAuto': 'The site reads Marhaba by itself, day and night. Last read: {n|zero:just now|one:# minute ago|other:# minutes ago}.',
+  'dv.mhDown': 'The site has not been able to read Marhaba since {time}. It keeps trying by itself.',
   'dv.leave': 'Close the developer access',
 } as const;
 

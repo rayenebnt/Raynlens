@@ -29,6 +29,8 @@
 //   /api/sales             (POST) the sales Al Qaryah's calendar announces, as the extension reads them on that page when its
 //                          visitor of the team opens it: shown on the site before any of their cars is known; or the numbers
 //                          of their live rooms, which its lists of cars give
+//   /api/marhaba           (POST) the numbers of the cars and of the sales a page of Marhaba shows, which someone of the team has open:
+//                          the server reads that house by itself; it says how many of them the site has, and reads at once what is new
 //   /api/listings          (POST) the ads of a page of dubizzle or YallaMotor, as the team's extension reads them on the page
 //                          its visitor has open: kept as cars to compare with (ads.ts)
 //   /api/wanted            for the team, the models to look at first there, for the most cars of the sale to have a price, then
@@ -54,6 +56,7 @@ import { brotliCompress, brotliCompressSync, constants as zlib, gzipSync } from 
 import { adsOf } from '../../collector/src/ads.ts';
 import { aqCalendarOf, aqCarsOf, aqPhotoOdd, aqRoomsOf } from '../../collector/src/alqaryah.ts';
 import { cpCarsOf } from '../../collector/src/copart.ts';
+import { mhOnPageOf, type MhOnPage } from '../../collector/src/marhaba.ts';
 import { plCarsOf, plId } from '../../collector/src/plc.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { packed, type PackedLots } from '../../prototype/src/lib/light.ts';
@@ -119,6 +122,10 @@ const CALENDAR_BYTES = 30_000;
 /** How often an address may say it in an hour: at each new car, at each bid, once a second at most, and twice a minute; some
  *  people share an address, and the five lanes of a sale of Copart are five pages. */
 const HALLS_PER_HOUR = 20_000;
+/** The numbers a page of Marhaba shows, at most (marhaba.ts mhOnPageOf), and how often an address may send some in an hour: a page asks again
+ *  twice a minute while the site reads what is new on it. */
+const MH_PAGE_BYTES = 8_000;
+const MH_PAGES_PER_HOUR = 1_200;
 /** A page of ads, at most: 60 of them, with the longest addresses, come to two thirds of it. */
 const ADS_BYTES = 60_000;
 /** Cars whose details a page asks for at once, at most (prototype/src/lib/details.ts), and the body that names them. */
@@ -155,6 +162,8 @@ export interface WebOptions {
   halls?: Halls | null;
   /** The ads the extension reads. */
   ads?: Ads | null;
+  /** What a page of Marhaba shows (engine.ts marhabaSeen): what of it is new here, which is read at once. */
+  marhaba?: ((shown: MhOnPage) => MhOnPage & { reading: boolean; readAt: string | null }) | null;
   /** The built site. */
   siteDir: string;
   /** Where the collection stands, for /api/status and the followers. */
@@ -268,6 +277,7 @@ export function createWeb(o: WebOptions) {
   const mayPicture = hourly(PHOTOS_PER_HOUR);
   const mayTell = hourly(HALLS_PER_HOUR);
   const mayAdvertise = hourly(ADS_PER_HOUR);
+  const mayShow = hourly(MH_PAGES_PER_HOUR);
   const mayDetail = hourly(DETAILS_PER_HOUR);
   const mayTry = hourly(TRIES_PER_HOUR);
   /** The shapes of the photo addresses not taken, told in the log already. */
@@ -532,6 +542,30 @@ export function createWeb(o: WebOptions) {
     json(req, res, 200, { taken: ads.length, fresh: o.ads.take(ads) });
   }
 
+  /**
+   * What a page of Marhaba shows, which someone of the team has open: how many of its cars the site has, its sales to come there, and what of
+   * it is new to the site, which reads it at once.
+   */
+  async function marhabaShown(req: IncomingMessage, res: ServerResponse) {
+    const no = (status: number, error: string) => {
+      req.resume();
+      return json(req, res, status, { error });
+    };
+    if (!teamKey || !o.marhaba) return no(404, 'not_found');
+    if (!mayShow(addressOf(req))) return no(429, 'wait');
+    const body = Number(req.headers['content-length'] ?? 0) > MH_PAGE_BYTES ? null : await bodyOf(req, MH_PAGE_BYTES);
+    if (!body) return no(413, 'too_large');
+    let shown: MhOnPage | null = null;
+    try {
+      shown = mhOnPageOf(JSON.parse(body.toString('utf8')));
+    } catch {
+      // Not JSON: nothing shown.
+    }
+    if (!shown) return json(req, res, 400, { error: 'body' });
+    const { cars, sales, reading, readAt } = o.marhaba(shown);
+    json(req, res, 200, { ...o.feed.marhabaOn(shown), news: { cars: cars.length, sales: sales.length }, reading, readAt });
+  }
+
   /** Whether the code typed in the extension is the team's: it then shows what feeds the site. */
   async function developer(req: IncomingMessage, res: ServerResponse) {
     if (!teamKey) return json(req, res, 404, { error: 'not_found' });
@@ -715,9 +749,10 @@ export function createWeb(o: WebOptions) {
     const telling = req.method === 'POST' && p === '/api/hall';
     const advertising = req.method === 'POST' && p === '/api/listings';
     const announcing = req.method === 'POST' && p === '/api/sales';
+    const showing = req.method === 'POST' && p === '/api/marhaba';
     const detailing = req.method === 'POST' && p === '/api/details';
     const posting = acc !== null && req.method === 'POST' && p.startsWith('/api/');
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing && !telling && !advertising && !announcing && !detailing) {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing && !telling && !advertising && !announcing && !showing && !detailing) {
       req.resume();
       return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': TYPES['.txt']! }, 'Only GET and HEAD.\n');
     }
@@ -729,7 +764,7 @@ export function createWeb(o: WebOptions) {
       return json(req, res, 401, { error: 'key' });
     }
     // What feeds the site: from the team only.
-    if (teamKey && (picturing || telling || advertising || announcing || p === '/api/wanted') && !(await ofTeam(req))) {
+    if (teamKey && (picturing || telling || advertising || announcing || showing || p === '/api/wanted') && !(await ofTeam(req))) {
       req.resume();
       return json(req, res, 403, { error: 'dev' });
     }
@@ -738,6 +773,7 @@ export function createWeb(o: WebOptions) {
     if (telling) return hallSaid(req, res);
     if (advertising) return adsSent(req, res);
     if (announcing) return calendarSaid(req, res);
+    if (showing) return marhabaShown(req, res);
     if (detailing) return details(req, res, url);
     if (key && (p === '/' || p === '/index.html') && url.searchParams.has('key')) return enter(req, res, url);
     // The site's own copy of the data, if it has one, would give them without the code.

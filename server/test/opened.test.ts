@@ -65,6 +65,24 @@ const block = (n: number, age = 0, over: Partial<Block> = {}): Block => {
 const at = (h: HallNow[]) => h.map((x) => [x.sale, x.run, x.id, x.lost ? 'lost' : (x.every ?? 'at once')]);
 const saleAt = (feed: ReturnType<typeof createFeed>, id: number) => feed.hallCars('mh').find((l) => l.id === id)!.sale!;
 
+test('what a page of Marhaba shows is looked up on the site: its cars, and its sales to come or under way', () => {
+  const { store, make } = serverOf((s) => {
+    saleOf(s, 1874, 1);
+    saleOf(s, 1875, 51);
+  });
+  try {
+    const page = { cars: [1, 2, 51, 12345], sales: [1874, 1875, 1870] };
+    const at = new Date(START).toISOString();
+    assert.deepEqual(make().feed.marhabaOn(page), { on: 3, sales: [{ id: 1874, at, cars: 8, total: 80 }, { id: 1875, at, cars: 8, total: 80 }] });
+    assert.deepEqual(make().feed.marhabaOn({ cars: [52], sales: [] }), { on: 1, sales: [] });
+    // Marhaba has taken a sale off: the site has neither it nor its cars.
+    store.saveMhOff(1875, BEFORE);
+    assert.deepEqual(make().feed.marhabaOn(page), { on: 2, sales: [{ id: 1874, at, cars: 8, total: 80 }] });
+  } finally {
+    store.close();
+  }
+});
+
 test('nobody in the room: the hall is followed by the page of its house, car by car, with their bids and the light', () => {
   const { store, clock, make, wait } = serverOf((s) => saleOf(s, 1874, 1));
   const { feed, halls, log, told } = make();

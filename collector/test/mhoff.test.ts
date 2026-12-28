@@ -39,7 +39,7 @@ test('a sale to come the page does not announce any more, while it announces a l
   assert.equal(offAt(at('09:00'), NEXT, { seen: NOTHING_SEEN }), null, 'never announced there: the page may not show such a sale');
   assert.equal(offAt(at('09:00'), NEXT, { went: true }), null, 'its cars wait for their turn');
   // The page shows sooner ones only, or none: it may just not have the room for it.
-  assert.equal(offAt(at('09:00'), [card(1873, iso('12:00'))]), null);
+  assert.equal(offAt(at('09:00'), [card(1876, iso('12:00'))]), null);
   assert.equal(offAt(at('09:00'), []), null);
   assert.equal(offAt(at('09:00'), [], { noPage: true, seen: NOTHING_SEEN }), '09:20', 'its own page is gone too');
 });

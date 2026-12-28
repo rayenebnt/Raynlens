@@ -28,7 +28,7 @@
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
-import { isMhRoom, isMhUrl, mhLotIdOf, mhRoomOf, mhSaleIdOf } from './mh';
+import { isMhRoom, isMhUrl, mhLotIdOf, mhRoomOf, mhSaleIdOf, type MhSite } from './mh';
 import { CP_FRAME, CP_MOST, cpKey, cpListOf, isCpUrl } from './cp';
 import { NO_CP, readCp, type CpRead } from './cp-read';
 import { awObjOf, isAwUrl } from './aw';
@@ -1784,6 +1784,66 @@ async function addPhotos() {
   scan();
 }
 
+// ---------------------------------------------------------------- Marhaba: what the Raynlens site has of the page
+
+/** What the page shows, as last told to the server: since when it shows it, when it was last told (0: not yet) and is to be told again, and its
+ *  answer, the last one for this page. */
+interface MhPage {
+  shows: string;
+  since: number;
+  told: number;
+  again: number;
+  site: MhSite | null;
+}
+let mhPage: MhPage | null = null;
+/** So long after the server's answer is it asked again: while the site reads what is new on the page, while something waits to be read, and the
+ *  rest of the time. */
+const MH_READS_MS = 15_000;
+const MH_WAITS_MS = 60_000;
+const MH_KEEPS_MS = 5 * 60_000;
+/** A page that changes is told again this long after the last time at the soonest: its cars may turn by themselves. */
+const MH_APART_MS = 8_000;
+/** So many cars at most of a page, the first ones, and so many sales. */
+const MH_MOST = { cars: 600, sales: 60 };
+
+/** The numbers of the cars the page shows, its own first, and of the sales it leads to. */
+function shownOnMh(cards: CardRead[]): { cars: number[]; sales: number[] } {
+  const own = mhLotIdOf(location.href);
+  const cars = [...(own ? [own] : []), ...cards.map((c) => c.id)].map((id) => Number(id.slice(3)));
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('a[href*="/auctions/live/"]')].map((a) => mhSaleIdOf(a.href));
+  const sales = new Set([mhSaleIdOf(location.href), ...links].filter((id) => id !== null));
+  return { cars: cars.slice(0, MH_MOST.cars), sales: [...sales].slice(0, MH_MOST.sales) };
+}
+
+/** Has the Raynlens server told of them, from the team: it reads Marhaba by itself, says what the site has of them, and reads at once what is
+ *  new. Asked again as the page changes, and as long as it is in view. */
+function lookMh(cards: CardRead[]) {
+  const { cars, sales } = shownOnMh(cards);
+  if (!team || !EXTENSION_SERVER || !(cars.length || sales.length)) {
+    mhPage = null;
+    return;
+  }
+  const now = Date.now();
+  const shows = JSON.stringify([cars, sales]);
+  if (mhPage?.shows !== shows) mhPage = { shows, since: now, told: mhPage?.told ?? 0, again: (mhPage?.told ?? 0) + MH_APART_MS, site: mhPage?.site ?? null };
+  if (document.hidden) return;
+  const mine = mhPage;
+  const wait = Math.max(mine.since + WHOLE_MS, mine.again) - now;
+  if (wait > 0) return lookAgain(wait);
+  // Until the answer, which says when to ask again.
+  mine.told = now;
+  mine.again = now + RETRY_MS;
+  const ask: Message = { type: 'rl:marhaba', cars, sales };
+  void (chrome.runtime.sendMessage(ask).catch(() => null) as Promise<MhSite | null>).then((site) => {
+    if (!alive() || mhPage !== mine) return;
+    if (site) {
+      mine.site = site;
+      mine.again = Date.now() + (site.reading ? MH_READS_MS : site.fresh || site.freshSales ? MH_WAITS_MS : MH_KEEPS_MS);
+    }
+    scan();
+  });
+}
+
 // ---------------------------------------------------------------- Al Qaryah: its calendar
 
 /** The calendar of the page as last read: since when it reads so, what became of it, and when it may be sent again. */
@@ -2025,6 +2085,7 @@ function scan() {
     url = location.href;
     opened = looked;
     calendar = null;
+    mhPage = null;
     hint = false;
     ran = null;
   }
@@ -2062,7 +2123,13 @@ function scan() {
     if (again !== null) lookAgain(again);
     if (!page.translated) tellHall(ON_AQ ? 'aq' : 'mh', rooms);
   }
-  if (ON_MH) tellEnd(page.kind === 'room' && !page.rooms.length ? endSaid() : null);
+  if (ON_MH) {
+    tellEnd(page.kind === 'room' && !page.rooms.length ? endSaid() : null);
+    // In a live room, the page says where the sale stands: nothing else.
+    if (page.kind === 'room' && page.rooms.length) mhPage = null;
+    else lookMh(cards);
+    if (mhPage?.site && (page.kind === 'list' || page.kind === 'sale' || page.kind === 'room' || page.kind === 'other')) page = { ...page, site: mhPage.site };
+  }
   if (isAround()) return;
   const now = JSON.stringify(page);
   if (now !== sent) {
