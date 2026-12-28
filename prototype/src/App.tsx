@@ -22,6 +22,7 @@ import { MethodPage } from './screens/Method';
 import { WelcomePage } from './screens/Welcome';
 import { MessagesPage } from './screens/Messages';
 import { ExtensionPage } from './screens/Extension';
+import { PhonePage } from './screens/Phone';
 import { GuidePage } from './screens/Guide';
 import { ComparePage } from './screens/Compare';
 import { RunBand } from './screens/Run';
@@ -119,11 +120,13 @@ function Shell() {
                             ? t('ms.title')
                             : route.name === 'extension'
                               ? t('xs.link')
-                              : route.name === 'guide'
-                                ? t('gd.link')
-                                : route.name === 'compare'
-                                  ? t('cmp.title')
-                                  : t('foot.tag');
+                              : route.name === 'phone'
+                                ? t('ip.t')
+                                : route.name === 'guide'
+                                  ? t('gd.link')
+                                  : route.name === 'compare'
+                                    ? t('cmp.title')
+                                    : t('foot.tag');
     document.title = `${name} · Raynlens`;
   }, [route, t, f, lang]);
 
@@ -166,6 +169,7 @@ function Shell() {
       {route.name === 'welcome' && <WelcomePage />}
       {route.name === 'messages' && <MessagesPage key={route.msg ?? ''} msg={route.msg} />}
       {route.name === 'extension' && <ExtensionPage />}
+      {route.name === 'phone' && <PhonePage />}
       {route.name === 'guide' && <GuidePage key={route.house ?? ''} house={route.house} />}
       {route.name === 'compare' && <ComparePage />}
       <Footer />

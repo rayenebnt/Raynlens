@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { ACCOUNT_HREF, ALERTS_HREF, BOUGHT_HREF, CALENDAR_HREF, cx, EXTENSION_HREF, GUIDE_HREF, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
+import { ACCOUNT_HREF, ALERTS_HREF, BOUGHT_HREF, CALENDAR_HREF, cx, EXTENSION_HREF, GUIDE_HREF, HOME_HREF, isPaid, MESSAGES_HREF, METHOD_HREF, PHONE_HREF, PRICING_HREF, useApp, WATCHLIST_HREF, type Route } from '../lib/app';
 import { DATA_AT } from '../lib/data';
 import { ACCOUNTS_ON } from '../lib/account';
 import { useLive } from '../lib/live';
+import { teamCode } from '../lib/team';
 import { useDue, useUnread } from '../lib/unread';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from './average';
 import { Icon, LangToggle } from './bits';
@@ -206,6 +207,7 @@ export function Footer() {
           <a href={PRICING_HREF}>{t('nav.pricing')}</a>
           <a href={METHOD_HREF}>{t('me.link')}</a>
           <a href={EXTENSION_HREF}>{t('xs.link')}</a>
+          {teamCode() && <a href={PHONE_HREF}>{t('ip.t')}</a>}
         </nav>
         <p>{t('foot.legal')}</p>
         <p>

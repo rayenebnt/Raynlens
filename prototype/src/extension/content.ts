@@ -30,18 +30,19 @@ import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhForAll, isMhRoom, isMhUrl, mhLotIdOf, mhRoomOf, mhSaleIdOf, type MhSite } from './mh';
 import { CP_FRAME, CP_MOST, cpKey, cpListOf, isCpUrl } from './cp';
-import { NO_CP, readCp, type CpRead } from './cp-read';
+import { NO_CP, type CpRead } from './cp-read';
 import { awObjOf, isAwUrl } from './aw';
-import { aqKey, aqRoomOf, isAqCalendar, isAqList, isAqRoom, isAqUrl, MOST_CARS } from './aq';
+import { aqKey, aqRoomOf, isAqCalendar, isAqRoom, isAqUrl, MOST_CARS } from './aq';
 import { readAqCalendar } from './aq-calendar';
-import { roomsIn, saleListed, type AqRoom } from './aq-days';
-import { readAq, type AqRead, type AqSeen } from './aq-read';
+import { roomsIn, type AqRoom } from './aq-days';
+import type { AqRead, AqSeen } from './aq-read';
 import { hasAqRoom, isAqTranslated, readAqRooms, readAqSheets } from './aq-room';
 import { groupsOf, passStrip } from './aq-strip';
 import { endTeller, hallTeller, lightKeeper, type EndSaid } from './hall';
 import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
-import { readPl, type PlRead, type PlSeen } from './pl-read';
+import type { PlRead, PlSeen } from './pl-read';
 import { hallPriceIs, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
+import { aqData, aqLooks, cpLooks, plLooks } from './look';
 import { isMessage, type CalendarPage, type HallBid, type Message, type PageInfo, type PanelAsk } from './messages';
 import { alive, OWNER, shadowOf, token } from './own';
 import { countdownIn, isMhPhoto, isPrayer, latinDigits, pauseEnd, photoToTell, roomAmount, wholeIn, type Pause, type Room } from './room';
@@ -442,27 +443,13 @@ function readAwCards(current: string | null): CardRead[] {
 let aq: AqRead = { car: null, cards: [] };
 /** In its live room, what the page says of the car on each block (aq-room.ts). */
 let onBlock: AqSeen[] = [];
-/** The data the page came with for its own script; they stay as they came, wherever the reader goes from there. */
-const aqData = (): string => document.getElementById('ng-state')?.textContent ?? '';
-/** The sale the cars of the site's list go to, as it came in (aq-days.ts saleListed); undefined before it is looked for. */
-let aqListed: ReturnType<typeof saleListed> | undefined;
+// Another sale can be picked in the page, with a click.
+const looksAq = aqLooks(() => navigator.userActivation.hasBeenActive);
 
-/** Looks at an Al Qaryah page: its car and its cards. The site shows the time left to the second: the hour worked out from it
- *  stays the first one seen, unless the sale moves. */
+/** Looks at an Al Qaryah page: its car and its cards. */
 function lookAq() {
-  const was = aq.car;
-  aq = readAq(document, location.href);
+  aq = looksAq();
   onBlock = readAqSheets(document);
-  const { car, cards } = aq;
-  // The cards of a list do not say their sale. The data say it of those it came with: that is, until someone clicks in the page, where
-  // another sale can be picked.
-  if (cards.length && isAqList(location.href) && !navigator.userActivation.hasBeenActive) {
-    aqListed ??= saleListed(aqData());
-    for (const { seen } of cards) seen.sale ??= aqListed && { ...aqListed, own: false };
-  }
-  if (!car?.sale || !was?.sale || was.lot !== car.lot) return;
-  if (Math.abs(Date.parse(car.sale.at) - Date.parse(was.sale.at)) > 5 * 60_000) return;
-  for (const { sale } of [car, ...cards.map((c) => c.seen)]) if (sale) sale.at = was.sale.at;
 }
 
 /** The thinnest column the box holds in, px. */
@@ -485,20 +472,11 @@ const readAqCards = (): CardRead[] => aq.cards.map(({ seen, photo }) => ({ id: a
 
 /** What its page shows, as last looked at (pl-read.ts). */
 let pl: PlRead = { car: null, abroad: false, spots: [], picture: null, cards: [] };
-/** When each car's auction ends, as first seen on this page, by the car's name there (plRef). */
-const plEnds = new Map<string, string>();
-/** Two ends as close as this are the same one: worked out from the time left, it moves a little from one look to the next. */
-const SAME_END_MS = 2 * 60_000;
+const looksPl = plLooks();
 
 /** Looks at a PLC Auction page: its car and its cards, those in the Emirates. */
 function lookPl() {
-  pl = readPl(document, location.href);
-  for (const seen of [...(pl.car ? [pl.car] : []), ...pl.cards.map((c) => c.seen)]) {
-    if (!seen.endsAt) continue;
-    const was = plEnds.get(plRef(seen));
-    if (was && Math.abs(Date.parse(seen.endsAt) - Date.parse(was)) <= SAME_END_MS) seen.endsAt = was;
-    else plEnds.set(plRef(seen), seen.endsAt);
-  }
+  pl = looksPl();
 }
 
 /** A car's key in the Raynlens data: the one the server gave it, else what its number there says. */
@@ -579,26 +557,11 @@ const readPlCards = (): CardRead[] => pl.cards.map(({ seen, photo }) => ({ id: p
 let cp: CpRead = NO_CP;
 /** The most lots the list of each sale counted since the page was opened (cp.ts cpListOf): a filter chosen there leaves fewer. */
 const cpTotals = new Map<string, number>();
-/** The time left before each sale, as the page wrote it, and when it first did, by the page's address: it stays as it was written
- *  until the site writes it again. Null when nobody was looking then. */
-const cpSince = new Map<string, number | null>();
-let cpLooked = 0;
-/** What is new since the last look was written since then: known to the minute when that look, or the page's opening, is this near. */
-const CP_NEAR_MS = 90_000;
-const CP_LEFTS = 2_000;
+const looksCp = cpLooks();
 
 /** Looks at a page of Copart: its car, or the cars of its list, those in the Emirates. */
 function lookCp() {
-  const now = Date.now();
-  const near = (cpLooked ? now - cpLooked : performance.now()) <= CP_NEAR_MS;
-  cpLooked = now;
-  cp = readCp(document, location.href, (left) => {
-    const key = `${location.href} ${left}`;
-    if (!cpSince.has(key)) cpSince.set(key, near ? now : null);
-    // A list left open writes one more for each of its cars every minute: the oldest are no longer shown.
-    if (cpSince.size > CP_LEFTS) cpSince.delete(cpSince.keys().next().value!);
-    return cpSince.get(key) ?? null;
-  });
+  cp = looksCp();
   const list = cpListOf(location.href);
   if (list && cp.total) cpTotals.set(list, Math.max(cp.total, cpTotals.get(list) ?? 0));
 }

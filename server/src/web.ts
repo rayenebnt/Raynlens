@@ -44,7 +44,8 @@
 // extension), in the address (?key=, the extension's live channel), or in the cookie the site gets when the code is
 // typed in (/?key=…, which then goes back to /). Stripe's notices, and the buyer it sends back, come without it.
 // What feeds the site, everyone seeing it there, is taken from the team only: those who have its own code too (RAYNLENS_DEV_KEY),
-// which their extension sends in the X-Raynlens-Dev header. Without such a code, the access code is enough.
+// which their extension sends in the X-Raynlens-Dev header. Without such a code, the access code is enough. The team's code opens
+// /api/ by itself: the iPhone's script (/raynlens.user.js, prototype/src/phone) sends that one alone.
 // Once the accounts are on, a viewer without a paid plan gets the analyses without their figures (src/access.ts).
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -203,10 +204,26 @@ function squeeze(p: Packed): void {
   });
 }
 
-/** The browser extension reads the data from its own pages: let it, and no other site. */
+/** The browser extension reads the data from its own pages, and the iPhone's script from those of the Safari app that runs it: let them,
+ *  and no other site. */
+const OUR_ORIGINS = [/^chrome-extension:\/\/[a-p]{32}$/, /^safari-web-extension:\/\/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i];
 function corsFor(req: IncomingMessage): Record<string, string> {
   const origin = req.headers.origin;
-  return typeof origin === 'string' && /^chrome-extension:\/\/[a-p]{32}$/.test(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
+  return typeof origin === 'string' && OUR_ORIGINS.some((o) => o.test(origin)) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
+}
+
+/** The iPhone's script, a file of the site (prototype/scripts/build-phone.mjs), and the address that stands for the site's in it. */
+const PHONE_SCRIPT = '/raynlens.user.js';
+const STAND_IN = 'raynlens.invalid';
+/** The site's address, as this request found it; null when it names no site. */
+function siteAt(req: IncomingMessage): URL | null {
+  const host = req.headers.host ?? '';
+  if (!/^[a-z\d](?:[a-z\d.-]{0,250}[a-z\d])?(?::\d{1,5})?$/i.test(host)) return null;
+  try {
+    return new URL(`${req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http'}://${host}`);
+  } catch {
+    return null;
+  }
 }
 
 /** The cookie that keeps the access code in the site's browser, sent with its /api/ requests only. */
@@ -264,6 +281,15 @@ export function createWeb(o: WebOptions) {
     if (teamKey && sameCode(given, teamKey)) return true;
     if (given !== NO_TEAM) await late();
     return false;
+  }
+  /** Why a request without the access code may not have the data; null when it may: the team's code opens them too. Tries are counted. */
+  async function shutTo(req: IncomingMessage): Promise<401 | 429 | null> {
+    const given = teamCodeOf(req);
+    if (given === null || given === NO_TEAM) return 401;
+    if (sameCode(given, teamKey)) return null;
+    if (!mayTry(addressOf(req))) return 429;
+    await late();
+    return 401;
   }
   const acc = o.accounts ?? null;
   /** The lots as each kind of viewer gets them: all of them with their figures, or without; whole for the extension, or light
@@ -364,7 +390,8 @@ export function createWeb(o: WebOptions) {
    * when the request says so (`house: 'pl'`, `'cp'`), as the lots of /api/lots: with their figures, or without for a viewer who
    * has no paid plan. The answer says which of them the site has (`site`). The cars the team sends are kept, and join the site's
    * (feed.estimate, estimatePl, estimateCp), and the answer says too which of them it has a photo of (`photos`), or lacks one of
-   * (`wants`, PLC Auction's and Copart's: the extension then sends it, photoSent). From anyone else, nothing is kept.
+   * (`wants`, PLC Auction's and Copart's: the extension then sends it, photoSent). From anyone else, nothing is kept. Asked to be
+   * brief (?brief: the iPhone's script, which shows no figures), it gives the cars by their numbers, and says which sale has no date yet.
    * Neither is written in the log, but the shape of a photo's address the site does not know (aqPhotoOdd), once.
    */
   async function estimate(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -386,7 +413,11 @@ export function createWeb(o: WebOptions) {
     const whole = !acc || acc.routes.viewerOf(req, url).full;
     const allowed = (found: SnapshotLot[]) => (whole ? found : found.map((l) => acc.access.estimated(l)));
     const shown = (found: SnapshotLot[]) => (isOld(url.search) ? allowed(found).map(older) : allowed(found));
-    const told = (found: SnapshotLot[]) => ({ lots: shown(found), site: found.filter((l) => o.feed.lot(keyOf(l))).map((l) => l.id) });
+    const brief = url.searchParams.has('brief');
+    const told = (found: SnapshotLot[]) => ({
+      lots: brief ? found.map(({ id, ref, sale }) => ({ id, ...(ref ? { ref } : {}), ...(sale?.undated ? { undated: true } : {}) })) : shown(found),
+      site: found.filter((l) => o.feed.lot(keyOf(l))).map((l) => l.id),
+    });
     const house = (data as { house?: unknown } | null)?.house;
     if (house === 'pl') {
       const cars = plCarsOf(data);
@@ -728,6 +759,17 @@ export function createWeb(o: WebOptions) {
     send(req, res, 200, headers, f.raw);
   }
 
+  /** The iPhone's script, with the address of this very site in it: where it sends what it reads, and where its new versions come from. */
+  async function phoneScript(req: IncomingMessage, res: ServerResponse) {
+    const at = siteAt(req);
+    const text = at && (await readFile(resolve(site, `.${PHONE_SCRIPT}`), 'utf8').catch(() => null));
+    if (!at || !text) return send(req, res, 404, { 'Content-Type': TYPES['.txt']! }, 'Not found.\n');
+    const raw = Buffer.from(text.replaceAll(`https://${STAND_IN}`, at.origin).replaceAll(STAND_IN, at.hostname));
+    const { body, encoding } = encoded({ key: '', raw }, String(req.headers['accept-encoding'] ?? ''));
+    const headers = { 'Content-Type': TYPES['.js']!, 'Cache-Control': 'no-store', Vary: 'Accept-Encoding', ...(encoding ? { 'Content-Encoding': encoding } : {}) };
+    send(req, res, 200, headers, body);
+  }
+
   async function handle(req: IncomingMessage, res: ServerResponse) {
     const url = new URL(req.url ?? '/', 'http://raynlens.local');
     if (url.pathname.startsWith('/admin/')) {
@@ -759,9 +801,10 @@ export function createWeb(o: WebOptions) {
     if (p === '/health') return send(req, res, 200, { 'Content-Type': TYPES['.txt']!, 'Cache-Control': 'no-store' }, 'ok\n');
     // Stripe's notices, and the buyer Stripe sends back (from another site: the code's cookie stays behind), come without it.
     const fromStripe = acc !== null && (p === '/api/stripe/webhook' || p === '/api/pay/done');
-    if (p.startsWith('/api/') && !fromStripe && !opened(req, url)) {
+    const shut = p.startsWith('/api/') && !fromStripe && !opened(req, url) ? await shutTo(req) : null;
+    if (shut) {
       req.resume();
-      return json(req, res, 401, { error: 'key' });
+      return json(req, res, shut, { error: shut === 429 ? 'wait' : 'key' });
     }
     // What feeds the site: from the team only.
     if (teamKey && (picturing || telling || advertising || announcing || showing || p === '/api/wanted') && !(await ofTeam(req))) {
@@ -801,6 +844,7 @@ export function createWeb(o: WebOptions) {
     if (p === '/api/status') return json(req, res, 200, o.status());
     if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not_found' });
     if (p.startsWith('/photos/lot/')) return photo(req, res, p.slice('/photos/lot/'.length));
+    if (p === PHONE_SCRIPT) return phoneScript(req, res);
     return file(req, res, p);
   }
 

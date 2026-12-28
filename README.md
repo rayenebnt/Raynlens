@@ -48,6 +48,7 @@ Les écrans :
 | 13. Premiers pas, juste après l'inscription : choisir son analyse gratuite, être prévenu des nouvelles ventes | `#welcome` en compte gratuit | `src/screens/Welcome.tsx` |
 | 14. Les messages envoyés (page de maquette, hors produit) : notifications de l'appli, WhatsApp, e-mails | `#messages` | `src/screens/Messages.tsx` |
 | 15. L'extension Chrome : ce qu'elle montre sur Emirates Auction, et le bouton pour l'ajouter (Pro et Marchand) | `#extension` | `src/screens/Extension.tsx` |
+| 16. Raynlens sur iPhone, pour l'équipe : le code développeur, l'installation dans Safari et les listes à ouvrir (voir « Sur iPhone, sans ordinateur ») | `#iphone` | `src/screens/Phone.tsx` |
 
 Une voiture de la vente sert d'exemple : son analyse reste ouverte à tous, comme sur l'accueil (`sampleOf`, dans `src/lib/car.ts`).
 
@@ -133,7 +134,7 @@ npm install
 npm run dev
 ```
 
-`npm run build` vérifie les types et produit le site statique dans `prototype/dist/`. Pour le voir en direct, servi par le serveur Raynlens : voir [`server/README.md`](server/README.md).
+`npm run build` vérifie les types et produit le site statique dans `prototype/dist/`, avec le script de l'iPhone (`raynlens.user.js`). Pour le voir en direct, servi par le serveur Raynlens : voir [`server/README.md`](server/README.md).
 
 ### Organisation du code
 
@@ -150,6 +151,7 @@ npm run dev
 - `src/lib/app.tsx` : langue, compte simulé (formule, analyse gratuite, façon de se connecter, dernier compte déconnecté), effets de gain (activés ou non) et voitures déclarées remportées, voitures suivies, messages, fenêtres, alertes, navigation par adresse (`#home`, `#calendar`, `#sale`, `#lot-679820`, `#pricing`, `#watchlist`, `#alerts`, `#account`, `#merchant`, `#method`, `#welcome`, `#extension`, `#messages`, `#messages-wa`, `#messages-receipt`…).
 - `src/components/` : barre du haut, barre d'onglets mobile, panneaux, illustrations des voitures ; `JoinHall.tsx` pour le bouton qui mène à la salle d'une vente en cours, partagé avec l'extension ; `account.tsx` pour la bande « Maquette », le paiement simulé et l'offre Pro ; `auth.tsx` pour l'inscription et la connexion (e-mail et code, Apple, Google) ; `RuleSheet.tsx` pour le formulaire d'alerte ; `lock.tsx` pour les chiffres floutés.
 - `src/screens/` : un fichier par écran ; `plans.tsx` regroupe les cartes de formules, le bandeau membres fondateurs et le comparatif, partagés par l'accueil et les tarifs.
+- `src/phone/` : le script de l'iPhone (voir « Sur iPhone, sans ordinateur »).
 - `src/screens/list/` : la liste d'une vente (`ListPicks`) et ce qu'elle partage avec les filtres (`model.tsx`).
 - `src/screens/car/` : les blocs de l'analyse (`parts.tsx`), dont ses réparations par partie de la voiture (`repairs.tsx`, partagé avec le direct et l'extension), et le déblocage (`Unlock.tsx`).
 - `src/lib/repair-ops.ts` : la liste des réparations par partie de la voiture et les catégories de voitures, partagée avec le collecteur.
@@ -361,3 +363,20 @@ Le code :
 - `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts`, `mh.ts`, `aw.ts`, `aq.ts`, `pl.ts` et `cp.ts` : les adresses des maisons ; `messages.ts` : les messages entre la page, le panneau et l'extension.
 - `static/` : le manifeste, les icônes (refaites par `node scripts/extension-icons.mjs` si le logo change) et les noms de l'extension dans les trois langues.
 - `prototype/scripts/build-extension.mjs` : la construction.
+
+## Sur iPhone, sans ordinateur
+
+L'extension ne s'installe pas sur un iPhone. Le dossier [`prototype/src/phone/`](prototype/src/phone) contient ce qui la remplace pour nourrir le site : un script pour Safari, que fait marcher « Userscripts », une app gratuite de l'App Store. Il est réservé à l'équipe : sans le code développeur, il n'envoie rien. La page `#iphone` du site (iOS 16.4 ou plus récent) demande ce code, montre l'installation étape par étape, dit si le script y est (« Prêt sur cet iPhone ») ou s'il en existe un plus récent, et donne les listes à ouvrir, avec les ventes à venir qui n'ont encore aucune voiture sur le site.
+
+Ce qu'il fait, sur les pages d'**Al Qaryah**, de **PLC Auction** et de **Copart** ouvertes à la main :
+
+- il lit les voitures de la page comme l'extension (`extension/look.ts`, partagé) et les envoie au site : les nouvelles tout de suite, un changement toutes les 3 à 5 secondes au plus ;
+- il envoie les photos qui manquent. Chez Copart et PLC Auction, une petite copie, une à la fois (`pictures.ts`, `extension/copy.ts`), avec une pause d'une demi-heure au premier refus. Chez Al Qaryah, dont la page ne charge une photo qu'à l'écran, « Ajouter les photos » fait défiler la liste jusqu'au bout, ou jusqu'à « Arrêter » ;
+- il lit le calendrier d'Al Qaryah ;
+- une barre au bas de la page (`bar.ts`) dit où il en est : « 60 voitures sur le site », « 20 lots lus sur 60 », pourquoi une voiture n'est pas reprise, ce qui n'a pas marché. Sa croix la range jusqu'à la page suivante.
+
+Ses limites : Safari arrête une page quand l'écran s'éteint ou qu'on en sort ; les ventes en direct et les annonces de dubizzle et de YallaMotor restent à l'extension. Il ne clique sur rien, n'ouvre aucune page de lui-même, et ne lit rien de ce qui appartient au visiteur.
+
+**Le code** se tape sur le site Raynlens, jamais sur la page d'une maison. Le script le prend dans la mémoire de cette page, le range dans la sienne, que les pages ne peuvent pas lire, et le rend au site quand Safari l'a effacé (au bout d'une semaine sans visite). Un code que le site ne prend plus est oublié, sur la parole du site seulement : un réseau Wi-Fi qui bloque une demande ne le fait pas perdre.
+
+**Le fichier** : `npm run build` fabrique `dist/raynlens.user.js` (`prototype/scripts/build-phone.mjs`), sans aucun code dedans. L'adresse du site y est remplacée par celle à laquelle le serveur le donne (voir [`server/README.md`](server/README.md)). À chaque changement du script, augmenter `PHONE_VERSION` (`version.ts`) : la page `#iphone` propose alors la mise à jour.

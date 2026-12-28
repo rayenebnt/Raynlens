@@ -6,28 +6,11 @@
 
 import { devHeaders } from './dev';
 import { readDev } from './keep';
-import { isCpPhoto } from './cp';
-import { isPlPhoto } from './pl';
+import { copyOf, GAP_MS, PAUSE_MS, PHOTO_HOUSES, refuses, RETRY_MS, type PhotoHouse } from './copy';
 import { EXTENSION_SERVER, keyHeaders } from '../lib/snapshot';
 
-/** A house whose photos are sent. `store`: where the browser's session keeps what was tried. `least`: narrower than this, a picture is an
- *  icon, or stands in for a photo there is not. `asIs`: its small photos are sent at their size, for the site to know them small. */
-const HOUSES = {
-  pl: { is: isPlPhoto, store: 'rl.pl-photos', least: 200, asIs: false },
-  cp: { is: isCpPhoto, store: 'rl.cp-photos', least: 60, asIs: true },
-} as const;
-export type PhotoHouse = keyof typeof HOUSES;
-/** A photo that could not be had, or that the site did not take, is not tried again before this. */
-const RETRY_MS = 60 * 60_000;
-const PAUSE_MS = 30 * 60_000;
-/** Between two photos. */
-const GAP_MS = 300;
-/** The copy sent: the shape the site shows its photos at, twice as large (server/src/web.ts PHOTO_BYTES is above it). */
-const WIDTH = 640;
-const HEIGHT = 360;
-const QUALITY = 0.75;
-/** Of a small photo sent at its size. */
-const QUALITY_SMALL = 0.9;
+/** Where the browser's session keeps what was tried. */
+const STORE = { pl: 'rl.pl-photos', cp: 'rl.cp-photos' } as const satisfies Record<PhotoHouse, string>;
 
 interface Tried {
   /** No photo is asked for before this, ms: one was refused. */
@@ -40,21 +23,17 @@ async function readTried(store: string): Promise<Tried> {
   return { until: typeof v?.until === 'number' ? v.until : 0, at: v?.at && typeof v.at === 'object' ? v.at : {} };
 }
 
-/** A photo at the site's shape: scaled to cover it, centred. `asIs`: a smaller one is cut to that shape, not enlarged. */
-async function smallOf(photo: Blob, { least, asIs }: (typeof HOUSES)[PhotoHouse]): Promise<Blob | null> {
+/** A photo at the site's shape (copy.ts copyOf). */
+async function smallOf(photo: Blob, house: PhotoHouse): Promise<Blob | null> {
   const image = await createImageBitmap(photo);
   try {
-    const { width, height } = image;
-    if (width < least || height < least / 2) return null;
-    const covers = Math.max(WIDTH / width, HEIGHT / height);
-    const scale = asIs ? Math.min(1, covers) : covers;
-    const [w, h] = [Math.round((WIDTH * scale) / covers), Math.round((HEIGHT * scale) / covers)];
-    const canvas = new OffscreenCanvas(w, h);
-    const draw = canvas.getContext('2d');
+    const copy = copyOf(house, image.width, image.height);
+    const canvas = copy && new OffscreenCanvas(copy.width, copy.height);
+    const draw = canvas?.getContext('2d');
     if (!draw) return null;
     draw.imageSmoothingQuality = 'high';
-    draw.drawImage(image, (w - width * scale) / 2, (h - height * scale) / 2, width * scale, height * scale);
-    return await canvas.convertToBlob({ type: 'image/jpeg', quality: scale < covers ? QUALITY_SMALL : QUALITY });
+    draw.drawImage(image, ...copy!.at);
+    return await canvas!.convertToBlob({ type: 'image/jpeg', quality: copy!.quality });
   } finally {
     image.close();
   }
@@ -68,7 +47,7 @@ export interface CarPhoto {
 }
 
 async function send(house: PhotoHouse, photos: CarPhoto[]): Promise<void> {
-  const { is, store } = HOUSES[house];
+  const store = STORE[house];
   for (const { id, url, listed } of photos) {
     const code = await readDev();
     if (!code) return;
@@ -76,16 +55,16 @@ async function send(house: PhotoHouse, photos: CarPhoto[]): Promise<void> {
     const now = Date.now();
     if (now < tried.until) return;
     const name = `${id}${listed ? 's' : ''}`;
-    if (!is(url) || now - (tried.at[name] ?? 0) < RETRY_MS) continue;
+    if (!PHOTO_HOUSES[house].is(url) || now - (tried.at[name] ?? 0) < RETRY_MS) continue;
     const at: Tried['at'] = { ...tried.at, [name]: now };
     for (const [other, last] of Object.entries(at)) if (now - last >= RETRY_MS) delete at[other];
     await chrome.storage.session.set({ [store]: { ...tried, at } });
     const res = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(15_000) }).catch(() => null);
-    if (res && [401, 403, 429].includes(res.status)) {
+    if (res && refuses(res.status)) {
       await chrome.storage.session.set({ [store]: { at, until: now + PAUSE_MS } });
       return;
     }
-    const small = res?.ok ? await res.blob().then((photo) => smallOf(photo, HOUSES[house])).catch(() => null) : null;
+    const small = res?.ok ? await res.blob().then((photo) => smallOf(photo, house)).catch(() => null) : null;
     if (small)
       await fetch(`${EXTENSION_SERVER}api/photo/${house}-${id}`, {
         method: 'POST',

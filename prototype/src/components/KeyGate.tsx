@@ -1,6 +1,6 @@
 // Where the site asks for its server's access code, before the data come (main.ts). The form goes to the server
-// (/?key=…), which keeps a right code in a cookie and comes back to the site, or comes back with ?wrong=1. Its own words,
-// in the visitor's language: those of the app are not needed yet.
+// (/?key=…), which keeps a right code in a cookie and comes back to the site, on the page asked for, or comes back with
+// ?wrong=1. Its own words, in the visitor's language: those of the app are not needed yet.
 
 import { keptLang, type Lang } from '../lib/lang';
 import { Logo } from './Logo';
@@ -17,7 +17,7 @@ export function KeyGate() {
   const wrong = new URLSearchParams(location.search).has('wrong');
   return (
     <main className="gate" lang={lang} dir={lang === 'ar' ? 'rtl' : 'ltr'}>
-      <form className="gate__card" method="get" action="/">
+      <form className="gate__card" method="get" action={`/${location.hash}`}>
         <h1 className="gate__brand">
           <Logo size={28} />
         </h1>

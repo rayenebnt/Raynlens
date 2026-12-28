@@ -27,6 +27,7 @@ import { AR_AD } from './i18n-ar-ads';
 import { AR_DV } from './i18n-ar-dev';
 import { AR_GA } from './i18n-ar-gather';
 import { AR_OUTCOME } from './i18n-ar-outcome';
+import { AR_IP } from './i18n-ar-phone';
 import type { Key } from './i18n';
 
 const texts: Record<Key, string> = {
@@ -57,6 +58,7 @@ const texts: Record<Key, string> = {
   ...AR_GA,
   ...AR_DV,
   ...AR_OUTCOME,
+  ...AR_IP,
 };
 
 export const AR = Object.fromEntries(

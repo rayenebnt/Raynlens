@@ -1,0 +1,103 @@
+/* « Raynlens on iPhone » (screens/Phone.tsx): one column, read and touched on the phone itself. */
+
+.iph {
+  display: grid;
+  grid-template-columns: minmax(0, 620px);
+  gap: 16px;
+  padding-block: 16px 40px;
+}
+.iph .btn {
+  min-height: 44px;
+}
+.iph > .btn--text {
+  justify-self: start;
+}
+
+.iph__script .alcard__t {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.iph__script .btn {
+  justify-self: start;
+}
+.iph__script.is-on {
+  gap: 0;
+  border-color: var(--good-line);
+}
+.iph__script.is-on .ic {
+  color: var(--good);
+}
+.iph__at {
+  font: 500 18px/1.3 var(--f-num);
+  overflow-wrap: anywhere;
+  text-align: start;
+  user-select: all;
+}
+
+.iph__steps {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.iph__steps li {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 12px;
+  counter-increment: step;
+}
+.iph__steps li::before {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  height: 28px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  color: var(--ink-2);
+  font: 500 14px/1 var(--f-num);
+  content: counter(step);
+}
+.iph__steps .btn {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.iph__house {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+.iph__house h3 {
+  font: var(--w-title) 16px/1.25 var(--f-title);
+}
+.iph__house > :not(h3, .btn) {
+  grid-column: 1 / -1;
+}
+.iph__house :is(p, li) {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.iph__house ul {
+  display: grid;
+  gap: 4px;
+}
+.iph__house .is-none {
+  color: var(--fair);
+}
+.iph__cal {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 500;
+}

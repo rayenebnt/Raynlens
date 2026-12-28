@@ -738,6 +738,7 @@ export type Route =
   | { name: 'method' }
   | { name: 'welcome' }
   | { name: 'extension' }
+  | { name: 'phone' }
   | { name: 'guide'; house?: House }
   | { name: 'messages'; msg?: string }
   | { name: 'compare' }
@@ -763,6 +764,7 @@ function parse(hash: string): Route {
   if (hash === '#method') return { name: 'method' };
   if (hash === '#welcome') return { name: 'welcome' };
   if (hash === '#extension') return { name: 'extension' };
+  if (hash === PHONE_HREF) return { name: 'phone' };
   if (hash === COMPARE_HREF) return { name: 'compare' };
   const guide = /^#guide(?:-(ea|mh|aw|aq|pl|cp))?$/.exec(hash);
   if (guide) return { name: 'guide', house: guide[1] as House | undefined };
@@ -799,6 +801,8 @@ export const MERCHANT_HREF = '#merchant';
 export const METHOD_HREF = '#method';
 export const WELCOME_HREF = '#welcome';
 export const EXTENSION_HREF = '#extension';
+/** « Raynlens on iPhone », for the team: the address it types on the phone. */
+export const PHONE_HREF = '#iphone';
 export const GUIDE_HREF = '#guide';
 /** The beginner's guide, open on one house's rules. */
 export const guideHref = (house?: House) => (house ? `#guide-${house}` : GUIDE_HREF);

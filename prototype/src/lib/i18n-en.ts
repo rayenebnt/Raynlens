@@ -26,6 +26,7 @@ import { EN_AD } from './i18n-ads';
 import { EN_DV } from './i18n-dev';
 import { EN_GA } from './i18n-gather';
 import { EN_OUTCOME } from './i18n-outcome';
+import { EN_IP } from './i18n-phone';
 
 export const EN = {
   ...EN_CORE,
@@ -55,4 +56,5 @@ export const EN = {
   ...EN_GA,
   ...EN_DV,
   ...EN_OUTCOME,
+  ...EN_IP,
 } as const;

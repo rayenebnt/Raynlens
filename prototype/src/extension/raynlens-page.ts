@@ -5,13 +5,12 @@
 
 import { AUTO_KEY, DEV_GONE_KEY, DEV_KEY, DEV_LEFT_KEY, devCodeOf, HALLS_OFF_KEY, SITE_WATCHED_KEY } from './keep';
 import type { Message } from './messages';
-import { stepOf } from './remembered';
+import { COPY_KEY, stepOf } from './remembered';
 import { keepWatched } from './watched';
 import { load, save } from '../lib/saved';
 
 keepWatched(SITE_WATCHED_KEY);
 
-const COPY_KEY = 'raynlens.dev';
 const TEAM_KEYS = [DEV_KEY, DEV_GONE_KEY, DEV_LEFT_KEY, HALLS_OFF_KEY, AUTO_KEY];
 
 async function remember(): Promise<void> {

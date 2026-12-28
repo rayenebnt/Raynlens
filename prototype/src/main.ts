@@ -10,6 +10,7 @@ import './styles/acct.css';
 import './styles/auth.css';
 import './styles/msg.css';
 import './styles/ext.css';
+import './styles/phone.css';
 import './styles/fx.css';
 import './styles/run.css';
 import './styles/cmp.css';

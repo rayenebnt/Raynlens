@@ -3,6 +3,9 @@
 // rules alone, which the site's pages follow (raynlens-page.ts). The copy is in the site's own storage, in this browser: its server is
 // not told of it, and no other site can read it.
 
+/** Where that copy is, in the site's own storage. The iPhone's script (../phone), which has no panel, finds the code there. */
+export const COPY_KEY = 'raynlens.dev';
+
 export interface Category {
   /** The team's code; '' without one. */
   code: string;

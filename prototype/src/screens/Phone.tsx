@@ -1,0 +1,325 @@
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { cx, useApp } from '../lib/app';
+import { CARS } from '../lib/data';
+import { apiBase } from '../lib/snapshot';
+import { calendarSales, noonOf } from '../lib/sales';
+import { save } from '../lib/saved';
+import { teamCode } from '../lib/team';
+import { Icon } from '../components/bits';
+import { AQ_CALENDAR, AQ_CARS } from '../extension/aq';
+import { CP_CARS } from '../extension/cp';
+import { devCodeOf } from '../extension/keep';
+import { PL_CARS } from '../extension/pl';
+import { COPY_KEY } from '../extension/remembered';
+import { LEFT_KEY, PAGE_SAYS, PHONE_SCRIPT, PHONE_VERSION, SCRIPT_MARK, SCRIPT_SAYS } from '../phone/version';
+
+// Raynlens on an iPhone, for the team alone, with its code: how to install the script that sends the site the cars of the lists opened in
+// Safari (../phone), whether it is at work here, and those lists. The code is typed here, never on a house's page: the script takes it from
+// this browser's storage.
+
+const APP = 'https://apps.apple.com/app/userscripts/id1463298887';
+const onPhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+export function PhonePage() {
+  const { t } = useApp();
+  const dev = useCode();
+  return (
+    <main id="main">
+      <section className="shead" aria-labelledby="page-title">
+        <div className="wrap shead__in">
+          <div className="shead__title">
+            <p className="kicker">
+              <span className="lbl">{t('dv.t')}</span>
+            </p>
+            <h1 id="page-title" tabIndex={-1}>
+              {t('ip.t')}
+            </h1>
+            <p className="cal__lead">{t('ip.lead')}</p>
+          </div>
+        </div>
+      </section>
+      <div className="wrap iph">
+        {dev.code ? (
+          <>
+            <Script />
+            <Lists />
+            <button type="button" className="btn btn--text" onClick={dev.close}>
+              {t('dv.leave')}
+            </button>
+          </>
+        ) : (
+          <CodeForm gone={dev.gone} onRight={dev.open} />
+        )}
+      </div>
+    </main>
+  );
+}
+
+// ---------------------------------------------------------------- the team's code
+
+type Said = 'ok' | 'wrong' | 'wait' | 'down';
+/** What the server says of a code. */
+async function askCode(code: string): Promise<Said> {
+  const api = apiBase();
+  if (!code) return 'wrong';
+  if (!api) return 'down';
+  try {
+    const res = await fetch(`${api}developer`, { cache: 'no-store', headers: { 'X-Raynlens-Dev': code }, signal: AbortSignal.timeout(10_000) });
+    return res.ok ? 'ok' : res.status === 429 ? 'wait' : [401, 403, 404].includes(res.status) ? 'wrong' : 'down';
+  } catch {
+    return 'down';
+  }
+}
+
+const tellScript = () => document.dispatchEvent(new Event(PAGE_SAYS));
+
+/** The code kept in this browser; `gone`: the server took it once, and does not any more. */
+function useCode() {
+  const [code, setCode] = useState(teamCode);
+  const [gone, setGone] = useState(false);
+  // The script gives it back when Safari has erased it.
+  useEffect(() => {
+    const again = () => setCode(teamCode());
+    document.addEventListener(SCRIPT_SAYS, again);
+    return () => document.removeEventListener(SCRIPT_SAYS, again);
+  }, []);
+  const forget = () => {
+    save(COPY_KEY, null);
+    setCode('');
+  };
+  useEffect(() => {
+    let here = true;
+    if (code)
+      void askCode(code).then((said) => {
+        if (!here || said !== 'wrong') return;
+        forget();
+        setGone(true);
+      });
+    return () => void (here = false);
+  }, [code]);
+  return {
+    code,
+    gone,
+    open(right: string) {
+      save(LEFT_KEY, false);
+      save(COPY_KEY, { code: right, hallsOff: false, auto: {} });
+      setCode(right);
+      setGone(false);
+      tellScript();
+    },
+    close() {
+      save(LEFT_KEY, true);
+      forget();
+      tellScript();
+    },
+  };
+}
+
+function CodeForm({ gone, onRight }: { gone: boolean; onRight(code: string): void }) {
+  const { t } = useApp();
+  const [typed, setTyped] = useState('');
+  const [said, say] = useState<Said | 'asked' | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const why = said === 'wrong' || said === 'wait' || said === 'down' ? (`dv.${said}` as const) : gone && !typed ? 'dv.gone' : null;
+  const onSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (said === 'asked') return;
+    say('asked');
+    const code = devCodeOf(typed.replace(/\s+/g, ''));
+    const answer = await askCode(code);
+    if (answer === 'ok') return onRight(code);
+    say(answer);
+    input.current?.focus();
+  };
+  return (
+    <form className="alcard" onSubmit={(e) => void onSubmit(e)}>
+      <p>{t('dv.only')}</p>
+      <div className="field">
+        <label className="field__l" htmlFor="phone-code">
+          {t('dv.code')}
+        </label>
+        <input
+          ref={input}
+          id="phone-code"
+          type="text"
+          autoComplete="off"
+          autoCapitalize="characters"
+          spellCheck={false}
+          required
+          dir="ltr"
+          value={typed}
+          onChange={(e) => {
+            setTyped(e.target.value);
+            if (said !== 'asked') say(null);
+          }}
+          aria-invalid={why === 'dv.wrong' || undefined}
+          aria-describedby={why ? 'phone-why' : undefined}
+        />
+        {why && (
+          <p className="fielderr" id="phone-why" role="alert">
+            {t(why)}
+          </p>
+        )}
+      </div>
+      <button type="submit" className="btn btn--pri btn--block" aria-busy={said === 'asked' || undefined}>
+        {t('dv.open')}
+      </button>
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------- the script
+
+/** The version of the script at work in this page; null without it. */
+function useScript(): string | null {
+  const [version, setVersion] = useState(() => document.documentElement.getAttribute(SCRIPT_MARK));
+  useEffect(() => {
+    const look = () => setVersion(document.documentElement.getAttribute(SCRIPT_MARK));
+    look();
+    document.addEventListener(SCRIPT_SAYS, look);
+    return () => document.removeEventListener(SCRIPT_SAYS, look);
+  }, []);
+  return version;
+}
+
+function Script() {
+  const { t } = useApp();
+  const version = useScript();
+  // Back from the script's own page: it runs in this one once it is opened anew.
+  const went = useRef(false);
+  useEffect(() => {
+    const back = () => {
+      if (went.current && !document.hidden) window.location.reload();
+    };
+    document.addEventListener('visibilitychange', back);
+    window.addEventListener('pageshow', back);
+    return () => {
+      document.removeEventListener('visibilitychange', back);
+      window.removeEventListener('pageshow', back);
+    };
+  }, []);
+  const open = (
+    <a className="btn btn--pri btn--sm" href={`/${PHONE_SCRIPT}`} target="_blank" rel="noopener" onClick={() => void (went.current = true)}>
+      {t('ip.script')}
+      <Icon name="ext" size={16} />
+    </a>
+  );
+  if (version) {
+    const old = version !== PHONE_VERSION;
+    return (
+      <section className={cx('alcard iph__script', !old && 'is-on')} aria-labelledby="phone-script">
+        <h2 className="alcard__t" id="phone-script">
+          {!old && <Icon name="check" size={20} />}
+          {t(old ? 'ip.old' : 'ip.ready')}
+        </h2>
+        {old ? (
+          <>
+            <p>{t('ip.newD')}</p>
+            {open}
+          </>
+        ) : (
+          <p className="alcard__sub">{t('ip.version', { v: version })}</p>
+        )}
+      </section>
+    );
+  }
+  if (!onPhone())
+    return (
+      <section className="alcard">
+        <p>{t('ip.pc')}</p>
+        <p className="iph__at" dir="ltr">
+          {window.location.host}/#iphone
+        </p>
+      </section>
+    );
+  return (
+    <section className="alcard" aria-labelledby="phone-script">
+      <div>
+        <h2 className="alcard__t" id="phone-script">
+          {t('ip.install')}
+        </h2>
+        <p className="alcard__sub">{t('ip.ios')}</p>
+      </div>
+      <ol className="iph__steps">
+        <li>
+          <p>{t('ip.s1')}</p>
+          <a className="btn btn--line btn--sm" href={APP} target="_blank" rel="noopener noreferrer">
+            {t('ip.store')}
+            <Icon name="ext" size={16} />
+          </a>
+        </li>
+        <li>
+          <p>{t('ip.s2')}</p>
+        </li>
+        <li>
+          <p>{t('ip.s3')}</p>
+          {open}
+        </li>
+        <li>
+          <p>{t('ip.s4')}</p>
+        </li>
+      </ol>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- the lists to open
+
+/** As many sales to come are named at each house. */
+const NEXT = 4;
+
+function Lists() {
+  const { t, f } = useApp();
+  const coming = calendarSales(Date.now());
+  const sales = (house: 'cp' | 'aq') => {
+    const next = coming.filter((s) => s.house === house).slice(0, NEXT);
+    if (!next.length) return <p>{t('ip.noSale')}</p>;
+    return (
+      <ul>
+        {next.map((s) => (
+          <li key={s.key} className={cx(!s.cars && 'is-none')}>
+            {t('ip.sale', { day: f.day(noonOf(s.id)), n: s.cars })}
+          </li>
+        ))}
+      </ul>
+    );
+  };
+  const plc = CARS.filter((c) => c.house === 'pl' && c.endsAt > Date.now()).length;
+  return (
+    <section className="alcard" aria-labelledby="phone-lists">
+      <div>
+        <h2 className="alcard__t" id="phone-lists">
+          {t('ip.lists')}
+        </h2>
+        <p className="alcard__sub">{t('ip.listsD')}</p>
+      </div>
+      <House name={t('h.cp')} at={CP_CARS}>
+        {sales('cp')}
+      </House>
+      <House name={t('h.aq')} at={AQ_CARS}>
+        {sales('aq')}
+        <a className="iph__cal" href={AQ_CALENDAR} target="_blank" rel="noopener noreferrer">
+          {t('ip.calendar')}
+          <Icon name="ext" size={14} />
+        </a>
+      </House>
+      <House name={t('h.pl')} at={PL_CARS}>
+        <p>{t('ip.onSite', { n: plc })}</p>
+      </House>
+    </section>
+  );
+}
+
+function House({ name, at, children }: { name: string; at: string; children: ReactNode }) {
+  const { t } = useApp();
+  return (
+    <div className="iph__house">
+      <h3>{name}</h3>
+      <a className="btn btn--pri btn--sm" href={at} target="_blank" rel="noopener noreferrer" aria-label={t('ip.openHouse', { house: name })}>
+        {t('ip.open')}
+        <Icon name="ext" size={16} />
+      </a>
+      {children}
+    </div>
+  );
+}

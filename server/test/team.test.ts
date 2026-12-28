@@ -1,4 +1,5 @@
-// What feeds the site is taken from the team only: those who have its code, which their extension sends besides the access code.
+// What feeds the site is taken from the team only: those who have its code, which their extension sends besides the access code, and the
+// iPhone's script by itself.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aqCarOf } from '../../collector/src/alqaryah.ts';
@@ -61,7 +62,7 @@ async function server(over: { devKey?: string; devFrom?: number; key?: string } 
   /** The status of the answer, and what it says. */
   const call = async (path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const access: Record<string, string> = over.key === '' ? {} : { 'X-Raynlens-Key': KEY };
-    const res = await fetch(`${at}${path}?${REPAIRS_PARAM}`, { headers: { ...access, ...headers }, ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }) });
+    const res = await fetch(`${at}${path}${path.includes('?') ? '&' : '?'}${REPAIRS_PARAM}`, { headers: { ...access, ...headers }, ...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }) });
     return [res.status, (await res.json()) as Record<string, unknown>] as const;
   };
   const day = (n: number) => new Date(now + 4 * HOUR + n * 24 * HOUR).toISOString().slice(0, 10);
@@ -104,8 +105,8 @@ test("with the team's code set, what feeds the site is taken with it only", asyn
     assert.deepEqual(await s.call('marhaba', { cars: ['12345'], sales: [] }, team), [400, { error: 'body' }]);
     assert.equal((await s.call('wanted', undefined, team))[0], 200);
     assert.deepEqual(await s.call('photo/pl-41012345678', 'x', team), [404, { error: 'not_found' }], 'the site has no such car');
-    // The access code is still asked for.
-    assert.deepEqual(await s.call('hall', s.said.hall, { ...team, 'X-Raynlens-Key': 'no' }), [401, { error: 'key' }]);
+    // By itself too: the iPhone's script has no access code.
+    assert.deepEqual(await s.call('hall', s.said.hall, { ...team, 'X-Raynlens-Key': 'no' }), heard(s));
   } finally {
     await s.close();
   }
@@ -220,9 +221,50 @@ test('the code typed in the extension is checked, so many times an hour at most'
   try {
     assert.deepEqual(await s.call('developer', undefined, { 'X-Raynlens-Dev': TEAM, ...from(1) }), [200, { ok: true }]);
     assert.deepEqual(await s.call('developer', undefined, { 'X-Raynlens-Dev': KEY, ...from(1) }), [403, { error: 'dev' }]);
-    assert.deepEqual(await s.call('developer', undefined, { 'X-Raynlens-Dev': TEAM, 'X-Raynlens-Key': 'no', ...from(1) }), [401, { error: 'key' }]);
+    assert.deepEqual(await s.call('developer', undefined, { 'X-Raynlens-Dev': TEAM, 'X-Raynlens-Key': 'no', ...from(1) }), [200, { ok: true }]);
     const seen = await Promise.all(Array.from({ length: 121 }, () => s.call('developer', undefined, { 'X-Raynlens-Dev': TEAM, ...from(2) })));
     assert.deepEqual([seen.filter(([status]) => status === 200).length, seen.filter(([status]) => status === 429).length], [120, 1]);
+  } finally {
+    await s.close();
+  }
+});
+
+test("without the access code, the team's opens the data; any other code does not, and is tried so many times an hour at most", async () => {
+  const s = await server({ devKey: TEAM });
+  const get = (path: string, dev?: string, n = 1) =>
+    s.call(path, undefined, { 'X-Raynlens-Key': '', 'X-Forwarded-For': `192.0.2.${n}`, ...(dev === undefined ? {} : { 'X-Raynlens-Dev': dev }) });
+  try {
+    for (const path of ['lots', 'sales', 'status', 'wanted']) assert.equal((await get(path, TEAM))[0], 200, path);
+    const from = Date.now();
+    // None, or an extension that has none and says so: told at once.
+    for (const none of [undefined, 'no']) assert.deepEqual(await get('lots', none), [401, { error: 'key' }]);
+    assert.ok(Date.now() - from < 700, 'without waiting');
+    assert.deepEqual(await get('lots', 'TEST-CODA'), [401, { error: 'key' }]);
+    assert.ok(Date.now() - from >= 790, 'a wrong code is answered late');
+    const seen = await Promise.all(Array.from({ length: 121 }, () => get('lots', 'TEST-CODA', 2)));
+    assert.deepEqual([401, 429].map((status) => seen.filter(([is]) => is === status).length), [120, 1]);
+    assert.equal((await get('lots', TEAM, 2))[0], 200, 'the right one is not counted');
+  } finally {
+    await s.close();
+  }
+});
+
+test('asked to be brief, the server names the cars, without a figure of theirs', async () => {
+  const s = await server({ devKey: TEAM });
+  const at = new Date(Date.now() + 24 * HOUR).toISOString();
+  const ask = async (body: unknown) => {
+    const [status, answer] = await s.call('estimate?brief', body, { 'X-Raynlens-Dev': TEAM, 'X-Raynlens-Key': '' });
+    assert.equal(status, 200);
+    return answer;
+  };
+  try {
+    // Al Qaryah's: one whose sale has its date, one without, which the site has nowhere to show.
+    const cars = [aqCar(900002, { sale: { at, place: 'ACA - Ind 2', own: true } }), aqCar(900003)];
+    assert.deepEqual(await ask({ cars }), { lots: [{ id: 900002 }, { id: 900003, undated: true }], site: [900002], photos: [] });
+    // PLC Auction's go by their name there.
+    assert.deepEqual(await ask({ house: 'pl', cars: [plCar()] }), { lots: [{ id: 41_012_345_678, ref: '41-12345678' }], site: [41_012_345_678], wants: [41_012_345_678] });
+    const cp = { lot: 70000001, name: '2020 EXAMPLE CAR', km: 50_000, category: 'Q', damage: [], bid: 1_000, at, page: true };
+    assert.deepEqual(await ask({ house: 'cp', cars: [cp] }), { lots: [{ id: 70000001 }], site: [70000001], wants: [70000001] });
   } finally {
     await s.close();
   }

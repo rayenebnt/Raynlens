@@ -125,6 +125,25 @@ test('its scripts, compressed and kept for good', async () => {
   assert.match(gunzipSync(res.body).toString(), /^console\.log/);
 });
 
+test("the iPhone's script, with the address it is asked at in the place of the made-up one", async () => {
+  const path = '/raynlens.user.js';
+  const text = (host: string, origin: string) => `// @match ${origin}/*\n// @connect ${host}\n// @connect elsewhere.example\nconst SITE = '${origin}/';\n`;
+  assert.equal((await raw(path)).status, 404, 'not built');
+  writeFileSync(join(site, 'raynlens.user.js'), text('raynlens.invalid', 'https://raynlens.invalid'));
+  // Behind the host's https proxy.
+  const there = { Host: 'cars.example', 'X-Forwarded-Proto': 'https' };
+  const res = await raw(path, 'GET', there);
+  assert.deepEqual([res.status, res.body.toString()], [200, text('cars.example', 'https://cars.example')]);
+  assert.match(String(res.headers['content-type']), /javascript/);
+  assert.equal(res.headers['cache-control'], 'no-store', 'a new version is seen at once');
+  const packed = await raw(path, 'GET', { ...there, 'Accept-Encoding': 'gzip' });
+  assert.deepEqual([packed.headers['content-encoding'], gunzipSync(packed.body).toString()], ['gzip', text('cars.example', 'https://cars.example')]);
+  // On one's own machine: its port belongs to the address, not to the host's name.
+  assert.equal((await raw(path, 'GET', { Host: '127.0.0.1:8787' })).body.toString(), text('127.0.0.1', 'http://127.0.0.1:8787'));
+  // What is no address is never written in it.
+  for (const Host of ['cars.example/x', "cars.example'", 'cars example', '[::1]', '-cars.example', 'cars.example:123456']) assert.equal((await raw(path, 'GET', { Host })).status, 404, Host);
+});
+
 test('nothing outside the site, nothing hidden, nothing but reading', async () => {
   for (const path of ['/../outside.txt', '/%2e%2e/outside.txt', '/assets/..%2f..%2foutside.txt', '/.secret', '/missing.js']) {
     assert.equal((await raw(path)).status, 404, path);
@@ -191,7 +210,11 @@ test('the details of a car: its lot whole, asked for without an address that nam
 test('the extension may read the data; other sites may not', async () => {
   const ext = 'chrome-extension://abcdefghijklmnopabcdefghijklmnop';
   assert.equal((await raw('/api/lots', 'GET', { Origin: ext })).headers['access-control-allow-origin'], ext);
-  assert.equal((await raw('/api/lots', 'GET', { Origin: 'https://elsewhere.example' })).headers['access-control-allow-origin'], undefined);
+  // The iPhone's script asks from the Safari app that runs it.
+  const safari = 'safari-web-extension://01234567-89AB-CDEF-0123-456789ABCDEF';
+  assert.equal((await raw('/api/lots', 'GET', { Origin: safari })).headers['access-control-allow-origin'], safari);
+  for (const other of ['https://elsewhere.example', `${safari}.elsewhere.example`, 'safari-web-extension://elsewhere.example', `https://${safari}`])
+    assert.equal((await raw('/api/lots', 'GET', { Origin: other })).headers['access-control-allow-origin'], undefined, other);
 });
 
 test('the live changes: a bid as it comes, a replay from a cursor, a reload when the cursor is lost', async () => {
