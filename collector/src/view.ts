@@ -4,7 +4,7 @@ import { AQ_HOUR, AQ_LIST, AQ_NAME } from './alqaryah.ts';
 import type { AqCar, AqDay } from './alqaryah.ts';
 import { carKey, notComparable, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
-import { CP_NAME, CP_PARTS, cpFeesOf, cpOverAt, cpPageOf, cpSaleId, isTotalled } from './copart.ts';
+import { CP_NAME, CP_PARTS, cpFeesOf, cpNameOf, cpOverAt, cpPageOf, cpSaleId, isTotalled } from './copart.ts';
 import type { CpCar } from './copart.ts';
 import { dubaiAt, dubaiDay, MH_NAME, MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver } from './marhaba.ts';
 import type { MhCar, MhSale } from './marhaba.ts';
@@ -1180,8 +1180,9 @@ export function cpLotView(
   now = new Date(),
   seen: SeenInHall = new Map(),
 ): Omit<SnapshotLot, 'photo'> | null {
-  const make = nameCase(c.make);
-  const model = nameCase(c.model);
+  const named = cpNameOf(c);
+  const make = nameCase(named.make);
+  const model = nameCase(named.model);
   const body = nameCase(c.body);
   const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
   if (!isCar({ body, title, make, model })) return null;

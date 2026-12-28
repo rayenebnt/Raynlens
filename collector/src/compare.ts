@@ -324,6 +324,7 @@ const SAME_CAR: Record<string, { key: string; from?: number }> = {
   'TOYOTA|YARISHATCHBACK': { key: 'TOYOTA|YARIS' },
   'NISSAN|SUNNYCLASSIC': { key: 'NISSAN|SUNNY' },
   'CHEVROLET|CRUIZE': { key: 'CHEVROLET|CRUZE' },
+  'CHEVROLET|SILVARADO': { key: 'CHEVROLET|SILVERADO' },
   // The only pickup Mitsubishi sells here, and the only electric SUV of its size at Mercedes.
   'MITSUBISHI|PICKUP': { key: 'MITSUBISHI|L200' },
   'MERCEDESBENZ|EQC': { key: 'MERCEDESBENZ|EQC400' },

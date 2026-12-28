@@ -81,6 +81,33 @@ const damageOf = (d: string) => d.replace(/\s+damages?$/i, '');
 /** "No Damage": said among the damage, as "None" is. */
 const UNHURT = /^(?:not|no|without)(?:\s+(?:visible|declared))?(?:\s+damaged?s?)?$/i;
 
+/**
+ * Copart keeps ten signs of a model's name ("LAND CRUIS"), and writes some makes in four letters, nearly always the first four ("TESL").
+ * The whole names, for those sold in the Emirates: without them such a car finds no other like it, or is taken for another one (a
+ * "MONTERO SP" is no Montero). A "RANGE ROVE" stays as it is: it may be any of the four Range Rovers, which sell at very different prices.
+ */
+const LONG_MODELS = [
+  'Bronco Sport', 'Continental', 'Cooper Clubman', 'Cooper Countryman', 'Corolla Cross', 'Eclipse Cross', 'Flying Spur', 'Grand Caravan',
+  'Grand Carnival', 'Grand Cherokee', 'Grand Highlander', 'Grand Starex', 'Grand Vitara', 'Grand Wagoneer', 'Granturismo', 'Innova Hycross',
+  'Land Cruiser', 'Montero Sport', 'Pajero Mini', 'Pajero Sport', 'Patrol Safari', 'Quattroporte', 'Rogue Sport', 'Town & Country',
+  'Trailblazer', 'Urban Cruiser', 'Xpander Cross', 'Yaris Cross',
+];
+const SHORT_MAKES = [
+  'Avatr', 'Bestune', 'Changan', 'Chery', 'Deepal', 'Dongfeng', 'Exeed', 'Forthing', 'Foton', 'Geely', 'Genesis', 'Great Wall', 'Haval',
+  'Ineos', 'Jaecoo', 'Jetour', 'Kaiyi', 'Lucid', 'Maxus', 'Omoda', 'Polestar', 'Rabdan', 'Range Rover', 'Rivian', 'Skywell', 'Soueast',
+  'Tesla', 'Xpeng', 'Zeekr',
+];
+const WHOLE_MODEL = new Map(LONG_MODELS.map((m) => [m.slice(0, 10).trimEnd().toUpperCase(), m]));
+const WHOLE_MAKE = new Map([['HNGQ', 'Hongqi'], ...SHORT_MAKES.map((m): [string, string] => [m.slice(0, 4).toUpperCase(), m])]);
+
+/** The make and the model of one of its cars, whole; the model does not say the make again ("RABD RABDAN ONE"). */
+export function cpNameOf(c: Pick<CpCar, 'make' | 'model'>): { make: string; model: string } {
+  const make = WHOLE_MAKE.get(c.make.toUpperCase()) ?? c.make;
+  const model = WHOLE_MODEL.get(c.model.toUpperCase()) ?? c.model;
+  const again = make !== c.make && model.toUpperCase().startsWith(`${make.toUpperCase()} `);
+  return { make, model: again ? model.slice(make.length + 1) : model };
+}
+
 /** One car the extension sent; null when it is not one, or not of the Emirates: its category says so. */
 export function cpCarOf(v: unknown, now: number): CpSent | null {
   if (!v || typeof v !== 'object') return null;

@@ -206,6 +206,39 @@ test('a used car: valued and priced as at the other houses', () => {
   assert.ok(view(used({ delivered: true })).conditions.some((c) => /company recovery/i.test(c)));
 });
 
+test('a name it cuts is given whole, and the car valued as the one it is', () => {
+  const ads = (make: string, model: string, price: number) => [1, 2, 3, 4, 5, 6].map((i) => listing(i, { id: `${model}${i}`, make, model, year: 2021, price: price + i * 100 }));
+  const market = indexListings(
+    [
+      ...ads('TOYOTA', 'LAND CRUISER', 200_000),
+      ...ads('MITSUBISHI', 'PAJERO', 60_000),
+      ...ads('MITSUBISHI', 'MONTERO SPORT', 40_000),
+      ...ads('LAND ROVER', 'RANGE ROVER', 300_000),
+      ...ads('LAND ROVER', 'RANGE ROVER SPORT', 150_000),
+      ...ads('TESLA', 'MODEL Y', 100_000),
+    ],
+    null,
+    new Date(NOW),
+  );
+  const its = (name: string) => {
+    const { make, model, title, resale } = cpLotView(used({ name }), market, book, new Date(NOW))!;
+    return [make, model, title, resale.value && Math.round(resale.value / 10_000)];
+  };
+  // Ten signs of the model, and no more.
+  assert.deepEqual(its('2021 TOYOTA LAND CRUIS'), ['Toyota', 'Land Cruiser', '2021 Toyota Land Cruiser', 20]);
+  assert.deepEqual(its('2021 MITSUBISHI PAJERO'), ['Mitsubishi', 'Pajero', '2021 Mitsubishi Pajero', 6]);
+  for (const name of ['2021 MITSUBISHI MONTERO SP', '2021 MITSUBISHI PAJERO SPO']) assert.equal(its(name)[3], 4, `${name}: the Montero Sport is no Pajero`);
+  // Four letters of some makes, and the model that says the make again.
+  assert.deepEqual(its('2021 TESL MODEL Y'), ['Tesla', 'Model Y', '2021 Tesla Model Y', 10]);
+  assert.deepEqual(its('2021 RANG SPORT').slice(3), [15]);
+  assert.deepEqual(
+    ['2021 HNGQ H5', '2021 GREA WINGLE', '2021 rabd rabdan one', '2021 JEEP GRAND CHER', '2021 FORD EXPEDITION'].map((name) => its(name)[2]),
+    ['2021 Hongqi H5', '2021 Great Wall Wingle', '2021 Rabdan One', '2021 Jeep Grand Cherokee', '2021 Ford Expedition'],
+  );
+  // Any of the four Range Rovers: no value rather than another car's.
+  assert.deepEqual(its('2021 LAND ROVER RANGE ROVE').slice(1), ['Range Rove', '2021 Land Rover Range Rove', null]);
+});
+
 test('a car sold as a total loss: half of its value goes into its repairs, and nothing of it is sure', () => {
   assert.deepEqual([isTotalled(car()), isTotalled(row()), isTotalled(used()), isTotalled(car({ note: 'COURT-BANK VEHICLE' }))], [true, true, false, false]);
   const l = view(car());
