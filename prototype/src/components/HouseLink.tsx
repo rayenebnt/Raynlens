@@ -7,7 +7,7 @@ import { PL_CARS } from '../extension/pl';
 import { cx, useApp } from '../lib/app';
 import type { Car, House } from '../lib/data';
 import { usePageOf } from '../lib/details';
-import { houseShort, listOnly } from '../lib/house';
+import { houseShort, inHall, listOnly } from '../lib/house';
 import { Icon } from './bits';
 
 // The way from a car followed live to where it is really sold: its own page on its house's site. Online, the bids are made
@@ -18,7 +18,7 @@ import { Icon } from './bits';
 export const HOUSE_CARS: Record<House, string> = { ea: EA_MOTORS, mh: MH_CARS, aw: AW_CARS, aq: AQ_CARS, pl: PL_CARS, cp: CP_CARS };
 
 /** What the way to a car's page says: the auction itself online, its listing for a car of a hall, else its house's cars. */
-const wordsOf = (c: Pick<Car, 'house' | 'url' | 'hall'>) => (listOnly(c) ? 'h.listOn' : c.hall ? 'h.seeOn' : 'h.bidOn');
+const wordsOf = (c: Pick<Car, 'house' | 'url'>) => (listOnly(c) ? 'h.listOn' : inHall(c.house) ? 'h.seeOn' : 'h.bidOn');
 
 interface Props {
   car: Car;

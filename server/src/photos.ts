@@ -4,9 +4,10 @@
 // view, never a photo of its VIN, as the prototype's snapshot does (eaPhotos). Marhaba's photos are named mh-<car>-<hash>.jpg;
 // until a car's photos come, Marhaba shows a red "Coming Soon" card, which is no photo of the car: it is not served, and
 // a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg, Al Qaryah's
-// aq-<lot>-<hash>.jpg; one that is no JPEG or PNG photo is not served either, and a file <name>.none says so. PLC Auction's are
-// not asked of it: the extension of someone of the team sends a small copy of those the page shows (keepPl), named
-// pl-<car>-<hash>.jpg, the hash that of the photo itself. The photo a hall's live room shows of the car on its block, for a car
+// aq-<lot>-<hash>.jpg; one that is no JPEG or PNG photo is not served either, and a file <name>.none says so. PLC Auction's and
+// Copart's are not asked of them: the extension of someone of the team sends a small copy of those the page shows (keepSent),
+// named pl-<car>-<hash>.jpg and cp-<lot>-<hash>.jpg, the hash that of the photo itself; one smaller than the site shows them, as in
+// Copart's lists, <house>-<car>-s<hash>.jpg, until a larger one comes. The photo a hall's live room shows of the car on its block, for a car
 // the site does not have, is kept under no car's number: mh-0-<hash>.jpg, aq-0-<hash>.jpg (spotOfHall). The photos of the cars the
 // site no longer shows are removed after a few days (sweep).
 import { createHash } from 'node:crypto';
@@ -17,7 +18,7 @@ import { aqPhotoIn } from '../../collector/src/alqaryah.ts';
 import { getBytes, Refused } from '../../collector/src/http.ts';
 import { mhPhotoIn } from '../../collector/src/marhaba.ts';
 import { photoAt } from '../../collector/src/normalize.ts';
-import { aqPhotoName, awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName } from '../../collector/src/sheets.ts';
+import { aqPhotoName, awPhotoName, eaPhotos, fitFrom, fitJpeg, isComingSoon, mhPhotoName, PHOTO_W } from '../../collector/src/sheets.ts';
 import type { PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AwShownCar, LotRow } from '../../collector/src/store.ts';
 import { detailOf } from '../../collector/src/view.ts';
@@ -31,13 +32,19 @@ const RETRY_AFTER_MS = 10 * 60_000;
 /** After a refusal (401/403), no photo is asked of that house for this long: we never try to get around it. */
 const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
 
-const NAME = /^(?:(mh|aw|aq|pl)-)?(\d+)-[0-9a-f]{10}\.jpg$/;
+const NAME = /^(?:(mh|aw|aq|pl|cp)-)?(\d+)-(s?)[0-9a-f]{10}\.jpg$/;
 const houseOf = (name: string) => (NAME.exec(name)?.[1] ?? 'ea') as House;
+/** The houses whose cars' photos the extension sends. */
+export type SentHouse = 'pl' | 'cp';
+const isSent = (name: string) => ['pl', 'cp'].includes(houseOf(name));
+/** The car a photo is of, as its lot is named on the site: "cp-12345678". */
+const carOf = (name: string) => `${houseOf(name)}-${NAME.exec(name)?.[2]}`;
+const isSmall = (name: string | undefined) => !!name && NAME.exec(name)?.[3] === 's';
 const DAY_MS = 86_400_000;
 /**
  * How long a photo stays once the site no longer shows its car (sweep). One asked for later (a purchase keeps its car's photo)
- * is downloaded again, as long as its house has it. PLC Auction's cannot be, and the notes that a car has no photo take no room:
- * they stay longer.
+ * is downloaded again, as long as its house has it. Those the extension sent cannot be, and the notes that a car has no photo take
+ * no room: they stay longer.
  */
 const GONE_KEPT_MS = 3 * DAY_MS;
 const SENT_KEPT_MS = 60 * DAY_MS;
@@ -92,8 +99,17 @@ export function createPhotos(
     pl: { imageOf: () => null, nameOf },
     cp: { imageOf: () => null, nameOf },
   };
-  /** The photos of PLC Auction's cars the extension sent, by the car's number on the site. */
-  const sent = new Map(readdirSync(dir).flatMap((f) => (houseOf(f) === 'pl' ? [[Number(NAME.exec(f)![2]), f] as const] : [])));
+  /** The photos the extension sent, by the car's name on the site; the large one of a car that has two. */
+  const sent = new Map(
+    readdirSync(dir)
+      .filter(isSent)
+      .sort((a, b) => Number(isSmall(b)) - Number(isSmall(a)))
+      .map((f) => [carOf(f), f] as const),
+  );
+  const spotOfSent = (house: SentHouse, id: number): PhotoSpot | null => {
+    const name = sent.get(`${house}-${id}`);
+    return name ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
+  };
   /** The Marhaba photos found to be the "Coming Soon" card. */
   const soon = new Set(readdirSync(dir).flatMap((f) => (f.endsWith('.jpg.soon') ? [f.slice(0, -'.soon'.length)] : [])));
   /** The photos of Al Wataneya and Al Qaryah that are no photo to show: their vehicle has none. The note beside one says what
@@ -217,27 +233,34 @@ export function createPhotos(
       return { sheet: `photos/lot/${name}`, x: 0, y: 0 };
     },
 
-    /** Where the site finds the photo of a car of PLC Auction, or null when none was sent. */
-    spotOfPl(id: number): PhotoSpot | null {
-      const name = sent.get(id);
-      return name ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
-    },
+    /** Where the site finds the photo of a car of PLC Auction, or of Copart; null when none was sent. */
+    spotOfPl: (id: number): PhotoSpot | null => spotOfSent('pl', id),
+    spotOfCp: (lot: number): PhotoSpot | null => spotOfSent('cp', lot),
 
-    /** Keeps the photo of a car of PLC Auction the extension sent: the first one stays. False when it is no JPEG photo. */
-    keepPl(id: number, data: Uint8Array): boolean {
-      if (sent.has(id)) return true;
+    /** The photo kept of a car is a small one: a larger one takes its place. */
+    small: (house: SentHouse, id: number): boolean => isSmall(sent.get(`${house}-${id}`)),
+
+    /** Keeps the photo of a car of PLC Auction or of Copart the extension sent: the first one stays, unless it was a small one and
+     *  this one is not. False when it is no JPEG photo. */
+    keepSent(house: SentHouse, id: number, data: Uint8Array): boolean {
+      const car = `${house}-${id}`;
+      const had = sent.get(car);
+      if (had && !isSmall(had)) return true;
       if (!isJpeg(data)) return false;
-      let fit: Uint8Array;
+      let fit: ReturnType<typeof fitFrom>;
       try {
-        fit = fitJpeg(data, SENT_MP);
+        fit = fitFrom(data, SENT_MP);
       } catch {
         return false;
       }
-      const name = `pl-${id}-${hashOf(fit)}.jpg`;
+      const small = fit.width < PHOTO_W;
+      if (had && small) return true;
+      const name = `${car}-${small ? 's' : ''}${hashOf(fit.data)}.jpg`;
       const file = join(dir, name);
-      writeFileSync(`${file}.part`, fit);
+      writeFileSync(`${file}.part`, fit.data);
       renameSync(`${file}.part`, file);
-      sent.set(id, name);
+      sent.set(car, name);
+      if (had) rmSync(join(dir, had), { force: true });
       counts.sent += 1;
       return true;
     },
@@ -293,13 +316,13 @@ export function createPhotos(
         const file = join(dir, f);
         try {
           const info = await stat(file);
-          const stays = note === '.part' ? HALF_KEPT_MS : note || houseOf(name) === 'pl' ? SENT_KEPT_MS : short ? 0 : GONE_KEPT_MS;
+          const stays = note === '.part' ? HALF_KEPT_MS : note || isSent(name) ? SENT_KEPT_MS : short ? 0 : GONE_KEPT_MS;
           if (!note && seen.has(name)) await utimes(file, now / 1000, now / 1000);
           else if (now - info.mtimeMs > stays && !loading.has(name)) {
             await rm(file, { force: true });
             if (note === '.soon') soon.delete(name);
             else if (note === '.none') none.delete(name);
-            else if (!note && houseOf(name) === 'pl') sent.delete(Number(NAME.exec(name)![2]));
+            else if (!note && sent.get(carOf(name)) === name) sent.delete(carOf(name));
             res.removed += 1;
             continue;
           }

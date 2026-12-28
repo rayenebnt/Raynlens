@@ -7,12 +7,15 @@ import { after, before, test } from 'node:test';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { aqCarOf } from '../../collector/src/alqaryah.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
+import { GRID_H, GRID_W } from '../../collector/src/sheets.ts';
+import { carLike, painted } from '../../collector/test/pictures.ts';
 import { fromListItem } from '../../collector/src/normalize.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { RawListItem } from '../../collector/src/types.ts';
 import { createFeed } from '../src/feed.ts';
 import { createHalls } from '../src/halls.ts';
 import { lightOf, unpack, type LightSnapshot, type PackedLots } from '../../prototype/src/lib/light.ts';
+import { HOUSES_PARAM } from '../../prototype/src/lib/lot.ts';
 import { REPAIRS_PARAM } from '../../prototype/src/lib/repair-ops.ts';
 import { createPhotos } from '../src/photos.ts';
 import { createWeb } from '../src/web.ts';
@@ -145,8 +148,8 @@ test('the lots, with the cursor to follow them, and not sent again when unchange
 });
 
 test('for the site, the lots light: the same cars, without what their own pages show', async () => {
-  const snap = (await (await fetch(`${base}/api/lots?${REPAIRS_PARAM}`)).json()) as ReturnType<typeof feed.snapshot>;
-  const res = await fetch(`${base}/api/lots?light=1&${REPAIRS_PARAM}`);
+  const snap = (await (await fetch(`${base}/api/lots?${REPAIRS_PARAM}&${HOUSES_PARAM}`)).json()) as ReturnType<typeof feed.snapshot>;
+  const res = await fetch(`${base}/api/lots?light=1&${REPAIRS_PARAM}&${HOUSES_PARAM}`);
   const light = (await res.json()) as LightSnapshot;
   assert.deepEqual(unpack(light.lots), JSON.parse(JSON.stringify(snap.lots.map(lightOf))));
   // The rest as it was, but the repair prices, which the method page asks for. (Nothing read yet: the date is that of the answer.)
@@ -155,8 +158,8 @@ test('for the site, the lots light: the same cars, without what their own pages 
   // Its own copy in the browser, not that of the whole lots.
   const etag = res.headers.get('etag')!;
   assert.match(etag, /^"light-/);
-  assert.equal((await raw(`/api/lots?light=1&${REPAIRS_PARAM}`, 'GET', { 'If-None-Match': etag })).status, 304);
-  assert.equal((await raw(`/api/lots?${REPAIRS_PARAM}`, 'GET', { 'If-None-Match': etag })).status, 200);
+  assert.equal((await raw(`/api/lots?light=1&${REPAIRS_PARAM}&${HOUSES_PARAM}`, 'GET', { 'If-None-Match': etag })).status, 304);
+  assert.equal((await raw(`/api/lots?${REPAIRS_PARAM}&${HOUSES_PARAM}`, 'GET', { 'If-None-Match': etag })).status, 200);
   assert.deepEqual(await (await fetch(`${base}/api/repair-prices?${REPAIRS_PARAM}`)).json(), JSON.parse(JSON.stringify(repairPrices)));
 });
 
@@ -217,8 +220,8 @@ test('the live changes for the site: its lots light; for the extension, whole', 
   feed.refresh();
   const lotsIn = (text: string) => JSON.parse(/event: lots\ndata: (.+)/.exec(text)![1]!) as { lots: unknown; drop: unknown[] };
   const has = (t: string) => /event: lots\ndata: .+\n/.test(t);
-  const whole = lotsIn(await events(`/api/live?since=${cursor}&${REPAIRS_PARAM}`, has));
-  const light = lotsIn(await events(`/api/live?since=${cursor}&light=1&${REPAIRS_PARAM}`, has));
+  const whole = lotsIn(await events(`/api/live?since=${cursor}&${REPAIRS_PARAM}&${HOUSES_PARAM}`, has));
+  const light = lotsIn(await events(`/api/live?since=${cursor}&light=1&${REPAIRS_PARAM}&${HOUSES_PARAM}`, has));
   const changed = feed.lot('2')!;
   assert.ok((whole.lots as { id: number }[]).some((l) => l.id === 2 && JSON.stringify(l) === JSON.stringify(changed)));
   assert.deepEqual(unpack(light.lots as PackedLots).find((l) => l.id === 2), JSON.parse(JSON.stringify(lightOf(changed))));
@@ -311,10 +314,10 @@ test("PLC Auction's cars, read by the extension: those of the Emirates estimated
   assert.deepEqual([feed.state(), feed.snapshot().plc], [before, undefined]);
   for (const body of ['{"house":"pl"}', '{"house":"pl","cars":[]}', JSON.stringify({ house: 'pl', cars: Array.from({ length: 151 }, () => plCar()) })])
     assert.equal((await ask(body)).status, 400);
-  assert.deepEqual(await (await ask('{"house":"pl","cars":[{"ref":"x"}]}')).json(), { lots: [] });
+  assert.deepEqual(await (await ask('{"house":"pl","cars":[{"ref":"x"}]}')).json(), { lots: [], site: [] });
   // Al Qaryah's cars have no house in their request: one of theirs is none of PLC Auction's, and the other way round.
-  assert.deepEqual(await (await ask(JSON.stringify({ house: 'pl', cars: [aqCar(1)] }))).json(), { lots: [] });
-  assert.deepEqual(await (await ask(JSON.stringify({ cars: [plCar()] }))).json(), { lots: [] });
+  assert.deepEqual(await (await ask(JSON.stringify({ house: 'pl', cars: [aqCar(1)] }))).json(), { lots: [], site: [] });
+  assert.deepEqual(await (await ask(JSON.stringify({ cars: [plCar()] }))).json(), { lots: [], site: [] });
 });
 
 /** A car of Copart as the extension sends it: one of a Monday sale. */
@@ -347,13 +350,13 @@ test("Copart's cars, read by the extension: those of the Emirates estimated as l
     ['cp', 12345678, 4_000, 50_000, 'open', null, ['totalled']],
     ['cp', 70000002, null, 50_000, 'open', null, ['accident']],
   ]);
-  assert.deepEqual([rest, feed.state(), feed.snapshot().lots.some((l) => l.house === 'cp')], [{}, before, false]);
+  assert.deepEqual([rest, feed.state(), feed.snapshot().lots.some((l) => l.house === 'cp')], [{ site: [] }, before, false]);
   for (const body of ['{"house":"cp"}', '{"house":"cp","cars":[]}', JSON.stringify({ house: 'cp', cars: Array.from({ length: 151 }, () => cpCar()) })])
     assert.equal((await ask(body)).status, 400);
-  assert.deepEqual(await (await ask('{"house":"cp","cars":[{"lot":"x"}]}')).json(), { lots: [] });
+  assert.deepEqual(await (await ask('{"house":"cp","cars":[{"lot":"x"}]}')).json(), { lots: [], site: [] });
   // A car of another house is none of Copart's, and the other way round.
-  assert.deepEqual(await (await ask(JSON.stringify({ house: 'cp', cars: [aqCar(1), plCar()] }))).json(), { lots: [] });
-  assert.deepEqual(await (await ask(JSON.stringify({ house: 'pl', cars: [cpCar()] }))).json(), { lots: [] });
+  assert.deepEqual(await (await ask(JSON.stringify({ house: 'cp', cars: [aqCar(1), plCar()] }))).json(), { lots: [], site: [] });
+  assert.deepEqual(await (await ask(JSON.stringify({ house: 'pl', cars: [cpCar()] }))).json(), { lots: [], site: [] });
 });
 
 test('an estimate asks for cars, a page of them at most', async () => {
@@ -361,7 +364,7 @@ test('an estimate asks for cars, a page of them at most', async () => {
     const res = await ask(body);
     assert.deepEqual([res.status, await res.json()], [400, { error: 'body' }], body.slice(0, 20));
   }
-  assert.deepEqual(await (await ask('{"cars":[{"lot":"x"}]}')).json(), { lots: [] }, 'what is no car is left out');
+  assert.deepEqual(await (await ask('{"cars":[{"lot":"x"}]}')).json(), { lots: [], site: [] }, 'what is no car is left out');
   const big = await ask(JSON.stringify({ cars: [aqCar(1)], more: 'x'.repeat(210_000) }));
   assert.deepEqual([big.status, await big.json()], [413, { error: 'too_large' }]);
   // Without the accounts, reading is all the other addresses take, and this one has nothing to read.
@@ -375,7 +378,7 @@ test('an estimate asks for cars, a page of them at most', async () => {
 test("with the site's access code, the cars the extension reads are kept, and join the site's", async () => {
   const own = openStore(':memory:');
   const photoOf = (c: { lot: number; photo: string | null }) => (c.photo && !c.photo.includes('/13/') ? { sheet: `photos/lot/aq-${c.lot}.jpg`, x: 0, y: 0 } : null);
-  const sale = createFeed(own, () => null, undefined, undefined, undefined, photoOf, photos.spotOfPl);
+  const sale = createFeed(own, () => null, undefined, undefined, undefined, photoOf, photos.spotOfPl, photos.spotOfCp);
   const said: string[] = [];
   const locked = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, siteDir: site, log: (m) => said.push(m), status: () => ({ ok: true }) });
   const at = await locked.listen(0, '127.0.0.1');
@@ -418,10 +421,11 @@ test("with the site's access code, the cars the extension reads are kept, and jo
 
     // The extension then sends it a small copy of the photo its visitor sees: with the code only, and for a car of the site.
     const code = { 'X-Raynlens-Key': 'K7QM-2XPF' };
-    const send = (car: string, body: Uint8Array | string = new Uint8Array(JPEG), headers: Record<string, string> = code) =>
+    const shot = painted(carLike(GRID_W * GRID_H));
+    const send = (car: string, body: Uint8Array | string = shot, headers: Record<string, string> = code) =>
       fetch(`${there}/api/photo/${car}`, { method: 'POST', body, headers: { 'Content-Type': 'image/jpeg', ...headers } });
     assert.equal((await send('pl-41012345678', undefined, {})).status, 401);
-    for (const car of ['pl-41012345679', 'aq-701', '1', 'pl-', 'pl-41012345678.jpg']) assert.equal((await send(car)).status, 404, car);
+    for (const car of ['pl-41012345679', 'cp-41012345678', 'aq-701', '1', 'pl-', 'pl-41012345678.jpg']) assert.equal((await send(car)).status, 404, car);
     assert.equal((await send('pl-41012345678', new Uint8Array(200_001))).status, 413);
     assert.equal((await send('pl-41012345678', '<svg xmlns="http://www.w3.org/2000/svg"/>')).status, 415);
     const lotOf = () => sale.lot('pl-41012345678')!;
@@ -438,6 +442,26 @@ test("with the site's access code, the cars the extension reads are kept, and jo
     quiet();
     const again = await ask(JSON.stringify({ house: 'pl', cars: [plCar()] }), code, there);
     assert.deepEqual(((await again.json()) as { wants: number[] }).wants, []);
+
+    // Copart's: the small photo of its lists is taken, then the larger one of the car's own page.
+    const wants = async (...rows: unknown[]) => ((await (await ask(JSON.stringify({ house: 'cp', cars: rows }), code, there)).json()) as { wants: number[] }).wants;
+    const [page, row] = [cpCar({ vin: 'SECRET-VIN' }), cpCar({ note: null, page: false })];
+    assert.equal((await ask(JSON.stringify({ house: 'cp', cars: [page] }), {}, there)).status, 401);
+    assert.equal(own.lastCpSeenAt(), null, 'without the code, nothing is kept');
+    assert.deepEqual(await wants(row, cpCar({ lot: 70000001, at: null })), [12345678], 'one whose sale is not known is not on the site');
+    const car = () => sale.lot('cp-12345678')!;
+    assert.deepEqual([car().photo, sale.lot('cp-70000001')], [null, undefined]);
+    assert.equal((await send('cp-12345678', new Uint8Array(JPEG))).status, 200);
+    const little = car().photo!.sheet;
+    assert.match(little, /^photos\/lot\/cp-12345678-s[0-9a-f]{10}\.jpg$/);
+    assert.deepEqual([await wants(row), await wants(page)], [[], [12345678]]);
+    assert.equal((await send('cp-12345678')).status, 200);
+    assert.notEqual(car().photo!.sheet, little);
+    assert.deepEqual([await wants(page), (await fetch(`${there}/${car().photo!.sheet}`)).status, (await fetch(`${there}/${little}`)).status], [[], 200, 404]);
+    const last = await (await fetch(`${there}/api/lots?${REPAIRS_PARAM}&${HOUSES_PARAM}`, { headers: code })).text();
+    assert.doesNotMatch(last, /SECRET/);
+    const all = JSON.parse(last) as ReturnType<typeof sale.snapshot>;
+    assert.deepEqual([all.lots.filter((l) => l.house === 'cp').map((l) => l.id), all.copart?.cars, all.copart?.sales.length], [[12345678], 1, 1]);
   } finally {
     await locked.close();
     own.close();

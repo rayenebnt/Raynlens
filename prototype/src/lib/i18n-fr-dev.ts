@@ -10,7 +10,7 @@ export const FR_DV: Record<DvKey, string> = {
   'dv.wait': "Trop d'essais. Réessayez dans une heure.",
   'dv.down': 'Raynlens ne répond pas. Réessayez dans un instant.',
   'dv.gone': "Ce code n'est plus valable. Entrez le nouveau.",
-  'dv.d': "Les pages que vous ouvrez nourrissent le site, pour tout le monde : les voitures d'Al Qaryah et de PLC Auction, et ce qui suit.",
+  'dv.d': "Les pages que vous ouvrez nourrissent le site, pour tout le monde : les voitures d'Al Qaryah, de PLC Auction et de Copart, et ce qui suit.",
   'dv.hall': "Envoyer les ventes en salle que j'ouvre",
   'dv.hallD': 'Al Qaryah : la salle est suivie tant que sa page reste ouverte. Marhaba : le site suit seul, toutes les 10 secondes ; avec la page ouverte, à la seconde.',
   'dv.rooms': 'Salles suivies : {rooms}',

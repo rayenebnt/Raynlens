@@ -4,6 +4,7 @@ import { HOUSES, houseName, houseShort } from '../lib/house';
 import {
   AQ_RULES,
   AW_RULES,
+  CP_RULES,
   EA_RULES,
   GUIDE_READ,
   GUIDE_SEARCHED,
@@ -75,7 +76,7 @@ export function GuidePage({ house: start }: { house?: House }) {
                   <span className="sr">{t('gd.step', { n: i + 1 })}: </span>
                   {t(`gd.${key}.t`)}
                 </h2>
-                <p className="gdstep__d">{textOf(key, t, f)}</p>
+                <p className="gdstep__d">{textOf(key, house, t, f)}</p>
                 <div className="gdstep__h">
                   <p className="gdstep__at">
                     <HouseMark house={house} said={false} />
@@ -110,8 +111,9 @@ export function GuidePage({ house: start }: { house?: House }) {
   );
 }
 
-/** What a step says for every house. */
-function textOf(step: GuideStep, t: T, f: Fmt): string {
+/** What a step says for every house; Copart alone charges its members. */
+function textOf(step: GuideStep, house: House, t: T, f: Fmt): string {
+  if (step === 'account' && house === 'cp') return t('gd.account.dCp');
   if (step === 'pay') return t('gd.pay.d', { vat: f.share(GUIDE_VAT) });
   if (step === 'collect') return t('gd.collect.d', { aed: f.aed(GUIDE_TRANSFER) });
   return t(`gd.${step}.d`);
@@ -139,6 +141,7 @@ function ruleOf(step: GuideStep, house: House, t: T, f: Fmt): string {
           onlineMax: aed(MH_RULES.onlineMax),
         });
       if (house === 'aq' || house === 'pl') return t(key);
+      if (house === 'cp') return t(key, { fee: aed(CP_RULES.membership), dep: aed(CP_RULES.deposit), max: aed(CP_RULES.bidsTo) });
       return t(key, {
         tiers: AW_RULES.tiers
           .map((x) => (x.upTo === null ? t('t.tierAbove', { dep: aed(x.deposit) }) : t('t.tierUpTo', { dep: aed(x.deposit), upTo: aed(x.upTo) })))
@@ -155,12 +158,15 @@ function ruleOf(step: GuideStep, house: House, t: T, f: Fmt): string {
       if (house === 'mh') return t(key, { d: MH_RULES.payDays, late: aed(MH_RULES.latePerDay), ld: MH_RULES.lateDays });
       if (house === 'aq') return t(key, { pct: f.share(AQ_RULES.downShare), d: AQ_RULES.payDays });
       if (house === 'pl') return t(key, { d: PL_RULES.payDays, fee: aed(PL_RULES.fee) });
+      if (house === 'cp')
+        return t(key, { d: CP_RULES.payDays, late: aed(CP_RULES.late), lost: CP_RULES.lostDays, fine: f.share(CP_RULES.fine), min: aed(CP_RULES.fineMin) });
       return t(key, { h: AW_RULES.payHours, fee: aed(AW_RULES.fee), late: aed(AW_RULES.latePerDay), fine: f.share(AW_RULES.fine) });
     case 'collect':
       if (house === 'ea') return t(key, { late: aed(EA_RULES.latePerDay) });
       if (house === 'mh') return t(key, { d: MH_RULES.collectDays, store: aed(MH_RULES.storagePerDay), tow: aed(MH_RULES.tow) });
       if (house === 'aq') return t(key, { d: AQ_RULES.collectDays, store: aed(AQ_RULES.storagePerDay) });
       if (house === 'pl') return t(key);
+      if (house === 'cp') return t(key, { d: CP_RULES.freeDays, store: aed(CP_RULES.storagePerDay) });
       return t(key, { d: AW_RULES.collectDays, park: aed(AW_RULES.parkPerDay), docs: AW_RULES.docsDays, tr: AW_RULES.transferDays });
   }
 }

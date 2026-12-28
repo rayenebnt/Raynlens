@@ -4,6 +4,8 @@ import type { Car } from '../lib/data';
 import { cx, useApp } from '../lib/app';
 
 const pct = (n: number) => `${+(n * 100).toFixed(4)}%`;
+/** The small photo of one of Copart's lists, until its car's own page gives the large one (server/src/photos.ts names it so). */
+const SMALL = /\/cp-\d+-s[0-9a-f]+\.jpg$/;
 
 /**
  * The lot's main photo, from the auction house; a plain frame that says so when there is none.
@@ -31,7 +33,7 @@ export function CarPhoto({ car, label, hero = false }: { car: Pick<Car, 'photo'>
     top: pct(-p.y / p.height),
   };
   return (
-    <span className={cx('art cphoto', hero && 'cphoto--hero', ready !== p.sheet && 'is-loading')}>
+    <span className={cx('art cphoto', hero && 'cphoto--hero', hero && SMALL.test(p.sheet) && 'cphoto--small', ready !== p.sheet && 'is-loading')}>
       <span className="cphoto__crop" style={crop}>
         <img
           ref={(img) => {

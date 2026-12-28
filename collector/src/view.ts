@@ -4,14 +4,14 @@ import { AQ_HOUR, AQ_LIST, AQ_NAME } from './alqaryah.ts';
 import type { AqCar, AqDay } from './alqaryah.ts';
 import { carKey, notComparable, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
-import { CP_NAME, CP_PARTS, cpFeesOf, cpPageOf, cpSaleId, isTotalled } from './copart.ts';
+import { CP_NAME, CP_PARTS, cpFeesOf, cpOverAt, cpPageOf, cpSaleId, isTotalled } from './copart.ts';
 import type { CpCar } from './copart.ts';
 import { dubaiAt, dubaiDay, MH_NAME, MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver } from './marhaba.ts';
 import type { MhCar, MhSale } from './marhaba.ts';
 import { runsOf } from './mhrun.ts';
 import { cityOf, isCar, specsOf } from './normalize.ts';
 import type { City, Fees, LotDetail, Specs } from './normalize.ts';
-import { aedOf, PL_FEE, PL_LIST, PL_NAME, plAuction, plId, plRef } from './plc.ts';
+import { aedOf, PL_COPART, PL_FEE, PL_LIST, PL_NAME, plAuction, plId, plRef } from './plc.ts';
 import type { PlCar } from './plc.ts';
 import { PRICES, type RepairPrice } from './repair-prices.ts';
 import { readFindings } from './repair-rules.ts';
@@ -22,7 +22,7 @@ import type { Report } from './report.ts';
 import { AW_NAME, awBidOf, awBody, awPageOf, isAwCar } from './wataneya.ts';
 import { eaPhotos, mediaOf } from './sheets.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
-import type { AqKept, AqRun, AwShownCar, HallCar, LotRow, MhRun, MhShownCar, PlKept, Store } from './store.ts';
+import type { AqKept, AqRun, AwShownCar, CpKept, HallCar, LotRow, MhRun, MhShownCar, PlKept, Store } from './store.ts';
 import { KEPT_MS } from '../../prototype/src/lib/outcome.ts';
 
 export { MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver };
@@ -32,7 +32,7 @@ export { MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver };
  * hall and online), Al Wataneya (online, its vehicles closing together on a day), PLC Auction (online, each car closing at
  * its own time; it bids for its customers at other houses), Copart (online live sales, the cars coming up one after another).
  * The collector reads the first three; the cars of Al Qaryah, of PLC Auction and of Copart come from the browser extension, off
- * the pages opened there (alqaryah.ts, plc.ts, copart.ts). Those of Copart are only valued for it: the site does not have them.
+ * the pages opened there (alqaryah.ts, plc.ts, copart.ts).
  */
 export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl' | 'cp';
 
@@ -45,7 +45,8 @@ export interface HallPass extends Pick<HallSale, 'bid' | 'green' | 'greenBid'> {
   start: number | null;
 }
 
-/** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
+/** A live sale, in the hall and online at the same time, or online only (Copart): its cars come up one after another, in their
+ *  run order. */
 export interface HallSale {
   id: number;
   /** UTC: when the sale starts. */
@@ -67,6 +68,8 @@ export interface HallSale {
   /** AED: the starting price Marhaba sets, and the highest bid placed online before the sale; null when none. */
   start: number | null;
   prebid: number | null;
+  /** UTC: when that bid was last read, at a house whose cars come from the pages opened there (Copart). */
+  bidAt?: string;
   /** The earlier sales the car was in, and came back from not sold, the earliest first. Absent when there was none. */
   passes?: HallPass[];
   /**
@@ -200,7 +203,7 @@ export interface SnapshotLot {
   past?: PastSales;
 }
 
-/** The live sales to come of a house (Marhaba, Al Qaryah), with the cars each has. */
+/** The live sales to come of a house (Marhaba, Al Qaryah, Copart), with the cars each has. */
 export interface HallSales {
   name: string;
   /** When the house was last read. */
@@ -208,7 +211,7 @@ export interface HallSales {
   /** Its cars on the site whose sale is not over. */
   cars: number;
   /**
-   * The sales to come and under way. `cars`: in the sale, as its page says (Al Qaryah's do not); `shown`: those Raynlens shows
+   * The sales to come and under way. `cars`: in the sale, as its page says (Marhaba's alone do); `shown`: those Raynlens shows
    * (cars, with a known sale); `usual`: its calendar gives its day alone, `at` is then the hour the house usually starts.
    */
   sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number; usual?: true }[];
@@ -239,6 +242,8 @@ export interface Snapshot {
   alqaryah?: HallSales;
   /** PLC Auction, once some of its cars were read. */
   plc?: TenderSales;
+  /** Copart, once some of its cars were read. */
+  copart?: HallSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];
@@ -673,6 +678,9 @@ export const saleEnded = ({ over: _, ...sale }: HallSale, over: string | null): 
 /** UTC ms: when a car's sale in the hall is over: as seen there, else when it surely is (mhSaleOver). While its cars still come up,
  *  that is put off (../../server/src/halls.ts). */
 export const hallOverAt = (sale: Pick<HallSale, 'at' | 'endsAt' | 'over'>): number => (sale.over ? Date.parse(sale.over) : mhSaleOver(sale, sale.at));
+/** The same for the live sale of any house: Copart's, online only, are shorter. */
+export const saleOverAt = (house: House | undefined, sale: Pick<HallSale, 'at' | 'endsAt' | 'over'>): number =>
+  house === 'cp' ? cpOverAt(sale.at) : hallOverAt(sale);
 
 /** The cars of a house, each with what was seen of it in the hall of its sale, and of that sale's end (store.ts hallEnds). */
 function withSeen<T extends { view: Omit<SnapshotLot, 'photo'> }>(cars: T[], seen: SeenInHall, ends: Map<number, string>): T[] {
@@ -767,8 +775,8 @@ export function mhShownLots(store: MhStore, index: ListingIndex, book: RepairBoo
 }
 
 /** A house's live sales to come and under way at `now`, in the UAE, with the number of their cars the site shows. */
-export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number, name = MH_NAME): HallSales {
-  const notOver = (s: Pick<HallSale, 'at' | 'endsAt' | 'over'>) => hallOverAt(s) > now;
+export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number, name = MH_NAME, overAt = hallOverAt): HallSales {
+  const notOver = (s: Pick<HallSale, 'at' | 'endsAt' | 'over'>) => overAt(s) > now;
   const shown = new Map<number, number>();
   const ends = new Map<number, string>();
   for (const { sale: s } of lots) {
@@ -1106,9 +1114,15 @@ export function tenderSalesOf(lots: Pick<SnapshotLot, 'endsAt' | 'status'>[], op
  * A car of Copart as the extension read it, valued as the other houses' are; null when it is not a car. Its price is the best bid
  * placed online before its sale, none before the first. The damage it is declared with gives its repairs, with what inspected
  * cars of its age need besides. A car sold as a total loss (copart.ts isTotalled) took a hard hit, takes more than what shows
- * (repairs.ts totalLoss), and its value is never a firm one.
+ * (repairs.ts totalLoss), and its value is never a firm one. The cars of one sale stand in several yards: the place is the car's,
+ * not the sale's.
  */
-export function cpLotView(c: CpCar, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date()): Omit<SnapshotLot, 'photo'> | null {
+export function cpLotView(
+  c: CpCar & { bidAt?: string | null; pageAt?: string | null },
+  index: ListingIndex,
+  book: RepairBook = NO_BOOK,
+  now = new Date(),
+): Omit<SnapshotLot, 'photo'> | null {
   const make = nameCase(c.make);
   const model = nameCase(c.model);
   const body = nameCase(c.body);
@@ -1161,22 +1175,51 @@ export function cpLotView(c: CpCar, index: ListingIndex, book: RepairBook = NO_B
     photos: c.photos,
     url: cpPageOf(c.lot),
     report: null,
-    detailsAt: c.page ? now.toISOString() : null,
+    detailsAt: c.page ? (c.pageAt ?? now.toISOString()) : null,
     resale,
     repairs: repairsWithout({ ...said, wreck: totalled || said.wreck }, c.year, book, now, resale.value),
     sale: {
       id: c.at ? cpSaleId(at) : 0,
       at,
       endsAt: null,
-      branch: place,
-      run: null,
+      branch: null,
+      run: c.run,
       cars: null,
       start: null,
       prebid: c.bid || null,
+      ...(c.bidAt ? { bidAt: c.bidAt } : {}),
+      ...(c.before?.length ? { passes: c.before.map((at) => ({ at, start: null })) } : {}),
       ...(c.at ? {} : { undated: true as const }),
     },
     declared: { damage: c.damage ?? [], state: c.state },
   };
+}
+
+/** How long a car stays on the site after its sale: nothing says which were sold. */
+export const CP_AFTER_DAYS = 30;
+
+/** The cars of Copart the site shows at `now`, as lots without their photo: those whose sale is known, up to CP_AFTER_DAYS after it.
+ *  `among`: only these lots. */
+export function cpShownLots(
+  store: Pick<Store, 'cpShownCars'>,
+  index: ListingIndex,
+  book: RepairBook,
+  now: number,
+  among?: Set<number>,
+): { car: CpKept; view: Omit<SnapshotLot, 'photo'> }[] {
+  return store.cpShownCars(new Date(now - CP_AFTER_DAYS * DAY_MS).toISOString()).flatMap((c) => {
+    if (among && !among.has(c.lot)) return [];
+    const view = cpLotView(c, index, book, new Date(now));
+    return view ? [{ car: c, view }] : [];
+  });
+}
+
+/** Copart's sales to come and under way at `now`, by the cars read; undefined before the first. */
+export function cpSalesOf(lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number): HallSales | undefined {
+  if (!at) return undefined;
+  const sales = new Map<number, MhSale>();
+  for (const { sale: s } of lots) if (s && !sales.has(s.id)) sales.set(s.id, { id: s.id, startsAt: s.at, endsAt: null, branch: null, total: null, runs: {} });
+  return hallSalesOf([...sales.values()].sort((a, b) => a.id - b.id), lots, at, now, CP_NAME, (s) => cpOverAt(s.at));
 }
 
 // ---------------------------------------------------------------- PLC Auction
@@ -1274,15 +1317,20 @@ const makeSign = (make: string | null) => (make ?? '').toLowerCase().replace(/[^
 
 /**
  * The lot another house has of this car of PLC Auction, null when none has it. PLC Auction bids for its customers at the sales
- * of other houses, and gives their cars numbers of its own: the make, the year and the mileage tell the car, which no two cars
- * of the houses share. Of two such lots, the one still for sale, else the last.
+ * of other houses, and gives their cars numbers of its own, but for Copart's, which keep theirs: the make, the year and the mileage
+ * tell the car, which no two cars of the houses share. Of two such lots, the one still for sale, else the last.
  */
-export function plOwnLot<L extends Omit<SnapshotLot, 'photo'>>(c: Pick<PlCar, 'make' | 'year' | 'km'>, lots: Iterable<L>): L | null {
+export function plOwnLot<L extends Omit<SnapshotLot, 'photo'>>(c: Pick<PlCar, 'make' | 'year' | 'km'> & Partial<Pick<PlCar, 'from' | 'ref'>>, lots: Iterable<L>): L | null {
   const { year, km } = c;
   const make = makeSign(c.make);
-  if (!make || year === null || km === null || km < FEW_KM) return null;
+  const copart = c.from === PL_COPART ? Number(c.ref) : null;
+  const told = !!make && year !== null && km !== null && km >= FEW_KM;
+  if (!told && !copart) return null;
   const own: L[] = [];
-  for (const l of lots) if (l.house !== 'pl' && l.year === year && l.km !== null && Math.abs(l.km - km) <= SAME_KM && makeSign(l.make) === make) own.push(l);
+  for (const l of lots) {
+    if (l.house === 'cp' && l.id === copart) return l;
+    if (told && l.house !== 'pl' && l.year === year && l.km !== null && Math.abs(l.km - km) <= SAME_KM && makeSign(l.make) === make) own.push(l);
+  }
   const over = (l: L) => Number(l.status === 'closed');
   return own.sort((x, y) => over(x) - over(y) || (y.endsAt ?? '').localeCompare(x.endsAt ?? ''))[0] ?? null;
 }

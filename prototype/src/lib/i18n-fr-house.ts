@@ -34,7 +34,7 @@ export const FR_H: Record<HKey, string> = {
   'way.salesN': '{n|zero:Aucune vente à venir|one:# vente à venir|other:# ventes à venir}',
   'cal.liveT': 'En direct',
   'cal.liveHallD': 'Les ventes en cours dans leur salle.',
-  'cal.liveOnlineD': "Les ventes qui se clôturent aujourd'hui.",
+  'cal.liveOnlineD': "Les ventes en cours, et celles qui se clôturent aujourd'hui.",
   'cal.upT': 'À venir',
   'cal.upD': 'Les prochaines ventes, de la plus proche à la plus lointaine.',
   'cal.liveNone': 'Aucune vente en direct en ce moment.',
@@ -105,8 +105,8 @@ export const FR_H: Record<HKey, string> = {
   'fd.hall.t': `Vente en salle dans {n}${NB}min`,
   'fd.hall.d': '{name} · {lot}, {house}. {price} {bid}, enchère max {max}.',
   'sale.nameAll': 'Voitures aux enchères',
-  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya · Al Qaryah · PLC Auction',
-  'sale.metaAll': 'En ligne : Emirates Auction, Al Wataneya, PLC Auction · En présentiel et en ligne : Marhaba, Al Qaryah',
+  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya · Al Qaryah · PLC Auction · Copart',
+  'sale.metaAll': 'En ligne : Emirates Auction, Al Wataneya, PLC Auction, Copart · En présentiel et en ligne : Marhaba, Al Qaryah',
   'sale.nameMh': 'Vente de voitures en salle',
   'sale.kickerMh': 'Marhaba · En présentiel et en ligne',
   'sale.metaMh': "Marhaba Auctions · en présentiel en salle à Sharjah, et en ligne · les voitures passent une par une",
@@ -209,7 +209,7 @@ export const FR_H: Record<HKey, string> = {
   // La page Méthode : ventes récentes (screens/Method.tsx)
   'me.recent.t': 'Voitures similaires déjà vendues',
   'me.recent.d':
-    "Des voitures identiques à celle-ci (même modèle, à un an près, de kilométrage comparable) et ce qu'elles sont devenues. Aux enchères : leur dernière enchère, et si elles ont été vendues. Les maisons ne publient pas leurs résultats : Raynlens le déduit de ce qu'elles montrent (le feu de la salle, aucune enchère, la voiture remise en vente, ou sortie des listes de Marhaba). Chez Marhaba et Al Qaryah, la dernière enchère est connue quand quelqu'un a suivi la voiture en salle ; chez PLC Auction, elle ne l'est pas. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer ; elles ne donnent l'enchère max que s'il y a moins de deux voitures identiques en vente.",
+    "Des voitures identiques à celle-ci (même modèle, à un an près, de kilométrage comparable) et ce qu'elles sont devenues. Aux enchères : leur dernière enchère, et si elles ont été vendues. Les maisons ne publient pas leurs résultats : Raynlens le déduit de ce qu'elles montrent (le feu de la salle, aucune enchère, la voiture remise en vente, ou sortie des listes de Marhaba). Chez Marhaba et Al Qaryah, la dernière enchère est connue quand quelqu'un a suivi la voiture en salle ; chez PLC Auction et Copart, elle ne l'est pas. Sur Cars24 et CarSwitch : les annonces parties du site, avec leur dernier prix ; celle que CarSwitch a marquée vendue l'est, et celle qu'un acheteur avait réservée sur Cars24 juste avant est très probablement vendue. Les résultats sans kilométrage sont mis de côté. Elles servent à comparer ; elles ne donnent l'enchère max que s'il y a moins de deux voitures identiques en vente.",
   'me.recent.s':
     "Ici : {r|zero:aucun résultat d'enchères pour l'instant|one:# résultat d'enchères|other:# résultats d'enchères} et {d|zero:aucune annonce de revente partie|one:# annonce de revente partie|other:# annonces de revente parties}.",
 };

@@ -12,7 +12,7 @@ export const EN_DV = {
   'dv.down': 'Raynlens is not answering. Try again in a moment.',
   'dv.gone': 'This code no longer works. Type the new one.',
   // with it: what this browser gives the site
-  'dv.d': 'The pages you open feed the site, for everyone: the cars of Al Qaryah and PLC Auction, and what follows.',
+  'dv.d': 'The pages you open feed the site, for everyone: the cars of Al Qaryah, PLC Auction and Copart, and what follows.',
   'dv.hall': 'Send the hall sales I open',
   'dv.hallD': 'Al Qaryah: its hall is followed as long as its page stays open. Marhaba: the site follows by itself, every 10 seconds; with the page open, second by second.',
   'dv.rooms': 'Halls followed: {rooms}',

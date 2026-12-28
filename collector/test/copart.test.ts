@@ -2,14 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { adminFee, costsAt, maxBidFor, type CostBasis } from '../../prototype/src/lib/money.ts';
 import { indexListings } from '../src/compare.ts';
-import { CP_LIST, CP_MAX_CARS, cpCarOf, cpCarsOf, cpFeesOf, cpPageOf, cpSaleId, isTotalled, type CpCar } from '../src/copart.ts';
+import { CP_LIST, CP_MAX_CARS, cpCarOf, cpCarsOf, cpFeesOf, cpOverAt, cpPageOf, cpSaleId, cpSeenAgain, isTotalled, type CpCar } from '../src/copart.ts';
 import { TOTAL_LOSS, totalLoss, type Repairs } from '../src/repairs.ts';
 import type { ResaleListing } from '../src/resale.ts';
-import { cpLotView, repairBookOf } from '../src/view.ts';
+import { openStore } from '../src/store.ts';
+import { CP_AFTER_DAYS, cpLotView, cpSalesOf, cpShownLots, plOwnLot, repairBookOf } from '../src/view.ts';
 
 const NOW = Date.parse('2027-01-15T08:00:00.000Z');
-/** A Monday sale, at 17:00 in the Emirates. */
+/** A Monday sale, at 17:00 in the Emirates; the Tuesday's, at 19:00; and the Monday after. */
 const MON = '2027-01-18T13:00:00.000Z';
+const TUE = '2027-01-19T15:00:00.000Z';
+const NEXT = '2027-01-25T13:00:00.000Z';
+const HOUR = 3_600_000;
+const iso = (ms: number) => new Date(ms).toISOString();
 
 /** A car as the extension sends it from its own page: one an insurer gave up. */
 const sent = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
@@ -27,6 +32,7 @@ const sent = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   bid: 9_000,
   at: MON,
   place: 'DUBAI INDUSTRIAL CITY - DUBAI',
+  run: null,
   photos: 12,
   delivered: false,
   page: true,
@@ -89,6 +95,7 @@ test('what the extension sends is checked field by field', () => {
     bid: 9_000,
     at: MON,
     place: 'DUBAI INDUSTRIAL CITY - DUBAI',
+    run: null,
     photos: 12,
     delivered: false,
     page: true,
@@ -100,6 +107,8 @@ test('what the extension sends is checked field by field', () => {
   // A meter its pages give as 0 or 1 was not read.
   assert.deepEqual([car({ km: 0 }).km, car({ km: 1 }).km, car({ km: 2 }).km], [null, null, 2]);
   assert.equal(car({ bid: 0 }).bid, 0, 'none yet');
+  // Its place in the order of the sale: 0 until Copart sets it.
+  assert.deepEqual([1, 12, 0, '12', 1.5, 9_999, undefined].map((run) => car({ run }).run), [1, 12, null, null, null, null, null]);
 });
 
 test('its damage in the same words from its row and from its page; none, or not known', () => {
@@ -127,7 +136,7 @@ test('when its sale starts, or nothing', () => {
   assert.equal(car({ at: '2027-01-18T17:00:00+04:00' }).at, MON);
   for (const at of ['2020-01-01T00:00:00.000Z', '2028-01-01T00:00:00.000Z', 'Monday', 5, null, undefined]) assert.equal(car({ at }).at, null, String(at));
   // One sale a day, by its day in Dubai.
-  assert.deepEqual([cpSaleId(MON), cpSaleId('2027-01-18T19:59:00.000Z'), cpSaleId('2027-01-18T20:00:00.000Z')], [20270118, 20270118, 20270119]);
+  assert.deepEqual([cpSaleId(MON), cpSaleId('2027-01-18T19:59:00.000Z'), cpSaleId('2027-01-18T20:00:00.000Z')], [202701180, 202701180, 202701190]);
 });
 
 test('the cars of a request', () => {
@@ -165,7 +174,8 @@ test('a used car: valued and priced as at the other houses', () => {
   assert.deepEqual([l.flags, l.defects, l.vat, l.keys, l.deposit, l.report], [[], [], false, 'Yes', null, null]);
   assert.equal(l.repairs, null, 'nothing declared, and no inspected car to tell what one of its age needs');
   assert.deepEqual([l.resale.value, l.resale.conf, l.resale.notes?.includes('totalled')], [50_000, 'high', false]);
-  assert.deepEqual(l.sale, { id: 20270118, at: MON, endsAt: null, branch: l.yard, run: null, cars: null, start: null, prebid: 9_000 });
+  assert.deepEqual(l.sale, { id: 202701180, at: MON, endsAt: null, branch: null, run: null, cars: null, start: null, prebid: 9_000 });
+  assert.deepEqual([l.yard, view(used({ run: 12 })).sale?.run], ['Dubai Industrial City - Dubai', 12], 'the yard is its own: the others of the sale may stand elsewhere');
   assert.deepEqual(l.declared, { damage: [], state: ['Run and Drive'] });
   // The bid to make keeps a tenth of what the car costs in all.
   const max = maxBidFor(basisOf(l), 50_000, 500);
@@ -224,6 +234,89 @@ test('a car hit all over is priced; damage no price covers, and a car sold for i
     const l = view(car({ note }));
     assert.deepEqual([l.flags, l.resale.value, l.resale.none, l.repairs?.totalled], [['salvage'], null, 'not_comparable', undefined], note);
   }
+});
+
+test('a car seen again: what its page said stays, with the bid, the checks and the sale seen last', () => {
+  const again = (was: CpCar, seen: CpCar) => cpSeenAgain(was, seen, iso(NOW));
+  const c = again(car(), row({ bid: 12_000, run: 14, state: ['Engine Start Program'], keys: null }));
+  assert.deepEqual(c, { ...car(), bid: 12_000, run: 14, state: ['Engine Start Program'] });
+  assert.deepEqual(again(row({ run: 14 }), car()), { ...car(), run: 14 }, 'from its row to its page');
+  assert.deepEqual(again(car(), row({ state: [], at: null, place: null })), car(), 'a row that says less');
+  // In one sale, bids only go up: a page opened earlier shows an older one, and a page without one says nothing of it.
+  const bids = (was: number | null, seen: number | null) => again(car({ bid: was }), car({ bid: seen })).bid;
+  assert.deepEqual([bids(9_000, 12_000), bids(12_000, 9_000), bids(9_000, null), bids(9_000, 0), bids(null, null), bids(null, 0), bids(0, 4_000)], [12_000, 12_000, 9_000, 9_000, null, 0, 4_000]);
+});
+
+test('a car put in the sale of another day: its bids start anew, and the sale it came back from is said', () => {
+  const was = car({ run: 14 });
+  const seen = car({ at: NEXT, bid: null });
+  const early = cpSeenAgain(was, seen, iso(NOW));
+  assert.deepEqual([early.at, early.bid, early.run, early.before], [NEXT, null, null, undefined], 'taken out before its sale: it was in none');
+  const back = cpSeenAgain(was, seen, '2027-01-19T08:00:00.000Z');
+  assert.deepEqual([back.at, back.bid, back.run, back.before], [NEXT, null, null, [MON]]);
+  assert.deepEqual(view(back).sale?.passes, [{ at: MON, start: null }]);
+  assert.equal(view(early).sale?.passes, undefined);
+  // What is known of its earlier sales stays, whatever is read next.
+  assert.deepEqual(cpSeenAgain(back, car({ at: NEXT, bid: 1_000 }), '2027-01-20T08:00:00.000Z').before, [MON]);
+  // Another hour of the same day is the same sale; and an older page takes it back to none.
+  assert.equal(cpSeenAgain(was, { ...was, at: '2027-01-18T13:30:00.000Z' }, '2027-01-18T14:00:00.000Z').before, undefined);
+  assert.equal(cpSeenAgain(car({ at: NEXT }), was, '2027-01-26T08:00:00.000Z').before, undefined);
+});
+
+test('the cars the team sends are kept, and shown from the day their sale is known to a month after it', () => {
+  const store = openStore(':memory:');
+  try {
+    assert.equal(store.lastCpSeenAt(), null);
+    const [first, later] = [iso(NOW), iso(NOW + HOUR)];
+    store.keepCpCars([row(), used({ lot: 70000001, at: null }), car({ lot: 70000002, name: '2019 YAMAHA R1', body: 'MOTORCYCLE' })], first);
+    assert.equal(store.lastCpSeenAt(), first);
+    const lots = (now: number, among?: Set<number>) => cpShownLots(store, index, book, now, among).map((x) => x.view);
+    const ids = (now: number, among?: Set<number>) => lots(now, among).map((l) => l.id);
+    assert.deepEqual(ids(NOW), [12345678], 'neither one whose sale is not known, nor what is no car');
+    assert.deepEqual([lots(NOW)[0]!.detailsAt, lots(NOW)[0]!.sale!.bidAt], [null, first]);
+    // Its page, opened before the list was: the bid read last stays, with its hour.
+    const [kept] = store.keepCpCars([car({ bid: 4_000 })], later);
+    assert.deepEqual([kept!.bid, kept!.bidAt, kept!.pageAt], [9_000, first, later]);
+    assert.deepEqual([lots(NOW)[0]!.detailsAt, lots(NOW)[0]!.price, lots(NOW)[0]!.sale!.bidAt], [later, 9_000, first]);
+    // Anyone else's page is joined to what is known, and changes nothing.
+    const [known] = store.knownCpCars([row({ bid: 12_000 })], later);
+    assert.deepEqual([known!.bid, known!.bidAt, known!.note, known!.pageAt], [12_000, later, 'INSURANCE FULL TITLE-DUBAI', later]);
+    assert.equal(lots(NOW)[0]!.price, 9_000);
+    // Its sale comes to be known; only those asked for.
+    store.keepCpCars([used({ lot: 70000001, at: TUE })], later);
+    assert.deepEqual([ids(NOW), ids(NOW, new Set([70000001]))], [[12345678, 70000001], [70000001]]);
+    const month = CP_AFTER_DAYS * 24 * HOUR;
+    assert.deepEqual([ids(Date.parse(MON) + month), ids(Date.parse(MON) + month + 1), ids(Date.parse(TUE) + month + 1)], [[12345678, 70000001], [70000001], []]);
+  } finally {
+    store.close();
+  }
+});
+
+test('its sales, one a day: under way for a few hours, as nothing says when one ends', () => {
+  const lots = [view(used({ lot: 70000002, at: TUE })), view(car()), view(row({ lot: 70000001 }))];
+  const day = { endsAt: null, branch: null, cars: null };
+  assert.deepEqual(cpSalesOf(lots, MON, NOW), {
+    name: 'Copart',
+    at: MON,
+    cars: 3,
+    sales: [{ id: 202701180, at: MON, ...day, shown: 2 }, { id: 202701190, at: TUE, ...day, shown: 1 }],
+  });
+  assert.equal(cpOverAt(MON), Date.parse('2027-01-18T18:00:00.000Z'));
+  const count = (now: number) => cpSalesOf(lots, MON, now)!;
+  assert.deepEqual([count(cpOverAt(MON) - 1).cars, count(cpOverAt(MON)).cars], [3, 1]);
+  assert.deepEqual([count(cpOverAt(MON)).sales.length, count(Date.parse(TUE)).sales.length], [2, 1], 'its day over, it leaves');
+  assert.equal(cpSalesOf([], null, NOW), undefined, 'nothing read yet');
+});
+
+test('a car PLC Auction sells for Copart is known by its number, whatever its page says of it', () => {
+  const own = [view(used({ lot: 70000001 })), view(car())];
+  const pl = { from: 41, ref: '12345678', make: 'Toyota', year: null, km: null };
+  assert.equal(plOwnLot(pl, own)?.id, 12345678);
+  assert.equal(plOwnLot({ ...pl, ref: '70000009' }, own), null);
+  // The number of another house's car is not one of Copart's.
+  assert.equal(plOwnLot({ ...pl, from: 45 }, own), null);
+  // Without its number, by its make, its year and its mileage.
+  assert.equal(plOwnLot({ make: 'TOYOTA', year: 2020, km: 80_001 }, [view(car())])?.id, 12345678);
 });
 
 test('what is no car gets no view', () => {

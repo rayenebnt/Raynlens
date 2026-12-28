@@ -4,7 +4,8 @@
  * the cars of the United Arab Emirates. Its pages let no program in, and Raynlens does not read them: as at Al Qaryah
  * (alqaryah.ts), the browser extension reads the facts of the cars on the page its visitor has open there, and asks the
  * Raynlens server what they are worth. This is what it sends: checked here, field by field, and valued as the cars of the
- * other houses are (view.ts cpLotView). Nothing of it is kept.
+ * other houses are (view.ts cpLotView). Those someone of the team sends are kept (store.ts keepCpCars): once the day of its sale
+ * is known, a car joins those of the site.
  *
  * Facts of the cars only (sent.ts): never a chassis number, nor anything of the visitor's account.
  */
@@ -47,11 +48,15 @@ export interface CpCar {
   /** UTC: when its sale starts, and the yard it stands in. */
   at: string | null;
   place: string | null;
+  /** Its place in the order of the sale ("Item#"), which the lists give once Copart has set it: null until then. */
+  run: number | null;
   photos: number;
   /** Copart alone delivers it, at its own rates: its page says so. */
   delivered: boolean;
   /** Read on its own page, which says more than its row in a list. */
   page: boolean;
+  /** UTC: when the earlier sales it was seen in started, and it came back from, the earliest first. */
+  before?: string[];
 }
 
 /** A sale further away than this, or over for longer, was misread. */
@@ -93,6 +98,7 @@ export function cpCarOf(v: unknown, now: number): CpCar | null {
     bid: whole(o.bid, 0, 5_000_000),
     at: saleAt(o.at, now),
     place: words(o.place, 60),
+    run: whole(o.run, 1, 5_000),
     photos: whole(o.photos, 0, 500) ?? 0,
     delivered: o.delivered === true,
     page: o.page === true,
@@ -114,8 +120,52 @@ export function cpCarsOf(data: unknown, now = Date.now()): CpCar[] | null {
 
 /** A car's own page there. */
 export const cpPageOf = (lot: number): string => `https://www.copartmea.com/lot/${lot}`;
-/** A sale of Copart by its day in Dubai: it holds one a day at most in the Emirates. 20270118. */
-export const cpSaleId = (at: string): number => Number(dubaiDay(new Date(at)).replaceAll('-', ''));
+/**
+ * A sale of Copart by its day in Dubai, of which it holds one at most in the Emirates: 202701180. The zero after the day tells it from a
+ * sale of Al Qaryah, numbered by its day too (view.ts aqSaleId): the extension's panel finds the cars of a sale by its number alone.
+ */
+export const cpSaleId = (at: string): number => Number(`${dubaiDay(new Date(at)).replaceAll('-', '')}0`);
+/**
+ * How long a sale lasts at most, from its start: Copart does not say when one ends. The site says from two hours before that it
+ * may be over (prototype/src/lib/car.ts ONLINE_HOURS).
+ */
+export const CP_HOURS = 5;
+/** UTC ms: when its sale that starts then is over. */
+export const cpOverAt = (at: string): number => Date.parse(at) + CP_HOURS * 3_600_000;
+/** The earlier sales of a car kept, at most. */
+const BEFORE = 8;
+
+/**
+ * What is known of a car seen again at `now` (UTC). Its row in a list says less than its own page: what the page said stays, with
+ * the bid, the sale and the checks seen last. In one sale the bids only go up: a lower one is that of a page opened earlier. Put
+ * in the sale of another day, its bids and its place in the order start anew; and it was in the one before, once that had begun.
+ */
+export function cpSeenAgain(was: CpCar, seen: CpCar, now: string): CpCar {
+  const [most, less] = seen.page || !was.page ? [seen, was] : [was, seen];
+  const moved = seen.at !== null && was.at !== null && cpSaleId(seen.at) !== cpSaleId(was.at);
+  const before = [...(was.before ?? []), ...(moved && was.at! <= now && was.at! < seen.at! ? [was.at!] : [])].slice(-BEFORE);
+  return {
+    ...most,
+    year: most.year ?? less.year,
+    km: most.km ?? less.km,
+    category: seen.category,
+    note: most.note ?? less.note,
+    body: most.body ?? less.body,
+    color: most.color ?? less.color,
+    keys: most.keys ?? less.keys,
+    damage: most.damage ?? less.damage,
+    state: seen.state.length ? seen.state : was.state,
+    vat: most.vat ?? less.vat,
+    bid: moved || was.bid === null ? seen.bid : Math.max(was.bid, seen.bid ?? 0),
+    at: seen.at ?? was.at,
+    place: most.place ?? less.place,
+    run: seen.run ?? (moved ? null : was.run),
+    photos: Math.max(most.photos, less.photos),
+    delivered: most.delivered || less.delivered,
+    page: seen.page || was.page,
+    ...(before.length ? { before } : {}),
+  };
+}
 
 /**
  * The car was given up by its insurer, or is sold in the state of one that was: a total loss. Not one a bank or a court sells,

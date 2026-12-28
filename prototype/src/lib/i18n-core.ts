@@ -19,7 +19,7 @@ export const EN_CORE = {
   'foot.tag': 'Car auction insights',
   'foot.legal': 'Indicative estimates. Independent service, not affiliated with auction houses or used-car sites.',
   'foot.proto':
-    'Prototype with real data from Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Cars24, CarSwitch and ok.com, collected on {date}. No payment is taken.',
+    'Prototype with real data from Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart, Cars24, CarSwitch and ok.com, collected on {date}. No payment is taken.',
 
   'sale.crumb': 'Auction sales',
   'sale.name': 'Online car sale',

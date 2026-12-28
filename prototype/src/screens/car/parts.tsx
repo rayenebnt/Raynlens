@@ -134,7 +134,9 @@ export function HouseStrip({ car }: { car: Car }) {
   const h = car.hall;
   const parts: string[] = [];
   if (h) {
-    const where = car.yard && /\boman\b/i.test(car.yard) ? t('h.oman') : branchText(h.branch, t);
+    // The cars of one sale of Copart stand in several yards: the place is the car's, not the sale's.
+    const own = car.house === 'cp' ? (car.yard ?? (car.city && t(`city.${car.city}`))) : car.yard && /\boman\b/i.test(car.yard) ? t('h.oman') : null;
+    const where = own ?? branchText(h.branch, t);
     if (where) parts.push(where);
     parts.push(t('h.dayTime', { day: f.day(h.at), time: f.time(h.at) }));
     if (h.run) parts.push(t('h.run', { n: h.run }));
@@ -155,7 +157,7 @@ export function HouseStrip({ car }: { car: Car }) {
       <HouseMark house={car.house} said={false} className="hs--lg" />
       <p className="hstrip__t">
         <b>{houseName(car.house, t)}</b>
-        <WayTags hall={!!h} />
+        <WayTags hall={inHall(car.house)} />
         <span className="hstrip__d">{said.charAt(0).toLocaleUpperCase() + said.slice(1)}</span>
       </p>
       <a
@@ -396,6 +398,19 @@ function AfterSale({ car }: { car: Car }) {
 }
 
 /**
+ * What the best bid placed online before a live sale is worth: at Copart, whose cars are read on their pages alone, when it was read,
+ * for it may have risen since, until the sale is over.
+ */
+function prebidText(car: Car, now: number, t: T, f: Fmt): string {
+  const h = car.hall!;
+  if (h.prebidAt === null) return t(car.bid ? 'h.prebidNote' : 'h.noPrebid');
+  const when = whenRead(h.prebidAt, now, t, f);
+  if (!car.bid) return t('h.noPrebidRead', { when });
+  if (now >= h.at && h.prebidAt < h.at) return t('h.prebidLast', { when });
+  return t(now >= hallOver(h) ? 'h.prebidRead' : 't.bidRead', { when });
+}
+
+/**
  * A car of a live sale: its price before the sale (the starting price, or a bid placed online), and when the sale starts:
  * the car comes up at its turn, the cars one after another. While the hall is followed (lib/hall-now.ts), where the car stands
  * in it, on the block or so many cars before it, and its bid as it is called there; then the last one seen. While the sale is
@@ -412,11 +427,11 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
   const note =
     key === 'hb.bid' && !none && every !== null
       ? t('hb.everyNote', { n: every })
-      : key === 'hb.bid' || key === 'hb.lastBid' || key === 'h.prebid'
-        ? t(
-            key === 'hb.bid' ? (none ? 'hb.noBidYet' : 'hb.bidNote') : key === 'hb.lastBid' ? (none ? 'hb.noBidLast' : 'hb.lastNote') : car.bid ? 'h.prebidNote' : 'h.noPrebid',
-          )
-        : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
+      : key === 'h.prebid'
+        ? prebidText(car, now, t, f)
+        : key === 'hb.bid' || key === 'hb.lastBid'
+          ? t(key === 'hb.bid' ? (none ? 'hb.noBidYet' : 'hb.bidNote') : none ? 'hb.noBidLast' : 'hb.lastNote')
+          : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
   const place = now < hallOver(h) ? placeOf(car, halls) : null;
   const at = hallNow(car, halls);
   const pause = place && place.is !== 'past' ? pauseNow(at, now) : null;
@@ -531,7 +546,7 @@ function HallPasses({ car }: { car: Car }) {
           {moved < 0 ? t('h.startDown', { aed: f.aed(-moved) }) : moved > 0 ? t('h.startUp', { aed: f.aed(moved) }) : t('h.startSame')}
         </p>
       )}
-      <small>{t(seen ? 'ask.note' : car.house === 'aq' ? 'h.beforeNoteAq' : 'h.beforeNote')}</small>
+      <small>{t(seen ? 'ask.note' : car.house === 'mh' ? 'h.beforeNote' : 'h.beforeNoteAq')}</small>
     </section>
   );
 }

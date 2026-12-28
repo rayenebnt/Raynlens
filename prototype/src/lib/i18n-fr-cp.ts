@@ -2,6 +2,8 @@
 
 import type { CpKey } from './i18n-cp';
 
+const NB = '\u00a0';
+
 export const FR_CP: Record<CpKey, string> = {
   'h.cp': 'Copart',
   'h.cpShort': 'Copart',
@@ -9,6 +11,15 @@ export const FR_CP: Record<CpKey, string> = {
   'sale.metaCp': "Copart · en ligne, les voitures passent une par une · voitures sinistrées le lundi, d'occasion le mardi · voitures aux Émirats seulement",
   'h.saleLblOnline': 'Vente en ligne',
   'h.noPrebid': "Personne n'a encore fait d'offre en ligne",
+  'h.noPrebidRead': 'Aucune offre en ligne, vérifié {when}',
+  'h.prebidLast': 'lue {when}, avant la vente',
+  'h.prebidRead': 'lue {when}',
+  'pk.g.goodOnline': "Une marge d'environ 10 % ou plus à l'offre en ligne.",
+  'hb.joinCp': 'Sur le site {house}, avec votre compte : choisissez la vente en cours.',
+  'data.cp': 'Voitures de Copart : dernière lecture {when}.',
+  'data.cpWait': 'Voitures de Copart pas encore lues.',
+  'fd.turn.t': `Vente en ligne dans {n}${NB}min`,
+  'fd.turn.d': '{name} · {lot}, {house}. {price} {bid}, enchère max {max}.',
   'say.goodOnline': "L'offre en ligne laisse une bonne marge : pendant la vente, vous pouvez monter jusqu'à {aed} de plus.",
   'say.thinOnline': "Marge faible : pendant la vente, ne montez pas de plus de {aed} au-dessus de l'offre en ligne.",
   'say.overOnline': "L'offre en ligne dépasse votre maximum de {aed} : la marge tombe sous 10 %. Mieux vaut passer votre tour.",
@@ -43,4 +54,15 @@ export const FR_CP: Record<CpKey, string> = {
   'cp.go': 'Ouvrir Copart',
   'cp.open': "Ouvrez une vente, puis l'une de ses voitures, sur {house} : l'analyse s'affiche ici.",
   'cp.english': 'Raynlens lit les pages de {house} en anglais : affichez cette page en anglais, sans la traduire.',
+  // the guide
+  'gd.account.dCp': "Ici, l'adhésion est payante. Un dépôt s'y ajoute : il fixe jusqu'où vous pouvez enchérir.",
+  'gd.account.cp': "{fee} par an, et un dépôt de {dep} pour enchérir jusqu'à {max}.",
+  'gd.check.cp':
+    "Le lundi, des voitures sinistrées ; le mardi, des voitures d'occasion de banques et de tribunaux. La page de chaque voiture déclare ses dommages, et si elle démarre et roule, sans rapport d'inspection.",
+  'gd.bid.cp':
+    "En ligne, en direct : les voitures passent une par une. Vous pouvez faire une offre avant, jusqu'à 30 minutes avant la vente. « Pure Sale » : la plus haute enchère gagne. Sous le minimum du vendeur, c'est lui qui décide.",
+  'gd.pay.cp':
+    'Sous {d} jours ouvrés, celui de la vente compris, avec des frais selon le prix. En retard : {late} par voiture. Toujours impayée après {lost} jours : la voiture est remise en vente et vous devez {fine} de son prix, au moins {min}.',
+  'gd.collect.cp':
+    'Son parc garde la voiture gratuitement {d} jours, puis à partir de {store} par jour. Retrait du lundi au jeudi de 9 h à 16 h, le vendredi de 8 h à 11 h.',
 };

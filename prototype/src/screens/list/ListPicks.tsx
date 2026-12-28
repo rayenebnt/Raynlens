@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { atMaxBid, bidUnread, byEarly, isNoBid, isPastUsual, isUsual, isValued, openUntil, type Band, type Car, type Later } from '../../lib/data';
 import { cx, isPaid, PRICING_HREF, useApp } from '../../lib/app';
+import { inHall } from '../../lib/house';
 import { useEvery } from '../../lib/time';
 import { BandIcon, Icon } from '../../components/bits';
 import { BANDS, EmptyList, KmNote, MobileControls, QuickBar, TagList, type ListModel } from './model';
@@ -110,9 +111,10 @@ function surest(cars: NoBidCar[]): NoBidCar[] {
   );
 }
 
-/** How the cars shown are sold, for the texts that name their price: online (current bid), in the hall (starting price), or both. */
-const wayOf = (cars: Car[]): '' | 'Hall' | 'Both' =>
-  cars.some((c) => c.hall) ? (cars.some((c) => !c.hall) ? 'Both' : 'Hall') : '';
+/** How the cars shown are sold, for the texts that name their price: online (current bid), in the hall (starting price), or both; in
+ *  a live sale held online (its pre-bid). */
+const wayOf = (cars: Car[]): '' | 'Hall' | 'Both' | 'Online' =>
+  cars.some((c) => inHall(c.house)) ? (cars.every((c) => inHall(c.house)) ? 'Hall' : 'Both') : cars.length && cars.every((c) => c.hall) ? 'Online' : '';
 
 /** What a group's band means, said for the cars in it. */
 function groupText(band: Band, cars: Car[], t: ReturnType<typeof useApp>['t']): string {

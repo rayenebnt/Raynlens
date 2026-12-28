@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { CALENDAR_HREF, calendarHref, cx, lotHref, saleDayHref, useApp } from '../lib/app';
 import { atMaxBid, CAR_BY_ID, hasAnalysis, isNoBid, photoAt } from '../lib/data';
 import { blockId, otherName, pauseNow, type HallNow } from '../lib/halls';
-import { hallName, houseName } from '../lib/house';
+import { hallName, houseName, inHall, pastEndText } from '../lib/house';
 import { calendarSales, carsOfSale, dubaiMidnight, isLiveSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandIcon, BidNow, Countdown, HouseMark, Icon, WayTags } from '../components/bits';
@@ -18,8 +18,9 @@ import { NoLive, nextToClose } from './SaleItem';
 
 // The sales under way, first thing on the home page: a card for each, those in a hall before those online. It shows the car
 // selling now, the one on the block of the hall (on each lane of a sale that has two) or the next one to close online, with its
-// bid and its verdict; then the way to follow the sale here, car by car, and the way to the real sale, at its house. When
-// nothing is under way, a line says which sale comes next.
+// bid and its verdict; then the way to follow the sale here, car by car, and the way to the real sale, at its house. Of a live
+// sale held online, or of a hall nobody follows, since when it goes on and its cars. When nothing is under way, a line says which
+// sale comes next.
 
 const DAY = 86_400_000;
 /** The cars of a hall that show at once in its card. */
@@ -29,7 +30,7 @@ export function HomeLive() {
   const { t } = useApp();
   const now = useEvery(15_000);
   const sales = calendarSales(now);
-  const live = sales.filter((s) => isLiveSale(s, now)).sort((a, b) => Number(!!b.hall) - Number(!!a.hall));
+  const live = sales.filter((s) => isLiveSale(s, now)).sort((a, b) => Number(inHall(b.house)) - Number(inHall(a.house)));
   const next = sales.find((s) => !isLiveSale(s, now));
   return (
     <section className={cx('hlive', !live.length && 'is-none')} aria-labelledby="hlive-t">
@@ -67,7 +68,7 @@ function Card({ sale, children, acts }: { sale: Sale; children: ReactNode; acts:
             <HouseMark house={sale.house} said={false} />
             {houseName(sale.house, t)}
           </h3>
-          <WayTags hall={!!sale.hall} />
+          <WayTags hall={inHall(sale.house)} />
         </div>
         <div className="hcard__cars">{children}</div>
         <div className="hcard__act">{acts}</div>
@@ -148,9 +149,11 @@ function Block({ state, total, hall }: { state: HallNow; total: number | null; h
   );
 }
 
-/** A sale in a hall: what sells there now, when somebody follows it; else since when it goes on, and its cars. */
+/** A live sale: what sells there now, when somebody follows its hall; else since when it goes on, or that it may be over, and its
+ *  cars. */
 function HallCard({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
+  const now = useEvery(15_000);
   const sessions = useBlocksNow(sale);
   const several = sessions.filter((s) => s.blocks.length).length > 1;
   const blocks = sessions.flatMap(({ hall, blocks }) => blocks.map((state) => ({ state, total: hall.cars, hall: several ? hallName(hall, t, f.time) : null })));
@@ -175,7 +178,7 @@ function HallCard({ sale }: { sale: Sale }) {
       ))}
       {!blocks.length && (
         <p className="hcard__wait num">
-          <b>{t('hl.since', { time: f.time(sale.first) })}</b>
+          <b>{now >= hall.endsAt ? pastEndText(hall, t, f) : t('hl.since', { time: f.time(sale.first) })}</b>
           {sale.cars > 0 && <span>{t('cal.carsN', { n: sale.cars })}</span>}
         </p>
       )}

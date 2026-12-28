@@ -259,7 +259,7 @@ export const toDay = (ms: number) => new Date(ms + 4 * HOUR).toISOString().slice
 /** A date value read as noon of that day in Dubai; NaN when it is not one. */
 export const fromDay = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T12:00:00+04:00`) : NaN);
 
-const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl'];
+const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl', 'cp'];
 const AMOUNT = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n < 100_000_000;
 
 /** A saved resale, checked: null when it is not one. */

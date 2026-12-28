@@ -237,14 +237,14 @@ test("the photos of PLC Auction's cars come from the extension: the first one st
     const id = 41_000_700_001;
     const photos = open();
     assert.equal(photos.spotOfPl(id), null);
-    assert.equal(photos.keepPl(id, paintedPng(carLike(GRID_W * GRID_H))), false, 'a picture that is no JPEG is not kept');
+    assert.equal(photos.keepSent('pl', id, paintedPng(carLike(GRID_W * GRID_H))), false, 'a picture that is no JPEG is not kept');
     assert.equal(photos.spotOfPl(id), null);
-    assert.equal(photos.keepPl(id, painted(carLike(GRID_W * GRID_H))), true);
+    assert.equal(photos.keepSent('pl', id, painted(carLike(GRID_W * GRID_H))), true);
     const { sheet } = photos.spotOfPl(id)!;
     const name = sheet.slice('photos/lot/'.length);
     assert.match(name, /^pl-41000700001-[0-9a-f]{10}\.jpg$/);
     assert.ok(await photos.get(name));
-    assert.equal(photos.keepPl(id, painted(COMING_SOON)), true);
+    assert.equal(photos.keepSent('pl', id, painted(COMING_SOON)), true);
     assert.equal(photos.spotOfPl(id)!.sheet, sheet);
     // After a restart it is still there; another name is no photo, and nothing is asked for.
     const again = open();
@@ -253,6 +253,45 @@ test("the photos of PLC Auction's cars come from the extension: the first one st
     again.prefetch([sheet, 'photos/lot/pl-41000700002-0123456789.jpg']);
     await new Promise((ok) => setTimeout(ok, 20));
     assert.deepEqual([asked, again.stats().sent, photos.stats().sent], [[], 0, 1]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("the small photo a list of Copart shows of a car stands until the larger one of its own page comes", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'raynlens-photos-'));
+  try {
+    const open = () => createPhotos(dir, () => null, () => {}, async () => ({ status: 404, data: new Uint8Array() }));
+    const grid = carLike(GRID_W * GRID_H);
+    const [little, large] = [painted(grid, 0, 96), painted(grid, 10)];
+    const lot = 70_000_001;
+    const photos = open();
+    const name = (p = photos) => p.spotOfCp(lot)?.sheet.slice('photos/lot/'.length);
+    assert.deepEqual([name(), photos.small('cp', lot)], [undefined, false]);
+    assert.equal(photos.keepSent('cp', lot, little), true);
+    const first = name()!;
+    assert.match(first, /^cp-70000001-s[0-9a-f]{10}\.jpg$/);
+    assert.deepEqual([photos.small('cp', lot), photos.spotOfPl(lot)], [true, null], 'the same number at another house is another car');
+    assert.ok(await photos.get(first), 'at the shape the site shows them');
+    // Another small one changes nothing; after a restart it is known for what it is.
+    assert.equal(photos.keepSent('cp', lot, painted(grid, 20, 96)), true);
+    assert.deepEqual([name(), open().small('cp', lot)], [first, true]);
+    assert.equal(photos.keepSent('cp', lot, large), true);
+    assert.match(name()!, /^cp-70000001-[0-9a-f]{10}\.jpg$/);
+    assert.deepEqual([photos.small('cp', lot), readdirSync(dir)], [false, [name()]], 'the small one is gone');
+    assert.equal(await photos.get(first), null);
+    // The larger one stays, whatever comes.
+    const kept = name();
+    for (const other of [little, painted(grid, 30)]) assert.equal(photos.keepSent('cp', lot, other), true);
+    assert.equal(name(), kept);
+    // Both there, as after a stop between the two: the larger one.
+    writeFileSync(join(dir, first), little);
+    const again = open();
+    assert.deepEqual([name(again), again.small('cp', lot)], [kept, false]);
+    // The small one goes with the time, and the other keeps its address.
+    const now = Date.now() + 90 * 86_400_000;
+    await again.sweep([`photos/lot/${kept}`], false, now);
+    assert.deepEqual([readdirSync(dir), name(again)], [[kept], kept]);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -275,6 +314,8 @@ test('the photos of the cars the site no longer shows go after a few days; at on
     put(n(4, 'mh-'), 20); // gone for long
     put(n(5, 'pl-'), 20); // gone, but it cannot be downloaded again
     put(n(6, 'pl-'), 90);
+    put(n(10, 'cp-'), 20); // the same
+    put(n(11, 'cp-').replace('-0', '-s0'), 90);
     put(`${n(7, 'mh-')}.soon`, 20); // a note takes no room
     put(`${n(8, 'aw-')}.none`, 90);
     put(`${n(9)}.part`, 1); // half made by a stop
@@ -285,8 +326,9 @@ test('the photos of the cars the site no longer shows go after a few days; at on
     assert.ok(photos.spotOfPl(6));
 
     let r = await photos.sweep([`photos/lot/${n(1)}`], false, now);
-    assert.deepEqual(readdirSync(dir).sort(), [n(1), n(3), `${n(7, 'mh-')}.soon`, n(5, 'pl-'), 'something-else.txt'].sort());
-    assert.deepEqual([r.removed, r.kept, r.size], [5, 4, 3 * jpeg.length]);
+    assert.deepEqual(readdirSync(dir).sort(), [n(1), n(3), `${n(7, 'mh-')}.soon`, n(5, 'pl-'), n(10, 'cp-'), 'something-else.txt'].sort());
+    assert.deepEqual([r.removed, r.kept, r.size], [6, 5, 4 * jpeg.length]);
+    assert.ok(photos.spotOfCp(10) && !photos.spotOfCp(11));
     assert.equal(photos.spotOfPl(6), null, 'no address for a photo that is gone');
     assert.ok(photos.spotOfPl(5));
     // One shown is noted as seen today: it stays a few days once its car is gone.

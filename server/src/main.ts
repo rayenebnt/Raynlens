@@ -44,7 +44,7 @@ const photos = createPhotos(
   (lot) => store.awPhotoOf(lot),
   (lot) => store.aqPhotoOf(lot),
 );
-const feed = createFeed(store, photos.spotOf, undefined, photos.spotOfMh, photos.spotOfAw, photos.spotOfAq, photos.spotOfPl);
+const feed = createFeed(store, photos.spotOf, undefined, photos.spotOfMh, photos.spotOfAw, photos.spotOfAq, photos.spotOfPl, photos.spotOfCp);
 const halls = createHalls({
   feed,
   store,

@@ -104,8 +104,11 @@ function decodePhoto(bytes: Uint8Array, most = 20): Rgba {
 }
 
 /** One photo alone at the site's shape, as a JPEG file: as the Raynlens server serves it. Throws as decodePhoto does. */
-export function fitJpeg(bytes: Uint8Array, most = 20): Uint8Array {
-  return new Uint8Array(jpeg.encode(fitPhoto(decodePhoto(bytes, most)), QUALITY).data);
+export const fitJpeg = (bytes: Uint8Array, most = 20): Uint8Array => fitFrom(bytes, most).data;
+/** The same, with the width of the photo it comes from. */
+export function fitFrom(bytes: Uint8Array, most = 20): { data: Uint8Array; width: number } {
+  const photo = decodePhoto(bytes, most);
+  return { data: new Uint8Array(jpeg.encode(fitPhoto(photo), QUALITY).data), width: photo.width };
 }
 
 /** Draws a photo in its cell of the sheet, the cell's margin filled with the photo's edge pixels. */

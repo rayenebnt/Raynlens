@@ -50,7 +50,7 @@ async function server(over: { devKey?: string; devFrom?: number; key?: string } 
   const feed = createFeed(store, () => null);
   const halls = createHalls({ feed, store, log: () => {} });
   const ads: unknown[] = [];
-  const photos = { spotOf: () => null, get: async () => null, keepPl: () => false } as unknown as Photos;
+  const photos = { spotOf: () => null, get: async () => null, keepSent: () => false, small: () => false } as unknown as Photos;
   const taker = { take: (some: unknown[]) => ads.push(...some) } as unknown as Ads;
   const web = createWeb({ key: KEY, feed, photos, halls, ads: taker, siteDir: '.', log: () => {}, status: () => ({}), ...over });
   const { port } = await web.listen(0, '127.0.0.1');
@@ -112,19 +112,22 @@ test('the cars any reader has valued are answered, and kept from the team only',
     const [status, answer] = await s.call('estimate', { cars });
     assert.deepEqual([status, (answer.lots as { id: number }[]).map((l) => l.id), 'photos' in answer], [200, [900002], false]);
     const [, pl] = await s.call('estimate', { house: 'pl', cars: [plCar()] });
-    assert.deepEqual([(pl.lots as { id: number }[]).map((l) => l.id), 'wants' in pl], [[41_012_345_678], false]);
+    assert.deepEqual([(pl.lots as { id: number }[]).map((l) => l.id), 'wants' in pl, pl.site], [[41_012_345_678], false, []]);
     assert.deepEqual(known(), [900001], 'not one of them joins the site');
     const team = { 'X-Raynlens-Dev': TEAM };
     assert.deepEqual((await s.call('estimate', { cars }, team))[1].photos, []);
     assert.deepEqual((await s.call('estimate', { house: 'pl', cars: [plCar()] }, team))[1].wants, [41_012_345_678]);
     assert.deepEqual(known().sort((a, b) => a - b), [900001, 900002, 41_012_345_678]);
-    // Copart's are valued for whoever asks, and never kept: not even from the team.
-    const cp = { house: 'cp', cars: [{ lot: 70000001, name: '2020 EXAMPLE CAR', km: 50_000, category: 'Q', damage: [], bid: 1_000, page: true }] };
-    for (const headers of [{}, team]) {
-      const [is, said] = await s.call('estimate', cp, headers);
-      assert.deepEqual([is, (said.lots as { house: string; id: number }[]).map((l) => [l.house, l.id]), Object.keys(said)], [200, [['cp', 70000001]], ['lots']]);
-    }
+    // Copart's too.
+    const cp = { house: 'cp', cars: [{ lot: 70000001, name: '2020 EXAMPLE CAR', km: 50_000, category: 'Q', damage: [], bid: 1_000, at: new Date(Date.now() + 24 * HOUR).toISOString(), page: true }] };
+    const [is, said] = await s.call('estimate', cp);
+    assert.deepEqual([is, (said.lots as { house: string; id: number }[]).map((l) => [l.house, l.id]), said.site, 'wants' in said], [200, [['cp', 70000001]], [], false]);
     assert.equal(known().length, 3);
+    const [, kept] = await s.call('estimate', cp, team);
+    assert.deepEqual([kept.wants, kept.site], [[70000001], [70000001]]);
+    assert.ok(s.feed.lot('cp-70000001'));
+    // Any reader is then told that the site has it.
+    assert.deepEqual((await s.call('estimate', cp))[1].site, [70000001]);
   } finally {
     await s.close();
   }
@@ -156,6 +159,11 @@ test("a car the site has is worth the same to any reader: their page is joined t
     await s.call('estimate', { house: 'pl', cars: [own] }, team);
     const pl = await worth({ house: 'pl', cars: [{ ...own, page: false, damage: [], km: null }] });
     assert.deepEqual(plain(pl), { ...plain(s.feed.lot('pl-41012345678')), photo: null });
+    // Copart's, once its page and its row in a list were read.
+    const cp = { lot: 70000001, name: '2020 EXAMPLE CAR', km: 50_000, category: 'M', note: 'INSURANCE FULL TITLE-DUBAI', damage: ['Front End'], bid: 1_000, at: soon, run: 12, page: true };
+    await s.call('estimate', { house: 'cp', cars: [cp] }, team);
+    const row = await worth({ house: 'cp', cars: [{ ...cp, note: null, damage: null, run: null, page: false }] });
+    assert.deepEqual(plain(row), { ...plain(s.feed.lot('cp-70000001')), photo: null });
     // And nothing was written on the way: the card alone, from the team, would have been.
     const seen = s.store.lastAqSeenAt();
     await worth({ cars: [aqCar(900003, { start: 13_000 })] });

@@ -3,6 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { aqOnBlock, aqSameCar, aqSeenAgain, type AqCalendar, type AqCar, type AqDay } from './alqaryah.ts';
+import { cpSeenAgain, type CpCar } from './copart.ts';
 import { plBidRead, plId, plSeenAgain, type PlCar } from './plc.ts';
 import { sighted, soldOnSite, type ResaleListing } from './resale.ts';
 import { HISTORY_DAYS } from './compare.ts';
@@ -304,6 +305,19 @@ CREATE TABLE IF NOT EXISTS pl_cars (
   page_at TEXT                          -- the last time its own page was read
 );
 CREATE INDEX IF NOT EXISTS pl_cars_end ON pl_cars(ends_at);
+-- Copart (copart.ts): its cars in the Emirates as the extension read them on the pages opened there, their own facts only (no
+-- VIN, nothing about anyone).
+CREATE TABLE IF NOT EXISTS cp_cars (
+  lot INTEGER PRIMARY KEY,
+  sale_at TEXT,                         -- UTC: when its sale starts; null: not known
+  car TEXT NOT NULL,                    -- CpCar, JSON
+  first_seen_at TEXT NOT NULL,
+  seen_at TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  bid_at TEXT,                          -- the last time its bid was read
+  page_at TEXT                          -- the last time its own page was read
+);
+CREATE INDEX IF NOT EXISTS cp_cars_sale ON cp_cars(sale_at);
 -- What was seen of each car while its sale was held in the hall (../server/src/halls.ts): its run number on the block, when
 -- it came up, since when its turn is over, the highest bid seen on it, the amount only, and the hall's light: green, the
 -- highest bid wins. Nothing about anyone.
@@ -558,6 +572,8 @@ export interface AqRun {
 
 /** A car of PLC Auction as kept: its facts, when its bid was last read, and when its own page was. */
 export type PlKept = PlCar & { bidAt: string | null; pageAt: string | null };
+/** The same for a car of Copart. */
+export type CpKept = CpCar & { bidAt: string | null; pageAt: string | null };
 
 /** An Al Wataneya vehicle on offer, to tell whether its data are due. */
 export interface AwDue {
@@ -840,6 +856,12 @@ export function openStore(path: string) {
         changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at`),
     plShown: db.prepare('SELECT car, bid_at, page_at FROM pl_cars WHERE ends_at >= ? ORDER BY ends_at, id'),
     lastPlSeen: db.prepare('SELECT max(seen_at) AS at FROM pl_cars'),
+    getCpCar: db.prepare('SELECT car, first_seen_at, changed_at, bid_at, page_at FROM cp_cars WHERE lot = ?'),
+    saveCpCar: db.prepare(`INSERT INTO cp_cars (lot, sale_at, car, first_seen_at, seen_at, changed_at, bid_at, page_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(lot) DO UPDATE SET sale_at = excluded.sale_at, car = excluded.car, seen_at = excluded.seen_at,
+        changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at`),
+    cpShown: db.prepare('SELECT car, bid_at, page_at FROM cp_cars WHERE sale_at >= ? ORDER BY sale_at, lot'),
+    lastCpSeen: db.prepare('SELECT max(seen_at) AS at FROM cp_cars'),
     saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, bid, green, green_bid, lane, given, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     hallCars: db.prepare('SELECT sale, car, run, up, done, bid, green, green_bid AS greenBid, lane, given FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
     saveHallEnd: db.prepare('INSERT OR REPLACE INTO hall_ends (house, sale, over) VALUES (?, ?, ?)'),
@@ -903,6 +925,13 @@ export function openStore(path: string) {
     const read = plBidRead({ ...seen, endsAt: seen.endsAt ?? was?.endsAt ?? null }, at);
     const now: PlCar = read ? seen : { ...seen, bid: null };
     return { id, row, car: was ? plSeenAgain(was, now, at) : now, bidAt: read ? at : (row?.bid_at ?? null) };
+  };
+
+  /** The same for one of Copart. */
+  const cpWith = (seen: CpCar, at: string) => {
+    const row = q.getCpCar.get(seen.lot) as { car: string; first_seen_at: string; changed_at: string; bid_at: string | null; page_at: string | null } | undefined;
+    const car = row ? cpSeenAgain(JSON.parse(row.car) as CpCar, seen, at) : seen;
+    return { row, car, bidAt: car.bid === null ? null : seen.bid === car.bid ? at : (row?.bid_at ?? null) };
   };
 
   return {
@@ -1831,6 +1860,46 @@ export function openStore(path: string) {
     /** When a car of PLC Auction was last read. */
     lastPlSeenAt(): string | null {
       return (q.lastPlSeen.get() as { at: string | null }).at;
+    },
+
+    // ---------------------------------------------------------------- Copart
+
+    /** Keeps the cars of Copart the extension read on a page, each with what was known of it (copart.ts cpSeenAgain): its number
+     *  there names one car for good. Gives them back as they stand now. */
+    keepCpCars(cars: CpCar[], at: string): CpKept[] {
+      const now = Date.parse(at);
+      return tx(() =>
+        cars.map((seen): CpKept => {
+          const { row, car, bidAt } = cpWith(seen, at);
+          const json = JSON.stringify(car);
+          const same = row?.car === json;
+          const pageAt = !seen.page ? (row?.page_at ?? null) : same && row?.page_at && now - Date.parse(row.page_at) < AQ_PAGE_MS ? row.page_at : at;
+          q.saveCpCar.run(car.lot, car.at, json, row?.first_seen_at ?? at, at, same && row ? row.changed_at : at, bidAt, pageAt);
+          return { ...car, bidAt, pageAt };
+        }),
+      );
+    },
+
+    /** These cars as they would stand, each with what is known of it: nothing is kept. */
+    knownCpCars(cars: CpCar[], at: string): CpKept[] {
+      return cars.map((seen) => {
+        const { row, car, bidAt } = cpWith(seen, at);
+        return { ...car, bidAt, pageAt: seen.page ? at : (row?.page_at ?? null) };
+      });
+    },
+
+    /** The cars of Copart whose sale starts at this moment or later: the soonest first. */
+    cpShownCars(from: string): CpKept[] {
+      return (q.cpShown.all(from) as { car: string; bid_at: string | null; page_at: string | null }[]).map((r) => ({
+        ...(JSON.parse(r.car) as CpCar),
+        bidAt: r.bid_at,
+        pageAt: r.page_at,
+      }));
+    },
+
+    /** When a car of Copart was last read. */
+    lastCpSeenAt(): string | null {
+      return (q.lastCpSeen.get() as { at: string | null }).at;
     },
 
     // ---------------------------------------------------------------- the sales in the hall

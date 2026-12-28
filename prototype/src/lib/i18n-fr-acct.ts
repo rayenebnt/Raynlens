@@ -256,7 +256,7 @@ export const FR_A: Record<AKey, string> = {
 
   'me.srcT': 'Sources et indépendance',
   'me.src1t': 'Maisons de vente',
-  'me.src1d': "Emirates Auction : chaque lot ouvert, ses enchères, sa page et ses conditions, relevés à chaque changement ; les prix d'adjudication sont relevés depuis le {date}. Marhaba et Al Wataneya : leurs ventes, leurs voitures et leurs conditions, relevées toutes les 30 minutes. Al Qaryah et PLC Auction (ses voitures aux Émirats seulement) : les faits de leurs voitures, et les photos d'Al Qaryah, relevés sur leurs pages par l'équipe Raynlens.",
+  'me.src1d': "Emirates Auction : chaque lot ouvert, ses enchères, sa page et ses conditions, relevés à chaque changement ; les prix d'adjudication sont relevés depuis le {date}. Marhaba et Al Wataneya : leurs ventes, leurs voitures et leurs conditions, relevées toutes les 30 minutes. Al Qaryah, PLC Auction et Copart (les voitures aux Émirats seulement) : les faits de leurs voitures et leurs photos, relevés sur leurs pages par l'équipe Raynlens.",
   'me.src2t': 'Voitures en vente',
   'me.src2d':
     "Les voitures d'occasion en vente aux Émirats, avec leur prix demandé et leur kilométrage : relevées toutes les heures sur Cars24, toutes les quatre heures sur CarSwitch, et sur dubizzle et YallaMotor dans les pages qu'ouvre l'équipe Raynlens (la voiture et son prix, rien sur le vendeur). Celles vendues ou vues depuis moins de six mois comptent encore. Quand un modèle en manque, celles d'ok.com les complètent : il republie les annonces d'autres sites des Émirats. Elles ont quelques mois, leur prix est donc baissé au niveau d'aujourd'hui.",

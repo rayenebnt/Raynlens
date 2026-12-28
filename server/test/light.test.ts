@@ -39,7 +39,7 @@ const RECENT = {
 /** The same car, sold online: no sale in a hall. */
 const { sale: _, ...online } = mh;
 
-/** Made-up lots of the five houses: with and without a value, a report, repairs, a photo, a page of their own. */
+/** Made-up lots of the six houses: with and without a value, a report, repairs, a photo, a page of their own. */
 const LOTS = [
   mh,
   { ...mh, id: 2, url: 'https://marhabaauctions.com/vehicles/an-older-name-2', resale: RESALE, repairs: null },
@@ -49,6 +49,8 @@ const LOTS = [
   { ...online, house: 'aw', id: 700_003, url: 'https://example.com/a-long-address-only-the-house-knows', tender: { bidAt: T1, government: true } as SnapshotLot['tender'], resale: RESALE },
   { ...mh, house: 'aq', id: 900_001, url: 'https://alqaryahauction.com/vehicle', resale: RESALE },
   { ...online, house: 'pl', id: 41_000_700_001, ref: '41-700001', from: 'Copart', url: 'https://plc.auction/auction/from-ae/sale-type-auction', fixed: true, resale: NO_VALUE },
+  { ...mh, house: 'cp', id: 70_000_001, url: 'https://www.copartmea.com/lot/70000001', photo: { sheet: 'photos/lot/cp-70000001-s0123456789.jpg', x: 0, y: 0 }, resale: RESALE,
+    sale: { id: 202_701_180, at: '2027-01-18T13:00:00.000Z', endsAt: null, branch: null, run: null, cars: null, start: null, prebid: 9_000, bidAt: T1 } },
   { ...online, house: 'ea', id: 700_004, status: 'closed', resale: RESALE, pub: { band: 'good', conf: 'high', early: false, rank: 3, deal: 0, hidden: true } },
 ] as SnapshotLot[];
 /** Through the network and back. */

@@ -1,15 +1,17 @@
 import { afterChange, CARS, hallOver, isNoBid, isOpen, SOURCES, type Car, type City, type Hall, type House } from './data';
 import { dubaiMidnight, dubaiWeekday } from './dubai';
 import { isShut } from './hall-now';
+import { inHall } from './house';
 import { saleKeyOf, type HallSales } from './lot';
 
 // The sale calendar, from the collected lots (again after each change): each house's days apart. On Emirates Auction,
-// the days lots close online; on Marhaba, the days of a live sale in the hall; on Al Wataneya, the days its vehicles
-// close. Each groups its cars: how many, where they are and when the first one closes or the sale starts; then the good deals
-// still to be had among them (and those with no bid yet worth one).
+// the days lots close online; on Marhaba and Al Qaryah, the days of a live sale in the hall; on Copart, those of its live sales
+// online; on Al Wataneya, the days its vehicles close. Each groups its cars: how many, where they are and when the first one closes
+// or the sale starts; then the good deals still to be had among them (and those with no bid yet worth one).
 
-/** A live sale in a hall: its number, when it starts, where it takes place, and when it is surely over. */
-export interface DayHall extends Pick<Hall, 'id' | 'at' | 'branch'> {
+/** A live sale, in a hall or online alone (Copart): its number, when it starts, where it takes place, when it should end, and when it
+ *  is surely over. */
+export interface DayHall extends Pick<Hall, 'id' | 'at' | 'endsAt' | 'endSaid' | 'branch'> {
   until: number;
 }
 
@@ -24,7 +26,7 @@ export interface Sale {
   /** When its first lot closes, and its last. A live sale: when it starts, and when it is surely over (hallOver). */
   first: number;
   last: number;
-  /** A live sale in the hall: the first of the day, with its place. Null for lots that close online. */
+  /** A live sale, its cars one after another: the first of the day, with its place. Null for lots that each close at their time. */
   hall: DayHall | null;
   /** Every one of that day, the first first: a house may hold two, at the same time, each in its own hall. */
   halls: readonly DayHall[];
@@ -41,7 +43,7 @@ export interface Sale {
 /** How bids are made in a sale: on the spot, in its hall (its house takes them online too), or online alone. */
 export type Way = 'hall' | 'online';
 export const WAYS: readonly Way[] = ['hall', 'online'];
-export const wayOf = (s: Pick<Sale, 'hall'>): Way => (s.hall ? 'hall' : 'online');
+export const wayOf = (s: Pick<Sale, 'house'>): Way => (inHall(s.house) ? 'hall' : 'online');
 
 const DAY = 86_400_000;
 const DUBAI = 4 * 3_600_000; // UTC+4 all year
@@ -58,7 +60,7 @@ function saleOf(key: string, cars: Car[]): Sale {
   for (const c of cars) if (c.city) byCity.set(c.city, (byCity.get(c.city) ?? 0) + 1);
   const id = dayIdOf(cars[0].endsAt);
   const byHall = new Map<number, DayHall>();
-  for (const { hall: h } of cars) if (h && !byHall.has(h.id)) byHall.set(h.id, { id: h.id, at: h.at, branch: h.branch, until: hallOver(h) });
+  for (const { hall: h } of cars) if (h && !byHall.has(h.id)) byHall.set(h.id, { id: h.id, at: h.at, endsAt: h.endsAt, endSaid: h.endSaid, branch: h.branch, until: hallOver(h) });
   const halls = [...byHall.values()].sort((a, b) => a.at - b.at || a.id - b.id);
   const hall = halls[0] ?? null;
   const ends = cars.map((c) => c.endsAt);
@@ -83,8 +85,9 @@ function announcedOf(house: House, s: HallSales['sales'][number]): Sale {
   const id = dayIdOf(first);
   const at = dubaiMidnight(noonOf(id));
   // With no car to follow, nothing tells when it is over: as its house says, else with its day.
-  const last = Math.max(at + DAY, s.endsAt ? Date.parse(s.endsAt) : 0);
-  const hall = { id: s.id, at: first, branch: s.branch, until: last };
+  const ends = s.endsAt ? Date.parse(s.endsAt) : 0;
+  const last = Math.max(at + DAY, ends);
+  const hall = { id: s.id, at: first, endsAt: ends || last, endSaid: ends > 0, branch: s.branch, until: last };
   return { key: `${house}-${id}`, house, id, at, first, last, hall, halls: [hall], ...(s.usual ? { usual: true } : {}), cars: 0, valued: 0, cities: [] };
 }
 
@@ -143,12 +146,12 @@ export const openSales = (now: number) => SALES.filter((s) => s.last > now);
 /** The same, and those their house announces before Raynlens has their cars: what the sales page lists. */
 export const calendarSales = (now: number) => [...SALES, ...ANNOUNCED].filter((s) => s.last > now).sort(inOrder);
 
-/** The halls of a day's sale where it goes on: from its hour until it is surely over, but not while its house has not opened its room. */
+/** The live sales of a day that go on: each from its hour until it is surely over, but not while its house has not opened its room. */
 export const hallsOn = (s: Pick<Sale, 'house' | 'halls'>, now: number): DayHall[] => s.halls.filter((h) => now >= h.at && now < h.until && !isShut(s.house, h.id));
 
 /**
- * A sale being played now: a sale in the hall while one of its halls goes on (hallsOn); lots that close today, until the
- * last one closes. Every other open sale is still to come.
+ * A sale being played now: a live sale while it goes on, in one of its halls (hallsOn) or online; lots that close today, until
+ * the last one closes. Every other open sale is still to come.
  */
 export const isLiveSale = (s: Sale, now: number) => s.last > now && (s.hall ? hallsOn(s, now).length > 0 : s.id === dayIdOf(now));
 
@@ -157,7 +160,7 @@ export const isLiveSale = (s: Sale, now: number) => s.last > now && (s.hall ? ha
 export function wayNow(now: number): Way {
   const sales = calendarSales(now);
   const live = sales.filter((s) => isLiveSale(s, now));
-  if (live.length) return live.some((s) => s.hall) ? 'hall' : 'online';
+  if (live.length) return live.some((s) => inHall(s.house)) ? 'hall' : 'online';
   return sales.length ? wayOf(sales[0]!) : 'hall';
 }
 

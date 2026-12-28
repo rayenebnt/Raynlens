@@ -189,7 +189,7 @@ Elle marche aussi sur les pages de Marhaba, d'Al Wataneya, d'**Al Qaryah**, de *
 - les ventes en salle ouvertes dans ce navigateur (un interrupteur les arrête) ;
 - les annonces de dubizzle et de YallaMotor ;
 - les ventes qu'annonce le calendrier d'Al Qaryah, et le numéro de leurs salles ;
-- les voitures et les photos des pages d'Al Qaryah et de PLC Auction.
+- les voitures et les photos des pages d'Al Qaryah, de PLC Auction et de Copart.
 
 L'ouverture automatique des salles, décrite plus bas, est dans la même catégorie.
 
@@ -277,9 +277,9 @@ Sur les pages de PLC Auction (`pl.ts`, `pl-read.ts`, `pl-words.ts`, `pl-store.ts
 
 - **Les voitures des Émirats seulement.** La page dit où est la voiture ; à défaut, son adresse le dit (les numéros 40 à 49 sont ceux des Émirats). Sur la page d'une voiture d'un autre pays, l'extension ne lit rien et n'ajoute rien ; le panneau le dit.
 - **Une page de la liste suffit** : ses 30 voitures sont lues d'un coup, sans les ouvrir. La page d'une voiture ajoute ce que la liste ne dit pas (dommages, moteur, boîte…).
-- **Les photos** : le serveur n'en demande aucune à PLC Auction. Il dit de quelles voitures le site n'a pas la photo (`wants`), et l'extension de l'équipe lui envoie une petite copie de celles que la page affiche, une à la fois et une seule fois par voiture (`pl-photos.ts`). Si leur serveur en refuse une, elle n'en demande plus pendant 30 minutes.
+- **Les photos** : le serveur n'en demande aucune à PLC Auction. Il dit de quelles voitures le site n'a pas la photo (`wants`), et l'extension de l'équipe lui envoie une petite copie de celles que la page affiche, une à la fois et une seule fois par voiture (`photos.ts`). Si leur serveur en refuse une, elle n'en demande plus pendant 30 minutes.
 - Leur site est en onze langues : les mots de la page (dommages, couleur, boîte…) sont ramenés à ceux que Raynlens connaît (`pl-words.ts`), et ce que la page garde caché ou verrouillé n'est pas lu.
-- **PLC Auction enchérit pour ses clients chez une autre maison**, que la fiche nomme (« vendue par Copart »). Les voitures d'Emirates Auction sont reconnues par leur numéro de lot : l'encadré donne l'analyse de ce lot avec la commission de PLC Auction en plus, et le site ne les montre pas deux fois.
+- **PLC Auction enchérit pour ses clients chez une autre maison**, que la fiche nomme (« vendue par Copart »). Les voitures d'Emirates Auction et de Copart que le site a déjà sont reconnues par leur numéro de lot : l'encadré donne l'analyse de ce lot avec la commission de PLC Auction en plus, et le site ne les montre pas deux fois.
 - **Des voitures à prix fixe** y sont aussi en vente : l'encadré dit alors « Prix max » au lieu de « Enchère max ». Elles ne vont pas sur le site, et ne servent jamais de prix de comparaison.
 - Ses prix sont en dollars : ils sont comptés en dirhams (3,6725 pour un dollar), et l'enchère max est aussi donnée en dollars.
 - Ses adresses et ses titres contiennent souvent le numéro de châssis : il n'est ni gardé, ni envoyé. La voiture renvoie alors à la liste des enchères des Émirats, et non à sa page.
@@ -287,7 +287,9 @@ Sur les pages de PLC Auction (`pl.ts`, `pl-read.ts`, `pl-words.ts`, `pl-store.ts
 
 Sur les pages de Copart (`cp.ts`, `cp-read.ts`, `cp-store.ts`), c'est encore le même système. Ce qui change :
 
-- **Rien n'est gardé, ni montré sur le site** : le serveur rend l'analyse de la voiture, puis l'oublie, même avec le code de l'équipe.
+- **Une page de la liste suffit** pour toutes les voitures qu'elle montre (20 au départ, plus si on le choisit ; 150 au plus) : elles sont lues d'un coup, avec leur place dans la vente (« Item# ») quand Copart l'a donnée. Le site montre celles dont l'heure de vente est connue, dans cet ordre, puis pendant 30 jours. Le résultat des ventes n'est pas connu.
+- **Les photos** (`photos.ts`), comme pour PLC Auction. Celles d'une liste sont petites : le site montre d'abord celle-là, puis la grande dès que quelqu'un de l'équipe ouvre la page de la voiture.
+- **Une vente en ligne et en direct** : les voitures passent une par une, mais pas dans une salle. Sur le site, elle est donc dans les ventes « En ligne ». Le bouton pour la rejoindre mène à la page des ventes en direct de Copart. Rien n'y est encore suivi : le site montre la dernière offre vue avant la vente, et dit quand elle a été lue.
 - **Les voitures des Émirats seulement** : le même site vend à Oman et à Bahreïn. La catégorie de la voiture le dit (M, sinistrées ; Q, d'occasion), et sur sa page, son drapeau ou sa monnaie.
 - **Les pages en anglais seulement** : un fait est ce qui suit son libellé anglais. Sur une page en arabe, ou que le navigateur traduit, l'extension ne lit rien, et le panneau le dit.
 - **Une voiture sinistrée est comptée comme une perte totale.** Aux Émirats, c'est une voiture dont la réparation coûte plus de la moitié de sa valeur : ses réparations comptent donc pour la moitié de sa valeur, ou pour tout ce qu'on lui connaît à réparer quand c'est plus. La confiance est faible : elle n'est jamais une « bonne affaire ». Avec des dommages qu'aucun prix ne couvre (incendie, voiture démontée ou vendue pour la casse), il n'y a pas d'enchère max. Une voiture de banque ou de tribunal, même vendue parmi elles, est comptée comme les autres.
@@ -336,6 +338,6 @@ Le code :
 - `dev.ts` : le code de l'équipe, demandé au serveur, gardé dans le navigateur et joint à ce qui nourrit le site.
 - `reminder.ts` : le rappel des ventes en salle (alarme et notifications du navigateur) ; `remind.ts` : quelle vente annoncer, quand et avec quels mots, sans rien du navigateur (testé dans `server/test/remind.test.ts`).
 - `panel/` et `sidepanel.html` : le panneau latéral (`Developer.tsx` : la catégorie de l'équipe ; `AdsView.tsx` et `Gather.tsx` : dubizzle et YallaMotor).
-- `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts`, `mh.ts`, `aw.ts`, `aq.ts` et `pl.ts` : les adresses des maisons ; `messages.ts` : les messages entre la page, le panneau et l'extension.
+- `lite.ts` : les données réduites à ce qu'il faut sur la page ; `state.ts` : la langue et la formule partagées, et ce qu'une formule ouvre dans l'extension ; `ea.ts`, `mh.ts`, `aw.ts`, `aq.ts`, `pl.ts` et `cp.ts` : les adresses des maisons ; `messages.ts` : les messages entre la page, le panneau et l'extension.
 - `static/` : le manifeste, les icônes (refaites par `node scripts/extension-icons.mjs` si le logo change) et les noms de l'extension dans les trois langues.
 - `prototype/scripts/build-extension.mjs` : la construction.

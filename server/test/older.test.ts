@@ -3,10 +3,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aqCarOf } from '../../collector/src/alqaryah.ts';
+import { cpCarOf } from '../../collector/src/copart.ts';
 import type { ResaleListing } from '../../collector/src/resale.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { SnapshotLot } from '../../collector/src/view.ts';
 import { unpack, type PackedLots } from '../../prototype/src/lib/light.ts';
+import { HOUSES_PARAM } from '../../prototype/src/lib/lot.ts';
 import { REPAIRS_PARAM } from '../../prototype/src/lib/repair-ops.ts';
 import type { Ads } from '../src/ads.ts';
 import { createFeed } from '../src/feed.ts';
@@ -59,7 +61,7 @@ async function server() {
   const web = createWeb({
     key: '',
     feed,
-    photos: { spotOf: () => null, get: async () => null, keepPl: () => false } as unknown as Photos,
+    photos: { spotOf: () => null, get: async () => null, keepSent: () => false, small: () => false } as unknown as Photos,
     halls: createHalls({ feed, store, log: () => {} }),
     ads: { take: () => 0 } as unknown as Ads,
     siteDir: '.',
@@ -140,6 +142,46 @@ test('whoever does not say that it knows the new repairs gets the former ones, a
     const since = `since=${encodeURIComponent(s.feed.cursor)}`;
     assert.deepEqual(await live(`live?${since}&${REPAIRS_PARAM}`), now);
     assert.deepEqual(await live(`live?since=${encodeURIComponent(s.feed.cursor)}`), before);
+  } finally {
+    await s.close();
+  }
+});
+
+test("a version from before Copart's cars were on the site gets the others", async () => {
+  const s = await server();
+  const cpCar = (lot: number, over: Record<string, unknown> = {}) =>
+    cpCarOf({ lot, name: '2020 EXAMPLE CAR', km: 50_000, category: 'Q', damage: [], bid: 1_000, at: new Date(Date.now() + 24 * HOUR).toISOString(), page: true, ...over }, Date.now())!;
+  const read = async (path: string) => (await (await fetch(`${s.at}${path}`)).json()) as { lots: Lot[] & PackedLots };
+  try {
+    s.feed.estimateCp([cpCar(70000001)], true);
+    const houses = (lots: { house?: string | undefined }[]) => [...new Set(lots.map((l) => l.house))].sort();
+    // As today's versions ask, as those of the new repairs did, and as those of before them.
+    const all = `${REPAIRS_PARAM}&${HOUSES_PARAM}`;
+    for (const [asks, gets] of [[all, ['aq', 'cp']], [REPAIRS_PARAM, ['aq']], ['', ['aq']]] as const) {
+      assert.deepEqual(houses((await read(`lots?${asks}`)).lots), gets, asks);
+      assert.deepEqual(houses(unpack((await read(`lots?light=1&${asks}`)).lots)), gets, asks);
+    }
+    // One of the new repairs gets the others whole.
+    assert.deepEqual((await read(`lots?${REPAIRS_PARAM}`)).lots, (await read(`lots?${all}`)).lots.filter((l) => l.house !== 'cp'));
+    // As they change: nothing of them, and the page goes on from there.
+    const live = async (path: string, change: () => void) => {
+      const ctl = new AbortController();
+      const res = await fetch(`${s.at}${path}since=${encodeURIComponent(s.feed.cursor)}`, { signal: ctl.signal });
+      const reader = res.body!.getReader();
+      let text = '';
+      setTimeout(change, 20);
+      while (!/id: .+\nevent: lots\ndata: .+\n/.test(text)) text += new TextDecoder().decode((await reader.read()).value);
+      ctl.abort();
+      const [, id, data] = /id: (.+)\nevent: lots\ndata: (.+)/.exec(text)!;
+      return { id, lots: (JSON.parse(data!) as { lots: Lot[] & PackedLots }).lots };
+    };
+    const bid = (n: number) => () => s.feed.estimateCp([cpCar(70000001, { bid: n })], true);
+    assert.deepEqual((await live(`live?${all}&`, bid(2_000))).lots.map((l) => [l.house, l.price]), [['cp', 2_000]]);
+    for (const [asks, amount] of [['live?', 3_000], [`live?${REPAIRS_PARAM}&`, 3_500]] as const) {
+      const old = await live(asks, bid(amount));
+      assert.deepEqual([old.lots, old.id], [[], s.feed.cursor]);
+    }
+    assert.deepEqual(unpack((await live('live?light=1&', bid(4_000))).lots), []);
   } finally {
     await s.close();
   }

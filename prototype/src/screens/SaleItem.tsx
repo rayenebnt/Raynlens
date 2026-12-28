@@ -1,6 +1,6 @@
 import type { Car } from '../lib/data';
 import { cx, saleDayHref, useApp } from '../lib/app';
-import { branchText, houseName, houseShort } from '../lib/house';
+import { branchText, houseName, houseShort, inHall } from '../lib/house';
 import { carsOfSale, goodIn, hallsOn, noonOf, toBid, type Sale } from '../lib/sales';
 import { useNow } from '../lib/time';
 import { BandIcon, Countdown, HouseMark, Icon, WayTags } from '../components/bits';
@@ -37,7 +37,7 @@ export function NoLive({ next, day }: { next?: Sale; day: number }) {
 /**
  * One sale: its day, its house, how bids are made (online, or in person in the hall), when it starts or closes, its
  * good deals, and the way to its cars, which says how many; or, with none of its cars here yet, to its house's cars. Under
- * way, the way to the real sale too: its live room in a hall, its house's own list online.
+ * way, the way to the real sale too: its live room, or its house's own list for lots that each close at their time.
  * `level`: the rank of its title under the part's and the week's.
  */
 export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: number; now: number; live: boolean; level: 3 | 4 }) {
@@ -46,10 +46,10 @@ export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: num
   const d = f.dayParts(at);
   const Name = level === 3 ? 'h3' : 'h4';
   const when = day === 0 ? t('cal.today') : day === 1 ? t('cal.tomorrow') : null;
-  // The halls of a sale on the spot: under way, those where it goes on; else those still to come.
+  // A live sale, or each hall of a day's sale on the spot: under way, those that go on; else those still to come.
   const halls = live ? hallsOn(sale, now) : sale.halls.filter((h) => now < h.until);
   const hall = halls[0] ?? sale.hall;
-  // Their places, as the house names them; online lots: the emirates of their yards.
+  // Their places, as the house names them; online: the emirates of the cars' yards.
   const places = [...new Set(halls.flatMap((h) => branchText(h.branch, t) ?? []))];
   const where = places.length ? places : sale.cities.slice(0, 3).map((c) => t(`city.${c}`));
   const starts = [...new Set(halls.map((h) => f.time(h.at)))];
@@ -70,7 +70,7 @@ export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: num
           {houseName(sale.house, t)}
           {live && <span className="live">{t('sale.live')}</span>}
         </Name>
-        <WayTags hall={!!hall} className="sl__ways" />
+        <WayTags hall={inHall(sale.house)} className="sl__ways" />
         <p className="sl__meta">
           <span className="sr">{f.day(at)} · </span>
           {when && <b>{when}</b>}
@@ -147,11 +147,15 @@ function DayGain({ sale }: { sale: Sale }) {
   );
 }
 
-/** A sale under way in the hall: the car on its block, by its place, when the hall is followed, on each lane of a sale that has
- *  several, and in each hall of a house that has several; or its pause. */
+/** A live sale under way: the car on its block, by its place, when its hall is followed, on each lane of a sale that has
+ *  several, and in each hall of a house that has several; or its pause. When nobody follows it, that it may be over, once its time
+ *  is past. */
 export function SellingNow({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
   const { runs, pause } = useRunNow(sale);
+  const now = useNow();
+  const on = hallsOn(sale, now);
+  const last = on[on.length - 1];
   if (pause) return <span className="cd cd--soon num">{pauseShort(pause, Date.now(), t, f)}</span>;
   if (runs.length > 1)
     return (
@@ -163,6 +167,7 @@ export function SellingNow({ sale }: { sale: Sale }) {
         ))}
       </span>
     );
+  if (!runs.length && last && on.every((h) => now >= h.endsAt)) return <span className="cd cd--soon">{t(last.endSaid ? 'h.runsOn' : 'h.mayEnd')}</span>;
   return <span className="cd cd--now">{runs.length ? t('hb.runNow', { n: runs[0]!.run }) : t('cal.now')}</span>;
 }
 

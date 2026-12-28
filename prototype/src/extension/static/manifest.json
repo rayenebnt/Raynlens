@@ -3,7 +3,7 @@
   "name": "__MSG_name__",
   "short_name": "Raynlens",
   "description": "__MSG_description__",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "default_locale": "en",
   "minimum_chrome_version": "116",
   "icons": {
@@ -86,6 +86,7 @@
     "https://img.plc.auction/*",
     "https://www.copartmea.com/*",
     "https://copartmea.com/*",
+    "https://cs.copart.com/*",
     "https://uae.dubizzle.com/*",
     "https://dubai.dubizzle.com/*",
     "https://abudhabi.dubizzle.com/*",

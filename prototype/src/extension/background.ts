@@ -8,9 +8,9 @@
 // when a car the reader follows is about to come up there: the server says which cars are, the same to everyone, and the reader's
 // are looked for in its answer here (passer.ts). That is all in anyone's browser.
 //
-// What feeds the Raynlens site is sent from its team's browsers only, with their code (dev.ts). The server then keeps the cars of
-// Al Qaryah and PLC Auction it is sent, with their photos (Al Qaryah's by their address; PLC Auction's as small copies,
-// pl-photos.ts). In a house's live room, it is told which car is on the block, its photo, the highest bid on it, whether the
+// What feeds the Raynlens site is sent from its team's browsers only, with their code (dev.ts). The server then keeps the cars of Al
+// Qaryah, PLC Auction and Copart it is sent, with their photos (Al Qaryah's by their address; the others' as small copies,
+// photos.ts). In a house's live room, it is told which car is on the block, its photo, the highest bid on it, whether the
 // hall's light is green, the next ones, the sale's pauses, its end and the number of the room, for its site to follow the hall and
 // lead there (hall.ts). On Al Qaryah's calendar, it is sent the sales it announces, their day and their yard, for its site to show
 // them before it has any of their cars, and on its lists of cars the number of each sale's live room, with its day (aq-days.ts). On
@@ -31,7 +31,7 @@ import { AD_PAGES, type AdSeen, type AdsTaken } from './ads';
 import * as aqStore from './aq-store';
 import * as plStore from './pl-store';
 import * as cpStore from './cp-store';
-import { sendPhotos } from './pl-photos';
+import { sendPhotos } from './photos';
 import type { AqCalendar, AqRoom } from './aq-days';
 import type { EndSaid, HallBlock } from './hall';
 import type { Estimated } from './estimates';
@@ -221,9 +221,13 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     found.then(
       (e) => {
         if (e && !e.out && !msg.house && tabId !== undefined) pageRead(tabId);
-        reply(e && { ...liteOfLots(e.lots, new Date(e.at)), ...(e.pics ? { pics: e.pics } : {}), ...(e.out ? { out: e.out } : {}) });
-        const shown = msg.house === 'pl' ? (msg.photos ?? {}) : {};
-        sendPhotos((e?.wants ?? []).flatMap((l) => (l.ref && shown[l.ref] ? [{ id: l.id, url: shown[l.ref]! }] : [])));
+        reply(e && { ...liteOfLots(e.lots, new Date(e.at), e.off), ...(e.pics ? { pics: e.pics } : {}), ...(e.out ? { out: e.out } : {}) });
+        if (!msg.house || !e?.wants.length) return;
+        const shown = msg.photos ?? {};
+        // The car's own page shows its large photo; a list, small ones.
+        const own = msg.house === 'cp' ? msg.cars.find((c) => c.page)?.lot : undefined;
+        const wanted = e.wants.map((l) => ({ id: l.id, url: shown[(msg.house === 'pl' ? l.ref : null) ?? String(l.id)] ?? '', listed: msg.house === 'cp' && l.id !== own }));
+        sendPhotos(msg.house, wanted.filter((p) => p.url));
       },
       () => reply(null),
     );

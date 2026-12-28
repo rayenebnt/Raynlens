@@ -8,7 +8,7 @@ import { useEvery } from '../lib/time';
 import type { Fmt, T } from '../lib/i18n';
 import { HouseMark, Icon, More, VerdictTag, type IconName } from '../components/bits';
 import { Locked } from '../components/lock';
-import { bandName, houseShort, lotText, priceKey } from '../lib/house';
+import { bandName, houseShort, inHall, lotText, priceKey } from '../lib/house';
 
 // Alerts (Pro): the latest messages, the saved searches, and the reminders on followed cars. The alert on « Mes critères »
 // comes first among the searches; with criteria saved and no such alert yet, a card offers it.
@@ -138,7 +138,7 @@ function FeedRow({ item, now, isNew }: { item: FeedItem; now: number; isNew: boo
   };
   // A car of a live sale does not close: the reminder is for the start of its sale. A car that leaves no profit at any
   // bid says so, rather than naming a max bid of nothing.
-  const kind = item.kind === 'close' && c.hall ? 'hall' : item.kind === 'over' && max !== null && max <= 0 ? 'overNone' : item.kind;
+  const kind = item.kind === 'close' && c.hall ? (inHall(c.house) ? 'hall' : 'turn') : item.kind === 'over' && max !== null && max <= 0 ? 'overNone' : item.kind;
   return (
     <li className={cx('feed__i', `is-${item.kind}`, isNew && 'is-new')}>
       <span className="feed__ic" aria-hidden="true">

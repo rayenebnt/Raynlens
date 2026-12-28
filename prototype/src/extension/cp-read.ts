@@ -1,12 +1,12 @@
 // Copart's pages, read in the visitor's own browser: the car of a page, and the cars of its lists. Those in the Emirates only,
-// and facts of the cars only, as the page shows them to anyone. Never the chassis number, though a car's page writes the
+// and facts of the cars only, with the address of their photo, as the page shows them to anyone. Never the chassis number, though a car's page writes the
 // beginning of it; nor what a page says of its visitor: their account, their deposit, their watchlist, their own bids; nor the
 // data the page keeps for its own script.
 //
 // A fact is what follows its own label, in English: the page in another language, the site's own Arabic or one the browser
 // translates it into, is not read, and says so (`unread`).
 
-import { categoryOf, countedOf, cpLotOf, isCpArabic, keysOf, whenOf, wholeIn, type CpCategory } from './cp';
+import { categoryOf, countedOf, cpLotOf, isCpArabic, isCpPhoto, keysOf, whenOf, wholeIn, type CpCategory } from './cp';
 
 /** A car as the extension sends it to the server, which checks each field again (collector/src/copart.ts). */
 export interface CpSeen {
@@ -32,6 +32,8 @@ export interface CpSeen {
   at: string | null;
   /** The yard it stands in. */
   place: string | null;
+  /** Its place in the order of the sale, which the lists alone give, once Copart has set it. */
+  run: number | null;
   photos: number;
   /** Copart alone delivers it. */
   delivered: boolean;
@@ -43,6 +45,8 @@ export interface CpCard {
   seen: CpSeen;
   /** Its photo, a small one, which would not hold the badge of a car. */
   photo: Element;
+  /** The address of that photo at Copart's own photo server; null when it has none there. */
+  picture: string | null;
   /** Its name, the link to its page or what holds it: the badge goes under it. */
   name: Element;
   /** The link to its page, followed when the reader asks for the car in the panel. */
@@ -56,6 +60,8 @@ export interface CpRead {
   abroad: boolean;
   /** The page shows cars in a language its labels are not known in. */
   unread: boolean;
+  /** The address of its large photo, the first of the page, at Copart's own photo server. */
+  picture: string | null;
   /** Where the page shows the car's bid. */
   spots: Element[];
   /** The cars of the page's list. */
@@ -106,12 +112,13 @@ const LABELS = {
   delivery: /^exclusive\s+delivery$/i,
   left: /^auction\s+(?:countdown|in)$/i,
   bid: /^current\s+bid$/i,
+  run: /^item\s*#$/i,
 } as const;
 type Label = keyof typeof LABELS;
 const NAMES = Object.keys(LABELS) as Label[];
 /** Labels whose value is not read. */
 const OTHER =
-  /^(?:vin|sale\s+name|minimum\s+bid|starting\s+bid|bidding\s+increment|additional\s+information|estimated\s+retail\s+value|item\s*#|(?:engine|transmission|fuel|drive|drive\s*line|drive\s*train)(?:\s+(?:type|size))?|cylinders?)$/i;
+  /^(?:vin|sale\s+name|minimum\s+bid|starting\s+bid|bidding\s+increment|additional\s+information|estimated\s+retail\s+value|(?:engine|transmission|fuel|drive|drive\s*line|drive\s*train)(?:\s+(?:type|size))?|cylinders?)$/i;
 
 const bare = (text: string) => text.replace(/\s*:$/, '');
 const labelOf = (text: string): Label | null => {
@@ -150,6 +157,16 @@ function amountIn(value: Piece[] | undefined): { aed: number | null; code: strin
   }
   return { aed, code: null };
 }
+
+/** « 12 »: a place in the order of the sale. « 0 »: none was given yet. */
+const runIn = (text: string | null): number | null => (text && /^[1-9]\d{0,3}$/.test(text) ? Number(text) : null);
+
+/** The address of a photo at Copart's own photo server; null for a picture kept elsewhere: an icon, or what stands in for none. */
+const addressOf = (image: HTMLImageElement | null | undefined): string | null =>
+  image ? ([image.currentSrc, image.src, image.dataset.src].find(isCpPhoto) ?? null) : null;
+/** The large photo of a car's page, else the first of those under it. */
+const pictureOf = (doc: Document): string | null =>
+  [...doc.querySelectorAll<HTMLImageElement>('img#zoomImgElement, #media-container-box img')].map(addressOf).find((a) => a !== null) ?? null;
 
 /** A car's name as the site writes it: its year, then its make and model. */
 const NAME = /^(?:19|20)\d\d\s+\S.{1,70}$/;
@@ -193,6 +210,7 @@ function carOf(doc: Document, lot: number, pieces: Piece[], since: Since): CpSee
     bid: aed,
     at: whenOf(said.sale?.map((p) => p.text).join(' ') ?? '') ?? startIn(first(said.left), since),
     place,
+    run: null,
     photos: Number(/^\d+\s*\/\s*(\d{1,3})$/.exec(tidy(doc.querySelector('#viewAllImagesBtn')?.textContent))?.[1] ?? 0),
     delivered: /exclusively\s+by\s+copart/i.test(said.delivery?.map((p) => p.text).join(' ') ?? ''),
     page: true,
@@ -234,11 +252,13 @@ function rowOf(row: Element, since: Since): CpCard | null {
       bid: aed,
       at: startIn(left, since),
       place: valueOf(tidy(place?.textContent)),
+      run: runIn(first(said.run)),
       photos: 0,
       delivered: false,
       page: false,
     },
     photo,
+    picture: addressOf(photo),
     name: named.el.closest('a') ?? named.el,
     link: links[0],
   };
@@ -259,7 +279,7 @@ function startIn(left: string | null | undefined, since: Since): string | null {
 /** What a page of Copart shows. */
 export function readCp(doc: Document, url: string, since: Since): CpRead {
   const lot = cpLotOf(url);
-  const nothing: CpRead = { car: null, abroad: false, unread: false, spots: [], cards: [] };
+  const nothing: CpRead = { car: null, abroad: false, unread: false, picture: null, spots: [], cards: [] };
   if (!doc.body) return nothing;
   if (lot !== null) {
     const pieces = piecesOf(doc.body);
@@ -268,7 +288,7 @@ export function readCp(doc: Document, url: string, since: Since): CpRead {
     if (!car) return { ...nothing, unread: isOther(doc, url) && [...doc.querySelectorAll('h1')].some((h) => NAME.test(tidy(h.textContent))) };
     // Each time it is written: a page may hold one for each of its layouts.
     const spots = pieces.flatMap((p, i) => (labelOf(p.text) === 'bid' ? (pieces.slice(i + 1, i + 4).find((x) => wholeIn(x.text) !== null)?.el ?? []) : []));
-    return { ...nothing, car, spots };
+    return { ...nothing, car, picture: pictureOf(doc), spots };
   }
   const rows = [...doc.querySelectorAll('tr')].filter((r) => r.querySelector('a[href*="/lot/"]'));
   const cards = new Map<number, CpCard>();

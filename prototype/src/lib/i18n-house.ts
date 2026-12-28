@@ -37,7 +37,7 @@ export const EN_H = {
   'way.salesN': '{n|zero:No sale to come|one:# sale to come|other:# sales to come}',
   'cal.liveT': 'Live now',
   'cal.liveHallD': 'The sales under way in their hall.',
-  'cal.liveOnlineD': 'The sales that close today.',
+  'cal.liveOnlineD': 'The sales under way, and those that close today.',
   'cal.upT': 'Coming up',
   'cal.upD': 'The next sales, the nearest first.',
   'cal.liveNone': 'No sale is live right now.',
@@ -112,8 +112,8 @@ export const EN_H = {
   'fd.hall.d': '{name} · {lot}, {house}. {price} {bid}, max bid {max}.',
   // the sale list and the calendar
   'sale.nameAll': 'Cars at auction',
-  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya · Al Qaryah · PLC Auction',
-  'sale.metaAll': 'Online: Emirates Auction, Al Wataneya, PLC Auction · In person and online: Marhaba, Al Qaryah',
+  'sale.kickerAll': 'Emirates Auction · Marhaba · Al Wataneya · Al Qaryah · PLC Auction · Copart',
+  'sale.metaAll': 'Online: Emirates Auction, Al Wataneya, PLC Auction, Copart · In person and online: Marhaba, Al Qaryah',
   'sale.nameMh': 'Car sale in the hall',
   'sale.kickerMh': 'Marhaba · In person and online',
   'sale.metaMh': 'Marhaba Auctions · in person in the hall in Sharjah, and online · the cars come up one by one',
@@ -222,7 +222,7 @@ export const EN_H = {
   // The method page: recent sales (screens/Method.tsx)
   'me.recent.t': 'Similar cars already sold',
   'me.recent.d':
-    "Cars identical to this one (the same model, built at most a year apart, with a similar mileage) and what became of them. At auction: their last bid, and whether they were sold. The houses publish no results: Raynlens works it out from what they show (the light of the hall, no bid, the car back on sale, or gone from Marhaba's lists). At Marhaba and Al Qaryah, the last bid is known when someone followed the car in its hall; at PLC Auction, it is not. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with; they give the max bid only when fewer than two identical cars are for sale.",
+    "Cars identical to this one (the same model, built at most a year apart, with a similar mileage) and what became of them. At auction: their last bid, and whether they were sold. The houses publish no results: Raynlens works it out from what they show (the light of the hall, no bid, the car back on sale, or gone from Marhaba's lists). At Marhaba and Al Qaryah, the last bid is known when someone followed the car in its hall; at PLC Auction and Copart, it is not. On Cars24 and CarSwitch: the listings that left the site, with their last asking price; one CarSwitch marked sold was sold, and one a buyer had reserved on Cars24 just before was most likely sold. Results without a mileage are set aside. They are there to compare with; they give the max bid only when fewer than two identical cars are for sale.",
   'me.recent.s':
     'Here: {r|zero:no auction result yet|one:# auction result|other:# auction results} and {d|zero:no resale listing gone yet|one:# resale listing gone|other:# resale listings gone}.',
 } as const;

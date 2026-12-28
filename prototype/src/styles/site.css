@@ -1621,7 +1621,7 @@ a.hnow:hover .hnow__name {
 }
 .gdseg {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   margin: 0;
 }
 .gdseg button {
@@ -1777,7 +1777,7 @@ a.hnow:hover .hnow__name {
   }
 }
 @media (max-width: 479px) {
-  /* four houses on a phone: two by two */
+  /* the houses on a phone: two by two */
   .gdseg {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

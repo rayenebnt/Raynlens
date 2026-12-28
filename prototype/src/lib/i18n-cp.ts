@@ -9,6 +9,15 @@ export const EN_CP = {
   'sale.metaCp': 'Copart · online, the cars coming up one after another · salvage cars on Mondays, used cars on Tuesdays · cars in the UAE only',
   'h.saleLblOnline': 'Online sale',
   'h.noPrebid': 'Nobody has placed a bid online yet',
+  'h.noPrebidRead': 'No bid online, checked {when}',
+  'h.prebidLast': 'read {when}, before the sale',
+  'h.prebidRead': 'read {when}',
+  'pk.g.goodOnline': 'A margin of about 10% or more at the online pre-bid.',
+  'hb.joinCp': 'On the {house} site, with your account there: pick the sale under way.',
+  'data.cp': "Copart's cars: last read {when}.",
+  'data.cpWait': "Copart's cars are not read yet.",
+  'fd.turn.t': 'Online sale in {n} min',
+  'fd.turn.d': '{name} · {lot}, {house}. {price} {bid}, max bid {max}.',
   // the verdict of a car of a live sale at the best bid placed online before it, at any house
   'say.goodOnline': 'The online pre-bid leaves a good margin: in the sale, you can go up to {aed} higher.',
   'say.thinOnline': 'Thin margin: in the sale, go no more than {aed} above the online pre-bid.',
@@ -48,6 +57,16 @@ export const EN_CP = {
   'cp.go': 'Open Copart',
   'cp.open': 'Open a sale, then one of its cars, on {house}: its figures show here.',
   'cp.english': "Raynlens reads {house}'s pages in English: show this page in English, without translating it.",
+  // the guide
+  'gd.account.dCp': 'Here, members pay. A deposit comes on top: it sets how high you can bid.',
+  'gd.account.cp': '{fee} a year, and a deposit of {dep} to bid up to {max}.',
+  'gd.check.cp':
+    'On Mondays, salvage cars; on Tuesdays, used cars from banks and courts. The page of each car declares its damage, and whether it starts and drives, without an inspection report.',
+  'gd.bid.cp':
+    "Online, live: the cars come up one by one. You can place a bid before, up to 30 minutes before the sale. “Pure Sale”: the highest bid wins. Below the seller's minimum, the seller decides.",
+  'gd.pay.cp':
+    'Within {d} working days, the day of the sale included, with fees by price. Late: {late} a car. Still unpaid after {lost} days: the car is sold again and you owe {fine} of its price, at least {min}.',
+  'gd.collect.cp': 'Its yard keeps the car for free for {d} days, then from {store} a day. Pick-up from Monday to Thursday, 9 am to 4 pm, and on Friday, 8 to 11 am.',
 } as const;
 
 export type CpKey = keyof typeof EN_CP;

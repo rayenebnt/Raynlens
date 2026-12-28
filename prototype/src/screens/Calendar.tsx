@@ -1,6 +1,7 @@
 import { DATA_AT } from '../lib/data';
 import { useLive } from '../lib/live';
 import { calendarHref, cx, useApp } from '../lib/app';
+import { inHall } from '../lib/house';
 import { calendarSales, dubaiMidnight, dubaiWeekday, isLiveSale, WAYS, wayOf, type Sale, type Way } from '../lib/sales';
 import { useEvery } from '../lib/time';
 import { Icon } from '../components/bits';
@@ -10,9 +11,9 @@ import { RunBoard } from './Run';
 import { NoLive, SaleItem } from './SaleItem';
 
 // Screen 2: the sales, from the collected lots, in two parts the reader picks between: those in person, in a hall (Marhaba, Al
-// Qaryah), and those online (Emirates Auction, Al Wataneya, PLC Auction). In each, first what is being played now: the sales
-// under way in their hall, or the lots that close today; under them, the live boards, car by car (HallRun.tsx) or lot by lot
-// (Run.tsx). Then those to come, by week. A sale moves from one to the other by the clock. A sale in the hall its house has
+// Qaryah), and those online (Emirates Auction, Al Wataneya, PLC Auction, Copart). In each, first what is being played now: the live
+// sales under way, in their hall or online, and the lots that close today; under them, the live boards, car by car (HallRun.tsx) or
+// lot by lot (Run.tsx). Then those to come, by week. A sale moves from one to the other by the clock. A sale in the hall its house has
 // announced shows before Raynlens has any of its cars: its day and its place, and the way to the house's own site.
 
 type Week = 'thisWeek' | 'nextWeek' | 'later';
@@ -73,7 +74,7 @@ export function Calendar({ way }: { way: Way }) {
             <NoLive next={coming[0]} day={coming[0] ? dayOf(coming[0]) : -1} />
           )}
           {way === 'online' && <RunBoard />}
-          {onNow.map((s) => s.hall && s.cars > 0 && <HallBoards key={s.key} sale={s} />)}
+          {onNow.map((s) => inHall(s.house) && s.cars > 0 && <HallBoards key={s.key} sale={s} />)}
         </section>
 
         <section className="calsec" aria-labelledby="cal-up">

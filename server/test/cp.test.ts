@@ -2,12 +2,12 @@
 // amounts, and when a sale starts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { categoryOf, countedOf, CP_CARS, CP_PAGES, cpKey, cpLotOf, isCpArabic, isCpKey, isCpUrl, keysOf, whenOf, wholeIn } from '../../prototype/src/extension/cp.ts';
+import { categoryOf, countedOf, CP_CARS, CP_JOIN, CP_PAGES, cpKey, cpLotOf, isCpArabic, isCpKey, isCpPhoto, isCpUrl, keysOf, whenOf, wholeIn } from '../../prototype/src/extension/cp.ts';
 
 const SITE = 'https://www.copartmea.com';
 
 test('its addresses, and the car one of them opens', () => {
-  for (const url of [SITE, `${SITE}/`, 'https://copartmea.com/lot/12345678', CP_CARS]) assert.equal(isCpUrl(url), true, url);
+  for (const url of [SITE, `${SITE}/`, 'https://copartmea.com/lot/12345678', CP_CARS, CP_JOIN]) assert.equal(isCpUrl(url), true, url);
   for (const url of [null, undefined, '', 'http://www.copartmea.com/', 'https://www.copart.com/lot/12345678', 'https://www.copartmea.com.example.com/', 'https://example.com/?u=https://www.copartmea.com/'])
     assert.equal(isCpUrl(url), false, String(url));
   assert.deepEqual(CP_PAGES, ['https://www.copartmea.com/*', 'https://copartmea.com/*']);
@@ -18,6 +18,15 @@ test('its addresses, and the car one of them opens', () => {
   assert.equal(cpLotOf('https://example.com/lot/12345678'), null);
   assert.deepEqual(['/ar', '/ar/lot/12345678', '/AR/lot/12345678', '/en/lot/12345678', '/lot/12345678', '/arrivals'].map((p) => isCpArabic(SITE + p)), [true, true, true, false, false, false]);
   assert.deepEqual([cpKey(12345678), isCpKey('cp-12345678'), isCpKey('pl-12345678'), isCpKey('cp-'), isCpKey('12345678')], ['cp-12345678', true, false, false, false]);
+});
+
+test('a photo of its cars comes from its own photo server alone', () => {
+  const PHOTOS = 'https://cs.copart.com';
+  for (const path of ['/v1/some/folder/made-up_thb.jpg', '/v1/some/folder/made-up_ful.jpg', '/v1/some/folder/made-up_ful.JPG?w=640', '/a-shape-not-known']) assert.equal(isCpPhoto(PHOTOS + path), true, path);
+  // An icon, an empty picture, one kept elsewhere, and what is no address.
+  for (const url of [`${PHOTOS}/icons/flag.svg`, `${PHOTOS}/blank.gif?v=2`, `${PHOTOS}/made up.jpg`, `${PHOTOS}/${'a'.repeat(500)}.jpg`, 'http://cs.copart.com/a.jpg', 'https://cs.copart.com.example.com/a.jpg',
+    'https://www.copartmea.com/a.jpg', 'https://example.com/?u=https://cs.copart.com/a.jpg', 'data:image/jpeg;base64,AAAA', '', null, undefined, 12])
+    assert.equal(isCpPhoto(url), false, String(url).slice(0, 60));
 });
 
 test("its categories: the two of the Emirates, those of the other countries, and no category", () => {

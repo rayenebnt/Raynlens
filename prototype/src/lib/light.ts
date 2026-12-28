@@ -119,6 +119,7 @@ const PAGES: Partial<Record<House, (l: Pick<LightLot, 'id' | 'title'>) => string
   mh: (l) => `https://marhabaauctions.com/vehicles/${l.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${l.id}`,
   aq: () => LISTS.aq,
   pl: () => LISTS.pl,
+  cp: (l) => `https://www.copartmea.com/lot/${l.id}`,
 };
 const plainPage = (l: Pick<LightLot, 'id' | 'house' | 'title'>) => PAGES[l.house ?? 'ea']?.(l) ?? null;
 

@@ -554,6 +554,7 @@ svg {
 }
 .stats {
   display: flex;
+  flex: none;
   border: 1px solid var(--line);
   border-radius: var(--r);
   background: var(--bg);
@@ -2797,6 +2798,12 @@ svg {
   max-width: none;
   max-height: none;
 }
+/* a small photo is not blown up to the width of a car's page: it stands in the middle of its room */
+.cphoto--small .cphoto__crop {
+  width: min(100cqw, 280px);
+  height: calc(min(100cqw, 280px) / var(--ratio));
+  border-radius: var(--r);
+}
 .cphoto--none {
   display: grid;
   place-items: center;
@@ -3263,8 +3270,8 @@ svg {
   background: var(--accent);
   vertical-align: 1px;
 }
-/* On the block: two words in some languages, wider than the column. */
-.row__time .cd--now {
+/* On the block, or a sale that may be over: words wider than the column in some languages. */
+.row__time :is(.cd--now, .cd--soon) {
   white-space: normal;
   line-height: 1.25;
 }

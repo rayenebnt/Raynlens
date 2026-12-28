@@ -1,8 +1,8 @@
 /// <reference types="chrome" />
 // The cars of Al Qaryah, PLC Auction and Copart in the panel: those the worker had estimated on the pages open in this session
-// (estimates.ts). Once its sale is known, a car is in the data too, a moment later (not those PLC Auction sells for Emirates
-// Auction or at a fixed price, nor any of Copart's); the others are only known here, so none of the panel's lists of the sales,
-// nor what the reader follows, holds one.
+// (estimates.ts). Once its sale is known, a car the team read is in the data too, a moment later (not those PLC Auction sells for
+// Emirates Auction or Copart, or at a fixed price); the others are only known here, so none of the panel's lists of the sales, nor
+// what the reader follows, holds one.
 
 import { createContext, useContext, useEffect, useState } from 'react';
 import { AQ_STORE } from '../aq-store';

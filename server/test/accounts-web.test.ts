@@ -23,6 +23,7 @@ import { createPhotos } from '../src/photos.ts';
 import { createStripe } from '../src/stripe.ts';
 import { createWeb } from '../src/web.ts';
 import { lightOf, unpack, type LightLot, type LightSnapshot } from '../../prototype/src/lib/light.ts';
+import { HOUSES_PARAM } from '../../prototype/src/lib/lot.ts';
 import { REPAIRS_PARAM } from '../../prototype/src/lib/repair-ops.ts';
 import { fakeStripe, type FakeStripe } from './fake-stripe.ts';
 
@@ -179,7 +180,7 @@ const withKey = { 'X-Raynlens-Key': KEY };
 const post = (path: string, body: unknown, headers: Record<string, string> = {}) =>
   fetch(`${base}${path}`, { method: 'POST', headers: { ...withKey, Origin: SITE, 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
 const lotsAs = async (headers: Record<string, string> = {}) =>
-  (await (await fetch(`${base}/api/lots?${REPAIRS_PARAM}`, { headers: { ...withKey, ...headers } })).json()) as Snapshot & {
+  (await (await fetch(`${base}/api/lots?${REPAIRS_PARAM}&${HOUSES_PARAM}`, { headers: { ...withKey, ...headers } })).json()) as Snapshot & {
     sample: string;
     teaser?: { grab: number | null; sales: Record<string, number> };
   };
@@ -199,7 +200,7 @@ async function signIn(email: string, kind: 'web' | 'ext' = 'web', from: Record<s
 /** Reads the live channel until `until` holds. */
 async function follow(headers: Record<string, string>, until: (events: { type: string; data: any }[]) => boolean, during?: () => void, more = '') {
   const ac = new AbortController();
-  const res = await fetch(`${base}/api/live?since=${encodeURIComponent(feed.cursor)}&${REPAIRS_PARAM}${more}`, { headers: { ...withKey, ...headers }, signal: ac.signal });
+  const res = await fetch(`${base}/api/live?since=${encodeURIComponent(feed.cursor)}&${REPAIRS_PARAM}&${HOUSES_PARAM}${more}`, { headers: { ...withKey, ...headers }, signal: ac.signal });
   const events: { type: string; data: any }[] = [];
   const reader = res.body!.getReader();
   let text = '';
@@ -260,7 +261,7 @@ test('a visitor gets the lots without their figures, but the example; the counte
     deals.map(([, d]) => d).sort(),
     deals.map((_, i) => i),
   );
-  const res = await fetch(`${base}/api/lots?${REPAIRS_PARAM}`, { headers: withKey });
+  const res = await fetch(`${base}/api/lots?${REPAIRS_PARAM}&${HOUSES_PARAM}`, { headers: withKey });
   assert.equal(res.headers.get('cache-control'), 'private, no-cache');
   assert.match(String(res.headers.get('vary')), /Cookie/);
   assert.match(String(res.headers.get('etag')), /^"locked-/);
@@ -268,7 +269,7 @@ test('a visitor gets the lots without their figures, but the example; the counte
 
 test('the lots light and the details of a car keep the same figures from a visitor', async () => {
   const lightAs = async (headers: Record<string, string> = {}) => {
-    const res = await fetch(`${base}/api/lots?light=1&${REPAIRS_PARAM}`, { headers: { ...withKey, ...headers } });
+    const res = await fetch(`${base}/api/lots?light=1&${REPAIRS_PARAM}&${HOUSES_PARAM}`, { headers: { ...withKey, ...headers } });
     return { etag: String(res.headers.get('etag')), snap: (await res.json()) as LightSnapshot };
   };
   const detailsAs = async (ids: string[], headers: Record<string, string> = {}) =>

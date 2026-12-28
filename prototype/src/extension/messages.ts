@@ -88,10 +88,10 @@ export type Message =
    *  reader asks for the photos the site lacks, even those sent a moment ago. */
   | { type: 'rl:estimate'; house?: undefined; cars: AqSeen[]; again?: boolean }
   /** The same for these cars of PLC Auction (pl-store.ts). `photos`: the addresses the page shows their photos from, by the
-   *  car's name there; the worker alone uses them (pl-photos.ts), the server is not told of them. */
+   *  car's name there; the worker alone uses them (photos.ts), the server is not told of them. */
   | { type: 'rl:estimate'; house: 'pl'; cars: PlSeen[]; photos: Record<string, string> }
-  /** The same for these cars of Copart (cp-store.ts): the server keeps none of them. */
-  | { type: 'rl:estimate'; house: 'cp'; cars: CpSeen[] }
+  /** The same for these cars of Copart (cp-store.ts), their photos by lot number. */
+  | { type: 'rl:estimate'; house: 'cp'; cars: CpSeen[]; photos: Record<string, string> }
   /** Panel → content script: open the page of this car of Al Qaryah, PLC Auction or Copart, from its card or its row: the first has
    *  no address, the second may have one with the chassis number. */
   | { type: 'rl:open-card'; id: string }

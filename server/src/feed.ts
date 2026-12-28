@@ -7,6 +7,7 @@
 //   reload   too much changed at once: read all the lots again
 import type { AqCalendar, AqCar } from '../../collector/src/alqaryah.ts';
 import { carKey, indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
+import { cpOverAt } from '../../collector/src/copart.ts';
 import type { CpCar } from '../../collector/src/copart.ts';
 import { keptAverages } from '../../collector/src/gccdeals.ts';
 import { recentOf, withPast, withRecent } from '../../collector/src/recent.ts';
@@ -18,8 +19,8 @@ import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AwShownCar, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpLotView, hallOverAt, hallSalesOf, hallSeen, lotView, mhShownLots, plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots,
-  repairBookOf, repairPricesOf, saleEnded, saleSeen, tenderSalesOf,
+  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpLotView, cpSalesOf, cpShownLots, hallOverAt, hallSalesOf, hallSeen, lotView, mhShownLots, plLotView, plOfEa, plOfOwn,
+  plOwnLot, plSalesOf, plShownLots, repairBookOf, repairPricesOf, saleEnded, saleOverAt, saleSeen, tenderSalesOf,
 } from '../../collector/src/view.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { wantedAds, wantedPages, type Wanted, type WantedPages } from './ads.ts';
@@ -31,8 +32,8 @@ export type Change =
   /**
    * `drop`: lots withdrawn before their end, or closed long enough ago to leave the sale; Emirates Auction's by their
    * number, Marhaba's as "mh-<number>" (sold, gone from its site, or their sale passed), Al Wataneya's as "aw-<lot>"
-   * (their offers closed a month ago), Al Qaryah's as "aq-<lot>" and PLC Auction's as "pl-<number>" (their sale passed a
-   * month ago).
+   * (their offers closed a month ago), Al Qaryah's as "aq-<lot>", PLC Auction's as "pl-<number>" and Copart's as "cp-<lot>" (their
+   * sale passed a month ago).
    */
   | { type: 'lots'; lots: SnapshotLot[]; drop: (number | string)[] }
   | { type: 'reload' };
@@ -81,6 +82,7 @@ export function createFeed(
   awPhotoOf: (car: AwShownCar) => PhotoSpot | null = () => null,
   aqPhotoOf: (car: Pick<AqKept, 'lot' | 'photo'>) => PhotoSpot | null = () => null,
   plPhotoOf: (id: number) => PhotoSpot | null = () => null,
+  cpPhotoOf: (lot: number) => PhotoSpot | null = () => null,
 ) {
   const since = now();
   // An id for this run of the server: a browser that followed another run reads all the lots again.
@@ -154,8 +156,8 @@ export function createFeed(
     }));
   }
 
-  /** A car of a live sale closes once its sale is over (hallOverAt). */
-  const hallStatus = (v: Pick<SnapshotLot, 'sale'>, at: number) => (v.sale && hallOverAt(v.sale) <= at ? ('closed' as const) : ('open' as const));
+  /** A car of a live sale closes once its sale is over (saleOverAt). */
+  const hallStatus = (v: Pick<SnapshotLot, 'house' | 'sale'>, at: number) => (v.sale && saleOverAt(v.house, v.sale) <= at ? ('closed' as const) : ('open' as const));
 
   /**
    * Al Qaryah's cars whose sale is known: those to come and under way, and for a while those whose sale is over (aqShownLots).
@@ -166,6 +168,19 @@ export function createFeed(
     return aqShownLots(store, index, book, at, among).map(({ car, view }) => ({
       ...withRecent(view, recent),
       photo: aqPhotoOf(car),
+      status: hallStatus(view, at),
+    }));
+  }
+
+  /**
+   * Copart's cars whose sale is known: those to come and under way, and for a while those whose sale is over (cpShownLots). They
+   * change as the extension reads its pages (estimateCp).
+   */
+  function cpViews(among?: Set<number>): SnapshotLot[] {
+    const at = Date.parse(now());
+    return cpShownLots(store, index, book, at, among).map(({ view }) => ({
+      ...withRecent(view, recent),
+      photo: cpPhotoOf(view.id),
       status: hallStatus(view, at),
     }));
   }
@@ -183,7 +198,7 @@ export function createFeed(
   }
 
   /** The cars of the other houses than Emirates Auction, each house's once those before it are in place: PLC Auction's last. */
-  const OTHERS = [mhViews, awViews, aqViews, () => plViews()];
+  const OTHERS = [mhViews, awViews, aqViews, () => cpViews(), () => plViews()];
 
   /** Puts a lot's new view in place; true when it changed. */
   function put(v: SnapshotLot): boolean {
@@ -318,6 +333,7 @@ export function createFeed(
       const aw = list.filter((l) => l.house === 'aw');
       const aq = list.filter((l) => l.house === 'aq');
       const pl = list.filter((l) => l.house === 'pl');
+      const cp = list.filter((l) => l.house === 'cp');
       const at = now();
       return {
         at: store.lastPullAt() ?? now(),
@@ -326,6 +342,7 @@ export function createFeed(
         wataneya: tenderSalesOf(aw, store.awOpenCount(at), store.lastAwPullAt(), Date.parse(at)),
         alqaryah: aqSalesOf(aq, store.lastAqSeenAt(), Date.parse(at), store.aqDays(dubaiDay(new Date(at)))),
         plc: plSalesOf(pl, store.lastPlSeenAt(), Date.parse(at)),
+        copart: cpSalesOf(cp, store.lastCpSeenAt(), Date.parse(at)),
         resale: resaleSourcesOf(index),
         photoSheets: ALONE,
         lots: list,
@@ -480,12 +497,19 @@ export function createFeed(
     },
 
     /**
-     * The same for the cars of Copart, of which nothing is kept: the site does not have them. A car sold as a total loss is not
+     * The same for the cars of Copart: kept, those whose sale is known join the cars of the site. A car sold as a total loss is not
      * worth what sound ones like it reach at auction: only its value says how high to bid.
      */
-    estimateCp(cars: CpCar[]): SnapshotLot[] {
+    estimateCp(cars: CpCar[], keep = false): SnapshotLot[] {
       const at = new Date(now());
-      return cars.flatMap((c) => {
+      const seen = keep ? store.keepCpCars(cars, at.toISOString()) : store.knownCpCars(cars, at.toISOString());
+      if (keep) {
+        const changed = cpViews(new Set(cars.map((c) => c.lot))).filter(put);
+        if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
+      }
+      return seen.flatMap((car, i) => {
+        // Seen after its last known sale, on a page that does not say the next one: on offer, without a date.
+        const c = cars[i]!.at === null && car.at !== null && cpOverAt(car.at) <= at.getTime() ? { ...car, at: null } : car;
         const v = cpLotView(c, index, book, at);
         return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
       });
@@ -499,14 +523,15 @@ export function createFeed(
       });
     },
 
-    /** Of these cars of PLC Auction, those the site shows without a photo, by their number on it: the extension sends theirs. */
-    unpictured(cars: PlCar[]): number[] {
-      return cars.map(plId).filter((id) => lots.get(`pl-${id}`)?.photo === null);
+    /** Of these cars of PLC Auction or of Copart, by their number on the site, those it shows without a photo: the extension sends
+     *  theirs. */
+    unpictured(house: 'pl' | 'cp', ids: number[]): number[] {
+      return ids.filter((id) => lots.get(`${house}-${id}`)?.photo === null);
     },
 
-    /** The photo of a car of PLC Auction was kept: the site shows it. */
-    photoKept(id: number): void {
-      const changed = plViews(new Set([id])).filter(put);
+    /** The photo of one of them was kept: the site shows it. */
+    photoKept(house: 'pl' | 'cp', id: number): void {
+      const changed = (house === 'pl' ? plViews : cpViews)(new Set([id])).filter(put);
       if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
     },
 

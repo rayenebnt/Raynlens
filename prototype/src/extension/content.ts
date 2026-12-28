@@ -22,8 +22,8 @@
 // (aq-calendar.ts), and the number of the live room of each sale its lists are of, for the way straight there (aq-days.ts): both
 // are the team's. A list says as well which sale its cars go to, as long as nobody has clicked in it (saleListed). PLC Auction's
 // cars go the same way: those in the Emirates only (pl-read.ts), and from the team a small copy of the photo of those the Raynlens
-// site has none of (pl-photos.ts); its pages of cars elsewhere are left as they are. Copart's cars, in the Emirates too, are only
-// valued (cp-read.ts): nothing of them is kept, whoever reads its pages.
+// site has none of (photos.ts); its pages of cars elsewhere are left as they are. So do Copart's (cp-read.ts), its lists giving a
+// small photo of each car, and the car's own page a larger one.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
@@ -575,7 +575,7 @@ const readPlCards = (): CardRead[] => pl.cards.map(({ seen, photo }) => ({ id: p
 // Copart
 
 /** What its page shows, as last looked at (cp-read.ts). */
-let cp: CpRead = { car: null, abroad: false, unread: false, spots: [], cards: [] };
+let cp: CpRead = { car: null, abroad: false, unread: false, picture: null, spots: [], cards: [] };
 /** The time left before each sale, as the page wrote it, and when it first did, by the page's address: it stays as it was written
  *  until the site writes it again. Null when nobody was looking then. */
 const cpSince = new Map<string, number | null>();
@@ -613,7 +613,8 @@ const readCpCards = (): CardRead[] => cp.cards.map(({ seen, photo, name }) => ({
 
 /** From the side panel: the page of a car of the page's cards. Al Qaryah's cards have no address: the « Details » button of
  *  one opens it, as the reader's click would; without one, the card is brought into view. PLC Auction's have a link, whose
- *  address may hold the chassis number: it is followed here, and goes nowhere else. Copart's have one too. */
+ *  address may hold the chassis number: it is followed here, and goes nowhere else. Copart's have one too, which leads there without
+ *  loading the site again. */
 function openCard(id: string) {
   if (ON_PL || ON_CP) {
     if (ON_PL) lookPl();
@@ -1373,7 +1374,7 @@ function wonHtml(id: string, lot: LiteLot): string {
   const b = state.buys[id];
   const now = Date.now();
   if (!b) {
-    if (now < lot.ends || lot.unsold || resultIn(lot) === 'unsold' || lot.apart || (hallOn.on && hallOn.id === id)) return '';
+    if (now < lot.ends || lot.unsold || resultIn(lot) === 'unsold' || lot.apart || lot.off || (hallOn.on && hallOn.id === id)) return '';
     return (
       `<div class="won"><p class="won__t">${esc(t('by.wonQ'))}</p>` +
       `<button class="won__do" type="button" data-ask="won" data-car="${esc(id)}">${TROPHY_SVG}${esc(t('by.iWon'))}</button></div>`
@@ -1542,8 +1543,8 @@ const AGAIN_MS = 3 * 60_000;
 /** After no answer. */
 const RETRY_MS = 30_000;
 /** What moves goes together: Al Qaryah's photos, which a list shows as they come into view, and the strip under a car a few at
- *  each turn; PLC Auction's bids, which the box follows by itself: the Raynlens site hears of them, and gets the photos. */
-const MOVES_MS = ON_PL ? 5_000 : 3_000;
+ *  each turn; PLC Auction's and Copart's bids, which the box follows by itself: the Raynlens site hears of them, and gets the photos. */
+const MOVES_MS = ON_AQ ? 3_000 : 5_000;
 /** The look at the page that sends those that wait. */
 let waiting = 0;
 /** The next question is the reader's own: it sends again the photos the site did not take. */
@@ -1557,20 +1558,20 @@ let team = false;
 /** What the page asks: the cars it shows, its own first; what moves of them; and which car its box is of. Their photos, and their
  *  bids as they move, are for the Raynlens site: the team's. */
 function worthAsk(): { ask: Message & { type: 'rl:estimate' }; moves: string; car: string | null } {
+  // The addresses of the photos the page shows, by the car's name there; and what moves.
+  const photosOf = <Seen>(shown: { seen: Seen; picture: string | null }[], nameOf: (seen: Seen) => string): Record<string, string> =>
+    Object.fromEntries(shown.flatMap(({ seen, picture }) => (picture && team ? [[nameOf(seen), picture]] : [])));
+  const movesOf = (photos: Record<string, string>, cars: { bid: number | null }[]) =>
+    team ? [Object.keys(photos).length, ...cars.map((c) => c.bid ?? '')].join(' ') : '';
   if (ON_PL) {
     const cars = [...(pl.car ? [pl.car] : []), ...pl.cards.map((c) => c.seen)].slice(0, PL_MOST);
-    const shown = [...(pl.car ? [{ seen: pl.car, picture: pl.picture }] : []), ...pl.cards];
-    const photos = Object.fromEntries(shown.flatMap(({ seen, picture }) => (picture && team ? [[plRef(seen), picture]] : [])));
-    return {
-      ask: { type: 'rl:estimate', house: 'pl', cars, photos },
-      moves: team ? [Object.keys(photos).length, ...cars.map((c) => c.bid ?? '')].join(' ') : '',
-      car: pl.car && plRef(pl.car),
-    };
+    const photos = photosOf([...(pl.car ? [{ seen: pl.car, picture: pl.picture }] : []), ...pl.cards], plRef);
+    return { ask: { type: 'rl:estimate', house: 'pl', cars, photos }, moves: movesOf(photos, cars), car: pl.car && plRef(pl.car) };
   }
   if (ON_CP) {
     const cars = [...(cp.car ? [cp.car] : []), ...cp.cards.map((c) => c.seen)].slice(0, CP_MOST);
-    // Its bids are rated here: the server is not asked again as they move.
-    return { ask: { type: 'rl:estimate', house: 'cp', cars }, moves: '', car: cp.car && cpKey(cp.car.lot) };
+    const photos = photosOf([...(cp.car ? [{ seen: cp.car, picture: cp.picture }] : []), ...cp.cards], (c) => String(c.lot));
+    return { ask: { type: 'rl:estimate', house: 'cp', cars, photos }, moves: movesOf(photos, cars), car: cp.car && cpKey(cp.car.lot) };
   }
   const cards = aq.cards.map((c) => c.seen).filter((c) => !onBlock.some((b) => b.lot === c.lot));
   const all = [...(aq.car ? [aq.car] : []), ...onBlock, ...cards].slice(0, MOST_CARS);

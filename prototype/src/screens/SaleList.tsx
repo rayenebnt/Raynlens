@@ -2,7 +2,7 @@ import { CARS, DATA_AT, hallOver, isOpen, SOURCES, type Car, type House } from '
 import { useLive } from '../lib/live';
 import { CALENDAR_HREF, cx, useApp } from '../lib/app';
 import type { Key } from '../lib/i18n';
-import { houseName, inHall, whenRead } from '../lib/house';
+import { houseName, inHall, inTurn, whenRead } from '../lib/house';
 import { dayIdOf, isLiveSale, noonOf, saleOn } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { Countdown, HallTime, WayTags } from '../components/bits';
@@ -28,7 +28,7 @@ export function SaleList({ ui, setUi, sale }: { ui: ListUi; setUi(ui: ListUi): v
       {sale ? theSale && <GainTape scope={theSale} /> : <GainTape scope="all" />}
       <SaleHead houses={m.ui.filters.houses} sale={sale} />
       {sale?.house === 'ea' && <RunBoard day={sale.day} />}
-      {theSale?.hall && <HallBoards sale={theSale} wait />}
+      {theSale && inHall(theSale.house) && <HallBoards sale={theSale} wait />}
       <ListPicks m={m} />
       <ListSheets m={m} />
     </main>
@@ -53,7 +53,7 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
   // A sale's date, as the sales page gives it: in the path on a computer, above the title on a phone.
   const date = sale && f.day(noonOf(sale.day));
   const say = (all: Key, each: Record<House, Key>) => t(one ? each[one] : all);
-  // A sale: "Live" while it is being played, as on the sales page (a sale in the hall under way, lots closing today). The
+  // A sale: "Live" while it is being played, as on the sales page (a live sale under way, lots closing today). The
   // whole list: the bids on Emirates Auction, and the page with them; with the server, only while the page follows the
   // sale. Marhaba's and Al Qaryah's bids are called in the hall: Raynlens follows its cars, not its bids (HallRun.tsx); Al
   // Wataneya shows each vehicle's highest bid on its own page only, which Raynlens reads every hour. The pill keeps its room
@@ -127,9 +127,9 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
             </div>
           ) : (
             <div className="stats__next">
-              {/* A sale in the hall: when it starts, or that it is under way; every sale of such a house: the next one. */}
-              <dt className="lbl">{t(inHall(one) ? (sale ? 'stat.saleStart' : 'stat.nextSale') : 'stat.next')}</dt>
-              <dd>{inHall(one) ? <NextSale cars={cars} /> : <NextClose cars={cars} />}</dd>
+              {/* A live sale: when it starts, or that it is under way; every sale of such a house: the next one. */}
+              <dt className="lbl">{t(inTurn(one) ? (sale ? 'stat.saleStart' : 'stat.nextSale') : 'stat.next')}</dt>
+              <dd>{inTurn(one) ? <NextSale cars={cars} /> : <NextClose cars={cars} />}</dd>
             </div>
           )}
         </dl>
@@ -140,9 +140,9 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
 
 /**
  * How fresh the figures are: the moment of the file, or the page live with the server (lib/live.ts). Emirates Auction's
- * bids come as they are made; Al Wataneya's are read every hour, Marhaba's cars every half hour, and those of Al Qaryah and
- * PLC Auction when one of their pages is opened with the extension, which their own lists say in place of Emirates Auction's
- * line.
+ * bids come as they are made; Al Wataneya's are read every hour, Marhaba's cars every half hour, and those of Al Qaryah, PLC
+ * Auction and Copart when one of their pages is opened with the extension, which their own lists say in place of Emirates
+ * Auction's line.
  */
 function DataLine({ house, cars }: { house: House | null; cars: Car[] }) {
   const { t, f } = useApp();
@@ -163,12 +163,13 @@ function DataLine({ house, cars }: { house: House | null; cars: Car[] }) {
       if (house === 'mh') return t('data.mh');
       if (house === 'aq') return SOURCES.alqaryah?.at ? t('data.aq', { when: whenRead(Date.parse(SOURCES.alqaryah.at), now, t, f) }) : t('data.aqWait');
       if (house === 'pl') return SOURCES.plc?.at ? t('data.pl', { when: whenRead(Date.parse(SOURCES.plc.at), now, t, f) }) : t('data.plWait');
+      if (house === 'cp') return SOURCES.copart?.at ? t('data.cp', { when: whenRead(Date.parse(SOURCES.copart.at), now, t, f) }) : t('data.cpWait');
       return lastBidAt ? t('data.live', { time: f.time(lastBidAt) }) : t('data.liveWait');
     };
     return (
       <>
-        <span>{line()}</span>{' '}
-        <span className="d-only">{t('data.liveNote')}</span>
+        <span>{line()}</span> {/* Copart's cars change when their pages are read again, not by themselves. */}
+        {house !== 'cp' && <span className="d-only">{t('data.liveNote')}</span>}
       </>
     );
   }

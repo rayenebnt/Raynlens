@@ -9,6 +9,12 @@ const ORIGINS = [CP_ORIGIN, 'https://copartmea.com'];
 export const CP_PAGES = ORIGINS.map((o) => `${o}/*`);
 /** Where to start on the site: its sales, each leading to the list of its cars. */
 export const CP_CARS = `${CP_ORIGIN}/salesListResult`;
+/** What its own « Join Auction » opens: the sales under way, for its members. */
+export const CP_JOIN = `${CP_ORIGIN}/auctionDashboard`;
+
+/** The address of a photo at its own photo server, whatever its shape: the extension takes no photo of its pages from anywhere else. */
+export const isCpPhoto = (url: unknown): url is string =>
+  typeof url === 'string' && url.length <= 500 && url.startsWith('https://cs.copart.com/') && !/\s|\.(?:svg|gif)(?:[?#]|$)/i.test(url);
 
 export const isCpUrl = (url: string | null | undefined): url is string => !!url && ORIGINS.some((o) => url === o || url.startsWith(`${o}/`));
 

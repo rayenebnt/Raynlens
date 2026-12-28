@@ -7,12 +7,14 @@
 //   /api/details           (POST) a few cars whole, by their keys, when a page of the site shows what the light ones leave out.
 //                          The keys are in the request's body: no address, and so no log, tells which car a visitor looks at
 //   /api/repair-prices     the prices the repairs are counted at, with their sources, for the method page
-//                          (These, and the estimates below, are asked with ?repairs=2: without it, a version from before the repairs
-//                          of today gets the cars as it knows them (older.ts), and no table of prices)
+//                          (These, and the estimates below, are asked with ?repairs=2, and the cars of the site with houses=6 too:
+//                          without them, a version from before the repairs of today, or before the sixth house, gets the cars as it
+//                          knows them (older.ts))
 //   /api/status            where the collection stands
-//   /api/estimate          (POST) what cars read by the extension on a page of Al Qaryah or PLC Auction are worth: answered,
-//                          and kept for the site when the request carries the team's code
-//   /api/photo/pl-<car>    (POST) the photo of a car of PLC Auction the site shows without one, sent by the team's extension
+//   /api/estimate          (POST) what cars read by the extension on a page of Al Qaryah, PLC Auction or Copart are worth:
+//                          answered, and kept for the site when the request carries the team's code
+//   /api/photo/pl-<car>    (POST) the photo of a car of PLC Auction, or of Copart (cp-<lot>), the site shows without one, sent by
+//                          the team's extension
 //   /api/hall              (POST) the car on the block of a sale in the hall, its photo, the highest bid on it and the hall's
 //                          light, as the team's extension reads them in the live room its visitor has open: told at once to
 //                          all who follow (/api/live); the number of that room, which is in its address; and that the sale has
@@ -52,19 +54,18 @@ import { brotliCompress, brotliCompressSync, constants as zlib, gzipSync } from 
 import { adsOf } from '../../collector/src/ads.ts';
 import { aqCalendarOf, aqCarsOf, aqPhotoOdd, aqRoomsOf } from '../../collector/src/alqaryah.ts';
 import { cpCarsOf } from '../../collector/src/copart.ts';
-import { plCarsOf } from '../../collector/src/plc.ts';
+import { plCarsOf, plId } from '../../collector/src/plc.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { packed, type PackedLots } from '../../prototype/src/lib/light.ts';
-import { REPAIRS_PARAM } from '../../prototype/src/lib/repair-ops.ts';
 import { bodyOf, type AccountRoutes, type Reply } from './account-routes.ts';
 import type { Access, PubChange } from './access.ts';
 import type { Admin } from './admin.ts';
 import type { Ads } from './ads.ts';
-import type { Change, Feed, FeedEvent } from './feed.ts';
+import { keyOf, type Change, type Feed, type FeedEvent } from './feed.ts';
 import { blocksOf, type HallNow, type Halls } from './halls.ts';
 import { addressOf, hourly } from './limits.ts';
-import { older } from './older.ts';
-import type { Photos } from './photos.ts';
+import { isOld, older, siteFor } from './older.ts';
+import type { Photos, SentHouse } from './photos.ts';
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -104,10 +105,10 @@ const ACCOUNTS_META = '<meta name="raynlens:accounts" content="on">';
 
 /** A page of cars to estimate, at most: 150 cars with all their facts come to half of it. */
 const ESTIMATE_BYTES = 200_000;
-/** Requests an address may make in an hour: a visitor opens a page every few seconds, at most, and a page of PLC Auction tells
- *  its bids as they move, every five seconds at most. */
+/** Requests an address may make in an hour: a visitor opens a page every few seconds, at most, and a page of PLC Auction or of
+ *  Copart tells its bids as they move, every five seconds at most. */
 const ESTIMATES_PER_HOUR = 1_200;
-/** A photo the extension sends, at most: it makes them small (prototype src/extension/pl-photos.ts). */
+/** A photo the extension sends, at most: it makes them small (prototype src/extension/photos.ts). */
 const PHOTO_BYTES = 200_000;
 /** Photos an address may send in an hour: forty pages of thirty cars. */
 const PHOTOS_PER_HOUR = 1_200;
@@ -124,7 +125,7 @@ const ADS_BYTES = 60_000;
 const DETAILS_AT_ONCE = 40;
 const DETAILS_BYTES = 2_000;
 /** A car's key: its number at Emirates Auction, else its house's mark and its number there. */
-const CAR_KEY = /^(?:(?:mh|aw|aq|pl)-)?\d{1,16}$/;
+const CAR_KEY = /^(?:(?:mh|aw|aq|pl|cp)-)?\d{1,16}$/;
 /** Requests for details an address may make in an hour: one per page opened, and one per car of a sale followed; many people
  *  may share an address. */
 const DETAILS_PER_HOUR = 7_200;
@@ -228,9 +229,6 @@ const teamCodeOf = (req: IncomingMessage): string | null => {
 const NO_TEAM = 'no';
 const late = () => new Promise((ok) => setTimeout(ok, WRONG_MS));
 
-/** Whether a request comes from a version that does not know the repairs of today (older.ts). */
-const isOld = (url: URL) => !url.search.includes(REPAIRS_PARAM);
-
 /** A change as the site gets it: its lots light. */
 type LightChange = Omit<Extract<Change, { type: 'lots' }>, 'lots'> & { lots: PackedLots };
 
@@ -296,12 +294,12 @@ export function createWeb(o: WebOptions) {
     const kind = !acc ? 'all' : acc.routes.viewerOf(req, url).full ? 'full' : 'locked';
     const made = kind === 'all' ? { key: o.feed.cursor, snap: null } : kind === 'full' ? acc!.access.full() : acc!.access.locked();
     const light = url.searchParams.has('light');
-    const old = isOld(url);
-    const name = `${old ? 'old-' : ''}${kind === 'all' ? '' : `${kind}-`}${light ? 'light-' : ''}`;
+    const was = siteFor(url.search);
+    const name = `${was?.name ?? ''}${kind === 'all' ? '' : `${kind}-`}${light ? 'light-' : ''}`;
     let pack = lotsPacks.get(name);
     if (pack?.key !== made.key) {
       const now = made.snap ?? o.feed.snapshot();
-      const snap = old ? { ...now, lots: now.lots.map(older) } : now;
+      const snap = was ? { ...now, lots: was.of(now.lots) } : now;
       pack = { key: made.key, raw: Buffer.from(JSON.stringify(light ? lighten(snap) : snap)) };
       lotsPacks.set(name, pack);
     }
@@ -348,15 +346,15 @@ export function createWeb(o: WebOptions) {
     const found = ids.flatMap((id) => o.feed.whole(id) ?? []);
     const viewer = acc?.routes.viewerOf(req, url);
     const seen = !viewer || viewer.full ? found : acc!.access.seen(found, viewer.open);
-    smallJson(req, res, { lots: isOld(url) ? seen.map(older) : seen });
+    smallJson(req, res, { lots: isOld(url.search) ? seen.map(older) : seen });
   }
 
   /**
    * The cars the extension read on a page of Al Qaryah (collector alqaryah.ts), or of PLC Auction (plc.ts) or Copart (copart.ts)
    * when the request says so (`house: 'pl'`, `'cp'`), as the lots of /api/lots: with their figures, or without for a viewer who
-   * has no paid plan. The cars the team sends are kept, and join the site's (feed.estimate, feed.estimatePl), and the answer says
-   * which of them it has a photo of (`photos`), or lacks one of (`wants`, PLC Auction's: the extension then sends it, photoSent).
-   * From anyone else, nothing is kept, nor is any car of Copart (feed.estimateCp).
+   * has no paid plan. The answer says which of them the site has (`site`). The cars the team sends are kept, and join the site's
+   * (feed.estimate, estimatePl, estimateCp), and the answer says too which of them it has a photo of (`photos`), or lacks one of
+   * (`wants`, PLC Auction's and Copart's: the extension then sends it, photoSent). From anyone else, nothing is kept.
    * Neither is written in the log, but the shape of a photo's address the site does not know (aqPhotoOdd), once.
    */
   async function estimate(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -377,16 +375,21 @@ export function createWeb(o: WebOptions) {
     const kept = await ofTeam(req);
     const whole = !acc || acc.routes.viewerOf(req, url).full;
     const allowed = (found: SnapshotLot[]) => (whole ? found : found.map((l) => acc.access.estimated(l)));
-    const shown = (found: SnapshotLot[]) => (isOld(url) ? allowed(found).map(older) : allowed(found));
+    const shown = (found: SnapshotLot[]) => (isOld(url.search) ? allowed(found).map(older) : allowed(found));
+    const told = (found: SnapshotLot[]) => ({ lots: shown(found), site: found.filter((l) => o.feed.lot(keyOf(l))).map((l) => l.id) });
     const house = (data as { house?: unknown } | null)?.house;
     if (house === 'pl') {
       const cars = plCarsOf(data);
       if (!cars) return json(req, res, 400, { error: 'body' });
-      return json(req, res, 200, { lots: shown(o.feed.estimatePl(cars, kept)), ...(kept ? { wants: o.feed.unpictured(cars) } : {}) });
+      return json(req, res, 200, { ...told(o.feed.estimatePl(cars, kept)), ...(kept ? { wants: o.feed.unpictured('pl', cars.map(plId)) } : {}) });
     }
     if (house === 'cp') {
       const cars = cpCarsOf(data);
-      return cars ? json(req, res, 200, { lots: shown(o.feed.estimateCp(cars)) }) : json(req, res, 400, { error: 'body' });
+      if (!cars) return json(req, res, 400, { error: 'body' });
+      const found = told(o.feed.estimateCp(cars, kept));
+      // Its lists show small photos: a car's own page gives a larger one.
+      const larger = cars.filter((c) => c.page && o.photos.small('cp', c.lot)).map((c) => c.lot);
+      return json(req, res, 200, { ...found, ...(kept ? { wants: [...o.feed.unpictured('cp', cars.map((c) => c.lot)), ...larger] } : {}) });
     }
     const cars = aqCarsOf(data);
     if (!cars) return json(req, res, 400, { error: 'body' });
@@ -399,26 +402,27 @@ export function createWeb(o: WebOptions) {
     // The cards of the list of a sale, the only ones to say each car's lane: it shows the cars still to come. Not the car whose own
     // page this is, which comes first: it may have had its turn. The others come with what is known from theirs.
     if (kept) o.halls?.listed(cars.flatMap((c, i) => (c.run !== null && c.lane !== null && !c.room && (i > 0 || c.damage === null) ? [c.lot] : [])));
-    json(req, res, 200, { lots: shown(lots), ...(kept ? { photos: o.feed.pictured(cars.map((c) => c.lot)) } : {}) });
+    json(req, res, 200, { ...told(lots), ...(kept ? { photos: o.feed.pictured(cars.map((c) => c.lot)) } : {}) });
   }
 
   /**
-   * The photo of a car of PLC Auction, as the extension sends it: a small copy of the one the page of its visitor shows. For
-   * a car the site shows without one; kept at the site's shape, as any other.
+   * The photo of a car of PLC Auction or of Copart, as the extension sends it: a small copy of the one the page of its visitor
+   * shows. For a car the site shows without one; kept at the site's shape, as any other.
    */
   async function photoSent(req: IncomingMessage, res: ServerResponse, car: string) {
     const no = (status: number, error: string) => {
       req.resume();
       return json(req, res, status, { error });
     };
-    const lot = teamKey && /^pl-\d{1,16}$/.test(car) ? o.feed.lot(car) : undefined;
-    if (!lot) return no(404, 'not_found');
+    const house = /^(pl|cp)-\d{1,16}$/.exec(car)?.[1] as SentHouse | undefined;
+    const lot = teamKey && house ? o.feed.lot(car) : undefined;
+    if (!house || !lot) return no(404, 'not_found');
     if (!mayPicture(addressOf(req))) return no(429, 'wait');
     if (Number(req.headers['content-length'] ?? 0) > PHOTO_BYTES) return no(413, 'too_large');
     const body = await bodyOf(req, PHOTO_BYTES);
     if (!body) return json(req, res, 413, { error: 'too_large' });
-    if (!o.photos.keepPl(lot.id, body)) return json(req, res, 415, { error: 'photo' });
-    o.feed.photoKept(lot.id);
+    if (!o.photos.keepSent(house, lot.id, body)) return json(req, res, 415, { error: 'photo' });
+    o.feed.photoKept(house, lot.id);
     json(req, res, 200, { kept: true });
   }
 
@@ -575,10 +579,10 @@ export function createWeb(o: WebOptions) {
       write(`event: teaser\ndata: ${text}\n\n`);
     };
     const light = url.searchParams.has('light');
-    const old = isOld(url);
+    const was = siteFor(url.search);
     const lightChange = (change: Change | PubChange) => {
       if (change.type !== 'lots') return change;
-      const c = old ? { ...change, lots: change.lots.map(older) } : change;
+      const c = was ? { ...change, lots: was.of(change.lots) } : change;
       if (!light) return c;
       let made = lightChanges.get(c);
       if (!made) lightChanges.set(c, (made = { ...c, lots: packed(c.lots) }));
@@ -757,7 +761,7 @@ export function createWeb(o: WebOptions) {
     if (p === '/api/sales') return hallSales(req, res);
     if (p === '/api/wanted') return json(req, res, 200, o.feed.wanted());
     if (p === '/api/developer') return developer(req, res);
-    if (p === '/api/repair-prices' && !isOld(url)) return smallJson(req, res, o.feed.snapshot().repairPrices);
+    if (p === '/api/repair-prices' && !isOld(url.search)) return smallJson(req, res, o.feed.snapshot().repairPrices);
     if (p === '/api/status') return json(req, res, 200, o.status());
     if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not_found' });
     if (p.startsWith('/photos/lot/')) return photo(req, res, p.slice('/photos/lot/'.length));

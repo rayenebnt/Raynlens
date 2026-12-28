@@ -56,13 +56,13 @@ export interface HallTurn extends Pick<Hall, 'bid' | 'green' | 'greenBid'> {
 }
 
 /**
- * A live sale at the auction house, in the hall and online at the same time (Marhaba): the cars come up one after
- * another, in their run order, from its start. Times in ms.
+ * A live sale: the cars come up one after another, in their run order, from its start, in the hall and online at the same time
+ * (Marhaba, Al Qaryah), or online alone (Copart; lib/house.ts inHall tells which). Times in ms.
  */
 export interface Hall {
   id: number;
   at: number;
-  /** When the sale ends: as its page says (`endSaid`), else HALL_HOURS after its start, which is never shown. */
+  /** When the sale ends: as its page says (`endSaid`), else HALL_HOURS after its start (ONLINE_HOURS at Copart), which is never shown. */
   endsAt: number;
   endSaid: boolean;
   /** "Sharjah Al Sajaa Branch", when the sale page says. */
@@ -76,6 +76,8 @@ export interface Hall {
   /** The starting price the house sets, and the highest bid placed online before the sale (AED). */
   start: number | null;
   prebid: number | null;
+  /** When that bid was last read, at a house whose cars are read on their pages alone (Copart): it may have risen since. */
+  prebidAt: number | null;
   /** The earlier sales the car was in and came back from, not sold, the earliest first. */
   passes: HallTurn[];
   /** Once its turn or its sale is over: when the car left Marhaba's site or its lists, most likely sold (outcome.ts). Null while it is
@@ -103,6 +105,8 @@ export interface Hall {
 
 /** How long a live sale lasts when its page does not say: Marhaba's evening sales run past midnight. */
 export const HALL_HOURS = 8;
+/** Copart's, online alone: with the time it may run on (HALL_OVERRUN_MS), as long as the collector keeps it (collector/src/copart.ts CP_HOURS). */
+export const ONLINE_HOURS = 3;
 
 /**
  * An online sale whose bids are read now and then. Al Wataneya's: the vehicles closing together, each one's page showing its
@@ -369,7 +373,7 @@ function hallOf(l: LightLot): Hall | null {
   return {
     id: s.id,
     at,
-    endsAt: s.endsAt ? Date.parse(s.endsAt) : at + HALL_HOURS * HOUR,
+    endsAt: s.endsAt ? Date.parse(s.endsAt) : at + (l.house === 'cp' ? ONLINE_HOURS : HALL_HOURS) * HOUR,
     endSaid: !!s.endsAt,
     branch: s.branch,
     run: s.run,
@@ -377,6 +381,7 @@ function hallOf(l: LightLot): Hall | null {
     cars: s.cars,
     start: s.start ?? null,
     prebid: s.prebid ?? null,
+    prebidAt: s.bidAt ? Date.parse(s.bidAt) : null,
     passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start, bid: p.bid ?? null, green: p.green ?? null, greenBid: p.greenBid ?? null })),
     left: s.left ? Date.parse(s.left) : null,
     kept: s.kept === true,

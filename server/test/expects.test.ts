@@ -27,6 +27,7 @@ const hall = (passes: HallTurn[], over: Partial<Hall> = {}): Hall => ({
   cars: 100,
   start: 9_000,
   prebid: null,
+  prebidAt: null,
   passes,
   left: null,
   kept: false,

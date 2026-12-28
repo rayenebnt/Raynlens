@@ -409,7 +409,7 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
 
 /**
  * Al Wataneya: a bid read on the vehicle's page, even none, is known from now. The page gives no count of its bids: the
- * one collected holds only for the same bid. Copart: it is the best one placed online before the sale.
+ * one collected holds only for the same bid. Copart: it is the best one placed online before the sale, as its page has it now.
  */
 const readOn = (base: Car, c: Car, onPage: number | null | undefined): Car =>
   onPage === null || onPage === undefined
@@ -417,7 +417,7 @@ const readOn = (base: Car, c: Car, onPage: number | null | undefined): Car =>
     : c.tender
       ? { ...c, bids: onPage === base.bid ? c.bids : 0, tender: { ...c.tender, bidAt: Date.now() } }
       : c.house === 'cp' && c.hall && c.hall.bid === null
-        ? { ...c, hall: { ...c.hall, prebid: onPage || null } }
+        ? { ...c, hall: { ...c.hall, prebid: onPage || null, prebidAt: null } }
         : c;
 
 /** The house of a car whose page is read in the reader's own browser: the server is asked what it is worth (pageCars.ts). */
@@ -482,8 +482,8 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
           <BuyBox car={car} />
           {valued ? <Verdict car={car} sum={summed} /> : atMax ? <NoBidVerdict car={atMax} /> : isUsual(car) ? <UsualVerdict car={car} /> : <NoValue car={car} />}
           {summed && <Sum car={car} />}
-          {/* A car of Al Qaryah whose sale is not known, one of PLC Auction that the site leaves out, or of Copart (pageCars.ts) is not
-              among the cars of the site: nothing to be told of it later, nor to compare. */}
+          {/* A car of Al Qaryah or Copart whose sale is not known, one of PLC Auction that the site leaves out, or one the team never
+              read (pageCars.ts) is not among the cars of the site: nothing to be told of it later, nor to compare. */}
           {onSite(car) && <Acts car={car} />}
           <AdsWay here={here} car={car} />
           <WatchOuts car={car} />
@@ -811,9 +811,10 @@ function BestView({ here }: { here: Here }) {
 
 function Rows({ here, cars }: { here: Here; cars: Car[] }) {
   // A car of Al Qaryah or PLC Auction whose page has no known address: its card on the page opens it; elsewhere, the site's
-  // list has it. One of Copart: its row leads there without loading the site again.
-  const byCard = (c: Car) => (c.house === 'aq' ? !aqPageOf(c.url) : c.house === 'cp' || (c.house === 'pl' && listOnly(c)));
-  const open = (c: Car) => (byCard(c) && here.page?.kind === 'list' ? here.openCard(c.id) : here.go(carPageOf(c, here.arabic)));
+  // list has it. One of Copart the page shows: its row leads there without loading the site again.
+  const shown = here.page?.kind === 'list' ? here.page.lots : null;
+  const byCard = (c: Car) => (c.house === 'aq' ? !aqPageOf(c.url) : c.house === 'cp' ? !!shown?.some((l) => l.id === c.id) : c.house === 'pl' && listOnly(c));
+  const open = (c: Car) => (shown && byCard(c) ? here.openCard(c.id) : here.go(carPageOf(c, here.arabic)));
   return (
     <ul className="xrows">
       {cars.map((c) => (

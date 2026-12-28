@@ -12,13 +12,15 @@ export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' 
  * online), Al Wataneya (online, its vehicles closing together on a day), Al Qaryah (live sales, in the hall and online),
  * PLC Auction (online, each car closing at its own time: it bids for its customers at other houses), Copart (online live
  * sales, the cars coming up one after another). The cars of the last three are read on their pages opened with the extension
- * (extension/aq.ts, extension/pl.ts, extension/cp.ts), and the server keeps them for the site, but for Copart's: those are
- * analysed on its own pages only.
+ * (extension/aq.ts, extension/pl.ts, extension/cp.ts), and the server keeps them for the site.
  */
 export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl' | 'cp';
 /** The houses whose cars Raynlens knows from the pages opened there with the extension: a car seen in a list only has not
  *  given all its damage yet. */
 export const byPages = (h: House) => h === 'aq' || h === 'pl' || h === 'cp';
+/** What a version of the site or of the extension that knows these six houses adds to the address it reads the cars at: without it, the
+ *  server leaves out Copart's, the last to come (server/src/older.ts). */
+export const HOUSES_PARAM = 'houses=6';
 
 /** An earlier sale of a car: when it began, the car's starting price in it, and what its hall showed of the car there when somebody
  *  followed it: the last bid seen and the light, as in HallSale. */
@@ -27,7 +29,8 @@ export interface HallPass extends Pick<HallSale, 'bid' | 'green' | 'greenBid'> {
   start: number | null;
 }
 
-/** A live sale, in the hall and online at the same time: its cars come up one after another, in their run order. */
+/** A live sale, in the hall and online at the same time, or online only (Copart): its cars come up one after another, in their
+ *  run order. */
 export interface HallSale {
   id: number;
   /** UTC: when the sale starts. */
@@ -49,6 +52,8 @@ export interface HallSale {
   /** AED: the starting price the house sets, and the highest bid placed online before the sale; null when none. */
   start: number | null;
   prebid: number | null;
+  /** UTC: when that bid was last read, at a house whose cars come from the pages opened there (Copart). */
+  bidAt?: string;
   /** The earlier sales the car was in and came back from, not sold, the earliest first. */
   passes?: HallPass[];
   /**
@@ -120,9 +125,9 @@ export interface TenderSales {
 }
 
 /**
- * The live sales of a house (Marhaba, Al Qaryah), to come and under way. `cars`: in the sale, as its page says (Al Qaryah's
- * do not); `shown`: those Raynlens shows; `usual`: its house's calendar gives its day alone, `at` is then the hour it usually
- * starts.
+ * The live sales of a house (Marhaba, Al Qaryah, Copart), to come and under way. `cars`: in the sale, as its page says
+ * (Marhaba's alone do); `shown`: those Raynlens shows; `usual`: its house's calendar gives its day alone, `at` is then the hour
+ * it usually starts.
  */
 export interface HallSales {
   name: string;
@@ -528,7 +533,7 @@ export interface SnapshotLot {
    * is over, its result not known. Absent from the file.
    */
   status?: 'open' | 'closed';
-  /** Marhaba, Al Qaryah: the live sale the car goes to. Its `endsAt` is the sale's start. */
+  /** Marhaba, Al Qaryah, Copart: the live sale the car goes to. Its `endsAt` is the sale's start. */
   sale?: HallSale;
   /** Marhaba, Al Qaryah, PLC Auction, Copart: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
@@ -598,6 +603,8 @@ export interface Snapshot {
   alqaryah?: HallSales;
   /** PLC Auction, once some of its cars were read. */
   plc?: TenderSales;
+  /** Copart, once some of its cars were read. */
+  copart?: HallSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];

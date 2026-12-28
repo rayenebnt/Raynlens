@@ -3,7 +3,7 @@
 // (panel/Developer.tsx), is kept in this browser, where the Raynlens site remembers it too, for an extension put in the place of this one
 // (remembered.ts), and goes to the Raynlens server, nowhere else. With it, the extension sends the
 // site the live rooms open in the browser, the ads of dubizzle and YallaMotor, the sales Al Qaryah announces, and the cars of
-// Al Qaryah's and PLC Auction's pages for good. Without it, none of that is sent, and the pages that serve nothing else are not
+// Al Qaryah's, PLC Auction's and Copart's pages for good. Without it, none of that is sent, and the pages that serve nothing else are not
 // even read. The server asks for the code too (server/src/web.ts ofTeam).
 
 import { AUTO_KEY, DEV_GONE_KEY, DEV_KEY, DEV_LEFT_KEY, devCodeOf, HALLS_OFF_KEY, readDev } from './keep';

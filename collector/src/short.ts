@@ -3,7 +3,7 @@ import { keptAverages } from './gccdeals.ts';
 import type { ShortCar } from './okcom.ts';
 import { republished } from './resale.ts';
 import type { Store } from './store.ts';
-import { awShownLots, hallOverAt, lotView, mhShownLots, modelFor, repairBookOf } from './view.ts';
+import { aqShownLots, awShownLots, cpShownLots, lotView, mhShownLots, modelFor, plShownLots, repairBookOf, saleOverAt } from './view.ts';
 import type { SnapshotLot } from './view.ts';
 
 /** From so many years between a car and the closest one for sale, republished ads closer to it make its forecast better. */
@@ -18,23 +18,30 @@ function short({ year, resale: r }: Pick<SnapshotLot, 'year' | 'resale'>): boole
 }
 
 /**
- * The cars to come that lack cars for sale to compare with, the soonest to be sold first: those of the three houses that the
+ * The cars to come that lack cars for sale to compare with, the soonest to be sold first: those of every house that the
  * site shows, by the name under which `known` has ads of them (compare.ts carKey), found as for their value (view.ts). The
  * republished ads held already do not count: a car keeps its place until all those worth reading for it are read.
  */
 export function carsShort(
-  store: Pick<Store, 'lots' | 'valueListings' | 'meta' | 'reports' | 'reportedLots' | 'mhShownCars' | 'hallCars' | 'hallEnds' | 'mhSales' | 'mhRuns' | 'awShownCars'>,
+  store: Pick<
+    Store,
+    'lots' | 'valueListings' | 'meta' | 'reports' | 'reportedLots' | 'mhShownCars' | 'hallCars' | 'hallEnds' | 'mhSales' | 'mhRuns' | 'awShownCars' | 'aqShownCars' | 'aqRuns' | 'plShownCars' | 'cpShownCars'
+  >,
   known: { has(key: string): boolean },
   now = new Date(),
 ): ShortCar[] {
   const at = now.getTime();
   const index = indexListings(store.valueListings().filter((l) => !republished(l)), keptAverages(store), now);
   const book = repairBookOf(store.reports(), store.reportedLots());
-  const lots = [
+  const own = [
     ...store.lots('open').flatMap((l) => lotView(l, index, book, now) ?? []),
-    ...mhShownLots(store, index, book, at).flatMap(({ view }) => (view.sale && hallOverAt(view.sale) <= at ? [] : view)),
-    ...awShownLots(store, index, book, at).flatMap(({ view }) => (view.status === 'closed' ? [] : view)),
+    ...[...mhShownLots(store, index, book, at), ...awShownLots(store, index, book, at), ...aqShownLots(store, index, book, at), ...cpShownLots(store, index, book, at)].map(
+      ({ view }) => view,
+    ),
   ];
+  const lots = [...own, ...plShownLots(store, index, book, at, own).map(({ view }) => view)].filter(
+    (l) => l.status !== 'closed' && !(l.sale && saleOverAt(l.house, l.sale) <= at),
+  );
   return lots
     .filter(short)
     .sort((a, b) => (a.endsAt ?? '').localeCompare(b.endsAt ?? ''))

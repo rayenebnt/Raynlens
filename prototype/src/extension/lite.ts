@@ -97,9 +97,12 @@ export interface LiteLot {
   unsold?: true;
   /** What became of it, once its sale is over, and what tells it (lib/outcome.ts); absent when nothing does. */
   result?: Result;
-  /** A car the Raynlens site leaves out: of PLC Auction, Emirates Auction's own, there under that house, one at a fixed price or
-   *  one whose end is not known; of Copart, every one. It cannot be noted won, nor followed. */
+  /** A car the Raynlens site leaves out: of PLC Auction, Emirates Auction's or Copart's own, there under that house, one at a fixed
+   *  price or one whose end is not known; of Copart, one whose page does not say when it is sold. It cannot be noted won, nor
+   *  followed. */
   apart?: true;
+  /** A car of a page that the Raynlens site does not have, or not yet: nobody of the team read it. It cannot be noted won. */
+  off?: true;
   /** All but Emirates Auction: when its sale is over (the live sale, 2 h past its announced end; the bids' close). The
    *  verdict then says so. Not for Emirates Auction: the page of a closed lot leads elsewhere. */
   over?: number;
@@ -151,11 +154,14 @@ const lowWhy = ({ valueNotes: notes, ...c }: Pick<Car, 'valueNotes' | 'house' | 
 /** No data to show: the server does not answer, or no longer takes this version of the extension. */
 export const noLots = (out: Exclude<Out, 'old'>): Lite => ({ at: new Date().toISOString(), out, sample: '', bases: [], lots: {}, aw: {} });
 
-/** The estimates of the cars of a page come without a photo sheet, and none of them is the example. */
+/** The estimates of the cars of a page come without a photo sheet, and none of them is the example. `off`: those the Raynlens site
+ *  does not have, by key. */
 export const NO_SHEETS = { width: 0, height: 0, photoWidth: 0, photoHeight: 0 };
-export function liteOfLots(lots: SnapshotLot[], at = new Date()): Lite {
+export function liteOfLots(lots: SnapshotLot[], at = new Date(), off: string[] = []): Lite {
   const refs = Object.fromEntries(lots.flatMap((l) => (l.house === 'pl' && l.ref ? [[l.ref, keyOf(l)]] : [])));
-  return { ...liteOf({ at: at.toISOString(), lots, photoSheets: NO_SHEETS }), sample: '', refs };
+  const lite = liteOf({ at: at.toISOString(), lots, photoSheets: NO_SHEETS });
+  for (const key of off) if (lite.lots[key]) lite.lots[key].off = true;
+  return { ...lite, sample: '', refs };
 }
 
 export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lite {
@@ -211,7 +217,7 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       ends: c.hall ? c.hall.at : c.endsAt,
       ...(isUnsold(c, now) ? { unsold: true as const } : {}),
       ...(result && c.house !== 'ea' ? { result } : {}),
-      ...(c.house === 'cp' || (c.house === 'pl' && (c.same || c.fixed || !hasEnd(c))) ? { apart: true as const } : {}),
+      ...((c.house === 'cp' && c.hall?.undated) || (c.house === 'pl' && (c.same || c.fixed || !hasEnd(c))) ? { apart: true as const } : {}),
       ...(c.house !== 'ea' ? { over: openUntil(c) } : {}),
       ...(c.pub?.hidden ? { pub: { band: c.pub.band, early: c.pub.early } } : {}),
     };

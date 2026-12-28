@@ -15,8 +15,8 @@ import type { CostKey } from './money';
 export { branchText, hallName } from './branch';
 export { byPages } from './lot';
 
-/** The houses whose cars are on the site: Copart's are only analysed on its own pages, by the extension. */
-export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl'];
+/** The houses, in the order the site gives them. */
+export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl', 'cp'];
 export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW', aq: 'AQ', pl: 'PL', cp: 'CP' };
 export const houseName = (h: House, t: T) => t(`h.${h}`);
 /** The name as a filter or a tag gives it: "Marhaba". */
@@ -24,6 +24,8 @@ export const houseShort = (h: House, t: T) => t(h === 'ea' ? 'h.ea' : `h.${h}Sho
 
 /** The houses whose cars come up one after another in a live sale, in the hall and online. The others sell online. */
 export const inHall = (h: House | null) => h === 'mh' || h === 'aq';
+/** The same, with the one whose live sales are held online alone (Copart): a sale of theirs has a start, its cars no close of their own. */
+export const inTurn = (h: House | null) => inHall(h) || h === 'cp';
 /** What says when a live sale is: in the hall, or online (Copart's). */
 export const saleLabel = (h: House) => (inHall(h) ? 'h.saleLbl' : 'h.saleLblOnline');
 /** A car whose own page has no address to give: its link opens the list of its house (lib/light.ts LISTS). */
@@ -49,7 +51,7 @@ export function whyText(c: { house: House; hall: Pick<Hall, 'greenBid' | 'left'>
   return why === 'kept' ? t('oc.why.kept', { house }) : t(`oc.why.${why}`);
 }
 
-/** When a bid of Al Wataneya or PLC Auction was read, in words: "at 15:05", with the day once that is not today. */
+/** When a bid of Al Wataneya, PLC Auction or Copart was read, in words: "at 15:05", with the day once that is not today. */
 export const whenRead = (ms: number, now: number, t: T, f: Pick<Fmt, 'day' | 'time'>): string =>
   f.day(ms) === f.day(now) ? t('t.at', { time: f.time(ms) }) : t('t.on', { day: f.day(ms), time: f.time(ms) });
 
