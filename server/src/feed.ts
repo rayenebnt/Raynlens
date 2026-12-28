@@ -7,8 +7,8 @@
 //   reload   too much changed at once: read all the lots again
 import type { AqCalendar, AqCar } from '../../collector/src/alqaryah.ts';
 import { carKey, indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
-import { cpOverAt } from '../../collector/src/copart.ts';
-import type { CpCar } from '../../collector/src/copart.ts';
+import { cpDated, cpLiveAt, cpSaleId } from '../../collector/src/copart.ts';
+import type { CpSent } from '../../collector/src/copart.ts';
 import { keptAverages } from '../../collector/src/gccdeals.ts';
 import { recentOf, withPast, withRecent } from '../../collector/src/recent.ts';
 import { dubaiDay } from '../../collector/src/marhaba.ts';
@@ -367,8 +367,8 @@ export function createFeed(
       return kept.filter((e) => e.seq > from);
     },
 
-    /** The cars of a house that sells in the hall, with their sale. */
-    hallCars(house: 'mh' | 'aq'): SnapshotLot[] {
+    /** The cars of a house whose cars come up one after another, in the hall or online alone (Copart), with their sale. */
+    hallCars(house: 'mh' | 'aq' | 'cp'): SnapshotLot[] {
       return [...lots.values()].filter((l) => l.house === house && l.sale);
     },
 
@@ -398,7 +398,7 @@ export function createFeed(
 
     /** What is seen now of a house's cars in the hall (halls.ts), as the store knows it too. A car whose bid alone moved goes
      *  out as that bid: during a sale, that is most of what happens. */
-    seenInHall(house: 'mh' | 'aq', cars: HallCar[]): void {
+    seenInHall(house: 'mh' | 'aq' | 'cp', cars: HallCar[]): void {
       const changed = cars.flatMap((c) => {
         const id = `${house}-${c.car}`;
         const lot = lots.get(id);
@@ -418,7 +418,7 @@ export function createFeed(
 
     /** A house's sale was seen to end in its hall (halls.ts), at that time (UTC), as the store knows it too: its cars close. Null, or
      *  a time to come: it goes on after all, and they open again. */
-    hallEnd(house: 'mh' | 'aq', sale: number, over: string | null): void {
+    hallEnd(house: 'mh' | 'aq' | 'cp', sale: number, over: string | null): void {
       const at = Date.parse(now());
       const changed = this.hallCars(house)
         .filter((l) => l.sale!.id === sale)
@@ -497,20 +497,26 @@ export function createFeed(
     },
 
     /**
-     * The same for the cars of Copart: kept, those whose sale is known join the cars of the site. A car sold as a total loss is not
-     * worth what sound ones like it reach at auction: only its value says how high to bid.
+     * The same for the cars of Copart: kept, those whose sale is known join the cars of the site. Those read on the page of a live sale
+     * are of the one under way (copart.ts cpDated). A car sold as a total loss is not worth what sound ones like it reach at auction: only
+     * its value says how high to bid.
      */
-    estimateCp(cars: CpCar[], keep = false): SnapshotLot[] {
+    estimateCp(sent: CpSent[], keep = false): SnapshotLot[] {
       const at = new Date(now());
+      const live = sent.some((c) => c.live) ? cpLiveAt(new Set(this.hallCars('cp').map((l) => l.sale!.at)), at.getTime()) : '';
+      const cars = sent.map((c) => cpDated(c, live, lots.get(`cp-${c.lot}`)?.sale?.at ?? null, at.getTime()));
       const seen = keep ? store.keepCpCars(cars, at.toISOString()) : store.knownCpCars(cars, at.toISOString());
       if (keep) {
         const changed = cpViews(new Set(cars.map((c) => c.lot))).filter(put);
         if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
       }
+      const inHall = hallSeen(store, 'cp', at.getTime());
+      const ends = store.hallEnds('cp');
+      const isOver = (start: string) => saleOverAt('cp', { at: start, endsAt: null, over: ends.get(cpSaleId(start)) }) <= at.getTime();
       return seen.flatMap((car, i) => {
         // Seen after its last known sale, on a page that does not say the next one: on offer, without a date.
-        const c = cars[i]!.at === null && car.at !== null && cpOverAt(car.at) <= at.getTime() ? { ...car, at: null } : car;
-        const v = cpLotView(c, index, book, at);
+        const c = !cars[i]!.at && !sent[i]!.live && car.at !== null && isOver(car.at) ? { ...car, at: null } : car;
+        const v = cpLotView(c, index, book, at, inHall);
         return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
       });
     },

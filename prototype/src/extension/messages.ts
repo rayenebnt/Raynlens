@@ -13,7 +13,7 @@ import type { Room } from './room';
 
 /** During a live sale, what a page says of it: the car on the block (its Raynlens id, else its run number) and the amount
  *  bid now, in AED. Null when the page does not say. A car Raynlens does not have comes with its name and year as the
- *  page writes them: it is then never taken for the car Raynlens has at its run number. `green`: the hall's light, when the
+ *  page writes them: it is then never taken for the car Raynlens has at its run number. `green`: the sale's light, when the
  *  room shows it (lib/car.ts Hall.green). `next`: the cars to come after it, by their Raynlens ids, in the hall's order, when
  *  it is known. */
 export interface Block {
@@ -29,9 +29,9 @@ export interface Block {
 /** What the open page shows, as the content script reads it. Bids are in AED (on Marhaba, the starting price); null when
  *  not read. A Marhaba car's id is mh-<number>, as in the Raynlens data; an Al Qaryah car's is aq-<lot>, its bid the
  *  starting price; a PLC Auction car's is pl-<number>, its bid (in dollars there) or its fixed price. A Marhaba sale's page
- *  (/auctions/live/<id>) is a 'sale': the cars it shows, and the car on the block when it says. A house's live room is a
- *  'room': each sale under way on it, and whether the browser translates the page (its text may then stop following the
- *  sale). `abroad`: a car or a sale outside the Emirates, which Raynlens leaves alone: PLC Auction's and Copart's cars of other
+ *  (/auctions/live/<id>) is a 'sale': the cars it shows, and the car on the block when it says. A house's live room, as that of Copart's
+ *  sales online, is a 'room': each sale or lane under way on it, and whether the browser translates the page (its text may then stop
+ *  following the sale). `abroad`: a car or a sale outside the Emirates, which Raynlens leaves alone: PLC Auction's and Copart's cars of other
  *  countries, Marhaba's sales in Oman, priced in rials. PLC Auction's addresses are given without the chassis number they
  *  may hold (pl.ts plShort). A Copart car's id is cp-<lot>, its bid the best one placed online; `unread`: its cars show there in
  *  another language than English, which Raynlens does not read (cp-read.ts). Al Qaryah's calendar is a 'calendar' (CalendarPage). */
@@ -90,7 +90,7 @@ export type Message =
   /** The same for these cars of PLC Auction (pl-store.ts). `photos`: the addresses the page shows their photos from, by the
    *  car's name there; the worker alone uses them (photos.ts), the server is not told of them. */
   | { type: 'rl:estimate'; house: 'pl'; cars: PlSeen[]; photos: Record<string, string> }
-  /** The same for these cars of Copart (cp-store.ts), their photos by lot number. */
+  /** The same for these cars of Copart (cp-store.ts), those of its live sales too (cp-live.ts), their photos by lot number. */
   | { type: 'rl:estimate'; house: 'cp'; cars: CpSeen[]; photos: Record<string, string> }
   /** Panel → content script: open the page of this car of Al Qaryah, PLC Auction or Copart, from its card or its row: the first has
    *  no address, the second may have one with the chassis number. */
@@ -99,7 +99,7 @@ export type Message =
    *  which the worker tells the Raynlens server from the team's browsers only (dev.ts), as all that follows down to `rl:calendar`.
    *  `page`: a name drawn at random as the page opened, to tell it from another's; `room`: the number in the address of the room,
    *  when it has one. Its answer: whether it was heard, by the server when it is told. */
-  | { type: 'rl:hall'; house: 'mh' | 'aq'; page: string; room?: string; blocks: HallBlock[] }
+  | { type: 'rl:hall'; house: 'mh' | 'aq' | 'cp'; page: string; room?: string; blocks: HallBlock[] }
   /** Content script → worker: a page of Marhaba says that a sale is over (hall.ts endTeller), for that server. Its answer: whether it
    *  took it. */
   | { type: 'rl:hall-end'; page: string; room?: string; ended: EndSaid }

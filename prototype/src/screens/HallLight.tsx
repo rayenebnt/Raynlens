@@ -1,11 +1,11 @@
-// The hall's light (lib/car.ts Hall.green), as the live room shows it to everyone: green, the car can be bought, the highest bid
-// wins; else the seller has yet to accept that bid. Under it, a small link says what the light is. The same on the site and in the
+// The light of a live sale (lib/car.ts Hall.green), as its live room shows it to everyone: green, the car can be bought, the highest
+// bid wins; else the seller has yet to accept that bid. Under it, a small link says what the light is. The same on the site and in the
 // extension's side panel.
 
 import { useId, useState } from 'react';
 import { cx, useApp } from '../lib/app';
 import type { Expects } from '../lib/car';
-import { houseShort } from '../lib/house';
+import { houseShort, liveKey } from '../lib/house';
 import type { House } from '../lib/snapshot';
 import { Icon } from '../components/bits';
 
@@ -59,16 +59,16 @@ function WhatLight({ house }: { house: House }) {
         <li className="is-green">
           <span className="rlight__dot" aria-hidden="true" />
           <span>
-            <b>{t('hb.whatGreen')}</b> {t('hb.whatGreenD')}
+            <b>{t('hb.whatGreen')}</b> {t(liveKey(house, 'hb.whatGreenD'))}
           </span>
         </li>
         <li>
           <span className="rlight__dot" aria-hidden="true" />
           <span>
-            <b>{t('hb.whatNot')}</b> {t('hb.whatNotD')}
+            <b>{t('hb.whatNot')}</b> {t(liveKey(house, 'hb.whatNotD'))}
           </span>
         </li>
-        <li className="rwhat__who">{t('hb.whatWho', { house: houseShort(house, t) })}</li>
+        <li className="rwhat__who">{t(liveKey(house, 'hb.whatWho'), { house: houseShort(house, t) })}</li>
       </ul>
     </div>
   );

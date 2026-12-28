@@ -1,5 +1,5 @@
-// What the cars of Copart read on the visitor's pages are worth (estimates.ts): the server is sent their facts (cp-read.ts), and keeps
-// those the team sends (dev.ts).
+// What the cars of Copart read on the visitor's pages are worth (estimates.ts): the server is sent their facts (cp-read.ts, and
+// cp-room.ts for those of a live sale), and keeps those the team sends (dev.ts).
 
 import { CP_MOST, cpKey } from './cp';
 import type { CpSeen } from './cp-read';
@@ -13,7 +13,8 @@ export const { estimated, known } = estimates<CpSeen>({
   most: CP_MOST,
   nameOf: (c) => cpKey(c.lot),
   lotName: (l) => cpKey(l.id),
-  /** Its row in a list says less than its own page: what the page said stays, with the bid, the hour and the checks seen last. */
+  /** Its row in a list, or in a live sale, says less than its own page: what the page said stays, with the bid, the hour and the checks
+   *  seen last. */
   whole: (seen, was) => {
     const [most, less] = seen.page || !was.page ? [seen, was] : [was, seen];
     return {
@@ -30,9 +31,11 @@ export const { estimated, known } = estimates<CpSeen>({
       at: seen.at ?? was.at,
       place: most.place ?? less.place,
       run: seen.run ?? was.run,
+      lane: seen.lane ?? was.lane,
       photos: Math.max(most.photos, less.photos),
       delivered: most.delivered || less.delivered,
       page: seen.page || was.page,
+      live: seen.live,
     };
   },
 });

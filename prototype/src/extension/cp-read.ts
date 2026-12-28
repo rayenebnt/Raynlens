@@ -1,4 +1,4 @@
-// Copart's pages, read in the visitor's own browser: the car of a page, and the cars of its lists. Those in the Emirates only,
+// Copart's pages, read in the visitor's own browser: the car of a page, and the cars of its lists (its live sales: cp-room.ts). Those in the Emirates only,
 // and facts of the cars only, with the address of their photo, as the page shows them to anyone. Never the chassis number, though a car's page writes the
 // beginning of it; nor what a page says of its visitor: their account, their deposit, their watchlist, their own bids; nor the
 // data the page keeps for its own script.
@@ -32,13 +32,17 @@ export interface CpSeen {
   at: string | null;
   /** The yard it stands in. */
   place: string | null;
-  /** Its place in the order of the sale, which the lists alone give, once Copart has set it. */
+  /** Its place in the order of the sale, which its own page does not give; null until Copart has set it. */
   run: number | null;
+  /** The lane of the sale it comes up on, "lane-a": the page of the live sale alone says it. */
+  lane: string | null;
   photos: number;
   /** Copart alone delivers it. */
   delivered: boolean;
   /** Read on its own page, which says more than its row in a list. */
   page: boolean;
+  /** Read on the page of its live sale, which gives no date. */
+  live?: true;
 }
 
 export interface CpCard {
@@ -74,9 +78,9 @@ interface Piece {
   el: Element;
 }
 
-const tidy = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
+export const tidy = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').trim();
 /** « N/A », « - »: nothing. */
-const valueOf = (s: string | undefined): string | null => (s && !/^(?:n\/?a|none|unknown|[-\u2013\u2014.]+)$/i.test(s) ? s : null);
+export const valueOf = (s: string | undefined): string | null => (s && !/^(?:n\/?a|none|unknown|[-\u2013\u2014.]+)$/i.test(s) ? s : null);
 
 /** What never holds the car's facts: the site's own frame, what the visitor fills in, and the other cars under this one. */
 const ASIDE = 'script, style, noscript, template, svg, nav, footer, input, textarea, select, [hidden], copart-lot-recommendations, .recommendations-widget';
@@ -159,19 +163,19 @@ function amountIn(value: Piece[] | undefined): { aed: number | null; code: strin
 }
 
 /** « 12 »: a place in the order of the sale. « 0 »: none was given yet. */
-const runIn = (text: string | null): number | null => (text && /^[1-9]\d{0,3}$/.test(text) ? Number(text) : null);
+export const runIn = (text: string | null): number | null => (text && /^[1-9]\d{0,3}$/.test(text) ? Number(text) : null);
 
 /** The address of a photo at Copart's own photo server; null for a picture kept elsewhere: an icon, or what stands in for none. */
-const addressOf = (image: HTMLImageElement | null | undefined): string | null =>
+export const addressOf = (image: HTMLImageElement | null | undefined): string | null =>
   image ? ([image.currentSrc, image.src, image.dataset.src].find(isCpPhoto) ?? null) : null;
 /** The large photo of a car's page, else the first of those under it. */
 const pictureOf = (doc: Document): string | null =>
   [...doc.querySelectorAll<HTMLImageElement>('img#zoomImgElement, #media-container-box img')].map(addressOf).find((a) => a !== null) ?? null;
 
 /** A car's name as the site writes it: its year, then its make and model. */
-const NAME = /^(?:19|20)\d\d\s+\S.{1,70}$/;
+export const NAME = /^(?:19|20)\d\d\s+\S.{1,70}$/;
 /** What Copart checked on the car. The other highlights are of the sale (VAT), or of its photos. */
-const CHECKED = /^(?:run\s+(?:and|&)\s+drive|engine\s+start\s+program|starts?\b.*)$/i;
+export const CHECKED = /^(?:run\s+(?:and|&)\s+drive|engine\s+start\s+program|starts?\b.*)$/i;
 const VAT = /^vat\s+to\s+be\s+applied/i;
 /** The yards of the Emirates, by their city. */
 const UAE = /dubai|sharjah|sajaa|abu\s*dhabi|kizad|al\s+ain|ajman|umm\s+al|ras\s+al|fujairah/i;
@@ -211,6 +215,7 @@ function carOf(doc: Document, lot: number, pieces: Piece[], since: Since): CpSee
     at: whenOf(said.sale?.map((p) => p.text).join(' ') ?? '') ?? startIn(first(said.left), since),
     place,
     run: null,
+    lane: null,
     photos: Number(/^\d+\s*\/\s*(\d{1,3})$/.exec(tidy(doc.querySelector('#viewAllImagesBtn')?.textContent))?.[1] ?? 0),
     delivered: /exclusively\s+by\s+copart/i.test(said.delivery?.map((p) => p.text).join(' ') ?? ''),
     page: true,
@@ -253,6 +258,7 @@ function rowOf(row: Element, since: Since): CpCard | null {
       at: startIn(left, since),
       place: valueOf(tidy(place?.textContent)),
       run: runIn(first(said.run)),
+      lane: null,
       photos: 0,
       delivered: false,
       page: false,

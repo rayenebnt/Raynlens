@@ -940,6 +940,16 @@ body:has(.rband) .tape {
     display: none;
   }
 }
+/* more than two lanes: one board at a time, at every width */
+.rlanes.is-many {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rlanes.is-many > .rpicks {
+  display: grid;
+}
+.rlanes.is-many > .rboard:not(.is-on) {
+  display: none;
+}
 .rpick {
   display: grid;
   align-content: start;
@@ -996,6 +1006,51 @@ body:has(.rband) .tape {
 .rpick.is-paused .rpick__bid {
   color: var(--ink-2);
   font-size: 13px;
+}
+/* more than two lanes: a line each, the car at the start, its bid and its verdict at the end; side by side where they all fit */
+.rpicks.is-many {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.rpicks.is-many > .rpick {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+  padding-block: 8px;
+}
+.rpicks.is-many .rpick__k {
+  grid-area: 1 / 1;
+}
+.rpicks.is-many .rpick__bid {
+  grid-area: 1 / 2;
+  justify-self: end;
+}
+.rpicks.is-many .rpick__name {
+  grid-area: 2 / 1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rpicks.is-many .vt {
+  grid-area: 2 / 2;
+  justify-self: end;
+}
+@container rlanes (min-width: 860px) {
+  .rpicks.is-many {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  .rpicks.is-many > .rpick {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+    padding-block: 10px;
+  }
+  .rpicks.is-many > .rpick > * {
+    grid-area: auto;
+    justify-self: start;
+  }
 }
 /* the way to the live room of a sale in the hall, on its house's site: the button, and what to know beside it */
 .join {
@@ -1326,8 +1381,9 @@ body:has(.rband) .tape {
     row-gap: 3px;
     padding-inline: 10px;
   }
+  /* "In 3 cars" on two lines rather than the name */
   .rrow--hall {
-    grid-template-columns: 7.4em 44px minmax(0, 1fr);
+    grid-template-columns: 5.6em 44px minmax(0, 1fr);
   }
   .rrow.is-bare {
     grid-template-columns: 4.2em minmax(0, 1fr);
@@ -1339,7 +1395,7 @@ body:has(.rband) .tape {
     grid-template-columns: 4.2em minmax(0, 1fr) 32px;
   }
   .rrow--hall.has-out {
-    grid-template-columns: 7.4em 44px minmax(0, 1fr) 32px;
+    grid-template-columns: 5.6em 44px minmax(0, 1fr) 32px;
   }
   .rrow > .rrow__when,
   .rrow > .rrow__img,
@@ -1362,9 +1418,10 @@ body:has(.rband) .tape {
     grid-column: 2;
   }
   .rrow .rmv {
-    /* Where both do not fit (Arabic), the max bid goes under the verdict. */
+    /* Where both do not fit (Arabic), the max bid goes under the verdict; and its words over its amount when it is too wide alone. */
     flex-wrap: wrap;
     row-gap: 2px;
+    white-space: normal;
   }
   /* the one that just closed, above the card, short: its name, then its bid and what became of it */
   .rrows--just .rrow {

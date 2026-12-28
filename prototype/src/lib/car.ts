@@ -69,7 +69,7 @@ export interface Hall {
   branch: string | null;
   /** The car's place in the run order, when the sale page shows it. */
   run: number | null;
-  /** The lane of the sale it goes to ("a", "b"), at a house that sells on several at once (Al Qaryah); null when none is known. */
+  /** The lane of the sale it goes to ("a", "b"), at a house that sells on several at once (Al Qaryah, Copart); null when none is known. */
   lane: string | null;
   /** Cars in the sale. */
   cars: number | null;
@@ -435,11 +435,12 @@ export function lastBidOf(c: Pick<Car, 'house' | 'hall' | 'bid' | 'bids' | 'tend
  *   more   the bids stopped at the last one seen, with no green light seen
  *   none   nobody bid
  * Null when nobody saw it there, or when what was seen says none of these: Al Qaryah's rooms do not tell a bid at the starting
- * price from that price.
+ * price from that price; and a seller of Copart without a minimum expects nothing.
  */
 export type HallTurnEnd = 'green' | 'more' | 'none';
 export function turnOf(house: House, p: HallTurn): HallTurnEnd | null {
   if (p.bid === null) return null;
+  if (house === 'cp') return p.green === false ? 'more' : null;
   if (p.green) return 'green';
   if (isOpening(house, p.bid, p.start)) return 'none';
   return house === 'aq' && p.start !== null && p.bid <= p.start ? null : 'more';

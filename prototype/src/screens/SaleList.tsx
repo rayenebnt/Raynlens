@@ -28,7 +28,7 @@ export function SaleList({ ui, setUi, sale }: { ui: ListUi; setUi(ui: ListUi): v
       {sale ? theSale && <GainTape scope={theSale} /> : <GainTape scope="all" />}
       <SaleHead houses={m.ui.filters.houses} sale={sale} />
       {sale?.house === 'ea' && <RunBoard day={sale.day} />}
-      {theSale && inHall(theSale.house) && <HallBoards sale={theSale} wait />}
+      {theSale && inTurn(theSale.house) && <HallBoards sale={theSale} wait />}
       <ListPicks m={m} />
       <ListSheets m={m} />
     </main>

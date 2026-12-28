@@ -31,7 +31,12 @@ export const isOld = (search: string): boolean => !search.includes(REPAIRS_PARAM
 
 /** The cars of the site for the version a request comes from, and a name for them (one copy never stands for another); null when it
  *  knows all they hold. */
-export function siteFor(search: string): { name: string; of<L extends Pick<SnapshotLot, 'house' | 'repairs' | 'resale'>>(lots: L[]): L[] } | null {
+export function siteFor(search: string): {
+  name: string;
+  of<L extends Pick<SnapshotLot, 'house' | 'repairs' | 'resale'>>(lots: L[]): L[];
+  /** The sales followed live, by their houses. */
+  halls<H extends { house: string }>(now: H[]): H[];
+} | null {
   const old = isOld(search);
   if (!old && search.includes(HOUSES_PARAM)) return null;
   return {
@@ -40,5 +45,6 @@ export function siteFor(search: string): { name: string; of<L extends Pick<Snaps
       const known = lots.filter((l) => l.house !== 'cp');
       return old ? known.map(older) : known;
     },
+    halls: (now) => now.filter((h) => h.house !== 'cp'),
   };
 }

@@ -1,7 +1,7 @@
 // Copart in the Emirates as the extension sees it: its addresses, and the few words its pages write in a way of their own. The
 // Raynlens server does not read this site: as at Al Qaryah (aq.ts), the extension reads the facts of the cars on the page its
-// visitor has open (cp-read.ts), and sends them to the server, which says what they are worth. The same site sells in Oman and
-// Bahrain: those cars are left alone.
+// visitor has open (cp-read.ts), and sends them to the server, which says what they are worth; and it follows the live sales on
+// theirs (cp-room.ts). The same site sells in Oman and Bahrain: those cars are left alone.
 
 export const CP_ORIGIN = 'https://www.copartmea.com';
 const ORIGINS = [CP_ORIGIN, 'https://copartmea.com'];
@@ -11,6 +11,14 @@ export const CP_PAGES = ORIGINS.map((o) => `${o}/*`);
 export const CP_CARS = `${CP_ORIGIN}/salesListResult`;
 /** What its own « Join Auction » opens: the sales under way, for its members. */
 export const CP_JOIN = `${CP_ORIGIN}/auctionDashboard`;
+/** The page that shows those sales, in a frame of that one: the same address whatever the lanes in it (cp-room.ts). */
+const LIVE = 'https://g2auction.copartmea.com';
+export const isCpLive = (url: string | null | undefined): boolean => !!url && (url === LIVE || url.startsWith(`${LIVE}/`));
+/** That frame, in the page around it. */
+export const CP_FRAME = `iframe[src^="${LIVE}/"]`;
+/** Whether a yard is in the Emirates, by the number its live sales bear: Dubai's and Abu Dhabi's are (470 to 472), Oman's and Bahrain's not
+ *  (475, 480). Null for another one. */
+export const isUaeYard = (yard: string): boolean | null => (/^47[0-2]$/.test(yard) ? true : /^4(?:75|80)$/.test(yard) ? false : null);
 
 /** The address of a photo at its own photo server, whatever its shape: the extension takes no photo of its pages from anywhere else. */
 export const isCpPhoto = (url: unknown): url is string =>
@@ -26,6 +34,9 @@ const pathOf = (url: string): string => {
     return '';
   }
 };
+
+/** It is the page of the sales under way, whichever is picked there. */
+export const isCpJoin = (url: string | null | undefined): boolean => isCpUrl(url) && /^\/(?:[a-z]{2}\/)?auctionDashboard\/?$/i.test(pathOf(url));
 
 /** The number of the car whose page an address opens, or null. */
 export function cpLotOf(url: string | null | undefined): number | null {
@@ -46,12 +57,14 @@ export const CP_MOST = 150;
 
 /** What it sells in the Emirates: M, salvage vehicles; Q, used vehicles. */
 export type CpCategory = 'M' | 'Q';
-/** « Category M » in its lists, « SALVAGE VEHICLE » on a car's page. 'other': one of Oman or Bahrain; null: no category. */
-export function categoryOf(text: string): CpCategory | 'other' | null {
-  const letter = /^category\s*:?\s+([a-z])$/i.exec(text)?.[1]?.toUpperCase();
-  if (letter) return letter === 'M' || letter === 'Q' ? letter : 'other';
-  return /^salvage\s+vehicles?$/i.test(text) ? 'M' : /^used\s+vehicles?$/i.test(text) ? 'Q' : null;
-}
+/** A category by its letter. 'other': one of Oman or Bahrain; null: no category. */
+const lettered = (letter: string | undefined): CpCategory | 'other' | null =>
+  !letter ? null : /^m$/i.test(letter) ? 'M' : /^q$/i.test(letter) ? 'Q' : 'other';
+/** « Category M » in its lists, « SALVAGE VEHICLE » on a car's page. */
+export const categoryOf = (text: string): CpCategory | 'other' | null =>
+  lettered(/^category\s*:?\s+([a-z])$/i.exec(text)?.[1]) ?? (/^salvage\s+vehicles?$/i.test(text) ? 'M' : /^used\s+vehicles?$/i.test(text) ? 'Q' : null);
+/** « M-SALVAGE VEHICLE », in its live sales. */
+export const liveCategoryOf = (text: string): CpCategory | 'other' | null => lettered(/^([a-z])\s*-\s*(?:\S.*\s)?vehicles?$/i.exec(text)?.[1]);
 
 /** « 12,000 », « 9,000.00 » after the sign of its currency: a whole number; null for anything else. */
 export function wholeIn(text: string): number | null {

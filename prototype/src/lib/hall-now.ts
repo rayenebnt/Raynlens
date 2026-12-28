@@ -1,17 +1,18 @@
-// Where each sale in the hall stands: the car on its block and those to come, as the Raynlens server says it at each change
+// Where each live sale stands: the car on its block and those to come, as the Raynlens server says it at each change
 // (server/src/halls.ts). It learns it from the houses' live rooms, read by the extension in the browser of someone of the Raynlens
 // team who has one open (extension/hall.ts); at Marhaba, with nobody there, from its own page of the rooms that are open, every few
 // seconds (`every`). When nothing says where a sale stands, it is not known (`lost`): the site then gives the last car seen and the
 // planned order, and guesses nothing from the time gone by. The highest bid comes with the car itself (lib/car.ts Hall.bid).
 //
-// Al Qaryah sells on several lanes at the same time: each stands where it is, and a car waits for the block of its own. One may be over
-// hours before the other (`ended`). Marhaba may hold two sales at the same time, each in its hall. With where the sales stand comes the
-// number of the live room of each, for the way straight there (extension/way.ts), and those whose hour has come but whose room is not
-// open: they have not begun (isShut).
+// Al Qaryah and Copart sell on several lanes at the same time: each stands where it is, and a car waits for the block of its own. One
+// may be over hours before another (`ended`). Copart's sales are held online alone: their live page stands for the hall, and only the
+// team's browsers say what happens there. Marhaba may hold two sales at the same time, each in its hall. With where the sales stand
+// comes the number of the live room of each, for the way straight there (extension/way.ts), and those whose hour has come but whose
+// room is not open: they have not begun (isShut).
 //
 // Without React, which the extension's boxes on the houses' pages do without: the pages follow it with useHalls (lib/halls.ts).
 
-import { inLane, lanesOf, type Lane } from './block.ts';
+import { inLane, lanesAt, type Lane } from './block.ts';
 import { resultOf, turnResult, type Car, type Hall, type House, type Result } from './car.ts';
 import type { PhotoSpot } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
@@ -129,7 +130,7 @@ export const lanesNow = (house: House, hall: Pick<Hall, 'id'>, all = halls): rea
 /** The lanes of a sale that sells on several at once, the first one first, by what is known of its cars and by where each stands;
  *  none at a house that has one. */
 export const saleLanes = (house: House, hall: Pick<Hall, 'id'>, cars: Iterable<Pick<Car, 'hall'>>, all = halls): Lane[] =>
-  lanesOf([...cars].flatMap((c) => c.hall ?? []), lanesNow(house, hall, all).map((l) => ({ lane: l.lane ?? null, run: reachedBy(l) })));
+  lanesAt(house, [...cars].flatMap((c) => c.hall ?? []), lanesNow(house, hall, all).map((l) => ({ lane: l.lane ?? null, run: reachedBy(l) })));
 
 /** That lane of a sale is over, while the sale goes on. */
 export const isOver = (house: House, hall: Pick<Hall, 'id'>, lane: string | null, all = halls): boolean =>
@@ -161,6 +162,10 @@ export const stillSince = (h: HallNow): number | null => (h.still && !h.lost && 
 /** How far that sale has come in its run order: the car on the block, or a later one when it was called back. */
 export const reachedBy = (h: Pick<HallNow, 'run' | 'reached'>): number => Math.max(h.run, h.reached ?? 0);
 
+/** The run number of a car the room lists to come, `i` cars before it: its own at Copart (`own`), whose live page gives it with the car; elsewhere,
+ *  by its place in that list, for its house may call it at another number than the one it gave. */
+export const runAhead = (h: Pick<HallNow, 'house' | 'run'>, i: number, own: number | null): number => (h.house === 'cp' ? (own ?? h.run + i + 1) : h.run + i + 1);
+
 /** The car on the block of that sale, by its key; null when the site does not have it. */
 export const blockId = (h: HallNow): string | null => (h.id === null ? null : `${h.house}-${h.id}`);
 
@@ -187,7 +192,7 @@ export function placeOf(c: Pick<Car, 'id' | 'house' | 'hall'>, all = halls): Pla
   if (now && !now.lost) {
     if (blockId(now) === c.id) return { is: 'now' };
     const i = now.next.findIndex((n) => `${now.house}-${n}` === c.id);
-    if (i >= 0) return { is: 'next', n: i + 1, run: now.run + i + 1 };
+    if (i >= 0) return { is: 'next', n: i + 1, run: runAhead(now, i, h.run) };
   }
   // Its turn is over: the server says so once the next car has settled on the block, a few seconds after it came up.
   if (h.done !== null || (h.up !== null && now && !now.lost)) return { is: 'past', at: h.up };

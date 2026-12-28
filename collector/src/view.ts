@@ -56,7 +56,7 @@ export interface HallSale {
   branch: string | null;
   /** The car's place in the run order: from the sale page (its first twelve cars), else from the sale's run list. */
   run: number | null;
-  /** Al Qaryah sells on several lanes at once: the one the car goes to ("a", "b"), when its page or its room says so. */
+  /** Al Qaryah and Copart sell on several lanes at once: the one the car goes to ("a", "b"), when its page or its room says so. */
   lane?: string;
   /**
    * The run number its house gives it, when it proved not to be its place (server/src/halls.ts): another car came up at it, or the
@@ -427,7 +427,7 @@ const KM_PER_MILE = 1.609344;
 const positive = (n: number | null) => (n !== null && n > 0 ? n : null);
 
 /** Words that are words, not codes, among those of three letters or less. */
-const SHORT_WORDS = new Set(['KIA', 'FIT', 'VAN', 'CAB', 'BUS', 'ONE', 'NEW', 'FE', 'DE', 'LA', 'ST', 'OF', 'AND', 'GAS', 'RED', 'TAN']);
+const SHORT_WORDS = new Set(['KIA', 'FIT', 'VAN', 'CAB', 'BUS', 'ONE', 'NEW', 'FE', 'DE', 'LA', 'ST', 'OF', 'AND', 'GAS', 'RED', 'TAN', 'ABU']);
 /** Makes written their own way. */
 const MAKES: Record<string, string> = { 'MERCEDES-BENZ': 'Mercedes-Benz', MERCEDES: 'Mercedes-Benz', 'ROLLS ROYCE': 'Rolls-Royce', 'ROLLS-ROYCE': 'Rolls-Royce', MINI: 'Mini', RAM: 'Ram' };
 
@@ -678,9 +678,11 @@ export const saleEnded = ({ over: _, ...sale }: HallSale, over: string | null): 
 /** UTC ms: when a car's sale in the hall is over: as seen there, else when it surely is (mhSaleOver). While its cars still come up,
  *  that is put off (../../server/src/halls.ts). */
 export const hallOverAt = (sale: Pick<HallSale, 'at' | 'endsAt' | 'over'>): number => (sale.over ? Date.parse(sale.over) : mhSaleOver(sale, sale.at));
-/** The same for the live sale of any house: Copart's, online only, are shorter. */
+/** The same for the live sale of any house, whatever was seen of its end: Copart's, online only, are shorter. */
+export const plannedOver = (house: House | undefined, sale: Pick<HallSale, 'at' | 'endsAt'>): number => (house === 'cp' ? cpOverAt(sale.at) : mhSaleOver(sale, sale.at));
+/** And as it was seen there. */
 export const saleOverAt = (house: House | undefined, sale: Pick<HallSale, 'at' | 'endsAt' | 'over'>): number =>
-  house === 'cp' ? cpOverAt(sale.at) : hallOverAt(sale);
+  sale.over ? Date.parse(sale.over) : plannedOver(house, sale);
 
 /** The cars of a house, each with what was seen of it in the hall of its sale, and of that sale's end (store.ts hallEnds). */
 function withSeen<T extends { view: Omit<SnapshotLot, 'photo'> }>(cars: T[], seen: SeenInHall, ends: Map<number, string>): T[] {
@@ -1115,13 +1117,14 @@ export function tenderSalesOf(lots: Pick<SnapshotLot, 'endsAt' | 'status'>[], op
  * placed online before its sale, none before the first. The damage it is declared with gives its repairs, with what inspected
  * cars of its age need besides. A car sold as a total loss (copart.ts isTotalled) took a hard hit, takes more than what shows
  * (repairs.ts totalLoss), and its value is never a firm one. The cars of one sale stand in several yards: the place is the car's,
- * not the sale's.
+ * not the sale's. `seen`: what was seen of its earlier turns, when somebody followed those sales.
  */
 export function cpLotView(
   c: CpCar & { bidAt?: string | null; pageAt?: string | null },
   index: ListingIndex,
   book: RepairBook = NO_BOOK,
   now = new Date(),
+  seen: SeenInHall = new Map(),
 ): Omit<SnapshotLot, 'photo'> | null {
   const make = nameCase(c.make);
   const model = nameCase(c.model);
@@ -1184,11 +1187,12 @@ export function cpLotView(
       endsAt: null,
       branch: null,
       run: c.run,
+      ...(c.lane ? { lane: c.lane } : {}),
       cars: null,
       start: null,
       prebid: c.bid || null,
       ...(c.bidAt ? { bidAt: c.bidAt } : {}),
-      ...(c.before?.length ? { passes: c.before.map((at) => ({ at, start: null })) } : {}),
+      ...(c.before?.length ? { passes: c.before.map((at) => ({ at, start: null, ...bidsSeen(seen.get(`${cpSaleId(at)}-${c.lot}`)) })) } : {}),
       ...(c.at ? {} : { undated: true as const }),
     },
     declared: { damage: c.damage ?? [], state: c.state },
@@ -1198,20 +1202,22 @@ export function cpLotView(
 /** How long a car stays on the site after its sale: nothing says which were sold. */
 export const CP_AFTER_DAYS = 30;
 
-/** The cars of Copart the site shows at `now`, as lots without their photo: those whose sale is known, up to CP_AFTER_DAYS after it.
- *  `among`: only these lots. */
+/** The cars of Copart the site shows at `now`, as lots without their photo: those whose sale is known, up to CP_AFTER_DAYS after it,
+ *  each with what was seen of it in its live sale. `among`: only these lots. */
 export function cpShownLots(
-  store: Pick<Store, 'cpShownCars'>,
+  store: Pick<Store, 'cpShownCars' | 'hallCars' | 'hallEnds'>,
   index: ListingIndex,
   book: RepairBook,
   now: number,
   among?: Set<number>,
 ): { car: CpKept; view: Omit<SnapshotLot, 'photo'> }[] {
-  return store.cpShownCars(new Date(now - CP_AFTER_DAYS * DAY_MS).toISOString()).flatMap((c) => {
+  const seen = hallSeen(store, 'cp', now);
+  const shown = store.cpShownCars(new Date(now - CP_AFTER_DAYS * DAY_MS).toISOString()).flatMap((c) => {
     if (among && !among.has(c.lot)) return [];
-    const view = cpLotView(c, index, book, new Date(now));
+    const view = cpLotView(c, index, book, new Date(now), seen);
     return view ? [{ car: c, view }] : [];
   });
+  return withSeen(shown, seen, store.hallEnds('cp'));
 }
 
 /** Copart's sales to come and under way at `now`, by the cars read; undefined before the first. */
@@ -1219,7 +1225,7 @@ export function cpSalesOf(lots: Pick<SnapshotLot, 'sale'>[], at: string | null, 
   if (!at) return undefined;
   const sales = new Map<number, MhSale>();
   for (const { sale: s } of lots) if (s && !sales.has(s.id)) sales.set(s.id, { id: s.id, startsAt: s.at, endsAt: null, branch: null, total: null, runs: {} });
-  return hallSalesOf([...sales.values()].sort((a, b) => a.id - b.id), lots, at, now, CP_NAME, (s) => cpOverAt(s.at));
+  return hallSalesOf([...sales.values()].sort((a, b) => a.id - b.id), lots, at, now, CP_NAME, (s) => saleOverAt('cp', s));
 }
 
 // ---------------------------------------------------------------- PLC Auction

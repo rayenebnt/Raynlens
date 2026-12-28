@@ -1,6 +1,6 @@
-// A sale in the hall (Marhaba's, Al Qaryah's), followed in the side panel: its cars in their run order, each with its max
-// bid and what it costs in all; the car selling now marked; the reader's own cars counted down. With the house's live room
-// open, the mark and the amount follow the room on their own (Block): the car on its block, matched to the one Raynlens has, or
+// A live sale (in the hall at Marhaba and Al Qaryah, online at Copart), followed in the side panel: its cars in their run order, each
+// with its max bid and what it costs in all; the car selling now marked; the reader's own cars counted down. With the house's live
+// room open, the mark and the amount follow the room on their own (Block): the car on its block, matched to the one Raynlens has, or
 // to none (lib/block.ts). With the room open at someone else's only, both follow it all the same,
 // through the Raynlens server (lib/hall-now.ts). Else the reader moves the mark, a tap on the car selling or a car at a time,
 // and types the amount. The mark is kept per sale, so that the panel can be closed and opened again.
@@ -8,12 +8,14 @@
 // A room may open long before its sale: Al Qaryah's does, hours ahead, with the first car of each lane waiting on its block. The
 // panel then says when the sale starts, and what the first cars are worth.
 //
-// Al Qaryah sells on two lanes at the same time: a small card for each says what sells there and at how much; the reader taps
-// the one whose car, order and figures show whole under them. Their own cars are counted on whichever lane each goes to.
+// Al Qaryah sells on two lanes at the same time, Copart on up to five: a small card for each says what sells there and at how much;
+// the reader taps the one whose car, order and figures show whole under them. Their own cars are counted on whichever lane each goes
+// to. Of a sale of Copart whose cars Raynlens does not have yet, those on the blocks show all the same, at what they are worth by the
+// facts its page gives (LiveAlone).
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
-import { carOnBlock, inLane, laneIn, lanesOf, type Lane } from '../../lib/block';
+import { carOnBlock, inLane, laneIn, lanesAt, type Lane } from '../../lib/block';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, carAt, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, lastBidOf, resultOf, stopAt, turnResult, type Car } from '../../lib/data';
 import { allRooms } from '../../lib/hall-now';
@@ -32,9 +34,9 @@ import { PauseNote } from '../../screens/HallPause';
 import { JUST_MS, LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles } from '../../screens/Run';
 import { aqRoomOf } from '../aq';
 import type { Block } from '../messages';
-import { openRoom } from '../notes';
-import type { HallHouse } from '../remind';
+import { openRoom, type LiveHouse } from '../notes';
 import type { Room } from '../room';
+import { useCarBy } from './pageCars';
 
 /** Whether the figures of a car show to the reader (their plan, the example, the free analysis's car). */
 export type Sees = (id: string) => boolean;
@@ -62,8 +64,8 @@ interface Around {
   cars: number;
 }
 
-/** A house's sales in the hall under way at `now` (past their announced end too, while they may run on) or starting within
- *  `within` ms, soonest first: number, start, end, and cars (as the sale's page counts them, else those Raynlens has). */
+/** A house's live sales under way at `now` (past their announced end too, while they may run on) or starting within `within` ms,
+ *  soonest first: number, start, end, and cars (as the sale's page counts them, else those Raynlens has). */
 function salesAround(house: House, now: number, within: number): Around[] {
   const sales = new Map<number, Around & { had: number }>();
   for (const c of ALL_CARS) {
@@ -356,7 +358,8 @@ export function SaleView({
 
   // The lanes of the sale, by its cars, the room beside the panel and the ones open at someone else's; none at a house that has one.
   const told = all[0]?.hall ? lanesNow(all[0].house, all[0].hall, halls) : [];
-  const lanes: Lane[] = lanesOf(
+  const lanes: Lane[] = lanesAt(
+    all[0]?.house ?? 'mh',
     all.map((c) => c.hall!),
     [...told.map((l) => ({ lane: l.lane ?? null, run: l.run })), ...rooms.flatMap((r) => (r.block?.run != null ? [{ lane: r.lane, run: r.block.run }] : []))],
   );
@@ -570,6 +573,46 @@ export function SaleView({
         )}
         {noRun > 0 && tab === 'all' && <p className="xp-sub">{t('x.sNoRun', { n: noRun })}</p>}
       </section>
+    </section>
+  );
+}
+
+/** The live page open beside the panel, of a sale Raynlens has no car of: the car on each of its blocks all the same, as that page shows
+ *  it, at what the server says it is worth (pageCars.ts). */
+export function LiveAlone({ house, rooms, sees }: { house: House; rooms: Room[]; sees: Sees }) {
+  const { t } = useApp();
+  const carBy = useCarBy();
+  const [picked, setPicked] = useState<string | null>(null);
+  const now = Date.now();
+  const stands = rooms.map((r) => {
+    const car = r.lot === null ? null : (carBy(`${house}-${r.lot}`) ?? null);
+    const lane = laneIn(r.lane);
+    const block: Block = { id: car?.id ?? null, run: r.run, amount: r.amount, green: r.green, name: r.name, year: r.year };
+    const view: RoomView = { sale: 0, lane, block, state: 'on', pause: r.pause ?? null, ahead: false };
+    return standOf(lane, car ? [car] : [], view, block, null, null, now);
+  });
+  const stand = stands.find((x) => picked !== null && x.lane === picked) ?? stands[0]!;
+  const { auto, other, block, pause } = stand;
+  return (
+    <section className="xs" aria-labelledby="page-title">
+      <header className="xs-hd">
+        <div className="xs-hd__t">
+          <h1 className="xp-h" id="page-title" tabIndex={-1}>
+            {t('x.sTitle')}
+          </h1>
+          <p className="xp-sub">
+            <span className="xp-live">
+              <i className="xp-dot" aria-hidden="true" />
+              {t('x.sGoLive', { house: houseShort(house, t) })}
+            </span>
+          </p>
+        </div>
+      </header>
+      {stands.length > 1 && <LanePicks lanes={stands.map((x) => pickOf(x, sees, false))} on={stand.lane ?? ''} onPick={setPicked} />}
+      {pause && <PauseNote pause={pause} />}
+      {other && <Elsewhere block={other} house={house} paused={!!pause} waits={false} />}
+      {auto && <Selling car={auto} run={block?.run ?? null} amount={stand.told} green={block?.green ?? null} sees={sees} auto paused={!!pause} waits={false} />}
+      <p className="xs-how">{t('x.sAuto')}</p>
     </section>
   );
 }
@@ -906,11 +949,11 @@ function Row({ car, current, past, sees, onPick }: { car: Car; current: boolean;
 
 /** The way to the live room of a house's sale under way: the reader's tab that has it open, else a new one. */
 function Join({ house, sale, car, main }: { house: House; sale: number; car?: Car; main?: boolean }) {
-  return <JoinHall house={house} sale={sale} cars={carsOfSale(sale)} car={car} main={main} onGo={(lane) => void openRoom(house as HallHouse, `${house}-${sale}`, lane)} />;
+  return <JoinHall house={house} sale={sale} cars={carsOfSale(sale)} car={car} main={main} onGo={(lane) => void openRoom(house as LiveHouse, `${house}-${sale}`, lane)} />;
 }
 
-/** On a page of a house that sells in its hall, while a sale is under way or about to start (that of `car`, when given): the
- *  way to follow it in the panel, and once it is under way, first of all the way to its live room. */
+/** On a page of a house of live sales, while one is under way or about to start (that of `car`, when given): the way to follow it
+ *  in the panel, and once it is under way, first of all the way to its live room. */
 export function SaleEntry({ house, car }: { house: House; car?: Car }) {
   const { t, f } = useApp();
   const follow = useContext(FollowSale);

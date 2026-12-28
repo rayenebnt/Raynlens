@@ -23,12 +23,13 @@
 // are the team's. A list says as well which sale its cars go to, as long as nobody has clicked in it (saleListed). PLC Auction's
 // cars go the same way: those in the Emirates only (pl-read.ts), and from the team a small copy of the photo of those the Raynlens
 // site has none of (photos.ts); its pages of cars elsewhere are left as they are. So do Copart's (cp-read.ts), its lists giving a
-// small photo of each car, and the car's own page a larger one.
+// small photo of each car, and the car's own page a larger one. Its live sales stand in a frame of its page, which another script
+// reads (cp-live.ts): of that page, this one says nothing.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhRoom, isMhUrl, mhLotIdOf, mhRoomOf, mhSaleIdOf } from './mh';
-import { CP_MOST, cpKey, isCpUrl } from './cp';
+import { CP_FRAME, CP_MOST, cpKey, isCpUrl } from './cp';
 import { readCp, type CpRead } from './cp-read';
 import { awObjOf, isAwUrl } from './aw';
 import { aqKey, aqRoomOf, isAqCalendar, isAqList, isAqRoom, isAqUrl, MOST_CARS } from './aq';
@@ -1930,8 +1931,8 @@ function tellEnd(said: EndSaid | null) {
   });
 }
 
-/** The page of a car whose sale goes on in the hall: its bid is asked for again this often, on the block, before its turn, and
- *  once its turn is over (the hall may come back to it). */
+/** The page of a car whose sale goes on, in the hall or, at Copart, online: its bid is asked for again this often, on the block, before its
+ *  turn, and once its turn is over (the hall may come back to it). */
 const ON_BLOCK_MS = 2_000;
 const TO_COME_MS = 5_000;
 const CAME_UP_MS = 60_000;
@@ -1998,6 +1999,9 @@ function followHall(id: string, lot: LiteLot) {
   });
 }
 
+/** Copart's live sales are in a frame of this page: cp-live.ts speaks for it. */
+const isAround = () => ON_CP && document.querySelector(CP_FRAME) !== null;
+
 /** When the page was last looked at. */
 let looked = 0;
 
@@ -2033,7 +2037,7 @@ function scan() {
     noted = id;
     if (Date.now() < lot.ends + (lot.hall ? HALL_MS : 0)) void noteSeen(id);
   }
-  if (id && lot?.hall && !lot.hall.online) followHall(id, lot);
+  if (id && lot?.hall) followHall(id, lot);
   const read = id ? readLot(id) : null;
   const cards = readCards(id);
   drawBadges(cards);
@@ -2046,6 +2050,7 @@ function scan() {
     if (!page.translated) tellHall(ON_AQ ? 'aq' : 'mh', rooms);
   }
   if (ON_MH) tellEnd(page.kind === 'room' && !page.rooms.length ? endSaid() : null);
+  if (isAround()) return;
   const now = JSON.stringify(page);
   if (now !== sent) {
     sent = now;
@@ -2144,7 +2149,7 @@ function takeLite(d: Lite | null) {
 function onMessage(msg: unknown, _sender: chrome.runtime.MessageSender, reply: (r: unknown) => void) {
   // The side panel asks what the page shows.
   if (isMessage(msg) && msg.type === 'rl:page' && !msg.page) {
-    reply(page ?? pageNow());
+    if (!isAround()) reply(page ?? pageNow());
     return false;
   }
   if (ASKS && isMessage(msg) && msg.type === 'rl:open-card') openCard(msg.id);

@@ -58,11 +58,12 @@ async function server() {
   store.applyResale('cars24', [1, 2, 3, 4].map((i) => ({ listing: listing(i), raw: {} })), new Date(now).toISOString());
   store.keepAqCars([900001, 900002].map((lot) => aqCarOf(aqCar(lot, lot === 900002 ? { damage: ['ALL OVER'] } : {}), now)!), new Date(now).toISOString());
   const feed = createFeed(store, () => null);
+  const halls = createHalls({ feed, store, log: () => {} });
   const web = createWeb({
     key: '',
     feed,
     photos: { spotOf: () => null, get: async () => null, keepSent: () => false, small: () => false } as unknown as Photos,
-    halls: createHalls({ feed, store, log: () => {} }),
+    halls,
     ads: { take: () => 0 } as unknown as Ads,
     siteDir: '.',
     log: () => {},
@@ -70,7 +71,7 @@ async function server() {
   });
   const { port } = await web.listen(0, '127.0.0.1');
   const at = `http://127.0.0.1:${port}/api/`;
-  return { feed, at, close: async () => (await web.close(), store.close()) };
+  return { feed, halls, at, close: async () => (await web.close(), store.close()) };
 }
 type Lot = SnapshotLot;
 const ops = (l: Pick<Lot, 'repairs'>) => l.repairs!.lines.map((x) => x.op as string);
@@ -182,6 +183,22 @@ test("a version from before Copart's cars were on the site gets the others", asy
       assert.deepEqual([old.lots, old.id], [[], s.feed.cursor]);
     }
     assert.deepEqual(unpack((await live('live?light=1&', bid(4_000))).lots), []);
+    // Its sale as it goes on, a lane followed: they do not hear of it.
+    s.feed.estimateCp([cpCar(70000002, { at: new Date(Date.now() - HOUR).toISOString(), lane: 'lane-a', run: 12 })], true);
+    s.halls.report(
+      'cp',
+      [{ branch: null, lane: 'a', run: 12, lot: 70000002, name: 'EXAMPLE CAR', year: 2020, age: 0, bid: null, bidAge: 0, next: [], whole: false }],
+      'pa',
+    );
+    const followed = async (path: string) => {
+      const ctl = new AbortController();
+      const reader = (await fetch(`${s.at}live?${path}`, { signal: ctl.signal })).body!.getReader();
+      let text = '';
+      while (!/event: halls\ndata: .+\n/.test(text)) text += new TextDecoder().decode((await reader.read()).value);
+      ctl.abort();
+      return (JSON.parse(/event: halls\ndata: (.+)/.exec(text)![1]!) as { halls: { house: string }[] }).halls.map((h) => h.house);
+    };
+    assert.deepEqual([await followed(all), await followed(REPAIRS_PARAM), await followed('')], [['cp'], [], []]);
   } finally {
     await s.close();
   }

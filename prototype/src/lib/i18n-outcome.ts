@@ -16,6 +16,7 @@ export const EN_OUTCOME = {
   // what says so
   'oc.why.light': 'The light was green: the highest bid won it.',
   'oc.why.lightAt': 'The light turned green at {aed}: the highest bid won it.',
+  'oc.why.pure': 'Its seller had set no minimum: the highest bid won it.',
   'oc.why.firm': 'This lot needed no approval from its seller: the highest bid won it.',
   'oc.why.left': '{house} has not offered it since {day}, as happens with the cars it sells.',
   'oc.why.away': 'It has not come back for sale: its seller most likely accepted the last bid.',

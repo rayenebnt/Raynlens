@@ -14,6 +14,12 @@ export const EN_CP = {
   'h.prebidRead': 'read {when}',
   'pk.g.goodOnline': 'A margin of about 10% or more at the online pre-bid.',
   'hb.joinCp': 'On the {house} site, with your account there: pick the sale under way.',
+  'hb.boardOn': '{house} online sale, {day}',
+  'hb.inHallOn': 'The bidding is live, online',
+  'hb.bidOn': 'Live bid',
+  'hb.whatGreenDOn': '“Pure Sale”, with no minimum set by the seller. The highest bid wins the car.',
+  'hb.whatNotDOn': '“On Reserve”, with a minimum set by the seller. Under it, they can refuse, even if your bid is the highest.',
+  'hb.whatWhoOn': '{house} shows it under the name of the car. Raynlens copies it live, and works nothing out.',
   'data.cp': "Copart's cars: last read {when}.",
   'data.cpWait': "Copart's cars are not read yet.",
   'fd.turn.t': 'Online sale in {n} min',
@@ -56,6 +62,7 @@ export const EN_CP = {
   // the extension on its site
   'cp.go': 'Open Copart',
   'cp.open': 'Open a sale, then one of its cars, on {house}: its figures show here.',
+  'cp.join': 'Pick a sale under way on this page: Raynlens follows it on its own.',
   'cp.english': "Raynlens reads {house}'s pages in English: show this page in English, without translating it.",
   // the guide
   'gd.account.dCp': 'Here, members pay. A deposit comes on top: it sets how high you can bid.',

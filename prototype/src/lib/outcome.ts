@@ -2,6 +2,7 @@
 // what each lets everyone see tells them all the same, at once for some cars, some days later for others:
 //
 //   - the light of its hall (Marhaba, Al Qaryah): green at the end, the highest bid wins the car;
+//   - Copart says beside each car whether its seller has a minimum: with none, the highest bid wins it;
 //   - nobody bid on it: it was not sold;
 //   - it is for sale again: in a later sale of its hall, or on Emirates Auction under another number, a day or so after its close;
 //   - Marhaba takes the cars sold off its lists, most of them within hours, and goes on showing the others there.
@@ -27,6 +28,7 @@ export type Outcome = 'sold' | 'likely' | 'waiting' | 'unlikely' | 'unsold';
 /**
  * What says so:
  *   light     the hall's light was green at the end
+ *   pure      its seller had no minimum: the highest bid wins (Copart)
  *   firm      its page asked for no approval of its seller: the highest bid at the close wins
  *   left      its house stopped offering it within days of its turn, as it does with the cars sold
  *   away      it did not come back when the cars refused by their seller do
@@ -37,7 +39,7 @@ export type Outcome = 'sold' | 'likely' | 'waiting' | 'unlikely' | 'unsold';
  *   again     it has been for sale again since
  *   kept      its house still offered it days after its turn
  */
-export type OutcomeWhy = 'light' | 'firm' | 'left' | 'away' | 'seller' | 'approval' | 'noLight' | 'noBid' | 'again' | 'kept';
+export type OutcomeWhy = 'light' | 'pure' | 'firm' | 'left' | 'away' | 'seller' | 'approval' | 'noLight' | 'noBid' | 'again' | 'kept';
 export interface Result {
   is: Outcome;
   why: OutcomeWhy;
@@ -52,7 +54,7 @@ export interface Ended {
   bid: boolean;
   /** Nobody bid on it, and that is known. */
   none?: boolean;
-  /** The light of its hall at the end; null when nobody saw it. */
+  /** The light of its hall at the end; null when nobody saw it. Copart: green, its seller had no minimum; else its seller had one. */
   green?: boolean | null;
   /** Emirates Auction: its page asks for no approval of its seller. */
   firm?: boolean;
@@ -73,11 +75,19 @@ const KEPT_READ_MS = 24 * HOUR;
 export const AGAIN_MS = 48 * HOUR;
 /** Al Wataneya: 21 working days at most to approve the highest bid. */
 const APPROVAL_MS = 30 * 24 * HOUR;
+/** Copart: a seller whose minimum was not reached has two working days to accept the highest bid. */
+const DECIDES_MS = 4 * 24 * HOUR;
 
 /** What became of the car, as far as anybody can tell at `now` (ms); null before the end, and when nothing tells. */
 export function outcomeOf(e: Ended, now: number): Result | null {
   if (now < e.over) return null;
   if (e.again) return { is: 'unsold', why: 'again' };
+  if (e.house === 'cp') {
+    // Its light says what it takes to win the car, bid or not. Without a bid seen, nobody may have been there to see one.
+    if (!e.bid) return null;
+    if (e.green) return { is: 'sold', why: 'pure' };
+    return e.green === false && now - e.over < DECIDES_MS ? { is: 'waiting', why: 'seller' } : null;
+  }
   if (e.green) return { is: 'sold', why: 'light' };
   if (e.none) return { is: 'unsold', why: 'noBid' };
   const since = now - e.over;

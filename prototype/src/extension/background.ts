@@ -12,7 +12,8 @@
 // Qaryah, PLC Auction and Copart it is sent, with their photos (Al Qaryah's by their address; the others' as small copies,
 // photos.ts). In a house's live room, it is told which car is on the block, its photo, the highest bid on it, whether the
 // hall's light is green, the next ones, the sale's pauses, its end and the number of the room, for its site to follow the hall and
-// lead there (hall.ts). On Al Qaryah's calendar, it is sent the sales it announces, their day and their yard, for its site to show
+// lead there (hall.ts); in Copart's live sales online, the same of each of their lanes (cp-live.ts). On Al Qaryah's calendar, it is
+// sent the sales it announces, their day and their yard, for its site to show
 // them before it has any of their cars, and on its lists of cars the number of each sale's live room, with its day (aq-days.ts). On
 // dubizzle and YallaMotor, it is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with
 // them; once the reader asks for those missing in one click, the pages open one after the other in tabs of their own (gatherer.ts).
@@ -40,7 +41,7 @@ import { askOf, ASK_KEY, isMessage, type CalendarPage, type HallBid, type PageIn
 import { accountNow } from './account-now';
 import { devHeaders, feedsHalls, heard, openDevAgain } from './dev';
 import { readDev, readSession } from './keep';
-import type { HallHouse } from './remind';
+import type { LiveHouse } from './notes';
 import { followed, remind, startReminder } from './reminder';
 import { startPasser } from './passer';
 import { gather, gathered, startGatherer } from './gatherer';
@@ -61,13 +62,15 @@ startOpener();
 chrome.runtime.onInstalled.addListener(() => {
   // The pages already open are read now, without a reload: the auction houses', those of dubizzle and YallaMotor, and Raynlens's.
   void runOn([EA_PAGES, ...MH_PAGES, ...AW_PAGES, ...AQ_PAGES, ...PL_PAGES, ...CP_PAGES], 'content.js');
+  // Copart's live sales stand in a frame of its page.
+  void runOn(CP_PAGES, 'cp-live.js', true);
   void runOn(AD_PAGES, 'ads-page.js');
   if (EXTENSION_SERVER) void runOn([`${new URL(EXTENSION_SERVER).origin}/*`], 'raynlens-page.js');
 });
 
-async function runOn(pages: string[], file: string) {
+async function runOn(pages: string[], file: string, allFrames = false) {
   for (const { id } of await chrome.tabs.query({ url: pages })) {
-    if (id !== undefined) void chrome.scripting.executeScript({ target: { tabId: id }, files: [file] }).catch(() => {});
+    if (id !== undefined) void chrome.scripting.executeScript({ target: { tabId: id, allFrames }, files: [file] }).catch(() => {});
   }
 }
 
@@ -150,21 +153,21 @@ async function feed(path: string, said: unknown): Promise<Response | null> {
   return heard(res, code);
 }
 
-/** What the server says of a hall it was told of: of how many sales it took it, and which hall each block is, null for one of a sale it
+/** What the server says of a live sale it was told of: of how many it took it, and which hall each block is, null for one of a sale it
  *  does not have. */
 interface HallTaken {
   taken: number;
   halls?: ({ sale: number; lane: string | null } | null)[];
 }
 /** Tells it; null when it did not hear. */
-async function hallTold(said: { house: HallHouse; page: string; room?: string; blocks: HallBlock[]; ended?: EndSaid }): Promise<HallTaken | null> {
+async function hallTold(said: { house: LiveHouse; page: string; room?: string; blocks: HallBlock[]; ended?: EndSaid }): Promise<HallTaken | null> {
   const res = await feed('api/hall', said);
   return res?.ok ? { taken: 0, ...((await res.json().catch(() => ({}))) as Partial<HallTaken>) } : null;
 }
 
 /** A live room is open: which car is on each of its blocks, and its highest bid. The server is told of it from the team's browsers,
  *  true once it heard; elsewhere it stays here. A room of a sale the site has is followed from now on. */
-async function tellHall(house: HallHouse, page: string, room: string | undefined, blocks: HallBlock[], tabId: number): Promise<boolean> {
+async function tellHall(house: LiveHouse, page: string, room: string | undefined, blocks: HallBlock[], tabId: number): Promise<boolean> {
   const said = (await feedsHalls()) ? await hallTold({ house, page, room, blocks }) : { taken: blocks.length };
   if (said?.taken) followed(house, blocks.map((b) => laneIn(b.lane)), tabId);
   if (said?.halls) roomHeard(tabId, said.halls.flatMap((h, i) => (h && blocks[i] ? [{ sale: `${house}-${h.sale}`, lane: h.lane, shows: `${blocks[i].run}:${blocks[i].bid ?? ''}` }] : [])));

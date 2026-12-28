@@ -15,7 +15,7 @@ export const EN_SIMPLE = {
   'say.thinHall': 'Thin margin: in the sale, go no more than {aed} above the starting price.',
   'say.overHall': 'The starting price is {aed} above your max bid: the margin falls under 10%. Better to let this one go.',
   'say.earlyHall': 'The starting price is still far from the final price: the bidding at the sale will decide it.',
-  'say.earlyBlock': 'The bid is still far from the final price: in the hall, it climbs within moments.',
+  'say.earlyBlock': 'The bid is still far from the final price: during the sale, it climbs within moments.',
   // The sale is over: the verdict stays, at the last price seen.
   'say.ended': 'Sale over: this verdict was given at the last bid seen.',
   'say.endedHall': 'Sale over: this verdict was given at the starting price.',

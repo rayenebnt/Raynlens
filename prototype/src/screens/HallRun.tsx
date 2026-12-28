@@ -13,6 +13,7 @@ import {
   placeOf,
   reachedBy,
   resultNow,
+  runAhead,
   saleLanes,
   stillSince,
   useHalls,
@@ -21,7 +22,7 @@ import {
   type HallPause,
   type Halls,
 } from '../lib/halls';
-import { branchText, hallName, houseShort, OUTCOME_BAND, priceKey } from '../lib/house';
+import { branchText, hallName, houseShort, liveKey, OUTCOME_BAND, priceKey } from '../lib/house';
 import { carsOfSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandChip, BandIcon, BidNow, Icon, More, OutcomeIcon, SpecsTag } from '../components/bits';
@@ -29,26 +30,27 @@ import { CarPhoto } from '../components/CarPhoto';
 import { HouseIcon, HouseLink } from '../components/HouseLink';
 import { JoinHall } from '../components/JoinHall';
 import { Locked } from '../components/lock';
-import { LanePicks, type LanePick } from './HallLanes';
+import { isMany, LanePicks, type LanePick } from './HallLanes';
 import { HallLight } from './HallLight';
 import { minutesOf, PauseNote, ResumeIn } from './HallPause';
 import { PriceAmount } from './list/model';
 import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles, MiniVerdict, useFlip } from './Run';
 
-// A sale in the hall, car by car, at the same time as the hall (lib/hall-now.ts): the car on the block, large, as the live
-// board shows the lot closing (Run.tsx), its bid as it is called in the hall, whether that bid wins it (HallLight.tsx), what it
-// costs in all and the profit it leaves at it; the one that came up just before, with the last bid seen on it and what became of
-// it (lib/outcome.ts); then the next three; then those that came up before, folded. Before a bid is seen, the
-// card counts at the max bid. During a pause of the hall, when it resumes takes the place of the time on the block. On the
-// sales page, for each sale whose hall is followed; on a sale's page, a line in its place says when it is not. Either way, a
-// button leads to the live room itself, on the house's site (components/JoinHall.tsx).
+// A live sale, car by car, at the same time as its hall, or as its page at Copart, which holds its own online (lib/hall-now.ts):
+// the car on the block, large, as the live board shows the lot closing (Run.tsx), its bid as it goes there, whether that bid
+// wins it (HallLight.tsx), what it costs in all and the profit it leaves at it; the one that came up just before, with the last
+// bid seen on it and what became of it (lib/outcome.ts); then the next three; then those that came up before, folded. Before a
+// bid is seen, the card counts at the max bid. During a pause, when the sale resumes takes the place of the time on the block. On
+// the sales page, for each sale that is followed; on a sale's page, a line in its place says when it is not. Either way, a button
+// leads to the live room itself, on the house's site (components/JoinHall.tsx).
 //
 // A car the site does not have shows as the others, by what its room shows of it, its photo, its name, its bid and its light: it
 // only has no forecast.
 //
 // Al Qaryah sells on two lanes at the same time: each has its board, side by side, with the cars of that lane. Where there is no
-// room for both, a small card for each (HallLanes.tsx), and the board of the one the reader picks. A line says it of a lane nobody
-// follows, and of one that is over: it has no board any more, only its last cars, folded, and the other one has the whole width.
+// room for both, a small card for each (HallLanes.tsx), and the board of the one the reader picks; so it goes at every width with more
+// lanes than two: Copart has up to five. A line says it of the lanes nobody follows, and of one that is over: it has no board any more,
+// only its last cars, folded, and the last one left has the whole width.
 //
 // Marhaba may hold two sales at the same time, each in its own hall: a line says so, then each has its board, which bears the name of the
 // place. One line is enough for a sale whose hall is not followed while another one is, or whose room its house has not opened yet.
@@ -66,7 +68,7 @@ interface Session {
   shut: boolean;
 }
 
-/** The sales under way in a house's hall that day, the first to start first; before its time, one whose hall already goes. */
+/** A house's live sales under way that day, the first to start first; before its time, one that already goes. */
 function sessionsOf(sale: Sale, halls: Halls, now: number): Session[] {
   const out = new Map<number, Session>();
   for (const c of carsOfSale(sale)) {
@@ -80,8 +82,8 @@ function sessionsOf(sale: Sale, halls: Halls, now: number): Session[] {
     .sort((a, b) => a.hall.at - b.hall.at || a.hall.id - b.hall.id);
 }
 
-/** The run number on each block of the halls of that day that are followed now, none when none is; `hall`: the name of each when there are
- *  several. And the pause they are in. */
+/** The run number on each block of the live sales of that day that are followed now, none when none is; `hall`: the name of the hall of
+ *  each when there are several. And the pause they are in. */
 export function useRunNow(sale: Sale): { runs: { key: string; hall: string | null; lane: string | null; run: number }[]; pause: HallPause | null } {
   const { t, f } = useApp();
   const halls = useHalls();
@@ -100,15 +102,15 @@ export function useRunNow(sale: Sale): { runs: { key: string; hall: string | nul
   };
 }
 
-/** The sales under way in a house's hall that day, and what sells in each now: one block for each lane somebody follows, none
- *  when nobody does. For the home page (HomeLive.tsx). */
+/** A house's live sales under way that day, and what sells in each now: one block for each lane somebody follows, none when nobody
+ *  does. For the home page (HomeLive.tsx). */
 export function useBlocksNow(sale: Sale): { hall: Hall; cars: Car[]; blocks: HallNow[] }[] {
   const halls = useHalls();
   const now = useEvery(5_000);
   return sessionsOf(sale, halls, now).map(({ hall, cars, lanes }) => ({ hall, cars, blocks: lanes.filter((l) => !l.lost) }));
 }
 
-/** The boards of a house's sales in the hall that day. `wait`: a line for a sale under way when no hall of that day is followed. */
+/** The boards of a house's live sales that day. `wait`: a line for a sale under way when none of that day is followed. */
 export function HallBoards({ sale, wait = false }: { sale: Sale; wait?: boolean }) {
   const { t } = useApp();
   const halls = useHalls();
@@ -138,13 +140,14 @@ export function HallBoards({ sale, wait = false }: { sale: Sale; wait?: boolean 
 
 /** A sale under way: its board, or one for each of its lanes. `among`: its house has several that day at the same time. */
 function SessionBoards({ house, session: { hall, cars, lanes: seen }, among }: { house: House; session: Session; among: boolean }) {
-  const { t, canSee } = useApp();
+  const { t, f, canSee } = useApp();
   const halls = useHalls();
   const now = useEvery(5_000);
   const [picked, setPicked] = useState<string | null>(null);
   const over = seen.filter((l) => l.ended);
   const lanes = seen.filter((l) => !l.ended);
-  const others = saleLanes(house, hall, cars, halls).filter(({ lane }) => !seen.some((l) => l.lane === lane));
+  // Those nobody has followed yet, by their letters.
+  const others = saleLanes(house, hall, cars, halls).flatMap(({ lane }) => (lane === null || seen.some((l) => l.lane === lane) ? [] : [lane.toUpperCase()]));
   if (seen.length + others.length < 2) return <HallBoard house={house} hall={hall} cars={cars} state={seen[0]!} among={among} join />;
   const itsOf = (l: HallNow) => cars.filter((c) => hallNow(c, halls) === l);
   const cards = lanes.map((l): LanePick => {
@@ -163,20 +166,20 @@ function SessionBoards({ house, session: { hall, cars, lanes: seen }, among }: {
   // The lane the reader picked, else the first one that sells.
   const on = (cards.find((c) => c.lane === picked) ?? cards.find((c) => c.state !== 'last') ?? cards[0])?.lane;
   return (
-    <div className={cx('rlanes', lanes.length > 1 && 'is-several')}>
+    <div className={cx('rlanes', lanes.length > 1 && 'is-several', isMany(lanes) && 'is-many')}>
       <JoinHall house={house} sale={hall.id} cars={cars} main={lanes.every((l) => l.lost)} />
       {lanes.length > 1 && <LanePicks lanes={cards} on={on} onPick={setPicked} />}
       {lanes.map((l) => (
         <HallBoard key={l.lane ?? ''} house={house} hall={hall} cars={itsOf(l)} state={l} beside={(l.lane ?? '') === on ? 'on' : 'off'} />
       ))}
-      {others.map(({ lane }) => (
-        <p key={lane} className="rwait">
+      {others.length > 0 && (
+        <p className="rwait">
           <Icon name="clock" size={18} />
           <span>
-            <b>{t('hb.laneWait', { lane: lane!.toUpperCase() })}</b> {t('hb.laneWaitD')}
+            <b>{t('hb.laneWait', { n: others.length, lane: f.list(others) })}</b> {t('hb.laneWaitD', { n: others.length })}
           </span>
         </p>
-      ))}
+      )}
       {over.map((l) => (
         <LaneOver key={l.lane ?? ''} house={house} state={l} cars={itsOf(l)} />
       ))}
@@ -247,12 +250,13 @@ interface Coming {
   n: number;
 }
 
-/** The next cars: as the room lists them, else in the planned run order. */
+/** The next cars: as the live room lists them, else in the planned run order. */
 function comingOf(state: HallNow, cars: Car[]): Coming[] {
   if (state.next.length)
     return state.next.slice(0, NEXT_ROWS).map((num, i) => {
       const key = `${state.house}-${num}`;
-      return { key, car: CAR_BY_ID.get(key) ?? null, run: state.run + i + 1, n: i + 1 };
+      const car = CAR_BY_ID.get(key) ?? null;
+      return { key, car, run: runAhead(state, i, car?.hall?.run ?? null), n: i + 1 };
     });
   const from = reachedBy(state);
   return cars
@@ -327,7 +331,7 @@ function HallBoard({
   const key = `hb-${house}-${hall.id}${state.lane ? `-${state.lane}` : ''}`;
   const branch = branchText(hall.branch, t);
   const total = hall.cars !== null && hall.cars >= state.run ? hall.cars : null;
-  const title = t('hb.board', { house: houseShort(house, t), day: f.day(hall.at) });
+  const title = t(liveKey(house, 'hb.board'), { house: houseShort(house, t), day: f.day(hall.at) });
   const lane = state.lane ? t('hb.lane', { lane: state.lane.toUpperCase() }) : null;
   // What tells it from the board beside it comes first.
   const name = beside && lane ? lane : among ? (branch ?? hallName(hall, t, f.time)) : null;
@@ -425,11 +429,11 @@ function Since({ state, pause }: { state: HallNow; pause: HallPause | null }) {
   );
 }
 
-/** What its bid is: the opening price while nobody bids; else followed as the hall goes, or read every so many seconds; or the last seen. */
+/** What its bid is: the opening price while nobody bids; else followed as the sale goes, or read every so many seconds; or the last seen. */
 function BidNote({ state, bid, start }: { state: HallNow; bid: number | null; start: number | null }) {
   const { t } = useApp();
   const every = everyOf(state);
-  if (bid === null) return t('hb.inHall');
+  if (bid === null) return t(liveKey(state.house, 'hb.inHall'));
   if (isOpening(state.house, bid, start)) return t(state.lost ? 'hb.noBidLast' : 'hb.noBidYet');
   return state.lost ? t('hb.lastNote') : every === null ? t('hb.bidNote') : t('hb.everyNote', { n: every });
 }
@@ -437,7 +441,7 @@ function BidNote({ state, bid, start }: { state: HallNow; bid: number | null; st
 /** How the card stands out: the car on the block, the one of a pause, or the last one seen. */
 const cardClass = (state: HallNow, pause: HallPause | null) => (pause ? 'is-paused' : state.lost ? 'is-closed' : 'is-now');
 
-/** The car on the block: its figures at the bid in the hall; at its max bid while no bid was seen. */
+/** The car on the block: its figures at the bid of the sale; at its max bid while no bid was seen. */
 function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: HallNow; pause: HallPause | null }) {
   const { t, f, canSee } = useApp();
   const bid = car.hall?.bid ?? null;
@@ -518,7 +522,7 @@ function OtherCard({ id, state, pause }: { id: string; state: HallNow; pause: Ha
       <div className="rnow__main">
         <div className="rnow__top">
           <div className="rnow__fig">
-            <p className="lbl">{t(lost ? 'hb.lastBid' : 'hb.bid')}</p>
+            <p className="lbl">{t(lost ? 'hb.lastBid' : liveKey(state.house, 'hb.bid'))}</p>
             <p className="rnow__bid num">{bid !== null ? <BidNow amount={bid} /> : <b className="muted">—</b>}</p>
             <p className="rnow__n">
               <BidNote state={state} bid={bid} start={null} />

@@ -8,7 +8,7 @@
 
 import { bidUnread, isOpen, isUsual, TENDER_DAYS, type Car, type Hall, type House, type Outcome, type Result } from './car';
 import { placeOf } from './hall-now';
-import type { Fmt, T } from './i18n';
+import type { Fmt, Key, T } from './i18n';
 import { LISTS } from './light';
 import type { CostKey } from './money';
 
@@ -26,6 +26,9 @@ export const houseShort = (h: House, t: T) => t(h === 'ea' ? 'h.ea' : `h.${h}Sho
 export const inHall = (h: House | null) => h === 'mh' || h === 'aq';
 /** The same, with the one whose live sales are held online alone (Copart): a sale of theirs has a start, its cars no close of their own. */
 export const inTurn = (h: House | null) => inHall(h) || h === 'cp';
+/** The texts that speak of a hall have a second one, for a live sale held online: the same key, then « On ». */
+type SaidOf = { [K in Key]: `${K}On` extends Key ? K : never }[Key];
+export const liveKey = <K extends SaidOf>(h: House, key: K): K | `${K}On` => (inHall(h) ? key : `${key}On`);
 /** What says when a live sale is: in the hall, or online (Copart's). */
 export const saleLabel = (h: House) => (inHall(h) ? 'h.saleLbl' : 'h.saleLblOnline');
 /** A car whose own page has no address to give: its link opens the list of its house (lib/light.ts LISTS). */
@@ -83,8 +86,8 @@ export const bandShortCount = (b: Car['band'], t: T) => (b === 'none' ? t('f.noB
 export const endRead = (c: Pick<Car, 'tender' | 'endsAt'>) => !!c.tender && c.tender.bidAt !== null && c.tender.bidAt >= c.endsAt && Date.now() >= c.endsAt;
 
 /**
- * What the price of a car of a live sale is: the highest bid in the hall while it is on the block, the last one seen there
- * once its turn is over or when nobody follows the hall any more, a bid placed online before the sale, or its starting price.
+ * What the price of a car of a live sale is: the highest bid of the sale while it is on the block, the last one seen there
+ * once its turn is over or when nobody follows the sale any more, a bid placed online before it, or its starting price.
  */
 export type HallPrice = 'bid' | 'last' | 'prebid' | 'start';
 export function hallPriceOf(c: Pick<Car, 'id' | 'house' | 'hall'>): HallPrice {
@@ -101,14 +104,18 @@ const HALL_PRICE = { bid: 'hb.bid', last: 'hb.lastBid', prebid: 'h.prebid', star
  */
 export function priceKey(
   c: Pick<Car, 'id' | 'house' | 'hall' | 'bid' | 'tender' | 'endsAt'>,
-): 'list.bids' | (typeof HALL_PRICE)[HallPrice] | 'h.noStart' | 't.high' | 't.last' | 't.noBid' {
+): 'list.bids' | (typeof HALL_PRICE)[HallPrice] | 'hb.bidOn' | 'h.noStart' | 't.high' | 't.last' | 't.noBid' {
   if (c.tender) {
     if (c.bid > 0 && endRead(c)) return 't.last';
     return c.bid > 0 || c.tender.bidAt === null || Date.now() >= c.endsAt ? 't.high' : 't.noBid';
   }
   if (!c.hall) return 'list.bids';
-  return c.bid || !inHall(c.house) ? HALL_PRICE[hallPriceOf(c)] : 'h.noStart';
+  if (!c.bid && inHall(c.house)) return 'h.noStart';
+  const is = hallPriceOf(c);
+  return is === 'bid' ? liveKey(c.house, 'hb.bid') : HALL_PRICE[is];
 }
+/** It is the bid of the live sale, as it goes. */
+export const isLivePrice = (key: ReturnType<typeof priceKey>) => key === 'hb.bid' || key === 'hb.bidOn';
 
 /**
  * The car's number as a buyer finds it at its house: the lot number on Emirates Auction, Al Wataneya, Al Qaryah and PLC

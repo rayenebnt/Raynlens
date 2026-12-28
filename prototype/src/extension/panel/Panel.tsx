@@ -21,20 +21,20 @@ import { hasSum, Sum } from '../../screens/car/sum';
 import { UnlockAs } from '../../screens/car/Unlock';
 import { MineAlert } from '../../screens/list/Mine';
 import { BuyBox, wonDialog } from '../../screens/Bought';
-import { byPages, houseName, inHall, listOnly, lotText } from '../../lib/house';
+import { byPages, houseName, inTurn, listOnly, lotText } from '../../lib/house';
 import type { House } from '../../lib/snapshot';
 import { EA_MOTORS, lotUrl } from '../ea';
 import { MH_CARS } from '../mh';
 import { AW_CARS } from '../aw';
 import { AQ_CALENDAR, AQ_CARS, aqPageOf, isAqKey } from '../aq';
 import { isPlKey, PL_CARS } from '../pl';
-import { CP_CARS, isCpKey } from '../cp';
+import { CP_CARS, isCpJoin, isCpKey } from '../cp';
 import { carPageOf } from '../site';
 import { writeState } from '../state';
 import { askOf, ASK_KEY, type CalendarPage } from '../messages';
 import { PageCars, useCarBy, usePageCars } from './pageCars';
 import { usePage, type Here } from './usePage';
-import { FollowSale, roomViews, SaleEntry, SaleView, useFollowed, type Sees } from './SaleView';
+import { FollowSale, LiveAlone, roomViews, SaleEntry, SaleView, useFollowed, type Sees } from './SaleView';
 import { BackLink, BoughtView, BuysButton } from './Bought';
 import { CompareButton, CompareView } from '../../screens/Compare';
 import { RunBoard } from '../../screens/Run';
@@ -48,7 +48,8 @@ import { GatherLine } from './Gather';
 // The side panel beside the auction houses' sites: on a car's page, the full analysis at the price the page
 // shows now; on a list, its cars by verdict; elsewhere on the site, the best deals of that house; on another site, the way to
 // them all. While an Emirates Auction sale is under way, the site's board of the closes leads the lists (screens/Run). The lists
-// open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether it meets them. « Mes achats »,
+// open with the reader's criteria (« Mes critères »), as the site's do; a car's page says whether it meets them. Beside a live sale,
+// what sells there now (SaleView.tsx). « Mes achats »,
 // from its head or from a lot's box: the cars won, each with its next deadline. At its foot, the reminder of the sales in the
 // hall, the alert of the cars followed about to come up there, and « Développeur » (Developer.tsx): what feeds the site, for its
 // team alone. With it open, the panel says on dubizzle and YallaMotor what their ads bring, and on the other pages that they are
@@ -388,9 +389,10 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   if (p.kind === 'room') {
     if (sale !== undefined) return <SaleView key={sale} sale={sale} rooms={rooms.filter((r) => r.sale === sale)} sees={sees} />;
     // None of its sales Raynlens has: a car is on the block all the same, or none.
+    if (here.house === 'cp' && p.rooms.length && !p.translated) return <LiveAlone house={here.house} rooms={p.rooms} sees={sees} />;
     return (
       <>
-        <HouseNote house={here.house}>{t(p.rooms.length ? 'x.sNone' : 'x.sRoomNone')}</HouseNote>
+        <HouseNote house={here.house}>{t(p.translated ? 'x.sTranslated' : p.rooms.length ? 'x.sNone' : 'x.sRoomNone')}</HouseNote>
         {here.house === 'aq' && <AqWays here={here} />}
       </>
     );
@@ -451,7 +453,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   const summed = valued && hasSum(car);
   return (
     <>
-      {car.hall && inHall(car.house) && <SaleEntry house={car.house} car={car} />}
+      {car.hall && inTurn(car.house) && <SaleEntry house={car.house} car={car} />}
       <Locked on={locked}>
         <article className={cx('car xp-car', locked && 'car--locked')} aria-labelledby="page-title">
           <header className="ctitle">
@@ -761,7 +763,7 @@ function ListView({ here, lots }: { here: Here; lots: { id: string; bid: number 
   if (here.house && byPages(here.house) && !all.length) return <PageWait house={here.house} />;
   return (
     <>
-      {here.house && inHall(here.house) && <SaleEntry house={here.house} />}
+      {here.house && inTurn(here.house) && <SaleEntry house={here.house} />}
       {here.house === 'aq' && <AqWays here={here} cars={all} />}
       <section className="xp-sec" aria-labelledby="page-title">
         <h1 className="xp-h" id="page-title" tabIndex={-1}>
@@ -786,11 +788,13 @@ function BestView({ here }: { here: Here }) {
   // PLC Auction has cars of many countries, Copart of three: Raynlens leaves the others alone.
   if (here.page?.kind === 'other' && here.page.abroad) return <HouseNote house={house}>{t('pl.abroad')}</HouseNote>;
   if (here.page?.kind === 'other' && here.page.unread) return <HouseNote house={house}>{t('cp.english', { house: houseName(house, t) })}</HouseNote>;
+  // Copart's page of its sales under way, before one is picked there.
+  const pick = house === 'cp' && isCpJoin(here.page?.url);
   // Raynlens only has the cars of the pages opened there with the extension.
   if (byPages(house) && !ALL_CARS.some((c) => c.house === house))
     return (
       <>
-        <HouseNote house={house}>{t(house === 'pl' ? 'pl.open' : house === 'cp' ? 'cp.open' : 'aq.open', { house: houseName(house, t) })}</HouseNote>
+        <HouseNote house={house}>{t(pick ? 'cp.join' : house === 'pl' ? 'pl.open' : house === 'cp' ? 'cp.open' : 'aq.open', { house: houseName(house, t) })}</HouseNote>
         {house === 'aq' && <AqWays here={here} />}
       </>
     );
@@ -799,7 +803,7 @@ function BestView({ here }: { here: Here }) {
     .slice(0, 12);
   return (
     <>
-      {inHall(house) && <SaleEntry house={house} />}
+      {pick ? <HouseNote house={house}>{t('cp.join')}</HouseNote> : inTurn(house) && <SaleEntry house={house} />}
       {house === 'aq' && <AqWays here={here} />}
       <section className="xp-sec" aria-labelledby="best-title">
         <h2 className="xp-h" id="best-title">

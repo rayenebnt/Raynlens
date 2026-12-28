@@ -4,9 +4,9 @@
 // Raynlens lacks some cars of a sale: those the house added to it last. Such a car is never taken for another one of the same
 // name and year, whose max bid is not its own. The number of the car at the house counts first, which Marhaba's room gives
 // by its list of the cars to come, as the car leaves it (cameUp); then its photo, when it is that of one car of the sale. The name
-// alone counts only for a car whose turn it may be, and whose photo is no other than the room's.
+// alone counts only for a car whose turn it may be, and whose photo is no other than the room's. Copart's live page always gives the number.
 //
-// Al Qaryah sells on several lanes at once, each with its own block: which one a car goes to is here too (inLane).
+// Al Qaryah and Copart sell on several lanes at once, each with its own block: which one a car goes to is here too (lanesAt, inLane).
 
 import { bareMake, spellingsOf } from './makes.ts';
 
@@ -79,9 +79,12 @@ export function cameUp(before: readonly number[], now: readonly number[], steps:
  * Else by its name and year, never among the cars still to come: the one whose place it is in the run order, or whose house gives
  * it that number, a car left aside at its turn being called back with it; or the only one whose turn may have come, its place not
  * being known, or a few places away: not when the room shows another photo than its own.
+ *
+ * At Copart, by its number alone.
  */
 export function carOnBlock<C>(house: string, cars: readonly C[], of: (car: C) => SaleCar, b: BlockSeen): C | null {
   const all = cars.map((car) => ({ car, is: of(car) }));
+  if (house === 'cp') return all.find(({ is }) => is.id === b.lot)?.car ?? null;
   if (b.lot !== null) {
     const own = all.find(({ is }) => is.id === b.lot);
     if (!own) return null;
@@ -186,6 +189,32 @@ export function lanesOf(cars: Iterable<{ lane: string | null; run: number | null
     return { lane: l.lane, from: first ? null : Math.min(...l.runs), to: after ? Math.min(last, Math.min(...after.runs) - 1) : first ? last : null };
   });
 }
+
+/**
+ * The lanes of a sale of Copart. The page of each names every car still to come on it: those are its own. A car whose turn was over before
+ * anybody opened that page has no lane that is known. Its number tells it, when the lanes share one series of numbers, each a stretch of it
+ * in the order of their letters: one then starts just after the last number of the one before. With one lane known, or when their numbers
+ * mix, as when each counts its own cars, a number says nothing (from 1 to 0).
+ */
+function lanesNamed(cars: Iterable<{ lane: string | null; run: number | null }>, blocks: Iterable<{ lane: string | null; run: number }>): Lane[] {
+  const known = new Map<string, { lane: string; first: number; last: number }>();
+  for (const { lane, run } of [...cars, ...blocks]) {
+    if (lane === null) continue;
+    const l = known.get(lane) ?? { lane, first: Infinity, last: 0 };
+    known.set(lane, run === null ? l : { lane, first: Math.min(l.first, run), last: Math.max(l.last, run) });
+  }
+  const all = [...known.values()].sort((a, b) => a.lane.localeCompare(b.lane));
+  const inOrder = all.length > 1 && all.every((l, i) => l.last >= l.first && (i === 0 || l.first > all[i - 1]!.last));
+  return all.map(({ lane, first, last }, i) => {
+    const before = all[i - 1];
+    const follows = before && before.lane.charCodeAt(0) + 1 === lane.charCodeAt(0);
+    return inOrder ? { lane, from: lane === 'a' ? 1 : follows ? before.last + 1 : first, to: last } : { lane, from: 1, to: 0 };
+  });
+}
+
+/** The lanes of a house's sale, by what is known of its cars and by where each lane stands: none at a house that has one. */
+export const lanesAt = (house: string, cars: Iterable<{ lane: string | null; run: number | null }>, blocks: Iterable<{ lane: string | null; run: number }> = []): Lane[] =>
+  house === 'cp' ? lanesNamed(cars, blocks) : lanesOf(cars, blocks);
 
 /** Whether a car goes to a lane of its sale: by its own lane when it is known, else by its run number. */
 export const inLane = (car: { lane: string | null; run: number | null }, { lane, from, to }: Lane): boolean =>

@@ -3,10 +3,11 @@ import { atMaxBid, isNoBid, type Car } from '../lib/data';
 import { BandIcon, VerdictTag } from '../components/bits';
 import { Locked } from '../components/lock';
 
-// The lanes of a sale that sells on several at the same time, as Al Qaryah does (lib/hall-now.ts): a small card each, side by
-// side, with the number on its block, the car, its bid and its verdict, so that all of them are in sight at once; a tap shows
-// that lane's own card under them. On the site where the screen has no room for the boards themselves side by side
-// (HallRun.tsx), and in the extension's side panel (extension/panel/SaleView.tsx).
+// The lanes of a sale that sells on several at the same time, as Al Qaryah and Copart do (lib/hall-now.ts): a small card each,
+// with the number on its block, the car, its bid and its verdict, so that all of them are in sight at once; a tap shows that lane's
+// own card under them. Two stand side by side; more than two, on one line where there is room, else one under another, in two lines
+// each. On the site where the screen has no room for the boards themselves side by side (HallRun.tsx), and in the extension's side
+// panel (extension/panel/SaleView.tsx).
 
 export interface LanePick {
   lane: string;
@@ -23,10 +24,13 @@ export interface LanePick {
   state: 'now' | 'paused' | 'last' | 'soon';
 }
 
+/** Too many lanes for a board each side by side. */
+export const isMany = (lanes: readonly unknown[]) => lanes.length > 2;
+
 export function LanePicks({ lanes, on, onPick }: { lanes: LanePick[]; on: string; onPick(lane: string): void }) {
   const { t, f } = useApp();
   return (
-    <div className="rpicks" role="group" aria-label={t('hb.lanes')}>
+    <div className={cx('rpicks', isMany(lanes) && 'is-many')} role="group" aria-label={t('hb.lanes')}>
       {lanes.map(({ lane, run, car, name, amount, locked, state }) => {
         const said = lane.toUpperCase();
         return (

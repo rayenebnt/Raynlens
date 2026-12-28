@@ -12,6 +12,7 @@ export const FR_OUTCOME: Record<OcKey, string> = {
   'oc.just': 'Vient de passer',
   'oc.why.light': "Le feu était vert : la plus haute enchère l'a emportée.",
   'oc.why.lightAt': "Le feu est passé au vert à {aed} : la plus haute enchère l'a emportée.",
+  'oc.why.pure': "Son vendeur n'avait fixé aucun minimum : la plus haute enchère l'a emportée.",
   'oc.why.firm': "Ce lot se vendait sans l'accord du vendeur : la plus haute enchère l'a emporté.",
   'oc.why.left': '{house} ne la propose plus à la vente depuis le {day}, comme les voitures vendues.',
   'oc.why.away': "Elle n'est pas revenue en vente : son vendeur a sans doute accepté la dernière enchère.",

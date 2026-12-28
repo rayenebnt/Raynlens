@@ -14,7 +14,7 @@ export const FR_SIMPLE: Record<SimpleKey, string> = {
   'say.thinHall': 'Marge faible : pendant la vente, ne montez pas de plus de {aed} au-dessus de la mise à prix.',
   'say.overHall': 'La mise à prix dépasse votre maximum de {aed} : la marge tombe sous 10 %. Mieux vaut passer votre tour.',
   'say.earlyHall': 'La mise à prix est encore loin du prix final : les enchères de la vente en décideront.',
-  'say.earlyBlock': "L'enchère est encore loin du prix final : en salle, elle monte en quelques instants.",
+  'say.earlyBlock': "L'enchère est encore loin du prix final : pendant la vente, elle monte en quelques instants.",
   'say.ended': 'Vente terminée : ce verdict portait sur la dernière enchère vue.',
   'say.endedHall': 'Vente terminée : ce verdict portait sur la mise à prix.',
   'fig.maxHint': 'le prix à ne pas dépasser',

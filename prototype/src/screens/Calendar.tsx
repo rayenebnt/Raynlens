@@ -1,7 +1,7 @@
 import { DATA_AT } from '../lib/data';
 import { useLive } from '../lib/live';
 import { calendarHref, cx, useApp } from '../lib/app';
-import { inHall } from '../lib/house';
+import { inTurn } from '../lib/house';
 import { calendarSales, dubaiMidnight, dubaiWeekday, isLiveSale, WAYS, wayOf, type Sale, type Way } from '../lib/sales';
 import { useEvery } from '../lib/time';
 import { Icon } from '../components/bits';
@@ -73,8 +73,9 @@ export function Calendar({ way }: { way: Way }) {
           ) : (
             <NoLive next={coming[0]} day={coming[0] ? dayOf(coming[0]) : -1} />
           )}
+          {/* A sale whose cars come up one by one first: it moves by the second. */}
+          {onNow.map((s) => inTurn(s.house) && s.cars > 0 && <HallBoards key={s.key} sale={s} />)}
           {way === 'online' && <RunBoard />}
-          {onNow.map((s) => inHall(s.house) && s.cars > 0 && <HallBoards key={s.key} sale={s} />)}
         </section>
 
         <section className="calsec" aria-labelledby="cal-up">

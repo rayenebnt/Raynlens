@@ -6,7 +6,7 @@
 
 import { feedsHalls } from './dev';
 import { readLang, REMIND_OFF_KEY, SALES_KEY, TOLD_KEY } from './keep';
-import { clearNotes, keepRoom, oneByOne, openRoom, readSales, showNote } from './notes';
+import { clearNotes, keepRoom, oneByOne, openRoom, readSales, showNote, type LiveHouse } from './notes';
 import { autoNow } from './opener';
 import { dueOf, isOn, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesOf, toldWith, type HallHouse, type HallSaleAhead, type Told } from './remind';
 import { EXTENSION_SERVER } from '../lib/snapshot';
@@ -25,7 +25,7 @@ async function tell(sale: HallSaleAhead, sample = false): Promise<void> {
 /** Takes away the sales' notifications that `gone` names. */
 const untell = (gone: (note: string) => boolean) => clearNotes((id) => houseOf(id) !== null && !id.endsWith(`-${SAMPLE}`) && gone(id));
 /** Those of a house's sales: its hall is followed, or another notification says more (passer.ts). */
-export const forgetSales = (house: HallHouse) => untell((id) => houseOf(id) === house);
+export const forgetSales = (house: LiveHouse) => untell((id) => houseOf(id) === house);
 
 /** One look at the sales. Also asked for once a calendar has announced new ones. */
 export const remind = oneByOne(async () => {
@@ -61,7 +61,7 @@ async function go(note: string): Promise<void> {
 
 /** This tab follows a sale of this house, these lanes of it, in its live room: no need to be told of it any more, and the alert of
  *  the cars followed leads to it. The browser leaves the tab alone: put to sleep to save memory, it would stop following the hall. */
-export function followed(house: HallHouse, lanes: (string | null)[], tabId: number): void {
+export function followed(house: LiveHouse, lanes: (string | null)[], tabId: number): void {
   void forgetSales(house).catch(() => {});
   void keepRoom(house, lanes, tabId).catch(() => {});
   void chrome.tabs.update(tabId, { autoDiscardable: false }).catch(() => {});

@@ -146,7 +146,7 @@ function ExampleCard({ car }: { car: Valued }) {
           <p className="excard__meta num">
             <CarMeta car={car} />
           </p>
-          <p className="excard__meta num">{t('h.exLot', { id: car.id, city: car.city ? t(`city.${car.city}`) : t('house') })}</p>
+          <p className="excard__meta num">{t('h.exLot', { id: car.num, city: car.city ? t(`city.${car.city}`) : t('house') })}</p>
         </div>
       </div>
       <dl className="figs">

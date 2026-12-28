@@ -74,6 +74,7 @@ import {
   houseName,
   houseShort,
   inHall,
+  isLivePrice,
   listOnly,
   lotText,
   noBidKey,
@@ -412,8 +413,8 @@ function prebidText(car: Car, now: number, t: T, f: Fmt): string {
 
 /**
  * A car of a live sale: its price before the sale (the starting price, or a bid placed online), and when the sale starts:
- * the car comes up at its turn, the cars one after another. While the hall is followed (lib/hall-now.ts), where the car stands
- * in it, on the block or so many cars before it, and its bid as it is called there; then the last one seen. While the sale is
+ * the car comes up at its turn, the cars one after another. While the sale is followed (lib/hall-now.ts), where the car stands
+ * in it, on the block or so many cars before it, and its bid as it goes there; then the last one seen. While the sale is
  * under way and the car's turn to come, the way to its live room.
  */
 function HallBox({ car, join }: { car: Car; join: boolean }) {
@@ -421,16 +422,17 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
   const now = useNow();
   const h = car.hall!;
   const key = priceKey(car);
+  const goes = isLivePrice(key);
   const none = isOpening(car.house, h.bid, h.start);
   const halls = useHalls();
   const every = everyOf(hallNow(car, halls));
   const note =
-    key === 'hb.bid' && !none && every !== null
+    goes && !none && every !== null
       ? t('hb.everyNote', { n: every })
       : key === 'h.prebid'
         ? prebidText(car, now, t, f)
-        : key === 'hb.bid' || key === 'hb.lastBid'
-          ? t(key === 'hb.bid' ? (none ? 'hb.noBidYet' : 'hb.bidNote') : none ? 'hb.noBidLast' : 'hb.lastNote')
+        : goes || key === 'hb.lastBid'
+          ? t(goes ? (none ? 'hb.noBidYet' : 'hb.bidNote') : none ? 'hb.noBidLast' : 'hb.lastNote')
           : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
   const place = now < hallOver(h) ? placeOf(car, halls) : null;
   const at = hallNow(car, halls);
@@ -1100,10 +1102,14 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
       return t(`w.${w.key}.d`, { house: houseShort(car.house, t) });
     case 'flood':
       return declares(car) ? t('w.flood.said', { house: houseShort(car.house, t) }) : t('w.flood.d');
-    case 'early':
-      return t(car.hall ? (judgedIn(car.hall) === 'online' ? 'w.early.online' : 'w.early.hall') : 'w.early.d');
-    case 'over':
-      return t(car.hall ? (judgedIn(car.hall) === 'online' ? 'w.over.online' : 'w.over.hall') : 'w.over.d');
+    case 'early': {
+      const at = judgedIn(car.hall);
+      return t(at === null ? 'w.early.d' : at === 'block' ? 'w.early.block' : at === 'online' ? 'w.early.online' : 'w.early.hall');
+    }
+    case 'over': {
+      const at = judgedIn(car.hall);
+      return t(at === 'before' ? 'w.over.hall' : at === 'online' ? 'w.over.online' : 'w.over.d');
+    }
     default:
       return t(`w.${w.key}.d`);
   }

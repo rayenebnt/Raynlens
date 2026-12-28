@@ -3,7 +3,7 @@ import { CALENDAR_HREF, calendarHref, cx, lotHref, saleDayHref, useApp } from '.
 import { atMaxBid, CAR_BY_ID, hasAnalysis, isNoBid, photoAt } from '../lib/data';
 import { blockId, otherName, pauseNow, type HallNow } from '../lib/halls';
 import { hallName, houseName, inHall, pastEndText } from '../lib/house';
-import { calendarSales, carsOfSale, dubaiMidnight, isLiveSale, type Sale } from '../lib/sales';
+import { calendarSales, carsOfSale, dubaiMidnight, isLiveSale, wayOf, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandIcon, BidNow, Countdown, HouseMark, Icon, WayTags } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
@@ -17,13 +17,13 @@ import { MiniVerdict } from './Run';
 import { NoLive, nextToClose } from './SaleItem';
 
 // The sales under way, first thing on the home page: a card for each, those in a hall before those online. It shows the car
-// selling now, the one on the block of the hall (on each lane of a sale that has two) or the next one to close online, with its
-// bid and its verdict; then the way to follow the sale here, car by car, and the way to the real sale, at its house. Of a live
-// sale held online, or of a hall nobody follows, since when it goes on and its cars. When nothing is under way, a line says which
+// selling now, the one on the block of a live sale (on each lane of one that has two; of more, the first two, and how many others go)
+// or the next one to close, with its bid and its verdict; then the way to follow the sale here, car by car, and the way to the real
+// sale, at its house. Of a live sale nobody follows, since when it goes on and its cars. When nothing is under way, a line says which
 // sale comes next.
 
 const DAY = 86_400_000;
-/** The cars of a hall that show at once in its card. */
+/** The cars of a live sale that show at once in its card. */
 const BLOCKS = 2;
 
 export function HomeLive() {
@@ -104,8 +104,8 @@ function Now({ photo, kicker, name, year, price, verdict, href }: { photo: React
   );
 }
 
-/** The car on a block of the hall, as the site has it, or as its room shows it (HallRun.tsx). `hall`: the name of that hall, when its house
- *  sells in several at the same time. */
+/** The car on a block of a live sale, as the site has it, or as its room shows it (HallRun.tsx). `hall`: the name of that hall, when its
+ *  house sells in several at the same time. */
 function Block({ state, total, hall }: { state: HallNow; total: number | null; hall: string | null }) {
   const { t, f, canSee } = useApp();
   const pause = pauseNow(state, useEvery(5_000));
@@ -149,8 +149,7 @@ function Block({ state, total, hall }: { state: HallNow; total: number | null; h
   );
 }
 
-/** A live sale: what sells there now, when somebody follows its hall; else since when it goes on, or that it may be over, and its
- *  cars. */
+/** A live sale: what sells there now, when somebody follows it; else since when it goes on, or that it may be over, and its cars. */
 function HallCard({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
   const now = useEvery(15_000);
@@ -160,13 +159,17 @@ function HallCard({ sale }: { sale: Sale }) {
   // The first of the day's sales that goes on: the one its button leads into.
   const first = sessions.find((s) => s.blocks.length) ?? sessions[0];
   const hall = first?.hall ?? sale.hall!;
+  // Where it is followed here, car by car: a hall with the others under way, a sale online on its own page.
+  const goes = blocks.length > 0 || !sale.cars;
+  const inRun = inHall(sale.house) || !sale.cars ? calendarHref(wayOf(sale)) : saleDayHref(sale.id, sale.house);
+  const more = blocks.length - BLOCKS;
   return (
     <Card
       sale={sale}
       acts={
         <>
-          <a className="btn btn--pri btn--sm" href={blocks.length || !sale.cars ? calendarHref('hall') : saleDayHref(sale.id, sale.house)}>
-            {blocks.length || !sale.cars ? t('hl.follow') : t('cal.see', { n: f.num(sale.cars) })}
+          <a className="btn btn--pri btn--sm" href={goes ? inRun : saleDayHref(sale.id, sale.house)}>
+            {goes ? t('hl.follow') : t('cal.see', { n: f.num(sale.cars) })}
             <Icon name="right" size={16} />
           </a>
           <JoinHall house={sale.house} sale={hall.id} cars={first?.cars ?? carsOfSale(sale)} all={several} />
@@ -176,6 +179,7 @@ function HallCard({ sale }: { sale: Sale }) {
       {blocks.slice(0, BLOCKS).map(({ state, total, hall }) => (
         <Block key={`${state.sale}-${state.lane ?? ''}`} state={state} total={total} hall={hall} />
       ))}
+      {more > 0 && <p className="hcard__more num">{t('hl.more', { n: more })}</p>}
       {!blocks.length && (
         <p className="hcard__wait num">
           <b>{now >= hall.endsAt ? pastEndText(hall, t, f) : t('hl.since', { time: f.time(sale.first) })}</b>

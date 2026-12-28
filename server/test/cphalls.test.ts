@@ -1,0 +1,371 @@
+// Copart's live sales, on several lanes at once, as the browsers of the team see them: which sale the cars of a live page are of, where each
+// lane stands, whose turn is over, and when a lane and its sale are (src/halls.ts, ../../collector/src/copart.ts).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { cpCarOf, cpLiveAt, cpSaleId, type CpSent } from '../../collector/src/copart.ts';
+import { openStore, type Store } from '../../collector/src/store.ts';
+import { carOf } from '../../prototype/src/lib/car.ts';
+import { placeOf, resultNow, runAhead, saleLanes, takeHalls } from '../../prototype/src/lib/hall-now.ts';
+import { ALONE, createFeed } from '../src/feed.ts';
+import { blocksOf, createHalls, NEWS_MS, type Block, type HallNow } from '../src/halls.ts';
+
+/** A Monday, 17:00 in the Emirates. */
+const START = Date.parse('2027-01-18T13:00:00.000Z');
+const SALE = 202701180;
+const MIN = 60_000;
+const iso = (ms: number) => new Date(ms).toISOString();
+
+/** A car as the extension sends it, from a list; `lane`: from the page of its live sale. */
+const sent = (lot: number, run: number | null, over: Record<string, unknown> = {}): CpSent =>
+  cpCarOf({ lot, name: '2020 TOYOTA COROLLA', km: 80_000, category: 'M', state: [], bid: 1_000, at: iso(START), run, photos: 1, ...over }, START)!;
+const live = (lot: number, run: number, lane: string, over: Record<string, unknown> = {}): CpSent => sent(lot, run, { at: null, lane: `lane-${lane}`, live: true, ...over });
+/** Lane a: 70000201 to 70000208, at runs 1 to 8. Lane b: 70000241 to 70000248, at runs 41 to 48. */
+const A = [1, 2, 3, 4, 5, 6, 7, 8];
+const B = A.map((n) => n + 40);
+const lotAt = (run: number) => 70_000_200 + run;
+
+/** The block of a lane, as its page shows it at that run: the cars after it, all of them. */
+const on = (lane: string, run: number, over: Partial<Block> = {}): Block => {
+  const runs = lane === 'a' ? A : B;
+  return {
+    branch: null, lane, run, lot: lotAt(run), name: 'TOYOTA COROLLA', year: 2020, age: 0, bid: null, bidAge: 0, green: false, greenBid: null,
+    next: runs.filter((n) => n > run).map(lotAt), whole: true, pause: null, ...over,
+  };
+};
+
+function site(fill: (store: Store) => void = () => {}, from = START + 10 * MIN) {
+  const store = openStore(':memory:');
+  fill(store);
+  const clock = { at: from };
+  const make = () => {
+    const feed = createFeed(store, () => null, () => iso(clock.at));
+    const log: string[] = [];
+    const halls = createHalls({ feed, store, log: (m) => log.push(m), now: () => clock.at });
+    const told: HallNow[][] = [];
+    halls.subscribe((h) => told.push(h));
+    return { feed, halls, log, told };
+  };
+  return { store, clock, make };
+}
+/** Time goes by, the halls being looked at every ten seconds, as on the server; `say`: what the pages still open say meanwhile. */
+const wait = (clock: { at: number }, halls: { check(): void }, ms: number, say: () => void = () => {}) => {
+  for (const end = clock.at + ms; clock.at < end; ) {
+    clock.at = Math.min(end, clock.at + 10_000);
+    say();
+    halls.check();
+  }
+};
+const where = (h: HallNow[]) => Object.fromEntries(h.map((x) => [x.lane, x.ended ? 'over' : x.lost ? 'lost' : x.run]));
+
+test('the sale of the cars of a live page, which gives no date: the one under way, or the one of the day', () => {
+  const at = (day: string, time = '13:20') => Date.parse(`${day}T${time}:00.000Z`);
+  const known = ['2027-01-11T13:00:00.000Z', iso(START), '2027-01-19T15:00:00.000Z', '2027-01-25T13:00:00.000Z'];
+  assert.equal(cpLiveAt(known, at('2027-01-18')), iso(START));
+  assert.equal(cpLiveAt(known, at('2027-01-18', '09:00')), iso(START), 'its page opened in the morning');
+  assert.equal(cpLiveAt(known, at('2027-01-19', '15:40')), '2027-01-19T15:00:00.000Z');
+  // Known by nobody: the usual hours, on Mondays and Tuesdays.
+  assert.equal(cpLiveAt([], at('2027-01-18')), iso(START));
+  assert.equal(cpLiveAt(['2027-01-25T13:00:00.000Z'], at('2027-01-19', '16:00')), '2027-01-19T15:00:00.000Z');
+  // Any other day: about now, and that start is known from then on.
+  assert.equal(cpLiveAt([], at('2027-01-20', '10:47')), '2027-01-20T10:30:00.000Z');
+  assert.equal(cpLiveAt(['2027-01-20T10:30:00.000Z'], at('2027-01-20', '11:20')), '2027-01-20T10:30:00.000Z');
+  // Past midnight in the Emirates, the one that began the evening before.
+  assert.equal(cpLiveAt(['2027-01-18T17:30:00.000Z', '2027-01-19T15:00:00.000Z'], at('2027-01-18', '21:00')), '2027-01-18T17:30:00.000Z');
+});
+
+test('the cars of a live page join its sale with their lane; not those the site has in a later one, nor those of a page left open', () => {
+  const { store, clock, make } = site();
+  const { feed, halls } = make();
+  const of = (lot: number) => {
+    const s = feed.lot(`cp-${lot}`)?.sale;
+    return s && [s.id, s.run, s.lane];
+  };
+  try {
+    feed.estimateCp([sent(70_000_001, 5), sent(70_000_002, 6, { at: '2027-01-25T13:00:00.000Z' })], true);
+    assert.deepEqual([of(70_000_001), of(70_000_002)], [[SALE, 5, undefined], [202701250, 6, undefined]]);
+    const [one] = feed.estimateCp([live(70_000_001, 5, 'c', { bid: 2_000 }), live(70_000_002, 6, 'c'), live(70_000_009, 7, 'c')], true);
+    assert.deepEqual([one!.sale!.id, one!.sale!.at, one!.sale!.prebid], [SALE, iso(START), 2_000]);
+    assert.deepEqual([of(70_000_001), of(70_000_002), of(70_000_009)], [[SALE, 5, 'c'], [202701250, 6, 'c'], [SALE, 7, 'c']]);
+    // The next evening, the page is still open: its cars were sold the day before.
+    clock.at = Date.parse('2027-01-19T15:30:00.000Z');
+    feed.estimateCp([live(70_000_001, 5, 'c')], true);
+    assert.deepEqual(of(70_000_001), [SALE, 5, 'c']);
+    // A week later, it is for sale again, on another lane.
+    clock.at = START + 7 * 24 * 60 * MIN + 5 * MIN;
+    feed.estimateCp([live(70_000_001, 9, 'd', { bid: null })], true);
+    assert.deepEqual(of(70_000_001), [202701250, 9, 'd']);
+    // Of a visitor's page, nothing is kept.
+    feed.estimateCp([live(70_000_003, 10, 'd')]);
+    assert.equal(feed.lot('cp-70000003'), undefined);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+const filled = (store: Store) => store.keepCpCars([...A.map((n) => ({ ...sent(lotAt(n), n), lane: null })), ...B.map((n) => ({ ...sent(lotAt(n), n), lane: null }))], iso(START - 60 * MIN));
+/** The two lanes as their pages list them, from these runs on: what the extension says of the cars as it opens there. */
+const listed = (feed: ReturnType<typeof createFeed>, a: number, b: number) =>
+  feed.estimateCp([...A.filter((n) => n >= a).map((n) => live(lotAt(n), n, 'a')), ...B.filter((n) => n >= b).map((n) => live(lotAt(n), n, 'b'))], true);
+
+test('each lane goes on for its own; a car had its turn when its lane lists it no more', () => {
+  const { store, clock, make } = site(filled);
+  const { feed, halls, told } = make();
+  const cars = () => feed.hallCars('cp').map((l) => carOf(l, ALONE));
+  const say = (run: number) => {
+    takeHalls(halls.now());
+    const c = cars().find((x) => x.id === `cp-${lotAt(run)}`)!;
+    const p = placeOf(c);
+    return p === null ? null : p.is === 'next' ? [p.n, p.run] : p.is;
+  };
+  try {
+    // Opened as the third car of lane a and the second one of lane b come up.
+    listed(feed, 3, 42);
+    halls.report('cp', [on('a', 3)], 'pa');
+    halls.report('cp', [on('b', 42, { green: true })], 'pb');
+    assert.deepEqual(where(halls.now()), { a: 3, b: 42 });
+    assert.deepEqual([say(3), say(4), say(8), say(42), say(43)], ['now', [1, 4], [5, 8], 'now', [1, 43]]);
+    // Once these have stayed there a little, those before them have had their turn, on whichever lane their number says.
+    clock.at += 6_000;
+    halls.check();
+    assert.deepEqual([say(1), say(2), say(41), say(4)], ['past', 'past', 'past', [1, 4]]);
+    // Lane a goes on; the fifth car was withdrawn meanwhile. Nothing changes on lane b.
+    clock.at += 40_000;
+    halls.report('cp', [on('a', 3, { age: 46_000, bid: 9_000, next: [4, 6, 7, 8].map(lotAt) })], 'pa');
+    clock.at += 5_000;
+    halls.report('cp', [on('a', 4, { next: [6, 7, 8].map(lotAt) })], 'pa');
+    halls.report('cp', [on('b', 42, { age: 51_000, green: true })], 'pb');
+    clock.at += 6_000;
+    halls.check();
+    assert.deepEqual([say(3), say(4), say(5), say(6), say(43)], ['past', 'now', 'past', [1, 6], [1, 43]]);
+    const lot = feed.lot(`cp-${lotAt(3)}`)!.sale!;
+    assert.deepEqual([lot.bid, lot.green, lot.lane, !!lot.up, !!lot.done], [9_000, false, 'a', true, true]);
+    assert.deepEqual(saleLanes('cp', { id: SALE }, cars()), [{ lane: 'a', from: 1, to: 8 }, { lane: 'b', from: 9, to: 48 }]);
+    assert.ok(told.length >= 3);
+  } finally {
+    halls.stop();
+    store.close();
+    takeHalls([]);
+  }
+});
+
+test('a car to come goes by its own number: the numbers of a lane may have holes', () => {
+  const now = { house: 'cp', run: 12 } as const;
+  assert.deepEqual([runAhead(now, 0, 14), runAhead(now, 1, 19), runAhead(now, 2, null)], [14, 19, 15], 'by its place when it is not known');
+  // In a hall, which may call a car at another number than the one it gave, by its place there.
+  assert.deepEqual([runAhead({ house: 'mh', run: 12 }, 0, 14), runAhead({ house: 'aq', run: 12 }, 1, 19)], [13, 14]);
+});
+
+test('with one lane open, nothing is said of the cars of the others', () => {
+  const { store, clock, make } = site(filled);
+  const { feed, halls } = make();
+  try {
+    feed.estimateCp(B.map((n) => live(lotAt(n), n, 'b')), true);
+    halls.report('cp', [on('b', 44)], 'pb');
+    wait(clock, halls, 60_000, () => halls.report('cp', [on('b', 44, { age: 60_000 })], 'pb'));
+    const state = (run: number) => {
+      const s = feed.lot(`cp-${lotAt(run)}`)!.sale!;
+      return s.up ? 'up' : s.done ? 'done' : 'to come';
+    };
+    assert.deepEqual([1, 8, 41, 43, 44, 45].map(state), ['to come', 'to come', 'done', 'done', 'up', 'to come']);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a car is known by its number alone: what the site does not have is shown apart, and never taken for another of the same name', () => {
+  const { store, clock, make } = site(filled);
+  const { feed, halls } = make();
+  try {
+    listed(feed, 1, 41);
+    // A motorbike the site leaves out, at the run of no car; then a Corolla it does not know, at that of one it has.
+    halls.report('cp', [on('a', 2, { lot: 70_000_291, name: 'MADEUP ROADSTER', year: 2019, bid: 3_000, next: [3, 4].map(lotAt) })], 'pa');
+    assert.deepEqual(halls.now().map((h) => [h.sale, h.lane, h.id, h.year, h.bid]), [[SALE, 'a', null, 2019, 3_000]]);
+    clock.at += 30_000;
+    halls.report('cp', [on('a', 3, { lot: 70_000_292, next: [4].map(lotAt) })], 'pa');
+    assert.deepEqual(halls.now().map((h) => [h.run, h.id, h.make, h.model]), [[3, null, 'Toyota', 'Corolla']]);
+    assert.deepEqual(halls.now()[0]!.gone!.map((g) => [g.run, g.year, g.bid]), [[2, 2019, 3_000]]);
+    // The last vehicle of the lane, of which the site knows nothing: it is still that sale's.
+    clock.at += 30_000;
+    halls.report('cp', [on('a', 9, { lot: 70_000_293, next: [] })], 'pa');
+    assert.deepEqual(halls.now().map((h) => [h.sale, h.run, h.id]), [[SALE, 9, null]]);
+    // Once the site has the second one, what was seen of it on the block is that car's.
+    feed.estimateCp([live(70_000_292, 3, 'a')], true);
+    halls.check();
+    assert.ok(feed.lot('cp-70000292')!.sale!.up);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a lane is over once it lists nobody and nothing moves there; the sale once all its lanes are', () => {
+  const { store, clock, make } = site(filled);
+  const { feed, halls, log } = make();
+  const open = () => feed.lot(`cp-${lotAt(1)}`)!.status;
+  try {
+    listed(feed, 1, 41);
+    halls.report('cp', [on('a', 7)], 'pa');
+    halls.report('cp', [on('b', 41)], 'pb');
+    clock.at += 45_000;
+    halls.report('cp', [on('a', 8, { bid: 4_000 })], 'pa');
+    halls.report('cp', [on('b', 42)], 'pb');
+    let last = clock.at;
+    // Bids on the last car of lane a, for a while: it goes on.
+    for (let bid = 4_500; bid <= 7_500; bid += 500) {
+      wait(clock, halls, 60_000, () => halls.report('cp', [on('b', 42, { age: clock.at - last })], 'pb'));
+      halls.report('cp', [on('a', 8, { age: clock.at - last, bid })], 'pa');
+      assert.deepEqual(where(halls.now()), { a: 8, b: 42 });
+    }
+    const say = (run: number) => () => {
+      halls.report('cp', [on('a', 8, { age: clock.at - last, bid: 7_500, bidAge: 300_000 })], 'pa');
+      halls.report('cp', [on('b', run, { age: clock.at - at })], 'pb');
+    };
+    let at = last;
+    wait(clock, halls, 3 * MIN, say(42));
+    assert.deepEqual(where(halls.now()), { a: 'over', b: 42 }, 'nothing has moved for two minutes');
+    assert.ok(feed.lot(`cp-${lotAt(8)}`)!.sale!.done);
+    assert.equal(open(), 'open');
+    // Copart puts two more cars on it: it goes on.
+    feed.estimateCp([live(70_000_281, 9, 'a')], true);
+    halls.report('cp', [on('a', 8, { age: clock.at - last, bid: 7_500, bidAge: 300_000, next: [70_000_281] })], 'pa');
+    halls.check();
+    assert.deepEqual(where(halls.now()), { a: 8, b: 42 });
+    halls.report('cp', [on('a', 9, { lot: 70_000_281, next: [] })], 'pa');
+    // Both come to their last car, one after the other, and nobody says anything any more.
+    at = last = clock.at;
+    halls.report('cp', [on('b', 48)], 'pb');
+    wait(clock, halls, 2 * MIN + 20_000);
+    assert.deepEqual(halls.now(), []);
+    assert.equal(open(), 'closed');
+    assert.equal(feed.lot(`cp-${lotAt(1)}`)!.sale!.over, iso(last));
+    assert.ok(log.some((m) => /the cp sale 202701180 ended with its run 9 and 48/.test(m)), log.join('\n'));
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('its lanes nobody opened: the sale is over some time after the others', () => {
+  const { store, clock, make } = site((s) => {
+    filled(s);
+    s.keepCpCars(Array.from({ length: 20 }, (_, i) => ({ ...sent(70_000_100 + i, 100 + i), lane: null })), iso(START - 60 * MIN));
+  });
+  const { feed, halls } = make();
+  try {
+    listed(feed, 1, 41);
+    halls.report('cp', [on('a', 8)], 'pa');
+    halls.report('cp', [on('b', 48)], 'pb');
+    wait(clock, halls, 10 * MIN);
+    assert.deepEqual(where(halls.now()), { a: 'over', b: 'over' });
+    assert.equal(feed.lot('cp-70000100')!.status, 'open');
+    wait(clock, halls, 40 * MIN);
+    assert.equal(feed.lot('cp-70000100')!.status, 'closed');
+    assert.deepEqual(halls.now(), []);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('with nobody there any more, it is over once the cars left have had the time to come up; one nobody followed, at its hour', () => {
+  const { store, clock, make } = site(filled);
+  const { feed, halls } = make();
+  const status = () => feed.lot(`cp-${lotAt(48)}`)!.status;
+  try {
+    listed(feed, 1, 41);
+    halls.report('cp', [on('a', 2)], 'pa');
+    halls.report('cp', [on('b', 42)], 'pb');
+    wait(clock, halls, NEWS_MS + 20_000);
+    assert.deepEqual(where(halls.now()), { a: 'lost', b: 'lost' });
+    // Six cars left on each lane, a minute each, and twenty minutes more.
+    wait(clock, halls, 24 * MIN);
+    assert.equal(status(), 'open');
+    wait(clock, halls, 3 * MIN);
+    assert.equal(status(), 'closed');
+    // Somebody opens a lane again, and it goes on.
+    halls.report('cp', [on('a', 5)], 'pc');
+    assert.equal(status(), 'open');
+    assert.deepEqual(where(halls.now()).a, 5);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+  const alone = site(filled);
+  const { feed: f, halls: h } = alone.make();
+  try {
+    wait(alone.clock, h, 60 * MIN);
+    assert.equal(f.lot(`cp-${lotAt(1)}`)!.status, 'open');
+  } finally {
+    h.stop();
+    alone.store.close();
+  }
+});
+
+test('the server starts again during a sale: a lane that was over still is, the other one goes on from its page', () => {
+  const { store, clock, make } = site(filled);
+  const one = make();
+  listed(one.feed, 1, 41);
+  one.halls.report('cp', [on('a', 7)], 'pa');
+  one.halls.report('cp', [on('b', 44)], 'pb');
+  clock.at += 30_000;
+  one.halls.report('cp', [on('a', 8, { bid: 5_000 })], 'pa');
+  wait(clock, one.halls, 3 * MIN, () => one.halls.report('cp', [on('b', 44, { age: clock.at })], 'pb'));
+  assert.deepEqual(where(one.halls.now()), { a: 'over', b: 44 });
+  one.halls.stop();
+  const two = make();
+  try {
+    assert.deepEqual(where(two.halls.now()), { a: 'over', b: 'lost' });
+    wait(clock, two.halls, 30_000);
+    two.halls.report('cp', [on('b', 45)], 'pb');
+    assert.deepEqual(where(two.halls.now()), { a: 'over', b: 45 });
+  } finally {
+    two.halls.stop();
+    store.close();
+  }
+});
+
+test('a seller without a minimum: the highest bid wins the car; with one, the seller decides', () => {
+  const { store, clock, make } = site(filled);
+  const { feed, halls } = make();
+  const result = (run: number) => {
+    takeHalls(halls.now());
+    const r = resultNow(carOf(feed.lot(`cp-${lotAt(run)}`)!, ALONE), clock.at);
+    return r && [r.is, r.why];
+  };
+  try {
+    listed(feed, 1, 41);
+    const seen = [
+      { run: 1, green: true, bid: 9_000 },
+      { run: 2, green: false, bid: 4_000 },
+      { run: 3, green: true, bid: null },
+      { run: 4, green: false, bid: null },
+      { run: 5, green: false, bid: 2_000 },
+    ];
+    for (const { run, green, bid } of seen) {
+      halls.report('cp', [on('a', run, { green })], 'pa');
+      clock.at += 10_000;
+      halls.report('cp', [on('a', run, { green, bid, age: 10_000, ...(green && { greenBid: null }) })], 'pa');
+      clock.at += 20_000;
+    }
+    assert.deepEqual([1, 2, 3, 4, 5].map(result), [['sold', 'pure'], ['waiting', 'seller'], null, null, null]);
+    assert.deepEqual(halls.bids()[`cp-${lotAt(1)}`], { bid: 9_000, on: false, done: true, result: { is: 'sold', why: 'pure' } });
+    // The seller has had the time to answer: nothing says what they said.
+    clock.at += 5 * 24 * 60 * MIN;
+    assert.equal(result(2), null);
+    assert.deepEqual(result(1), ['sold', 'pure']);
+  } finally {
+    halls.stop();
+    store.close();
+    takeHalls([]);
+  }
+});
+
+test('what a live page of Copart sends: an empty list may be a whole one', () => {
+  const said = (over: object) => blocksOf({ house: 'cp', page: 'pa', blocks: [{ run: 8, age: 0, lot: lotAt(8), lane: 'lane-a', ...over }] })!.blocks[0]!;
+  assert.deepEqual([said({ next: [], whole: true }).whole, said({ next: [] }).whole, said({ next: [lotAt(9)], whole: true }).whole], [true, false, true]);
+  assert.equal(said({}).lane, 'a');
+  assert.equal(blocksOf({ house: 'mh', blocks: [{ run: 8, age: 0, next: [], whole: true }] })!.blocks[0]!.whole, false);
+  assert.equal(cpSaleId(iso(START)), SALE);
+});

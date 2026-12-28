@@ -117,8 +117,8 @@ const HALL_BYTES = 30_000;
 /** A house's calendar, at most: a hundred sales come to a third of it. */
 const CALENDAR_BYTES = 30_000;
 /** How often an address may say it in an hour: at each new car, at each bid, once a second at most, and twice a minute; some
- *  people share an address. */
-const HALLS_PER_HOUR = 7_200;
+ *  people share an address, and the five lanes of a sale of Copart are five pages. */
+const HALLS_PER_HOUR = 20_000;
 /** A page of ads, at most: 60 of them, with the longest addresses, come to two thirds of it. */
 const ADS_BYTES = 60_000;
 /** Cars whose details a page asks for at once, at most (prototype/src/lib/details.ts), and the body that names them. */
@@ -427,8 +427,8 @@ export function createWeb(o: WebOptions) {
   }
 
   /**
-   * The car on the block of a sale in the hall, the highest bid on it and the light, from the extension of someone of the team
-   * who has its live room open: they are shown to everyone.
+   * The car on the block of a live sale, in the hall or online alone (Copart), the highest bid on it and the light, from the extension of
+   * someone of the team who has its live room open: they are shown to everyone.
    */
   async function hallSaid(req: IncomingMessage, res: ServerResponse) {
     const no = (status: number, error: string) => {
@@ -560,11 +560,12 @@ export function createWeb(o: WebOptions) {
       if (!res.writableEnded) res.write(text);
     };
     const status = () => write(`event: status\ndata: ${JSON.stringify(o.status())}\n\n`);
+    const was = siteFor(url.search);
     // Where the sales in the hall stand, the numbers of their rooms, and the sales whose hour has come but whose room is not open: all of
     // them each time, first of all to who just came.
     const halls = (now: HallNow[]) => {
       const shut = o.halls!.shut();
-      write(`event: halls\ndata: ${JSON.stringify({ halls: now, rooms: o.halls!.rooms(), ...(shut.length > 0 && { shut }) })}\n\n`);
+      write(`event: halls\ndata: ${JSON.stringify({ halls: was ? was.halls(now) : now, rooms: o.halls!.rooms(), ...(shut.length > 0 && { shut }) })}\n\n`);
     };
     // Who follows: with accounts, a viewer without a paid plan gets the changes without the figures (src/access.ts).
     let viewer = acc ? acc.routes.viewerOf(req, url) : null;
@@ -579,7 +580,6 @@ export function createWeb(o: WebOptions) {
       write(`event: teaser\ndata: ${text}\n\n`);
     };
     const light = url.searchParams.has('light');
-    const was = siteFor(url.search);
     const lightChange = (change: Change | PubChange) => {
       if (change.type !== 'lots') return change;
       const c = was ? { ...change, lots: was.of(change.lots) } : change;

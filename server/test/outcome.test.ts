@@ -49,6 +49,19 @@ test('Emirates Auction: the seller accepts within a day or so, or the car is for
   assert.equal(asksSeller(['Sold as is']), false);
 });
 
+test('Copart: with no minimum, the highest bid wins the car; with one, its seller has four days to decide', () => {
+  assert.equal(is({ house: 'cp', green: true }), 'sold pure');
+  assert.equal(is({ house: 'cp', green: true }, 1_000), 'sold pure');
+  assert.equal(is({ house: 'cp', green: false }), 'waiting seller');
+  assert.equal(is({ house: 'cp', green: false }, 4 * 24 + 1), null, 'nothing says what the seller answered');
+  assert.equal(is({ house: 'cp', green: null }), null);
+  // Its light says what it takes to win the car: without a bid seen, nobody may have won it.
+  assert.equal(is({ house: 'cp', green: true, bid: false }), null);
+  assert.equal(is({ house: 'cp', green: true, bid: false, none: true }), null);
+  assert.equal(is({ house: 'cp', green: true, again: true }), 'unsold again');
+  assert.equal(is({ house: 'cp', green: true }, -1), null, 'its turn is not over');
+});
+
 test('Al Wataneya approves the highest bid within a month; PLC Auction tells nothing', () => {
   assert.equal(is({ house: 'aw' }), 'waiting approval');
   assert.equal(is({ house: 'aw' }, 31 * 24), null);
@@ -103,6 +116,8 @@ test('a car of a live sale: said as soon as its turn is over', () => {
   assert.equal(said(turn(9_500, false, { done: null })), null, 'its turn is not over');
   assert.equal(said(turn(null, null, { left: NOW - 1_000 }), NOW + 20 * H), 'likely left', 'the sale over, nobody in the room: its lists tell');
   assert.equal(said(turn(9_500, false, {}, 'aq')), 'unlikely noLight');
+  // At Copart, a bid at its starting price, or at 500, is one: it has neither.
+  assert.deepEqual([said(turn(9_500, true, { start: null }, 'cp')), said(turn(500, false, { start: null }, 'cp')), said(turn(null, true, { start: null }, 'cp'))], ['sold pure', 'waiting seller', null]);
   // A car the site does not have, by what its room showed.
   assert.equal(turnResult('mh', { bid: 9_500, green: true, start: null }, NOW, NOW)?.is, 'sold');
   assert.equal(turnResult('mh', { bid: null, green: null, start: null }, NOW, NOW), null);

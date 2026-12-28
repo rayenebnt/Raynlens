@@ -1,7 +1,7 @@
-// What the readers of the houses' live rooms share (Marhaba's in content.ts, Al Qaryah's in aq-room.ts): what is read of a
-// room, its pauses, and the figures of a page, in the digits and the way of writing numbers of whoever has it open.
+// What the readers of the houses' live rooms share (Marhaba's in content.ts, Al Qaryah's in aq-room.ts, Copart's in cp-room.ts): what is
+// read of a room, its pauses, and the figures of a page, in the digits and the way of writing numbers of whoever has it open.
 
-/** A sale of a house's live room (Marhaba's, Al Qaryah's), as its page shows it: the branch its header names; the car on the
+/** A sale of a house's live room, or a lane of it (Al Qaryah's, Copart's), as its page shows it: the branch its header names; the car on the
  *  block, by its run number, its name and year as the room writes them, and its photo; the highest bid; the cars it lists next
  *  (Marhaba's "Upcoming Vehicles"), in their order; and the light it shows everyone, that the highest bid wins or that the
  *  seller has yet to accept it. The amount is null when the room shows none, or in another currency than the dirham (Marhaba's sales in Oman
@@ -9,21 +9,21 @@
  *  the seller wants. */
 export interface Room {
   branch: string | null;
-  /** Al Qaryah: which of its lanes, "lane-a". */
+  /** Al Qaryah, Copart: which of its lanes, "lane-a". */
   lane: string | null;
   run: number | null;
-  /** The car's own number at the house, when it is known: Al Qaryah's lot number, which its page gives; at Marhaba, that of the
-   *  car's page, which the list of the cars to come had until the car came up (lib/block.ts cameUp). */
+  /** The car's own number at the house, when it is known: the lot number, which Al Qaryah's page and Copart's give; at Marhaba, that of
+   *  the car's page, which the list of the cars to come had until the car came up (lib/block.ts cameUp). */
   lot: number | null;
   name: string | null;
   year: number | null;
-  /** The address of the car's photo, the first of those the room shows everyone; null when it shows none. For a moment after
-   *  the car has changed, it may still be that of the one before (hall.ts). */
+  /** The address of the car's photo, the first of those the room shows everyone; null when it shows none, and at Copart (cp-room.ts). For a
+   *  moment after the car has changed, it may still be that of the one before (hall.ts). */
   photo: string | null;
   amount: number | null;
   /** The room's amounts are in dirhams; false in another currency; null when no amount could be read. */
   aed: boolean | null;
-  /** The hall's light. True, green: the room says that the highest bid wins (the seller's minimum is reached, or there is none).
+  /** The light of the sale. True, green: the room says that the highest bid wins (the seller's minimum is reached, or there is none).
    *  False: it does not, and the seller has yet to accept that bid. Null when the room says nothing of it. */
   green: boolean | null;
   /** The cars to come, by their numbers at the house (that of their page); `whole`: as many as the room counts. */

@@ -4,6 +4,7 @@
 // on one opens.
 
 import { isAqUrl } from './aq';
+import { isCpUrl } from './cp';
 import { readSession, ROOMS_KEY, SALES_KEY } from './keep';
 import { isMhUrl } from './mh';
 import { aheadOf, type Ahead } from './passing';
@@ -86,11 +87,13 @@ export async function openTab(url: string): Promise<void> {
   else await chrome.windows.update(tab.windowId, { focused: true });
 }
 
-const IS_ON: Record<HallHouse, (url: string | undefined) => boolean> = { mh: isMhUrl, aq: isAqUrl };
+/** The houses whose live sales the reader's tabs follow: those that sell in a hall, and Copart, which sells online car after car. */
+export type LiveHouse = HallHouse | 'cp';
+const IS_ON: Record<LiveHouse, (url: string | undefined) => boolean> = { mh: isMhUrl, aq: isAqUrl, cp: isCpUrl };
 
 /** The tab that last followed each block, and when: by its house, and its lane ("mh", "aq-b"). */
 type Rooms = Record<string, { tab: number; at: number }>;
-const roomKey = (house: HallHouse, lane: string | null) => (lane === null ? house : `${house}-${lane}`);
+const roomKey = (house: LiveHouse, lane: string | null) => (lane === null ? house : `${house}-${lane}`);
 /** A tab silent for longer may show another page of the house by now. */
 const ROOM_MS = 30 * 60_000;
 /** The same tab is written down again after this long. */
@@ -101,8 +104,8 @@ async function readRooms(): Promise<Rooms> {
   return (rooms ?? {}) as Rooms;
 }
 
-/** This tab follows these lanes of a house's hall now. */
-export async function keepRoom(house: HallHouse, lanes: (string | null)[], tab: number): Promise<void> {
+/** This tab follows these lanes of a house's live sale now. */
+export async function keepRoom(house: LiveHouse, lanes: (string | null)[], tab: number): Promise<void> {
   const rooms = await readRooms();
   const at = Date.now();
   const news = lanes.map((lane) => roomKey(house, lane)).filter((key) => rooms[key]?.tab !== tab || at - rooms[key].at >= AGAIN_MS);
@@ -111,7 +114,7 @@ export async function keepRoom(house: HallHouse, lanes: (string | null)[], tab: 
 
 /** The reader's tab that follows this block, or any block of the house when no lane is named, the last one heard of; null without
  *  one. */
-export async function roomTab(house: HallHouse, lane: string | null): Promise<chrome.tabs.Tab | null> {
+export async function roomTab(house: LiveHouse, lane: string | null): Promise<chrome.tabs.Tab | null> {
   const rooms = await readRooms();
   const its = lane === null ? Object.keys(rooms).filter((key) => key === house || key.startsWith(`${house}-`)) : [roomKey(house, lane)];
   const room = its.flatMap((key) => rooms[key] ?? []).sort((a, b) => b.at - a.at)[0];
@@ -124,12 +127,12 @@ export async function roomTab(house: HallHouse, lane: string | null): Promise<ch
 const NOW_MS = 3 * 60_000;
 
 /** The blocks this browser's tabs follow at this moment. */
-export async function roomsNow(): Promise<{ house: HallHouse; lane: string | null }[]> {
+export async function roomsNow(): Promise<{ house: LiveHouse; lane: string | null }[]> {
   const rooms = await readRooms();
   const heard = Object.keys(rooms).filter((key) => Date.now() - rooms[key]!.at < NOW_MS);
   const open = await Promise.all(
     heard.sort().map(async (key) => {
-      const [house, lane] = key.split('-') as [HallHouse, string?];
+      const [house, lane] = key.split('-') as [LiveHouse, string?];
       return (await roomTab(house, lane ?? null)) ? [{ house, lane: lane ?? null }] : [];
     }),
   );
@@ -140,7 +143,7 @@ export async function roomsNow(): Promise<{ house: HallHouse; lane: string | nul
 const CLICK_MS = 3_000;
 
 /** The number of the live room of a sale of Al Qaryah ("aq-20270114"), as last listed, else as the server says it now: null when it is
- *  not known. Of a sale of Marhaba's, there is none to know (way.ts). */
+ *  not known. Of a sale of Marhaba's or Copart's, there is none to know (way.ts). */
 export async function roomOf(sale: string): Promise<string | null> {
   if (!sale.startsWith('aq-')) return null;
   const among = (sales: unknown) => salesOf(sales).find((s) => saleKey(s) === sale)?.room ?? null;
@@ -149,7 +152,7 @@ export async function roomOf(sale: string): Promise<string | null> {
 }
 
 /** Shows the live room of a sale, on the lane named: in the tab that follows it, else on its house's site, in a new one. */
-export async function openRoom(house: HallHouse, sale: string, lane: string | null): Promise<void> {
+export async function openRoom(house: LiveHouse, sale: string, lane: string | null): Promise<void> {
   const tab = await roomTab(house, lane);
   if (tab?.id === undefined) return openTab(wayTo(house, await roomOf(sale), lane));
   await chrome.tabs.update(tab.id, { active: true });

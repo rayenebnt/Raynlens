@@ -7,10 +7,9 @@
 
 import { feedsHalls } from './dev';
 import { hallCars, PASS_OFF_KEY, PASSED_KEY, readLang, SITE_WATCHED_KEY, STATE_KEY, subscribed, WATCHED_KEY } from './keep';
-import { clearNotes, oneByOne, openRoom, openTab, readHalls, roomOf, roomTab, showNote } from './notes';
+import { clearNotes, oneByOne, openRoom, openTab, readHalls, roomOf, roomTab, showNote, type LiveHouse } from './notes';
 import { autoNow } from './opener';
 import { lookAt, LOOK_MS, nextLookAt, NOTHING_TOLD, noteOfCar, noteOfRoom, roomName, type HallAhead, type PassNote, type Told } from './passing';
-import type { HallHouse } from './remind';
 import { forgetSales } from './reminder';
 import { isStraight } from './way';
 import { EXTENSION_SERVER, raynlensAt } from '../lib/snapshot';
@@ -78,7 +77,7 @@ async function go(id: string, button = 0): Promise<void> {
   // The block: "aq-20270114-b" for a room and for a car told there; else its house, "mh-sample".
   const block = name.startsWith(roomName({ key: '' })) ? name.slice(roomName({ key: '' }).length) : ((told as Told | undefined)?.cars[name]?.hall ?? name);
   const [house, sale, lane = null] = block.split('-');
-  await openRoom(house as HallHouse, `${house}-${sale}`, lane);
+  await openRoom(house as LiveHouse, `${house}-${sale}`, lane);
 }
 
 /** The panel's example: a made-up car, as a real one will show. */

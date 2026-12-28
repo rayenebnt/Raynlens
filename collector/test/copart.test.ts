@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { adminFee, costsAt, maxBidFor, type CostBasis } from '../../prototype/src/lib/money.ts';
 import { indexListings } from '../src/compare.ts';
-import { CP_LIST, CP_MAX_CARS, cpCarOf, cpCarsOf, cpFeesOf, cpOverAt, cpPageOf, cpSaleId, cpSeenAgain, isTotalled, type CpCar } from '../src/copart.ts';
+import { CP_LIST, CP_MAX_CARS, cpCarOf, cpCarsOf, cpDated, cpFeesOf, cpOverAt, cpPageOf, cpSaleId, cpSeenAgain, isTotalled, type CpCar } from '../src/copart.ts';
 import { TOTAL_LOSS, totalLoss, type Repairs } from '../src/repairs.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { openStore } from '../src/store.ts';
@@ -96,6 +96,7 @@ test('what the extension sends is checked field by field', () => {
     at: MON,
     place: 'DUBAI INDUSTRIAL CITY - DUBAI',
     run: null,
+    lane: null,
     photos: 12,
     delivered: false,
     page: true,
@@ -109,6 +110,20 @@ test('what the extension sends is checked field by field', () => {
   assert.equal(car({ bid: 0 }).bid, 0, 'none yet');
   // Its place in the order of the sale: 0 until Copart sets it.
   assert.deepEqual([1, 12, 0, '12', 1.5, 9_999, undefined].map((run) => car({ run }).run), [1, 12, null, null, null, null, null]);
+});
+
+test('the page of a live sale names its lane, and gives no date', () => {
+  assert.deepEqual(['lane-a', 'lane-e', 'Lane C', 'c', 'lane-abc', '', 5, null, undefined].map((lane) => car({ lane }).lane), ['a', 'e', 'c', null, null, null, null, null, null]);
+  const live = cpCarOf(sent({ live: true, lane: 'lane-c', run: 12, bid: 2_000 }), NOW)!;
+  assert.deepEqual([live.live, live.at, live.lane, live.run, live.bid], [true, null, 'c', 12, 2_000], 'whatever date comes with it');
+  assert.deepEqual([cpCarOf(sent({ live: 'yes' }), NOW)!.live, car({ live: 1 }).at], [undefined, MON]);
+  // It is in the sale under way, unless the site has it in one lately begun or to come. Its mark goes no further.
+  const at = (known: string | null, now: number) => cpDated(live, TUE, known, now).at;
+  const later = Date.parse(TUE) + HOUR;
+  assert.deepEqual([at(null, later), at(MON, later), at(NEXT, later)], [TUE, null, null]);
+  assert.equal(at('2027-01-11T13:00:00.000Z', later), TUE, 'the one of the week before is over');
+  assert.equal('live' in cpDated(live, TUE, null, later), false);
+  assert.deepEqual(cpDated(car() as CpCar, TUE, null, later), car(), 'read elsewhere, it keeps its own');
 });
 
 test('its damage in the same words from its row and from its page; none, or not known', () => {
@@ -176,6 +191,8 @@ test('a used car: valued and priced as at the other houses', () => {
   assert.deepEqual([l.resale.value, l.resale.conf, l.resale.notes?.includes('totalled')], [50_000, 'high', false]);
   assert.deepEqual(l.sale, { id: 202701180, at: MON, endsAt: null, branch: null, run: null, cars: null, start: null, prebid: 9_000 });
   assert.deepEqual([l.yard, view(used({ run: 12 })).sale?.run], ['Dubai Industrial City - Dubai', 12], 'the yard is its own: the others of the sale may stand elsewhere');
+  const kizad = view(car({ place: 'KIZAD - ABU DHABI' }));
+  assert.deepEqual([kizad.yard, kizad.city], ['Kizad - Abu Dhabi', 'abudhabi']);
   assert.deepEqual(l.declared, { damage: [], state: ['Run and Drive'] });
   // The bid to make keeps a tenth of what the car costs in all.
   const max = maxBidFor(basisOf(l), 50_000, 500);
@@ -242,16 +259,18 @@ test('a car seen again: what its page said stays, with the bid, the checks and t
   assert.deepEqual(c, { ...car(), bid: 12_000, run: 14, state: ['Engine Start Program'] });
   assert.deepEqual(again(row({ run: 14 }), car()), { ...car(), run: 14 }, 'from its row to its page');
   assert.deepEqual(again(car(), row({ state: [], at: null, place: null })), car(), 'a row that says less');
+  const seen = again(car(), row({ at: null, run: 14, lane: 'lane-b' }));
+  assert.deepEqual([seen.lane, seen.run, seen.at, again(seen, row()).lane, again(seen, row({ lane: 'lane-c' })).lane], ['b', 14, MON, 'b', 'c'], 'its lane, once it is known');
   // In one sale, bids only go up: a page opened earlier shows an older one, and a page without one says nothing of it.
   const bids = (was: number | null, seen: number | null) => again(car({ bid: was }), car({ bid: seen })).bid;
   assert.deepEqual([bids(9_000, 12_000), bids(12_000, 9_000), bids(9_000, null), bids(9_000, 0), bids(null, null), bids(null, 0), bids(0, 4_000)], [12_000, 12_000, 9_000, 9_000, null, 0, 4_000]);
 });
 
 test('a car put in the sale of another day: its bids start anew, and the sale it came back from is said', () => {
-  const was = car({ run: 14 });
+  const was = car({ run: 14, lane: 'lane-b' });
   const seen = car({ at: NEXT, bid: null });
   const early = cpSeenAgain(was, seen, iso(NOW));
-  assert.deepEqual([early.at, early.bid, early.run, early.before], [NEXT, null, null, undefined], 'taken out before its sale: it was in none');
+  assert.deepEqual([early.at, early.bid, early.run, early.lane, early.before], [NEXT, null, null, null, undefined], 'taken out before its sale: it was in none');
   const back = cpSeenAgain(was, seen, '2027-01-19T08:00:00.000Z');
   assert.deepEqual([back.at, back.bid, back.run, back.before], [NEXT, null, null, [MON]]);
   assert.deepEqual(view(back).sale?.passes, [{ at: MON, start: null }]);

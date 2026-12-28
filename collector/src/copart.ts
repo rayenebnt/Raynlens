@@ -7,9 +7,13 @@
  * other houses are (view.ts cpLotView). Those someone of the team sends are kept (store.ts keepCpCars): once the day of its sale
  * is known, a car joins those of the site.
  *
+ * Its live sales go on several lanes at once. The page of one names it, and lists every car still to come on it, but gives no date: the
+ * sale of the cars read there is the one under way (cpLiveAt). Where each lane stands is followed as a hall's is (../../server/src/halls.ts).
+ *
  * Facts of the cars only (sent.ts): never a chassis number, nor anything of the visitor's account.
  */
-import { dubaiDay } from './marhaba.ts';
+import { laneIn } from '../../prototype/src/lib/block.ts';
+import { dubaiAt, dubaiDay } from './marhaba.ts';
 import type { Fees, FeeTier } from './normalize.ts';
 import { nameOf, whole, words, wordsOf } from './sent.ts';
 
@@ -50,6 +54,8 @@ export interface CpCar {
   place: string | null;
   /** Its place in the order of the sale ("Item#"), which the lists give once Copart has set it: null until then. */
   run: number | null;
+  /** The lane of its sale it comes up on ("a"), which the page of the live sale alone says: null until then. */
+  lane: string | null;
   photos: number;
   /** Copart alone delivers it, at its own rates: its page says so. */
   delivered: boolean;
@@ -58,6 +64,8 @@ export interface CpCar {
   /** UTC: when the earlier sales it was seen in started, and it came back from, the earliest first. */
   before?: string[];
 }
+/** The same as the extension sends it. `live`: read on the page of its live sale, which gives no date (`at` is null). */
+export type CpSent = CpCar & { live?: true };
 
 /** A sale further away than this, or over for longer, was misread. */
 const SOON_MS = 90 * 86_400_000;
@@ -74,7 +82,7 @@ const damageOf = (d: string) => d.replace(/\s+damages?$/i, '');
 const UNHURT = /^(?:not|no|without)(?:\s+(?:visible|declared))?(?:\s+damaged?s?)?$/i;
 
 /** One car the extension sent; null when it is not one, or not of the Emirates: its category says so. */
-export function cpCarOf(v: unknown, now: number): CpCar | null {
+export function cpCarOf(v: unknown, now: number): CpSent | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Record<string, unknown>;
   const lot = whole(o.lot, 1_000, 999_999_999);
@@ -96,21 +104,23 @@ export function cpCarOf(v: unknown, now: number): CpCar | null {
     state: wordsOf(o.state, 40),
     vat: typeof o.vat === 'boolean' ? o.vat : null,
     bid: whole(o.bid, 0, 5_000_000),
-    at: saleAt(o.at, now),
+    at: o.live === true ? null : saleAt(o.at, now),
     place: words(o.place, 60),
     run: whole(o.run, 1, 5_000),
+    lane: laneIn(words(o.lane, 12)),
     photos: whole(o.photos, 0, 500) ?? 0,
     delivered: o.delivered === true,
     page: o.page === true,
+    ...(o.live === true ? { live: true as const } : {}),
   };
 }
 
 /** The cars of a request: null when it is not one ({ house: 'cp', cars: […] }, CP_MAX_CARS at most). What is no car of the
  *  Emirates is left out. */
-export function cpCarsOf(data: unknown, now = Date.now()): CpCar[] | null {
+export function cpCarsOf(data: unknown, now = Date.now()): CpSent[] | null {
   const cars = (data as { cars?: unknown } | null)?.cars;
   if (!Array.isArray(cars) || !cars.length || cars.length > CP_MAX_CARS) return null;
-  const seen = new Map<number, CpCar>();
+  const seen = new Map<number, CpSent>();
   for (const v of cars) {
     const car = cpCarOf(v, now);
     if (car) seen.set(car.lot, car);
@@ -127,11 +137,39 @@ export const cpPageOf = (lot: number): string => `https://www.copartmea.com/lot/
 export const cpSaleId = (at: string): number => Number(`${dubaiDay(new Date(at)).replaceAll('-', '')}0`);
 /**
  * How long a sale lasts at most, from its start: Copart does not say when one ends. The site says from two hours before that it
- * may be over (prototype/src/lib/car.ts ONLINE_HOURS).
+ * may be over (prototype/src/lib/car.ts ONLINE_HOURS). Followed live, it is over once its last cars have come up (../../server/src/halls.ts).
  */
 export const CP_HOURS = 5;
 /** UTC ms: when its sale that starts then is over. */
 export const cpOverAt = (at: string): number => Date.parse(at) + CP_HOURS * 3_600_000;
+
+/** When its sales start in the Emirates, by the day of the week there (0: Sunday): salvage vehicles on Mondays, used ones on Tuesdays. */
+const USUAL: Partial<Record<number, string>> = { 1: '17:00', 2: '19:00' };
+const HALF_HOUR = 30 * 60_000;
+/**
+ * UTC: when the sale under way at `now` (ms) started, which its live page does not say: by the starts of the sales the site knows, the one
+ * under way or the day's; else at the usual hour of that day; else, on any other day, about now.
+ */
+export function cpLiveAt(starts: Iterable<string>, now: number): string {
+  const today = cpSaleId(new Date(now).toISOString());
+  const known = [...starts].filter((at) => cpOverAt(at) > now && (Date.parse(at) <= now || cpSaleId(at) === today)).sort()[0];
+  if (known) return known;
+  const day = dubaiDay(new Date(now));
+  const hour = USUAL[new Date(`${day}T12:00:00Z`).getUTCDay()];
+  const usual = hour ? dubaiAt(day, hour) : null;
+  return usual && cpOverAt(usual) > now ? usual : new Date(Math.floor(now / HALF_HOUR) * HALF_HOUR).toISOString();
+}
+
+/** A car whose last known sale began less than this long ago, or is to come, was read in that one: the page of a live sale may have been
+ *  left open since. */
+const SAME_SALE_MS = 3 * 86_400_000;
+/**
+ * A car read on the page of a live sale, as one read elsewhere: with the start of the sale under way (`live`, UTC: cpLiveAt), unless the
+ * site has the car in one lately begun or to come (`known`, UTC): it is then in that one still.
+ */
+export function cpDated({ live: read, ...car }: CpSent, live: string, known: string | null, now: number): CpCar {
+  return !read || (known !== null && Date.parse(known) > now - SAME_SALE_MS) ? car : { ...car, at: live };
+}
 /** The earlier sales of a car kept, at most. */
 const BEFORE = 8;
 
@@ -160,6 +198,7 @@ export function cpSeenAgain(was: CpCar, seen: CpCar, now: string): CpCar {
     at: seen.at ?? was.at,
     place: most.place ?? less.place,
     run: seen.run ?? (moved ? null : was.run),
+    lane: seen.lane ?? (moved ? null : (was.lane ?? null)),
     photos: Math.max(most.photos, less.photos),
     delivered: most.delivered || less.delivered,
     page: seen.page || was.page,

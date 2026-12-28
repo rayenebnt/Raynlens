@@ -40,7 +40,7 @@ export interface HallSale {
   branch: string | null;
   /** The car's place in the run order: from the sale page (its first twelve cars), else from the sale's run list. */
   run: number | null;
-  /** Al Qaryah sells on several lanes at once: the one the car goes to ("a", "b"), when it is known. */
+  /** Al Qaryah and Copart sell on several lanes at once: the one the car goes to ("a", "b"), when it is known. */
   lane?: string;
   /**
    * The run number its house gives it, when it proved not to be its place (server/src/halls.ts): another car came up at it, or the

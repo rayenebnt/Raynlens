@@ -1,8 +1,10 @@
-// The words of Copart's pages, as the extension reads them (prototype/src/extension/cp.ts): its addresses, its categories, its
-// amounts, and when a sale starts.
+// The words of Copart's pages, as the extension reads them (prototype/src/extension/cp.ts): its addresses, those of its live sales
+// among them, its categories, its amounts, and when a sale starts.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { categoryOf, countedOf, CP_CARS, CP_JOIN, CP_PAGES, cpKey, cpLotOf, isCpArabic, isCpKey, isCpPhoto, isCpUrl, keysOf, whenOf, wholeIn } from '../../prototype/src/extension/cp.ts';
+import {
+  categoryOf, countedOf, CP_CARS, CP_FRAME, CP_JOIN, CP_PAGES, cpKey, cpLotOf, isCpArabic, isCpJoin, isCpKey, isCpLive, isCpPhoto, isCpUrl, isUaeYard, keysOf, liveCategoryOf, whenOf, wholeIn,
+} from '../../prototype/src/extension/cp.ts';
 
 const SITE = 'https://www.copartmea.com';
 
@@ -20,6 +22,18 @@ test('its addresses, and the car one of them opens', () => {
   assert.deepEqual([cpKey(12345678), isCpKey('cp-12345678'), isCpKey('pl-12345678'), isCpKey('cp-'), isCpKey('12345678')], ['cp-12345678', true, false, false, false]);
 });
 
+test('its live sales: the page to pick one, the frame that shows it, and the yards of the Emirates', () => {
+  const LIVE = 'https://g2auction.copartmea.com';
+  for (const url of [CP_JOIN, `${CP_JOIN}?auctionDetails=470-A`, `${SITE}/en/auctionDashboard`, `${SITE}/ar/auctionDashboard/`]) assert.equal(isCpJoin(url), true, url);
+  for (const url of [SITE, CP_CARS, `${CP_JOIN}s`, `${SITE}/lot/12345678?from=auctionDashboard`, 'https://example.com/auctionDashboard', null]) assert.equal(isCpJoin(url), false, String(url));
+  for (const url of [LIVE, `${LIVE}/`, `${LIVE}/g2/auctions.html?siteLanguage=en&appId=g2#470-A`, `${LIVE}/g2/#/`]) assert.equal(isCpLive(url), true, url);
+  for (const url of [SITE, CP_JOIN, `${LIVE}.example.com/`, `http://g2auction.copartmea.com/`, '', null, undefined]) assert.equal(isCpLive(url), false, String(url));
+  // It stands in the page of the other: neither is taken for the other one.
+  assert.equal(isCpUrl(`${LIVE}/g2/#/`), false);
+  assert.equal(CP_FRAME, `iframe[src^="${LIVE}/"]`);
+  assert.deepEqual(['470', '471', '472', '475', '480', '473', '47', ''].map(isUaeYard), [true, true, true, false, false, null, null, null]);
+});
+
 test('a photo of its cars comes from its own photo server alone', () => {
   const PHOTOS = 'https://cs.copart.com';
   for (const path of ['/v1/some/folder/made-up_thb.jpg', '/v1/some/folder/made-up_ful.jpg', '/v1/some/folder/made-up_ful.JPG?w=640', '/a-shape-not-known']) assert.equal(isCpPhoto(PHOTOS + path), true, path);
@@ -33,6 +47,9 @@ test("its categories: the two of the Emirates, those of the other countries, and
   assert.deepEqual(['Category M', 'CATEGORY Q', 'Category: M', 'SALVAGE VEHICLE', 'Used Vehicles'].map(categoryOf), ['M', 'Q', 'M', 'M', 'Q']);
   assert.deepEqual(['Category N', 'Category R', 'Category T'].map(categoryOf), ['other', 'other', 'other']);
   assert.deepEqual(['Category', 'Category MQ', 'M', 'Front End Damage', 'Not a salvage vehicle', ''].map(categoryOf), [null, null, null, null, null, null]);
+  // In its live sales, the letter comes first.
+  assert.deepEqual(['M-SALVAGE VEHICLE', 'Q-USED VEHICLE', 'm - Salvage Vehicles', 'Q-VEHICLE', 'N-SALVAGE VEHICLE', 'R-USED VEHICLE'].map(liveCategoryOf), ['M', 'Q', 'M', 'Q', 'other', 'other']);
+  assert.deepEqual(['SALVAGE VEHICLE', 'M', 'MQ-USED VEHICLE', 'M-FRONT END', 'N/A', ''].map(liveCategoryOf), [null, null, null, null, null, null]);
 });
 
 test('its amounts and its meters, whatever stands before them', () => {

@@ -9,6 +9,7 @@ import { useFx } from '../components/fx';
 import { HOUSE_CARS } from '../components/HouseLink';
 import { JoinHall } from '../components/JoinHall';
 import { TotalOf } from './Gain';
+import { isMany } from './HallLanes';
 import { pauseShort } from './HallPause';
 import { useRunNow } from './HallRun';
 
@@ -147,9 +148,9 @@ function DayGain({ sale }: { sale: Sale }) {
   );
 }
 
-/** A live sale under way: the car on its block, by its place, when its hall is followed, on each lane of a sale that has
- *  several, and in each hall of a house that has several; or its pause. When nobody follows it, that it may be over, once its time
- *  is past. */
+/** A live sale under way: the car on its block, by its place, when it is followed, on each lane of a sale that has two, and in each
+ *  hall of a house that has several; how many go, of more lanes; or its pause. When nobody follows it, that it may be over, once its
+ *  time is past. */
 export function SellingNow({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
   const { runs, pause } = useRunNow(sale);
@@ -157,6 +158,7 @@ export function SellingNow({ sale }: { sale: Sale }) {
   const on = hallsOn(sale, now);
   const last = on[on.length - 1];
   if (pause) return <span className="cd cd--soon num">{pauseShort(pause, Date.now(), t, f)}</span>;
+  if (isMany(runs) && runs.every((r) => r.hall === null)) return <span className="cd cd--now num">{t('hb.lanesNow', { n: runs.length })}</span>;
   if (runs.length > 1)
     return (
       <span className="sl__lanes">
