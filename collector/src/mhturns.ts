@@ -88,7 +88,7 @@ export const stillOn = (turns: MhTurns | undefined, now: number): boolean =>
  * was last looked at so (ms).
  */
 export function turnsDue(
-  sales: Pick<MhSale, 'id' | 'startsAt' | 'abroad'>[],
+  sales: Pick<MhSale, 'id' | 'startsAt' | 'abroad' | 'off'>[],
   turns: Map<number, MhTurns>,
   ends: Map<number, string>,
   looked: Map<number, number>,
@@ -96,7 +96,7 @@ export function turnsDue(
 ): MhTurns[] {
   return sales.flatMap((s) => {
     const t = turns.get(s.id);
-    if (!t || !s.startsAt || s.abroad || now < Date.parse(s.startsAt) || !stillOn(t, now)) return [];
+    if (!t || !s.startsAt || s.abroad || s.off || now < Date.parse(s.startsAt) || !stillOn(t, now)) return [];
     if (Date.parse(ends.get(s.id) ?? '') <= now) return [];
     return now - Math.max(Date.parse(t.at), looked.get(s.id) ?? 0) >= LOOK_MS ? [t] : [];
   });

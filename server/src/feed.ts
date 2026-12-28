@@ -223,9 +223,12 @@ export function createFeed(
     return [...open, ...closed];
   }
 
+  /** The sales Marhaba holds, as last told: a page has them from its last whole reading. */
+  let mhDays = store.mhDays();
+
   /**
    * Reads every lot again and tells what changed. `resale`: the resale sites, or the average prices by model, were read: they
-   * change the values.
+   * change the values. A sale of Marhaba added, put on another day or taken off: every page reads the sales again.
    */
   function refresh(resale = false): void {
     if (resale) index = readIndex();
@@ -251,8 +254,11 @@ export function createFeed(
     }
     const dropped = [...lots.keys()].filter((k) => !seen.has(k));
     for (const k of dropped) drop(k);
-    if (!changed.length && !dropped.length) return;
-    if (changed.length + dropped.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
+    const days = store.mhDays();
+    const other = days !== mhDays;
+    mhDays = days;
+    if (!other && !changed.length && !dropped.length) return;
+    if (other || changed.length + dropped.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
     else emit({ type: 'lots', lots: changed, drop: dropped.map(dropName) });
   }
 

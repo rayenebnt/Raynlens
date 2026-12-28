@@ -53,7 +53,7 @@ import { approx, BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, I
 import { HallLight } from '../HallLight';
 import { pauseShort, resumeText } from '../HallPause';
 import { PriceAmount } from '../list/model';
-import { everyOf, hallNow, pauseNow, placeOf, resultNow, useHalls } from '../../lib/halls';
+import { everyOf, hallNow, isShut, pauseNow, placeOf, resultNow, useHalls } from '../../lib/halls';
 import { carsOfSale, dayIdOf, saleOn } from '../../lib/sales';
 import { useEvery, useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
@@ -437,8 +437,8 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
   const place = now < hallOver(h) ? placeOf(car, halls) : null;
   const at = hallNow(car, halls);
   const pause = place && place.is !== 'past' ? pauseNow(at, now) : null;
-  // Under way, and past its announced end while it may run on. Once it is over, or the car's own turn, when it was: the box
-  // below says what became of the car.
+  // Under way, and past its announced end while it may run on. While its room is not open, the hour it was announced for. Once it is over,
+  // or the car's own turn, when it was: the box below says what became of the car.
   const when = pause
     ? (place?.is === 'now' ? resumeText : pauseShort)(pause, now, t, f)
     : place?.is === 'now'
@@ -447,7 +447,7 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
         ? at.lane
           ? t('hb.boxNextLane', { lane: at.lane.toUpperCase(), n: at.run })
           : t('hb.boxNext', { n: at.run })
-        : now < h.at || now >= hallOver(h) || place?.is === 'past'
+        : now < h.at || now >= hallOver(h) || place?.is === 'past' || isShut(car.house, h.id)
           ? t('h.saleAt', { day: f.day(h.at), time: f.time(h.at) })
           : now < h.endsAt
             ? t('h.saleNow')
@@ -485,7 +485,7 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
       </div>
     </dl>
   );
-  const sale = join && !h.undated && now >= h.at && now < hallOver(h) && place?.is !== 'past' ? saleOn(car.house, dayIdOf(h.at)) : null;
+  const sale = join && !h.undated && now >= h.at && now < hallOver(h) && place?.is !== 'past' && !isShut(car.house, h.id) ? saleOn(car.house, dayIdOf(h.at)) : null;
   if (!sale) return box;
   return (
     <>

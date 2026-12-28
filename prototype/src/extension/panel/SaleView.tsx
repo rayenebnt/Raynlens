@@ -19,7 +19,7 @@ import { carOnBlock, inLane, laneIn, lanesAt, type Lane } from '../../lib/block'
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, carAt, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, lastBidOf, resultOf, stopAt, turnResult, type Car } from '../../lib/data';
 import { allRooms } from '../../lib/hall-now';
-import { blockId, lanesNow, otherName, pauseNow, useHalls, type HallNow, type HallPause, type Halls } from '../../lib/halls';
+import { blockId, isShut, lanesNow, otherName, pauseNow, useHalls, type HallNow, type HallPause, type Halls } from '../../lib/halls';
 import { houseShort, pastEndText } from '../../lib/house';
 import type { Fmt, T } from '../../lib/i18n';
 import type { House } from '../../lib/snapshot';
@@ -426,6 +426,8 @@ export function SaleView({
   const state = now < hall.at ? 'soon' : now < hallOver(hall) ? 'live' : 'over';
   // Its room is open, and its sale has not started.
   const waits = state === 'soon' && rooms.length > 0;
+  // Its hour has come, but its house has not opened its room.
+  const closed = state === 'live' && isShut(all[0]!.house, sale) && !stands.some((x) => x.from || x.block);
   // Criteria cleared while their tab is open: back to every car.
   const tab: Show = show === 'crit' && !withCrit ? 'all' : show;
   const inTab = (c: Car, of: Show) => (of === 'good' ? c.band === 'good' : of === 'mine' ? watched.has(c.id) : of === 'crit' ? withCrit && fitsCriteria(c, criteria) : true);
@@ -444,7 +446,9 @@ export function SaleView({
             {t('x.sTitle')}
           </h1>
           <p className="xp-sub num">
-            {state === 'live' && (now < hall.endsAt || stands.some((x) => x.from)) ? (
+            {closed ? (
+              t('cal.shut', { time: f.time(hall.at) })
+            ) : state === 'live' && (now < hall.endsAt || stands.some((x) => x.from)) ? (
               <span className="xp-live">
                 <i className="xp-dot" aria-hidden="true" />
                 {hall.endSaid && now < hall.endsAt ? t('x.sLive', { start: f.time(hall.at), end: f.time(hall.endsAt) }) : t('hb.from', { time: f.time(hall.at) })}
@@ -485,6 +489,7 @@ export function SaleView({
           <p>{t(rooms.some((r) => r.block) ? 'x.sWaits' : 'x.sWaitsNone', { time: f.time(hall.at) })}</p>
         </section>
       )}
+      {closed && <p className="xs-how">{t('hb.shutD', { time: f.time(hall.at) })}</p>}
       <Mine stands={stands} loose={loose} />
       {ended.map(({ lane, since }) => (
         <p key={lane} className="xs-how">
@@ -510,7 +515,7 @@ export function SaleView({
           paused={!!pause}
           waits={waits}
         />
-      ) : waits ? null : (
+      ) : waits || closed ? null : (
         <div className="xs-pick">
           <p>{t('x.sPick')}</p>
           {cars[0] && (
@@ -533,8 +538,8 @@ export function SaleView({
         </div>
       )}
       {/* No room beside the panel: the way to it, or to the reader's tab that has it. */}
-      {state === 'live' && !rooms.length && <Join house={house} sale={sale} />}
-      {!waits && (room?.state !== 'translated' || from) && (
+      {state === 'live' && !closed && !rooms.length && <Join house={house} sale={sale} />}
+      {!waits && !closed && (room?.state !== 'translated' || from) && (
         <p className="xs-how">
           {t(auto || other ? (block || follows || other?.amount != null ? 'x.sAuto' : 'x.sHall') : room?.state === 'empty' ? 'x.sRoomWait' : 'x.sManual', { house: houseShort(house, t) })}
         </p>
@@ -977,10 +982,13 @@ function Join({ house, sale, car, main }: { house: House; sale: number; car?: Ca
 export function SaleEntry({ house, car }: { house: House; car?: Car }) {
   const { t, f } = useApp();
   const follow = useContext(FollowSale);
+  useHalls();
   const now = useEvery(15_000);
   const sale = salesAround(house, now, SOON_MS).find((s) => !car?.hall || s.id === car.hall.id);
   if (!sale) return null;
-  const live = sale.at <= now;
+  // Its hour may have come, but not the opening of its room.
+  const closed = sale.at <= now && isShut(house, sale.id);
+  const live = sale.at <= now && !closed;
   return (
     <section className="xs-go" aria-labelledby="xs-go-t">
       <h2 className="xs-go__t" id="xs-go-t">
@@ -991,6 +999,8 @@ export function SaleEntry({ house, car }: { house: House; car?: Car }) {
           </span>
         ) : live ? (
           pastEndText(sale, t, f)
+        ) : closed ? (
+          t('x.sGoShut', { house: houseShort(house, t), time: f.time(sale.at) })
         ) : (
           t('x.sGoSoon', { house: houseShort(house, t), time: f.time(sale.at) })
         )}

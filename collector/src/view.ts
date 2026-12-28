@@ -677,11 +677,15 @@ export function mhLotView(
 /**
  * The earlier sales a Marhaba car was in and came back from, not sold, the earliest first: when each began (its sale's
  * start, else noon in Dubai on its day), the car's starting price in it, and what was seen of it in its hall. Not those held
- * in Oman, priced in rials.
+ * in Oman, priced in rials; nor those that were not held: taken off, or put on another day.
  */
 export function mhPassesOf(c: Pick<MhCar, 'id' | 'saleDay'>, runs: Map<number, MhRun[]>, sales: Map<number, MhSale>, seen: SeenInHall): HallPass[] {
+  const held = (r: MhRun) => {
+    const sale = r.saleId === null ? undefined : sales.get(r.saleId);
+    return !sale || (!sale.abroad && !sale.off && (sale.startsAt === null || dubaiDay(new Date(sale.startsAt)) === r.saleDay));
+  };
   return (runs.get(c.id) ?? [])
-    .filter((r) => c.saleDay !== null && r.saleDay < c.saleDay && !(r.saleId !== null && sales.get(r.saleId)?.abroad))
+    .filter((r) => c.saleDay !== null && r.saleDay < c.saleDay && held(r))
     .map((r) => ({
       at: (r.saleId !== null ? sales.get(r.saleId)?.startsAt : null) ?? (dubaiAt(r.saleDay, '12:00') as string),
       start: positive(r.startBid),
@@ -770,8 +774,8 @@ const MASS_SHARE = 0.5;
 /**
  * Marhaba's cars of the sales of the last `days` days, of those under way and of those to come. A car put in a later sale is
  * in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is left out, while one that left since
- * stays among the others of its sale; so is a car of a sale held in Oman, priced in rials. `listed`: with the run numbers of
- * the sales' run lists.
+ * stays among the others of its sale; so is a car of a sale held in Oman, priced in rials, or of one Marhaba has taken off.
+ * `listed`: with the run numbers of the sales' run lists.
  */
 export function mhAtSales(store: MhStore, now: number, days: number, listed = false): { cars: MhAtSale[]; seen: SeenInHall; ends: Map<number, string> } {
   const cars = store.mhShownCars(dubaiDay(new Date(now - (days + 1) * DAY_MS)));
@@ -789,7 +793,7 @@ export function mhAtSales(store: MhStore, now: number, days: number, listed = fa
   const ends = store.hallEnds('mh');
   const found = cars.flatMap((car): MhAtSale[] => {
     const sale = car.saleId === null ? null : (sales.get(car.saleId) ?? null);
-    if (sale?.abroad) return [];
+    if (sale?.abroad || sale?.off) return [];
     // As mhLotView counts it: the sale's start, else the car's own day and time.
     const at = sale ? (sale.startsAt ?? (car.saleTime ? dubaiAt(car.saleDay, car.saleTime) : null)) : null;
     if (!at) return [];
@@ -844,7 +848,7 @@ export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], 
     at,
     cars: lots.filter((l) => l.sale && notOver(l.sale)).length,
     sales: sales
-      .filter((s) => !s.abroad && s.startsAt && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt, over: ends.get(s.id) })))
+      .filter((s) => !s.abroad && !s.off && s.startsAt && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt, over: ends.get(s.id) })))
       .map((s) => ({ id: s.id, at: s.startsAt as string, endsAt: s.endsAt, branch: s.branch, cars: s.total, shown: shown.get(s.id) ?? 0 })),
   };
 }

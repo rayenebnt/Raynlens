@@ -163,6 +163,7 @@ export const FR_R: Record<RKey, string> = {
   'x.sUnstar': 'Ne plus suivre {name}',
   'x.sGoLive': 'Vente {house} en cours',
   'x.sGoSoon': 'Vente {house} à {time}',
+  'x.sGoShut': 'Vente {house} annoncée à {time} : salle pas encore ouverte',
   'x.sGoText': "{n|one:# voiture|other:# voitures} dans l'ordre de passage, avec l'enchère max et le coût total de celles que Raynlens estime, et le compte jusqu'aux vôtres.",
   'x.sFollow': 'Suivre la vente',
   'x.offTitle': 'Raynlens fonctionne sur Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction et Copart',

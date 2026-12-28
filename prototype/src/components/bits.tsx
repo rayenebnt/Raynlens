@@ -6,7 +6,7 @@ import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
 import { hallOver, isAbout, isRough, isSold, maxBidOf, repairsAlone, resultOf, type Outcome } from '../lib/car';
-import { hallNow, pauseNow, placeOf, SOON_CARS, useHalls } from '../lib/halls';
+import { hallNow, isShut, pauseNow, placeOf, SOON_CARS, useHalls } from '../lib/halls';
 import { bandName, HOUSE_MARK, houseName, inHall, OUTCOME_BAND, pastEndText } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
@@ -416,20 +416,21 @@ function HallPlace({ car, hall, className }: { car: Pick<Car, 'id' | 'house' | '
   const now = useNow();
   const halls = useHalls();
   const place = placeOf(car, halls);
-  if (!place || now >= hallOver(hall)) return <HallTime hall={hall} className={className} />;
+  if (!place || now >= hallOver(hall)) return <HallTime house={car.house} hall={hall} className={className} />;
   if (place.is === 'now' && pauseNow(hallNow(car, halls), now)) return <span className={cx('cd cd--soon', className)}>{t('hb.paused')}</span>;
   if (place.is === 'now') return <span className={cx('cd cd--now', className)}>{t('hb.now')}</span>;
   if (place.is === 'next') return <span className={cx('cd num', place.n <= SOON_CARS && 'cd--soon', className)}>{t('hb.in', { n: place.n })}</span>;
   return <span className={cx('cd cd--closed num', className)}>{place.at !== null ? t('hb.at', { time: f.time(place.at) }) : t('hb.gone')}</span>;
 }
 
-/** A sale in the hall: when it starts, that it is under way, or over. */
-export function HallTime({ hall, className }: { hall: Hall; className?: string }) {
+/** A sale in the hall: when it starts, that it is under way, or over; or that its house has not opened its room, though its hour has come. */
+export function HallTime({ house, hall, className }: { house: House; hall: Hall; className?: string }) {
   const now = useNow();
   const { t, f } = useApp();
   // A car of Al Qaryah read on its card, which gives no date.
   if (hall.undated) return null;
   if (now >= hallOver(hall)) return <span className={cx('cd cd--closed', className)}>{t('h.over')}</span>;
+  if (now >= hall.at && isShut(house, hall.id)) return <span className={cx('cd cd--soon', className)}>{t('h.shut')}</span>;
   if (now >= hall.endsAt)
     return (
       <span className={cx('cd cd--soon', className)} title={pastEndText(hall, t, f)}>

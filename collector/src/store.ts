@@ -682,6 +682,8 @@ export function openStore(path: string) {
   // Where a sale is held (1: in Oman, its prices in rials), as its page says; and the currency its run list is priced in.
   addColumn('mh_sales', 'abroad', 'INTEGER');
   addColumn('mh_sales', 'run_list_currency', 'TEXT');
+  // Since when Marhaba has taken the sale off (mhoff.ts).
+  addColumn('mh_sales', 'off_at', 'TEXT');
   addColumn('hall_cars', 'bid', 'INTEGER');
   addColumn('hall_cars', 'green', 'INTEGER');
   addColumn('hall_cars', 'green_bid', 'INTEGER');
@@ -767,8 +769,10 @@ export function openStore(path: string) {
       ON CONFLICT(id) DO UPDATE SET starts_at = excluded.starts_at, ends_at = excluded.ends_at, branch = excluded.branch, total = excluded.total,
         runs = excluded.runs, abroad = COALESCE(excluded.abroad, abroad), read_at = excluded.read_at`),
     saveMhPlace: db.prepare('UPDATE mh_sales SET branch = ? WHERE id = ? AND branch IS NULL'),
+    mhDays: db.prepare('SELECT id, starts_at FROM mh_sales WHERE starts_at IS NOT NULL AND off_at IS NULL AND abroad IS NOT 1 ORDER BY id'),
+    saveMhOff: db.prepare('UPDATE mh_sales SET off_at = ?1 WHERE id = ?2 AND (off_at IS NULL) = (?1 IS NOT NULL)'),
     mhHeld: db.prepare(`SELECT 1 FROM hall_cars WHERE house = 'mh' AND sale = ?1 AND up IS NOT NULL UNION ALL SELECT 1 FROM mh_turns WHERE sale = ?1 AND turned = 1
-      UNION ALL SELECT 1 FROM mh_cars WHERE sale_id = ?1 AND sale_day = ?2 AND sold = 1 LIMIT 1`),
+      UNION ALL SELECT 1 FROM hall_ends WHERE house = 'mh' AND sale = ?1 UNION ALL SELECT 1 FROM mh_cars WHERE sale_id = ?1 AND sale_day = ?2 AND sold = 1 LIMIT 1`),
     copyMhSale: db.prepare(`INSERT OR REPLACE INTO mh_sales (id, starts_at, ends_at, branch, total, runs, abroad, first_seen_at, read_at, run_list, run_rows, run_list_at, run_list_currency)
       SELECT ?, starts_at, ends_at, branch, total, runs, abroad, first_seen_at, read_at, run_list, run_rows, run_list_at, run_list_currency FROM mh_sales WHERE id = ?`),
     freeMhSale: db.prepare(`UPDATE mh_sales SET run_list = NULL, run_rows = '[]', run_list_at = NULL, run_list_currency = NULL WHERE id = ?`),
@@ -784,7 +788,7 @@ export function openStore(path: string) {
       `DELETE FROM hall_cars WHERE house = 'mh' AND sale = ?`, `DELETE FROM hall_ends WHERE house = 'mh' AND sale = ?`, `DELETE FROM hall_rooms WHERE house = 'mh' AND sale = ?`,
       'DELETE FROM mh_turns WHERE sale = ?',
     ].map((sql) => db.prepare(sql)),
-    mhSales: db.prepare('SELECT id, starts_at, ends_at, branch, total, runs, abroad, read_at, run_list, run_rows, run_list_currency FROM mh_sales ORDER BY starts_at, id'),
+    mhSales: db.prepare('SELECT id, starts_at, ends_at, branch, total, runs, abroad, off_at, read_at, run_list, run_rows, run_list_currency FROM mh_sales ORDER BY starts_at, id'),
     saveMhRunList: db.prepare('UPDATE mh_sales SET run_list = ?, run_rows = ?, run_list_currency = ?, run_list_at = ? WHERE id = ?'),
     mhKnown: db.prepare(
       `SELECT id, lastmod, read_at, sale_id, sale_day, json_extract(car, '$.saleTime') AS sale_time, sold, gone_at, json_extract(car, '$.listed') AS listed,
@@ -1370,7 +1374,7 @@ export function openStore(path: string) {
      */
     mhDayMoved(id: number, day: string, as: number): boolean {
       return tx(() => {
-        const held = q.mhHeld.get(id, day) !== undefined;
+        const held = this.mhWent(id, day);
         if (held) {
           q.copyMhSale.run(as, id);
           for (const r of q.mhCarsOfDay.all(id, day) as { id: number; car: string }[]) q.mhCarUnder.run(as, JSON.stringify({ ...(JSON.parse(r.car) as MhCar), saleId: as }), r.id);
@@ -1385,6 +1389,21 @@ export function openStore(path: string) {
       });
     },
 
+    /** Whether something was seen of a sale in its hall, or by the lists, on that day. */
+    mhWent(id: number, day: string): boolean {
+      return q.mhHeld.get(id, day) !== undefined;
+    },
+
+    /** Marhaba has taken a sale off since `at`, or holds it after all (null). True when that is news. */
+    saveMhOff(id: number, at: string | null): boolean {
+      return Number(q.saveMhOff.run(at, id).changes) > 0;
+    },
+
+    /** The sales Marhaba holds, each with its hour, in one text: another one means that a sale was added, put on another day or taken off. */
+    mhDays(): string {
+      return (q.mhDays.all() as { id: number; starts_at: string }[]).map((r) => `${r.id} ${r.starts_at}`).join(', ');
+    },
+
     /** Every sale read, the soonest first, with its run list when one was read. */
     mhSales(): MhSaleKept[] {
       type Row = {
@@ -1395,6 +1414,7 @@ export function openStore(path: string) {
         total: number | null;
         runs: string;
         abroad: number | null;
+        off_at: string | null;
         read_at: string;
         run_list: string | null;
         run_rows: string;
@@ -1409,6 +1429,7 @@ export function openStore(path: string) {
         runs: JSON.parse(r.runs) as MhSale['runs'],
         // The run list's currency is the sale's own; without one, as its page says.
         abroad: r.run_list_currency ? r.run_list_currency !== 'AED' : r.abroad === null ? null : r.abroad === 1,
+        off: r.off_at,
         readAt: r.read_at,
         runList: r.run_list,
         runRows: JSON.parse(r.run_rows) as MhRunRow[],

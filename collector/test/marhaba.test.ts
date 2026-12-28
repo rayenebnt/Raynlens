@@ -472,6 +472,7 @@ test('the car lists are read every two hours, once more just before a sale in th
   assert.equal(due('21:30', '21:59'), true);
   assert.equal(due('21:30', '22:00'), false, 'over, as its page announced');
   assert.equal(due('14:05', '14:20', [{ ...tonight, abroad: true }]), false, 'a sale in Oman');
+  assert.equal(due('14:05', '14:20', [{ ...tonight, off: day('13:00') } as typeof tonight]), false, 'a sale taken off');
   assert.equal(due('18:00', '22:30', [{ ...tonight, endsAt: null as unknown as string }]), true, 'eight hours when its page does not say');
 });
 
@@ -1238,6 +1239,61 @@ test('a car back in a sale shows its earlier sales, not the one it is in', async
   assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-20' }, runs, sales, none), [{ at: '2026-12-18T14:45:00.000Z', start: 45500 }]);
   assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-20' }, runs, new Map(), none), [{ at: '2026-12-18T08:00:00.000Z', start: 45500 }], 'its sale not read: noon in Dubai');
   assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-18' }, runs, sales, none), [], 'in its first sale: none');
+  const with1874 = (over: object) => new Map([[1874, { ...sales.get(1874)!, ...over }]]);
+  assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-20' }, runs, with1874({ off: '2026-12-18T16:00:00.000Z' }), none), [], 'its first sale was not held');
+  assert.deepEqual(mhPassesOf({ id: 12345, saleDay: '2026-12-20' }, runs, with1874({ startsAt: '2026-12-21T13:00:00.000Z' }), none), [], 'nor on that day');
+});
+
+test('a sale Marhaba has taken off: its cars are on sale nowhere, until they wait for their turn in it or are put in another one', async () => {
+  const { hallSalesOf, mhShownLots } = await import('../src/view.ts');
+  const { indexListings } = await import('../src/compare.ts');
+  const store = openStore(':memory:');
+  const index = indexListings([]);
+  const [rogue, optima] = ['2016-nissan-rogue-12345', '2015-kia-optima-22222'];
+  const waits = { ...LISTED, v_status: 'Participating', vehicle_status: 1, is_in_live: 1 };
+  const log: string[] = [];
+  let filed = 0;
+  /** The site: the first car in the sale of that day, the other one known by the lists alone; what they say of each. */
+  const read = (when: string, day: string, first: Record<string, unknown>, other: Record<string, unknown>) =>
+    readAt(
+      store,
+      {
+        cars: { [rogue]: { html: page(rogue, { auction_index: day === '2026-12-20' ? 1875 : 1874, auction_date: day }) } },
+        list: [{ permalink: rogue, day, car: first }, { permalink: optima, day: '2026-12-18', car: other }],
+        sales: SALES,
+      },
+      when,
+      { lists: true, say: (m) => void log.push(m), onFiled: () => void (filed += 1) },
+    );
+  const look = (when: string) => {
+    const lots = mhShownLots(store, index, undefined, Date.parse(when)).map(({ view }) => view);
+    return [lots.map((l) => [l.id, l.sale?.id, l.sale?.passes?.length ?? 0]), hallSalesOf(store.mhSales(), lots, null, Date.parse(when)).sales.map((s) => s.id)];
+  };
+  try {
+    await read('2026-12-18T10:00:00.000Z', '2026-12-18', LISTED, LISTED);
+    assert.deepEqual(look('2026-12-18T10:00:00.000Z'), [[[12345, 1874, 0], [22222, 1874, 0]], [1874, 1875]]);
+    assert.equal(store.mhDays(), '1870 2026-12-11T14:45:00.000Z, 1874 2026-12-18T14:45:00.000Z, 1875 2026-12-20T13:00:00.000Z');
+    assert.deepEqual([store.saveMhOff(1874, '2026-12-18T16:00:00.000Z'), store.saveMhOff(1874, '2026-12-18T16:10:00.000Z')], [true, false]);
+    assert.equal(store.mhDays(), '1870 2026-12-11T14:45:00.000Z, 1875 2026-12-20T13:00:00.000Z');
+    assert.deepEqual(look('2026-12-18T16:00:00.000Z'), [[], [1875]]);
+    // Its own page, and its cars', still say the same.
+    await read('2026-12-18T16:20:00.000Z', '2026-12-18', LISTED, LISTED);
+    assert.deepEqual(look('2026-12-18T16:20:00.000Z'), [[], [1875]]);
+    await readAt(store, { cars: {}, list: [{ permalink: '2014-toyota-camry-23456', day: '2026-12-18', car: waits }], sales: SALES }, '2026-12-18T16:30:00.000Z', { lists: true });
+    assert.deepEqual(look('2026-12-18T16:30:00.000Z')[1], [1875], 'a car that waits that day, but in a sale nobody knows');
+    filed = 0;
+    await read('2026-12-18T16:40:00.000Z', '2026-12-18', waits, LISTED);
+    assert.deepEqual(look('2026-12-18T16:40:00.000Z')[1], [1874, 1875], 'it goes on after all');
+    assert.ok(filed > 0 && log.includes('marhaba: sale 1874 is on after all: its cars wait for their turn'));
+    // Put in the sale of another day: that is their first one.
+    store.saveMhOff(1874, '2026-12-18T18:00:00.000Z');
+    await read('2026-12-19T10:00:00.000Z', '2026-12-20', LISTED, LISTED);
+    assert.deepEqual(look('2026-12-19T10:00:00.000Z'), [[[12345, 1875, 0]], [1875]]);
+    store.saveMhOff(1874, null);
+    assert.deepEqual(look('2026-12-19T10:00:00.000Z')[0], [[22222, 1874, 0], [12345, 1875, 1]], 'had it been held');
+  } finally {
+    store.close();
+  }
 });
 
 test('a car back in a sale says how far the bids went in the hall before, and whether its light was green', async () => {

@@ -163,6 +163,7 @@ export const EN_R = {
   'x.sUnstar': 'Stop following {name}',
   'x.sGoLive': '{house} sale under way',
   'x.sGoSoon': '{house} sale at {time}',
+  'x.sGoShut': '{house} sale announced for {time}: hall not open yet',
   'x.sGoText': '{n|one:# car|other:# cars} in run order, each with its max bid and total cost where Raynlens values it, and a count until yours.',
   'x.sFollow': 'Follow the sale',
   'x.offTitle': 'Raynlens works on Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction and Copart',

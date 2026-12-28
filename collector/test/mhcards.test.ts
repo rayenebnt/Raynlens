@@ -81,3 +81,56 @@ test('the page that announces the sales is read every ten minutes, whatever the 
     store.close();
   }
 });
+
+test('a sale that page does not announce any more leaves the site, whatever its own page says; it is back once it is announced again, or its room opens', async () => {
+  const LIVE = 'a1b2'.repeat(6);
+  const leadsTo = `<html><body>${data(`10:E{"digest":"NEXT_REDIRECT;replace;/auctions/live/join/${LIVE};307;"}\n`)}</body></html>`;
+  const room = `<html><body>${data(`8:["$","$L2b",null,{"initialDetails":{"auction":{"_id":"${LIVE}","new_index":1875,"is_live":1,"is_paused":1,"location_id":null}},"initialVehicle":{"auction_vehicle":{"permalink":"2016-nissan-rogue-12345","current_vehicle":{"new_index":1,"approval_status":2,"vehicle_bids":[{"bid_amount":12000}]}}}}]\n`)}</body></html>`;
+  const pages: Record<string, string> = { [JOIN]: cards(card(1875, 'Fri, 18 Dec 2026'), card(1901, 'Mon, 21 Dec 2026')) };
+  const store = openStore(':memory:');
+  const log: string[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const page = pages[String(input)];
+    return new Response(page ?? 'not found', { status: page === undefined ? 404 : 200 });
+  }) as typeof fetch;
+  for (const [id, day] of [[1875, 18], [1901, 21]]) store.saveMhSale({ id: id!, startsAt: `2026-12-${day}T13:00:00.000Z`, endsAt: null, branch: 'Example Branch', total: 80, runs: {} }, '2026-12-18T09:00:00.000Z');
+  let told = 0;
+  let heard: (number | null)[] = [];
+  const hooks = { marhaba: () => void (told += 1), marhabaRooms: (open: { sale: number | null }[]) => ((heard = open.map((r) => r.sale)), 60_000) };
+  let engine = createEngine(store, hooks, (m) => log.push(m));
+  const off = () => store.mhSales().filter((s) => s.off).map((s) => s.id);
+  const read = async (time: string, what: () => Promise<void> | null = () => engine.marhabaCards()) => {
+    mock.timers.setTime(at(time));
+    await what();
+    return [off(), told];
+  };
+  try {
+    assert.deepEqual(await read('10:00'), [[], 0]);
+    pages[JOIN] = cards(card(1901, 'Mon, 21 Dec 2026'));
+    assert.deepEqual(await read('10:10'), [[], 0]);
+    assert.deepEqual(await read('10:20'), [[], 0]);
+    // The server starts again: what was seen before still counts.
+    engine = createEngine(store, hooks, (m) => log.push(m));
+    assert.deepEqual(await read('10:30'), [[1875], 1]);
+    assert.deepEqual(await read('10:40'), [[1875], 1], 'said once');
+    pages[JOIN] = cards(card(1875, 'Fri, 18 Dec 2026'), card(1901, 'Mon, 21 Dec 2026'));
+    assert.deepEqual(await read('10:50'), [[], 2], 'announced again');
+    // Its hour has come, and its room does not open.
+    pages[JOIN] = cards(card(1901, 'Mon, 21 Dec 2026'));
+    for (let m = 1; m < 60; m += 4) assert.deepEqual(await read(`13:${String(m).padStart(2, '0')}`, () => engine.marhabaRooms()), [[], 2], `13:${m}`);
+    assert.deepEqual(await read('14:01', () => engine.marhabaRooms()), [[1875], 3]);
+    // It opens after all: the site has the sale back before it hears of its room.
+    pages[JOIN] = leadsTo;
+    pages[`${JOIN}/${LIVE}`] = room;
+    assert.deepEqual(await read('14:05', () => engine.marhabaRooms()), [[], 4]);
+    assert.deepEqual(heard, [1875]);
+    assert.deepEqual(log.filter((m) => /sale 1875 is/.test(m)), [
+      'marhaba: sale 1875 is off: its join page does not announce it any more, and its room has not opened',
+      'marhaba: sale 1875 is on after all: its join page announces it',
+      'marhaba: sale 1875 is off: its join page does not announce it any more, and its room has not opened',
+      'marhaba: sale 1875 is on after all: its room is open',
+    ]);
+  } finally {
+    store.close();
+  }
+});

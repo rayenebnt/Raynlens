@@ -55,6 +55,7 @@ export const AR_H: Record<HKey, string> = {
   'h.list': 'اعرض سياراتهم',
   'h.listOn': 'اعرض السيارات على موقع {house}',
   'h.now': 'جارٍ الآن',
+  'h.shut': 'لم تُفتح بعد',
   'h.over': 'انتهى المزاد',
   'h.runsOn': 'تجاوز موعد الانتهاء',
   'h.mayEnd': 'قد يكون انتهى',

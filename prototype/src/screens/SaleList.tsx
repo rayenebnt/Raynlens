@@ -204,6 +204,6 @@ function NextClose({ cars }: { cars: Car[] }) {
 /** The live sale under way, or the next one to start. */
 function NextSale({ cars }: { cars: Car[] }) {
   const now = useNow();
-  const hall = cars.reduce<Car['hall']>((m, c) => (c.hall && hallOver(c.hall) > now && (!m || c.hall.at < m.at) ? c.hall : m), null);
-  return hall ? <HallTime hall={hall} /> : <span className="cd cd--closed">—</span>;
+  const next = cars.reduce<Car | null>((m, c) => (c.hall && hallOver(c.hall) > now && (!m || c.hall.at < m.hall!.at) ? c : m), null);
+  return next ? <HallTime house={next.house} hall={next.hall!} /> : <span className="cd cd--closed">—</span>;
 }

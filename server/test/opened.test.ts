@@ -199,6 +199,44 @@ test('two sales the same evening: each is followed for its own; one whose room i
   }
 });
 
+test('a sale its house has taken off leaves the site with its cars, and every page reads the sales again; it is back once its room opens', () => {
+  const { store, clock, make, wait } = serverOf((s) => saleOf(s, 1874, 1));
+  const { feed, halls } = make();
+  const said: string[] = [];
+  // Its room, open again, says a bid.
+  feed.subscribe((e) => void (e.change.type === 'lots' || said.push(e.change.type)));
+  const sales = () => feed.snapshot().marhaba?.sales.map((s) => s.id);
+  try {
+    halls.opened([]);
+    wait(halls, 5 * MIN);
+    assert.deepEqual([halls.shut(), sales(), feed.hallSales().map((s) => s.id)], [['mh-1874'], [1874], [1874]], 'its hour has come, and its room is not open');
+    store.saveMhOff(1874, new Date(clock.at).toISOString());
+    feed.refresh();
+    halls.opened([]);
+    halls.check();
+    assert.deepEqual([halls.shut(), sales(), feed.hallSales(), feed.hallCars('mh')], [[], [], [], []]);
+    assert.deepEqual(said, ['reload']);
+    feed.refresh();
+    assert.deepEqual(said, ['reload'], 'once');
+    store.saveMhOff(1874, null);
+    feed.refresh();
+    halls.opened([room(1874, 0, 1)]);
+    assert.deepEqual([at(halls.now()), halls.shut(), sales()], [[[1874, 14, 1, 10]], [], [1874]]);
+    assert.deepEqual(said, ['reload', 'reload']);
+    // One that is added, or put on another day, before any of its cars is known.
+    store.saveMhSale({ id: 1901, startsAt: '2026-12-21T13:00:00.000Z', endsAt: null, branch: null, total: 120, runs: {} }, BEFORE);
+    feed.refresh();
+    store.saveMhSale({ id: 1901, startsAt: '2026-12-22T13:00:00.000Z', endsAt: null, branch: null, total: 121, runs: {} }, BEFORE);
+    feed.refresh();
+    store.saveMhSale({ id: 1901, startsAt: '2026-12-22T13:00:00.000Z', endsAt: null, branch: null, total: 125, runs: {} }, BEFORE);
+    feed.refresh();
+    assert.deepEqual([said.length, sales()], [4, [1874, 1901]]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
 test('the room of a sale is no longer there: it is over; not at once, nor while somebody is in it, nor during a pause', () => {
   const { store, clock, make, wait } = serverOf((s) => {
     saleOf(s, 1874, 1);

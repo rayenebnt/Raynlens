@@ -160,6 +160,7 @@ export const AR_R: Record<RKey, string> = {
   'x.sUnstar': 'أوقف متابعة {name}',
   'x.sGoLive': 'مزاد {house} جارٍ الآن',
   'x.sGoSoon': 'مزاد {house} الساعة {time}',
+  'x.sGoShut': 'مزاد {house} المعلَن الساعة {time}: لم تُفتح القاعة بعد',
   'x.sGoText': '{n|one:سيارة واحدة|two:سيارتان|few:# سيارات|many:# سيارة|other:# سيارة} بترتيب العرض، مع أقصى مزايدة والتكلفة الإجمالية لما يقدّره Raynlens منها، وعدٌّ حتى تصل سياراتك.',
   'x.sFollow': 'تابِع المزاد',
   'x.offTitle': 'يعمل Raynlens على مواقع الإمارات للمزادات ومرحبا والوطنية والقرية وPLC Auction وCopart',

@@ -12,7 +12,8 @@ import { getBytes, Refused, sleep } from './http.ts';
 import { startLive } from './live.ts';
 import type { Live } from './live.ts';
 import { getText } from './http.ts';
-import { cardsNew, dubaiDay, listsDue, MH_BASE, mhSaleOver, pullMarhaba as readMarhaba, readCards, stillWaiting, wordsOf } from './marhaba.ts';
+import { cardsNew, dubaiDay, listsDue, MH_BASE, mhSaleOver, NO_PAGE, pullMarhaba as readMarhaba, readCards, stillWaiting, wordsOf } from './marhaba.ts';
+import { leftOut, NOTHING_SEEN, type CardsSeen } from './mhoff.ts';
 import { namesIn, readRooms, type MhRoom } from './mhrooms.ts';
 import type { MhPull } from './marhaba.ts';
 import { turnsDue } from './mhturns.ts';
@@ -98,6 +99,8 @@ const MH_ALL_ROOMS_MS = 60_000;
 const MH_CARDS_MS = 10 * 60_000;
 /** The same news of a sale makes Marhaba read again this often at most: its own page may never say it. */
 const MH_NEWS_MS = 2 * 3_600_000;
+/** Where the sales that page announced and those it leaves out are kept, for the next start (mhoff.ts). */
+const MH_CARDS = 'mh-cards';
 /** One of these pages may come without what it holds, its server having failed for a moment: it is read again as soon as the ones before it
  *  were, this many times in a row. */
 const MH_ODD_MOST = 5;
@@ -156,6 +159,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   /** What its join page last announced (cardsSeen), when each news of a sale last made Marhaba read again, and what the log last said of the
    *  page of each sale that gives no day to come. */
   let mhCardsSaid = 'none';
+  let mhCards: CardsSeen = { ...NOTHING_SEEN, ...(JSON.parse(store.meta(MH_CARDS) ?? '{}') as Partial<CardsSeen>) };
   const mhNewsAt = new Map<string, number>();
   const mhTold = new Map<number, string>();
   let mhRoomsSaid = '';
@@ -477,10 +481,31 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     })();
   }
 
-  /** The sales to come that Marhaba's join page announces (marhaba.ts readCards). One that is new, or on another day than the one known, has all
-   *  its pages read at once, its lists too: they tell which cars it sells. */
+  /** Marhaba has taken a sale off since `at`, or holds it after all (null): the site hears of it. */
+  function mhOff(sale: number, at: string | null, why: string): void {
+    if (!store.saveMhOff(sale, at)) return;
+    say(`marhaba: sale ${sale} is ${at ? 'off' : 'on after all'}: ${why}`);
+    tell(hooks.marhaba);
+  }
+
+  /** The sales to come that Marhaba's join page announces (marhaba.ts readCards), and those it leaves out (mhoff.ts). One that is new, or on
+   *  another day than the one known, has all its pages read at once, its lists too: they tell which cars it sells. */
   function cardsSeen(html: string): void {
     const cards = readCards(html);
+    for (const c of cards) mhOff(c.id, null, 'its join page announces it');
+    const rooms = readRooms(html);
+    if (rooms && !rooms.to && !rooms.open.length) {
+      const sales = store.mhSales();
+      const turns = store.mhTurns();
+      const went = (id: number) => {
+        const startsAt = sales.find((s) => s.id === id)?.startsAt;
+        return (!!startsAt && store.mhWent(id, dubaiDay(new Date(startsAt)))) || !!turns.get(id)?.waiting.length;
+      };
+      const { seen, off } = leftOut(sales, cards, mhCards, { went, noPage: (id) => mhTold.get(id) === NO_PAGE }, Date.now());
+      mhCards = seen;
+      store.setMeta(MH_CARDS, JSON.stringify(seen));
+      for (const id of off) mhOff(id, nowIso(), 'its join page does not announce it any more, and its room has not opened');
+    }
     const says = cards.map((c) => `sale ${c.id} on ${c.startsAt?.slice(0, 16) ?? 'a day it does not say'}`).join('; ') || 'none';
     if (says !== mhCardsSaid) {
       say(`marhaba: the sales to come its join page announces: ${says}`);
@@ -582,6 +607,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
           mhRoomsAt = now + again;
           return;
         }
+        for (const r of open) if (r.sale !== null) mhOff(r.sale, null, 'its room is open');
         // The place of a sale whose own page gives none.
         if (open.filter((r) => r.sale !== null && r.place !== null && store.saveMhPlace(r.sale, r.place)).length) tell(hooks.marhaba);
         const which = (r: MhRoom) => (r.sale === null ? `…${r.room.slice(-4)}` : `of sale ${r.sale}`);

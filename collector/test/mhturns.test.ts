@@ -88,7 +88,7 @@ test('the pages where cars waited are looked at again between two whole readings
   assert.deepEqual(due('15:30', { its: { turned: false } }), [], 'that word was not seen to follow the turns');
   assert.deepEqual([due('16:39'), due('16:40')], [[1874], []], 'nothing has moved for an hour and a half');
   assert.deepEqual([due('15:30', { ends: [[1874, day('15:20')]] }), due('15:30', { ends: [[1874, day('23:00')]] })], [[], [1874]], 'over; or put off');
-  assert.deepEqual(due('15:30', { sale: { abroad: true } }), []);
+  assert.deepEqual([due('15:30', { sale: { abroad: true } }), due('15:30', { sale: { off: day('15:00') } })], [[], []]);
   assert.deepEqual(due('15:30', { sale: { startsAt: day('15:45') } }), [], 'not begun');
   assert.deepEqual([stillOn(undefined, at('15:30')), stillOn(turns(), at('15:10') + STILL_MS - 1), stillOn(turns(), at('15:10') + STILL_MS)], [false, true, false]);
 });

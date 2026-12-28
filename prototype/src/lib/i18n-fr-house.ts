@@ -57,6 +57,7 @@ export const FR_H: Record<HKey, string> = {
   'h.list': 'Voir leurs voitures',
   'h.listOn': 'Voir les voitures sur le site : {house}',
   'h.now': 'En cours',
+  'h.shut': 'Pas encore ouverte',
   'h.over': 'Vente terminée',
   'h.runsOn': 'Fin prévue passée',
   'h.mayEnd': 'Peut-être terminée',

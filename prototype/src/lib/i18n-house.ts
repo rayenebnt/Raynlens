@@ -63,6 +63,7 @@ export const EN_H = {
   'h.listOn': 'See the cars of {house} on its site',
   // a car of a live sale
   'h.now': 'Selling now',
+  'h.shut': 'Not open yet',
   'h.over': 'Sale over',
   'h.runsOn': 'Past its planned end',
   'h.mayEnd': 'May be over',

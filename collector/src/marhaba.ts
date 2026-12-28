@@ -100,6 +100,9 @@ export interface MhSale {
   runs: Record<string, { run: number | null; yard: string | null }>;
   /** Held in Oman, its prices in rials: Raynlens leaves it aside. Null when nothing says where. */
   abroad?: boolean | null;
+  /** UTC: since when Marhaba has taken it off (mhoff.ts); null, or none, when it has not. It is not held: its cars are on sale nowhere until
+   *  they are put in another one. */
+  off?: string | null;
 }
 
 export interface MhCar {
@@ -422,10 +425,14 @@ function keepSale(store: Store, sale: MhSale, before: MhSaleKept | undefined, at
   // Its day has passed, and it has another one.
   const held = news && was !== null && Date.parse(before!.startsAt!) <= Date.parse(at) && store.mhDayMoved(sale.id, was, heldAs(sale.id, was));
   store.saveMhSale(sale, at);
+  // It was off: it is held on that day.
+  if (news && before?.off) store.saveMhOff(sale.id, null);
   if (news) say(`marhaba: sale ${sale.id} is on ${is} (${sale.startsAt!.slice(11, 16)} UTC, ${sale.total ?? '?'} cars)${was === null ? '' : `, no more on ${was}, ${held ? 'when it was held' : 'when it was not held'}`}`);
   return news;
 }
 
+/** What is said of a sale whose page does not exist, or not any more. */
+export const NO_PAGE = 'it has none';
 /** What the page of a sale shows, in a few words, for the log: its day as written, how many cars, its titles. */
 function saleSays(html: string): string {
   const [words, data] = [wordsOf(html), dataOf(html)];
@@ -630,7 +637,7 @@ export interface MhOptions {
   onTurns?: (sale: number, says: 'over' | 'on', since: string) => void;
   /** Filled with the page of the lists each car stands on, by their last whole reading (stillWaiting). */
   where?: Map<number, number>;
-  /** What the log last said of the page of each sale that gives no day to come. */
+  /** What the page of each sale last showed, for the log, when it gave no day to come; NO_PAGE when it was gone. */
   told?: Map<number, string>;
   say?: (msg: string) => void;
   stopping?: () => boolean;
@@ -647,7 +654,7 @@ export const dubaiDay = (d: Date) => new Date(d.getTime() + 4 * 3_600_000).toISO
  */
 export function listsDue(
   last: string | null,
-  sales: Pick<MhSale, 'id' | 'startsAt' | 'endsAt' | 'abroad'>[],
+  sales: Pick<MhSale, 'id' | 'startsAt' | 'endsAt' | 'abroad' | 'off'>[],
   now: number,
   everyMs = Number.POSITIVE_INFINITY,
   { turns, ends }: { turns?: Map<number, MhTurns>; ends?: Map<number, string> } = {},
@@ -655,7 +662,7 @@ export function listsDue(
   const read = last ? Date.parse(last) : 0;
   if (now - read >= everyMs) return true;
   return sales.some((s) => {
-    if (!s.startsAt || s.abroad) return false;
+    if (!s.startsAt || s.abroad || s.off) return false;
     const starts = Date.parse(s.startsAt);
     if (now < starts) return now >= starts - BEFORE_MS && read < starts - BEFORE_MS;
     const seen = turns?.get(s.id);
@@ -779,7 +786,7 @@ function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull
   const known = store.mhKnown();
   const byDay = new Map<string, MhSale[]>();
   for (const s of sales.values()) {
-    if (!s.startsAt) continue;
+    if (!s.startsAt || s.off) continue;
     const day = dubaiDay(new Date(s.startsAt));
     byDay.set(day, [...(byDay.get(day) ?? []), s]);
   }
@@ -836,7 +843,8 @@ function followTurns(store: Store, { cars, holes }: MhLists, at: string, o: MhOp
     const its = cars.filter((l) => {
       if (l.saleDay !== day || l.abroad) return false;
       const k = known.get(l.id);
-      return k?.saleDay !== day || k.saleId === null || k.saleId === s.id;
+      // One that is off has none but those known to be in it: the others are another's.
+      return k?.saleDay === day && k.saleId !== null ? k.saleId === s.id : !s.off;
     });
     const states = new Map<string, number>();
     for (const l of its) states.set(l.state, (states.get(l.state) ?? 0) + 1);
@@ -847,6 +855,10 @@ function followTurns(store: Store, { cars, holes }: MhLists, at: string, o: MhOp
     const read = turnsAfter(was, s, [...its, ...hidden], at);
     if (!read) continue;
     store.saveMhTurns(read.turns);
+    if (read.turns.waiting.length && store.saveMhOff(s.id, null)) {
+      o.say?.(`marhaba: sale ${s.id} is on after all: its cars wait for their turn`);
+      o.onFiled?.();
+    }
     if (read.says) o.onTurns?.(s.id, read.says, read.since);
   }
 }
@@ -971,8 +983,9 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     salesRead.add(id);
     const page = await getText(`${MH_BASE}/auctions/live/${id}`);
     const read = page.data ? readSale(id, page.data) : null;
-    if (!read?.startsAt || Date.parse(read.startsAt) <= now().getTime()) {
-      const says = page.data ? saleSays(page.data) : `gone (${page.status})`;
+    if (read?.startsAt && Date.parse(read.startsAt) > now().getTime()) o.told?.delete(id);
+    else {
+      const says = page.data ? saleSays(page.data) : NO_PAGE;
       if (o.told?.get(id) !== says) say(`marhaba: the page of sale ${id} gives no day to come: ${says}`);
       o.told?.set(id, says);
     }
@@ -993,7 +1006,7 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
    *  one, as most of them say. */
   const datedByCars = () => {
     const t = now().getTime();
-    const days = new Set(store.mhSales().map(dayOf));
+    const days = new Set(store.mhSales().flatMap((s) => (s.off ? [] : [dayOf(s)])));
     const starts = new Map<number, Map<string, number>>();
     for (const k of store.mhKnown().values()) {
       const at = k.gone || k.sold || k.listed || !k.saleId || !k.saleTime ? null : dubaiAt(k.saleDay, k.saleTime);
@@ -1088,7 +1101,7 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
   const sales = new Map(store.mhSales().map((x) => [x.id, x]));
   /** When a day's first sale begins; for a day without a sale read, midnight in Dubai, so that it counts as begun all day. */
   const dayStart = (day: string): number => {
-    const starts = [...sales.values()].flatMap((x) => (x.startsAt && dubaiDay(new Date(x.startsAt)) === day ? [Date.parse(x.startsAt)] : []));
+    const starts = [...sales.values()].flatMap((x) => (x.startsAt && !x.off && dubaiDay(new Date(x.startsAt)) === day ? [Date.parse(x.startsAt)] : []));
     return starts.length ? Math.min(...starts) : Date.parse(dubaiAt(day, '00:00') ?? '');
   };
   /** The lists say something newer of the car's sale than its page, or than what put it in its sale. */
