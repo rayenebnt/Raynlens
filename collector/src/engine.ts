@@ -36,6 +36,7 @@ import {
 } from './marhaba.ts';
 import { leftOut, NOTHING_SEEN, type CardsSeen } from './mhoff.ts';
 import { namesIn, readRooms, sinceNone, type MhRoom } from './mhrooms.ts';
+import { plainCode, weekFiles, weekWords } from './mhweek.ts';
 import type { MhCard, MhOnCalendar, MhOnPage, MhPull } from './marhaba.ts';
 import { turnsDue } from './mhturns.ts';
 import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
@@ -193,6 +194,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let mhCalendarAt = 0;
   let mhCalendar: { at: number; sales: MhOnCalendar[] } | null = null;
   let mhCalendarSaid = '';
+  let mhWeekSeen = '';
   /** What the sales to come lacked here last time, as the log said it; and what the site leaves out at the other houses, being no car. */
   let mhLacksSaid = '';
   let noCarsSaid = '';
@@ -638,6 +640,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         const lacks = [...mhLacks(store, Date.now()), ...mhNoCars(store, Date.now())].join(' // ');
         if (lacks && lacks !== mhLacksSaid) say(`marhaba: ${lacks}`);
         mhLacksSaid = lacks;
+        await weekSeen(html);
       } catch (err) {
         mhFailed(err);
       } finally {
@@ -645,6 +648,24 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       }
     })();
     return mhCalendarTask;
+  }
+
+  /** Looks once at how the code of its calendar writes the sales it holds every week (mhweek.ts). */
+  async function weekSeen(html: string): Promise<void> {
+    const files = weekFiles(html);
+    if (files.join() === mhWeekSeen) return;
+    mhWeekSeen = files.join();
+    say(`marhaba: week: ${files.length} files · in the page itself ${(html.match(/Jump to today/g) ?? []).length} / ${(html.match(/\d:\d\d PM/g) ?? []).length}`);
+    for (const [i, file] of files.entries()) {
+      if (stopping) return;
+      const code = (await getText(file).catch((err: Error) => ({ data: null, status: err.message }))).data ?? '';
+      const parts = i === 0 ? [code.slice(0, 60_000)] : weekWords(code);
+      say(`marhaba: week: file ${i} ${file.split('/').at(-1)} · ${code.length} characters · ${parts.length} parts`);
+      for (const [n, part] of parts.entries()) {
+        const text = plainCode(part);
+        for (let k = 0; k < text.length; k += 1_800) say(`marhaba: week: ${i}.${n}.${k / 1_800} ${text.slice(k, k + 1_800)}`);
+      }
+    }
   }
 
   /** Reads that page when nothing else has for a while. */
