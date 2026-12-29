@@ -2,10 +2,13 @@ import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'rea
 import { cx, useApp } from '../lib/app';
 import { CARS } from '../lib/data';
 import { apiBase } from '../lib/snapshot';
-import { calendarSales, noonOf } from '../lib/sales';
+import { calendarSales, carsOfSale, hallsOn, noonOf } from '../lib/sales';
 import { save } from '../lib/saved';
 import { teamCode } from '../lib/team';
+import { useEvery } from '../lib/time';
 import { Icon } from '../components/bits';
+import { JoinHall } from '../components/JoinHall';
+import { AD_CARS } from '../extension/ads';
 import { AQ_CALENDAR, AQ_CARS } from '../extension/aq';
 import { CP_CARS } from '../extension/cp';
 import { devCodeOf } from '../extension/keep';
@@ -13,9 +16,9 @@ import { PL_CARS } from '../extension/pl';
 import { COPY_KEY } from '../extension/remembered';
 import { LEFT_KEY, PAGE_SAYS, PHONE_SCRIPT, PHONE_VERSION, SCRIPT_MARK, SCRIPT_SAYS } from '../phone/version';
 
-// Raynlens on an iPhone, for the team alone, with its code: how to install the script that sends the site the cars of the lists opened in
-// Safari (../phone), whether it is at work here, and those lists. The code is typed here, never on a house's page: the script takes it from
-// this browser's storage.
+// Raynlens on an iPhone, for the team alone, with its code: how to install the script that sends the site what is opened in Safari (../phone),
+// whether it is at work here, and what there is to open: the live sales, the lists of cars, the ads. The code is typed here, never on a
+// house's page: the script takes it from this browser's storage.
 
 const APP = 'https://apps.apple.com/app/userscripts/id1463298887';
 const onPhone = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -42,7 +45,9 @@ export function PhonePage() {
         {dev.code ? (
           <>
             <Script />
+            <Live />
             <Lists />
+            <Ads />
             <button type="button" className="btn btn--text" onClick={dev.close}>
               {t('dv.leave')}
             </button>
@@ -229,7 +234,7 @@ function Script() {
       </li>
       <li>
         <p>{t('ip.s4')}</p>
-        <Taps />
+        <Taps again={version !== null} />
         {tried && !version && <p className="iph__again">{t('ip.notYet')}</p>}
       </li>
       <li>
@@ -245,7 +250,14 @@ function Script() {
           {!old && <Icon name="check" size={20} />}
           {t(old ? 'ip.old' : 'ip.ready')}
         </h2>
-        {old ? <ol className="iph__steps">{steps}</ol> : <p className="alcard__sub">{t('ip.version', { v: version })}</p>}
+        {old ? (
+          <ol className="iph__steps">{steps}</ol>
+        ) : (
+          <>
+            <p className="alcard__sub">{t('ip.version', { v: version })}</p>
+            <p className="alcard__sub">{t('ip.bar')}</p>
+          </>
+        )}
       </section>
     );
   }
@@ -283,8 +295,8 @@ function Script() {
   );
 }
 
-/** What to tap on the script's page, one after the other, each as it looks there: the app is in English alone. */
-function Taps() {
+/** What to tap on the script's page, one after the other, each as it looks there: the app is in English alone. `again`: over an older one. */
+function Taps({ again }: { again: boolean }) {
   const { t } = useApp();
   return (
     <ol className="iph__taps">
@@ -299,7 +311,7 @@ function Taps() {
       </li>
       <li>
         <b className="is-band" dir="ltr">
-          Tap to install
+          {again ? 'Tap to re-install' : 'Tap to install'}
         </b>
         <span>{t('ip.tapBand')}</span>
       </li>
@@ -308,6 +320,46 @@ function Taps() {
         <span>{t('ip.tapLast')}</span>
       </li>
     </ol>
+  );
+}
+
+// ---------------------------------------------------------------- the live sales
+
+/** Those a browser of the team's is needed for: Marhaba's, the server follows by itself. */
+const FOLLOWED = ['aq', 'cp'] as const;
+
+function Live() {
+  const { t, f } = useApp();
+  const now = useEvery(15_000);
+  const coming = calendarSales(now);
+  return (
+    <section className="alcard" aria-labelledby="phone-live">
+      <div>
+        <h2 className="alcard__t" id="phone-live">
+          {t('ip.lives')}
+        </h2>
+        <p className="alcard__sub">{t('ip.livesD')}</p>
+      </div>
+      {FOLLOWED.map((house) => {
+        const sales = coming.filter((s) => s.house === house && s.hall);
+        const on = sales.find((s) => hallsOn(s, now).length > 0);
+        const next = sales[0];
+        return (
+          <div className="iph__house" key={house}>
+            <h3>{t(`h.${house}`)}</h3>
+            {on ? (
+              hallsOn(on, now).map((h) => <JoinHall key={h.id} house={house} sale={h.id} cars={carsOfSale(on)} main />)
+            ) : (
+              <p>{next ? t('ip.nextLive', { day: f.day(noonOf(next.id)), time: f.time(next.first) }) : t('ip.noSale')}</p>
+            )}
+          </div>
+        );
+      })}
+      <div className="iph__house">
+        <h3>{t('h.mh')}</h3>
+        <p>{t('ip.mhAlone')}</p>
+      </div>
+    </section>
   );
 }
 
@@ -358,7 +410,26 @@ function Lists() {
   );
 }
 
-function House({ name, at, children }: { name: string; at: string; children: ReactNode }) {
+// ---------------------------------------------------------------- the ads
+
+function Ads() {
+  const { t } = useApp();
+  return (
+    <section className="alcard" aria-labelledby="phone-ads">
+      <div>
+        <h2 className="alcard__t" id="phone-ads">
+          {t('ip.adsT')}
+        </h2>
+        <p className="alcard__sub">{t('ip.adsD')}</p>
+      </div>
+      <House name="dubizzle" at={AD_CARS.dubizzle} />
+      <House name="YallaMotor" at={AD_CARS.yallamotor} />
+      <p className="alcard__sub">{t('ip.adsApp')}</p>
+    </section>
+  );
+}
+
+function House({ name, at, children }: { name: string; at: string; children?: ReactNode }) {
   const { t } = useApp();
   return (
     <div className="iph__house">

@@ -86,6 +86,8 @@
   font-size: calc(13 * var(--u));
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+  /* One line for each lane of a sale. */
+  white-space: pre-line;
 }
 
 .bar button,

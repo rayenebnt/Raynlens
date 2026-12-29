@@ -9,7 +9,8 @@
 // script tells when the page is read, and when the site did not give it.
 
 import css from './ads-page.css?inline';
-import { adKey, adPageOf, adSiteOf, dubizzleAds, exportOnly, ldOf, yallaAds, type AdSeen, type AdsPage, type AdsTaken, type DzCard } from './ads';
+import { adKey, adSiteOf, type AdSeen, type AdsPage, type AdsTaken } from './ads';
+import { adsNow, emptyNow, hereNow, noSuchPage, SETTLE_MS, turnedDown } from './ads-read';
 import { ADS_OFF_KEY, devIn, readDev, readLang } from './keep';
 import { isMessage, type Message } from './messages';
 import { alive, OWNER, shadowOf, token } from './own';
@@ -21,67 +22,6 @@ import { MARK_SVG } from '../lib/glyphs';
 import { EXTENSION_SERVER } from '../lib/snapshot';
 
 const SITE = adSiteOf(location.href);
-
-// ---------------------------------------------------------------- reading the page
-
-const textOf = (root: ParentNode, id: string) => root.querySelector(`[data-testid="${id}"]`)?.textContent ?? null;
-
-/** A card of one of dubizzle's lists: a link to the ad, in one piece. */
-const cardOf = (a: HTMLAnchorElement): DzCard => ({
-  href: a.href,
-  price: textOf(a, 'listing-price'),
-  year: textOf(a, 'listing-year'),
-  km: textOf(a, 'listing-kms'),
-  trim: textOf(a, 'heading-text-3'),
-  specs: textOf(a, 'listing-regional specs'),
-  steering: textOf(a, 'listing-steering side'),
-  fuel: null,
-  abroad: a.querySelector('[data-testid="export-only-badge"]') !== null,
-});
-
-/** The sheet of a car's page there. The cars like it, further down, are left to their own pages. */
-const sheetNow = (): DzCard => ({
-  href: location.href,
-  price: textOf(document, 'listing-price'),
-  year: textOf(document, 'listing-year-value'),
-  km: textOf(document, 'listing-kilometers-value'),
-  trim: textOf(document, 'overview-motors_trim-value'),
-  specs: textOf(document, 'listing-regional_specs-value'),
-  steering: textOf(document, 'listing-steering_side-value'),
-  fuel: textOf(document, 'overview-fuel_type-value'),
-  abroad: exportOnly(textOf(document, 'overview-target_market-value')),
-});
-
-/** Where the visitor is; a page may write its scroll after the #. */
-const hereNow = () => location.href.split('#')[0]!;
-
-/** How the site answered for the page it came with: refused, too often asked, or out of order; or it has no such page. */
-const CAME = hereNow();
-const { responseStatus: status = 0 } = (performance.getEntriesByType('navigation')[0] ?? {}) as Partial<PerformanceNavigationTiming>;
-const turnedDown = status === 401 || status === 403 || status === 429 || status >= 500;
-const noSuchPage = status === 404 || status === 410;
-/** The site did not give its page: it refuses it, or asks for a check first. Its own pages of used cars all lead to others. */
-const refused = () => turnedDown || (!noSuchPage && adPageOf(url) !== 'other' && !document.querySelector('a[href*="/used-cars"]'));
-
-/** The page says in large that it is not there, whatever its answer was; the browser that translates it leaves the number. */
-function says404(): boolean {
-  const texts = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  while (texts.nextNode()) {
-    const { data, parentElement: of } = texts.currentNode as Text;
-    if (/^\s*404\s*$/.test(data) && of && parseFloat(getComputedStyle(of).fontSize) >= 40) return true;
-  }
-  return false;
-}
-
-function adsNow(): AdSeen[] {
-  const kind = adPageOf(location.href);
-  if (kind === 'other') return [];
-  const ld = ldOf([...document.querySelectorAll('script[type="application/ld+json"]')].map((s) => s.textContent ?? ''));
-  if (SITE === 'yallamotor') return yallaAds(ld);
-  if (kind === 'car') return dubizzleAds([sheetNow()], ld, true);
-  const cards = [...document.querySelectorAll<HTMLAnchorElement>('a[href][data-testid^="listing-"]')].filter((a) => /^listing-\d+$/.test(a.dataset.testid ?? ''));
-  return dubizzleAds(cards.map(cardOf), ld);
-}
 
 // ---------------------------------------------------------------- telling the server
 
@@ -158,9 +98,6 @@ async function note(n: number) {
 
 // ---------------------------------------------------------------- following the page
 
-/** A page that has just come may not show its cars yet: it is said to hold none after this long. */
-const SETTLE_MS = 3_000;
-
 let page: AdsPage | null = null;
 let sent = '';
 /** The page last looked at, and since when. */
@@ -188,11 +125,7 @@ function look() {
   const resting = Date.now() < restUntil;
   // The page whole, for the server to count its ads; those it has not at the front.
   if (ads.length && !done && !telling && !resting) void tell([...untold, ...ads.filter(isTold)].slice(0, MOST));
-  const settled = Date.now() - since >= SETTLE_MS || turnedDown || adPageOf(url) === 'other';
-  // Its answer says it at once; what the page shows, once it is there.
-  const missing = () => adPageOf(url) !== 'other' && ((noSuchPage && url === CAME) || (settled && !turnedDown && says404()));
-  const empty = () => (missing() ? 'missing' : !settled ? 'reading' : refused() ? 'refused' : 'none');
-  page = pageNow(off ? 'off' : done ? 'done' : ads.length ? (resting ? 'down' : 'reading') : empty());
+  page = pageNow(off ? 'off' : done ? 'done' : ads.length ? (resting ? 'down' : 'reading') : emptyNow(url, since));
   const now = JSON.stringify(page);
   if (now === sent) return;
   sent = now;

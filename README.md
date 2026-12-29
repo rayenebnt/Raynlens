@@ -48,7 +48,7 @@ Les écrans :
 | 13. Premiers pas, juste après l'inscription : choisir son analyse gratuite, être prévenu des nouvelles ventes | `#welcome` en compte gratuit | `src/screens/Welcome.tsx` |
 | 14. Les messages envoyés (page de maquette, hors produit) : notifications de l'appli, WhatsApp, e-mails | `#messages` | `src/screens/Messages.tsx` |
 | 15. L'extension Chrome : ce qu'elle montre sur Emirates Auction, et le bouton pour l'ajouter (Pro et Marchand) | `#extension` | `src/screens/Extension.tsx` |
-| 16. Raynlens sur iPhone, pour l'équipe : le code développeur, l'installation dans Safari et les listes à ouvrir (voir « Sur iPhone, sans ordinateur ») | `#iphone` | `src/screens/Phone.tsx` |
+| 16. Raynlens sur iPhone, pour l'équipe : le code développeur, l'installation dans Safari, puis ce qu'il y a à ouvrir : ventes en direct, listes de voitures, annonces (voir « Sur iPhone, sans ordinateur ») | `#iphone` | `src/screens/Phone.tsx` |
 
 Une voiture de la vente sert d'exemple : son analyse reste ouverte à tous, comme sur l'accueil (`sampleOf`, dans `src/lib/car.ts`).
 
@@ -354,7 +354,8 @@ Avec le serveur Raynlens, `RAYNLENS_SERVER=https://… npm run build:ext` constr
 Le code :
 
 - `content.ts` et `content.css` : ce qui est ajouté sur les pages des maisons, dans des « shadow roots » (`own.ts`) pour que les styles du site et ceux de Raynlens ne se mélangent pas.
-- `ads-page.ts` et `ads-page.css` : les pages de dubizzle et de YallaMotor ; `ads.ts` : ce que disent leurs annonces, sans rien du navigateur (testé dans `server/test/ad-pages.test.ts`).
+- `mh-room.ts`, `aq-room.ts` et `cp-room.ts` : la vente en direct de Marhaba, d'Al Qaryah et de Copart, lue dans sa page.
+- `ads-page.ts` et `ads-page.css` : les pages de dubizzle et de YallaMotor ; `ads-read.ts` : leurs annonces, lues dans la page ; `ads.ts` : ce que disent ces annonces, sans rien du navigateur (testé dans `server/test/ad-pages.test.ts`).
 - `gatherer.ts` : le bouton qui récupère leurs annonces (onglets, minuterie) ; `gather.ts` : quelle page ouvrir ensuite et quand s'arrêter, sans rien du navigateur (testé dans `server/test/gather.test.ts`).
 - `background.ts` : charge les données (du serveur, ou celles de l'extension), met le score sur l'icône, ouvre le panneau.
 - `dev.ts` : le code de l'équipe, demandé au serveur, gardé dans le navigateur et joint à ce qui nourrit le site.
@@ -366,16 +367,25 @@ Le code :
 
 ## Sur iPhone, sans ordinateur
 
-L'extension ne s'installe pas sur un iPhone. Le dossier [`prototype/src/phone/`](prototype/src/phone) contient ce qui la remplace pour nourrir le site : un script pour Safari, que fait marcher « Userscripts », une app gratuite de l'App Store. Il est réservé à l'équipe : sans le code développeur, il n'envoie rien. La page `#iphone` du site (iOS 16.4 ou plus récent) demande ce code, montre l'installation étape par étape, dit si le script y est (« Prêt sur cet iPhone ») ou s'il en existe un plus récent, et donne les listes à ouvrir, avec les ventes à venir qui n'ont encore aucune voiture sur le site.
+L'extension ne s'installe pas sur un iPhone. Le dossier [`prototype/src/phone/`](prototype/src/phone) contient ce qui la remplace pour nourrir le site : un script pour Safari, que fait marcher « Userscripts », une app gratuite de l'App Store. Il est réservé à l'équipe : sans le code développeur, il n'envoie rien. La page `#iphone` du site (iOS 16.4 ou plus récent) demande ce code, montre l'installation étape par étape, dit si le script y est (« Prêt sur cet iPhone ») ou s'il en existe un plus récent, et donne ce qu'il y a à ouvrir : la vente en direct, ou l'heure de la prochaine ; les listes de voitures, avec les ventes à venir qui n'en ont encore aucune sur le site ; dubizzle et YallaMotor.
 
-Ce qu'il fait, sur les pages d'**Al Qaryah**, de **PLC Auction** et de **Copart** ouvertes à la main :
+**Les voitures** (`house.ts`), sur les pages d'**Al Qaryah**, de **PLC Auction** et de **Copart** ouvertes à la main :
 
 - il lit les voitures de la page comme l'extension (`extension/look.ts`, partagé) et les envoie au site : les nouvelles tout de suite, un changement toutes les 3 à 5 secondes au plus ;
 - il envoie les photos qui manquent. Chez Copart et PLC Auction, une petite copie, une à la fois (`pictures.ts`, `extension/copy.ts`), avec une pause d'une demi-heure au premier refus. Chez Al Qaryah, dont la page ne charge une photo qu'à l'écran, « Ajouter les photos » fait défiler la liste jusqu'au bout, ou jusqu'à « Arrêter » ;
 - il lit le calendrier d'Al Qaryah ;
 - une barre au bas de la page (`bar.ts`) dit où il en est : « 60 voitures sur le site », « 20 lots lus sur 60 », pourquoi une voiture n'est pas reprise, ce qui n'a pas marché. Sa croix la range jusqu'à la page suivante.
 
-Ses limites : Safari arrête une page quand l'écran s'éteint ou qu'on en sort ; les ventes en direct et les annonces de dubizzle et de YallaMotor restent à l'extension. Il ne clique sur rien, n'ouvre aucune page de lui-même, et ne lit rien de ce qui appartient au visiteur.
+**Les ventes en direct** (`live.ts`), dans la salle d'Al Qaryah, celle de Marhaba et les ventes de Copart, tant que la page reste affichée :
+
+- il dit au site la voiture qui passe, l'enchère, le feu, les voitures suivantes, la pause et la fin, comme l'extension (`extension/hall.ts`, partagé) : à chaque changement, sinon toutes les 25 secondes ;
+- la barre donne le numéro et l'enchère de chaque voie. « Garder l'écran allumé » (`awake.ts`) demande un appui : Safari ne l'accepte pas autrement, et le reprend dès qu'on sort de la page. Le prochain appui, n'importe où dans la page, le redemande ;
+- chez Copart, la vente est dans un cadre d'une autre adresse (`g2auction.copartmea.com`) : le script y tourne aussi, et la page autour dit ce qu'il voit. S'il n'y a pas droit, la barre demande d'autoriser tous les sites web ;
+- une vente que le site n'a pas encore, une vente hors des Émirats, une page traduite : la barre le dit.
+
+**Les annonces** (`ads.ts`), sur dubizzle et YallaMotor : il lit celles de la page ouverte, comme l'extension (`extension/ads-read.ts`, partagé), puis la barre propose la page la plus utile au site. « Page suivante » l'ouvre dans le même onglet, au plus tôt 30 secondes après la précédente chez dubizzle, 8 chez YallaMotor. Au premier refus, le site est laissé en repos six heures.
+
+Ses limites : Safari arrête une page quand l'écran s'éteint ou qu'on en sort. Le script n'ouvre aucune page de lui-même, ne clique sur rien et ne lit rien de ce qui appartient au visiteur.
 
 **Le code** se tape sur le site Raynlens, jamais sur la page d'une maison. Le script le prend dans la mémoire de cette page, le range dans la sienne, que les pages ne peuvent pas lire, et le rend au site quand Safari l'a effacé (au bout d'une semaine sans visite). Un code que le site ne prend plus est oublié, sur la parole du site seulement : un réseau Wi-Fi qui bloque une demande ne le fait pas perdre.
 

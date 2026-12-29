@@ -28,9 +28,11 @@ declare const GM: {
 };
 
 /** What the script keeps, from one page and one site to the next: the team's code (`dev`), the last one the server refused (`gone`), the
- *  language of the Raynlens site (`lang`), the lots read of each of Copart's lists (`lists`: ../extension/cp.ts CpLists), and until when each
- *  house's photo server is left alone (`pause`). */
-export type Kept = 'dev' | 'gone' | 'lang' | 'lists' | 'pause';
+ *  language of the Raynlens site (`lang`), the lots read of each of Copart's lists (`lists`: ../extension/cp.ts CpLists), until when each
+ *  house's photo server is left alone (`pause`), and what Copart's live page has to say (`frame`: live.ts). Of dubizzle and YallaMotor (ads.ts):
+ *  the pages opened lately, the one just asked for, until when each is left alone and how far apart its pages come since
+ *  (../extension/gather.ts). None of it is ever sent. */
+export type Kept = 'dev' | 'gone' | 'lang' | 'lists' | 'pause' | 'frame' | 'opened' | 'asked' | 'rests' | 'paces';
 export const kept = async (name: Kept): Promise<unknown> => GM.getValue(name, null);
 export const keep = async (name: Kept, value: unknown): Promise<void> => void (await GM.setValue(name, value));
 export const drop = async (name: Kept): Promise<void> => void (await GM.deleteValue(name));
@@ -51,12 +53,15 @@ function photoIn(v: unknown): Blob | null {
 }
 
 /** Asks an address, with `data` to send if there are any; null when no answer comes. */
-export function ask(url: string, { data, headers = {}, photo = false }: { data?: string | Blob; headers?: Record<string, string>; photo?: boolean } = {}): Promise<Said | null> {
+export function ask(
+  url: string,
+  { data, headers = {}, photo = false, timeout = TIMEOUT_MS }: { data?: string | Blob; headers?: Record<string, string>; photo?: boolean; timeout?: number } = {},
+): Promise<Said | null> {
   return new Promise((done) => {
     const none = () => done(null);
     const got = (a: Answer) => done(a.status ? { status: a.status, text: photo ? '' : String(a.responseText ?? a.response ?? ''), photo: photo ? photoIn(a.response) : null } : null);
     // Should the app say nothing of it at all.
-    setTimeout(none, TIMEOUT_MS + 5_000);
+    setTimeout(none, timeout + 5_000);
     try {
       const sent = GM.xmlHttpRequest({
         method: data === undefined ? 'GET' : 'POST',
@@ -64,7 +69,7 @@ export function ask(url: string, { data, headers = {}, photo = false }: { data?:
         headers,
         ...(data === undefined ? {} : { data }),
         ...(photo ? { responseType: 'arraybuffer' as const } : {}),
-        timeout: TIMEOUT_MS,
+        timeout,
         anonymous: true,
         onload: got,
         onerror: none,

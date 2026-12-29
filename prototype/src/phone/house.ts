@@ -1,27 +1,32 @@
-// The iPhone's script on a page of Al Qaryah, PLC Auction or Copart. The cars the page shows are read as the extension reads them
+// The iPhone's script on a page of Al Qaryah, PLC Auction, Copart or Marhaba. The cars the page shows are read as the extension reads them
 // (../extension/look.ts) and sent to the Raynlens site with the team's code: those new to it, and those that changed; then the photos it lacks
-// (pictures.ts). The bar (bar.ts) says how it goes. As in the extension, nothing is clicked nor opened in the reader's place, and nothing of
-// the reader's own is read nor sent.
+// (pictures.ts). In the live room of a sale, what happens on its blocks goes too (live.ts). At Marhaba, it is that alone: the server reads the
+// cars there by itself. The bar (bar.ts) says how it goes. As in the extension, nothing is clicked nor opened in the reader's place, and
+// nothing of the reader's own is read nor sent.
 
-import { isAqCalendar, isAqList, isAqRoom, isAqUrl, MOST_CARS } from '../extension/aq';
+import { AQ_CARS, aqRoomOf, isAqCalendar, isAqList, isAqRoom, isAqUrl, MOST_CARS } from '../extension/aq';
 import { readAqCalendar } from '../extension/aq-calendar';
 import { roomsIn } from '../extension/aq-days';
+import { hasAqRoom, isAqTranslated, readAqRooms, readAqSheets } from '../extension/aq-room';
 import { cardsOf, groupsOf, isSettled, passStrip } from '../extension/aq-strip';
 import type { PhotoHouse } from '../extension/copy';
-import { CP_MOST, cpListOf, cpListsOf, isCpPhoto, withCpList, type CpLists } from '../extension/cp';
-import { devCodeOf } from '../extension/keep';
+import { CP_CARS, CP_FRAME, CP_MOST, cpListOf, cpListsOf, isCpJoin, isCpLive, isCpPhoto, withCpList, type CpLists } from '../extension/cp';
+import { readCpCars, readCpLive, type CpLiveCar } from '../extension/cp-room';
 import { aqData, aqLooks, cpLooks, plLooks } from '../extension/look';
+import { isMhRoom, isMhUrl, mhRoomOf } from '../extension/mh';
+import { isMhTranslated, mhEndSaid, mhRooms } from '../extension/mh-room';
 import { isPlPhoto, isPlUrl, PL_MOST, plRef } from '../extension/pl';
-import { browserLang, LANGS, type Lang } from '../lib/lang';
 import { REPAIRS_PARAM } from '../lib/repair-ops';
-import { awake } from './awake';
-import { createBar, type Says } from './bar';
-import { ask, drop, keep, kept } from './gm';
+import { awake, isAwake, onAwake } from './awake';
+import { createBar } from './bar';
+import { keep, kept } from './gm';
+import { follow, frameSaid, keepOn, leaveWord, lightAgain, withScreen, type FrameSaid, type Live, type LiveSays } from './live';
 import { sendPhoto, type Went } from './pictures';
+import { code, gone, isLong, letGo, out, readCode, restNow, team, tell } from './tell';
 import { PHONE_VERSION, SITE } from './version';
-import { sayIn, type Say } from './words';
+import { words, type Words } from './words';
 
-type House = 'aq' | 'pl' | 'cp';
+type House = 'aq' | 'pl' | 'cp' | 'mh';
 
 /** A car as the page shows it. */
 interface Car {
@@ -43,6 +48,8 @@ interface Page {
   total: number | null;
   foot: Element | null;
   unread: boolean;
+  /** The live sale it shows. */
+  live: Live | null;
 }
 
 /** What the site said of a car. */
@@ -63,8 +70,6 @@ interface Answer {
   /** Al Qaryah's: those it has a photo of. The other two houses': those it wants one of. */
   photos?: number[];
   wants?: number[];
-  /** Why it took nothing. */
-  error?: string;
 }
 
 /** As many cars as the server takes at once. */
@@ -72,11 +77,18 @@ const AT_ONCE = 150;
 /** The page is looked at a moment after it opened, then after each change, no more often than this. */
 const FIRST_MS = 800;
 const LOOK_MS = 600;
+/** A live sale's sooner; and this often while nothing changes. */
+const LIVE_MS = 250;
+const TICK_MS = 5_000;
+/** The cars to come of Copart's live sale are read this often while the site lacks some of them; else for their bids, which move until their
+ *  turn (../extension/cp-live.ts). */
+const LACKS_MS = 5_000;
+const COMING_MS = 60_000;
+/** What its frame has to say is looked at this often; past so long without a word, the script is not allowed there. */
+const FRAME_LOOK_MS = 2_000;
+const FRAME_MS = 12_000;
 /** What only moves, a bid or a photo that came, goes no more often than this. */
-const MOVES_MS = { aq: 3_000, pl: 5_000, cp: 5_000 } as const;
-/** Before another try: the server did not answer, or asked for a rest. */
-const DOWN_MS = 30_000;
-const WAIT_MS = 5 * 60_000;
+const MOVES_MS = { aq: 3_000, pl: 5_000, cp: 5_000, mh: 5_000 } as const;
 /** A list that shows no car in so long shows none Raynlens can read. */
 const NONE_MS = 8_000;
 /** A calendar that reads the same for so long is all there. */
@@ -90,34 +102,43 @@ let here = '';
 let since = 0;
 /** Another sale may have been picked in Al Qaryah's list (../extension/look.ts). */
 let picked = false;
-/** The team's code; and whether the server refused the last one. */
-let code = '';
-let gone = false;
 const site = new Map<string, OnSite>();
-let say: Say;
+let my: Words;
 let bar: ReturnType<typeof createBar>;
+/** This page stands in a frame of another. */
+const framed = window.top !== window.self;
 
 // ---------------------------------------------------------------- reading the page
 
 const pageOf = (cars: Omit<Car, 'facts'>[], rest: Partial<Page> = {}): Page => {
   const names = new Set<string>();
   const each = cars.filter(({ name }) => !names.has(name) && names.add(name));
-  return { lots: [], total: null, foot: null, unread: false, ...rest, cars: each.map((c) => ({ ...c, facts: JSON.stringify(c.seen) })) };
+  return { lots: [], total: null, foot: null, unread: false, live: null, ...rest, cars: each.map((c) => ({ ...c, facts: JSON.stringify(c.seen) })) };
 };
 
 /** The photos of Al Qaryah's cards, each with its car: the site loads them as they come into view. */
 let images = new Map<HTMLImageElement, string>();
 
+/** The browser translates the page, as Chrome's does; Safari's leaves no such mark. */
+const isTranslated = (): boolean => /\btranslated-(?:ltr|rtl)\b/.test(document.documentElement.className);
+
+/** What most live rooms are. */
+const ROOM = { empty: false, abroad: false, ended: null, room: null } as const;
+
 const LOOKS: Record<House, () => () => Page> = {
   aq() {
     const read = aqLooks(() => picked);
     return () => {
-      // The live room is the extension's to follow.
-      if (isAqRoom(location.href)) return pageOf([]);
+      const inRoom = isAqRoom(location.href) || hasAqRoom(document);
       const { car, cards } = read();
       images = new Map(cards.map((c) => [c.photo, String(c.seen.lot)]));
-      const all = [...(car ? [car] : []), ...cards.map((c) => c.seen)].slice(0, MOST_CARS);
-      return pageOf(all.map((seen) => ({ name: String(seen.lot), seen, photo: seen.photo, small: false })));
+      // The sheets of the cars on the blocks, which say their damage: before what a card says of them.
+      const all = [...(car ? [car] : []), ...(inRoom ? readAqSheets(document) : []), ...cards.map((c) => c.seen)].slice(0, MOST_CARS);
+      const translated = isTranslated() || isAqTranslated(document);
+      return pageOf(
+        all.map((seen) => ({ name: String(seen.lot), seen, photo: seen.photo, small: false })),
+        { live: inRoom ? { ...ROOM, house: 'aq', rooms: readAqRooms(document), translated, room: aqRoomOf(location.href), since } : null },
+      );
     };
   },
   pl() {
@@ -129,6 +150,7 @@ const LOOKS: Record<House, () => () => Page> = {
     };
   },
   cp() {
+    if (isCpLive(location.href)) return cpLiveLooks();
     const read = cpLooks();
     return () => {
       const { car, picture, cards, lots, total, foot, unread } = read();
@@ -139,54 +161,55 @@ const LOOKS: Record<House, () => () => Page> = {
       );
     };
   },
+  mh() {
+    const read = mhRooms();
+    return () => {
+      if (!isMhRoom(location.href)) return pageOf([]);
+      const rooms = read();
+      const translated = isTranslated() || isMhTranslated(document);
+      const abroad = rooms.length > 0 && rooms.every((r) => r.aed === false);
+      return pageOf([], { live: { ...ROOM, house: 'mh', rooms, translated, abroad, ended: rooms.length ? null : mhEndSaid(), room: mhRoomOf(location.href), since } });
+    };
+  },
 };
+
+/** Copart's live page: the cars on the blocks at each look, those to come now and then. */
+function cpLiveLooks(): () => Page {
+  let coming: CpLiveCar[] = [];
+  let listed = 0;
+  return () => {
+    const now = Date.now();
+    const { lanes, abroad, translated, rooms } = readCpLive(document);
+    const lacks = rooms.some((r) => r.next.some((lot) => !site.has(String(lot))));
+    if (now - listed >= (lacks ? LACKS_MS : COMING_MS)) {
+      listed = now;
+      coming = readCpCars(document, false);
+    }
+    const on = readCpCars(document, true);
+    return pageOf(
+      [...on, ...coming].map((c) => ({ name: String(c.seen.lot), seen: c.seen, photo: isCpPhoto(c.picture) ? c.picture : null, small: !on.includes(c) })),
+      { live: { ...ROOM, house: 'cp', rooms, translated, abroad, empty: !lanes, since } },
+    );
+  };
+}
 
 /** The page is one of those the Raynlens site sends the team to: a list of cars in the Emirates. */
 const isList = (): boolean =>
-  house === 'aq' ? isAqList(location.href) : house === 'cp' ? cpListOf(location.href) !== null : /\/from-ae(?:\/|$)/.test(location.pathname);
+  house === 'aq' ? isAqList(location.href) : house === 'cp' ? cpListOf(location.href) !== null : house === 'pl' && /\/from-ae(?:\/|$)/.test(location.pathname);
 
 // ---------------------------------------------------------------- telling the site
 
-const team = () => ({ 'X-Raynlens-Dev': code });
-
-async function readCode(): Promise<void> {
-  code = devCodeOf(await kept('dev'));
-  gone = !code && !!(await kept('gone'));
-}
-
-/** Why the site has not what was sent: no answer, too many requests, or it does not know this version of the script any more. */
-let out: 'down' | 'wait' | 'old' | null = null;
-/** So many times in a row without an answer. */
-let downs = 0;
 /** Nothing that can wait is sent before this, ms. */
 let next = 0;
 
-/** Sends the site this, with the code; what it says, or null with why in `out`. */
-async function tell(path: string, body: unknown): Promise<Answer | null> {
-  const sent = code;
-  const res = await ask(`${SITE}api/${path}`, { data: JSON.stringify(body), headers: { ...team(), 'Content-Type': 'application/json' } });
-  const status = res?.status ?? 0;
-  let word: Answer | null = null;
-  try {
-    word = JSON.parse(res?.text ?? 'null') as Answer | null;
-  } catch {
-    // Not the site's own word: a page of the network the phone is on, which can turn a request down too.
-  }
-  const said = status === 200 ? word : null;
-  const no = said ? undefined : word?.error;
-  if (no === 'key' || no === 'dev') {
-    if (devCodeOf(await kept('dev')) === sent) {
-      await keep('gone', sent);
-      await drop('dev');
-    }
-    await readCode();
-    return null;
-  }
-  out = said ? null : status === 429 ? 'wait' : no && status < 500 ? 'old' : 'down';
-  downs = out === 'down' ? downs + 1 : 0;
-  next = Date.now() + (out === 'wait' ? WAIT_MS : out ? DOWN_MS : MOVES_MS[house]);
+/** Tells the site this of the page's cars or sales: what only moves waits after it, and all of it once it did not get there. */
+async function send<Answered extends object>(path: string, body: unknown): Promise<Answered | null> {
+  const said = await tell<Answered>(path, body);
+  next = Date.now() + (restNow() || MOVES_MS[house]);
   return said;
 }
+
+const hall = follow(soon);
 
 let asking = false;
 /** Sends the cars the site has not taken as they are now. */
@@ -198,9 +221,11 @@ async function sendCars(): Promise<void> {
   if (wait > 0) return soon(wait);
   const some = due.slice(0, AT_ONCE);
   asking = true;
-  const said = await tell(`estimate?${REPAIRS_PARAM}&brief`, { ...(house === 'aq' ? {} : { house }), cars: some.map((c) => c.seen) });
+  const said = await send<Answer>(`estimate?${REPAIRS_PARAM}&brief`, { ...(house === 'aq' ? {} : { house }), cars: some.map((c) => c.seen) });
   asking = false;
   if (said) {
+    // Now that it has them, it may know the sale under way.
+    if (hall.lost()) hall.anew();
     const lots = new Map((said.lots ?? []).map((l) => [l.ref ?? String(l.id), l]));
     for (const { name, facts } of some) {
       const lot = lots.get(name);
@@ -224,10 +249,10 @@ async function sendRooms(): Promise<void> {
   if (!rooms.length || !code || out) return;
   const told = rooms;
   rooms = [];
-  const heard = await tell('sales', { rooms: told });
+  const heard = await send('sales', { rooms: told });
   // It takes none of them: they are left at that.
-  if (out === 'old') out = null;
-  else if (!heard) rooms = told;
+  if (!heard && out !== 'old') rooms = told;
+  letGo();
 }
 
 /** Al Qaryah's calendar, as last read: since when it says so, how many of its sales are ahead, and what the site made of it. */
@@ -247,10 +272,9 @@ async function sendCalendar(): Promise<void> {
   const wait = Math.max(mine.since + STEADY_MS, out ? next : 0) - now;
   if (wait > 0) return soon(wait);
   mine.state = 'sent';
-  const said = await tell('sales', read);
+  const said = await send('sales', read);
   mine.state = said ? 'kept' : out === 'old' ? 'unread' : 'new';
-  // It could not make it out: the script is not at fault.
-  if (out === 'old') out = null;
+  letGo();
   soon(0);
 }
 
@@ -261,14 +285,14 @@ const queue = new Map<number, string>();
 const tried = new Set<string>();
 /** So many did not get there, and why the last one; or the house refuses them all for now. */
 let missed = 0;
-let why: Went | '' = '';
+let lastWent: Went | '' = '';
 let shut = false;
 let copying = false;
 /** How many times the page went out of sight: Safari drops its requests then. */
 let hides = 0;
 
 function queuePhotos(): void {
-  if (house === 'aq') return;
+  if (house === 'aq' || house === 'mh') return;
   for (const { name, photo, small } of page.cars) {
     const at = site.get(name);
     const once = small ? `${name} small` : name;
@@ -281,7 +305,7 @@ function queuePhotos(): void {
 
 async function copyPhotos(of: PhotoHouse): Promise<void> {
   copying = true;
-  void awake(true);
+  void awake(true, 'photos');
   while (code) {
     const [first] = queue;
     if (!first) break;
@@ -295,11 +319,11 @@ async function copyPhotos(of: PhotoHouse): Promise<void> {
     } else if (went === 'shut') {
       shut = true;
       queue.clear();
-    } else [missed, why] = [missed + 1, went];
+    } else [missed, lastWent] = [missed + 1, went];
     draw();
   }
   copying = false;
-  void awake(false);
+  void awake(false, 'photos');
   draw();
 }
 
@@ -311,13 +335,13 @@ async function addPhotos(): Promise<void> {
   if (run) return;
   const mine = (run = { stop: false });
   const from = location.href;
-  void awake(true);
+  void awake(true, 'photos');
   draw();
   await passStrip({ groups: isAqList(from) ? cardsOf : groupsOf, wanted: isWanted, step: draw, stopped: () => mine.stop, left: () => location.href !== from });
   run = null;
   // The last ones go now, without waiting for others.
   if (!out) next = 0;
-  void awake(false);
+  void awake(false, 'photos');
   soon(0);
 }
 
@@ -347,13 +371,26 @@ const inSight = (e: Element): boolean => {
   return top < offsetTop + height && bottom > offsetTop;
 };
 
-function saysNow(): Says | null {
+/** What the frame of Copart's live page last had to say, in the page around it; and since when that frame is there, ms. */
+let frame: FrameSaid | null = null;
+let frameAt: number | null = null;
+
+function saysNow(): LiveSays | null {
+  const { say } = my;
   const { cars, foot } = page;
   const onRaynlens = { text: say('ip.open'), to: `${SITE}#iphone` };
   if (out === 'old') return { text: say('ip.old'), more: say('ip.oldD'), go: onRaynlens };
-  if (!code) return cars.length || calendar ? { text: say(gone ? 'ip.gone' : 'ip.noCode'), more: say(gone ? 'ip.goneD' : 'ip.noCodeD'), go: onRaynlens } : null;
-  if (page.unread) return { text: say('ip.en'), more: say('ip.enD') };
-  if (out) return { text: say(out === 'wait' ? 'ip.wait' : 'ip.down'), more: say(downs > 1 ? 'ip.allow' : 'ip.again') };
+  if (!code)
+    return cars.length || calendar || page.live?.rooms.length ? { text: say(gone ? 'ip.gone' : 'ip.noCode'), more: say(gone ? 'ip.goneD' : 'ip.noCodeD'), go: onRaynlens } : null;
+  if (page.unread || page.live?.translated) return { text: say('ip.en'), more: say('ip.enD') };
+  if (out) return { text: say(out === 'wait' ? 'ip.wait' : 'ip.down'), more: say(isLong() ? 'ip.allow' : 'ip.again'), ...(page.live && { stay: true }) };
+  if (page.live) return hall.says(my, house === 'aq' ? AQ_CARS : house === 'cp' ? CP_CARS : null);
+  // Its cars are the server's to read.
+  if (house === 'mh') return null;
+  if (house === 'cp' && isCpJoin(location.href)) {
+    if (frame) return frame.says;
+    return frameAt !== null && Date.now() - frameAt >= FRAME_MS ? { text: say('ip.frame'), more: say('ip.frameD') } : null;
+  }
   if (isAqCalendar(location.href)) {
     if (calendar?.state === 'kept') return { text: say('ip.cal', { n: calendar.ahead }), good: true };
     if (calendar?.state === 'unread' || (!calendar && Date.now() >= since + NONE_MS)) return { text: say('ip.calNo') };
@@ -381,7 +418,7 @@ function saysNow(): Says | null {
     if (coming) return { text: say('ip.send'), more: say('ip.keep') };
     return all ? some : null;
   }
-  const photos = queue.size ? say('ip.left', { n: queue.size }) : shut ? say('ip.shut') : missed ? say('ip.missed', { n: missed, why }) : '';
+  const photos = queue.size ? say('ip.left', { n: queue.size }) : shut ? say('ip.shut') : missed ? say('ip.missed', { n: missed, why: lastWent }) : '';
   const rest = { more: photos || some.more, good: some.good && !photos };
   const list = house === 'cp' ? cpListOf(location.href) : null;
   const total = totals.get(list ?? '') ?? 0;
@@ -392,7 +429,14 @@ function saysNow(): Says | null {
   return { text: say('ip.part', { n: read, all: total }), more: say('ip.next'), ...down };
 }
 
-const draw = (): void => bar.says(saysNow());
+/** In a frame, the page around draws it (live.ts). */
+function draw(): void {
+  const says = saysNow();
+  if (framed) leaveWord(says);
+  else bar.says(withScreen(says, my, draw));
+}
+/** A live sale is on this screen, here or in Copart's frame. */
+const isLive = (): boolean => !framed && !!(page.live ?? frame?.says?.stay);
 
 // ---------------------------------------------------------------- following the page
 
@@ -415,7 +459,11 @@ function soon(ms: number): void {
 }
 
 /** Something of the page, or of the phone, is not as expected: said on the bar, there being no other place to see it. */
-const failed = (e: unknown): void => bar.says({ text: say('ip.error'), more: `${PHONE_VERSION} \u00b7 ${String(e).slice(0, 140)}` });
+function failed(e: unknown): void {
+  const says = { text: my.say('ip.error'), more: `${PHONE_VERSION} \u00b7 ${String(e).slice(0, 140)}` };
+  if (framed) leaveWord(says);
+  else bar.says(says);
+}
 
 function pass(): void {
   if (document.hidden) return;
@@ -426,6 +474,12 @@ function pass(): void {
     bar.again();
   }
   page = look();
+  if (page.live) {
+    hall.look(page.live, (lot) => site.has(String(lot)));
+    soon(TICK_MS);
+  }
+  if (house === 'cp' && isCpJoin(here)) void hearFrame();
+  else if (!page.live) void awake(false, 'live');
   if (!page.cars.length && Date.now() < since + NONE_MS) soon(since + NONE_MS - Date.now());
   void sendCars();
   if (house === 'aq') {
@@ -437,14 +491,23 @@ function pass(): void {
   draw();
 }
 
+/** The page around Copart's live one: what the frame has to say. */
+async function hearFrame(): Promise<void> {
+  soon(FRAME_LOOK_MS);
+  frameAt = document.querySelector(CP_FRAME) ? (frameAt ?? Date.now()) : null;
+  frame = frameAt === null ? null : await frameSaid();
+  // A tap in the frame is one of the reader's too, which only Safari sees from here.
+  if (isLive() && !isAwake() && navigator.userActivation?.isActive) await keepOn();
+  draw();
+}
+
 export async function onHouse(): Promise<void> {
-  house = isAqUrl(location.href) ? 'aq' : isPlUrl(location.href) ? 'pl' : 'cp';
+  house = isAqUrl(location.href) ? 'aq' : isPlUrl(location.href) ? 'pl' : isMhUrl(location.href) ? 'mh' : 'cp';
   look = LOOKS[house]();
   page = pageOf([]);
-  const chosen = (await kept('lang').catch(() => null)) as Lang;
-  const lang = LANGS.includes(chosen) ? chosen : browserLang();
-  say = sayIn(lang);
-  bar = createBar(lang, say('ip.hide'));
+  my = await words();
+  bar = createBar(my.lang, my.say('ip.hide'));
+  onAwake(() => draw());
   try {
     await readCode();
     lists = cpListsOf(await kept('lists'));
@@ -452,19 +515,21 @@ export async function onHouse(): Promise<void> {
     return failed(e);
   }
 
-  new MutationObserver(() => soon(LOOK_MS)).observe(document.documentElement, {
+  new MutationObserver(() => soon(page.live ? LIVE_MS : LOOK_MS)).observe(document.documentElement, {
     childList: true,
     characterData: true,
     subtree: true,
     attributes: true,
-    attributeFilter: ['src'],
+    // What Copart lays over a lane is there from the start, hidden.
+    attributeFilter: ['src', 'hidden'],
   });
   document.addEventListener(
     'click',
     (e) => {
       if (!e.isTrusted || bar.owns(e.target)) return;
       picked = true;
-      if (copying) void awake(true);
+      if (copying) void awake(true, 'photos');
+      if (isLive()) void keepOn().then(draw);
     },
     true,
   );
@@ -477,6 +542,8 @@ export async function onHouse(): Promise<void> {
   const back = () => {
     if (document.hidden) return void (hides += 1);
     next = 0;
+    lightAgain();
+    hall.anew();
     for (const at of site.values()) if (at.undated) at.facts = '';
     void readCode().then(() => soon(0));
   };

@@ -2,7 +2,7 @@
 // out (server/src/web.ts phoneScript) have in common.
 
 /** To raise with each change of the script: the page then says there is a new one. */
-export const PHONE_VERSION = '1.0.0';
+export const PHONE_VERSION = '1.1.0';
 /** The script's file, at the root of the site (scripts/build-phone.mjs). */
 export const PHONE_SCRIPT = 'raynlens.user.js';
 /** The address of the site as that file has it: the server writes its own in its place, each time it gives the script. */

@@ -10,6 +10,9 @@ export const MH_CARS = `${MH_ORIGIN}/vehicles`;
 /** The live room of its sale under way; with several at the same time, the page to pick one. */
 export const MH_ROOM = `${MH_ORIGIN}/auctions/live/join`;
 
+/** The links to its cars' pages. */
+export const MH_LINK = 'a[href*="/vehicles/"]';
+
 /** What the Raynlens site has of what a page of Marhaba shows, which it reads by itself: as its server says it (server/src/web.ts, marhabaShown). */
 export interface MhSite {
   /** The cars the page shows, how many of them the site has, and how many are new to it. */

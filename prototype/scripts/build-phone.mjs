@@ -21,10 +21,10 @@ async function named() {
   const vite = await createServer({ ...shared, appType: 'custom', server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } });
   try {
     const load = (file) => vite.ssrLoadModule(`/src/${file}.ts`);
-    const [phone, aq, cp, pl] = await Promise.all(['phone/version', 'extension/aq', 'extension/cp', 'extension/pl'].map(load));
+    const [phone, aq, cp, pl, mh, ads] = await Promise.all(['phone/version', ...['aq', 'cp', 'pl', 'mh', 'ads'].map((f) => `extension/${f}`)].map(load));
     const [en, fr, ar] = await Promise.all(['lib/i18n-phone', 'lib/i18n-fr-phone', 'lib/i18n-ar-phone'].map(load));
     const how = { fr: fr.FR_IP['ip.how'], en: en.EN_IP['ip.how'], ar: ar.AR_IP['ip.how'] };
-    return { ...phone, how, pages: [...cp.CP_PAGES, ...aq.AQ_PAGES, ...pl.PL_PAGES] };
+    return { ...phone, how, pages: [...cp.CP_PAGES, cp.CP_LIVE_PAGES, ...aq.AQ_PAGES, ...pl.PL_PAGES, ...mh.MH_PAGES, ...ads.AD_PAGES] };
   } finally {
     await vite.close();
   }
@@ -41,8 +41,8 @@ const header = {
   version: PHONE_VERSION,
   match: [`${SITE}*`, ...pages],
   'run-at': 'document-idle',
+  // In frames too: Copart's live sales stand in one. The script leaves any other alone (src/phone/script.ts).
   'inject-into': 'content',
-  noframes: '',
   grant: ['GM.getValue', 'GM.setValue', 'GM.deleteValue', 'GM.xmlHttpRequest'],
   // The site, and the two houses' servers of photos.
   connect: [new URL(SITE).hostname, 'cs.copart.com', 'img.plc.auction'],
@@ -60,7 +60,7 @@ const made = await build({
   },
 });
 const code = made[0].output.find((o) => o.type === 'chunk').code.trim();
-const what = '// The cars of the lists opened in Safari go to the Raynlens site, for its team (src/phone).';
+const what = '// What the pages opened in Safari show goes to the Raynlens site, for its team: cars for sale, live sales, ads (src/phone).';
 const text = ['// ==UserScript==', ...lines, '// ==/UserScript==', '', what, code, ''].join('\n');
 await writeFile(path.join(root, 'dist', PHONE_SCRIPT), text);
 console.log(`dist/${PHONE_SCRIPT} (${(text.length / 1000).toFixed(0)} kB), version ${PHONE_VERSION}`);

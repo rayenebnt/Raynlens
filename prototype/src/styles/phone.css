@@ -22,7 +22,7 @@
   justify-self: start;
 }
 .iph__script.is-on {
-  gap: 0;
+  gap: 4px;
   border-color: var(--good-line);
 }
 .iph__script.is-on .ic {

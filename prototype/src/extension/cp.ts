@@ -14,6 +14,7 @@ export const CP_JOIN = `${CP_ORIGIN}/auctionDashboard`;
 /** The page that shows those sales, in a frame of that one: the same address whatever the lanes in it (cp-room.ts). */
 const LIVE = 'https://g2auction.copartmea.com';
 export const isCpLive = (url: string | null | undefined): boolean => !!url && (url === LIVE || url.startsWith(`${LIVE}/`));
+export const CP_LIVE_PAGES = `${LIVE}/*`;
 /** That frame, in the page around it. */
 export const CP_FRAME = `iframe[src^="${LIVE}/"]`;
 /** Whether a yard is in the Emirates, by the number its live sales bear: Dubai's and Abu Dhabi's are (470 to 472), Oman's and Bahrain's not
