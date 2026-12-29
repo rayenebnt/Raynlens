@@ -30,7 +30,10 @@
 // the cars of the sale have one series of run numbers, a stretch of it for each lane (lib/block.ts lanesOf). Where one lane stands
 // says nothing of the cars of the other, nor of a car whose lane is not known.
 //
-// Not all its run numbers are to be believed: its list gives some of them to two cars. One comes up at it, the other later, at a
+// Marhaba may put its cars in another order until its sale begins, when their numbers can no longer be read (../../collector/src/mhparts.ts):
+// one whose number is that of another car, which comes up at it, is still to come, wherever the hall is (twinsOf).
+//
+// Not all of Al Qaryah's are to be believed either: its list gives some of them to two cars. One comes up at it, the other later, at a
 // number nobody had: nothing says which. The number of such a car is set aside (HallSale.given), and its place is not known: once the
 // other one came up at it (twinsOf), when it is of the other lane (strays), or when the list of the cars to come still shows it well
 // after the hall was past it (read). That list is read whenever somebody opens it with the extension (listed). With nobody there to
@@ -951,13 +954,16 @@ export function createHalls({
   }
 
   /**
-   * The cars of a sale of Al Qaryah whose list gives them the number of the car that comes up now: one place for two in that list, or its
-   * house has given it to that one since. They come up later.
+   * The cars of a sale whose house gives them the number of another one, which comes up at it now: one place for two in Al Qaryah's list, or
+   * its house has given it to that one since; or Marhaba has put its cars in another order since the page of its sale was read, for the last
+   * time just before it. They come up later. `lot`: the number of the car on the block, which Marhaba's room says of one the site does not
+   * have too.
    */
-  function twinsOf(house: HallHouse, sale: number, lane: string | null, car: HallLot | null, run: number, cars: HallLot[]): number[] {
-    if (house !== 'aq' || !car || car.sale.up) return [];
+  function twinsOf(house: HallHouse, sale: number, lane: string | null, car: HallLot | null, lot: number | null, run: number, cars: HallLot[]): number[] {
+    const up = car?.id ?? (house === 'mh' ? lot : null);
+    if (house === 'cp' || up === null || car?.sale.up) return [];
     const its = laneOf(lanesIn(house, sale, cars), run) === lane;
-    return cars.flatMap(({ id, sale: s }) => (id !== car.id && !s.up && !s.done && s.run === run && (its || (s.lane ?? lane) === lane) ? [id] : []));
+    return cars.flatMap(({ id, sale: s }) => (id !== up && !s.up && !s.done && s.run === run && (its || (s.lane ?? lane) === lane) ? [id] : []));
   }
 
   /** Those whose number is of another lane than theirs, where another car has it. */
@@ -1778,7 +1784,7 @@ export function createHalls({
         from: null,
         to: null,
         ...wayTo(x && !x.lost ? x : null, b.run),
-        twins: twinsOf(house, hit.sale, lane, hit.car, b.run, cars),
+        twins: twinsOf(house, hit.sale, lane, hit.car, lotSaid(x, b, cars), b.run, cars),
         id,
         lot: id ?? lotSaid(x, b, cars),
         sure,

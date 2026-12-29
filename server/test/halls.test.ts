@@ -877,6 +877,45 @@ test('the last cars that came up and that the site does not have, until it has t
   store.close();
 });
 
+test('Marhaba has put its cars in another order since their numbers were read: one whose number another car came up at is still to come', () => {
+  const names = ['ROGUE', 'CAMRY', 'CIVIC', 'OPTIMA', 'SONATA', 'SORENTO'];
+  const { store, clock, make } = hallOf((s) => saleOf(s, 1874, names.map((n, i) => car(i + 1, 2016, 'KIA', n)), { '1': 14, '2': 15, '3': 16, '4': 17, '5': 18, '6': 40 }));
+  let { feed, halls } = make();
+  /** Where each car is: its number, or the one that proved not to be its place, and whether it came up or its turn is over. */
+  const places = () =>
+    [...feed.hallCars('mh')]
+      .sort((a, b) => a.id - b.id)
+      .map(({ sale }) => sale!)
+      .map((s) => `${s.run ?? `(${s.given ?? ''})`}${s.up ? ' up' : ''}${s.done ? ' over' : ''}`);
+  const up = (run: number, lot: number, name = names[lot - 1] ?? 'CARENS') => {
+    clock.at += MIN;
+    halls.report('mh', [block(run, `KIA ${name}`, 2016, 0, { lot })], 'a');
+    clock.at += 10_000;
+    halls.check();
+    return places();
+  };
+  try {
+    assert.deepEqual(up(14, 1), ['14 up', '15', '16', '17', '18', '40']);
+    assert.deepEqual(up(15, 5), ['14 up over', '(15)', '16', '17', '15 up', '40'], 'the fifth came up at the number of the second');
+    assert.deepEqual(up(16, 3), ['14 up over', '(15)', '16 up', '17', '15 up over', '40']);
+    // One the site does not have.
+    assert.deepEqual(up(17, 91), ['14 up over', '(15)', '16 up over', '(17)', '15 up over', '40']);
+    for (const run of [18, 19, 20, 21]) up(run, 74 + run);
+    assert.deepEqual(up(22, 96), ['14 up over', '(15)', '16 up over', '(17)', '15 up over', '40'], 'well past them');
+    // Known again once the server is back.
+    halls.stop();
+    ({ feed, halls } = make());
+    assert.deepEqual(up(23, 2), ['14 up over', '23 up', '16 up over', '(17)', '15 up over', '40']);
+    // A room that does not say which car it is tells nothing of the others.
+    clock.at += MIN;
+    halls.report('mh', [block(40, 'KIA CARENS', 2016, MIN)], 'a');
+    assert.deepEqual(places()[5], '40');
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
 test('of a car that stands in Oman, the hall tells its place alone: on the block or to come, and nothing once it came up', () => {
   const { store, clock, make } = hallOf((s) => {
     three(s);
