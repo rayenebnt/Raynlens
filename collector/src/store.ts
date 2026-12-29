@@ -516,6 +516,8 @@ export interface MhKnown {
   gone: boolean;
   /** Known by the lists alone, its page never read. */
   listed: boolean;
+  /** Sold in an earlier sale, and on sale again: its page is never opened again (MhCar again). */
+  again: boolean;
   /** What put it in its sale, and when, when its page did not (MhCar filed). */
   filed: MhCar['filed'] | null;
 }
@@ -792,12 +794,12 @@ export function openStore(path: string) {
     saveMhRunList: db.prepare('UPDATE mh_sales SET run_list = ?, run_rows = ?, run_list_currency = ?, run_list_at = ? WHERE id = ?'),
     mhKnown: db.prepare(
       `SELECT id, lastmod, read_at, sale_id, sale_day, json_extract(car, '$.saleTime') AS sale_time, sold, gone_at, json_extract(car, '$.listed') AS listed,
-        json_extract(car, '$.filed.by') AS filed_by, json_extract(car, '$.filed.at') AS filed_at FROM mh_cars`,
+        json_extract(car, '$.again') AS again, json_extract(car, '$.filed.by') AS filed_by, json_extract(car, '$.filed.at') AS filed_at FROM mh_cars`,
     ),
     getMhCar: db.prepare('SELECT car, changed_at, gone_at FROM mh_cars WHERE id = ?'),
     insertMhCar: db.prepare(`INSERT INTO mh_cars (id, sale_id, sale_day, sold, car, lastmod, first_seen_at, read_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     updateMhCar: db.prepare(`UPDATE mh_cars SET sale_id = ?, sale_day = ?, sold = ?, car = ?, lastmod = ?, read_at = ?, changed_at = ?, gone_at = NULL WHERE id = ?`),
-    fileMhCar: db.prepare('UPDATE mh_cars SET sale_id = ?, sale_day = ?, car = ?, read_at = COALESCE(?, read_at), changed_at = ?, gone_at = NULL WHERE id = ?'),
+    fileMhCar: db.prepare('UPDATE mh_cars SET sale_id = ?, sale_day = ?, sold = ?, car = ?, read_at = COALESCE(?, read_at), changed_at = ?, gone_at = NULL WHERE id = ?'),
     mhCarGone: db.prepare('UPDATE mh_cars SET gone_at = ?, changed_at = ? WHERE id = ? AND gone_at IS NULL'),
     mhCars: db.prepare(`SELECT car, read_at FROM mh_cars WHERE gone_at IS NULL AND sold = 0 AND sale_day >= ? ORDER BY sale_day, id`),
     mhShownCars: db.prepare(
@@ -1452,6 +1454,7 @@ export function openStore(path: string) {
         sold: number;
         gone_at: string | null;
         listed: number | null;
+        again: number | null;
         filed_by: 'lists' | 'room' | null;
         filed_at: string | null;
       }[];
@@ -1467,6 +1470,7 @@ export function openStore(path: string) {
             sold: r.sold === 1,
             gone: r.gone_at !== null,
             listed: r.listed === 1,
+            again: r.again === 1,
             filed: r.filed_by && r.filed_at ? { by: r.filed_by, at: r.filed_at } : null,
           },
         ]),
@@ -1507,7 +1511,7 @@ export function openStore(path: string) {
         return 'added';
       }
       if (row.car === json && row.gone_at === null) return 'same';
-      q.fileMhCar.run(c.saleId, c.saleDay, json, c.listed ? now : null, now, c.id);
+      q.fileMhCar.run(c.saleId, c.saleDay, c.sold ? 1 : 0, json, c.listed ? now : null, now, c.id);
       return 'changed';
     },
 

@@ -24,6 +24,8 @@
 // in a later sale is read again once the lists show it there, before that sale begins; its earlier sale is kept as a
 // pass. A car put back on sale may still carry an earlier sale's records on its page (1 page of 283 on 18 December
 // 2026): nothing can tell before the page is opened, they are not read, and a page found sold is never opened again.
+// Such a car, sold once and on sale again, is in its new sale by the lists' word alone from then on (`again`): it keeps what
+// its page said of the car itself, with the price the lists give.
 //
 // Marhaba puts a sale off by giving it another day, and may give an old number to a new sale: a sale over for a day is
 // read again as soon as its join page or a car's page puts that number on a day to come (keepSale).
@@ -154,6 +156,8 @@ export interface MhCar {
   photos: string[];
   /** Known by the lists alone, its page never read: one damage and one photo at most, its keys and gearbox not known. */
   listed?: true;
+  /** Sold in an earlier sale, and on sale again: its page holds the records of that sale, and is never opened again. */
+  again?: true;
   /** What put it in its sale when its page did not, and when (UTC): the lists, or the live room, which showed it to come. */
   filed?: { by: 'lists' | 'room'; at: string };
 }
@@ -845,10 +849,14 @@ function leaveSale(store: Store, id: number, was: MhKnown | undefined, day: stri
   return false;
 }
 
+/** What is said of a car that is on sale: ready for its sale, or waiting for its turn there. */
+const READY = /^(?:listed|participating)\b/i;
+
 /**
  * Puts the cars the lists show in their sale: the one held in the UAE on their day. A car new to Raynlens, or known by the
  * lists alone, by what the list says of it; one whose page is known, only once its new sale has begun, as that page may not be
- * opened any more: it keeps what its page said, but the price. The others wait for their page, read next.
+ * opened any more: it keeps what its page said, but the price. The others wait for their page, read next. A car sold before is back
+ * on sale once the lists show it in a sale yet to begin, or in a later one than its own: by their word alone, its page being shut.
  */
 function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull, 'filed' | 'unsure' | 'rerun'>): boolean {
   const now = Date.parse(at);
@@ -863,7 +871,7 @@ function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull
   let changed = false;
   for (const l of cars) {
     const k = known.get(l.id);
-    if (!l.saleDay || l.abroad || l.car.sold || k?.sold) continue;
+    if (!l.saleDay || l.abroad) continue;
     const held = byDay.get(l.saleDay) ?? [];
     const here = held.filter((s) => !s.abroad);
     // On a day with a sale in Oman too, only a car said to be sold in the UAE is.
@@ -872,13 +880,24 @@ function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull
     const from = Math.min(...here.map((s) => Date.parse(s.startsAt!)));
     if (Math.max(...here.map((s) => mhSaleOver(s, s.startsAt!))) <= now) continue;
     const same = k?.saleDay === l.saleDay;
+    // The list says it is sold: it is on sale in none but one yet to begin, where it is ready. Known as sold here: neither in that sale.
+    if (l.car.sold ? from <= now || !READY.test(l.car.status ?? '') : k?.sold && from <= now && l.saleDay <= (k.saleDay ?? l.saleDay)) continue;
+    const again = l.car.sold || !!k?.sold || !!k?.again;
     if (k && !same && roomHolds(k, sales, now)) continue;
     let car: MhCar;
-    if (!k || k.listed) {
+    if (!k || k.listed || again) {
       // Several sales that day: in the one the room put it in, else in none for now.
-      const saleId = k && same && (roomHolds(k, sales, now) || !sale) ? k.saleId : (sale?.id ?? null);
+      const stays = same && !k?.sold;
+      const saleId = k && stays && (roomHolds(k, sales, now) || !sale) ? k.saleId : (sale?.id ?? null);
       if (saleId === null) res.unsure += 1;
-      car = { ...l.car, saleId, filed: k?.filed && same && k.saleId === saleId ? k.filed : { by: 'lists', at } };
+      const page = again && k && !k.listed ? store.mhCar(l.id) : null;
+      const { startBid, step, prebid, status } = l.car;
+      car = {
+        ...(page ? { ...page, saleDay: l.saleDay, saleTime: null, startBid, step, prebid, status } : l.car),
+        saleId,
+        filed: k?.filed && stays && k.saleId === saleId ? k.filed : { by: 'lists', at },
+        ...(again && { sold: false, again: true as const }),
+      };
     } else {
       if ((same && !k.gone) || !sale || from > now || pageWins(k, sales, now)) continue;
       const page = store.mhCar(l.id);
@@ -890,7 +909,7 @@ function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull
     const saved = store.fileMhCar(car, at);
     if (saved === 'same') continue;
     changed = true;
-    if (car.saleId !== null && (saved === 'added' || k?.saleId !== car.saleId)) res.filed += 1;
+    if (car.saleId !== null && (saved === 'added' || k?.saleId !== car.saleId || k.sold)) res.filed += 1;
   }
   return changed;
 }
@@ -976,12 +995,12 @@ export function mhInRoom(store: Store, saleId: number, cars: number[], at: strin
       unknown.push(id);
       continue;
     }
-    if (k.sold || (k.saleId === saleId && !k.gone)) continue;
+    if (k.saleId === saleId && !k.gone && !k.sold) continue;
     const car = store.mhCar(id);
     if (!car) continue;
     leaveSale(store, id, k, day, sales, now);
     const price = car.saleDay === day ? {} : { startBid: null, step: STEP, prebid: null };
-    store.fileMhCar({ ...car, saleId, saleDay: day, saleTime: null, ...price, filed: { by: 'room', at } }, at);
+    store.fileMhCar({ ...car, saleId, saleDay: day, saleTime: null, ...price, filed: { by: 'room', at }, ...(k.sold && { sold: false, again: true as const }) }, at);
     filed += 1;
   }
   return { filed, unknown };
@@ -1046,7 +1065,7 @@ export function mhLacks(store: Store, now: number): string[] {
     if (here >= s.total!) return [];
     const those = list.filter(([, l]) => l.saleDay === day).map(([id]) => known.get(id));
     const out = new Map<string, number>();
-    for (const k of those) if (!its(k)) for (const why of [!k ? 'not known here' : k.sold ? 'sold before' : k.gone ? 'its page gone' : 'in no sale, or another']) out.set(why, (out.get(why) ?? 0) + 1);
+    for (const k of those) if (!its(k)) for (const why of [!k ? 'not known here' : k.sold ? (k.saleDay === day ? 'sold, by their page of that day' : 'sold in another sale') : k.gone ? 'its page gone' : 'in no sale, or another']) out.set(why, (out.get(why) ?? 0) + 1);
     return [`sale ${s.id} is announced with ${s.total} cars, and ${here} are in it here; the lists show ${those.length} on its day${out.size ? `, some left out: ${[...out].map(([why, n]) => `${n} ${why}`).join(', ')}` : ''}`];
   });
 }
@@ -1252,9 +1271,10 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     if (k && (!l || l.saleDay === k.saleDay || !newer(k, l))) return k.listed && k.saleId === null && k.saleDay ? dayStart(k.saleDay) : begins(k, sales);
     return l?.saleDay ? dayStart(l.saleDay) : null;
   };
-  /** Its sale has not begun: its page may be read. Never a sold car. */
+  /** Its sale has not begun: its page may be read. Never that of a car sold, even before. */
   const open = (id: number) => {
-    if (known.get(id)?.sold) return false;
+    const k = known.get(id);
+    if (k?.sold || k?.again) return false;
     const s = startOf(id);
     return s !== null && !Number.isNaN(s) && s > now().getTime();
   };
@@ -1299,9 +1319,11 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
       }
       continue;
     }
-    const car = readCar(page.data, x.permalink);
-    if (!car) continue;
-    const own = begins({ ...car, readAt: iso() }, sales);
+    const read = readCar(page.data, x.permalink);
+    if (!read) continue;
+    const own = begins({ ...read, readAt: iso() }, sales);
+    // Sold, and ready for a sale to come: what makes it sold is of an earlier one.
+    const car: MhCar = read.sold && own !== null && own > now().getTime() && READY.test(read.status ?? '') ? { ...read, sold: false, again: true } : read;
     if (own !== null && own <= now().getTime()) {
       res.late += 1;
       say(`marhaba: car ${id} turned out to be in a sale already begun (${car.saleDay ?? '?'}); its page is left alone for now`);
