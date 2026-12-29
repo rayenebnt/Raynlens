@@ -31,6 +31,7 @@ import {
   readCalendar,
   readCards,
   stillWaiting,
+  saleFilters,
 } from './marhaba.ts';
 import { leftOut, NOTHING_SEEN, type CardsSeen } from './mhoff.ts';
 import { namesIn, readRooms, sinceNone, type MhRoom } from './mhrooms.ts';
@@ -187,6 +188,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let mhCalendarSaid = '';
   /** What the sales to come lacked here last time, as the log said it; and what the site leaves out at the other houses, being no car. */
   let mhLacksSaid = '';
+  let mhFiltersSaid = false;
   let noCarsSaid = '';
   /** When its join page was last read, what it announced (cardsSeen), when each news of a sale last made Marhaba read again, and what the log
    *  last said of the page of each sale that gives no day to come. */
@@ -613,6 +615,11 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         const here = sides.filter((s) => !s.abroad).map((s) => s.id);
         if (here.length) void pullMarhaba({ lists: true, sales: here });
         else announced(onCalendar());
+        const next = store.mhSales().find((s) => s.startsAt && !s.abroad && !s.off && Date.parse(s.startsAt) > Date.now() + 3_600_000 && (s.total ?? 0) > 150);
+        if (next && !mhFiltersSaid) {
+          mhFiltersSaid = true;
+          for (const line of await saleFilters(next.id)) say(`marhaba: the page of sale ${next.id}, ${line}`);
+        }
         const lacks = [...mhLacks(store, Date.now()), ...mhNoCars(store, Date.now())].join(' // ');
         if (lacks && lacks !== mhLacksSaid) say(`marhaba: ${lacks}`);
         mhLacksSaid = lacks;

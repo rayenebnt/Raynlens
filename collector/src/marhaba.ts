@@ -693,6 +693,23 @@ export function readList(html: string): { cars: MhListed[]; lastPage: number } {
   return { cars: [...cars.values()], lastPage: Math.max(1, ...pages) };
 }
 
+/** What a sale's page answers to its own filters, counted, for the log: how many cars it then has, and which it shows. */
+export async function saleFilters(id: number): Promise<string[]> {
+  const out: string[] = [];
+  for (const q of ['', 'make=TOYOTA', 'make=toyota', 'make=Toyota', 'search=TOYOTA', 'yearFrom=2015&yearTo=2015', 'page=2', 'sort=year-desc', 'bodyType=SEDAN']) {
+    const data = dataOf((await getText(`${MH_BASE}/auctions/live/${id}${q && `?${q}`}`)).data ?? '');
+    const items = valueOf(data, 'initialData');
+    const cars = Array.isArray(items) ? items.filter(isObj) : [];
+    const totals = [...data.matchAll(/"(total\w*|initialTotal\w*)":(\d+)/gi)].map((m) => `${m[1]} ${m[2]}`);
+    if (!q) out.push(`fields: ${Object.keys(cars[0] ?? {}).sort().join(' ')}`);
+    out.push(
+      `${q || 'no filter'}: ${[...new Set(totals)].slice(0, 6).join(', ') || 'no total'}; ${cars.length} shown, ${cars.filter((c) => /^toyota$/i.test(str(c.make_title) ?? '')).length} Toyota, ` +
+        `${cars.filter((c) => num(c.year) === 2015).length} of 2015, ${cars.filter((c) => /sedan/i.test(str(c.body_type) ?? '')).length} sedans; order ${cars.map((c) => num(c.orderNo) ?? '-').join(' ')}`,
+    );
+  }
+  return out;
+}
+
 /** The addresses of a sitemap, with the day each page last changed. */
 export function readSitemap(xml: string): { url: string; lastmod: string | null }[] {
   return [...xml.matchAll(/<(?:url|sitemap)>([\s\S]*?)<\/(?:url|sitemap)>/g)].flatMap((m) => {
