@@ -31,7 +31,7 @@ import {
   readCalendar,
   readCards,
   stillWaiting,
-  saleFilters,
+  wholeDue,
 } from './marhaba.ts';
 import { leftOut, NOTHING_SEEN, type CardsSeen } from './mhoff.ts';
 import { namesIn, readRooms, sinceNone, type MhRoom } from './mhrooms.ts';
@@ -188,7 +188,6 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let mhCalendarSaid = '';
   /** What the sales to come lacked here last time, as the log said it; and what the site leaves out at the other houses, being no car. */
   let mhLacksSaid = '';
-  let mhFiltersSaid = false;
   let noCarsSaid = '';
   /** When its join page was last read, what it announced (cardsSeen), when each news of a sale last made Marhaba read again, and what the log
    *  last said of the page of each sale that gives no day to come. */
@@ -492,8 +491,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
 
   /**
    * Around a sale in the hall, Marhaba is read when its lists are due for it (listsDue), whatever its half hour; and so it is once a sale to
-   * come is announced with more cars than before (mhGrown). Between two readings, the pages of the lists where cars waited for their turn are
-   * looked at again (turnsDue): once none does any more, the whole lists are read, for the sale may be over.
+   * come is announced with more cars than before: the page of that sale shows them all (wholeDue), else the lists may (mhGrown). Between two
+   * readings, the pages of the lists where cars waited for their turn are looked at again (turnsDue): once none does any more, the whole lists
+   * are read, for the sale may be over.
    */
   function marhabaAround() {
     const now = Date.now();
@@ -508,10 +508,12 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       marhabaNews(mhNews(store, news), page);
       if (mhTask) return;
     }
+    const more = rested ? wholeDue(store, now).filter((s) => s.more) : [];
     const grown = rested ? mhGrown(store, now) : [];
-    if (grown.length)
-      say(`marhaba: its lists are read again, for ${grown.map((s) => `sale ${s.id}, announced with ${s.total} cars${s.before === null ? '' : ` rather than ${s.before}`}`).join('; ')}`);
-    if (grown.length || (rested && listsDue(store.lastMhListReadAt(), sales, now, undefined, seen))) return void pullMarhaba();
+    const said = ({ id, total, before }: Pick<(typeof more)[number], 'id' | 'total' | 'before'>) => `sale ${id}, announced with ${total} cars${before === null ? '' : ` rather than ${before}`}`;
+    if (grown.length) say(`marhaba: its lists are read again, for ${grown.map(said).join('; ')}`);
+    else if (more.length) say(`marhaba: its pages are read again, for ${more.map(said).join('; ')}`);
+    if (more.length || grown.length || (rested && listsDue(store.lastMhListReadAt(), sales, now, undefined, seen))) return void pullMarhaba();
     const due = rested ? turnsDue(sales, seen.turns, seen.ends, mhLooked, now) : [];
     if (!due.length) return;
     let none = false;
@@ -615,11 +617,6 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         const here = sides.filter((s) => !s.abroad).map((s) => s.id);
         if (here.length) void pullMarhaba({ lists: true, sales: here });
         else announced(onCalendar());
-        const next = store.mhSales().find((s) => s.startsAt && !s.abroad && !s.off && Date.parse(s.startsAt) > Date.now() + 3_600_000 && (s.total ?? 0) > 150);
-        if (next && !mhFiltersSaid) {
-          mhFiltersSaid = true;
-          for (const line of await saleFilters(next.id)) say(`marhaba: the page of sale ${next.id}, ${line}`);
-        }
         const lacks = [...mhLacks(store, Date.now()), ...mhNoCars(store, Date.now())].join(' // ');
         if (lacks && lacks !== mhLacksSaid) say(`marhaba: ${lacks}`);
         mhLacksSaid = lacks;

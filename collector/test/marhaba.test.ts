@@ -593,6 +593,21 @@ interface Site {
   unlisted?: Record<number, string>;
   /** Other addresses: the join page, run lists, a page of the car lists that comes empty. */
   files?: Record<string, string | Uint8Array>;
+  /** Sales to come whose page shows their cars, and takes its own filters. */
+  halls?: Record<number, Hall>;
+}
+/** A sale to come as its page shows it: its words, and all its cars with the run number of each. */
+interface Hall {
+  words: string;
+  cars: { permalink: string; run: number; car?: Record<string, unknown> }[];
+}
+/** That page, asked for a part of its cars or not: it counts them, and shows the first twelve in the order they come up. */
+function hallPage({ words, cars }: Hall, q: URLSearchParams): string {
+  const rows = cars.map((x) => ({ _id: `s${x.run}`, permalink: x.permalink, orderNo: x.run, auction_date: '2026-12-18', future_price: 'SECRET-PRICE', ...LISTED, ...x.car }));
+  const [from, to] = [Number(q.get('yearFrom') ?? 0), Number(q.get('yearTo') ?? 9999)];
+  const is = (name: string, value: unknown) => !q.get(name) || q.get(name) === value;
+  const those = rows.filter((r) => r.year >= from && r.year <= to && is('bodyType', r.body_type) && is('make', r.make_title) && is('model', r.model_title)).sort((a, b) => a.orderNo - b.orderNo);
+  return salePage(words, JSON.stringify({ totalCount: those.length, initialData: those.slice(0, 12) }));
 }
 function site(s: Site) {
   const seen: string[] = [];
@@ -616,7 +631,9 @@ function site(s: Site) {
   const fetchStub = (async (input: string | URL | Request) => {
     const url = String(input);
     seen.push(url);
-    const body = pages[url];
+    const m = /\/auctions\/live\/(\d+)(?:\?(.*))?$/.exec(url);
+    const hall = m && s.halls?.[Number(m[1])];
+    const body = hall ? hallPage(hall, new URLSearchParams(m[2] ?? '')) : pages[url];
     return body === undefined ? new Response('not found', { status: 404 }) : new Response(body, { status: 200 });
   }) as typeof fetch;
   const carPagesRead = () => seen.filter((u) => /\/vehicles\/[a-z0-9-]+-\d+$/.test(u)).map((u) => u.slice(`${B}/vehicles/`.length));
@@ -1951,6 +1968,72 @@ test('a car seen in the hall during its sale: its place on the block, when it ca
     // The house puts it back in its list: it is for sale again.
     store.saveHallCars('mh', [{ sale: 1874, car: 23456, run: null, up: null, done: null, bid: null, green: null, greenBid: null, lane: null }], '2026-12-18T15:15:00.000Z');
     assert.deepEqual(seen()[1], [23456, null, null, null, null, null, null]);
+  } finally {
+    store.close();
+  }
+});
+
+test('the page of a sale to come gives all its cars, by its own filters: those the lists lack are put in it, each with its run number', async () => {
+  const store = openStore(':memory:');
+  const FRIDAY = '<span>Fri, 18 Dec 2026</span><span>06:45 PM - 02:00 AM (UAE)</span>';
+  /** Thirty cars of five years; the ninth stands in Oman. */
+  const its = Array.from({ length: 30 }, (_, i): Hall['cars'][number] => ({
+    permalink: `2016-nissan-rogue-${12341 + i}`,
+    run: i + 1,
+    car: { year: 2014 + (i % 5), warehouse_name: i === 8 ? 'Oman Yard' : 'Example Yard', ...(i % 5 === 2 && { year: 2016 }) },
+  }));
+  const extra = { permalink: '2020-kia-optima-22222', run: 31, car: { year: 2020, make_title: 'KIA', model_title: 'OPTIMA', body_type: 'SEDAN' } };
+  /** One Raynlens knows in the sale of two days before, where it was not sold: its own page still says so. */
+  const late = its[20]!.permalink;
+  const old = page(late, { auction_date: '2026-12-16', auction_index: 1870 });
+  const site = (cars: Hall['cars'], over: Partial<Site> = {}): Site => ({
+    cars: { [late]: { html: old, lastmod: '2026-12-16T00:00:00.000Z' } },
+    // The lists know the first eighteen, and nothing of the others.
+    list: its.slice(0, 18).map(({ permalink, car }) => ({ permalink, day: '2026-12-18', car: { ...LISTED, ...car } })),
+    sales: SALES,
+    halls: { 1874: { words: FRIDAY, cars } },
+    ...over,
+  });
+  const parts = (seen: string[]) => seen.filter((u) => u.includes('/auctions/live/1874?')).length;
+  const runs = () => Object.fromEntries(Object.entries(store.mhSales().find((s) => s.id === 1874)!.runs).map(([id, r]) => [id, r.run]));
+  const inIt = () => [...store.mhKnown()].filter(([, k]) => k.saleId === 1874 && k.saleDay === '2026-12-18').length;
+  const said: string[] = [];
+  const say = (msg: string) => void (/its own page/.test(msg) && said.push(msg.replace(/\(\d+ s\)/, '')));
+  try {
+    await readAt(store, { ...site([]), list: [{ permalink: late, day: '2026-12-16' }], sales: { 1870: salePage('<span>Wed, 16 Dec 2026</span><span>06:45 PM (UAE)</span>', '{"totalCount":0,"initialData":[]}') }, halls: {} }, '2026-12-16T08:00:00Z');
+    assert.equal(store.mhKnown().get(12361)?.saleDay, '2026-12-16');
+
+    const first = await readAt(store, site(its), '2026-12-18T08:00:00Z', { say });
+    assert.ok(parts(first.seen) >= 3 && parts(first.seen) <= 8, `${parts(first.seen)} parts`);
+    assert.equal(new Set(first.seen.filter((u) => u.includes('?'))).size, parts(first.seen), 'none twice');
+    assert.equal(inIt(), 30);
+    assert.deepEqual(runs(), Object.fromEntries(its.map(({ permalink, run }) => [permalink.split('-').at(-1), run])));
+    assert.match(said[0]!, /^marhaba: the cars of sale 1874, by its own page: 30 of 30, on \d more pages ; 11 not known here, 1 known elsewhere; 0 in it here that it does not show; without a run number: 0$/);
+    const shown = await shownAt(store, '2026-12-18T08:30:00Z');
+    assert.equal(shown.length, 29, 'all but the one in Oman');
+    assert.deepEqual(shown.map((v) => v.sale?.run).sort((a, b) => a! - b!), its.map((c) => c.run).filter((run) => run !== 9));
+    assert.equal(shown.find((v) => v.id === 12361)?.sale?.run, 21);
+    holdsNoSecret(store);
+
+    // Half an hour later, as many cars: nothing more is asked. One more is announced: all are asked for again.
+    assert.equal(parts((await readAt(store, site(its), '2026-12-18T08:30:00Z')).seen), 0);
+    assert.equal(inIt(), 30);
+    // The first car went, and the others moved up; the page shows its first twelve at once, the others follow with the whole reading.
+    const next = [...its.slice(1), extra].map((c, i) => ({ ...c, run: i + 1 }));
+    const more = await readAt(store, site(next), '2026-12-18T09:00:00Z', { say });
+    assert.equal(parts(more.seen), 0, 'as many as before');
+    assert.equal(Object.values(runs()).filter((run) => run === 12).length, 1, 'no number stands for two cars');
+    const grown = [...next, { permalink: '2020-kia-optima-22223', run: 31, car: extra.car }];
+    assert.ok(parts((await readAt(store, site(grown), '2026-12-18T09:30:00Z', { say })).seen) >= 3);
+    assert.deepEqual([runs()['12342'], runs()['12370'], runs()['22222'], runs()['22223'], runs()['12341']], [1, 29, 30, 31, undefined]);
+    assert.match(said.at(-1)!, /31 of 31, .* 2 not known here, 0 known elsewhere; 1 in it here that it does not show/);
+
+    // Once more just before it starts, then never: its page shows its room.
+    assert.equal(parts((await readAt(store, site(grown), '2026-12-18T10:00:00Z')).seen), 0);
+    assert.ok(parts((await readAt(store, site(grown), '2026-12-18T14:25:00Z')).seen) >= 3);
+    const during = await readAt(store, { ...site(grown), halls: { 1874: { words: '<span>Fri, 18 Dec 2026</span><span>06:50 PM (UAE)</span>', cars: [] } } }, '2026-12-18T15:20:00Z');
+    assert.equal(parts(during.seen), 0);
+    assert.equal(runs()['22222'], 30, 'they stay');
   } finally {
     store.close();
   }

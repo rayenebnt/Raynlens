@@ -2,8 +2,10 @@
 // read with Marhaba's written agreement.
 //
 //   its sitemaps      the sales, and the page of every car with the day it last changed
-//   a sale's page     its day and time, its branch when it says, how many cars it has, the run order of the first ones:
-//                     the sales the sitemap names, and those to come its join page or the cars' pages name before it does
+//   a sale's page     its day and time, its branch when it says, how many cars it has, and the first ones in the order they come
+//                     up: the sales the sitemap names, and those to come its join page or the cars' pages name before it does.
+//                     Before the sale, all its cars, asked for part by part through the page's own filters (mhparts.ts): when it
+//                     has more of them than before, every few hours, and once more just before it starts (wholeDue)
 //   its join page     the sales to come, each on a card with its day, its hours and its place (readCards); and the run list of
 //                     each, a PDF on its file server: the order all its cars come up in (mhrun.ts), read again when the link
 //                     changes
@@ -11,10 +13,10 @@
 //                     country each is held in (heldAbroad). The hour it shows beside one may be the usual hour of the place; its
 //                     data hold the sale's own, as its other pages say it
 //   its car lists     /vehicles, about 75 pages, every two hours, once more just before a sale and while it runs (listsDue), and
-//                     when a sale to come is announced with more cars than before (mhGrown): the cars on offer, the day of
-//                     their sale, what the list shows of each, and whether it still waits for its turn there. The sale is over
-//                     once none does (mhturns.ts); between two readings, the pages where some did are looked at again
-//                     (stillWaiting)
+//                     when a sale to come whose page could not be read whole has more cars than before (mhGrown): the cars on
+//                     offer, the day of their sale, what the list shows of each, and whether it still waits for its turn there.
+//                     The sale is over once none does (mhturns.ts); between two readings, the pages where some did are looked
+//                     at again (stillWaiting). They may miss cars for hours that the page of their sale shows
 //   a car's page      the car: make, model, year, mileage, specs, declared damage, starting bid, photos, and its sale
 //
 // Only the cars' own facts are read. A car's page also holds its VIN and, once the car is sold, the buyer's and the
@@ -40,6 +42,7 @@
 // (config.ts).
 import { config } from './config.ts';
 import { getBytes, getText } from './http.ts';
+import { allCars, partQuery, type Shown } from './mhparts.ts';
 import { readJoin, readRunList, runListUrl, type MhRunList } from './mhrun.ts';
 import { STILL_MS, stillOn, turnsAfter, waitsBy, type MhTurns } from './mhturns.ts';
 import type { MhKnown, MhOnList, MhSaleKept, Store } from './store.ts';
@@ -102,7 +105,7 @@ export interface MhSale {
   branch: string | null;
   /** Cars the sale page counts. */
   total: number | null;
-  /** The run order of the cars the page shows first (twelve at most), and the yard each stands in, by car. */
+  /** The run number of its cars, and the yard each stands in, by car: the first twelve, or all once its page was read whole. */
   runs: Record<string, { run: number | null; yard: string | null }>;
   /** Held in Oman, its prices in rials: Raynlens leaves it aside. Null when nothing says where. */
   abroad?: boolean | null;
@@ -339,6 +342,12 @@ export function readSale(id: number, html: string): MhSale & { live: boolean } {
   return { id, startsAt, endsAt, branch, total: total ? Number(total[1]) : null, runs, abroad, live };
 }
 
+/** The run numbers known of a sale, once its page has shown its first cars again: one it gives to another car now is not its own any more. */
+function runsKept(before: MhSale['runs'], read: MhSale['runs']): MhSale['runs'] {
+  const given = new Set(Object.values(read).map((r) => r.run));
+  return { ...Object.fromEntries(Object.entries(before).filter(([id, r]) => id in read || r.run === null || !given.has(r.run))), ...read };
+}
+
 /** The Dubai day a sale starts on; null when nothing says when. */
 const dayOf = (sale: Pick<MhSale, 'startsAt'> | undefined): string | null => (sale?.startsAt ? dubaiDay(new Date(sale.startsAt)) : null);
 
@@ -358,7 +367,7 @@ export function keptSale(read: MhSale & { live?: boolean }, before: MhSale | und
   const toCome = sale.startsAt !== null && Date.parse(sale.startsAt) > at;
   // Not begun: the page's time, whatever it is, but for a day gone by.
   if (toCome ? !open || is > was : !begun && !open && is !== '' && is >= was)
-    return is === was ? { ...sale, endsAt: sale.endsAt ?? before.endsAt, branch: sale.branch ?? before.branch } : sale;
+    return is === was ? { ...sale, endsAt: sale.endsAt ?? before.endsAt, branch: sale.branch ?? before.branch, runs: runsKept(before.runs, sale.runs) } : sale;
   return {
     ...sale,
     startsAt: before.startsAt ?? sale.startsAt,
@@ -665,49 +674,56 @@ export interface MhListed {
   state: string;
 }
 
+/** A car as the lists show it, and the page of its sale; null when it is none. */
+function listedOf(o: unknown): MhListed | null {
+  if (!isObj(o) || typeof o.permalink !== 'string' || !/^[a-z0-9-]+$/i.test(o.permalink)) return null;
+  const id = idOf(o.permalink);
+  if (id === null) return null;
+  const saleDay = typeof o.auction_date === 'string' && /^\d{4}-\d\d-\d\d/.test(o.auction_date) ? o.auction_date.slice(0, 10) : null;
+  const facts = factsOf(o, id, o.permalink);
+  const file = str(o.featured_image);
+  const photos = facts.photos.length || !file || !PHOTO_FILE.test(file) ? facts.photos : [PHOTOS + file];
+  const said = [str(o.v_status), str(o.vehicle_auction_status)];
+  return {
+    id,
+    permalink: o.permalink,
+    saleDay,
+    car: { ...facts, saleDay, step: facts.step ?? num(o.display_bid_increment) ?? STEP, photos, listed: true },
+    abroad: soldAbroad(o),
+    waits: said.some(waitsBy),
+    state: `${said.find((x) => x !== null) ?? '?'} ${num(o.vehicle_status) ?? '?'}/${num(o.is_in_live) ?? '?'}`.slice(0, 40),
+  };
+}
+
 /** A page of Marhaba's car lists (/vehicles): its cars, and the number of the last page. */
 export function readList(html: string): { cars: MhListed[]; lastPage: number } {
   const data = dataOf(html);
   const cars = new Map<number, MhListed>();
   for (const m of data.matchAll(/\{"_id":"/g)) {
-    const o = jsonAt(data, m.index);
-    if (!isObj(o) || typeof o.permalink !== 'string' || !/^[a-z0-9-]+$/i.test(o.permalink)) continue;
-    const id = idOf(o.permalink);
-    if (id === null || cars.has(id)) continue;
-    const saleDay = typeof o.auction_date === 'string' && /^\d{4}-\d\d-\d\d/.test(o.auction_date) ? o.auction_date.slice(0, 10) : null;
-    const facts = factsOf(o, id, o.permalink);
-    const file = str(o.featured_image);
-    const photos = facts.photos.length || !file || !PHOTO_FILE.test(file) ? facts.photos : [PHOTOS + file];
-    const said = [str(o.v_status), str(o.vehicle_auction_status)];
-    cars.set(id, {
-      id,
-      permalink: o.permalink,
-      saleDay,
-      car: { ...facts, saleDay, step: facts.step ?? num(o.display_bid_increment) ?? STEP, photos, listed: true },
-      abroad: soldAbroad(o),
-      waits: said.some(waitsBy),
-      state: `${said.find((x) => x !== null) ?? '?'} ${num(o.vehicle_status) ?? '?'}/${num(o.is_in_live) ?? '?'}`.slice(0, 40),
-    });
+    const car = listedOf(jsonAt(data, m.index));
+    if (car && !cars.has(car.id)) cars.set(car.id, car);
   }
   const pages = [...html.matchAll(/href="\/vehicles\/page\/(\d+)"/g)].map((m) => Number(m[1]));
   return { cars: [...cars.values()], lastPage: Math.max(1, ...pages) };
 }
 
-/** What a sale's page answers to its own filters, counted, for the log: how many cars it then has, and which it shows. */
-export async function saleFilters(id: number): Promise<string[]> {
-  const out: string[] = [];
-  for (const q of ['', 'make=TOYOTA', 'make=toyota', 'make=Toyota', 'search=TOYOTA', 'yearFrom=2015&yearTo=2015', 'page=2', 'sort=year-desc', 'bodyType=SEDAN']) {
-    const data = dataOf((await getText(`${MH_BASE}/auctions/live/${id}${q && `?${q}`}`)).data ?? '');
-    const items = valueOf(data, 'initialData');
-    const cars = Array.isArray(items) ? items.filter(isObj) : [];
-    const totals = [...data.matchAll(/"(total\w*|initialTotal\w*)":(\d+)/gi)].map((m) => `${m[1]} ${m[2]}`);
-    if (!q) out.push(`fields: ${Object.keys(cars[0] ?? {}).sort().join(' ')}`);
-    out.push(
-      `${q || 'no filter'}: ${[...new Set(totals)].slice(0, 6).join(', ') || 'no total'}; ${cars.length} shown, ${cars.filter((c) => /^toyota$/i.test(str(c.make_title) ?? '')).length} Toyota, ` +
-        `${cars.filter((c) => num(c.year) === 2015).length} of 2015, ${cars.filter((c) => /sedan/i.test(str(c.body_type) ?? '')).length} sedans; order ${cars.map((c) => num(c.orderNo) ?? '-').join(' ')}`,
-    );
-  }
-  return out;
+/** A car a sale's page shows: as the lists do, with its run number and its yard. */
+interface MhInSale extends MhListed {
+  run: number | null;
+  yard: string | null;
+}
+
+/** The cars a sale's page shows, asked for a part of them or not: the first twelve, and how many there are. Null when it says nothing of them. */
+export function readSaleCars(html: string): Shown<MhInSale> | null {
+  const data = dataOf(html);
+  const total = /"totalCount":(\d+)/.exec(data);
+  const items = valueOf(data, 'initialData');
+  if (!total || !Array.isArray(items)) return null;
+  const cars = items.flatMap((o: unknown): MhInSale[] => {
+    const car = listedOf(o);
+    return car && isObj(o) ? [{ ...car, run: num(o.orderNo), yard: str(o.warehouse_name) }] : [];
+  });
+  return { total: Number(total[1]), cars };
 }
 
 /** The addresses of a sitemap, with the day each page last changed. */
@@ -818,22 +834,58 @@ export function listsDue(
   });
 }
 
+/** The last time all the cars of a sale were asked for on its page (mhparts.ts): when, how many it was announced with, how many the page
+ *  counted, and how many were found. */
+interface MhWhole {
+  at: string;
+  total: number | null;
+  of: number;
+  found: number;
+}
+const WHOLES = 'mh-wholes';
+const wholes = (store: Pick<Store, 'meta'>): Record<string, MhWhole> => JSON.parse(store.meta(WHOLES) ?? '{}') as Record<string, MhWhole>;
+/** So long after, they are asked for again, though it is announced with as many: some may have changed, or come up in another order. */
+const WHOLE_MS = 3 * 3_600_000;
+/** The cars of the sales of so long give the names of the bodies, makes and models its filters may take. */
+const NAMES_MS = 60 * 86_400_000;
+
+/**
+ * The sales of the UAE to come whose page is to be read whole at `now` (ms), the next one first: never read so, or some hours ago; announced
+ * with another number of cars than then, `before` (`more`: with more of them), but not soon after; and once more just before they start.
+ */
+export function wholeDue(store: Pick<Store, 'mhSales' | 'meta'>, now: number): { id: number; startsAt: string; total: number | null; before: number | null; more: boolean }[] {
+  const then = wholes(store);
+  return store
+    .mhSales()
+    .flatMap(({ id, startsAt, abroad, off, total }) => {
+      if (!startsAt || abroad || off || Date.parse(startsAt) <= now) return [];
+      const last = then[id];
+      const [read, soon] = [last ? Date.parse(last.at) : 0, Date.parse(startsAt) - BEFORE_MS];
+      const more = (total ?? 0) > (last?.total ?? 0) && now - read >= DURING_MS;
+      const due = more || now - read >= (last && last.total === total ? WHOLE_MS : DURING_MS) || (now >= soon && read < soon);
+      return due ? [{ id, startsAt, total, before: last?.total ?? null, more }] : [];
+    })
+    .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+}
+
 /** How many cars each sale was announced with, when the lists were last read whole. */
 const LISTS_TOTALS = 'mh-list-totals';
 
 /**
  * The sales of the UAE to come that Marhaba announces with more cars than it did when its lists were last read whole (`before`): it goes on
- * adding some on the very day, and its lists name them. None soon after a reading.
+ * adding some on the very day, and its lists name them, sooner or later. None soon after a reading, nor one whose own page gave all its cars.
  */
 export function mhGrown(store: Pick<Store, 'mhSales' | 'meta' | 'lastMhListReadAt'>, now: number): { id: number; total: number; before: number | null }[] {
   if (now - (Date.parse(store.lastMhListReadAt() ?? '') || 0) < DURING_MS) return [];
   const then = JSON.parse(store.meta(LISTS_TOTALS) ?? '{}') as Record<string, number>;
+  const own = wholes(store);
   return store
     .mhSales()
-    .filter((s) => s.startsAt && !s.abroad && !s.off && Date.parse(s.startsAt) > now && (s.total ?? 0) > (then[s.id] ?? 0))
+    .filter((s) => s.startsAt && !s.abroad && !s.off && Date.parse(s.startsAt) > now && (s.total ?? 0) > (then[s.id] ?? 0) && !(own[s.id] && own[s.id]!.of > 0 && own[s.id]!.found >= own[s.id]!.of))
     .map((s) => ({ id: s.id, total: s.total!, before: then[s.id] ?? null }));
 }
 
+const saleUrl = (id: number) => `${MH_BASE}/auctions/live/${id}`;
 const listUrl = (page: number) => (page === 1 ? `${MH_BASE}/vehicles` : `${MH_BASE}/vehicles/page/${page}`);
 
 /** A reading of the car lists. */
@@ -943,6 +995,21 @@ function soldThere(store: Store, id: number, was: MhKnown, sales: Map<number, Mh
   if (at !== null && at <= Date.parse(was.readAt)) store.mhSoldThere(id, was.saleDay as string);
 }
 
+/** What a row says of a car, and what was known of it where the row says nothing: the pages do not show the same of it. */
+function filled(row: MhCar, known: MhCar | null): MhCar {
+  const nothing = (v: unknown) => v === null || v === undefined || (Array.isArray(v) && !v.length);
+  return known ? { ...row, ...Object.fromEntries(Object.entries(known).filter(([k, v]) => !nothing(v) && nothing(row[k as keyof MhCar]))) } : row;
+}
+
+/** How cars are put in their sale (fileListed). */
+interface MhFiling {
+  calendar?: MhOnCalendar[];
+  /** The sale whose own page shows them: they are in that one, whatever the lists or their pages say. */
+  sale?: number;
+  /** Their pages have just been read, or are not to be: none is waited for. */
+  last?: boolean;
+}
+
 /**
  * Puts the cars the lists show in their sale: the one held in the UAE on their day. A car new to Raynlens, or known by the
  * lists alone, by what the list says of it; one whose page is known, only once its new sale has begun, as that page may not be
@@ -952,10 +1019,13 @@ function soldThere(store: Store, id: number, was: MhKnown, sales: Map<number, Mh
  *
  * A car that stands in Oman, which the site leaves out (MhCar oman), is known here all the same: in the sale held in the UAE when the calendar has
  * none in Oman that day, for its hall will show it; else in no sale, nor at any price, for its page not to be opened.
+ *
+ * Those the page of a sale shows (`sale`) are put in that one in the same way.
  */
-function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull, 'filed' | 'unsure' | 'rerun'>, calendar?: MhOnCalendar[]): boolean {
+function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull, 'filed' | 'unsure' | 'rerun'>, { calendar, sale: own, last = false }: MhFiling = {}): boolean {
   const now = Date.parse(at);
   const sales = new Map(store.mhSales().map((s) => [s.id, s]));
+  const sure = own === undefined ? null : (sales.get(own) ?? null);
   const known = store.mhKnown();
   const byDay = new Map<string, MhSale[]>();
   for (const s of sales.values()) {
@@ -969,17 +1039,17 @@ function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull
     // They say where each car stands: the word of its page may be older.
     if (k && typeof l.car.oman === 'boolean' && store.saveMhOman(l.id, l.car.oman)) changed = true;
     if (!l.saleDay) continue;
-    const held = byDay.get(l.saleDay) ?? [];
+    const held = sure ? [sure] : (byDay.get(l.saleDay) ?? []);
     const here = held.filter((s) => !s.abroad);
     // On a day with a sale in Oman too, only a car said to be sold in the UAE is.
-    if (!here.length || (l.abroad !== false && here.length < held.length) || (l.abroad && !onlyHere(calendar, l.saleDay))) {
+    if (!here.length || (!sure && ((l.abroad !== false && here.length < held.length) || (l.abroad && !onlyHere(calendar, l.saleDay))))) {
       if (!k && l.car.oman) store.fileMhCar({ ...l.car, saleDay: null, startBid: null, prebid: null, filed: { by: 'lists', at } }, at);
       continue;
     }
     const sale = here.length === 1 ? here[0]! : null;
     const from = Math.min(...here.map((s) => Date.parse(s.startsAt!)));
     if (Math.max(...here.map((s) => mhSaleOver(s, s.startsAt!))) <= now) continue;
-    const same = k?.saleDay === l.saleDay;
+    const same = k?.saleDay === l.saleDay && (!sure || k.saleId === sure.id);
     if (l.car.sold) {
       const was = k?.again && !k.sold && from > now ? store.mhCar(l.id) : null;
       if (was && store.fileMhCar({ ...was, sold: true }, at) !== 'same') changed = true;
@@ -997,13 +1067,13 @@ function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull
       const page = again && k && !k.listed ? store.mhCar(l.id) : null;
       const { startBid, step, prebid, status } = l.car;
       car = {
-        ...(page ? { ...page, saleDay: l.saleDay, saleTime: null, startBid, step, prebid, status } : l.car),
+        ...(page ? { ...page, saleDay: l.saleDay, saleTime: null, startBid, step, prebid, status } : k?.listed && same ? filled(l.car, store.mhCar(l.id)) : l.car),
         saleId,
         filed: k?.filed && stays && k.saleId === saleId ? k.filed : { by: 'lists', at },
         ...(again && { sold: false, again: true as const }),
       };
     } else {
-      if ((same && !k.gone) || !sale || from > now || pageWins(k, sales, now)) continue;
+      if ((same && !k.gone) || !sale || (from > now && !last) || (!sure && pageWins(k, sales, now))) continue;
       const page = store.mhCar(l.id);
       if (!page) continue;
       const { startBid, step, prebid, status } = l.car;
@@ -1070,7 +1140,7 @@ async function pullLists(store: Store, o: MhOptions, res: MhPull, at: string): P
   if (got.cars.length) {
     const saved = store.saveMhList(got.cars, at, got.complete);
     res.listLeft = saved.left;
-    if (fileListed(store, got.cars, at, res, o.calendar)) o.onFiled?.();
+    if (fileListed(store, got.cars, at, res, { calendar: o.calendar })) o.onFiled?.();
   }
   // One cut short as the collector stops is none: they are read again once it is back.
   if (got.complete || !o.stopping?.()) store.logMhListRead(at, got.pages, got.cars.length, got.complete, Date.now() - t0);
@@ -1250,6 +1320,8 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
   });
   const saleOf = (id: number) => store.mhSales().find((s) => s.id === id);
   const salesRead = new Set<number>();
+  /** The first cars each of those pages shows. */
+  const fronts = new Map<number, Shown<MhInSale>>();
   const calendar = o.calendar ?? [];
   const announced = calendarCards(calendar, now().getTime());
   /** Keeps a sale as read now. The site hears at once of those that are new, or at another time (moved). */
@@ -1264,8 +1336,10 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     const kept = saleOf(id);
     if (!toCome && kept?.startsAt && Date.parse(kept.startsAt) < now().getTime() - 86_400_000) return;
     salesRead.add(id);
-    const page = await getText(`${MH_BASE}/auctions/live/${id}`);
+    const page = await getText(saleUrl(id));
     const read = page.data ? readSale(id, page.data) : null;
+    const front = page.data ? readSaleCars(page.data) : null;
+    if (front) fronts.set(id, front);
     if (read?.startsAt && Date.parse(read.startsAt) > now().getTime()) o.told?.delete(id);
     else {
       const says = page.data ? saleSays(page.data) : NO_PAGE;
@@ -1362,9 +1436,45 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     mhGrown(store, now().getTime()).length > 0;
   const shown = again ? await pullLists(store, o, res, iso()) : [];
   if (stopping()) return res;
+
+  // All the cars of the sales to come, by their own pages, when they are due: what these say wins over the lists, which may miss cars for hours.
+  const inSale = new Map<number, MhListed[]>();
+  for (const { id, startsAt } of wholeDue(store, now().getTime())) {
+    const [first, sale] = [fronts.get(id), saleOf(id)];
+    if (!sale) continue;
+    const [from, all] = [now().getTime(), store.mhCars(dubaiDay(new Date(now().getTime() - NAMES_MS)))];
+    const got = await allCars(
+      first ?? { total: 0, cars: [] },
+      { here: all.filter((c) => c.saleId === id), all, year: now().getUTCFullYear() },
+      async (part) => {
+        const page = await getText(`${saleUrl(id)}?${partQuery(part)}`);
+        return page.data ? readSaleCars(page.data) : null;
+      },
+      // Once the sale has begun, its page shows its room, not its cars.
+      { stopping: () => stopping() || now().getTime() >= Date.parse(startsAt) },
+    );
+    // One cut short as the collector stops is none: it is begun again once it is back.
+    if (stopping()) return res;
+    const day = dayOf(sale)!;
+    const cars = got.cars.map((c) => ({ ...c, saleDay: day, car: { ...c.car, saleDay: day } }));
+    const runs = Object.fromEntries(got.cars.map((c) => [String(c.id), { run: c.run, yard: c.yard }]));
+    keep({ ...sale, runs: got.whole ? runs : runsKept(sale.runs, runs) });
+    const before = store.mhKnown();
+    if (fileListed(store, cars, iso(), res, { calendar, sale: id })) o.onFiled?.();
+    inSale.set(id, cars);
+    store.setMeta(WHOLES, JSON.stringify({ ...Object.fromEntries(Object.entries(wholes(store)).filter(([, w]) => from - Date.parse(w.at) < NAMES_MS)), [id]: { at: iso(), total: sale.total, of: first?.total ?? 0, found: cars.length } satisfies MhWhole }));
+    const those = new Set(cars.map((c) => c.id));
+    const others = [...before].filter(([car, k]) => k.saleId === id && k.saleDay === day && !k.gone && !k.sold && !those.has(car)).length;
+    say(
+      `marhaba: the cars of sale ${id}, by its own page: ${cars.length} of ${first?.total ?? '?'}, on ${got.pages} more pages (${Math.round((now().getTime() - from) / 1000)} s); ` +
+        `${cars.filter((c) => !before.has(c.id)).length} not known here, ${cars.filter((c) => before.get(c.id) && before.get(c.id)?.saleId !== id).length} known elsewhere; ` +
+        `${others} in it here that it does not show; without a run number: ${cars.filter((c) => c.run === null).length}`,
+    );
+  }
   const onList = store.mhList();
-  /** The day each car the lists just showed is on sale. */
-  const onSale = new Map(shown.flatMap((l) => (l.car.sold ? [] : [[l.id, l.saleDay] as const])));
+  for (const l of [...inSale.values()].flat()) onList.set(l.id, { permalink: l.permalink, saleDay: l.saleDay, seenAt: iso() });
+  /** The day each car the lists, or the page of its sale, just showed is on sale. */
+  const onSale = new Map([...shown, ...[...inSale.values()].flat()].flatMap((l) => (l.car.sold ? [] : [[l.id, l.saleDay] as const])));
 
   // The car pages, with the day each last changed: those of the sitemaps, renewed once a day, and those the lists alone name.
   const listed = new Map<number, { url: string; permalink: string; lastmod: string | null }>();
@@ -1487,7 +1597,8 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     await readSalePage(id, true);
   }
   datedByCars();
-  if (res.moved > before || back) fileListed(store, shown, iso(), res, calendar);
+  if (res.moved > before || back) fileListed(store, shown, iso(), res, { calendar });
+  for (const [sale, cars] of inSale) fileListed(store, cars, iso(), res, { calendar, sale, last: true });
   res.upcoming = store.mhCars(dubaiDay(now())).length;
   return res;
 }
