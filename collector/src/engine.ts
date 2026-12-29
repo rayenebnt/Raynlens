@@ -27,7 +27,7 @@ import {
   stillWaiting,
 } from './marhaba.ts';
 import { leftOut, NOTHING_SEEN, type CardsSeen } from './mhoff.ts';
-import { namesIn, readRooms, type MhRoom } from './mhrooms.ts';
+import { namesIn, readRooms, sinceNone, type MhRoom } from './mhrooms.ts';
 import type { MhOnPage, MhPull } from './marhaba.ts';
 import { turnsDue } from './mhturns.ts';
 import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
@@ -174,7 +174,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   /** When its join page was last read, what it announced (cardsSeen), when each news of a sale last made Marhaba read again, and what the log
    *  last said of the page of each sale that gives no day to come. */
   let mhCardsAt = 0;
-  let mhCardsSaid = 'none';
+  let mhCardsSaid = '';
   let mhCards: CardsSeen = { ...NOTHING_SEEN, ...(JSON.parse(store.meta(MH_CARDS) ?? '{}') as Partial<CardsSeen>) };
   const mhNewsAt = new Map<string, number>();
   const mhTold = new Map<number, string>();
@@ -521,7 +521,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     const cards = readCards(html);
     for (const c of cards) mhOff(c.id, null, 'its join page announces it');
     const rooms = readRooms(html);
-    if (rooms && !rooms.to && !rooms.open.length) {
+    /** A page we know, with no room open: what it does not announce is not to come. */
+    const none = !!rooms && !rooms.to && !rooms.open.length;
+    if (none) {
       const sales = store.mhSales();
       const turns = store.mhTurns();
       const went = (id: number) => {
@@ -534,12 +536,13 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       for (const id of off) mhOff(id, nowIso(), 'its join page does not announce it any more, and its room has not opened');
     }
     const says = cards.map((c) => `sale ${c.id} on ${c.startsAt?.slice(0, 16) ?? 'a day it does not say'}`).join('; ') || 'none';
-    if (says !== mhCardsSaid) {
+    if (says !== mhCardsSaid && (cards.length || none)) {
+      mhCardsSaid = says;
       say(`marhaba: the sales to come its join page announces: ${says}`);
       // How it writes them, when it is not as Raynlens reads them.
       for (const c of cards.filter((c) => c.startsAt === null).slice(0, 3)) say(`marhaba: that page says, of sale ${c.id}: ${besideCard(html, c.id)}`);
+      if (!cards.length) say(`marhaba: that page says: ${sinceNone(html)}`);
     }
-    mhCardsSaid = says;
     // A reading that began before this page was read may miss it: said again by the next one.
     if (mhTask || !cards.length) return;
     const now = Date.now();

@@ -120,6 +120,13 @@ export function readRooms(html: string): MhRooms | null {
   return rooms.size || sales || NONE.test(wordsOf(html)) || CARD.test(html) ? { open: [...rooms.values()].sort((a, b) => (a.sale ?? 0) - (b.sale ?? 0) || a.room.localeCompare(b.room)) } : null;
 }
 
+/** What a page without a room writes from "No live auction" on, for the log: the sales to come, when it announces some. */
+export function sinceNone(html: string): string {
+  const words = wordsOf(html.replace(/<script[\s\S]*?<\/script>/gi, ' ')).replace(/[ |]*\|[ |]*/g, ' | ');
+  const at = words.search(NONE);
+  return at < 0 ? '' : words.slice(at, at + 500).trim();
+}
+
 /** The names a page writes its data under, for the log, when it is not one we know: never what stands under them. */
 export function namesIn(html: string): string {
   const data = dataOf(html);

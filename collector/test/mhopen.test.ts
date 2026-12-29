@@ -78,7 +78,16 @@ test('its live rooms are read from a little before a sale, as often as the serve
   assert.deepEqual(await c.go('14:41:43'), [[`/${ONE}`], [[1874, 2]]], 'read straight');
   assert.deepEqual(await c.go('14:42:20'), [[`/${ONE}`], [[1874, 2]]]);
   assert.deepEqual(await c.go('14:42:33'), [['all', `/${ONE}`], [[1874, 2]]], 'and the page of them all once a minute, for one that opens since');
-  assert.deepEqual(c.log, ['marhaba: its live rooms open now: none', 'marhaba: its live rooms open now: of sale 1874 at run 1'], 'said when it changes');
+  assert.deepEqual(
+    c.log,
+    [
+      'marhaba: the sales to come its join page announces: none',
+      'marhaba: that page says: No Live Auctions |',
+      'marhaba: its live rooms open now: none',
+      'marhaba: its live rooms open now: of sale 1874 at run 1',
+    ],
+    'said when it changes',
+  );
   c.every = 60_000;
   assert.deepEqual(await c.go('14:42:44'), [[`/${ONE}`], [[1874, 2]]]);
   assert.deepEqual(await c.go('14:43:43'), NOTHING, 'less often from then on');

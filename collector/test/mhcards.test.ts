@@ -73,6 +73,7 @@ test('the page that announces the sales is read every ten minutes, whatever the 
     await read('09:20', () => engine.pullMarhaba());
     assert.deepEqual(days().map(([id, day]) => [id, day]), [[1874, '2026-12-20'], [1901, '2026-12-21']]);
     assert.deepEqual(log.filter((m) => m.includes('announces')), [
+      'marhaba: the sales to come its join page announces: none',
       'marhaba: the sales to come its join page announces: sale 1901 on 2026-12-21T13:00',
       'marhaba: the sales to come its join page announces: sale 1874 on 2026-12-19T13:00; sale 1901 on 2026-12-21T13:00',
       'marhaba: the sales to come its join page announces: sale 1874 on 2026-12-20T13:00; sale 1901 on 2026-12-21T13:00',
