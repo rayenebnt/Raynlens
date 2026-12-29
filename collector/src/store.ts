@@ -775,6 +775,9 @@ export function openStore(path: string) {
         runs = excluded.runs, abroad = COALESCE(excluded.abroad, abroad), read_at = excluded.read_at`),
     saveMhPlace: db.prepare('UPDATE mh_sales SET branch = ? WHERE id = ? AND branch IS NULL'),
     mhDays: db.prepare('SELECT id, starts_at FROM mh_sales WHERE starts_at IS NOT NULL AND off_at IS NULL AND abroad IS NOT 1 ORDER BY id'),
+    // One whose run list gave its currency is held where that says.
+    saveMhAbroad: db.prepare('UPDATE mh_sales SET abroad = ?1 WHERE id = ?2 AND abroad IS NOT ?1 AND run_list_currency IS NULL'),
+    mhPriced: db.prepare(`SELECT COUNT(*) AS cars, COALESCE(SUM(COALESCE(json_extract(car, '$.step'), 0) = 50), 0) AS rials FROM mh_cars WHERE sale_id = ? AND sale_day = ?`),
     saveMhOff: db.prepare('UPDATE mh_sales SET off_at = ?1 WHERE id = ?2 AND (off_at IS NULL) = (?1 IS NOT NULL)'),
     mhHeld: db.prepare(`SELECT 1 FROM hall_cars WHERE house = 'mh' AND sale = ?1 AND up IS NOT NULL UNION ALL SELECT 1 FROM mh_turns WHERE sale = ?1 AND turned = 1
       UNION ALL SELECT 1 FROM hall_ends WHERE house = 'mh' AND sale = ?1 UNION ALL SELECT 1 FROM mh_cars WHERE sale_id = ?1 AND sale_day = ?2 AND sold = 1 LIMIT 1`),
@@ -1366,6 +1369,16 @@ export function openStore(path: string) {
 
     saveMhSale(s: MhSale, now: string): void {
       q.saveMhSale.run(s.id, s.startsAt, s.endsAt, s.branch, s.total, JSON.stringify(s.runs), s.abroad == null ? null : Number(s.abroad), now, now);
+    },
+
+    /** Whether a sale of Marhaba is held in another country. True when that is news. */
+    saveMhAbroad(sale: number, abroad: boolean): boolean {
+      return Number(q.saveMhAbroad.run(Number(abroad), sale).changes) > 0;
+    },
+
+    /** How many cars are known in a sale of Marhaba on that day, and how many of them are priced in rials: their bids go up by 50. */
+    mhPriced(sale: number, day: string | null): { cars: number; rials: number } {
+      return q.mhPriced.get(sale, day) as { cars: number; rials: number };
     },
 
     /** Where a sale of Marhaba takes place, when its page does not say it. True when that is news. */

@@ -232,3 +232,52 @@ test('its calendar is read too: a sale it adds or puts back by half an hour is s
     store.close();
   }
 });
+
+test('a sale in the UAE whose page shows cars that wait in Oman is back as soon as its calendar says where it is held, and its cars are looked for', async () => {
+  const oman = JSON.stringify([1, 2, 3].map((n) => ({ _id: `o${n}`, permalink: `2016-nissan-rogue-1234${n}`, orderNo: n, market_region: 'oman' })));
+  const pages: Record<string, string> = {
+    [`${B}/sitemap.xml`]: `<sitemapindex><sitemap><loc>${B}/sitemap-auctions.xml</loc></sitemap><sitemap><loc>${B}/sitemap-vehicles-1.xml</loc></sitemap></sitemapindex>`,
+    [`${B}/sitemap-auctions.xml`]: [1901, 1902].map((n) => `<url><loc>${B}/auctions/live/${n}</loc></url>`).join(''),
+    [`${B}/sitemap-vehicles-1.xml`]: '<urlset></urlset>',
+    [`${B}/auctions/live/1901`]: salePage('Mon, 21 Dec 2026').replace('\\"initialData\\":[]', () => `\\"initialData\\":${JSON.stringify(oman).slice(1, -1)}`),
+    // Nothing says where this one is.
+    [`${B}/auctions/live/1902`]: salePage('Tue, 22 Dec 2026'),
+    [`${B}/vehicles`]: `<html><body>${data('5:["$","div",null,{"vehicles":[]}]')}</body></html>`,
+    [JOIN]: cards(),
+    [CALENDAR]: calendar(dated(1901, '2026-12-21', '17:00'), dated(1902, '2026-12-22', '17:00', { country: 'Oman', location_id: null })),
+  };
+  const store = openStore(':memory:');
+  const log: string[] = [];
+  let asked: string[] = [];
+  let told = 0;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    asked.push(String(input).slice(B.length));
+    const page = pages[String(input)];
+    return new Response(page ?? 'not found', { status: page === undefined ? 404 : 200 });
+  }) as typeof fetch;
+  const engine = createEngine(store, { marhaba: () => void told++ }, (m) => log.push(m));
+  const read = async (time: string, what: () => unknown) => {
+    mock.timers.setTime(at(time));
+    asked = [];
+    what();
+    for (let n = -1; n !== asked.length; await new Promise((r) => setTimeout(r, 40))) n = asked.length;
+    return store.mhSales().map((s) => [s.id, s.abroad]);
+  };
+  try {
+    assert.deepEqual(await read('19:00', () => engine.pullMarhaba()), [[1901, true], [1902, null]], 'by their pages');
+    told = 0;
+    assert.deepEqual(await read('19:10', engine.marhabaCalendar), [[1901, false], [1902, true]]);
+    assert.ok(told > 0, 'the site hears of it');
+    assert.ok(asked.includes('/auctions/live/1901') && asked.includes('/vehicles'), 'Marhaba is read again');
+    assert.deepEqual(await read('19:21', engine.marhabaCalendar), [[1901, false], [1902, true]]);
+    assert.deepEqual(asked, ['/auctions/calendar'], 'known now');
+    // Its page still shows the same cars: they say nothing against the calendar.
+    assert.deepEqual(await read('19:25', () => engine.pullMarhaba()), [[1901, false], [1902, true]]);
+    assert.deepEqual(log.filter((m) => m.includes(' is held ')), [
+      'marhaba: sale 1901 is held in the UAE after all, by its calendar',
+      'marhaba: sale 1902 is held abroad, by its calendar',
+    ]);
+  } finally {
+    store.close();
+  }
+});

@@ -6,7 +6,7 @@ import type { SeenInHall } from '../src/view.ts';
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.MH_GAP_MS = '1';
 process.env.MH_PHOTO_GAP_MS = '1';
-const { asCalendar, besideCard, calendarCards, calendarHas, cardsNew, dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhLacks, mhPhotoIn, pullMarhaba, readCalendar, readCar, readCards, readList, readSale, readSitemap, stillWaiting, withCard } =
+const { asCalendar, besideCard, calendarCards, calendarHas, cardsNew, countriesBy, dubaiDay, heldAbroad, idOf, keptSale, listsDue, mhInRoom, mhLacks, mhPhotoIn, pullMarhaba, readCalendar, readCar, readCards, readList, readSale, readSitemap, stillWaiting, withCard } =
   await import('../src/marhaba.ts');
 const { openStore } = await import('../src/store.ts');
 
@@ -1693,6 +1693,51 @@ test('a sale held in Oman is left aside with its cars, until they come back in a
   } finally {
     store.close();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('where a sale is held: as the calendar says for that day, else its place, else its page, but not against most of the cars known in it', async () => {
+  const { hallSalesOf } = await import('../src/view.ts');
+  const store = openStore(':memory:');
+  const sale = (over: Record<string, unknown> = {}) => ({ id: 1875, startsAt: '2026-12-20T13:00:00.000Z', endsAt: null, branch: null, total: 80, runs: {}, abroad: null, ...over });
+  const calendar = (country: string, day = '2026-12-20') => readCalendar(calendarPage(onCalendar(1875, day, '17:00', { country })))!;
+  const held = (over: Record<string, unknown>, all = calendar('UAE').slice(1)) => heldAbroad(store, sale(over), all);
+  try {
+    assert.deepEqual([held({}), held({ abroad: false }), held({ abroad: true })], [null, false, true], 'as its page says');
+    const at = (branch: string, abroad: boolean) => held({ branch, abroad });
+    assert.deepEqual([at('12 Some Road, Industrial Area-2, Sharjah, UAE', true), at('Oman Street, Ajman', true)], [false, false]);
+    assert.deepEqual([at('Dubai Street, Muscat, Oman', false), at('Main Branch', true), at('Main Branch', false)], [true, true, false]);
+    assert.deepEqual([held({ abroad: true, branch: 'Muscat, Oman' }, calendar('UAE')), held({ branch: 'Dubai, UAE' }, calendar('Oman'))], [false, true], 'the calendar first');
+    assert.deepEqual([held({ abroad: true }, calendar('UAE', '2026-12-21')), held({ abroad: true }, calendar(''))], [true, true], 'of another day, or without a country');
+
+    // The cars its page shows wait in Oman; most of those known in it are priced in dirhams.
+    const know = (n: number, step: number) => {
+      const permalink = `2016-nissan-rogue-${n}`;
+      store.saveMhCar({ ...readCar(page(permalink, { auction_index: 1875, auction_date: '2026-12-20' }), permalink)!, step }, null, '2026-12-18T09:00:00.000Z');
+    };
+    for (const n of [12341, 12342, 12343, 12344]) know(n, 500);
+    assert.equal(held({ abroad: true }), true, 'too few to tell');
+    know(12345, 50);
+    assert.equal(held({ abroad: true }), false);
+    assert.equal(held({ abroad: true, startsAt: '2026-12-21T13:00:00.000Z' }), true, 'they are of another day');
+    for (const n of [12346, 12347, 12348, 12349]) know(n, 50);
+    assert.equal(held({ abroad: true }), true);
+
+    // Kept as the calendar says: told when a sale changes sides, not when it was only unsaid.
+    const kept = () => store.mhSales().map((s) => s.abroad);
+    store.saveMhSale(sale({ abroad: true }), '2026-12-18T09:00:00.000Z');
+    assert.deepEqual([countriesBy(store, calendar('UAE', '2026-12-21')), countriesBy(store, calendar('')), kept()], [[], [], [true]]);
+    assert.deepEqual([countriesBy(store, calendar('UAE')), kept(), countriesBy(store, calendar('UAE'))], [[{ id: 1875, abroad: false }], [false], []]);
+    assert.deepEqual([countriesBy(store, calendar('Oman')), kept()], [[{ id: 1875, abroad: true }], [true]]);
+    store.db.exec('UPDATE mh_sales SET abroad = NULL');
+    assert.deepEqual([countriesBy(store, calendar('UAE')), kept()], [[], [false]]);
+
+    // One of which nothing is known but its hour is not told: it may be held anywhere.
+    const told = (over: Record<string, unknown>) => hallSalesOf([sale(over)], [], null, Date.parse('2026-12-19T06:00:00.000Z')).sales.length;
+    assert.deepEqual([told({ total: null }), told({ total: 0 }), told({ abroad: true })], [0, 0, 0]);
+    assert.deepEqual([told({}), told({ total: null, branch: 'Main Branch' }), told({ total: null, abroad: false })], [1, 1, 1]);
+  } finally {
+    store.close();
   }
 });
 

@@ -17,6 +17,7 @@ import {
   calendarCards,
   calendarHas,
   cardsNew,
+  countriesBy,
   dubaiDay,
   listsDue,
   MH_BASE,
@@ -452,7 +453,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       const t0 = Date.now();
       mhBeganAt = t0;
       try {
-        const res = await readMarhaba(store, { say, limit, lists, listsOnly, sales, calendar: onCalendar(), stopping: () => stopping, onFiled: () => tell(hooks.marhaba), onTurns: mhTurned, where: mhWhere, told: mhTold });
+        const res = await readMarhaba(store, { say, limit, lists, listsOnly, sales, calendar: calendarNow(), stopping: () => stopping, onFiled: () => tell(hooks.marhaba), onTurns: mhTurned, where: mhWhere, told: mhTold });
         if (listsOnly) return res;
         const at = nowIso();
         store.logMhPull(at, res, Date.now() - t0);
@@ -527,8 +528,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     tell(hooks.marhaba);
   }
 
-  /** The sales to come that Marhaba's calendar announces, while it was read not long ago. */
-  const onCalendar = (): MhCard[] => (mhCalendar && Date.now() - mhCalendar.at <= MH_CALENDAR_MS ? calendarCards(mhCalendar.sales, Date.now()) : []);
+  /** Marhaba's calendar, while it was read not long ago; and the sales to come it announces. */
+  const calendarNow = (): MhOnCalendar[] => (mhCalendar && Date.now() - mhCalendar.at <= MH_CALENDAR_MS ? mhCalendar.sales : []);
+  const onCalendar = (): MhCard[] => calendarCards(calendarNow(), Date.now());
 
   /** Of the sales to come Marhaba announces, one that is new, or at another time than the one known, has all its pages read at once, its lists
    *  too: they tell which cars it sells. */
@@ -561,7 +563,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         const startsAt = sales.find((s) => s.id === id)?.startsAt;
         return (!!startsAt && store.mhWent(id, dubaiDay(new Date(startsAt)))) || !!turns.get(id)?.waiting.length;
       };
-      const fresh = mhCalendar && Date.now() - mhCalendar.at <= MH_CALENDAR_MS ? mhCalendar.sales : [];
+      const fresh = calendarNow();
       const { seen, off } = leftOut(sales, all, mhCards, { went, noPage: (id) => mhTold.get(id) === NO_PAGE, told: (day) => calendarHas(fresh, day) }, Date.now());
       mhCards = seen;
       store.setMeta(MH_CARDS, JSON.stringify(seen));
@@ -597,7 +599,13 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
           : `is not a page we know: ${namesIn(html)}`;
         if (says !== mhCalendarSaid) say(`marhaba: its calendar ${says.slice(0, 2500)}`);
         mhCalendarSaid = says;
-        announced(onCalendar());
+        // One taken for a sale abroad has its cars looked for at once; while Marhaba is read, the next reading of this page tells.
+        const sides = sales && !mhTask ? countriesBy(store, sales) : [];
+        for (const s of sides) say(`marhaba: sale ${s.id} is held ${s.abroad ? 'abroad' : 'in the UAE after all'}, by its calendar`);
+        if (sides.length) tell(hooks.marhaba);
+        const here = sides.filter((s) => !s.abroad).map((s) => s.id);
+        if (here.length) void pullMarhaba({ lists: true, sales: here });
+        else announced(onCalendar());
         const lacks = mhLacks(store, Date.now()).join(' // ');
         if (lacks && lacks !== mhLacksSaid) say(`marhaba: ${lacks}`);
         mhLacksSaid = lacks;

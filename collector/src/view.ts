@@ -835,7 +835,8 @@ export function mhShownLots(store: MhStore, index: ListingIndex, book: RepairBoo
   return withSeen(shown, seen, ends);
 }
 
-/** A house's live sales to come and under way at `now`, in the UAE, with the number of their cars the site shows. */
+/** A house's live sales to come and under way at `now`, in the UAE, with the number of their cars the site shows. One of which only the hour
+ *  is known, neither its country, its place nor any car, is not told: it may be held anywhere. */
 export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number, name = MH_NAME, overAt = hallOverAt): HallSales {
   const notOver = (s: Pick<HallSale, 'at' | 'endsAt' | 'over'>) => overAt(s) > now;
   const shown = new Map<number, number>();
@@ -851,7 +852,7 @@ export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], 
     at,
     cars: lots.filter((l) => l.sale && notOver(l.sale)).length,
     sales: sales
-      .filter((s) => !s.abroad && !s.off && s.startsAt && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt, over: ends.get(s.id) })))
+      .filter((s) => !s.abroad && !s.off && s.startsAt && !(s.abroad === null && !s.branch && !s.total && !shown.has(s.id)) && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt, over: ends.get(s.id) })))
       .map((s) => ({ id: s.id, at: s.startsAt as string, endsAt: s.endsAt, branch: s.branch, cars: s.total, shown: shown.get(s.id) ?? 0 })),
   };
 }
