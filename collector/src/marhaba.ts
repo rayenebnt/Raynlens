@@ -365,6 +365,12 @@ const PLACE = /\b(?:Dubai|Sharjah|Ajman|Abu Dhabi|Al Ain|Umm Al|Ras Al|Fujairah|
 /** What the join page says, the number of each sale where the way to its cars stands. */
 const cardWords = (html: string): string => wordsOf(html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(SALE_LINK, ' §$1§ '));
 
+/** What a page of the site says of its own, for the log: from its title on, without the menus. */
+export function ownWords(html: string, most = 900): string {
+  const words = cardWords(html.slice(Math.max(0, html.lastIndexOf('<h1')))).replace(/[ |]*\|[ |]*/g, ' | ');
+  return words.slice(0, most).trim();
+}
+
 /** What it writes around that way, for the log: the site's menus fill the rest. */
 export function besideCard(html: string, id: number): string {
   const words = cardWords(html).replace(/[ |]*\|[ |]*/g, ' | ');

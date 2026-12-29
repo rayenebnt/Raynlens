@@ -22,6 +22,7 @@ import {
   mhSaleOver,
   mhShort,
   NO_PAGE,
+  ownWords,
   pullMarhaba as readMarhaba,
   readCards,
   stillWaiting,
@@ -171,6 +172,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let mhOnly: string | null = null;
   let mhAllAt = 0;
   let mhCardsTask: Promise<void> | null = null;
+  let mhElseTask: Promise<void> | null = null;
+  let mhElseAt = 0;
   /** When its join page was last read, what it announced (cardsSeen), when each news of a sale last made Marhaba read again, and what the log
    *  last said of the page of each sale that gives no day to come. */
   let mhCardsAt = 0;
@@ -541,7 +544,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       say(`marhaba: the sales to come its join page announces: ${says}`);
       // How it writes them, when it is not as Raynlens reads them.
       for (const c of cards.filter((c) => c.startsAt === null).slice(0, 3)) say(`marhaba: that page says, of sale ${c.id}: ${besideCard(html, c.id)}`);
-      if (!cards.length) say(`marhaba: that page says: ${sinceNone(html)}`);
+      if (!cards.length) {
+        say(`marhaba: that page says: ${sinceNone(html)}`);
+      }
     }
     // A reading that began before this page was read may miss it: said again by the next one.
     if (mhTask || !cards.length) return;
@@ -551,6 +556,29 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     for (const c of news) mhNewsAt.set(`${c.id} ${c.startsAt}`, now);
     say(`marhaba: sale ${news.map((c) => c.id).join(', ')} is not as Raynlens knows it: Marhaba is read again`);
     void pullMarhaba({ lists: true, sales: news.map((c) => c.id) });
+  }
+
+  /** What its two other pages of sales say, for the log, when its join page announces none though one is to come. */
+  function marhabaElsewhere(): Promise<void> | null {
+    const now = Date.now();
+    if (mhElseTask || mhCardsSaid !== 'none' || stopping || now < mhPausedUntil || now - mhElseAt < 30 * 60_000) return mhElseTask;
+    if (!store.mhSales().some((s) => s.startsAt && !s.abroad && !s.off && Date.parse(s.startsAt) > now && Date.parse(s.startsAt) < now + 48 * 3_600_000)) return null;
+    mhElseAt = now;
+    mhElseTask = (async () => {
+      try {
+        for (const path of ['/auctions/today-auctions', '/auctions/calendar']) {
+          const html = (await getText(`${MH_BASE}${path}`)).data ?? '';
+          const cards = readCards(html).map((c) => `sale ${c.id} on ${c.startsAt?.slice(0, 16) ?? 'a day it does not say'}`);
+          say(`marhaba: ${path} announces: ${cards.join('; ').slice(0, 600) || 'none'}`);
+          say(`marhaba: ${path} says: ${ownWords(html)}`);
+        }
+      } catch (err) {
+        mhFailed(err);
+      } finally {
+        mhElseTask = null;
+      }
+    })();
+    return mhElseTask;
   }
 
   /** Reads that page when nothing else has for a while. */
@@ -973,6 +1001,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       );
       timers.push(setInterval(marhabaAround, 60_000));
       timers.push(setInterval(() => void marhabaCards(), 30_000));
+      timers.push(setInterval(() => void marhabaElsewhere(), 20_000));
       timers.push(setInterval(() => void marhabaRooms(), 2_000));
       // Al Wataneya, the same way.
       const lastAw = Date.parse(store.lastAwPullAt() ?? '') || 0;
