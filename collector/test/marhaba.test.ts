@@ -1083,6 +1083,18 @@ test('a sale in Oman, and a car of another sale of the same day, do not count am
   }
 });
 
+test('the lists are read again at once when the rules that put their cars in the sales have changed', async () => {
+  const store = openStore(':memory:');
+  const lists = async (when: string) => (await readAt(store, { cars: {}, list: [{ permalink: ROGUE, day: '2026-12-18', car: LISTED }], sales: SALES }, when)).seen.filter((u) => u === `${B}/vehicles`).length;
+  try {
+    assert.deepEqual([await lists('2026-12-18T06:00:00Z'), await lists('2026-12-18T06:30:00Z')], [1, 0], 'every two hours');
+    store.setMeta('mh-list-rules', '1');
+    assert.deepEqual([await lists('2026-12-18T07:00:00Z'), await lists('2026-12-18T07:30:00Z')], [1, 0]);
+  } finally {
+    store.close();
+  }
+});
+
 test('a car in rials is left aside, and on a day with a sale in Oman too, one the lists do not say to be in the UAE', async () => {
   const store = openStore(':memory:');
   const oman = salePage('<span>Fri, 18 Dec 2026</span><span>06:00 PM (UAE)</span>', '{"totalCount":40,"initialData":[{"_id":"a","permalink":"2012-lexus-is-250-44444","orderNo":1,"market_region":"oman"}]}');
@@ -1101,6 +1113,25 @@ test('a car in rials is left aside, and on a day with a sale in Oman too, one th
     } finally {
       both.close();
     }
+
+    // The calendar shows that month without any sale in Oman that day: the car waits there for the sale in the UAE.
+    const by = async (...sales: unknown[]) => {
+      const alone = openStore(':memory:');
+      const said: string[] = [];
+      try {
+        await readAt(alone, { cars: {}, list, sales: SALES }, '2026-12-18T15:00:00Z', { calendar: readCalendar(calendarPage(...sales))!, say: (m) => said.push(m) });
+        assert.ok(said.some((m) => m.endsWith('3 cars; in Oman, for the sales of these days (2026-12-18: 1)')), said.join('\n'));
+        return (await shownAt(alone, '2026-12-18T15:10:00Z')).map((v) => [v.id, v.sale?.id]);
+      } finally {
+        alone.close();
+      }
+    };
+    const here = [[12345, 1874], [12346, 1874]];
+    const uae = onCalendar(1874, '2026-12-18', '18:45');
+    assert.deepEqual((await by(uae)).sort(), [[12345, 1874], [12346, 1874], [23456, 1874]]);
+    assert.deepEqual(await by(uae, onCalendar(1876, '2026-12-19', '17:00', { country: 'Oman' })).then((v) => v.length), 3, 'one there the day after');
+    assert.deepEqual(await by(uae, onCalendar(null, '2026-12-18', '17:00', { country: 'Oman' })), here, 'one there that day, without its number yet');
+    assert.deepEqual(await by(onCalendar(1903, '2027-01-24', '17:00')), here, 'it does not show that month');
   } finally {
     store.close();
   }

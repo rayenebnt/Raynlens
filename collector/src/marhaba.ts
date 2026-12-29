@@ -462,6 +462,10 @@ export const calendarHas = (all: MhOnCalendar[], day: string): boolean => {
   return all.some((s) => s.startsAt !== null && month(s.startsAt) === month(day));
 };
 
+/** Whether nothing is sold in Oman on a day, as the calendar shows that month: a car that waits there is then for the sale in the UAE. */
+const onlyHere = (all: MhOnCalendar[] | undefined, day: string): boolean =>
+  !!all && calendarHas(all, `${day}T12:00:00.000Z`) && !all.some((s) => s.abroad && dayOf(s) === day);
+
 /** A sale as the calendar puts it on its own day, when that is still to come: a sale's own page may keep the hour it was first given. */
 export function asCalendar(sale: MhSale, card: MhCard | undefined, at: number): MhSale {
   if (!card?.startsAt || sale.startsAt === card.startsAt || Date.parse(card.startsAt) <= at || dayOf(sale) !== dayOf(card)) return sale;
@@ -634,7 +638,7 @@ export interface MhListed {
   saleDay: string | null;
   /** Its own facts, without its sale's number, which the lists do not give. */
   car: MhCar;
-  /** For sale in Oman, its price in rials; null when the list does not say. */
+  /** It is in Oman: for sale there, its price in rials, or waiting there for a sale in the UAE (onlyHere). Null when the list does not say. */
   abroad: boolean | null;
   /** It waits for its turn in the sale it is in (mhturns.ts). */
   waits: boolean;
@@ -892,9 +896,10 @@ function soldThere(store: Store, id: number, was: MhKnown, sales: Map<number, Mh
  * lists alone, by what the list says of it; one whose page is known, only once its new sale has begun, as that page may not be
  * opened any more: it keeps what its page said, but the price. The others wait for their page, read next. A car sold before is back
  * on sale once the lists show it, unsold, in a sale yet to begin or in a later one than its own: by their word alone, its page being
- * shut. They alone say, too, that it is sold again ahead of that sale.
+ * shut. They alone say, too, that it is sold again ahead of that sale. A car that is in Oman is in the sale held in the UAE once the
+ * calendar has none in Oman that day.
  */
-function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull, 'filed' | 'unsure' | 'rerun'>): boolean {
+function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull, 'filed' | 'unsure' | 'rerun'>, calendar?: MhOnCalendar[]): boolean {
   const now = Date.parse(at);
   const sales = new Map(store.mhSales().map((s) => [s.id, s]));
   const known = store.mhKnown();
@@ -907,11 +912,11 @@ function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull
   let changed = false;
   for (const l of cars) {
     const k = known.get(l.id);
-    if (!l.saleDay || l.abroad) continue;
+    if (!l.saleDay) continue;
     const held = byDay.get(l.saleDay) ?? [];
     const here = held.filter((s) => !s.abroad);
     // On a day with a sale in Oman too, only a car said to be sold in the UAE is.
-    if (!here.length || (here.length < held.length && l.abroad === null)) continue;
+    if (!here.length || (l.abroad !== false && here.length < held.length) || (l.abroad && !onlyHere(calendar, l.saleDay))) continue;
     const sale = here.length === 1 ? here[0]! : null;
     const from = Math.min(...here.map((s) => Date.parse(s.startsAt!)));
     if (Math.max(...here.map((s) => mhSaleOver(s, s.startsAt!))) <= now) continue;
@@ -971,7 +976,7 @@ function followTurns(store: Store, { cars, holes }: MhLists, at: string, o: MhOp
     if (t > Math.max(mhSaleOver(s, s.startsAt), Date.parse(ends.get(s.id) ?? '') || 0)) continue;
     const day = dubaiDay(new Date(s.startsAt));
     const its = cars.filter((l) => {
-      if (l.saleDay !== day || l.abroad) return false;
+      if (l.saleDay !== day || (l.abroad && !onlyHere(o.calendar, day))) return false;
       const k = known.get(l.id);
       // One that is off has none but those known to be in it: the others are another's.
       return k?.saleDay === day && k.saleId !== null ? k.saleId === s.id : !s.off;
@@ -993,6 +998,11 @@ function followTurns(store: Store, { cars, holes }: MhLists, at: string, o: MhOp
   }
 }
 
+/** The rules that put the cars of the lists in their sales (fileListed): raised when they change, the lists are read again at the next pull
+ *  rather than two hours later. */
+const LIST_RULES = '2';
+const LISTS_BY = 'mh-list-rules';
+
 /** Reads the car lists: puts their cars in their sales, and says which of those sales are over. Gives the cars they show. */
 async function pullLists(store: Store, o: MhOptions, res: MhPull, at: string): Promise<MhListed[]> {
   const t0 = Date.now();
@@ -1000,18 +1010,23 @@ async function pullLists(store: Store, o: MhOptions, res: MhPull, at: string): P
   if (got.cars.length) {
     const saved = store.saveMhList(got.cars, at, got.complete);
     res.listLeft = saved.left;
-    if (fileListed(store, got.cars, at, res)) o.onFiled?.();
+    if (fileListed(store, got.cars, at, res, o.calendar)) o.onFiled?.();
   }
   store.logMhListRead(at, got.pages, got.cars.length, got.complete, Date.now() - t0);
   res.listPages = got.pages;
   res.listCars = got.cars.length;
-  // Those the lists say are sold, though their day is still to come: how they say it, in the house's words.
-  const sold = new Map<string, number>();
-  for (const l of got.cars) if (l.car.sold && l.saleDay && l.saleDay >= dubaiDay(new Date(at))) sold.set(l.state, (sold.get(l.state) ?? 0) + 1);
-  const ahead = [...sold].map(([state, n]) => `${state}: ${n}`).join(', ');
-  o.say?.(`marhaba: car lists read, ${got.pages} pages, ${got.cars.length} cars${got.complete ? '' : ' (not to the end)'}${ahead ? `; said to be sold, their sale to come or of the day (${ahead})` : ''}`);
+  // Those the lists say are sold, though their day is still to come: how they say it, in the house's words. And those that are in Oman, by day.
+  const [sold, far] = [new Map<string, number>(), new Map<string, number>()];
+  for (const l of got.cars) {
+    if (!l.saleDay || l.saleDay < dubaiDay(new Date(at))) continue;
+    if (l.car.sold) sold.set(l.state, (sold.get(l.state) ?? 0) + 1);
+    if (l.abroad) far.set(l.saleDay, (far.get(l.saleDay) ?? 0) + 1);
+  }
+  const counts = (of: Map<string, number>) => [...of].map(([what, n]) => `${what}: ${n}`).join(', ');
+  o.say?.(`marhaba: car lists read, ${got.pages} pages, ${got.cars.length} cars${got.complete ? '' : ' (not to the end)'}${sold.size ? `; said to be sold, their sale to come or of the day (${counts(sold)})` : ''}${far.size ? `; in Oman, for the sales of these days (${counts(far)})` : ''}`);
   // Only the whole lists say that no car waits any more.
   if (!got.complete) return got.cars;
+  store.setMeta(LISTS_BY, LIST_RULES);
   if (o.where) {
     o.where.clear();
     for (const [id, page] of got.where) o.where.set(id, page);
@@ -1274,7 +1289,8 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
 
   // The car lists, when they are due: the cars on offer, the day of their sale, and which of them wait for their turn there.
   const seen = { turns: store.mhTurns(), ends: store.hallEnds('mh') };
-  const shown = o.lists || res.moved || listsDue(store.lastMhListReadAt(), store.mhSales(), now().getTime(), listEveryMs, seen) ? await pullLists(store, o, res, iso()) : [];
+  const again = o.lists || res.moved || store.meta(LISTS_BY) !== LIST_RULES || listsDue(store.lastMhListReadAt(), store.mhSales(), now().getTime(), listEveryMs, seen);
+  const shown = again ? await pullLists(store, o, res, iso()) : [];
   if (stopping()) return res;
   const onList = store.mhList();
   /** The day each car the lists just showed is on sale. */
@@ -1401,7 +1417,7 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     await readSalePage(id, true);
   }
   datedByCars();
-  if (res.moved > before || back) fileListed(store, shown, iso(), res);
+  if (res.moved > before || back) fileListed(store, shown, iso(), res, calendar);
   res.upcoming = store.mhCars(dubaiDay(now())).length;
   return res;
 }
