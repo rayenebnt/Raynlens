@@ -843,6 +843,8 @@ interface MhWhole {
   total: number | null;
   /** All the cars its page can show were found, and are believed to be those of the sale. */
   whole: boolean;
+  /** Its page showed none that time, or its live room: the rest is what it gave before. */
+  none?: true;
   /** The cars that were said to be in it, by the lists or by their own pages, and that its page did not show among all the others. */
   out: number[];
 }
@@ -886,7 +888,7 @@ export function wholeDue(store: Pick<Store, 'mhSales' | 'meta'>, now: number): {
       const last = wholeOf(then, { id, startsAt });
       const [read, soon] = [last ? Date.parse(last.at) : 0, Date.parse(startsAt) - BEFORE_MS];
       const more = (total ?? 0) > (last?.total ?? 0) && now - read >= DURING_MS;
-      const due = more || now - read >= (last?.total !== total ? DURING_MS : last.whole ? WHOLE_MS : PARTLY_MS) || (now >= soon && read < soon);
+      const due = more || now - read >= (last?.total !== total || last.none ? DURING_MS : last.whole ? WHOLE_MS : PARTLY_MS) || (now >= soon && read < soon);
       return due ? [{ id, startsAt, total, before: last?.total ?? null, more }] : [];
     })
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
@@ -1201,7 +1203,8 @@ async function pullLists(store: Store, o: MhOptions, res: MhPull, at: string): P
 
 /**
  * Reads all the cars of a sale to come on its own page (mhparts.ts), which shows `first` at first: puts them in it, each with its run number,
- * and takes out of it those it does not show any more. `keep` keeps the sale. Gives its cars; null when the collector stops meanwhile.
+ * and takes out of it those it does not show any more. `keep` keeps the sale. Gives its cars; null when that page shows none, or its live room,
+ * and when the collector stops, or the sale is put off, meanwhile.
  */
 async function pullWhole(store: Store, sale: MhSaleKept, first: Shown<MhInSale> | undefined, o: MhOptions, res: MhPull, keep: (sale: MhSale) => void): Promise<MhListed[] | null> {
   const now = o.now ?? (() => new Date());
@@ -1209,9 +1212,19 @@ async function pullWhole(store: Store, sale: MhSaleKept, first: Shown<MhInSale> 
   const { id, startsAt } = sale;
   const day = dayOf(sale)!;
   const from = now().getTime();
+  /** Notes what that reading gave, among the others not too old. */
+  const note = (said: Omit<MhWhole, 'at' | 'day'>) => {
+    const others = Object.entries(wholes(store)).filter(([, w]) => from - Date.parse(w.at) < NAMES_MS);
+    store.setMeta(WHOLES, JSON.stringify({ ...Object.fromEntries(others), [id]: { at: iso(), day, ...said } satisfies MhWhole }));
+  };
+  if (!first?.cars.length) {
+    const before = wholeOf(wholes(store), sale);
+    note({ total: sale.total, whole: before?.whole ?? false, none: true, out: before?.out ?? [] });
+    return null;
+  }
   const house = store.mhCars(dubaiDay(new Date(from - NAMES_MS)));
   const got = await allCars(
-    first ?? { total: 0, rows: 0, cars: [] },
+    first,
     { here: house.filter((c) => c.saleId === id), all: house, year: now().getUTCFullYear() },
     async (part) => {
       const page = await getText(`${saleUrl(id)}?${partQuery(part)}`);
@@ -1220,8 +1233,9 @@ async function pullWhole(store: Store, sale: MhSaleKept, first: Shown<MhInSale> 
     // Once the sale has begun, its page shows its room, not its cars.
     { stopping: () => !!o.stopping?.() || now().getTime() >= Date.parse(startsAt!) },
   );
-  // One cut short is none: it is begun again once the collector is back.
-  if (o.stopping?.()) return null;
+  // One cut short is none: it is begun again once the collector is back. Nor does it say anything of a sale put off, or taken off, meanwhile.
+  const kept = store.mhSales().find((s) => s.id === id);
+  if (o.stopping?.() || !kept || kept.off || dayOf(kept) !== day) return null;
 
   const cars = got.cars.map((c): MhListed & Pick<MhInSale, 'run'> => ({ ...c, saleDay: day, car: { ...c.car, saleDay: day } }));
   const those = new Set(cars.map((c) => c.id));
@@ -1232,13 +1246,12 @@ async function pullWhole(store: Store, sale: MhSaleKept, first: Shown<MhInSale> 
   const doubt = got.whole && waiting.filter((car) => !those.has(car)).length > Math.max(LEFT_LEAST, waiting.length * LEFT_SHARE);
   const sure = got.whole && !doubt;
   const runs = Object.fromEntries(got.cars.map((c) => [String(c.id), { run: c.run, yard: c.yard }]));
-  keep({ ...sale, runs: sure ? runs : runsKept(sale.runs, runs) });
+  keep({ ...kept, runs: sure ? runs : runsKept(kept.runs, runs) });
 
-  const last = wholes(store);
   const onDay = [...store.mhList()].flatMap(([car, l]) => (l.saleDay === day ? [car] : []));
-  const out = (sure ? [...new Set([...here, ...onDay])] : (wholeOf(last, sale)?.out ?? [])).filter((car) => !those.has(car));
-  const said: MhWhole = { at: iso(), day, total: sale.total, whole: sure, out };
-  store.setMeta(WHOLES, JSON.stringify({ ...Object.fromEntries(Object.entries(last).filter(([, w]) => from - Date.parse(w.at) < NAMES_MS)), [id]: said }));
+  const out = (sure ? [...new Set([...here, ...onDay])] : (wholeOf(wholes(store), sale)?.out ?? [])).filter((car) => !those.has(car));
+  // As many as when its page was asked: more announced meanwhile are asked for next.
+  note({ total: sale.total, whole: sure, out });
 
   let changed = fileListed(store, cars, iso(), res, { calendar: o.calendar, sale: id });
   // Those that have left it are in no sale, until something says otherwise.
@@ -1251,7 +1264,7 @@ async function pullWhole(store: Store, sale: MhSaleKept, first: Shown<MhInSale> 
   if (changed) o.onFiled?.();
   const [fresh, elsewhere, unnumbered] = [cars.filter((c) => !known.has(c.id)), cars.filter((c) => known.has(c.id) && known.get(c.id)!.saleId !== id), cars.filter((c) => c.run === null)];
   o.say?.(
-    `marhaba: the cars of sale ${id}, by its own page: ${cars.length} of ${first?.total ?? '?'}, on ${got.pages} more pages (${Math.round((now().getTime() - from) / 1000)} s); ` +
+    `marhaba: the cars of sale ${id}, by its own page: ${cars.length} of ${first.total}, on ${got.pages} more pages (${Math.round((now().getTime() - from) / 1000)} s); ` +
       `${fresh.length} not known here, ${elsewhere.length} known elsewhere; ${left.length} have left it` +
       (doubt ? `; WARNING it lacks too many of the ${waiting.length} known here at once: they stay` : '') +
       (unnumbered.length ? `; without a run number: ${unnumbered.length}` : ''),

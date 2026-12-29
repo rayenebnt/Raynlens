@@ -595,6 +595,8 @@ interface Site {
   files?: Record<string, string | Uint8Array>;
   /** Sales to come whose page shows their cars, and takes its own filters. */
   halls?: Record<number, Hall>;
+  /** What happens as an address is asked for. */
+  asked?: (url: string) => void;
 }
 /** A sale to come as its page shows it: its words, and all its cars with the run number of each. */
 interface Hall {
@@ -631,6 +633,7 @@ function site(s: Site) {
   const fetchStub = (async (input: string | URL | Request) => {
     const url = String(input);
     seen.push(url);
+    s.asked?.(url);
     const m = /\/auctions\/live\/(\d+)(?:\?(.*))?$/.exec(url);
     const hall = m && s.halls?.[Number(m[1])];
     const body = hall ? hallPage(hall, new URLSearchParams(m[2] ?? '')) : pages[url];
@@ -2076,6 +2079,7 @@ test('a page that shows its room, or lacks many of its cars at once, empties no 
   const list = (day: string) => its.map(({ permalink, car }) => ({ permalink, day, car: { ...LISTED, ...car } }));
   const site = (cars: Hall['cars'], over: Partial<Site> = {}): Site => ({ cars: {}, list: list('2026-12-18'), sales: SALES, halls: { 1874: { words: words('Fri, 18 Dec 2026'), cars } }, ...over });
   const parts = (seen: string[]) => seen.filter((u) => u.includes('/auctions/live/1874?')).length;
+  const noted = (s: typeof store) => (JSON.parse(s.meta('mh-wholes')!) as Record<string, { day: string; total: number | null; whole: boolean }>)[1874]!;
   const inIt = () => [...store.mhKnown()].filter(([, k]) => k.saleId === 1874 && k.saleDay === '2026-12-18' && !k.gone).length;
   const last = () => store.mhSales().find((s) => s.id === 1874)!;
   const said: string[] = [];
@@ -2089,12 +2093,17 @@ test('a page that shows its room, or lacks many of its cars at once, empties no 
     assert.match(said.at(-1)!, /3 of 3, .* 0 have left it; WARNING it lacks too many of the 24 known here at once: they stay$/);
     assert.equal(inIt(), 24);
     assert.deepEqual([last().runs['12344']?.run, last().runs['12341'], last().runs['12350']?.run], [1, undefined, 10]);
-    // Its room is open: its page says nothing of the sale. Nor does one that shows no car.
+    // An hour later, all of them again: believed at once.
+    await readAt(store, site(its), '2026-12-18T11:00:00Z', { say });
+    assert.match(said.at(-1)!, /24 of 24, .* 0 have left it$/);
+    // Its room is open: its page says nothing of the sale. Nor does one that shows no car. What it said before stands.
     const open = its.map((c) => ({ ...c, car: { ...c.car, is_in_live: '1' } }));
-    assert.equal(parts((await readAt(store, site(open), '2026-12-18T13:55:00Z', { say })).seen), 0);
-    await readAt(store, site([]), '2026-12-18T14:25:00Z', { say });
-    assert.match(said.at(-1)!, /0 of 0, on 0 more pages .* 0 have left it$/);
-    assert.equal(inIt(), 24);
+    for (const [when, cars] of [['2026-12-18T14:05:00Z', open], ['2026-12-18T14:35:00Z', []]] as const) {
+      assert.equal(parts((await readAt(store, site([...cars]), when, { say })).seen), 0);
+      assert.equal(said.length, 3, when);
+      assert.equal(inIt(), 24);
+      assert.equal(noted(store).whole, true);
+    }
   } finally {
     store.close();
   }
@@ -2112,6 +2121,16 @@ test('a page that shows its room, or lacks many of its cars at once, empties no 
     assert.equal(known(), 24);
     assert.equal(parts((await readAt(other, moved, '2026-12-18T10:00:00Z')).seen), 0);
     assert.equal(known(), 24);
+
+    // While its page is read, its calendar announces more cars: what it says is kept, and those are asked for next.
+    const sale = () => other.mhSales().find((s) => s.id === 1874)!;
+    const meanwhile = (over: Partial<Parameters<typeof other.saveMhSale>[0]>) => (url: string) => void (url.includes('/auctions/live/1874?') && other.saveMhSale({ ...sale(), ...over }, '2026-12-18T13:10:00.000Z'));
+    said.length = 0;
+    await readAt(other, { ...moved, asked: meanwhile({ total: 30 }) }, '2026-12-18T13:10:00Z', { say });
+    assert.deepEqual([sale().total, noted(other).total, known(), said.length], [30, 24, 24, 1]);
+    // Then it is put off, as the page is read once more: that reading says nothing of its new day.
+    const put = await readAt(other, { ...moved, asked: meanwhile({ startsAt: '2026-12-22T14:45:00.000Z' }) }, '2026-12-18T16:20:00Z', { say });
+    assert.deepEqual([parts(put.seen) > 0, said.length, sale().startsAt], [true, 1, '2026-12-22T14:45:00.000Z']);
   } finally {
     other.close();
   }
@@ -2121,7 +2140,7 @@ test('the page of a sale to come is read whole at first, when it has more cars, 
   const { wholeDue } = await import('../src/marhaba.ts');
   const START = '2026-12-18T14:45:00.000Z';
   const sale = (over: { startsAt?: string | null; total?: number; abroad?: boolean; off?: string } = {}) => ({ id: 1874, startsAt: START, endsAt: null, branch: null, total: 90, runs: {}, abroad: false, off: null, ...over });
-  const due = (time: string, s: ReturnType<typeof sale>, last?: { at: string; total: number; day?: string; whole?: boolean }) =>
+  const due = (time: string, s: ReturnType<typeof sale>, last?: { at: string; total: number; day?: string; whole?: boolean; none?: true }) =>
     wholeDue(
       {
         mhSales: () => [s] as never,
@@ -2137,6 +2156,7 @@ test('the page of a sale to come is read whole at first, when it has more cars, 
   assert.deepEqual(due('10:59', sale(), read), []);
   assert.deepEqual(due('11:00', sale(), read), [[false, 90]]);
   assert.deepEqual([due('08:59', sale(), { ...read, whole: false }), due('09:00', sale(), { ...read, whole: false })], [[], [[false, 90]]], 'some were not found');
+  assert.deepEqual([due('08:24', sale(), { ...read, none: true }), due('08:25', sale(), { ...read, none: true })], [[], [[false, 90]]], 'it showed none');
   assert.deepEqual(due('14:19', sale(), { at: '14:00', total: 90 }), []);
   assert.deepEqual(due('14:20', sale(), { at: '14:00', total: 90 }), [[false, 90]], 'just before it starts');
   assert.deepEqual(due('14:40', sale(), { at: '14:20', total: 90 }), []);
