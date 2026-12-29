@@ -233,7 +233,7 @@ Marhaba ajoute des voitures à une vente jusqu'à la dernière heure, et même p
 **Rejoindre la salle** (`JoinHall.tsx`) : pendant une vente en salle, un bouton mène au site de la maison, où le visiteur la rejoint avec son compte. Il est sur la page « Ventes », sur la page de la vente, sur la fiche d'une voiture qui n'est pas encore passée et dans le panneau de l'extension.
 
 - Le bouton mène dans la salle même (`way.ts`). Chez Marhaba, une même adresse montre toutes les salles ouvertes ; quand le numéro d'une salle est connu, le bouton mène droit à elle. Chez Al Qaryah, chaque vente a sa salle, avec son numéro ; quand elle a deux voies, il y a un bouton par voie, et la fiche d'une voiture n'a que celui de la sienne.
-- Le numéro d'une salle d'Al Qaryah est dans la page de leur liste de voitures, avec le jour de la vente (`aq-days.ts`, `roomsIn`), et dans l'adresse de la salle : dès que quelqu'un de l'équipe ouvre l'une ou l'autre, le lien direct est là pour tout le monde. D'ici là, le bouton ouvre leur page « Auctions » et dit où cliquer.
+- Le numéro d'une salle d'Al Qaryah est dans la page de leur liste de voitures, avec le jour de la vente (`aq-days.ts`, `roomsIn`), quel que soit le titre que la maison donne à sa vente, et dans l'adresse de la salle : dès que quelqu'un de l'équipe ouvre l'une ou l'autre, le lien direct est là pour tout le monde. D'ici là, le bouton ouvre leur page « Auctions » et dit où cliquer.
 - Dans le panneau, si la salle est déjà ouverte dans un onglet, le bouton y ramène au lieu d'en ouvrir un autre.
 - Quand deux maisons vendent en même temps, le panneau montre la vente de la salle ouverte à côté de lui.
 

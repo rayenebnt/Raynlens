@@ -79,10 +79,28 @@ test('a list of cars of Al Qaryah names the live room of each of its sales: as t
   assert.deepEqual(rooms, [{ day: '2027-01-14', room: ROOM }, { day: '2027-01-15', room: OTHER }]);
   assert.deepEqual(aqRoomsOf({ rooms }, NOW), rooms);
   // Other pages of the site, or data written another way: none, never a wrong one.
-  for (const data of ['', '{}', JSON.stringify({ auctionsList: [sale(ROOM, '2027-01-14')] }), listed([]), listed([sale(ROOM, '14/01/2027')]), listed([sale('12', '2027-01-14')]), listed([sale(ROOM, '2027-01-14', { title: 'Spare parts' })])])
+  for (const data of ['', '{}', JSON.stringify({ auctionsList: [sale(ROOM, '2027-01-14')] }), listed([]), listed([sale(ROOM, '14/01/2027')]), listed([sale('12', '2027-01-14')]), listed([sale(ROOM, '2027-01-14')]).replace('"lane-b"', '"lane-b')])
     assert.deepEqual(roomsIn(data), [], data.slice(0, 80));
   // Two sales are never mixed: a number goes with the day of its own sale.
   assert.deepEqual(roomsIn(listed([sale(ROOM, '2027-01-14', { auctionDate: null }), sale(OTHER, '2027-01-15')])), [{ day: '2027-01-15', room: OTHER }]);
+});
+
+test('the live room of a sale is found however its title is typed and its data are laid out', () => {
+  const [first, next] = [{ day: '2027-01-14', room: ROOM }, { day: '2027-01-15', room: OTHER }];
+  for (const title of ['Onsite & Online Auciton (Friday)', 'Onsite \\ "Online" [Friday}', '', null]) {
+    assert.deepEqual(roomsIn(listed([sale(ROOM, first.day), sale(OTHER, next.day, { title })])), [first, next], String(title));
+    assert.deepEqual(roomsIn(listed([sale(ROOM, first.day, { title }), sale(OTHER, next.day)])), [first, next], String(title));
+  }
+  // Its fields in another order, a list among them, or the sale listed not said.
+  const turned = Object.fromEntries(Object.entries(sale(OTHER, next.day, { cities: [{ name: 'Sharjah' }] })).reverse());
+  assert.deepEqual(roomsIn(listed([sale(ROOM, first.day), turned])), [first, next]);
+  assert.deepEqual(roomsIn(listed([sale(ROOM, first.day), sale(OTHER, next.day)]).replace(`"selectedAuctionId":"${OTHER}",`, '')), [first, next]);
+  // Two for one day: the one whose cars are listed, else the one called an auction, else both, of which the server keeps none.
+  const third = 'e5f6'.repeat(6);
+  assert.deepEqual(roomsIn(listed([sale(ROOM, next.day), sale(OTHER, next.day, { title: 'Friday' })])), [next]);
+  assert.deepEqual(roomsIn(listed([sale(ROOM, first.day, { title: 'Spare parts' }), sale(third, first.day), sale(OTHER, next.day)])), [{ day: first.day, room: third }, next]);
+  const both = roomsIn(listed([sale(ROOM, first.day), sale(third, first.day)]));
+  assert.deepEqual([both.length, aqRoomsOf({ rooms: both }, NOW)], [2, []]);
 });
 
 test('the cars of a list of Al Qaryah go to the sale its data name: its day, its hour in the Emirates and its yard', () => {

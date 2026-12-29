@@ -29,34 +29,67 @@ export interface AqRoom {
   room: string;
 }
 
-/** A sale, in the data a list of cars carries for its own script: its number, its title ("… Auction (Friday)") and its day, whose hour
- *  is that of the Emirates. */
-const SALE = /"_id":"([0-9a-f]{24})"[^{}[\]]{0,400}?"title":"[^"\\]{0,100}[Aa]uction[^{}[\]]{0,400}?"auctionDate":"(\d{4}-\d\d-\d\d)T/g;
-
-/** The part of those data that names the sales, never the cars after it, with their chassis numbers; '' when they are written another way. */
+/** The part of the data a list of cars carries for its own script that names the sales, never the cars after it, with their chassis
+ *  numbers; '' when they are written another way. */
 function salesPart(data: string): string {
   const from = data.indexOf('"auctionsList"');
   const to = data.indexOf('"inventoryList"', from);
   return from < 0 || to < 0 ? '' : data.slice(from, to);
 }
 
-/** The live rooms of the sales whose cars a page lists, by those data. */
-export const roomsIn = (data: string): AqRoom[] => [...salesPart(data).matchAll(SALE)].map(([, room, day]) => ({ day: day!, room: room! }));
+/** Where the list that opens a text ends in it: 0 when it does not. */
+function listEnd(text: string): number {
+  let depth = 0;
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === '\\') i++;
+    else if (c === '"') quoted = !quoted;
+    else if (quoted) continue;
+    else if (c === '[' || c === '{') depth++;
+    else if ((c === ']' || c === '}') && --depth === 0) return i + 1;
+  }
+  return 0;
+}
+
+/** The sales those data name, as they are written there: the number of each ("_id"), its title, typed by hand ("… Auction (Friday)"), its day
+ *  ("auctionDate"), its hour, which is that of the Emirates, and its yard; and the number of the one whose cars are listed. */
+function salesIn(data: string): { sales: Record<string, unknown>[]; listed: string | null } {
+  const text = salesPart(data).replace(/^"auctionsList":/, '');
+  const end = text.startsWith('[') ? listEnd(text) : 0;
+  try {
+    const sales = (JSON.parse(text.slice(0, end) || '[]') as unknown[]).filter((s): s is Record<string, unknown> => typeof s === 'object' && s !== null);
+    return { sales, listed: /"selectedAuctionId":"([0-9a-f]{24})"/.exec(text.slice(end))?.[1] ?? null };
+  } catch {
+    return { sales: [], listed: null };
+  }
+}
+
+/**
+ * The live rooms of the sales whose cars a page lists, by those data. The house has one sale a day: should they name several for a day, the
+ * one whose cars are listed is meant, else those their title calls auctions.
+ */
+export function roomsIn(data: string): AqRoom[] {
+  const { sales, listed } = salesIn(data);
+  const rooms = sales.flatMap(({ _id: room, title, auctionDate }) => {
+    const day = /^(\d{4}-\d\d-\d\d)T/.exec(String(auctionDate))?.[1];
+    if (!day || typeof room !== 'string' || !/^[0-9a-f]{24}$/.test(room)) return [];
+    return [{ day, room, sure: room === listed ? 2 : /auction/i.test(String(title)) ? 1 : 0 }];
+  });
+  return rooms.filter((r) => !rooms.some((o) => o.day === r.day && o.sure > r.sure)).map(({ day, room }) => ({ day, room }));
+}
 
 /** The sale the cars a page lists as it comes in go to, by those data: when it starts (UTC), and its yard. Null when they are written
  *  another way, or do not give its hour yet. */
 export function saleListed(data: string): { at: string; place: string | null } | null {
-  const [, sales, listed] = /^"auctionsList":(\[[^]*\]),"selectedAuctionId":"([0-9a-f]{24})"/.exec(salesPart(data)) ?? [];
-  try {
-    const sale = (JSON.parse(sales ?? '[]') as Record<string, unknown>[]).find((s) => s._id === listed);
-    if (!sale) return null;
-    const [date, time, yard] = [sale.auctionDate, sale.auctionTime, sale.branchName].map((v) => (typeof v === 'string' ? v : '')) as [string, string, string];
-    const day = /^\d{4}-\d\d-\d\dT/.exec(date)?.[0];
-    const hour = hourIn(time) ?? hourIn(date);
-    return day && hour ? { at: new Date(Date.parse(`${day}${hour}:00Z`) - DUBAI_MS).toISOString(), place: yardIn(yard) } : null;
-  } catch {
-    return null;
-  }
+  const { sales, listed } = salesIn(data);
+  const sale = listed && sales.find((s) => s._id === listed);
+  if (!sale) return null;
+  const [date, time, yard] = [sale.auctionDate, sale.auctionTime, sale.branchName].map((v) => (typeof v === 'string' ? v : '')) as [string, string, string];
+  const day = /^\d{4}-\d\d-\d\dT/.exec(date)?.[0];
+  const hour = hourIn(time) ?? hourIn(date);
+  const at = day && hour ? Date.parse(`${day}${hour}:00Z`) : NaN;
+  return Number.isNaN(at) ? null : { at: new Date(at - DUBAI_MS).toISOString(), place: yardIn(yard) };
 }
 
 const DAY_MS = 86_400_000;
