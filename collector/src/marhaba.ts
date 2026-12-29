@@ -371,6 +371,16 @@ export function ownWords(html: string, most = 900): string {
   return words.slice(0, most).trim();
 }
 
+/** How a page writes its data around a word, for the log: the names, and the form of what stands under them ("a" for a letter, "0" for a
+ *  figure), never what it is. */
+export function formOf(html: string, word: string, wide = 700): string {
+  const data = dataOf(html);
+  const at = data.indexOf(word);
+  if (at < 0) return 'not in its data';
+  const near = data.slice(Math.max(0, at - wide), at + wide);
+  return near.replace(/"((?:[^"\\]|\\.)*)"(\s*:)?/g, (_, s: string, key?: string) => (key ? `${s}:` : `'${s.slice(0, 40).replace(/\p{L}/gu, 'a').replace(/\d/g, '0')}'`)).replace(/\d{3,}/g, (n) => '0'.repeat(n.length));
+}
+
 /** What it writes around that way, for the log: the site's menus fill the rest. */
 export function besideCard(html: string, id: number): string {
   const words = cardWords(html).replace(/[ |]*\|[ |]*/g, ' | ');

@@ -16,6 +16,7 @@ import {
   besideCard,
   cardsNew,
   dubaiDay,
+  formOf,
   listsDue,
   MH_BASE,
   mhNews,
@@ -570,7 +571,10 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
           const html = (await getText(`${MH_BASE}${path}`)).data ?? '';
           const cards = readCards(html).map((c) => `sale ${c.id} on ${c.startsAt?.slice(0, 16) ?? 'a day it does not say'}`);
           say(`marhaba: ${path} announces: ${cards.join('; ').slice(0, 600) || 'none'}`);
-          say(`marhaba: ${path} says: ${ownWords(html)}`);
+          say(`marhaba: ${path} says: ${ownWords(html, 1600)}`);
+          const id = readCards(html)[0]?.id;
+          if (id) say(`marhaba: ${path} writes: ${formOf(html, String(id))}`);
+          say(`marhaba: ${path} names: ${namesIn(html)}`);
         }
       } catch (err) {
         mhFailed(err);
