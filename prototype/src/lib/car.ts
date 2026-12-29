@@ -82,11 +82,13 @@ export interface Hall {
   prebidAt: number | null;
   /** The earlier sales the car was in and came back from, the earliest first. */
   passes: HallTurn[];
-  /** Once its turn or its sale is over: when the car left Marhaba's site or its lists, most likely sold (outcome.ts). Null while it is
-   *  still listed. */
+  /** Once its turn or its sale is over: since when its house (Marhaba, Gulf Cars Auction) no longer offers the car, most likely sold
+   *  (outcome.ts). Null while it still does. */
   left: number | null;
-  /** Marhaba still offered it days after its turn. */
+  /** Its house still offered it days after its turn. */
   kept: boolean;
+  /** Its house offers it again since its turn (Gulf Cars Auction). */
+  back?: true;
   /** Its house took it off the sale before its turn (Gulf Cars Auction): `done` is then when that was seen. */
   withdrawn?: true;
   /** The start is not known (Al Qaryah: a car read on its card, in a list): `at` is then some weeks away, never shown. */
@@ -389,6 +391,7 @@ function hallOf(l: LightLot): Hall | null {
     passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start, bid: p.bid ?? null, green: p.green ?? null, greenBid: p.greenBid ?? null, ...(p.sold && { sold: p.sold }) })),
     left: s.left ? Date.parse(s.left) : null,
     kept: s.kept === true,
+    ...(s.back && { back: s.back }),
     ...(s.withdrawn && { withdrawn: s.withdrawn }),
     undated: s.undated === true,
     up: s.up ? Date.parse(s.up) : null,
@@ -419,12 +422,12 @@ export function resultOf(
 /** The same for a turn in the hall, over since `over` (ms), by what its room showed of it, and its house's lists since. */
 export const turnResult = (
   house: House,
-  h: Pick<Hall, 'bid' | 'green' | 'start'> & Partial<Pick<Hall, 'left' | 'kept' | 'withdrawn'>>,
+  h: Pick<Hall, 'bid' | 'green' | 'start'> & Partial<Pick<Hall, 'left' | 'kept' | 'back' | 'withdrawn'>>,
   over: number,
   now: number,
 ): Result | null =>
   outcomeOf(
-    { house, over, bid: h.bid !== null, none: isOpening(house, h.bid, h.start), green: h.green, left: !!h.left, kept: h.kept === true, withdrawn: h.withdrawn },
+    { house, over, bid: h.bid !== null, none: isOpening(house, h.bid, h.start), green: h.green, left: !!h.left, kept: h.kept === true, back: h.back, withdrawn: h.withdrawn },
     now,
   );
 /** Not sold, and that is sure: nobody bid online, or it is for sale again. A room followed now and then may have missed a bid. */

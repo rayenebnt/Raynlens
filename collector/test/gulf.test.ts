@@ -1,6 +1,9 @@
 // Gulf Cars Auction: what its public answers give of its sales and of their cars, how a hall is followed by them, and what the site shows of
 // all that. Its service is a stand-in here, with made-up cars.
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { mock, test } from 'node:test';
 
 process.env.GC_GAP_MS = '1';
@@ -10,7 +13,7 @@ const START = Date.parse('2027-01-05T13:30:00.000Z');
 const MIN = 60_000;
 mock.timers.enable({ apis: ['Date'], now: START - 24 * 60 * MIN });
 const { createEngine } = await import('../src/engine.ts');
-const { askCars, carOf, GC_LIST, gcPageOf, isOver, lookAt, pullGulf, readCars, readSales, turnsOf, underWay } = await import('../src/gulf.ts');
+const { askCars, askOffered, carOf, GC_LIST, gcPageOf, isOver, lookAt, pullGulf, readCars, readOffered, readSales, turnsOf, underWay } = await import('../src/gulf.ts');
 const { indexListings } = await import('../src/compare.ts');
 const { TYPICAL_MIN } = await import('../src/repairs.ts');
 const { gcPhotoName } = await import('../src/sheets.ts');
@@ -92,6 +95,8 @@ function service() {
     asked: [] as string[],
     /** What was asked since the last time, shortened. */
     since: () => it.asked.splice(0),
+    /** All the cars it offers, in a sale or not. */
+    offers: [] as Row[],
     /** The turn of these cars is over: they are gone. */
     pass: (...ns: number[]) => it.cars.forEach((all, id) => it.cars.set(id, all.filter((c) => !ns.includes(c.id - 7_100_000)))),
   };
@@ -101,16 +106,16 @@ function service() {
     const path = url.pathname.slice('/api/v1'.length);
     const answer = (body: unknown, status = 200) => new Response(init?.method === 'HEAD' ? null : JSON.stringify(body), { status });
     const lot = /^\/lot-details\/(\w+)$/.exec(path)?.[1];
-    const list = /^\/lot\/in-auction-vehicles\/(\d+)$/.exec(path)?.[1];
+    const list = path === '/lot/search/vehicles' ? 'all' : /^\/lot\/in-auction-vehicles\/(\d+)$/.exec(path)?.[1];
     it.asked.push(path === '/auctions/calendar' ? 'calendar' : lot ? `${init?.method} ${Number(lot.slice(4))}` : `cars ${list} ${url.searchParams.get('page')}`);
     if (it.status !== 200) return answer({ message: 'no' }, it.status);
     if (path === '/auctions/calendar') return answer(it.calendar);
-    if (lot) return answer({}, [...it.cars.values()].flat().some((c) => c.lot_number === lot) ? 200 : 404);
+    if (lot) return answer({}, [...it.cars.values(), it.offers].flat().some((c) => c.lot_number === lot) ? 200 : 404);
     assert.ok(list, `never asked: ${path}`);
     assert.deepEqual([url.searchParams.get('order_by_column'), url.searchParams.get('order_by')], ['id', 'ASC'], 'its own order changes from one page to the next');
     const [page, limit] = [Number(url.searchParams.get('page')), Number(url.searchParams.get('limit'))];
     if (page > 1) it.between?.();
-    const all = [...(it.cars.get(Number(list)) ?? [])].sort((a, b) => a.id - b.id);
+    const all = [...(list === 'all' ? it.offers : (it.cars.get(Number(list)) ?? []))].sort((a, b) => a.id - b.id);
     return answer({ data: all.slice((page - 1) * limit, page * limit), meta: { current_page: page, last_page: Math.max(1, Math.ceil(all.length / limit)), per_page: limit, total: all.length } });
   }) as typeof fetch;
   return it;
@@ -283,27 +288,116 @@ test('a sale moved, taken off or put back: the site follows its calendar', async
   }
 });
 
-test('a car no longer in the list had its turn, up to the furthest number its hall has come to; one after it was withdrawn', () => {
+test('a car no longer in the list had its turn, a little before its place too; one gone while many others were to come before it was withdrawn', () => {
   const store = openStore(':memory:');
   const known = () => store.gcShownCars(iso(0)).map((c) => (c.goneAt ? (c.withdrawn ? 'withdrawn' : 'over') : 'in'));
+  /** The list has the cars of these numbers left. */
   const keep = (at: number, upTo: number | null, ...ns: number[]) => store.keepGcCars(7001, ns.map((n) => car(n)), iso(at), upTo);
   try {
-    store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: null, total: 6 }], iso(START - 60 * MIN));
-    keep(START - 60 * MIN, null, 1, 2, 3, 4, 5, 6);
-    // The hall is at the third: the first two had their turn, the fifth never will.
-    assert.deepEqual(keep(START + 6 * MIN, 3, 3, 4, 6), { added: 0, changed: 0, over: 2, withdrawn: 1 });
-    assert.deepEqual(known(), ['over', 'over', 'in', 'in', 'withdrawn', 'in']);
-    // The third was left aside, the others went, and it is called at the end: the others had their turn all the same.
-    assert.deepEqual(keep(START + 12 * MIN, 6, 3, 6), { added: 0, changed: 0, over: 1, withdrawn: 0 });
-    assert.deepEqual(keep(START + 14 * MIN, 3, 3), { added: 0, changed: 0, over: 0, withdrawn: 1 }, 'past the furthest one seen: nothing says that it came up');
-    assert.deepEqual(keep(START + 16 * MIN, null), { added: 0, changed: 0, over: 1, withdrawn: 0 });
-    assert.deepEqual(known(), ['over', 'over', 'over', 'over', 'withdrawn', 'withdrawn']);
+    store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: null, total: 16 }], iso(START - 60 * MIN));
+    keep(START - 60 * MIN, null, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16);
+    // The hall is at the third: the first two had their turn, the last one never will.
+    assert.deepEqual(keep(START + 6 * MIN, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15), { added: 0, changed: 0, over: 2, withdrawn: 1 });
+    assert.deepEqual([known()[1], known()[2], known()[15]], ['over', 'in', 'withdrawn']);
+    // The sixth was called before its place; the fifteenth has more to come before it.
+    assert.deepEqual(keep(START + 7 * MIN, 3, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14), { added: 0, changed: 0, over: 1, withdrawn: 1 });
+    assert.deepEqual([known()[5], known()[14]], ['over', 'withdrawn']);
+    // The third was left aside, the others went, and it is called at the end: they had their turn all the same.
+    assert.deepEqual(keep(START + 22 * MIN, 14, 3, 14), { added: 0, changed: 0, over: 9, withdrawn: 0 });
+    assert.deepEqual(keep(START + 24 * MIN, 3, 3), { added: 0, changed: 0, over: 1, withdrawn: 0 }, 'the last ones may come up in any order');
+    assert.deepEqual(keep(START + 26 * MIN, null), { added: 0, changed: 0, over: 1, withdrawn: 0 });
     // One of them is back in that same sale: it is for sale again.
-    assert.deepEqual(keep(START + 18 * MIN, 6, 6), { added: 0, changed: 1, over: 0, withdrawn: 0 });
-    assert.equal(known()[5], 'in');
+    assert.deepEqual(keep(START + 28 * MIN, 6, 16), { added: 0, changed: 1, over: 0, withdrawn: 0 });
+    assert.equal(known()[15], 'in');
   } finally {
     store.close();
   }
+});
+
+test('a car said withdrawn before that was looked at had its turn, when few others were to come before it', () => {
+  const folder = mkdtempSync(join(tmpdir(), 'gulf-'));
+  const ns = Array.from({ length: 14 }, (_, i) => i + 1);
+  let store = openStore(join(folder, 'base.db'));
+  try {
+    store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: null, total: 14 }], iso(START - 60 * MIN));
+    store.keepGcCars(7001, ns.map((n) => car(n)), iso(START - 60 * MIN));
+    const gone = (n: number, at: number, withdrawn = 0) => store.db.prepare('UPDATE gc_cars SET gone_at = ?, withdrawn = ? WHERE id = ?').run(iso(at), withdrawn, idOf(n));
+    for (const n of ns) gone(n, START + 2 * n * MIN);
+    gone(14, START + 3 * MIN, 1);
+    gone(7, START + 9 * MIN, 1);
+    gone(12, START - 10 * MIN, 1);
+    store.close();
+    store = openStore(join(folder, 'base.db'));
+    assert.deepEqual(store.gcShownCars(iso(0)).filter((c) => c.withdrawn).map((c) => c.id), [idOf(12), idOf(14)]);
+  } finally {
+    store.close();
+    rmSync(folder, { recursive: true });
+  }
+});
+
+test('after a sale, its cars are looked for among all those its house offers: offered again, no longer there, or still there days later', async () => {
+  const store = shopOf([car(1), car(2), car(3), car(4), car(5)]);
+  const end = START + 60 * MIN;
+  let now = START + 30 * MIN;
+  let asked: string[] = [];
+  let offers: number[] | null = [];
+  let pages: number[] = [];
+  /** Looks after so long; what was asked, and what it says. */
+  const look = async (after: number, has = offers, there = has ?? []) => {
+    [now, asked, offers, pages] = [now + after, [], has, there];
+    const res = await readOffered(store, {
+      now: () => now,
+      ask: { offered: async () => (asked.push('all'), offers && new Set([900, 901, ...offers.map(idOf)])), there: async (lot) => (asked.push(String(Number(lot.slice(4)))), pages.includes(Number(lot.slice(4)))) },
+    });
+    return [asked.join(' '), res && [res.back, res.left, res.kept]];
+  };
+  /** What the site is told of each car. */
+  const said = () =>
+    gcShownLots(store, indexListings([]), undefined, now).map(({ view: { sale: s } }) => (s!.kept ? 'kept' : s!.back ? 'back' : s!.left ? `left ${(Date.parse(s!.left) - end) / MIN}` : s!.withdrawn ? 'withdrawn' : null));
+  try {
+    store.keepGcCars(7001, [car(5)], iso(START + 40 * MIN), 5);
+    assert.deepEqual(await look(20 * MIN), ['', null], 'one is still to come: the sale goes on');
+    store.keepGcCars(7001, [], iso(end));
+    assert.deepEqual(await look(14 * MIN), ['', null], 'its house has yet to close it');
+    // It has not, five minutes later: none of its cars is there, and nothing is said of them.
+    assert.deepEqual(await look(MIN), ['all', [0, 0, 0]]);
+    assert.deepEqual(said(), [null, null, null, null, null]);
+    assert.deepEqual(await look(4 * MIN), ['', null], 'every five minutes');
+    // Closed: three of them are back. The two others may still come.
+    assert.deepEqual(await look(MIN, [2, 3, 5]), ['all', [3, 0, 0]]);
+    assert.deepEqual(said(), [null, 'back', 'back', null, 'back']);
+    // They have not: the page of each says so, or that the list has missed one. It left with its turn.
+    assert.deepEqual(await look(5 * MIN, [2, 3, 5], [2, 3, 4, 5]), ['all 1 4', [1, 1, 0]]);
+    assert.deepEqual(said(), [`left -20`, 'back', 'back', 'back', 'back']);
+    // All is known: every two hours from then on. One leaves, sold after all, and comes back when its buyer did not pay.
+    assert.deepEqual(await look(119 * MIN), ['', null]);
+    assert.deepEqual(await look(MIN, [2, 4, 5]), ['all 3', [0, 1, 0]]);
+    assert.equal(said()[2], 'left 135');
+    assert.deepEqual(await look(120 * MIN, null), ['all', null], 'the list could not be read: at the next look');
+    assert.deepEqual(await look(5 * MIN, [2, 3, 5]), ['all 4', [1, 1, 0]]);
+    assert.deepEqual(said(), ['left -20', 'back', 'back', 'left 260', 'back']);
+    // Four days after their turn: they were not sold there, whatever comes next. Nothing more is asked.
+    assert.deepEqual(await look(4 * 24 * 60 * MIN, [2, 3, 5]), ['all', [0, 0, 3]]);
+    assert.deepEqual(said(), ['left -20', 'kept', 'kept', 'left 260', 'kept']);
+    assert.deepEqual(await look(120 * MIN, [2]), ['', null]);
+    assert.deepEqual(said(), ['left -20', 'kept', 'kept', 'left 260', 'kept']);
+    // Put in a later sale: it is to come there, and nothing is known of what follows.
+    store.keepGcSales([{ id: 7002, startsAt: iso(START + 7 * 24 * 60 * MIN), branch: null, total: 1 }], iso(now));
+    store.keepGcCars(7002, [car(2)], iso(now));
+    const again = store.gcShownCars(iso(0)).find((c) => c.id === idOf(2))!;
+    assert.deepEqual([again.sale.id, again.before.length, again.goneAt, again.listedAt, again.leftAt], [7002, 1, null, null, null]);
+  } finally {
+    store.close();
+  }
+});
+
+test('all the cars it offers are read page after page, of which their numbers alone; a list that is gone, or of another form, says nothing', async () => {
+  const site = service();
+  site.offers = Array.from({ length: 130 }, (_, i) => row(i + 1));
+  const all = await askOffered();
+  assert.deepEqual([site.since(), all!.size, all!.has(idOf(130))], [['cars all 1', 'cars all 2'], 130, true]);
+  site.status = 404;
+  await assert.rejects(askOffered(), /not one we know/);
 });
 
 test('a car back in a later sale keeps the earlier one, when it was held there; not one it was withdrawn from', () => {
@@ -312,6 +406,7 @@ test('a car back in a later sale keeps the earlier one, when it was held there; 
   try {
     store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: null, total: 3 }, { id: 7002, startsAt: iso(friday), branch: null, total: 3 }], iso(START - 60 * MIN));
     store.keepGcCars(7001, [car(1), car(2), car(3)], iso(START - 60 * MIN));
+    store.keepGcCars(7001, [car(1), car(2)], iso(START - 10 * MIN));
     store.keepGcCars(7001, [car(2)], iso(START + 5 * MIN), 2);
     store.keepGcCars(7001, [], iso(START + 60 * MIN));
     store.keepGcCars(7002, [car(1, { item_number: 8, start_bid_amount: 10_000 }), car(3, { item_number: 9 })], iso(START + 24 * 60 * MIN));
@@ -453,7 +548,7 @@ test('its hall, followed from the middle of a sale: a car put back with a number
     const cars = Array.from({ length: 12 }, (_, i) => car(i + 1));
     store.keepGcCars(7001, cars, iso(START - 60 * MIN));
     assert.equal(store.gcReached(7001), 0);
-    // The eleventh one was withdrawn while the hall was at the third.
+    // The eleventh one was called while the hall was at the third.
     store.keepGcCars(7001, cars.filter((c) => c.run! >= 3 && c.run !== 11), iso(START + 10 * MIN), 3);
     assert.equal(store.gcReached(7001), 2);
     store.keepGcCars(7001, cars.filter((c) => c.run! >= 9 && c.run !== 11), iso(START + 20 * MIN), 9);
@@ -543,6 +638,22 @@ test('the collector follows a sale from its hour to its end, says when its cars 
     assert.deepEqual(await look(START + 38 * MIN + 10_000), [['HEAD 2', 'cars 7001 1'], [], []]);
     assert.deepEqual(await look(START + 39 * MIN), [['HEAD 2', 'cars 7001 1'], ['over'], ['gulf: sale 7001: 0 new cars · 0 changed · 2 had their turn · 0 withdrawn · 0 to come', 'gulf: sale 7001 is over: no car is left in it']]);
     assert.deepEqual(await look(START + 40 * MIN), [[], [], []]);
+    // Minutes later, what became of its cars: one is offered again. Its service refuses for a while, then tells that the other is not.
+    const after = async (at: number) => {
+      mock.timers.setTime(at);
+      told = 0;
+      await engine.afterGulf();
+      return [site.since(), told, log.splice(0)];
+    };
+    site.offers = [row(2), row(8), row(9)];
+    assert.deepEqual(await after(START + 43 * MIN), [[], 0, []]);
+    assert.deepEqual(await after(START + 45 * MIN), [['cars all 1'], 1, ['gulf: of the cars of its last sales, 1 are offered again · 0 no longer are · 0 still are, days later']]);
+    site.status = 503;
+    assert.deepEqual(await after(START + 50 * MIN), [['cars all 1', 'cars all 1'], 0, ['error while reading Gulf Cars Auction: backend.gulfcarauction.com answered 503']]);
+    site.status = 200;
+    assert.deepEqual(await after(START + 51 * MIN), [[], 0, []], 'ten minutes later');
+    assert.deepEqual(await after(START + 60 * MIN), [['cars all 1', 'HEAD 1', 'HEAD 3'], 1, ['gulf: of the cars of its last sales, 0 are offered again · 2 no longer are · 0 still are, days later']]);
+    assert.deepEqual(await after(START + 70 * MIN), [[], 0, []]);
     holdsNoSecret(store);
   } finally {
     store.close();
@@ -632,12 +743,13 @@ test('its value and its costs: one whose meter reads in miles is worth an import
 });
 
 test('on the site: a car whose turn is over leads to the list of its house; one withdrawn during the sale says so; one before it is left out', () => {
-  const store = shopOf([car(1), car(2), car(3), car(4)]);
+  const others = [21, 22, 23, 24, 25, 26, 27, 28, 29].map((n) => car(n, { item_number: 2 }));
+  const store = shopOf([car(1), car(2), car(3), car(4), ...others]);
   const at = (now: number) => new Map(gcShownLots(store, indexListings([]), undefined, now).map(({ view }) => [view.id - 7_100_000, view]));
   try {
-    store.keepGcCars(7001, [car(1), car(2), car(3)], iso(START - 60 * MIN));
-    assert.deepEqual([...at(START - 30 * MIN).keys()], [1, 2, 3], 'the fourth was never for sale there');
-    store.keepGcCars(7001, [car(2)], iso(START + 5 * MIN), 2);
+    store.keepGcCars(7001, [car(1), car(2), car(3), ...others], iso(START - 60 * MIN));
+    assert.deepEqual([...at(START - 30 * MIN).keys()].filter((n) => n < 20), [1, 2, 3], 'the fourth was never for sale there');
+    store.keepGcCars(7001, [car(2), ...others], iso(START + 5 * MIN), 1);
     const lots = at(START + 6 * MIN);
     assert.deepEqual([1, 2, 3].map((n) => [lots.get(n)!.sale!.done ?? null, lots.get(n)!.sale!.withdrawn ?? null, lots.get(n)!.url === GC_LIST]), [[iso(START + 5 * MIN), null, true], [null, null, false], [iso(START + 5 * MIN), true, true]]);
     // Its hall was seen: the moment it was, and not later. While the list still has it, its hall alone says that its turn is over.

@@ -24,7 +24,7 @@ import {
   type HallPause,
   type Halls,
 } from '../lib/halls';
-import { branchText, hallName, houseShort, liveKey, OUTCOME_BAND, priceKey } from '../lib/house';
+import { branchText, hallName, houseShort, liveKey, OUTCOME_BAND, priceKey, untoldKey } from '../lib/house';
 import { tellsBids } from '../lib/outcome';
 import { carsOfSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
@@ -627,7 +627,7 @@ function HallRow({
             </span>
           )}
           {c ? (
-            <MiniVerdict car={isNoBid(c) ? atMaxBid(c) : c} unknown={!c.bid} words end={end?.is ?? (passed ? 'unknown' : null)} />
+            <MiniVerdict car={isNoBid(c) ? atMaxBid(c) : c} unknown={!c.bid} words end={end?.is ?? (passed ? (untoldKey(c, now) === 'oc.later' ? 'later' : 'unknown') : null)} />
           ) : (
             <span className={cx('rmv', `is-${end ? OUTCOME_BAND[end.is] : 'none'}`)}>
               {end ? <OutcomeIcon is={end.is} /> : !passed && <BandIcon band="none" />}

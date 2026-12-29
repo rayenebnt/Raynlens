@@ -6,7 +6,7 @@ import { carKey, notComparable, outbid, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
 import { CP_NAME, CP_PARTS, cpFeesOf, cpNameOf, cpOverAt, cpPageOf, cpSaleId, isTotalled } from './copart.ts';
 import type { CpCar } from './copart.ts';
-import { GC_LIST, GC_NAME, gcPageOf } from './gulf.ts';
+import { GC_LIST, GC_NAME, gcPageOf, isKept } from './gulf.ts';
 import { dubaiAt, dubaiDay, MH_NAME, MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver } from './marhaba.ts';
 import type { MhCar, MhSale } from './marhaba.ts';
 import { runsOf } from './mhrun.ts';
@@ -79,12 +79,14 @@ export interface HallSale {
   /** The earlier sales the car was in, and came back from not sold, the earliest first. Absent when there was none. */
   passes?: HallPass[];
   /**
-   * UTC: when the car left Marhaba's site or its lists, once its turn, or its sale, was over: most likely sold
-   * (../../prototype/src/lib/outcome.ts). Absent before that, while it is still listed, and when it was `kept`.
+   * UTC: since when its house (Marhaba, Gulf Cars Auction) no longer offers the car, once its turn, or its sale, was over: most likely sold
+   * (../../prototype/src/lib/outcome.ts). Absent before that, while it still does, and when it was `kept`.
    */
   left?: string;
-  /** Marhaba still offered it days after its turn (KEPT_MS): it was not sold there. */
+  /** Its house still offered it days after its turn (KEPT_MS): it was not sold there. */
   kept?: true;
+  /** Gulf Cars Auction offers it again since its turn, for less long than that. */
+  back?: true;
   /** Gulf Cars Auction took it off the sale before its turn. Its `done` is then when it was found to be gone. */
   withdrawn?: true;
   /** Al Qaryah, Copart, in the extension: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
@@ -1431,11 +1433,19 @@ export function gcLotView(c: GcKept, index: ListingIndex, book: RepairBook = NO_
       start: c.start,
       prebid: null,
       ...(passes.length ? { passes } : {}),
-      ...(c.goneAt ? { done: c.goneAt, ...(c.withdrawn ? { withdrawn: true as const } : {}) } : {}),
+      ...(c.goneAt ? { done: c.goneAt, ...(c.withdrawn ? { withdrawn: true as const } : gcSince(c)) } : {}),
     },
     declared: { damage: c.damage ?? [], state: c.state },
     ref: c.lot,
   };
+}
+
+/** What its house did since with a car of Gulf Cars Auction that had its turn (gulf.ts readOffered). */
+function gcSince(c: GcKept): Pick<HallSale, 'left' | 'kept' | 'back'> {
+  if (isKept(c)) return { kept: true };
+  // One never offered again left with its turn.
+  if (c.leftAt) return { left: c.listedAt ? c.leftAt : c.goneAt! };
+  return c.listedAt ? { back: true } : {};
 }
 
 /** Its page there goes with a car of Gulf Cars Auction, the moment its turn is over: its link then leads to all the cars of its house. */

@@ -4,7 +4,7 @@ import { dealsOf, totalOf } from '../lib/gain';
 import { ALERTS_HREF, BOUGHT_HREF, COMPARE_HREF, cx, isPro, SALE_HREF, useApp, WATCHLIST_HREF } from '../lib/app';
 import { gainOf, nextOf, remindersOf, stepsOf } from '../lib/buys';
 import { rankOf, useHalls } from '../lib/halls';
-import { whyText } from '../lib/house';
+import { untoldKey, whyText } from '../lib/house';
 import { useEvery } from '../lib/time';
 import { Icon } from '../components/bits';
 import { Locked, useLocked } from '../components/lock';
@@ -306,7 +306,7 @@ function RowFx({ car }: { car: Car }) {
     ? t('pf.keptRow', { aed: f.aed(last), over: f.aed(last - paid.maxBid) })
     : result
       ? whyText(car, result, t, f)
-      : t('oc.unknown');
+      : t(untoldKey(car, now));
   return (
     <div className={cx('wfx', kept && 'is-kept')}>
       {kept && <Icon name="saved" size={16} />}

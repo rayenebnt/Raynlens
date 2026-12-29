@@ -6,7 +6,7 @@
 // sales held online; and Gulf Cars Auction, whose live sales go as Marhaba's, in its hall in Sharjah and online.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
-import { bidUnread, isOpen, isUsual, TENDER_DAYS, type Car, type Hall, type House, type Outcome, type Result } from './car';
+import { bidUnread, hallOver, isOpen, isUsual, TENDER_DAYS, type Car, type Hall, type House, type Outcome, type Result } from './car';
 import { placeOf } from './hall-now';
 import type { Fmt, Key, T } from './i18n';
 import { LISTS } from './light';
@@ -42,6 +42,11 @@ export const ownFee = (h: House, k: CostKey): (typeof OWN_FEES)[keyof typeof OWN
 /** The colour of what became of a car (lib/outcome.ts): green once sold, or most likely so; amber while its seller has yet to say;
  *  grey when it was not: red stands for a risk, and there is none left to take. */
 export const OUTCOME_BAND = { sold: 'good', likely: 'good', waiting: 'fair', unlikely: 'none', unsold: 'none' } as const satisfies Record<Outcome, Car['band']>;
+/** Gulf Cars Auction shows what became of its cars minutes after their sale (outcome.ts): until then, and a little longer, it is to come. */
+const TOLD_MS = 3 * 3_600_000;
+/** The word for a car whose turn is over, while nothing tells what became of it. */
+export const untoldKey = (c: { house: House; hall: Pick<Hall, 'endsAt' | 'over'> | null }, now: number): 'oc.later' | 'oc.unknown' =>
+  c.house === 'gc' && c.hall && now < hallOver(c.hall) + TOLD_MS ? 'oc.later' : 'oc.unknown';
 /** What says so, in a sentence. */
 export function whyText(c: { house: House; hall: Pick<Hall, 'greenBid' | 'left'> | null }, { why }: Result, t: T, f: Pick<Fmt, 'day' | 'aed'>): string {
   const house = houseShort(c.house, t);
@@ -51,7 +56,7 @@ export function whyText(c: { house: House; hall: Pick<Hall, 'greenBid' | 'left'>
   if (why === 'left') return left !== null ? t('oc.why.left', { house, day: f.day(left) }) : t('oc.why.away');
   if (why === 'seller') return t(c.house === 'ea' ? 'oc.why.sellerEa' : 'oc.why.seller');
   if (why === 'approval') return t('oc.why.approval', { min: TENDER_DAYS.min, max: TENDER_DAYS.max });
-  return why === 'kept' || why === 'withdrawn' ? t(`oc.why.${why}`, { house }) : t(`oc.why.${why}`);
+  return why === 'back' || why === 'kept' || why === 'withdrawn' ? t(`oc.why.${why}`, { house }) : t(`oc.why.${why}`);
 }
 
 /** When a bid of Al Wataneya, PLC Auction or Copart was read, in words: "at 15:05", with the day once that is not today. */

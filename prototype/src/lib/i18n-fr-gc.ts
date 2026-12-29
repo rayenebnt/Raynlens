@@ -14,6 +14,9 @@ export const FR_GC: Record<GcKey, string> = {
   'hb.beforeNotePast': 'Les voitures défileront ici dès que la première sera passée.',
   'hb.off': "N'est pas passée",
   'oc.why.withdrawn': "{house} l'a retirée de la vente avant son passage.",
+  'oc.why.back': '{house} la propose de nouveau à la vente.',
+  'oc.later': 'Résultat après la vente',
+  'oc.laterNote': '{house} ne publie pas le résultat. Raynlens le déduit une dizaine de minutes après la fin de la vente.',
   'w.buyerFee.none': "{house} ne publie aucun frais d'acheteur : aucun n'est compté. Demandez avant d'enchérir.",
   'w.unread.none':
     "{house} ne dit pas quels dommages a cette voiture : ses réparations sont estimées d'après ses autres voitures. Regardez ses photos, ou allez la voir, avant d'enchérir.",

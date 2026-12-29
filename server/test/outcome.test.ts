@@ -62,16 +62,23 @@ test('Copart: with no minimum, the highest bid wins the car; with one, its selle
   assert.equal(is({ house: 'cp', green: true }, -1), null, 'its turn is not over');
 });
 
-test('Gulf Cars Auction shows its bids to its own bidders alone: what became of a car is told when it was taken off before its turn, or comes back', () => {
+test('Gulf Cars Auction shows its bids to its own bidders alone: what became of a car is told by the cars it offers after the sale', () => {
   assert.deepEqual([tellsBids('gc'), tellsBids('mh')], [false, true]);
   assert.equal(is({ house: 'gc', bid: false }), null);
   assert.equal(is({ house: 'gc', bid: false, withdrawn: true }), 'unsold withdrawn');
   assert.equal(is({ house: 'gc', bid: false, withdrawn: true }, -1), null, 'its turn is not over');
   assert.equal(is({ house: 'gc', bid: false, again: true }), 'unsold again');
+  // Minutes after the sale, its house offers again those it did not sell there; some of them leave in the next days, sold after all.
+  assert.equal(is({ house: 'gc', bid: false, back: true }), 'unlikely back');
+  assert.equal(is({ house: 'gc', bid: false, left: true }), 'likely left');
+  assert.equal(is({ house: 'gc', bid: false, kept: true }), 'unsold kept');
+  assert.equal(is({ house: 'gc', bid: false, back: true, again: true }), 'unsold again');
   // Of a car of its hall: no bid seen is not « nobody bid ».
   const t = { bid: null, green: null, start: 9_000 };
   assert.equal(said(turn(null, null, {}, 'gc')), null);
   assert.equal(said(turn(null, null, { withdrawn: true }, 'gc')), 'unsold withdrawn');
+  assert.equal(said(turn(null, null, { back: true }, 'gc')), 'unlikely back');
+  assert.equal(isUnsold(turn(null, null, { back: true }, 'gc'), NOW), false, 'its seller may still accept a bid');
   assert.equal(turnResult('gc', t, NOW, NOW), null);
   assert.equal(isUnsold(turn(null, null, {}, 'gc'), NOW), false);
   // The first car of its hall: the sale has not begun, whatever is bid there. Then it goes on, though no amount is ever seen.

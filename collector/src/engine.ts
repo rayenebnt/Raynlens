@@ -8,7 +8,7 @@ import type { ResaleListing, ResaleSource } from './resale.ts';
 import { config } from './config.ts';
 import { createClient } from './ea.ts';
 import { averagesDue, pullAverages as readAverages } from './gccdeals.ts';
-import { GC_NAME, isOver, lookAt, pullGulf as readGulf, underWay, wordsOf as gulfWords, type GcHall } from './gulf.ts';
+import { GC_NAME, isOver, lookAt, pullGulf as readGulf, readOffered, underWay, wordsOf as gulfWords, type GcHall } from './gulf.ts';
 import { getBytes, Refused, sleep } from './http.ts';
 import { startLive } from './live.ts';
 import type { Live } from './live.ts';
@@ -221,10 +221,12 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let gcPausedUntil = 0;
   let gcTask: Promise<void> | null = null;
   let gcHallTask: Promise<void> | null = null;
+  let gcAfterTask: Promise<void> | null = null;
   /** Where each of its sales under way stood at the last look, those that are over, and until when the next look waits after some that failed. */
   const gcHalls = new Map<number, GcHall>();
   const gcOver = new Set<number>();
   let gcWait = { failed: 0, until: 0 };
+  let gcAfterWait = 0;
   let lastGcAt: string | null = store.lastGcAt();
   // The average prices by model, one file on a site of their own.
   let averagesPausedUntil = 0;
@@ -928,6 +930,26 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     return gcTask;
   }
 
+  /** Reads what became of the cars of its last sales, when that is due (gulf.ts readOffered); not while a hall of it is followed, for which it is
+   *  asked something every few seconds. */
+  function afterGulf(): Promise<void> {
+    if (Date.now() < Math.max(gcPausedUntil, gcAfterWait) || gulfUnderWay().length) return Promise.resolve();
+    gcAfterTask ??= (async () => {
+      try {
+        const res = await readOffered(store, { stopping: () => stopping });
+        if (!res || !(res.back + res.left + res.kept)) return;
+        say(`gulf: of the cars of its last sales, ${res.back} are offered again · ${res.left} no longer are · ${res.kept} still are, days later`);
+        tell(hooks.gulf);
+      } catch (err) {
+        gcFailed(err);
+        gcAfterWait = Date.now() + config.gcEverySec * 1000;
+      } finally {
+        gcAfterTask = null;
+      }
+    })();
+    return gcAfterTask;
+  }
+
   /** Looks at where its sales under way stand: a car is no longer on its site once its turn is over (gulf.ts lookAt). */
   function lookGulf(): Promise<void> {
     if (Date.now() < Math.max(gcPausedUntil, gcWait.until)) return Promise.resolve();
@@ -1103,6 +1125,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     pullCloses,
     pullGulf,
     lookGulf,
+    afterGulf,
     readDetails,
     readReports,
     listen,
@@ -1170,6 +1193,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       void pullGulf();
       timers.push(setInterval(() => void pullGulf(), config.gcEverySec * 1000));
       timers.push(setInterval(() => void lookGulf(), config.gcHallSec * 1000));
+      timers.push(setInterval(() => void afterGulf(), 60_000));
       timers.push(setInterval(status, 5 * 60_000));
       while (!stopping) {
         const n = (await readDetails(25)) || (await readReports(10));
@@ -1183,6 +1207,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       await closesTask;
       await gcTask;
       await gcHallTask;
+      await gcAfterTask;
       await resaleTask;
       await averagesTask;
       await okTask;

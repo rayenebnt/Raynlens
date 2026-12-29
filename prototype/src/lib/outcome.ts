@@ -6,7 +6,9 @@
 //   - nobody bid on it: it was not sold;
 //   - it is for sale again: in a later sale of its hall, or on Emirates Auction under another number, a day or so after its close;
 //   - it left the list of its sale before its turn (Gulf Cars Auction): its house withdrew it;
-//   - Marhaba takes the cars sold off its lists, most of them within hours, and goes on showing the others there.
+//   - Marhaba takes the cars sold off its lists, most of them within hours, and goes on showing the others there;
+//   - Gulf Cars Auction takes every car off its site with its turn, and offers again, minutes after the sale, those it did not sell there.
+//     Some of these leave in the next days, sold after all.
 //
 // Until one of these comes, the seller has yet to accept the last bid, and that is what is said. What follows from the way a house
 // does, and not from what it shows of that very car, is said as probable.
@@ -64,10 +66,11 @@ export type Outcome = 'sold' | 'likely' | 'waiting' | 'unlikely' | 'unsold';
  *   noLight   the light was not green at the end: at Al Qaryah, those cars nearly all come back in a later sale
  *   noBid     nobody bid
  *   again     it has been for sale again since
+ *   back      its house offers it again, minutes after the sale (Gulf Cars Auction)
  *   kept      its house still offered it days after its turn
  *   withdrawn its house took it off the sale before its turn (Gulf Cars Auction)
  */
-export type OutcomeWhy = 'light' | 'pure' | 'firm' | 'left' | 'away' | 'seller' | 'approval' | 'noLight' | 'noBid' | 'again' | 'kept' | 'withdrawn';
+export type OutcomeWhy = 'light' | 'pure' | 'firm' | 'left' | 'away' | 'seller' | 'approval' | 'noLight' | 'noBid' | 'again' | 'back' | 'kept' | 'withdrawn';
 export interface Result {
   is: Outcome;
   why: OutcomeWhy;
@@ -86,10 +89,12 @@ export interface Ended {
   green?: boolean | null;
   /** Emirates Auction: its page asks for no approval of its seller. */
   firm?: boolean;
-  /** Marhaba: it left its lists within KEPT_MS. */
+  /** Marhaba, Gulf Cars Auction: its house stopped offering it within KEPT_MS. */
   left?: boolean;
-  /** Marhaba: its lists still showed it after KEPT_MS. */
+  /** It still offered it after KEPT_MS. */
   kept?: boolean;
+  /** Gulf Cars Auction: it offers it again since the sale. */
+  back?: boolean;
   /** It is, or was, for sale again since. */
   again?: boolean;
   /** Its turn never came: its house took it off the sale before. */
@@ -97,7 +102,7 @@ export interface Ended {
 }
 
 const HOUR = 3_600_000;
-/** Marhaba: the cars sold have left its lists by then. */
+/** Marhaba, Gulf Cars Auction: the cars sold have left its lists by then. */
 export const KEPT_MS = 96 * HOUR;
 /** Then its lists say whether it is still there, once they are read; without them, nothing says it. */
 const KEPT_READ_MS = 24 * HOUR;
@@ -135,6 +140,10 @@ export function outcomeOf(e: Ended, now: number): Result | null {
       return since < AGAIN_MS ? { is: 'waiting', why: 'seller' } : { is: 'likely', why: 'away' };
     case 'aw':
       return e.bid && since < APPROVAL_MS ? { is: 'waiting', why: 'approval' } : null;
+    case 'gc':
+      if (e.kept) return { is: 'unsold', why: 'kept' };
+      if (e.left) return { is: 'likely', why: 'left' };
+      return e.back ? { is: 'unlikely', why: 'back' } : null;
     default:
       return null;
   }

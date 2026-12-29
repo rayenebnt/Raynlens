@@ -124,7 +124,7 @@ function Pushed({ lot, at, short = false }: { lot: RunLot; at: number; short?: b
  * lack of a value are said in words too (the boards' rows); the band under the top bar keeps the signs alone. `unknown`: its
  * price is not known. With `words`, once the car's turn in the hall or its lot is over, what became of it in place of the verdict,
  * as soon as something tells it (lib/outcome.ts); `at`: the sale's clock, null when nothing can be told; `end`: what became of it
- * when the row knows it by itself, or that nothing tells it.
+ * when the row knows it by itself, or that nothing tells it, or not yet.
  */
 export function MiniVerdict({
   car: c,
@@ -137,7 +137,7 @@ export function MiniVerdict({
   unknown?: boolean;
   words?: boolean;
   at?: number | null;
-  end?: Outcome | 'unknown' | null;
+  end?: Outcome | 'unknown' | 'later' | null;
 }) {
   const { t, f } = useApp();
   const locked = useLocked();
@@ -145,8 +145,8 @@ export function MiniVerdict({
   if (is) {
     const max = maxBidOf(c) ?? 0;
     return (
-      <span className={cx('rmv num', `is-${is === 'unknown' ? 'none' : OUTCOME_BAND[is]}`)}>
-        {is !== 'unknown' && <OutcomeIcon is={is} />}
+      <span className={cx('rmv num', `is-${is === 'unknown' || is === 'later' ? 'none' : OUTCOME_BAND[is]}`)}>
+        {is !== 'unknown' && is !== 'later' && <OutcomeIcon is={is} />}
         <span>{t(`oc.${is}`)}</span>
         {(max > 0 || repairsAlone(c)) && <span className="rmv__dot">·</span>}
         {max > 0 ? <Hide>{t('run.max', { aed: approx(c) + f.aed(max) })}</Hide> : <RepairsAlone car={c} />}

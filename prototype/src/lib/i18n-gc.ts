@@ -15,6 +15,9 @@ export const EN_GC = {
   'hb.beforeNotePast': 'The cars start moving here once the first one has had its turn.',
   'hb.off': 'Did not come up',
   'oc.why.withdrawn': '{house} took it off the sale before its turn.',
+  'oc.why.back': '{house} offers it for sale again.',
+  'oc.later': 'Result after the sale',
+  'oc.laterNote': '{house} does not publish the result. Raynlens works it out about ten minutes after the sale ends.',
   // the points to check
   'w.buyerFee.none': "{house} publishes no buyer's fee: none is counted. Ask before you bid.",
   'w.unread.none': '{house} does not say what damage this car has: its repairs are estimated from its other cars. Look at its photos, or go and see it, before bidding.',

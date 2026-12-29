@@ -5,7 +5,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import type { GcCar, GcHall, GcSale } from '../../collector/src/gulf.ts';
+import { readOffered, type GcCar, type GcHall, type GcSale } from '../../collector/src/gulf.ts';
 import { gcPhotoName } from '../../collector/src/sheets.ts';
 import { openStore, type Store } from '../../collector/src/store.ts';
 import { afterSale, carFrom, carOf } from '../../prototype/src/lib/car.ts';
@@ -68,12 +68,12 @@ const hall = (left: number[], since: number, over: Partial<GcHall> = {}): GcHall
   ...over,
 });
 
-function site(from = START - 30 * MIN) {
+function site(from = START - 30 * MIN, runs = RUNS) {
   const store = openStore(':memory:');
   const clock = { at: from };
   store.keepGcSales([sale], iso(START - 24 * 60 * MIN));
   const keep = (runs: number[], upTo: number | null = null) => store.keepGcCars(SALE, runs.map((n) => car(n)), iso(clock.at), upTo);
-  store.keepGcCars(SALE, RUNS.map((n) => car(n)), iso(START - 24 * 60 * MIN));
+  store.keepGcCars(SALE, runs.map((n) => car(n)), iso(START - 24 * 60 * MIN));
   const make = () => {
     const none = () => null;
     const feed = createFeed(store, none, () => iso(clock.at), none, none, none, none, none, (c) => (c.photo ? { sheet: `photos/lot/${gcPhotoName(c.id, c.photo)}`, x: 0, y: 0 } : null));
@@ -145,8 +145,9 @@ test('a hall nobody is in is followed by the cars its lists still show: the firs
   }
 });
 
-test('a car taken off in the middle of the sale is said withdrawn; one left aside comes last, and is on the block again when it is called back', () => {
-  const { store, clock, make, keep } = site(START + 30 * MIN);
+test('a car taken off in the middle of the sale is said withdrawn, not one called a little early; one left aside comes last, and is on the block again when it is called back', () => {
+  const rest = [7, 8, 9, 10, 11, 12, 13, 14];
+  const { store, clock, make, keep } = site(START + 30 * MIN, [...RUNS, ...rest, 15]);
   const { feed, halls } = make();
   /** The server looks every ten seconds: twice here, two minutes after the last time. */
   const look = (left: number[], over: Partial<GcHall> = {}) => {
@@ -159,26 +160,29 @@ test('a car taken off in the middle of the sale is said withdrawn; one left asid
     return halls.now()[0]!;
   };
   try {
-    look([1, 2, 3, 4, 5, 6]);
+    const places = () => placesOf(halls, feed).slice(0, 6);
+    look([1, 2, 3, 4, 5, 6, ...rest, 15]);
     // It goes on to the second one, back to the first, and on again.
-    assert.equal(look([2, 3, 4, 5, 6]).run, 2);
-    const again = look([1, 2, 3, 4, 5, 6]);
-    assert.deepEqual([again.run, runsOf(again.next), placesOf(halls, feed)], [1, [2, 3, 4, 5, 6], ['now', 'next', 'next', 'next', 'next', 'next']]);
-    // The fifth one goes while the hall is at the second.
-    const now = look([2, 3, 4, 6]);
-    assert.deepEqual([now.run, runsOf(now.next)], [2, [3, 4, 6]]);
-    const off = oneOf(feed, 5);
+    assert.equal(look([2, 3, 4, 5, 6, ...rest, 15]).run, 2);
+    const again = look([1, 2, 3, 4, 5, 6, ...rest, 15]);
+    assert.deepEqual([again.run, runsOf(again.next), places()], [1, [2, 3, 4, 5, 6, ...rest, 15], ['now', 'next', 'next', 'next', 'next', 'next']]);
+    // The last one goes while the hall is at the second; and the fifth, called before its place.
+    const now = look([2, 3, 4, 6, ...rest]);
+    assert.deepEqual([now.run, runsOf(now.next)], [2, [3, 4, 6, ...rest]]);
+    const off = oneOf(feed, 15);
     assert.deepEqual([off.hall!.withdrawn, resultNow(off, clock.at)], [true, { is: 'unsold', why: 'withdrawn' }]);
+    const early = oneOf(feed, 5);
+    assert.deepEqual([early.hall!.done !== null, early.hall!.withdrawn ?? false, resultNow(early, clock.at)], [true, false, null]);
     assert.equal(oneOf(feed, 1).hall!.withdrawn ?? false, false);
     // The hall goes past the second one, which is still in the sale: it comes after all the others.
-    const later = look([3, 4, 6, 2], { aside: [idOf(2)] });
-    assert.deepEqual([later.run, runsOf(later.next)], [3, [4, 6, 2]]);
+    const later = look([3, 4, 6, ...rest, 2], { aside: [idOf(2)] });
+    assert.deepEqual([later.run, runsOf(later.next)], [3, [4, 6, ...rest, 2]]);
     assert.equal(oneOf(feed, 2).hall!.withdrawn ?? false, false);
     look([4, 6, 2], { aside: [idOf(2)] });
     look([6, 2], { aside: [idOf(2)] });
     const back = look([2], { aside: [idOf(2)] });
     assert.deepEqual([back.run, back.id, runsOf(back.next)], [2, idOf(2), []]);
-    assert.deepEqual(placesOf(halls, feed), ['past', 'now', 'past', 'past', 'past', 'past']);
+    assert.deepEqual(places(), ['past', 'now', 'past', 'past', 'past', 'past']);
     assert.equal(isBefore(back, carsOf(feed)), false, 'called back, not the first of a sale');
   } finally {
     halls.stop();
@@ -258,6 +262,48 @@ test('the sale is over once its list has no car left; a restart takes the hall w
     assert.ok(carsOf(early.feed).every((c) => c.hall!.over === null));
     early.halls.stop();
     other.store.close();
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('minutes after its sale, its house offers again the cars it did not sell there: the site says what became of each one', async () => {
+  const { store, clock, make, keep } = site(START + 60 * MIN);
+  const { feed, halls } = make();
+  /** Its house offers these cars now. */
+  const offers = async (...ns: number[]) => {
+    clock.at += 5 * MIN;
+    await readOffered(store, { now: () => clock.at, ask: { offered: async () => new Set([1, ...ns.map(idOf)]), there: async () => false } });
+    feed.refresh();
+  };
+  /** What the site says of each car, as its first answer has it, light and by columns. */
+  const said = () =>
+    unpack(JSON.parse(JSON.stringify(packed(feed.snapshot().lots))))
+      .sort((a, b) => a.id - b.id)
+      .map((l) => {
+        const r = resultNow({ ...carFrom(l, ALONE) }, clock.at);
+        return r && `${r.is} ${r.why}`;
+      });
+  try {
+    halls.gulf(hall([5, 6], clock.at));
+    keep([], null);
+    feed.refresh();
+    halls.gulf(hall([], clock.at, { none: clock.at }));
+    assert.deepEqual(said(), [null, null, null, null, null, null]);
+    await offers(1, 2, 4, 5);
+    assert.deepEqual(said(), ['unlikely back', 'unlikely back', null, 'unlikely back', 'unlikely back', null]);
+    await offers(1, 2, 4, 5);
+    assert.deepEqual(said(), ['unlikely back', 'unlikely back', 'likely left', 'unlikely back', 'unlikely back', 'likely left']);
+    const [sold, kept] = [oneOf(feed, 3), oneOf(feed, 4)];
+    assert.deepEqual([sold.hall!.left, kept.hall!.left, kept.hall!.back], [sold.hall!.done, null, true], 'it left with its turn');
+    // Sold after all, days later; the others were not.
+    clock.at += 48 * 60 * MIN;
+    await offers(1, 2, 4);
+    assert.deepEqual(said()[4], 'likely left');
+    clock.at += 48 * 60 * MIN;
+    await offers(1, 2, 4);
+    assert.deepEqual(said(), ['unsold kept', 'unsold kept', 'likely left', 'unsold kept', 'likely left', 'likely left']);
   } finally {
     halls.stop();
     store.close();

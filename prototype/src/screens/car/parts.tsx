@@ -83,6 +83,7 @@ import {
   pastEndText,
   priceKey,
   saleLabel,
+  untoldKey,
   whenRead,
   whyText,
   type HallPrice,
@@ -377,9 +378,10 @@ function AfterSale({ car }: { car: Car }) {
   if (h ? !after : now < car.endsAt) return null;
   const up = after === 'past' && h?.up ? f.time(h.up) : null;
   const r = resultNow(car, now, halls);
-  const title = t(r ? `oc.${r.is}` : 'oc.unknown');
-  const say = r
-    ? [up !== null && t('hb.at', { time: up }), whyText(car, r, t, f)].filter(Boolean).join(' · ')
+  const untold = untoldKey(car, now);
+  const title = t(r ? `oc.${r.is}` : untold);
+  const say = r || untold === 'oc.later'
+    ? [up !== null && t('hb.at', { time: up }), r ? whyText(car, r, t, f) : t('oc.laterNote', { house: houseShort(car.house, t) })].filter(Boolean).join(' · ')
     : h
       ? up !== null
         ? t('hb.pastAt', { time: up })

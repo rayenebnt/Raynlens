@@ -60,12 +60,14 @@ export interface HallSale {
   /** The earlier sales the car was in and came back from, not sold, the earliest first. */
   passes?: HallPass[];
   /**
-   * UTC: when the car left Marhaba's site or its lists, once its turn, or its sale, was over: most likely sold (lib/outcome.ts).
-   * Absent before that, while it is still listed, and when it was `kept`.
+   * UTC: since when its house (Marhaba, Gulf Cars Auction) no longer offers the car, once its turn, or its sale, was over: most likely sold
+   * (lib/outcome.ts). Absent before that, while it still does, and when it was `kept`.
    */
   left?: string;
-  /** Marhaba still offered it days after its turn (outcome.ts KEPT_MS): it was not sold there. */
+  /** Its house still offered it days after its turn (outcome.ts KEPT_MS): it was not sold there. */
   kept?: true;
+  /** Gulf Cars Auction offers it again since its turn, for less long than that. */
+  back?: true;
   /** Al Qaryah, in the extension: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
   undated?: true;
   /** UTC: when the car came up on the block, as seen in the house's live room (lib/hall-now.ts). Absent when nobody saw it there. */

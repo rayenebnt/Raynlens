@@ -8,11 +8,14 @@
  *   while a sale runs, whether the car on the block is still in it. The house takes a car off its site as soon as its turn is over, sold or
  *   not: the order of the hall is known without being in its live room, which asks for an account. The bids placed there and the hall's
  *   light are not in the public answers: the site does not have them.
+ *   after a sale, which of its cars the house offers again. It puts them back among all its cars once the sale is closed, all but those sold
+ *   there, and takes one off later when it is sold after all (readOffered).
  *
  * Facts of the cars only. The same answers hold a car's chassis number, its seller, the house's own notes on it and what is the visitor's
  * own: none of these is ever read, kept nor written in the log (carOf takes named fields, one by one). Nothing that asks for an account is
  * called, and no bid is placed.
  */
+import { KEPT_MS } from '../../prototype/src/lib/outcome.ts';
 import { getJson, getStatus } from './http.ts';
 import { dubaiAt, mhSaleOver } from './marhaba.ts';
 import { whole, words } from './sent.ts';
@@ -175,39 +178,51 @@ export function carOf(o: Obj): GcCar | null {
   };
 }
 
-/** One page of a list of cars: its cars, how many the whole list has, and its pages. Null when it is not one we know. */
-export function readCars(answer: unknown): { cars: GcCar[]; total: number; pages: number } | null {
+/** One page of a list of cars: its cars, how many the whole list has, and its pages. */
+interface Page<T> {
+  cars: T[];
+  total: number;
+  pages: number;
+}
+/** Null when it is not one we know. `one`: what is read of each car, null when it is none. */
+function pageOf<T>(answer: unknown, one: (o: Obj) => T | null): Page<T> | null {
   if (!isObj(answer) || !Array.isArray(answer.data) || !isObj(answer.meta)) return null;
   const total = whole(answer.meta.total, 0, 100_000);
   const pages = whole(answer.meta.last_page, 1, 1_000);
   const rows = answer.data.filter(isObj);
-  const cars = rows.flatMap((o) => carOf(o) ?? []);
+  const cars = rows.flatMap((o) => one(o) ?? []);
   // Rows none of which is a car: the page has changed.
   return total === null || pages === null || (rows.length > 0 && !cars.length) ? null : { cars, total, pages };
 }
+export const readCars = (answer: unknown): Page<GcCar> | null => pageOf(answer, carOf);
+/** Of each car, its number alone. */
+const readNumbers = (answer: unknown) =>
+  pageOf(answer, (o) => {
+    const id = whole(o.id, 1, 999_999_999);
+    return id === null ? null : { id };
+  });
 
 /** Cars asked for at once: its service gives this many at most. */
 const PAGE = 100;
-/** Its list has no order of its own: one page after the other, asked for in that of the cars' numbers, none is given twice nor left out. */
-const listOf = (sale: number, page: number) => `${API}/lot/in-auction-vehicles/${sale}?page=${page}&limit=${PAGE}&order_by_column=id&order_by=ASC`;
+/** Its lists have no order of their own: one page after the other, asked for in that of the cars' numbers, none is given twice nor left out. */
+const listOf = (path: string, page: number) => `${API}/lot/${path}?page=${page}&limit=${PAGE}&order_by_column=id&order_by=ASC`;
 /** A hundred cars take it four to five seconds. */
 const LIST_MS = 45_000;
 /** A list that changes while it is read is read again, this many times in all. */
 const TRIES = 3;
 
-/** All the cars a sale's list has now; none once the sale is over. Null while its pages do not fit together, a car having left between two of
- *  them. */
-export async function askCars(sale: number, stopping: () => boolean = () => false): Promise<GcCar[] | null> {
+/** All the cars a list has now. Null while its pages do not fit together, a car having left between two of them. `ends`: that list may be gone,
+ *  and has then no car. */
+async function askList<T extends { id: number }>(path: string, read: (answer: unknown) => Page<T> | null, stopping: () => boolean, ends = false): Promise<T[] | null> {
   for (let n = 0; n < TRIES && !stopping(); n += 1) {
-    const cars = new Map<number, GcCar>();
+    const cars = new Map<number, T>();
     let total: number | null = null;
     let page = 1;
     for (let pages = 1; page <= pages && !stopping(); page += 1) {
-      const { data } = await getJson(listOf(sale, page), { retries: 1, timeoutMs: LIST_MS });
-      const got = readCars(data);
+      const { data } = await getJson(listOf(path, page), { retries: 1, timeoutMs: LIST_MS });
+      const got = read(data);
       if (!got) {
-        // The list of a sale that is over may be gone with it.
-        if (data === null) return [];
+        if (data === null && ends) return [];
         throw new Error('a list of its cars is not one we know');
       }
       if (total !== null && got.total !== total) break;
@@ -219,6 +234,14 @@ export async function askCars(sale: number, stopping: () => boolean = () => fals
   return null;
 }
 
+/** All the cars a sale's list has now; none once the sale is over, its list being gone with it. */
+export const askCars = (sale: number, stopping: () => boolean = () => false): Promise<GcCar[] | null> => askList(`in-auction-vehicles/${sale}`, readCars, stopping, true);
+/** The numbers of all the cars it offers now, in a sale or not. */
+export const askOffered = async (stopping: () => boolean = () => false): Promise<Set<number> | null> => {
+  const cars = await askList('search/vehicles', readNumbers, stopping);
+  return cars && new Set(cars.map((c) => c.id));
+};
+
 /** The sales it announces now. */
 async function askSales(): Promise<GcSale[]> {
   const sales = readSales((await getJson(`${API}/auctions/calendar`, { retries: 1 })).data);
@@ -226,7 +249,8 @@ async function askSales(): Promise<GcSale[]> {
   return sales;
 }
 
-/** Whether a car is still in its sale: its page is gone as soon as its turn is over. Only that is asked for, not what the page says. */
+/** Whether a car is on its site: its page is gone as soon as its turn is over, and is there again once the car is offered again. Only that is
+ *  asked for, not what the page says. */
 async function isThere(lot: string): Promise<boolean> {
   return (await getStatus(`${API}/lot-details/${lot}`, { retries: 1, timeoutMs: 15_000 })) !== 404;
 }
@@ -242,6 +266,75 @@ export const underWay = (sales: GcSaleKept[], now: number, over: (sale: number) 
 const AGAIN_MS = 30 * MINUTE;
 /** A sale that began before that is no longer looked at. */
 const OLD_MS = 48 * 60 * MINUTE;
+
+/** The house closes a sale a few minutes after its last car: its cars are looked for among all those it offers from then on. */
+const CLOSED_MS = 5 * MINUTE;
+/** As often until what became of each one is known, for so long at most; then this often, for some of those offered again leave days later, sold
+ *  after all. */
+const CLOSES_MS = 6 * 60 * MINUTE;
+const OFFERED_MS = 120 * MINUTE;
+/** A car still offered KEPT_MS after its turn was not sold there: past that, one is no longer looked for. */
+const LOOKED_MS = KEPT_MS + 24 * 60 * MINUTE;
+export const isKept = ({ goneAt, listedAt }: { goneAt: string | null; listedAt: string | null }): boolean =>
+  goneAt !== null && listedAt !== null && Date.parse(listedAt) >= Date.parse(goneAt) + KEPT_MS;
+
+/** What became of the cars that had their turn in its sales, by all those it offers now: how many it offers again, no longer offers, and still
+ *  offers days later (isKept), that were not known to be so before. */
+export type GcOffered = Record<'back' | 'left' | 'kept', number>;
+
+/** What it asks its house. */
+export interface GcOfferedAsks {
+  there: (lot: string) => Promise<boolean>;
+  offered: (stopping: () => boolean) => Promise<Set<number> | null>;
+}
+
+/**
+ * Looks for the cars of the sales held lately among all those the house offers, when that is due; null otherwise, and when they could not be read.
+ * The first reading that shows cars of a sale again tells that the house has closed it: from the next one on, those that are not there have left.
+ * The page of each of these is asked for too, as the list may have missed it.
+ */
+export async function readOffered(
+  store: Pick<Store, 'gcPast' | 'gcOffered' | 'gcLeft' | 'gcOfferedRead' | 'lastGcOfferedAt'>,
+  { stopping = () => false, now = Date.now, ask = { there: isThere, offered: askOffered } }: { stopping?: () => boolean; now?: () => number; ask?: GcOfferedAsks } = {},
+): Promise<GcOffered | null> {
+  const t = now();
+  const past = store.gcPast(new Date(t - LOOKED_MS).toISOString());
+  const since = t - (Date.parse(store.lastGcOfferedAt() ?? '') || 0);
+  const sales = new Map<number, { over: number; closed: boolean; unsure: boolean; looks: boolean }>();
+  for (const c of past) {
+    const s = sales.get(c.sale) ?? { over: 0, closed: false, unsure: false, looks: false };
+    s.over = Math.max(s.over, Date.parse(c.goneAt));
+    s.closed ||= c.listedAt !== null;
+    s.unsure ||= c.listedAt === null && c.leftAt === null;
+    s.looks ||= c.leftAt === null && !isKept(c);
+    sales.set(c.sale, s);
+  }
+  const isDue = ({ over, unsure, looks }: { over: number; unsure: boolean; looks: boolean }) =>
+    looks && t - over >= CLOSED_MS && since >= (unsure && t - over < CLOSES_MS ? CLOSED_MS : OFFERED_MS);
+  if (![...sales.values()].some(isDue)) return null;
+  const all = await ask.offered(stopping);
+  // It always offers some.
+  if (!all?.size) return null;
+  const at = new Date(now()).toISOString();
+  const res = { back: 0, left: 0, kept: 0 };
+  for (const c of past) {
+    if (stopping()) return null;
+    if (isKept(c)) continue;
+    const isHere = all.has(c.id);
+    // Not known to be closed yet, or known to have left.
+    if (!isHere && (c.leftAt || !sales.get(c.sale)!.closed)) continue;
+    if (isHere || (await ask.there(c.lot))) {
+      store.gcOffered(c.id, at);
+      if (!c.listedAt || c.leftAt) res.back += 1;
+      if (isKept({ ...c, listedAt: at })) res.kept += 1;
+    } else {
+      store.gcLeft(c.id, at);
+      res.left += 1;
+    }
+  }
+  store.gcOfferedRead(at);
+  return res;
+}
 
 /** What a reading of its calendar and of its sales' cars changed. */
 export interface GcPull {
