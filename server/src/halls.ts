@@ -78,7 +78,7 @@ import type { HallCar, Store } from '../../collector/src/store.ts';
 import { cameUp, carOnBlock, inLane, isNamed, laneIn, lanesAt, type Lane } from '../../prototype/src/lib/block.ts';
 import { carOf, isAbout, maxBidOf, turnResult } from '../../prototype/src/lib/car.ts';
 import { makeName } from '../../prototype/src/lib/makes.ts';
-import type { Result } from '../../prototype/src/lib/outcome.ts';
+import { isFirstUp, type Result } from '../../prototype/src/lib/outcome.ts';
 import { ALONE, type Feed } from './feed.ts';
 
 /** The houses whose cars come up one after another: in the hall, and online alone (Copart). */
@@ -336,6 +336,9 @@ const SURE_MS = 20_000;
 /** A room that has not moved for this long, but in a pause, stands still. The extension says nothing more of it then, unless another one of its
  *  page moves (hall.ts there): that page may have stopped, while this one is made anew each time. */
 const STILL_MS = 6 * 60_000;
+/** Before the sale's first bid, that is as it goes: a room may open an hour early. Its page most likely stays open, and speaks up as soon as something
+ *  moves: it is taken as there for this long after its last word, then as left. */
+const QUIET_MS = 15 * 60_000;
 /** Somebody's page that has been behind it for this long has stopped. */
 const STUCK_MS = 30_000;
 /** A room no longer there for this long has closed; one of a sale that is paused, this long; and any of them, this long, when that page shows
@@ -547,6 +550,8 @@ export function createHalls({
     still: number | null;
     closed: number | null;
     left: Set<number>;
+    /** Since when nothing had moved there as its room fell silent, its sale not begun (QUIET_MS). Null when it is not why it did, or while it speaks. */
+    quiet: number | null;
     /** When the sale is surely over; and when it was seen to end, before that: null while it goes on. */
     over: number;
     ended: number | null;
@@ -1423,14 +1428,16 @@ export function createHalls({
   /** Nothing sells there now, as far as is known: nobody says where it stands, or its lane is over, though its room is still open, for
    *  another one. */
   const isOff = (x: At): boolean => x.lost || x.closed !== null;
+  /** Since when nothing moves there, its room open as far as is known (HallNow.still). */
+  const stillAt = (x: At): number | null => (x.closed !== null ? null : x.lost ? x.quiet : x.still);
 
   function list(): HallNow[] {
     const t = now();
     return [...halls.values()]
       .filter((x) => x.over > t && x.ended === null)
       .sort(byLane)
-      .map((x) => ({ x, aside: asideOf(x), gone: x.gone.filter((g) => !isAside(x.house, g.lot)) }))
-      .map(({ x, aside, gone }) => ({
+      .map((x) => ({ x, aside: asideOf(x), gone: x.gone.filter((g) => !isAside(x.house, g.lot)), still: stillAt(x) }))
+      .map(({ x, aside, gone, still }) => ({
         house: x.house,
         sale: x.sale,
         lane: x.lane,
@@ -1440,13 +1447,13 @@ export function createHalls({
         ...(x.reached > x.run && { reached: x.reached }),
         id: x.id,
         ...onBlock(x),
-        lost: isOff(x),
+        lost: isOff(x) && still === null,
         ...(gone.length > 0 && { gone: gone.map(otherOf) }),
         next: x.next,
         ...(aside.length > 0 && { aside }),
         pause: pauseSaid(x),
         ...(x.own !== null && !isOff(x) && { every: OWN_MS / 1000 }),
-        ...(x.still !== null && !isOff(x) && { still: new Date(x.still).toISOString() }),
+        ...(still !== null && { still: new Date(still).toISOString() }),
         ...(x.closed !== null && { ended: new Date(x.closed).toISOString() }),
       }));
   }
@@ -1580,7 +1587,7 @@ export function createHalls({
         halls.set(keyOf(house, sale, lane), {
           house, sale, lane, from: null, to: null, ...way, twins: [], id, lot: id, sure: false, was: null, photo: null, before: null, name: null, year: null, make: null, model: null,
           since, bid: s.bid ?? null, bidSince: since, page: '', pageAt: 0,
-          seenAt: since, lost: true, own: null, moved: since, still: null, closed: null, left: new Set(), over: overOf(house, s), ended: s.over && Date.parse(s.over) <= now() ? Date.parse(s.over) : null,
+          seenAt: since, lost: true, own: null, moved: since, still: null, quiet: null, closed: null, left: new Set(), over: overOf(house, s), ended: s.over && Date.parse(s.over) <= now() ? Date.parse(s.over) : null,
           green: s.green ?? null, greenBid: s.greenBid ?? null, lit: new Set(), litAt: 0,
           next: [], whole: false, last: null, told: false, pause: null, woke: 0, gone: [],
         });
@@ -1596,6 +1603,13 @@ export function createHalls({
           if (lane !== null && s.done && isLast(x, cars, lanes)) shutLane(x, cars, lanes, Date.parse(s.done));
         }
     }
+
+  /** Its sale, or its lane, has not begun: nobody has bid on its first car. */
+  function isAtStart(x: At, cars: HallLot[]): boolean {
+    const its = cars.filter((c) => c.id !== x.id && inLane({ lane: c.sale.lane ?? null, run: c.sale.run }, x));
+    const start = cars.find((c) => c.id === x.id)?.sale.start ?? null;
+    return x.reached <= x.run && !x.gone.length && isFirstUp(x.house, x.run, { bid: x.bid, start, green: x.green }, its.map((c) => c.sale));
+  }
 
   /** The numbers cars have been given since, the lists that have come in, the cars that have stayed on their block since they came up,
    *  the sales nobody has said anything of for a while, and those that ended. */
@@ -1619,6 +1633,11 @@ export function createHalls({
         changed = true;
       } else if (!x.lost && t - x.seenAt > NEWS_MS) {
         x.lost = true;
+        // Somebody's page tells it every half minute, until nothing has moved there for STILL_MS.
+        x.quiet = x.own === null && x.seenAt - x.moved >= STILL_MS - NEWS_MS && isAtStart(x, sales.get(x.house)?.get(x.sale) ?? []) ? x.moved : null;
+        changed = true;
+      } else if (x.lost && x.quiet !== null && t - x.seenAt > QUIET_MS) {
+        x.quiet = null;
         changed = true;
       } else if (settle(x, sales.get(x.house)?.get(x.sale))) changed = true;
       // Nobody in the room any more: a pause lasts until the end it gave.
@@ -1717,9 +1736,10 @@ export function createHalls({
         x.lot = id ?? lotOf(x, b, cars);
         const back = x.lost;
         if (x.lost || (id !== null && x.id === null)) {
-          // What moved there meanwhile, nobody has seen.
-          if (x.lost) x.moved = t - b.bidAge;
+          // What moved there meanwhile, nobody has seen; before a sale's first bid, nothing did.
+          if (x.lost && x.quiet === null) x.moved = t - b.bidAge;
           x.lost = false;
+          x.quiet = null;
           if (hit.car && x.id === null) Object.assign(x, { id, was: keptOf(hit.car), make: null, model: null });
           changed = true;
         }
@@ -1808,6 +1828,7 @@ export function createHalls({
         own: own ? (x?.own ?? t) : null,
         moved: Math.max(since, t - b.bidAge),
         still: null,
+        quiet: null,
         closed: null,
         left: x?.left ?? new Set(),
         over: Math.max(x?.over ?? 0, overOf(house, s)),

@@ -9,7 +9,7 @@ import { endTeller, hallTeller, lightKeeper } from '../../prototype/src/extensio
 import { countdownIn, isMhPhoto, isPrayer, pauseEnd, photoToTell, type Pause, type Room } from '../../prototype/src/extension/room.ts';
 import { cameUp, inLane, laneIn, lanesOf, type Lane } from '../../prototype/src/lib/block.ts';
 import { carOf } from '../../prototype/src/lib/car.ts';
-import { hallNow, isAside, lanesNow, placeOf, takeHalls } from '../../prototype/src/lib/hall-now.ts';
+import { hallNow, isAside, isBefore, lanesNow, placeOf, takeHalls } from '../../prototype/src/lib/hall-now.ts';
 import { blocksOf, createHalls, ENDED_MS, NEWS_MS, type Block, type HallNow, type HallOther } from '../src/halls.ts';
 
 const BEFORE = '2026-12-18T10:00:00.000Z';
@@ -2266,6 +2266,106 @@ test('a lane that stands still while the other goes on: since when is said; once
   assert.deepEqual([later.halls.now(), later.log.filter((m) => m.includes('ended')).length], [[], 1]);
   later.halls.stop();
   store.close();
+});
+
+test('a room where nothing moves falls silent by itself: before the first bid, since when is said, not that nobody follows it', () => {
+  const { store, clock, make } = hallOf((s) => s.keepAqCars([1, 2, 3].map((run) => ({ ...aqCar(900_000 + run, run), start: 12_000 })), BEFORE));
+  const { halls, feed, told } = make();
+  const from = clock.at;
+  /** A page of the room just loaded, as the extension follows it: it shows that car at that amount for so long. */
+  const page = (name: string) => {
+    const teller = hallTeller();
+    return (ms: number, run: number, amount: number) => {
+      const room: Room = { branch: 'ACA - Ind 2', lane: 'a', run, lot: 900_000 + run, name: 'Jeep Cherokee', year: 2021, photo: null, amount, aed: true, green: false, next: [], whole: false, pause: null };
+      for (const end = clock.at + ms; clock.at < end; quiet(clock, halls, 10_000)) {
+        const { tell } = teller.look([room], clock.at);
+        if (tell) halls.report('aq', blocksOf(JSON.parse(JSON.stringify({ house: 'aq', page: name, blocks: tell })))!.blocks, name);
+      }
+    };
+  };
+  const state = () => {
+    const { run, lost, still } = halls.now()[0]!;
+    return [run, lost ? 'lost' : 'on', still ? (Date.parse(still) - from) / 1_000 : null];
+  };
+  const nobody = () => halls.ahead()[0]!.empty !== null;
+  /** The site: the sale has not begun. */
+  const before = () => {
+    takeHalls(halls.now());
+    return isBefore(lanesNow('aq', { id: 20261218 })[0]!, feed.snapshot().lots.map((l) => carOf(l, ALONE)));
+  };
+  const first = page('a');
+  first(5 * MIN, 1, 12_000);
+  assert.deepEqual([state(), nobody(), before()], [[1, 'on', null], false, true], 'its first car, at the price it opens at');
+  first(5 * MIN, 1, 12_000);
+  assert.deepEqual([state(), before()], [[1, 'on', 0], true]);
+  assert.equal(nobody(), true, 'the extension may load it again: its page may have stopped');
+  // Loaded again, by the extension or its reader: the same car at the same amount.
+  const again = page('b');
+  again(7 * MIN, 1, 12_000);
+  assert.deepEqual(state(), [1, 'on', 0]);
+  again(3 * MIN, 1, 12_000);
+  assert.deepEqual([state(), nobody(), before()], [[1, 'on', 0], true, true]);
+  assert.ok(told.flat().every((h) => !h.lost), 'at no time');
+  // The page was open all along: the first bid is told as it comes.
+  again(MIN, 1, 12_500);
+  assert.deepEqual([state(), nobody(), before()], [[1, 'on', null], false, false]);
+  again(MIN, 2, 12_000);
+  assert.deepEqual([state(), before()], [[2, 'on', null], false], 'the next car opens too, but the sale goes on');
+
+  // In the middle of the sale, a page that says nothing more may have stopped following it.
+  again(8 * MIN, 2, 12_000);
+  assert.deepEqual([state(), before()], [[2, 'lost', null], false]);
+  halls.stop();
+  store.close();
+});
+
+test('before the first bid, nobody has said anything of a room for long, or somebody left it: it is not followed', () => {
+  for (const [minutes, silence] of [[5, 14], [3, 0]] as const) {
+    const { store, clock, make } = hallOf((s) => s.keepAqCars([1, 2].map((run) => aqCar(900_000 + run, run)), BEFORE));
+    const { halls, told } = make();
+    const lost = () => halls.now()[0]!.lost;
+    const from = clock.at;
+    for (; clock.at < from + minutes * MIN; quiet(clock, halls, 20_000)) halls.report('aq', [aqBlock(1, 900_001, undefined, undefined, { age: clock.at - from, bidAge: clock.at - from })], 'p');
+    quiet(clock, halls, NEWS_MS);
+    if (silence) {
+      quiet(clock, halls, silence * MIN - NEWS_MS);
+      assert.equal(lost(), false, `after ${silence} minutes`);
+      quiet(clock, halls, 2 * MIN);
+    }
+    assert.equal(lost(), true);
+    assert.equal(told.at(-1)![0]!.lost, true, 'and the site is told');
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a sale has not begun while its first car waits for a bid, on each lane', () => {
+  const { store, clock, make } = hallOf(three);
+  const { halls, feed } = make();
+  const before = (house: 'mh' | 'aq', sale: number, its = halls, of = feed) => {
+    takeHalls(its.now());
+    const cars = of.snapshot().lots.map((l) => carOf(l, ALONE));
+    return lanesNow(house, { id: sale }).map((l) => isBefore(l, cars.filter((c) => hallNow(c) === l)));
+  };
+  const say = (run: number, name: string, year: number, over: Partial<Block> = {}) => {
+    clock.at += 20_000;
+    halls.report('mh', [block(run, name, year, 10_000, over)], 'a');
+    return before('mh', 1874);
+  };
+  assert.deepEqual(say(14, 'NISSAN ROGUE', 2016), [true], 'no amount yet');
+  assert.deepEqual(say(14, 'NISSAN ROGUE', 2016, { bid: 500, bidAge: 0 }), [true], 'the price Marhaba opens at');
+  assert.deepEqual(say(14, 'NISSAN ROGUE', 2016, { bid: 1_000, bidAge: 0 }), [false]);
+  assert.deepEqual(say(15, 'TOYOTA CAMRY', 2014), [false], 'one came up before');
+  halls.stop();
+  store.close();
+
+  // First seen on its way: a car has a smaller run number. The other lane has its own first car.
+  const two = hallOf((s) => s.keepAqCars(twoLanes(), BEFORE));
+  const lanes = two.make();
+  lanes.halls.report('aq', [onA(3), onB(41)], 'p');
+  assert.deepEqual(before('aq', 20261218, lanes.halls, lanes.feed), [false, true]);
+  lanes.halls.stop();
+  two.store.close();
 });
 
 /** That sale with both lanes in one page, minutes at a time: the first one moves each time it is asked, the other shows a car. */

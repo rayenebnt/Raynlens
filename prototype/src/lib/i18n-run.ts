@@ -73,7 +73,9 @@ export const EN_RUN = {
   // a sale in the hall, car by car (lib/halls.ts, screens/HallRun.tsx)
   'hb.board': '{house} hall sale, {day}',
   'hb.from': 'Started at {time}',
+  'hb.due': 'Announced for {time}',
   'hb.now': 'Selling now',
+  'hb.first': 'First car',
   'hb.last': 'Last car seen, at {time}',
   'hb.since': 'On the block for',
   'hb.place': `No.${NB}{n}`,
@@ -90,6 +92,8 @@ export const EN_RUN = {
   'hb.lostNote': 'Raynlens is not following this sale right now: the next cars are those of the planned order.',
   'hb.still': 'Nothing moving since {time}',
   'hb.stillNote': 'The sale is probably on a break: the rest shows here as soon as it resumes.',
+  'hb.before': 'About to start',
+  'hb.beforeNote': 'The cars start moving here with the first bid.',
   'hb.paused': 'Paused',
   'hb.pausedAt': 'Paused, resumes around {time}',
   'hb.pausePrayer': 'Prayer break.',

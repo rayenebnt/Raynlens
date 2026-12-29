@@ -69,7 +69,9 @@ export const AR_RUN: Record<RunKey, string> = {
 
   'hb.board': 'مزاد {house} في القاعة، {day}',
   'hb.from': 'بدأ الساعة {time}',
+  'hb.due': 'معلَن عنه الساعة {time}',
   'hb.now': 'معروضة الآن',
+  'hb.first': 'السيارة الأولى',
   'hb.last': 'آخر سيارة ظهرت، الساعة {time}',
   'hb.since': 'معروضة منذ',
   'hb.place': 'الترتيب {n}',
@@ -86,6 +88,8 @@ export const AR_RUN: Record<RunKey, string> = {
   'hb.lostNote': 'لا يتابع Raynlens هذا المزاد حالياً: السيارات التالية بحسب الترتيب المقرر.',
   'hb.still': 'بلا حركة منذ {time}',
   'hb.stillNote': 'المزاد على الأرجح في استراحة: ستظهر البقية هنا فور استئنافه.',
+  'hb.before': 'المزاد على وشك أن يبدأ',
+  'hb.beforeNote': 'ستتوالى السيارات هنا مع أول مزايدة.',
   'hb.paused': 'متوقف مؤقتاً',
   'hb.pausedAt': 'متوقف مؤقتاً، يُستأنف نحو الساعة {time}',
   'hb.pausePrayer': 'استراحة للصلاة.',

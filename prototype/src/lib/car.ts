@@ -24,7 +24,7 @@ import { lightOf, type LightLot, type LightRepairs, type LightValue } from './li
 import { byPages } from './lot.ts';
 import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PastSales, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, SnapshotLot, ValueNote } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
-import { asksSeller, isOpening, outcomeOf, type Result } from './outcome.ts';
+import { asksSeller, isOpening, isUnbid, outcomeOf, type Result } from './outcome.ts';
 
 export type { House } from './lot.ts';
 export { isOpening, isSold, type Outcome, type OutcomeWhy, type Result } from './outcome.ts';
@@ -427,7 +427,7 @@ export function isUnsold(c: Parameters<typeof resultOf>[0], now: number): boolea
 /** The last bid seen on such a car (AED); null when nobody bid, as far as its room or its page tells, and when nobody saw it. */
 export function lastBidOf(c: Pick<Car, 'house' | 'hall' | 'bid' | 'bids' | 'tender' | 'atMax'>): number | null {
   const h = c.hall;
-  if (h) return h.bid === null || isOpening(c.house, h.bid, h.start) || (c.house === 'aq' && h.start !== null && h.bid <= h.start && !h.green) ? null : h.bid;
+  if (h) return isUnbid(c.house, h) ? null : h.bid;
   return !c.atMax && c.bid > 0 && (c.tender || c.bids > 0) ? c.bid : null;
 }
 

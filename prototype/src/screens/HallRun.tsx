@@ -8,6 +8,7 @@ import {
   hallNow,
   isAside,
   isShut,
+  isToStart,
   lanesNow,
   otherName,
   pauseNow,
@@ -41,7 +42,8 @@ import { LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles, MiniVerdict, useFl
 // the car on the block, large, as the live board shows the lot closing (Run.tsx), its bid as it goes there, whether that bid
 // wins it (HallLight.tsx), what it costs in all and the profit it leaves at it; the one that came up just before, with the last
 // bid seen on it and what became of it (lib/outcome.ts); then the next three; then those that came up before, folded. Before a
-// bid is seen, the card counts at the max bid. During a pause, when the sale resumes takes the place of the time on the block. On
+// bid is seen, the card counts at the max bid. During a pause, when the sale resumes takes the place of the time on the block. As long as
+// nobody has bid on its first car, whose room may be open for an hour by then, the board says that the sale is about to start. On
 // the sales page, for each sale that is followed; on a sale's page, a line in its place says when it is not. Either way, a button
 // leads to the live room itself, on the house's site (components/JoinHall.tsx).
 //
@@ -84,8 +86,8 @@ function sessionsOf(sale: Sale, halls: Halls, now: number): Session[] {
 }
 
 /** The run number on each block of the live sales of that day that are followed now, none when none is; `hall`: the name of the hall of
- *  each when there are several. And the pause they are in. */
-export function useRunNow(sale: Sale): { runs: { key: string; hall: string | null; lane: string | null; run: number }[]; pause: HallPause | null } {
+ *  each when there are several; `before`: nobody has bid there yet. And the pause they are in. */
+export function useRunNow(sale: Sale): { runs: { key: string; hall: string | null; lane: string | null; run: number; before: boolean }[]; pause: HallPause | null } {
   const { t, f } = useApp();
   const halls = useHalls();
   const now = useEvery(5_000);
@@ -96,7 +98,9 @@ export function useRunNow(sale: Sale): { runs: { key: string; hall: string | nul
   const several = new Set(on.map((s) => s.sale)).size > 1;
   return {
     runs: sessions.flatMap(({ hall, lanes }) =>
-      lanes.flatMap((l) => (l.lost ? [] : [{ key: `${hall.id}-${l.lane ?? ''}`, hall: several ? hallName(hall, t, f.time) : null, lane: l.lane ?? null, run: l.run }])),
+      lanes.flatMap((l) =>
+        l.lost ? [] : [{ key: `${hall.id}-${l.lane ?? ''}`, hall: several ? hallName(hall, t, f.time) : null, lane: l.lane ?? null, run: l.run, before: isToStart(l, halls) }],
+      ),
     ),
     // One lane may go on while the other rests.
     pause: on.some((s) => !pauseNow(s, now)) ? null : (pauses.find(Boolean) ?? null),
@@ -104,11 +108,15 @@ export function useRunNow(sale: Sale): { runs: { key: string; hall: string | nul
 }
 
 /** A house's live sales under way that day, and what sells in each now: one block for each lane somebody follows, none when nobody
- *  does. For the home page (HomeLive.tsx). */
-export function useBlocksNow(sale: Sale): { hall: Hall; cars: Car[]; blocks: HallNow[] }[] {
+ *  does; `before`: nobody has bid there yet. For the home page (HomeLive.tsx). */
+export function useBlocksNow(sale: Sale): { hall: Hall; cars: Car[]; blocks: { state: HallNow; before: boolean }[] }[] {
   const halls = useHalls();
   const now = useEvery(5_000);
-  return sessionsOf(sale, halls, now).map(({ hall, cars, lanes }) => ({ hall, cars, blocks: lanes.filter((l) => !l.lost) }));
+  return sessionsOf(sale, halls, now).map(({ hall, cars, lanes }) => ({
+    hall,
+    cars,
+    blocks: lanes.flatMap((state) => (state.lost ? [] : [{ state, before: isToStart(state, halls) }])),
+  }));
 }
 
 /** The boards of a house's live sales that day. `wait`: a line for a sale under way when none of that day is followed. */
@@ -315,7 +323,8 @@ function HallBoard({
   const { t, f } = useApp();
   const halls = useHalls();
   const pause = pauseNow(state, useEvery(5_000));
-  const still = stillSince(state);
+  const before = !pause && isToStart(state, halls);
+  const still = before ? null : stillSince(state);
   const id = blockId(state);
   const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
   const next = comingOf(state, cars);
@@ -323,7 +332,7 @@ function HallBoard({
   const bids = passed.some((c) => c.bid !== null);
   // With nobody in its room any more, the large card is that of the last car seen: no other one just came up.
   const just = state.lost ? null : (passed[0] ?? null);
-  const before = just ? passed.slice(1) : passed;
+  const older = just ? passed.slice(1) : passed;
   const row = (c: Passed) => <HallRow key={c.key} k={c.key} car={c.car} other={c.other} house={house} run={c.run} when={f.time(c.at)} passed bids={bids} />;
   const justRef = useRef<HTMLOListElement>(null);
   const nextRef = useRef<HTMLOListElement>(null);
@@ -343,16 +352,16 @@ function HallBoard({
     <section className={cx('rboard', beside === 'on' && 'is-on')} aria-labelledby={`${key}-t`}>
       <header className="rboard__head">
         <div className="rboard__title">
-          <p className={cx('rstate', pause || still ? 'is-pause' : state.lost ? 'is-replay' : 'is-live')}>
-            {pause || still ? <Icon name="pause" size={14} /> : <span className={state.lost ? 'rstate__rec' : 'live'} aria-hidden="true" />}
-            {still ? t('hb.still', { time: f.time(still) }) : t(pause ? 'hb.paused' : state.lost ? 'hb.lost' : 'run.live')}
+          <p className={cx('rstate', pause || before || still ? 'is-pause' : state.lost ? 'is-replay' : 'is-live')}>
+            {pause || before || still ? <Icon name={before ? 'clock' : 'pause'} size={14} /> : <span className={state.lost ? 'rstate__rec' : 'live'} aria-hidden="true" />}
+            {still ? t('hb.still', { time: f.time(still) }) : t(pause ? 'hb.paused' : before ? 'hb.before' : state.lost ? 'hb.lost' : 'run.live')}
           </p>
           <h3 className="rboard__t" id={`${key}-t`}>
             {name ?? title}
           </h3>
           <p className="rboard__house num">
             {name && `${title} · `}
-            {t('hb.from', { time: f.time(hall.at) })}
+            {t(before ? 'hb.due' : 'hb.from', { time: f.time(hall.at) })}
             {branch && branch !== name && ` · ${branch}`}
             {!beside && lane && ` · ${lane}`}
           </p>
@@ -372,11 +381,15 @@ function HallBoard({
           </ol>
         </section>
       )}
-      {car ? <BlockCard key={car.id} id={key} car={car} state={state} pause={pause} /> : <OtherCard key={`${state.run} ${state.since}`} id={key} state={state} pause={pause} />}
-      {(still || (state.lost && !pause)) && (
+      {car ? (
+        <BlockCard key={car.id} id={key} car={car} state={state} pause={pause} before={before} />
+      ) : (
+        <OtherCard key={`${state.run} ${state.since}`} id={key} state={state} pause={pause} before={before} />
+      )}
+      {(before || still || (state.lost && !pause)) && (
         <p className="rwait is-in">
           <Icon name="clock" size={18} />
-          <span>{t(still ? 'hb.stillNote' : 'hb.lostNote')}</span>
+          <span>{t(before ? 'hb.beforeNote' : still ? 'hb.stillNote' : 'hb.lostNote')}</span>
         </p>
       )}
       {next.length > 0 && (
@@ -391,10 +404,10 @@ function HallBoard({
           </ol>
         </section>
       )}
-      {before.length > 0 && (
+      {older.length > 0 && (
         <More label={t('hb.doneShow')} hide={t('hb.doneHide')} className="rdone">
           <ol className="rrows rrows--done" ref={doneRef}>
-            {before.map(row)}
+            {older.map(row)}
           </ol>
           <p className="rlist__note">{t(bids ? 'hb.doneBids' : 'hb.doneNote')}</p>
         </More>
@@ -403,10 +416,16 @@ function HallBoard({
   );
 }
 
+/** Where a sale stands: in a pause; or before its first bid (lib/hall-now.ts isBefore). */
+interface Rest {
+  pause: HallPause | null;
+  before: boolean;
+}
+
 /** What the card says above the car's name: on the block now, or the last car seen there; read out at each new car. */
-function Kicker({ state, pause, name }: { state: HallNow; pause: HallPause | null; name: string }) {
+function Kicker({ state, pause, before, name }: Rest & { state: HallNow; name: string }) {
   const { t, f } = useApp();
-  const words = state.lost ? t('hb.last', { time: f.time(Date.parse(state.since)) }) : t(pause ? 'hb.paused' : 'hb.now');
+  const words = state.lost ? t('hb.last', { time: f.time(Date.parse(state.since)) }) : t(pause ? 'hb.paused' : before ? 'hb.first' : 'hb.now');
   return (
     <p className="rnow__k" role="status">
       <span className="rnow__dot" aria-hidden="true" />
@@ -417,11 +436,11 @@ function Kicker({ state, pause, name }: { state: HallNow; pause: HallPause | nul
 }
 
 /** Since when it is on the block; during a pause, when the sale resumes. */
-function Since({ state, pause }: { state: HallNow; pause: HallPause | null }) {
+function Since({ state, pause, before }: Rest & { state: HallNow }) {
   const { t } = useApp();
   const now = useNow();
   if (pause) return <ResumeIn pause={pause} />;
-  if (state.lost) return null;
+  if (state.lost || before) return null;
   const ms = now - Date.parse(state.since);
   return (
     <div className="rnow__fig rnow__fig--end">
@@ -434,31 +453,31 @@ function Since({ state, pause }: { state: HallNow; pause: HallPause | null }) {
 }
 
 /** What its bid is: the opening price while nobody bids; else followed as the sale goes, or read every so many seconds; or the last seen. */
-function BidNote({ state, bid, start }: { state: HallNow; bid: number | null; start: number | null }) {
+function BidNote({ state, before, bid, start }: { state: HallNow; before: boolean; bid: number | null; start: number | null }) {
   const { t } = useApp();
   const every = everyOf(state);
   if (bid === null) return t(liveKey(state.house, 'hb.inHall'));
-  if (isOpening(state.house, bid, start)) return t(state.lost ? 'hb.noBidLast' : 'hb.noBidYet');
+  if (before || isOpening(state.house, bid, start)) return t(state.lost ? 'hb.noBidLast' : 'hb.noBidYet');
   return state.lost ? t('hb.lastNote') : every === null ? t('hb.bidNote') : t('hb.everyNote', { n: every });
 }
 
 /** How the card stands out: the car on the block, the one of a pause, or the last one seen. */
-const cardClass = (state: HallNow, pause: HallPause | null) => (pause ? 'is-paused' : state.lost ? 'is-closed' : 'is-now');
+const cardClass = (state: HallNow, { pause, before }: Rest) => (pause || before ? 'is-paused' : state.lost ? 'is-closed' : 'is-now');
 
 /** The car on the block: its figures at the bid of the sale; at its max bid while no bid was seen. */
-function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: HallNow; pause: HallPause | null }) {
+function BlockCard({ id, car, state, pause, before }: Rest & { id: string; car: Car; state: HallNow }) {
   const { t, f, canSee } = useApp();
   const bid = car.hall?.bid ?? null;
   const shown = isNoBid(car) ? atMaxBid(car) : car;
   const max = maxBidOf(car);
   return (
     <Locked on={hasAnalysis(car) && !canSee(car.id)}>
-      <article className={cx('rnow', cardClass(state, pause))} aria-labelledby={`${id}-now`}>
+      <article className={cx('rnow', cardClass(state, { pause, before }))} aria-labelledby={`${id}-now`}>
         <div className="rnow__car">
           <div className="rnow__img">
             <CarPhoto car={car} hero />
           </div>
-          <Kicker state={state} pause={pause} name={car.title} />
+          <Kicker state={state} pause={pause} before={before} name={car.title} />
           <h4 className="rnow__name" id={`${id}-now`}>
             {car.name}
             {car.year !== null && <span className="rnow__yr num"> {car.year}</span>}
@@ -483,10 +502,10 @@ function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: Hal
               <p className="lbl">{t(priceKey(car))}</p>
               <p className="rnow__bid num">{bid !== null ? <BidNow amount={bid} /> : <PriceAmount car={car} />}</p>
               <p className="rnow__n">
-                <BidNote state={state} bid={bid} start={car.hall?.start ?? null} />
+                <BidNote state={state} before={before} bid={bid} start={car.hall?.start ?? null} />
               </p>
             </div>
-            <Since state={state} pause={pause} />
+            <Since state={state} pause={pause} before={before} />
           </div>
           {!state.lost && <HallLight house={car.house} green={car.hall?.green ?? null} at={car.hall?.greenBid ?? null} last={expectsNow(car, Date.now())} />}
           {(bid !== null || (max !== null && max > 0)) && <LivePay car={shown} atMax={bid === null} />}
@@ -501,21 +520,21 @@ function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: Hal
 
 /** On the block, a car the site does not have: the same card, by what its room shows of it, without a forecast. One it leaves out says why,
  *  and nothing else. */
-function OtherCard({ id, state, pause }: { id: string; state: HallNow; pause: HallPause | null }) {
+function OtherCard({ id, state, pause, before }: Rest & { id: string; state: HallNow }) {
   const { t } = useApp();
   const { run, year, bid, lost } = state;
   const aside = isAside(state);
   const known = aside ? t('hb.aside') : otherName(state);
   const name = known ?? t('hb.car', { n: run });
   return (
-    <article className={cx('rnow', aside && 'is-bare', cardClass(state, pause))} aria-labelledby={`${id}-now`}>
+    <article className={cx('rnow', aside && 'is-bare', cardClass(state, { pause, before }))} aria-labelledby={`${id}-now`}>
       <div className="rnow__car">
         {!aside && (
           <div className="rnow__img">
             <CarPhoto car={{ photo: photoAt(state.photo) }} hero />
           </div>
         )}
-        <Kicker state={state} pause={pause} name={name} />
+        <Kicker state={state} pause={pause} before={before} name={name} />
         <h4 className="rnow__name" id={`${id}-now`}>
           {name}
           {year !== null && <span className="rnow__yr num"> {year}</span>}
@@ -537,12 +556,12 @@ function OtherCard({ id, state, pause }: { id: string; state: HallNow; pause: Ha
                 <p className="lbl">{t(lost ? 'hb.lastBid' : liveKey(state.house, 'hb.bid'))}</p>
                 <p className="rnow__bid num">{bid !== null ? <BidNow amount={bid} /> : <b className="muted">—</b>}</p>
                 <p className="rnow__n">
-                  <BidNote state={state} bid={bid} start={null} />
+                  <BidNote state={state} before={before} bid={bid} start={null} />
                 </p>
               </>
             )}
           </div>
-          <Since state={state} pause={pause} />
+          <Since state={state} pause={pause} before={before} />
         </div>
         {!lost && !aside && <HallLight house={state.house} green={state.green ?? null} />}
       </div>

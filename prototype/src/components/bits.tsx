@@ -6,7 +6,7 @@ import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
 import { hallOver, isAbout, isRough, isSold, maxBidOf, repairsAlone, resultOf, type Outcome } from '../lib/car';
-import { hallNow, isShut, pauseNow, placeOf, SOON_CARS, useHalls } from '../lib/halls';
+import { hallNow, isShut, isToStart, pauseNow, placeOf, SOON_CARS, useHalls } from '../lib/halls';
 import { bandName, HOUSE_MARK, houseName, inHall, OUTCOME_BAND, pastEndText } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
 
@@ -417,7 +417,9 @@ function HallPlace({ car, hall, className }: { car: Pick<Car, 'id' | 'house' | '
   const halls = useHalls();
   const place = placeOf(car, halls);
   if (!place || now >= hallOver(hall)) return <HallTime house={car.house} hall={hall} className={className} />;
-  if (place.is === 'now' && pauseNow(hallNow(car, halls), now)) return <span className={cx('cd cd--soon', className)}>{t('hb.paused')}</span>;
+  const on = place.is === 'now' ? hallNow(car, halls) : null;
+  if (on && pauseNow(on, now)) return <span className={cx('cd cd--soon', className)}>{t('hb.paused')}</span>;
+  if (on && isToStart(on, halls)) return <span className={cx('cd cd--soon', className)}>{t('hb.first')}</span>;
   if (place.is === 'now') return <span className={cx('cd cd--now', className)}>{t('hb.now')}</span>;
   if (place.is === 'next') return <span className={cx('cd num', place.n <= SOON_CARS && 'cd--soon', className)}>{t('hb.in', { n: place.n })}</span>;
   return <span className={cx('cd cd--closed num', className)}>{place.at !== null ? t('hb.at', { time: f.time(place.at) }) : t('hb.gone')}</span>;

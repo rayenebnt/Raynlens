@@ -104,16 +104,16 @@ function Now({ photo, kicker, name, year, price, verdict, href }: { photo: React
   );
 }
 
-/** The car on a block of a live sale, as the site has it, or as its room shows it (HallRun.tsx). `hall`: the name of that hall, when its
- *  house sells in several at the same time. */
-function Block({ state, total, hall }: { state: HallNow; total: number | null; hall: string | null }) {
+/** The car on a block of a live sale, as the site has it, or as its room shows it (HallRun.tsx). `before`: nobody has bid there yet; `hall`: the
+ *  name of that hall, when its house sells in several at the same time. */
+function Block({ state, before, total, hall }: { state: HallNow; before: boolean; total: number | null; hall: string | null }) {
   const { t, f, canSee } = useApp();
   const pause = pauseNow(state, useEvery(5_000));
   const id = blockId(state);
   const car = id === null ? null : (CAR_BY_ID.get(id) ?? null);
   const lane = state.lane?.toUpperCase();
   const place = lane ? t('hb.laneRun', { lane, n: state.run }) : total !== null && total >= state.run ? t('hb.placeOf', { n: state.run, total }) : t('hb.place', { n: state.run });
-  const kicker = [hall, pause ? pauseShort(pause, Date.now(), t, f) : place].filter(Boolean).join(' · ');
+  const kicker = [hall, before && !pause && lane && t('hb.lane', { lane }), pause ? pauseShort(pause, Date.now(), t, f) : before ? t('hb.before') : place].filter(Boolean).join(' · ');
   const bid = car ? (car.hall?.bid ?? null) : state.bid;
   // Before the room's first bid is read, the price it opens at, which says so.
   const price =
@@ -155,7 +155,7 @@ function HallCard({ sale }: { sale: Sale }) {
   const now = useEvery(15_000);
   const sessions = useBlocksNow(sale);
   const several = sessions.filter((s) => s.blocks.length).length > 1;
-  const blocks = sessions.flatMap(({ hall, blocks }) => blocks.map((state) => ({ state, total: hall.cars, hall: several ? hallName(hall, t, f.time) : null })));
+  const blocks = sessions.flatMap(({ hall, blocks }) => blocks.map((b) => ({ ...b, total: hall.cars, hall: several ? hallName(hall, t, f.time) : null })));
   // The first of the day's sales that goes on: the one its button leads into.
   const first = sessions.find((s) => s.blocks.length) ?? sessions[0];
   const hall = first?.hall ?? sale.hall!;
@@ -176,8 +176,8 @@ function HallCard({ sale }: { sale: Sale }) {
         </>
       }
     >
-      {blocks.slice(0, BLOCKS).map(({ state, total, hall }) => (
-        <Block key={`${state.sale}-${state.lane ?? ''}`} state={state} total={total} hall={hall} />
+      {blocks.slice(0, BLOCKS).map((b) => (
+        <Block key={`${b.state.sale}-${b.state.lane ?? ''}`} {...b} />
       ))}
       {more > 0 && <p className="hcard__more num">{t('hl.more', { n: more })}</p>}
       {!blocks.length && (

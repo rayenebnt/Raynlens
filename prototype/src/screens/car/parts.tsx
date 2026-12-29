@@ -53,7 +53,7 @@ import { approx, BandChip, BandIcon, BidAmount, CarTime, Countdown, HouseMark, I
 import { HallLight } from '../HallLight';
 import { pauseShort, resumeText } from '../HallPause';
 import { PriceAmount } from '../list/model';
-import { everyOf, hallNow, isShut, pauseNow, placeOf, resultNow, useHalls } from '../../lib/halls';
+import { everyOf, hallNow, isShut, isToStart, pauseNow, placeOf, resultNow, useHalls } from '../../lib/halls';
 import { carsOfSale, dayIdOf, saleOn } from '../../lib/sales';
 import { useEvery, useNow } from '../../lib/time';
 import { CarPhoto } from '../../components/CarPhoto';
@@ -423,9 +423,12 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
   const h = car.hall!;
   const key = priceKey(car);
   const goes = isLivePrice(key);
-  const none = isOpening(car.house, h.bid, h.start);
   const halls = useHalls();
-  const every = everyOf(hallNow(car, halls));
+  const place = now < hallOver(h) ? placeOf(car, halls) : null;
+  const at = hallNow(car, halls);
+  const before = place?.is === 'now' && !!at && isToStart(at, halls);
+  const none = before || isOpening(car.house, h.bid, h.start);
+  const every = everyOf(at);
   const note =
     goes && !none && every !== null
       ? t('hb.everyNote', { n: every })
@@ -434,15 +437,13 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
         : goes || key === 'hb.lastBid'
           ? t(goes ? (none ? 'hb.noBidYet' : 'hb.bidNote') : none ? 'hb.noBidLast' : 'hb.lastNote')
           : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
-  const place = now < hallOver(h) ? placeOf(car, halls) : null;
-  const at = hallNow(car, halls);
   const pause = place && place.is !== 'past' ? pauseNow(at, now) : null;
   // Under way, and past its announced end while it may run on. While its room is not open, the hour it was announced for. Once it is over,
   // or the car's own turn, when it was: the box below says what became of the car.
   const when = pause
     ? (place?.is === 'now' ? resumeText : pauseShort)(pause, now, t, f)
     : place?.is === 'now'
-      ? t('hb.boxNow')
+      ? t(before ? 'hb.before' : 'hb.boxNow')
       : place?.is === 'next' && at
         ? at.lane
           ? t('hb.boxNextLane', { lane: at.lane.toUpperCase(), n: at.run })

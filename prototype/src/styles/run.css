@@ -389,7 +389,7 @@ body:has(.rband) .tape {
 .rnow.is-now {
   border-color: var(--risky-line);
 }
-/* the hall takes a break: the same amber as its line */
+/* the hall takes a break, or waits for its first bid: the same amber as its line */
 .rnow.is-paused {
   border-color: var(--fair-line);
 }

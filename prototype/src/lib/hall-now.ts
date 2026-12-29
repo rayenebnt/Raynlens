@@ -16,6 +16,7 @@ import { inLane, lanesAt, type Lane } from './block.ts';
 import { resultOf, turnResult, type Car, type Hall, type House, type Result } from './car.ts';
 import type { PhotoSpot } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
+import { isFirstUp } from './outcome.ts';
 
 /** With so few cars before it, a car is about to come up: a quarter of an hour or so. */
 export const SOON_CARS = 5;
@@ -160,6 +161,14 @@ export const everyOf = (h: Pick<HallNow, 'every' | 'lost'> | null): number | nul
 
 /** Since when nothing moves in that hall, its room still open (ms): most likely a pause it does not say. Null while it goes. */
 export const stillSince = (h: HallNow): number | null => (h.still && !h.lost && !h.pause ? Date.parse(h.still) : null);
+
+/** Its room is open, but the sale has not begun, or that lane of it (outcome.ts isFirstUp). `cars`: those of that lane. */
+export function isBefore(h: HallNow, cars: readonly Pick<Car, 'id' | 'house' | 'hall'>[]): boolean {
+  if (h.lost || h.reached || h.gone?.length) return false;
+  const on = blockId(h);
+  const its = cars.find((c) => c.id === on)?.hall ?? { bid: h.bid, start: null, green: h.green ?? null };
+  return isFirstUp(h.house, h.run, its, cars.flatMap((c) => (c.id === on || !c.hall ? [] : [c.hall])));
+}
 
 /** How far that sale has come in its run order: the car on the block, or a later one when it was called back. */
 export const reachedBy = (h: Pick<HallNow, 'run' | 'reached'>): number => Math.max(h.run, h.reached ?? 0);

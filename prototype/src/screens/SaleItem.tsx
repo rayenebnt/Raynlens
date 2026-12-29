@@ -149,8 +149,8 @@ function DayGain({ sale }: { sale: Sale }) {
 }
 
 /** A live sale under way: the car on its block, by its place, when it is followed, on each lane of a sale that has two, and in each
- *  hall of a house that has several; how many go, of more lanes; or its pause. When nobody follows it, that it may be over, once its
- *  time is past. */
+ *  hall of a house that has several; how many go, of more lanes; or its pause, or that nobody has bid yet. When nobody follows it, that it
+ *  may be over, once its time is past. */
 export function SellingNow({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
   const { runs, pause } = useRunNow(sale);
@@ -158,6 +158,7 @@ export function SellingNow({ sale }: { sale: Sale }) {
   const on = hallsOn(sale, now);
   const last = on[on.length - 1];
   if (pause) return <span className="cd cd--soon num">{pauseShort(pause, Date.now(), t, f)}</span>;
+  if (runs.length && runs.every((r) => r.before)) return <span className="cd cd--soon">{t('hb.before')}</span>;
   if (isMany(runs) && runs.every((r) => r.hall === null)) return <span className="cd cd--now num">{t('hb.lanesNow', { n: runs.length })}</span>;
   if (runs.length > 1)
     return (

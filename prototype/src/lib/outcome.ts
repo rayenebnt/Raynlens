@@ -20,6 +20,26 @@ const MH_STEP = 500;
 export const isOpening = (house: House, bid: number | null, start: number | null): boolean =>
   house === 'mh' && bid !== null && (bid <= MH_STEP || (start !== null && bid >= start && bid < start + MH_STEP));
 
+/** What a hall shows of a car on its block. */
+interface Shown {
+  bid: number | null;
+  start: number | null;
+  green: boolean | null;
+}
+/** Nobody has bid on it there: it shows no amount, or the price the car was opened at. A room of Al Qaryah shows the starting price until somebody
+ *  bids; its light, once green, tells that somebody did, at that very price. */
+export const isUnbid = (house: House, { bid, start, green }: Shown): boolean =>
+  bid === null || isOpening(house, bid, start) || (house === 'aq' && start !== null && bid <= start && !green);
+
+/** Nobody has bid on the car of that block, and it is the first one there: the sale has not begun, or that lane of it, though its room is open, as it
+ *  may be for an hour. `others`: the other cars that go to that block; one of them came up before it, or has a smaller run number, when the sale
+ *  goes on. */
+export function isFirstUp(house: House, run: number, shown: Shown, others: Iterable<{ run: number | null; up?: string | number | null }>): boolean {
+  if (!isUnbid(house, shown)) return false;
+  for (const o of others) if (o.up || (o.run !== null && o.run < run)) return false;
+  return true;
+}
+
 /** Emirates Auction: the seller has yet to accept the highest bid of the car once it closes, says its page. */
 export const asksSeller = (conditions: string[]): boolean => conditions.some((x) => /provider'?s approval/i.test(x));
 
