@@ -268,8 +268,10 @@ test('a car known by its card only is counted as the cars of the house whose dam
   }
 });
 
-test('what is no car gets no view', () => {
+test('what is no car gets no view; a pick-up its house calls a truck does', () => {
   assert.equal(aqLotView(car({ name: '2019 YAMAHA R1', body: 'MOTORCYCLE' }), index, book, new Date(NOW)), null);
+  assert.equal(aqLotView(car({ name: '2020 FORD F150', body: 'Pick-UP Truck' }), index, book, new Date(NOW))?.body, 'Pickup');
+  assert.equal(aqLotView(car({ name: '2020 HYUNDAI PORTER', body: 'TRUCK' }), index, book, new Date(NOW)), null);
 });
 
 /** A car as its card in the list of another car's page shows it. */

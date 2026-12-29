@@ -890,8 +890,8 @@ export const aqOverAt = (at: string, ends: Map<number, string>): number => hallO
 export function aqFacts(c: AqCar) {
   const make = nameCase(c.make);
   const model = nameCase(c.model);
-  const body = nameCase(c.body);
   const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
+  const body = bodyOf({ body: nameCase(c.body), title, make, model });
   if (!isCar({ body, title, make, model })) return null;
   const declared = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { noKey: c.keys === false });
   return {
@@ -1203,8 +1203,8 @@ export function cpLotView(
   const named = cpNameOf(c);
   const make = nameCase(named.make);
   const model = nameCase(named.model);
-  const body = nameCase(c.body);
   const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
+  const body = bodyOf({ body: nameCase(c.body), title, make, model });
   if (!isCar({ body, title, make, model })) return null;
   const parts = CP_PARTS.test(c.note ?? '');
   const lost = !parts && isTotalled(c);
@@ -1328,8 +1328,8 @@ export function plLotView(
 ): Omit<SnapshotLot, 'photo'> | null {
   const make = nameCase(c.make);
   const model = nameCase(c.model);
-  const body = nameCase(c.body);
   const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
+  const body = bodyOf({ body: nameCase(c.body), title, make, model });
   if (!isCar({ body, title, make, model })) return null;
   const km = c.km || null;
   const declared = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { noKey: c.keys === false });
