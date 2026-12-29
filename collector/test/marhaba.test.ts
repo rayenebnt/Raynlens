@@ -6,7 +6,7 @@ import type { SeenInHall } from '../src/view.ts';
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.MH_GAP_MS = '1';
 process.env.MH_PHOTO_GAP_MS = '1';
-const { cardsNew, dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCar, readCards, readList, readSale, readSitemap, stillWaiting, withCard } =
+const { besideCard, cardsNew, dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCar, readCards, readList, readSale, readSitemap, stillWaiting, withCard } =
   await import('../src/marhaba.ts');
 const { openStore } = await import('../src/store.ts');
 
@@ -249,6 +249,11 @@ test('the join page announces the sales to come, each on its card: its day and h
   // A card whose day is written in another way: the sale is there to come all the same, and its own page says when.
   const odd = joinPage('<div>Tomorrow evening <a href="https://marhabaauctions.com/auctions/live/1901">View Vehicles</a><a href="/auctions/live/1901">Photos</a></div>');
   assert.deepEqual(readCards(odd), [{ id: 1901, startsAt: null, endsAt: null, place: null, total: null }]);
+  // What the log quotes of it: the card, however long the site's menus are, and never what the page keeps in its data.
+  const said = besideCard(odd.replace('<nav>', `<nav>${'<a href="/vehicles">Menu</a>'.repeat(200)}`), 1901);
+  assert.match(said, /Tomorrow evening §1901§ View Vehicles/);
+  assert.ok(said.length <= 600 && !said.includes('SECRET'), said);
+  assert.equal(besideCard(odd, 1902), '');
 });
 
 test('what a card adds to a sale, and which cards are news', () => {

@@ -361,12 +361,22 @@ const VEHICLES = /(\d[\d,]*)[ |]*Vehicles?\b/gi;
 /** What a place is written with: an emirate or a country, an industrial area, a branch. */
 const PLACE = /\b(?:Dubai|Sharjah|Ajman|Abu Dhabi|Al Ain|Umm Al|Ras Al|Fujairah|U\.?A\.?E|Oman|Muscat|Industrial|Branch)\b/i;
 
+/** What the join page says, the number of each sale where the way to its cars stands. */
+const cardWords = (html: string): string => wordsOf(html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(SALE_LINK, ' §$1§ '));
+
+/** What it writes around that way, for the log: the site's menus fill the rest. */
+export function besideCard(html: string, id: number): string {
+  const words = cardWords(html).replace(/[ |]*\|[ |]*/g, ' | ');
+  const at = words.indexOf(`§${id}§`);
+  return at < 0 ? '' : words.slice(Math.max(0, at - 300), at + 300).trim();
+}
+
 /**
  * The sales to come on the join page, by the links to their cars. Each card gives the number of cars, the day and hours, the place, before
  * its link or after a first one: the first thing the page shows says which.
  */
 export function readCards(html: string): MhCard[] {
-  const words = wordsOf(html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(SALE_LINK, ' §$1§ '));
+  const words = cardWords(html);
   const links = [...words.matchAll(/§(\d+)§/g)].map((m) => ({ at: m.index, id: Number(m[1]) }));
   const cards = new Map<number, MhCard>(links.map(({ id }) => [id, { id, startsAt: null, endsAt: null, place: null, total: null }]));
   const dates = [...words.matchAll(new RegExp(WHEN, 'g'))];

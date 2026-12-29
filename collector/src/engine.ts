@@ -13,6 +13,7 @@ import { startLive } from './live.ts';
 import type { Live } from './live.ts';
 import { getText } from './http.ts';
 import {
+  besideCard,
   cardsNew,
   dubaiDay,
   listsDue,
@@ -24,7 +25,6 @@ import {
   pullMarhaba as readMarhaba,
   readCards,
   stillWaiting,
-  wordsOf,
 } from './marhaba.ts';
 import { leftOut, NOTHING_SEEN, type CardsSeen } from './mhoff.ts';
 import { namesIn, readRooms, type MhRoom } from './mhrooms.ts';
@@ -537,7 +537,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     if (says !== mhCardsSaid) {
       say(`marhaba: the sales to come its join page announces: ${says}`);
       // How it writes them, when it is not as Raynlens reads them.
-      if (cards.some((c) => c.startsAt === null)) say(`marhaba: that page says: ${wordsOf(html).replace(/[ |]*\|[ |]*/g, ' | ').slice(0, 900)}`);
+      for (const c of cards.filter((c) => c.startsAt === null).slice(0, 3)) say(`marhaba: that page says, of sale ${c.id}: ${besideCard(html, c.id)}`);
     }
     mhCardsSaid = says;
     // A reading that began before this page was read may miss it: said again by the next one.
