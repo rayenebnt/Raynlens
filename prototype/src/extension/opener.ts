@@ -7,14 +7,15 @@
 
 import { AQ_CALENDAR, AQ_CARS, AQ_PAGES, isAqCalendar, isAqList, isAqRoom } from './aq';
 import { feedsHalls } from './dev';
+import { GC_PAGES, gcRoomOf, isGcRoom } from './gc';
 import { AUTO_KEY, DEV_KEY, HALLS_OFF_KEY, OPENED_KEY, readLang, SALES_KEY, VISITS_KEY } from './keep';
 import { isMhRoom, MH_PAGES } from './mh';
 import { clearNotes, openRoom, openTab, readHalls, readSales, roomOf, showNote } from './notes';
 import {
-  autoOf, closedIn, HEARD_MS, heardIn, houseOf, loadedAgain, NO_AUTO, noteOfWrong, NOTHING_OPENED, planOf, tabFor, visited, visitsOf,
+  autoOf, closedIn, HEARD_MS, heardIn, houseOf, isAuto, loadedAgain, NO_AUTO, noteOfWrong, NOTHING_OPENED, planOf, tabFor, visited, visitsOf,
   type Auto, type Opened, type OwnTab, type Page, type Seen, type Shown, type Spot, type Warning, type Wrong,
 } from './opening';
-import { saleKey, salesOf, type HallHouse } from './remind';
+import { HALL_HOUSES as HOUSES, saleKey, salesOf, type HallHouse } from './remind';
 import { wayTo } from './way';
 import { EXTENSION_SERVER } from '../lib/snapshot';
 
@@ -41,9 +42,8 @@ const inTurn = (f: () => Promise<void>): Promise<void> => (last = last.then(f).c
 
 // ---------------------------------------------------------------- the pages, where they are
 
-const HOUSES = ['mh', 'aq'] as const;
-const PAGES: Record<HallHouse, string[]> = { mh: MH_PAGES, aq: AQ_PAGES };
-const IS_ROOM: Record<HallHouse, (url: string | undefined) => boolean> = { mh: isMhRoom, aq: isAqRoom };
+const PAGES: Record<HallHouse, string[]> = { mh: MH_PAGES, aq: AQ_PAGES, gc: GC_PAGES };
+const IS_ROOM: Record<HallHouse, (url: string | undefined) => boolean> = { mh: isMhRoom, aq: isAqRoom, gc: isGcRoom };
 const isAt = ({ purpose, house }: Page, url: string | undefined): boolean => (purpose === 'room' ? IS_ROOM[house] : purpose === 'list' ? isAqList : isAqCalendar)(url);
 
 const addressOf = ({ purpose, house, lane }: Page, room: string | null): string => (purpose === 'room' ? wayTo(house, room, lane) : purpose === 'list' ? AQ_CARS : AQ_CALENDAR);
@@ -83,7 +83,7 @@ async function roomsOfReader(own: OwnTab[]): Promise<Set<HallHouse>> {
 
 /** The pages of these houses it may open are drawn even in a tab nobody looks at (draw.ts), from their next load on. */
 const DRAW = 'rl-draw';
-const DRAWN: Record<HallHouse, string[]> = { mh: ['auctions/live/join*'], aq: ['auction-join*', 'vehicle', 'auction-calender'] };
+const DRAWN: Record<HallHouse, string[]> = { mh: ['auctions/live/join*'], aq: ['auction-join*', 'vehicle', 'auction-calender'], gc: ['auction-list*'] };
 async function drawing(auto: Auto): Promise<void> {
   const matches = HOUSES.filter((house) => auto[house]).flatMap((house) => PAGES[house].flatMap((all) => DRAWN[house].flatMap((page) => ['', 'ar/'].map((lang) => all.replace('*', lang + page)))));
   const [now] = await chrome.scripting.getRegisteredContentScripts({ ids: [DRAW] });
@@ -112,7 +112,7 @@ const tellWrong = async (w: Warning): Promise<void> => {
 async function look(): Promise<void> {
   const [auto, was] = await Promise.all([autoNow(), read()]);
   await drawing(auto);
-  if (!auto.mh && !auto.aq && !was.tabs.length) return stop(was);
+  if (!isAuto(auto) && !was.tabs.length) return stop(was);
   await chrome.alarms.create(ALARM, { when: Date.now() + AGAIN_MS });
 
   const local = await chrome.storage.local.get([SALES_KEY, VISITS_KEY]);
@@ -143,7 +143,7 @@ async function look(): Promise<void> {
   };
   await keep(opened);
 
-  const roomFor = (sale: string) => sales.find((s) => saleKey(s) === sale)?.room ?? null;
+  const roomFor = (sale: string) => gcRoomOf(sale) ?? sales.find((s) => saleKey(s) === sale)?.room ?? null;
   for (const id of plan.close) await chrome.tabs.remove(id).catch(() => {});
   for (const id of plan.load) {
     const page = opened.tabs.find((t) => t.tab === id)!;

@@ -88,6 +88,11 @@ svg {
   justify-items: start;
   gap: 4px;
 }
+/* At the photo's foot: the house's own marks hold both upper corners. */
+.pin.is-foot {
+  top: auto;
+  bottom: 8px;
+}
 /* On a line of its own, under the car's name: the photo is too small to hold it. */
 .pin.is-line {
   position: static;

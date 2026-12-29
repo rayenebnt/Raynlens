@@ -104,8 +104,8 @@ export type Message =
   /** Content script → worker: the car on the block of each sale the live room shows, its highest bid and the hall's light (hall.ts),
    *  which the worker tells the Raynlens server from the team's browsers only (dev.ts), as all that follows down to `rl:calendar`.
    *  `page`: a name drawn at random as the page opened, to tell it from another's; `room`: the number in the address of the room,
-   *  when it has one. Its answer: whether it was heard, by the server when it is told. */
-  | { type: 'rl:hall'; house: 'mh' | 'aq' | 'cp'; page: string; room?: string; blocks: HallBlock[] }
+   *  when it has one (at Gulf Cars Auction, that of the sale). Its answer: whether it was heard, by the server when it is told. */
+  | { type: 'rl:hall'; house: 'mh' | 'aq' | 'cp' | 'gc'; page: string; room?: string; blocks: HallBlock[] }
   /** Content script → worker: a page of Marhaba says that a sale is over (hall.ts endTeller), for that server. Its answer: whether it
    *  took it. */
   | { type: 'rl:hall-end'; page: string; room?: string; ended: EndSaid }

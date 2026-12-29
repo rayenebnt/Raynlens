@@ -25,6 +25,11 @@
 // site has none of (photos.ts); its pages of cars elsewhere are left as they are. So do Copart's (cp-read.ts), its lists giving a
 // small photo of each car, and the car's own page a larger one. Its live sales stand in a frame of its page, which another script
 // reads (cp-live.ts): of that page, this one says nothing.
+//
+// The server reads Gulf Cars Auction's lists: of its pages, the script reads the address of the cars they show and, on a car's own, the
+// price of its bids' card, the highest one placed online before the sale or the one to start from; never the reader's own bids there, nor
+// the line of its lists with the chassis number. Its live room, open to who has an account there, is read as Marhaba's is (gc-room.ts),
+// and goes to the server from the team's browsers alone, with the number of the sale, in the page's address.
 
 import css from './content.css?inline';
 import { lotIdOf } from './ea';
@@ -33,6 +38,8 @@ import { isMhTranslated, mhEndSaid, mhRooms } from './mh-room';
 import { CP_FRAME, CP_MOST, cpKey, cpListOf, isCpUrl } from './cp';
 import { NO_CP, tidy, type CpRead } from './cp-read';
 import { awObjOf, isAwUrl } from './aw';
+import { GC_LINK, gcLotOf, gcSaleOf, isGcRoom, isGcUrl } from './gc';
+import { gcRooms, isGcTranslated } from './gc-room';
 import { aqKey, aqRoomOf, isAqCalendar, isAqRoom, isAqUrl, MOST_CARS } from './aq';
 import { readAqCalendar } from './aq-calendar';
 import { roomsIn, type AqRoom } from './aq-days';
@@ -78,33 +85,42 @@ const ON_AQ = isAqUrl(location.href);
 const ON_PL = isPlUrl(location.href);
 /** The page is Copart's: the same (lookCp). */
 const ON_CP = isCpUrl(location.href);
+/** The page is Gulf Cars Auction's (readGcLot, readGcCards). */
+const ON_GC = isGcUrl(location.href);
 /** The cars of the page are not in the data of the lots: the server says what they are worth. */
 const ASKS = ON_AQ || ON_PL || ON_CP;
 /** The house whose site this is: the cars of its pages are its own. */
-const HOUSE: House = ON_MH ? 'mh' : ON_AW ? 'aw' : ON_AQ ? 'aq' : ON_PL ? 'pl' : ON_CP ? 'cp' : 'ea';
+const HOUSE: House = ON_MH ? 'mh' : ON_AW ? 'aw' : ON_AQ ? 'aq' : ON_PL ? 'pl' : ON_CP ? 'cp' : ON_GC ? 'gc' : 'ea';
 /** An Al Wataneya vehicle by its page's address: the data say which car its id is; a vehicle they do not hold (not a car,
  *  or listed since) gets nothing. */
 const awKeyOf = (u: string) => {
   const obj = awObjOf(u);
   return obj ? (lite?.aw?.[obj] ?? null) : null;
 };
-/** A vehicle's page of Al Wataneya while there are no data to know it by: its box says why. */
-const AW_WAIT = 'aw-0';
-const awUnknown = (u: string) => ((lite?.out === 'none' || lite?.out === 'key') && awObjOf(u) ? AW_WAIT : null);
+/** A car of Gulf Cars Auction the same way, by its lot number. Most of those on its site are in no sale it has announced: the data do not hold
+ *  them, their page says so, and they get no mark in a list. */
+const gcKeyOf = (u: string) => {
+  const lot = gcLotOf(u);
+  return lot ? (lite?.gc?.[lot] ?? null) : null;
+};
+/** The page of one of their cars while there are no data to know it by: its box says why. */
+const unknown = (name: string | null) => ((lite?.out === 'none' || lite?.out === 'key') && name ? `${HOUSE}-0` : null);
 /** The car an address opens, as the Raynlens data name it; on Al Qaryah, PLC Auction and Copart, the car its page was last seen
  *  to be of. */
 const carIdOf = (u: string) =>
   ON_MH
     ? mhLotIdOf(u)
     : ON_AW
-      ? (awKeyOf(u) ?? awUnknown(u))
+      ? (awKeyOf(u) ?? unknown(awObjOf(u)))
       : ON_AQ
         ? aq.car && aqKey(aq.car.lot)
         : ON_PL
           ? pl.car && plIdOf(pl.car)
           : ON_CP
             ? cp.car && cpKey(cp.car.lot)
-            : lotIdOf(u);
+            : ON_GC
+              ? (gcKeyOf(u) ?? (lite && gcLotOf(u) ? 'gc-0' : null))
+              : lotIdOf(u);
 
 /** The site's box of the bid on a lot's page: current price, minimum step, number of bids. */
 const BID_BOX = '[data-onboarding="motorsdetails.bidding.info"]';
@@ -159,6 +175,7 @@ interface LotRead {
 }
 
 function readLot(id: string): LotRead {
+  if (ON_GC) return readGcLot();
   return ON_MH ? readMhLot(id) : ON_AW ? readAwLot() : ON_AQ ? readAqLot() : ON_PL ? readPlLot() : ON_CP ? readCpLot() : readEaLot();
 }
 
@@ -223,11 +240,14 @@ interface CardRead {
   photo: Element;
   /** Its photo is too small to hold a badge: the badge goes under this, the car's name, on a line of its own. */
   under?: Element;
+  /** Its house's own marks hold the upper corners of its photo: the badge goes at its foot, just after it. */
+  foot?: true;
 }
 
 /** The cars a page shows with their photo: a list, the lots of a sale, the similar lots under a lot. */
 function readCards(current: string | null): CardRead[] {
   if (ON_CP) return readCpCards();
+  if (ON_GC) return readGcCards(current);
   return ON_MH ? readMhCards(current) : ON_AW ? readAwCards(current) : ON_AQ ? readAqCards() : ON_PL ? readPlCards() : readEaCards(current);
 }
 
@@ -418,23 +438,51 @@ function readAwLot(): LotRead {
   return { bid: readAwHigh(), bids: null, spot: photo && galleryOf(photo), narrow: false };
 }
 
-/** The vehicles an Al Wataneya page shows with their photo: its lists. */
-function readAwCards(current: string | null): CardRead[] {
+/** The cars a page shows with their photo, by the links to their pages. */
+function cardsBy(links: string, keyOf: (url: string) => string | null, current: string | null, photo = 'img'): CardRead[] {
   const cards = new Map<string, CardRead>();
-  for (const link of document.querySelectorAll<HTMLAnchorElement>(AW_LINK)) {
-    const id = awKeyOf(link.href);
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(links)) {
+    const id = keyOf(link.href);
     if (!id || id === current || cards.has(id)) continue;
     // The photo is inside the link, or in the card around it.
-    let img = link.querySelector('img');
+    let img = link.querySelector(photo);
     for (let up: Element | null = link.parentElement, i = 0; !img && up && i < 4; up = up.parentElement, i++) {
-      if ([...up.querySelectorAll<HTMLAnchorElement>(AW_LINK)].some((a) => awKeyOf(a.href) !== id)) break;
-      img = up.querySelector('img');
+      if ([...up.querySelectorAll<HTMLAnchorElement>(links)].some((a) => keyOf(a.href) !== id)) break;
+      img = up.querySelector(photo);
     }
     if (!img || !shown(img)) continue;
     cards.set(id, { id, bid: null, photo: img });
   }
   return [...cards.values()];
 }
+/** The vehicles an Al Wataneya page shows with their photo: its lists. */
+const readAwCards = (current: string | null) => cardsBy(AW_LINK, awKeyOf, current);
+
+// Gulf Cars Auction
+
+/** The amount beside "Current Bid:" in the card of a car's bids: the highest one placed online before the sale, else the starting price.
+ *  Known by its place there: the lines beside it say how the reader's own bids stand. */
+const GC_BID = 'li > div.text-right > h6';
+/** The column of that card, and what it holds: another stands there while the reader confirms a bid of theirs. */
+const GC_COLUMN = '[class~="lg:w-[25%]"]';
+
+/** The page of a car of Gulf Cars Auction: its bid. The box goes under the card of the bids; under the photos when its column is too narrow
+ *  for a box, or not there. */
+function readGcLot(): LotRead {
+  const column = document.querySelector(GC_COLUMN);
+  const figure = [...(column?.querySelectorAll(GC_BID) ?? [])].find((e) => shown(e) && /^current bid\b/i.test(tidy(e.parentElement?.previousElementSibling?.textContent)));
+  const card = figure?.closest('.border-primary') ?? column?.querySelector('.border-primary.overflow-hidden') ?? null;
+  return {
+    bid: figure ? awAmount(tidy(figure.textContent).replace(/^AED\s*/i, '')) : null,
+    bids: null,
+    narrow: false,
+    ...spotIn([], shown(card) && card.clientWidth >= COLUMN ? card : null),
+  };
+}
+
+/** The cars a page of Gulf Cars Auction shows with their photo: its lists, and the other cars of the sale under a car. The house lays its
+ *  own mark and its heart over the upper corners of each photo. Of a card, the address alone is read: it also has a chassis number. */
+const readGcCards = (current: string | null): CardRead[] => cardsBy(GC_LINK, gcKeyOf, current, 'img:not([alt="badge"])').map((c) => ({ ...c, foot: true }));
 
 // Al Qaryah
 
@@ -604,14 +652,14 @@ function showFoot() {
   cp.foot?.scrollIntoView({ block: 'center', behavior: isStill() ? 'auto' : 'smooth' });
 }
 
-// Marhaba's live room
+// The live rooms of Marhaba and Gulf Cars Auction
 
-const readRooms = mhRooms();
+const readRooms = ON_GC ? gcRooms() : mhRooms();
 
 /** The browser translates the page: it then swaps the site's words for its own, and the site's later changes to them can
  *  go unseen. */
 const translated = () =>
-  /\btranslated-(?:ltr|rtl)\b/.test(document.documentElement.className) || (ON_AQ ? isAqTranslated : isMhTranslated)(document);
+  /\btranslated-(?:ltr|rtl)\b/.test(document.documentElement.className) || (ON_AQ ? isAqTranslated : ON_GC ? isGcTranslated : isMhTranslated)(document);
 
 /** A car's own page. */
 const lotPage = (url: string, id: string, { bid, bids }: LotRead): PageInfo => ({ kind: 'lot', url, id, bid, bids, ...(ON_MH && carInRials() && { abroad: true }) });
@@ -621,14 +669,16 @@ const lotPage = (url: string, id: string, { bid, bids }: LotRead): PageInfo => (
 function listed(url: string, cards: CardRead[]): PageInfo {
   const lots = cards.map(({ id, bid }) => ({ id, bid }));
   if (onCalendar()) return calendarPage(url);
-  if (ON_MH && isMhRoom(url)) return { kind: 'room', url, rooms: readRooms(), translated: translated(), lots };
+  if (isMhRoom(url) || isGcRoom(url)) return { kind: 'room', url, rooms: readRooms(), translated: translated(), lots };
   if (ON_AQ && (isAqRoom(url) || hasAqRoom(document))) return { kind: 'room', url, rooms: readAqRooms(document), translated: translated(), lots };
   const sale = ON_MH ? mhSaleIdOf(url) : null;
   if (sale !== null) return { kind: 'sale', url, sale, lots, block: null, ...(listInRials(cards) && { abroad: true }) };
   if ((ON_PL && pl.abroad) || (ON_CP && cp.abroad)) return { kind: 'other', url, abroad: true };
   if (ON_CP && cp.unread) return { kind: 'other', url, unread: true };
   const total = ON_CP && cpTotals.get(cpListOf(url) ?? '');
-  return lots.length ? { kind: 'list', url, lots, ...(total && { total }) } : { kind: 'other', url };
+  // A list of Gulf Cars Auction's cars none of which is in a sale it has announced: the panel says why it has nothing on them.
+  const none = ON_GC && [...document.querySelectorAll<HTMLAnchorElement>(GC_LINK)].some((a) => gcLotOf(a.href));
+  return lots.length || none ? { kind: 'list', url, lots, ...(total && { total }) } : { kind: 'other', url };
 }
 
 /** The page's address as the rest of the extension hears of it: PLC Auction's without the chassis number it may hold. */
@@ -803,18 +853,19 @@ function afterBox(host: Element, id: string, m: Mark | null) {
 
 // The badges
 
-function badgeOn({ photo, under }: CardRead): HTMLElement {
-  const beside = under ? under.nextElementSibling : photo.previousElementSibling;
+function badgeOn({ photo, under, foot }: CardRead): HTMLElement {
+  const beside = under ? under.nextElementSibling : foot ? photo.nextElementSibling : photo.previousElementSibling;
   if (beside instanceof HTMLElement && beside.localName === BADGE) return beside;
   const host = document.createElement(BADGE);
   host.setAttribute(OWNER, token);
   const none = { display: 'block', padding: '0', border: '0', 'pointer-events': 'none' };
   // Under the car's name: a line as wide as its column, which it does not widen.
   if (under) fixStyle(host, { ...none, width: '0', 'min-width': '100%', margin: '4px 0' });
-  // On its photo: an empty box at the photo's top corner. The badge hangs from it, over the photo, without moving anything.
+  // On its photo: an empty box at the photo's top corner, or at its foot. The badge hangs from it, over the photo, without moving anything.
   else fixStyle(host, { ...none, position: 'relative', width: '0', height: '0', margin: '0', 'z-index': '5' });
   shadowOf(host, css);
   if (under) under.after(host);
+  else if (foot) photo.after(host);
   else photo.before(host);
   return host;
 }
@@ -832,13 +883,13 @@ const wordOf = (lot: LiteLot | undefined, word: 'noPrice' | 'noBid' | 'unread' |
   lot?.fixed && word !== 'none' ? t('pl.noPrice') : t(`${short ? 'bandShort' : 'band'}.${word}`);
 /** The name of its max bid; of a car sold at a fixed price, its max price. */
 const maxName = (lot: LiteLot | undefined) => t(lot?.fixed ? 'pl.max' : 'v.maxBid');
-function badgeHtml(id: string, m: Mark, unpriced: Unpriced, fits: boolean, usual: Usual | undefined, line: boolean): string {
+function badgeHtml(id: string, m: Mark, unpriced: Unpriced, fits: boolean, usual: Usual | undefined, place: 'line' | 'foot' | undefined): string {
   const crit = fits
     ? `<div class="crit" ${langAttrs()} role="img" aria-label="${esc(`Raynlens · ${t('xc.fits')}`)}">${CHECK_SVG(11)}<span class="crit__lb">${esc(t('xc.badge'))}</span></div>`
     : '';
   const lot = lite?.lots[id];
   const is = lot && resultIn(lot);
-  const pin = `<div class="pin${line ? ' is-line' : ''}">`;
+  const pin = `<div class="pin${place ? ` is-${place}` : ''}">`;
   if (is) return `${pin}${badgeOver(is)}</div>`;
   return `${pin}${m.band === 'none' && usual ? badgeUsual(id, usual, m.bid) : badgeOnly(id, m, unpriced)}${crit}</div>`;
 }
@@ -923,7 +974,7 @@ function drawBadges(cards: CardRead[]) {
       keep.add(host);
       const price = priceOn(lot, card.bid);
       const unpriced = lot.none === 'no_bid' && lot.unread && card.bid === null ? 'unread' : lot.none === 'no_price' || lot.none === 'no_bid' ? lot.none : null;
-      paint(host, badgeHtml(card.id, markOn(lite, lot, card.bid), unpriced, missesOf(lot, price)?.length === 0, lot.usual, !!card.under));
+      paint(host, badgeHtml(card.id, markOn(lite, lot, card.bid), unpriced, missesOf(lot, price)?.length === 0, lot.usual, card.under ? 'line' : card.foot ? 'foot' : undefined));
       drawn.push([host, card]);
     }
   }
@@ -932,8 +983,9 @@ function drawBadges(cards: CardRead[]) {
   fitBadges(drawn);
 }
 
-/** What a badge leaves free on its photo: its own inset, and the site's buttons at the other end with a gap. */
+/** What a badge leaves free on its photo: its own inset, and the site's buttons at the other end with a gap; at its foot, its insets. */
 const BESIDE = 48;
+const INSETS = 16;
 const GAP = 6;
 /** Between the check and the word of the criteria's mark (content.css, .crit). */
 const CRIT_GAP = 4;
@@ -943,7 +995,7 @@ const CRIT_GAP = 4;
  *  keeps its width, so the badge can be measured whole at any time. On a line of its own, it has all of its column. */
 function fitBadges(drawn: [HTMLElement, CardRead][]) {
   // All the reading, then all the writing: one layout for the whole page.
-  const plans = drawn.map(([host, { photo, under }]) => {
+  const plans = drawn.map(([host, { photo, under, foot }]) => {
     const badge = host.shadowRoot?.querySelector('.badge');
     if (!badge) return null;
     const width = (part: string) => badge.querySelector(part)?.getBoundingClientRect().width ?? 0;
@@ -953,7 +1005,7 @@ function fitBadges(drawn: [HTMLElement, CardRead][]) {
       badge.getBoundingClientRect().width +
       (badge.classList.contains('no-lb') ? label + GAP : 0) +
       (badge.classList.contains('no-mx') && max ? max + GAP : 0);
-    const room = under ? host.getBoundingClientRect().width : photo.getBoundingClientRect().width - BESIDE;
+    const room = under ? host.getBoundingClientRect().width : photo.getBoundingClientRect().width - (foot ? INSETS : BESIDE);
     const drop = room <= 0 || whole <= room ? 0 : whole - label - GAP <= room ? 1 : 2;
     const crit = host.shadowRoot?.querySelector('.crit') ?? null;
     const critWhole = crit
@@ -1256,7 +1308,7 @@ function lateHtml(): string {
 function whyNothing(): string {
   if (!lite || lite.out) return t(lite?.out === 'key' ? 'x.outdated' : 'x.down');
   const at = Date.parse(lite.at);
-  return ASKS ? t('aq.none') : t('x.unknown', { date: f.day(at), time: f.time(at) });
+  return ASKS ? t('aq.none') : ON_GC ? t('gc.unknown') : t('x.unknown', { date: f.day(at), time: f.time(at) });
 }
 
 /** Under the box's head, with criteria: the car meets them, or which of them it misses. */
@@ -1795,14 +1847,16 @@ function lookAgain(ms: number) {
  *  translates the page, whose words may no longer follow the sale. */
 const teller = hallTeller();
 const lightsOf = lightKeeper();
-/** The number of the room goes with it once the address has been the same for this long: the site changes it before what it shows. */
+/** The number of the room goes with it once the address has been the same for this long: the site changes it before what it shows. At Gulf
+ *  Cars Auction, it is that of the sale, without which nothing says which one the page follows: it always goes with it. */
 const SAME_MS = 15_000;
-function tellHall(house: 'mh' | 'aq', rooms: Room[]) {
-  if (!EXTENSION_SERVER) return;
+function tellHall(house: 'mh' | 'aq' | 'gc', rooms: Room[]) {
+  const sale = house === 'gc' ? gcSaleOf(location.href) : null;
+  if (!EXTENSION_SERVER || (house === 'gc' && sale === null)) return;
   const { tell, again } = teller.look(rooms);
   if (again !== null) lookAgain(again);
   if (!tell) return;
-  const room = Date.now() - opened >= SAME_MS && (house === 'aq' ? aqRoomOf : mhRoomOf)(location.href);
+  const room = sale !== null ? String(sale) : Date.now() - opened >= SAME_MS && (house === 'aq' ? aqRoomOf : mhRoomOf)(location.href);
   const news: Message = { type: 'rl:hall', house, page: token, ...(room && { room }), blocks: tell };
   const missed = () => lookAgain(teller.missed() + 50);
   try {
@@ -1943,7 +1997,7 @@ function scan() {
     const { rooms, again } = lightsOf(page.rooms);
     page = { ...page, rooms };
     if (again !== null) lookAgain(again);
-    if (!page.translated) tellHall(ON_AQ ? 'aq' : 'mh', rooms);
+    if (!page.translated) tellHall(ON_AQ ? 'aq' : ON_GC ? 'gc' : 'mh', rooms);
   }
   if (ON_MH) {
     tellEnd(page.kind === 'room' && !page.rooms.length ? mhEndSaid() : null);

@@ -151,6 +151,8 @@ export const FR_RUN: Record<RunKey, string> = {
   'hb.whatWho': "C'est {house} qui allume ce feu dans sa salle. Raynlens le recopie en direct, sans rien calculer.",
   'hb.noBidYet': "Prix d'ouverture : personne n'a encore enchéri",
   'hb.noBidLast': "Prix d'ouverture : personne n'a enchéri",
+  'hb.nobodyYet': "Personne n'a encore enchéri",
+  'hb.nobodyLast': "Personne n'a enchéri",
   'win.t': 'Quand est-elle à vous ?',
   'win.ea': "Si votre enchère est la plus haute à la clôture, et que le vendeur l'accepte.",
   'win.eaSure': "Si votre enchère est la plus haute à la clôture. La page de ce lot ne demande pas l'accord du vendeur.",

@@ -293,10 +293,10 @@ export interface ResaleValue {
 }
 
 /** A car like this one whose auction is over (collector/src/recent.ts): on Emirates Auction, at Al Wataneya, or in the hall of
- *  Marhaba or Al Qaryah when somebody followed it. */
+ *  Marhaba, Al Qaryah or Gulf Cars Auction when somebody followed it. */
 export interface AuctionResult {
   /** Absent for Emirates Auction's. */
-  house?: 'aw' | 'mh' | 'aq';
+  house?: 'aw' | 'mh' | 'aq' | 'gc';
   id: number;
   year: number;
   km: number | null;

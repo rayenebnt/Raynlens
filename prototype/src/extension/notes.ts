@@ -5,6 +5,7 @@
 
 import { isAqUrl } from './aq';
 import { isCpUrl } from './cp';
+import { gcRoomOf, isGcUrl } from './gc';
 import { readSession, ROOMS_KEY, SALES_KEY } from './keep';
 import { isMhUrl } from './mh';
 import { aheadOf, type Ahead } from './passing';
@@ -89,7 +90,7 @@ export async function openTab(url: string): Promise<void> {
 
 /** The houses whose live sales the reader's tabs follow: those that sell in a hall, and Copart, which sells online car after car. */
 export type LiveHouse = HallHouse | 'cp';
-const IS_ON: Record<LiveHouse, (url: string | undefined) => boolean> = { mh: isMhUrl, aq: isAqUrl, cp: isCpUrl };
+const IS_ON: Record<LiveHouse, (url: string | undefined) => boolean> = { mh: isMhUrl, aq: isAqUrl, cp: isCpUrl, gc: isGcUrl };
 
 /** The tab that last followed each block, and when: by its house, and its lane ("mh", "aq-b"). */
 type Rooms = Record<string, { tab: number; at: number }>;
@@ -143,9 +144,9 @@ export async function roomsNow(): Promise<{ house: LiveHouse; lane: string | nul
 const CLICK_MS = 3_000;
 
 /** The number of the live room of a sale of Al Qaryah ("aq-20270114"), as last listed, else as the server says it now: null when it is
- *  not known. Of a sale of Marhaba's or Copart's, there is none to know (way.ts). */
+ *  not known. That of one of Gulf Cars Auction's is the sale's own. Of a sale of Marhaba's or Copart's, there is none to know (way.ts). */
 export async function roomOf(sale: string): Promise<string | null> {
-  if (!sale.startsWith('aq-')) return null;
+  if (!sale.startsWith('aq-')) return gcRoomOf(sale);
   const among = (sales: unknown) => salesOf(sales).find((s) => saleKey(s) === sale)?.room ?? null;
   const { [SALES_KEY]: kept } = await chrome.storage.local.get(SALES_KEY);
   return among(kept) ?? among(await readSales(CLICK_MS));

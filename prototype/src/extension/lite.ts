@@ -80,8 +80,9 @@ export interface LiteLot {
   /** Sold as a total loss: what its repairs count, half of its value or what its declared damage takes (lib/lot.ts Repairs). */
   totalled?: 'half' | 'least';
   /** Marhaba, Al Qaryah, Copart: a car of a live sale, its starting price and the highest bid placed online before it (AED, null
-   *  when none). `online`: its sale is held online, its page shows that bid and there is no starting price (Copart). */
-  hall?: { start: number | null; prebid: number | null; bid?: number; greenBid?: number; left?: number; online?: true };
+   *  when none). `online`: its sale is held online, its page shows that bid and there is no starting price (Copart). `placed`: its page
+   *  shows that bid in place of the starting price, once there is one (Gulf Cars Auction). */
+  hall?: { start: number | null; prebid: number | null; bid?: number; greenBid?: number; left?: number; online?: true; placed?: true };
   /** Al Wataneya, PLC Auction: its price is its highest bid. With none yet, no price to rate: it is marked at its max bid,
    *  the highest bid to make. */
   aw?: true;
@@ -125,6 +126,9 @@ export interface Lite {
   lots: Record<string, LiteLot>;
   /** Al Wataneya's id of each of its vehicles (its pages' ?obj=…), lower case: the key of the car in `lots`. */
   aw: Record<string, string>;
+  /** Gulf Cars Auction's lot number of each of its cars (its pages' /all-vehicle/…), in capitals: the key of the car in `lots`. Not there
+   *  in a copy that an older version kept. */
+  gc?: Record<string, string>;
   /** Al Qaryah: of the cars asked for, those the Raynlens site has a photo of, by key; left out when the server does not say. */
   pics?: string[];
   /** PLC Auction: the key of each of the cars asked for, by its name there ("41-12345678"). */
@@ -170,12 +174,14 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
   const index = new Map<string, number>();
   const lots: Record<string, LiteLot> = {};
   const aw: Record<string, string> = {};
+  const gc: Record<string, string> = {};
   const now = Date.now();
   for (const c of cars) {
     if (c.house === 'aw') {
       const obj = awObjOf(c.url);
       if (obj) aw[obj] = c.id;
     }
+    if (c.house === 'gc') gc[c.num.toUpperCase()] = c.id;
     const basis: Omit<CostBasis, 'repairs'> = { fees: c.fees, vat: c.vat, city: c.city };
     const key = JSON.stringify(basis);
     let i = index.get(key);
@@ -210,7 +216,7 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       ...(c.repairs?.other && !heavyOf(c).length ? { others: c.repairs.other } : {}),
       ...(heavyOf(c).length ? { heavy: heavyOf(c) } : {}),
       ...(c.repairs?.totalled ? { totalled: c.repairs.totalled } : {}),
-      ...(c.hall ? { hall: { ...hallIn(c.hall), ...(c.house === 'cp' ? { online: true as const } : {}) } } : {}),
+      ...(c.hall ? { hall: { ...hallIn(c.hall), ...(c.house === 'cp' ? { online: true as const } : c.house === 'gc' ? { placed: true as const } : {}) } } : {}),
       ...(c.tender ? { aw: true as const } : {}),
       ...(c.fixed ? { fixed: true as const } : {}),
       ...(bidUnread(c) ? { unread: true as const } : {}),
@@ -222,7 +228,7 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       ...(c.pub?.hidden ? { pub: { band: c.pub.band, early: c.pub.early } } : {}),
     };
   }
-  return { at: snap.at, sample: sampleOf(cars), bases, lots, aw };
+  return { at: snap.at, sample: sampleOf(cars), bases, lots, aw, gc };
 }
 
 const hallIn = ({ start, prebid, bid, greenBid, left }: Hall): NonNullable<LiteLot['hall']> => ({
@@ -257,15 +263,15 @@ export type Mark =
 
 /**
  * The price of a car of a live sale: the last bid seen in the hall, once there is one; before the sale, the starting price
- * the page shows (else the one collected), or the highest bid placed online when it is higher (at Copart, the page shows that
- * bid). 0 when there is none yet.
+ * the page shows (else the one collected), or the highest bid placed online when it is higher (at Copart and Gulf Cars Auction, the
+ * page shows that bid). 0 when there is none yet.
  */
 export const hallPrice = (lot: LiteLot, start: number | null) => lot.hall?.bid ?? Math.max(start ?? lot.hall?.start ?? 0, lot.hall?.prebid ?? 0);
 
 /** What that price is. */
 export function hallPriceIs(lot: LiteLot, start: number | null): 'last' | 'prebid' | 'start' {
   if (lot.hall?.bid !== undefined) return 'last';
-  if (lot.hall?.online) return 'prebid';
+  if (lot.hall?.online || (lot.hall?.placed && (start ?? 0) > (lot.hall.start ?? Infinity))) return 'prebid';
   const prebid = lot.hall?.prebid ?? 0;
   return prebid > 0 && prebid >= (start ?? lot.hall?.start ?? 0) ? 'prebid' : 'start';
 }

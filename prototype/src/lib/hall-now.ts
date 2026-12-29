@@ -1,7 +1,8 @@
 // Where each live sale stands: the car on its block and those to come, as the Raynlens server says it at each change
 // (server/src/halls.ts). It learns it from the houses' live rooms, read by the extension in the browser of someone of the Raynlens
 // team who has one open (extension/hall.ts); at Marhaba, with nobody there, from its own page of the rooms that are open, every few
-// seconds (`every`); at Gulf Cars Auction, from the public list of the sale, which its cars leave as their turns are over. When nothing says where a sale stands, it is not known (`lost`): the site then gives the last car seen and the
+// seconds (`every`); at Gulf Cars Auction, with nobody there, from the public list of the sale, which its cars leave as their turns are over, and
+// which says nothing of the bids. When nothing says where a sale stands, it is not known (`lost`): the site then gives the last car seen and the
 // planned order, and guesses nothing from the time gone by. The highest bid comes with the car itself (lib/car.ts Hall.bid).
 //
 // Al Qaryah and Copart sell on several lanes at the same time: each stands where it is, and a car waits for the block of its own. One

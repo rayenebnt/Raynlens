@@ -4,7 +4,8 @@
 // Raynlens lacks some cars of a sale: those the house added to it last. Such a car is never taken for another one of the same
 // name and year, whose max bid is not its own. The number of the car at the house counts first, which Marhaba's room gives
 // by its list of the cars to come, as the car leaves it (cameUp); then its photo, when it is that of one car of the sale. The name
-// alone counts only for a car whose turn it may be, and whose photo is no other than the room's. Copart's live page and Gulf Cars Auction's list always give the number.
+// alone counts only for a car whose turn it may be, and whose photo is no other than the room's. Copart's live page always gives the number, and so
+// does Gulf Cars Auction's list of its sale; its room, the car's place in the order, by which the server finds it (server/src/halls.ts numbered).
 //
 // Al Qaryah and Copart sell on several lanes at once, each with its own block: which one a car goes to is here too (lanesAt, inLane).
 

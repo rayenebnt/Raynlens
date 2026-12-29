@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { cx, lotHref, useApp } from '../lib/app';
-import { atMaxBid, CAR_BY_ID, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, maxBidOf, photoAt, turnResult, type Car, type Hall, type House } from '../lib/data';
+import { atMaxBid, CAR_BY_ID, expectsNow, hallOver, hasAnalysis, isNoBid, isUsual, isValued, maxBidOf, photoAt, turnResult, type Car, type Hall, type House } from '../lib/data';
 import { useAhead } from '../lib/details';
 import {
   blockId,
@@ -24,8 +24,8 @@ import {
   type HallPause,
   type Halls,
 } from '../lib/halls';
-import { branchText, hallName, houseShort, liveKey, OUTCOME_BAND, priceKey, untoldKey } from '../lib/house';
-import { tellsBids } from '../lib/outcome';
+import { branchText, hallName, houseShort, liveKey, nobodyKey, OUTCOME_BAND, priceKey, untoldKey } from '../lib/house';
+import { hasNoBid, tellsBids } from '../lib/outcome';
 import { carsOfSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandChip, BandIcon, BidNow, Icon, More, OutcomeIcon, SpecsTag } from '../components/bits';
@@ -390,7 +390,7 @@ function HallBoard({
       {(before || still || (state.lost && !pause)) && (
         <p className="rwait is-in">
           <Icon name="clock" size={18} />
-          <span>{t(before ? (tellsBids(house) ? 'hb.beforeNote' : 'hb.beforeNotePast') : still ? 'hb.stillNote' : 'hb.lostNote')}</span>
+          <span>{t(before ? (tellsBids(house, car ? (car.hall?.green ?? null) : (state.green ?? null)) ? 'hb.beforeNote' : 'hb.beforeNotePast') : still ? 'hb.stillNote' : 'hb.lostNote')}</span>
         </p>
       )}
       {next.length > 0 && (
@@ -454,12 +454,14 @@ function Since({ state, pause, before }: Rest & { state: HallNow }) {
 }
 
 /** What its bid is: the opening price while nobody bids; else followed as the sale goes, or read every so many seconds; or the last seen.
- *  A house that shows its bids to its own bidders alone (Gulf Cars Auction): where they are. */
-function BidNote({ state, before, bid, start }: { state: HallNow; before: boolean; bid: number | null; start: number | null }) {
+ *  A house that shows its bids to its own bidders alone (Gulf Cars Auction): where they are. `price`: the car's price before the sale, if any. */
+function BidNote({ state, before, bid, start, price, green }: { state: HallNow; before: boolean; bid: number | null; start: number | null; price: number | null; green: boolean | null }) {
   const { t } = useApp();
+  const { house } = state;
   const every = everyOf(state);
-  if (bid === null) return t(tellsBids(state.house) ? liveKey(state.house, 'hb.inHall') : 'hb.bidsThere', { house: houseShort(state.house, t) });
-  if (before || isOpening(state.house, bid, start)) return t(state.lost ? 'hb.noBidLast' : 'hb.noBidYet');
+  const none = hasNoBid(house, { bid, start, green });
+  if (bid === null && !none) return t(tellsBids(house, green) ? liveKey(house, 'hb.inHall') : 'hb.bidsThere', { house: houseShort(house, t) });
+  if (before || none) return t(nobodyKey(bid ?? price, state.lost));
   return state.lost ? t('hb.lastNote') : every === null ? t('hb.bidNote') : t('hb.everyNote', { n: every });
 }
 
@@ -504,7 +506,7 @@ function BlockCard({ id, car, state, pause, before }: Rest & { id: string; car: 
               <p className="lbl">{t(priceKey(car))}</p>
               <p className="rnow__bid num">{bid !== null ? <BidNow amount={bid} /> : <PriceAmount car={car} />}</p>
               <p className="rnow__n">
-                <BidNote state={state} before={before} bid={bid} start={car.hall?.start ?? null} />
+                <BidNote state={state} before={before} bid={bid} start={car.hall?.start ?? null} price={car.bid || null} green={car.hall?.green ?? null} />
               </p>
             </div>
             <Since state={state} pause={pause} before={before} />
@@ -558,7 +560,7 @@ function OtherCard({ id, state, pause, before }: Rest & { id: string; state: Hal
                 <p className="lbl">{t(lost ? 'hb.lastBid' : liveKey(state.house, 'hb.bid'))}</p>
                 <p className="rnow__bid num">{bid !== null ? <BidNow amount={bid} /> : <b className="muted">—</b>}</p>
                 <p className="rnow__n">
-                  <BidNote state={state} before={before} bid={bid} start={null} />
+                  <BidNote state={state} before={before} bid={bid} start={null} price={null} green={state.green ?? null} />
                 </p>
               </>
             )}

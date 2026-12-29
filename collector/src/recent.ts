@@ -2,9 +2,9 @@
 // year apart, in the same band of mileage (compare.ts).
 //
 //   - At auction (pastSales): the lots of Emirates Auction followed to their end; Al Wataneya's cars, their last bid read just
-//     after their close or in its last minutes (wataneya.ts readAwCloses); the cars of Marhaba and of Al Qaryah whose turn in
-//     the hall somebody saw (../../server/src/halls.ts). Each with its last bid, and what became of it, sold or not, as far as
-//     anything tells: no house publishes its results (../../prototype/src/lib/outcome.ts).
+//     after their close or in its last minutes (wataneya.ts readAwCloses); the cars of Marhaba, of Al Qaryah and of Gulf Cars
+//     Auction whose turn in the hall somebody saw (../../server/src/halls.ts). Each with its last bid, and what became of it, sold
+//     or not, as far as anything tells: no house publishes its results (../../prototype/src/lib/outcome.ts).
 //   - Resale listings that left their site, with their last asking price: sold, or taken down. One a buyer had reserved
 //     before it left was most likely sold, at about that price (Cars24 sells at the price it shows); one the site marked
 //     sold (CarSwitch) was sold. One whose mileage is not known is left out: it cannot be said identical.
@@ -42,9 +42,9 @@ import { readFindings } from './repair-rules.ts';
 import { mediaOf } from './sheets.ts';
 import { AW_SAME_CLOSE_MS } from './store.ts';
 import type { AwEnded, LotRow, Store } from './store.ts';
-import { aqFacts, aqOverAt, aqPassesOf, aqSaleId, awFacts, bidsSeen, detailOf, hallSeen, mhAtSales, mhFacts, modelFor } from './view.ts';
+import { aqFacts, aqOverAt, aqPassesOf, aqSaleId, awFacts, bidsSeen, detailOf, gcFacts, gcSince, hallSeen, mhAtSales, mhFacts, modelFor } from './view.ts';
 import type { HallPass, HallSale, House, SnapshotLot } from './view.ts';
-import { asksSeller, isOpening, isSold, outcomeOf, type Outcome } from '../../prototype/src/lib/outcome.ts';
+import { asksSeller, hasNoBid, isOpening, isSold, isUnbid, outcomeOf, type Outcome } from '../../prototype/src/lib/outcome.ts';
 
 /**
  * A lot is followed to its end when the collector saw it this close before its end (a list reading, or a bid on the
@@ -60,11 +60,11 @@ const PAST_KEPT = 5;
 const ENOUGH = 3;
 /** For want of identical cars, the usual price comes from others of the model, this many years apart at most; so do those shown. */
 const USUAL_YEARS = 5;
-/** A car whose auction is over: an Emirates Auction lot followed to its end, an Al Wataneya car, or one of Marhaba or Al Qaryah
- *  whose turn in the hall was seen. */
+/** A car whose auction is over: an Emirates Auction lot followed to its end, an Al Wataneya car, or one of Marhaba, Al Qaryah or
+ *  Gulf Cars Auction whose turn in the hall was seen. */
 export interface AuctionResult {
   /** Absent for Emirates Auction's. */
-  house?: 'aw' | 'mh' | 'aq';
+  house?: 'aw' | 'mh' | 'aq' | 'gc';
   /** The lot's number at its house. */
   id: number;
   year: number;
@@ -248,7 +248,7 @@ export function awResultOf(c: AwEnded, now: Date): AuctionResult | null {
 }
 
 /** What the results of the halls are read from (store.ts). */
-type HallStore = Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns' | 'aqShownCars' | 'aqRuns' | 'hallCars' | 'hallEnds'>;
+type HallStore = Pick<Store, 'mhShownCars' | 'mhSales' | 'mhRuns' | 'aqShownCars' | 'aqRuns' | 'gcShownCars' | 'hallCars' | 'hallEnds'>;
 /** A result, with its car as its house writes it. */
 export interface HallResult {
   r: AuctionResult;
@@ -256,28 +256,31 @@ export interface HallResult {
   model: string | null;
 }
 /** A turn of a car in the hall that is over, since `over` (UTC ms); `again`: it came back in a later sale. */
-type Turn = HallPass & Pick<HallSale, 'left' | 'kept'> & { over: number; again?: true };
+type Turn = HallPass & Pick<HallSale, 'left' | 'kept' | 'back'> & { over: number; again?: true };
 
 /**
- * The cars of Marhaba and of Al Qaryah that had their turn in the hall in the last HISTORY_DAYS days while somebody followed
- * it (store.ts hall_cars), each at the last turn whose bids were seen: cars that run.
+ * The cars of Marhaba, of Al Qaryah and of Gulf Cars Auction that had their turn in the hall in the last HISTORY_DAYS days while
+ * somebody followed it (store.ts hall_cars), each at the last turn whose bids were seen: cars that run.
  */
 export function hallResults(store: HallStore, now = new Date()): HallResult[] {
   const at = now.getTime();
   const out: HallResult[] = [];
   const passed = (p: HallPass): Turn => ({ ...p, over: Date.parse(p.at), again: true });
-  const file = (house: 'mh' | 'aq', id: number, facts: (NonNullable<ReturnType<typeof aqFacts>> & { specs?: Specs }) | null, turns: Turn[]) => {
+  const file = (house: 'mh' | 'aq' | 'gc', id: number, facts: (NonNullable<ReturnType<typeof aqFacts>> & { specs?: Specs }) | null, turns: Turn[]) => {
+    const shown = (x: Turn) => ({ bid: x.bid ?? null, start: x.start, green: x.green ?? null });
     // For one sold, the price it was opened at alone tells nothing of what it went for.
-    const t = turns.findLast((x) => x.bid !== undefined && x.over <= at && !(x.sold && isOpening(house, x.bid, x.start)));
-    if (!facts || facts.year === null || t?.bid === undefined) return;
+    const t = turns.findLast((x) => (x.bid !== undefined || hasNoBid(house, shown(x))) && x.over <= at && !(x.sold && isOpening(house, x.bid ?? null, x.start)));
+    if (!facts || facts.year === null || !t) return;
     // Nor what a car hit all over went for.
     if (facts.declared.wreck || notComparable({ ...facts, specs: null, notes: [], defects: facts.declared.heavy, risks: facts.declared.repairs.risks })) return;
-    // Nobody bid: Marhaba opens a car at its starting price, and Al Qaryah shows that price until a bid tops it.
-    const none = !t.green && (isOpening(house, t.bid, t.start) || (house === 'aq' && t.start !== null && t.bid <= t.start));
+    // Nobody bid: Marhaba opens a car at its starting price, and Al Qaryah shows that price until a bid tops it. Gulf Cars Auction's room says so,
+    // whatever its light.
+    const none = isUnbid(house, shown(t)) && (house === 'gc' || !t.green);
+    const start = t.bid ?? t.start;
     // Sold there, by its house's word, though it came back since.
     const end = t.sold
       ? { is: 'sold' as const }
-      : outcomeOf({ house, over: t.over, bid: true, none: none && house === 'mh', green: t.green ?? null, left: !!t.left, kept: t.kept, again: t.again }, at);
+      : outcomeOf({ house, over: t.over, bid: true, none: none && house !== 'aq', green: t.green ?? null, left: !!t.left, kept: t.kept, back: t.back, again: t.again }, at);
     out.push({
       r: {
         house,
@@ -286,8 +289,8 @@ export function hallResults(store: HallStore, now = new Date()): HallResult[] {
         km: facts.km,
         specs: facts.specs ?? null,
         ...(facts.flags.includes('accident') ? { accident: true as const } : {}),
-        price: none ? null : t.bid,
-        ...(none ? { start: t.bid } : {}),
+        price: none ? null : t.bid!,
+        ...(none && start !== null ? { start } : {}),
         bids: 0,
         at: t.at,
         ...(end ? { is: end.is } : {}),
@@ -309,6 +312,13 @@ export function hallResults(store: HallStore, now = new Date()): HallResult[] {
     const s = seen.get(`${aqSaleId(car.sale.at)}-${car.lot}`);
     const last = { at: car.sale.at, start: car.start, ...bidsSeen(s), over: s?.done ? Date.parse(s.done) : aqOverAt(car.sale.at, ends) };
     file('aq', car.lot, aqFacts(car), [...aqPassesOf(car, runs, seen).map(passed), last]);
+  }
+  const bids = hallSeen(store, 'gc', at, HISTORY_DAYS);
+  for (const car of store.gcShownCars(new Date(at - HISTORY_DAYS * 86_400_000).toISOString())) {
+    const turn = (sale: number) => bidsSeen(bids.get(`${sale}-${car.id}`));
+    // One its house took off its sale did not have its turn there; one still in it has not had it yet.
+    const last = car.goneAt && !car.withdrawn ? [{ at: car.sale.startsAt, start: car.start, ...turn(car.sale.id), ...gcSince(car), over: Date.parse(car.goneAt) }] : [];
+    file('gc', car.id, gcFacts(car), [...car.before.map(({ sale, at, start }) => passed({ at, start, ...turn(sale) })), ...last]);
   }
   return out;
 }

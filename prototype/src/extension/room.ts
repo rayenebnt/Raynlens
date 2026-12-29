@@ -1,5 +1,6 @@
-// What the readers of the houses' live rooms share (Marhaba's in content.ts, Al Qaryah's in aq-room.ts, Copart's in cp-room.ts): what is
-// read of a room, its pauses, and the figures of a page, in the digits and the way of writing numbers of whoever has it open.
+// What the readers of the houses' live rooms share (Marhaba's in mh-room.ts, Al Qaryah's in aq-room.ts, Copart's in cp-room.ts, Gulf Cars
+// Auction's in gc-room.ts): what is read of a room, its pauses, and the figures of a page, in the digits and the way of writing numbers of
+// whoever has it open.
 
 /** A sale of a house's live room, or a lane of it (Al Qaryah's, Copart's), as its page shows it: the branch its header names; the car on the
  *  block, by its run number, its name and year as the room writes them, and its photo; the highest bid; the cars it lists next
@@ -13,12 +14,14 @@ export interface Room {
   lane: string | null;
   run: number | null;
   /** The car's own number at the house, when it is known: the lot number, which Al Qaryah's page and Copart's give; at Marhaba, that of
-   *  the car's page, which the list of the cars to come had until the car came up (lib/block.ts cameUp). */
+   *  the car's page, which the list of the cars to come had until the car came up (lib/block.ts cameUp). Never known at Gulf Cars Auction,
+   *  whose room gives its cars' places alone. */
   lot: number | null;
   name: string | null;
   year: number | null;
-  /** The address of the car's photo, the first of those the room shows everyone; null when it shows none, and at Copart (cp-room.ts). For a
-   *  moment after the car has changed, it may still be that of the one before (hall.ts). */
+  /** The address of the car's photo, the first of those the room shows everyone; null when it shows none, at Copart (cp-room.ts), and at Gulf
+   *  Cars Auction, whose photos the server has from the house's list. For a moment after the car has changed, it may still be that of the
+   *  one before (hall.ts). */
   photo: string | null;
   amount: number | null;
   /** The room's amounts are in dirhams; false in another currency; null when no amount could be read. */
@@ -26,7 +29,8 @@ export interface Room {
   /** The light of the sale. True, green: the room says that the highest bid wins (the seller's minimum is reached, or there is none).
    *  False: it does not, and the seller has yet to accept that bid. Null when the room says nothing of it. */
   green: boolean | null;
-  /** The cars to come, by their numbers at the house (that of their page); `whole`: as many as the room counts. */
+  /** The cars to come, by their numbers at the house (that of their page), at Gulf Cars Auction by their places in the sale (`run`);
+   *  `whole`: as many as the room counts. */
   next: number[];
   whole: boolean;
   /** The sale is paused; null while it goes on. */
@@ -40,8 +44,9 @@ export const isMhPhoto = (url: string) => MH_PHOTO.test(url);
 
 /** A chassis number: 17 letters and figures. */
 const CHASSIS = /(?<![a-z0-9])(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{17}(?![a-z0-9])/i;
+export const holdsChassis = (text: string) => CHASSIS.test(text);
 /** The address of a photo, when it may leave the page: none that holds a chassis number. */
-export const photoToTell = (url: string | null | undefined) => (url && !CHASSIS.test(url) ? url : null);
+export const photoToTell = (url: string | null | undefined) => (url && !holdsChassis(url) ? url : null);
 
 /** A pause of a sale, as its room says it: for the prayer, or for another reason (the house's own words stay on its page), and
  *  when it ends, on this computer's clock (ms); null when the room gives no end. */

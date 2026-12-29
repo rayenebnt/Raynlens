@@ -85,7 +85,7 @@ Aucune voiture d'Oman n'est montrée, même quand elle passe dans une vente tenu
 - **ce que deviennent les voitures passées** (`readOffered`) : quelques minutes après la fin, la maison remet parmi toutes ses voitures celles qu'elle n'a pas vendues. Le collecteur lit alors cette liste (les numéros des voitures seulement) toutes les 5 minutes, jusqu'à savoir pour chacune, puis toutes les 2 heures pendant 4 jours. Une voiture qui n'y est pas revenue, ou qui n'y est plus, est « sans doute vendue » (sa page a disparu aussi : c'est vérifié) ; une voiture revenue est « sans doute retirée », et « retirée » si elle y est encore 4 jours après ;
 - **une vente que le calendrier n'annonce plus,** et dont aucune voiture n'est passée, est retirée du site.
 
-Les enchères et le feu de la salle ne sont visibles qu'avec un compte : le site ne les a pas, et ne dit donc jamais que « personne n'a enchéri ». Les mêmes réponses contiennent le numéro de châssis, le vendeur et des notes internes de la maison : le collecteur ne les lit jamais.
+Les enchères et le feu de la salle ne sont visibles qu'avec un compte : le collecteur ne les a pas, et le site ne dit alors jamais que « personne n'a enchéri ». Ils n'arrivent que si quelqu'un de l'équipe a la salle ouverte dans son navigateur, avec l'extension : ce que devient une voiture est alors ce que la salle en montre, et non plus « sans doute », et son prix compte parmi les ventes passées (`src/recent.ts`, `hallResults`). Les mêmes réponses contiennent le numéro de châssis, le vendeur et des notes internes de la maison : le collecteur ne les lit jamais.
 
 ## Les sites de revente
 

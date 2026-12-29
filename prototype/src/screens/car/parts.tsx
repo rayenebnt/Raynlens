@@ -16,7 +16,6 @@ import {
   heavyOf,
   isEarly,
   isOpen,
-  isOpening,
   isRough,
   isPastUsual,
   isUsual,
@@ -89,7 +88,7 @@ import {
   type HallPrice,
 } from '../../lib/house';
 import { AQ_RULES, CP_RULES, GC_RULES, PL_RULES } from '../../lib/guide';
-import { tellsBids } from '../../lib/outcome';
+import { hasNoBid, tellsBids } from '../../lib/outcome';
 import { fcFrom, fcKm, forecastYears, sitesOf } from '../../lib/forecast';
 import { RESALE_NAMES, type AverageUsed, type ForecastUsed } from '../../lib/snapshot';
 import { sameAs } from '../../lib/same';
@@ -415,8 +414,8 @@ function prebidText(car: Car, now: number, t: T, f: Fmt): string {
 }
 
 /** What the starting price is, or that there is none; at a house that does not tell its bids, where they show while the car is on the block. */
-const startNoteKey = (house: Car['house'], none: boolean, up: boolean) =>
-  tellsBids(house) ? (none ? 'h.noStartNote' : 'h.startNote') : up ? 'hb.bidsThere' : none ? 'h.noStartOnly' : 'h.startNote';
+const startNoteKey = (house: Car['house'], green: boolean | null, none: boolean, up: boolean) =>
+  tellsBids(house, green) ? (up && green !== null ? (none ? 'hb.nobodyYet' : 'hb.noBidYet') : none ? 'h.noStartNote' : 'h.startNote') : up ? 'hb.bidsThere' : none ? 'h.noStartOnly' : 'h.startNote';
 
 /**
  * A car of a live sale: its price before the sale (the starting price, or a bid placed online), and when the sale starts:
@@ -435,7 +434,7 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
   const place = now < hallOver(h) ? placeOf(car, halls) : null;
   const at = hallNow(car, halls);
   const before = place?.is === 'now' && !!at && isToStart(at, halls);
-  const none = before || isOpening(car.house, h.bid, h.start);
+  const none = before || hasNoBid(car.house, h);
   const every = everyOf(at);
   const note =
     goes && !none && every !== null
@@ -444,7 +443,7 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
         ? prebidText(car, now, t, f)
         : goes || key === 'hb.lastBid'
           ? t(goes ? (none ? 'hb.noBidYet' : 'hb.bidNote') : none ? 'hb.noBidLast' : 'hb.lastNote')
-          : t(startNoteKey(car.house, key === 'h.noStart', place?.is === 'now' && !before), { house: houseShort(car.house, t) });
+          : t(startNoteKey(car.house, h.green, key === 'h.noStart', place?.is === 'now' && !before), { house: houseShort(car.house, t) });
   const pause = place && place.is !== 'past' ? pauseNow(at, now) : null;
   // Under way, and past its announced end while it may run on. While its room is not open, the hour it was announced for. Once it is over,
   // or the car's own turn, when it was: the box below says what became of the car.

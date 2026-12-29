@@ -63,7 +63,7 @@ test('Copart: with no minimum, the highest bid wins the car; with one, its selle
 });
 
 test('Gulf Cars Auction shows its bids to its own bidders alone: what became of a car is told by the cars it offers after the sale', () => {
-  assert.deepEqual([tellsBids('gc'), tellsBids('mh')], [false, true]);
+  assert.deepEqual([tellsBids('gc', null), tellsBids('gc', false), tellsBids('mh', null)], [false, true, true]);
   assert.equal(is({ house: 'gc', bid: false }), null);
   assert.equal(is({ house: 'gc', bid: false, withdrawn: true }), 'unsold withdrawn');
   assert.equal(is({ house: 'gc', bid: false, withdrawn: true }, -1), null, 'its turn is not over');
@@ -73,6 +73,15 @@ test('Gulf Cars Auction shows its bids to its own bidders alone: what became of 
   assert.equal(is({ house: 'gc', bid: false, left: true }), 'likely left');
   assert.equal(is({ house: 'gc', bid: false, kept: true }), 'unsold kept');
   assert.equal(is({ house: 'gc', bid: false, back: true, again: true }), 'unsold again');
+  // Somebody of the team was in its room: it says which cars are sold there, and shows the last bid on the others, which their sellers may accept.
+  assert.equal(is({ house: 'gc', green: true }), 'sold light');
+  assert.equal(is({ house: 'gc', green: true, back: true }), 'sold light');
+  assert.equal(is({ house: 'gc', green: false }), 'waiting seller');
+  assert.equal(is({ house: 'gc', green: false, back: true }), 'unlikely back');
+  assert.equal(is({ house: 'gc', green: false, left: true }), 'likely left');
+  assert.equal(is({ house: 'gc', green: false }, 97), null, 'nothing says what its seller answered');
+  assert.equal(is({ house: 'gc', bid: false, none: true, green: false }), 'unsold noBid');
+  assert.equal(is({ house: 'gc', bid: false, none: true, green: true }), 'unsold noBid', 'its light is green from the start without a minimum');
   // Of a car of its hall: no bid seen is not « nobody bid ».
   const t = { bid: null, green: null, start: 9_000 };
   assert.equal(said(turn(null, null, {}, 'gc')), null);
@@ -81,11 +90,15 @@ test('Gulf Cars Auction shows its bids to its own bidders alone: what became of 
   assert.equal(isUnsold(turn(null, null, { back: true }, 'gc'), NOW), false, 'its seller may still accept a bid');
   assert.equal(turnResult('gc', t, NOW, NOW), null);
   assert.equal(isUnsold(turn(null, null, {}, 'gc'), NOW), false);
+  assert.deepEqual([said(turn(null, false, {}, 'gc')), said(turn(12_000, false, {}, 'gc')), said(turn(12_000, true, {}, 'gc'))], ['unsold noBid', 'waiting seller', 'sold light']);
   // The first car of its hall: the sale has not begun, whatever is bid there. Then it goes on, though no amount is ever seen.
   assert.equal(isFirstUp('gc', 1, t, [{ run: 2 }, { run: 3 }]), true);
   assert.equal(isFirstUp('gc', 2, t, [{ run: 1 }, { run: 3 }]), false);
   assert.equal(isFirstUp('gc', 2, t, [{ run: 3, up: NOW - 60_000 }]), false, 'one came up before it');
   assert.equal(isFirstUp('gc', 40, t, [{ run: 41 }]), false, 'the site did not know of those before it');
+  // With somebody in its room, its first bid tells it, as elsewhere.
+  assert.equal(isFirstUp('gc', 1, { ...t, green: false }, [{ run: 2 }]), true);
+  assert.equal(isFirstUp('gc', 1, { ...t, green: false, bid: 9_000 }, [{ run: 2 }]), false);
 });
 
 test('Al Wataneya approves the highest bid within a month; PLC Auction tells nothing', () => {

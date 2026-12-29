@@ -43,6 +43,11 @@ test('the number of the live room of a sale of Al Qaryah comes with it, written 
   assert.deepEqual([{ ...aq, room }, { ...aq, room: room.toUpperCase() }, { ...aq, room: `${room}&lane=lane-b` }, { ...aq, room: 12 }, aq].map((s) => salesOf([s])[0]!.room), [room, undefined, undefined, undefined, undefined]);
 });
 
+test('the live room of a sale of Gulf Cars Auction has the number of the sale, whatever else is said', () => {
+  const gc = { house: 'gc', id: 7001, at: '2027-01-14T13:30:00.000Z', endsAt: null, branch: 'Al Sajaa, Sharjah', cars: 60 };
+  assert.deepEqual([gc, { ...gc, room: 'a1b2'.repeat(6) }, { ...gc, room: null }].map((s) => salesOf([s])[0]!.room), ['7001', '7001', '7001']);
+});
+
 test('a sale is told once, as it starts; later too, while there is still time to go', () => {
   const s = sale();
   const none: Told = {};
@@ -122,6 +127,10 @@ test("the notification says the house, the sale and what to do, in the reader's 
     'Cliquez pour ouvrir la salle, puis laissez la page ouverte.',
   ]);
   assert.deepEqual(note(sale({ cars: 3 }), 'ar').slice(0, 2), ['مرحبا: بدأ المزاد', '3 سيارات · الصجعة (الشارقة)']);
+  // Gulf Cars Auction's: a click leads into its room, always.
+  const gc = sale({ house: 'gc', id: 7001, branch: 'Al Sajaa, Sharjah', cars: 60, room: '7001' });
+  assert.deepEqual(note(gc, 'fr'), ['Gulf Cars : la vente commence', '60 voitures · Al Sajaa (Sharjah)', 'Cliquez pour ouvrir la salle en direct.', 'Ouvrir la salle']);
+  assert.deepEqual([note(gc, 'en')[0], note(gc, 'ar')[0]], ['Gulf Cars: the sale is starting', 'Gulf Cars: بدأ المزاد']);
   // Told late: since when, in the UAE's time.
   assert.deepEqual(note(sale(), 'fr', START + 40 * MIN).slice(0, 2), ['Marhaba : vente en cours', 'Depuis 17:00, heure des Émirats · Al Sajaa (Sharjah)']);
   // Neither its cars nor its place known: only what to do.

@@ -7,11 +7,8 @@
 
 import { AQ_AUCTIONS, aqRoom } from './aq.ts';
 import { CP_JOIN } from './cp.ts';
+import { GC_ROOM, GC_TODAY } from './gc.ts';
 import { MH_ROOM } from './mh.ts';
-
-/** Gulf Cars Auction's live room, by the number of its sale, for who has an account there; and the page of the sales of the day. */
-export const GC_ROOM = 'https://www.gulfcarauction.com/auction-list';
-export const GC_TODAY = 'https://www.gulfcarauction.com/todays-auction';
 
 /** The address to open. `room`: the number of the sale's room, null when it is not known; `lane`: of a sale on several, which one. */
 export const wayTo = (house: string, room: string | null, lane: string | null): string => {

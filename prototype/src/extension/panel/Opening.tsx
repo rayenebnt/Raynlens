@@ -5,8 +5,8 @@ import { useNow } from '../../lib/time';
 import { AUTO_KEY, OPENED_KEY, SALES_KEY } from '../keep';
 import type { Message } from '../messages';
 import { seeSale } from '../opener';
-import { autoOf, houseOf, NOTHING_OPENED, noteOfWrong, toOpen, waiting, type Opened } from '../opening';
-import { salesOf } from '../remind';
+import { autoOf, houseOf, isAuto, NOTHING_OPENED, noteOfWrong, toOpen, waiting, type Opened } from '../opening';
+import { HALL_HOUSES, salesOf } from '../remind';
 import { useKept } from './kept';
 
 // The live rooms that open by themselves (../opener.ts), in « Développeur » (Developer.tsx): on or off, house by house; then what is
@@ -34,16 +34,17 @@ export function Opening() {
         {t('dv.auto')}
       </h2>
       <p>{t('dv.autoD')}</p>
-      {(['mh', 'aq'] as const).map((house) => (
+      {HALL_HOUSES.map((house) => (
         <label key={house} className="switch switch--row">
           <span className="switch__t">
             {t(`h.${house}Short`)}
             {house === 'aq' && <small>{t('dv.autoAq')}</small>}
+            {house === 'gc' && <small>{t('dv.autoGc')}</small>}
           </span>
           <input type="checkbox" role="switch" checked={auto[house]} onChange={() => void chrome.storage.local.set({ [AUTO_KEY]: { ...auto, [house]: !auto[house] } })} />
         </label>
       ))}
-      {(auto.mh || auto.aq) && (
+      {isAuto(auto) && (
         <>
           <p>{t('dv.autoOn')}</p>
           <div role="status">

@@ -8,14 +8,14 @@ import { feedsHalls } from './dev';
 import { readLang, REMIND_OFF_KEY, SALES_KEY, TOLD_KEY } from './keep';
 import { clearNotes, keepRoom, oneByOne, openRoom, readSales, showNote, type LiveHouse } from './notes';
 import { autoNow } from './opener';
-import { dueOf, isOn, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesOf, toldWith, type HallHouse, type HallSaleAhead, type Told } from './remind';
+import { dueOf, HALL_HOUSES, isOn, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesOf, toldWith, type HallHouse, type HallSaleAhead, type Told } from './remind';
 import { EXTENSION_SERVER } from '../lib/snapshot';
 
 const ALARM = 'rl.remind';
 /** A notification's name: this, then its sale's key ("rl.sale.mh-901"), or "rl.sale.mh-sample" for the panel's example. */
 const NOTE = 'rl.sale.';
 const SAMPLE = 'sample';
-const houseOf = (note: string): HallHouse | null => (note.startsWith(`${NOTE}mh-`) ? 'mh' : note.startsWith(`${NOTE}aq-`) ? 'aq' : null);
+const houseOf = (note: string): HallHouse | null => HALL_HOUSES.find((house) => note.startsWith(`${NOTE}${house}-`)) ?? null;
 
 async function tell(sale: HallSaleAhead, sample = false): Promise<void> {
   const { title, message, button } = noteOf(sale, await readLang(), Date.now(), await feedsHalls(), sample);

@@ -30,8 +30,8 @@ export const PASSED_KEY = 'rl.passed';
 /** In the session's storage: the reader's tabs that follow a hall (notes.ts). */
 export const ROOMS_KEY = 'rl.rooms';
 
-/** Those keys, as kept: cars of the two houses that sell in a hall, nothing else. */
-export const hallCars = (list: unknown): string[] => (Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string' && /^(?:mh|aq)-\d+$/.test(id)) : []);
+/** Those keys, as kept: cars of the houses that sell in a hall, nothing else. */
+export const hallCars = (list: unknown): string[] => (Array.isArray(list) ? list.filter((id): id is string => typeof id === 'string' && /^(?:mh|aq|gc)-\d+$/.test(id)) : []);
 
 /** The team's code (dev.ts), once typed in the panel: what feeds the Raynlens site goes with it, and nothing of it goes without. The
  *  scripts of the pages only look whether there is one. */

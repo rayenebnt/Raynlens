@@ -24,7 +24,7 @@ import { lightOf, type LightLot, type LightRepairs, type LightValue } from './li
 import { byPages } from './lot.ts';
 import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PastSales, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, SnapshotLot, ValueNote } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
-import { asksSeller, isOpening, isUnbid, outcomeOf, type Result } from './outcome.ts';
+import { asksSeller, hasNoBid, isOpening, isUnbid, outcomeOf, type Result } from './outcome.ts';
 
 export type { House } from './lot.ts';
 export { isOpening, isSold, type Outcome, type OutcomeWhy, type Result } from './outcome.ts';
@@ -427,7 +427,7 @@ export const turnResult = (
   now: number,
 ): Result | null =>
   outcomeOf(
-    { house, over, bid: h.bid !== null, none: isOpening(house, h.bid, h.start), green: h.green, left: !!h.left, kept: h.kept === true, back: h.back, withdrawn: h.withdrawn },
+    { house, over, bid: h.bid !== null, none: hasNoBid(house, h), green: h.green, left: !!h.left, kept: h.kept === true, back: h.back, withdrawn: h.withdrawn },
     now,
   );
 /** Not sold, and that is sure: nobody bid online, or it is for sale again. A room followed now and then may have missed a bid. */

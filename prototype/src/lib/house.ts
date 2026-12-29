@@ -119,6 +119,10 @@ export function priceKey(
   const is = hallPriceOf(c);
   return is === 'bid' ? liveKey(c.house, 'hb.bid') : HALL_PRICE[is];
 }
+/** What is said of a car on the block that nobody has bid on (`last`: once its hall is no longer followed): the amount shown is the opening price,
+ *  or there is none, its house having set no starting price. */
+export const nobodyKey = (amount: number | null, last: boolean) =>
+  amount === null ? (last ? 'hb.nobodyLast' : 'hb.nobodyYet') : last ? 'hb.noBidLast' : 'hb.noBidYet';
 /** It is the bid of the live sale, as it goes. */
 export const isLivePrice = (key: ReturnType<typeof priceKey>) => key === 'hb.bid' || key === 'hb.bidOn';
 

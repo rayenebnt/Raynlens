@@ -1,9 +1,12 @@
-// A live sale (in the hall at Marhaba and Al Qaryah, online at Copart), followed in the side panel: its cars in their run order, each
+// A live sale (in the hall at Marhaba, Al Qaryah and Gulf Cars Auction, online at Copart), followed in the side panel: its cars in their run order, each
 // with its max bid and what it costs in all; the car selling now marked; the reader's own cars counted down. With the house's live
 // room open, the mark and the amount follow the room on their own (Block): the car on its block, matched to the one Raynlens has, or
 // to none (lib/block.ts). With the room open at someone else's only, both follow it all the same,
 // through the Raynlens server (lib/hall-now.ts). Else the reader moves the mark, a tap on the car selling or a car at a time,
 // and types the amount. The mark is kept per sale, so that the panel can be closed and opened again.
+//
+// The room of Gulf Cars Auction gives the places of its cars in the order, not their numbers: the car on its block is then the one of that place
+// (atPlace). Until somebody bids it shows the price the car was opened at, which is said as such.
 //
 // A room may open long before its sale: Al Qaryah's does, hours ahead, with the first car of each lane waiting on its block. The
 // panel then says when the sale starts, and what the first cars are worth.
@@ -15,13 +18,14 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { cx, useApp } from '../../lib/app';
-import { carOnBlock, inLane, laneIn, lanesAt, type Lane } from '../../lib/block';
+import { carOnBlock, inLane, isNamed, laneIn, lanesAt, type Lane } from '../../lib/block';
 import { fitsCriteria, hasCriteria } from '../../lib/criteria';
 import { ALL_CARS, atMaxBid, carAt, expectsNow, hallOver, hasAnalysis, isNoBid, isOpening, isUsual, isValued, lastBidOf, resultOf, stopAt, turnResult, type Car } from '../../lib/data';
 import { allRooms } from '../../lib/hall-now';
 import { blockId, isShut, lanesNow, otherName, pauseNow, useHalls, type HallNow, type HallPause, type Halls } from '../../lib/halls';
-import { houseShort, pastEndText } from '../../lib/house';
+import { houseShort, nobodyKey, pastEndText, untoldKey } from '../../lib/house';
 import type { Fmt, T } from '../../lib/i18n';
+import { hasNoBid } from '../../lib/outcome';
 import type { House } from '../../lib/snapshot';
 import { useEvery } from '../../lib/time';
 import { BandChip, BidNow, Countdown, Icon, SpecsTag, VerdictTag } from '../../components/bits';
@@ -33,6 +37,7 @@ import { HallLight } from '../../screens/HallLight';
 import { PauseNote } from '../../screens/HallPause';
 import { JUST_MS, LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles } from '../../screens/Run';
 import { aqRoomOf } from '../aq';
+import { gcSaleOf } from '../gc';
 import type { Block } from '../messages';
 import { openRoom, type LiveHouse } from '../notes';
 import type { Room } from '../room';
@@ -97,6 +102,15 @@ const numberOf = (c: Car) => Number(c.id.slice(c.house.length + 1));
 /** The only one of a list; undefined with none or several. */
 const only = <X,>(list: X[]): X | undefined => (list.length === 1 ? list[0] : undefined);
 
+/** The car Gulf Cars Auction's room shows, by its place in the sale: the one of that place, when it has the year and the make the room gives; else the only
+ *  one of that name whose turn is not over (server/src/halls.ts numbered). */
+const atPlace = (cars: Car[], { run, name, year }: Room): Car | undefined =>
+  cars.find((c) => runOf(c) === run && isNamed(c, name, year, false)) ?? only(cars.filter((c) => c.hall?.done == null && isNamed(c, name, year)));
+
+/** The cars of a sale that a room lists to come, by their keys: it gives their numbers at the house, or their places. */
+const listedIn = (house: House, room: Room, cars: Car[]): string[] =>
+  house === 'gc' ? room.next.flatMap((run) => cars.find((c) => runOf(c) === run)?.id ?? []) : room.next.map((n) => `${house}-${n}`);
+
 /** A sale goes as one under way from this long before its announced start: the first cars may come up early. */
 const ROOM_EARLY_MS = 3_600_000;
 /** How long before it its room may open, at its first car. */
@@ -121,6 +135,7 @@ export function saleOfRoom(house: House, room: Room, near: Around[], far: Around
     const told = laneNow(lanesNow(house, s, halls), laneIn(room.lane));
     const isTold = told?.run === run;
     if (isTold && told.id === null && room.lot === null) return { sale: s.id, cars, car: null };
+    const placed = house === 'gc' && !isTold ? atPlace(cars, room) : undefined;
     const car = carOnBlock(
       house,
       cars,
@@ -132,15 +147,18 @@ export function saleOfRoom(house: House, room: Room, near: Around[], far: Around
           ? { id, make, model, year, run: told.run, up: true, done: c.hall?.done != null }
           : { id, make, model, year, run: runOf(c), up: c.hall?.up != null, done: c.hall?.done != null };
       },
-      { ...room, run, lot: room.lot ?? (isTold ? told.id : null) },
+      { ...room, run, lot: room.lot ?? (isTold ? told.id : placed ? numberOf(placed) : null) },
     );
     const isGuess = !!car && !isTold && room.photo !== null && runOf(car) !== run && numberOf(car) !== room.lot;
     return { sale: s.id, cars, car: isGuess ? null : car };
   };
   const sales = near.map(read);
   const ahead = far.map(read);
-  const next = new Set(room.next.map((n) => `${house}-${n}`));
-  const sure = (of: typeof sales) => of.find((s) => s.car && numberOf(s.car) === room.lot) ?? only(of.filter((s) => s.cars.some((c) => next.has(c.id))));
+  const listed = (s: (typeof sales)[number]) => {
+    const next = new Set(listedIn(house, room, s.cars));
+    return s.cars.some((c) => next.has(c.id));
+  };
+  const sure = (of: typeof sales) => of.find((s) => s.car && numberOf(s.car) === room.lot) ?? only(of.filter(listed));
   const its = sure(sales) ?? sure(ahead);
   if (its) return its;
   const named = sales.filter((s) => s.car);
@@ -182,17 +200,22 @@ export function roomViews(house: House, page: { url: string; rooms: Room[]; tran
   const out: RoomView[] = [];
   const around = salesAround(house, now, ROOM_AHEAD_MS);
   const isAhead = (s: Around) => s.at > now + ROOM_EARLY_MS;
-  // Al Qaryah's room has its number in its address: the sale it is of, once Raynlens knows it, however early it opens.
+  // Al Qaryah's room has its number in its address: the sale it is of, once Raynlens knows it, however early it opens. Gulf Cars Auction's has
+  // that of its sale: that one, or none.
   const number = house === 'aq' ? aqRoomOf(page.url) : null;
-  const own = number === null ? [] : around.filter((s) => allRooms()[`${house}-${s.id}`] === number);
-  const near = own.length ? own : around.filter((s) => !isAhead(s));
-  const far = own.length ? [] : around.filter(isAhead);
+  const named = house === 'gc' ? gcSaleOf(page.url) : null;
+  const own = around.filter((s) => (named !== null ? s.id === named : number !== null && allRooms()[`${house}-${s.id}`] === number));
+  const isOwn = own.length > 0 || named !== null;
+  const near = isOwn ? own : around.filter((s) => !isAhead(s));
+  const far = isOwn ? [] : around.filter(isAhead);
   const aheadOf = (sale: number) => around.some((s) => s.id === sale && isAhead(s));
   for (const room of page.rooms) {
     const hit = saleOfRoom(house, room, near, far, page.translated, halls);
     const lane = laneIn(room.lane);
     if (!hit || out.some((v) => v.sale === hit.sale && v.lane === lane)) continue;
-    const next = room.next.map((n) => `${house}-${n}`);
+    // Gulf Cars Auction's room lists the first ones to come; the server knows those after them.
+    const told = house === 'gc' ? laneNow(lanesNow(house, { id: hit.sale }, halls), lane) : null;
+    const next = [...new Set([...listedIn(house, room, carsOfSale(hit.sale)), ...(told?.run === room.run ? told.next.map((n) => `${house}-${n}`) : [])])];
     const block: Block = { id: hit.car?.id ?? null, run: room.run, amount: room.amount, green: room.green, name: hit.car ? null : (room.name ?? ''), year: room.year, next };
     const at = { sale: hit.sale, lane, ahead: aheadOf(hit.sale) };
     out.push(page.translated ? { ...at, block: null, state: 'translated', pause: null } : { ...at, block, state: 'on', pause: room.pause ?? null });
@@ -293,8 +316,9 @@ interface Stand {
   auto: Car | null;
   other: Block | null;
   current: Car | null;
-  /** The amount on its own: from the room beside the panel, else from the one open at someone else's. */
+  /** The amount on its own: from the room beside the panel, else from the one open at someone else's; and the hall's light. */
   told: number | null;
+  green: boolean | null;
   follows: boolean;
   nowRun: number | null;
   standing: Standing;
@@ -307,6 +331,7 @@ function standOf(lane: string | null, cars: Car[], view: RoomView | null, block:
   const other = from && !auto && from.run !== null ? from : null;
   const current = auto ?? (other ? null : (cars.find((c) => c.id === mark) ?? null));
   const told = auto ? (block ? block.amount : (auto.hall?.bid ?? null)) : null;
+  const green = auto ? (block?.green ?? auto.hall?.green ?? null) : null;
   // The room's run number first: the page says where the sale is, whatever the run list read before it.
   const nowRun = auto ? (from?.run ?? runOf(auto)) : current ? runOf(current) : (other?.run ?? null);
   return {
@@ -320,7 +345,9 @@ function standOf(lane: string | null, cars: Car[], view: RoomView | null, block:
     other,
     current,
     told,
-    follows: !!auto && (!!block || told !== null),
+    green,
+    // That nobody has bid yet is told too (Gulf Cars Auction).
+    follows: !!auto && (!!block || told !== null || hasNoBid(auto.house, { bid: null, start: auto.hall?.start ?? null, green })),
     nowRun,
     standing: standingOf(from, current, nowRun),
   };
@@ -385,7 +412,7 @@ export function SaleView({
   const open = stands.filter((x) => !laneNow(ended, x.lane));
   // The lane the reader picked; else the first one that sells, in the room beside the panel before any other.
   const stand = open.find((x) => picked !== null && x.lane === picked) ?? open.find((x) => x.block) ?? open.find((x) => x.from) ?? open[0] ?? stands[0]!;
-  const { cars, room, block, from, pause, auto, other, current, follows, nowRun, standing } = stand;
+  const { cars, room, block, from, pause, auto, other, current, green, follows, nowRun, standing } = stand;
   const at = current ? cars.indexOf(current) : -1;
   const move = (id: string | null, lane = stand.lane) => {
     const key = markKey(sale, lane);
@@ -512,7 +539,7 @@ export function SaleView({
           run={auto ? (from?.run ?? null) : null}
           amount={follows ? stand.told : typed?.id === current.id ? typed.amount : null}
           onType={follows ? undefined : (amount) => setTyped(amount === null ? null : { id: current.id, amount })}
-          green={auto ? (block?.green ?? auto.hall?.green ?? null) : null}
+          green={green}
           sees={sees}
           auto={!!auto}
           paused={!!pause}
@@ -653,7 +680,7 @@ function Just({ car }: { car: Car }) {
       <p className="xs-just__c num">
         <b>{car.name}</b> {[car.year, lastText(car, t, f)].filter((x) => x !== null).join(' · ')}
       </p>
-      {is ? <VerdictTag car={car} end={is} max={false} /> : <small>{t('oc.unknown')}</small>}
+      {is ? <VerdictTag car={car} end={is} max={false} /> : <small>{t(untoldKey(car, Date.now()))}</small>}
     </section>
   );
 }
@@ -802,6 +829,10 @@ function Selling({
   const locked = hasAnalysis(car) && !sees(car.id);
   const run = shownRun ?? runOf(car);
   const over = max !== null && !locked && amount !== null && amount > max;
+  // Nobody has bid: the amount, or where the room gives none, the price the car is known to open at.
+  const start = car.hall?.start ?? null;
+  const unbid = hasNoBid(car.house, { bid: amount, start, green });
+  const shown = amount ?? (unbid ? start : null);
   return (
     <Locked on={locked}>
       <article className={cx('rnow is-bare xs-sell', paused && 'is-paused', over && 'is-over')} aria-labelledby="xs-sell-t" aria-live={auto ? 'polite' : undefined}>
@@ -831,13 +862,11 @@ function Selling({
           {onType ? (
             <Amount car={car} amount={amount} onType={onType} />
           ) : (
-            amount !== null && (
+            (shown !== null || unbid) && (
               <div className="rnow__fig">
-                <p className="lbl">{t('x.sNow')}</p>
-                <p className="rnow__bid num">
-                  <BidNow key={car.id} amount={amount} />
-                </p>
-                {isOpening(car.house, amount, car.hall?.start ?? null) && <p className="rnow__n">{t('hb.noBidYet')}</p>}
+                <p className="lbl">{t(amount !== null ? 'x.sNow' : shown !== null ? 'h.start' : 'h.noStart')}</p>
+                <p className="rnow__bid num">{shown !== null ? <BidNow key={car.id} amount={shown} /> : <b className="muted">—</b>}</p>
+                {unbid && <p className="rnow__n">{t(nobodyKey(shown, false))}</p>}
               </div>
             )
           )}

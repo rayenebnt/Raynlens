@@ -3,7 +3,7 @@
   "name": "__MSG_name__",
   "short_name": "Raynlens",
   "description": "__MSG_description__",
-  "version": "0.7.5",
+  "version": "0.8.0",
   "default_locale": "en",
   "minimum_chrome_version": "116",
   "icons": {
@@ -39,7 +39,9 @@
         "https://plc.auction/*",
         "https://www.plc.auction/*",
         "https://www.copartmea.com/*",
-        "https://copartmea.com/*"
+        "https://copartmea.com/*",
+        "https://www.gulfcarauction.com/*",
+        "https://gulfcarauction.com/*"
       ],
       "js": [
         "content.js"
@@ -98,6 +100,8 @@
     "https://copartmea.com/*",
     "https://g2auction.copartmea.com/*",
     "https://cs.copart.com/*",
+    "https://www.gulfcarauction.com/*",
+    "https://gulfcarauction.com/*",
     "https://uae.dubizzle.com/*",
     "https://dubai.dubizzle.com/*",
     "https://abudhabi.dubizzle.com/*",
@@ -125,7 +129,9 @@
         "https://plc.auction/*",
         "https://www.plc.auction/*",
         "https://www.copartmea.com/*",
-        "https://copartmea.com/*"
+        "https://copartmea.com/*",
+        "https://www.gulfcarauction.com/*",
+        "https://gulfcarauction.com/*"
       ]
     }
   ]

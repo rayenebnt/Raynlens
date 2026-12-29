@@ -153,6 +153,8 @@ export const EN_RUN = {
   'hb.whatWho': '{house} shows this light in its hall. Raynlens copies it live, and works nothing out.',
   'hb.noBidYet': 'Opening price: nobody has bid yet',
   'hb.noBidLast': 'Opening price: nobody bid on it',
+  'hb.nobodyYet': 'Nobody has bid yet',
+  'hb.nobodyLast': 'Nobody bid on it',
   'win.t': 'When is it yours?',
   'win.ea': 'If your bid is the highest when the lot closes, and the seller accepts it.',
   'win.eaSure': "If your bid is the highest when the lot closes. This lot's page asks for no approval by the seller.",

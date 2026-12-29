@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  autoOf, closedIn, heardIn, loadedAgain, NO_AUTO, noteOfWrong, NOTHING_OPENED, planOf, tabFor, toOpen, visited, visitsOf, waiting,
+  autoOf, closedIn, heardIn, houseOf, isAuto, loadedAgain, NO_AUTO, noteOfWrong, NOTHING_OPENED, planOf, tabFor, toOpen, visited, visitsOf, waiting,
   type Auto, type Opened, type OwnTab, type Page, type Plan, type Room, type Seen, type Shown, type Situation, type Visits,
 } from '../../prototype/src/extension/opening.ts';
 import type { HallAhead } from '../../prototype/src/extension/passing.ts';
@@ -15,24 +15,26 @@ const MIN = 60 * SEC;
 const HOUR = 60 * MIN;
 /** 17:00 in the UAE. */
 const START = Date.parse('2027-01-14T13:00:00.000Z');
-const BOTH: Auto = { mh: true, aq: true };
+const ALL: Auto = { mh: true, aq: true, gc: true };
 const NUMBER = 'a1b2'.repeat(6);
 
 const mh = (id = 1874, over: Partial<HallSaleAhead> = {}): HallSaleAhead => ({ house: 'mh', id, at: START, endsAt: START + 6 * HOUR, branch: 'Sharjah Al Sajaa Branch', cars: 120, ...over });
 const aq = (over: Partial<HallSaleAhead> = {}): HallSaleAhead => ({ house: 'aq', id: 20270114, at: START, endsAt: null, branch: 'ACA - Al Sajaa', cars: 90, room: NUMBER, ...over });
+/** Gulf Cars Auction's, whose room is known by the number of the sale (remind.ts). */
+const gc = (over: Partial<HallSaleAhead> = {}): HallSaleAhead => ({ house: 'gc', id: 7001, at: START, endsAt: null, branch: 'Al Sajaa, Sharjah', cars: 60, room: '7001', ...over });
 /** One announced long enough ahead for the calendar not to be asked. */
 const LATER = aq({ id: 20270118, at: START + 4 * 24 * HOUR, cars: 0 });
 const hall = (sale: string, empty: number | null, lane: string | null = null, alone: number | null = null): HallAhead => ({
-  key: `${sale}${lane ? `-${lane}` : ''}`, house: sale.startsWith('mh') ? 'mh' : 'aq', sale, lane, empty, alone, pause: null, soon: [], left: [], unknown: 0,
+  key: `${sale}${lane ? `-${lane}` : ''}`, house: houseOf(sale), sale, lane, empty, alone, pause: null, soon: [], left: [], unknown: 0,
 });
-const room = (sale: string, lane: string | null = null): Page => ({ purpose: 'room', house: sale.startsWith('mh') ? 'mh' : 'aq', sale, lane });
+const room = (sale: string, lane: string | null = null): Page => ({ purpose: 'room', house: houseOf(sale), sale, lane });
 const THERE: Seen = { spot: 'there', front: false };
 const nameOf = (p: Page) => (p.purpose === 'room' ? `${p.sale}${p.lane ? `-${p.lane}` : ''}` : p.purpose === 'list' ? `list ${p.sale}` : p.purpose);
 
 /** The calendar was read an hour ago, and no list yet. */
 const VISITS: Visits = { lists: {}, calendar: START - HOUR, refused: null };
 const plan = (over: Partial<Situation> = {}): Plan =>
-  planOf({ now: START + 5 * SEC, auto: BOTH, sales: [mh()], known: true, halls: [], opened: NOTHING_OPENED, seen: new Map(), theirs: new Set(), visits: VISITS, ...over });
+  planOf({ now: START + 5 * SEC, auto: ALL, sales: [mh()], known: true, halls: [], opened: NOTHING_OPENED, seen: new Map(), theirs: new Set(), visits: VISITS, ...over });
 
 /** An evening in a browser: at each look the plan is carried out, as opener.ts does. */
 function evening(world: { sales?: HallSaleAhead[]; auto?: Auto; halls?: (now: number, tabs: OwnTab[]) => HallAhead[] | null; seen?: (t: OwnTab, now: number) => Seen; page?: (t: OwnTab, now: number) => { rooms: Shown[]; theirs: Room[] }; heard?: (t: OwnTab, now: number) => string | null; quiet?: (now: number) => boolean; theirs?: Situation['theirs']; visits?: Visits }) {
@@ -63,7 +65,7 @@ function evening(world: { sales?: HallSaleAhead[]; auto?: Auto; halls?: (now: nu
           else if (t.purpose !== 'room') opened = { ...opened, tabs: opened.tabs.map((o) => (o.tab === t.tab ? { ...o, heard: o.loaded + 9 * SEC } : o)) };
         }
         const p = planOf({
-          now, auto: world.auto ?? BOTH, sales: world.sales ?? [mh(), LATER], known: true, halls: world.halls?.(now, opened.tabs) ?? [], opened,
+          now, auto: world.auto ?? ALL, sales: world.sales ?? [mh(), LATER], known: true, halls: world.halls?.(now, opened.tabs) ?? [], opened,
           seen: new Map(opened.tabs.map((t) => [t.tab, world.seen?.(t, now) ?? THERE])), theirs: world.theirs ?? new Set(), visits,
         });
         for (const page of p.open) {
@@ -98,12 +100,14 @@ function evening(world: { sales?: HallSaleAhead[]; auto?: Auto; halls?: (now: nu
 }
 
 test('no room opens by itself before the reader asks for it, house by house', () => {
-  assert.deepEqual([autoOf(undefined), autoOf({ mh: true }), autoOf({ mh: 1, aq: 'true' }), autoOf({ aq: true, ea: true })], [NO_AUTO, { mh: true, aq: false }, NO_AUTO, { mh: false, aq: true }]);
-  const halls = [hall('mh-1874', START), hall('aq-20270114', START)];
-  const sales = [mh(), aq(), LATER];
+  // Kept by a version that knew two houses: the third is off until the reader turns it on.
+  assert.deepEqual([autoOf(undefined), autoOf({ mh: true, aq: false }), autoOf({ mh: 1, aq: 'true', gc: 1 }), autoOf({ aq: true, ea: true }), autoOf(ALL)], [NO_AUTO, { ...NO_AUTO, mh: true }, NO_AUTO, { ...NO_AUTO, aq: true }, ALL]);
+  assert.deepEqual([isAuto(NO_AUTO), isAuto({ ...NO_AUTO, gc: true })], [false, true]);
+  const halls = [hall('mh-1874', START), hall('aq-20270114', START), hall('gc-7001', null, null, START)];
+  const sales = [mh(), aq(), gc(), LATER];
   const visits: Visits = { ...VISITS, lists: { 'aq-20270114': [START - HOUR] } };
   const opens = (auto: Auto) => plan({ auto, halls, sales, visits }).open.map(nameOf);
-  assert.deepEqual([opens(NO_AUTO), opens({ mh: true, aq: false }), opens({ mh: false, aq: true }), opens(BOTH)], [[], ['mh-1874'], ['aq-20270114'], ['mh-1874', 'aq-20270114']]);
+  assert.deepEqual([NO_AUTO, { ...NO_AUTO, mh: true }, { ...NO_AUTO, aq: true }, { ...NO_AUTO, gc: true }, ALL].map(opens), [[], ['mh-1874'], ['aq-20270114'], ['gc-7001'], ['mh-1874', 'aq-20270114', 'gc-7001']]);
   assert.deepEqual([plan({ auto: NO_AUTO, halls, sales }).next, plan({ auto: NO_AUTO, halls, sales }).awake], [null, false], 'nor does it look, nor keep the computer awake');
 });
 
@@ -144,11 +148,45 @@ test('the page of a sale under way is left alone while somebody follows it, and 
   assert.deepEqual(at(START, { front: true }, loadedAgain({ ...tab, quiet: 'all' }, START + 20 * MIN)), [], 'loaded again, it has not said so yet');
 });
 
-test('the page of a room of Al Qaryah, which starts by itself, is loaded again five times at most', () => {
+test('the page of a room of Al Qaryah, which starts by itself, is loaded again less and less, then every half hour', () => {
   const world = evening({ sales: [aq(), LATER], visits: { ...VISITS, lists: { 'aq-20270114': [START - HOUR] } }, halls: (now) => (now < START ? [] : [hall('aq-20270114', START)]) });
   world.until(START, START + 7 * HOUR);
   const did = world.did.filter((d) => !d.includes('list'));
-  assert.deepEqual(did, ['0 open aq-20270114', '4 load aq-20270114', '10 load aq-20270114', '15 aq-20270114 empty', ...[21, 41, 71].map((m) => `${m} load aq-20270114`)]);
+  const later = [21, 41, ...Array.from({ length: 12 }, (_, i) => 71 + 30 * i)];
+  assert.deepEqual(did, ['0 open aq-20270114', '4 load aq-20270114', '10 load aq-20270114', '15 aq-20270114 empty', ...later.map((m) => `${m} load aq-20270114`)]);
+});
+
+test('the room of Gulf Cars Auction opens at the hour of its sale, though the server follows the hall by itself; the reader is told when it does not show', () => {
+  // The server says from its hour on that it follows it alone, then that somebody is there: this tab, once its room says where the hall stands.
+  const over = START + 3 * HOUR;
+  const going = (heard: boolean) => (now: number, tabs: OwnTab[]) =>
+    now < START || now >= over ? [] : [hall('gc-7001', null, null, heard && tabs.some((t) => t.loaded < now - 20 * SEC) ? null : START)];
+  const fine = evening({ sales: [gc(), LATER], halls: going(true), heard: (t, now) => (now < over ? String(now) : null) });
+  fine.until(START - 2 * HOUR, START + 5 * HOUR);
+  assert.deepEqual(fine.did, ['0 open gc-7001', '184 close gc-7001']);
+
+  // Its room asks to sign in: told, when Marhaba's, whose bids the server has all the same, would not be.
+  const away = evening({ sales: [gc(), LATER], halls: going(false), seen: () => ({ spot: 'away', front: false }) });
+  away.until(START, START + 30 * MIN);
+  assert.deepEqual(away.did, ['0 open gc-7001', '1 gc-7001 away', '5 load gc-7001', '15 load gc-7001']);
+  // It shows no car: told as well, and loaded again.
+  const empty = evening({ sales: [gc(), LATER], halls: going(false) });
+  empty.until(START, START + 45 * MIN);
+  assert.deepEqual(empty.did, ['0 open gc-7001', '4 load gc-7001', '10 load gc-7001', '15 gc-7001 empty', '20 load gc-7001', '40 load gc-7001']);
+  // The page is turned down: told, and left alone until its next sale.
+  const refused = evening({ sales: [gc(), LATER], halls: going(false), seen: () => ({ spot: 'refused', front: false }) });
+  refused.until(START, START + 2 * HOUR);
+  assert.deepEqual(refused.did, ['0 open gc-7001', '0 gc-7001 refused']);
+
+  // The reader closed its tab: no other opens, and they are told that its bids are missing. No longer once somebody is there.
+  const left = (h: HallAhead) => plan({ now: START + 10 * MIN, sales: [gc()], halls: [h], opened: { ...NOTHING_OPENED, left: { 'gc-7001': START + MIN } } });
+  assert.deepEqual([left(hall('gc-7001', null, null, START)).open, left(hall('gc-7001', null, null, START)).warn], [[], [{ house: 'gc', sale: 'gc-7001', why: 'closed' }]]);
+  assert.deepEqual([left(hall('gc-7001', null)).warn, left(hall('gc-7001', null)).resumed], [[], ['gc-7001']]);
+  // In a room the reader opened themselves, nothing: theirs is given its four minutes.
+  const theirs = new Set(['gc'] as const);
+  assert.deepEqual([3, 4].map((m) => plan({ now: START + m * MIN, sales: [gc()], halls: [hall('gc-7001', null, null, START)], theirs }).open.length), [0, 1]);
+  // The list of its cars and its calendar are the server's to read: neither opens here.
+  assert.deepEqual(plan({ now: START - 30 * MIN, auto: { ...NO_AUTO, gc: true }, sales: [gc({ cars: 0 })], visits: visitsOf(null, START) }).open, []);
 });
 
 test('two sales of Marhaba the same evening: the second has its own tab, the first is not cut', () => {
@@ -447,7 +485,7 @@ test("Al Qaryah's calendar is opened when few of its sales are known, once a day
   const never = visitsOf(null, START);
   assert.deepEqual(plan({ sales: [], visits: never }).open.map(nameOf), ['calendar']);
   assert.deepEqual(plan({ sales: [LATER], visits: never }).open, []);
-  assert.deepEqual(plan({ sales: [], visits: never, auto: { mh: true, aq: false } }).open, []);
+  assert.deepEqual(plan({ sales: [], visits: never, auto: { ...ALL, aq: false } }).open, []);
   assert.deepEqual(plan({ sales: [], visits: never, known: false }).open, [], 'the server did not answer: what it has is not known');
 });
 
@@ -473,12 +511,12 @@ test('it looks at the hour of each sale, every minute while one is under way, an
 test('the computer is kept awake from half a day before a sale to its end', () => {
   const awake = (now: number, over: Partial<Situation> = {}) => plan({ now, ...over }).awake;
   assert.deepEqual([awake(START - 13 * HOUR), awake(START - 12 * HOUR), awake(START + 3 * HOUR), awake(START + 9 * HOUR)], [false, true, true, false]);
-  assert.equal(awake(START, { auto: { mh: false, aq: true } }), false, 'only for a house whose rooms open by themselves');
+  assert.equal(awake(START, { auto: { ...ALL, mh: false } }), false, 'only for a house whose rooms open by themselves');
 });
 
 test('the panel says which room opens next, and which one waits for its sale', () => {
   const sales = [mh(), aq({ at: START + 15 * MIN }), LATER];
-  assert.deepEqual([toOpen(BOTH, sales, START - 1)?.id, toOpen(BOTH, sales, START)?.id, toOpen({ mh: true, aq: false }, sales, START), toOpen(NO_AUTO, sales, 0)], [1874, 20270114, null, null]);
+  assert.deepEqual([toOpen(ALL, sales, START - 1)?.id, toOpen(ALL, sales, START)?.id, toOpen({ ...ALL, aq: false }, sales, START), toOpen(NO_AUTO, sales, 0)], [1874, 20270114, null, null]);
   const t = tabFor(room('mh-1874'), 1, START);
   assert.deepEqual(waiting({ ...NOTHING_OPENED, tabs: [t, { ...t, tab: 2, heard: START }, tabFor({ ...room('aq-20270114'), purpose: 'list' }, 3, START)] }).map((w) => w.tab), [1]);
   assert.deepEqual(waiting({ ...NOTHING_OPENED, tabs: [t], wrong: { 'mh-1874': 'away' } }), []);
@@ -503,8 +541,12 @@ test('the notification says what to do, in the three languages', () => {
     ['Al Qaryah : voitures manquantes', 'Ouvrir le site'],
   ]);
   for (const lang of ['en', 'fr', 'ar'] as const)
-    for (const why of ['away', 'empty', 'refused', 'unknown', 'closed', 'cars'] as const) {
-      const n = noteOfWrong({ house: 'mh', why }, lang);
-      assert.ok(n.title.length <= 42 && n.message.length <= 110 && !/[{}]/.test(n.title + n.message + n.button), `${lang} ${why}: ${n.title} ${n.message}`);
-    }
+    for (const house of ['mh', 'aq', 'gc'] as const)
+      for (const why of ['away', 'empty', 'refused', 'unknown', 'closed', 'cars'] as const) {
+        const n = noteOfWrong({ house, why }, lang);
+        assert.ok(n.title.length <= 42 && n.message.length <= 110 && !/[{}]/.test(n.title + n.message + n.button), `${lang} ${house} ${why}: ${n.title} ${n.message}`);
+      }
+  // Marhaba's and Al Qaryah's hall is no longer followed; the server still follows Gulf Cars Auction's, without its bids.
+  const closed = (['mh', 'aq', 'gc'] as const).map((house) => noteOfWrong({ house, why: 'closed' }, 'fr').message);
+  assert.deepEqual([closed[0] === closed[1], closed[0] === closed[2], /enchères/.test(closed[2]!)], [true, false, true]);
 });

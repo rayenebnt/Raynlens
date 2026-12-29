@@ -1,6 +1,6 @@
 /// <reference types="chrome" />
 // The extension's service worker. It opens the side panel from the toolbar button, hands the content script the compact
-// data of the lots (Emirates Auction's, Marhaba's and Al Wataneya's), and marks the toolbar button with the open lot's
+// data of the lots (Emirates Auction's, Marhaba's, Al Wataneya's and Gulf Cars Auction's), and marks the toolbar button with the open lot's
 // verdict. The data come from the Raynlens server when the extension was built for one (RAYNLENS_SERVER), its last ones for
 // a day while it does not answer (lib/late.ts); without a server, from those the extension carries. On the pages of Al
 // Qaryah, PLC Auction and Copart, the server is sent the facts of the cars they show, and says what they are worth (aq-store.ts,
@@ -12,14 +12,15 @@
 // Qaryah, PLC Auction and Copart it is sent, with their photos (Al Qaryah's by their address; the others' as small copies,
 // photos.ts). In a house's live room, it is told which car is on the block, its photo, the highest bid on it, whether the
 // hall's light is green, the next ones, the sale's pauses, its end and the number of the room, for its site to follow the hall and
-// lead there (hall.ts); in Copart's live sales online, the same of each of their lanes (cp-live.ts). On Marhaba's lists of cars and on the
+// lead there (hall.ts); in Copart's live sales online, the same of each of their lanes (cp-live.ts); in Gulf Cars Auction's room, which
+// it shows to who has an account there, the same but the photo, the cars by their places in the sale. On Marhaba's lists of cars and on the
 // pages of its sales, those that show everyone the same, it is told the numbers of the cars and of the sales they show: it reads that
 // house by itself, says which of them the site has, and reads at once those that are new (mh.ts); not on the page of one car, nor on
 // what is the reader's own there. On Al Qaryah's calendar, it is sent the sales it announces, their day and their yard, for its site to
 // show them before it has any of their cars, and on its lists of cars the number of each sale's live room, with its day (aq-days.ts). On
 // dubizzle and YallaMotor, it is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with
 // them; once the reader asks for those missing in one click, the pages open one after the other in tabs of their own (gatherer.ts).
-// And once they ask for it, the live rooms of Marhaba and Al Qaryah open by themselves as their sales start (opener.ts).
+// And once they ask for it, the live rooms of Marhaba, Al Qaryah and Gulf Cars Auction open by themselves as their sales start (opener.ts).
 //
 // Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor the cars they follow, nor anything
 // a site's page says of them.
@@ -30,6 +31,7 @@ import { AW_PAGES } from './aw';
 import { AQ_PAGES, isAqUrl } from './aq';
 import { isPlUrl, PL_PAGES } from './pl';
 import { CP_PAGES, isCpUrl } from './cp';
+import { GC_PAGES } from './gc';
 import { AD_PAGES, type AdSeen, type AdsTaken } from './ads';
 import * as aqStore from './aq-store';
 import * as plStore from './pl-store';
@@ -63,7 +65,7 @@ startOpener();
 
 chrome.runtime.onInstalled.addListener(() => {
   // The pages already open are read now, without a reload: the auction houses', those of dubizzle and YallaMotor, and Raynlens's.
-  void runOn([EA_PAGES, ...MH_PAGES, ...AW_PAGES, ...AQ_PAGES, ...PL_PAGES, ...CP_PAGES], 'content.js');
+  void runOn([EA_PAGES, ...MH_PAGES, ...AW_PAGES, ...AQ_PAGES, ...PL_PAGES, ...CP_PAGES, ...GC_PAGES], 'content.js');
   // Copart's live sales stand in a frame of its page.
   void runOn(CP_PAGES, 'cp-live.js', true);
   void runOn(AD_PAGES, 'ads-page.js');

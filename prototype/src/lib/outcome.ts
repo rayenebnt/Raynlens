@@ -1,14 +1,15 @@
 // What became of a car once its turn in the hall, its lot or its bids are over: sold, or not. No house publishes its results, but
 // what each lets everyone see tells them all the same, at once for some cars, some days later for others:
 //
-//   - the light of its hall (Marhaba, Al Qaryah): green at the end, the highest bid wins the car;
+//   - the light of its hall (Marhaba, Al Qaryah, Gulf Cars Auction): green at the end, the highest bid wins the car;
 //   - Copart says beside each car whether its seller has a minimum: with none, the highest bid wins it;
 //   - nobody bid on it: it was not sold;
 //   - it is for sale again: in a later sale of its hall, or on Emirates Auction under another number, a day or so after its close;
 //   - it left the list of its sale before its turn (Gulf Cars Auction): its house withdrew it;
 //   - Marhaba takes the cars sold off its lists, most of them within hours, and goes on showing the others there;
 //   - Gulf Cars Auction takes every car off its site with its turn, and offers again, minutes after the sale, those it did not sell there.
-//     Some of these leave in the next days, sold after all.
+//     Some of these leave in the next days, sold after all. Its room, open to its own bidders alone, says at once which ones are sold: they have
+//     the green light then, whatever it was before (../extension/gc-room.ts).
 //
 // Until one of these comes, the seller has yet to accept the last bid, and that is what is said. What follows from the way a house
 // does, and not from what it shows of that very car, is said as probable.
@@ -34,8 +35,11 @@ interface Shown {
 export const isUnbid = (house: House, { bid, start, green }: Shown): boolean =>
   bid === null || isOpening(house, bid, start) || (house === 'aq' && start !== null && bid <= start && !green);
 
-/** The bids of its hall can be seen. Gulf Cars Auction shows them to its own bidders alone: a car of its hall without one says nothing. */
-export const tellsBids = (house: House): boolean => house !== 'gc';
+/** The bids on a car of its hall were seen, or can be. Gulf Cars Auction shows them, with its light, in its room alone, to its own bidders: without
+ *  that light, nobody was there, and no bid says nothing. */
+export const tellsBids = (house: House, green: boolean | null): boolean => house !== 'gc' || green !== null;
+/** Nobody has bid on it there, and that is known: not only that none was seen. */
+export const hasNoBid = (house: House, { bid, start, green }: Shown): boolean => isOpening(house, bid, start) || (house === 'gc' && bid === null && green !== null);
 
 /** Where the bids cannot be seen, a sale that has not begun has one of these numbers on its block: past them, it began before the site knew of it. */
 const FIRST_RUNS = 5;
@@ -44,7 +48,7 @@ const FIRST_RUNS = 5;
  *  may be for an hour. Where the bids cannot be seen, its place in the order is all that tells it. `others`: the other cars that go to that block;
  *  one of them came up before it, or has a smaller run number, when the sale goes on. */
 export function isFirstUp(house: House, run: number, shown: Shown, others: Iterable<{ run: number | null; up?: string | number | null }>): boolean {
-  if (tellsBids(house) ? !isUnbid(house, shown) : run > FIRST_RUNS) return false;
+  if (tellsBids(house, shown.green) ? !isUnbid(house, shown) : run > FIRST_RUNS) return false;
   for (const o of others) if (o.up || (o.run !== null && o.run < run)) return false;
   return true;
 }
@@ -124,7 +128,8 @@ export function outcomeOf(e: Ended, now: number): Result | null {
     if (e.green) return { is: 'sold', why: 'pure' };
     return e.green === false && now - e.over < DECIDES_MS ? { is: 'waiting', why: 'seller' } : null;
   }
-  if (e.green) return { is: 'sold', why: 'light' };
+  // Gulf Cars Auction's light is green from the start for a car without a minimum: it takes a bid too.
+  if (e.green && !(e.none && e.house === 'gc')) return { is: 'sold', why: 'light' };
   if (e.none) return { is: 'unsold', why: 'noBid' };
   const since = now - e.over;
   switch (e.house) {
@@ -143,7 +148,8 @@ export function outcomeOf(e: Ended, now: number): Result | null {
     case 'gc':
       if (e.kept) return { is: 'unsold', why: 'kept' };
       if (e.left) return { is: 'likely', why: 'left' };
-      return e.back ? { is: 'unlikely', why: 'back' } : null;
+      if (e.back) return { is: 'unlikely', why: 'back' };
+      return e.bid && since < KEPT_MS ? { is: 'waiting', why: 'seller' } : null;
     default:
       return null;
   }

@@ -1,4 +1,4 @@
-// The reminder of the sales in the hall: as a sale of Marhaba or Al Qaryah starts, the browser shows a notification, one
+// The reminder of the sales in the hall: as a sale of Marhaba, Al Qaryah or Gulf Cars Auction starts, the browser shows a notification, one
 // click from the live room. Someone of the team who then has that room open lets everyone follow the hall on the Raynlens site,
 // second by second (hall.ts, dev.ts). Here, without the browser: which sale to tell now, when to look again, and the words. The rest is the
 // worker's (reminder.ts).
@@ -11,7 +11,9 @@ import { filler, frenchText, LOCALE, type Lang, type Vars } from '../lib/lang.ts
 import { isStraight } from './way.ts';
 
 /** The houses that sell in the hall. */
-export type HallHouse = 'mh' | 'aq';
+export const HALL_HOUSES = ['mh', 'aq', 'gc'] as const;
+export type HallHouse = (typeof HALL_HOUSES)[number];
+export const isHallHouse = (house: unknown): house is HallHouse => (HALL_HOUSES as readonly unknown[]).includes(house);
 
 /** A sale in the hall to come or under way (times in ms). */
 export interface HallSaleAhead {
@@ -22,7 +24,7 @@ export interface HallSaleAhead {
   endsAt: number | null;
   branch: string | null;
   cars: number;
-  /** Of Al Qaryah's, the number of its live room, once it is known (way.ts). */
+  /** Of Al Qaryah's, the number of its live room, once it is known (way.ts); of Gulf Cars Auction's, the sale's own, always. */
   room?: string;
 }
 
@@ -34,7 +36,7 @@ export function salesOf(list: unknown): HallSaleAhead[] {
     .flatMap((s: Record<string, unknown> | null): HallSaleAhead[] => {
       const at = Date.parse(String(s?.at));
       const endsAt = Date.parse(String(s?.endsAt));
-      if (!s || (s.house !== 'mh' && s.house !== 'aq') || !Number.isSafeInteger(s.id) || Number.isNaN(at)) return [];
+      if (!s || !isHallHouse(s.house) || !Number.isSafeInteger(s.id) || Number.isNaN(at)) return [];
       return [
         {
           house: s.house,
@@ -43,7 +45,7 @@ export function salesOf(list: unknown): HallSaleAhead[] {
           endsAt: endsAt > at ? endsAt : null,
           branch: typeof s.branch === 'string' ? s.branch.slice(0, 60) : null,
           cars: Number.isSafeInteger(s.cars) && (s.cars as number) > 0 ? (s.cars as number) : 0,
-          ...(typeof s.room === 'string' && /^[0-9a-f]{24}$/.test(s.room) ? { room: s.room } : {}),
+          ...(s.house === 'gc' ? { room: String(s.id) } : typeof s.room === 'string' && /^[0-9a-f]{24}$/.test(s.room) ? { room: s.room } : {}),
         },
       ];
     })

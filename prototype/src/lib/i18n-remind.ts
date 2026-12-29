@@ -7,6 +7,7 @@ export const EN_RM = {
   // the houses that sell in the hall, and their halls
   'h.mhShort': 'Marhaba',
   'h.aqShort': 'Al Qaryah',
+  'h.gcShort': 'Gulf Cars',
   'h.sajaa': 'Al Sajaa (Sharjah)',
   'h.ind2': 'Industrial Area 2 (Sharjah)',
   'h.haraj': 'Souq Al Haraj (Sharjah)',
@@ -34,12 +35,13 @@ export const EN_RM = {
   'op.see': 'See the tab',
   'op.closedT': '{house}: live room closed',
   'op.closed': 'Its tab was closed: Raynlens no longer follows this sale.',
+  'op.closedGc': 'Its tab was closed: Raynlens still follows this sale, but without the bids.',
   'op.reopen': 'Open it again',
   'op.carsT': '{house}: cars missing',
   'op.cars': 'Raynlens has none of the cars of this sale. Open their list on the site.',
   // the side panel
   'rm.t': 'Hall sale reminder',
-  'rm.d': 'A notification as each Marhaba or Al Qaryah hall sale starts.',
+  'rm.d': 'A notification as each Marhaba, Al Qaryah or Gulf Cars hall sale starts.',
   'rm.next': 'Next: {house}, {when} (UAE time)',
   'rm.none': 'No hall sale announced for now.',
   'rm.sample': 'See an example',

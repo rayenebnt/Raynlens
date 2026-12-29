@@ -185,6 +185,16 @@ test('the server follows a hall by itself, by the page of its house: the cars ar
   assert.deepEqual(me.see(alone(15)), { ...none, tell: [['mh-20', 5]], stay: ['mh-20'] });
 });
 
+test('the hall of Gulf Cars Auction, which the server follows by itself from its hour on: nothing is told until it knows where it stands', () => {
+  const me = reader('gc-20');
+  const at = (on: number, over: Partial<Said> = {}) => said(on, { house: 'gc', sale: 7001, alone: iso(T0), ...over });
+  const first = at(1, { soon: [], left: Array.from({ length: 40 }, (_, i) => i + 1) });
+  assert.deepEqual([hallsOf(first)[0]!.sale, hallsOf(first)[0]!.alone], ['gc-7001', T0]);
+  for (let i = 0; i < 10; i++) assert.deepEqual(me.see(first), none, 'nor that nobody is there');
+  assert.deepEqual(me.see(at(15)), { ...none, tell: [['gc-20', 5]], stay: ['gc-20'] });
+  assert.deepEqual(me.see(at(19)), { ...none, last: [['gc-20', 1]], stay: ['gc-20'] });
+});
+
 test('asked again a minute later while a sale is under way, sooner once a car is near, else as the next sale starts, or in a quarter of an hour', () => {
   const later = (halls: HallAhead[], next: number | null, near = false) => (nextLookAt({ halls, next }, near, T0) - T0) / MIN;
   assert.equal(later(hallsOf(said(1)), T0 + 5 * MIN), 1);

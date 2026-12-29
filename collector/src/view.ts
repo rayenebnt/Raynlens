@@ -1371,6 +1371,23 @@ export const NO_FEE = 'No buyer fee published (to be confirmed with the house)';
 /** A refundable deposit of 4,000 AED to bid online, up to 100,000 AED. */
 export const GC_DEPOSIT = { percent: 0, min: 4000, max: 4000 };
 
+/** A car of Gulf Cars Auction's own facts, as the site shows them, and what the damage it is declared with needs; null when it is not a car. */
+export function gcFacts(c: GcKept) {
+  const { make, model, title, body, isOne } = called(c);
+  if (!isOne) return null;
+  const declared = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { noKey: c.keys === false });
+  return {
+    make,
+    model,
+    year: c.year,
+    body,
+    title,
+    km: c.odometer === null ? null : Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer),
+    flags: [...hitFlags(c.damage ?? [], declared, true), ...(c.wrong ? ['wrong_odometer'] : [])],
+    declared,
+  };
+}
+
 /**
  * A car of Gulf Cars Auction, valued as Marhaba's are; null when it is not a car. Its price is its starting price, and its end the start of
  * its sale. The damage it is declared with gives its repairs, with what inspected cars of its age need besides.
@@ -1379,12 +1396,10 @@ export const GC_DEPOSIT = { percent: 0, min: 4000, max: 4000 };
  * ones, which sell for less, as Al Qaryah's are, and not shown as such (their `specs` stay unknown).
  */
 export function gcLotView(c: GcKept, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date(), passes: HallPass[] = []): Omit<SnapshotLot, 'photo'> | null {
-  const { make, model, title, body, isOne } = called(c);
-  if (!isOne) return null;
-  const km = c.odometer === null ? null : Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer);
-  const declared = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { noKey: c.keys === false });
+  const facts = gcFacts(c);
+  if (!facts) return null;
+  const { make, model, title, body, km, flags, declared } = facts;
   const { heavy } = declared;
-  const flags = [...hitFlags(c.damage ?? [], declared, true), ...(c.wrong ? ['wrong_odometer'] : [])];
   const value = resaleValue(
     { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: c.unit === 'mi' ? 'imported' : null, title, flags, notes: [], defects: heavy, risks: declared.repairs.risks },
     index,
@@ -1450,7 +1465,7 @@ export function gcLotView(c: GcKept, index: ListingIndex, book: RepairBook = NO_
 }
 
 /** What its house did since with a car of Gulf Cars Auction that had its turn (gulf.ts readOffered). */
-function gcSince(c: GcKept): Pick<HallSale, 'left' | 'kept' | 'back'> {
+export function gcSince(c: GcKept): Pick<HallSale, 'left' | 'kept' | 'back'> {
   if (isKept(c)) return { kept: true };
   // One never offered again left with its turn.
   if (c.leftAt) return { left: c.listedAt ? c.leftAt : c.goneAt! };

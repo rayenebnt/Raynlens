@@ -85,7 +85,7 @@ const engine = config.collect
         closes: () => feed.refresh(),
         awBid: () => feed.awBid(),
         gulf: () => feed.refresh(),
-        // The cars its sale under way still has to come: nobody of the team is ever in its hall.
+        // The cars its sale under way still has to come: its hall is followed by them, and its bids by the page of its room somebody has open.
         gulfHall: (hall) => halls.gulf(hall),
       },
       log,

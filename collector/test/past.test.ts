@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { AqCar } from '../src/alqaryah.ts';
 import type { MhCar, MhSale } from '../src/marhaba.ts';
 import { backForSale, hallResults, indexRecent, pastSales, resultOf, type LotToMatch } from '../src/recent.ts';
-import type { AqKept, HallCar, LotRow, MhRun, MhShownCar, Store } from '../src/store.ts';
+import type { AqKept, GcKept, HallCar, LotRow, MhRun, MhShownCar, Store } from '../src/store.ts';
 import { mhAtSales } from '../src/view.ts';
 
 const HOUR = 3_600_000;
@@ -171,13 +171,14 @@ const aqCar = (lot: number, o: Partial<AqKept> = {}): AqKept => ({
   ...o,
 });
 /** A store of those cars, and of what was seen of them. */
-const storeOf = (o: { mh?: MhShownCar[]; aq?: AqKept[]; seen?: HallCar[]; aqSeen?: HallCar[]; runs?: [number, MhRun[]][]; aqRuns?: [number, { at: string; start: number | null }[]][]; sales?: ReturnType<typeof mhSale>[] }) => ({
+const storeOf = (o: { mh?: MhShownCar[]; aq?: AqKept[]; gc?: GcKept[]; seen?: HallCar[]; aqSeen?: HallCar[]; gcSeen?: HallCar[]; runs?: [number, MhRun[]][]; aqRuns?: [number, { at: string; start: number | null }[]][]; sales?: ReturnType<typeof mhSale>[] }) => ({
   mhShownCars: () => o.mh ?? [],
   mhSales: () => o.sales ?? [mhSale()],
   mhRuns: () => new Map(o.runs ?? []),
   aqShownCars: () => o.aq ?? [],
   aqRuns: () => new Map(o.aqRuns ?? []),
-  hallCars: (house: string) => (house === 'mh' ? (o.seen ?? []) : (o.aqSeen ?? [])),
+  gcShownCars: () => o.gc ?? [],
+  hallCars: (house: string) => (house === 'mh' ? o.seen : house === 'gc' ? o.gcSeen : o.aqSeen) ?? [],
   hallEnds: () => new Map<number, string>(),
 });
 
@@ -275,4 +276,75 @@ test('the cars seen in the halls, each at the last turn whose bids were seen, so
   const r = pastSales(patrol({ house: 'mh', make: 'Nissan', model: 'Altima', year: 2020, km: 80_000, specs: 'us', accident: true }), index, now);
   assert.deepEqual([r?.all, r?.sold, r?.unsold, r?.low, r?.high, r?.same.length], [7, 3, 3, 12_000, 16_000, 5]);
   assert.equal(pastSales(patrol({ id: 1, house: 'mh', make: 'Nissan', model: 'Altima', year: 2020, km: 80_450, specs: 'us', accident: true }), index, now)?.all, 6, 'not the car itself');
+});
+
+/** A car of Gulf Cars Auction, whose turn in the hall is over. */
+const gcCar = (n: number, o: Partial<GcKept> = {}): GcKept => ({
+  id: 7_100_000 + n,
+  lot: `TEST${String(n).padStart(7, '0')}`,
+  year: 2020,
+  make: 'NISSAN',
+  model: 'ALTIMA',
+  odometer: 60_000 + n,
+  unit: 'km',
+  wrong: false,
+  body: 'Sedan',
+  color: null,
+  fuel: null,
+  gearbox: null,
+  keys: true,
+  damage: ['Front End'],
+  state: ['Run & Drive'],
+  run: n,
+  start: 9_000,
+  photo: null,
+  photos: 0,
+  sale: { id: 7001, startsAt: START, branch: null, total: 40, off: false } as GcKept['sale'],
+  before: [],
+  changedAt: at(-10),
+  goneAt: at(1.05),
+  withdrawn: false,
+  listedAt: null,
+  leftAt: null,
+  ...o,
+});
+
+test('the cars of Gulf Cars Auction somebody saw in its room are results too: sold there, or as its list tells after the sale; the others say nothing', () => {
+  const seen = (n: number, o: Partial<HallCar> = {}, sale = 7001) => ({ ...turn(7_100_000 + n, { green: false, ...o }), sale });
+  const store = storeOf({
+    gc: [
+      gcCar(1), // the room said it was sold
+      gcCar(2), // no word of a sale, and it is no longer offered since
+      gcCar(3, { listedAt: at(3) }), // offered again
+      gcCar(4), // nobody bid, though its light was green from the start
+      gcCar(5), // nobody was in the room
+      gcCar(6, { goneAt: null }), // still to come
+      gcCar(7, { withdrawn: true }),
+      gcCar(8, { sale: { id: 7002, startsAt: at(72), branch: null, total: 40, off: false } as GcKept['sale'], goneAt: null, start: 8_000, before: [{ sale: 7001, at: START, start: 9_000 }] }), // back in a later sale
+      gcCar(9, { damage: ['Burn'] }), // no running car
+    ].map((c) => (c.id === 7_100_002 ? { ...c, leftAt: at(6) } : c)),
+    gcSeen: [
+      seen(1, { bid: 12_000, green: true, greenBid: 12_000 }),
+      seen(2, { bid: 13_000 }),
+      seen(3, { bid: 14_000 }),
+      seen(4, { green: true }),
+      seen(5, { green: null }),
+      seen(6, { bid: 9_500, done: null }),
+      seen(7),
+      seen(8, { bid: 8_500 }),
+      seen(9, { bid: 9_000, green: true }),
+    ],
+  });
+  const results = hallResults(store, on(24)).map(({ r }) => [`${r.house}-${r.id - 7_100_000}`, r.price, r.start, r.is]);
+  assert.deepEqual(results, [
+    ['gc-1', 12_000, undefined, 'sold'],
+    ['gc-2', 13_000, undefined, 'likely'],
+    ['gc-3', 14_000, undefined, 'unlikely'],
+    ['gc-4', null, 9_000, 'unsold'],
+    ['gc-8', 8_500, undefined, 'unsold'],
+  ]);
+  // Beside a car like them.
+  const index = indexRecent([], [], on(24), { halls: hallResults(store, on(24)) });
+  const r = pastSales(patrol({ id: 7_100_020, house: 'gc', make: 'Nissan', model: 'Altima', year: 2020, km: 61_500, specs: null, accident: true }), index, on(24));
+  assert.deepEqual([r?.all, r?.sold, r?.unsold, r?.low, r?.high], [5, 2, 3, 12_000, 13_000]);
 });

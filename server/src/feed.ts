@@ -42,7 +42,7 @@ export type Change =
 
 /** A sale in the hall to come or under way (times in UTC). */
 export interface HallSaleAhead {
-  house: 'mh' | 'aq';
+  house: 'mh' | 'aq' | 'gc';
   id: number;
   at: string;
   /** The end its house announces, if any. */
@@ -418,12 +418,15 @@ export function createFeed(
       const at = Date.parse(now());
       const mh = hallSalesOf(store.mhSales(), this.hallCars('mh'), store.lastMhPullAt(), at);
       const aq = aqSalesOf(this.hallCars('aq'), store.lastAqSeenAt(), at, store.aqDays(dubaiDay(new Date(at))));
-      const ends = { mh: store.hallEnds('mh'), aq: store.hallEnds('aq') };
-      return (['mh', 'aq'] as const)
-        .flatMap((house) =>
-          ((house === 'mh' ? mh : aq)?.sales ?? []).map(({ id, at, endsAt, branch, cars, shown }) => ({ house, id, at, endsAt, branch, cars: cars ?? shown })),
-        )
-        .filter((s) => hallOverAt({ at: s.at, endsAt: s.endsAt, over: ends[s.house].get(s.id) }) > at)
+      const gc = gcSalesOf(store, this.hallCars('gc'), at);
+      return Object.entries({ mh, aq, gc })
+        .flatMap(([key, said]) => {
+          const house = key as HallSaleAhead['house'];
+          const ends = store.hallEnds(house);
+          return (said?.sales ?? [])
+            .filter((s) => hallOverAt({ at: s.at, endsAt: s.endsAt, over: ends.get(s.id) }) > at)
+            .map(({ id, at, endsAt, branch, cars, shown }) => ({ house, id, at, endsAt, branch, cars: cars ?? shown }));
+        })
         .sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
     },
 

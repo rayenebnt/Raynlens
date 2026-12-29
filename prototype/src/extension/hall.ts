@@ -6,7 +6,11 @@
 // the numbers of the cars the room lists after it, that the sale is paused, until when, and that it is over (endTeller); and the
 // number of the room, which is in the address of its page and the same for everyone. Never who bids, nor the visitor's own bids,
 // nor anything else of the visitor. With none of these browsers in a room of Marhaba, the server follows it by its house's own
-// page, some seconds late (collector/src/mhrooms.ts); a room of Al Qaryah is followed by them alone.
+// page, some seconds late (collector/src/mhrooms.ts), and Gulf Cars Auction's by the list of its cars to come, without their bids
+// (collector/src/gulf.ts); a room of Al Qaryah is followed by them alone.
+//
+// The room of Gulf Cars Auction gives its cars by their places in the sale: these are told in place of their numbers, with the number of
+// the sale as that of the room (gc.ts gcSaleOf), and the server finds the cars by them.
 
 import type { Room } from './room.ts';
 
@@ -32,7 +36,7 @@ export interface HallBlock {
    *  green already as the page opened. */
   green: boolean | null;
   greenBid: number | null;
-  /** The cars to come after it, by their numbers at the house, in the room's order; `whole`: as many as the room counts. */
+  /** The cars to come after it, by their numbers at the house (Room.next), in the room's order; `whole`: as many as the room counts. */
   next: number[];
   whole: boolean;
   /** The sale is paused: for the prayer or not, for how long still (ms; null when the room does not say), and since how long

@@ -31,6 +31,7 @@ import { AW_CARS } from '../aw';
 import { AQ_CALENDAR, AQ_CARS, aqPageOf, isAqKey } from '../aq';
 import { isPlKey, PL_CARS } from '../pl';
 import { CP_CARS, cpListOf, cpListsOf, isCpJoin, isCpKey } from '../cp';
+import { GC_CARS } from '../gc';
 import { CP_LISTS_KEY } from '../cp-store';
 import { carPageOf } from '../site';
 import { writeState } from '../state';
@@ -417,7 +418,7 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
   return (
     <>
       {board}
-      {p.kind === 'list' ? <ListView here={here} lots={p.lots} onSiteNote={onIt} /> : <BestView here={here} onSiteNote={onIt} />}
+      {p.kind === 'list' && p.lots.length > 0 ? <ListView here={here} lots={p.lots} onSiteNote={onIt} /> : <BestView here={here} onSiteNote={onIt} />}
     </>
   );
 }
@@ -426,14 +427,15 @@ function View({ here, followed, onUnfollow }: { here: Here; followed: number | n
 
 /**
  * Al Wataneya: a bid read on the vehicle's page, even none, is known from now. The page gives no count of its bids: the
- * one collected holds only for the same bid. Copart: it is the best one placed online before the sale, as its page has it now.
+ * one collected holds only for the same bid. Copart: it is the best one placed online before the sale, as its page has it now. Gulf Cars
+ * Auction: the same, once it is above the starting price, which its page shows until then.
  */
 const readOn = (base: Car, c: Car, onPage: number | null | undefined): Car =>
   onPage === null || onPage === undefined
     ? c
     : c.tender
       ? { ...c, bids: onPage === base.bid ? c.bids : 0, tender: { ...c.tender, bidAt: Date.now() } }
-      : c.house === 'cp' && c.hall && c.hall.bid === null
+      : c.hall && c.hall.bid === null && (c.house === 'cp' || (c.house === 'gc' && onPage > (c.hall.start ?? Infinity)))
         ? { ...c, hall: { ...c.hall, prebid: onPage || null, prebidAt: null } }
         : c;
 
@@ -449,12 +451,12 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
     if (asked) return <PageWait key={id} house={asked} />;
     return (
       <>
-        <Unknown />
+        {here.house === 'gc' ? <HouseNote house="gc">{t('gc.unknown')}</HouseNote> : <Unknown />}
         <BestView here={here} />
       </>
     );
   }
-  // A car of a live sale (Marhaba, Al Qaryah, Copart): its bid in the hall once one was seen; before the sale, the starting price
+  // A car of a live sale (Marhaba, Al Qaryah, Copart, Gulf Cars Auction): its bid in the hall once one was seen; before the sale, the starting price
   // on its page or the online pre-bid.
   const price = base.hall ? (base.hall.bid ?? Math.max(bid ?? base.hall.start ?? 0, base.hall.prebid ?? 0)) : (bid ?? base.bid);
   const car = readOn(base, carAt(base, price, bids ?? base.bids), bid);
@@ -893,7 +895,9 @@ function BestView({ here, onSiteNote }: { here: Here; onSiteNote?: ReactNode }) 
     .slice(0, 12);
   return (
     <>
+      {here.page?.kind === 'list' && house === 'gc' && <HouseNote house={house}>{t('gc.listNone')}</HouseNote>}
       {pick ? <HouseNote house={house}>{t('cp.join')}</HouseNote> : inTurn(house) && <SaleEntry house={house} />}
+      {house === 'gc' && !ALL_CARS.some((c) => c.house === house && c.endsAt > now) && <p className="xp-sub">{t('cal.gcUsual')}</p>}
       {onSiteNote}
       {house === 'aq' && <AqWays here={here} />}
       <section className="xp-sec" aria-labelledby="best-title">
@@ -974,6 +978,9 @@ function OffSite({ here }: { here: Here }) {
       </button>
       <button type="button" className="btn" onClick={() => here.open(CP_CARS)}>
         {t('cp.go')}
+      </button>
+      <button type="button" className="btn" onClick={() => here.open(GC_CARS)}>
+        {t('gc.go')}
       </button>
     </section>
   );

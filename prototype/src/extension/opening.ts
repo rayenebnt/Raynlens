@@ -1,5 +1,5 @@
-// The automatic opening of the live rooms, for the team (dev.ts): as a sale of Marhaba or Al Qaryah starts, this browser opens its live
-// room by itself, in a tab aside, and the Raynlens site follows the hall with nobody at the computer (hall.ts). Al Qaryah takes a page
+// The automatic opening of the live rooms, for the team (dev.ts): as a sale of Marhaba, Al Qaryah or Gulf Cars Auction starts, this browser
+// opens its live room by itself, in a tab aside, and the Raynlens site follows the hall with nobody at the computer (hall.ts). Al Qaryah takes a page
 // more: the list of the cars of a sale, opened a little before it, which gives the site those cars and the number of the room, then a few
 // times while it goes on, for their order changes; and now and then its calendar, for the sales to come. The panel turns it on, house by
 // house.
@@ -9,28 +9,33 @@
 // somebody of the team has open, in whatever browser, is not opened a second time.
 //
 // The server follows Marhaba's halls by itself too, some seconds behind, once their rooms are open (server/src/halls.ts opened): a room
-// opened here follows them to the second, but nothing is wrong without it, and nothing is then told of it.
+// opened here follows them to the second, but nothing is wrong without it, and nothing is then told of it. It follows Gulf Cars Auction's as
+// well, by the list of their cars to come, but without their bids, which the room alone shows, to who is signed in there: the reader is told when
+// that one does not show.
 //
 // Here, without the browser: what to open, load again and close now, what to tell the reader, and when to look again. The rest is the
 // worker's (opener.ts).
 
 import type { Lang } from '../lib/lang.ts';
+import { gcRoomOf } from './gc.ts';
 import type { HallAhead } from './passing.ts';
-import { LOOK_MS as IDLE_MS, saleKey, underWay, wordsIn, type HallHouse, type HallSaleAhead, type Note } from './remind.ts';
+import { HALL_HOUSES, LOOK_MS as IDLE_MS, saleKey, underWay, wordsIn, type HallHouse, type HallSaleAhead, type Note } from './remind.ts';
 
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 
 /** The houses whose rooms open by themselves. */
 export type Auto = Readonly<Record<HallHouse, boolean>>;
-export const NO_AUTO: Auto = { mh: false, aq: false };
+export const NO_AUTO: Auto = { mh: false, aq: false, gc: false };
 export function autoOf(kept: unknown): Auto {
-  const { mh, aq } = (kept ?? {}) as Record<string, unknown>;
-  return { mh: mh === true, aq: aq === true };
+  const { mh, aq, gc } = (kept ?? {}) as Record<string, unknown>;
+  return { mh: mh === true, aq: aq === true, gc: gc === true };
 }
+/** Those of one house at least. */
+export const isAuto = (auto: Auto): boolean => HALL_HOUSES.some((house) => auto[house]);
 
 /** The house of a sale, by its key. */
-export const houseOf = (sale: string): HallHouse => (sale.startsWith('aq-') ? 'aq' : 'mh');
+export const houseOf = (sale: string): HallHouse => HALL_HOUSES.find((house) => sale.startsWith(`${house}-`)) ?? 'mh';
 
 /** The room of a sale ("aq-20270114"), on one of its lanes; null: the only one, or the first (way.ts). */
 export interface Room {
@@ -203,11 +208,11 @@ const UNREAD_MS = 90_000;
 /**
  * How long a room is left as it is, with nobody in it for the server, before its page is loaded again: longer and longer, by how many
  * times it was since the hall last moved there. Marhaba's page does not refresh itself: a sale that starts late, as they often do,
- * shows there only once it is loaded again.
+ * shows there only once it is loaded again. The others' do: once it stopped, the page would stay so.
  */
 function waitOf(house: HallHouse, again: number): number {
   if (house === 'mh') return (again < 5 ? 2 : again < 20 ? 3 : again < 32 ? 10 : 30) * MIN;
-  return ([4, 6, 10, 20, 30][again] ?? Infinity) * MIN;
+  return ([4, 6, 10, 20][again] ?? 30) * MIN;
 }
 /** When a page whose house asks to sign in is loaded again (ms): seldom, until the reader has been there; then a little after they came away
  *  from it, for them to have the time to fetch a password or a code elsewhere. */
@@ -264,15 +269,17 @@ const AWAKE_MS = 12 * HOUR;
 export function planOf({ now, auto, sales, known, halls, opened, seen, theirs, visits }: Situation): Plan {
   const plan: Plan = { open: [], load: [], close: [], leave: [], warn: [], fine: [], resumed: [], next: null, awake: false };
   const tabs = opened.tabs.filter((t) => seen.has(t.tab));
-  if (!auto.mh && !auto.aq && !tabs.length) return plan;
+  if (!isAuto(auto) && !tabs.length) return plan;
   const mine = sales.filter((s) => auto[s.house]);
   const rooms = tabs.filter((t) => t.purpose === 'room');
   const going = (halls ?? []).filter((h) => auto[h.house]);
-  // Those nobody is in. The server follows some by itself: a room open here is better, but nothing is wrong there.
-  const nobody = going.flatMap((h) => ((h.empty ?? h.alone) === null ? [] : [{ ...h, since: (h.empty ?? h.alone)! }]));
-  const isLost = (sale: string) => nobody.some((h) => h.sale === sale && h.empty !== null);
-  const rests = visits.refused !== null && now - visits.refused < REST_MS;
   const on = underWay(mine, now);
+  // Those nobody is in. The server follows some by itself: a room open here is better, but nothing is wrong there; except at Gulf Cars
+  // Auction, whose bids it then does not have.
+  const nobody = going.flatMap((h) => ((h.empty ?? h.alone) === null ? [] : [{ ...h, since: (h.empty ?? h.alone)! }]));
+  const misses = (h: HallAhead) => h.empty !== null || h.house === 'gc';
+  const isLost = (sale: string) => nobody.some((h) => h.sale === sale && misses(h));
+  const rests = visits.refused !== null && now - visits.refused < REST_MS;
   const busy = on.some((s) => s.house === 'aq');
   const listOf = (s: HallSaleAhead) => {
     if (s.house !== 'aq' || (s.at <= now && !on.includes(s))) return Infinity;
@@ -286,7 +293,7 @@ export function planOf({ now, auto, sales, known, halls, opened, seen, theirs, v
   };
 
   for (const h of nobody) {
-    const wrong = (why: Wrong) => (h.empty === null ? undefined : warn(h.house, h.sale, why));
+    const wrong = (why: Wrong) => (misses(h) ? warn(h.house, h.sale, why) : undefined);
     const own = rooms.find((t) => isSame(t, h));
     if (own) {
       const { spot, front } = seen.get(own.tab)!;
@@ -308,7 +315,7 @@ export function planOf({ now, auto, sales, known, halls, opened, seen, theirs, v
     const other = rooms.find((t) => t.sale === h.sale);
     if (other ? !isHeard(other, now) : theirs.has(h.house) && now - h.since < THEIRS_MS) continue;
     if (h.house === 'aq' && rests) wrong('refused');
-    else if (h.house === 'mh' || mine.find((s) => saleKey(s) === h.sale)?.room) plan.open.push({ purpose: 'room', house: h.house, sale: h.sale, lane: h.lane });
+    else if (h.house === 'mh' || gcRoomOf(h.sale) || mine.find((s) => saleKey(s) === h.sale)?.room) plan.open.push({ purpose: 'room', house: h.house, sale: h.sale, lane: h.lane });
     else if (now - h.since >= EMPTY_MS) wrong('unknown');
   }
   plan.resumed = Object.entries(opened.left).flatMap(([sale, at]) => (now - at >= GONE_MS && going.some((h) => h.sale === sale) && !nobody.some((h) => h.sale === sale) ? [sale] : []));
@@ -355,6 +362,6 @@ export function noteOfWrong({ house, why }: Pick<Warning, 'house' | 'why'>, lang
   const t = wordsIn(lang);
   const name = t(`h.${house}Short`);
   if (why === 'cars') return { title: t('op.carsT', { house: name }), message: t('op.cars'), button: t('rm.openSite') };
-  if (why === 'closed') return { title: t('op.closedT', { house: name }), message: t('op.closed'), button: t('op.reopen') };
+  if (why === 'closed') return { title: t('op.closedT', { house: name }), message: t(house === 'gc' ? 'op.closedGc' : 'op.closed'), button: t('op.reopen') };
   return { title: t('op.t', { house: name }), message: t(`op.${why}`), button: t(why === 'unknown' ? 'rm.openSite' : 'op.see') };
 }

@@ -4,7 +4,6 @@
 export const EN_GC = {
   // the house and its sales
   'h.gc': 'Gulf Cars Auction',
-  'h.gcShort': 'Gulf Cars',
   'sale.kickerGc': 'Gulf Cars Auction · In person and online',
   'sale.metaGc': 'Gulf Cars Auction · in person in the hall in Sharjah, and online · on Sundays, Tuesdays and Fridays · the cars come up one by one',
   'data.gc': "Gulf Cars' cars are read again every half hour.",
@@ -14,6 +13,10 @@ export const EN_GC = {
   'hb.bidsThere': 'The bids show on the {house} site, with your account there',
   'hb.beforeNotePast': 'The cars start moving here once the first one has had its turn.',
   'hb.off': 'Did not come up',
+  // the extension: the way to its site
+  'gc.go': 'Open Gulf Cars Auction',
+  'gc.unknown': 'No analysis yet: its sale is not announced, or it is not a car.',
+  'gc.listNone': 'None of the cars on this page is in an announced sale. Raynlens analyses them as soon as Gulf Cars gives their date.',
   'oc.why.withdrawn': '{house} took it off the sale before its turn.',
   'oc.why.back': '{house} offers it for sale again.',
   'oc.later': 'Result after the sale',

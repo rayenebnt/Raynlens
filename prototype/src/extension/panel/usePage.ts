@@ -3,7 +3,7 @@
 // its content script reads it, kept current as the reader changes tab, follows a link or the bid moves.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { carKeyOf, houseOfUrl, isArabicPage } from '../site';
+import { carKeyOf, houseOfUrl, isArabicPage, nameIn } from '../site';
 import { mhSaleIdOf } from '../mh';
 import { awObjOf } from '../aw';
 import { isAqCalendar } from '../aq';
@@ -38,12 +38,13 @@ export interface Here {
 
 const forced = Number(new URLSearchParams(location.search).get('tab')) || null;
 
-/** Al Wataneya's id of each of its vehicles in the data (its pages' ?obj=…): the car's key. */
-const awKeys = () => {
+/** What the pages of Al Wataneya (its own id, ?obj=…) and Gulf Cars Auction (the lot number) call each of their cars in the data: the
+ *  car's key. */
+const namesHeld = () => {
   const keys: Record<string, string> = {};
   for (const c of CARS) {
-    const obj = c.house === 'aw' ? awObjOf(c.url) : null;
-    if (obj) keys[obj] = c.id;
+    const name = c.house === 'aw' ? awObjOf(c.url) : c.house === 'gc' ? c.num.toUpperCase() : null;
+    if (name) keys[name] = c.id;
   }
   return keys;
 };
@@ -52,7 +53,7 @@ const awKeys = () => {
 function fromUrl(url: string, team: boolean): PageInfo {
   const site = team ? adSiteOf(url) : null;
   if (site) return { kind: 'ads', url, site, state: adPageOf(url) === 'other' ? 'none' : 'reading', doc: '', taken: 0, fresh: 0 };
-  const id = carKeyOf(url, awObjOf(url) ? awKeys() : {});
+  const id = carKeyOf(url, nameIn(url) ? namesHeld() : {});
   if (id) return { kind: 'lot', url, id, bid: null, bids: null };
   if (team && EXTENSION_SERVER && isAqCalendar(url)) return { kind: 'calendar', url, state: 'reading', sales: 0, until: null };
   const sale = mhSaleIdOf(url);

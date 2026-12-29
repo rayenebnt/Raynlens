@@ -4,7 +4,6 @@ import type { GcKey } from './i18n-gc';
 
 export const FR_GC: Record<GcKey, string> = {
   'h.gc': 'Gulf Cars Auction',
-  'h.gcShort': 'Gulf Cars',
   'sale.kickerGc': 'Gulf Cars Auction · En présentiel et en ligne',
   'sale.metaGc': 'Gulf Cars Auction · en présentiel en salle à Sharjah, et en ligne · le dimanche, le mardi et le vendredi · les voitures passent une par une',
   'data.gc': 'Voitures de Gulf Cars relues toutes les 30 minutes.',
@@ -12,6 +11,9 @@ export const FR_GC: Record<GcKey, string> = {
   'h.noStartOnly': "{house} n'en a pas fixé",
   'hb.bidsThere': "Les enchères s'affichent sur le site {house}, avec votre compte",
   'hb.beforeNotePast': 'Les voitures défileront ici dès que la première sera passée.',
+  'gc.go': 'Ouvrir Gulf Cars Auction',
+  'gc.unknown': "Pas encore d'analyse : sa vente n'est pas annoncée, ou ce n'est pas une voiture.",
+  'gc.listNone': "Aucune voiture de cette page n'est dans une vente annoncée. Raynlens les analyse dès que Gulf Cars donne leur date.",
   'hb.off': "N'est pas passée",
   'oc.why.withdrawn': "{house} l'a retirée de la vente avant son passage.",
   'oc.why.back': '{house} la propose de nouveau à la vente.',

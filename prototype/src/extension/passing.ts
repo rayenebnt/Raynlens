@@ -2,13 +2,13 @@
 // notification, as nobody watches a sale of several hundred cars for a whole day. The Raynlens server says which cars are about to
 // come up in each hall (GET /api/passing), in one answer, the same for everyone; the cars followed are looked for in it here, in the
 // browser, and told to nobody. When nothing says where their sale stands, neither somebody of the team in its live room (dev.ts) nor, at
-// Marhaba, the page the server reads by itself, no alert can come: that is told too. Here, without the browser: what to tell now, when to
+// Marhaba and Gulf Cars Auction, what the server reads by itself, no alert can come: that is told too. Here, without the browser: what to tell now, when to
 // ask again, and the words. The rest is the worker's (passer.ts).
 
 import { makeFmt } from '../lib/fmt.ts';
 import { SOON_CARS } from '../lib/hall-now.ts';
 import type { Lang } from '../lib/lang.ts';
-import { clickText, LATE_MS, LOOK_MS as IDLE_MS, wordsIn, type HallHouse } from './remind.ts';
+import { clickText, isHallHouse, LATE_MS, LOOK_MS as IDLE_MS, wordsIn, type HallHouse } from './remind.ts';
 
 /** A car about to come up, or on the block (server/src/halls.ts HallCarAhead). */
 export interface CarAhead {
@@ -66,7 +66,7 @@ export function aheadOf(answer: unknown): Ahead | null {
     next: at(next),
     halls: list(halls).flatMap((h): HallAhead[] => {
       const { house, sale } = h;
-      if ((house !== 'mh' && house !== 'aq') || !count(sale)) return [];
+      if (!isHallHouse(house) || !count(sale)) return [];
       const lane = typeof h.lane === 'string' ? h.lane.slice(0, 10) : null;
       const pause = h.pause as Record<string, unknown> | null | undefined;
       return [
