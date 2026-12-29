@@ -313,7 +313,7 @@ test('the calendar gives its sales by its data: number, day and hours, place, ho
       onCalendar(null, '2026-12-21', '17:00', { totalvehicles: 0, auction_end_time: null }),
       onCalendar(1876, '2026-12-22', '17:00', { country: 'Oman' }),
       onCalendar(1877, '2026-12-23', '17:00', { show_in_list: false, status: 0 }),
-      onCalendar(1878, '', ''),
+      onCalendar(1878, '', '', { auction_actual_date: '2026-12-24', auction_actual_time: '17:30', actual_live: 0 }),
     ),
   );
   const place = '12 Some Road, Industrial Area-2, Sharjah, UAE';
@@ -323,7 +323,7 @@ test('the calendar gives its sales by its data: number, day and hours, place, ho
     { id: null, startsAt: '2026-12-21T13:00:00.000Z', endsAt: null, place, total: null, abroad: false, note: '' },
     { id: 1876, startsAt: '2026-12-22T13:00:00.000Z', endsAt: '2026-12-22T19:30:00.000Z', place, total: 120, abroad: true, note: 'in Oman' },
     { id: 1877, startsAt: '2026-12-23T13:00:00.000Z', endsAt: '2026-12-23T19:30:00.000Z', place, total: 120, abroad: false, note: 'not shown, status 0' },
-    { id: 1878, startsAt: null, endsAt: null, place, total: 120, abroad: false, note: '' },
+    { id: 1878, startsAt: null, endsAt: null, place, total: 120, abroad: false, note: 'actual 2026-12-24 17:30' },
   ]);
   assert.ok(!JSON.stringify(all).includes('SECRET'));
   assert.equal(readCalendar('<html><body>Something else</body></html>'), null);
