@@ -2261,6 +2261,8 @@ function besideOf(cars: AqCar[]) {
     listed: (...more: AqCar[]) => all.feed.estimate(more, true),
     quiet: (ms: number) => quiet(clock, all.halls, ms),
     said: () => all.log.at(-1)!.replace('halls: the aq sale 20261218, lane b, ', ''),
+    /** How many times the site's pages were told where the halls stand. */
+    told: () => all.told.length,
     /** The server is off for so long, then starts again. */
     restart(off = 0) {
       all.halls.stop();
@@ -2356,6 +2358,34 @@ test('a lane that is over: a pause holds it for longer than a prayer, not for go
   // The pause ends, with nothing to come.
   it.go(48, 40_000, { pause: null }, since);
   assert.deepEqual(it.b().slice(0, 2), [48, true]);
+  it.stop();
+});
+
+test('a lane that is over with nobody there: the site hears it; a page opens it again with a car to come, not by an old car nor by two moves', () => {
+  const it = besideOf(twoLanes());
+  const { b, clock, go, say } = it;
+  for (const run of [46, 47]) go(run, MIN);
+  const last = go(48, 20_000);
+  it.quiet(4 * MIN + 30_000);
+  assert.deepEqual(b(), [48, true, null], 'nobody there');
+  const heard = it.told();
+  it.quiet(20_000);
+  assert.deepEqual([b(), it.told()], [[48, true, last], heard + 1]);
+
+  // A page just opened shows the car before for a moment, with the one after it; another moves twice: neither says that it goes on.
+  say(47, clock.at - 1_000, { next: [900_048] }, 'q');
+  assert.deepEqual(b(), [48, true, last]);
+  for (const run of [41, 42, 43]) say(run, clock.at - 5 * MIN, {}, 'r');
+  assert.deepEqual(b(), [48, true, last]);
+  // A page shows its last car, and one called back after it.
+  say(48, last, { next: [900_044], bidAge: 0 }, 's');
+  const again = clock.at;
+  assert.deepEqual([b(), it.said()], [[48, false, null], 'goes on after its run 48']);
+  // It is over again, five minutes later. The page that had moved twice before does so once more: that is the first time since.
+  it.quiet(5 * MIN + 10_000);
+  assert.deepEqual(b(), [48, true, again]);
+  say(44, clock.at - 4 * MIN, {}, 'r');
+  assert.deepEqual(b(), [48, true, again]);
   it.stop();
 });
 
