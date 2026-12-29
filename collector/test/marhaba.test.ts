@@ -2144,7 +2144,7 @@ test('the page of a sale to come is read whole at first, when it has more cars, 
     wholeDue(
       {
         mhSales: () => [s] as never,
-        meta: () => (last ? JSON.stringify({ 1874: { day: '2026-12-18', whole: true, out: [], ...last, at: `2026-12-18T${last.at}:00.000Z` } }) : null),
+        meta: () => (last ? JSON.stringify({ 1874: { rules: 3, day: '2026-12-18', whole: true, out: [], ...last, at: `2026-12-18T${last.at}:00.000Z` } }) : null),
       } as never,
       Date.parse(`2026-12-18T${time}:00.000Z`),
     ).map((x) => [x.more, x.before]);

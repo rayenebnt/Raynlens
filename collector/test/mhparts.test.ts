@@ -70,6 +70,7 @@ test('cars of one year and one body are told apart by their make, then by their 
   assert.equal(got.whole, false);
   assert.deepEqual(ids(got.cars), ids([...twins.filter((c) => c.car.model !== 'CAMRY' || c.run <= 24), ...others]));
   assert.ok(page.asked.includes('yearFrom=2020&yearTo=2020&bodyType=SEDAN&make=TOYOTA&model=CAMRY'));
+  assert.deepEqual(got.lacks, ['yearFrom=2020&yearTo=2020: 36 of 39']);
   assert.ok(got.pages < 40, `${got.pages} pages`);
 });
 
@@ -103,7 +104,7 @@ test('cars it shows in a way that cannot be read are not looked for without end:
 
 test('a small sale is all on its first page; one that shows none of its cars is not asked for them', async () => {
   const few = salePage(MANY.slice(0, 12));
-  assert.deepEqual(await allCars(few.first, { here: [], all: [], year: 2026 }, few.ask), { cars: few.first.cars, pages: 0, whole: true });
+  assert.deepEqual(await allCars(few.first, { here: [], all: [], year: 2026 }, few.ask), { cars: few.first.cars, pages: 0, whole: true, lacks: [] });
   const room = await allCars({ total: 90, rows: 0, cars: [] }, { here: told(MANY), all: told(MANY), year: 2026 }, few.ask);
   assert.deepEqual([room.cars.length, room.pages, room.whole], [0, 0, false]);
   assert.deepEqual(few.asked, []);

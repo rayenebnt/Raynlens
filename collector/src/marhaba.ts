@@ -836,6 +836,8 @@ export function listsDue(
 
 /** The last time all the cars of a sale were asked for on its page (mhparts.ts). */
 interface MhWhole {
+  /** The way it was read (WHOLE_RULES). */
+  rules: number;
   at: string;
   /** The day of the sale then: a number is given again to another one. */
   day: string;
@@ -849,9 +851,12 @@ interface MhWhole {
   out: number[];
 }
 const WHOLES = 'mh-wholes';
+/** Raised when the way these pages are read changes: they are read again at once. */
+const WHOLE_RULES = 3;
 const wholes = (store: Pick<Store, 'meta'>): Record<string, MhWhole> => JSON.parse(store.meta(WHOLES) ?? '{}') as Record<string, MhWhole>;
 /** That of a sale, among them, if it is still on the same day. */
-const wholeOf = (all: Record<string, MhWhole>, s: Pick<MhSale, 'id' | 'startsAt'>): MhWhole | null => (all[s.id]?.day === dayOf(s) ? all[s.id]! : null);
+const wholeOf = (all: Record<string, MhWhole>, s: Pick<MhSale, 'id' | 'startsAt'>): MhWhole | null =>
+  all[s.id]?.day === dayOf(s) && all[s.id]!.rules === WHOLE_RULES ? all[s.id]! : null;
 /** The sales of the UAE not over whose page has been asked for all their cars (they are in `runs`), the one asked last at the end. */
 function askedWhole(store: Pick<Store, 'meta'>, sales: Iterable<MhSaleKept>, now: number): { sale: MhSaleKept; toCome: boolean; last: MhWhole }[] {
   const all = wholes(store);
@@ -1213,9 +1218,9 @@ async function pullWhole(store: Store, sale: MhSaleKept, first: Shown<MhInSale> 
   const day = dayOf(sale)!;
   const from = now().getTime();
   /** Notes what that reading gave, among the others not too old. */
-  const note = (said: Omit<MhWhole, 'at' | 'day'>) => {
+  const note = (said: Omit<MhWhole, 'rules' | 'at' | 'day'>) => {
     const others = Object.entries(wholes(store)).filter(([, w]) => from - Date.parse(w.at) < NAMES_MS);
-    store.setMeta(WHOLES, JSON.stringify({ ...Object.fromEntries(others), [id]: { at: iso(), day, ...said } satisfies MhWhole }));
+    store.setMeta(WHOLES, JSON.stringify({ ...Object.fromEntries(others), [id]: { rules: WHOLE_RULES, at: iso(), day, ...said } satisfies MhWhole }));
   };
   if (!first?.cars.length) {
     const before = wholeOf(wholes(store), sale);
@@ -1267,7 +1272,8 @@ async function pullWhole(store: Store, sale: MhSaleKept, first: Shown<MhInSale> 
     `marhaba: the cars of sale ${id}, by its own page: ${cars.length} of ${first.total}, on ${got.pages} more pages (${Math.round((now().getTime() - from) / 1000)} s); ` +
       `${fresh.length} not known here, ${elsewhere.length} known elsewhere; ${left.length} have left it` +
       (doubt ? `; WARNING it lacks too many of the ${waiting.length} known here at once: they stay` : '') +
-      (unnumbered.length ? `; without a run number: ${unnumbered.length}` : ''),
+      (unnumbered.length ? `; without a run number: ${unnumbered.length}` : '') +
+      (cars.length < first.total ? `; not found: ${got.lacks.slice(0, 12).join(' // ')}` : ''),
   );
   return cars;
 }

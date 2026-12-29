@@ -58,14 +58,15 @@ export function partQuery(p: Part): string {
 /**
  * Every car of a sale whose page first shows `first`. `here`: the cars known to be in it, to make parts of a good size from the start; `all`:
  * those known at the house, for the names its filters take. `ask` reads a part, null when its page did not come.
- * `whole`: all the cars it can show were found; one that counts none says nothing.
+ * `whole`: all the cars it can show were found; one that counts none says nothing. `lacks`: in which parts some were not found, and which
+ * parts did not come, or came as something else, for the log.
  */
 export async function allCars<T extends { id: number; car: Told }>(
   first: Shown<T>,
   { here, all: house, year }: { here: ({ id: number } & Told)[]; all: Told[]; year: number },
   ask: (part: Part) => Promise<Shown<T> | null>,
   { most = PAGES_MOST, stopping = () => false }: { most?: number; stopping?: () => boolean } = {},
-): Promise<{ cars: T[]; pages: number; whole: boolean }> {
+): Promise<{ cars: T[]; pages: number; whole: boolean; lacks: string[] }> {
   const cars = new Map<number, T>();
   const known = new Map<number, Told>(here.map((c) => [c.id, c]));
   let pages = 0;
@@ -79,13 +80,17 @@ export async function allCars<T extends { id: number; car: Told }>(
   const over = () => cars.size >= first.total || pages >= most || stopping();
   const found = (p: Part) => [...cars.values()].filter((c) => isIn(c.car, p)).length;
 
-  /** A part as the page shows it. Null when it shows something else: it left one of its filters aside. */
+  const lacks: string[] = [];
+  const others: string[] = [];
+  /** A part as the page shows it. Null when it shows something else, as it left one of its filters aside: those are cars of the sale all the same. */
   const read = async (p: Part): Promise<Shown<T> | null> => {
     pages += 1;
     const got = await ask(p);
-    if (!got || !got.cars.every((c) => isIn(c.car, p))) return null;
-    keep(got.cars);
-    return got;
+    if (got) keep(got.cars);
+    const odd = got?.cars.filter((c) => !isIn(c.car, p)).length;
+    if (got && !odd) return got;
+    others.push(`${partQuery(p)}: ${got ? `${odd} of ${got.cars.length} are not of it` : 'no page'}`);
+    return null;
   };
 
   /** The names the cars of a part may have: those of the cars known in it first, then the others of the house, the commonest first. */
@@ -157,20 +162,27 @@ export async function allCars<T extends { id: number; car: Told }>(
   const missing = async (p: Part, total: number, shown?: Shown<T>): Promise<boolean> => {
     if (cars.size >= first.total || found(p) >= total) return true;
     if (over()) return false;
-    // So few are shown at once: one that is not found then is written in a way that cannot be read.
+    let sure: boolean;
     if (total <= SHOWN) {
+      // So few are shown at once: one that is not found then is written in a way that cannot be read.
       const got = shown ?? (await read(p));
-      return !!got && full(got);
-    }
-    if (p.from === p.to) {
+      sure = !!got && full(got);
+    } else if (p.from === p.to) {
       await byName(p, total, ['make', 'model']);
-      return found(p) >= total;
+      sure = found(p) >= total;
+    } else {
+      const those = yearsOf(p);
+      const half: Part = { ...p, to: Math.min(those[those.length >> 1] ?? (p.from + p.to) >> 1, p.to - 1) };
+      const rest: Part = { ...p, from: half.to + 1 };
+      const got = await read(half);
+      const left = got ? null : await read(rest);
+      // One page that does not come does not hide the other half.
+      const one = got ? await missing(half, got.total, got) : left ? await missing(half, total - left.total) : false;
+      const two = got ? await missing(rest, total - got.total) : left ? await missing(rest, left.total, left) : false;
+      return one && two;
     }
-    const those = yearsOf(p);
-    const half: Part = { ...p, to: Math.min(those[those.length >> 1] ?? (p.from + p.to) >> 1, p.to - 1) };
-    const got = await read(half);
-    const sure = !!got && (await missing(half, got.total, got));
-    return !!got && (await missing({ ...p, from: half.to + 1 }, total - got.total)) && sure;
+    if (!sure || found(p) < total) lacks.push(`${partQuery(p)}: ${found(p)} of ${total}`);
+    return sure;
   };
 
   keep(first.cars);
@@ -185,5 +197,5 @@ export async function allCars<T extends { id: number; car: Told }>(
     const undated = [...cars.values()].filter((c) => c.car.year === null).length;
     sure = !!got && (await missing(all, got.total, got)) && got.total + undated >= first.total;
   }
-  return { cars: [...cars.values()], pages, whole: first.total > 0 && (sure || cars.size >= first.total) };
+  return { cars: [...cars.values()], pages, whole: first.total > 0 && (sure || cars.size >= first.total), lacks: [...lacks, ...others] };
 }
