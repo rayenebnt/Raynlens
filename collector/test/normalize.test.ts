@@ -192,6 +192,7 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     lot('2019 Mitsubishi Pajero', 'Mitsubishi', 'Pajero'),
     lot('2016 Daihatsu Sirion', 'Daihatsu', 'Sirion'),
     lot('2015 Isuzu D-Max', 'Isuzu', 'D-Max'),
+    lot('2015 Isuzu MUX', 'Isuzu', 'MUX'),
     lot('2018 Toyota Hiace', 'Toyota', 'Hiace'),
     lot('2014 Nissan Urvan', 'Nissan', 'Urvan'),
     lot('2019 Chevrolet Silverado 2500HD', 'Chevrolet', 'Silverado'),
@@ -208,6 +209,11 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     { ...lot('2020 Toyota Tundra', 'Toyota', 'Tundra'), body: 'Crew Cab Truck' },
     { ...lot('2020 Mitsubishi', 'Mitsubishi'), body: 'Pickup Truck' },
     lot('2024 Tesla Cybertruck', 'Tesla', 'Cybertruck'),
+    // One with two rows of seats has six at most.
+    { ...lot('2020 Mitsubishi', 'Mitsubishi'), body: 'PICK-UP', seats: '5' },
+    { ...lot('2020 Example Pickup', 'Example', 'Pickup'), body: 'PICK-UP', seats: '6' },
+    { ...lot('2020 Mitsubishi', 'Mitsubishi'), body: 'PICK-UP', seats: null },
+    { ...lot('2020 Toyota', 'Toyota'), body: 'Station Wagons', seats: '7' },
   ])
     assert.equal(isCar(l), true, l.title);
   for (const l of [
@@ -219,6 +225,9 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     lot('2015 Howo 371', 'Howo', '371'),
     lot('2005 Mitsubishi Canter', 'Mitsubishi', 'Canter'),
     lot('2010 Isuzu NPR', 'Isuzu', 'NPR'),
+    lot('2010 Isuzu NHR', 'Isuzu', 'NHR'),
+    lot('2010 Isuzu FVR 34', 'Isuzu', 'FVR 34'),
+    lot('2010 Isuzu Elf', 'Isuzu', 'Elf'),
     lot('2012 Hyundai HD 65', 'Hyundai', 'HD 65'),
     lot('2002 Daihatsu Delta', 'Daihatsu', 'Delta'),
     lot('1998 Nissan Diesel MK210', 'Nissan Diesel', 'MK210'),
@@ -244,6 +253,7 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     { ...lot('2020 Ford F-650', 'Ford', 'F-650'), body: 'Truck' },
     { ...lot('2020 Ford F-350', 'Ford', 'F-350'), body: 'Heavy Truck' },
     { ...lot('2020 Isuzu', 'Isuzu'), body: 'Tow Truck' },
+    { ...lot('2020 Mitsubishi', 'Mitsubishi'), body: 'PICK-UP', seats: '7' },
     // Several things in one lot, or scrap no name tells.
     lot('12 Bicycles - Scrap no document', null, '12 Bicycles'),
     lot('7 Scrap Vehicles - Scrap no document', null, '7 Scrap Vehicles'),

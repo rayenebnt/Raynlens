@@ -399,7 +399,7 @@ const unsure = (r: ResaleValue): ResaleValue => (r.conf === null ? r : { ...r, c
 /** The lot as the site reads it, without its photo; null when it is not a car (motorbikes, buses, trucks, machines, boats). */
 export function lotView(l: LotRow, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date()): Omit<SnapshotLot, 'photo'> | null {
   const d = detailOf(l);
-  if (!isCar({ body: d?.bodyType ?? null, title: l.title, make: l.make, model: l.model })) return null;
+  if (!isCar({ body: d?.bodyType ?? null, title: l.title, make: l.make, model: l.model, seats: d?.seats })) return null;
   const report = book.reports.get(l.id);
   const car = { make: l.make, model: l.model, body: d?.bodyType ?? null, year: l.year };
   // A lot whose page links no report, or one not read yet, gets the repairs of inspected cars like it.

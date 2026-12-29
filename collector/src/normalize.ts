@@ -330,20 +330,27 @@ const PICKUP =
  *  Truck" is none. */
 const SAID_TRUCK = /^\s*(?:(?:light|pick[ -]?up|crew|double|extended|king|super|quad|single|regular|cab|duty)[\s/-]+)*trucks?\s*$/i;
 
-/** What a car goes by: its body as its house says it, once known, its title, its make and its model. */
+/** What a car goes by: its body as its house says it, once known, its title, its make and its model; and how many seats it has, when it says so. */
 interface Called {
   body: string | null;
   title: string;
   make: string | null;
   model: string | null;
+  seats?: string | null;
 }
 
 /** The body of a car as the site says it: that of a pick-up its house calls a truck is a pick-up's. */
 export const bodyOf = ({ body, title, make, model }: Called): string | null =>
   body && SAID_TRUCK.test(body) && (/pick/i.test(body) || PICKUP.test([make, model, title].filter(Boolean).join(' '))) ? 'Pickup' : body;
 
-/** A Mercedes named by four figures is a truck (an 1844); a Peugeot is not (a 3008). */
-const isTruck = (make: string | null, model: string | null) => /^\s*mercedes/i.test(make ?? '') && /^\s*\d{4}\b/.test(model ?? '');
+/**
+ * A Mercedes named by four figures is a truck (an 1844); a Peugeot is not (a 3008). So is an Isuzu named by such letters as NHR or FVR. A "pick-up"
+ * of seven seats is a small truck with two rows of seats, whether its house says its model or not: no pick-up has more than six.
+ */
+const isTruck = ({ body, make, model, seats }: Called) =>
+  (/^\s*mercedes/i.test(make ?? '') && /^\s*\d{4}\b/.test(model ?? '')) ||
+  (/^\s*isuzu/i.test(make ?? '') && /^\s*(?:[efgn][a-z][rsz]|elf|forward|giga)\b/i.test(model ?? '')) ||
+  (/pick/i.test(body ?? '') && Number.parseInt(seats ?? '', 10) > 6);
 
 /**
  * Several things sold as one lot ("12 Bicycles", "7 Scrap Vehicles", "3 Engines"), or scrap no name tells ("Scrap - Scrap no
@@ -356,7 +363,7 @@ export const isCar = (l: Called) =>
   !NO_ONE_CAR.test(l.title) &&
   ![bodyOf(l), l.title, l.model].some((x) => x && NOT_A_CAR.test(x)) &&
   !(l.make && (NOT_A_CAR.test(l.make) || NOT_A_CAR_MAKE.test(l.make.trim()))) &&
-  !isTruck(l.make, l.model);
+  !isTruck(l);
 
 /** The emirate of a yard, from its name. */
 export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' | 'rak' | 'fujairah';

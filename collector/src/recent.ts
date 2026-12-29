@@ -199,7 +199,7 @@ export function resultOf(l: LotRow, now = new Date(), again = false): AuctionRes
   if (l.status !== 'closed' || (l.bids > 0 && l.final_price === null) || l.year === null || !l.ends_at) return null;
   if (!followedToEnd(l)) return null;
   const d = detailOf(l);
-  if (!isCar({ body: d?.bodyType ?? null, title: l.title, make: l.make, model: l.model })) return null;
+  if (!isCar({ body: d?.bodyType ?? null, title: l.title, make: l.make, model: l.model, seats: d?.seats })) return null;
   const flags = JSON.parse(l.flags) as string[];
   const notes = d?.notes ?? [];
   if (notComparable({ make: l.make, model: l.model, year: l.year, km: l.odometer_km, specs: null, title: l.title, flags, notes, defects: d?.defects ?? [] })) return null;
