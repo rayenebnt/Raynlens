@@ -545,7 +545,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     mhCardsAt = Date.now();
     const calendar = onCalendar();
     const cards = readCards(html);
-    /** Of both; the calendar's word for the one they both have: it is the first to say that a sale is put back. */
+    /** Of both; for one they both have, as the calendar gives it: by its data. */
     const all = [...calendar, ...cards.filter((c) => !calendar.some((x) => x.id === c.id))];
     for (const c of all) mhOff(c.id, null, `its ${calendar.includes(c) ? 'calendar' : 'join page'} announces it`);
     const rooms = readRooms(html);

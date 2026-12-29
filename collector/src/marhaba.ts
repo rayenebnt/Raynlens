@@ -7,8 +7,8 @@
 //   its join page     the sales to come, each on a card with its day, its hours and its place (readCards); and the run list of
 //                     each, a PDF on its file server: the order all its cars come up in (mhrun.ts), read again when the link
 //                     changes
-//   its calendar      the same sales, by their data (readCalendar): it keeps those its join page loses for a while, and says first
-//                     that one is put back by half an hour
+//   its calendar      the same sales, by their data (readCalendar): it keeps those its join page loses for a while. The hour it
+//                     shows beside one may be the usual hour of the place; its data hold the sale's own, as its other pages say it
 //   its car lists     /vehicles, about 75 pages, every two hours, once more just before a sale and while it runs (listsDue):
 //                     the cars on offer, the day of their sale, what the list shows of each, and whether it still waits for its
 //                     turn there. The sale is over once none does (mhturns.ts); between two readings, the pages where some did
@@ -423,7 +423,6 @@ export function readCalendar(html: string): MhOnCalendar[] | null {
     const endsAt = time(a.auction_end_date ?? a.auction_date, a.auction_end_time);
     const country = str(a.country) ?? '';
     const id = num(a.new_index);
-    const actual = [str(a.auction_actual_date), str(a.auction_actual_time), str(a.actual_live)].filter(Boolean).join(' ');
     return {
       id: id && Number.isInteger(id) && id > 0 ? id : null,
       startsAt,
@@ -431,15 +430,7 @@ export function readCalendar(html: string): MhOnCalendar[] | null {
       place: PLACE.test(str(a.location_id) ?? '') ? str(a.location_id)!.slice(0, 80) : null,
       total: num(a.totalvehicles) || null,
       abroad: !!country && !/^(?:u\.?a\.?e\.?|ae|united arab emirates)$/i.test(country),
-      note: [
-        a.show_in_list === false && 'not shown',
-        num(a.status) !== 1 && `status ${num(a.status)}`,
-        country && !/^uae$/i.test(country) && `in ${country.slice(0, 20)}`,
-        // Written beside its day and its hour: what it is for is not known yet.
-        actual && actual !== `${str(a.auction_date)} ${str(a.auction_time)}` && `actual ${actual.slice(0, 40)}`,
-      ]
-        .filter(Boolean)
-        .join(', '),
+      note: [a.show_in_list === false && 'not shown', num(a.status) !== 1 && `status ${num(a.status)}`, country && !/^uae$/i.test(country) && `in ${country.slice(0, 20)}`].filter(Boolean).join(', '),
     };
   });
 }
