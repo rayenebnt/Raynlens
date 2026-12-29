@@ -244,6 +244,10 @@ test('the join page announces the sales to come, each on its card: its day and h
       ],
       first ? 'the link first' : 'the link last',
     );
+  // On the day itself, and however it names the day.
+  const [written] = readCards(joinPage(card(1875, 'Sat, 19 Dec 2026', '06:45 PM - 02:00 AM')));
+  for (const day of ['Today, 19 Dec 2026', 'Tomorrow, 19 Dec 2026', 'Saturday, 19 December 2026', '19 Dec 2026'])
+    assert.deepEqual(readCards(joinPage(card(1875, day, '06:45 PM - 02:00 AM'))), [written], day);
   assert.deepEqual(readCards(joinPage()), []);
   assert.deepEqual(readCards(pushed('10:E{"digest":"NEXT_REDIRECT;replace;/auctions/live/join/a1b2;307;"}')), [], 'it leads to the only room open');
   // A card whose day is written in another way: the sale is there to come all the same, and its own page says when.
@@ -1182,6 +1186,12 @@ test('the card of a sale on the join page has its page read, before any car name
   try {
     await readAt(store, { cars: {}, list: [], sales: SALES, files: join(card(1901, 'Mon, 21 Dec 2026', '05:00 PM')) }, '2026-12-18T09:00:00Z');
     assert.deepEqual(saleOf(store, 1901), ['2026-12-21T13:00:00.000Z', null, ROAD, 120]);
+    // One added on the day itself, then put back by an hour: its card and its page both write "Today".
+    for (const [hours, at, starts] of [['05:00 PM', '2026-12-18T09:30:00Z', '2026-12-18T13:00:00.000Z'], ['06:00 PM', '2026-12-18T10:00:00Z', '2026-12-18T14:00:00.000Z']] as const) {
+      const own = salePage(`<span>Today, 18 Dec 2026</span><span>${hours} (UAE)</span>`, '{"totalCount":60,"initialData":[]}');
+      await readAt(store, { cars: {}, list: [], sales: { ...SALES, 1902: own }, files: join(card(1902, 'Today, 18 Dec 2026', hours)) }, at);
+      assert.equal(saleOf(store, 1902)?.[0], starts, hours);
+    }
   } finally {
     store.close();
   }

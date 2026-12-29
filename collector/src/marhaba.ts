@@ -248,9 +248,10 @@ export const idOf = (permalink: unknown): number | null => {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const SEP = '[ |]*';
-/** "Fri, 18 Dec 2026 | 06:45 PM - 02:00 AM (UAE) | Sharjah Al Sajaa Branch": the end and the branch are not always there. */
+/** "Fri, 18 Dec 2026 | 06:45 PM - 02:00 AM (UAE) | Sharjah Al Sajaa Branch": the end and the branch are not always there. The word before the
+ *  date is any: on the day itself, Marhaba writes "Today, 18 Dec 2026". */
 const WHEN = new RegExp(
-  `\\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), (\\d{1,2}) (${MONTHS.join('|')}) (\\d{4})${SEP}(\\d{1,2}):(\\d{2}) ?([AP]M)` +
+  `(?:\\b[A-Z][a-z]{2,8},? )?\\b(\\d{1,2}) (${MONTHS.join('|')})[a-z]* (\\d{4})${SEP}(\\d{1,2}):(\\d{2}) ?([AP]M)` +
     `(?:${SEP}[-–]${SEP}(\\d{1,2}):(\\d{2}) ?([AP]M))?${SEP}\\(UAE\\)(?:${SEP}([A-Za-z][A-Za-z .'-]{2,50}?Branch)\\b)?`,
 );
 
