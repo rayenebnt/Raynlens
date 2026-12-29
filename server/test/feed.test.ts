@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import type { AqCar } from '../../collector/src/alqaryah.ts';
 import { fromDetail, fromListItem } from '../../collector/src/normalize.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
+import { MH_PLAN } from '../../collector/src/mhweek.ts';
 import { PL_FEE, type PlCar } from '../../collector/src/plc.ts';
 import type { ResaleListing } from '../../collector/src/resale.ts';
 import { TYPICAL_MIN } from '../../collector/src/repairs.ts';
@@ -659,4 +660,29 @@ test('the cars of PLC Auction the extension reads: kept as pl-<number> once thei
   feed.refresh();
   assert.equal(feed.lot('pl-41000700001'), undefined);
   store.close();
+});
+
+test("the sales Marhaba's calendar shows ahead of their number: on the site, not in the reminder; every page is told when they change", () => {
+  const { store, feed, events, setNow } = setup();
+  setNow('2027-01-11T08:00:00.000Z');
+  const plan = (...days: [string, string, string][]) => store.setMeta(MH_PLAN, JSON.stringify({ days, week: [], read: '2027-01-11' }));
+  const shown = () => feed.snapshot().marhaba?.sales.map((s) => [s.id, s.at, s.branch, s.cars, s.shown, s.planned]);
+  assert.deepEqual(shown(), []);
+  plan(['2027-01-12', '16:15', 'North Yard, Ajman'], ['2027-01-13', '20:05', 'Al Sajaa, Sharjah']);
+  feed.refresh();
+  assert.deepEqual(events.splice(0).map((e) => e.change), [{ type: 'reload' }]);
+  assert.deepEqual(shown(), [
+    [202701120, '2027-01-12T12:15:00.000Z', 'North Yard, Ajman', null, 0, true],
+    [202701130, '2027-01-13T16:05:00.000Z', 'Al Sajaa, Sharjah', null, 0, true],
+  ]);
+  feed.refresh();
+  assert.deepEqual(events, [], 'the same: nothing is told');
+  // One takes its number: it is told with the others, and the extension's reminder has it.
+  store.saveMhSale({ id: 1901, startsAt: '2027-01-12T12:30:00.000Z', endsAt: null, branch: 'North Yard, Ajman', total: 80, runs: {} }, '2027-01-11T08:00:00.000Z');
+  feed.refresh();
+  assert.equal(events.length, 1);
+  assert.deepEqual(shown()?.map((s) => [s[0], s[5]]), [[1901, undefined], [202701130, true]]);
+  assert.deepEqual(feed.hallSales().map((s) => s.id), [1901]);
+  setNow('2027-01-13T16:05:00.000Z');
+  assert.ok(!shown()?.some((s) => s[5]), 'gone at its hour');
 });

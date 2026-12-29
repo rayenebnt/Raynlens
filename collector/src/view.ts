@@ -10,6 +10,7 @@ import { GC_LIST, GC_NAME, gcPageOf, isKept } from './gulf.ts';
 import { dubaiAt, dubaiDay, MH_NAME, MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver } from './marhaba.ts';
 import type { MhCar, MhSale } from './marhaba.ts';
 import { runsOf } from './mhrun.ts';
+import { plannedOf, planIn } from './mhweek.ts';
 import { bodyOf, cityOf, isCar, specsOf } from './normalize.ts';
 import type { City, Fees, LotDetail, Specs } from './normalize.ts';
 import { aedOf, PL_COPART, PL_FEE, PL_LIST, PL_NAME, plAuction, plId, plRef } from './plc.ts';
@@ -223,9 +224,10 @@ export interface HallSales {
   cars: number;
   /**
    * The sales to come and under way. `cars`: in the sale, as its house says (Marhaba, Gulf Cars Auction); `shown`: those Raynlens shows
-   * (cars, with a known sale); `usual`: its calendar gives its day alone, `at` is then the hour the house usually starts.
+   * (cars, with a known sale); `usual`: its calendar gives its day alone, `at` is then the hour the house usually starts; `planned`: one its
+   * calendar shows ahead of time (Marhaba), without a number nor a car yet: `id` is then not the house's.
    */
-  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number; usual?: true }[];
+  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number; usual?: true; planned?: true }[];
 }
 
 /** The online sales of Al Wataneya, or of PLC Auction: the vehicles on offer, and when their bids close. */
@@ -919,6 +921,13 @@ export function hallSalesOf(sales: MhSale[], lots: Pick<SnapshotLot, 'sale'>[], 
       .filter((s) => !s.abroad && !s.off && s.startsAt && !(s.abroad === null && !s.branch && !s.total && !shown.has(s.id)) && (today <= s.startsAt || notOver({ at: s.startsAt, endsAt: s.endsAt, over: ends.get(s.id) })))
       .map((s) => ({ id: s.id, at: s.startsAt as string, endsAt: s.endsAt, branch: s.branch, cars: s.total, shown: shown.get(s.id) ?? 0 })),
   };
+}
+
+/** Marhaba's sales to come and under way at `now`: those that have their number, then those its calendar shows until then. */
+export function mhSalesOf(store: Pick<Store, 'mhSales' | 'lastMhPullAt' | 'meta'>, lots: Pick<SnapshotLot, 'sale'>[], now: number): HallSales {
+  const sales = store.mhSales();
+  const said = hallSalesOf(sales, lots, store.lastMhPullAt(), now);
+  return { ...said, sales: [...said.sales, ...plannedOf(planIn(store), sales, now)] };
 }
 
 // ---------------------------------------------------------------- Al Qaryah

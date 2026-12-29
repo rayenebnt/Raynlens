@@ -23,7 +23,7 @@ import type { LotRow } from './store.ts';
 import { lastFollowedSale, tapeOf } from './tape.ts';
 import type { SaleTape } from './tape.ts';
 import {
-  aqSalesOf, aqShownLots, awShownLots, cpSalesOf, cpShownLots, detailOf, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, heard, lotView, mhShownLots, plSalesOf, plShownLots,
+  aqSalesOf, aqShownLots, awShownLots, cpSalesOf, cpShownLots, detailOf, gcSalesOf, gcShownLots, hallOverAt, heard, lotView, mhSalesOf, mhShownLots, plSalesOf, plShownLots,
   repairBookOf, repairPricesOf, tenderSalesOf, withDamage,
 } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
@@ -51,7 +51,6 @@ const viewed = open.flatMap((l) => {
 const rows = viewed.map((x) => x.row);
 
 // Marhaba: the cars of its sales to come and under way, and for a while those whose sale is over (mhShownLots).
-const mhSales = store.mhSales();
 const mhViewed = mhShownLots(store, index, book, now);
 // Al Wataneya: the cars on offer, and for a while those whose offers closed (awShownLots).
 const awViewed = awShownLots(store, index, book, now);
@@ -230,7 +229,7 @@ const gcLots = lots.filter((l) => l.house === 'gc');
 const snapshot: Snapshot = {
   at,
   auction: { name: 'Emirates Auction', open: open.length, cars: rows.length, withDetails: rows.filter((r) => r.detail).length },
-  marhaba: hallSalesOf(mhSales, mhLots, store.lastMhPullAt(), now),
+  marhaba: mhSalesOf(store, mhLots, now),
   wataneya: tenderSalesOf(awLots, store.awOpenCount(at), store.lastAwPullAt(), now),
   alqaryah: aqSalesOf(aqLots, store.lastAqSeenAt(), now, store.aqDays(dubaiDay(new Date(now)))),
   plc: plSalesOf(plLots, store.lastPlSeenAt(), now),

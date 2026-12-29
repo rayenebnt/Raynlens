@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DATA_AT } from '../lib/data';
 import { useLive } from '../lib/live';
 import { calendarHref, cx, useApp } from '../lib/app';
@@ -21,6 +21,8 @@ import { NoLive, SaleItem } from './SaleItem';
 
 type Week = 'thisWeek' | 'nextWeek' | 'later';
 const DAY = 86_400_000;
+/** Of the sales after next week, so many show at first: a house may announce a month of them. */
+const LATER = 6;
 
 export function Calendar({ way, house }: { way: Way; house?: House }) {
   const { t, f } = useApp();
@@ -94,17 +96,7 @@ export function Calendar({ way, house }: { way: Way; house?: House }) {
           </header>
           {weeks.length ? (
             weeks.map(({ w, sales }) => (
-              <div key={w} className="calg">
-                <h3 className="calg__t" id={`calg-${w}`}>
-                  {t(`cal.${w}`)}
-                  <span className="sec__n num">{sales.length}</span>
-                </h3>
-                <ul className="sales" aria-labelledby={`calg-${w}`}>
-                  {sales.map((s) => (
-                    <SaleItem key={s.key} sale={s} day={dayOf(s)} now={now} live={false} level={4} />
-                  ))}
-                </ul>
-              </div>
+              <WeekSales key={w} week={w} sales={sales} dayOf={dayOf} now={now} />
             ))
           ) : (
             !(usual && house) && <p className="calsec__none">{t('cal.none')}</p>
@@ -114,6 +106,34 @@ export function Calendar({ way, house }: { way: Way; house?: House }) {
         <p className="calnote">{live.state === 'file' ? t('cal.note', { date: f.long(DATA_AT) }) : t('cal.live')}</p>
       </div>
     </main>
+  );
+}
+
+/** The sales to come of a week; of all the weeks after the next one, the first ones, then the others when asked for. */
+function WeekSales({ week, sales, dayOf, now }: { week: Week; sales: Sale[]; dayOf: (s: Sale) => number; now: number }) {
+  const { t } = useApp();
+  const [all, setAll] = useState(false);
+  // A few more than that are not worth a button.
+  const folds = week === 'later' && sales.length > LATER + 2;
+  const shown = folds && !all ? sales.slice(0, LATER) : sales;
+  return (
+    <div className="calg">
+      <h3 className="calg__t" id={`calg-${week}`}>
+        {t(`cal.${week}`)}
+        <span className="sec__n num">{sales.length}</span>
+      </h3>
+      <ul className="sales" aria-labelledby={`calg-${week}`}>
+        {shown.map((s) => (
+          <SaleItem key={s.key} sale={s} day={dayOf(s)} now={now} live={false} level={4} />
+        ))}
+      </ul>
+      {folds && (
+        <button type="button" className="btn btn--text btn--sm more" aria-expanded={all} onClick={() => setAll(!all)}>
+          {all ? t('b.less') : t('b.more', { n: sales.length - LATER })}
+          <Icon name="down" size={16} className={cx(all && 'up')} />
+        </button>
+      )}
+    </div>
   );
 }
 

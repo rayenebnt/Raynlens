@@ -6,6 +6,7 @@ export const AR_RM: Record<RmKey, string> = {
   'h.aqShort': 'القرية',
   'h.sajaa': 'الصجعة (الشارقة)',
   'h.ind2': 'الصناعية 2 (الشارقة)',
+  'h.haraj': 'سوق الحراج (الشارقة)',
   'rm.starts': '{house}: بدأ المزاد',
   'rm.on': '{house}: المزاد جارٍ الآن',
   'rm.cars': '{n|one:سيارة واحدة|two:سيارتان|few:# سيارات|many:# سيارة|other:# سيارة}',

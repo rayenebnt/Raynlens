@@ -132,6 +132,9 @@ export const EN_H = {
   'cal.usual': 'usual time',
   'cal.usualAt': 'usually starts at {time}',
   'cal.noCars': 'Cars not added yet',
+  'cal.notSaid': 'Cars not announced yet',
+  'cal.then': 'then {place} at {time}',
+  'cal.thenAt': 'then at {time}',
   'cal.seeAt': 'See at {house}',
   // the analysis
   'tc.atStart': 'If you win at the starting price of {aed}.',

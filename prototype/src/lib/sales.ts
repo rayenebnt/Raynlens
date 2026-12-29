@@ -32,6 +32,8 @@ export interface Sale {
   halls: readonly DayHall[];
   /** Its house says its day alone: `first` is the hour it usually starts. */
   usual?: true;
+  /** Its house's calendar shows it ahead of time (Marhaba): none of its halls has its number yet, nor any car said to be in it. */
+  planned?: true;
   /** None: the house announces the sale, and Raynlens has none of its cars yet (ANNOUNCED). */
   cars: number;
   /** Cars with a resale value. */
@@ -61,7 +63,7 @@ function saleOf(key: string, cars: Car[]): Sale {
   const id = dayIdOf(cars[0].endsAt);
   const byHall = new Map<number, DayHall>();
   for (const { hall: h } of cars) if (h && !byHall.has(h.id)) byHall.set(h.id, { id: h.id, at: h.at, endsAt: h.endsAt, endSaid: h.endSaid, branch: h.branch, until: hallOver(h) });
-  const halls = [...byHall.values()].sort((a, b) => a.at - b.at || a.id - b.id);
+  const halls = byHour([...byHall.values()]);
   const hall = halls[0] ?? null;
   const ends = cars.map((c) => c.endsAt);
   return {
@@ -79,16 +81,26 @@ function saleOf(key: string, cars: Car[]): Sale {
   };
 }
 
-/** A sale in the hall its house announces, before Raynlens has any of its cars. */
+/** The halls of a day, the first to start first. */
+const byHour = (halls: DayHall[]) => halls.sort((a, b) => a.at - b.at || a.id - b.id);
+
+/** A sale in the hall its house announces, before Raynlens has any of its cars. One that has no number yet cannot be followed: it is to come
+ *  until its hour, no longer. */
 function announcedOf(house: House, s: HallSales['sales'][number]): Sale {
   const first = Date.parse(s.at);
   const id = dayIdOf(first);
   const at = dubaiMidnight(noonOf(id));
   // With no car to follow, nothing tells when it is over: as its house says, else with its day.
   const ends = s.endsAt ? Date.parse(s.endsAt) : 0;
-  const last = Math.max(at + DAY, ends);
+  const last = s.planned ? first : Math.max(at + DAY, ends);
   const hall = { id: s.id, at: first, endsAt: ends || last, endSaid: ends > 0, branch: s.branch, until: last };
-  return { key: `${house}-${id}`, house, id, at, first, last, hall, halls: [hall], ...(s.usual ? { usual: true } : {}), cars: 0, valued: 0, cities: [] };
+  return { key: `${house}-${id}`, house, id, at, first, last, hall, halls: [hall], ...(s.usual && { usual: true }), ...(s.planned && { planned: true }), cars: 0, valued: 0, cities: [] };
+}
+
+/** Two sales a house announces for the same day, each in its hall: one line for both. */
+function both({ planned, ...a }: Sale, b: Sale): Sale {
+  const halls = byHour([...a.halls, ...b.halls]);
+  return { ...a, first: Math.min(a.first, b.first), last: Math.max(a.last, b.last), hall: halls[0]!, halls, ...(planned && b.planned && { planned }) };
 }
 
 const byKey = new Map<string, Car[]>();
@@ -96,7 +108,7 @@ const inOrder = (a: Sale, b: Sale) => a.at - b.at || a.first - b.first;
 /** Every sale of the collected lots, first first: by day, then by first close or start. */
 export const SALES: Sale[] = [];
 /** The sales in the hall announced by their house and none of whose cars is in the data yet: Al Qaryah's calendar gives them
- *  days ahead, Marhaba's site too. Only the sales page shows them. */
+ *  days ahead, Marhaba's a month. Only the sales page shows them. */
 export const ANNOUNCED: Sale[] = [];
 
 function group(): void {
@@ -113,7 +125,11 @@ function group(): void {
   for (const [house, said] of [['mh', SOURCES.marhaba], ['aq', SOURCES.alqaryah], ['gc', SOURCES.gulf]] as const) {
     for (const s of said?.sales ?? []) {
       const sale = announcedOf(house, s);
-      if (!byKey.has(sale.key) && !announced.has(sale.key)) announced.set(sale.key, sale);
+      const its = SALES.find((x) => x.key === sale.key);
+      const before = announced.get(sale.key);
+      // In another hall that day than the one whose cars are here: named with it until its hour, as nothing tells here how it goes on then.
+      if (its) its.halls = its.halls.some((h) => h.id === s.id) ? its.halls : byHour([...its.halls, { ...sale.hall!, until: sale.first }]);
+      else announced.set(sale.key, before ? both(before, sale) : sale);
     }
   }
   ANNOUNCED.splice(0, ANNOUNCED.length, ...announced.values());

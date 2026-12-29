@@ -11,7 +11,8 @@
 //                     changes
 //   its calendar      the same sales, by their data (readCalendar): it keeps those its join page loses for a while, and tells which
 //                     country each is held in (heldAbroad). The hour it shows beside one may be the usual hour of the place; its
-//                     data hold the sale's own, as its other pages say it
+//                     data hold the sale's own, as its other pages say it. It also draws, a month ahead, the sales Marhaba holds
+//                     every week, which have no number yet: those are read apart (mhweek.ts)
 //   its car lists     /vehicles, about 75 pages, every two hours, once more just before a sale and while it runs (listsDue), and
 //                     when a sale to come whose page could not be read whole has more cars than before (mhGrown): the cars on
 //                     offer, the day of their sale, what the list shows of each, and whether it still waits for its turn there.
@@ -402,7 +403,7 @@ const PLACE = /\b(?:Dubai|Sharjah|Ajman|Abu Dhabi|Al Ain|Umm Al|Ras Al|Fujairah|
 /** The country a place is in, by the last name in it that tells one: "Dubai Street, Muscat, Oman" is in Oman. */
 const COUNTRY = /\b(?:(Oman|Muscat|Seeb|Barka|Sohar|Salalah|Nizwa)|Dubai|Sharjah|Ajman|Abu Dhabi|Al Ain|Umm Al|Ras Al|Fujairah|U\.?A\.?E)\b/gi;
 /** Whether a place is in Oman; null when its words do not say. */
-const inOman = (place: string | null): boolean | null => {
+export const inOman = (place: string | null): boolean | null => {
   const last = [...(place ?? '').matchAll(COUNTRY)].at(-1);
   return last ? last[1] !== undefined : null;
 };

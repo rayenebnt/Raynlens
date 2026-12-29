@@ -1,3 +1,4 @@
+import { MH_CALENDAR } from '../extension/mh';
 import type { Car } from '../lib/data';
 import { cx, saleDayHref, useApp } from '../lib/app';
 import { branchText, houseName, houseShort, inHall } from '../lib/house';
@@ -37,7 +38,8 @@ export function NoLive({ next, day }: { next?: Sale; day: number }) {
 
 /**
  * One sale: its day, its house, how bids are made (online, or in person in the hall), when it starts or closes, its
- * good deals, and the way to its cars, which says how many; or, with none of its cars here yet, to its house's cars. Under
+ * good deals, and the way to its cars, which says how many; or, with none of its cars here yet, to its house's cars, or to its calendar for one
+ * whose cars it has not said. Under
  * way, the way to the real sale too: its live room, or its house's own list for lots that each close at their time.
  * `level`: the rank of its title under the part's and the week's.
  */
@@ -54,6 +56,9 @@ export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: num
   const places = [...new Set(halls.flatMap((h) => branchText(h.branch, t) ?? []))];
   const where = places.length ? places : sale.cities.slice(0, 3).map((c) => t(`city.${c}`));
   const starts = [...new Set(halls.map((h) => f.time(h.at)))];
+  // Under way in one hall, the next one that day.
+  const then = live ? sale.halls.find((h) => h.at > now) : undefined;
+  const there = then && branchText(then.branch, t);
   const good = goodIn(sale, now);
   const worth = good === 0 ? toBid(sale, now) : 0;
   const usual = sale.usual && <span className="sl__k">{live ? t('cal.usualAt', { time: f.time(sale.first) }) : t('cal.usual')}</span>;
@@ -77,6 +82,7 @@ export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: num
           {when && <b>{when}</b>}
           {when && where.length > 0 && <span aria-hidden="true"> · </span>}
           {where.length > 0 && <span>{f.list(where)}</span>}
+          {then && <span> · {there ? t('cal.then', { place: there, time: f.time(then.at) }) : t('cal.thenAt', { time: f.time(then.at) })}</span>}
         </p>
       </div>
       <div className="sl__facts">
@@ -96,7 +102,7 @@ export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: num
           )}
         </p>
         {!sale.cars ? (
-          <p className="sl__score">{t('cal.noCars')}</p>
+          <p className="sl__score">{t(sale.planned ? 'cal.notSaid' : 'cal.noCars')}</p>
         ) : worth > 0 ? (
           // No price yet (Al Wataneya before the first bids, a live sale before its starting prices): no deal to rate, but
           // the cars worth a bid.
@@ -117,7 +123,7 @@ export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: num
             <Icon name="right" size={16} />
           </a>
         ) : (
-          <a className="btn btn--sm btn--line" href={HOUSE_CARS[sale.house]} target="_blank" rel="noopener noreferrer">
+          <a className="btn btn--sm btn--line" href={sale.planned ? MH_CALENDAR : HOUSE_CARS[sale.house]} target="_blank" rel="noopener noreferrer">
             {t('cal.seeAt', { house: houseShort(sale.house, t) })}
             <Icon name="out" size={16} />
           </a>

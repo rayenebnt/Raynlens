@@ -13,13 +13,14 @@ import { keptAverages } from '../../collector/src/gccdeals.ts';
 import { recentOf, withPast, withRecent } from '../../collector/src/recent.ts';
 import { dubaiDay } from '../../collector/src/marhaba.ts';
 import type { MhCar, MhOnPage } from '../../collector/src/marhaba.ts';
+import { MH_PLAN } from '../../collector/src/mhweek.ts';
 import type { BidUpdate } from '../../collector/src/normalize.ts';
 import { PL_EA, plAuction, plId, plKeeps, plRef } from '../../collector/src/plc.ts';
 import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AwShownCar, GcKept, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpLotView, cpSalesOf, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, heard, lotView, mhShownLots,
+  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpLotView, cpSalesOf, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, heard, lotView, mhSalesOf, mhShownLots,
   plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots, repairBookOf, repairPricesOf, saleEnded, saleOverAt, saleSeen, tenderSalesOf, withDamage,
 } from '../../collector/src/view.ts';
 import type { RepairBook, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
@@ -250,8 +251,8 @@ export function createFeed(
     return [...open, ...closed];
   }
 
-  /** The sales Marhaba and Gulf Cars Auction hold, as last told: a page has them from its last whole reading. */
-  const daysHeld = () => `${store.mhDays()} ${store.gcDays()}`;
+  /** The sales Marhaba and Gulf Cars Auction hold, those Marhaba only plans included, as last told: a page has them from its last whole reading. */
+  const daysHeld = () => [store.mhDays(), store.meta(MH_PLAN), store.gcDays()].join(' ');
   let held = daysHeld();
 
   /**
@@ -376,7 +377,7 @@ export function createFeed(
       return {
         at: store.lastPullAt() ?? now(),
         auction: { name: 'Emirates Auction', open: counts.open, cars: ea.filter((l) => l.status !== 'closed').length, withDetails: counts.withDetails },
-        marhaba: hallSalesOf(store.mhSales(), mh, store.lastMhPullAt(), Date.parse(at)),
+        marhaba: mhSalesOf(store, mh, Date.parse(at)),
         wataneya: tenderSalesOf(aw, store.awOpenCount(at), store.lastAwPullAt(), Date.parse(at)),
         alqaryah: aqSalesOf(aq, store.lastAqSeenAt(), Date.parse(at), store.aqDays(dubaiDay(new Date(at)))),
         plc: plSalesOf(pl, store.lastPlSeenAt(), Date.parse(at)),
