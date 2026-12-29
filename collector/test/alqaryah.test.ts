@@ -7,7 +7,7 @@ import type { ResaleListing } from '../src/resale.ts';
 import { aqPhotoName } from '../src/sheets.ts';
 import { nameOf } from '../src/sent.ts';
 import { openStore } from '../src/store.ts';
-import { AQ_FEES, aqLotView, aqSalesOf, aqShownLots, DOC_FEE, repairBookOf, withDamage } from '../src/view.ts';
+import { AQ_FEES, aqLotView, aqSalesOf, aqShownLots, DOC_FEE, noCars, repairBookOf, withDamage } from '../src/view.ts';
 
 const NOW = Date.parse('2026-12-20T08:00:00.000Z');
 const PAGE = 'https://alqaryahauction.com/vehicle-details/toyota/corolla/2020-0123456789abcdef01234567';
@@ -272,6 +272,20 @@ test('what is no car gets no view; a pick-up its house calls a truck does', () =
   assert.equal(aqLotView(car({ name: '2019 YAMAHA R1', body: 'MOTORCYCLE' }), index, book, new Date(NOW)), null);
   assert.equal(aqLotView(car({ name: '2020 FORD F150', body: 'Pick-UP Truck' }), index, book, new Date(NOW))?.body, 'Pickup');
   assert.equal(aqLotView(car({ name: '2020 HYUNDAI PORTER', body: 'TRUCK' }), index, book, new Date(NOW)), null);
+});
+
+test('what the site leaves out, being no car, is named for the log', () => {
+  const store = openStore(':memory:');
+  try {
+    store.keepAqCars([car({ lot: 900_001 }), car({ lot: 900_002, name: '2020 FORD F150', body: 'Pick-UP Truck' })], new Date(NOW).toISOString());
+    assert.deepEqual(noCars(store, NOW), []);
+    const bikes = [900_003, 900_004].map((lot) => car({ lot, name: '2019 YAMAHA R1', body: 'MOTORCYCLE' }));
+    store.keepAqCars([...bikes, car({ lot: 900_005, name: '2018 TOYOTA COASTER', body: null })], new Date(NOW).toISOString());
+    assert.deepEqual(noCars(store, NOW), ['Al Qaryah Auctions: 2 YAMAHA R1 (motorcycle); 1 TOYOTA COASTER (no body)']);
+    assert.deepEqual(noCars(store, Date.parse(SAT)), [], 'their sale is over');
+  } finally {
+    store.close();
+  }
 });
 
 /** A car as its card in the list of another car's page shows it. */

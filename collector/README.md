@@ -44,7 +44,7 @@ Il lit chaque site comme ses propres pages le font. Cette collecte repose sur l'
 | Un lot terminé | Le lot quitte la liste après sa fin ; son dernier prix est gardé comme prix final | 5 minutes au plus |
 | Un rapport d'inspection | Il le lit quand la fiche en donne un, puis à nouveau si le lien change | Quelques minutes |
 
-**Seules les voitures sont montrées**, la même règle pour toutes les maisons (`src/normalize.ts`, `isCar`) : ni motos, ni bus, ni camions, ni engins, d'après le nom et la carrosserie. Un pick-up que sa maison appelle « Truck » est bien une voiture (`bodyOf`).
+**Seules les voitures sont montrées**, la même règle pour toutes les maisons (`src/normalize.ts`, `isCar`) : ni motos, ni bus, ni camions, ni engins, d'après le nom et la carrosserie. Un pick-up que sa maison appelle « Truck » est bien une voiture (`bodyOf`). Le journal nomme ce qui est laissé de côté chez Marhaba, Al Qaryah, Copart et PLC Auction (`mhNoCars`, `noCars`) : de quoi repérer une vraie voiture écartée par erreur.
 
 Il note aussi, champ par champ, chaque modification faite par le site (table `changes`) et chaque enchère vue (table `bids`). Le site ne publie pas les prix d'adjudication passés des voitures : cet historique se construit à partir du jour où le collecteur tourne.
 

@@ -43,7 +43,7 @@ import type { OkAd } from './okcom.ts';
 import { readCells, readReport, REPORT_READER_VERSION } from './report.ts';
 import { carsShort } from './short.ts';
 import type { PullResult, ResalePull, Store } from './store.ts';
-import { mhNoCars } from './view.ts';
+import { mhNoCars, noCars } from './view.ts';
 import { awBidsDue, awClosesDue, awKeepLastBids, pullWataneya as readWataneya, readAwBids, readAwCloses } from './wataneya.ts';
 import type { AwCloses, AwPull, AwSide } from './wataneya.ts';
 
@@ -185,8 +185,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let mhCalendarAt = 0;
   let mhCalendar: { at: number; sales: MhOnCalendar[] } | null = null;
   let mhCalendarSaid = '';
-  /** What the sales to come lacked here last time, as the log said it. */
+  /** What the sales to come lacked here last time, as the log said it; and what the site leaves out at the other houses, being no car. */
   let mhLacksSaid = '';
+  let noCarsSaid = '';
   /** When its join page was last read, what it announced (cardsSeen), when each news of a sale last made Marhaba read again, and what the log
    *  last said of the page of each sale that gives no day to come. */
   let mhCardsAt = 0;
@@ -975,6 +976,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         `${store.mhCars(dubaiDay(new Date())).length} Marhaba cars to come · ${store.awOpenCount(nowIso())} Al Wataneya vehicles on offer · ` +
         `live ${live ? live.state() : 'off'}`,
     );
+    const out = noCars(store, Date.now()).join(' // ');
+    if (out && out !== noCarsSaid) say(`left out of the site, being no car: ${out}`);
+    noCarsSaid = out;
   }
 
   /** Waits, unless the engine stops first. */

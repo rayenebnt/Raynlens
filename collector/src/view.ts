@@ -565,13 +565,29 @@ const LIGHT = /\bminor\b|\bdents?\b|\bscratch/i;
 const hitFlags = (damage: string[], { wreck }: Pick<Declared, 'wreck'>, old = false): string[] =>
   damage.some((d) => COLLISION.test(d) || (old && REPAIRED.test(d))) ? ['accident', ...(wreck ? ['wreck'] : [])] : [];
 
-/** A Marhaba car's own facts, as the site shows them, and what the damage it declares needs; null when it is not a car. */
-export function mhFacts(c: MhCar) {
+/** What a house calls a vehicle, as the site names it, and whether it is a car, the only kind the site shows. */
+function called(c: { make: string | null; model: string | null; year: number | null; body: string | null }) {
   const make = nameCase(c.make);
   const model = nameCase(c.model);
   const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
   const body = bodyOf({ body: nameCase(c.body), title, make, model });
-  if (!isCar({ body, title, make, model })) return null;
+  return { make, model, title, body, isOne: isCar({ body, title, make, model }) };
+}
+
+/** Vehicles in words for the log: their name and their body, counted. */
+function namesOf(all: { make: string | null; model: string | null; body: string | null }[]): string {
+  const its = new Map<string, number>();
+  for (const c of all) {
+    const what = `${[c.make, c.model].filter(Boolean).join(' ').slice(0, 40)} (${(c.body ?? 'no body').toLowerCase().slice(0, 30)})`;
+    its.set(what, (its.get(what) ?? 0) + 1);
+  }
+  return [...its].map(([what, n]) => `${n} ${what}`).join('; ');
+}
+
+/** A Marhaba car's own facts, as the site shows them, and what the damage it declares needs; null when it is not a car. */
+export function mhFacts(c: MhCar) {
+  const { make, model, title, body, isOne } = called(c);
+  if (!isOne) return null;
   // The lists give a car's main damage alone. Most pages declare a second one, light dents nearly always: a car known by the
   // lists only counts them too, as not declared, and its repairs come far closer to what its page would say.
   const usual = c.listed && c.damage.length === 1 && !LIGHT.test(c.damage[0]!) ? [MH_LIGHT_DAMAGE] : [];
@@ -589,16 +605,24 @@ export function mhFacts(c: MhCar) {
   };
 }
 
-/** What the site leaves out of Marhaba's sales to come, being no car (mhFacts), in words for the log: their name and their body, counted. */
+/** What the site leaves out of Marhaba's sales to come, being no car (mhFacts), in words for the log. */
 export function mhNoCars(store: Pick<Store, 'mhCars'>, now: number): string[] {
-  const sales = new Map<number, Map<string, number>>();
-  for (const c of store.mhCars(dubaiDay(new Date(now)))) {
-    if (c.saleId === null || mhFacts(c)) continue;
-    const its = sales.get(c.saleId) ?? new Map<string, number>();
-    const what = `${[c.make, c.model].filter(Boolean).join(' ').slice(0, 40)} (${(c.body ?? 'no body').toLowerCase().slice(0, 30)})`;
-    sales.set(c.saleId, its.set(what, (its.get(what) ?? 0) + 1));
-  }
-  return [...sales].map(([id, its]) => `of those in sale ${id} here, the site leaves out what is no car: ${[...its].map(([what, n]) => `${n} ${what}`).join('; ')}`);
+  const sales = new Map<number, MhCar[]>();
+  for (const c of store.mhCars(dubaiDay(new Date(now)))) if (c.saleId !== null && !called(c).isOne) sales.set(c.saleId, [...(sales.get(c.saleId) ?? []), c]);
+  return [...sales].map(([id, its]) => `of those in sale ${id} here, the site leaves out what is no car: ${namesOf(its)}`);
+}
+
+/** The same of the houses whose cars the extension sends, of what is on offer there. */
+export function noCars(store: Pick<Store, 'aqShownCars' | 'cpShownCars' | 'plShownCars'>, now: number): string[] {
+  const from = new Date(now).toISOString();
+  return [
+    { house: AQ_NAME, all: store.aqShownCars(from) },
+    { house: CP_NAME, all: store.cpShownCars(from).map((c) => ({ ...c, ...cpNameOf(c) })) },
+    { house: PL_NAME, all: store.plShownCars(from) },
+  ].flatMap(({ house, all }) => {
+    const out = all.filter((c) => !called(c).isOne);
+    return out.length ? [`${house}: ${namesOf(out)}`] : [];
+  });
 }
 
 /**
@@ -888,11 +912,8 @@ export const aqOverAt = (at: string, ends: Map<number, string>): number => hallO
 /** A car of Al Qaryah's own facts, as the site shows them, and what the damage its page declares needs (a card tells none);
  *  null when it is not a car. */
 export function aqFacts(c: AqCar) {
-  const make = nameCase(c.make);
-  const model = nameCase(c.model);
-  const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
-  const body = bodyOf({ body: nameCase(c.body), title, make, model });
-  if (!isCar({ body, title, make, model })) return null;
+  const { make, model, title, body, isOne } = called(c);
+  if (!isOne) return null;
   const declared = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { noKey: c.keys === false });
   return {
     make,
@@ -1200,12 +1221,8 @@ export function cpLotView(
   now = new Date(),
   seen: SeenInHall = new Map(),
 ): Omit<SnapshotLot, 'photo'> | null {
-  const named = cpNameOf(c);
-  const make = nameCase(named.make);
-  const model = nameCase(named.model);
-  const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
-  const body = bodyOf({ body: nameCase(c.body), title, make, model });
-  if (!isCar({ body, title, make, model })) return null;
+  const { make, model, title, body, isOne } = called({ ...c, ...cpNameOf(c) });
+  if (!isOne) return null;
   const parts = CP_PARTS.test(c.note ?? '');
   const lost = !parts && isTotalled(c);
   const said = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { severe: lost, noKey: c.keys === false });
@@ -1326,11 +1343,8 @@ export function plLotView(
   book: RepairBook = NO_BOOK,
   now = new Date(),
 ): Omit<SnapshotLot, 'photo'> | null {
-  const make = nameCase(c.make);
-  const model = nameCase(c.model);
-  const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
-  const body = bodyOf({ body: nameCase(c.body), title, make, model });
-  if (!isCar({ body, title, make, model })) return null;
+  const { make, model, title, body, isOne } = called(c);
+  if (!isOne) return null;
   const km = c.km || null;
   const declared = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { noKey: c.keys === false });
   const { heavy } = declared;
