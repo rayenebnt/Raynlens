@@ -43,14 +43,14 @@
   list-style: none;
   counter-reset: step;
 }
-.iph__steps li {
+.iph__steps > li {
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
   align-items: center;
   gap: 8px 12px;
   counter-increment: step;
 }
-.iph__steps li::before {
+.iph__steps > li::before {
   display: grid;
   place-items: center;
   align-self: start;
@@ -64,6 +64,43 @@
 .iph__steps .btn {
   grid-column: 2;
   justify-self: start;
+}
+.iph__taps {
+  display: grid;
+  grid-column: 2;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.iph__taps li {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.iph__taps b {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding-inline: 10px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r);
+  color: var(--ink);
+  font-weight: 500;
+}
+/* The app's own band. */
+.iph__taps .is-band {
+  border-color: transparent;
+  background: #f0df5e;
+  color: var(--on-accent);
+}
+.iph__again {
+  grid-column: 2;
+  color: var(--fair);
+  font-size: 14px;
 }
 
 .iph__house {

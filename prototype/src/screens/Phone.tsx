@@ -170,6 +170,16 @@ function CodeForm({ gone, onRight }: { gone: boolean; onRight(code: string): voi
 
 // ---------------------------------------------------------------- the script
 
+/** In this tab's own storage: the script's page was opened from here. */
+const WENT = 'raynlens.phoneWent';
+const wentThere = () => {
+  try {
+    return sessionStorage.getItem(WENT) !== null;
+  } catch {
+    return false;
+  }
+};
+
 /** The version of the script at work in this page; null without it. */
 function useScript(): string | null {
   const [version, setVersion] = useState(() => document.documentElement.getAttribute(SCRIPT_MARK));
@@ -185,8 +195,9 @@ function useScript(): string | null {
 function Script() {
   const { t } = useApp();
   const version = useScript();
-  // Back from the script's own page: it runs in this one once it is opened anew.
+  // Back from the script's own page: it runs in this one once it is opened anew. Should it not, the step to do again says so.
   const went = useRef(false);
+  const [tried] = useState(wentThere);
   useEffect(() => {
     const back = () => {
       if (went.current && !document.hidden) window.location.reload();
@@ -198,11 +209,33 @@ function Script() {
       window.removeEventListener('pageshow', back);
     };
   }, []);
-  const open = (
-    <a className="btn btn--pri btn--sm" href={`/${PHONE_SCRIPT}`} target="_blank" rel="noopener" onClick={() => void (went.current = true)}>
-      {t('ip.script')}
-      <Icon name="ext" size={16} />
-    </a>
+  const go = () => {
+    went.current = true;
+    try {
+      sessionStorage.setItem(WENT, '1');
+    } catch {
+      // Nothing more is said on the way back.
+    }
+  };
+  // The page of code shows nothing of this one: the script's first lines say it again there (scripts/build-phone.mjs).
+  const steps = (
+    <>
+      <li>
+        <p>{t('ip.s3')}</p>
+        <a className="btn btn--pri btn--sm" href={`/${PHONE_SCRIPT}`} target="_blank" rel="noopener" onClick={go}>
+          {t('ip.script')}
+          <Icon name="ext" size={16} />
+        </a>
+      </li>
+      <li>
+        <p>{t('ip.s4')}</p>
+        <Taps />
+        {tried && !version && <p className="iph__again">{t('ip.notYet')}</p>}
+      </li>
+      <li>
+        <p>{t('ip.s5')}</p>
+      </li>
+    </>
   );
   if (version) {
     const old = version !== PHONE_VERSION;
@@ -212,14 +245,7 @@ function Script() {
           {!old && <Icon name="check" size={20} />}
           {t(old ? 'ip.old' : 'ip.ready')}
         </h2>
-        {old ? (
-          <>
-            <p>{t('ip.newD')}</p>
-            {open}
-          </>
-        ) : (
-          <p className="alcard__sub">{t('ip.version', { v: version })}</p>
-        )}
+        {old ? <ol className="iph__steps">{steps}</ol> : <p className="alcard__sub">{t('ip.version', { v: version })}</p>}
       </section>
     );
   }
@@ -251,15 +277,37 @@ function Script() {
         <li>
           <p>{t('ip.s2')}</p>
         </li>
-        <li>
-          <p>{t('ip.s3')}</p>
-          {open}
-        </li>
-        <li>
-          <p>{t('ip.s4')}</p>
-        </li>
+        {steps}
       </ol>
     </section>
+  );
+}
+
+/** What to tap on the script's page, one after the other, each as it looks there: the app is in English alone. */
+function Taps() {
+  const { t } = useApp();
+  return (
+    <ol className="iph__taps">
+      <li>
+        <b>
+          <Icon name="puzzle" size={18} />
+        </b>
+        <span>{t('ip.tapIcon')}</span>
+      </li>
+      <li>
+        <b dir="ltr">Userscripts</b>
+      </li>
+      <li>
+        <b className="is-band" dir="ltr">
+          Tap to install
+        </b>
+        <span>{t('ip.tapBand')}</span>
+      </li>
+      <li>
+        <b dir="ltr">Install</b>
+        <span>{t('ip.tapLast')}</span>
+      </li>
+    </ol>
   );
 }
 

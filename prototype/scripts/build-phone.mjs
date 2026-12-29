@@ -16,24 +16,29 @@ const shared = {
   define: { 'process.env.NODE_ENV': '"production"', __RAYNLENS_SERVER__: '""', __RAYNLENS_KEY__: '""' },
 };
 
-/** The pages and names the code gives itself. */
+/** The pages, names and words the code gives itself. */
 async function named() {
   const vite = await createServer({ ...shared, appType: 'custom', server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } });
   try {
     const load = (file) => vite.ssrLoadModule(`/src/${file}.ts`);
     const [phone, aq, cp, pl] = await Promise.all(['phone/version', 'extension/aq', 'extension/cp', 'extension/pl'].map(load));
-    return { ...phone, pages: [...cp.CP_PAGES, ...aq.AQ_PAGES, ...pl.PL_PAGES] };
+    const [en, fr, ar] = await Promise.all(['lib/i18n-phone', 'lib/i18n-fr-phone', 'lib/i18n-ar-phone'].map(load));
+    const how = { fr: fr.FR_IP['ip.how'], en: en.EN_IP['ip.how'], ar: ar.AR_IP['ip.how'] };
+    return { ...phone, how, pages: [...cp.CP_PAGES, ...aq.AQ_PAGES, ...pl.PL_PAGES] };
   } finally {
     await vite.close();
   }
 }
 
-const { PHONE_SCRIPT, PHONE_VERSION, SITE, pages } = await named();
+const { PHONE_SCRIPT, PHONE_VERSION, SITE, how, pages } = await named();
 const header = {
   name: 'Raynlens',
+  // In Safari, the script's page is nothing but this file: its first lines say how to install it. The app shows the first of the three.
+  description: how.fr,
+  'description:en': how.en,
+  'description:ar': how.ar,
   namespace: SITE,
   version: PHONE_VERSION,
-  description: 'The cars of the lists opened in Safari go to the Raynlens site, for its team.',
   match: [`${SITE}*`, ...pages],
   'run-at': 'document-idle',
   'inject-into': 'content',
@@ -44,7 +49,7 @@ const header = {
   updateURL: `${SITE}${PHONE_SCRIPT}`,
   downloadURL: `${SITE}${PHONE_SCRIPT}`,
 };
-const lines = Object.entries(header).flatMap(([name, values]) => [values].flat().map((v) => `// @${name.padEnd(13)}${v}`.trimEnd()));
+const lines = Object.entries(header).flatMap(([name, values]) => [values].flat().map((v) => `// @${name.padEnd(16)}${v}`.trimEnd()));
 
 const made = await build({
   ...shared,
@@ -55,6 +60,7 @@ const made = await build({
   },
 });
 const code = made[0].output.find((o) => o.type === 'chunk').code.trim();
-const text = ['// ==UserScript==', ...lines, '// ==/UserScript==', '', code, ''].join('\n');
+const what = '// The cars of the lists opened in Safari go to the Raynlens site, for its team (src/phone).';
+const text = ['// ==UserScript==', ...lines, '// ==/UserScript==', '', what, code, ''].join('\n');
 await writeFile(path.join(root, 'dist', PHONE_SCRIPT), text);
 console.log(`dist/${PHONE_SCRIPT} (${(text.length / 1000).toFixed(0)} kB), version ${PHONE_VERSION}`);
