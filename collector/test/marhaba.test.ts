@@ -331,6 +331,9 @@ test('the calendar gives its sales by its data: number, day and hours, place, ho
   // What is written there for the place may be a number of its own; another country's letters are not the UAE's.
   const [one] = readCalendar(calendarPage(onCalendar(1903, '2026-12-24', '17:00', { location_id: 'a1b2'.repeat(6), country: 'Bahrain' })))!;
   assert.deepEqual([one!.place, one!.abroad, one!.note], [null, true, 'in Bahrain']);
+  // Its day and hour stand there twice: the first counts, the log tells the other.
+  const [two] = readCalendar(calendarPage(onCalendar(1903, '2026-12-24', '17:00', { auction_datetime: '2026-12-24 18:00:00' })))!;
+  assert.deepEqual([two!.startsAt, two!.note], ['2026-12-24T13:00:00.000Z', 'also 2026-12-24 18:00']);
 
   // It announces the sales of the UAE it shows, with a number, until they begin.
   const at = (time: string) => Date.parse(`2026-12-${time}:00.000Z`);

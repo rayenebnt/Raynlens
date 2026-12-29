@@ -423,6 +423,8 @@ export function readCalendar(html: string): MhOnCalendar[] | null {
     const endsAt = time(a.auction_end_date ?? a.auction_date, a.auction_end_time);
     const country = str(a.country) ?? '';
     const id = num(a.new_index);
+    // The same day and hour once more, in one piece: what it says otherwise is for the log.
+    const again = str(a.auction_datetime)?.slice(0, 16) ?? '';
     return {
       id: id && Number.isInteger(id) && id > 0 ? id : null,
       startsAt,
@@ -430,7 +432,9 @@ export function readCalendar(html: string): MhOnCalendar[] | null {
       place: PLACE.test(str(a.location_id) ?? '') ? str(a.location_id)!.slice(0, 80) : null,
       total: num(a.totalvehicles) || null,
       abroad: !!country && !/^(?:u\.?a\.?e\.?|ae|united arab emirates)$/i.test(country),
-      note: [a.show_in_list === false && 'not shown', num(a.status) !== 1 && `status ${num(a.status)}`, country && !/^uae$/i.test(country) && `in ${country.slice(0, 20)}`].filter(Boolean).join(', '),
+      note: [a.show_in_list === false && 'not shown', num(a.status) !== 1 && `status ${num(a.status)}`, country && !/^uae$/i.test(country) && `in ${country.slice(0, 20)}`, again && again !== `${str(a.auction_date)?.slice(0, 10)} ${str(a.auction_time)?.slice(0, 5)}` && `also ${again}`]
+        .filter(Boolean)
+        .join(', '),
     };
   });
 }
