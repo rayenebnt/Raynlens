@@ -81,8 +81,9 @@ export interface LiteLot {
   totalled?: 'half' | 'least';
   /** Marhaba, Al Qaryah, Copart: a car of a live sale, its starting price and the highest bid placed online before it (AED, null
    *  when none). `online`: its sale is held online, its page shows that bid and there is no starting price (Copart). `placed`: its page
-   *  shows that bid in place of the starting price, once there is one (Gulf Cars Auction). */
-  hall?: { start: number | null; prebid: number | null; bid?: number; greenBid?: number; left?: number; online?: true; placed?: true };
+   *  shows that bid in place of the starting price, once there is one (Gulf Cars Auction). `ahead`: its hall is under way and has not
+   *  come to it yet. */
+  hall?: { start: number | null; prebid: number | null; bid?: number; greenBid?: number; left?: number; online?: true; placed?: true; ahead?: true };
   /** Al Wataneya, PLC Auction: its price is its highest bid. With none yet, no price to rate: it is marked at its max bid,
    *  the highest bid to make. */
   aw?: true;
@@ -168,6 +169,20 @@ export function liteOfLots(lots: SnapshotLot[], at = new Date(), off: string[] =
   return { ...lite, sample: '', refs };
 }
 
+/** A hall is taken to be where its last car came up for this long: it may be at its break. */
+const LATELY_MS = 30 * 60_000;
+const hallKey = (c: Car, h: Hall) => `${c.house}-${h.id}-${h.lane ?? ''}`;
+/** The furthest place each hall under way has come to, by the cars seen on its block. */
+function reachedIn(cars: Car[], now: number): Map<string, number> {
+  const reached = new Map<string, number>();
+  for (const c of cars) {
+    if (!c.hall || c.hall.up === null || c.hall.run === null || now - c.hall.up > LATELY_MS) continue;
+    const key = hallKey(c, c.hall);
+    reached.set(key, Math.max(reached.get(key) ?? 0, c.hall.run));
+  }
+  return reached;
+}
+
 export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lite {
   const cars = snap.lots.map((l) => carOf(l, snap.photoSheets));
   const bases: Omit<CostBasis, 'repairs'>[] = [];
@@ -176,6 +191,8 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
   const aw: Record<string, string> = {};
   const gc: Record<string, string> = {};
   const now = Date.now();
+  const reached = reachedIn(cars, now);
+  const isAhead = (c: Car, h: Hall) => h.up === null && h.done === null && h.run !== null && h.run > (reached.get(hallKey(c, h)) ?? Infinity);
   for (const c of cars) {
     if (c.house === 'aw') {
       const obj = awObjOf(c.url);
@@ -216,7 +233,15 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       ...(c.repairs?.other && !heavyOf(c).length ? { others: c.repairs.other } : {}),
       ...(heavyOf(c).length ? { heavy: heavyOf(c) } : {}),
       ...(c.repairs?.totalled ? { totalled: c.repairs.totalled } : {}),
-      ...(c.hall ? { hall: { ...hallIn(c.hall), ...(c.house === 'cp' ? { online: true as const } : c.house === 'gc' ? { placed: true as const } : {}) } } : {}),
+      ...(c.hall
+        ? {
+            hall: {
+              ...hallIn(c.hall),
+              ...(c.house === 'cp' ? { online: true as const } : c.house === 'gc' ? { placed: true as const } : {}),
+              ...(isAhead(c, c.hall) ? { ahead: true as const } : {}),
+            },
+          }
+        : {}),
       ...(c.tender ? { aw: true as const } : {}),
       ...(c.fixed ? { fixed: true as const } : {}),
       ...(bidUnread(c) ? { unread: true as const } : {}),

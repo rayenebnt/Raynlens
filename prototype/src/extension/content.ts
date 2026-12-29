@@ -1252,8 +1252,8 @@ function fromHtml(lot: LiteLot, m: Verdict): string {
 
 /**
  * « Mes achats », under the box's head. Once the sale is over (the lot or the bids close, the live sale starts: the
- * site's car page asks from then too; not while the car is on the block of its hall), « Did you win this car? » and the
- * way to note it, in the side panel. Once noted,
+ * site's car page asks from then too; not while the car is on the block of its hall, or known to come there later), « Did you
+ * win this car? » and the way to note it, in the side panel. Once noted,
  * the price, the next step and its deadline, late in red and due within a day in amber, always in words too; once resold,
  * the real gain. The rest of the box stays: during a live sale, its figures are still needed.
  */
@@ -1261,7 +1261,8 @@ function wonHtml(id: string, lot: LiteLot): string {
   const b = state.buys[id];
   const now = Date.now();
   if (!b) {
-    if (now < lot.ends || lot.unsold || resultIn(lot) === 'unsold' || lot.apart || lot.off || (hallOn.on && hallOn.id === id)) return '';
+    const ahead = lot.hall?.ahead && !isOver(lot);
+    if (now < lot.ends || ahead || lot.unsold || resultIn(lot) === 'unsold' || lot.apart || lot.off || (hallOn.on && hallOn.id === id)) return '';
     return (
       `<div class="won"><p class="won__t">${esc(t('by.wonQ'))}</p>` +
       `<button class="won__do" type="button" data-ask="won" data-car="${esc(id)}">${TROPHY_SVG}${esc(t('by.iWon'))}</button></div>`
