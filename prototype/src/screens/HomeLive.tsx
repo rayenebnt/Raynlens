@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { CALENDAR_HREF, calendarHref, cx, lotHref, saleDayHref, useApp } from '../lib/app';
 import { atMaxBid, CAR_BY_ID, hasAnalysis, isNoBid, photoAt } from '../lib/data';
-import { blockId, otherName, pauseNow, type HallNow } from '../lib/halls';
+import { blockId, isAside, otherName, pauseNow, type HallNow } from '../lib/halls';
 import { hallName, houseName, inHall, pastEndText } from '../lib/house';
 import { calendarSales, carsOfSale, dubaiMidnight, isLiveSale, wayOf, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
@@ -131,13 +131,13 @@ function Block({ state, total, hall }: { state: HallNow; total: number | null; h
       <Now
         photo={<CarPhoto car={{ photo: photoAt(state.photo) }} />}
         kicker={kicker}
-        name={otherName(state) ?? t('hb.car', { n: state.run })}
+        name={isAside(state) ? t('hb.aside') : (otherName(state) ?? t('hb.car', { n: state.run }))}
         year={state.year}
         price={price}
         verdict={
           <span className="rmv is-none">
-            <BandIcon band="none" />
-            {t('band.none')}
+            {!isAside(state) && <BandIcon band="none" />}
+            {t(isAside(state) ? 'hb.asideShort' : 'band.none')}
           </span>
         }
       />

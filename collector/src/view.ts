@@ -590,6 +590,18 @@ export function mhFacts(c: MhCar) {
   };
 }
 
+/** What the site leaves out of Marhaba's sales to come, being no car (mhFacts), in words for the log: their type and their body, counted. */
+export function mhNoCars(store: Pick<Store, 'mhCars'>, now: number): string[] {
+  const sales = new Map<number, Map<string, number>>();
+  for (const c of store.mhCars(dubaiDay(new Date(now)))) {
+    if (c.saleId === null || mhFacts(c)) continue;
+    const its = sales.get(c.saleId) ?? new Map<string, number>();
+    const what = `type ${c.type ?? '?'}, ${(c.body ?? 'no body').toLowerCase().slice(0, 30)}`;
+    sales.set(c.saleId, its.set(what, (its.get(what) ?? 0) + 1));
+  }
+  return [...sales].map(([id, its]) => `of those in sale ${id} here, the site leaves out what is no car: ${[...its].map(([what, n]) => `${n} of ${what}`).join('; ')}`);
+}
+
 /**
  * A Marhaba car as the site reads it, without its photo; null when it is not a car, or its sale is not known. Its price
  * is its starting bid, or the highest bid placed online before the sale; its end is the start of its sale. Its repairs
@@ -648,8 +660,8 @@ export function mhLotView(
     step: c.step && c.step > 0 ? c.step : null,
     endsAt: at,
     yard,
-    // The cars wait in the yard of the sale, at Al Sajaa, unless its page names another (a yard in Oman).
-    city: yard && /\boman\b/i.test(yard) ? null : 'sharjah',
+    // Its cars wait in its yards of Sharjah; those that stand in Oman are left out (store.ts mhShownCars).
+    city: 'sharjah',
     fees: MH_FEES,
     vat: true,
     deposit: MH_DEPOSIT,
@@ -777,7 +789,8 @@ const MASS_SHARE = 0.5;
 /**
  * Marhaba's cars of the sales of the last `days` days, of those under way and of those to come. A car put in a later sale is
  * in that one. A car gone from Marhaba's site before its sale began was withdrawn: it is left out, while one that left since
- * stays among the others of its sale; so is a car of a sale held in Oman, priced in rials, or of one Marhaba has taken off.
+ * stays among the others of its sale; so is a car of a sale held in Oman, priced in rials, or of one Marhaba has taken off. A car that
+ * stands in Oman is in none of them, even in a sale of the UAE (store.ts mhShownCars).
  * `listed`: with the run numbers of the sales' run lists.
  */
 export function mhAtSales(store: MhStore, now: number, days: number, listed = false): { cars: MhAtSale[]; seen: SeenInHall; ends: Map<number, string> } {

@@ -136,7 +136,7 @@ export function HouseStrip({ car }: { car: Car }) {
   const parts: string[] = [];
   if (h) {
     // The cars of one sale of Copart stand in several yards: the place is the car's, not the sale's.
-    const own = car.house === 'cp' ? (car.yard ?? (car.city && t(`city.${car.city}`))) : car.yard && /\boman\b/i.test(car.yard) ? t('h.oman') : null;
+    const own = car.house === 'cp' ? (car.yard ?? (car.city && t(`city.${car.city}`))) : null;
     const where = own ?? branchText(h.branch, t);
     if (where) parts.push(where);
     parts.push(t('h.dayTime', { day: f.day(h.at), time: f.time(h.at) }));

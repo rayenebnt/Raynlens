@@ -58,6 +58,8 @@ export interface HallNow extends HallOther {
   gone?: HallOther[];
   /** The cars to come after it, by their numbers at the house, in their order; empty when the room does not list them. */
   next: number[];
+  /** The run numbers, from the one on the block on, of the cars the site leaves out on purpose: they stand out of the UAE. Left out when there are none. */
+  aside?: number[];
   /** The sale is paused: for the prayer or not, and when it resumes (UTC), null when the room does not say. */
   pause?: { prayer: boolean; until: string | null } | null;
   /** Its bid is read every so many seconds only, by its house's page: nobody of the team is in the room. */
@@ -168,6 +170,9 @@ export const runAhead = (h: Pick<HallNow, 'house' | 'run'>, i: number, own: numb
 
 /** The car on the block of that sale, by its key; null when the site does not have it. */
 export const blockId = (h: HallNow): string | null => (h.id === null ? null : `${h.house}-${h.id}`);
+
+/** Whether the site leaves out on purpose the car on the block, or the one so many cars after it. */
+export const isAside = (h: Pick<HallNow, 'run' | 'aside'>, n = 0): boolean => !!h.aside?.includes(h.run + n);
 
 /** The name of a car the site does not have, as it writes those it has (lib/makes.ts); null when it does not know it. */
 export function otherName(o: Pick<HallOther, 'make' | 'model'>): string | null {

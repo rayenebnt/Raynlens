@@ -20,7 +20,7 @@ const B = 'c3d4'.repeat(6);
 const car = (id: number, year: number, make: string, model: string, saleId = 1874): MhCar => ({
   id, permalink: `${year}-${make}-${model}-${id}`.toLowerCase(), url: `https://marhabaauctions.com/vehicles/${year}-${make}-${model}-${id}`.toLowerCase(), lot: String(90_000_000 + id), saleId,
   saleDay: '2026-12-18', saleTime: '18:45', year, make, model, engine: null, gearbox: 'Automatic', fuel: 'PETROL', drive: null, body: 'SUV', cylinders: '4', color: 'WHITE', interior: null, odometer: 50_000,
-  unit: 'km', spec: 'GCC', damage: [], tags: ['RUN & DRIVE'], keys: true, testDrive: false, warranty: false, startBid: 12_000, step: 50, prebid: 0, buyerFee: false, status: 'Listed-Ready', sold: false, type: 1, photos: [],
+  unit: 'km', spec: 'GCC', damage: [], tags: ['RUN & DRIVE'], keys: true, testDrive: false, warranty: false, startBid: 12_000, step: 500, prebid: 0, buyerFee: false, status: 'Listed-Ready', sold: false, type: 1, photos: [],
 });
 const CARS: [string, string, number][] = [['NISSAN', 'ROGUE', 2016], ['TOYOTA', 'CAMRY', 2014], ['HONDA', 'CIVIC', 2019], ['KIA', 'RIO', 2020], ['FORD', 'EDGE', 2019], ['NISSAN', 'PATROL', 2021], ['NISSAN', 'SUNNY', 2018], ['KIA', 'SPORTAGE', 2020]];
 /** A sale whose cars come up from run 14 on, one after another: `first`, `first` + 1… */

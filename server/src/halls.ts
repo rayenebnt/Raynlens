@@ -164,6 +164,9 @@ export interface HallNow {
   gone?: HallOther[];
   /** The cars to come after it, by their numbers at the house, in their order; empty when the room does not list them. */
   next: number[];
+  /** The run numbers, from the one on the block on, of the cars the site leaves out on purpose, as they stand in Oman (../../collector/src/marhaba.ts
+   *  MhCar oman): nothing else is told of them, and those that came up are not in `gone`. Left out when there are none. */
+  aside?: number[];
   /** The sale is paused: for the prayer or not, and when it resumes (UTC), null when the room does not say. With nobody in the
    *  room any more (`lost`), as it last said, until then. Null while the sale goes on. */
   pause: { prayer: boolean; until: string | null } | null;
@@ -476,7 +479,7 @@ export function createHalls({
   now = Date.now,
 }: {
   feed: Pick<Feed, 'hallCars' | 'seenInHall' | 'hallEnd'>;
-  store: Pick<Store, 'saveHallCars' | 'saveHallEnd' | 'saveHallRoom' | 'hallRooms' | 'aqSeen'>;
+  store: Pick<Store, 'saveHallCars' | 'saveHallEnd' | 'saveHallRoom' | 'hallRooms' | 'aqSeen' | 'mhInOman'>;
   log: (msg: string) => void;
   /** Hears of the cars the room of a sale shows, on its block or to come, that the site does not have in that sale: by their
    *  numbers at the house, at once, then every LACKS_MS while the site still lacks them. */
@@ -1040,14 +1043,15 @@ export function createHalls({
     return [{ run, lot, name, make, model, photo, year, since, bid, green, greenBid, until }, ...gone.filter((g) => g.run !== run || bare(g.name) !== bare(name))].slice(0, GONE_MOST);
   }
 
-  /** How many cars have come up in a row on a block that the site does not have, up to the one there now; none when it has that one. */
+  /** How many cars have come up in a row on a block that the site does not have, up to the one there now; none when it has that one, or leaves
+   *  it out on purpose. */
   function unknownOn(x: At): number {
-    if (x.id !== null || now() - x.since < SETTLED_MS) return 0;
+    if (x.id !== null || isAside(x.house, x.lot) || now() - x.since < SETTLED_MS) return 0;
     let n = 1;
     let { since } = x;
     for (const g of x.gone) {
       // Between these two, one it has was there.
-      if (since - g.until >= SETTLED_MS) break;
+      if (since - g.until >= SETTLED_MS || isAside(x.house, g.lot)) break;
       since = g.since;
       n += 1;
     }
@@ -1387,6 +1391,19 @@ export function createHalls({
     green,
   });
 
+  /** Whether a car stands in Oman: the site does not have it, and does not want it. */
+  const isAside = (house: HallHouse, lot: number | null): boolean => house === 'mh' && lot !== null && store.mhInOman(lot);
+
+  /** The run numbers of those, on the block or to come after it. */
+  const asideOf = (x: At): number[] => [x.id === null ? x.lot : null, ...x.next].flatMap((id, i) => (isAside(x.house, id) ? [x.run + i] : []));
+
+  /** What is told of the car on a block: its place and since when, the rest coming with it when the site has it; nothing more of one it leaves out. */
+  const onBlock = (x: At): Omit<HallOther, 'run'> => {
+    if (x.id !== null || isAside(x.house, x.lot)) return { make: null, year: null, since: new Date(x.since).toISOString(), bid: null, green: null };
+    const { run: _, ...rest } = otherOf(x);
+    return rest;
+  };
+
   const pauseSaid = ({ pause: p }: At): HallNow['pause'] => p && { prayer: p.prayer, until: p.until === null ? null : new Date(p.until).toISOString() };
 
   /** The number of a sale's room, as a page has just said it: kept. True when it is news. */
@@ -1406,7 +1423,8 @@ export function createHalls({
     return [...halls.values()]
       .filter((x) => x.over > t && x.ended === null)
       .sort(byLane)
-      .map((x) => ({
+      .map((x) => ({ x, aside: asideOf(x), gone: x.gone.filter((g) => !isAside(x.house, g.lot)) }))
+      .map(({ x, aside, gone }) => ({
         house: x.house,
         sale: x.sale,
         lane: x.lane,
@@ -1415,10 +1433,11 @@ export function createHalls({
         run: x.run,
         ...(x.reached > x.run && { reached: x.reached }),
         id: x.id,
-        ...(x.id === null ? otherOf(x) : { make: null, year: null, since: new Date(x.since).toISOString(), bid: null, green: null }),
+        ...onBlock(x),
         lost: isOff(x),
-        ...(x.gone.length > 0 && { gone: x.gone.map(otherOf) }),
+        ...(gone.length > 0 && { gone: gone.map(otherOf) }),
         next: x.next,
+        ...(aside.length > 0 && { aside }),
         pause: pauseSaid(x),
         ...(x.own !== null && !isOff(x) && { every: OWN_MS / 1000 }),
         ...(x.still !== null && !isOff(x) && { still: new Date(x.still).toISOString() }),

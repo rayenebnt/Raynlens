@@ -607,7 +607,7 @@ const mhCar = (id: number, saleId: number, at: string): MhCar => ({
   testDrive: false,
   warranty: false,
   startBid: 12_000,
-  step: 50,
+  step: 500,
   prebid: 0,
   buyerFee: false,
   status: 'Listed-Ready',

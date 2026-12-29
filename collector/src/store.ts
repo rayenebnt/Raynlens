@@ -520,6 +520,8 @@ export interface MhKnown {
   again: boolean;
   /** What put it in its sale, and when, when its page did not (MhCar filed). */
   filed: MhCar['filed'] | null;
+  /** It stands in Marhaba's yard in Oman (MhCar oman). */
+  oman: boolean;
 }
 
 /** A car as Marhaba's lists showed it at their last reading. */
@@ -706,6 +708,11 @@ export function openStore(path: string) {
   db.exec(`UPDATE mh_sales SET abroad = 1 WHERE abroad IS NULL AND run_list_currency IS NULL AND run_rows = '[]' AND id IN (${inRials(5)});
     INSERT OR IGNORE INTO mh_sales (id, abroad, first_seen_at, read_at)
     SELECT sale_id, 1, MIN(first_seen_at), MAX(read_at) FROM mh_runs WHERE sale_id IN (${inRials(1)}) GROUP BY sale_id`);
+  // Whether a Marhaba car stands in its yard in Oman (1): the site leaves it out. Of those from before that was kept, the step of the bids
+  // tells it, or the yard the page of a sale named.
+  addColumn('mh_cars', 'oman', 'INTEGER');
+  db.exec(`UPDATE mh_cars SET oman = 1 WHERE oman IS NULL AND (json_extract(car, '$.step') = 50
+    OR id IN (SELECT CAST(y.key AS INTEGER) FROM mh_sales, json_each(mh_sales.runs) y WHERE json_extract(y.value, '$.yard') LIKE '%oman%'))`);
 
   // Values compare with cars for sale in the UAE only. A short trial read CarSwitch's Saudi site (December 2026): its
   // listings go, with their prices, statuses and readings, so that none ever counts as a car of the UAE.
@@ -800,16 +807,18 @@ export function openStore(path: string) {
     saveMhRunList: db.prepare('UPDATE mh_sales SET run_list = ?, run_rows = ?, run_list_currency = ?, run_list_at = ? WHERE id = ?'),
     mhKnown: db.prepare(
       `SELECT id, lastmod, read_at, sale_id, sale_day, json_extract(car, '$.saleTime') AS sale_time, sold, gone_at, json_extract(car, '$.listed') AS listed,
-        json_extract(car, '$.again') AS again, json_extract(car, '$.filed.by') AS filed_by, json_extract(car, '$.filed.at') AS filed_at FROM mh_cars`,
+        json_extract(car, '$.again') AS again, json_extract(car, '$.filed.by') AS filed_by, json_extract(car, '$.filed.at') AS filed_at, oman FROM mh_cars`,
     ),
+    saveMhOman: db.prepare('UPDATE mh_cars SET oman = ?1 WHERE id = ?2 AND oman IS NOT ?1'),
+    mhInOman: db.prepare('SELECT 1 FROM mh_cars WHERE id = ? AND oman = 1'),
     getMhCar: db.prepare('SELECT car, changed_at, gone_at FROM mh_cars WHERE id = ?'),
     insertMhCar: db.prepare(`INSERT INTO mh_cars (id, sale_id, sale_day, sold, car, lastmod, first_seen_at, read_at, changed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     updateMhCar: db.prepare(`UPDATE mh_cars SET sale_id = ?, sale_day = ?, sold = ?, car = ?, lastmod = ?, read_at = ?, changed_at = ?, gone_at = NULL WHERE id = ?`),
     fileMhCar: db.prepare('UPDATE mh_cars SET sale_id = ?, sale_day = ?, sold = ?, car = ?, read_at = COALESCE(?, read_at), changed_at = ?, gone_at = NULL WHERE id = ?'),
     mhCarGone: db.prepare('UPDATE mh_cars SET gone_at = ?, changed_at = ? WHERE id = ? AND gone_at IS NULL'),
-    mhCars: db.prepare(`SELECT car, read_at FROM mh_cars WHERE gone_at IS NULL AND sold = 0 AND sale_day >= ? ORDER BY sale_day, id`),
+    mhCars: db.prepare(`SELECT car, read_at FROM mh_cars WHERE gone_at IS NULL AND sold = 0 AND oman IS NOT 1 AND sale_day >= ? ORDER BY sale_day, id`),
     mhShownCars: db.prepare(
-      `SELECT c.car, c.read_at, c.gone_at, l.left_at, l.seen_at FROM mh_cars c LEFT JOIN mh_list l ON l.id = c.id WHERE c.sold = 0 AND c.sale_day >= ? ORDER BY c.sale_day, c.id`,
+      `SELECT c.car, c.read_at, c.gone_at, l.left_at, l.seen_at FROM mh_cars c LEFT JOIN mh_list l ON l.id = c.id WHERE c.sold = 0 AND c.oman IS NOT 1 AND c.sale_day >= ? ORDER BY c.sale_day, c.id`,
     ),
     mhPull: db.prepare('INSERT INTO mh_pulls (at, sales, listed, read, added, changed, gone, upcoming, held, rerun, ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     mhList: db.prepare('SELECT id, permalink, sale_day, seen_at FROM mh_list WHERE left_at IS NULL'),
@@ -1473,6 +1482,7 @@ export function openStore(path: string) {
         listed: number | null;
         again: number | null;
         filed_by: 'lists' | 'room' | null;
+        oman: number | null;
         filed_at: string | null;
       }[];
       return new Map(
@@ -1489,6 +1499,7 @@ export function openStore(path: string) {
             listed: r.listed === 1,
             again: r.again === 1,
             filed: r.filed_by && r.filed_at ? { by: r.filed_by, at: r.filed_at } : null,
+            oman: r.oman === 1,
           },
         ]),
       );
@@ -1500,18 +1511,30 @@ export function openStore(path: string) {
       return row ? (JSON.parse(row.car) as MhCar) : null;
     },
 
+    /** Keeps whether a car stands in Oman. Returns whether that is news. */
+    saveMhOman(id: number, oman: boolean): boolean {
+      return Number(q.saveMhOman.run(Number(oman), id).changes) > 0;
+    },
+
+    /** Whether a car of Marhaba stands in its yard in Oman: the site does not have it. */
+    mhInOman(id: number): boolean {
+      return q.mhInOman.get(id) !== undefined;
+    },
+
     /** Keeps a car as its page gives it now, and its sale among its passes: 'added', 'changed', or 'same' when nothing changed. */
-    saveMhCar(c: MhCar, lastmod: string | null, now: string): 'added' | 'changed' | 'same' {
+    saveMhCar({ oman, ...c }: MhCar, lastmod: string | null, now: string): 'added' | 'changed' | 'same' {
       const json = JSON.stringify(c);
       const row = q.getMhCar.get(c.id) as { car: string; changed_at: string } | undefined;
       if (c.saleDay) q.saveMhRun.run(c.id, c.saleDay, c.saleId, c.startBid, c.prebid, now, now);
       if (!row) {
         q.insertMhCar.run(c.id, c.saleId, c.saleDay, c.sold ? 1 : 0, json, lastmod, now, now, now);
+        if (typeof oman === 'boolean') this.saveMhOman(c.id, oman);
         return 'added';
       }
       const changed = row.car !== json;
       q.updateMhCar.run(c.saleId, c.saleDay, c.sold ? 1 : 0, json, lastmod, now, changed ? now : row.changed_at, c.id);
-      return changed ? 'changed' : 'same';
+      const moved = typeof oman === 'boolean' && this.saveMhOman(c.id, oman);
+      return changed || moved ? 'changed' : 'same';
     },
 
     /**
@@ -1519,15 +1542,17 @@ export function openStore(path: string) {
      * passes. What is known of its page does not change: the day it last changed, and when it was read; for a car the lists
      * alone know, when they were.
      */
-    fileMhCar(c: MhCar, now: string): 'added' | 'changed' | 'same' {
+    fileMhCar({ oman, ...c }: MhCar, now: string): 'added' | 'changed' | 'same' {
       const json = JSON.stringify(c);
       const row = q.getMhCar.get(c.id) as { car: string; gone_at: string | null } | undefined;
       if (c.saleDay) q.saveMhRun.run(c.id, c.saleDay, c.saleId, c.startBid, c.prebid, now, now);
       if (!row) {
         q.insertMhCar.run(c.id, c.saleId, c.saleDay, c.sold ? 1 : 0, json, null, now, now, now);
+        if (typeof oman === 'boolean') this.saveMhOman(c.id, oman);
         return 'added';
       }
-      if (row.car === json && row.gone_at === null) return 'same';
+      const moved = typeof oman === 'boolean' && this.saveMhOman(c.id, oman);
+      if (row.car === json && row.gone_at === null) return moved ? 'changed' : 'same';
       q.fileMhCar.run(c.saleId, c.saleDay, c.sold ? 1 : 0, json, c.listed ? now : null, now, c.id);
       return 'changed';
     },
@@ -1617,7 +1642,7 @@ export function openStore(path: string) {
       q.mhCarGone.run(now, now, id);
     },
 
-    /** The cars to be sold on this Dubai day or later, not sold and still on the site, with when their page was read. */
+    /** The cars to be sold on this Dubai day or later, not sold and still on the site, with when their page was read. Not those that stand in Oman. */
     mhCars(fromDay: string): (MhCar & { readAt: string })[] {
       return (q.mhCars.all(fromDay) as { car: string; read_at: string }[]).map((r) => ({ ...(JSON.parse(r.car) as MhCar), readAt: r.read_at }));
     },
@@ -1625,7 +1650,7 @@ export function openStore(path: string) {
     /**
      * The cars of sales on this Dubai day or later, not known as sold, gone from the site or not: with when their page
      * was read, when it left the site, when the car left Marhaba's lists, and when they last showed it. The site's choice
-     * among them is mhShown's.
+     * among them is mhShown's; those that stand in Oman are not among them.
      */
     mhShownCars(fromDay: string): MhShownCar[] {
       type Row = { car: string; read_at: string; gone_at: string | null; left_at: string | null; seen_at: string | null };

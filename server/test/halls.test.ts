@@ -9,7 +9,7 @@ import { endTeller, hallTeller, lightKeeper } from '../../prototype/src/extensio
 import { countdownIn, isMhPhoto, isPrayer, pauseEnd, photoToTell, type Pause, type Room } from '../../prototype/src/extension/room.ts';
 import { cameUp, inLane, laneIn, lanesOf, type Lane } from '../../prototype/src/lib/block.ts';
 import { carOf } from '../../prototype/src/lib/car.ts';
-import { hallNow, lanesNow, placeOf, takeHalls } from '../../prototype/src/lib/hall-now.ts';
+import { hallNow, isAside, lanesNow, placeOf, takeHalls } from '../../prototype/src/lib/hall-now.ts';
 import { blocksOf, createHalls, ENDED_MS, NEWS_MS, type Block, type HallNow, type HallOther } from '../src/halls.ts';
 
 const BEFORE = '2026-12-18T10:00:00.000Z';
@@ -44,7 +44,7 @@ const car = (id: number, year: number, make: string, model: string, saleId = 187
   testDrive: false,
   warranty: false,
   startBid: 12_000,
-  step: 50,
+  step: 500,
   prebid: 0,
   buyerFee: false,
   status: 'Listed-Ready',
@@ -875,6 +875,45 @@ test('the last cars that came up and that the site does not have, until it has t
   assert.deepEqual(gone()!.map(([run]) => run), [21, 23, 22, 20, 19]);
   halls.stop();
   store.close();
+});
+
+test('of a car that stands in Oman, the hall tells its place alone: on the block or to come, and nothing once it came up', () => {
+  const { store, clock, make } = hallOf((s) => {
+    three(s);
+    for (const id of [91, 92]) s.saveMhCar({ ...car(id, 2021, 'NISSAN', 'PATROL'), oman: true }, null, BEFORE);
+  });
+  const lacked: number[][] = [];
+  const { halls, feed } = make((_, sale, cars) => lacked.push([sale, ...cars]));
+  const up = (run: number, name: string, year: number, next: number[], over: Partial<Block> = {}) => {
+    halls.report('mh', [block(run, name, year, 0, { next, whole: true, ...over })], 'a');
+    clock.at += MIN;
+    halls.check();
+    return halls.now()[0]!;
+  };
+  const patrol = { bid: 40_000, green: true, greenBid: 39_000, photo: mhShot(1) };
+  try {
+    assert.deepEqual(feed.snapshot().lots.map((l) => l.id).sort(), [1, 2, 3], 'not on the site');
+    const first = up(14, 'NISSAN ROGUE', 2016, [91, 2, 92, 3]);
+    assert.deepEqual([first.id, first.next, first.aside], [1, [91, 2, 92, 3], [15, 17]], 'the order is the hall\u2019s');
+    assert.deepEqual([0, 1, 2, 3, 4].map((n) => isAside(first, n)), [false, true, false, true, false]);
+    const on = up(15, 'NISSAN PATROL', 2021, [2, 92, 3], patrol);
+    assert.deepEqual([said(on), on.id, on.aside, isAside(on)], [[15, null, null, null, null, null, null], null, [15, 17], true]);
+    assert.equal(halls.ahead()[0]!.unknown, undefined, 'its list need not be read again for it');
+    const after = up(16, 'TOYOTA CAMRY', 2014, [92, 3]);
+    assert.deepEqual([after.id, after.gone, after.aside], [2, undefined, [17]]);
+    // One nobody knows is told as before; so is the same car once it is in the UAE, as long as the site does not have it.
+    const other = up(17, 'KIA MODEL17', 2020, [3], { lot: 77 });
+    assert.deepEqual([said(other), other.aside, halls.ahead()[0]!.unknown], [[17, null, null, 2020, null, null, null], undefined, 1]);
+    store.saveMhOman(91, false);
+    halls.report('mh', [block(17, 'KIA MODEL17', 2020, MIN, { lot: 77, next: [3], whole: true, bid: 5_000 })], 'a');
+    assert.deepEqual(halls.now()[0]!.gone!.map(said), [[15, 'Nissan', null, 2021, photoOf('mh', mhShot(1))!.sheet, 40_000, true]]);
+    // The room shows them: the store has them there already.
+    assert.deepEqual(lacked[0], [1874, 91, 92]);
+    assert.deepEqual(mhInRoom(store, 1874, [91, 92], new Date(clock.at).toISOString()), { filed: 0, unknown: [] });
+  } finally {
+    halls.stop();
+    store.close();
+  }
 });
 
 test('from the room to the site: a bid a second at most, the last one always, and none of the car before', () => {

@@ -59,7 +59,7 @@ const carObject = (over: Record<string, unknown> = {}) => ({
   test_drive: 'No',
   warranty: 'No',
   bid_starting: 0,
-  bid_increment: 50,
+  bid_increment: 500,
   latest_prebid: 1500,
   auction_index: 1874,
   auction_date: '2026-12-18',
@@ -98,7 +98,7 @@ test('a car page gives the car, from the allowed fields only', () => {
   assert.equal(car.testDrive, false);
   assert.equal(car.startBid, 0);
   assert.equal(car.prebid, 1500);
-  assert.equal(car.step, 50);
+  assert.equal(car.step, 500);
   assert.equal(car.buyerFee, true);
   assert.equal(car.saleId, 1874);
   assert.equal(car.saleDay, '2026-12-18');
@@ -505,9 +505,11 @@ test('a page of the car lists gives each car’s address, its sale day and its o
     sold: false,
     type: 1,
     photos: ['https://api.marhabaauctions.com/aaa.jpg'],
+    // Nothing says where it stands.
+    oman: null,
     listed: true,
   });
-  assert.deepEqual([list.cars[2]?.car.photos, list.cars[2]?.car.step], [[], 50], 'a photo by its plain file name only; the step it says');
+  assert.deepEqual([list.cars[2]?.car.photos, list.cars[2]?.car.step, list.cars[2]?.car.oman], [[], 50, true], 'a photo by its plain file name only; the step it says');
   assert.equal(list.lastPage, 69);
   assert.doesNotMatch(JSON.stringify(list), /SECRET/);
   assert.deepEqual(
@@ -1114,26 +1116,130 @@ test('a car in rials is left aside, and on a day with a sale in Oman too, one th
       both.close();
     }
 
-    // The calendar shows that month without any sale in Oman that day: the car waits there for the sale in the UAE.
+    // The calendar shows that month without any sale in Oman that day: the car is sold from there in the sale held in the UAE. It is known in it,
+    // for its hall; the site leaves it out all the same.
     const by = async (...sales: unknown[]) => {
       const alone = openStore(':memory:');
       const said: string[] = [];
       try {
         await readAt(alone, { cars: {}, list, sales: SALES }, '2026-12-18T15:00:00Z', { calendar: readCalendar(calendarPage(...sales))!, say: (m) => said.push(m) });
-        assert.ok(said.some((m) => m.endsWith('3 cars; in Oman, for the sales of these days (2026-12-18: 1)')), said.join('\n'));
-        return (await shownAt(alone, '2026-12-18T15:10:00Z')).map((v) => [v.id, v.sale?.id]);
+        assert.ok(said.some((m) => m.endsWith('3 cars; in Oman, left out of the site, for the sales of these days (2026-12-18: 1)')), said.join('\n'));
+        assert.deepEqual((await shownAt(alone, '2026-12-18T15:10:00Z')).map((v) => [v.id, v.sale?.id]), [[12345, 1874], [12346, 1874]]);
+        const { saleId, oman } = alone.mhKnown().get(23456)!;
+        assert.deepEqual([oman, alone.mhRuns().get(23456)?.length ?? 0], [true, saleId === null ? 0 : 1], 'in no sale, it has none it went through');
+        return saleId;
       } finally {
         alone.close();
       }
     };
-    const here = [[12345, 1874], [12346, 1874]];
     const uae = onCalendar(1874, '2026-12-18', '18:45');
-    assert.deepEqual((await by(uae)).sort(), [[12345, 1874], [12346, 1874], [23456, 1874]]);
-    assert.deepEqual(await by(uae, onCalendar(1876, '2026-12-19', '17:00', { country: 'Oman' })).then((v) => v.length), 3, 'one there the day after');
-    assert.deepEqual(await by(uae, onCalendar(null, '2026-12-18', '17:00', { country: 'Oman' })), here, 'one there that day, without its number yet');
-    assert.deepEqual(await by(onCalendar(1903, '2027-01-24', '17:00')), here, 'it does not show that month');
+    assert.equal(await by(uae), 1874);
+    assert.equal(await by(uae, onCalendar(1876, '2026-12-19', '17:00', { country: 'Oman' })), 1874, 'one there the day after');
+    assert.equal(await by(uae, onCalendar(null, '2026-12-18', '17:00', { country: 'Oman' })), null, 'one there that day, without its number yet');
+    assert.equal(await by(onCalendar(1903, '2027-01-24', '17:00')), null, 'it does not show that month');
   } finally {
     store.close();
+  }
+});
+
+test('a car that stands in Oman is told by any of the signs of Marhaba’s own pages, and by none of its other words', () => {
+  const none = { bid_increment: null };
+  const by = (over: Record<string, unknown>) => readCar(page(ROGUE, { ...none, ...over }), ROGUE)?.oman;
+  assert.deepEqual([by({}), by({ bid_increment: 500 }), by({ bid_increment: 100 })], [null, false, null]);
+  assert.deepEqual([by({ bid_increment: 50 }), by({ market_region: 'Oman' }), by({ display_currency: 'OMR' })], [true, true, true]);
+  for (const field of ['warehouse_name', 'warehouse_title', 'dubai_warehouse_name']) {
+    assert.deepEqual([by({ [field]: 'OMAN YARD' }), by({ [field]: 'Example Yard, Muscat' }), by({ [field]: 'SHARJAH YARD' }), by({ [field]: 'Some Yard' })], [true, true, false, null], field);
+  }
+  // One of them is enough: a sale in the UAE has cars of that yard, priced in dirhams.
+  assert.equal(by({ market_region: 'uae', display_currency: 'AED', bid_increment: 500, warehouse_name: 'M1 Oman Yard' }), true);
+  assert.equal(by({ market_region: 'uae', display_currency: 'AED', bid_increment: 50 }), true);
+  // Words anybody writes about the car, or a name.
+  assert.equal(by({ description: 'Came from Oman', warehouse_user: 'Oman', bid_increment: 500 }), false);
+});
+
+test('a car that stands in Oman is not on the site, whatever the sale it is in; its page is not opened again; it is back once it is in the UAE', async () => {
+  const { hallResults } = await import('../src/recent.ts');
+  const { mhNoCars } = await import('../src/view.ts');
+  const store = openStore(':memory:');
+  const cars = (over: Record<string, unknown>): Site['cars'] => ({
+    [ROGUE]: { html: page(ROGUE), lastmod: '2026-12-15T00:00:00.000Z' },
+    [CAMRY]: { html: page(CAMRY, { make_title: 'TOYOTA', model_title: 'CAMRY', ...over }), lastmod: '2026-12-15T00:00:00.000Z' },
+  });
+  const list = (over: Record<string, unknown>): Site['list'] => [
+    { permalink: ROGUE, day: '2026-12-18', car: { ...LISTED, bid_increment: 500 } },
+    { permalink: CAMRY, day: '2026-12-18', car: { ...LISTED, make_title: 'TOYOTA', model_title: 'CAMRY', ...over } },
+  ];
+  const far = { bid_increment: 50 };
+  const near = { bid_increment: 500 };
+  const calendar = readCalendar(calendarPage(onCalendar(1874, '2026-12-18', '18:45')))!;
+  const sales = { 1874: salePage('<span>Fri, 18 Dec 2026</span><span>06:45 PM - 02:00 AM (UAE)</span>', '{"totalCount":80,"initialData":[]}') };
+  const shown = async (when: string) => (await shownAt(store, when)).map((v) => v.id);
+  const filed: number[] = [];
+  const read = (over: Record<string, unknown>, listed: Record<string, unknown>, when: string) =>
+    readAt(store, { cars: cars(over), list: list(listed), sales }, when, { calendar, lists: true, onFiled: () => filed.push(1) });
+  try {
+    // Its page says it first: the lists of that hour do not tell.
+    const one = await read(far, {}, '2026-12-17T08:00:00Z');
+    assert.deepEqual([one.carPagesRead().sort(), await shown('2026-12-17T09:00:00Z')], [[CAMRY, ROGUE], [12345]]);
+    assert.deepEqual([store.mhInOman(23456), store.mhInOman(12345), store.mhInOman(99999)], [true, false, false]);
+    assert.deepEqual(store.mhCars('2026-12-17').map((c) => c.id), [12345]);
+    assert.ok(!('oman' in store.mhCar(23456)!), 'apart from what its page says of it');
+    // Its page changed, and it is not opened: nothing of it is wanted.
+    const changed = { ...cars(far), [CAMRY]: { ...cars(far)[CAMRY]!, lastmod: '2026-12-17T10:00:00.000Z' } };
+    const two = await readAt(store, { cars: changed, list: list(far), sales }, '2026-12-17T11:00:00Z', { calendar, lists: true });
+    assert.deepEqual([two.carPagesRead(), await shown('2026-12-17T12:00:00Z')], [[], [12345]]);
+    assert.deepEqual(mhLacks(store, Date.parse('2026-12-17T12:00:00Z')).map((w) => w.replace(/;.*/, '')), ['sale 1874 is announced with 80 cars, and 2 are in it here, 1 of them in Oman, left out of the site']);
+
+    // Brought to the UAE, by the lists: on the site at once, with what they say of it.
+    filed.length = 0;
+    const three = await read(near, near, '2026-12-17T14:00:00Z');
+    assert.deepEqual([three.carPagesRead(), await shown('2026-12-17T15:00:00Z'), filed.length], [[], [12345, 23456], 1]);
+    // And there again: gone from the site, whatever its page said.
+    await read(near, far, '2026-12-17T16:00:00Z');
+    assert.deepEqual([await shown('2026-12-17T17:00:00Z'), filed.length], [[12345], 2]);
+    await read(near, far, '2026-12-17T18:00:00Z');
+    assert.equal(filed.length, 2, 'no news');
+
+    // The hall shows it: it is no news, and not on the site for all that; nor among the cars that went through an auction, once it had its turn.
+    assert.deepEqual(mhInRoom(store, 1874, [23456], '2026-12-18T15:06:00.000Z'), { filed: 0, unknown: [] });
+    store.saveHallCars('mh', [12345, 23456].map((car, i) => ({ sale: 1874, car, run: i + 1, up: `2026-12-18T15:1${i}:00.000Z`, done: `2026-12-18T15:1${i + 1}:00.000Z`, bid: 9_000, green: true, greenBid: 9_000, lane: null })), '2026-12-18T15:12:05.000Z');
+    assert.deepEqual(await shown('2026-12-18T16:00:00Z'), [12345]);
+    assert.deepEqual(hallResults(store, new Date('2026-12-18T16:00:00Z')).map((x) => x.r.id), [12345]);
+
+    // What is no car is left out too: counted for the log, by what it is said to be.
+    assert.deepEqual(mhNoCars(store, Date.parse('2026-12-18T10:00:00Z')), []);
+    const moto = readCar(page('2019-yamaha-r1-55555', { make_title: 'YAMAHA', model_title: 'R1', body_type: 'MOTORCYCLE' }), '2019-yamaha-r1-55555')!;
+    const truck = readCar(page('2018-volvo-fh-66666', { make_title: 'VOLVO', model_title: 'FH', body_type: 'TRUCK', vehicle_type: 2 }), '2018-volvo-fh-66666')!;
+    for (const c of [moto, truck, { ...moto, id: 55556 }]) store.saveMhCar(c, null, '2026-12-18T09:00:00.000Z');
+    assert.deepEqual(mhNoCars(store, Date.parse('2026-12-18T10:00:00Z')), ['of those in sale 1874 here, the site leaves out what is no car: 2 of type 1, motorcycle; 1 of type 2, truck']);
+    holdsNoSecret(store);
+  } finally {
+    store.close();
+  }
+});
+
+test('the cars in Oman kept from before that was told apart are left out as soon as the store opens', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'mh-yard-'));
+  const db = join(dir, 'a.db');
+  let store = openStore(db);
+  const T = '2026-12-17T08:00:00.000Z';
+  const shown = async () => (await shownAt(store, '2026-12-17T09:00:00Z')).map((v) => v.id);
+  try {
+    // One by the step of its bids, one by the yard the page of its sale names, one in the UAE, and one said to be there since.
+    store.saveMhSale({ id: 1874, startsAt: '2026-12-18T14:45:00.000Z', endsAt: null, branch: null, total: 154, runs: { '12346': { run: 2, yard: 'Oman Yard' }, '12347': { run: 3, yard: 'Example Yard' } }, abroad: false }, T);
+    for (const [n, step] of [[12345, 50], [12346, 500], [12347, 500], [12348, 50]] as const) store.saveMhCar({ ...readCar(page(`2016-nissan-rogue-${n}`), `2016-nissan-rogue-${n}`)!, step }, null, T);
+    store.db.exec('UPDATE mh_cars SET oman = NULL');
+    assert.deepEqual(await shown(), [12345, 12346, 12347, 12348]);
+    store.saveMhOman(12348, false);
+    store.close();
+    store = openStore(db);
+    assert.deepEqual(await shown(), [12347, 12348]);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -1676,7 +1782,7 @@ test('a sale held in Oman is left aside with its cars, until they come back in a
   const index = indexListings([]);
   const rogue = '2016-nissan-rogue-12345';
   const named = Array.from({ length: 6 }, (_, i) => `2016-nissan-rogue-${12345 + i}`);
-  const list = (day: string): Site['list'] => named.map((permalink) => ({ permalink, day }));
+  const list = (day: string, over: Record<string, unknown> = {}): Site['list'] => named.map((permalink) => ({ permalink, day, car: { ...LISTED, ...over } }));
   /** The six cars, in the sale of that number and day. */
   const cars = (sale: number, day: string, over: Record<string, unknown>): Site['cars'] =>
     Object.fromEntries(named.map((p) => [p, { html: page(p, { auction_index: sale, auction_date: day, ...over }), lastmod: `${day}T00:00:00.000Z` }]));
@@ -1703,14 +1809,14 @@ test('a sale held in Oman is left aside with its cars, until they come back in a
     assert.ok(!again.seen.includes(file), 'its list has nothing more to give');
 
     // A sale read before Raynlens kept the place, its page and its list saying nothing: by the step of its cars' bids.
-    store.db.exec('UPDATE mh_sales SET abroad = NULL, run_list_currency = NULL');
+    store.db.exec("UPDATE mh_sales SET abroad = NULL, run_list_currency = NULL; UPDATE mh_cars SET oman = NULL, car = json_set(car, '$.step', 50)");
     assert.equal(look('2026-12-18T11:00:00.000Z').cars, 6);
     store.close();
     store = openStore(db);
     assert.deepEqual(look('2026-12-18T11:00:00.000Z'), { cars: 0, passes: [], sales: [1875] });
 
     // Its page says it is in the UAE after all, before it begins: taken.
-    await readAt(store, { ...quiet, sales: sales(`{"totalCount":6,"initialData":${rows({ market_region: 'uae' })}}`) }, '2026-12-18T12:00:00.000Z');
+    await readAt(store, { ...quiet, list: list('2026-12-18', { market_region: 'uae' }), sales: sales(`{"totalCount":6,"initialData":${rows({ market_region: 'uae' })}}`) }, '2026-12-18T12:00:00.000Z', { lists: true });
     assert.equal(look('2026-12-18T12:00:00.000Z').cars, 6);
     await readAt(store, { ...quiet, sales: sales(`{"totalCount":6,"initialData":${rows({ market_region: 'oman' })}}`) }, '2026-12-18T12:30:00.000Z');
     assert.equal(look('2026-12-18T12:30:00.000Z').cars, 0);
@@ -1790,6 +1896,7 @@ test('the price a car had in rials, in a sale known by its cars only, is not tol
     };
     at(901, '2026-12-10', 1250);
     at(1874, '2026-12-18', 14500);
+    store.db.exec("UPDATE mh_cars SET car = json_set(car, '$.step', 50)");
     store.saveMhSale({ id: 1874, startsAt: '2026-12-18T14:45:00.000Z', endsAt: null, branch: null, total: 154, runs: {}, abroad: false }, '2026-12-18T06:00:00.000Z');
     assert.deepEqual(passes(), [[{ at: '2026-12-10T08:00:00.000Z', start: 1250 }]]);
     store.close();

@@ -226,7 +226,7 @@ test('Marhaba cars are in the sale beside the lots, with their live sale, and le
     testDrive: false,
     warranty: false,
     startBid: 12_000,
-    step: 50,
+    step: 500,
     prebid: 0,
     buyerFee: false,
     status: 'Listed-Ready',

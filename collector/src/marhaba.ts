@@ -161,6 +161,9 @@ export interface MhCar {
   again?: true;
   /** What put it in its sale when its page did not, and when (UTC): the lists, or the live room, which showed it to come. */
   filed?: { by: 'lists' | 'room'; at: string };
+  /** It stands in Marhaba's yard in Oman (standsInOman): the site leaves it out, whatever the sale it is in. Null, or left out, when nothing says
+   *  where it stands. The store keeps it apart from the rest (MhKnown oman), as the lists say it of the cars whose page is known too. */
+  oman?: boolean | null;
 }
 
 // ---------------------------------------------------------------- reading the pages
@@ -284,6 +287,19 @@ function soldAbroad(row: Obj): boolean | null {
   return step === 50 ? true : step === 500 ? false : null;
 }
 
+/** Where Marhaba's pages name the yard of a car, as their own script looks for it. */
+const YARDS = ['warehouse_name', 'warehouse_title', 'dubai_warehouse_name'] as const;
+
+/**
+ * Whether a car stands in Oman, as Marhaba's own pages tell it: by its market, its currency or its yard, or by the step of its bids: 50 for
+ * the cars of that yard, even in a sale in the UAE, whose others go up by 500. One of them is enough. Null when none tells.
+ */
+function standsInOman(row: Obj): boolean | null {
+  const step = num(row.bid_increment);
+  const signs = [soldAbroad(row), step === 50 ? true : step === 500 ? false : null, ...YARDS.map((k) => inOman(str(row[k])))];
+  return signs.includes(true) || (signs.includes(false) ? false : null);
+}
+
 /** When and where a sale is, by the words of a page (WHEN). */
 function whenIn(w: RegExpMatchArray | null): Pick<MhSale, 'startsAt' | 'endsAt' | 'branch'> {
   if (!w) return { startsAt: null, endsAt: null, branch: null };
@@ -370,7 +386,7 @@ const VEHICLES = /(\d[\d,]*)[ |]*Vehicles?\b/gi;
 const PLACE = /\b(?:Dubai|Sharjah|Ajman|Abu Dhabi|Al Ain|Umm Al|Ras Al|Fujairah|U\.?A\.?E|Oman|Muscat|Industrial|Branch)\b/i;
 
 /** The country a place is in, by the last name in it that tells one: "Dubai Street, Muscat, Oman" is in Oman. */
-const COUNTRY = /\b(?:(Oman|Muscat|Barka|Sohar|Salalah|Nizwa)|Dubai|Sharjah|Ajman|Abu Dhabi|Al Ain|Umm Al|Ras Al|Fujairah|U\.?A\.?E)\b/gi;
+const COUNTRY = /\b(?:(Oman|Muscat|Seeb|Barka|Sohar|Salalah|Nizwa)|Dubai|Sharjah|Ajman|Abu Dhabi|Al Ain|Umm Al|Ras Al|Fujairah|U\.?A\.?E)\b/gi;
 /** Whether a place is in Oman; null when its words do not say. */
 const inOman = (place: string | null): boolean | null => {
   const last = [...(place ?? '').matchAll(COUNTRY)].at(-1);
@@ -598,6 +614,7 @@ function factsOf(o: Obj, id: number, permalink: string): MhCar {
       (Array.isArray(o.sold) && o.sold.length > 0),
     type: num(o.vehicle_type),
     photos: unique(images.map((u) => (typeof u === 'string' && PHOTO.test(u) ? u : null))),
+    oman: standsInOman(o),
   };
 }
 
@@ -896,8 +913,10 @@ function soldThere(store: Store, id: number, was: MhKnown, sales: Map<number, Mh
  * lists alone, by what the list says of it; one whose page is known, only once its new sale has begun, as that page may not be
  * opened any more: it keeps what its page said, but the price. The others wait for their page, read next. A car sold before is back
  * on sale once the lists show it, unsold, in a sale yet to begin or in a later one than its own: by their word alone, its page being
- * shut. They alone say, too, that it is sold again ahead of that sale. A car that is in Oman is in the sale held in the UAE once the
- * calendar has none in Oman that day.
+ * shut. They alone say, too, that it is sold again ahead of that sale.
+ *
+ * A car that stands in Oman, which the site leaves out (MhCar oman), is known here all the same: in the sale held in the UAE when the calendar has
+ * none in Oman that day, for its hall will show it; else in no sale, nor at any price, for its page not to be opened.
  */
 function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull, 'filed' | 'unsure' | 'rerun'>, calendar?: MhOnCalendar[]): boolean {
   const now = Date.parse(at);
@@ -912,11 +931,16 @@ function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull
   let changed = false;
   for (const l of cars) {
     const k = known.get(l.id);
+    // They say where each car stands: the word of its page may be older.
+    if (k && typeof l.car.oman === 'boolean' && store.saveMhOman(l.id, l.car.oman)) changed = true;
     if (!l.saleDay) continue;
     const held = byDay.get(l.saleDay) ?? [];
     const here = held.filter((s) => !s.abroad);
     // On a day with a sale in Oman too, only a car said to be sold in the UAE is.
-    if (!here.length || (l.abroad !== false && here.length < held.length) || (l.abroad && !onlyHere(calendar, l.saleDay))) continue;
+    if (!here.length || (l.abroad !== false && here.length < held.length) || (l.abroad && !onlyHere(calendar, l.saleDay))) {
+      if (!k && l.car.oman) store.fileMhCar({ ...l.car, saleDay: null, startBid: null, prebid: null, filed: { by: 'lists', at } }, at);
+      continue;
+    }
     const sale = here.length === 1 ? here[0]! : null;
     const from = Math.min(...here.map((s) => Date.parse(s.startsAt!)));
     if (Math.max(...here.map((s) => mhSaleOver(s, s.startsAt!))) <= now) continue;
@@ -1000,7 +1024,7 @@ function followTurns(store: Store, { cars, holes }: MhLists, at: string, o: MhOp
 
 /** The rules that put the cars of the lists in their sales (fileListed): raised when they change, the lists are read again at the next pull
  *  rather than two hours later. */
-const LIST_RULES = '2';
+const LIST_RULES = '3';
 const LISTS_BY = 'mh-list-rules';
 
 /** Reads the car lists: puts their cars in their sales, and says which of those sales are over. Gives the cars they show. */
@@ -1015,15 +1039,15 @@ async function pullLists(store: Store, o: MhOptions, res: MhPull, at: string): P
   store.logMhListRead(at, got.pages, got.cars.length, got.complete, Date.now() - t0);
   res.listPages = got.pages;
   res.listCars = got.cars.length;
-  // Those the lists say are sold, though their day is still to come: how they say it, in the house's words. And those that are in Oman, by day.
+  // Those the lists say are sold, though their day is still to come: how they say it, in the house's words. And those that stand in Oman, by day.
   const [sold, far] = [new Map<string, number>(), new Map<string, number>()];
   for (const l of got.cars) {
     if (!l.saleDay || l.saleDay < dubaiDay(new Date(at))) continue;
     if (l.car.sold) sold.set(l.state, (sold.get(l.state) ?? 0) + 1);
-    if (l.abroad) far.set(l.saleDay, (far.get(l.saleDay) ?? 0) + 1);
+    if (l.car.oman) far.set(l.saleDay, (far.get(l.saleDay) ?? 0) + 1);
   }
   const counts = (of: Map<string, number>) => [...of].map(([what, n]) => `${what}: ${n}`).join(', ');
-  o.say?.(`marhaba: car lists read, ${got.pages} pages, ${got.cars.length} cars${got.complete ? '' : ' (not to the end)'}${sold.size ? `; said to be sold, their sale to come or of the day (${counts(sold)})` : ''}${far.size ? `; in Oman, for the sales of these days (${counts(far)})` : ''}`);
+  o.say?.(`marhaba: car lists read, ${got.pages} pages, ${got.cars.length} cars${got.complete ? '' : ' (not to the end)'}${sold.size ? `; said to be sold, their sale to come or of the day (${counts(sold)})` : ''}${far.size ? `; in Oman, left out of the site, for the sales of these days (${counts(far)})` : ''}`);
   // Only the whole lists say that no car waits any more.
   if (!got.complete) return got.cars;
   store.setMeta(LISTS_BY, LIST_RULES);
@@ -1112,7 +1136,8 @@ export function mhShort(store: Store, now: number): { id: number; total: number;
 
 /**
  * What the sales to come of the UAE lack here, in words for the log: how many cars Marhaba announces, how many of them are in the
- * sale here, how many its lists show on its day, and what keeps the others of those out of it. Counts alone.
+ * sale here, those that stand in Oman and that the site leaves out, how many its lists show on its day, and what keeps the others of
+ * those out of it. Counts alone.
  */
 export function mhLacks(store: Store, now: number): string[] {
   const to = store.mhSales().filter((s) => s.startsAt && !s.abroad && !s.off && (s.total ?? 0) >= SHORT_FROM && Date.parse(s.startsAt) > now);
@@ -1122,12 +1147,14 @@ export function mhLacks(store: Store, now: number): string[] {
   return to.flatMap((s) => {
     const day = dayOf(s);
     const its = (k: MhKnown | undefined) => !!k && k.saleId === s.id && k.saleDay === day && !k.gone && !k.sold;
-    const here = [...known.values()].filter(its).length;
-    if (here >= s.total!) return [];
+    const inIt = [...known.values()].filter(its);
+    const here = inIt.length;
+    const far = inIt.filter((k) => k.oman).length;
+    if (here >= s.total! && !far) return [];
     const those = list.filter(([, l]) => l.saleDay === day).map(([id]) => known.get(id));
     const out = new Map<string, number>();
     for (const k of those) if (!its(k)) for (const why of [!k ? 'not known here' : k.sold ? (k.saleDay === day ? 'sold, by their page of that day' : 'sold in another sale') : k.gone ? 'its page gone' : 'in no sale, or another']) out.set(why, (out.get(why) ?? 0) + 1);
-    return [`sale ${s.id} is announced with ${s.total} cars, and ${here} are in it here; the lists show ${those.length} on its day${out.size ? `, some left out: ${[...out].map(([why, n]) => `${n} ${why}`).join(', ')}` : ''}`];
+    return [`sale ${s.id} is announced with ${s.total} cars, and ${here} are in it here${far ? `, ${far} of them in Oman, left out of the site` : ''}; the lists show ${those.length} on its day${out.size ? `, some left out: ${[...out].map(([why, n]) => `${n} ${why}`).join(', ')}` : ''}`];
   });
 }
 
@@ -1339,10 +1366,10 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     if (k && (!l || l.saleDay === k.saleDay || !newer(k, l))) return k.listed && k.saleId === null && k.saleDay ? dayStart(k.saleDay) : begins(k, sales);
     return l?.saleDay ? dayStart(l.saleDay) : null;
   };
-  /** Its sale has not begun: its page may be read. Never that of a car sold, even before. */
+  /** Its sale has not begun: its page may be read. Never that of a car sold, even before; nor that of a car in Oman, of no use here. */
   const open = (id: number) => {
     const k = known.get(id);
-    if (k?.sold || k?.again) return false;
+    if (k?.sold || k?.again || k?.oman) return false;
     const s = startOf(id);
     return s !== null && !Number.isNaN(s) && s > now().getTime();
   };

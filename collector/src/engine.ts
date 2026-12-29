@@ -42,6 +42,7 @@ import type { OkAd } from './okcom.ts';
 import { readCells, readReport, REPORT_READER_VERSION } from './report.ts';
 import { carsShort } from './short.ts';
 import type { PullResult, ResalePull, Store } from './store.ts';
+import { mhNoCars } from './view.ts';
 import { awBidsDue, awClosesDue, awKeepLastBids, pullWataneya as readWataneya, readAwBids, readAwCloses } from './wataneya.ts';
 import type { AwCloses, AwPull, AwSide } from './wataneya.ts';
 
@@ -606,7 +607,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         const here = sides.filter((s) => !s.abroad).map((s) => s.id);
         if (here.length) void pullMarhaba({ lists: true, sales: here });
         else announced(onCalendar());
-        const lacks = mhLacks(store, Date.now()).join(' // ');
+        const lacks = [...mhLacks(store, Date.now()), ...mhNoCars(store, Date.now())].join(' // ');
         if (lacks && lacks !== mhLacksSaid) say(`marhaba: ${lacks}`);
         mhLacksSaid = lacks;
       } catch (err) {

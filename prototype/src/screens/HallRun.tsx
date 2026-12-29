@@ -6,6 +6,7 @@ import {
   blockId,
   everyOf,
   hallNow,
+  isAside,
   isShut,
   lanesNow,
   otherName,
@@ -250,14 +251,17 @@ interface Coming {
   n: number;
 }
 
-/** The next cars: as the live room lists them, else in the planned run order. */
+/** The next cars: as the live room lists them, but those the site leaves out; else in the planned run order. */
 function comingOf(state: HallNow, cars: Car[]): Coming[] {
   if (state.next.length)
-    return state.next.slice(0, NEXT_ROWS).map((num, i) => {
-      const key = `${state.house}-${num}`;
-      const car = CAR_BY_ID.get(key) ?? null;
-      return { key, car, run: runAhead(state, i, car?.hall?.run ?? null), n: i + 1 };
-    });
+    return state.next
+      .map((num, i) => {
+        const key = `${state.house}-${num}`;
+        const car = CAR_BY_ID.get(key) ?? null;
+        return { key, car, run: runAhead(state, i, car?.hall?.run ?? null), n: i + 1 };
+      })
+      .filter(({ n }) => !isAside(state, n))
+      .slice(0, NEXT_ROWS);
   const from = reachedBy(state);
   return cars
     .flatMap((car) => (car.hall?.run && car.hall.run > from && car.hall.done === null ? [{ key: car.id, car, run: car.hall.run, n: car.hall.run - from }] : []))
@@ -495,18 +499,22 @@ function BlockCard({ id, car, state, pause }: { id: string; car: Car; state: Hal
   );
 }
 
-/** On the block, a car the site does not have: the same card, by what its room shows of it, without a forecast. */
+/** On the block, a car the site does not have: the same card, by what its room shows of it, without a forecast. One it leaves out says why,
+ *  and nothing else. */
 function OtherCard({ id, state, pause }: { id: string; state: HallNow; pause: HallPause | null }) {
   const { t } = useApp();
   const { run, year, bid, lost } = state;
-  const known = otherName(state);
+  const aside = isAside(state);
+  const known = aside ? t('hb.aside') : otherName(state);
   const name = known ?? t('hb.car', { n: run });
   return (
-    <article className={cx('rnow', cardClass(state, pause))} aria-labelledby={`${id}-now`}>
+    <article className={cx('rnow', aside && 'is-bare', cardClass(state, pause))} aria-labelledby={`${id}-now`}>
       <div className="rnow__car">
-        <div className="rnow__img">
-          <CarPhoto car={{ photo: photoAt(state.photo) }} hero />
-        </div>
+        {!aside && (
+          <div className="rnow__img">
+            <CarPhoto car={{ photo: photoAt(state.photo) }} hero />
+          </div>
+        )}
         <Kicker state={state} pause={pause} name={name} />
         <h4 className="rnow__name" id={`${id}-now`}>
           {name}
@@ -517,20 +525,26 @@ function OtherCard({ id, state, pause }: { id: string; state: HallNow; pause: Ha
             <span className="num">{t('h.run', { n: run })}</span>
           </p>
         )}
-        <BandChip band="none" />
+        {!aside && <BandChip band="none" />}
       </div>
       <div className="rnow__main">
         <div className="rnow__top">
           <div className="rnow__fig">
-            <p className="lbl">{t(lost ? 'hb.lastBid' : liveKey(state.house, 'hb.bid'))}</p>
-            <p className="rnow__bid num">{bid !== null ? <BidNow amount={bid} /> : <b className="muted">—</b>}</p>
-            <p className="rnow__n">
-              <BidNote state={state} bid={bid} start={null} />
-            </p>
+            {aside ? (
+              <p className="rnow__n">{t('hb.asideNote')}</p>
+            ) : (
+              <>
+                <p className="lbl">{t(lost ? 'hb.lastBid' : liveKey(state.house, 'hb.bid'))}</p>
+                <p className="rnow__bid num">{bid !== null ? <BidNow amount={bid} /> : <b className="muted">—</b>}</p>
+                <p className="rnow__n">
+                  <BidNote state={state} bid={bid} start={null} />
+                </p>
+              </>
+            )}
           </div>
           <Since state={state} pause={pause} />
         </div>
-        {!lost && <HallLight house={state.house} green={state.green ?? null} />}
+        {!lost && !aside && <HallLight house={state.house} green={state.green ?? null} />}
       </div>
     </article>
   );

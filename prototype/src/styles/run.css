@@ -1221,7 +1221,7 @@ body:has(.rband) .tape {
 .rrow.is-closed .rrow__img {
   opacity: 0.6;
 }
-/* In the extension's side panel, no photos: the house's page beside shows them. */
+/* In the extension's side panel, no photos: the house's page beside shows them. Nor of a car the site leaves out. */
 .rnow.is-bare .rnow__car {
   grid-template-columns: minmax(0, 1fr);
 }

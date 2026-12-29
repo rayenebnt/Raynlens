@@ -929,7 +929,6 @@ export type WatchKey =
   | 'km'
   | 'approval'
   | 'recovery'
-  | 'abroad'
   | 'buyerFee'
   | 'early'
   | 'conf';
@@ -978,8 +977,6 @@ export function watchOuts(c: Car): Watch[] {
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
   if (asksSeller(c.conditions)) out.push({ key: 'approval', level: 'fair' });
   if (c.conditions.some((x) => /company recovery/i.test(x))) out.push({ key: 'recovery', level: 'fair' });
-  // A car of a live sale waiting in a yard abroad: its transport home and its customs are not counted.
-  if (c.hall && c.yard && /\boman\b/i.test(c.yard)) out.push({ key: 'abroad', level: 'fair' });
   if (c.conditions.some((x) => /buyer fee applies/i.test(x))) out.push({ key: 'buyerFee', level: 'fair' });
   if (isEarly(c)) out.push({ key: 'early', level: 'fair' });
   if (c.conf === 'low') out.push({ key: 'conf', level: 'fair' });
