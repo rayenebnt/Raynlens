@@ -360,7 +360,7 @@ function HallBoard({
           <h3 className="rboard__t" id={`${key}-t`}>
             {name ?? title}
           </h3>
-          <p className="rboard__house num">
+          <p className="rboard__house">
             {name && `${title} · `}
             {t(before ? 'hb.due' : 'hb.from', { time: f.time(hall.at) })}
             {branch && branch !== name && ` · ${branch}`}
