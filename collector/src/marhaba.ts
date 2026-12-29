@@ -849,6 +849,13 @@ function leaveSale(store: Store, id: number, was: MhKnown | undefined, day: stri
   return false;
 }
 
+/** A car sold comes back on sale: it was sold at the sale it was in, when its page said so once that sale had begun. Read before, its
+ *  page spoke of an earlier one, not known here. */
+function soldThere(store: Store, id: number, was: MhKnown, sales: Map<number, MhSaleKept>): void {
+  const at = was.sold && was.saleDay ? begins(was, sales) : null;
+  if (at !== null && at <= Date.parse(was.readAt)) store.mhSoldThere(id, was.saleDay as string);
+}
+
 /**
  * Puts the cars the lists show in their sale: the one held in the UAE on their day. A car new to Raynlens, or known by the
  * lists alone, by what the list says of it; one whose page is known, only once its new sale has begun, as that page may not be
@@ -908,6 +915,7 @@ function fileListed(store: Store, cars: MhListed[], at: string, res: Pick<MhPull
       car = { ...page, saleId: sale.id, saleDay: l.saleDay, saleTime: null, startBid, step, prebid, status, filed: { by: 'lists', at } };
     }
     if (leaveSale(store, l.id, k, car.saleDay, sales, now)) res.rerun += 1;
+    if (k?.sold) soldThere(store, l.id, k, sales);
     const saved = store.fileMhCar(car, at);
     if (saved === 'same') continue;
     changed = true;
@@ -1005,6 +1013,7 @@ export function mhInRoom(store: Store, saleId: number, cars: number[], at: strin
     const car = store.mhCar(id);
     if (!car) continue;
     leaveSale(store, id, k, day, sales, now);
+    if (k.sold) soldThere(store, id, k, sales);
     const price = car.saleDay === day ? {} : { startBid: null, step: STEP, prebid: null };
     store.fileMhCar({ ...car, saleId, saleDay: day, saleTime: null, ...price, filed: { by: 'room', at }, ...(k.sold && { sold: false, again: true as const }) }, at);
     filed += 1;
@@ -1312,6 +1321,8 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     );
 
   const limit = o.limit ?? Number.POSITIVE_INFINITY;
+  /** Pages of cars sold in an earlier sale, which the lists just read show on sale again. */
+  let back = 0;
   for (const [id, x] of due) {
     if (stopping() || res.read >= limit) break;
     // Its sale may have begun while the others were read.
@@ -1336,7 +1347,12 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
       res.late += 1;
       say(`marhaba: car ${id} turned out to be in a sale already begun (${car.saleDay ?? '?'}); its page is left alone for now`);
     }
-    if (leaveSale(store, id, before, car.saleDay, sales, now().getTime())) res.rerun += 1;
+    if (car.sold && (onSale.get(id) ?? '') > (car.saleDay ?? '')) back += 1;
+    if (leaveSale(store, id, before, car.saleDay, sales, now().getTime())) {
+      res.rerun += 1;
+      // Its page said nothing of the kind when read for that sale.
+      if (car.again && before?.saleDay && !before.listed && !before.filed) store.mhSoldThere(id, before.saleDay);
+    }
     const saved = store.saveMhCar(car, x.lastmod, iso());
     if (saved === 'added' || before?.listed) res.added += 1;
     else if (saved === 'changed') res.changed += 1;
@@ -1350,7 +1366,7 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     await readSalePage(id, true);
   }
   datedByCars();
-  if (res.moved > before) fileListed(store, shown, iso(), res);
+  if (res.moved > before || back) fileListed(store, shown, iso(), res);
   res.upcoming = store.mhCars(dubaiDay(now())).length;
   return res;
 }

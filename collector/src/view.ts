@@ -45,6 +45,8 @@ export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl' | 'cp';
 export interface HallPass extends Pick<HallSale, 'bid' | 'green' | 'greenBid'> {
   at: string;
   start: number | null;
+  /** Its house said it was sold there (Marhaba). */
+  sold?: true;
 }
 
 /** A live sale, in the hall and online at the same time, or online only (Copart): its cars come up one after another, in their
@@ -675,8 +677,8 @@ export function mhLotView(
 }
 
 /**
- * The earlier sales a Marhaba car was in and came back from, not sold, the earliest first: when each began (its sale's
- * start, else noon in Dubai on its day), the car's starting price in it, and what was seen of it in its hall. Not those held
+ * The earlier sales a Marhaba car was in and came back from, the earliest first: when each began (its sale's start, else noon
+ * in Dubai on its day), the car's starting price in it, whether it was sold there, and what was seen of it in its hall. Not those held
  * in Oman, priced in rials; nor those that were not held: taken off, or put on another day.
  */
 export function mhPassesOf(c: Pick<MhCar, 'id' | 'saleDay'>, runs: Map<number, MhRun[]>, sales: Map<number, MhSale>, seen: SeenInHall): HallPass[] {
@@ -689,6 +691,7 @@ export function mhPassesOf(c: Pick<MhCar, 'id' | 'saleDay'>, runs: Map<number, M
     .map((r) => ({
       at: (r.saleId !== null ? sales.get(r.saleId)?.startsAt : null) ?? (dubaiAt(r.saleDay, '12:00') as string),
       start: positive(r.startBid),
+      ...(r.sold && { sold: r.sold }),
       ...bidsSeen(seen.get(`${r.saleId}-${c.id}`)),
     }));
 }

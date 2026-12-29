@@ -160,6 +160,7 @@ export const FR_RUN: Record<RunKey, string> = {
   'ask.dayRed': 'Invendue le {day} : montée à {aed}, sans feu vert',
   'ask.dayNone': "Invendue le {day} : personne n'a enchéri",
   'ask.dayGreen': 'Le {day} : feu vert à {aed}',
+  'ask.daySold': 'Vendue le {day}, montée à {aed}, puis remise en vente',
   'hb.pastAt': 'Elle est passée à {time}, puis la vente a continué. Raynlens ne sait pas si elle a été vendue.',
   'hb.pastGone': "La vente ne l'annonce plus : elle est sans doute déjà passée. Raynlens n'a pas vu son résultat.",
 };

@@ -53,6 +53,8 @@ export interface Photo {
 export interface HallTurn extends Pick<Hall, 'bid' | 'green' | 'greenBid'> {
   at: number;
   start: number | null;
+  /** Its house said it was sold there, and put it back on sale since. */
+  sold?: true;
 }
 
 /**
@@ -78,7 +80,7 @@ export interface Hall {
   prebid: number | null;
   /** When that bid was last read, at a house whose cars are read on their pages alone (Copart): it may have risen since. */
   prebidAt: number | null;
-  /** The earlier sales the car was in and came back from, not sold, the earliest first. */
+  /** The earlier sales the car was in and came back from, the earliest first. */
   passes: HallTurn[];
   /** Once its turn or its sale is over: when the car left Marhaba's site or its lists, most likely sold (outcome.ts). Null while it is
    *  still listed. */
@@ -382,7 +384,7 @@ function hallOf(l: LightLot): Hall | null {
     start: s.start ?? null,
     prebid: s.prebid ?? null,
     prebidAt: s.bidAt ? Date.parse(s.bidAt) : null,
-    passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start, bid: p.bid ?? null, green: p.green ?? null, greenBid: p.greenBid ?? null })),
+    passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start, bid: p.bid ?? null, green: p.green ?? null, greenBid: p.greenBid ?? null, ...(p.sold && { sold: p.sold }) })),
     left: s.left ? Date.parse(s.left) : null,
     kept: s.kept === true,
     undated: s.undated === true,
@@ -431,7 +433,7 @@ export function lastBidOf(c: Pick<Car, 'house' | 'hall' | 'bid' | 'bids' | 'tend
 
 /**
  * How far a car went in the hall at an earlier sale, as its room showed it:
- *   green  the light was green: the seller took the bid it turned green at
+ *   green  the light was green: the seller took the bid it turned green at; or the car was sold there
  *   more   the bids stopped at the last one seen, with no green light seen
  *   none   nobody bid
  * Null when nobody saw it there, or when what was seen says none of these: Al Qaryah's rooms do not tell a bid at the starting
@@ -442,6 +444,8 @@ export function turnOf(house: House, p: HallTurn): HallTurnEnd | null {
   if (p.bid === null) return null;
   if (house === 'cp') return p.green === false ? 'more' : null;
   if (p.green) return 'green';
+  // Sold there: somebody bid, after the price it was opened at when that is all that was seen.
+  if (p.sold) return isOpening(house, p.bid, p.start) ? null : 'green';
   if (isOpening(house, p.bid, p.start)) return 'none';
   return house === 'aq' && p.start !== null && p.bid <= p.start ? null : 'more';
 }

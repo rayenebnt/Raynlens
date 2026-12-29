@@ -163,6 +163,7 @@ export const EN_RUN = {
   'ask.dayRed': 'Not sold on {day}: the bids reached {aed}, no green light',
   'ask.dayNone': 'Not sold on {day}: nobody bid',
   'ask.dayGreen': 'On {day}: green light at {aed}',
+  'ask.daySold': 'Sold on {day}, the bids reached {aed}; then put back on sale',
   'hb.pastAt': 'It came up at {time}, then the sale went on. Raynlens does not know whether it was sold.',
   'hb.pastGone': 'The sale no longer lists it: it most likely came up already. Raynlens did not see its result.',
 };

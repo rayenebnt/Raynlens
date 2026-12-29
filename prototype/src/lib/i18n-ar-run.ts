@@ -158,6 +158,7 @@ export const AR_RUN: Record<RunKey, string> = {
   'ask.dayRed': 'لم تُبع يوم {day}: بلغت المزايدة {aed}، بلا ضوء أخضر',
   'ask.dayNone': 'لم تُبع يوم {day}: لم يزايد عليها أحد',
   'ask.dayGreen': 'يوم {day}: ضوء أخضر عند {aed}',
+  'ask.daySold': 'بيعت يوم {day} وبلغت المزايدة {aed}، ثم أُعيد عرضها للبيع',
   'hb.pastAt': 'عُرضت الساعة {time}، ثم استمر المزاد. لا يعرف Raynlens إن كانت قد بيعت.',
   'hb.pastGone': 'لم يعد المزاد يعلن عنها: مرّت على الأرجح. لم يرَ Raynlens نتيجتها.',
 };

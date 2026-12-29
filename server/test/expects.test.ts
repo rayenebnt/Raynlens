@@ -60,6 +60,8 @@ test('how the bids of an earlier sale ended in its hall', () => {
   assert.equal(turnOf('mh', turn(7, 14_000, true, 12_000)), 'green');
   assert.equal(turnOf('aq', turn(7, 9_000, null)), null, 'Al Qaryah: a bid or the starting price, its room does not say');
   assert.equal(turnOf('aq', turn(7, 9_500, null)), 'more');
+  const sold = (bid: number | null) => turnOf('mh', { ...turn(7, bid, false), sold: true });
+  assert.deepEqual([sold(12_000), sold(9_000), sold(null)], ['green', null, null], 'sold there: its seller took the last bid, seen or not');
 });
 
 test('a car that came back expects more than the highest bid that was not enough', () => {
@@ -72,6 +74,7 @@ test('a car that came back expects more than the highest bid that was not enough
 });
 
 test('the light turned green last time: what the seller accepted, unless a higher bid was refused since', () => {
+  assert.deepEqual(expectsOf(mh([{ ...turn(3, 14_000, false), sold: true }])), { is: 'green', aed: 14_000 }, 'sold there, then back on sale');
   assert.deepEqual(expectsOf(mh([turn(3, 14_000, true, 12_000)])), { is: 'green', aed: 12_000 }, 'as it turned green, not the last bid');
   assert.deepEqual(expectsOf(mh([turn(3, 14_000, true)])), { is: 'green', aed: 14_000 }, 'already green at the first look');
   assert.deepEqual(expectsOf(mh([turn(14, 20_000, false), turn(3, 14_000, true, 12_000)])), { is: 'green', aed: 12_000 }, 'the seller came down since');

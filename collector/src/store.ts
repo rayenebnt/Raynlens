@@ -535,6 +535,8 @@ export interface MhRun {
   saleId: number | null;
   startBid: number | null;
   prebid: number | null;
+  /** It was sold there, by its page; and put back on sale since (marhaba.ts soldThere). */
+  sold?: true;
 }
 
 /** A Marhaba car as the site may show it: when its page was read, left the site, and when it left Marhaba's lists; and when
@@ -691,6 +693,7 @@ export function openStore(path: string) {
   addColumn('hall_cars', 'green_bid', 'INTEGER');
   addColumn('hall_cars', 'lane', 'TEXT');
   addColumn('hall_cars', 'given', 'INTEGER');
+  addColumn('mh_runs', 'sold', 'INTEGER');
   // Each Marhaba car's sale as its page gave it last, for the cars read before their passes were kept.
   db.exec(`INSERT OR IGNORE INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at)
     SELECT id, sale_day, sale_id, json_extract(car, '$.startBid'), json_extract(car, '$.prebid'), first_seen_at, read_at
@@ -819,7 +822,8 @@ export function openStore(path: string) {
     saveMhRun: db.prepare(`INSERT INTO mh_runs (car_id, sale_day, sale_id, start_bid, prebid, first_seen_at, read_at) VALUES (?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(car_id, sale_day) DO UPDATE SET sale_id = excluded.sale_id, start_bid = excluded.start_bid, prebid = excluded.prebid, read_at = excluded.read_at`),
     dropMhRun: db.prepare('DELETE FROM mh_runs WHERE car_id = ? AND sale_day = ?'),
-    mhRuns: db.prepare('SELECT car_id, sale_day, sale_id, start_bid, prebid FROM mh_runs ORDER BY car_id, sale_day'),
+    mhRuns: db.prepare('SELECT car_id, sale_day, sale_id, start_bid, prebid, sold FROM mh_runs ORDER BY car_id, sale_day'),
+    mhSoldThere: db.prepare('UPDATE mh_runs SET sold = 1 WHERE car_id = ? AND sale_day = ?'),
     lastMhPull: db.prepare('SELECT at FROM mh_pulls ORDER BY at DESC LIMIT 1'),
     mhPhoto: db.prepare(`SELECT json_extract(car, '$.photos[0]') AS photo FROM mh_cars WHERE id = ?`),
     getAwCar: db.prepare('SELECT listed, status, changed_at FROM aw_cars WHERE lot = ?'),
@@ -1520,12 +1524,24 @@ export function openStore(path: string) {
       q.dropMhRun.run(id, saleDay);
     },
 
+    /** A car back on sale was sold at its sale of that day. */
+    mhSoldThere(id: number, saleDay: string): void {
+      q.mhSoldThere.run(id, saleDay);
+    },
+
     /** Every car's sales, the earliest first. */
     mhRuns(): Map<number, MhRun[]> {
       const out = new Map<number, MhRun[]>();
-      for (const r of q.mhRuns.all() as { car_id: number; sale_day: string; sale_id: number | null; start_bid: number | null; prebid: number | null }[]) {
+      for (const r of q.mhRuns.all() as {
+        car_id: number;
+        sale_day: string;
+        sale_id: number | null;
+        start_bid: number | null;
+        prebid: number | null;
+        sold: number | null;
+      }[]) {
         const runs = out.get(r.car_id) ?? [];
-        runs.push({ saleDay: r.sale_day, saleId: r.sale_id, startBid: r.start_bid, prebid: r.prebid });
+        runs.push({ saleDay: r.sale_day, saleId: r.sale_id, startBid: r.start_bid, prebid: r.prebid, ...(r.sold === 1 && { sold: true as const }) });
         out.set(r.car_id, runs);
       }
       return out;

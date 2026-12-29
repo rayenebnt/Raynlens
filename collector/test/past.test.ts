@@ -213,10 +213,13 @@ test('the cars seen in the halls, each at the last turn whose bids were seen, so
       mhCar(6), // nobody was in the hall
       mhCar(7, { damage: ['Burn'] }), // no running car
       mhCar(8, { ...later, startBid: 9_000 }), // back, and passed once more, its bids not seen
+      mhCar(9, later), // sold, then back in a later sale
+      mhCar(10, later), // the same, but nothing was seen of its bids beyond its starting price
     ],
     runs: [
       [5, [{ saleDay: '2026-12-18', saleId: 1874, startBid: 4_000, prebid: null }, { saleDay: '2026-12-22', saleId: 1877, startBid: 9_000, prebid: null }]],
       [8, [{ saleDay: '2026-12-18', saleId: 1874, startBid: 4_000, prebid: null }, { saleDay: '2026-12-22', saleId: 1877, startBid: 9_000, prebid: null }]],
+      ...[9, 10].map((id): [number, MhRun[]] => [id, [{ saleDay: '2026-12-18', saleId: 1874, startBid: 4_000, prebid: null, sold: true }, { saleDay: '2026-12-22', saleId: 1877, startBid: 9_000, prebid: null }]]),
     ],
     seen: [
       turn(1, { bid: 12_000, green: true, greenBid: 9_500 }),
@@ -228,6 +231,8 @@ test('the cars seen in the halls, each at the last turn whose bids were seen, so
       turn(7, { bid: 9_000, green: true }),
       turn(8, { bid: 15_000, green: false }),
       { ...turn(8), sale: 1877, up: at(97), done: at(97.02) },
+      turn(9, { bid: 16_000, green: false }),
+      turn(10, { bid: 4_000, green: false }),
     ],
     aq: [
       aqCar(900_001), aqCar(900_002), aqCar(900_003), aqCar(900_004),
@@ -250,6 +255,7 @@ test('the cars seen in the halls, each at the last turn whose bids were seen, so
     ['mh-4', null, 4_000, 'unsold'],
     ['mh-5', 8_500, undefined, 'unsold'],
     ['mh-8', 15_000, undefined, 'unsold'],
+    ['mh-9', 16_000, undefined, 'sold'],
     ['aq-900001', 12_000, undefined, 'sold'],
     ['aq-900002', 13_000, undefined, 'unlikely'],
     ['aq-900003', null, 9_000, 'unlikely'],
@@ -265,8 +271,8 @@ test('the cars seen in the halls, each at the last turn whose bids were seen, so
   // Beside a car like them, in the words the other sites use for its model.
   const now = on(98);
   const index = indexRecent([], [], now, { halls: hallResults(store, now) });
-  assert.equal(index.totals.results, 11);
+  assert.equal(index.totals.results, 12);
   const r = pastSales(patrol({ house: 'mh', make: 'Nissan', model: 'Altima', year: 2020, km: 80_000, specs: 'us', accident: true }), index, now);
-  assert.deepEqual([r?.all, r?.sold, r?.unsold, r?.low, r?.high, r?.same.length], [6, 2, 3, 12_000, 13_000, 5]);
-  assert.equal(pastSales(patrol({ id: 1, house: 'mh', make: 'Nissan', model: 'Altima', year: 2020, km: 80_450, specs: 'us', accident: true }), index, now)?.all, 5, 'not the car itself');
+  assert.deepEqual([r?.all, r?.sold, r?.unsold, r?.low, r?.high, r?.same.length], [7, 3, 3, 12_000, 16_000, 5]);
+  assert.equal(pastSales(patrol({ id: 1, house: 'mh', make: 'Nissan', model: 'Altima', year: 2020, km: 80_450, specs: 'us', accident: true }), index, now)?.all, 6, 'not the car itself');
 });

@@ -495,11 +495,12 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
   );
 }
 
-/** An earlier sale of a car, in one line: how far the bids went in its hall when somebody saw it there, else the starting price
- *  it was not sold at. */
+/** An earlier sale of a car, in one line: that it was sold there, when its house said so; how far the bids went in its hall when
+ *  somebody saw it there; else the starting price it was not sold at. */
 function passText(house: Car['house'], p: HallTurn, t: T, f: Fmt): string {
   const day = f.day(p.at);
   const is = turnOf(house, p);
+  if (p.sold) return is === 'green' ? t('ask.daySold', { day, aed: f.aed(p.bid!) }) : t('h.soldOn', { day });
   if (is === 'green') return t('ask.dayGreen', { day, aed: f.aed(p.greenBid ?? p.bid!) });
   if (is === 'none') return t('ask.dayNone', { day });
   if (is === 'more') return t(p.green === false ? 'ask.dayRed' : 'ask.dayMore', { day, aed: f.aed(p.bid!) });
@@ -548,7 +549,7 @@ function HallPasses({ car }: { car: Car }) {
           {moved < 0 ? t('h.startDown', { aed: f.aed(-moved) }) : moved > 0 ? t('h.startUp', { aed: f.aed(moved) }) : t('h.startSame')}
         </p>
       )}
-      <small>{t(seen ? 'ask.note' : car.house === 'mh' ? 'h.beforeNote' : 'h.beforeNoteAq')}</small>
+      <small>{t(seen ? 'ask.note' : last.sold ? 'h.soldNote' : car.house === 'mh' ? 'h.beforeNote' : 'h.beforeNoteAq')}</small>
     </section>
   );
 }

@@ -27,6 +27,8 @@ export const HOUSES_PARAM = 'houses=6';
 export interface HallPass extends Pick<HallSale, 'bid' | 'green' | 'greenBid'> {
   at: string;
   start: number | null;
+  /** Its house said it was sold there (Marhaba); it put it back on sale since. */
+  sold?: true;
 }
 
 /** A live sale, in the hall and online at the same time, or online only (Copart): its cars come up one after another, in their

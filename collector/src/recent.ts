@@ -264,13 +264,17 @@ export function hallResults(store: HallStore, now = new Date()): HallResult[] {
   const out: HallResult[] = [];
   const passed = (p: HallPass): Turn => ({ ...p, over: Date.parse(p.at), again: true });
   const file = (house: 'mh' | 'aq', id: number, facts: (NonNullable<ReturnType<typeof aqFacts>> & { specs?: Specs }) | null, turns: Turn[]) => {
-    const t = turns.findLast((x) => x.bid !== undefined && x.over <= at);
+    // For one sold, the price it was opened at alone tells nothing of what it went for.
+    const t = turns.findLast((x) => x.bid !== undefined && x.over <= at && !(x.sold && isOpening(house, x.bid, x.start)));
     if (!facts || facts.year === null || t?.bid === undefined) return;
     // Nor what a car hit all over went for.
     if (facts.declared.wreck || notComparable({ ...facts, specs: null, notes: [], defects: facts.declared.heavy, risks: facts.declared.repairs.risks })) return;
     // Nobody bid: Marhaba opens a car at its starting price, and Al Qaryah shows that price until a bid tops it.
     const none = !t.green && (isOpening(house, t.bid, t.start) || (house === 'aq' && t.start !== null && t.bid <= t.start));
-    const end = outcomeOf({ house, over: t.over, bid: true, none: none && house === 'mh', green: t.green ?? null, left: !!t.left, kept: t.kept, again: t.again }, at);
+    // Sold there, by its house's word, though it came back since.
+    const end = t.sold
+      ? { is: 'sold' as const }
+      : outcomeOf({ house, over: t.over, bid: true, none: none && house === 'mh', green: t.green ?? null, left: !!t.left, kept: t.kept, again: t.again }, at);
     out.push({
       r: {
         house,
