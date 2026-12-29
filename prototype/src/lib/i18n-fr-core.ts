@@ -20,7 +20,7 @@ export const FR_CORE: Record<CoreKey, string> = {
   'foot.tag': 'Car auction insights',
   'foot.legal': "Estimations indicatives. Service indépendant, non affilié aux maisons de vente ni aux sites d'occasion.",
   'foot.proto':
-    "Maquette avec les vraies données d'Emirates Auction, de Marhaba, d'Al Wataneya, d'Al Qaryah, de PLC Auction, de Copart, de Cars24, de CarSwitch et d'ok.com, relevées le {date}. Aucun paiement n'est encaissé.",
+    "Maquette avec les vraies données d'Emirates Auction, de Marhaba, d'Al Wataneya, d'Al Qaryah, de PLC Auction, de Copart, de Gulf Cars, de Cars24, de CarSwitch et d'ok.com, relevées le {date}. Aucun paiement n'est encaissé.",
 
   'sale.crumb': 'Ventes aux enchères',
   'sale.name': 'Vente de voitures en ligne',

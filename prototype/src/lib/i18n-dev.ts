@@ -12,7 +12,7 @@ export const EN_DV = {
   'dv.down': 'Raynlens is not answering. Try again in a moment.',
   'dv.gone': 'This code no longer works. Type the new one.',
   // with it: what this browser gives the site
-  'dv.d': 'The site reads Emirates Auction, Marhaba and Al Wataneya by itself. The pages you open feed it too, for everyone: the cars of Al Qaryah, PLC Auction and Copart, and what follows.',
+  'dv.d': 'The site reads Emirates Auction, Marhaba, Al Wataneya and Gulf Cars by itself. The pages you open feed it too, for everyone: the cars of Al Qaryah, PLC Auction and Copart, and what follows.',
   'dv.hall': 'Send the live sales I open',
   'dv.hallD': 'Al Qaryah and Copart: each lane is followed as long as its page stays open. Marhaba: the site follows by itself, every 10 seconds; with the page open, second by second.',
   'dv.rooms': 'Sales followed: {rooms}',

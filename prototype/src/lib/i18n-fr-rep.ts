@@ -245,7 +245,7 @@ export const FR_REP: Record<RpKey, string> = {
     "AED, pièces et main-d'œuvre, en garage indépendant (pas en concession). La fourchette va de la réparation la plus simple ou des pièces les moins chères aux pièces d'origine ou au remplacement complet. Prix tels que publiés : certains garages incluent la TVA de 5 %, d'autres l'ajoutent. « ≈ » : aucun garage ne le publie pour ce type de voiture ; il est déduit des prix des autres.",
   'me.src4t': 'Inspections et réparations',
   'me.src4d':
-    "Le rapport d'inspection auquel renvoie chaque page de lot (Car Check sur Emirates Auction, celui d'Al Wataneya quand elle en publie un), lu une fois ; sur Marhaba, Al Qaryah, PLC Auction et Copart, les dommages que déclarent leurs pages ; les prix de réparation que publient des garages, des carrossiers et des vendeurs de pneus et de pièces aux Émirats.",
+    "Le rapport d'inspection auquel renvoie chaque page de lot (Car Check sur Emirates Auction, celui d'Al Wataneya quand elle en publie un), lu une fois ; sur Marhaba, Al Qaryah, PLC Auction, Copart et Gulf Cars, les dommages que déclarent leurs pages ; les prix de réparation que publient des garages, des carrossiers et des vendeurs de pneus et de pièces aux Émirats.",
   'cx.title': 'Le calcul',
   'cx.sale': "Frais de l'enchère et TVA",
   'cx.saleOnly': "Frais de l'enchère",

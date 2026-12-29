@@ -29,6 +29,7 @@ export const config = {
    * ok.com's pages, ten seconds apart (OK_GAP_MS).
    */
   /** Al Qaryah's photo server (AQ_PHOTO_GAP_MS). */
+  /** Gulf Cars Auction's service, two seconds apart (GC_GAP_MS), and the server of its photos (GC_PHOTO_GAP_MS). */
   gapByHost: {
     'cdn.emiratesauction.com': num('EA_CDN_GAP_MS', 250),
     'marhabaauctions.com': num('MH_GAP_MS', 2000),
@@ -39,6 +40,8 @@ export const config = {
     'carswitch.com': num('CS_GAP_MS', 25_000),
     'ae.ok.com': num('OK_GAP_MS', 10_000),
     'd38ysq0a2r9nxs.cloudfront.net': num('AQ_PHOTO_GAP_MS', 500),
+    'backend.gulfcarauction.com': num('GC_GAP_MS', 2000),
+    'gca-storage.s3.ap-south-1.amazonaws.com': num('GC_PHOTO_GAP_MS', 500),
   } as Record<string, number>,
   /** PROTOTYPE_DIR: the prototype that `npm run snapshot` feeds with the collected data. */
   prototypeDir: process.env.PROTOTYPE_DIR ?? fileURLToPath(new URL('../../prototype', import.meta.url)),
@@ -69,6 +72,10 @@ export const config = {
   awMaxAgeH: num('AW_MAX_AGE_H', 24),
   /** AW_BID_EVERY_MIN: the data of a vehicle on offer, and so its highest bid, are read again after this many minutes; more often in its last three hours (wataneya.ts awBidDue). */
   awBidEveryMin: num('AW_BID_EVERY_MIN', 60),
+  /** GC_EVERY_S: how often Gulf Cars Auction's calendar is read, and the cars of the sales it announces when there are more or fewer of them. */
+  gcEverySec: num('GC_EVERY_S', 600),
+  /** GC_HALL_S: while one of its sales runs, how often whether the car on the block is still in it is asked. */
+  gcHallSec: num('GC_HALL_S', 10),
   /** EA_DB: the SQLite database file. */
   dbPath: process.env.EA_DB ?? fileURLToPath(new URL('../data/emirates-auction.db', import.meta.url)),
   /** EA_USER_AGENT: how the collector introduces itself to the site. */

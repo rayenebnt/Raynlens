@@ -9,7 +9,8 @@ import { Icon } from './bits';
 // The way from Raynlens to the live room of a sale in the hall under way, on its house's own site: the reader bids there, with
 // their account at that house. One click leads into the room itself (extension/way.ts), each lane of a sale on several at once by its
 // own button, until it is over. While the number of a room of Al Qaryah is not known, it leads to the page of its sales, and the line
-// under the button says what to click there. So it does for a live sale of Copart, held online alone: to its sales under way.
+// under the button says what to click there. So it does for a live sale of Copart, held online alone: to its sales under way. The room of
+// a sale of Gulf Cars Auction goes by the number of that sale.
 
 interface Props {
   house: House;
@@ -30,7 +31,7 @@ export function JoinHall({ house, sale, cars, car, main = false, all = false, on
   const { t } = useApp();
   const halls = useHalls();
   const its = useRoom(house, sale);
-  const room = all ? null : its;
+  const room = all ? null : house === 'gc' ? String(sale) : its;
   const straight = isStraight(house, room);
   const known = saleLanes(house, { id: sale }, cars, halls);
   const every = known.filter((l) => !isOver(house, { id: sale }, l.lane, halls));
@@ -57,7 +58,7 @@ export function JoinHall({ house, sale, cars, car, main = false, all = false, on
           </a>
         );
       })}
-      <small>{t(straight ? 'hb.joinRoom' : house === 'cp' ? 'hb.joinCp' : 'hb.joinSite', { house: houseShort(house, t) })}</small>
+      <small>{t(straight ? 'hb.joinRoom' : house === 'cp' || house === 'gc' ? 'hb.joinCp' : 'hb.joinSite', { house: houseShort(house, t) })}</small>
     </div>
   );
 }

@@ -88,18 +88,18 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
             )}
           </nav>
           <p className="kicker m-only">
-            <span className="lbl">{sale ? `${houseName(sale.house, t)} · ${date}` : say('sale.kickerAll', { ea: 'sale.kicker', mh: 'sale.kickerMh', aw: 'sale.kickerAw', aq: 'sale.kickerAq', pl: 'sale.kickerPl', cp: 'sale.kickerCp' })}</span>
+            <span className="lbl">{sale ? `${houseName(sale.house, t)} · ${date}` : say('sale.kickerAll', { ea: 'sale.kicker', mh: 'sale.kickerMh', aw: 'sale.kickerAw', aq: 'sale.kickerAq', pl: 'sale.kickerPl', cp: 'sale.kickerCp', gc: 'sale.kickerGc' })}</span>
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           <h1 id="page-title" tabIndex={-1}>
-            {say('sale.nameAll', { ea: 'sale.name', mh: 'sale.nameMh', aw: 'sale.nameAw', aq: 'sale.nameMh', pl: 'sale.nameAw', cp: 'sale.nameAw' })}
+            {say('sale.nameAll', { ea: 'sale.name', mh: 'sale.nameMh', aw: 'sale.nameAw', aq: 'sale.nameMh', pl: 'sale.nameAw', cp: 'sale.nameAw', gc: 'sale.nameMh' })}
           </h1>
           {/* One house: how its bids are made, plainly (online; or in person in the hall, and online). */}
           {one && (
             <WayTags hall={inHall(one)} className="shead__ways" />
           )}
           <p className="shead__meta d-only">
-            {say('sale.metaAll', { ea: 'sale.meta', mh: 'sale.metaMh', aw: 'sale.metaAw', aq: 'sale.metaAq', pl: 'sale.metaPl', cp: 'sale.metaCp' })}
+            {say('sale.metaAll', { ea: 'sale.meta', mh: 'sale.metaMh', aw: 'sale.metaAw', aq: 'sale.metaAq', pl: 'sale.metaPl', cp: 'sale.metaCp', gc: 'sale.metaGc' })}
             <span className={cx('live', !live && 'is-off')}>{t('sale.live')}</span>
           </p>
           {/* A sale that is over: nothing arrives for it any more. */}
@@ -140,8 +140,8 @@ export function SaleHead({ houses, sale }: { houses: House[]; sale: SaleScope | 
 
 /**
  * How fresh the figures are: the moment of the file, or the page live with the server (lib/live.ts). Emirates Auction's
- * bids come as they are made; Al Wataneya's are read every hour, Marhaba's cars every half hour, and those of Al Qaryah, PLC
- * Auction and Copart when one of their pages is opened with the extension, which their own lists say in place of Emirates
+ * bids come as they are made; Al Wataneya's are read every hour, the cars of Marhaba and Gulf Cars Auction every half hour, and those of
+ * Al Qaryah, PLC Auction and Copart when one of their pages is opened with the extension, which their own lists say in place of Emirates
  * Auction's line.
  */
 function DataLine({ house, cars }: { house: House | null; cars: Car[] }) {
@@ -161,6 +161,7 @@ function DataLine({ house, cars }: { house: House | null; cars: Car[] }) {
         return read ? t('data.aw', { when: whenRead(read, now, t, f) }) : t('data.awWait');
       }
       if (house === 'mh') return t('data.mh');
+      if (house === 'gc') return t('data.gc');
       if (house === 'aq') return SOURCES.alqaryah?.at ? t('data.aq', { when: whenRead(Date.parse(SOURCES.alqaryah.at), now, t, f) }) : t('data.aqWait');
       if (house === 'pl') return SOURCES.plc?.at ? t('data.pl', { when: whenRead(Date.parse(SOURCES.plc.at), now, t, f) }) : t('data.plWait');
       if (house === 'cp') return SOURCES.copart?.at ? t('data.cp', { when: whenRead(Date.parse(SOURCES.copart.at), now, t, f) }) : t('data.cpWait');
@@ -168,8 +169,9 @@ function DataLine({ house, cars }: { house: House | null; cars: Car[] }) {
     };
     return (
       <>
-        <span>{line()}</span> {/* Copart's cars change when their pages are read again, not by themselves. */}
-        {house !== 'cp' && <span className="d-only">{t('data.liveNote')}</span>}
+        <span>{line()}</span> {/* Copart's cars change when their pages are read again, not by themselves; and the bids of Gulf Cars Auction
+            show on its site alone. */}
+        {house !== 'cp' && house !== 'gc' && <span className="d-only">{t('data.liveNote')}</span>}
       </>
     );
   }

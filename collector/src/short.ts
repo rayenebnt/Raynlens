@@ -3,7 +3,7 @@ import { keptAverages } from './gccdeals.ts';
 import type { ShortCar } from './okcom.ts';
 import { republished } from './resale.ts';
 import type { Store } from './store.ts';
-import { aqShownLots, awShownLots, cpShownLots, lotView, mhShownLots, modelFor, plShownLots, repairBookOf, saleOverAt, withDamage } from './view.ts';
+import { aqShownLots, awShownLots, cpShownLots, gcShownLots, lotView, mhShownLots, modelFor, plShownLots, repairBookOf, saleOverAt, withDamage } from './view.ts';
 import type { SnapshotLot } from './view.ts';
 
 /** From so many years between a car and the closest one for sale, republished ads closer to it make its forecast better. */
@@ -25,7 +25,7 @@ function short({ year, resale: r }: Pick<SnapshotLot, 'year' | 'resale'>): boole
 export function carsShort(
   store: Pick<
     Store,
-    'lots' | 'valueListings' | 'meta' | 'reports' | 'reportedLots' | 'mhShownCars' | 'hallCars' | 'hallEnds' | 'mhSales' | 'mhRuns' | 'awShownCars' | 'aqShownCars' | 'aqRuns' | 'plShownCars' | 'cpShownCars'
+    'lots' | 'valueListings' | 'meta' | 'reports' | 'reportedLots' | 'mhShownCars' | 'hallCars' | 'hallEnds' | 'mhSales' | 'mhRuns' | 'awShownCars' | 'aqShownCars' | 'aqRuns' | 'plShownCars' | 'cpShownCars' | 'gcShownCars'
   >,
   known: { has(key: string): boolean },
   now = new Date(),
@@ -35,9 +35,7 @@ export function carsShort(
   const book = withDamage(repairBookOf(store.reports(), store.reportedLots()), store, at);
   const own = [
     ...store.lots('open').flatMap((l) => lotView(l, index, book, now) ?? []),
-    ...[...mhShownLots(store, index, book, at), ...awShownLots(store, index, book, at), ...aqShownLots(store, index, book, at), ...cpShownLots(store, index, book, at)].map(
-      ({ view }) => view,
-    ),
+    ...[mhShownLots, awShownLots, aqShownLots, cpShownLots, gcShownLots].flatMap((shown) => shown(store, index, book, at).map(({ view }) => view)),
   ];
   const lots = [...own, ...plShownLots(store, index, book, at, own).map(({ view }) => view)].filter(
     (l) => l.status !== 'closed' && !(l.sale && saleOverAt(l.house, l.sale) <= at),

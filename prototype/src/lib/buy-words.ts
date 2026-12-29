@@ -3,7 +3,7 @@
 // them as they are.
 
 import { dayOfDue, lateCost, lateDays, type Buy, type Step, type StepState } from './buys';
-import { MH_RULES } from './guide';
+import { GC_RULES, MH_RULES } from './guide';
 import type { House } from './car';
 import type { Fmt, T } from './i18n';
 
@@ -23,7 +23,7 @@ export function statusText(house: House, s: Step, state: StepState, now: number,
       if (s.key === 'papers') return t('by.papersLate');
       const n = lateDays(s.due!, now);
       const cost = lateCost(house, s.key, n);
-      if (cost?.lost) return t('by.lateLost', { n: MH_RULES.lateDays });
+      if (cost?.lost) return house === 'gc' ? t('by.lateVoid', { n: GC_RULES.graceDays }) : t('by.lateLost', { n: MH_RULES.lateDays });
       return cost ? t('by.lateAed', { n, aed: f.aed(cost.aed) }) : t('by.late', { n });
     }
     case 'soon':

@@ -5,7 +5,7 @@
 
 import { basisOf, type Car, type House, type Photo } from './car';
 import { outlayAt, TRANSFER, TRANSPORT_UNKNOWN } from './money';
-import { AQ_RULES, AW_RULES, CP_RULES, EA_RULES, MH_RULES, PL_RULES } from './guide';
+import { AQ_RULES, AW_RULES, CP_RULES, EA_RULES, GC_RULES, MH_RULES, PL_RULES } from './guide';
 import { dubaiMidnight, dubaiWeekday } from './dubai';
 
 const HOUR = 3_600_000;
@@ -41,8 +41,8 @@ export interface Buy {
   price: number;
   /** The house's fees and VAT at that price (AED), paid with it. */
   fees: number;
-  /** When the house said it was won: the seller's approval (Emirates Auction), the sale (Marhaba, Al Qaryah, Copart), the
-   *  result (Al Wataneya), the invoice (PLC Auction). */
+  /** When the house said it was won: the seller's approval (Emirates Auction), the sale (Marhaba, Al Qaryah, Copart, Gulf Cars
+   *  Auction), the result (Al Wataneya), the invoice (PLC Auction). */
   at: number;
   /** When each step was done, as the person marked it. */
   done: Partial<Record<StepKey, number>>;
@@ -82,6 +82,11 @@ const PLAN: Record<House, [StepKey, Before | null][]> = {
     ['transfer', 'collect'],
   ],
   cp: [
+    ['pay', null],
+    ['collect', 'pay'],
+    ['transfer', 'collect'],
+  ],
+  gc: [
     ['pay', null],
     ['collect', 'pay'],
     ['transfer', 'collect'],
@@ -166,13 +171,15 @@ function dueOf(house: House, key: StepKey, b: Pick<Buy, 'at' | 'done'>): { due: 
       if (house === 'pl') return { due: afterWorkingDays(b.at, PL_RULES.payDays), timed: false };
       // The day of the sale is the first one.
       if (house === 'cp') return { due: afterWorkingDays(b.at, CP_RULES.payDays - 1), timed: false };
+      if (house === 'gc') return { due: endOfDay(b.at, GC_RULES.payDays), timed: false };
       return { due: b.at + (house === 'ea' ? EA_RULES.payHours : AW_RULES.payHours) * HOUR, timed: true };
     case 'collect':
       // Emirates Auction gives the collection time on each lot page, PLC Auction agrees on it with the buyer: no date here.
       if (paid === null || house === 'ea' || house === 'pl') return { due: null, timed: false };
-      // Al Qaryah and Copart count it from the sale, as the payment.
+      // Al Qaryah, Copart and Gulf Cars Auction count it from the sale, as the payment.
       if (house === 'aq') return { due: endOfDay(b.at, AQ_RULES.collectDays), timed: false };
       if (house === 'cp') return { due: endOfDay(b.at, CP_RULES.freeDays), timed: false };
+      if (house === 'gc') return { due: endOfDay(b.at, GC_RULES.collectDays), timed: false };
       if (house === 'mh') return { due: notFriday(endOfDay(paid, MH_RULES.collectDays)), timed: false };
       return { due: endOfDay(paid, AW_RULES.collectDays), timed: false };
     case 'papers':
@@ -226,11 +233,13 @@ export const lateDays = (due: number, now: number) => Math.max(1, Math.ceil((now
 
 /**
  * What a late step costs so far, by the house's terms: null when they set no fee for it, when it is not known (PLC Auction),
- * or when they give several amounts (Al Qaryah's storage, Copart's). `lost`: past Marhaba's three late days, the deposit is lost.
+ * or when they give several amounts (Al Qaryah's storage, Copart's). `lost`: past Marhaba's three late days, the deposit is lost; past
+ * those of grace at Gulf Cars Auction, the sale can be cancelled.
  */
 export function lateCost(house: House, key: StepKey, days: number): { aed: number; lost: boolean } | null {
   if (house === 'aq' || house === 'pl') return null;
   if (house === 'cp') return key === 'pay' ? { aed: CP_RULES.late, lost: false } : null;
+  if (house === 'gc') return key === 'pay' || key === 'collect' ? { aed: days * GC_RULES.storagePerDay, lost: key === 'pay' && days > GC_RULES.graceDays } : null;
   if (key === 'pay') {
     if (house === 'ea') return { aed: days * EA_RULES.latePerDay, lost: false };
     if (house === 'aw') return { aed: days * AW_RULES.latePerDay, lost: false };
@@ -259,7 +268,7 @@ export const toDay = (ms: number) => new Date(ms + 4 * HOUR).toISOString().slice
 /** A date value read as noon of that day in Dubai; NaN when it is not one. */
 export const fromDay = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? Date.parse(`${v}T12:00:00+04:00`) : NaN);
 
-const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl', 'cp'];
+const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl', 'cp', 'gc'];
 const AMOUNT = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n < 100_000_000;
 
 /** A saved resale, checked: null when it is not one. */

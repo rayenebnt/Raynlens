@@ -163,7 +163,7 @@ export const EN_S = {
 
   // home
   'h.title': 'Know the right price before you bid.',
-  'h.lead': 'Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart: for each car, Raynlens estimates the resale value from the cars for sale in the UAE and adds every cost of the lot. Then it tells you how high to bid and still make a profit.',
+  'h.lead': 'Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart, Gulf Cars: for each car, Raynlens estimates the resale value from the cars for sale in the UAE and adds every cost of the lot. Then it tells you how high to bid and still make a profit.',
   'h.cta': 'Sign up free',
   'h.cta2': "See today's sale",
   'h.note': '1 full analysis free at signup · No card needed',
@@ -172,7 +172,7 @@ export const EN_S = {
   'h.exLot': 'Lot {id} · {city}',
   'how.t': 'How it works',
   'how.1.t': 'Pick a sale',
-  'how.1.d': 'The upcoming car sales of Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction and Copart, with their date and number of cars.',
+  'how.1.d': 'The upcoming car sales of Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart and Gulf Cars, with their date and number of cars.',
   'how.2.t': 'Read the verdict, then the analysis',
   'how.2.d': 'Every car gets a free verdict: good deal, fair or risky. The analysis gives the max bid, the profit and every cost.',
   'how.3.t': 'Bid with a limit',
@@ -184,7 +184,7 @@ export const EN_S = {
   'ins.d': 'One inspection checks one car. For {aed} a month, Pro gives you the numbers of every car, in every sale.',
   'ins.cta': 'See Pro',
   'faq.t': 'Questions',
-  'faq.1.q': 'Is Raynlens part of Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction or Copart?',
+  'faq.1.q': 'Is Raynlens part of Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart or Gulf Cars?',
   'faq.1.a': 'No. Raynlens is an independent service, not affiliated with any auction house. You bid on the auction house site, as usual.',
   'faq.2.q': 'Where do the estimates come from?',
   'faq.2.a':
@@ -195,14 +195,14 @@ export const EN_S = {
   'faq.4.q': 'What is the free analysis?',
   'faq.4.a': 'When you sign up, you can open one full analysis of your choice, free. The verdicts of every car stay free.',
   'faq.5.q': 'Which cars do you cover?',
-  'faq.5.a': 'Cars sold on Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction and Copart. No number plates, no real estate.',
+  'faq.5.a': 'Cars sold on Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart and Gulf Cars. No number plates, no real estate.',
   'faq.6.q': 'How do I pay, and can I cancel?',
   'faq.6.a': 'By card on the website, or through the App Store or Google Play in the app. Passes are paid once. Pro and Merchant can be cancelled anytime.',
 
   // calendar
   'cal.crumb': 'Auction sales',
   'cal.title': 'Auction sales',
-  'cal.lead': 'The car sales of Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction and Copart: live now, then to come. Open one to see its cars.',
+  'cal.lead': 'The car sales of Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart and Gulf Cars: live now, then to come. Open one to see its cars.',
   'cal.cars': 'Cars',
   'cal.thisWeek': 'This week',
   'cal.nextWeek': 'Next week',
@@ -215,7 +215,7 @@ export const EN_S = {
   'cal.see': 'See the {n|one:car|other:# cars}',
   'cal.closesIn': 'Next lot closes in',
   'cal.none': 'No sale to come in these data.',
-  'cal.note': 'From the cars listed on Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction and Copart on {date}. New cars come in every day.',
+  'cal.note': 'From the cars listed on Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart and Gulf Cars on {date}. New cars come in every day.',
   'kind.online': 'Online car sale',
 } as const;
 

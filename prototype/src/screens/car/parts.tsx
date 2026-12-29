@@ -87,7 +87,8 @@ import {
   whyText,
   type HallPrice,
 } from '../../lib/house';
-import { AQ_RULES, CP_RULES, PL_RULES } from '../../lib/guide';
+import { AQ_RULES, CP_RULES, GC_RULES, PL_RULES } from '../../lib/guide';
+import { tellsBids } from '../../lib/outcome';
 import { fcFrom, fcKm, forecastYears, sitesOf } from '../../lib/forecast';
 import { RESALE_NAMES, type AverageUsed, type ForecastUsed } from '../../lib/snapshot';
 import { sameAs } from '../../lib/same';
@@ -411,11 +412,16 @@ function prebidText(car: Car, now: number, t: T, f: Fmt): string {
   return t(now >= hallOver(h) ? 'h.prebidRead' : 't.bidRead', { when });
 }
 
+/** What the starting price is, or that there is none; at a house that does not tell its bids, where they show while the car is on the block. */
+const startNoteKey = (house: Car['house'], none: boolean, up: boolean) =>
+  tellsBids(house) ? (none ? 'h.noStartNote' : 'h.startNote') : up ? 'hb.bidsThere' : none ? 'h.noStartOnly' : 'h.startNote';
+
 /**
  * A car of a live sale: its price before the sale (the starting price, or a bid placed online), and when the sale starts:
  * the car comes up at its turn, the cars one after another. While the sale is followed (lib/hall-now.ts), where the car stands
- * in it, on the block or so many cars before it, and its bid as it goes there; then the last one seen. While the sale is
- * under way and the car's turn to come, the way to its live room.
+ * in it, on the block or so many cars before it, and its bid as it goes there; then the last one seen; at a house that shows
+ * its bids to its own bidders alone (Gulf Cars Auction), where they are. While the sale is under way and the car's turn to come,
+ * the way to its live room.
  */
 function HallBox({ car, join }: { car: Car; join: boolean }) {
   const { t, f } = useApp();
@@ -436,7 +442,7 @@ function HallBox({ car, join }: { car: Car; join: boolean }) {
         ? prebidText(car, now, t, f)
         : goes || key === 'hb.lastBid'
           ? t(goes ? (none ? 'hb.noBidYet' : 'hb.bidNote') : none ? 'hb.noBidLast' : 'hb.lastNote')
-          : t(key === 'h.noStart' ? 'h.noStartNote' : 'h.startNote', { house: houseShort(car.house, t) });
+          : t(startNoteKey(car.house, key === 'h.noStart', place?.is === 'now' && !before), { house: houseShort(car.house, t) });
   const pause = place && place.is !== 'past' ? pauseNow(at, now) : null;
   // Under way, and past its announced end while it may run on. While its room is not open, the hour it was announced for. Once it is over,
   // or the car's own turn, when it was: the box below says what became of the car.
@@ -1098,8 +1104,13 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
       // A car of Al Qaryah, PLC Auction or Copart known by its card only: its own page declares its damage.
       if (byPages(car.house) && !car.detailed) return t('aq.card', { house: houseShort(car.house, t) });
       return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
-    case 'asImport':
+    // Gulf Cars Auction does not know the damage of some of its cars; and no fee of a buyer is published there.
     case 'unread':
+      return t(car.house === 'gc' ? 'w.unread.none' : 'w.unread.d', { house: houseShort(car.house, t) });
+    case 'buyerFee':
+      return t(car.house === 'gc' ? 'w.buyerFee.none' : 'w.buyerFee.d', { house: houseShort(car.house, t) });
+    case 'asImport':
+    case 'origin':
     case 'repaired':
     case 'totalled':
     case 'wreck':
@@ -1608,6 +1619,22 @@ export function Deposit({ car }: { car: Car }) {
           {t('b.payAq', { house: houseShort(car.house, t), pct: f.share(AQ_RULES.downShare), days: AQ_RULES.payDays, aed: f.aed(car.fees.latePerDay ?? 0) })}
         </p>
         <p className="blk__how">{t('b.depositAq', { house: houseShort(car.house, t) })}</p>
+      </div>
+    );
+  // Gulf Cars Auction: what is to pay as soon as the car is won, then the deposit that opens the bids online.
+  if (car.house === 'gc')
+    return (
+      <div className="deposit">
+        <div className="blk__head">
+          <h3 className="lbl">{t('b.payAqT')}</h3>
+          <b className="blk__v num">
+            <Hide>{f.aed(Math.round(price * GC_RULES.downShare))}</Hide>
+          </b>
+        </div>
+        <p className="blk__how">
+          {t('b.payGc', { house: houseShort(car.house, t), pct: f.share(GC_RULES.downShare), days: GC_RULES.payDays, store: GC_RULES.collectDays, aed: f.aed(GC_RULES.storagePerDay) })}
+        </p>
+        <p className="blk__how">{t('b.depositGc', { max: f.aed(GC_RULES.bidsTo), dep: f.aed(GC_RULES.deposit) })}</p>
       </div>
     );
   // PLC Auction: its deposit depends on the car, whose page gives it. None is said for a car sold without an auction.

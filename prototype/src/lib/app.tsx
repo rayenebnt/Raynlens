@@ -718,7 +718,7 @@ export function useApp(): AppValue {
 // #home, #calendar (#calendar-hall, #calendar-online: one of its two parts; #calendar-cp: one house's sales),
 // #sale, #sale-2026-12-18 (the cars closing that day), #sale-mh-2026-12-18 (one house's cars that day),
 // #lot-588657 (Emirates Auction), #lot-mh-4327 (Marhaba), #lot-aw-111559 (Al Wataneya), #lot-aq-204100 (Al Qaryah),
-// #lot-pl-41012345678 (PLC Auction), #lot-cp-12345678 (Copart), #pricing, #watchlist, #alerts,
+// #lot-pl-41012345678 (PLC Auction), #lot-cp-12345678 (Copart), #lot-gc-7100001 (Gulf Cars Auction), #pricing, #watchlist, #alerts,
 // #account, #merchant, #method, #welcome, #extension, #guide (#guide-mh: open on one house's rules), #bought (the
 // watchlist's « Achetées »: the cars won), #compare (the cars side by side),
 // #messages, and #messages-wa or #messages-invite to open one channel or one email.
@@ -745,12 +745,12 @@ export type Route =
   | { name: 'lot'; id: string };
 
 function parse(hash: string): Route {
-  const lot = /^#?lot-((?:mh-|aw-|aq-|pl-|cp-)?\d+)(?:-[a-d])?$/.exec(hash);
+  const lot = /^#?lot-((?:mh-|aw-|aq-|pl-|cp-|gc-)?\d+)(?:-[a-d])?$/.exec(hash);
   if (lot && CAR_BY_ID.has(lot[1])) return { name: 'lot', id: lot[1] };
   if (/^#?sale(?:-[a-d])?$/.test(hash)) return { name: 'sale' };
-  const day = /^#?sale-(?:(ea|mh|aw|aq|pl|cp)-)?(\d{4}-\d{2}-\d{2})$/.exec(hash);
+  const day = /^#?sale-(?:(ea|mh|aw|aq|pl|cp|gc)-)?(\d{4}-\d{2}-\d{2})$/.exec(hash);
   if (day) return { name: 'sale', day: day[2], house: day[1] as House | undefined };
-  const sales = /^#calendar(?:-(hall|online)|-(ea|mh|aw|aq|pl|cp))?$/.exec(hash);
+  const sales = /^#calendar(?:-(hall|online)|-(ea|mh|aw|aq|pl|cp|gc))?$/.exec(hash);
   if (sales) {
     const house = sales[2] as House | undefined;
     return { name: 'calendar', way: house ? wayOf({ house }) : ((sales[1] as Way | undefined) ?? wayNow(Date.now())), house };
@@ -766,7 +766,7 @@ function parse(hash: string): Route {
   if (hash === '#extension') return { name: 'extension' };
   if (hash === PHONE_HREF) return { name: 'phone' };
   if (hash === COMPARE_HREF) return { name: 'compare' };
-  const guide = /^#guide(?:-(ea|mh|aw|aq|pl|cp))?$/.exec(hash);
+  const guide = /^#guide(?:-(ea|mh|aw|aq|pl|cp|gc))?$/.exec(hash);
   if (guide) return { name: 'guide', house: guide[1] as House | undefined };
   const msg = /^#messages(?:-([a-z]+))?$/.exec(hash);
   if (msg) return { name: 'messages', msg: msg[1] };

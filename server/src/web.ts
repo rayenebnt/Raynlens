@@ -7,8 +7,8 @@
 //   /api/details           (POST) a few cars whole, by their keys, when a page of the site shows what the light ones leave out.
 //                          The keys are in the request's body: no address, and so no log, tells which car a visitor looks at
 //   /api/repair-prices     the prices the repairs are counted at, with their sources, for the method page
-//                          (These, and the estimates below, are asked with ?repairs=2, and the cars of the site with houses=6 too:
-//                          without them, a version from before the repairs of today, or before the sixth house, gets the cars as it
+//                          (These, and the estimates below, are asked with ?repairs=2, and the cars of the site with houses=7 too:
+//                          without them, a version from before the repairs of today, or before the last houses, gets the cars as it
 //                          knows them (older.ts))
 //   /api/status            where the collection stands
 //   /api/estimate          (POST) what cars read by the extension on a page of Al Qaryah, PLC Auction or Copart are worth:
@@ -133,7 +133,7 @@ const ADS_BYTES = 60_000;
 const DETAILS_AT_ONCE = 40;
 const DETAILS_BYTES = 2_000;
 /** A car's key: its number at Emirates Auction, else its house's mark and its number there. */
-const CAR_KEY = /^(?:(?:mh|aw|aq|pl|cp)-)?\d{1,16}$/;
+const CAR_KEY = /^(?:(?:mh|aw|aq|pl|cp|gc)-)?\d{1,16}$/;
 /** Requests for details an address may make in an hour: one per page opened, and one per car of a sale followed; many people
  *  may share an address. */
 const DETAILS_PER_HOUR = 7_200;

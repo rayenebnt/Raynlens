@@ -243,10 +243,10 @@ export const FR_R: Record<RKey, string> = {
   'data.paused': "Emirates Auction n'est pas lu pour le moment : données du {date} à {time}, heure des Émirats.",
   'data.lost': 'Connexion à Raynlens perdue : données de {time}. Reconnexion…',
   'foot.live':
-    "Maquette avec les vraies données d'Emirates Auction (suivies en direct), de Marhaba, d'Al Wataneya, d'Al Qaryah, de PLC Auction, de Copart, de Cars24, de CarSwitch, de dubizzle, de YallaMotor et d'ok.com. Aucun paiement n'est encaissé.",
+    "Maquette avec les vraies données d'Emirates Auction (suivies en direct), de Marhaba, d'Al Wataneya, d'Al Qaryah, de PLC Auction, de Copart, de Gulf Cars, de Cars24, de CarSwitch, de dubizzle, de YallaMotor et d'ok.com. Aucun paiement n'est encaissé.",
   'car.seenLive': 'en direct',
   'car.gone': 'Ce lot a quitté la vente sur {house}.',
-  'cal.live': "D'après les voitures en vente en ce moment sur Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction et Copart. De nouvelles voitures arrivent chaque jour.",
+  'cal.live': "D'après les voitures en vente en ce moment sur Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart et Gulf Cars. De nouvelles voitures arrivent chaque jour.",
   'x.dataLive': 'Données suivies en direct par le serveur Raynlens.',
   'x.late': 'Raynlens ne répond pas. Ces chiffres datent du {date} à {time}, heure des Émirats.',
   'x.down': 'Raynlens ne répond pas. Nouvel essai dans un instant.',

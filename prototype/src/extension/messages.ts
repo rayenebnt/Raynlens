@@ -70,7 +70,7 @@ export function askOf(v: unknown): (PanelAsk & { at: number }) | null {
   const a = v as { kind?: unknown; car?: unknown; at?: unknown };
   if (typeof a.at !== 'number' || !Number.isFinite(a.at)) return null;
   if (a.kind === 'bought') return { kind: 'bought', at: a.at };
-  if (a.kind === 'won' && typeof a.car === 'string' && /^(?:(?:mh|aw|aq|pl|cp)-)?\d+$/.test(a.car)) return { kind: 'won', car: a.car, at: a.at };
+  if (a.kind === 'won' && typeof a.car === 'string' && /^(?:(?:mh|aw|aq|pl|cp|gc)-)?\d+$/.test(a.car)) return { kind: 'won', car: a.car, at: a.at };
   return null;
 }
 

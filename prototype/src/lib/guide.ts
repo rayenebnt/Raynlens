@@ -7,7 +7,7 @@ import { TENDER_DAYS } from './car';
 
 /** When the terms below were read: on the houses' own sites; Al Qaryah's and PLC Auction's in what a web search shows of them
  *  (GUIDE_SEARCHED). */
-export const GUIDE_READ: Record<House, string> = { ea: '2026-12-20', mh: '2026-12-20', aw: '2026-12-20', aq: '2026-12-23', pl: '2026-12-23', cp: '2026-12-27' };
+export const GUIDE_READ: Record<House, string> = { ea: '2026-12-20', mh: '2026-12-20', aw: '2026-12-20', aq: '2026-12-23', pl: '2026-12-23', cp: '2026-12-27', gc: '2026-12-29' };
 export const GUIDE_SEARCHED: ReadonlySet<House> = new Set(['aq', 'pl']);
 
 /** The page where each house publishes its terms. */
@@ -18,6 +18,7 @@ export const GUIDE_TERMS: Record<House, string> = {
   aq: 'https://alqaryahauction.com/terms-and-conditions',
   pl: 'https://plc.auction/terms',
   cp: 'https://www.copartmea.com/member-fees',
+  gc: 'https://www.gulfcarauction.com/faqs',
 };
 
 /** Emirates Auction's terms: deposit by transfer or card, payment after the seller's approval, late days. */
@@ -83,6 +84,19 @@ export const CP_RULES = {
   storagePerDay: 157.5,
 };
 
+/** Gulf Cars Auction's terms (its questions and answers, and its buyers' obligations): the deposit to bid online, and the highest bid it
+ *  opens; the share of the price paid as soon as the car is won, and the days to pay the rest; then those of grace, before the sale can be
+ *  cancelled; the days to collect the car. Its storage costs so much a day, during the days of grace and once those to collect are past. */
+export const GC_RULES = {
+  deposit: 4000,
+  bidsTo: 100_000,
+  downShare: 0.2,
+  payDays: 3,
+  graceDays: 3,
+  collectDays: 5,
+  storagePerDay: 25,
+};
+
 /** Al Wataneya's terms: deposit by band of offer, its fee for a car, 48 hours to pay, pick-up and papers. */
 export const AW_RULES = {
   tiers: [
@@ -105,6 +119,15 @@ export const AW_RULES = {
   /** The sale papers come within this many working days of payment; the transfer is due this many days after. */
   docsDays: 25,
   transferDays: 7,
+};
+
+/** The days to pay, from the sale, at the houses that count in days; Emirates Auction and Al Wataneya count in hours. */
+export const PAY_DAYS: Partial<Record<House, number>> = {
+  mh: MH_RULES.payDays,
+  aq: AQ_RULES.payDays,
+  pl: PL_RULES.payDays,
+  cp: CP_RULES.payDays,
+  gc: GC_RULES.payDays,
 };
 
 /** For every house: VAT on the price, and our estimate of the transfer into the buyer's name. */

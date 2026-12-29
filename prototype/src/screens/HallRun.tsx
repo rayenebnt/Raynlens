@@ -25,6 +25,7 @@ import {
   type Halls,
 } from '../lib/halls';
 import { branchText, hallName, houseShort, liveKey, OUTCOME_BAND, priceKey } from '../lib/house';
+import { tellsBids } from '../lib/outcome';
 import { carsOfSale, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandChip, BandIcon, BidNow, Icon, More, OutcomeIcon, SpecsTag } from '../components/bits';
@@ -389,7 +390,7 @@ function HallBoard({
       {(before || still || (state.lost && !pause)) && (
         <p className="rwait is-in">
           <Icon name="clock" size={18} />
-          <span>{t(before ? 'hb.beforeNote' : still ? 'hb.stillNote' : 'hb.lostNote')}</span>
+          <span>{t(before ? (tellsBids(house) ? 'hb.beforeNote' : 'hb.beforeNotePast') : still ? 'hb.stillNote' : 'hb.lostNote')}</span>
         </p>
       )}
       {next.length > 0 && (
@@ -452,11 +453,12 @@ function Since({ state, pause, before }: Rest & { state: HallNow }) {
   );
 }
 
-/** What its bid is: the opening price while nobody bids; else followed as the sale goes, or read every so many seconds; or the last seen. */
+/** What its bid is: the opening price while nobody bids; else followed as the sale goes, or read every so many seconds; or the last seen.
+ *  A house that shows its bids to its own bidders alone (Gulf Cars Auction): where they are. */
 function BidNote({ state, before, bid, start }: { state: HallNow; before: boolean; bid: number | null; start: number | null }) {
   const { t } = useApp();
   const every = everyOf(state);
-  if (bid === null) return t(liveKey(state.house, 'hb.inHall'));
+  if (bid === null) return t(tellsBids(state.house) ? liveKey(state.house, 'hb.inHall') : 'hb.bidsThere', { house: houseShort(state.house, t) });
   if (before || isOpening(state.house, bid, start)) return t(state.lost ? 'hb.noBidLast' : 'hb.noBidYet');
   return state.lost ? t('hb.lastNote') : every === null ? t('hb.bidNote') : t('hb.everyNote', { n: every });
 }

@@ -8,6 +8,7 @@ import type { ResaleListing, ResaleSource } from './resale.ts';
 import { config } from './config.ts';
 import { createClient } from './ea.ts';
 import { averagesDue, pullAverages as readAverages } from './gccdeals.ts';
+import { GC_NAME, isOver, lookAt, pullGulf as readGulf, underWay, wordsOf as gulfWords, type GcHall } from './gulf.ts';
 import { getBytes, Refused, sleep } from './http.ts';
 import { startLive } from './live.ts';
 import type { Live } from './live.ts';
@@ -76,6 +77,10 @@ export interface Hooks {
   closes?: (res: AwCloses) => void;
   /** The highest bid of one of its cars went up, read again in its last hours. */
   awBid?: () => void;
+  /** Gulf Cars Auction's sales, or their cars, are not what they were. */
+  gulf?: () => void;
+  /** Where one of its sales under way stands, at each look (gulf.ts lookAt). No car left: it is over. */
+  gulfHall?: (hall: GcHall) => void;
 }
 
 export type Log = (msg: string) => void;
@@ -95,6 +100,8 @@ export interface EngineState {
   marhabaPausedUntil: string | null;
   lastWataneyaAt: string | null;
   wataneyaPausedUntil: string | null;
+  lastGulfAt: string | null;
+  gulfPausedUntil: string | null;
 }
 
 // After a refusal (401/403), every request waits this long: we never try to get around it.
@@ -210,6 +217,15 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   const bidsAsked = new Map<number, number>();
   let bidsWait = 0;
   let lastAwAt: string | null = store.lastAwPullAt();
+  // Gulf Cars Auction too: its calendar and its cars, and the hall of its sale under way, looked at while the rest is read.
+  let gcPausedUntil = 0;
+  let gcTask: Promise<void> | null = null;
+  let gcHallTask: Promise<void> | null = null;
+  /** Where each of its sales under way stood at the last look, those that are over, and until when the next look waits after some that failed. */
+  const gcHalls = new Map<number, GcHall>();
+  const gcOver = new Set<number>();
+  let gcWait = { failed: 0, until: 0 };
+  let lastGcAt: string | null = store.lastGcAt();
   // The average prices by model, one file on a site of their own.
   let averagesPausedUntil = 0;
   let averagesTask: Promise<void> | null = null;
@@ -874,6 +890,87 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     return awTask;
   }
 
+  function gcFailed(err: unknown) {
+    const { message } = err as Error;
+    // Told that it asks too much, it stops as if it were refused.
+    if (err instanceof Refused || / answered 429$/.test(message)) {
+      gcPausedUntil = Date.now() + PAUSE_AFTER_REFUSAL_MS;
+      say(`REFUSED while reading ${GC_NAME}: ${message}. Its reading waits 30 minutes. If it lasts, ask ${GC_NAME} to allow the collector.`);
+    } else {
+      say(`error while reading ${GC_NAME}: ${message}`);
+    }
+  }
+
+  /** The sales of Gulf Cars Auction whose hall is to be followed now. */
+  function gulfUnderWay() {
+    const t = Date.now();
+    const ends = store.hallEnds('gc');
+    return underWay(store.gcSales(), t, (sale) => gcOver.has(sale) || Date.parse(ends.get(sale) ?? '') <= t);
+  }
+
+  /** Reads Gulf Cars Auction's calendar, and the cars of its sales to come that are new, changed or due (gulf.ts pullGulf). */
+  function pullGulf(): Promise<void> {
+    if (Date.now() < gcPausedUntil) return Promise.resolve();
+    gcTask ??= (async () => {
+      const t0 = Date.now();
+      try {
+        const res = await readGulf(store, { followed: (sale) => gulfUnderWay().some((s) => s.id === sale), stopping: () => stopping });
+        lastGcAt = nowIso();
+        if (!res.news.length) return;
+        say(`gulf: ${res.sales} sales announced · ${res.read} cars read · ${res.news.join(' · ')} (${Math.round((Date.now() - t0) / 1000)} s)`);
+        tell(hooks.gulf);
+      } catch (err) {
+        gcFailed(err);
+      } finally {
+        gcTask = null;
+      }
+    })();
+    return gcTask;
+  }
+
+  /** Looks at where its sales under way stand: a car is no longer on its site once its turn is over (gulf.ts lookAt). */
+  function lookGulf(): Promise<void> {
+    if (Date.now() < Math.max(gcPausedUntil, gcWait.until)) return Promise.resolve();
+    // With no sale under way it is over at once: only once it was noted is the task forgotten.
+    gcHallTask ??= followGulf().finally(() => {
+      gcHallTask = null;
+    });
+    return gcHallTask;
+  }
+
+  async function followGulf(): Promise<void> {
+    try {
+      for (const { id, startsAt } of gulfUnderWay()) {
+        if (stopping) break;
+        const look = await lookAt(id, gcHalls.get(id) ?? null);
+        if (!look) continue;
+        const { hall, cars } = look;
+        gcHalls.set(id, hall);
+        // A list with no car at all is believed once it stays so.
+        const over = isOver(hall, startsAt, Date.now());
+        if (cars && (cars.length || over)) {
+          const news = gulfWords(id, store.keepGcCars(id, cars, nowIso(), hall.left[0]?.run));
+          if (news.length) {
+            say(`gulf: ${news.join(' · ')} · ${hall.left.length} to come`);
+            tell(hooks.gulf);
+          }
+        }
+        if (over) {
+          gcOver.add(id);
+          gcHalls.delete(id);
+          say(`gulf: sale ${id} is over: no car is left in it`);
+        }
+        if (over || hall.left.length) tell(hooks.gulfHall, hall);
+      }
+      gcWait = { failed: 0, until: 0 };
+    } catch (err) {
+      gcFailed(err);
+      // Twice as long each time, five minutes at most.
+      const failed = gcWait.failed + 1;
+      gcWait = { failed, until: Date.now() + Math.min(300, config.gcHallSec * 2 ** failed) * 1000 };
+    }
+  }
+
   async function readDetail(id: number): Promise<void> {
     try {
       const raw = await ea.detail(id);
@@ -978,6 +1075,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       `status: ${s.open} open lots (${s.withDetails} with details) · ${s.closed} closed · ${s.withdrawn} withdrawn · ` +
         `${s.bidsLastHour} bids in the last hour · ${s.resaleListed} cars on resale sites · ` +
         `${store.mhCars(dubaiDay(new Date())).length} Marhaba cars to come · ${store.awOpenCount(nowIso())} Al Wataneya vehicles on offer · ` +
+        `${store.gcShownCars(nowIso()).length} Gulf Cars Auction cars to come · ` +
         `live ${live ? live.state() : 'off'}`,
     );
     const out = noCars(store, Date.now()).join(' // ');
@@ -1003,6 +1101,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     marhabaSeen,
     pullWataneya,
     pullCloses,
+    pullGulf,
+    lookGulf,
     readDetails,
     readReports,
     listen,
@@ -1015,7 +1115,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     async run(): Promise<void> {
       say(
         `collector started · list every ${config.listEverySec} s · details refreshed every ${config.detailMaxAgeH} h · ` +
-          `Cars24 every ${config.resaleEverySec} s · CarSwitch every ${config.csEverySec} s · ok.com for the cars that lack others · Marhaba every ${config.mhEverySec} s · Al Wataneya every ${config.awEverySec} s · ` +
+          `Cars24 every ${config.resaleEverySec} s · CarSwitch every ${config.csEverySec} s · ok.com for the cars that lack others · Marhaba every ${config.mhEverySec} s · Al Wataneya every ${config.awEverySec} s · ${GC_NAME} every ${config.gcEverySec} s · ` +
           `database ${config.dbPath}`,
       );
       const lastBids = awKeepLastBids(store, new Date());
@@ -1066,16 +1166,23 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         }, awIn),
       );
       timers.push(setInterval(() => void pullCloses(), AW_CLOSES_EVERY_MS));
+      // Gulf Cars Auction: its calendar says at once what is to be read.
+      void pullGulf();
+      timers.push(setInterval(() => void pullGulf(), config.gcEverySec * 1000));
+      timers.push(setInterval(() => void lookGulf(), config.gcHallSec * 1000));
       timers.push(setInterval(status, 5 * 60_000));
       while (!stopping) {
         const n = (await readDetails(25)) || (await readReports(10));
         if (!n) await pause(Date.now() < pausedUntil ? 60_000 : 20_000);
       }
-      // A Marhaba, Al Wataneya, CarSwitch or ok.com reading under way ends at its next page: the store must stay open until then.
+      // A Marhaba, Al Wataneya, Gulf Cars Auction, CarSwitch or ok.com reading under way ends at its next page: the store must stay open until
+      // then.
       await mhCardsTask;
       await mhTask;
       await awTask;
       await closesTask;
+      await gcTask;
+      await gcHallTask;
       await resaleTask;
       await averagesTask;
       await okTask;
@@ -1103,6 +1210,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         marhabaPausedUntil: iso(mhPausedUntil),
         lastWataneyaAt: lastAwAt,
         wataneyaPausedUntil: iso(awPausedUntil),
+        lastGulfAt: lastGcAt,
+        gulfPausedUntil: iso(gcPausedUntil),
       };
     },
   };

@@ -258,7 +258,7 @@ export const EN_A = {
 
   'me.srcT': 'Sources and independence',
   'me.src1t': 'Auction houses',
-  'me.src1d': "Emirates Auction: every open lot, its bids, its page and its terms, read as they change; hammer prices are recorded from {date}. Marhaba and Al Wataneya: their sales, their cars and their terms, read every 30 minutes. Al Qaryah, PLC Auction and Copart (the cars in the UAE only): the facts of their cars and their photos, read on their pages by the Raynlens team.",
+  'me.src1d': "Emirates Auction: every open lot, its bids, its page and its terms, read as they change; hammer prices are recorded from {date}. Marhaba, Al Wataneya and Gulf Cars: their sales, their cars and their terms, read every 30 minutes. Al Qaryah, PLC Auction and Copart (the cars in the UAE only): the facts of their cars and their photos, read on their pages by the Raynlens team.",
   'me.src2t': 'Cars for sale',
   'me.src2d':
     "The used cars for sale in the UAE, with their asking price and mileage: read every hour on Cars24, every four hours on CarSwitch, and on dubizzle and YallaMotor on the pages the Raynlens team opens (the car and its price, nothing about the seller). Those sold or last seen within six months still count. For a model with too few of them, those of ok.com fill in: it republishes the ads of other UAE sites. They are a few months old, so their price is lowered to today's level.",

@@ -178,7 +178,7 @@ function Panel() {
       const href = link.getAttribute('href') ?? '#';
       if (href === BOUGHT_HREF) return show(BOUGHT);
       if (href === COMPARE_HREF) return show(COMPARE);
-      const key = /^#lot-((?:mh-|aw-|aq-|pl-|cp-)?\d+)$/.exec(href)?.[1];
+      const key = /^#lot-((?:mh-|aw-|aq-|pl-|cp-|gc-)?\d+)$/.exec(href)?.[1];
       const car = key ? CAR_BY_ID.get(key) : undefined;
       const from = modeRef.current.kind;
       if (car && (from === 'bought' || from === 'compare')) show({ kind: 'car', id: car.id, from });

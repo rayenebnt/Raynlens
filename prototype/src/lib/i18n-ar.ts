@@ -12,6 +12,7 @@ import { AR_H } from './i18n-ar-house';
 import { AR_T } from './i18n-ar-tender';
 import { AR_PL } from './i18n-ar-pl';
 import { AR_CP } from './i18n-ar-cp';
+import { AR_GC } from './i18n-ar-gc';
 import { AR_RUN } from './i18n-ar-run';
 import { AR_SIMPLE } from './i18n-ar-simple';
 import { AR_CRIT } from './i18n-ar-crit';
@@ -43,6 +44,7 @@ const texts: Record<Key, string> = {
   ...AR_T,
   ...AR_PL,
   ...AR_CP,
+  ...AR_GC,
   ...AR_RUN,
   ...AR_SIMPLE,
   ...AR_CRIT,

@@ -4,7 +4,7 @@
 // Raynlens lacks some cars of a sale: those the house added to it last. Such a car is never taken for another one of the same
 // name and year, whose max bid is not its own. The number of the car at the house counts first, which Marhaba's room gives
 // by its list of the cars to come, as the car leaves it (cameUp); then its photo, when it is that of one car of the sale. The name
-// alone counts only for a car whose turn it may be, and whose photo is no other than the room's. Copart's live page always gives the number.
+// alone counts only for a car whose turn it may be, and whose photo is no other than the room's. Copart's live page and Gulf Cars Auction's list always give the number.
 //
 // Al Qaryah and Copart sell on several lanes at once, each with its own block: which one a car goes to is here too (lanesAt, inLane).
 
@@ -80,11 +80,11 @@ export function cameUp(before: readonly number[], now: readonly number[], steps:
  * it that number, a car left aside at its turn being called back with it; or the only one whose turn may have come, its place not
  * being known, or a few places away: not when the room shows another photo than its own.
  *
- * At Copart, by its number alone.
+ * At Copart and Gulf Cars Auction, by its number alone.
  */
 export function carOnBlock<C>(house: string, cars: readonly C[], of: (car: C) => SaleCar, b: BlockSeen): C | null {
   const all = cars.map((car) => ({ car, is: of(car) }));
-  if (house === 'cp') return all.find(({ is }) => is.id === b.lot)?.car ?? null;
+  if (house === 'cp' || house === 'gc') return all.find(({ is }) => is.id === b.lot)?.car ?? null;
   if (b.lot !== null) {
     const own = all.find(({ is }) => is.id === b.lot);
     if (!own) return null;

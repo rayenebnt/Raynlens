@@ -43,8 +43,9 @@ const photos = createPhotos(
   (id) => store.mhPhotoOf(id),
   (lot) => store.awPhotoOf(lot),
   (lot) => store.aqPhotoOf(lot),
+  (id) => store.gcPhotoOf(id),
 );
-const feed = createFeed(store, photos.spotOf, undefined, photos.spotOfMh, photos.spotOfAw, photos.spotOfAq, photos.spotOfPl, photos.spotOfCp);
+const feed = createFeed(store, photos.spotOf, undefined, photos.spotOfMh, photos.spotOfAw, photos.spotOfAq, photos.spotOfPl, photos.spotOfCp, photos.spotOfGc);
 const halls = createHalls({
   feed,
   store,
@@ -83,6 +84,9 @@ const engine = config.collect
         wataneya: () => feed.refresh(),
         closes: () => feed.refresh(),
         awBid: () => feed.awBid(),
+        gulf: () => feed.refresh(),
+        // The cars its sale under way still has to come: nobody of the team is ever in its hall.
+        gulfHall: (hall) => halls.gulf(hall),
       },
       log,
     )

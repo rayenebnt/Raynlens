@@ -15,7 +15,7 @@ export const EN_PL = {
   'pl.rules': 'PLC Auction bids for you at the house that sells the car, up to the maximum you give it.',
   'pl.overNote': 'Its auction ended on {day}, and Raynlens does not know whether the car was awarded.',
   'w.origin.t': 'Origin not given',
-  'w.origin.d': 'PLC Auction does not say where the car comes from. Imported, it would be worth about 15% less.',
+  'w.origin.d': '{house} does not say where the car comes from. Imported, it would be worth about 15% less.',
   // what it costs
   'fee.agent': "PLC Auction's commission",
   'fee.agentHint': '500 US dollars a car, whatever its price',

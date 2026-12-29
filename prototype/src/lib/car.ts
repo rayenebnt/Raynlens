@@ -59,7 +59,7 @@ export interface HallTurn extends Pick<Hall, 'bid' | 'green' | 'greenBid'> {
 
 /**
  * A live sale: the cars come up one after another, in their run order, from its start, in the hall and online at the same time
- * (Marhaba, Al Qaryah), or online alone (Copart; lib/house.ts inHall tells which). Times in ms.
+ * (Marhaba, Al Qaryah, Gulf Cars Auction), or online alone (Copart; lib/house.ts inHall tells which). Times in ms.
  */
 export interface Hall {
   id: number;
@@ -87,6 +87,8 @@ export interface Hall {
   left: number | null;
   /** Marhaba still offered it days after its turn. */
   kept: boolean;
+  /** Its house took it off the sale before its turn (Gulf Cars Auction): `done` is then when that was seen. */
+  withdrawn?: true;
   /** The start is not known (Al Qaryah: a car read on its card, in a list): `at` is then some weeks away, never shown. */
   undated: boolean;
   /** When the car came up on the block, and since when its turn is over, as seen in the live room (lib/lot.ts); else null. */
@@ -387,6 +389,7 @@ function hallOf(l: LightLot): Hall | null {
     passes: (s.passes ?? []).map((p) => ({ at: Date.parse(p.at), start: p.start, bid: p.bid ?? null, green: p.green ?? null, greenBid: p.greenBid ?? null, ...(p.sold && { sold: p.sold }) })),
     left: s.left ? Date.parse(s.left) : null,
     kept: s.kept === true,
+    ...(s.withdrawn && { withdrawn: s.withdrawn }),
     undated: s.undated === true,
     up: s.up ? Date.parse(s.up) : null,
     done: s.done ? Date.parse(s.done) : null,
@@ -413,10 +416,15 @@ export function resultOf(
   }
   return outcomeOf({ house, over: c.endsAt, bid: c.bids > 0, none: !c.bids, firm: c.detailed && !asksSeller(c.conditions), again: c.again }, now);
 }
-/** The same for a turn in the hall, over since `over` (ms), by what its room showed of it, and Marhaba's lists since. */
-export const turnResult = (house: House, h: Pick<Hall, 'bid' | 'green' | 'start'> & Partial<Pick<Hall, 'left' | 'kept'>>, over: number, now: number): Result | null =>
+/** The same for a turn in the hall, over since `over` (ms), by what its room showed of it, and its house's lists since. */
+export const turnResult = (
+  house: House,
+  h: Pick<Hall, 'bid' | 'green' | 'start'> & Partial<Pick<Hall, 'left' | 'kept' | 'withdrawn'>>,
+  over: number,
+  now: number,
+): Result | null =>
   outcomeOf(
-    { house, over, bid: h.bid !== null, none: isOpening(house, h.bid, h.start), green: h.green, left: !!h.left, kept: h.kept === true },
+    { house, over, bid: h.bid !== null, none: isOpening(house, h.bid, h.start), green: h.green, left: !!h.left, kept: h.kept === true, withdrawn: h.withdrawn },
     now,
   );
 /** Not sold, and that is sure: nobody bid online, or it is for sale again. A room followed now and then may have missed a bid. */
@@ -508,8 +516,9 @@ const standInPrice = (bid: number | null) => Math.round((Math.max(bid ?? 0, 20_0
 const standInRange = (v: number) => ({ low: Math.round(v * 0.92), high: Math.round(v * 1.08) });
 
 /** A lot's number as its house writes it. PLC Auction names a car by the house that sells it and its lot number there
- *  ("41-12345678"), or by a long series of letters and figures: its end tells it. */
+ *  ("41-12345678"), or by a long series of letters and figures: its end tells it. Gulf Cars Auction's have both, and are given whole. */
 function numOf(l: LightLot): string {
+  if (l.house === 'gc' && l.ref) return l.ref;
   const own = l.ref?.slice(l.ref.indexOf('-') + 1);
   return !own ? String(l.id) : /^\d{1,12}$/.test(own) ? own : `…${own.slice(-6)}`;
 }
@@ -734,9 +743,10 @@ export const wholeOf = (r: Pick<Repairs, 'cost' | 'low' | 'high' | 'other'>) => 
 
 /** A car of PLC Auction that Emirates Auction sells: its key on the site is that lot's number alone (keyOf). */
 const ofEa = (c: Pick<Car, 'same'>) => c.same !== null && /^\d+$/.test(c.same);
-/** The house gives no inspection report: its page declares the car's damage and state itself (Marhaba, Al Qaryah, Copart; PLC
- *  Auction but for the cars of Emirates Auction, which come with what their own lot page says). */
-export const declares = (c: Pick<Car, 'house' | 'same'>) => c.house === 'mh' || c.house === 'aq' || c.house === 'cp' || (c.house === 'pl' && !ofEa(c));
+/** The house gives no inspection report: its page declares the car's damage and state itself (Marhaba, Al Qaryah, Copart, Gulf Cars
+ *  Auction; PLC Auction but for the cars of Emirates Auction, which come with what their own lot page says). */
+export const declares = (c: Pick<Car, 'house' | 'same'>) =>
+  c.house === 'mh' || c.house === 'aq' || c.house === 'cp' || c.house === 'gc' || (c.house === 'pl' && !ofEa(c));
 /** The damage such a house declares that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
 export const heavyOf = (c: Pick<Car, 'house' | 'defects' | 'same'>) => (declares(c) ? c.defects : []);
 
@@ -964,10 +974,11 @@ export function watchOuts(c: Car): Watch[] {
   else if (c.flags.includes('accident') && !c.flags.includes('wreck')) out.push({ key: 'accident', level: 'fair' });
   if (c.specs === 'US') out.push({ key: 'us', level: 'risky' });
   if (c.specs === 'IMPORT') out.push({ key: 'import', level: 'fair' });
-  // Al Qaryah does not say where a car comes from: its meter in miles has it valued as an imported one.
+  // Al Qaryah and Gulf Cars Auction do not say where a car comes from: its meter in miles has it valued as an imported one.
   if (c.specs === 'NA' && c.valueNotes.includes('imported')) out.push({ key: 'asImport', level: 'fair' });
-  // Nor does PLC Auction, which sells for other houses: the car counts as one made for the region, though many are imported.
-  else if (c.house === 'pl' && c.specs === 'NA') out.push({ key: 'origin', level: 'fair' });
+  // Nor do PLC Auction, which sells for other houses, and Gulf Cars Auction, with a meter in kilometres: the car counts as one made for
+  // the region, though many are imported.
+  else if ((c.house === 'pl' || c.house === 'gc') && c.specs === 'NA') out.push({ key: 'origin', level: 'fair' });
   if (c.keys && /no keys/i.test(c.keys)) out.push({ key: 'noKeys', level: 'fair' });
   // Without a report, the repairs are no inspector's: the car itself is to be seen before bidding, all the more when its house declares
   // damage nobody read yet. A car sold as a total loss, or whose damage no price covers, says more.
@@ -977,7 +988,8 @@ export function watchOuts(c: Car): Watch[] {
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
   if (asksSeller(c.conditions)) out.push({ key: 'approval', level: 'fair' });
   if (c.conditions.some((x) => /company recovery/i.test(x))) out.push({ key: 'recovery', level: 'fair' });
-  if (c.conditions.some((x) => /buyer fee applies/i.test(x))) out.push({ key: 'buyerFee', level: 'fair' });
+  // A fee whose amount is not published, or a house that does not say whether it has one.
+  if (c.conditions.some((x) => /buyer fee applies|no buyer fee published/i.test(x))) out.push({ key: 'buyerFee', level: 'fair' });
   if (isEarly(c)) out.push({ key: 'early', level: 'fair' });
   if (c.conf === 'low') out.push({ key: 'conf', level: 'fair' });
   return out;

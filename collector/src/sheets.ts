@@ -239,6 +239,11 @@ export function aqPhotoName(lot: number, url: string): string {
   return `aq-${lot}-${createHash('sha256').update(aqPhotoPath(url)).digest('hex').slice(0, 10)}.jpg`;
 }
 
+/** The name the photo of a car of Gulf Cars Auction is kept under. */
+export function gcPhotoName(id: number, url: string): string {
+  return `gc-${id}-${createHash('sha256').update(url).digest('hex').slice(0, 10)}.jpg`;
+}
+
 /** Emirates Auction's titles of the photos that show a car's chassis number (VIN): its plate, and the keys' tag. */
 const SHOWS_VIN = new Set(['VIN on Frame', 'Keys']);
 /** The picture an Emirates Auction photo address names, whatever its size. */

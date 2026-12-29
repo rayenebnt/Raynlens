@@ -1,8 +1,8 @@
 // npm run snapshot: gives the prototype a picture of the collected data, as it stands now.
 //
-//   <prototype>/public/data/lots.json   the cars of the open lots of Emirates Auction, of Marhaba's sales to come, of Al
-//                                       Wataneya's and of those of Al Qaryah, PLC Auction and Copart the store holds, with
-//                                       their resale value and comparables
+//   <prototype>/public/data/lots.json   the cars of the open lots of Emirates Auction, of the sales to come of Marhaba and Gulf
+//                                       Cars Auction, of Al Wataneya's and of those of Al Qaryah, PLC Auction and Copart the
+//                                       store holds, with their resale value and comparables
 //   <prototype>/public/photos/s<n>-<hash>.jpg  the main photo of each of them, six to a sheet (sheets.ts)
 //
 //   npm run snapshot -- --no-photos     with the photos already downloaded only
@@ -15,7 +15,7 @@ import { keptAverages } from './gccdeals.ts';
 import { getBytes } from './http.ts';
 import { dubaiDay } from './marhaba.ts';
 import { photoAt } from './normalize.ts';
-import { aqPhotoName, awPhotoName, eaPhotos, fitJpeg, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
+import { aqPhotoName, awPhotoName, eaPhotos, fitJpeg, gcPhotoName, isComingSoon, mhPhotoName, SHEETS, writeSheets } from './sheets.ts';
 import type { PhotoSpot } from './sheets.ts';
 import { recentOf, withPast, withRecent } from './recent.ts';
 import { openStore } from './store.ts';
@@ -23,8 +23,8 @@ import type { LotRow } from './store.ts';
 import { lastFollowedSale, tapeOf } from './tape.ts';
 import type { SaleTape } from './tape.ts';
 import {
-  aqSalesOf, aqShownLots, awShownLots, cpSalesOf, cpShownLots, detailOf, hallOverAt, hallSalesOf, lotView, mhShownLots, plSalesOf, plShownLots, repairBookOf, repairPricesOf,
-  tenderSalesOf, withDamage,
+  aqSalesOf, aqShownLots, awShownLots, cpSalesOf, cpShownLots, detailOf, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, lotView, mhShownLots, plSalesOf, plShownLots, repairBookOf,
+  repairPricesOf, tenderSalesOf, withDamage,
 } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
@@ -59,8 +59,10 @@ const awViewed = awShownLots(store, index, book, now);
 const aqViewed = aqShownLots(store, index, book, now);
 // Copart: the cars the extension read, whose sale is known (cpShownLots).
 const cpViewed = cpShownLots(store, index, book, now);
+// Gulf Cars Auction: the cars of its sales to come and under way, and for a while those whose sale is over (gcShownLots).
+const gcViewed = gcShownLots(store, index, book, now);
 // PLC Auction: the cars the extension read, whose end is known, and that no other house's lot is (plShownLots).
-const plViewed = plShownLots(store, index, book, now, [...viewed, ...mhViewed, ...awViewed, ...aqViewed, ...cpViewed].map((x) => x.view));
+const plViewed = plShownLots(store, index, book, now, [...viewed, ...mhViewed, ...awViewed, ...aqViewed, ...cpViewed, ...gcViewed].map((x) => x.view));
 // The last sale the collector followed live, for the site to play again when it cannot follow one (public/data/tape.json).
 const followed = lastFollowedSale(store, now);
 const taped = followed ? tapeOf(store, followed.day, followed.rows, (row, at) => lotView(row, index, book, at)) : null;
@@ -155,7 +157,7 @@ async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>
 // How cars identical to each lot sold lately: auctions that ended with a bid, resale listings that left their site.
 const recentIndex = recentOf(store, new Date(now), listings);
 // The server gives the cars that went through an auction when a page asks for them; a data file has them all.
-const base: Omit<SnapshotLot, 'photo'>[] = [...viewed, ...mhViewed, ...awViewed, ...aqViewed, ...plViewed].map((x) =>
+const base: Omit<SnapshotLot, 'photo'>[] = [...viewed, ...mhViewed, ...awViewed, ...aqViewed, ...cpViewed, ...gcViewed, ...plViewed].map((x) =>
   withPast(withRecent(x.view, recentIndex), recentIndex, 'row' in x ? x.row.image : null, new Date(now)),
 );
 const cache = join(dirname(config.dbPath), 'photos');
@@ -197,11 +199,14 @@ const jobs: PhotoJob[] = [
         }]
       : [];
   }),
-  ...aqViewed.flatMap(({ car, view }) =>
-    car.photo
+  ...[
+    ...aqViewed.map(({ car, view }) => ({ view, url: car.photo, name: aqPhotoName })),
+    ...gcViewed.map(({ car, view }) => ({ view, url: car.photo, name: gcPhotoName })),
+  ].flatMap(({ view, url, name }) =>
+    url
       ? [{
           key: keyOf(view),
-          choices: [{ file: join(cache, aqPhotoName(car.lot, car.photo)), url: car.photo }],
+          choices: [{ file: join(cache, name(view.id, url)), url }],
           fit: true,
           endsAt: view.endsAt ?? '',
           valued: view.resale.value !== null,
@@ -221,6 +226,7 @@ const awLots = lots.filter((l) => l.house === 'aw');
 const aqLots = lots.filter((l) => l.house === 'aq');
 const plLots = lots.filter((l) => l.house === 'pl');
 const cpLots = lots.filter((l) => l.house === 'cp');
+const gcLots = lots.filter((l) => l.house === 'gc');
 const snapshot: Snapshot = {
   at,
   auction: { name: 'Emirates Auction', open: open.length, cars: rows.length, withDetails: rows.filter((r) => r.detail).length },
@@ -229,6 +235,7 @@ const snapshot: Snapshot = {
   alqaryah: aqSalesOf(aqLots, store.lastAqSeenAt(), now, store.aqDays(dubaiDay(new Date(now)))),
   plc: plSalesOf(plLots, store.lastPlSeenAt(), now),
   copart: cpSalesOf(cpLots, store.lastCpSeenAt(), now),
+  gulf: gcSalesOf(store, gcLots, now),
   resale: resaleSourcesOf(index),
   photoSheets: SHEETS,
   lots,
@@ -269,6 +276,8 @@ for (const [house, list] of [
   ['Al Wataneya', awLots],
   ['Al Qaryah', aqLots],
   ['PLC Auction', plLots],
+  ['Copart', cpLots],
+  ['Gulf Cars Auction', gcLots],
 ] as const) {
   const valued = list.filter((l) => l.resale.value !== null);
   const why = (k: string) => list.filter((l) => l.resale.none === k).length;

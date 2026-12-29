@@ -13,7 +13,7 @@ import { RunBoard } from './Run';
 import { NoLive, SaleItem } from './SaleItem';
 
 // Screen 2: the sales, from the collected lots, in two parts the reader picks between: those in person, in a hall (Marhaba, Al
-// Qaryah), and those online (Emirates Auction, Al Wataneya, PLC Auction, Copart); in each, those of every house, or of one. First
+// Qaryah, Gulf Cars Auction), and those online (Emirates Auction, Al Wataneya, PLC Auction, Copart); in each, those of every house, or of one. First
 // what is being played now: the live sales under way, in their hall or online, and the lots that close today; under them, the live
 // boards, car by car (HallRun.tsx) or lot by lot (Run.tsx). Then those to come, by week. A sale moves from one to the other by the
 // clock. A sale in the hall its house has announced shows before Raynlens has any of its cars: its day and its place, and the way to

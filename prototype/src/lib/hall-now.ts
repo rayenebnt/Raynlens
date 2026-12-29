@@ -1,7 +1,7 @@
 // Where each live sale stands: the car on its block and those to come, as the Raynlens server says it at each change
 // (server/src/halls.ts). It learns it from the houses' live rooms, read by the extension in the browser of someone of the Raynlens
 // team who has one open (extension/hall.ts); at Marhaba, with nobody there, from its own page of the rooms that are open, every few
-// seconds (`every`). When nothing says where a sale stands, it is not known (`lost`): the site then gives the last car seen and the
+// seconds (`every`); at Gulf Cars Auction, from the public list of the sale, which its cars leave as their turns are over. When nothing says where a sale stands, it is not known (`lost`): the site then gives the last car seen and the
 // planned order, and guesses nothing from the time gone by. The highest bid comes with the car itself (lib/car.ts Hall.bid).
 //
 // Al Qaryah and Copart sell on several lanes at the same time: each stands where it is, and a car waits for the block of its own. One
@@ -173,9 +173,11 @@ export function isBefore(h: HallNow, cars: readonly Pick<Car, 'id' | 'house' | '
 /** How far that sale has come in its run order: the car on the block, or a later one when it was called back. */
 export const reachedBy = (h: Pick<HallNow, 'run' | 'reached'>): number => Math.max(h.run, h.reached ?? 0);
 
-/** The run number of a car the room lists to come, `i` cars before it: its own at Copart (`own`), whose live page gives it with the car; elsewhere,
- *  by its place in that list, for its house may call it at another number than the one it gave. */
-export const runAhead = (h: Pick<HallNow, 'house' | 'run'>, i: number, own: number | null): number => (h.house === 'cp' ? (own ?? h.run + i + 1) : h.run + i + 1);
+/** The run number of a car the room lists to come, `i` cars before it: its own (`own`) at Copart, whose live page gives it with the car, and at Gulf
+ *  Cars Auction, whose list has it, with gaps where cars were withdrawn; elsewhere, by its place in that list, for its house may call it at another
+ *  number than the one it gave. */
+export const runAhead = (h: Pick<HallNow, 'house' | 'run'>, i: number, own: number | null): number =>
+  ((h.house === 'cp' || h.house === 'gc') && own !== null ? own : h.run + i + 1);
 
 /** The car on the block of that sale, by its key; null when the site does not have it. */
 export const blockId = (h: HallNow): string | null => (h.id === null ? null : `${h.house}-${h.id}`);

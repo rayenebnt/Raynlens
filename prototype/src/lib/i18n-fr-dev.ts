@@ -11,7 +11,7 @@ export const FR_DV: Record<DvKey, string> = {
   'dv.down': 'Raynlens ne répond pas. Réessayez dans un instant.',
   'dv.gone': "Ce code n'est plus valable. Entrez le nouveau.",
   'dv.d':
-    "Le site lit tout seul Emirates Auction, Marhaba et Al Wataneya. Les pages que vous ouvrez le nourrissent aussi, pour tout le monde : les voitures d'Al Qaryah, de PLC Auction et de Copart, et ce qui suit.",
+    "Le site lit tout seul Emirates Auction, Marhaba, Al Wataneya et Gulf Cars. Les pages que vous ouvrez le nourrissent aussi, pour tout le monde : les voitures d'Al Qaryah, de PLC Auction et de Copart, et ce qui suit.",
   'dv.hall': "Envoyer les ventes en direct que j'ouvre",
   'dv.hallD': 'Al Qaryah et Copart : chaque voie est suivie tant que sa page reste ouverte. Marhaba : le site suit seul, toutes les 10 secondes ; avec la page ouverte, à la seconde.',
   'dv.rooms': 'Ventes suivies : {rooms}',

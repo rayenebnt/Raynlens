@@ -410,7 +410,7 @@ function TenderTime({ endsAt, className }: { endsAt: number; className?: string 
 }
 
 /** A car of a live sale at its place in the hall, when it is followed (lib/halls.ts): selling now, so many cars before it, or
- *  its turn over. Else as its sale (HallTime). */
+ *  its turn over, or that it had none. Else as its sale (HallTime). */
 function HallPlace({ car, hall, className }: { car: Pick<Car, 'id' | 'house' | 'hall'>; hall: Hall; className?: string }) {
   const { t, f } = useApp();
   const now = useNow();
@@ -422,7 +422,8 @@ function HallPlace({ car, hall, className }: { car: Pick<Car, 'id' | 'house' | '
   if (on && isToStart(on, halls)) return <span className={cx('cd cd--soon', className)}>{t('hb.first')}</span>;
   if (place.is === 'now') return <span className={cx('cd cd--now', className)}>{t('hb.now')}</span>;
   if (place.is === 'next') return <span className={cx('cd num', place.n <= SOON_CARS && 'cd--soon', className)}>{t('hb.in', { n: place.n })}</span>;
-  return <span className={cx('cd cd--closed num', className)}>{place.at !== null ? t('hb.at', { time: f.time(place.at) }) : t('hb.gone')}</span>;
+  const passed = place.at !== null ? t('hb.at', { time: f.time(place.at) }) : t(hall.withdrawn ? 'hb.off' : 'hb.gone');
+  return <span className={cx('cd cd--closed num', className)}>{passed}</span>;
 }
 
 /** A sale in the hall: when it starts, that it is under way, or over; or that its house has not opened its room, though its hour has come. */

@@ -38,7 +38,7 @@ export const FR_PAY: Record<PayKey, string> = {
   'rx.deleteSub': "Arrêtez d'abord votre abonnement avec « Gérer mon abonnement ». Vous pourrez supprimer le compte une fois la période payée terminée.",
   'rx.deletePass': "Votre pass s'arrête aussi, sans remboursement.",
   'rx.deleted': 'Compte supprimé.',
-  'rx.foot': "Données réelles d'Emirates Auction (suivie en direct), de Marhaba, d'Al Wataneya, d'Al Qaryah, de PLC Auction, de Copart, de Cars24, de CarSwitch, de dubizzle, de YallaMotor et d'ok.com. Paiements par Stripe.",
+  'rx.foot': "Données réelles d'Emirates Auction (suivie en direct), de Marhaba, d'Al Wataneya, d'Al Qaryah, de PLC Auction, de Copart, de Gulf Cars, de Cars24, de CarSwitch, de dubizzle, de YallaMotor et d'ok.com. Paiements par Stripe.",
   'rx.who': 'Connecté : {email}',
   'xs.real.d': "Puis connectez-vous dans l'extension avec {email} : vous recevez un code par e-mail.",
   'xs.real.s2': "Puis connectez-vous avec l'e-mail de votre compte : vous recevez un code.",

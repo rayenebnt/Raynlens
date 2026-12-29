@@ -12,6 +12,7 @@ const HOUSE_WORDS: Record<House, string> = {
   aq: 'AQ Al Qaryah Auctions',
   pl: 'PL PLC Auction',
   cp: 'CP Copart',
+  gc: 'GC Gulf Cars Auction',
 };
 /** Makes as people shorten them. */
 const SHORT: Record<string, string> = { vw: 'volkswagen', chevy: 'chevrolet', benz: 'mercedes' };

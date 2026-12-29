@@ -150,7 +150,7 @@ L'adresse doit être en https ; en http, seulement sur l'ordinateur même, pour 
 | `POST /api/pay/checkout`, `/api/pay/portal`, `GET /api/pay/done` | La page de paiement de Stripe, son portail client, et le retour sur le site après un paiement |
 | `POST /api/stripe/webhook` | Les avis de Stripe, vérifiés par leur signature |
 
-Le site et l'extension ajoutent `repairs=2` à ces adresses (`REPAIRS_PARAM`, dans `prototype/src/lib/repair-ops.ts`) : ils connaissent les réparations de décembre 2026. Sans ce mot, la réponse va à une version d'avant (l'extension 0.4.0, une page restée ouverte) : les mêmes montants, avec les seules réparations dont elle a le nom (`src/older.ts`), et pas de table des prix. Ils ajoutent de même `houses=6` à celles des voitures du site (`HOUSES_PARAM`, dans `prototype/src/lib/lot.ts`) : ils connaissent les six maisons. Sans ce mot (l'extension 0.5.0), la réponse laisse de côté les voitures de Copart.
+Le site et l'extension ajoutent `repairs=2` à ces adresses (`REPAIRS_PARAM`, dans `prototype/src/lib/repair-ops.ts`) : ils connaissent les réparations de décembre 2026. Sans ce mot, la réponse va à une version d'avant (l'extension 0.4.0, une page restée ouverte) : les mêmes montants, avec les seules réparations dont elle a le nom (`src/older.ts`), et pas de table des prix. Ils ajoutent de même `houses=7` à celles des voitures du site (`HOUSES_PARAM`, dans `prototype/src/lib/lot.ts`) : ils connaissent les sept maisons. Avec `houses=6` (l'extension 0.7.5), la réponse laisse de côté les voitures et les ventes de Gulf Cars Auction ; sans ce mot (l'extension 0.5.0), celles de Copart aussi.
 
 ## Sécurité et politesse
 

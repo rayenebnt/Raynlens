@@ -6,6 +6,7 @@ import { carKey, notComparable, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
 import { CP_NAME, CP_PARTS, cpFeesOf, cpNameOf, cpOverAt, cpPageOf, cpSaleId, isTotalled } from './copart.ts';
 import type { CpCar } from './copart.ts';
+import { GC_LIST, GC_NAME, gcPageOf } from './gulf.ts';
 import { dubaiAt, dubaiDay, MH_NAME, MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver } from './marhaba.ts';
 import type { MhCar, MhSale } from './marhaba.ts';
 import { runsOf } from './mhrun.ts';
@@ -24,7 +25,7 @@ import type { Report } from './report.ts';
 import { AW_NAME, awBidOf, awBody, awPageOf, isAwCar } from './wataneya.ts';
 import { eaPhotos, mediaOf } from './sheets.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
-import type { AqKept, AqRun, AwShownCar, CpKept, HallCar, LotRow, MhRun, MhShownCar, PlKept, Store } from './store.ts';
+import type { AqKept, AqRun, AwShownCar, CpKept, GcKept, HallCar, LotRow, MhRun, MhShownCar, PlKept, Store } from './store.ts';
 import { KEPT_MS } from '../../prototype/src/lib/outcome.ts';
 
 export { MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver };
@@ -32,11 +33,12 @@ export { MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver };
 /**
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba and Al Qaryah (live sales, in the
  * hall and online), Al Wataneya (online, its vehicles closing together on a day), PLC Auction (online, each car closing at
- * its own time; it bids for its customers at other houses), Copart (online live sales, the cars coming up one after another).
- * The collector reads the first three; the cars of Al Qaryah, of PLC Auction and of Copart come from the browser extension, off
- * the pages opened there (alqaryah.ts, plc.ts, copart.ts).
+ * its own time; it bids for its customers at other houses), Copart (online live sales, the cars coming up one after another),
+ * Gulf Cars Auction (live sales, in the hall and online).
+ * The collector reads the first three and the last one; the cars of Al Qaryah, of PLC Auction and of Copart come from the browser
+ * extension, off the pages opened there (alqaryah.ts, plc.ts, copart.ts).
  */
-export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl' | 'cp';
+export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl' | 'cp' | 'gc';
 
 /**
  * An earlier sale of a car: when it began (UTC; noon in Dubai on its day when its time is not known), the car's starting price
@@ -83,6 +85,8 @@ export interface HallSale {
   left?: string;
   /** Marhaba still offered it days after its turn (KEPT_MS): it was not sold there. */
   kept?: true;
+  /** Gulf Cars Auction took it off the sale before its turn. Its `done` is then when it was found to be gone. */
+  withdrawn?: true;
   /** Al Qaryah, Copart, in the extension: its card in a list gives no date. `at` then holds one some weeks away, never to be shown. */
   undated?: true;
   /** UTC: when the car came up on the block, as seen in the house's live room. Absent when nobody saw it there. */
@@ -185,13 +189,14 @@ export interface SnapshotLot {
    * Absent from the snapshot.
    */
   status?: 'open' | 'closed';
-  /** Marhaba, Al Qaryah, Copart: the live sale the car goes to. Its `endsAt` is the sale's start. */
+  /** Marhaba, Al Qaryah, Copart, Gulf Cars Auction: the live sale the car goes to. Its `endsAt` is the sale's start. */
   sale?: HallSale;
-  /** Marhaba, Al Qaryah, PLC Auction, Copart: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
+  /** Marhaba, Al Qaryah, PLC Auction, Copart, Gulf Cars Auction: the damage and the state the house declares, as written ("Front End",
+   *  "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
   /** Al Wataneya, PLC Auction: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
   tender?: Tender;
-  /** PLC Auction: its own name for the car ("41-12345678"), and the house that sells it ("Copart"). */
+  /** PLC Auction, Gulf Cars Auction: the house's own name for the car ("41-12345678"); PLC Auction: the house that sells it ("Copart"). */
   ref?: string;
   from?: string;
   /** PLC Auction, in the extension only: the car is on the site as another house's lot, under this key. */
@@ -207,7 +212,7 @@ export interface SnapshotLot {
   past?: PastSales;
 }
 
-/** The live sales to come of a house (Marhaba, Al Qaryah, Copart), with the cars each has. */
+/** The live sales to come of a house (Marhaba, Al Qaryah, Copart, Gulf Cars Auction), with the cars each has. */
 export interface HallSales {
   name: string;
   /** When the house was last read. */
@@ -215,7 +220,7 @@ export interface HallSales {
   /** Its cars on the site whose sale is not over. */
   cars: number;
   /**
-   * The sales to come and under way. `cars`: in the sale, as its page says (Marhaba's alone do); `shown`: those Raynlens shows
+   * The sales to come and under way. `cars`: in the sale, as its house says (Marhaba, Gulf Cars Auction); `shown`: those Raynlens shows
    * (cars, with a known sale); `usual`: its calendar gives its day alone, `at` is then the hour the house usually starts.
    */
   sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number; usual?: true }[];
@@ -248,6 +253,8 @@ export interface Snapshot {
   plc?: TenderSales;
   /** Copart, once some of its cars were read. */
   copart?: HallSales;
+  /** Gulf Cars Auction, when it was read. */
+  gulf?: HallSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];
@@ -330,14 +337,15 @@ const KNOWN_DAYS = 90;
 const KNOWN_MOVED = 0.1;
 
 /**
- * The book with the damage the cars of Al Qaryah, Copart and PLC Auction are known to have. Their lists do not say it, or not always: a
- * car whose own page or sheet was not read yet is counted with those of its house (repairsWithout). Copart's total losses are left out:
- * what such a car takes is told by its value. Worked out again when the typical repairs are. `before`: the book it replaces.
+ * The book with the damage the cars of Al Qaryah, Copart, PLC Auction and Gulf Cars Auction are known to have. Their lists do not say it, or
+ * not always: a car whose own page or sheet was not read yet, or whose house says that it does not know, is counted with those of its house
+ * (repairsWithout). Copart's total losses are left out: what such a car takes is told by its value. Worked out again when the typical
+ * repairs are. `before`: the book it replaces.
  */
-export function withDamage(book: RepairBook, store: Pick<Store, 'aqShownCars' | 'cpShownCars' | 'plShownCars'>, now: number, before?: RepairBook): RepairBook {
+export function withDamage(book: RepairBook, store: Pick<Store, 'aqShownCars' | 'cpShownCars' | 'plShownCars' | 'gcShownCars'>, now: number, before?: RepairBook): RepairBook {
   const from = new Date(now - KNOWN_DAYS * DAY_MS).toISOString();
   const unread: RepairBook['unread'] = {};
-  const read = (house: House, cars: Pick<AqCar, 'make' | 'model' | 'body' | 'damage'>[]) => {
+  const read = (house: House, cars: { make: string | null; model: string | null; body: string | null; damage: string[] | null }[]) => {
     const said = new Map<string, HouseDamage>();
     let known = 0;
     for (const { make, model, body, damage } of cars) {
@@ -355,6 +363,7 @@ export function withDamage(book: RepairBook, store: Pick<Store, 'aqShownCars' | 
   read('aq', store.aqShownCars(from));
   read('cp', store.cpShownCars(from).filter((c) => !isTotalled(c) && !CP_PARTS.test(c.note ?? '')));
   read('pl', store.plShownCars(from));
+  read('gc', store.gcShownCars(from));
   return { ...book, unread };
 }
 
@@ -612,13 +621,14 @@ export function mhNoCars(store: Pick<Store, 'mhCars'>, now: number): string[] {
   return [...sales].map(([id, its]) => `of those in sale ${id} here, the site leaves out what is no car: ${namesOf(its)}`);
 }
 
-/** The same of the houses whose cars the extension sends, of what is on offer there. */
-export function noCars(store: Pick<Store, 'aqShownCars' | 'cpShownCars' | 'plShownCars'>, now: number): string[] {
+/** The same of the other houses that sell in a hall and of those whose cars the extension sends, of what is on offer there. */
+export function noCars(store: Pick<Store, 'aqShownCars' | 'cpShownCars' | 'plShownCars' | 'gcShownCars'>, now: number): string[] {
   const from = new Date(now).toISOString();
   return [
     { house: AQ_NAME, all: store.aqShownCars(from) },
     { house: CP_NAME, all: store.cpShownCars(from).map((c) => ({ ...c, ...cpNameOf(c) })) },
     { house: PL_NAME, all: store.plShownCars(from) },
+    { house: GC_NAME, all: store.gcShownCars(from) },
   ].flatMap(({ house, all }) => {
     const out = all.filter((c) => !called(c).isOne);
     return out.length ? [`${house}: ${namesOf(out)}`] : [];
@@ -1323,6 +1333,134 @@ export function cpSalesOf(lots: Pick<SnapshotLot, 'sale'>[], at: string | null, 
   return hallSalesOf([...sales.values()].sort((a, b) => a.id - b.id), lots, at, now, CP_NAME, (s) => saleOverAt('cp', s));
 }
 
+// ---------------------------------------------------------------- Gulf Cars Auction
+
+/**
+ * Gulf Cars Auction's terms (its site): 5 % VAT on the price of a car to be registered in the UAE; storage from the sixth day, 25 AED a day.
+ * The commissions it publishes are its sellers': of a buyer's fee, it says nothing.
+ */
+export const GC_FEES: Fees = { admin: [], loading: null, possession: null, latePerDay: 25 };
+export const NO_FEE = 'No buyer fee published (to be confirmed with the house)';
+/** A refundable deposit of 4,000 AED to bid online, up to 100,000 AED. */
+export const GC_DEPOSIT = { percent: 0, min: 4000, max: 4000 };
+
+/**
+ * A car of Gulf Cars Auction, valued as Marhaba's are; null when it is not a car. Its price is its starting price, and its end the start of
+ * its sale. The damage it is declared with gives its repairs, with what inspected cars of its age need besides.
+ *
+ * Its house does not say where a car comes from. Those whose meter reads in miles were made for North America: they are valued as imported
+ * ones, which sell for less, as Al Qaryah's are, and not shown as such (their `specs` stay unknown).
+ */
+export function gcLotView(c: GcKept, index: ListingIndex, book: RepairBook = NO_BOOK, now = new Date(), passes: HallPass[] = []): Omit<SnapshotLot, 'photo'> | null {
+  const { make, model, title, body, isOne } = called(c);
+  if (!isOne) return null;
+  const km = c.odometer === null ? null : Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer);
+  const declared = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { noKey: c.keys === false });
+  const { heavy } = declared;
+  const flags = [...hitFlags(c.damage ?? [], declared, true), ...(c.wrong ? ['wrong_odometer'] : [])];
+  const value = resaleValue(
+    { make, model: modelFor(index, make, model, c.year), year: c.year, km, specs: c.unit === 'mi' ? 'imported' : null, title, flags, notes: [], defects: heavy, risks: declared.repairs.risks },
+    index,
+    now,
+  );
+  // The house says that it does not know its damage.
+  const untold = c.damage === null;
+  const resale = untold ? unsure(value) : value;
+  const { sale } = c;
+  return {
+    id: c.id,
+    house: 'gc',
+    title,
+    make,
+    model,
+    year: c.year,
+    km,
+    specs: null,
+    flags,
+    body,
+    fuel: nameCase(c.fuel),
+    gearbox: nameCase(c.gearbox),
+    color: nameCase(c.color),
+    keys: c.keys === true ? 'Yes' : c.keys === false ? 'No Keys' : null,
+    doors: null,
+    seats: null,
+    origin: null,
+    notes: [],
+    defects: heavy,
+    features: [],
+    conditions: [AS_IS, NO_FEE],
+    price: c.start,
+    bids: 0,
+    step: null,
+    endsAt: sale.startsAt,
+    yard: sale.branch,
+    // Its yard is in Al Sajaa.
+    city: cityOf(sale.branch) ?? 'sharjah',
+    fees: GC_FEES,
+    vat: true,
+    deposit: GC_DEPOSIT,
+    photos: c.photos,
+    url: c.goneAt ? GC_LIST : gcPageOf(c.lot),
+    report: null,
+    detailsAt: c.changedAt,
+    resale,
+    repairs: repairsWithout(declared, c.year, book, now, resale.value, untold ? 'gc' : null),
+    sale: {
+      id: sale.id,
+      at: sale.startsAt,
+      endsAt: null,
+      branch: sale.branch,
+      run: c.run,
+      cars: sale.total,
+      start: c.start,
+      prebid: null,
+      ...(passes.length ? { passes } : {}),
+      ...(c.goneAt ? { done: c.goneAt, ...(c.withdrawn ? { withdrawn: true as const } : {}) } : {}),
+    },
+    declared: { damage: c.damage ?? [], state: c.state },
+    ref: c.lot,
+  };
+}
+
+/** Its page there goes with a car of Gulf Cars Auction, the moment its turn is over: its link then leads to all the cars of its house. */
+export const gcLinked = <L extends Pick<SnapshotLot, 'house' | 'url' | 'sale' | 'ref'>>(l: L): L =>
+  l.house === 'gc' && l.ref ? { ...l, url: l.sale?.done ? GC_LIST : gcPageOf(l.ref) } : l;
+
+/**
+ * The cars of Gulf Cars Auction the site shows at `now`, as lots without their photo: those of the sales it announces, until MH_AFTER_DAYS after
+ * their sale, as Marhaba's are, each with what was seen of it in its hall. One withdrawn before its sale began was never for sale there: it is
+ * left out. `among`: only these.
+ */
+export function gcShownLots(
+  store: Pick<Store, 'gcShownCars' | 'hallCars' | 'hallEnds'>,
+  index: ListingIndex,
+  book: RepairBook | undefined,
+  now: number,
+  among?: Set<number>,
+): { car: GcKept; view: Omit<SnapshotLot, 'photo'> }[] {
+  const seen = hallSeen(store, 'gc', now);
+  const shown = store.gcShownCars(new Date(now - (MH_AFTER_DAYS + 1) * DAY_MS).toISOString()).flatMap((c) => {
+    const { startsAt } = c.sale;
+    if ((among && !among.has(c.id)) || (c.withdrawn && c.goneAt! < startsAt) || now - mhSaleOver(null, startsAt) > MH_AFTER_DAYS * DAY_MS) return [];
+    const passes = c.before.map(({ sale, at, start }) => ({ at, start, ...bidsSeen(seen.get(`${sale}-${c.id}`)) }));
+    const view = gcLotView(c, index, book, new Date(now), passes);
+    return view ? [{ car: c, view }] : [];
+  });
+  return withSeen(shown, seen, store.hallEnds('gc')).map(({ car, view }) => {
+    const sale = view.sale!;
+    return { car, view: gcLinked({ ...view, sale: car.goneAt && !sale.done ? { ...sale, done: car.goneAt } : sale }) };
+  });
+}
+
+/** Gulf Cars Auction's sales to come and under way at `now`, as its calendar announces them, whether their cars are known yet or not; undefined
+ *  before it was read. */
+export function gcSalesOf(store: Pick<Store, 'gcSales' | 'lastGcAt'>, lots: Pick<SnapshotLot, 'sale'>[], now: number): HallSales | undefined {
+  const at = store.lastGcAt();
+  if (!at) return undefined;
+  const sales = store.gcSales().flatMap(({ id, startsAt, branch, total, off }): MhSale[] => (off ? [] : [{ id, startsAt, endsAt: null, branch, total, runs: {} }]));
+  return hallSalesOf(sales, lots, at, now, GC_NAME, (s) => saleOverAt('gc', s));
+}
+
 // ---------------------------------------------------------------- PLC Auction
 
 /**
@@ -1408,7 +1546,7 @@ export function plLotView(
 /** How long a car stays on the site after its auction ended. */
 export const PL_AFTER_DAYS = 30;
 
-const HOUSE_NAMES: Record<House, string> = { ea: 'Emirates Auction', mh: MH_NAME, aw: AW_NAME, aq: AQ_NAME, pl: PL_NAME, cp: CP_NAME };
+const HOUSE_NAMES: Record<House, string> = { ea: 'Emirates Auction', mh: MH_NAME, aw: AW_NAME, aq: AQ_NAME, pl: PL_NAME, cp: CP_NAME, gc: GC_NAME };
 /** Kilometres two houses may be apart for one car: each rounds a mileage read in miles its own way. */
 const SAME_KM = 2;
 /** Under this many, a mileage is no sure sign of one car. */

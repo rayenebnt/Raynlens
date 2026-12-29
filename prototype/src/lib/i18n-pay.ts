@@ -42,7 +42,7 @@ export const EN_PAY = {
   'rx.deleteSub': 'First stop your subscription with "Manage my subscription". You can delete the account once the paid period is over.',
   'rx.deletePass': 'Your pass stops too, without a refund.',
   'rx.deleted': 'Account deleted.',
-  'rx.foot': 'Real data from Emirates Auction (followed live), Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart, Cars24, CarSwitch, dubizzle, YallaMotor and ok.com. Payments by Stripe.',
+  'rx.foot': 'Real data from Emirates Auction (followed live), Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart, Gulf Cars, Cars24, CarSwitch, dubizzle, YallaMotor and ok.com. Payments by Stripe.',
   'rx.who': 'Logged in: {email}',
   'xs.real.d': 'Then log in to the extension with {email}: you get a code by e-mail.',
   'xs.real.s2': 'Then log in to it with your account e-mail: you get a code.',

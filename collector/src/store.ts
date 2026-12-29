@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { aqOnBlock, aqSameCar, aqSeenAgain, type AqCalendar, type AqCar, type AqDay } from './alqaryah.ts';
 import { cpSeenAgain, type CpCar } from './copart.ts';
+import type { GcCar, GcSale } from './gulf.ts';
 import { plBidRead, plId, plSeenAgain, type PlCar } from './plc.ts';
 import { sighted, soldOnSite, type ResaleListing } from './resale.ts';
 import { HISTORY_DAYS } from './compare.ts';
@@ -318,6 +319,27 @@ CREATE TABLE IF NOT EXISTS cp_cars (
   page_at TEXT                          -- the last time its own page was read
 );
 CREATE INDEX IF NOT EXISTS cp_cars_sale ON cp_cars(sale_at);
+-- Gulf Cars Auction (gulf.ts): the sales its calendar announces.
+CREATE TABLE IF NOT EXISTS gc_sales (
+  id INTEGER PRIMARY KEY,               -- the house's number of it
+  starts_at TEXT NOT NULL,              -- UTC
+  branch TEXT,
+  total INTEGER,                        -- the cars put in it, by the calendar
+  first_seen_at TEXT NOT NULL,
+  off_at TEXT,                          -- UTC: since when the calendar no longer has it; null: it does
+  read_at TEXT                          -- UTC: when all its cars were last read; null: not since the calendar changed it
+);
+-- The cars of these sales, their own facts only (no VIN, no seller, nothing about anyone).
+CREATE TABLE IF NOT EXISTS gc_cars (
+  id INTEGER PRIMARY KEY,               -- the house's number of it
+  sale INTEGER NOT NULL,                -- the sale it is in, or was in last
+  car TEXT NOT NULL,                    -- GcCar, JSON, with the sales it came back from
+  first_seen_at TEXT NOT NULL,
+  changed_at TEXT NOT NULL,
+  gone_at TEXT,                         -- UTC: since when that sale's list no longer has it
+  withdrawn INTEGER NOT NULL DEFAULT 0  -- 1: it left the list before its turn
+);
+CREATE INDEX IF NOT EXISTS gc_cars_sale ON gc_cars(sale);
 -- What was seen of each car while its sale was held in the hall (../server/src/halls.ts): its run number on the block, when
 -- it came up, since when its turn is over, the highest bid seen on it, the amount only, and the hall's light: green, the
 -- highest bid wins. Nothing about anyone.
@@ -502,6 +524,9 @@ const LOT_COLUMNS = `id, status, title, year, make, model, trim, vin, odometer_k
 const AQ_LISTS = 'aq.lists';
 /** The page of a car stays open while it is looked at, and is read again and again: noted once an hour. */
 const AQ_PAGE_MS = 3_600_000;
+/** The earlier sales of a car of Gulf Cars Auction kept, at most; and when its calendar was last read. */
+const GC_BEFORE = 8;
+const GC_READ = 'gc.read';
 
 const text = (v: unknown): string | null => (v === null || v === undefined ? null : typeof v === 'string' ? v : JSON.stringify(v));
 
@@ -569,6 +594,21 @@ export interface HallCar {
 
 /** A sale as kept: as its page gave it last, and its run list's path and rows when one was read. */
 export type MhSaleKept = MhSale & { readAt: string; runList: string | null; runRows: MhRunRow[] };
+
+/** A sale of Gulf Cars Auction as kept: since when its calendar no longer has it, and when all its cars were last read, null when that was
+ *  before the calendar changed it (UTC). `off`: it was taken off, for the calendar no longer has it and none of its cars had its turn. */
+export type GcSaleKept = GcSale & { offAt: string | null; readAt: string | null; off: boolean };
+/** An earlier sale of one of its cars, which came back from it. */
+export interface GcRun {
+  sale: number;
+  at: string;
+  start: number | null;
+}
+/** A car of one of its sales as kept: the sale it is in, the earlier ones, and since when that sale's list no longer has it (UTC): its turn is
+ *  over, or it was `withdrawn` before it. */
+export type GcKept = GcCar & { sale: GcSaleKept; before: GcRun[]; changedAt: string; goneAt: string | null; withdrawn: boolean };
+/** What a reading of the cars of one of its sales changed: how many are new, are not what they were, had their turn, were withdrawn. */
+export type GcChanges = Record<'added' | 'changed' | 'over' | 'withdrawn', number>;
 
 /** A car of Al Qaryah as kept: its facts, and when its own page was last read. */
 export type AqKept = AqCar & { pageAt: string | null };
@@ -904,6 +944,20 @@ export function openStore(path: string) {
         changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at`),
     cpShown: db.prepare('SELECT car, bid_at, page_at FROM cp_cars WHERE sale_at >= ? ORDER BY sale_at, lot'),
     lastCpSeen: db.prepare('SELECT max(seen_at) AS at FROM cp_cars'),
+    gcSales: db.prepare(`SELECT id, starts_at AS startsAt, branch, total, off_at AS offAt, read_at AS readAt,
+        off_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gc_cars c WHERE c.sale = s.id AND c.gone_at IS NOT NULL AND c.withdrawn = 0) AS off
+      FROM gc_sales s ORDER BY starts_at, id`),
+    saveGcSale: db.prepare(`INSERT INTO gc_sales (id, starts_at, branch, total, first_seen_at) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET starts_at = excluded.starts_at, branch = excluded.branch, total = excluded.total, off_at = NULL, read_at = NULL`),
+    offGcSale: db.prepare('UPDATE gc_sales SET off_at = ?, read_at = NULL WHERE id = ?'),
+    readGcSale: db.prepare('UPDATE gc_sales SET read_at = ? WHERE id = ?'),
+    getGcCar: db.prepare('SELECT sale, car, first_seen_at, gone_at, withdrawn FROM gc_cars WHERE id = ?'),
+    saveGcCar: db.prepare(`INSERT INTO gc_cars (id, sale, car, first_seen_at, changed_at) VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET sale = excluded.sale, car = excluded.car, changed_at = excluded.changed_at, gone_at = NULL, withdrawn = 0`),
+    gcIn: db.prepare('SELECT id, car, gone_at, withdrawn FROM gc_cars WHERE sale = ?'),
+    goneGcCar: db.prepare('UPDATE gc_cars SET gone_at = ?, withdrawn = ? WHERE id = ?'),
+    gcFrom: db.prepare('SELECT c.sale, c.car, c.changed_at, c.gone_at, c.withdrawn FROM gc_cars c JOIN gc_sales s ON s.id = c.sale WHERE s.starts_at >= ? ORDER BY s.starts_at, c.id'),
+    gcCar: db.prepare('SELECT car FROM gc_cars WHERE id = ?'),
     saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, bid, green, green_bid, lane, given, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
     hallCars: db.prepare('SELECT sale, car, run, up, done, bid, green, green_bid AS greenBid, lane, given FROM hall_cars WHERE house = ? AND at >= ? ORDER BY sale, car'),
     saveHallEnd: db.prepare('INSERT OR REPLACE INTO hall_ends (house, sale, over) VALUES (?, ?, ?)'),
@@ -939,6 +993,9 @@ export function openStore(path: string) {
   }
 
   const getLot = (id: number) => q.getLot.get(id) as unknown as LotRow | undefined;
+
+  /** The sales the calendar of Gulf Cars Auction announced so far, the first one first. */
+  const gcSales = (): GcSaleKept[] => (q.gcSales.all() as unknown as (Omit<GcSaleKept, 'off'> & { off: number })[]).map((s) => ({ ...s, off: s.off === 1 }));
 
   const aqLists = (): { right: number; wrong: number } => {
     const row = q.getMeta.get(AQ_LISTS) as { value: string } | undefined;
@@ -2023,6 +2080,94 @@ export function openStore(path: string) {
     /** When a car of Copart was last read. */
     lastCpSeenAt(): string | null {
       return (q.lastCpSeen.get() as { at: string | null }).at;
+    },
+
+    // ---------------------------------------------------------------- Gulf Cars Auction
+
+    gcSales,
+
+    /** Keeps the sales its calendar announces now (UTC `at`). Gives back what changed, in words for the log. */
+    keepGcSales(sales: GcSale[], at: string): string[] {
+      return tx(() => {
+        const said: string[] = [];
+        const was = new Map(gcSales().map((s) => [s.id, s]));
+        for (const s of sales) {
+          const k = was.get(s.id);
+          was.delete(s.id);
+          if (k && !k.offAt && k.startsAt === s.startsAt && k.branch === s.branch && k.total === s.total) continue;
+          q.saveGcSale.run(s.id, s.startsAt, s.branch, s.total, at);
+          said.push(`sale ${s.id} ${!k ? 'announced' : k.offAt ? 'announced again' : k.startsAt !== s.startsAt ? `moved from ${k.startsAt}` : 'changed'}: ${s.startsAt}, ${s.total ?? '?'} cars`);
+        }
+        for (const k of was.values()) {
+          if (k.offAt) continue;
+          q.offGcSale.run(at, k.id);
+          said.push(`sale ${k.id} of ${k.startsAt} no longer announced`);
+        }
+        q.setMeta.run(GC_READ, at);
+        return said;
+      });
+    },
+
+    /**
+     * Keeps all the cars a sale's list has now (UTC `at`). `upTo`: the furthest run number its hall has come to, when it is followed. A car the
+     * list no longer has had its turn, unless its number is after that one, or the sale has not begun: it was withdrawn. One that comes back
+     * from an earlier sale keeps it among those it was in.
+     */
+    keepGcCars(sale: number, cars: GcCar[], at: string, upTo: number | null = null): GcChanges {
+      return tx(() => {
+        const res = { added: 0, changed: 0, over: 0, withdrawn: 0 };
+        const sales = new Map(gcSales().map((s) => [s.id, s]));
+        const startsAt = sales.get(sale)?.startsAt ?? at;
+        for (const c of cars) {
+          const row = q.getGcCar.get(c.id) as { sale: number; car: string; first_seen_at: string; gone_at: string | null; withdrawn: number } | undefined;
+          const was = row && (JSON.parse(row.car) as GcCar & { before?: GcRun[] });
+          const from = row && row.sale !== sale ? sales.get(row.sale) : undefined;
+          const held = from && !from.off && !row?.withdrawn && from.startsAt <= at && from.startsAt < startsAt;
+          const before = [...(was?.before ?? []), ...(held ? [{ sale: from.id, at: from.startsAt, start: was?.start ?? null }] : [])].slice(-GC_BEFORE);
+          const json = JSON.stringify({ ...c, ...(before.length ? { before } : {}) });
+          if (row?.sale === sale && row.car === json && !row.gone_at) continue;
+          q.saveGcCar.run(c.id, sale, json, row?.first_seen_at ?? at, at);
+          res[row ? 'changed' : 'added'] += 1;
+        }
+        const here = new Set(cars.map((c) => c.id));
+        const kept = (q.gcIn.all(sale) as { id: number; car: string; gone_at: string | null; withdrawn: number }[]).map((r) => ({ ...r, run: (JSON.parse(r.car) as GcCar).run }));
+        // The hall may have called back a car it had left aside: those that had their turn before it tell how far it had come.
+        const reached = upTo === null ? Infinity : Math.max(upTo, ...kept.flatMap((r) => (r.gone_at && !r.withdrawn ? (r.run ?? []) : [])));
+        for (const { id, run, gone_at } of kept) {
+          if (gone_at || here.has(id)) continue;
+          const withdrawn = at < startsAt || (run ?? 0) > reached;
+          q.goneGcCar.run(at, Number(withdrawn), id);
+          res[withdrawn ? 'withdrawn' : 'over'] += 1;
+        }
+        q.readGcSale.run(at, sale);
+        return res;
+      });
+    },
+
+    /** The cars of its sales that start at this moment or later, but for those taken off; the soonest first. */
+    gcShownCars(from: string): GcKept[] {
+      const sales = new Map(gcSales().map((s) => [s.id, s]));
+      return (q.gcFrom.all(from) as { sale: number; car: string; changed_at: string; gone_at: string | null; withdrawn: number }[]).flatMap((r): GcKept[] => {
+        const sale = sales.get(r.sale)!;
+        const car = JSON.parse(r.car) as GcCar & { before?: GcRun[] };
+        return sale.off ? [] : [{ ...car, sale, before: car.before ?? [], changedAt: r.changed_at, goneAt: r.gone_at, withdrawn: r.withdrawn === 1 }];
+      });
+    },
+
+    /** Its sales, but for those taken off, with the hour and the number of cars of each: one added, moved or removed changes it. */
+    gcDays(): string {
+      return gcSales().flatMap((s) => (s.off ? [] : [`${s.id} ${s.startsAt} ${s.total}`])).join(', ');
+    },
+
+    /** The address of a car's first photo, on the server of its house's photos. */
+    gcPhotoOf(id: number): string | null {
+      const row = q.gcCar.get(id) as { car: string } | undefined;
+      return row ? (JSON.parse(row.car) as GcCar).photo : null;
+    },
+
+    /** When its calendar was last read. */
+    lastGcAt(): string | null {
+      return (q.getMeta.get(GC_READ) as { value: string } | undefined)?.value ?? null;
     },
 
     // ---------------------------------------------------------------- the sales in the hall

@@ -1,6 +1,6 @@
 // The cars of the sale, from the collected data (lib/snapshot.ts): the open lots of Emirates Auction, the cars of
-// the live sales of Marhaba, Al Qaryah and Copart, to come, under way, and up to 30 days after, and those of Al Wataneya and PLC Auction,
-// with their resale value from the listings of the resale sites. From the file beside the page, prices, bids and end times are those
+// the live sales of Marhaba, Al Qaryah, Copart and Gulf Cars Auction, to come, under way, and up to 30 days after, and those of
+// Al Wataneya and PLC Auction, with their resale value from the listings of the resale sites. From the file beside the page, prices, bids and end times are those
 // of the moment the data were collected. From the Raynlens server, lib/live.ts keeps them current: it changes the lists
 // below in place, then the page draws them again (useData).
 
@@ -17,7 +17,7 @@ const SNAP = snapshot();
 
 /** When the data were collected. From the server: when it last read the sale (its bids come in between). */
 export let DATA_AT = Date.parse(SNAP.at);
-const sourcesOf = (s: Omit<Snapshot, 'lots' | 'repairPrices'>) => ({ auction: s.auction, marhaba: s.marhaba ?? null, wataneya: s.wataneya ?? null, alqaryah: s.alqaryah ?? null, plc: s.plc ?? null, copart: s.copart ?? null, resale: s.resale });
+const sourcesOf = (s: Omit<Snapshot, 'lots' | 'repairPrices'>) => ({ auction: s.auction, marhaba: s.marhaba ?? null, wataneya: s.wataneya ?? null, alqaryah: s.alqaryah ?? null, plc: s.plc ?? null, copart: s.copart ?? null, gulf: s.gulf ?? null, resale: s.resale });
 export let SOURCES = sourcesOf(SNAP);
 /** The recent sales the cars are compared with, in all (the method page); null in files written before them. */
 export let RECENT_TOTALS = SNAP.recentTotals ?? null;

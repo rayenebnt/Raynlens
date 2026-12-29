@@ -2,8 +2,8 @@
 // one after another in a live sale, in one of its halls in Sharjah and online at the same time; Al Wataneya, whose
 // vehicles are sold online, closing together, each showing its highest bid; Al Qaryah, whose live sales go as
 // Marhaba's, in one of its two halls in Sharjah and online; PLC Auction, which bids online for its buyers at the
-// auctions of other houses, each car closing at its own time; and Copart, whose cars come up one after another in live
-// sales held online.
+// auctions of other houses, each car closing at its own time; Copart, whose cars come up one after another in live
+// sales held online; and Gulf Cars Auction, whose live sales go as Marhaba's, in its hall in Sharjah and online.
 // Each house has a neutral marker: two letters, no colour and no logo of its own.
 
 import { bidUnread, isOpen, isUsual, TENDER_DAYS, type Car, type Hall, type House, type Outcome, type Result } from './car';
@@ -16,14 +16,14 @@ export { branchText, hallName } from './branch';
 export { byPages } from './lot';
 
 /** The houses, in the order the site gives them. */
-export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl', 'cp'];
-export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW', aq: 'AQ', pl: 'PL', cp: 'CP' };
+export const HOUSES: House[] = ['ea', 'mh', 'aw', 'aq', 'pl', 'cp', 'gc'];
+export const HOUSE_MARK: Record<House, string> = { ea: 'EA', mh: 'MH', aw: 'AW', aq: 'AQ', pl: 'PL', cp: 'CP', gc: 'GC' };
 export const houseName = (h: House, t: T) => t(`h.${h}`);
 /** The name as a filter or a tag gives it: "Marhaba". */
 export const houseShort = (h: House, t: T) => t(h === 'ea' ? 'h.ea' : `h.${h}Short`);
 
 /** The houses whose cars come up one after another in a live sale, in the hall and online. The others sell online. */
-export const inHall = (h: House | null) => h === 'mh' || h === 'aq';
+export const inHall = (h: House | null) => h === 'mh' || h === 'aq' || h === 'gc';
 /** The same, with the one whose live sales are held online alone (Copart): a sale of theirs has a start, its cars no close of their own. */
 export const inTurn = (h: House | null) => inHall(h) || h === 'cp';
 /** The texts that speak of a hall have a second one, for a live sale held online: the same key, then « On ». */
@@ -31,7 +31,7 @@ type SaidOf = { [K in Key]: `${K}On` extends Key ? K : never }[Key];
 export const liveKey = <K extends SaidOf>(h: House, key: K): K | `${K}On` => (inHall(h) ? key : `${key}On`);
 /** What says when a live sale is: in the hall, or online (Copart's). */
 export const saleLabel = (h: House) => (inHall(h) ? 'h.saleLbl' : 'h.saleLblOnline');
-/** A car whose own page has no address to give: its link opens the list of its house (lib/light.ts LISTS). */
+/** A car whose own page has no address to give, or is gone: its link opens the list of its house (lib/light.ts LISTS). */
 export const listOnly = (c: Pick<Car, 'house' | 'url'>) => c.url !== null && c.url === (LISTS as Partial<Record<House, string>>)[c.house];
 
 /** What a house calls its own fees, where the usual words are not its own. */
@@ -51,7 +51,7 @@ export function whyText(c: { house: House; hall: Pick<Hall, 'greenBid' | 'left'>
   if (why === 'left') return left !== null ? t('oc.why.left', { house, day: f.day(left) }) : t('oc.why.away');
   if (why === 'seller') return t(c.house === 'ea' ? 'oc.why.sellerEa' : 'oc.why.seller');
   if (why === 'approval') return t('oc.why.approval', { min: TENDER_DAYS.min, max: TENDER_DAYS.max });
-  return why === 'kept' ? t('oc.why.kept', { house }) : t(`oc.why.${why}`);
+  return why === 'kept' || why === 'withdrawn' ? t(`oc.why.${why}`, { house }) : t(`oc.why.${why}`);
 }
 
 /** When a bid of Al Wataneya, PLC Auction or Copart was read, in words: "at 15:05", with the day once that is not today. */
@@ -119,10 +119,10 @@ export const isLivePrice = (key: ReturnType<typeof priceKey>) => key === 'hb.bid
 
 /**
  * The car's number as a buyer finds it at its house: the lot number on Emirates Auction, Al Wataneya, Al Qaryah and PLC
- * Auction; on Marhaba, its place in the run order when the sale page gives it, else the number of its listing.
+ * Auction; on Marhaba and Gulf Cars Auction, its place in the run order when the sale's list gives it, else the number of its listing.
  */
 export function lotText(c: Pick<Car, 'house' | 'num' | 'hall'>, t: T): string {
-  if (c.house !== 'mh') return t('list.lot', { id: c.num });
+  if (c.house !== 'mh' && c.house !== 'gc') return t('list.lot', { id: c.num });
   return c.hall?.run ? t('h.run', { n: c.hall.run }) : t('h.ref', { id: c.num });
 }
 

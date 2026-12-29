@@ -190,7 +190,7 @@ Fonctionnement :
 - Tout ce qui est ajouté porte la marque Raynlens, dans ses couleurs, et la mention « Service indépendant, non affilié à Emirates Auction ».
 - Les repères lus sur les pages d'Emirates Auction sont en tête de `content.ts` : c'est là qu'il faut regarder si le site change.
 
-Elle marche aussi sur les pages de Marhaba, d'Al Wataneya, d'**Al Qaryah**, de **PLC Auction** et de **Copart**. Ces trois dernières maisons sont à part, car le serveur ne lit pas leur site.
+Elle marche aussi sur les pages de Marhaba, d'Al Wataneya, d'**Al Qaryah**, de **PLC Auction** et de **Copart**. Ces trois dernières maisons sont à part, car le serveur ne lit pas leur site. Elle ne marche pas encore sur les pages de Gulf Cars Auction, que le serveur lit seul : ses ventes et ses voitures sont sur le site.
 
 **Ce qui nourrit le site vient de l'équipe Raynlens seulement** (`dev.ts`, `panel/Developer.tsx`). L'extension est la même pour tous : chacun y lit ses verdicts et ses chiffres, et rien de ses pages n'est gardé par le serveur. La dernière ligne du panneau, « Développeur », s'ouvre avec le code de l'équipe, que le serveur vérifie (voir [`server/README.md`](server/README.md)). Alors seulement, l'extension envoie au site :
 

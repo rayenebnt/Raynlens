@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aqCarOf } from '../../collector/src/alqaryah.ts';
 import { cpCarOf } from '../../collector/src/copart.ts';
+import type { GcCar } from '../../collector/src/gulf.ts';
 import type { ResaleListing } from '../../collector/src/resale.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { SnapshotLot } from '../../collector/src/view.ts';
@@ -71,7 +72,7 @@ async function server() {
   });
   const { port } = await web.listen(0, '127.0.0.1');
   const at = `http://127.0.0.1:${port}/api/`;
-  return { feed, halls, at, close: async () => (await web.close(), store.close()) };
+  return { store, feed, halls, at, close: async () => (await web.close(), store.close()) };
 }
 type Lot = SnapshotLot;
 const ops = (l: Pick<Lot, 'repairs'>) => l.repairs!.lines.map((x) => x.op as string);
@@ -144,6 +145,39 @@ test('whoever does not say that it knows the new repairs gets the former ones, a
     assert.deepEqual(await live(`live?${since}&${REPAIRS_PARAM}`), now);
     assert.deepEqual(await live(`live?since=${encodeURIComponent(s.feed.cursor)}`), before);
   } finally {
+    await s.close();
+  }
+});
+
+test("a version from before Gulf Cars Auction's cars were on the site gets those of the other houses, and hears of their halls alone", async () => {
+  const s = await server();
+  const START = Date.now() - HOUR;
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const gcCar = (n: number): GcCar => ({
+    id: 7_100_000 + n, lot: `TEST000000${n}`, year: 2020, make: 'PORSCHE', model: 'EXAMPLE', odometer: 50_000, unit: 'km', wrong: false, body: 'SUV', color: null, fuel: 'Petrol', gearbox: null,
+    keys: true, damage: [], state: ['Run & Drive'], run: n, start: 12_000, photo: null, photos: 0,
+  });
+  try {
+    s.store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: 'Al Sajaa, Sharjah', total: 3 }], iso(START - HOUR));
+    s.store.keepGcCars(7001, [1, 2, 3].map(gcCar), iso(START - HOUR));
+    s.feed.refresh();
+    const read = async (path: string) => (await (await fetch(`${s.at}${path}`)).json()) as { lots: Lot[] & PackedLots };
+    const count = (lots: { house?: string | undefined }[]) => lots.filter((l) => l.house === 'gc').length;
+    for (const [asks, gets] of [[`${REPAIRS_PARAM}&${HOUSES_PARAM}`, 3], [`${REPAIRS_PARAM}&houses=6`, 0], [REPAIRS_PARAM, 0], ['', 0]] as const) {
+      assert.deepEqual([count((await read(`lots?${asks}`)).lots), count(unpack((await read(`lots?light=1&${asks}`)).lots))], [gets, gets], asks);
+    }
+    s.halls.gulf({ sale: 7001, left: [{ id: 7_100_001, lot: 'TEST0000001', run: 1, name: 'PORSCHE EXAMPLE', year: 2020 }], aside: [], since: START, none: null });
+    const followed = async (path: string) => {
+      const ctl = new AbortController();
+      const reader = (await fetch(`${s.at}live?${path}`, { signal: ctl.signal })).body!.getReader();
+      let text = '';
+      while (!/event: halls\ndata: .+\n/.test(text)) text += new TextDecoder().decode((await reader.read()).value);
+      ctl.abort();
+      return (JSON.parse(/event: halls\ndata: (.+)/.exec(text)![1]!) as { halls: { house: string }[] }).halls.map((h) => h.house);
+    };
+    assert.deepEqual([await followed(`${REPAIRS_PARAM}&${HOUSES_PARAM}`), await followed(`${REPAIRS_PARAM}&houses=6`), await followed('')], [['gc'], [], []]);
+  } finally {
+    s.halls.stop();
     await s.close();
   }
 });

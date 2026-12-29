@@ -11,16 +11,17 @@ export type City = 'dubai' | 'sharjah' | 'abudhabi' | 'alain' | 'ajman' | 'uaq' 
  * The auction houses: Emirates Auction (online, each lot closing at its own time), Marhaba (live sales, in the hall and
  * online), Al Wataneya (online, its vehicles closing together on a day), Al Qaryah (live sales, in the hall and online),
  * PLC Auction (online, each car closing at its own time: it bids for its customers at other houses), Copart (online live
- * sales, the cars coming up one after another). The cars of the last three are read on their pages opened with the extension
- * (extension/aq.ts, extension/pl.ts, extension/cp.ts), and the server keeps them for the site.
+ * sales, the cars coming up one after another), Gulf Cars Auction (live sales, in the hall and online). The cars of Al Qaryah, of
+ * PLC Auction and of Copart are read on their pages opened with the extension (extension/aq.ts, extension/pl.ts, extension/cp.ts),
+ * and the server keeps them for the site; it reads the others itself.
  */
-export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl' | 'cp';
+export type House = 'ea' | 'mh' | 'aw' | 'aq' | 'pl' | 'cp' | 'gc';
 /** The houses whose cars Raynlens knows from the pages opened there with the extension: a car seen in a list only has not
  *  given all its damage yet. */
 export const byPages = (h: House) => h === 'aq' || h === 'pl' || h === 'cp';
-/** What a version of the site or of the extension that knows these six houses adds to the address it reads the cars at: without it, the
- *  server leaves out Copart's, the last to come (server/src/older.ts). */
-export const HOUSES_PARAM = 'houses=6';
+/** What a version of the site or of the extension that knows these seven houses adds to the address it reads the cars at: from one that says
+ *  fewer, the server leaves out those of the last to come (server/src/older.ts). */
+export const HOUSES_PARAM = 'houses=7';
 
 /** An earlier sale of a car: when it began, the car's starting price in it, and what its hall showed of the car there when somebody
  *  followed it: the last bid seen and the light, as in HallSale. */
@@ -84,9 +85,11 @@ export interface HallSale {
   /**
    * UTC: since when its turn in the sale is over, as seen there: the hall went on to the next car, or the room no longer lists
    * it (sold, not sold or withdrawn: nothing says which). Absent while it is on the block or still to come, and when nobody
-   * saw it.
+   * saw it. Gulf Cars Auction: since when its house no longer lists it.
    */
   done?: string;
+  /** Its house took it off the sale before its turn (Gulf Cars Auction): `done` is then when that was seen. */
+  withdrawn?: true;
   /** UTC: when the sale was seen to end in its hall, its last car having come up; or, its cars still coming up close to its end or
    *  past it, until when it goes on at least. Absent otherwise. */
   over?: string;
@@ -127,9 +130,9 @@ export interface TenderSales {
 }
 
 /**
- * The live sales of a house (Marhaba, Al Qaryah, Copart), to come and under way. `cars`: in the sale, as its page says
- * (Marhaba's alone do); `shown`: those Raynlens shows; `usual`: its house's calendar gives its day alone, `at` is then the hour
- * it usually starts.
+ * The live sales of a house (Marhaba, Al Qaryah, Copart, Gulf Cars Auction), to come and under way. `cars`: in the sale, as its page
+ * says (those of Marhaba and Gulf Cars Auction alone do); `shown`: those Raynlens shows; `usual`: its house's calendar gives its day
+ * alone, `at` is then the hour it usually starts.
  */
 export interface HallSales {
   name: string;
@@ -541,13 +544,15 @@ export interface SnapshotLot {
    * is over, its result not known. Absent from the file.
    */
   status?: 'open' | 'closed';
-  /** Marhaba, Al Qaryah, Copart: the live sale the car goes to. Its `endsAt` is the sale's start. */
+  /** Marhaba, Al Qaryah, Copart, Gulf Cars Auction: the live sale the car goes to. Its `endsAt` is the sale's start. */
   sale?: HallSale;
-  /** Marhaba, Al Qaryah, PLC Auction, Copart: the damage and the state the house declares, as written ("Front End", "RUN & DRIVE"). */
+  /** Marhaba, Al Qaryah, PLC Auction, Copart, Gulf Cars Auction: the damage and the state the house declares, as written ("Front End",
+   *  "RUN & DRIVE"). */
   declared?: { damage: string[]; state: string[] };
   /** Al Wataneya, PLC Auction: its sale. Its `endsAt` is when bids close; its price is its highest bid, null before the first. */
   tender?: Tender;
-  /** PLC Auction: its own name for the car ("41-12345678"), and the house that sells it ("Copart"). */
+  /** PLC Auction, Gulf Cars Auction: the house's own name for the car ("41-12345678"). `from`, PLC Auction: the house that sells it
+   *  ("Copart"). */
   ref?: string;
   from?: string;
   /** PLC Auction, in the extension: the car is on the site as another house's lot, under this key. */
@@ -613,6 +618,8 @@ export interface Snapshot {
   plc?: TenderSales;
   /** Copart, once some of its cars were read. */
   copart?: HallSales;
+  /** Gulf Cars Auction, when it was read. */
+  gulf?: HallSales;
   resale: { name: string; listed: number }[];
   photoSheets: PhotoSheets;
   lots: SnapshotLot[];

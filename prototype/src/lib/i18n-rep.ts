@@ -243,7 +243,7 @@ export const EN_REP = {
     'AED, parts and labour, at independent garages (not dealers). The range goes from the simpler repair or cheaper parts to genuine parts or the full replacement. Prices as published: some garages include the 5% VAT, others add it. « ≈ »: no garage publishes it for this type of car; it is worked out from the prices of the others.',
   'me.src4t': 'Inspections and repairs',
   'me.src4d':
-    "The inspection report each lot page links (Car Check on Emirates Auction, Al Wataneya's own when it publishes one), read once; on Marhaba, Al Qaryah, PLC Auction and Copart, the damage their pages declare; the repair prices that UAE garages, body shops, tyre and parts sellers publish.",
+    "The inspection report each lot page links (Car Check on Emirates Auction, Al Wataneya's own when it publishes one), read once; on Marhaba, Al Qaryah, PLC Auction, Copart and Gulf Cars, the damage their pages declare; the repair prices that UAE garages, body shops, tyre and parts sellers publish.",
   // The sum in the extension's box: the resale value, less the price, the fees and the repairs, gives the profit.
   'cx.title': 'The sum',
   'cx.sale': 'Auction fees and VAT',

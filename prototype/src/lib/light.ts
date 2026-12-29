@@ -108,21 +108,24 @@ const keyOf = (l: Pick<LightLot, 'id' | 'house'>) => (!l.house || l.house === 'e
 const plainTitle = (l: Pick<LightLot, 'year' | 'make' | 'model'>) => [l.year, l.make, l.model].filter((x) => x !== null).join(' ');
 /** The photos the server keeps are named after their lot, one to a file: only the end of the name is told. */
 const photoEnds = (l: Pick<LightLot, 'id' | 'house'>) => [`photos/lot/${keyOf(l)}-`, '.jpg'] as const;
-/** The lists of the houses whose cars Raynlens knows from the pages opened there with the extension: the address of a car whose
- *  own page is not known (its card was seen in a list), or cannot be given (PLC Auction names it by the chassis number). */
+/** The lists of the houses some of whose cars have no page of their own to give: the address of a car whose page is not known (Al Qaryah's,
+ *  its card was seen in a list), cannot be given (PLC Auction names it by the chassis number), or is gone (Gulf Cars Auction's, with its turn). */
 export const LISTS = {
   aq: 'https://alqaryahauction.com/vehicle',
   pl: 'https://plc.auction/auction/from-ae/sale-type-auction',
+  gc: 'https://www.gulfcarauction.com/all-vehicle',
 } as const satisfies Partial<Record<House, string>>;
-/** The address most cars' pages have at their house: with the lot's number, with its title too (Marhaba), or its list. */
-const PAGES: Partial<Record<House, (l: Pick<LightLot, 'id' | 'title'>) => string>> = {
+/** The address most cars' pages have at their house: with the lot's number, with its title too (Marhaba), by the house's own reference (Gulf
+ *  Cars Auction), or its list. */
+const PAGES: Partial<Record<House, (l: Pick<LightLot, 'id' | 'title' | 'ref'>) => string>> = {
   ea: (l) => `https://www.emiratesauction.com/auctions/vehicles/${l.id}/4`,
   mh: (l) => `https://marhabaauctions.com/vehicles/${l.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}-${l.id}`,
   aq: () => LISTS.aq,
   pl: () => LISTS.pl,
   cp: (l) => `https://www.copartmea.com/lot/${l.id}`,
+  gc: (l) => `${LISTS.gc}/${l.ref}`,
 };
-const plainPage = (l: Pick<LightLot, 'id' | 'house' | 'title'>) => PAGES[l.house ?? 'ea']?.(l) ?? null;
+const plainPage = (l: Pick<LightLot, 'id' | 'house' | 'title' | 'ref'>) => PAGES[l.house ?? 'ea']?.(l) ?? null;
 
 /** Light lots as they go: by columns, without what the other fields already tell. */
 export function pack(lots: LightLot[]): PackedLots {

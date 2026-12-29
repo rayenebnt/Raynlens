@@ -242,10 +242,10 @@ export const EN_R = {
   'data.connecting': 'Connecting to the live bids…',
   'data.paused': 'Emirates Auction is not being read for now: data of {date}, {time} UAE time.',
   'data.lost': 'Connection to Raynlens lost: data of {time}. Reconnecting…',
-  'foot.live': 'Prototype with real data from Emirates Auction (followed live), Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart, Cars24, CarSwitch, dubizzle, YallaMotor and ok.com. No payment is taken.',
+  'foot.live': 'Prototype with real data from Emirates Auction (followed live), Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart, Gulf Cars, Cars24, CarSwitch, dubizzle, YallaMotor and ok.com. No payment is taken.',
   'car.seenLive': 'live',
   'car.gone': 'This lot has left the sale on {house}.',
-  'cal.live': 'From the cars listed on Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction and Copart now. New cars come in every day.',
+  'cal.live': 'From the cars listed on Emirates Auction, Marhaba, Al Wataneya, Al Qaryah, PLC Auction, Copart and Gulf Cars now. New cars come in every day.',
   'x.dataLive': 'Data followed live by the Raynlens server.',
   // The server does not answer: its last figures and when they are from; or none, and why.
   'x.late': 'Raynlens is not answering. These figures are from {date} at {time}, UAE time.',

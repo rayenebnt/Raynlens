@@ -6,6 +6,7 @@ import {
   AW_RULES,
   CP_RULES,
   EA_RULES,
+  GC_RULES,
   GUIDE_READ,
   GUIDE_SEARCHED,
   GUIDE_STEPS,
@@ -142,6 +143,7 @@ function ruleOf(step: GuideStep, house: House, t: T, f: Fmt): string {
         });
       if (house === 'aq' || house === 'pl') return t(key);
       if (house === 'cp') return t(key, { fee: aed(CP_RULES.membership), dep: aed(CP_RULES.deposit), max: aed(CP_RULES.bidsTo) });
+      if (house === 'gc') return t(key, { dep: aed(GC_RULES.deposit), max: aed(GC_RULES.bidsTo) });
       return t(key, {
         tiers: AW_RULES.tiers
           .map((x) => (x.upTo === null ? t('t.tierAbove', { dep: aed(x.deposit) }) : t('t.tierUpTo', { dep: aed(x.deposit), upTo: aed(x.upTo) })))
@@ -160,6 +162,7 @@ function ruleOf(step: GuideStep, house: House, t: T, f: Fmt): string {
       if (house === 'pl') return t(key, { d: PL_RULES.payDays, fee: aed(PL_RULES.fee) });
       if (house === 'cp')
         return t(key, { d: CP_RULES.payDays, late: aed(CP_RULES.late), lost: CP_RULES.lostDays, fine: f.share(CP_RULES.fine), min: aed(CP_RULES.fineMin) });
+      if (house === 'gc') return t(key, { pct: f.share(GC_RULES.downShare), d: GC_RULES.payDays, store: aed(GC_RULES.storagePerDay), more: GC_RULES.graceDays });
       return t(key, { h: AW_RULES.payHours, fee: aed(AW_RULES.fee), late: aed(AW_RULES.latePerDay), fine: f.share(AW_RULES.fine) });
     case 'collect':
       if (house === 'ea') return t(key, { late: aed(EA_RULES.latePerDay) });
@@ -167,6 +170,7 @@ function ruleOf(step: GuideStep, house: House, t: T, f: Fmt): string {
       if (house === 'aq') return t(key, { d: AQ_RULES.collectDays, store: aed(AQ_RULES.storagePerDay) });
       if (house === 'pl') return t(key);
       if (house === 'cp') return t(key, { d: CP_RULES.freeDays, store: aed(CP_RULES.storagePerDay) });
+      if (house === 'gc') return t(key, { d: GC_RULES.collectDays, store: aed(GC_RULES.storagePerDay) });
       return t(key, { d: AW_RULES.collectDays, park: aed(AW_RULES.parkPerDay), docs: AW_RULES.docsDays, tr: AW_RULES.transferDays });
   }
 }

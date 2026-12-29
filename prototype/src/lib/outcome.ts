@@ -5,6 +5,7 @@
 //   - Copart says beside each car whether its seller has a minimum: with none, the highest bid wins it;
 //   - nobody bid on it: it was not sold;
 //   - it is for sale again: in a later sale of its hall, or on Emirates Auction under another number, a day or so after its close;
+//   - it left the list of its sale before its turn (Gulf Cars Auction): its house withdrew it;
 //   - Marhaba takes the cars sold off its lists, most of them within hours, and goes on showing the others there.
 //
 // Until one of these comes, the seller has yet to accept the last bid, and that is what is said. What follows from the way a house
@@ -31,11 +32,17 @@ interface Shown {
 export const isUnbid = (house: House, { bid, start, green }: Shown): boolean =>
   bid === null || isOpening(house, bid, start) || (house === 'aq' && start !== null && bid <= start && !green);
 
+/** The bids of its hall can be seen. Gulf Cars Auction shows them to its own bidders alone: a car of its hall without one says nothing. */
+export const tellsBids = (house: House): boolean => house !== 'gc';
+
+/** Where the bids cannot be seen, a sale that has not begun has one of these numbers on its block: past them, it began before the site knew of it. */
+const FIRST_RUNS = 5;
+
 /** Nobody has bid on the car of that block, and it is the first one there: the sale has not begun, or that lane of it, though its room is open, as it
- *  may be for an hour. `others`: the other cars that go to that block; one of them came up before it, or has a smaller run number, when the sale
- *  goes on. */
+ *  may be for an hour. Where the bids cannot be seen, its place in the order is all that tells it. `others`: the other cars that go to that block;
+ *  one of them came up before it, or has a smaller run number, when the sale goes on. */
 export function isFirstUp(house: House, run: number, shown: Shown, others: Iterable<{ run: number | null; up?: string | number | null }>): boolean {
-  if (!isUnbid(house, shown)) return false;
+  if (tellsBids(house) ? !isUnbid(house, shown) : run > FIRST_RUNS) return false;
   for (const o of others) if (o.up || (o.run !== null && o.run < run)) return false;
   return true;
 }
@@ -58,8 +65,9 @@ export type Outcome = 'sold' | 'likely' | 'waiting' | 'unlikely' | 'unsold';
  *   noBid     nobody bid
  *   again     it has been for sale again since
  *   kept      its house still offered it days after its turn
+ *   withdrawn its house took it off the sale before its turn (Gulf Cars Auction)
  */
-export type OutcomeWhy = 'light' | 'pure' | 'firm' | 'left' | 'away' | 'seller' | 'approval' | 'noLight' | 'noBid' | 'again' | 'kept';
+export type OutcomeWhy = 'light' | 'pure' | 'firm' | 'left' | 'away' | 'seller' | 'approval' | 'noLight' | 'noBid' | 'again' | 'kept' | 'withdrawn';
 export interface Result {
   is: Outcome;
   why: OutcomeWhy;
@@ -84,6 +92,8 @@ export interface Ended {
   kept?: boolean;
   /** It is, or was, for sale again since. */
   again?: boolean;
+  /** Its turn never came: its house took it off the sale before. */
+  withdrawn?: boolean;
 }
 
 const HOUR = 3_600_000;
@@ -102,6 +112,7 @@ const DECIDES_MS = 4 * 24 * HOUR;
 export function outcomeOf(e: Ended, now: number): Result | null {
   if (now < e.over) return null;
   if (e.again) return { is: 'unsold', why: 'again' };
+  if (e.withdrawn) return { is: 'unsold', why: 'withdrawn' };
   if (e.house === 'cp') {
     // Its light says what it takes to win the car, bid or not. Without a bid seen, nobody may have been there to see one.
     if (!e.bid) return null;

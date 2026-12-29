@@ -8,6 +8,7 @@ import { cx, useApp } from '../lib/app';
 import type { Car, House } from '../lib/data';
 import { usePageOf } from '../lib/details';
 import { houseShort, inHall, listOnly } from '../lib/house';
+import { LISTS } from '../lib/light';
 import { Icon } from './bits';
 
 // The way from a car followed live to where it is really sold: its own page on its house's site. Online, the bids are made
@@ -15,7 +16,7 @@ import { Icon } from './bits';
 // page has no address to give leads to its house's list.
 
 /** Each house's own list of its cars, on its site. */
-export const HOUSE_CARS: Record<House, string> = { ea: EA_MOTORS, mh: MH_CARS, aw: AW_CARS, aq: AQ_CARS, pl: PL_CARS, cp: CP_CARS };
+export const HOUSE_CARS: Record<House, string> = { ea: EA_MOTORS, mh: MH_CARS, aw: AW_CARS, aq: AQ_CARS, pl: PL_CARS, cp: CP_CARS, gc: LISTS.gc };
 
 /** What the way to a car's page says: the auction itself online, its listing for a car of a hall, else its house's cars. */
 const wordsOf = (c: Pick<Car, 'house' | 'url'>) => (listOnly(c) ? 'h.listOn' : inHall(c.house) ? 'h.seeOn' : 'h.bidOn');

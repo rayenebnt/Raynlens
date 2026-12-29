@@ -17,13 +17,14 @@ import type { BidUpdate } from '../../collector/src/normalize.ts';
 import { PL_EA, plAuction, plId, plKeeps, plRef } from '../../collector/src/plc.ts';
 import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
-import type { AqKept, AwShownCar, HallCar, LotRow, Store } from '../../collector/src/store.ts';
+import type { AqKept, AwShownCar, GcKept, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpLotView, cpSalesOf, cpShownLots, hallOverAt, hallSalesOf, hallSeen, lotView, mhShownLots, plLotView, plOfEa, plOfOwn,
-  plOwnLot, plSalesOf, plShownLots, repairBookOf, repairPricesOf, saleEnded, saleOverAt, saleSeen, tenderSalesOf, withDamage,
+  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpLotView, cpSalesOf, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, lotView, mhShownLots,
+  plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots, repairBookOf, repairPricesOf, saleEnded, saleOverAt, saleSeen, tenderSalesOf, withDamage,
 } from '../../collector/src/view.ts';
 import type { RepairBook, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { wantedAds, wantedPages, type Wanted, type WantedPages } from './ads.ts';
+import type { HallHouse } from './halls.ts';
 
 export type Change =
   | { type: 'bid'; id: number; price: number | null; bids: number; endsAt: string | null }
@@ -33,7 +34,7 @@ export type Change =
    * `drop`: lots withdrawn before their end, or closed long enough ago to leave the sale; Emirates Auction's by their
    * number, Marhaba's as "mh-<number>" (sold, gone from its site, or their sale passed), Al Wataneya's as "aw-<lot>"
    * (their offers closed a month ago), Al Qaryah's as "aq-<lot>", PLC Auction's as "pl-<number>" and Copart's as "cp-<lot>" (their
-   * sale passed a month ago).
+   * sale passed a month ago), Gulf Cars Auction's as "gc-<number>" (that too, or withdrawn before their sale).
    */
   | { type: 'lots'; lots: SnapshotLot[]; drop: (number | string)[] }
   | { type: 'reload' };
@@ -83,6 +84,7 @@ export function createFeed(
   aqPhotoOf: (car: Pick<AqKept, 'lot' | 'photo'>) => PhotoSpot | null = () => null,
   plPhotoOf: (id: number) => PhotoSpot | null = () => null,
   cpPhotoOf: (lot: number) => PhotoSpot | null = () => null,
+  gcPhotoOf: (car: Pick<GcKept, 'id' | 'photo'>) => PhotoSpot | null = () => null,
 ) {
   const since = now();
   // An id for this run of the server: a browser that followed another run reads all the lots again.
@@ -186,6 +188,19 @@ export function createFeed(
   }
 
   /**
+   * Gulf Cars Auction's cars: those of the sales it announces, and for a while those whose sale is over (gcShownLots). Its reading every
+   * ten minutes refreshes them.
+   */
+  function gcViews(): SnapshotLot[] {
+    const at = Date.parse(now());
+    return gcShownLots(store, index, book, at).map(({ car, view }) => ({
+      ...withRecent(view, recent),
+      photo: gcPhotoOf(car),
+      status: hallStatus(view, at),
+    }));
+  }
+
+  /**
    * PLC Auction's cars whose end is known: those on offer, and for a while those whose auction ended (plShownLots), but for
    * those another house's lots here already show. As Al Qaryah's, they change as the extension reads its pages (estimatePl).
    */
@@ -198,7 +213,7 @@ export function createFeed(
   }
 
   /** The cars of the other houses than Emirates Auction, each house's once those before it are in place: PLC Auction's last. */
-  const OTHERS = [mhViews, awViews, aqViews, () => cpViews(), () => plViews()];
+  const OTHERS = [mhViews, awViews, aqViews, () => cpViews(), gcViews, () => plViews()];
 
   /** Puts a lot's new view in place; true when it changed. */
   function put(v: SnapshotLot): boolean {
@@ -223,12 +238,13 @@ export function createFeed(
     return [...open, ...closed];
   }
 
-  /** The sales Marhaba holds, as last told: a page has them from its last whole reading. */
-  let mhDays = store.mhDays();
+  /** The sales Marhaba and Gulf Cars Auction hold, as last told: a page has them from its last whole reading. */
+  const daysHeld = () => `${store.mhDays()} ${store.gcDays()}`;
+  let held = daysHeld();
 
   /**
    * Reads every lot again and tells what changed. `resale`: the resale sites, or the average prices by model, were read: they
-   * change the values. A sale of Marhaba added, put on another day or taken off: every page reads the sales again.
+   * change the values. A sale of Marhaba or of Gulf Cars Auction added, put on another day or taken off: every page reads the sales again.
    */
   function refresh(resale = false): void {
     if (resale) index = readIndex();
@@ -254,9 +270,9 @@ export function createFeed(
     }
     const dropped = [...lots.keys()].filter((k) => !seen.has(k));
     for (const k of dropped) drop(k);
-    const days = store.mhDays();
-    const other = days !== mhDays;
-    mhDays = days;
+    const days = daysHeld();
+    const other = days !== held;
+    held = days;
     if (!other && !changed.length && !dropped.length) return;
     if (other || changed.length + dropped.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
     else emit({ type: 'lots', lots: changed, drop: dropped.map(dropName) });
@@ -340,6 +356,7 @@ export function createFeed(
       const aq = list.filter((l) => l.house === 'aq');
       const pl = list.filter((l) => l.house === 'pl');
       const cp = list.filter((l) => l.house === 'cp');
+      const gc = list.filter((l) => l.house === 'gc');
       const at = now();
       return {
         at: store.lastPullAt() ?? now(),
@@ -349,6 +366,7 @@ export function createFeed(
         alqaryah: aqSalesOf(aq, store.lastAqSeenAt(), Date.parse(at), store.aqDays(dubaiDay(new Date(at)))),
         plc: plSalesOf(pl, store.lastPlSeenAt(), Date.parse(at)),
         copart: cpSalesOf(cp, store.lastCpSeenAt(), Date.parse(at)),
+        gulf: gcSalesOf(store, gc, Date.parse(at)),
         resale: resaleSourcesOf(index),
         photoSheets: ALONE,
         lots: list,
@@ -374,12 +392,12 @@ export function createFeed(
     },
 
     /** The cars of a house whose cars come up one after another, in the hall or online alone (Copart), with their sale. */
-    hallCars(house: 'mh' | 'aq' | 'cp'): SnapshotLot[] {
+    hallCars(house: HallHouse): SnapshotLot[] {
       return [...lots.values()].filter((l) => l.house === house && l.sale);
     },
 
-    /** The sales in the hall to come and under way, the first to start first, for the extension's reminder. `cars`: in the
-     *  sale, as its house says, else those the site has. */
+    /** The sales in the hall to come and under way, the first to start first, for the extension's reminder: those of the houses it has a
+     *  place on the pages of. `cars`: in the sale, as its house says, else those the site has. */
     hallSales(): HallSaleAhead[] {
       const at = Date.parse(now());
       const mh = hallSalesOf(store.mhSales(), this.hallCars('mh'), store.lastMhPullAt(), at);
@@ -416,14 +434,14 @@ export function createFeed(
 
     /** What is seen now of a house's cars in the hall (halls.ts), as the store knows it too. A car whose bid alone moved goes
      *  out as that bid: during a sale, that is most of what happens. */
-    seenInHall(house: 'mh' | 'aq' | 'cp', cars: HallCar[]): void {
+    seenInHall(house: HallHouse, cars: HallCar[]): void {
       const changed = cars.flatMap((c) => {
         const id = `${house}-${c.car}`;
         const lot = lots.get(id);
         const was = lot?.sale;
         if (was?.id !== c.sale) return [];
         const sale = saleSeen(was, c);
-        const v = { ...lot!, sale };
+        const v = gcLinked({ ...lot!, sale });
         if (!put(v)) return [];
         const same = (['run', 'given', 'up', 'done', 'green', 'greenBid', 'lane'] as const).every((k) => sale[k] === was[k]);
         if (!sale.bid || sale.bid === was.bid || !same) return [v];
@@ -436,7 +454,7 @@ export function createFeed(
 
     /** A house's sale was seen to end in its hall (halls.ts), at that time (UTC), as the store knows it too: its cars close. Null, or
      *  a time to come: it goes on after all, and they open again. */
-    hallEnd(house: 'mh' | 'aq' | 'cp', sale: number, over: string | null): void {
+    hallEnd(house: HallHouse, sale: number, over: string | null): void {
       const at = Date.parse(now());
       const changed = this.hallCars(house)
         .filter((l) => l.sale!.id === sale)

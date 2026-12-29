@@ -76,6 +76,15 @@ Les ventes de Marhaba changent sans prévenir : une vente est ajoutée la veille
 
 Aucune voiture d'Oman n'est montrée, même quand elle passe dans une vente tenue aux Émirats (`standsInOman`) : son prix en rials, son palier d'enchère ou son parc le disent. La page d'une telle voiture n'est jamais ouverte.
 
+**Gulf Cars Auction** (`src/gulf.ts`) vend en salle et en ligne à la fois, le dimanche, le mardi et le vendredi. Son site est ouvert aux programmes, et tout ce que montrent ses pages publiques vient d'un même service, que le collecteur interroge lentement, une question à la fois :
+- **son calendrier,** toutes les 10 minutes : le jour, l'heure, le lieu et le nombre de voitures de chaque vente annoncée. La maison n'annonce une vente que peu avant : ses voitures arrivent sur le site à ce moment-là. Celles qui n'ont pas encore de vente n'y sont pas ;
+- **les voitures d'une vente :** dès qu'elle est annoncée, dès que son nombre change, puis toutes les 30 minutes. Pour chacune : le nom, l'année, le compteur, les dommages déclarés, la clé, la mise à prix, le numéro de passage et la première photo ;
+- **la salle, sans y être :** la maison retire une voiture de son site dès que son tour est passé. Pendant une vente, le collecteur demande toutes les 10 secondes si la voiture qui passe y est encore (`lookAt`), et relit toute la liste toutes les 5 minutes. La première voiture restante est celle qui passe. Une voiture laissée de côté par la salle passe après les autres ; une voiture partie alors que la salle n'en était pas là a été retirée de la vente ;
+- **la fin :** la liste de la vente reste vide une minute, au plus tôt 20 minutes après l'heure (`isOver`) ;
+- **une vente que le calendrier n'annonce plus,** et dont aucune voiture n'est passée, est retirée du site.
+
+Les enchères et le feu de la salle ne sont visibles qu'avec un compte : le site ne les a pas, et ne dit donc jamais que « personne n'a enchéri ». Les mêmes réponses contiennent le numéro de châssis, le vendeur et des notes internes de la maison : le collecteur ne les lit jamais.
+
 ## Les sites de revente
 
 | Site | Ce que fait le collecteur |
@@ -216,7 +225,7 @@ Les pneus sont remplacés quand ils ont 5 ans ou plus à la date de l'inspection
 
 **Les réparations habituelles d'un âge** (`typicalRepairs`) sont ce qu'il a fallu en moyenne aux voitures inspectées, aux prix de la catégorie de la voiture, avec la moitié centrale comme fourchette. La moyenne, et non la médiane : c'est ce que les réparations coûtent vraiment sur l'ensemble des voitures, et chaque réparation comptée selon sa fréquence s'additionne jusqu'au total montré. Les âges vont par tranches de 5 ans ; à moins de 12 voitures dans la tranche, on prend tous les âges ; à partir de 40 voitures de la même catégorie, celles-là seulement. Quand la maison dit que la voiture roule, on ne regarde que celles qui roulent. Ce que ses dommages déclarés comptent déjà n'est pas compté deux fois. L'analyse nomme celles qui pèsent le plus : combien de voitures en ont eu besoin (« 8 voitures sur 10 »), leur prix à chaque fois et ce que cela ajoute ; puis toutes les autres, plus rares, ensemble, avec les parties de la voiture qu'elles touchent (`usualParts`, dans `prototype/src/lib/repair-ops.ts`). Elle conseille de voir la voiture.
 
-**Une voiture dont les dommages ne sont pas encore connus.** Al Qaryah, PLC Auction et Copart déclarent les dommages de leurs voitures, mais pas toujours dans leurs listes : tant que personne n'a ouvert la fiche d'une voiture, on ne sait rien des siens. La compter comme intacte l'estimerait bien trop bas. Elle est donc comptée comme la moyenne des voitures de la même maison dont les dommages sont connus, vues ces 90 derniers jours (`houseRepairs`, dans `src/repairs.ts` ; `withDamage`, dans `src/view.ts`). À moins de 12 voitures connues, seul l'habituel de son âge est compté. Le champ `unread` le dit, la confiance est faible, et l'affaire n'est jamais « bonne ». Dès que sa fiche est lue, ses propres dommages prennent la place. Les pertes totales de Copart ont leur propre règle, ci-dessous.
+**Une voiture dont les dommages ne sont pas encore connus.** Al Qaryah, PLC Auction, Copart et Gulf Cars Auction déclarent les dommages de leurs voitures, mais pas toujours dans leurs listes : tant que personne n'a ouvert la fiche d'une voiture, on ne sait rien des siens. La compter comme intacte l'estimerait bien trop bas. Elle est donc comptée comme la moyenne des voitures de la même maison dont les dommages sont connus, vues ces 90 derniers jours (`houseRepairs`, dans `src/repairs.ts` ; `withDamage`, dans `src/view.ts`). À moins de 12 voitures connues, seul l'habituel de son âge est compté. Le champ `unread` le dit, la confiance est faible, et l'affaire n'est jamais « bonne ». Dès que sa fiche est lue, ses propres dommages prennent la place. Les pertes totales de Copart ont leur propre règle, ci-dessous.
 
 **Une voiture vendue comme perte totale** (les voitures sinistrées de Copart) **ou touchée de partout** (« All Over », tonneau, structure) n'a pas de rapport, et ses dommages déclarés disent où elle a été touchée, pas jusqu'où. Aux Émirats, la police d'assurance automobile unifiée dit une voiture perdue quand la réparer coûte plus de [50 % de sa valeur](https://rulebook.centralbank.ae/node/3013) : ses réparations comptent donc pour la moitié de sa valeur, ou pour tout ce qu'on lui connaît à réparer quand c'est plus (`totalLoss`, dans `src/repairs.ts`). C'est un ordre de grandeur prudent, et non un devis : la confiance est faible.
 
@@ -306,6 +315,9 @@ npm test
 | `AW_EVERY_S` | 1800 | Intervalle entre deux lectures d'Al Wataneya (listes, puis fiches dues), en secondes |
 | `AW_BID_EVERY_MIN` | 60 | Âge maximum de la fiche d'une voiture Al Wataneya en vente, pour son enchère la plus haute, en minutes ; toutes les 10 puis 5 minutes dans ses trois dernières heures |
 | `AW_MAX_AGE_H` | 24 | Âge maximum d'une fiche Al Wataneya dont les enchères ne sont pas encore ouvertes, ou qui n'est pas une voiture, en heures |
+| `GC_EVERY_S` | 600 | Intervalle entre deux lectures du calendrier de Gulf Cars Auction, en secondes |
+| `GC_HALL_S` | 10 | Pendant une de ses ventes : intervalle entre deux questions sur la voiture qui passe, en secondes |
+| `GC_GAP_MS`, `GC_PHOTO_GAP_MS` | 2000, 500 | Écart entre deux demandes à son service, et à ses photos, en millisecondes |
 | `RETRY_MS` | 2000 | Première attente après une requête qui échoue, en millisecondes ; les suivantes sont plus longues |
 | `EA_CDN_GAP_MS` | 250 | Écart minimum entre deux téléchargements de photos, en millisecondes |
 | `PROTOTYPE_DIR` | `../prototype` | Dossier du prototype, où `npm run snapshot` écrit |
@@ -323,6 +335,7 @@ npm test
 | `resale_pulls` | Chaque lecture d'un site de revente, avec ce qu'elle a trouvé |
 | `reports` | Le rapport d'inspection de chaque lot : lien, date de l'inspection, éléments et remarques lus (`read`), PDF illisible (`unknown`) ou absent (`missing`) |
 | `aw_cars` | Un véhicule d'Al Wataneya par ligne : ce que disent sa liste et sa fiche, dont son enchère la plus haute (le montant seulement) |
+| `gc_sales`, `gc_cars` | Les ventes annoncées par Gulf Cars Auction et leurs voitures : les faits de chacune, quand elle a quitté la liste (`gone_at`), et si elle a été retirée avant son tour (`withdrawn`) |
 | `aw_results` | Comment chaque vente d'Al Wataneya s'est terminée : la dernière enchère, lue après la clôture (`after` = 1) ou dans ses dernières minutes (`after` = 0) |
 
 La réponse brute du site est gardée avec chaque lot. Si le site change sa façon d'écrire une donnée, on peut ainsi la relire sans tout recollecter. Quand la lecture des fiches s'améliore, le collecteur relit à son démarrage les fiches qu'il garde, sans rien redemander au site. Les données restent sur la machine qui fait tourner le collecteur : le dossier `data/` n'est pas versionné.

@@ -5,8 +5,8 @@ import { inHall } from './house';
 import { saleKeyOf, type HallSales } from './lot';
 
 // The sale calendar, from the collected lots (again after each change): each house's days apart. On Emirates Auction,
-// the days lots close online; on Marhaba and Al Qaryah, the days of a live sale in the hall; on Copart, those of its live sales
-// online; on Al Wataneya, the days its vehicles close. Each groups its cars: how many, where they are and when the first one closes
+// the days lots close online; on Marhaba, Al Qaryah and Gulf Cars Auction, the days of a live sale in the hall; on Copart, those of
+// its live sales online; on Al Wataneya, the days its vehicles close. Each groups its cars: how many, where they are and when the first one closes
 // or the sale starts; then the good deals still to be had among them (and those with no bid yet worth one).
 
 /** A live sale, in a hall or online alone (Copart): its number, when it starts, where it takes place, when it should end, and when it
@@ -110,7 +110,7 @@ function group(): void {
   }
   SALES.splice(0, SALES.length, ...[...byKey].map(([key, cars]) => saleOf(key, cars)).sort(inOrder));
   const announced = new Map<string, Sale>();
-  for (const [house, said] of [['mh', SOURCES.marhaba], ['aq', SOURCES.alqaryah]] as const) {
+  for (const [house, said] of [['mh', SOURCES.marhaba], ['aq', SOURCES.alqaryah], ['gc', SOURCES.gulf]] as const) {
     for (const s of said?.sales ?? []) {
       const sale = announcedOf(house, s);
       if (!byKey.has(sale.key) && !announced.has(sale.key)) announced.set(sale.key, sale);

@@ -4,7 +4,8 @@
 // view, never a photo of its VIN, as the prototype's snapshot does (eaPhotos). Marhaba's photos are named mh-<car>-<hash>.jpg;
 // until a car's photos come, Marhaba shows a red "Coming Soon" card, which is no photo of the car: it is not served, and
 // a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg, Al Qaryah's
-// aq-<lot>-<hash>.jpg; one that is no JPEG or PNG photo is not served either, and a file <name>.none says so. PLC Auction's and
+// aq-<lot>-<hash>.jpg, Gulf Cars Auction's gc-<car>-<hash>.jpg; one that is no JPEG or PNG photo is not served either, and a file
+// <name>.none says so. PLC Auction's and
 // Copart's are not asked of them: the extension of someone of the team sends a small copy of those the page shows (keepSent),
 // named pl-<car>-<hash>.jpg and cp-<lot>-<hash>.jpg, the hash that of the photo itself; one smaller than the site shows them, as in
 // Copart's lists, <house>-<car>-s<hash>.jpg, until a larger one comes. The photo a hall's live room shows of the car on its block, for a car
@@ -18,9 +19,9 @@ import { aqPhotoIn } from '../../collector/src/alqaryah.ts';
 import { getBytes, Refused } from '../../collector/src/http.ts';
 import { mhPhotoIn } from '../../collector/src/marhaba.ts';
 import { photoAt } from '../../collector/src/normalize.ts';
-import { aqPhotoName, awPhotoName, eaPhotos, fitFrom, fitJpeg, isComingSoon, mhPhotoName, PHOTO_W } from '../../collector/src/sheets.ts';
+import { aqPhotoName, awPhotoName, eaPhotos, fitFrom, fitJpeg, gcPhotoName, isComingSoon, mhPhotoName, PHOTO_W } from '../../collector/src/sheets.ts';
 import type { PhotoSpot } from '../../collector/src/sheets.ts';
-import type { AqKept, AwShownCar, LotRow } from '../../collector/src/store.ts';
+import type { AqKept, AwShownCar, GcKept, LotRow } from '../../collector/src/store.ts';
 import { detailOf } from '../../collector/src/view.ts';
 import type { House } from '../../collector/src/view.ts';
 
@@ -32,7 +33,7 @@ const RETRY_AFTER_MS = 10 * 60_000;
 /** After a refusal (401/403), no photo is asked of that house for this long: we never try to get around it. */
 const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
 
-const NAME = /^(?:(mh|aw|aq|pl|cp)-)?(\d+)-(s?)[0-9a-f]{10}\.jpg$/;
+const NAME = /^(?:(mh|aw|aq|pl|cp|gc)-)?(\d+)-(s?)[0-9a-f]{10}\.jpg$/;
 const houseOf = (name: string) => (NAME.exec(name)?.[1] ?? 'ea') as House;
 /** The houses whose cars' photos the extension sends. */
 export type SentHouse = 'pl' | 'cp';
@@ -76,7 +77,8 @@ export const eaImageOf = (row: LotRow): string | null => eaPhotos(row.id, row.im
 /**
  * `imageOf`: the photo address of an Emirates Auction lot (eaImageOf), with [w] and [h] to fill in. `mhImageOf`: the address of a
  * Marhaba car's main photo, at the size Marhaba keeps it. `awImageOf`: the address of an Al Wataneya vehicle's main
- * photo, at its full size. `aqImageOf`: the address of the main photo of a car of Al Qaryah, at a size its pages show.
+ * photo, at its full size. `aqImageOf`: the address of the main photo of a car of Al Qaryah, at a size its pages show. `gcImageOf`: that of
+ * the first photo of a car of Gulf Cars Auction, at its full size.
  */
 export function createPhotos(
   dir: string,
@@ -86,6 +88,7 @@ export function createPhotos(
   mhImageOf: (id: number) => string | null = () => null,
   awImageOf: (lot: number) => string | null = () => null,
   aqImageOf: (lot: number) => string | null = () => null,
+  gcImageOf: (id: number) => string | null = () => null,
 ) {
   mkdirSync(dir, { recursive: true });
   const hashOf = (of: string | Uint8Array) => createHash('sha256').update(of).digest('hex').slice(0, 10);
@@ -98,6 +101,7 @@ export function createPhotos(
     aq: { imageOf: aqImageOf, nameOf: aqPhotoName },
     pl: { imageOf: () => null, nameOf },
     cp: { imageOf: () => null, nameOf },
+    gc: { imageOf: gcImageOf, nameOf: gcPhotoName },
   };
   /** The photos the extension sent, by the car's name on the site; the large one of a car that has two. */
   const sent = new Map(
@@ -112,8 +116,8 @@ export function createPhotos(
   };
   /** The Marhaba photos found to be the "Coming Soon" card. */
   const soon = new Set(readdirSync(dir).flatMap((f) => (f.endsWith('.jpg.soon') ? [f.slice(0, -'.soon'.length)] : [])));
-  /** The photos of Al Wataneya and Al Qaryah that are no photo to show: their vehicle has none. The note beside one says what
-   *  it is; an empty note dates from when PNG photos were not read, and goes: that photo is asked for once more. */
+  /** The photos of Al Wataneya, Al Qaryah and Gulf Cars Auction that are no photo to show: their vehicle has none. The note beside one says
+   *  what it is; an empty note dates from when PNG photos were not read, and goes: that photo is asked for once more. */
   const none = new Set<string>();
   for (const f of readdirSync(dir)) {
     if (!f.endsWith('.jpg.none')) continue;
@@ -145,7 +149,7 @@ export function createPhotos(
       } catch (err) {
         // Another format, or a document: it would fail again.
         const house = houseOf(name);
-        if (house !== 'aw' && house !== 'aq') throw err;
+        if (house !== 'aw' && house !== 'aq' && house !== 'gc') throw err;
         const kind = kindOf(data);
         if (!told.has(`${house}: ${kind}`)) {
           told.add(`${house}: ${kind}`);
@@ -216,6 +220,12 @@ export function createPhotos(
     /** Where the site finds the photo of a car of Al Qaryah, or null when none was seen. */
     spotOfAq(car: Pick<AqKept, 'lot' | 'photo'>): PhotoSpot | null {
       const name = car.photo ? aqPhotoName(car.lot, car.photo) : null;
+      return name && !none.has(name) ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
+    },
+
+    /** Where the site finds the photo of a car of Gulf Cars Auction, or null when its house shows none. */
+    spotOfGc(car: Pick<GcKept, 'id' | 'photo'>): PhotoSpot | null {
+      const name = car.photo ? gcPhotoName(car.id, car.photo) : null;
       return name && !none.has(name) ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
     },
 
@@ -341,7 +351,7 @@ export function createPhotos(
       const unread = (house: House) => [...none].filter((name) => houseOf(name) === house).length;
       return {
         ...counts,
-        unread: { aw: unread('aw'), aq: unread('aq') },
+        unread: { aw: unread('aw'), aq: unread('aq'), gc: unread('gc') },
         waiting: queue.length,
         pausedUntil: until > Date.now() ? new Date(until).toISOString() : null,
       };

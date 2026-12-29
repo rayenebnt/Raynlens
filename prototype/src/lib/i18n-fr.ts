@@ -11,6 +11,7 @@ import { FR_H } from './i18n-fr-house';
 import { FR_T } from './i18n-fr-tender';
 import { FR_PL } from './i18n-fr-pl';
 import { FR_CP } from './i18n-fr-cp';
+import { FR_GC } from './i18n-fr-gc';
 import { FR_RUN } from './i18n-fr-run';
 import { FR_SIMPLE } from './i18n-fr-simple';
 import { FR_CRIT } from './i18n-fr-crit';
@@ -43,6 +44,7 @@ const texts: Record<Key, string> = {
   ...FR_T,
   ...FR_PL,
   ...FR_CP,
+  ...FR_GC,
   ...FR_RUN,
   ...FR_SIMPLE,
   ...FR_CRIT,

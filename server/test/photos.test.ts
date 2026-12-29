@@ -216,7 +216,7 @@ test('a PNG photo is served; those set aside before PNG was read are asked for o
     // A document, and a file cut short: noted with what they are, and never asked for again.
     assert.deepEqual([3, 4].map((n) => sheetOf(photos, n)), [null, null]);
     assert.deepEqual([3, 4].map((n) => readFileSync(join(dir, `${name(n)}.none`), 'utf8')), ['another kind of file', 'a PNG that does not decode']);
-    assert.deepEqual(photos.stats().unread, { aw: 0, aq: 2 });
+    assert.deepEqual(photos.stats().unread, { aw: 0, aq: 2, gc: 0 });
     const again = open();
     assert.deepEqual([1, 2, 3, 4].map((n) => !!sheetOf(again, n)), [true, true, false, false], 'known after a restart');
     assert.deepEqual([again.stats().unread.aq, asked.length, says.length], [2, 4, 2]);

@@ -39,7 +39,7 @@ const RECENT = {
 /** The same car, sold online: no sale in a hall. */
 const { sale: _, ...online } = mh;
 
-/** Made-up lots of the six houses: with and without a value, a report, repairs, a photo, a page of their own. */
+/** Made-up lots of the seven houses: with and without a value, a report, repairs, a photo, a page of their own. */
 const LOTS = [
   mh,
   { ...mh, id: 2, url: 'https://marhabaauctions.com/vehicles/an-older-name-2', resale: RESALE, repairs: null },
@@ -51,6 +51,11 @@ const LOTS = [
   { ...online, house: 'pl', id: 41_000_700_001, ref: '41-700001', from: 'Copart', url: 'https://plc.auction/auction/from-ae/sale-type-auction', fixed: true, resale: NO_VALUE },
   { ...mh, house: 'cp', id: 70_000_001, url: 'https://www.copartmea.com/lot/70000001', photo: { sheet: 'photos/lot/cp-70000001-s0123456789.jpg', x: 0, y: 0 }, resale: RESALE,
     sale: { id: 202_701_180, at: '2027-01-18T13:00:00.000Z', endsAt: null, branch: null, run: null, cars: null, start: null, prebid: 9_000, bidAt: T1 } },
+  { ...mh, house: 'gc', id: 7_100_001, ref: 'TEST0000001', url: 'https://www.gulfcarauction.com/all-vehicle/TEST0000001', photo: { sheet: 'photos/lot/gc-7100001-0123456789.jpg', x: 0, y: 0 }, resale: RESALE,
+    sale: { id: 7001, at: '2027-01-05T13:30:00.000Z', endsAt: null, branch: 'Example Yard', run: 1, cars: 80, start: 12_000, prebid: null } },
+  // Its turn is over: its page is gone, and the site leads to the list of its house.
+  { ...mh, house: 'gc', id: 7_100_002, ref: 'TEST0000002', url: 'https://www.gulfcarauction.com/all-vehicle', resale: NO_VALUE,
+    sale: { id: 7001, at: '2027-01-05T13:30:00.000Z', endsAt: null, branch: 'Example Yard', run: 2, cars: 80, start: null, prebid: null, done: '2027-01-05T14:00:00.000Z', withdrawn: true } },
   { ...online, house: 'ea', id: 700_004, status: 'closed', resale: RESALE, pub: { band: 'good', conf: 'high', early: false, rank: 3, deal: 0, hidden: true } },
 ] as SnapshotLot[];
 /** Through the network and back. */

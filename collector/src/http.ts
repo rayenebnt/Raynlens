@@ -28,7 +28,8 @@ function paced<T>(host: string, task: () => Promise<T>): Promise<T> {
 }
 
 export interface RequestOptions {
-  method?: 'GET' | 'POST';
+  /** HEAD: only whether the page is there. */
+  method?: 'GET' | 'POST' | 'HEAD';
   headers?: Record<string, string>;
   /** Sent as JSON. */
   body?: unknown;
@@ -95,6 +96,9 @@ export const getJson = <T>(url: string, opts: RequestOptions = {}) =>
   request<T>(url, { ...opts, headers: { Accept: 'application/json', ...opts.headers } }, (res) => res.json() as Promise<T>);
 
 export const getText = (url: string, opts: RequestOptions = {}) => request<string>(url, opts, (res) => res.text());
+
+/** Whether a page is there, by its status alone (404: it is not): nothing of the page itself is sent. */
+export const getStatus = async (url: string, opts: RequestOptions = {}): Promise<number> => (await request(url, { ...opts, method: 'HEAD' }, async () => null)).status;
 
 export const getBytes = (url: string, opts: RequestOptions = {}) =>
   request<Uint8Array>(url, opts, async (res) => new Uint8Array(await res.arrayBuffer()));

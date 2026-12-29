@@ -52,7 +52,7 @@ export function missedOf(car: CriteriaCar, c: Criteria, most: number): Miss[] {
 export const fitsCriteria = (car: Car, c: Criteria): boolean => missedOf(car, c, mostOf(car)).length === 0;
 
 export const CITY_IDS: City[] = ['dubai', 'abudhabi', 'sharjah', 'alain', 'ajman', 'uaq', 'rak', 'fujairah'];
-const HOUSE_IDS: House[] = ['ea', 'mh', 'aw', 'aq', 'pl', 'cp'];
+const HOUSE_IDS: House[] = ['ea', 'mh', 'aw', 'aq', 'pl', 'cp', 'gc'];
 
 const whole = (v: unknown, min: number, max: number): number | null =>
   typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : null;
