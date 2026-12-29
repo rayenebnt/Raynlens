@@ -1206,12 +1206,15 @@ test('a car that stands in Oman is not on the site, whatever the sale it is in; 
     assert.deepEqual(await shown('2026-12-18T16:00:00Z'), [12345]);
     assert.deepEqual(hallResults(store, new Date('2026-12-18T16:00:00Z')).map((x) => x.r.id), [12345]);
 
-    // What is no car is left out too: counted for the log, by what it is said to be.
+    // What is no car is left out too: counted for the log, by its name and its body; the number Marhaba gives it says nothing of it. A pick-up it calls
+    // a truck is a car.
     assert.deepEqual(mhNoCars(store, Date.parse('2026-12-18T10:00:00Z')), []);
     const moto = readCar(page('2019-yamaha-r1-55555', { make_title: 'YAMAHA', model_title: 'R1', body_type: 'MOTORCYCLE' }), '2019-yamaha-r1-55555')!;
     const truck = readCar(page('2018-volvo-fh-66666', { make_title: 'VOLVO', model_title: 'FH', body_type: 'TRUCK', vehicle_type: 2 }), '2018-volvo-fh-66666')!;
-    for (const c of [moto, truck, { ...moto, id: 55556 }]) store.saveMhCar(c, null, '2026-12-18T09:00:00.000Z');
-    assert.deepEqual(mhNoCars(store, Date.parse('2026-12-18T10:00:00Z')), ['of those in sale 1874 here, the site leaves out what is no car: 2 of type 1, motorcycle; 1 of type 2, truck']);
+    const pickup = readCar(page('2020-ford-f150-77777', { make_title: 'FORD', model_title: 'F150', body_type: 'TRUCK', vehicle_type: 4 }), '2020-ford-f150-77777')!;
+    for (const c of [moto, truck, pickup, { ...moto, id: 55556 }]) store.saveMhCar(c, null, '2026-12-18T09:00:00.000Z');
+    assert.deepEqual(mhNoCars(store, Date.parse('2026-12-18T10:00:00Z')), ['of those in sale 1874 here, the site leaves out what is no car: 2 YAMAHA R1 (motorcycle); 1 VOLVO FH (truck)']);
+    assert.deepEqual((await shownAt(store, '2026-12-18T10:00:00Z')).filter((v) => v.id > 50_000).map((v) => [v.id, v.body]), [[77777, 'Pickup']]);
     holdsNoSecret(store);
   } finally {
     store.close();

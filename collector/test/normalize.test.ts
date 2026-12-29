@@ -201,6 +201,13 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     lot('Kia Rio - Scrap no document', 'Kia', 'Rio'),
     lot('PickUp - Scrap no document', 'Pick-Up'),
     lot('2012 Morgan', 'Morgan'),
+    // Pick-ups that their house calls trucks.
+    { ...lot('2020 Ford F-150', 'Ford', 'F-150'), body: 'Truck' },
+    { ...lot('2020 Ford F150 - Raptor', 'Ford', 'F150 - Raptor'), body: 'TRUCK' },
+    { ...lot('2020 Ram 1500', 'Ram', '1500'), body: 'Light Truck' },
+    { ...lot('2020 Toyota Tundra', 'Toyota', 'Tundra'), body: 'Crew Cab Truck' },
+    { ...lot('2020 Mitsubishi', 'Mitsubishi'), body: 'Pickup Truck' },
+    lot('2024 Tesla Cybertruck', 'Tesla', 'Cybertruck'),
   ])
     assert.equal(isCar(l), true, l.title);
   for (const l of [
@@ -229,6 +236,14 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     { ...lot('2012 Toyota', 'Toyota'), body: 'Fork lift' },
     lot('2012 Ausa', 'Ausa'),
     lot('Yamaha', 'Yamaha'),
+    { ...lot('2020 Moto Guzzi GT', 'Moto Guzzi', 'GT'), body: 'Van' },
+    { ...lot('2020 Example Bike', 'Example Bike'), body: 'Saloon' },
+    // Trucks, whatever else is said of them.
+    { ...lot('2020 Hyundai Porter 2', 'Hyundai', 'Porter 2'), body: 'Truck' },
+    { ...lot('2020 Ram 5500', 'Ram', '5500'), body: 'Truck' },
+    { ...lot('2020 Ford F-650', 'Ford', 'F-650'), body: 'Truck' },
+    { ...lot('2020 Ford F-350', 'Ford', 'F-350'), body: 'Heavy Truck' },
+    { ...lot('2020 Isuzu', 'Isuzu'), body: 'Tow Truck' },
     // Several things in one lot, or scrap no name tells.
     lot('12 Bicycles - Scrap no document', null, '12 Bicycles'),
     lot('7 Scrap Vehicles - Scrap no document', null, '7 Scrap Vehicles'),

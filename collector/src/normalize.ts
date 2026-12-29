@@ -316,12 +316,31 @@ export const photoAt = (template: string, w: number, h: number) => template.repl
 
 // ---------------------------------------------------------------- what the prototype needs to know about a lot
 
-/** Vehicles that are not cars: motorbikes, buses, trucks, machines and boats. Raynlens values cars only. */
+/** Vehicles that are not cars: motorbikes, buses, trucks (not Tesla's, a pick-up), machines and boats. Raynlens values cars only. */
 export const NOT_A_CAR =
-  /motor ?(?:bike|cycle)|\bbus\b|coaster|aero ?city|\bcivilian\b|\bunicorn\b|\bfuzo\b|truck|trailer|buggy|generator|crane|golf cart|man lift|boat|compressor|loader|machinery|\bmachines?\b|jet ?ski|fork ?lift|tractor|excavator|scooter|tricycle|\batv\b|quad bike|food caravan|concrete|roller|sweeper|tanker|mixer|canter|\bfuso\b|\brosa\b|\bdyna\b|dutro|actros|\bn[kpq]r\b|\bhd ?\d{2,3}\b|daihatsu delta|stacker|\bcargo ?\d{4}\b|\bcbr ?\d|\bgsx|bicycle|kayak/i;
+  /motor ?cycle|bikes?\b|\bbus\b|coaster|aero ?city|\bcivilian\b|\bunicorn\b|\bfuzo\b|(?<!cyber)truck|trailer|buggy|generator|crane|golf cart|man lift|boat|compressor|loader|machinery|\bmachines?\b|jet ?ski|fork ?lift|tractor|excavator|scooter|tricycle|\batv\b|food caravan|concrete|roller|sweeper|tanker|mixer|canter|\bfuso\b|\brosa\b|\bdyna\b|dutro|actros|\bn[kpq]r\b|\bhd ?\d{2,3}\b|daihatsu delta|stacker|\bcargo ?\d{4}\b|\bcbr ?\d|\bgsx|bicycle|kayak/i;
 /** Makes of trucks, buses, machines and motorbikes only. */
 const NOT_A_CAR_MAKE =
-  /^(man|scania|kenworth|caterpillar|dynapac|bomag|manitou|thwaites|golden dragon|hangcha|jcb|komatsu|fuso|polaris\b.*|can-am|ashok\b.*|howo|sinotruk|shacman|nissan diesel|ud trucks|hino|iveco|bedford|hamm|dulevo|arctic\b.*|cf ?moto|harley\b.*|victory|caravan|hyster|yale|ausa|bobcat|jlg|genie|haulotte|doosan|john deere|kubota|massey\b.*|new holland|xcmg|sany|liebherr|kobelco|tadano|sumitomo|wirtgen|k[aä]rcher|yamaha|kawasaki|ducati|ktm|vespa|royal enfield|benelli|bajaj|yutong|temsa|daf|freightliner|peterbilt|mack)$/i;
+  /^(man|scania|kenworth|caterpillar|dynapac|bomag|manitou|thwaites|golden dragon|hangcha|jcb|komatsu|fuso|polaris\b.*|can-am|ashok\b.*|howo|sinotruk|shacman|nissan diesel|ud trucks|hino|iveco|bedford|hamm|dulevo|arctic\b.*|cf ?moto|harley\b.*|victory|caravan|hyster|yale|ausa|bobcat|jlg|genie|haulotte|doosan|john deere|kubota|massey\b.*|new holland|xcmg|sany|liebherr|kobelco|tadano|sumitomo|wirtgen|k[aä]rcher|yamaha|kawasaki|ducati|ktm|moto guzzi|vespa|royal enfield|benelli|bajaj|yutong|temsa|daf|freightliner|peterbilt|mack)$/i;
+
+/** Pick-ups, by their name. Not the heavier Ford and Ram of the same families, which are trucks. */
+const PICKUP =
+  /\bf[ -]?[1-4]50(?!\d)|\bram\b(?!.*\b[45]500)|\b(?:ranger|maverick|silverado|colorado|avalanche|sierra|canyon|tacoma|tundra|hilux|titan|frontier|navara|ridgeline|gladiator|santa ?cruz|l ?200|triton|d-?max|amarok|bt ?-?50|cybertruck)\b/i;
+/** What Americans say of the body of a pick-up, and so do the houses that sell their cars: "Truck", "Pickup Truck", "Crew Cab Truck". A "Heavy
+ *  Truck" is none. */
+const SAID_TRUCK = /^\s*(?:(?:light|pick[ -]?up|crew|double|extended|king|super|quad|single|regular|cab|duty)[\s/-]+)*trucks?\s*$/i;
+
+/** What a car goes by: its body as its house says it, once known, its title, its make and its model. */
+interface Called {
+  body: string | null;
+  title: string;
+  make: string | null;
+  model: string | null;
+}
+
+/** The body of a car as the site says it: that of a pick-up its house calls a truck is a pick-up's. */
+export const bodyOf = ({ body, title, make, model }: Called): string | null =>
+  body && SAID_TRUCK.test(body) && (/pick/i.test(body) || PICKUP.test([make, model, title].filter(Boolean).join(' '))) ? 'Pickup' : body;
 
 /** A Mercedes named by four figures is a truck (an 1844); a Peugeot is not (a 3008). */
 const isTruck = (make: string | null, model: string | null) => /^\s*mercedes/i.test(make ?? '') && /^\s*\d{4}\b/.test(model ?? '');
@@ -333,9 +352,9 @@ const isTruck = (make: string | null, model: string | null) => /^\s*mercedes/i.t
 const NO_ONE_CAR = /^\s*(?:\d{1,3}\s+\D|(?:scrap(?:\s+vehicles?)?)?\s*-\s*scrap\b)/i;
 
 /** A car, by its body type once the lot page is read, and by its title, make and model before that. */
-export const isCar = (l: { body: string | null; title: string; make: string | null; model: string | null }) =>
+export const isCar = (l: Called) =>
   !NO_ONE_CAR.test(l.title) &&
-  ![l.body, l.title, l.model].some((x) => x && NOT_A_CAR.test(x)) &&
+  ![bodyOf(l), l.title, l.model].some((x) => x && NOT_A_CAR.test(x)) &&
   !(l.make && (NOT_A_CAR.test(l.make) || NOT_A_CAR_MAKE.test(l.make.trim()))) &&
   !isTruck(l.make, l.model);
 

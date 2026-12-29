@@ -9,7 +9,7 @@ import type { CpCar } from './copart.ts';
 import { dubaiAt, dubaiDay, MH_NAME, MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver } from './marhaba.ts';
 import type { MhCar, MhSale } from './marhaba.ts';
 import { runsOf } from './mhrun.ts';
-import { cityOf, isCar, specsOf } from './normalize.ts';
+import { bodyOf, cityOf, isCar, specsOf } from './normalize.ts';
 import type { City, Fees, LotDetail, Specs } from './normalize.ts';
 import { aedOf, PL_COPART, PL_FEE, PL_LIST, PL_NAME, plAuction, plId, plRef } from './plc.ts';
 import type { PlCar } from './plc.ts';
@@ -569,9 +569,8 @@ const hitFlags = (damage: string[], { wreck }: Pick<Declared, 'wreck'>, old = fa
 export function mhFacts(c: MhCar) {
   const make = nameCase(c.make);
   const model = nameCase(c.model);
-  const body = nameCase(c.body);
   const title = [c.year, make, model].filter((x) => x !== null && x !== '').join(' ');
-  if (c.type !== null && c.type !== 1) return null;
+  const body = bodyOf({ body: nameCase(c.body), title, make, model });
   if (!isCar({ body, title, make, model })) return null;
   // The lists give a car's main damage alone. Most pages declare a second one, light dents nearly always: a car known by the
   // lists only counts them too, as not declared, and its repairs come far closer to what its page would say.
@@ -590,16 +589,16 @@ export function mhFacts(c: MhCar) {
   };
 }
 
-/** What the site leaves out of Marhaba's sales to come, being no car (mhFacts), in words for the log: their type and their body, counted. */
+/** What the site leaves out of Marhaba's sales to come, being no car (mhFacts), in words for the log: their name and their body, counted. */
 export function mhNoCars(store: Pick<Store, 'mhCars'>, now: number): string[] {
   const sales = new Map<number, Map<string, number>>();
   for (const c of store.mhCars(dubaiDay(new Date(now)))) {
     if (c.saleId === null || mhFacts(c)) continue;
     const its = sales.get(c.saleId) ?? new Map<string, number>();
-    const what = `type ${c.type ?? '?'}, ${(c.body ?? 'no body').toLowerCase().slice(0, 30)}`;
+    const what = `${[c.make, c.model].filter(Boolean).join(' ').slice(0, 40)} (${(c.body ?? 'no body').toLowerCase().slice(0, 30)})`;
     sales.set(c.saleId, its.set(what, (its.get(what) ?? 0) + 1));
   }
-  return [...sales].map(([id, its]) => `of those in sale ${id} here, the site leaves out what is no car: ${[...its].map(([what, n]) => `${n} of ${what}`).join('; ')}`);
+  return [...sales].map(([id, its]) => `of those in sale ${id} here, the site leaves out what is no car: ${[...its].map(([what, n]) => `${n} ${what}`).join('; ')}`);
 }
 
 /**

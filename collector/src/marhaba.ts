@@ -152,7 +152,8 @@ export interface MhCar {
   /** "Listed-Ready"… */
   status: string | null;
   sold: boolean;
-  /** 1: cars and SUVs. */
+  /** Marhaba's own number for what is sold: 1 for nearly all, motorbikes included, and 4 for some cars, most of them back after a sale. It does not
+   *  tell a car: its body and its name do (normalize.ts isCar). */
   type: number | null;
   photos: string[];
   /** Known by the lists alone, its page never read: one damage and one photo at most, its keys and gearbox not known. */
