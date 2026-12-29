@@ -886,34 +886,43 @@ test('a car put in a sale that has begun moves there by the lists’ word, with 
 test('a car sold before and put back in a sale to come is on sale there by the lists’ word; its page is never opened again', async () => {
   const store = openStore(':memory:');
   const RECORDS = [{ winnerid: 'SECRET-NAME', amount: 9000 }];
-  const [FIRST, SECOND, THIRD, FOURTH] = [12341, 12342, 12343, 12344].map((id) => `2016-nissan-rogue-${id}`) as [string, string, string, string];
+  const [FIRST, SECOND, THIRD, FOURTH, FIFTH] = [12341, 12342, 12343, 12344, 12345].map((id) => `2016-nissan-rogue-${id}`) as [string, string, string, string, string];
   const cars: Site['cars'] = {
     // Its page, read for the sale of the 11th, says that it is sold; so does that of the second one, already of the sale of the 20th.
     [FIRST]: { html: page(FIRST, { auction_index: 1870, auction_date: '2026-12-11', bid_starting: 4000, vehicle_auction_status: 'Sold', sold: RECORDS }), lastmod: '2026-12-10T00:00:00.000Z' },
     [SECOND]: { html: page(SECOND, { auction_index: 1875, auction_date: '2026-12-20', bid_starting: 4000, sold: RECORDS }), lastmod: '2026-12-10T00:00:00.000Z' },
     [THIRD]: { html: page(THIRD, { auction_index: 1875, auction_date: '2026-12-20', sold: RECORDS }), lastmod: '2026-12-10T00:00:00.000Z' },
     [FOURTH]: { html: page(FOURTH, { auction_index: 1870, auction_date: '2026-12-11', vehicle_auction_status: 'Sold', sold: RECORDS }), lastmod: '2026-12-10T00:00:00.000Z' },
+    // Sold ahead of its sale: the lists say so as well.
+    [FIFTH]: { html: page(FIFTH, { auction_index: 1875, auction_date: '2026-12-20', isSold: 1 }), lastmod: '2026-12-10T00:00:00.000Z' },
   };
   const item = (permalink: string, day: string, car: object = {}): Item => ({ permalink, day, car: { ...LISTED, bid_starting: 2500, ...car } });
   const shown = async (when: string) => (await shownAt(store, when)).map((v) => [v.id, v.sale?.id, v.sale?.start, v.sale?.passes?.map((p) => p.at.slice(0, 10)) ?? []]);
   try {
-    // One sold in the sale it is in is on sale nowhere; one ready for a sale to come is, whatever records its page holds. Nothing yet says when
-    // the third one is sold: its page waits.
-    const one = await readAt(store, { cars, list: [item(FIRST, '2026-12-11'), item(SECOND, '2026-12-20'), item(FOURTH, '2026-12-11')], sales: SALES }, '2026-12-11T10:00:00Z');
-    assert.deepEqual(one.carPagesRead().sort(), [FIRST, SECOND, FOURTH]);
-    assert.deepEqual(await shown('2026-12-11T10:10:00Z'), [[12342, 1875, 4000, []]]);
-    // The first one is back in the sale of the 20th: with the lists' price, and the sale it was sold in as a pass. The list itself says that
-    // the third one was sold, and that it is ready; the fourth one, that it is sold.
+    // One sold in the sale it is in is on sale nowhere; one the lists show unsold in a sale to come is, whatever records its page holds.
+    const said: string[] = [];
+    const first = [item(FIRST, '2026-12-11', { isSold: 1 }), item(SECOND, '2026-12-20'), item(THIRD, '2026-12-20'), item(FOURTH, '2026-12-11', { v_status: 'Sold' }), item(FIFTH, '2026-12-20', { isSold: 1 })];
+    const one = await readAt(store, { cars, list: first, sales: SALES }, '2026-12-11T10:00:00Z', { say: (m) => said.push(m) });
+    assert.deepEqual(one.carPagesRead().sort(), [FIRST, SECOND, THIRD, FOURTH, FIFTH]);
+    assert.deepEqual(await shown('2026-12-11T10:10:00Z'), [[12342, 1875, 4000, []], [12343, 1875, null, []]]);
+    assert.ok(said.some((m) => m.endsWith('said to be sold, their sale to come or of the day (Listed-Ready ?/?: 2, Sold ?/?: 1)')), said.join('\n'));
+    // The first one is back in the sale of the 20th: with the lists' price, and the sale it was sold in as a pass. The third one is sold again
+    // ahead of its sale; the lists say of the fourth one that it is sold still.
     const changed = Object.fromEntries(Object.entries(cars).map(([p, c]) => [p, { ...c, lastmod: '2026-12-12T00:00:00.000Z' }]));
-    const list = [item(FIRST, '2026-12-20'), item(SECOND, '2026-12-20'), item(THIRD, '2026-12-20', { isSold: 1 }), item(FOURTH, '2026-12-20', { v_status: 'Sold' })];
+    const list = [item(FIRST, '2026-12-20'), item(SECOND, '2026-12-20'), item(THIRD, '2026-12-20', { isSold: 1 }), item(FOURTH, '2026-12-20', { v_status: 'Sold' }), item(FIFTH, '2026-12-20', { isSold: 1 })];
     const back = await readAt(store, { cars: changed, list, sales: SALES }, '2026-12-12T10:00:00Z');
-    assert.deepEqual([back.carPagesRead(), back.res.filed, back.res.rerun], [[], 2, 1]);
-    const BACK = [[12341, 1875, 2500, ['2026-12-11']], [12342, 1875, 2500, []], [12343, 1875, 2500, []]];
+    assert.deepEqual([back.carPagesRead(), back.res.filed, back.res.rerun], [[], 1, 1]);
+    const BACK = [[12341, 1875, 2500, ['2026-12-11']], [12342, 1875, 2500, []]];
     assert.deepEqual(await shown('2026-12-12T10:10:00Z'), BACK);
     // Nothing changes at the next readings, nor is any of those pages opened; the lists alone move such a car, before its sale begins too.
     const same = await readAt(store, { cars: changed, list, sales: SALES }, '2026-12-13T10:00:00Z');
     assert.deepEqual([same.carPagesRead(), same.res.filed, same.res.changed], [[], 0, 0]);
     assert.deepEqual(await shown('2026-12-13T10:10:00Z'), BACK);
+    // The third one is not sold after all.
+    list[2] = item(THIRD, '2026-12-20');
+    const third = await readAt(store, { cars: changed, list, sales: SALES }, '2026-12-13T14:00:00Z');
+    assert.deepEqual([third.carPagesRead(), third.res.filed], [[], 1]);
+    assert.deepEqual(await shown('2026-12-13T14:10:00Z'), [...BACK, [12343, 1875, 2500, []]]);
     const moved = await readAt(store, { cars: changed, list: [item(FIRST, '2026-12-18'), ...list.slice(1)], sales: SALES }, '2026-12-14T10:00:00Z');
     assert.deepEqual([moved.carPagesRead(), moved.res.filed], [[], 1]);
     assert.deepEqual((await shown('2026-12-14T10:10:00Z')).find(([id]) => id === 12341), [12341, 1874, 2500, ['2026-12-11']]);
