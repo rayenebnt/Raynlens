@@ -1986,8 +1986,10 @@ test('the page of a sale to come gives all its cars, by its own filters: those t
   /** One Raynlens knows in the sale of two days before, where it was not sold: its own page still says so. */
   const late = its[20]!.permalink;
   const old = page(late, { auction_date: '2026-12-16', auction_index: 1870 });
+  /** The first one has its own page, which says it is in the sale, whatever happens. */
+  const one = its[0]!.permalink;
   const site = (cars: Hall['cars'], over: Partial<Site> = {}): Site => ({
-    cars: { [late]: { html: old, lastmod: '2026-12-16T00:00:00.000Z' } },
+    cars: { [late]: { html: old, lastmod: '2026-12-16T00:00:00.000Z' }, [one]: { html: page(one) } },
     // The lists know the first eighteen, and nothing of the others.
     list: its.slice(0, 18).map(({ permalink, car }) => ({ permalink, day: '2026-12-18', car: { ...LISTED, ...car } })),
     sales: SALES,
@@ -1996,7 +1998,7 @@ test('the page of a sale to come gives all its cars, by its own filters: those t
   });
   const parts = (seen: string[]) => seen.filter((u) => u.includes('/auctions/live/1874?')).length;
   const runs = () => Object.fromEntries(Object.entries(store.mhSales().find((s) => s.id === 1874)!.runs).map(([id, r]) => [id, r.run]));
-  const inIt = () => [...store.mhKnown()].filter(([, k]) => k.saleId === 1874 && k.saleDay === '2026-12-18').length;
+  const inIt = () => [...store.mhKnown()].filter(([, k]) => k.saleId === 1874 && k.saleDay === '2026-12-18' && !k.gone).length;
   const said: string[] = [];
   const say = (msg: string) => void (/its own page/.test(msg) && said.push(msg.replace(/\(\d+ s\)/, '')));
   try {
@@ -2008,7 +2010,7 @@ test('the page of a sale to come gives all its cars, by its own filters: those t
     assert.equal(new Set(first.seen.filter((u) => u.includes('?'))).size, parts(first.seen), 'none twice');
     assert.equal(inIt(), 30);
     assert.deepEqual(runs(), Object.fromEntries(its.map(({ permalink, run }) => [permalink.split('-').at(-1), run])));
-    assert.match(said[0]!, /^marhaba: the cars of sale 1874, by its own page: 30 of 30, on \d more pages ; 11 not known here, 1 known elsewhere; 0 in it here that it does not show; without a run number: 0$/);
+    assert.match(said[0]!, /^marhaba: the cars of sale 1874, by its own page: 30 of 30, on \d more pages ; 11 not known here, 1 known elsewhere; 0 have left it$/);
     const shown = await shownAt(store, '2026-12-18T08:30:00Z');
     assert.equal(shown.length, 29, 'all but the one in Oman');
     assert.deepEqual(shown.map((v) => v.sale?.run).sort((a, b) => a! - b!), its.map((c) => c.run).filter((run) => run !== 9));
@@ -2018,7 +2020,7 @@ test('the page of a sale to come gives all its cars, by its own filters: those t
     // Half an hour later, as many cars: nothing more is asked. One more is announced: all are asked for again.
     assert.equal(parts((await readAt(store, site(its), '2026-12-18T08:30:00Z')).seen), 0);
     assert.equal(inIt(), 30);
-    // The first car went, and the others moved up; the page shows its first twelve at once, the others follow with the whole reading.
+    // The first car left, and the others moved up: the page shows its first twelve at once, the others follow with the whole reading.
     const next = [...its.slice(1), extra].map((c, i) => ({ ...c, run: i + 1 }));
     const more = await readAt(store, site(next), '2026-12-18T09:00:00Z', { say });
     assert.equal(parts(more.seen), 0, 'as many as before');
@@ -2026,15 +2028,119 @@ test('the page of a sale to come gives all its cars, by its own filters: those t
     const grown = [...next, { permalink: '2020-kia-optima-22223', run: 31, car: extra.car }];
     assert.ok(parts((await readAt(store, site(grown), '2026-12-18T09:30:00Z', { say })).seen) >= 3);
     assert.deepEqual([runs()['12342'], runs()['12370'], runs()['22222'], runs()['22223'], runs()['12341']], [1, 29, 30, 31, undefined]);
-    assert.match(said.at(-1)!, /31 of 31, .* 2 not known here, 0 known elsewhere; 1 in it here that it does not show/);
+    assert.match(said.at(-1)!, /31 of 31, .* 2 not known here, 0 known elsewhere; 1 have left it/);
+    // It is in no sale any more, though the lists and its own page go on saying so; nor was that a turn it had.
+    const gone = async (when: string) => {
+      const k = store.mhKnown().get(12341)!;
+      assert.deepEqual([k.saleId, k.saleDay, store.mhRuns().get(12341) ?? null], [null, null, null], when);
+      assert.ok(!(await shownAt(store, when)).some((v) => v.id === 12341));
+    };
+    assert.equal(inIt(), 31);
+    await gone('2026-12-18T09:40:00Z');
+
+    // An hour later, the lists still show the first one there, and a car of the sale in a later one; another's page still names the sale
+    // before: its page has said better. Nor do they leave it, those neither the lists nor the sitemaps name.
+    const price = store.mhCar(12361)!.startBid;
+    const lists = await readAt(
+      store,
+      site(grown, {
+        cars: { [late]: { html: page(late, { auction_date: '2026-12-16', auction_index: 1870, bid_starting: 7000, odometer: 90000 }), lastmod: '2026-12-18T10:00:00.000Z' }, [one]: { html: page(one) } },
+        list: [...site([]).list!, { permalink: its[22]!.permalink, day: '2026-12-20' }],
+      }),
+      '2026-12-18T10:10:00Z',
+      { lists: true },
+    );
+    assert.deepEqual([parts(lists.seen), lists.carPagesRead().includes(one), lists.carPagesRead().includes(late)], [0, true, true]);
+    await gone('2026-12-18T10:10:00Z');
+    assert.equal(inIt(), 31);
+    const stays = store.mhCar(12361)!;
+    assert.deepEqual([stays.saleDay, stays.saleId, stays.odometer, stays.startBid], ['2026-12-18', 1874, 90000, price]);
+    assert.ok(price !== null && price !== 7000);
 
     // Once more just before it starts, then never: its page shows its room.
-    assert.equal(parts((await readAt(store, site(grown), '2026-12-18T10:00:00Z')).seen), 0);
     assert.ok(parts((await readAt(store, site(grown), '2026-12-18T14:25:00Z')).seen) >= 3);
     const during = await readAt(store, { ...site(grown), halls: { 1874: { words: '<span>Fri, 18 Dec 2026</span><span>06:50 PM (UAE)</span>', cars: [] } } }, '2026-12-18T15:20:00Z');
     assert.equal(parts(during.seen), 0);
     assert.equal(runs()['22222'], 30, 'they stay');
+    await gone('2026-12-18T15:20:00Z');
+    assert.equal(inIt(), 31);
   } finally {
     store.close();
   }
+});
+
+test('a page that shows its room, or lacks many of its cars at once, empties no sale; one put off to another day takes its cars back', async () => {
+  const store = openStore(':memory:');
+  const words = (day: string) => `<span>${day}</span><span>06:45 PM - 02:00 AM (UAE)</span>`;
+  const its = Array.from({ length: 24 }, (_, i): Hall['cars'][number] => ({ permalink: `2016-nissan-rogue-${12341 + i}`, run: i + 1, car: { year: 2010 + (i % 4), warehouse_name: 'Example Yard' } }));
+  const list = (day: string) => its.map(({ permalink, car }) => ({ permalink, day, car: { ...LISTED, ...car } }));
+  const site = (cars: Hall['cars'], over: Partial<Site> = {}): Site => ({ cars: {}, list: list('2026-12-18'), sales: SALES, halls: { 1874: { words: words('Fri, 18 Dec 2026'), cars } }, ...over });
+  const parts = (seen: string[]) => seen.filter((u) => u.includes('/auctions/live/1874?')).length;
+  const inIt = () => [...store.mhKnown()].filter(([, k]) => k.saleId === 1874 && k.saleDay === '2026-12-18' && !k.gone).length;
+  const last = () => store.mhSales().find((s) => s.id === 1874)!;
+  const said: string[] = [];
+  const say = (msg: string) => void (/the cars of sale 1874, by its own page/.test(msg) && said.push(msg));
+  try {
+    await readAt(store, site(its), '2026-12-18T06:00:00Z', { say });
+    assert.deepEqual([inIt(), Object.keys(last().runs).length], [24, 24]);
+
+    // Three cars alone, four hours later: they come up first, and nobody leaves.
+    await readAt(store, site(its.slice(3, 6).map((c, i) => ({ ...c, run: i + 1 }))), '2026-12-18T10:00:00Z', { say });
+    assert.match(said.at(-1)!, /3 of 3, .* 0 have left it; WARNING it lacks too many of the 24 known here at once: they stay$/);
+    assert.equal(inIt(), 24);
+    assert.deepEqual([last().runs['12344']?.run, last().runs['12341'], last().runs['12350']?.run], [1, undefined, 10]);
+    // Its room is open: its page says nothing of the sale. Nor does one that shows no car.
+    const open = its.map((c) => ({ ...c, car: { ...c.car, is_in_live: '1' } }));
+    assert.equal(parts((await readAt(store, site(open), '2026-12-18T13:55:00Z', { say })).seen), 0);
+    await readAt(store, site([]), '2026-12-18T14:25:00Z', { say });
+    assert.match(said.at(-1)!, /0 of 0, on 0 more pages .* 0 have left it$/);
+    assert.equal(inIt(), 24);
+  } finally {
+    store.close();
+  }
+
+  // Two cars leave a sale, which is put off to the next day with all of them: its page and the lists say so.
+  const other = openStore(':memory:');
+  try {
+    await readAt(other, site(its), '2026-12-18T06:00:00Z');
+    await readAt(other, site(its.slice(2)), '2026-12-18T09:10:00Z');
+    const known = () => [...other.mhKnown()].filter(([, k]) => k.saleId === 1874 && !k.gone).length;
+    assert.equal(known(), 22);
+    const moved: Site = { cars: {}, list: list('2026-12-19'), sales: SALES, halls: { 1874: { words: words('Sat, 19 Dec 2026'), cars: its.map((c) => ({ ...c, car: { ...c.car, auction_date: '2026-12-19' } })) } } };
+    // Its page is read whole at once, that of the day it had being none for this one.
+    assert.ok(parts((await readAt(other, moved, '2026-12-18T09:30:00Z')).seen) > 0);
+    assert.equal(known(), 24);
+    assert.equal(parts((await readAt(other, moved, '2026-12-18T10:00:00Z')).seen), 0);
+    assert.equal(known(), 24);
+  } finally {
+    other.close();
+  }
+});
+
+test('the page of a sale to come is read whole at first, when it has more cars, every three hours, and once more just before it starts', async () => {
+  const { wholeDue } = await import('../src/marhaba.ts');
+  const START = '2026-12-18T14:45:00.000Z';
+  const sale = (over: { startsAt?: string | null; total?: number; abroad?: boolean; off?: string } = {}) => ({ id: 1874, startsAt: START, endsAt: null, branch: null, total: 90, runs: {}, abroad: false, off: null, ...over });
+  const due = (time: string, s: ReturnType<typeof sale>, last?: { at: string; total: number; day?: string; whole?: boolean }) =>
+    wholeDue(
+      {
+        mhSales: () => [s] as never,
+        meta: () => (last ? JSON.stringify({ 1874: { day: '2026-12-18', whole: true, out: [], ...last, at: `2026-12-18T${last.at}:00.000Z` } }) : null),
+      } as never,
+      Date.parse(`2026-12-18T${time}:00.000Z`),
+    ).map((x) => [x.more, x.before]);
+  assert.deepEqual(due('08:00', sale()), [[true, null]], 'never read');
+  const read = { at: '08:00', total: 90 };
+  assert.deepEqual(due('08:10', sale({ total: 95 }), read), [], 'too soon');
+  assert.deepEqual(due('08:25', sale({ total: 95 }), read), [[true, 90]]);
+  assert.deepEqual(due('08:25', sale({ total: 88 }), read), [[false, 90]], 'fewer cars');
+  assert.deepEqual(due('10:59', sale(), read), []);
+  assert.deepEqual(due('11:00', sale(), read), [[false, 90]]);
+  assert.deepEqual([due('08:59', sale(), { ...read, whole: false }), due('09:00', sale(), { ...read, whole: false })], [[], [[false, 90]]], 'some were not found');
+  assert.deepEqual(due('14:19', sale(), { at: '14:00', total: 90 }), []);
+  assert.deepEqual(due('14:20', sale(), { at: '14:00', total: 90 }), [[false, 90]], 'just before it starts');
+  assert.deepEqual(due('14:40', sale(), { at: '14:20', total: 90 }), []);
+  assert.deepEqual(due('14:45', sale({ total: 95 }), read), [], 'it has begun');
+  assert.deepEqual(due('08:10', sale(), { ...read, day: '2026-12-11' }), [[true, null]], 'the same number, given to another sale');
+  for (const none of [sale({ abroad: true }), sale({ off: START }), sale({ startsAt: null })]) assert.deepEqual(due('08:00', none), []);
 });

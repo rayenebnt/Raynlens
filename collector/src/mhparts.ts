@@ -1,10 +1,13 @@
 // All the cars of a Marhaba sale, from the page of that sale. It shows the first twelve only, in the order they come up; but asked for a part
-// of them by its own filters (years, body, make, model), it says how many cars that part has, and shows its first twelve. So the parts are
-// made smaller and smaller, until each is shown whole. The pages themselves are read in marhaba.ts.
+// of them by its own filters (years, body, make, model), it says how many cars that part has, and shows its first twelve. So it is asked for
+// parts it should show whole, by the cars already known; those that are larger are asked for by smaller ones. The pages themselves are read in
+// marhaba.ts.
 
 /** Cars the page shows at most. */
 export const SHOWN = 12;
-/** Pages read at most for one sale: three times as many as its cars fill, for the largest sales. */
+/** Cars a part is made of at most, by those known: there may be a few more. */
+const ROOM = 10;
+/** Pages read at most for one sale. */
 const PAGES_MOST = 150;
 /** No car on sale is older. */
 const FIRST_YEAR = 1950;
@@ -26,11 +29,14 @@ export interface Part {
   model?: string;
 }
 
-/** What the page shows: how many cars it has, and the first ones. */
+/** What the page shows: how many cars it has, and the first ones. `rows`: how many it shows, those that cannot be read included. */
 export interface Shown<T> {
   total: number;
+  rows: number;
   cars: T[];
 }
+/** It shows as many as it should: all of them, or the first twelve. */
+const full = (s: Shown<unknown>) => s.rows >= Math.min(s.total, SHOWN);
 
 const NAMES = ['body', 'make', 'model'] as const;
 type Name = (typeof NAMES)[number];
@@ -52,11 +58,11 @@ export function partQuery(p: Part): string {
 /**
  * Every car of a sale whose page first shows `first`. `here`: the cars known to be in it, to make parts of a good size from the start; `all`:
  * those known at the house, for the names its filters take. `ask` reads a part, null when its page did not come.
- * `whole`: as many cars were found as the page counts.
+ * `whole`: all the cars it can show were found; one that counts none says nothing.
  */
 export async function allCars<T extends { id: number; car: Told }>(
   first: Shown<T>,
-  { here, all, year }: { here: ({ id: number } & Told)[]; all: Told[]; year: number },
+  { here, all: house, year }: { here: ({ id: number } & Told)[]; all: Told[]; year: number },
   ask: (part: Part) => Promise<Shown<T> | null>,
   { most = PAGES_MOST, stopping = () => false }: { most?: number; stopping?: () => boolean } = {},
 ): Promise<{ cars: T[]; pages: number; whole: boolean }> {
@@ -89,47 +95,95 @@ export async function allCars<T extends { id: number; car: Told }>(
       const name = named(c[by]);
       if (name) often.set(name, (often.get(name) ?? 0) + n);
     };
-    for (const c of known.values()) if (isIn(c, p)) add(c, all.length + 1);
-    for (const c of all) if (by !== 'model' || !p.make || named(c.make) === p.make) add(c, 1);
+    for (const c of known.values()) if (isIn(c, p)) add(c, house.length + 1);
+    for (const c of house) if (by !== 'model' || !p.make || named(c.make) === p.make) add(c, 1);
     return [...often].sort((a, b) => b[1] - a[1]).map(([name]) => name);
   };
 
-  /** The cars of a part that has more than the page shows: by their body; those of one body still too many, by their make, then their model.
-   *  So are those whose body has no name here. */
+  /** The cars of a part of one year that has more than the page shows: by their make; those of one make still too many, by their model. */
   const byName = async (p: Part, total: number, [by, ...next]: readonly Name[]): Promise<void> => {
     if (!by) return;
     let left = total;
     const done = () => over() || left <= 0 || found(p) >= total;
     for (const name of namesOf(by, p)) {
       if (done()) return;
-      const part: Part = { ...p, [by]: name };
-      const got = await read(part);
+      const its: Part = { ...p, [by]: name };
+      const got = await read(its);
       if (!got) continue;
       left -= got.total;
-      if (got.total > got.cars.length) await byName(part, got.total, next);
+      if (got.total > got.cars.length) await byName(its, got.total, next);
     }
     if (!done()) await byName(p, total, next);
   };
 
-  const yearsKnown = (from: number, to: number): number[] =>
-    [...known.values()].flatMap(({ year: y }) => (y !== null && y >= from && y <= to ? [y] : [])).sort((a, b) => a - b);
+  /** The years of the cars known in a part, in order. */
+  const yearsOf = (p: Part): number[] => [...known.values()].flatMap((c) => (isIn(c, p) ? [c.year!] : [])).sort((a, b) => a - b);
 
-  /** The cars of these years, by halves while they are too many. When more of them are known than the page shows, they are at once. */
-  const byYear = async (from: number, to: number): Promise<void> => {
+  /** The cars of a part: as the page shows it when that is all of them, or all are found already; else by as many parts of its years as they
+   *  should fill, by the cars known; and those of one year by the names it does not say. */
+  const part = async (p: Part): Promise<void> => {
     if (over()) return;
-    if (from === to || yearsKnown(from, to).length <= SHOWN) {
-      const got = await read({ from, to });
-      if (!got || got.total <= got.cars.length) return;
-      if (from === to) return byName({ from, to }, got.total, NAMES);
+    const got = await read(p);
+    if (!got || got.total <= SHOWN || found(p) >= got.total) return;
+    // Bodies have been asked for already.
+    if (p.from === p.to) return byName(p, got.total, ['make', 'model']);
+    const [those, n] = [yearsOf(p), Math.ceil(got.total / ROOM)];
+    const cuts = new Set(Array.from({ length: n - 1 }, (_, i) => Math.min(those[Math.floor(((i + 1) * those.length) / n)] ?? (p.from + p.to) >> 1, p.to - 1)));
+    let from = p.from;
+    for (const cut of cuts) {
+      await part({ ...p, from, to: cut });
+      from = cut + 1;
     }
-    const those = yearsKnown(from, to);
-    const cut = Math.min(those[those.length >> 1] ?? (from + to) >> 1, to - 1);
-    await byYear(from, cut);
-    await byYear(cut + 1, to);
+    await part({ ...p, from });
+  };
+
+  /** The same, by as many years at a time as the page should show whole. `each`: how many cars of the sale there are for one that is known. */
+  const byYears = async (p: Part, each: number): Promise<void> => {
+    let [from, n] = [p.from, 0];
+    const years = yearsOf(p);
+    for (const y of new Set(years)) {
+      const those = years.filter((x) => x === y).length * each;
+      if (n && n + those > ROOM) {
+        await part({ ...p, from, to: y - 1 });
+        [from, n] = [y, 0];
+      }
+      n += those;
+    }
+    await part({ ...p, from });
+  };
+
+  /** The cars of a part not found yet, though the page counts so many there: by halves of its years, wherever that is more than were found.
+   *  `shown`: what the page has just shown of it. Returns false when some may be out of reach: a page did not come, or too many are alike. */
+  const missing = async (p: Part, total: number, shown?: Shown<T>): Promise<boolean> => {
+    if (cars.size >= first.total || found(p) >= total) return true;
+    if (over()) return false;
+    // So few are shown at once: one that is not found then is written in a way that cannot be read.
+    if (total <= SHOWN) {
+      const got = shown ?? (await read(p));
+      return !!got && full(got);
+    }
+    if (p.from === p.to) {
+      await byName(p, total, ['make', 'model']);
+      return found(p) >= total;
+    }
+    const those = yearsOf(p);
+    const half: Part = { ...p, to: Math.min(those[those.length >> 1] ?? (p.from + p.to) >> 1, p.to - 1) };
+    const got = await read(half);
+    const sure = !!got && (await missing(half, got.total, got));
+    return !!got && (await missing({ ...p, from: half.to + 1 }, total - got.total)) && sure;
   };
 
   keep(first.cars);
+  let sure = first.cars.length > 0 && first.total <= SHOWN && full(first);
   // One that shows no car, though it counts some, says nothing of them.
-  if (first.cars.length) await byYear(FIRST_YEAR, year + 1);
-  return { cars: [...cars.values()], pages, whole: cars.size >= first.total };
+  if (first.cars.length && !sure) {
+    const all: Part = { from: FIRST_YEAR, to: year + 1 };
+    const each = Math.max(1, first.total / known.size);
+    // By their body, those known in this sale first; then those left, whose body is not said.
+    for (const body of namesOf('body', all)) if (!over()) await byYears({ ...all, body }, each);
+    const got = over() ? null : await read(all);
+    const undated = [...cars.values()].filter((c) => c.car.year === null).length;
+    sure = !!got && (await missing(all, got.total, got)) && got.total + undated >= first.total;
+  }
+  return { cars: [...cars.values()], pages, whole: first.total > 0 && (sure || cars.size >= first.total) };
 }

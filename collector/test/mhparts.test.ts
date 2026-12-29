@@ -11,8 +11,8 @@ interface Car {
 const car = (n: number, year: number | null, body: string | null, make: string | null, model: string | null): Car => ({ id: 1000 + n, run: n, car: { year, body, make, model } });
 
 /** A made-up sale's page: it counts the cars its filters let through, and shows the first twelve in the order they come up. It knows the names
- *  of its own cars alone, in capitals: it leaves another one aside, as if it were not asked. */
-function salePage(cars: Car[], { unknown = [] as string[], lost = (_: Part): boolean => false } = {}) {
+ *  of its own cars alone, in capitals: it leaves another one aside, as if it were not asked. `odd`: those it shows in a way that cannot be read. */
+function salePage(cars: Car[], { unknown = [] as string[], lost = (_: Part): boolean => false, odd = [] as number[] } = {}) {
   const asked: string[] = [];
   const names = (k: 'body' | 'make' | 'model') => new Set(cars.flatMap((c) => (c.car[k] && !unknown.includes(c.car[k]!.toUpperCase()) ? [c.car[k]!.toUpperCase()] : [])));
   const known = { body: names('body'), make: names('make'), model: names('model') };
@@ -22,7 +22,8 @@ function salePage(cars: Car[], { unknown = [] as string[], lost = (_: Part): boo
         (p.from === undefined || (c.year !== null && c.year >= p.from && c.year <= p.to!)) &&
         (['body', 'make', 'model'] as const).every((k) => !p[k] || !known[k].has(p[k]) || c[k]?.toUpperCase() === p[k]),
     );
-    return { total: those.length, cars: [...those].sort((a, b) => a.run - b.run).slice(0, SHOWN) };
+    const shown = [...those].sort((a, b) => a.run - b.run).slice(0, SHOWN);
+    return { total: those.length, rows: shown.length, cars: shown.filter((c) => !odd.includes(c.id)) };
   };
   const ask = (p: Part) => {
     asked.push(partQuery(p));
@@ -86,12 +87,29 @@ test('a name its page does not know, or a car without one, does not hide the oth
   assert.deepEqual([rest.cars.length, rest.whole], [14, false]);
 });
 
+test('cars it shows in a way that cannot be read are not looked for without end: the others are all there is', async () => {
+  const [known, odd] = [{ here: told(MANY), all: told(MANY), year: 2026 }, [1007, 1060]];
+  const page = salePage(MANY, { odd });
+  const got = await allCars(page.first, known, page.ask);
+  assert.deepEqual(ids(got.cars), ids(MANY).filter((id) => !odd.includes(id)));
+  assert.equal(got.whole, true);
+  assert.ok(got.pages <= 50, `${got.pages} pages`);
+  assert.ok(new Set(page.asked).size >= got.pages - 2, 'hardly any twice');
+  // In a small one too.
+  const few = salePage(MANY.slice(0, 9), { odd });
+  const rest = await allCars(few.first, { here: [], all: [], year: 2026 }, few.ask);
+  assert.deepEqual([rest.cars.length, rest.whole, rest.pages], [8, true, 0]);
+});
+
 test('a small sale is all on its first page; one that shows none of its cars is not asked for them', async () => {
   const few = salePage(MANY.slice(0, 12));
   assert.deepEqual(await allCars(few.first, { here: [], all: [], year: 2026 }, few.ask), { cars: few.first.cars, pages: 0, whole: true });
-  const room = await allCars({ total: 90, cars: [] }, { here: told(MANY), all: told(MANY), year: 2026 }, few.ask);
+  const room = await allCars({ total: 90, rows: 0, cars: [] }, { here: told(MANY), all: told(MANY), year: 2026 }, few.ask);
   assert.deepEqual([room.cars.length, room.pages, room.whole], [0, 0, false]);
   assert.deepEqual(few.asked, []);
+  // One that counts five and shows two does not show them all, whatever it is asked.
+  const two = { total: 5, rows: 2, cars: MANY.slice(0, 2) };
+  assert.equal((await allCars(two, { here: [], all: [], year: 2026 }, () => Promise.resolve(two))).whole, false);
 });
 
 test('a page that does not come leaves its cars out; the reading stops at its limit, or when told to', async () => {
