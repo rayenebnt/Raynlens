@@ -19,7 +19,8 @@ import type { RepairRisk } from './repairs.ts';
  * model for sale, whatever their mileage and up to seven years apart, each brought to the lot's year and mileage, less a
  * margin of prudence (`closest`). Ads of some months ago that ok.com republishes fill in there, their price brought to
  * today's, for a model with too few cars for sale. With none at all, or one or two that are too far from the lot (FEW), there is
- * no reliable price, and none is given. Nor is a forecast that the lot's buyers went beyond (`outbid`).
+ * no reliable price, and none is given. Nor is a forecast that the lot's buyers went beyond (`outbid`), or one that what cars like it
+ * reached at auction speaks against (recent.ts isUnbacked).
  */
 
 /**
@@ -92,6 +93,8 @@ export const CLOSEST_YEARS = 7;
 export const FEW = 2;
 export const FEW_YEARS = 4;
 export const FEW_KM = 150_000;
+/** From this age on, the few cars of a model still for sale are collectors' cars: no forecast is made of what they ask. */
+export const CLASSIC_YEARS = 30;
 /** What a forecast takes off the price the closest cars give, by prudence. */
 export const PRUDENCE = 0.1;
 /**
@@ -666,7 +669,8 @@ function identical(index: ListingIndex, k: string, own: string | null, year: num
  * A forecast: the closest cars of the model for sale, in years and in mileage (a year and a half weighs as much as 50,000 km),
  * whatever their mileage band, republished ads included, further away (REPUBLISHED); with fewer than two for sale, the average
  * price of the model in the closest year it is known for; and when there is neither, the cars for sale of its series. Null
- * when there is nothing within CLOSEST_YEARS, or nothing but one or two ads that are all too far to tell (FEW).
+ * when there is nothing within CLOSEST_YEARS, or nothing but one or two ads that are all too far to tell (FEW), and for a car of
+ * CLASSIC_YEARS or more.
  *
  * Measured on 22 December 2026 on the 3,700 cars for sale, their identical cars put aside: half of them ask a price within
  * 12 % of the middle of these, three in four within 22 %, nine in ten within 34 %, as close as an average price. Eight years
@@ -679,6 +683,7 @@ function identical(index: ListingIndex, k: string, own: string | null, year: num
  * within 17, 28 and 45 % to within 15, 27 and 41 %.
  */
 function closest(index: ListingIndex, k: string, own: string | null, year: number, km: number | null, factor: number, now: Date): Basis | null {
+  if (now.getUTCFullYear() - year >= CLASSIC_YEARS) return null;
   const to = { year, km: km ?? usualKm(year, now.toISOString()) };
   const far = (l: { source: ResaleSource; year: number; km: number }) =>
     Math.abs(l.year - year) / 1.5 + Math.abs(l.km - to.km) / 50_000 + (republished(l) ? REPUBLISHED.apart : 0);
@@ -719,6 +724,9 @@ function soldAs(index: ListingIndex, k: string, make: string, model: string): st
 
 const empty = (none: NoValue): ResaleValue => ({ value: null, low: null, high: null, count: 0, conf: null, none, notes: [], comps: [] });
 
+/** No value where there was one, a forecast that proved wrong. More ads would serve the car as much as before. */
+export const takenBack = (r: ResaleValue): ResaleValue => ({ ...empty('not_enough'), ...(r.wants ? { wants: r.wants } : {}) });
+
 /**
  * A lot's value once its buyers had their say, `offer` being the highest bid on it: a forecast they bid beyond the whole range of
  * is taken back. They see the car, and it is better than those the forecast rests on: bids stand at about half of a value, and
@@ -726,7 +734,7 @@ const empty = (none: NoValue): ResaleValue => ({ value: null, low: null, high: n
  * for it elsewhere.
  */
 export const outbid = (r: ResaleValue, offer: number | null): ResaleValue =>
-  r.forecast && r.high !== null && offer !== null && offer > r.high ? { ...empty('not_enough'), outbid: true, ...(r.wants ? { wants: r.wants } : {}) } : r;
+  r.forecast && r.high !== null && offer !== null && offer > r.high ? { ...takenBack(r), outbid: true } : r;
 
 export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date()): ResaleValue {
   const k = carKey(lot.make, lot.model, lot.year);

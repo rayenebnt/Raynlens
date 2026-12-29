@@ -9,7 +9,8 @@
 //     before it left was most likely sold, at about that price (Cars24 sells at the price it shows); one the site marked
 //     sold (CarSwitch) was sold. One whose mileage is not known is left out: it cannot be said identical.
 //
-// The site shows them beside a car's analysis. Nothing here changes a resale value (compare.ts).
+// The site shows them beside a car's analysis. They change no resale value (compare.ts), but for a forecast on one or two ads that the
+// auctions speak against: it is taken back (`isUnbacked`).
 //
 // The auctions give one figure of their own (`usual`): a car whose model is not for sale on the resale sites has no resale
 // value, but when identical cars, or others of its model, ended their auction lately, what they ended at says how high to bid
@@ -23,6 +24,7 @@ import {
   carKey,
   CLOSEST,
   displayModel,
+  FEW,
   HISTORY_DAYS,
   kmBand,
   listingModel,
@@ -30,6 +32,7 @@ import {
   nameKey,
   notComparable,
   quantile,
+  takenBack,
   usualKm,
   YEARS,
 } from './compare.ts';
@@ -475,6 +478,15 @@ function different<T extends AuctionResult>(results: T[], lot: LotToMatch & { ye
   return [...cars.values()];
 }
 
+/** The last bids on the cars closest to the lot, of its model and up to USUAL_YEARS apart, each brought to the lot (compare.ts bring). */
+function closestBids<T extends AuctionResult & { price: number }>(results: T[], lot: LotToMatch & { year: number }, k: string, now: Date): { near: T[]; prices: number[] } {
+  const { at, to, far } = apart(lot, now);
+  const near = different(results, lot, USUAL_YEARS, now)
+    .sort((a, b) => far(a) - far(b))
+    .slice(0, CLOSEST);
+  return { near, prices: near.map((x) => bring(k, x.price, at(x), to)) };
+}
+
 /**
  * What cars identical to the lot end their auction at: the middle of their last bids, each brought to its year and mileage
  * as an asking price is (compare.ts adjust). On the 77 cars with a result that had at least two others like them on
@@ -512,12 +524,30 @@ function usualPrice<T extends AuctionResult & { price: number }>(
       return price === null ? null : { price, count: same.length };
     }
   }
-  const { at, to, far } = apart(lot, now);
-  const near = different(results, lot, USUAL_YEARS, now)
-    .sort((a, b) => far(a) - far(b))
-    .slice(0, CLOSEST);
-  const price = middle(near.map((x) => bring(k, x.price, at(x), to)));
+  const { near, prices } = closestBids(results, lot, k, now);
+  const price = middle(prices);
   return price === null ? null : { price, count: near.length, near };
+}
+
+/**
+ * A forecast of this much or more (AED) that rests on one or two ads (compare.ts FEW) is taken back when it stands at over so many times the
+ * middle of the last bids on the cars closest to the lot, two of them at least: those ads are of a better car, or ask too much. The value of a
+ * car worth as much, when it rests on three ads or more, is nearly always within about three times those bids (29 December 2026). Below that
+ * amount bids say less: what a cheap car needs before it sells weighs more than its price.
+ */
+const UNBACKED_FROM = 20_000;
+const UNBACKED = 3.5;
+
+/** Whether what cars like the lot reached at auction speaks against its forecast. */
+function isUnbacked(view: Viewed, index: RecentIndex, now: Date): boolean {
+  const { value, forecast, average, comps } = view.resale;
+  if (value === null || value < UNBACKED_FROM || !forecast || average || comps.length > FEW || view.year === null) return false;
+  const seen = toMatch(view);
+  const lot = { ...seen, year: view.year, km: believable(seen.km, view.year, now) ? seen.km : null };
+  const { key } = carIn(lot, index.results);
+  if (!key) return false;
+  const prices = closestBids(resultsFor(lot, key, index).filter(priced), lot, key, now).prices.sort((a, b) => a - b);
+  return prices.length >= MIN_IDENTICAL && value > quantile(prices, 0.5) * UNBACKED;
 }
 
 /** The results of the lot's car, but for the lot's own: the server shows a car after its sale, two days or a month. */
@@ -624,10 +654,11 @@ const toMatch = (view: Viewed): LotToMatch => ({
   bid: Math.max(view.price ?? 0, view.sale?.bid ?? 0) || null,
 });
 
-/** The lot's view with its recent sales, when there are any (snapshot.ts, and the server's feed). */
-export function withRecent<T extends Viewed>(view: T, index: RecentIndex): T {
-  const recent = recentSales(toMatch(view), index);
-  return recent ? { ...view, recent } : view;
+/** The lot's view with its recent sales, when there are any, and without a forecast they speak against (snapshot.ts, and the server's feed). */
+export function withRecent<T extends Viewed>(view: T, index: RecentIndex, now = new Date()): T {
+  const told = isUnbacked(view, index, now) ? { ...view, resale: takenBack(view.resale) } : view;
+  const recent = recentSales(toMatch(told), index, now);
+  return recent ? { ...told, recent } : told;
 }
 
 /** The lot's view with the cars like it that went through an auction, when there are any; `image`: Emirates Auction's own photo of it. */

@@ -62,6 +62,7 @@ const hall = (left: number[], since: number, over: Partial<GcHall> = {}): GcHall
   since,
   readAt: since,
   past: 0,
+  went: [],
   aside: [],
   none: null,
   ...over,
@@ -159,6 +160,10 @@ test('a car taken off in the middle of the sale is said withdrawn; one left asid
   };
   try {
     look([1, 2, 3, 4, 5, 6]);
+    // It goes on to the second one, back to the first, and on again.
+    assert.equal(look([2, 3, 4, 5, 6]).run, 2);
+    const again = look([1, 2, 3, 4, 5, 6]);
+    assert.deepEqual([again.run, runsOf(again.next), placesOf(halls, feed)], [1, [2, 3, 4, 5, 6], ['now', 'next', 'next', 'next', 'next', 'next']]);
     // The fifth one goes while the hall is at the second.
     const now = look([2, 3, 4, 6]);
     assert.deepEqual([now.run, runsOf(now.next)], [2, [3, 4, 6]]);

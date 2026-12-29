@@ -325,12 +325,12 @@ test('a car back in a later sale keeps the earlier one, when it was held there; 
 });
 
 /** A sale's hall, looked at as the server does, on a clock of its own. Each look gives the numbers of the cars left in its order, and what was asked. */
-function hallOf(ns: number[]) {
+function hallOf(ns: number[], from = 0) {
   const it = { now: START, there: new Set(ns), added: [] as [number, number][], asked: [] as string[], empty: false, hall: null as GcHall | null, look, wait };
   const list = () => (it.empty ? [] : [...it.there].map((n) => car(n, { item_number: it.added.find(([id]) => id === n)?.[1] ?? n })));
   async function look() {
     it.asked = [];
-    const got = await lookAt(7001, it.hall, () => it.now, {
+    const got = await lookAt(7001, it.hall, from, () => it.now, {
       there: async (lot) => (it.asked.push(String(Number(lot.slice(4)))), it.there.has(Number(lot.slice(4)))),
       cars: async () => (it.asked.push('all'), list()),
     });
@@ -354,11 +354,11 @@ test('its hall: the first car still there is on the block; the next one as soon 
   assert.equal(h.hall!.since, START + 20_000, 'since when it is on the block');
   h.there.delete(2);
   h.there.delete(3);
-  assert.deepEqual(await h.wait(10_000), [[4, 5, 6], ['2', '3', '4']]);
+  assert.deepEqual(await h.wait(10_000), [[4, 5, 6], ['1', '2', '3', '4']]);
   // One withdrawn far ahead is found with the whole list, every five minutes.
   h.there.delete(6);
-  assert.deepEqual(await h.wait(10_000), [[4, 5, 6], ['4']]);
-  assert.deepEqual(await h.wait(4.5 * MIN), [[4, 5], ['all']]);
+  assert.deepEqual(await h.wait(1.5 * MIN), [[4, 5, 6], ['4']]);
+  assert.deepEqual(await h.wait(3.5 * MIN), [[4, 5], ['all']]);
   assert.equal(h.hall!.since, START + 30_000, 'the one on the block did not change');
 });
 
@@ -383,8 +383,8 @@ test('its hall: a car left aside, one added late, many gone at once, and cars wi
   // The one left aside is called at the end.
   h.there.delete(8);
   h.there.delete(20);
-  assert.deepEqual(await h.wait(10_000), [[1], ['8', '20', 'all']]);
-  assert.deepEqual(await h.wait(10_000), [[1], ['1']]);
+  assert.deepEqual(await h.wait(1.5 * MIN), [[1], ['8', '20', 'all']]);
+  assert.deepEqual(await h.wait(1.5 * MIN), [[1], ['1']]);
 
   const early = hallOf([]);
   early.there = new Set([1]);
@@ -394,6 +394,73 @@ test('its hall: a car left aside, one added late, many gone at once, and cars wi
   assert.deepEqual(await early.wait(10_000), [[], []]);
   early.added = [];
   assert.deepEqual(await early.wait(MIN), [[1], ['all']], 'asked for again every minute');
+});
+
+test('its hall goes back to a car it has just gone past: it is on the block again, before those after it', async () => {
+  const h = hallOf([1, 2, 3, 4, 5]);
+  await h.look();
+  h.there.delete(1);
+  assert.deepEqual(await h.wait(10_000), [[2, 3, 4, 5], ['1', '2']]);
+  h.there.delete(2);
+  assert.deepEqual(await h.wait(30_000), [[3, 4, 5], ['1', '2', '3']]);
+  h.there.add(1);
+  assert.deepEqual(await h.wait(30_000), [[1, 3, 4, 5], ['1', '2']]);
+  assert.equal(h.hall!.since, h.now, 'since then');
+  // The second one is back too, a minute later: after the first.
+  h.there.add(2);
+  assert.deepEqual(await h.wait(MIN - 1), [[1, 2, 3, 4, 5], ['1', '2']]);
+  h.there.delete(1);
+  assert.deepEqual(await h.wait(MIN), [[2, 3, 4, 5], ['1', '2']]);
+  // Past a minute and a half, one that is back is there to be sold again after others.
+  h.there.delete(2);
+  assert.deepEqual(await h.wait(10_000), [[3, 4, 5], ['1', '2', '3']]);
+  h.there.add(2);
+  assert.deepEqual((await h.wait(1.5 * MIN))[0], [3, 4, 5]);
+  assert.deepEqual(await h.wait(5 * MIN), [[3, 4, 5, 2], ['all']]);
+  // One it was taken to go back to is left aside like any other when those after it go.
+  h.there.delete(3);
+  assert.deepEqual((await h.wait(10_000))[0], [4, 5, 2]);
+  h.there.add(3);
+  assert.deepEqual((await h.wait(10_000))[0], [3, 4, 5, 2]);
+  h.there.delete(4);
+  h.there.delete(5);
+  assert.deepEqual(await h.wait(4 * MIN), [[2], ['3', '4', 'all']]);
+  assert.deepEqual([h.hall!.aside, h.hall!.went], [[idOf(3)], []]);
+  // The last of them all goes, then is back: the sale is not over.
+  const last = hallOf([1]);
+  await last.look();
+  last.there.delete(1);
+  await last.wait(30 * MIN);
+  await last.wait(MIN);
+  assert.equal(isOver(last.hall!, iso(START), last.now), true);
+  last.there.add(1);
+  assert.deepEqual((await last.wait(10_000))[0], [1]);
+  assert.equal(isOver(last.hall!, iso(START), last.now), false);
+});
+
+test('its hall, followed from the middle of a sale: a car put back with a number it is past comes after the others', async () => {
+  const h = hallOf([3, 8, 9, 10], 7);
+  assert.deepEqual(await h.look(), [[8, 9, 10, 3], ['all']]);
+  // The one on the block goes as the whole list is asked for: the next one comes all the same, not the one put back.
+  h.there.delete(8);
+  assert.deepEqual(await h.wait(5 * MIN), [[9, 10, 3], ['all']]);
+  h.there.delete(9);
+  h.there.delete(10);
+  assert.deepEqual((await h.wait(10_000))[0], [3]);
+  const store = openStore(':memory:');
+  try {
+    store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: null, total: 12 }], iso(START - 60 * MIN));
+    const cars = Array.from({ length: 12 }, (_, i) => car(i + 1));
+    store.keepGcCars(7001, cars, iso(START - 60 * MIN));
+    assert.equal(store.gcReached(7001), 0);
+    // The eleventh one was withdrawn while the hall was at the third.
+    store.keepGcCars(7001, cars.filter((c) => c.run! >= 3 && c.run !== 11), iso(START + 10 * MIN), 3);
+    assert.equal(store.gcReached(7001), 2);
+    store.keepGcCars(7001, cars.filter((c) => c.run! >= 9 && c.run !== 11), iso(START + 20 * MIN), 9);
+    assert.equal(store.gcReached(7001), 8);
+  } finally {
+    store.close();
+  }
 });
 
 test('its hall is over once its list has had no car for a minute, and not in its first twenty minutes', async () => {
@@ -407,7 +474,7 @@ test('its hall is over once its list has had no car for a minute, and not in its
   assert.deepEqual(await h.wait(5 * MIN), [[], ['all']]);
   assert.equal(isOver(h.hall!, iso(START), h.now), false);
   h.empty = false;
-  assert.deepEqual(await h.wait(10_000), [[2], ['all']]);
+  assert.deepEqual(await h.wait(1.5 * MIN), [[2], ['all']]);
   assert.equal(h.hall!.none, null);
   h.there.clear();
   assert.deepEqual(await h.wait(10_000), [[], ['2', 'all']]);
@@ -415,7 +482,7 @@ test('its hall is over once its list has had no car for a minute, and not in its
   assert.equal(h.hall!.none, at);
   await h.wait(30_000);
   assert.deepEqual([h.hall!.none, isOver(h.hall!, iso(START), h.now)], [at, false]);
-  assert.deepEqual(await h.wait(30_000), [[], ['all']]);
+  assert.deepEqual(await h.wait(30_000), [[], ['2', 'all']]);
   assert.equal(isOver(h.hall!, iso(START), h.now), true);
   assert.equal(isOver(h.hall!, iso(h.now - 19 * MIN), h.now), false, 'a list may come late');
   // Which halls are followed: a little before their hour, until they are over.
@@ -473,8 +540,8 @@ test('the collector follows a sale from its hour to its end, says when its cars 
     assert.deepEqual(await look(START + 20 * MIN), [[], [], []]);
     site.pass(2, 3);
     assert.deepEqual(await look(START + 38 * MIN), [['cars 7001 1'], [], []], 'an empty list is believed once it stays so');
-    assert.deepEqual(await look(START + 38 * MIN + 10_000), [['cars 7001 1'], [], []]);
-    assert.deepEqual(await look(START + 39 * MIN), [['cars 7001 1'], ['over'], ['gulf: sale 7001: 0 new cars · 0 changed · 2 had their turn · 0 withdrawn · 0 to come', 'gulf: sale 7001 is over: no car is left in it']]);
+    assert.deepEqual(await look(START + 38 * MIN + 10_000), [['HEAD 2', 'cars 7001 1'], [], []]);
+    assert.deepEqual(await look(START + 39 * MIN), [['HEAD 2', 'cars 7001 1'], ['over'], ['gulf: sale 7001: 0 new cars · 0 changed · 2 had their turn · 0 withdrawn · 0 to come', 'gulf: sale 7001 is over: no car is left in it']]);
     assert.deepEqual(await look(START + 40 * MIN), [[], [], []]);
     holdsNoSecret(store);
   } finally {

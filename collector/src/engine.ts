@@ -942,7 +942,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     try {
       for (const { id, startsAt } of gulfUnderWay()) {
         if (stopping) break;
-        const look = await lookAt(id, gcHalls.get(id) ?? null);
+        const look = await lookAt(id, gcHalls.get(id) ?? null, store.gcReached(id));
         if (!look) continue;
         const { hall, cars } = look;
         gcHalls.set(id, hall);

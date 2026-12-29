@@ -294,6 +294,8 @@ export interface GcHall {
   readAt: number;
   /** How many of those right after it are gone since, while it stays. */
   past: number;
+  /** The last ones to leave the block, and when (ms); a car the hall went back to is among them while it is there. */
+  went: (GcTurn & { at: number })[];
   /** Those the hall went past, though they are still in the sale. */
   aside: number[];
   /** Since when it has no car at all (ms); null while it has some. */
@@ -309,6 +311,10 @@ const LONG_MS = 3 * MINUTE;
 const PASSED = 2;
 /** Cars found gone at one look, at most: past it, all are asked for. */
 const AT_ONCE = 4;
+/** The hall may go back to a car it has just gone past: whether the last ones to leave the block (WENT) are there again is asked for this long.
+ *  One that is put back later is to be sold again after others, at an hour nothing tells. */
+const BACK_MS = 1.5 * MINUTE;
+const WENT = 2;
 /** A sale is over once it has had no car for this long, at each look; and the cars of one that gives them no place yet are asked for this often. */
 const NONE_MS = MINUTE;
 /** Not in its first minutes: a list may come late. */
@@ -326,46 +332,72 @@ const ASKS: GcAsks = { there: isThere, cars: askCars };
 
 /**
  * Looks at a sale under way: whether the car on its block is still in it, and those after it when it is not; all its cars, at first, every
- * WHOLE_MS, and when none is left. `was`: what the look before found. Gives them too when they were asked for; null when nothing is known yet.
+ * WHOLE_MS, and when none is left. `was`: what the look before found; `from`: without it, the furthest run number the hall is known to have come
+ * to. Gives the cars too when they were asked for; null when nothing is known yet.
  */
-export async function lookAt(sale: number, was: GcHall | null, now: () => number = Date.now, ask = ASKS): Promise<{ hall: GcHall; cars: GcCar[] | null } | null> {
-  let { left, since, readAt, past, aside, none }: Omit<GcHall, 'sale'> = was ?? { left: [], since: now(), readAt: 0, past: 0, aside: [], none: null };
+export async function lookAt(sale: number, was: GcHall | null, from = 0, now: () => number = Date.now, ask = ASKS): Promise<{ hall: GcHall; cars: GcCar[] | null } | null> {
+  let { left, since, readAt, past, went, aside, none }: Omit<GcHall, 'sale'> = was ?? { left: [], since: now(), readAt: 0, past: 0, went: [], aside: [], none: null };
+  const known = new Map<string, boolean>();
+  const isIn = async ({ lot }: GcTurn) => {
+    const is = known.get(lot) ?? (await ask.there(lot));
+    known.set(lot, is);
+    return is;
+  };
+  const leaves = (t: GcTurn) => (went = [...went.filter((w) => w.id !== t.id), { ...t, at: now() }].slice(-WENT));
   const goOn = (to: GcTurn[]) => {
     if (to[0]?.id !== left[0]?.id) [since, past] = [now(), 0];
     left = to;
   };
+  // One the hall goes back to at once is on the block again, before those after it.
+  went = went.filter((t) => now() - t.at < BACK_MS);
+  const back = new Map<number, GcTurn>();
+  for (const { at: _, ...t } of went) if (await isIn(t)) back.set(t.id, t);
+  if (back.size) {
+    went = went.map((t) => (back.has(t.id) ? { ...t, at: now() } : t));
+    goOn([...[...back.values()].sort((a, b) => a.run - b.run), ...left.filter((t) => !back.has(t.id) && known.get(t.lot) !== false)]);
+    none = null;
+  }
   let all = now() - readAt >= (left.length ? WHOLE_MS : none === null ? NONE_MS : 0);
   for (let n = 0; !all; n += 1) {
     const [first, next] = left;
     if (!first) all = !!was?.left.length;
     if (!first) break;
     if (n === AT_ONCE) all = true;
-    else if (await ask.there(first.lot)) {
-      all = next !== undefined && now() - since > LONG_MS && !(await ask.there(next.lot));
+    else if (await isIn(first)) {
+      all = next !== undefined && now() - since > LONG_MS && !(await isIn(next));
       break;
-    } else goOn(left.slice(1));
+    } else {
+      leaves(first);
+      goOn(left.slice(1));
+    }
   }
   const cars = all ? await ask.cars(sale) : null;
   if (cars) {
     const turns = turnsOf(cars);
     const still = new Set(turns.map((t) => t.id));
     let [first] = left;
+    const at = first?.run ?? from;
     if (first && still.has(first.id)) {
       const after = left.slice(1);
       const n = after.findIndex((t) => still.has(t.id));
       past += n < 0 ? after.length : n;
       if (past >= PASSED) {
-        aside = [...aside, first.id];
+        const { id } = first;
+        aside = [...aside, id];
+        went = went.filter((t) => t.id !== id);
         first = undefined;
       }
-    } else first = undefined;
+    } else if (first) {
+      leaves(first);
+      first = undefined;
+    }
     aside = aside.filter((id) => still.has(id));
-    // Those left aside may be called at the end. One added with a number the hall is past comes after the others too.
+    // Those left aside may be called at the end. One added, or put back, with a number the hall is past comes after the others too.
     const rest = turns.filter((t) => t.id !== first?.id && !aside.includes(t.id));
-    const to = first ? [first, ...rest.filter((t) => t.run >= first.run), ...rest.filter((t) => t.run < first.run)] : rest;
+    const to = [...(first ? [first] : []), ...rest.filter((t) => t.run > at), ...rest.filter((t) => t.run <= at)];
     goOn(to.length ? to : turns);
     readAt = now();
     none = cars.length ? null : (none ?? readAt);
   } else if (!was) return null;
-  return { hall: { sale, left, since, readAt, past, aside, none }, cars };
+  return { hall: { sale, left, since, readAt, past, went, aside, none }, cars };
 }

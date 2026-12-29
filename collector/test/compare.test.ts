@@ -224,6 +224,14 @@ test('one or two ads give a forecast only when one of them is close to the car',
   assert.equal(resaleValue(lot({ km: 100_000 }), indexListings([car('a', 2014, 100_000, 50_000)]), NOW).wants, 'Patrol');
 });
 
+test('no forecast for a car of thirty years or more: those still for sale belong to collectors', () => {
+  const of = (year: number) => resaleValue(lot({ year, km: 200_000 }), indexListings(['a', 'b', 'c'].map((id, i) => car(id, year + 2, 150_000 + i * 1000, 50_000))), NOW).none;
+  assert.deepEqual([of(1997), of(1996), of(1980)], [null, 'not_enough', 'not_enough']);
+  // Identical cars for sale say what it is worth, at any age.
+  const same = indexListings([car('a', 1990, 210_000, 50_000), car('b', 1990, 220_000, 52_000)]);
+  assert.equal(resaleValue(lot({ year: 1990, km: 215_000 }), same, NOW).none, null);
+});
+
 test('a forecast that buyers bid beyond is taken back; a value from identical cars stays', () => {
   const forecast = resaleValue(lot({ km: 100_000 }), indexListings([car('a', 2019, 160_000, 40_000), car('b', 2019, 160_000, 44_000)]), NOW);
   assert.deepEqual([forecast.value, forecast.high], [44_000, 58_500]);

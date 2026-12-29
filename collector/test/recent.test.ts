@@ -267,6 +267,31 @@ test('no usual auction price from cars of another kind, nor from last bids too f
   assert.equal(usual({ bid: 21_000 }, ...two), undefined);
 });
 
+test('a forecast on one or two ads is taken back when cars like the lot went for far less at auction', () => {
+  const sold = [lot(1, { odometer_km: 120_000, final_price: 10_000 }), lot(2, { odometer_km: 125_000, final_price: 11_000 }), lot(3, { year: 2020, odometer_km: 105_000, final_price: 12_000 })];
+  const index = indexRecent(sold, [], NOW);
+  type View = Parameters<typeof withRecent>[0];
+  const view = (value: number, ads: number, over: object = {}, car: object = {}): View =>
+    ({
+      id: 999, house: 'ea', make: 'NISSAN', model: 'PATROL', year: 2019, km: 118_000, specs: 'gcc', flags: [], price: 1_000, repairs: null,
+      resale: { value, low: value, high: value, count: ads, conf: 'low', none: null, notes: ['closest'], comps: Array.from({ length: ads }, () => ({})), forecast: { cut: 0.1 }, wants: 'Patrol', ...over },
+      ...car,
+    }) as unknown as View;
+  const kept = (v: View, i = index) => withRecent(v, i, NOW).resale === v.resale;
+  const gone = withRecent(view(60_000, 1) as View & { recent?: { usual?: { count: number } } }, index, NOW);
+  assert.deepEqual([gone.resale.value, gone.resale.none, gone.resale.outbid, gone.resale.wants, gone.resale.comps], [null, 'not_enough', undefined, 'Patrol', []]);
+  assert.equal(gone.recent?.usual?.count, 3, 'what they went for says how high to bid instead');
+  assert.deepEqual([kept(view(60_000, 2)), kept(view(38_500, 1))], [false, false]);
+  // Values are often twice or three times what buyers bid.
+  assert.equal(kept(view(33_000, 1)), true);
+  // Three ads or more, identical cars or an average price back a value well enough.
+  assert.deepEqual([kept(view(60_000, 3)), kept(view(60_000, 2, { forecast: undefined })), kept(view(60_000, 1, { average: { price: 50_000 } }))], [true, true, true]);
+  // One car at auction says nothing, nor do imported ones of a GCC car; and a cheap car's bids say little of its value.
+  assert.equal(kept(view(60_000, 1), indexRecent(sold.slice(0, 1), [], NOW)), true);
+  assert.equal(kept(view(60_000, 1, {}, { specs: 'imported' })), true);
+  assert.equal(kept(view(19_500, 1), indexRecent(sold.map((l) => ({ ...l, final_price: 2_000 })), [], NOW)), true);
+});
+
 test('for want of identical cars, the usual auction price comes from the closest of the model', () => {
   const closed = [
     lot(1, { odometer_km: 170_000, final_price: 17_000 }),

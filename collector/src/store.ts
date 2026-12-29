@@ -956,6 +956,7 @@ export function openStore(path: string) {
       ON CONFLICT(id) DO UPDATE SET sale = excluded.sale, car = excluded.car, changed_at = excluded.changed_at, gone_at = NULL, withdrawn = 0`),
     gcIn: db.prepare('SELECT id, car, gone_at, withdrawn FROM gc_cars WHERE sale = ?'),
     goneGcCar: db.prepare('UPDATE gc_cars SET gone_at = ?, withdrawn = ? WHERE id = ?'),
+    gcReached: db.prepare("SELECT max(json_extract(car, '$.run')) AS run FROM gc_cars WHERE sale = ? AND gone_at IS NOT NULL AND withdrawn = 0"),
     gcFrom: db.prepare('SELECT c.sale, c.car, c.changed_at, c.gone_at, c.withdrawn FROM gc_cars c JOIN gc_sales s ON s.id = c.sale WHERE s.starts_at >= ? ORDER BY s.starts_at, c.id'),
     gcCar: db.prepare('SELECT car FROM gc_cars WHERE id = ?'),
     saveHallCar: db.prepare('INSERT OR REPLACE INTO hall_cars (house, sale, car, run, up, done, bid, green, green_bid, lane, given, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'),
@@ -2142,6 +2143,11 @@ export function openStore(path: string) {
         q.readGcSale.run(at, sale);
         return res;
       });
+    },
+
+    /** The furthest run number whose car had its turn in a sale; 0 when none had. */
+    gcReached(sale: number): number {
+      return (q.gcReached.get(sale) as { run: number | null }).run ?? 0;
     },
 
     /** The cars of its sales that start at this moment or later, but for those taken off; the soonest first. */
