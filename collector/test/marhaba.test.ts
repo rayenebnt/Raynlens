@@ -2165,6 +2165,79 @@ test('the page of a sale to come is read whole at first, when it has more cars, 
   for (const none of [sale({ abroad: true }), sale({ off: START }), sale({ startsAt: null })]) assert.deepEqual(due('08:00', none), []);
 });
 
+test('once the hour of a sale has come, its page gives the order of its cars again, until one comes up or its room opens; none leaves the sale then', async () => {
+  const words = '<span>Fri, 18 Dec 2026</span><span>06:45 PM - 02:00 AM (UAE)</span>';
+  const its = Array.from({ length: 24 }, (_, i): Hall['cars'][number] => ({ permalink: `2016-nissan-rogue-${12341 + i}`, run: i + 1, car: { year: 2010 + (i % 4), warehouse_name: 'Example Yard' } }));
+  // The other way round, without the first one.
+  const back = its.slice(1).map((c, i) => ({ ...c, run: 23 - i }));
+  const list = its.map(({ permalink, car }) => ({ permalink, day: '2026-12-18', car: { ...LISTED, ...car } }));
+  const site = (cars: Hall['cars'], over: Partial<Site> = {}): Site => ({ cars: {}, list, sales: SALES, halls: { 1874: { words, cars } }, ...over });
+  const said: string[] = [];
+  const say = (msg: string) => void (/the cars of sale 1874, by its own page/.test(msg) && said.push(msg));
+  const parts = (seen: string[]) => seen.filter((u) => u.includes('/auctions/live/1874?')).length;
+  const open = back.map((c) => ({ ...c, car: { ...c.car, is_in_live: '1' } }));
+  const runs = (store: ReturnType<typeof openStore>) => ['12341', '12342', '12364'].map((id) => store.mhSales().find((s) => s.id === 1874)!.runs[id]?.run);
+  const inIt = (store: ReturnType<typeof openStore>) => [...store.mhKnown()].filter(([, k]) => k.saleId === 1874 && !k.gone).length;
+  const store = openStore(':memory:');
+  try {
+    await readAt(store, site(its), '2026-12-18T14:25:00Z', { say });
+    assert.deepEqual(runs(store), [1, 2, 24]);
+    assert.equal(parts((await readAt(store, site(back), '2026-12-18T14:46:00Z', { say })).seen), 0, 'read twenty minutes ago');
+    await readAt(store, site(back), '2026-12-18T14:55:00Z', { say });
+    assert.match(said.at(-1)!, /23 of 23, .* its hour has come: none is taken out of it$/);
+    assert.deepEqual([runs(store), inIt(store)], [[undefined, 23, 1], 24]);
+
+    // Its hall opens while its page is read: that reading says nothing.
+    const asked = (halls: Site['halls']) => (url: string) => void (url.includes('/auctions/live/1874?') && (halls![1874]!.cars = open));
+    const during = site(its);
+    assert.ok(parts((await readAt(store, { ...during, asked: asked(during.halls) }, '2026-12-18T15:25:00Z', { say })).seen) > 0);
+    assert.deepEqual([said.length, runs(store), inIt(store)], [2, [undefined, 23, 1], 24]);
+    // It is open: its page shows its room.
+    assert.equal(parts((await readAt(store, site(open), '2026-12-18T15:55:00Z', { say })).seen), 0);
+    // It looks closed again, but somebody saw a car come up.
+    const up = (at: string | null) => store.saveHallCars('mh', [{ sale: 1874, car: 12364, run: 1, up: at, done: null, bid: null, green: null, greenBid: null, lane: null }], '2026-12-18T16:00:00.000Z');
+    up('2026-12-18T16:00:00.000Z');
+    assert.equal(parts((await readAt(store, site(its), '2026-12-18T16:25:00Z', { say })).seen), 0);
+    // Nobody did, but its hour is long past.
+    up(null);
+    assert.ok(parts((await readAt(store, site(its), '2026-12-18T16:55:00Z', { say })).seen) > 0);
+    assert.equal(parts((await readAt(store, site(its), '2026-12-18T17:45:00Z', { say })).seen), 0);
+    assert.deepEqual([said.length, runs(store), inIt(store)], [3, [1, 2, 24], 24]);
+  } finally {
+    store.close();
+  }
+});
+
+test('a page not filled in yet is completed by what the lists, and the page of its sale, show of its car', async () => {
+  const store = openStore(':memory:');
+  const [one, two] = ['2016-nissan-rogue-12345', '2016-nissan-rogue-12346'] as const;
+  const empty = { featured_image: null, other_images: [], odometer: null, odometer_type: null, body_type: null, primary_damage: null, secondary_damage: null };
+  const site = (first: Record<string, unknown>, rows: (Record<string, unknown> | undefined)[]): Site => ({
+    cars: { [one]: { html: page(one, first) }, [two]: { html: page(two, empty) } },
+    list: [one, two].map((permalink, i) => ({ permalink, day: '2026-12-18', car: rows[i] })),
+    sales: SALES,
+  });
+  const facts = (id: number) => {
+    const c = store.mhCar(id)!;
+    return [c.photos.length, c.odometer, c.unit, c.body, c.damage.join(), c.listed];
+  };
+  try {
+    // The lists show all of the first one before its page is read, and of the second one two hours later.
+    await readAt(store, site(empty, [LISTED, undefined]), '2026-12-18T08:00:00Z');
+    assert.deepEqual([12345, 12346].map(facts), [[1, 81_250, 'mi', 'SUV', 'Front End', undefined], [0, null, null, null, '', undefined]]);
+    await readAt(store, site(empty, [{}, LISTED]), '2026-12-18T10:05:00Z');
+    assert.deepEqual([12345, 12346].map(facts), [[1, 81_250, 'mi', 'SUV', 'Front End', undefined], [1, 81_250, 'mi', 'SUV', 'Front End', undefined]], 'what was known stays');
+    // Once it is filled in, its own page alone counts.
+    await readAt(store, site({ odometer: '50,000', odometer_type: 'KM', primary_damage: null, secondary_damage: null }, [LISTED, LISTED]), '2026-12-18T11:05:00Z');
+    assert.deepEqual(facts(12345), [2, 50_000, 'km', 'SUV', '', undefined]);
+    await readAt(store, site({}, [LISTED, LISTED]), '2026-12-18T12:10:00Z');
+    assert.deepEqual(facts(12345), [2, 50_000, 'km', 'SUV', '', undefined]);
+    holdsNoSecret(store);
+  } finally {
+    store.close();
+  }
+});
+
 test('the page of a car just added, without a photo or its mileage yet, is read again within the hour, and sooner before its sale', async () => {
   const store = openStore(':memory:');
   const [full, bare, short] = ['2016-nissan-rogue-12345', '2016-nissan-rogue-12346', '2016-nissan-rogue-12347'] as const;

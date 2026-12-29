@@ -30,8 +30,8 @@
 // the cars of the sale have one series of run numbers, a stretch of it for each lane (lib/block.ts lanesOf). Where one lane stands
 // says nothing of the cars of the other, nor of a car whose lane is not known.
 //
-// Marhaba may put its cars in another order until its sale begins, when their numbers can no longer be read (../../collector/src/mhparts.ts):
-// one whose number is that of another car, which comes up at it, is still to come, wherever the hall is (twinsOf).
+// Marhaba may put its cars in another order until its hall opens, when their numbers can no longer be read (../../collector/src/marhaba.ts,
+// wholeLate): one whose number is that of another car, which comes up at it, is still to come, wherever the hall is (twinsOf).
 //
 // Not all of Al Qaryah's are to be believed either: its list gives some of them to two cars. One comes up at it, the other later, at a
 // number nobody had: nothing says which. The number of such a car is set aside (HallSale.given), and its place is not known: once the
@@ -956,7 +956,7 @@ export function createHalls({
   /**
    * The cars of a sale whose house gives them the number of another one, which comes up at it now: one place for two in Al Qaryah's list, or
    * its house has given it to that one since; or Marhaba has put its cars in another order since the page of its sale was read, for the last
-   * time just before it. They come up later. `lot`: the number of the car on the block, which Marhaba's room says of one the site does not
+   * time before its hall opened. They come up later. `lot`: the number of the car on the block, which Marhaba's room says of one the site does not
    * have too.
    */
   function twinsOf(house: HallHouse, sale: number, lane: string | null, car: HallLot | null, lot: number | null, run: number, cars: HallLot[]): number[] {
