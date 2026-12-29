@@ -2164,3 +2164,29 @@ test('the page of a sale to come is read whole at first, when it has more cars, 
   assert.deepEqual(due('08:10', sale(), { ...read, day: '2026-12-11' }), [[true, null]], 'the same number, given to another sale');
   for (const none of [sale({ abroad: true }), sale({ off: START }), sale({ startsAt: null })]) assert.deepEqual(due('08:00', none), []);
 });
+
+test('the page of a car just added, without a photo or its mileage yet, is read again within the hour, and sooner before its sale', async () => {
+  const store = openStore(':memory:');
+  const [full, bare, short] = ['2016-nissan-rogue-12345', '2016-nissan-rogue-12346', '2016-nissan-rogue-12347'] as const;
+  const read = async (time: string, photo = false) => {
+    const cars = { [full]: { html: page(full) }, [bare]: { html: page(bare, photo ? {} : { featured_image: null, other_images: [] }) }, [short]: { html: page(short, { odometer: null }) } };
+    const list = [full, bare, short].map((permalink) => ({ permalink, day: '2026-12-18' }));
+    return (await readAt(store, { cars, list, sales: SALES }, `2026-12-18T${time}:00Z`)).carPagesRead().sort();
+  };
+  try {
+    assert.deepEqual(await read('08:00'), [full, bare, short]);
+    assert.deepEqual(await read('08:30'), []);
+    assert.deepEqual(await read('09:00'), [bare, short]);
+    // Its photos have come.
+    assert.deepEqual(await read('10:00', true), [bare, short]);
+    assert.equal(store.mhCar(12346)?.photos.length, 2);
+    assert.deepEqual(await read('11:00', true), [short]);
+    // The hour before the sale begins, at 14:45.
+    assert.deepEqual(await read('13:50', true), [short]);
+    assert.deepEqual(await read('14:15', true), [full, short]);
+    assert.deepEqual(await read('14:30', true), []);
+    assert.deepEqual(await read('14:50', true), [], 'it has begun');
+  } finally {
+    store.close();
+  }
+});

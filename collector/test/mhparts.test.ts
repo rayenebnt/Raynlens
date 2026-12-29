@@ -12,7 +12,7 @@ const car = (n: number, year: number | null, body: string | null, make: string |
 
 /** A made-up sale's page: it counts the cars its filters let through, and shows the first twelve in the order they come up. It knows the names
  *  of its own cars alone, in capitals: it leaves another one aside, as if it were not asked. `odd`: those it shows in a way that cannot be read. */
-function salePage(cars: Car[], { unknown = [] as string[], lost = (_: Part): boolean => false, odd = [] as number[] } = {}) {
+function salePage(cars: Car[], { unknown = [], lost = () => false, odd = [], leave }: { unknown?: string[]; lost?: (p: Part) => boolean; odd?: number[]; leave?: { after: number; ids: number[] } } = {}) {
   const asked: string[] = [];
   const names = (k: 'body' | 'make' | 'model') => new Set(cars.flatMap((c) => (c.car[k] && !unknown.includes(c.car[k]!.toUpperCase()) ? [c.car[k]!.toUpperCase()] : [])));
   const known = { body: names('body'), make: names('make'), model: names('model') };
@@ -25,9 +25,11 @@ function salePage(cars: Car[], { unknown = [] as string[], lost = (_: Part): boo
     const shown = [...those].sort((a, b) => a.run - b.run).slice(0, SHOWN);
     return { total: those.length, rows: shown.length, cars: shown.filter((c) => !odd.includes(c.id)) };
   };
-  const ask = (p: Part) => {
-    asked.push(partQuery(p));
-    return Promise.resolve(lost(p) ? null : show(p));
+  const ask = (p: Part | null) => {
+    asked.push(p ? partQuery(p) : '');
+    // Some leave the sale once so many pages have been read.
+    if (leave && asked.length === leave.after) cars = cars.filter((c) => !leave.ids.includes(c.id));
+    return Promise.resolve(p && lost(p) ? null : show(p ?? {}));
   };
   return { first: show({}), ask, asked };
 }
@@ -86,6 +88,18 @@ test('a name its page does not know, or a car without one, does not hide the oth
   const odd = salePage([...cars.map((c) => ({ ...c, run: c.run + 1 })), car(40, null, 'SUV', 'FORD', 'A')]);
   const rest = await allCars(odd.first, { here: [], all: told(cars), year: 2026 }, odd.ask);
   assert.deepEqual([rest.cars.length, rest.whole], [14, false]);
+});
+
+test('cars that leave the sale while its page is read are not missed: the others are all there is', async () => {
+  const known = { here: told(MANY), all: told(MANY), year: 2026 };
+  const gone = MANY.slice(20, 29).map((c) => c.id);
+  const page = salePage(MANY, { leave: { after: 1, ids: gone } });
+  const got = await allCars(page.first, known, page.ask);
+  assert.deepEqual([got.cars.length, got.whole], [131, true]);
+  assert.equal(page.asked.filter((q) => q === '').length, 1, 'the page itself once more');
+  // One whose year is not said is missed all the same, and is said to be.
+  const odd = salePage([...MANY, car(200, null, 'SUV', 'FORD', 'A')], { leave: { after: 1, ids: gone } });
+  assert.equal((await allCars(odd.first, known, odd.ask)).whole, false);
 });
 
 test('cars it shows in a way that cannot be read are not looked for without end: the others are all there is', async () => {

@@ -87,6 +87,9 @@ const BEFORE_MS = 25 * 60_000;
 const DURING_MS = 25 * 60_000;
 /** The pages of the cars of a sale that begins within this long are read first. */
 const SOON_MS = 3_600_000;
+/** A car Marhaba has just added has no photo yet, nor its mileage: its page is read again after so long, and sooner as its sale draws near. */
+const BARE_MS = 50 * 60_000;
+const BARE_SOON_MS = 20 * 60_000;
 /** Pages of the lists that come empty one after another before their end, and stop the reading. */
 const EMPTY_MOST = 3;
 /** The sales a reading of the lists follows (followTurns) start within this long: their cars wait from a little before. */
@@ -1232,7 +1235,7 @@ async function pullWhole(store: Store, sale: MhSaleKept, first: Shown<MhInSale> 
     first,
     { here: house.filter((c) => c.saleId === id), all: house, year: now().getUTCFullYear() },
     async (part) => {
-      const page = await getText(`${saleUrl(id)}?${partQuery(part)}`);
+      const page = await getText(part ? `${saleUrl(id)}?${partQuery(part)}` : saleUrl(id));
       return page.data ? readSaleCars(page.data) : null;
     },
     // Once the sale has begun, its page shows its room, not its cars.
@@ -1273,7 +1276,7 @@ async function pullWhole(store: Store, sale: MhSaleKept, first: Shown<MhInSale> 
       `${fresh.length} not known here, ${elsewhere.length} known elsewhere; ${left.length} have left it` +
       (doubt ? `; WARNING it lacks too many of the ${waiting.length} known here at once: they stay` : '') +
       (unnumbered.length ? `; without a run number: ${unnumbered.length}` : '') +
-      (cars.length < first.total ? `; not found: ${got.lacks.slice(0, 12).join(' // ')}` : ''),
+      (!got.whole ? `; not found: ${got.lacks.slice(0, 12).join(' // ') || '?'}` : cars.length < first.total ? '; the others have left it meanwhile' : ''),
   );
   return cars;
 }
@@ -1632,7 +1635,7 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
       if (!k || k.listed || changed) return true;
       const l = onList.get(id);
       if (l && l.saleDay !== k.saleDay && newer(k, l)) return true;
-      return now().getTime() - Date.parse(k.readAt) > maxAgeMs;
+      return now().getTime() - Date.parse(k.readAt) > (k.bare ? Math.min(maxAgeMs, soon(id) ? BARE_SOON_MS : BARE_MS) : maxAgeMs);
     })
     .sort(
       ([a, x], [b, y]) =>

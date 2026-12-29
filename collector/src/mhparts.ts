@@ -57,14 +57,14 @@ export function partQuery(p: Part): string {
 
 /**
  * Every car of a sale whose page first shows `first`. `here`: the cars known to be in it, to make parts of a good size from the start; `all`:
- * those known at the house, for the names its filters take. `ask` reads a part, null when its page did not come.
+ * those known at the house, for the names its filters take. `ask` reads a part, or the page itself again, null when it did not come.
  * `whole`: all the cars it can show were found; one that counts none says nothing. `lacks`: in which parts some were not found, and which
  * parts did not come, or came as something else, for the log.
  */
 export async function allCars<T extends { id: number; car: Told }>(
   first: Shown<T>,
   { here, all: house, year }: { here: ({ id: number } & Told)[]; all: Told[]; year: number },
-  ask: (part: Part) => Promise<Shown<T> | null>,
+  ask: (part: Part | null) => Promise<Shown<T> | null>,
   { most = PAGES_MOST, stopping = () => false }: { most?: number; stopping?: () => boolean } = {},
 ): Promise<{ cars: T[]; pages: number; whole: boolean; lacks: string[] }> {
   const cars = new Map<number, T>();
@@ -194,8 +194,13 @@ export async function allCars<T extends { id: number; car: Told }>(
     // By their body, those known in this sale first; then those left, whose body is not said.
     for (const body of namesOf('body', all)) if (!over()) await byYears({ ...all, body }, each);
     const got = over() ? null : await read(all);
-    const undated = [...cars.values()].filter((c) => c.car.year === null).length;
-    sure = !!got && (await missing(all, got.total, got)) && got.total + undated >= first.total;
+    if (got && (await missing(all, got.total, got))) {
+      const reached = got.total + [...cars.values()].filter((c) => c.car.year === null).length;
+      // Fewer than at first: some have left the sale meanwhile, or their year is not said.
+      const now = reached < first.total && !over() ? await ask(null) : first;
+      if (now !== first) pages += 1;
+      sure = !!now && reached >= now.total;
+    }
   }
   return { cars: [...cars.values()], pages, whole: first.total > 0 && (sure || cars.size >= first.total), lacks: [...lacks, ...others] };
 }

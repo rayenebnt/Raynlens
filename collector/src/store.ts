@@ -522,6 +522,8 @@ export interface MhKnown {
   filed: MhCar['filed'] | null;
   /** It stands in Marhaba's yard in Oman (MhCar oman). */
   oman: boolean;
+  /** No photo of it, or no mileage, or no body: Marhaba is still filling in its page. */
+  bare: boolean;
 }
 
 /** A car as Marhaba's lists showed it at their last reading. */
@@ -807,7 +809,8 @@ export function openStore(path: string) {
     saveMhRunList: db.prepare('UPDATE mh_sales SET run_list = ?, run_rows = ?, run_list_currency = ?, run_list_at = ? WHERE id = ?'),
     mhKnown: db.prepare(
       `SELECT id, lastmod, read_at, sale_id, sale_day, json_extract(car, '$.saleTime') AS sale_time, sold, gone_at, json_extract(car, '$.listed') AS listed,
-        json_extract(car, '$.again') AS again, json_extract(car, '$.filed.by') AS filed_by, json_extract(car, '$.filed.at') AS filed_at, oman FROM mh_cars`,
+        json_extract(car, '$.again') AS again, json_extract(car, '$.filed.by') AS filed_by, json_extract(car, '$.filed.at') AS filed_at, oman,
+        json_extract(car, '$.photos[0]') IS NULL OR json_extract(car, '$.odometer') IS NULL OR json_extract(car, '$.body') IS NULL AS bare FROM mh_cars`,
     ),
     saveMhOman: db.prepare('UPDATE mh_cars SET oman = ?1 WHERE id = ?2 AND oman IS NOT ?1'),
     mhInOman: db.prepare('SELECT 1 FROM mh_cars WHERE id = ? AND oman = 1'),
@@ -1484,6 +1487,7 @@ export function openStore(path: string) {
         filed_by: 'lists' | 'room' | null;
         oman: number | null;
         filed_at: string | null;
+        bare: number;
       }[];
       return new Map(
         rows.map((r) => [
@@ -1500,6 +1504,7 @@ export function openStore(path: string) {
             again: r.again === 1,
             filed: r.filed_by && r.filed_at ? { by: r.filed_by, at: r.filed_at } : null,
             oman: r.oman === 1,
+            bare: r.bare === 1,
           },
         ]),
       );
