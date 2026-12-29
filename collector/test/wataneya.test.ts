@@ -539,6 +539,8 @@ test('a vehicle as the site shows it: its highest bid, its fees, deposit, yard a
   }
   assert.equal(awLotView({ ...car, data: { ...data, buyerFee: 200 } }, index, undefined, now), null, 'a motorbike, by its fee');
   assert.equal(awLotView({ ...car, data: { ...data, buyerFee: 1000 } }, index, undefined, now), null, 'a bus or a truck, by its fee');
+  assert.equal(awLotView({ ...car, data: { ...data, buyerFee: 1000, body: 'SUV' } }, index, undefined, now)?.body, 'SUV', 'not when its body is that of a car');
+  assert.equal(awLotView({ ...car, data: { ...data, buyerFee: 1000, body: 'Pick Up' } }, index, undefined, now), null, 'some small trucks are said to be pick-ups');
   assert.equal(isCar({ body: null, title: '2018 Toyota Hiace', make: 'Toyota', model: 'Hiace' }), true, 'a van stays');
 
   // Kept 30 days after the close, then no longer; the closing times to come, with their cars.

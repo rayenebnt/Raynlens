@@ -264,9 +264,12 @@ export function readData(answer: unknown): AwData | null {
 const lightFee = (fee: number | null) => fee === null || (fee > 200 && fee < 1000);
 /** "Light" is Al Wataneya's class of the vehicle (light, heavy), not its body. */
 export const awBody = (body: string | null) => (body && !/^light$/i.test(body) ? body : null);
+/** The bodies that only a car has: its fee may be that of a bus by mistake. */
+const CAR_BODY = /^(?:suv|sedan|saloon|hatch ?back|coupe|crossover|convertible|(?:station )?wagon)$/i;
 /** Of Al Wataneya's vehicles, the cars, the only ones the site shows: no motorbike, bus, truck or tanker, by its names, body or fee. */
 export const isAwCar = (l: Pick<AwListed, 'make' | 'model'>, d: Pick<AwData, 'body' | 'buyerFee'> | null) =>
-  isCar({ body: awBody(d?.body ?? null), title: [l.make, l.model].filter(Boolean).join(' '), make: l.make, model: l.model }) && lightFee(d?.buyerFee ?? null);
+  isCar({ body: awBody(d?.body ?? null), title: [l.make, l.model].filter(Boolean).join(' '), make: l.make, model: l.model }) &&
+  (lightFee(d?.buyerFee ?? null) || CAR_BODY.test(d?.body?.trim() ?? ''));
 
 // ---------------------------------------------------------------- the reading
 
