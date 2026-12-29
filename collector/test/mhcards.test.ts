@@ -11,11 +11,19 @@ const { openStore } = await import('../src/store.ts');
 
 const B = 'https://marhabaauctions.com';
 const JOIN = `${B}/auctions/live/join`;
+const CALENDAR = `${B}/auctions/calendar`;
 const data = (text: string) => `<script>self.__next_f.push([1,${JSON.stringify(text)}])</script>`;
 /** A sale on that page, and its own page. */
 const card = (id: number, day: string) => `<div><b>80</b> Vehicles<p>${day}</p><p>05:00 PM - 11:00 PM (UAE)</p><address>12 Some Road, Some Area, Dubai, UAE</address><a href="/auctions/live/${id}">View Vehicles</a></div>`;
 const cards = (...all: string[]) => `<html><body><h2>Live Auctions</h2><p>No live auction is running at the moment.</p>${all.join('')}</body></html>`;
 const salePage = (day: string) => `<html><body><span>${day}</span><span>05:00 PM - 11:00 PM (UAE)</span>${data('6:["$","div",null,{"totalCount":80,"initialData":[]}]')}</body></html>`;
+
+/** A sale of its calendar, in the data of that page. */
+const dated = (new_index: number | null, day: string, hour: string, over: object = {}) => ({
+  new_index, country: 'UAE', auctioneer: 'SECRET-NAME', auction_date: day, auction_time: hour, auction_end_date: day, auction_end_time: '23:00',
+  location_id: '34 Other Street, Some Area, Sharjah, UAE', totalvehicles: 90, show_in_list: true, status: 1, ...over,
+});
+const calendar = (...all: object[]) => `<html><body><h1>Auction Calendar</h1>${data(`7:["$","$L2a",null,{"initialAuctions":${JSON.stringify(all)},"initialRegion":"uae"}]`)}</body></html>`;
 
 test('the page that announces the sales is read every ten minutes, whatever the hour: a sale added, or put on another day, has Marhaba read at once', async () => {
   const pages: Record<string, string> = {
@@ -131,6 +139,94 @@ test('a sale that page does not announce any more leaves the site, whatever its 
       'marhaba: sale 1875 is off: its join page does not announce it any more, and its room has not opened',
       'marhaba: sale 1875 is on after all: its room is open',
     ]);
+  } finally {
+    store.close();
+  }
+});
+
+test('its calendar is read too: a sale it adds or puts back by half an hour is seen, and one that page loses stays while the calendar has it', async () => {
+  const pages: Record<string, string> = {
+    [`${B}/sitemap.xml`]: `<sitemapindex><sitemap><loc>${B}/sitemap-auctions.xml</loc></sitemap><sitemap><loc>${B}/sitemap-vehicles-1.xml</loc></sitemap></sitemapindex>`,
+    [`${B}/sitemap-auctions.xml`]: `<urlset><url><loc>${B}/auctions/live/1901</loc></url></urlset>`,
+    [`${B}/sitemap-vehicles-1.xml`]: '<urlset></urlset>',
+    [`${B}/auctions/live/1901`]: salePage('Mon, 21 Dec 2026'),
+    [`${B}/vehicles`]: `<html><body>${data('5:["$","div",null,{"vehicles":[]}]')}</body></html>`,
+    [JOIN]: cards(card(1901, 'Mon, 21 Dec 2026')),
+    [CALENDAR]: calendar(dated(1901, '2026-12-21', '17:00')),
+  };
+  const store = openStore(':memory:');
+  const log: string[] = [];
+  let asked: string[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    asked.push(String(input).slice(B.length));
+    const page = pages[String(input)];
+    return new Response(page ?? 'not found', { status: page === undefined ? 404 : 200 });
+  }) as typeof fetch;
+  const engine = createEngine(store, {}, (m) => log.push(m));
+  /** Both pages, read at that time, and all that this makes it read; the calendar first unless told otherwise. */
+  const read = async (time: string, ...what: (() => unknown)[]) => {
+    mock.timers.setTime(at(time));
+    asked = [];
+    for (const one of what.length ? what : [engine.marhabaCalendar, engine.marhabaCards]) {
+      one();
+      for (let n = -1; n !== asked.length; await new Promise((r) => setTimeout(r, 40))) n = asked.length;
+    }
+    return store.mhSales().filter((s) => !s.off).map((s) => `${s.id} ${s.startsAt?.slice(5, 16) ?? '?'}`);
+  };
+  try {
+    assert.deepEqual(await read('15:00', () => engine.pullMarhaba()), ['1901 12-21T13:00']);
+    await read('15:10');
+    assert.deepEqual(asked, ['/auctions/calendar', '/auctions/live/join'], 'nothing new');
+    await read('15:19', engine.marhabaCalendar);
+    assert.equal(asked.length, 0, 'read nine minutes ago');
+
+    // Put back by half an hour: its own page still gives the first one, and the page that announces the sales has lost it.
+    pages[JOIN] = cards();
+    pages[CALENDAR] = calendar(dated(1901, '2026-12-21', '17:30'));
+    assert.deepEqual(await read('15:20', engine.marhabaCalendar), ['1901 12-21T13:30']);
+    assert.ok(asked.includes('/auctions/live/1901') && asked.includes('/vehicles'), 'Marhaba is read again');
+    assert.deepEqual(await read('15:31'), ['1901 12-21T13:30']);
+    assert.deepEqual(asked, ['/auctions/calendar', '/auctions/live/join'], 'known now');
+    // What the other page still says of it does not count against the calendar's word.
+    pages[JOIN] = cards(card(1901, 'Mon, 21 Dec 2026'));
+    assert.deepEqual(await read('15:42'), ['1901 12-21T13:30']);
+    assert.deepEqual(asked, ['/auctions/calendar', '/auctions/live/join']);
+
+    // One it has before anything else says it. Those held in Oman, not shown, or without a number, are no sales of the site.
+    pages[`${B}/auctions/live/1902`] = '<html><body>Auction</body></html>';
+    pages[CALENDAR] = calendar(
+      dated(1876, '2026-12-19', '17:00', { country: 'Oman' }), dated(1877, '2026-12-19', '18:00', { show_in_list: false }), dated(null, '2026-12-20', '17:00'),
+      dated(1901, '2026-12-21', '17:30'), dated(1902, '2026-12-22', '18:45'),
+    );
+    assert.deepEqual(await read('15:53'), ['1901 12-21T13:30', '1902 12-22T14:45']);
+    assert.deepEqual(store.mhSales().map((s) => [s.id, s.total, s.branch]), [[1901, 80, '12 Some Road, Some Area, Dubai, UAE'], [1902, 90, '34 Other Street, Some Area, Sharjah, UAE']]);
+
+    // The other page announces the later one alone, reading after reading: the first one is still in the calendar.
+    pages[JOIN] = cards(card(1902, 'Tue, 22 Dec 2026'));
+    for (const time of ['16:04', '16:15', '16:26', '16:37']) assert.deepEqual(await read(time), ['1901 12-21T13:30', '1902 12-22T14:45'], time);
+    // Neither has the later one any more, nor announces another one after it; the calendar has the other sales of that month.
+    pages[JOIN] = cards();
+    pages[CALENDAR] = calendar(dated(1901, '2026-12-21', '17:30'));
+    assert.deepEqual(await read('16:48'), ['1901 12-21T13:30', '1902 12-22T14:45']);
+    assert.deepEqual(await read('16:59'), ['1901 12-21T13:30', '1902 12-22T14:45']);
+    assert.deepEqual(await read('17:10'), ['1901 12-21T13:30'], 'taken off');
+    // A calendar that comes empty, or that is another page, says nothing.
+    pages[CALENDAR] = calendar();
+    for (const time of ['17:21', '17:32', '17:43', '17:54']) assert.deepEqual(await read(time), ['1901 12-21T13:30'], time);
+    pages[CALENDAR] = '<html><body>Something else</body></html>';
+    for (const time of ['18:05', '18:16', '18:27', '18:38']) assert.deepEqual(await read(time), ['1901 12-21T13:30'], time);
+    assert.deepEqual(log.filter((m) => /sale 190\d (?:is|begins)/.test(m) && !m.includes('WARNING')), [
+      'marhaba: sale 1901 is on 2026-12-21 (13:00 UTC, 80 cars)',
+      'marhaba: sale 1901 is not as Raynlens knows it: Marhaba is read again',
+      'marhaba: sale 1901 begins at 13:30 UTC, no more at 13:00',
+      'marhaba: sale 1902 is not as Raynlens knows it: Marhaba is read again',
+      'marhaba: sale 1902 is on 2026-12-22 (14:45 UTC, 90 cars)',
+      'marhaba: sale 1902 is off: neither its join page nor its calendar announces it any more, and its room has not opened',
+    ]);
+    assert.ok(log.includes('marhaba: its calendar shows 1 sale, from 2026-12-21 to 2026-12-21; around now: sale 1901 on 2026-12-21T13:00 (90 cars)'));
+    assert.ok(log.some((m) => m.includes('5 sales, from 2026-12-19 to 2026-12-22; around now: sale 1876 on 2026-12-19T13:00 (90 cars), in Oman; sale 1877 on 2026-12-19T14:00 (90 cars), not shown; one without a number on 2026-12-20T13:00 (90 cars); sale 1901')));
+    assert.equal(log.filter((m) => m.startsWith('marhaba: its calendar')).length, 6, 'said when it changes');
+    assert.ok(!log.join().includes('SECRET'));
   } finally {
     store.close();
   }

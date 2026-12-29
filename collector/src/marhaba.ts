@@ -427,7 +427,7 @@ export function readCalendar(html: string): MhOnCalendar[] | null {
       id: id && Number.isInteger(id) && id > 0 ? id : null,
       startsAt,
       endsAt: startsAt && endsAt && endsAt > startsAt ? endsAt : null,
-      place: str(a.location_id)?.slice(0, 80) ?? null,
+      place: PLACE.test(str(a.location_id) ?? '') ? str(a.location_id)!.slice(0, 80) : null,
       total: num(a.totalvehicles) || null,
       abroad: !!country && !/^(?:u\.?a\.?e\.?|ae|united arab emirates)$/i.test(country),
       note: [a.show_in_list === false && 'not shown', num(a.status) !== 1 && `status ${num(a.status)}`, country && !/^uae$/i.test(country) && `in ${country.slice(0, 20)}`].filter(Boolean).join(', '),
@@ -435,9 +435,15 @@ export function readCalendar(html: string): MhOnCalendar[] | null {
   });
 }
 
-/** What of a calendar counts as announced: the sales of the UAE it shows, with their number, their day and their hour. */
-export const calendarCards = (all: MhOnCalendar[]): MhCard[] =>
-  all.flatMap(({ id, abroad, note, ...c }) => (id !== null && !abroad && c.startsAt && !note.includes('not shown') ? [{ id, ...c }] : []));
+/** What of a calendar counts as announced at `at` (ms): the sales of the UAE it shows, with their number, still to begin. */
+export const calendarCards = (all: MhOnCalendar[], at: number): MhCard[] =>
+  all.flatMap(({ id, abroad, note, ...c }) => (id !== null && !abroad && !note.includes('not shown') && c.startsAt && Date.parse(c.startsAt) > at ? [{ id, ...c }] : []));
+
+/** Whether a calendar has sales of the month of that day (UTC): it then says, too, which ones it lacks. */
+export const calendarHas = (all: MhOnCalendar[], day: string): boolean => {
+  const month = (utc: string) => dubaiDay(new Date(utc)).slice(0, 7);
+  return all.some((s) => s.startsAt !== null && month(s.startsAt) === month(day));
+};
 
 /** A sale as the calendar puts it on its own day, when that is still to come: a sale's own page may keep the hour it was first given. */
 export function asCalendar(sale: MhSale, card: MhCard | undefined, at: number): MhSale {
@@ -474,7 +480,7 @@ const OWN_MOST = 100_000_000;
 /** The number such a sale is kept under: its own, then its day. */
 const heldAs = (id: number, day: string): number => Number(`${id}${day.replaceAll('-', '')}`);
 
-/** Keeps a sale as read at `at`. True when that is news: one that was not known, or that is on another day. */
+/** Keeps a sale as read at `at`. True when that is news: one that was not known, or that is on another day or at another hour. */
 function keepSale(store: Store, sale: MhSale, before: MhSaleKept | undefined, at: string, say: (msg: string) => void): boolean {
   const [was, is] = [dayOf(before), dayOf(sale)];
   const news = is !== null && was !== is;
@@ -484,7 +490,9 @@ function keepSale(store: Store, sale: MhSale, before: MhSaleKept | undefined, at
   // It was off: it is held on that day.
   if (news && before?.off) store.saveMhOff(sale.id, null);
   if (news) say(`marhaba: sale ${sale.id} is on ${is} (${sale.startsAt!.slice(11, 16)} UTC, ${sale.total ?? '?'} cars)${was === null ? '' : `, no more on ${was}, ${held ? 'when it was held' : 'when it was not held'}`}`);
-  return news;
+  const later = !news && is !== null && before!.startsAt !== sale.startsAt;
+  if (later) say(`marhaba: sale ${sale.id} begins at ${sale.startsAt!.slice(11, 16)} UTC, no more at ${before!.startsAt!.slice(11, 16)}`);
+  return news || later;
 }
 
 /** What is said of a sale whose page does not exist, or not any more. */
@@ -1072,7 +1080,7 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
   });
   const saleOf = (id: number) => store.mhSales().find((s) => s.id === id);
   const salesRead = new Set<number>();
-  /** Keeps a sale as read now. The site hears at once of those that are new, or on another day (moved). */
+  /** Keeps a sale as read now. The site hears at once of those that are new, or at another time (moved). */
   const keep = (sale: MhSale) => {
     if (keepSale(store, sale, saleOf(sale.id), iso(), say)) res.moved += 1;
     const begins = sale.startsAt ? Date.parse(sale.startsAt) : null;

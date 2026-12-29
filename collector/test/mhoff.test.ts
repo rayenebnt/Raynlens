@@ -17,10 +17,10 @@ const ANNOUNCED: CardsSeen = { announced: [1874, 1875], left: {} };
 function offAt(
   from: number,
   cards: MhCard[],
-  { every = 10, went = false, noPage = false, sale = FRIDAY as object, seen = ANNOUNCED }: { every?: number; went?: boolean; noPage?: boolean; sale?: object; seen?: CardsSeen } = {},
+  { every = 10, went = false, noPage = false, told = false, sale = FRIDAY as object, seen = ANNOUNCED }: { every?: number; went?: boolean; noPage?: boolean; told?: boolean; sale?: object; seen?: CardsSeen } = {},
 ): string | null {
   for (let t = from; t <= from + 4 * 3_600_000; t += every * 60_000) {
-    const is = leftOut([{ ...FRIDAY, ...sale }, SATURDAY], cards, seen, { went: (id) => went && id === 1874, noPage: (id) => noPage && id === 1874 }, t);
+    const is = leftOut([{ ...FRIDAY, ...sale }, SATURDAY], cards, seen, { went: (id) => went && id === 1874, noPage: (id) => noPage && id === 1874, told: (day) => told && day === FRIDAY.startsAt }, t);
     assert.ok(!is.off.includes(1875), 'the other one stays');
     // As it is kept between two readings.
     seen = JSON.parse(JSON.stringify(is.seen)) as CardsSeen;
@@ -42,6 +42,10 @@ test('a sale to come the page does not announce any more, while it announces a l
   assert.equal(offAt(at('09:00'), [card(1876, iso('12:00'))]), null);
   assert.equal(offAt(at('09:00'), []), null);
   assert.equal(offAt(at('09:00'), [], { noPage: true, seen: NOTHING_SEEN }), '09:20', 'its own page is gone too');
+  // The calendar, which has the sales of that month, lacks it as well.
+  assert.equal(offAt(at('09:00'), [], { told: true }), '09:20');
+  assert.equal(offAt(at('09:00'), [], { told: true, seen: NOTHING_SEEN }), null, 'never announced');
+  assert.equal(offAt(at('09:00'), [], { told: true, went: true }), null);
 });
 
 test('around its hour nothing is told of a sale the page leaves out; it is off once a late room would have opened, unless something was seen of it', () => {

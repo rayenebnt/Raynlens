@@ -6,7 +6,7 @@ import type { SeenInHall } from '../src/view.ts';
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.MH_GAP_MS = '1';
 process.env.MH_PHOTO_GAP_MS = '1';
-const { asCalendar, besideCard, calendarCards, cardsNew, dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCalendar, readCar, readCards, readList, readSale, readSitemap, stillWaiting, withCard } =
+const { asCalendar, besideCard, calendarCards, calendarHas, cardsNew, dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCalendar, readCar, readCards, readList, readSale, readSitemap, stillWaiting, withCard } =
   await import('../src/marhaba.ts');
 const { openStore } = await import('../src/store.ts');
 
@@ -328,6 +328,27 @@ test('the calendar gives its sales by its data: number, day and hours, place, ho
   assert.ok(!JSON.stringify(all).includes('SECRET'));
   assert.equal(readCalendar('<html><body>Something else</body></html>'), null);
   assert.deepEqual(readCalendar(calendarPage()), []);
+  // What is written there for the place may be a number of its own; another country's letters are not the UAE's.
+  const [one] = readCalendar(calendarPage(onCalendar(1903, '2026-12-24', '17:00', { location_id: 'a1b2'.repeat(6), country: 'Bahrain' })))!;
+  assert.deepEqual([one!.place, one!.abroad, one!.note], [null, true, 'in Bahrain']);
+
+  // It announces the sales of the UAE it shows, with a number, until they begin.
+  const at = (time: string) => Date.parse(`2026-12-${time}:00.000Z`);
+  assert.deepEqual(calendarCards(all!, at('18T09:00')).map((c) => [c.id, c.startsAt, c.total]), [[1901, '2026-12-19T13:30:00.000Z', 120], [1902, '2026-12-20T14:45:00.000Z', 80]]);
+  assert.deepEqual(calendarCards(all!, at('19T13:30')).map((c) => c.id), [1902]);
+  // It says which sales it lacks for the months it has.
+  assert.equal(calendarHas(all!, '2026-12-31T13:00:00.000Z'), true);
+  assert.equal(calendarHas(all!, '2026-12-31T20:30:00.000Z'), false, 'January in Dubai');
+  assert.equal(calendarHas([], '2026-12-31T13:00:00.000Z'), false);
+
+  // The hour it gives, on the same day, is the sale's until it begins.
+  const sale = { id: 1901, startsAt: '2026-12-19T13:00:00.000Z', endsAt: null, branch: 'Example Branch', total: null, runs: {} };
+  const [card] = calendarCards(all!, at('18T09:00'));
+  assert.deepEqual(asCalendar(sale, card, at('19T13:10')), { ...sale, startsAt: '2026-12-19T13:30:00.000Z', endsAt: '2026-12-19T19:30:00.000Z', total: 120 });
+  assert.equal(asCalendar(sale, card, at('19T13:30')), sale, 'it has begun');
+  assert.equal(asCalendar(sale, undefined, at('18T09:00')), sale);
+  const other = { ...sale, startsAt: '2026-12-21T13:00:00.000Z' };
+  assert.equal(asCalendar(other, card, at('18T09:00')), other, 'on another day');
 });
 
 test('a reading during a sale does not change the sale', async () => {

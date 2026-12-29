@@ -14,6 +14,8 @@ import type { Live } from './live.ts';
 import { getText } from './http.ts';
 import {
   besideCard,
+  calendarCards,
+  calendarHas,
   cardsNew,
   dubaiDay,
   listsDue,
@@ -29,7 +31,7 @@ import {
 } from './marhaba.ts';
 import { leftOut, NOTHING_SEEN, type CardsSeen } from './mhoff.ts';
 import { namesIn, readRooms, sinceNone, type MhRoom } from './mhrooms.ts';
-import type { MhOnCalendar, MhOnPage, MhPull } from './marhaba.ts';
+import type { MhCard, MhOnCalendar, MhOnPage, MhPull } from './marhaba.ts';
 import { turnsDue } from './mhturns.ts';
 import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
 import type { BidUpdate } from './normalize.ts';
@@ -111,6 +113,8 @@ const MH_ROOMS_LOOK_MS = 20_000;
 const MH_ALL_ROOMS_MS = 60_000;
 /** That page announces the sales to come: it is read this often at least, day and night, for one that is added, or put on another day. */
 const MH_CARDS_MS = 10 * 60_000;
+/** What its calendar showed counts for this long after it was read. */
+const MH_CALENDAR_MS = 25 * 60_000;
 /** The same news of a sale makes Marhaba read again this often at most: its own page may never say it. */
 const MH_NEWS_MS = 2 * 3_600_000;
 /** Where the sales that page announced and those it leaves out are kept, for the next start (mhoff.ts). */
@@ -445,13 +449,13 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       const t0 = Date.now();
       mhBeganAt = t0;
       try {
-        const res = await readMarhaba(store, { say, limit, lists, listsOnly, sales, stopping: () => stopping, onFiled: () => tell(hooks.marhaba), onTurns: mhTurned, where: mhWhere, told: mhTold });
+        const res = await readMarhaba(store, { say, limit, lists, listsOnly, sales, calendar: onCalendar(), stopping: () => stopping, onFiled: () => tell(hooks.marhaba), onTurns: mhTurned, where: mhWhere, told: mhTold });
         if (listsOnly) return res;
         const at = nowIso();
         store.logMhPull(at, res, Date.now() - t0);
         lastMhAt = at;
         say(
-          `marhaba: ${res.sales} sales${res.moved ? `, ${res.moved} new or on another day` : ''} · ${res.listed} car pages listed · ${res.read} read · ${res.added} new · ${res.changed} changed · ` +
+          `marhaba: ${res.sales} sales${res.moved ? `, ${res.moved} new or at another time` : ''} · ${res.listed} car pages listed · ${res.read} read · ${res.added} new · ${res.changed} changed · ` +
             `${res.gone} gone · ${res.upcoming} cars to come` +
             (res.listPages ? ` · lists: ${res.listPages} pages, ${res.listCars} cars, ${res.listLeft} left them` : '') +
             (res.filed ? ` · ${res.filed} put in their sale by the lists` : '') +
@@ -520,12 +524,30 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     tell(hooks.marhaba);
   }
 
-  /** The sales to come that Marhaba's join page announces (marhaba.ts readCards), and those it leaves out (mhoff.ts). One that is new, or on
-   *  another day than the one known, has all its pages read at once, its lists too: they tell which cars it sells. */
+  /** The sales to come that Marhaba's calendar announces, while it was read not long ago. */
+  const onCalendar = (): MhCard[] => (mhCalendar && Date.now() - mhCalendar.at <= MH_CALENDAR_MS ? calendarCards(mhCalendar.sales, Date.now()) : []);
+
+  /** Of the sales to come Marhaba announces, one that is new, or at another time than the one known, has all its pages read at once, its lists
+   *  too: they tell which cars it sells. */
+  function announced(cards: MhCard[]): void {
+    // A reading that began before this page was read may miss it: said again by the next one.
+    if (mhTask || !cards.length) return;
+    const now = Date.now();
+    const news = cardsNew(cards, store.mhSales(), now).filter((c) => now - (mhNewsAt.get(`${c.id} ${c.startsAt}`) ?? 0) >= MH_NEWS_MS);
+    if (!news.length) return;
+    for (const c of news) mhNewsAt.set(`${c.id} ${c.startsAt}`, now);
+    say(`marhaba: sale ${news.map((c) => c.id).join(', ')} is not as Raynlens knows it: Marhaba is read again`);
+    void pullMarhaba({ lists: true, sales: news.map((c) => c.id) });
+  }
+
+  /** The sales to come that Marhaba's join page announces (marhaba.ts readCards), and those that neither it nor the calendar does (mhoff.ts). */
   function cardsSeen(html: string): void {
     mhCardsAt = Date.now();
+    const calendar = onCalendar();
     const cards = readCards(html);
-    for (const c of cards) mhOff(c.id, null, 'its join page announces it');
+    /** Of both; the calendar's word for the one they both have: it is the first to say that a sale is put back. */
+    const all = [...calendar, ...cards.filter((c) => !calendar.some((x) => x.id === c.id))];
+    for (const c of all) mhOff(c.id, null, `its ${calendar.includes(c) ? 'calendar' : 'join page'} announces it`);
     const rooms = readRooms(html);
     /** A page we know, with no room open: what it does not announce is not to come. */
     const none = !!rooms && !rooms.to && !rooms.open.length;
@@ -536,10 +558,11 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         const startsAt = sales.find((s) => s.id === id)?.startsAt;
         return (!!startsAt && store.mhWent(id, dubaiDay(new Date(startsAt)))) || !!turns.get(id)?.waiting.length;
       };
-      const { seen, off } = leftOut(sales, cards, mhCards, { went, noPage: (id) => mhTold.get(id) === NO_PAGE }, Date.now());
+      const fresh = mhCalendar && Date.now() - mhCalendar.at <= MH_CALENDAR_MS ? mhCalendar.sales : [];
+      const { seen, off } = leftOut(sales, all, mhCards, { went, noPage: (id) => mhTold.get(id) === NO_PAGE, told: (day) => calendarHas(fresh, day) }, Date.now());
       mhCards = seen;
       store.setMeta(MH_CARDS, JSON.stringify(seen));
-      for (const id of off) mhOff(id, nowIso(), 'its join page does not announce it any more, and its room has not opened');
+      for (const id of off) mhOff(id, nowIso(), `${fresh.length ? 'neither its join page nor its calendar announces it' : 'its join page does not announce it'} any more, and its room has not opened`);
     }
     const says = cards.map((c) => `sale ${c.id} on ${c.startsAt?.slice(0, 16) ?? 'a day it does not say'}`).join('; ') || 'none';
     if (says !== mhCardsSaid && (cards.length || none)) {
@@ -551,14 +574,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         say(`marhaba: that page says: ${sinceNone(html)}`);
       }
     }
-    // A reading that began before this page was read may miss it: said again by the next one.
-    if (mhTask || !cards.length) return;
-    const now = Date.now();
-    const news = cardsNew(cards, store.mhSales(), now).filter((c) => now - (mhNewsAt.get(`${c.id} ${c.startsAt}`) ?? 0) >= MH_NEWS_MS);
-    if (!news.length) return;
-    for (const c of news) mhNewsAt.set(`${c.id} ${c.startsAt}`, now);
-    say(`marhaba: sale ${news.map((c) => c.id).join(', ')} is not as Raynlens knows it: Marhaba is read again`);
-    void pullMarhaba({ lists: true, sales: news.map((c) => c.id) });
+    announced(all);
   }
 
   /** Reads Marhaba's calendar, every ten minutes at most. */
@@ -574,10 +590,11 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         const near = (sales ?? []).filter((s) => s.startsAt && Math.abs(Date.parse(s.startsAt) - now) < 8 * 86_400_000).sort((a, b) => a.startsAt!.localeCompare(b.startsAt!));
         const days = (sales ?? []).flatMap((s) => (s.startsAt ? [s.startsAt.slice(0, 10)] : [])).sort();
         const says = sales
-          ? `${sales.length} sales, ${days[0] ?? 'no day'} to ${days.at(-1) ?? 'no day'}; around now: ${near.map((s) => `${s.id ? `sale ${s.id}` : 'one without a number'} on ${s.startsAt!.slice(0, 16)}${s.total ? ` (${s.total} cars)` : ''}${s.note ? `, ${s.note}` : ''}`).join('; ') || 'none'}`
-          : `is not one we know: ${namesIn(html)}`;
-        if (says !== mhCalendarSaid) say(`marhaba: its calendar: ${says.slice(0, 2500)}`);
+          ? `shows ${sales.length} sale${sales.length === 1 ? '' : 's'}${days.length ? `, from ${days[0]} to ${days.at(-1)}` : ''}; around now: ${near.map((s) => `${s.id ? `sale ${s.id}` : 'one without a number'} on ${s.startsAt!.slice(0, 16)}${s.total ? ` (${s.total} cars)` : ''}${s.note ? `, ${s.note}` : ''}`).join('; ') || 'none'}`
+          : `is not a page we know: ${namesIn(html)}`;
+        if (says !== mhCalendarSaid) say(`marhaba: its calendar ${says.slice(0, 2500)}`);
         mhCalendarSaid = says;
+        announced(onCalendar());
       } catch (err) {
         mhFailed(err);
       } finally {
@@ -952,6 +969,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     pullMarhaba,
     marhabaAround,
     marhabaCards,
+    marhabaCalendar,
     marhabaRooms,
     marhabaLists,
     marhabaSeen,
