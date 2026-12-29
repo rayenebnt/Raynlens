@@ -629,7 +629,7 @@ export function carFrom(l: LightLot, sheets: PhotoSheets): Car {
     forecast: r.forecast ?? null,
     conf: null,
     valueNotes: r.notes,
-    none: unpriced && r.value !== null ? (tender ? 'no_bid' : 'no_price') : (r.none ?? 'not_enough'),
+    none: unpriced && r.value !== null ? (tender ? 'no_bid' : 'no_price') : r.outbid ? 'outbid' : (r.none ?? 'not_enough'),
     costs: 0,
     profit: null,
     margin: null,

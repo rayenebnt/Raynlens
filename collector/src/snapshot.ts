@@ -23,8 +23,8 @@ import type { LotRow } from './store.ts';
 import { lastFollowedSale, tapeOf } from './tape.ts';
 import type { SaleTape } from './tape.ts';
 import {
-  aqSalesOf, aqShownLots, awShownLots, cpSalesOf, cpShownLots, detailOf, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, lotView, mhShownLots, plSalesOf, plShownLots, repairBookOf,
-  repairPricesOf, tenderSalesOf, withDamage,
+  aqSalesOf, aqShownLots, awShownLots, cpSalesOf, cpShownLots, detailOf, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, heard, lotView, mhShownLots, plSalesOf, plShownLots,
+  repairBookOf, repairPricesOf, tenderSalesOf, withDamage,
 } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
 
@@ -158,7 +158,7 @@ async function photos(jobs: PhotoJob[]): Promise<{ spots: Map<string, PhotoSpot>
 const recentIndex = recentOf(store, new Date(now), listings);
 // The server gives the cars that went through an auction when a page asks for them; a data file has them all.
 const base: Omit<SnapshotLot, 'photo'>[] = [...viewed, ...mhViewed, ...awViewed, ...aqViewed, ...cpViewed, ...gcViewed, ...plViewed].map((x) =>
-  withPast(withRecent(x.view, recentIndex), recentIndex, 'row' in x ? x.row.image : null, new Date(now)),
+  withPast(withRecent(heard(x.view), recentIndex), recentIndex, 'row' in x ? x.row.image : null, new Date(now)),
 );
 const cache = join(dirname(config.dbPath), 'photos');
 mkdirSync(cache, { recursive: true });
@@ -285,7 +285,7 @@ for (const [house, list] of [
     `snapshot: ${house} ${list.length} lots · ${valued.length} with a resale value ` +
       `(${valued.filter((l) => l.resale.conf === 'high').length} high, ${valued.filter((l) => l.resale.conf === 'medium').length} medium, ` +
       `${valued.filter((l) => l.resale.conf === 'low').length} low, of which ${valued.filter((l) => l.resale.forecast).length} forecasts) · ` +
-      `no value: ${why('unknown_car')} car unknown, ${why('not_comparable')} not comparable, ${why('odd_km')} hardly driven, ${why('not_enough')} no car of the model for sale`,
+      `no value: ${why('unknown_car')} car unknown, ${why('not_comparable')} not comparable, ${why('odd_km')} hardly driven, ${why('not_enough')} no car of the model close enough for sale`,
   );
 }
 const { totals } = recentIndex;

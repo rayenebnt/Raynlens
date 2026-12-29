@@ -2,7 +2,7 @@
 // `npm run snapshot` writes these for the prototype; the Raynlens server (../server) serves them live.
 import { AQ_HOUR, AQ_LIST, AQ_NAME } from './alqaryah.ts';
 import type { AqCar, AqDay } from './alqaryah.ts';
-import { carKey, notComparable, resaleValue } from './compare.ts';
+import { carKey, notComparable, outbid, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
 import { CP_NAME, CP_PARTS, cpFeesOf, cpNameOf, cpOverAt, cpPageOf, cpSaleId, isTotalled } from './copart.ts';
 import type { CpCar } from './copart.ts';
@@ -26,7 +26,7 @@ import { AW_NAME, awBidOf, awBody, awPageOf, isAwCar } from './wataneya.ts';
 import { eaPhotos, mediaOf } from './sheets.ts';
 import type { PhotoSheets, PhotoSpot } from './sheets.ts';
 import type { AqKept, AqRun, AwShownCar, CpKept, GcKept, HallCar, LotRow, MhRun, MhShownCar, PlKept, Store } from './store.ts';
-import { KEPT_MS } from '../../prototype/src/lib/outcome.ts';
+import { isUnbid, KEPT_MS } from '../../prototype/src/lib/outcome.ts';
 
 export { MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver };
 
@@ -472,6 +472,22 @@ export function lotView(l: LotRow, index: ListingIndex, book: RepairBook = NO_BO
     ),
     repairs,
   };
+}
+
+/**
+ * AED: what a lot's buyers offer for it so far, before its sale or in its hall. Null while nobody bid, as far as that is known: its price
+ * is then the one its house starts at, or the one its seller asks.
+ */
+export function offerOf({ house, price, bids, sale, tender }: Pick<SnapshotLot, 'house' | 'price' | 'bids' | 'sale' | 'tender'>): number | null {
+  if (!sale) return tender || bids > 0 ? price : null;
+  const seen = { bid: sale.bid ?? null, start: sale.start, green: sale.green ?? null };
+  return Math.max(sale.prebid ?? 0, isUnbid(house, seen) ? 0 : (seen.bid ?? 0)) || null;
+}
+
+/** A lot's view once its buyers had their say (compare.ts outbid): the same one when they leave its value as it is. */
+export function heard<T extends Pick<SnapshotLot, 'house' | 'price' | 'bids' | 'sale' | 'tender' | 'resale'>>(view: T): T {
+  const resale = outbid(view.resale, offerOf(view));
+  return resale === view.resale ? view : { ...view, resale };
 }
 
 // ---------------------------------------------------------------- Marhaba

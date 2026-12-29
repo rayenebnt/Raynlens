@@ -34,8 +34,8 @@ export const EN_R = {
   'nv.not_comparable': 'Sold for parts, without papers, without an engine or not working: the prices of cars that run do not apply.',
   'nv.odd_km':
     'Its odometer says {km}, for a car of {year}: it is almost new, or the odometer is wrong. No car like it is for sale: no resale value, and no max bid.',
-  'nv.not_enough':
-    'No reliable listing of {name} from {y1} to {y2} on the used-car sites Raynlens follows, and its average price is not known: no resale value, and no max bid.',
+  'nv.not_enough': 'No listing close enough to this car ({name}, {y1} to {y2}) on the used-car sites Raynlens follows, and its average price is not known: no resale value, and no max bid.',
+  'nv.outbid': "Buyers bid more than Raynlens's forecast: the listings it found are too different from this car to give it a value.",
   'nv.next': 'Below: the details, the fees on top of the price and the deposit, from the lot page.',
   'b.compsSrc': 'Asking prices on {sites}: a car often sells for less than its asking price, and a private sale usually goes lower.',
   'b.sites': 'used-car sites in the UAE',

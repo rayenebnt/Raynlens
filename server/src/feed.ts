@@ -19,7 +19,7 @@ import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AwShownCar, GcKept, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpLotView, cpSalesOf, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, lotView, mhShownLots,
+  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpLotView, cpSalesOf, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, heard, lotView, mhShownLots,
   plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots, repairBookOf, repairPricesOf, saleEnded, saleOverAt, saleSeen, tenderSalesOf, withDamage,
 } from '../../collector/src/view.ts';
 import type { RepairBook, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
@@ -97,6 +97,18 @@ export function createFeed(
    *  among which some of those closed came back. */
   const readRecent = (open?: LotRow[]) => recentOf(store, new Date(now()), undefined, open);
   let recent = readRecent();
+  /** A car's view, complete: its buyers heard on its value (view.ts heard), and with its recent sales. */
+  const told = <T extends Omit<SnapshotLot, 'photo'>>(view: T): T => withRecent(heard(view), recent);
+  /**
+   * A car already told once a bid came: the same one, unless that bid goes beyond what the car was said to be worth, by a forecast (view.ts
+   * heard) or by what cars like it reach at auction (recent.ts usualPrice): neither is said any more.
+   */
+  const afterBid = (l: SnapshotLot): SnapshotLot => {
+    if (!l.resale.forecast && !l.recent?.usual) return l;
+    const { recent: _, ...bare } = l;
+    const v: SnapshotLot = told(bare);
+    return v.resale === l.resale && v.recent?.usual?.price === l.recent?.usual?.price ? l : v;
+  };
   // The inspection reports read, and what inspected cars need, for the lots without one.
   const readBook = (before?: RepairBook) => withDamage(repairBookOf(store.reports(), store.reportedLots(), before), store, Date.parse(now()), before);
   let book = readBook();
@@ -130,7 +142,7 @@ export function createFeed(
     const v = lotView(row, index, book);
     if (!v) return null;
     const closed = row.status === 'closed';
-    return { ...withRecent(v, recent), photo: photoOf(row), status: closed ? 'closed' : 'open', ...(closed && recent.again.has(row.id) ? { again: true as const } : {}) };
+    return { ...told(v), photo: photoOf(row), status: closed ? 'closed' : 'open', ...(closed && recent.again.has(row.id) ? { again: true as const } : {}) };
   }
 
   /**
@@ -140,7 +152,7 @@ export function createFeed(
   function mhViews(): SnapshotLot[] {
     const at = Date.parse(now());
     return mhShownLots(store, index, book, at).map(({ car, view }) => ({
-      ...withRecent(view, recent),
+      ...told(view),
       photo: mhPhotoOf(car),
       status: hallStatus(view, at),
     }));
@@ -152,7 +164,7 @@ export function createFeed(
    */
   function awViews(): SnapshotLot[] {
     return awShownLots(store, index, book, Date.parse(now())).map(({ car, view }) => ({
-      ...withRecent(view, recent),
+      ...told(view),
       photo: awPhotoOf(car),
       status: view.status === 'closed' ? ('closed' as const) : ('open' as const),
     }));
@@ -168,7 +180,7 @@ export function createFeed(
   function aqViews(among?: Set<number>): SnapshotLot[] {
     const at = Date.parse(now());
     return aqShownLots(store, index, book, at, among).map(({ car, view }) => ({
-      ...withRecent(view, recent),
+      ...told(view),
       photo: aqPhotoOf(car),
       status: hallStatus(view, at),
     }));
@@ -181,7 +193,7 @@ export function createFeed(
   function cpViews(among?: Set<number>): SnapshotLot[] {
     const at = Date.parse(now());
     return cpShownLots(store, index, book, at, among).map(({ view }) => ({
-      ...withRecent(view, recent),
+      ...told(view),
       photo: cpPhotoOf(view.id),
       status: hallStatus(view, at),
     }));
@@ -194,7 +206,7 @@ export function createFeed(
   function gcViews(): SnapshotLot[] {
     const at = Date.parse(now());
     return gcShownLots(store, index, book, at).map(({ car, view }) => ({
-      ...withRecent(view, recent),
+      ...told(view),
       photo: gcPhotoOf(car),
       status: hallStatus(view, at),
     }));
@@ -206,7 +218,7 @@ export function createFeed(
    */
   function plViews(among?: Set<number>): SnapshotLot[] {
     return plShownLots(store, index, book, Date.parse(now()), lots.values(), among).map(({ view }) => ({
-      ...withRecent(view, recent),
+      ...told(view),
       photo: plPhotoOf(view.id),
       status: view.status === 'closed' ? ('closed' as const) : ('open' as const),
     }));
@@ -340,8 +352,11 @@ export function createFeed(
       const endsAt = b.endsAt ?? lot.endsAt;
       // A bid on a closed lot opens it again, as the store does.
       if (price === lot.price && bids === lot.bids && endsAt === lot.endsAt && lot.status !== 'closed') return;
-      put({ ...lot, price, bids, endsAt, status: 'open' });
-      emit({ type: 'bid', id: b.id, price, bids, endsAt });
+      const next: SnapshotLot = { ...lot, price, bids, endsAt, status: 'open' };
+      const v = afterBid(next);
+      put(v);
+      if (v === next) emit({ type: 'bid', id: b.id, price, bids, endsAt });
+      else emit({ type: 'lots', lots: [v], drop: [] });
     },
 
     /**
@@ -441,10 +456,11 @@ export function createFeed(
         const was = lot?.sale;
         if (was?.id !== c.sale) return [];
         const sale = saleSeen(was, c);
-        const v = gcLinked({ ...lot!, sale });
+        const next = gcLinked({ ...lot!, sale });
+        const v = afterBid(next);
         if (!put(v)) return [];
         const same = (['run', 'given', 'up', 'done', 'green', 'greenBid', 'lane'] as const).every((k) => sale[k] === was[k]);
-        if (!sale.bid || sale.bid === was.bid || !same) return [v];
+        if (!sale.bid || sale.bid === was.bid || !same || v !== next) return [v];
         emit({ type: 'hallbid', id, bid: sale.bid });
         return [];
       });
@@ -497,7 +513,7 @@ export function createFeed(
         // On a page after its last known sale, and the page does not say the next one: on offer, without a date.
         const c = car.sale && aqOverAt(car.sale.at, ends) <= at.getTime() ? { ...car, sale: null } : car;
         const v = aqLotView(c, index, book, at, aqPassesOf(c, runs, inHall));
-        return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
+        return v ? [{ ...told(v), photo: null, status: 'open' as const }] : [];
       });
     },
 
@@ -526,7 +542,7 @@ export function createFeed(
         const c = known.get(plRef(car)) ?? { ...car, bidAt: car.bid === null ? null : at.toISOString() };
         const v = plLotView(c, index, book, at);
         if (!v) return [];
-        const lot: SnapshotLot = { ...withRecent(v, recent), photo: null, status: v.status === 'closed' ? 'closed' : 'open' };
+        const lot: SnapshotLot = { ...told(v), photo: null, status: v.status === 'closed' ? 'closed' : 'open' };
         const same = plAuction(c) ? plOwnLot(c, lots.values()) : null;
         return [same ? plOfOwn(lot, same) : lot];
       });
@@ -553,7 +569,7 @@ export function createFeed(
         // Seen after its last known sale, on a page that does not say the next one: on offer, without a date.
         const c = !cars[i]!.at && !sent[i]!.live && car.at !== null && isOver(car.at) ? { ...car, at: null } : car;
         const v = cpLotView(c, index, book, at, inHall);
-        return v ? [{ ...withRecent(v, recent), photo: null, status: 'open' as const }] : [];
+        return v ? [{ ...told(v), photo: null, status: 'open' as const }] : [];
       });
     },
 

@@ -18,7 +18,8 @@ import type { RepairRisk } from './repairs.ts';
  * Without it either, or for a lot whose mileage is not known, the value is a forecast: the middle of the closest cars of its
  * model for sale, whatever their mileage and up to seven years apart, each brought to the lot's year and mileage, less a
  * margin of prudence (`closest`). Ads of some months ago that ok.com republishes fill in there, their price brought to
- * today's, for a model with too few cars for sale. With none at all, there is no reliable price, and none is given.
+ * today's, for a model with too few cars for sale. With none at all, or one or two that are too far from the lot (FEW), there is
+ * no reliable price, and none is given. Nor is a forecast that the lot's buyers went beyond (`outbid`).
  */
 
 /**
@@ -82,6 +83,15 @@ const AVERAGE_SPREAD = 0.12;
 /** The closest cars a forecast rests on: this many of them, and this many years apart, at most. */
 export const CLOSEST = 4;
 export const CLOSEST_YEARS = 7;
+/**
+ * So many ads or fewer, on their own, say something of a car only when one of them is this close to it, in years and in mileage:
+ * a car built in another decade, or driven twice as far, is not worth what one ad makes of it. Measured on 29 December 2026 on
+ * 7,900 ads, each brought to the car of another one of its model: this close, half of them are within 19 % of what that one asks,
+ * and nine in ten within 53 %; further away, 25 and 69 %, and one in six of those cars asks half as much again, or more.
+ */
+export const FEW = 2;
+export const FEW_YEARS = 4;
+export const FEW_KM = 150_000;
 /** What a forecast takes off the price the closest cars give, by prudence. */
 export const PRUDENCE = 0.1;
 /**
@@ -169,7 +179,8 @@ export type NoValue =
   | 'not_comparable'
   /** It has hardly been driven for its age: almost new, or its meter replaced. No car for sale is like it. */
   | 'odd_km'
-  /** No car of its model for sale within seven years, nor an average price. */
+  /** No car of its model for sale within seven years, or none close enough, nor an average price; or its buyers bid beyond what
+   *  those say of it (ResaleValue.outbid). */
   | 'not_enough';
 
 export type ValueNote =
@@ -236,6 +247,8 @@ export interface ResaleValue {
   conf: Confidence | null;
   /** Why there is no value. */
   none: NoValue | null;
+  /** There was one, a forecast: its buyers bid beyond it. */
+  outbid?: true;
   /** What lowered the confidence or changed the value. */
   notes: ValueNote[];
   /** Every identical car, closest first; for a forecast, the closest cars it rests on. */
@@ -653,7 +666,7 @@ function identical(index: ListingIndex, k: string, own: string | null, year: num
  * A forecast: the closest cars of the model for sale, in years and in mileage (a year and a half weighs as much as 50,000 km),
  * whatever their mileage band, republished ads included, further away (REPUBLISHED); with fewer than two for sale, the average
  * price of the model in the closest year it is known for; and when there is neither, the cars for sale of its series. Null
- * when there is nothing within CLOSEST_YEARS.
+ * when there is nothing within CLOSEST_YEARS, or nothing but one or two ads that are all too far to tell (FEW).
  *
  * Measured on 22 December 2026 on the 3,700 cars for sale, their identical cars put aside: half of them ask a price within
  * 12 % of the middle of these, three in four within 22 %, nine in ten within 34 %, as close as an average price. Eight years
@@ -677,7 +690,8 @@ function closest(index: ListingIndex, k: string, own: string | null, year: numbe
   const average = cars.filter((l) => !republished(l)).length < MIN_IDENTICAL ? averageOf(index, k, year, to.km, factor, CLOSEST_YEARS) : null;
   const ofSeries = !cars.length && !average;
   if (ofSeries) cars = pick((index.series.get(seriesOf(k) ?? '') ?? []).flatMap((x) => index.exact.get(x) ?? []));
-  if (!cars.length && !average) return null;
+  const isNear = (l: { year: number; km: number }) => Math.abs(l.year - year) <= FEW_YEARS && Math.abs(l.km - to.km) <= FEW_KM;
+  if (!average && cars.length <= FEW && !cars.some(isNear)) return null;
   const comps = cars.map((l) => comparable(l, bring(k, priceNow(k, l, now), l, to) * factor, own));
   const old = cars.filter(republished).length;
   return {
@@ -703,8 +717,18 @@ function soldAs(index: ListingIndex, k: string, make: string, model: string): st
   return words.slice(0, n + 1).join(' ');
 }
 
+const empty = (none: NoValue): ResaleValue => ({ value: null, low: null, high: null, count: 0, conf: null, none, notes: [], comps: [] });
+
+/**
+ * A lot's value once its buyers had their say, `offer` being the highest bid on it: a forecast they bid beyond the whole range of
+ * is taken back. They see the car, and it is better than those the forecast rests on: bids stand at about half of a value, and
+ * hardly ever reach it. A value from identical cars, or from the average price of its model, stays: the same car can be bought
+ * for it elsewhere.
+ */
+export const outbid = (r: ResaleValue, offer: number | null): ResaleValue =>
+  r.forecast && r.high !== null && offer !== null && offer > r.high ? { ...empty('not_enough'), outbid: true, ...(r.wants ? { wants: r.wants } : {}) } : r;
+
 export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date()): ResaleValue {
-  const empty = (none: NoValue): ResaleValue => ({ value: null, low: null, high: null, count: 0, conf: null, none, notes: [], comps: [] });
   const k = carKey(lot.make, lot.model, lot.year);
   // A wreck says so even when the site leaves out its make or year.
   if (notComparable(lot)) return empty('not_comparable');

@@ -429,7 +429,7 @@ export interface LotToMatch {
   short?: boolean;
   /** It had an accident, as its page or the list says. */
   accident?: boolean;
-  /** Its price now: its bid, or the price its sale starts at. */
+  /** Its price now: its bid, the one of its hall included, or the price its sale starts at. */
   bid?: number | null;
   /** On Emirates Auction, its picture (pictureOf). */
   pic?: string;
@@ -610,7 +610,7 @@ export function pastSales(lot: LotToMatch, index: RecentIndex, now = new Date())
 }
 
 /** What the recent sales are looked up with for a lot. */
-type Viewed = Pick<SnapshotLot, 'id' | 'house' | 'make' | 'model' | 'year' | 'km' | 'specs' | 'resale'> & Partial<Pick<SnapshotLot, 'flags' | 'repairs' | 'price'>>;
+type Viewed = Pick<SnapshotLot, 'id' | 'house' | 'make' | 'model' | 'year' | 'km' | 'specs' | 'resale'> & Partial<Pick<SnapshotLot, 'flags' | 'repairs' | 'price' | 'sale'>>;
 const toMatch = (view: Viewed): LotToMatch => ({
   ...view,
   // A meter its house says is wrong is no mileage to match on.
@@ -621,7 +621,7 @@ const toMatch = (view: Viewed): LotToMatch => ({
   // known of the cars whose report was read: the others it is compared with have some too.
   short: view.resale.none === 'not_enough' && !view.repairs?.risks.some((k) => k !== 'chassis'),
   accident: view.flags?.includes('accident') ?? false,
-  bid: view.price,
+  bid: Math.max(view.price ?? 0, view.sale?.bid ?? 0) || null,
 });
 
 /** The lot's view with its recent sales, when there are any (snapshot.ts, and the server's feed). */

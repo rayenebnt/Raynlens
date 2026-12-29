@@ -4,6 +4,7 @@ import type { AqCar } from '../../collector/src/alqaryah.ts';
 import { fromDetail, fromListItem } from '../../collector/src/normalize.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import { PL_FEE, type PlCar } from '../../collector/src/plc.ts';
+import type { ResaleListing } from '../../collector/src/resale.ts';
 import { TYPICAL_MIN } from '../../collector/src/repairs.ts';
 import type { AwListed } from '../../collector/src/wataneya.ts';
 import { openStore } from '../../collector/src/store.ts';
@@ -397,6 +398,92 @@ test("an Al Wataneya car's last bid, once read, is its price, and a recent sale 
 });
 
 /** A car of Al Qaryah as its card gives it, which does not say its damage. */
+/** An ad for a 2019 Nissan Patrol: not identical to one of 100,000 km, close enough to it for a forecast. */
+const ad = (id: string, price: number, km = 160_000): ResaleListing => ({
+  source: 'cars24', id, make: 'NISSAN', model: 'PATROL', year: 2019, variant: null, fuel: null, km, price, priceBefore: null, specs: 'gcc', city: 'Dubai',
+  siteStatus: 'AVAILABLE', url: `https://example.com/${id}`, image: null,
+});
+
+test('a forecast that the bids go beyond is taken back at once, whichever way they come; the next reading says the same', () => {
+  const { store, feed, events } = setup();
+  store.applyList(reading(item(1, { Year: 2019, Odometer: 100_000 }), item(2), item(3), item(4), item(5), item(6)), T1);
+  const page: RawDetail = {
+    Data: { Id: 1, Sections: [{ ViewTypeId: 2, OptionGroups: [{ Title: 'Make', Value: 'Nissan' }, { Title: 'Model', Value: 'Patrol' }] }] },
+  };
+  store.saveDetail(1, fromDetail(page), page, T1);
+  store.applyResale('cars24', [ad('a', 40_000), ad('b', 44_000, 161_000)].map((listing) => ({ listing, raw: {} })), T1);
+  feed.refresh(true);
+  const worth = () => feed.snapshot().lots.find((l) => l.id === 1)!.resale;
+  assert.equal(worth().forecast?.cut, 0.1);
+  const top = worth().high!;
+  const bid = (price: number, bids: number) => {
+    const b = { id: 1, price, bids, endsAt: '2026-12-20T14:00:00.000Z', approved: null };
+    store.applyBid(b, T1);
+    feed.bid(b);
+  };
+  events.length = 0;
+  // Up to the top of its range, a bid goes out alone.
+  bid(top, 2);
+  assert.deepEqual([events.map((e) => e.change.type), worth().high], [['bid'], top]);
+  // Beyond it, the car goes out whole, without its value; the bids after that one, alone again.
+  bid(top + 500, 3);
+  const out = events.at(-1)!.change;
+  assert.ok(out.type === 'lots');
+  assert.deepEqual(out.lots.map((l) => [l.id, l.price, l.resale.value, l.resale.none, l.resale.outbid]), [[1, top + 500, null, 'not_enough', true]]);
+  bid(top + 1_000, 4);
+  assert.deepEqual(events.map((e) => e.change.type), ['bid', 'lots', 'bid']);
+  feed.refresh();
+  assert.equal(events.length, 3, 'nothing new in the next reading');
+  assert.equal(worth().outbid, true);
+  store.close();
+});
+
+test('the bids of a hall take back a forecast, and the usual price at auction of a car that has none', () => {
+  const store = openStore(':memory:');
+  let at = '2026-12-23T08:00:00.000Z';
+  store.applyResale('cars24', [ad('a', 40_000), ad('b', 44_000, 161_000)].map((listing) => ({ listing, raw: {} })), at);
+  // Two cars of another model, not for sale anywhere, ended their auction at 10,000 and 12,000.
+  const END = '2026-12-21T13:00:00.000Z';
+  store.saveAwList(
+    [1, 2].map((n) => ({
+      lot: 900_000_000_000 + n, objectId: `00000000-0000-4000-8000-90000000000${n}`, auctionId: `00000000-0000-4000-9000-90000000000${n}`, upcoming: false,
+      title: '2017 Toyota Corolla', make: 'Toyota', model: 'Corolla', year: 2017, km: 140_000 + n * 1_000, yard: 'Mussafah Yard', endsAt: END,
+      startsAt: '2026-12-16T01:41:47.000Z', minBid: null, highBid: 7_000, bids: 0, photo: null,
+    })),
+    T1,
+    true,
+  );
+  [10_000, 12_000].forEach((price, i) => store.saveAwResult(900_000_000_001 + i, END, price, '2026-12-21T13:01:00.000Z', true));
+  const feed = createFeed(store, () => null, () => at);
+  const events: FeedEvent[] = [];
+  feed.subscribe((e) => events.push(e));
+  feed.estimate([aqCard(1, { year: 2019, make: 'NISSAN', model: 'PATROL', odometer: 100_000, unit: 'km' }), aqCard(2, { year: 2017, make: 'TOYOTA', model: 'COROLLA', odometer: 145_000, unit: 'km' })], true);
+  const car = (lot: number) => feed.lot(`aq-${lot}`)!;
+  const top = car(1).resale.high!;
+  assert.deepEqual([!!car(1).resale.forecast, car(2).resale.none, car(2).recent?.usual?.count], [true, 'not_enough', 2]);
+
+  at = '2026-12-23T14:15:00.000Z';
+  const seen = (lot: number, bid: number): void => {
+    const c = { sale: 20261223, car: lot, run: lot, up: '2026-12-23T14:10:00.000Z', done: null, bid, green: null, greenBid: null, lane: null };
+    store.saveHallCars('aq', [c], at);
+    feed.seenInHall('aq', [c]);
+  };
+  events.length = 0;
+  // Coming up on the block changes the car; then its bids go out alone, up to the one that is too much.
+  for (const price of [top - 1_000, top, top + 500, top + 1_000]) seen(1, price);
+  assert.deepEqual(events.map((e) => e.change.type), ['lots', 'hallbid', 'lots', 'hallbid']);
+  assert.deepEqual([car(1).resale.outbid, car(1).resale.value, car(1).sale!.bid], [true, null, top + 1_000]);
+  events.length = 0;
+  // More than twice the lowest of the last bids on cars like it: buyers see a better car in it.
+  for (const price of [18_000, 19_000, 21_000, 22_000]) seen(2, price);
+  assert.deepEqual(events.map((e) => e.change.type), ['lots', 'hallbid', 'lots', 'hallbid']);
+  assert.equal(car(2).recent?.usual, undefined);
+  events.length = 0;
+  feed.refresh();
+  assert.deepEqual(events, [], 'nothing new in the next reading');
+  store.close();
+});
+
 const aqCard = (lot: number, over: Partial<AqCar> = {}): AqCar => ({
   lot, year: 2020, make: 'EXAMPLE', model: 'Car', odometer: 50_000, unit: 'mi', fuel: null, body: null, gearbox: null, color: null, keys: null, damage: null,
   state: [], start: 12_000, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: 'ACA - Ind 2', own: false }, run: null, lane: null, photos: 0, photo: null, url: null, ...over,

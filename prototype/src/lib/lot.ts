@@ -168,11 +168,12 @@ export type Confidence = 'high' | 'medium' | 'low';
  * (IDENTICAL_YEARS), in the same band of mileage (identicalTo); with fewer than two, with the average price of its model
  * and year, when it is known (AverageUsed); else, or without a mileage to trust, it is a forecast from the closest cars of
  * the model for sale (ForecastUsed). odd_km: it has hardly been driven for its age, so that no car for sale is like it.
- * not_enough: not even one car of the model, nor an average price, FORECAST_YEARS around its year. The site's own reasons,
- * for a car whose value waits for a price to judge, and gives the highest bid to make until then: no_price, a car of a live
- * sale with neither a starting price nor an online bid yet; no_bid, an Al Wataneya vehicle with no bid yet.
+ * not_enough: not one car of the model close enough, FORECAST_YEARS around its year at most, nor an average price. The site's own
+ * reasons: outbid, such a car that had a forecast, until its buyers bid beyond it (ResaleValue.outbid); and for a car whose value
+ * waits for a price to judge, and gives the highest bid to make until then: no_price, a car of a live sale with neither a starting
+ * price nor an online bid yet; no_bid, an Al Wataneya vehicle with no bid yet.
  */
-export type NoValue = 'unknown_car' | 'not_comparable' | 'odd_km' | 'not_enough' | 'no_price' | 'no_bid';
+export type NoValue = 'unknown_car' | 'not_comparable' | 'odd_km' | 'not_enough' | 'outbid' | 'no_price' | 'no_bid';
 export type ValueNote = 'imported' | 'condition' | 'few' | 'average' | 'closest' | 'no_km' | 'high_km' | 'flood' | 'no_start' | 'totalled' | 'wreck';
 
 /** Bands of mileage 50,000 km wide, then a single one from 200,000 km (collector/src/compare.ts). */
@@ -276,6 +277,8 @@ export interface ResaleValue {
   count: number;
   conf: Confidence | null;
   none: NoValue | null;
+  /** There was one, a forecast: its buyers bid beyond all its range, and it is no longer given. */
+  outbid?: true;
   notes: ValueNote[];
   comps: Comparable[];
   /** With fewer than two of them: the average price that stands in. */

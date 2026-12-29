@@ -34,7 +34,8 @@ export const FR_R: Record<RKey, string> = {
   'nv.odd_km':
     "Son compteur indique {km}, pour une voiture de {year} : elle est presque neuve, ou son compteur est faux. Rien de comparable n'est en vente : pas de valeur de revente, ni d'enchère max.",
   'nv.not_enough':
-    "Aucune annonce fiable de {name} de {y1} à {y2} sur les sites d'occasion suivis par Raynlens, et son prix moyen n'est pas connu : pas de valeur de revente, ni d'enchère max.",
+    "Aucune annonce assez proche de cette voiture ({name}, de {y1} à {y2}) sur les sites d'occasion suivis par Raynlens, et son prix moyen n'est pas connu : pas de valeur de revente, ni d'enchère max.",
+  'nv.outbid': 'Les acheteurs ont misé plus que la prévision de Raynlens : les annonces trouvées sont trop différentes de cette voiture pour lui donner une valeur.',
   'nv.next': "Ci-dessous : la fiche, les frais en plus du prix et le dépôt, d'après la page du lot.",
   'b.compsSrc':
     'Prix demandés sur {sites} : une voiture se vend souvent moins cher que son prix affiché, et entre particuliers, encore plus bas.',
