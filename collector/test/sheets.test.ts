@@ -182,4 +182,8 @@ test('an Emirates Auction lot shows its first front view, never a photo of its V
   // The page is not read yet: the list's photo.
   assert.deepEqual(eaPhotos(7, at('x'), []), [{ url: at('x'), name: '7.jpg' }]);
   assert.deepEqual(eaPhotos(7, null, []), []);
+  // The front seen from either side comes last, for when neither of the others is there any more.
+  const sides = [{ title: 'Rear View', url: at('rear') }, { title: 'Front Right Angle', url: at('right') }, { title: 'Front Left Angle', url: at('left') }];
+  assert.deepEqual(eaPhotos(7, at('front1'), [...gallery, ...sides]).map((p) => p.url), [at('front1'), at('left'), at('right')]);
+  assert.deepEqual(eaPhotos(7, at('plate'), [...noFront, ...sides]).map((p) => p.url), [at('left'), at('right')]);
 });

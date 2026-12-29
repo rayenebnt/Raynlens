@@ -52,7 +52,7 @@ writeFileSync(join(root, 'outside.txt'), 'no');
 const asked: string[] = [];
 const photos = createPhotos(
   join(root, 'photos'),
-  (id) => store.getLot(id)?.image ?? null,
+  (id) => [store.getLot(id)?.image ?? []].flat(),
   () => {},
   async (url) => {
     asked.push(url);

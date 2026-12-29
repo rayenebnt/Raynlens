@@ -22,7 +22,7 @@ import { makeRoom, startDisk } from './disk.ts';
 import { createFeed } from './feed.ts';
 import { createHalls } from './halls.ts';
 import { logMailer, resendMailer } from './mail.ts';
-import { createPhotos, eaImageOf } from './photos.ts';
+import { createPhotos, eaImagesOf } from './photos.ts';
 import { createStripe, isLiveKey } from './stripe.ts';
 import { createWeb } from './web.ts';
 
@@ -36,7 +36,7 @@ const photos = createPhotos(
   config.photoDir,
   (id) => {
     const row = store.getLot(id);
-    return row ? eaImageOf(row) : null;
+    return row ? eaImagesOf(row) : [];
   },
   log,
   undefined,

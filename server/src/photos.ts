@@ -1,7 +1,8 @@
 // The lots' main photos, each downloaded once from the auction house's photo server and kept at the site's shape
 // (320 x 180). A photo's address holds a short hash of the address the house gives it: when the house changes a lot's
 // photo, the address changes too, so a browser may keep a photo for good. An Emirates Auction lot shows its first front
-// view, never a photo of its VIN, as the prototype's snapshot does (eaPhotos). Marhaba's photos are named mh-<car>-<hash>.jpg;
+// view, never a photo of its VIN, as the prototype's snapshot does (eaPhotos); one that its house no longer has gives way
+// to the lot's next one (lost). Marhaba's photos are named mh-<car>-<hash>.jpg;
 // until a car's photos come, Marhaba shows a red "Coming Soon" card, which is no photo of the car: it is not served, and
 // a file <name>.soon says so, so that it is not downloaded again. Al Wataneya's are named aw-<lot>-<hash>.jpg, Al Qaryah's
 // aq-<lot>-<hash>.jpg, Gulf Cars Auction's gc-<car>-<hash>.jpg; one that is no JPEG or PNG photo is not served either, and a file
@@ -30,6 +31,8 @@ const ASK_W = 320;
 const ASK_H = 240;
 /** A photo that failed is not asked again before this. */
 const RETRY_AFTER_MS = 10 * 60_000;
+/** Nor, for this long, one of Emirates Auction that is not at its address any more, or is no photo: its lot shows its next one meanwhile. */
+const LOST_MS = 24 * 3_600_000;
 /** After a refusal (401/403), no photo is asked of that house for this long: we never try to get around it. */
 const PAUSE_AFTER_REFUSAL_MS = 30 * 60_000;
 
@@ -68,21 +71,21 @@ function kindOf(data: Uint8Array): string {
   return 'another kind of file';
 }
 
-/**
- * The address of the photo shown for an Emirates Auction lot: the first front view of its page; else, before the page is
- * read, the list's photo, unless the page titles it as one that shows the VIN.
- */
-export const eaImageOf = (row: LotRow): string | null => eaPhotos(row.id, row.image, detailOf(row)?.photos ?? [])[0]?.url ?? null;
+/** The addresses of the photos an Emirates Auction lot may be shown with, best first (eaPhotos). */
+export const eaImagesOf = (row: LotRow): string[] => eaPhotos(row.id, row.image, detailOf(row)?.photos ?? []).map((p) => p.url);
+
+/** What is at a photo's address is no photo, or nothing: it would fail again. */
+class NoPhoto extends Error {}
 
 /**
- * `imageOf`: the photo address of an Emirates Auction lot (eaImageOf), with [w] and [h] to fill in. `mhImageOf`: the address of a
+ * `imagesOf`: the photo addresses of an Emirates Auction lot (eaImagesOf), with [w] and [h] to fill in. `mhImageOf`: the address of a
  * Marhaba car's main photo, at the size Marhaba keeps it. `awImageOf`: the address of an Al Wataneya vehicle's main
  * photo, at its full size. `aqImageOf`: the address of the main photo of a car of Al Qaryah, at a size its pages show. `gcImageOf`: that of
  * the first photo of a car of Gulf Cars Auction, at its full size.
  */
 export function createPhotos(
   dir: string,
-  imageOf: (id: number) => string | null,
+  imagesOf: (id: number) => string[],
   say: (msg: string) => void,
   download = getBytes,
   mhImageOf: (id: number) => string | null = () => null,
@@ -93,15 +96,19 @@ export function createPhotos(
   mkdirSync(dir, { recursive: true });
   const hashOf = (of: string | Uint8Array) => createHash('sha256').update(of).digest('hex').slice(0, 10);
   const nameOf = (id: number, image: string) => `${id}-${hashOf(image)}.jpg`;
-  /** Each house's photos: where one is, and the name it is kept under. PLC Auction and Copart are never asked for one. */
-  const from: Record<House, { imageOf: (id: number) => string | null; nameOf: (id: number, image: string) => string }> = {
-    ea: { imageOf, nameOf },
-    mh: { imageOf: mhImageOf, nameOf: mhPhotoName },
-    aw: { imageOf: awImageOf, nameOf: awPhotoName },
-    aq: { imageOf: aqImageOf, nameOf: aqPhotoName },
-    pl: { imageOf: () => null, nameOf },
-    cp: { imageOf: () => null, nameOf },
-    gc: { imageOf: gcImageOf, nameOf: gcPhotoName },
+  const only = (imageOf: (id: number) => string | null) => (id: number) => {
+    const image = imageOf(id);
+    return image ? [image] : [];
+  };
+  /** Each house's photos: where those of a car are, and the name one is kept under. PLC Auction and Copart are never asked for one. */
+  const from: Record<House, { imagesOf: (id: number) => string[]; nameOf: (id: number, image: string) => string }> = {
+    ea: { imagesOf, nameOf },
+    mh: { imagesOf: only(mhImageOf), nameOf: mhPhotoName },
+    aw: { imagesOf: only(awImageOf), nameOf: awPhotoName },
+    aq: { imagesOf: only(aqImageOf), nameOf: aqPhotoName },
+    pl: { imagesOf: () => [], nameOf },
+    cp: { imagesOf: () => [], nameOf },
+    gc: { imagesOf: only(gcImageOf), nameOf: gcPhotoName },
   };
   /** The photos the extension sent, by the car's name on the site; the large one of a car that has two. */
   const sent = new Map(
@@ -128,6 +135,9 @@ export function createPhotos(
   const inHalls = new Map<string, string>();
   const loading = new Map<string, Promise<Uint8Array | null>>();
   const failedAt = new Map<string, number>();
+  /** The photos of Emirates Auction that could not be had, and since when (LOST_MS). */
+  const lost = new Map<string, number>();
+  const isLost = (name: string) => Date.now() - (lost.get(name) ?? -Infinity) < LOST_MS;
   /** The houses whose photo server refused one, and until when none is asked of them. */
   const paused = new Map<House, number>();
   /** The kinds of files that are no photo to show, by house: each is told once. */
@@ -141,7 +151,7 @@ export function createPhotos(
   async function fetchOne(name: string, url: string): Promise<Uint8Array | null> {
     try {
       const { data } = await download(url);
-      if (!data?.length) throw new Error('no photo at that address');
+      if (!data?.length) throw new NoPhoto('nothing is at its address');
       const file = join(dir, name);
       let fit: Uint8Array;
       try {
@@ -149,8 +159,9 @@ export function createPhotos(
       } catch (err) {
         // Another format, or a document: it would fail again.
         const house = houseOf(name);
-        if (house !== 'aw' && house !== 'aq' && house !== 'gc') throw err;
         const kind = kindOf(data);
+        if (house === 'ea') throw new NoPhoto(kind);
+        if (house !== 'aw' && house !== 'aq' && house !== 'gc') throw err;
         if (!told.has(`${house}: ${kind}`)) {
           told.add(`${house}: ${kind}`);
           say(`photos: a file that is no JPEG or PNG photo is not shown (${house}: ${kind})`);
@@ -177,6 +188,10 @@ export function createPhotos(
         paused.set(houseOf(name), Date.now() + PAUSE_AFTER_REFUSAL_MS);
         say(`photos: REFUSED by a photo server (${err.message}); none is asked of that house (${houseOf(name)}) for 30 minutes`);
       }
+      if (err instanceof NoPhoto && houseOf(name) === 'ea') {
+        lost.set(name, Date.now());
+        say(`photos: one of lot ${NAME.exec(name)?.[2]} cannot be had (${err.message}): its next one is shown, if it has another`);
+      }
       return null;
     }
   }
@@ -197,10 +212,10 @@ export function createPhotos(
   }
 
   const photos = {
-    /** Where the site finds a lot's photo, or null when the lot has none. */
+    /** Where the site finds a lot's photo, the best of those that can be had; null when the lot has none. */
     spotOf(row: LotRow): PhotoSpot | null {
-      const image = eaImageOf(row);
-      return image ? { sheet: `photos/lot/${nameOf(row.id, image)}`, x: 0, y: 0 } : null;
+      const name = eaImagesOf(row).map((image) => nameOf(row.id, image)).find((n) => !isLost(n));
+      return name ? { sheet: `photos/lot/${name}`, x: 0, y: 0 } : null;
     },
 
     /** Where the site finds a Marhaba car's photo, or null when it has none. */
@@ -284,11 +299,11 @@ export function createPhotos(
       if (!m) return null;
       const file = join(dir, name);
       if (existsSync(file)) return readFileSync(file);
-      if (soon.has(name) || none.has(name)) return null;
+      if (soon.has(name) || none.has(name) || isLost(name)) return null;
       const house = houseOf(name);
       const id = Number(m[2]);
-      const image = inHalls.get(name) ?? from[house].imageOf(id);
-      if (!image || from[house].nameOf(id, image) !== name) return null;
+      const image = inHalls.get(name) ?? from[house].imagesOf(id).find((url) => from[house].nameOf(id, url) === name);
+      if (!image) return null;
       if (Date.now() < (paused.get(house) ?? 0) || Date.now() - (failedAt.get(name) ?? 0) < RETRY_AFTER_MS) return null;
       let p = loading.get(name);
       if (!p) {

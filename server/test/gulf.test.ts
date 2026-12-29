@@ -691,7 +691,7 @@ test("its cars' photos are asked for once, one by one, and kept at the site's sh
     const none = () => null;
     const says: string[] = [];
     const open = () =>
-      createPhotos(dir, none, (m) => says.push(m), async (url) => (asked.push(url), { status: 200, data: new TextEncoder().encode('%PDF-1.4 no photo') }), none, none, none, (id) => (id === idOf(1) ? photoAt(1) : null));
+      createPhotos(dir, () => [], (m) => says.push(m), async (url) => (asked.push(url), { status: 200, data: new TextEncoder().encode('%PDF-1.4 no photo') }), none, none, none, (id) => (id === idOf(1) ? photoAt(1) : null));
     const photos = open();
     const spot = photos.spotOfGc({ id: idOf(1), photo: photoAt(1) })!;
     assert.match(spot.sheet, /^photos\/lot\/gc-7100001-[0-9a-f]{10}\.jpg$/);

@@ -15,7 +15,7 @@ import { config as collector } from '../../collector/src/config.ts';
 import { openStore } from '../../collector/src/store.ts';
 import { config } from '../src/config.ts';
 import { createFeed } from '../src/feed.ts';
-import { createPhotos, eaImageOf } from '../src/photos.ts';
+import { createPhotos, eaImagesOf } from '../src/photos.ts';
 
 const base = (process.argv[2] ?? '').replace(/\/+$/, '');
 const adminKey = (process.env.ADMIN_KEY ?? '').trim();
@@ -53,7 +53,7 @@ const photos = createPhotos(
   join(work, 'photos'),
   (id) => {
     const row = store.getLot(id);
-    return row ? eaImageOf(row) : null;
+    return row ? eaImagesOf(row) : [];
   },
   () => {},
   async () => ({ status: 404, data: new Uint8Array() }),

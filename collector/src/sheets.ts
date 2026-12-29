@@ -254,8 +254,9 @@ export const mediaOf = (url: string) => /\/media\/([a-z0-9]+)\//i.exec(url)?.[1]
  * first front view of the lot's page: the list's own photo is most often that one; but on some lots it is the sale
  * sticker on the windscreen, which Emirates Auction titles a front view too, or the keys' tag, both printed with the VIN,
  * or the VIN plate itself, and Raynlens never shows a VIN. Then, for when that front view is gone from the auction's site
- * or the page is not read yet, the list's photo, unless the page titles it as one that shows the VIN. The list's photo
- * keeps the lot's number as its name; another one is named after its picture too.
+ * or the page is not read yet, the list's photo, unless the page titles it as one that shows the VIN; then the front of
+ * the car seen from either side. The list's photo keeps the lot's number as its name; another one is named after its
+ * picture too.
  */
 export function eaPhotos(
   id: number,
@@ -266,8 +267,9 @@ export function eaPhotos(
     listed && mediaOf(url) === mediaOf(listed)
       ? { url: listed, name: `${id}.jpg` }
       : { url, name: `${id}-${createHash('sha256').update(mediaOf(url)).digest('hex').slice(0, 10)}.jpg` };
-  const front = photos.find((p) => p.title === 'Full Front View')?.url;
+  const view = (title: string) => photos.find((p) => p.title === title)?.url;
   const listedTitle = listed ? photos.find((p) => mediaOf(p.url) === mediaOf(listed))?.title : undefined;
-  const choices = [front, listed && !SHOWS_VIN.has(listedTitle ?? '') ? listed : null].flatMap((u) => (u ? [named(u)] : []));
+  const list = listed && !SHOWS_VIN.has(listedTitle ?? '') ? listed : null;
+  const choices = [view('Full Front View'), list, view('Front Left Angle'), view('Front Right Angle')].flatMap((u) => (u ? [named(u)] : []));
   return choices.filter((c, i) => choices.findIndex((d) => d.name === c.name) === i);
 }

@@ -49,7 +49,7 @@ const live = join(root, 'data', 'raynlens.db');
 const photoDir = join(root, 'data', 'photos');
 databaseWith(live, [1]);
 const store = openStore(':memory:');
-const photos = createPhotos(photoDir, () => null, () => {}, async () => ({ status: 404, data: new Uint8Array() }));
+const photos = createPhotos(photoDir, () => [], () => {}, async () => ({ status: 404, data: new Uint8Array() }));
 const feed = createFeed(store, photos.spotOf);
 let restarts = 0;
 const admin = createAdmin({ key: KEY, dbPath: live, photoDir, log: () => {}, restart: () => restarts++ });

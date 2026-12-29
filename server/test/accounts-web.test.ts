@@ -68,7 +68,7 @@ const root = mkdtempSync(join(tmpdir(), 'raynlens-accounts-web-'));
 const siteDir = join(root, 'site');
 mkdirSync(siteDir, { recursive: true });
 writeFileSync(join(siteDir, 'index.html'), '<!DOCTYPE html><html><head><title>Raynlens</title></head><body></body></html>');
-const photos = createPhotos(join(root, 'photos'), () => null, () => {});
+const photos = createPhotos(join(root, 'photos'), () => [], () => {});
 const real = createFeed(store, photos.spotOf);
 const VALUES: Record<string, number> = { '1': 40_000, '2': 45_000, '3': 38_000, '4': 50_000, '6': 42_000, '7': 41_000 };
 const USUAL = { price: 9_200, count: 3 };

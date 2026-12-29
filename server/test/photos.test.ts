@@ -7,7 +7,7 @@ import { aqPhotoName, COMING_SOON, GRID_H, GRID_W, mhPhotoName } from '../../col
 import { Refused } from '../../collector/src/http.ts';
 import type { AqKept, LotRow } from '../../collector/src/store.ts';
 import { carLike, painted, paintedPng } from '../../collector/test/pictures.ts';
-import { createPhotos, eaImageOf } from '../src/photos.ts';
+import { createPhotos, eaImagesOf } from '../src/photos.ts';
 
 test('Marhaba\'s "Coming Soon" card is not served as a photo of the car, nor downloaded again', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'raynlens-photos-'));
@@ -23,7 +23,7 @@ test('Marhaba\'s "Coming Soon" card is not served as a photo of the car, nor dow
       [1, card],
       [2, real],
     ]);
-    const open = () => createPhotos(dir, () => null, () => {}, download, (id) => cars.get(id) ?? null);
+    const open = () => createPhotos(dir, () => [], () => {}, download, (id) => cars.get(id) ?? null);
     const name = (s: { sheet: string }) => s.sheet.slice('photos/lot/'.length);
 
     const photos = open();
@@ -65,25 +65,75 @@ test('an Emirates Auction lot shows its first front view, never its VIN plate, e
       detail: JSON.stringify({ photos: [{ title: 'VIN on Frame', url: plate }, { title: 'Full Front View', url: front }] }),
     } as LotRow;
     // Before its page is read, the list's photo is all there is; once read, the page says it shows the VIN.
-    assert.equal(eaImageOf(row), plate);
-    assert.equal(eaImageOf(read), front);
-    assert.equal(eaImageOf({ ...read, image: null }), front);
-    assert.equal(eaImageOf({ ...row, image: null }), null);
+    assert.deepEqual(eaImagesOf(row), [plate]);
+    assert.deepEqual(eaImagesOf(read), [front]);
+    assert.deepEqual(eaImagesOf({ ...read, image: null }), [front]);
+    assert.deepEqual(eaImagesOf({ ...row, image: null }), []);
 
     const asked: string[] = [];
     const download = async (url: string) => {
       asked.push(url);
       return { status: 200, data: painted(carLike(GRID_W * GRID_H)) };
     };
-    const photos = createPhotos(dir, (id) => (id === 7 ? eaImageOf(read) : null), () => {}, download);
+    const photos = createPhotos(dir, (id) => (id === 7 ? eaImagesOf(read) : []), () => {}, download);
     const spot = photos.spotOf(read);
     assert.ok(spot);
     assert.ok(await photos.get(spot.sheet.slice('photos/lot/'.length)));
     assert.deepEqual(asked, ['https://cdn.emiratesauction.com/media/front1/320/240/b.jpg']);
     // The name the list's photo would have is not served: it names no photo of the lot now.
-    const old = createPhotos(dir, () => plate, () => {}, download).spotOf(row)!;
+    const old = createPhotos(dir, () => [plate], () => {}, download).spotOf(row)!;
     assert.equal(await photos.get(old.sheet.slice('photos/lot/'.length)), null);
     assert.equal(asked.length, 1);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a photo Emirates Auction no longer has gives way to the next one of its lot; one that only fails is asked for again', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'raynlens-photos-'));
+  try {
+    const at = (name: string) => `https://cdn.emiratesauction.com/media/${name}/[w]/[h]/a.jpg`;
+    const row = {
+      id: 7,
+      image: at('front1'),
+      detail: JSON.stringify({ photos: [{ title: 'Front Right Angle', url: at('right1') }, { title: 'Full Front View', url: at('front1') }, { title: 'Front Left Angle', url: at('left1') }] }),
+    } as unknown as LotRow;
+    // Nothing at the first address; at the second, a page in place of a photo; the third is one.
+    const asked: string[] = [];
+    let down = true;
+    const download = async (url: string) => {
+      const name = /media\/(\w+)\//.exec(url)![1]!;
+      asked.push(name);
+      if (name === 'front1') return { status: 404, data: null };
+      if (name === 'left1') return { status: 200, data: new TextEncoder().encode('<html>gone</html>') };
+      if (down) throw new Error('no answer');
+      return { status: 200, data: painted(carLike(GRID_W * GRID_H)) };
+    };
+    const says: string[] = [];
+    const photos = createPhotos(dir, (id) => (id === 7 ? eaImagesOf(row) : []), (msg) => says.push(msg), download);
+    const nameNow = () => photos.spotOf(row)?.sheet.slice('photos/lot/'.length) ?? null;
+    const first = nameNow()!;
+    assert.equal(await photos.get(first), null);
+    const second = nameNow()!;
+    assert.notEqual(second, first);
+    assert.equal(await photos.get(second), null);
+    const third = nameNow()!;
+    assert.ok(third !== second && third !== first);
+    // That one only failed: it stays the lot's, for a later try.
+    assert.equal(await photos.get(third), null);
+    assert.equal(nameNow(), third);
+    assert.deepEqual(asked, ['front1', 'left1', 'right1']);
+    assert.equal(says.length, 2);
+    assert.ok(says.every((x) => /lot 7 cannot be had/.test(x)), says.join());
+    // Those lost are not asked for again.
+    assert.equal(await photos.get(first), null);
+    assert.equal(await photos.get(second), null);
+    assert.equal(asked.length, 3);
+    // After a restart the lot begins again with its first; the one that failed comes once it can be had.
+    down = false;
+    const again = createPhotos(dir, (id) => (id === 7 ? eaImagesOf(row) : []), () => {}, download);
+    assert.ok(await again.get(third));
+    assert.equal(again.spotOf(row)?.sheet, `photos/lot/${first}`);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -106,7 +156,7 @@ test("Al Qaryah's photos, at the size its pages show; a refusal by its photo ser
       return { status: 200, data: painted(carLike(GRID_W * GRID_H)) };
     };
     const says: string[] = [];
-    const open = () => createPhotos(dir, () => 'https://cdn.example/7/[w]x[h].jpg', (msg) => says.push(msg), download, undefined, undefined, (lot) => cars.get(lot) ?? null);
+    const open = () => createPhotos(dir, () => ['https://cdn.example/7/[w]x[h].jpg'], (msg) => says.push(msg), download, undefined, undefined, (lot) => cars.get(lot) ?? null);
     const photos = open();
     const nameOf = (lot: number, photo: string | null = cars.get(lot)!) => photos.spotOfAq({ lot, photo } as AqKept)?.sheet.slice('photos/lot/'.length) ?? null;
     const one = nameOf(1)!;
@@ -147,7 +197,7 @@ test('the photo a hall’s room shows is kept and served under no car’s number
       asked.push(url);
       return { status: 200, data: painted(url === soon ? COMING_SOON : carLike(GRID_W * GRID_H)) };
     };
-    const open = () => createPhotos(dir, () => null, () => {}, download);
+    const open = () => createPhotos(dir, () => [], () => {}, download);
     const photos = open();
     const name = (s: { sheet: string } | null) => s!.sheet.slice('photos/lot/'.length);
     const aq = (n: number, size = '1200x675') => `https://d38ysq0a2r9nxs.cloudfront.net/fit-in/${size}/assets/2026/12/19/${n}-myFile-${n}.jpeg`;
@@ -197,7 +247,7 @@ test('a PNG photo is served; those set aside before PNG was read are asked for o
     const asked: string[] = [];
     const says: string[] = [];
     const download = async (url: string) => (asked.push(url), { status: 200, data: files.get(url)! });
-    const open = () => createPhotos(dir, () => null, (msg) => says.push(msg), download, undefined, undefined, (lot) => cars.get(lot) ?? null);
+    const open = () => createPhotos(dir, () => [], (msg) => says.push(msg), download, undefined, undefined, (lot) => cars.get(lot) ?? null);
     const sheetOf = (p: ReturnType<typeof open>, lot: number) => p.spotOfAq({ lot, photo: cars.get(lot)! } as AqKept)?.sheet ?? null;
     const first = open();
     const names = new Map([1, 2, 3, 4].map((n) => [n, sheetOf(first, n)!.slice('photos/lot/'.length)]));
@@ -233,7 +283,7 @@ test("the photos of PLC Auction's cars come from the extension: the first one st
       asked.push(url);
       return { status: 200, data: painted(carLike(GRID_W * GRID_H)) };
     };
-    const open = () => createPhotos(dir, () => 'https://cdn.example/7/[w]x[h].jpg', () => {}, download);
+    const open = () => createPhotos(dir, () => ['https://cdn.example/7/[w]x[h].jpg'], () => {}, download);
     const id = 41_000_700_001;
     const photos = open();
     assert.equal(photos.spotOfPl(id), null);
@@ -261,7 +311,7 @@ test("the photos of PLC Auction's cars come from the extension: the first one st
 test("the small photo a list of Copart shows of a car stands until the larger one of its own page comes", async () => {
   const dir = mkdtempSync(join(tmpdir(), 'raynlens-photos-'));
   try {
-    const open = () => createPhotos(dir, () => null, () => {}, async () => ({ status: 404, data: new Uint8Array() }));
+    const open = () => createPhotos(dir, () => [], () => {}, async () => ({ status: 404, data: new Uint8Array() }));
     const grid = carLike(GRID_W * GRID_H);
     const [little, large] = [painted(grid, 0, 96), painted(grid, 10)];
     const lot = 70_000_001;
@@ -322,7 +372,7 @@ test('the photos of the cars the site no longer shows go after a few days; at on
     put('something-else.txt', 90);
     const asked: string[] = [];
     const url = 'https://cdn.example/media/two/[w]/[h]/a.jpg';
-    const photos = createPhotos(dir, () => url, () => {}, async (u) => (asked.push(u), { status: 200, data: jpeg }));
+    const photos = createPhotos(dir, () => [url], () => {}, async (u) => (asked.push(u), { status: 200, data: jpeg }));
     assert.ok(photos.spotOfPl(6));
 
     let r = await photos.sweep([`photos/lot/${n(1)}`], false, now);
