@@ -32,6 +32,8 @@ export function Calendar({ way, house }: { way: Way; house?: House }) {
   const sales = all.filter((s) => wayOf(s) === way && s.house === (house ?? s.house));
   const onNow = sales.filter((s) => isLiveSale(s, now));
   const coming = sales.filter((s) => !isLiveSale(s, now));
+  // Gulf Cars Auction announces a sale shortly before it: until then, the days it usually sells on.
+  const usual = way === 'hall' && (house ?? 'gc') === 'gc' && !coming.some((s) => s.house === 'gc');
   const dayOf = (s: Sale) => Math.round((s.at - today) / DAY);
   const weekOf = (s: Sale): Week => (dayOf(s) <= left ? 'thisWeek' : dayOf(s) <= left + 7 ? 'nextWeek' : 'later');
   const weeks = (['thisWeek', 'nextWeek', 'later'] as Week[])
@@ -105,8 +107,9 @@ export function Calendar({ way, house }: { way: Way; house?: House }) {
               </div>
             ))
           ) : (
-            <p className="calsec__none">{t('cal.none')}</p>
+            !(usual && house) && <p className="calsec__none">{t('cal.none')}</p>
           )}
+          {usual && <p className="calsec__none">{t('cal.gcUsual')}</p>}
         </section>
         <p className="calnote">{live.state === 'file' ? t('cal.note', { date: f.long(DATA_AT) }) : t('cal.live')}</p>
       </div>

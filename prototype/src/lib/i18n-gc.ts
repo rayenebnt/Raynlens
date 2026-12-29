@@ -8,6 +8,7 @@ export const EN_GC = {
   'sale.kickerGc': 'Gulf Cars Auction · In person and online',
   'sale.metaGc': 'Gulf Cars Auction · in person in the hall in Sharjah, and online · on Sundays, Tuesdays and Fridays · the cars come up one by one',
   'data.gc': "Gulf Cars' cars are read again every half hour.",
+  'cal.gcUsual': 'Gulf Cars usually sells on Sundays, Tuesdays and Fridays. Its next sale shows here as soon as it is announced.',
   // its hall, followed car after car, without the bids
   'h.noStartOnly': '{house} has set none',
   'hb.bidsThere': 'The bids show on the {house} site, with your account there',

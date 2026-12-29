@@ -8,6 +8,7 @@ export const FR_GC: Record<GcKey, string> = {
   'sale.kickerGc': 'Gulf Cars Auction · En présentiel et en ligne',
   'sale.metaGc': 'Gulf Cars Auction · en présentiel en salle à Sharjah, et en ligne · le dimanche, le mardi et le vendredi · les voitures passent une par une',
   'data.gc': 'Voitures de Gulf Cars relues toutes les 30 minutes.',
+  'cal.gcUsual': "Gulf Cars vend d'habitude le dimanche, le mardi et le vendredi. Sa prochaine vente s'affiche ici dès qu'elle est annoncée.",
   'h.noStartOnly': "{house} n'en a pas fixé",
   'hb.bidsThere': "Les enchères s'affichent sur le site {house}, avec votre compte",
   'hb.beforeNotePast': 'Les voitures défileront ici dès que la première sera passée.',

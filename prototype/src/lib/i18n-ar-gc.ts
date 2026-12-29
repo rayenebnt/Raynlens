@@ -8,6 +8,7 @@ export const AR_GC: Record<GcKey, string> = {
   'sale.kickerGc': 'Gulf Cars Auction\u200f · حضورياً وعبر الإنترنت',
   'sale.metaGc': 'Gulf Cars Auction\u200f · حضورياً في القاعة بالشارقة، وعبر الإنترنت · أيام الأحد والثلاثاء والجمعة · تُعرض السيارات واحدة تلو الأخرى',
   'data.gc': 'تُعاد قراءة سيارات Gulf Cars كل نصف ساعة.',
+  'cal.gcUsual': 'تبيع Gulf Cars عادةً أيام الأحد والثلاثاء والجمعة. يظهر مزادها القادم هنا فور الإعلان عنه.',
   'h.noStartOnly': 'لم تحدد {house} سعراً',
   'hb.bidsThere': 'تظهر المزايدات على موقع {house}، بحسابك لديهم',
   'hb.beforeNotePast': 'ستتوالى السيارات هنا بعد مرور الأولى.',
