@@ -20,6 +20,7 @@ import {
   countriesBy,
   dubaiDay,
   listsDue,
+  mhGrown,
   MH_BASE,
   mhNews,
   mhSaleOver,
@@ -457,7 +458,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         const res = await readMarhaba(store, { say, limit, lists, listsOnly, sales, calendar: calendarNow(), stopping: () => stopping, onFiled: () => tell(hooks.marhaba), onTurns: mhTurned, where: mhWhere, told: mhTold });
         if (listsOnly) return res;
         const at = nowIso();
-        store.logMhPull(at, res, Date.now() - t0);
+        // One cut short as the collector stops is begun again once it is back.
+        if (!stopping) store.logMhPull(at, res, Date.now() - t0);
         lastMhAt = at;
         say(
           `marhaba: ${res.sales} sales${res.moved ? `, ${res.moved} new or at another time` : ''} · ${res.listed} car pages listed · ${res.read} read · ${res.added} new · ${res.changed} changed · ` +
@@ -486,9 +488,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   }
 
   /**
-   * Around a sale in the hall, Marhaba is read when its lists are due for it (listsDue), whatever its half hour. Between two readings, the
-   * pages of the lists where cars waited for their turn are looked at again (turnsDue): once none does any more, the whole lists are read, for
-   * the sale may be over.
+   * Around a sale in the hall, Marhaba is read when its lists are due for it (listsDue), whatever its half hour; and so it is once a sale to
+   * come is announced with more cars than before (mhGrown). Between two readings, the pages of the lists where cars waited for their turn are
+   * looked at again (turnsDue): once none does any more, the whole lists are read, for the sale may be over.
    */
   function marhabaAround() {
     const now = Date.now();
@@ -503,7 +505,10 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       marhabaNews(mhNews(store, news), page);
       if (mhTask) return;
     }
-    if (rested && listsDue(store.lastMhListReadAt(), sales, now, undefined, seen)) return void pullMarhaba();
+    const grown = rested ? mhGrown(store, now) : [];
+    if (grown.length)
+      say(`marhaba: its lists are read again, for ${grown.map((s) => `sale ${s.id}, announced with ${s.total} cars${s.before === null ? '' : ` rather than ${s.before}`}`).join('; ')}`);
+    if (grown.length || (rested && listsDue(store.lastMhListReadAt(), sales, now, undefined, seen))) return void pullMarhaba();
     const due = rested ? turnsDue(sales, seen.turns, seen.ends, mhLooked, now) : [];
     if (!due.length) return;
     let none = false;

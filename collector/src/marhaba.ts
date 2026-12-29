@@ -10,10 +10,11 @@
 //   its calendar      the same sales, by their data (readCalendar): it keeps those its join page loses for a while, and tells which
 //                     country each is held in (heldAbroad). The hour it shows beside one may be the usual hour of the place; its
 //                     data hold the sale's own, as its other pages say it
-//   its car lists     /vehicles, about 75 pages, every two hours, once more just before a sale and while it runs (listsDue):
-//                     the cars on offer, the day of their sale, what the list shows of each, and whether it still waits for its
-//                     turn there. The sale is over once none does (mhturns.ts); between two readings, the pages where some did
-//                     are looked at again (stillWaiting)
+//   its car lists     /vehicles, about 75 pages, every two hours, once more just before a sale and while it runs (listsDue), and
+//                     when a sale to come is announced with more cars than before (mhGrown): the cars on offer, the day of
+//                     their sale, what the list shows of each, and whether it still waits for its turn there. The sale is over
+//                     once none does (mhturns.ts); between two readings, the pages where some did are looked at again
+//                     (stillWaiting)
 //   a car's page      the car: make, model, year, mileage, specs, declared damage, starting bid, photos, and its sale
 //
 // Only the cars' own facts are read. A car's page also holds its VIN and, once the car is sold, the buyer's and the
@@ -800,6 +801,22 @@ export function listsDue(
   });
 }
 
+/** How many cars each sale was announced with, when the lists were last read whole. */
+const LISTS_TOTALS = 'mh-list-totals';
+
+/**
+ * The sales of the UAE to come that Marhaba announces with more cars than it did when its lists were last read whole (`before`): it goes on
+ * adding some on the very day, and its lists name them. None soon after a reading.
+ */
+export function mhGrown(store: Pick<Store, 'mhSales' | 'meta' | 'lastMhListReadAt'>, now: number): { id: number; total: number; before: number | null }[] {
+  if (now - (Date.parse(store.lastMhListReadAt() ?? '') || 0) < DURING_MS) return [];
+  const then = JSON.parse(store.meta(LISTS_TOTALS) ?? '{}') as Record<string, number>;
+  return store
+    .mhSales()
+    .filter((s) => s.startsAt && !s.abroad && !s.off && Date.parse(s.startsAt) > now && (s.total ?? 0) > (then[s.id] ?? 0))
+    .map((s) => ({ id: s.id, total: s.total!, before: then[s.id] ?? null }));
+}
+
 const listUrl = (page: number) => (page === 1 ? `${MH_BASE}/vehicles` : `${MH_BASE}/vehicles/page/${page}`);
 
 /** A reading of the car lists. */
@@ -1031,13 +1048,15 @@ const LISTS_BY = 'mh-list-rules';
 /** Reads the car lists: puts their cars in their sales, and says which of those sales are over. Gives the cars they show. */
 async function pullLists(store: Store, o: MhOptions, res: MhPull, at: string): Promise<MhListed[]> {
   const t0 = Date.now();
+  const totals = store.mhSales().filter((s) => s.total && s.startsAt && s.startsAt > at);
   const got = await readLists(config.mhListMaxPages, o.stopping ?? (() => false));
   if (got.cars.length) {
     const saved = store.saveMhList(got.cars, at, got.complete);
     res.listLeft = saved.left;
     if (fileListed(store, got.cars, at, res, o.calendar)) o.onFiled?.();
   }
-  store.logMhListRead(at, got.pages, got.cars.length, got.complete, Date.now() - t0);
+  // One cut short as the collector stops is none: they are read again once it is back.
+  if (got.complete || !o.stopping?.()) store.logMhListRead(at, got.pages, got.cars.length, got.complete, Date.now() - t0);
   res.listPages = got.pages;
   res.listCars = got.cars.length;
   // Those the lists say are sold, though their day is still to come: how they say it, in the house's words. And those that stand in Oman, by day.
@@ -1052,6 +1071,7 @@ async function pullLists(store: Store, o: MhOptions, res: MhPull, at: string): P
   // Only the whole lists say that no car waits any more.
   if (!got.complete) return got.cars;
   store.setMeta(LISTS_BY, LIST_RULES);
+  store.setMeta(LISTS_TOTALS, JSON.stringify(Object.fromEntries(totals.map((s) => [s.id, s.total]))));
   if (o.where) {
     o.where.clear();
     for (const [id, page] of got.where) o.where.set(id, page);
@@ -1317,7 +1337,12 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
 
   // The car lists, when they are due: the cars on offer, the day of their sale, and which of them wait for their turn there.
   const seen = { turns: store.mhTurns(), ends: store.hallEnds('mh') };
-  const again = o.lists || res.moved || store.meta(LISTS_BY) !== LIST_RULES || listsDue(store.lastMhListReadAt(), store.mhSales(), now().getTime(), listEveryMs, seen);
+  const again =
+    o.lists ||
+    res.moved ||
+    store.meta(LISTS_BY) !== LIST_RULES ||
+    listsDue(store.lastMhListReadAt(), store.mhSales(), now().getTime(), listEveryMs, seen) ||
+    mhGrown(store, now().getTime()).length > 0;
   const shown = again ? await pullLists(store, o, res, iso()) : [];
   if (stopping()) return res;
   const onList = store.mhList();
