@@ -6,7 +6,7 @@ import type { SeenInHall } from '../src/view.ts';
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.MH_GAP_MS = '1';
 process.env.MH_PHOTO_GAP_MS = '1';
-const { asCalendar, besideCard, calendarCards, calendarHas, cardsNew, dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCalendar, readCar, readCards, readList, readSale, readSitemap, stillWaiting, withCard } =
+const { asCalendar, besideCard, calendarCards, calendarHas, cardsNew, dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhLacks, mhPhotoIn, pullMarhaba, readCalendar, readCar, readCards, readList, readSale, readSitemap, stillWaiting, withCard } =
   await import('../src/marhaba.ts');
 const { openStore } = await import('../src/store.ts');
 
@@ -1415,6 +1415,33 @@ test('a car back in a sale says how far the bids went in the hall before, and wh
     // The light had turned green there, at a bid somebody saw.
     store.saveHallCars('mh', [{ sale: 1870, car: 12345, run: 3, up: null, done: '2026-12-16T15:12:00.000Z', bid: 16_000, green: true, greenBid: 15_500, lane: null }], '2026-12-16T15:12:05.000Z');
     assert.deepEqual(passes('2026-12-19T07:00:00.000Z'), [[{ ...first, bid: 16_000, green: true, greenBid: 15_500 }, second]]);
+  } finally {
+    store.close();
+  }
+});
+
+test('what a sale to come lacks here is told by counts, with what keeps the cars its lists show out of it', () => {
+  const store = openStore(':memory:');
+  const NOW = '2026-12-18T10:00:00.000Z';
+  const says = (at = NOW) => mhLacks(store, Date.parse(at));
+  try {
+    const sale = { id: 1874, startsAt: '2026-12-18T14:45:00.000Z', endsAt: null, branch: null, total: 12, runs: {} };
+    store.saveMhSale(sale, NOW);
+    const car = (id: number, over: object = {}) => {
+      const permalink = `2016-nissan-rogue-${id}`;
+      const read = readCar(carPage({ permalink }), permalink);
+      assert.ok(read);
+      store.saveMhCar({ ...read, saleId: 1874, saleDay: '2026-12-18', ...over }, null, NOW);
+      return { id, permalink, saleDay: '2026-12-18' };
+    };
+    // Two are in it; one was sold before, one is in another sale, one left the site, one is not known at all.
+    const list = [car(12341), car(12342), car(12343, { sold: true }), car(12344, { saleId: 1875, saleDay: '2026-12-19' }), car(12345), { id: 12346, permalink: '2016-nissan-rogue-12346', saleDay: '2026-12-18' }];
+    store.mhCarGone(12345, NOW);
+    store.saveMhList([...list, { id: 12347, permalink: '2016-nissan-rogue-12347', saleDay: '2026-12-19' }], NOW, true);
+    assert.deepEqual(says(), ['sale 1874 is announced with 12 cars, and 2 are in it here; the lists show 6 on its day, some left out: 1 sold before, 1 in no sale, or another, 1 its page gone, 1 not known here']);
+    assert.deepEqual(says('2026-12-18T14:45:00.000Z'), [], 'it has begun');
+    store.saveMhSale({ ...sale, total: 2 }, NOW);
+    assert.deepEqual(says(), [], 'they are all here');
   } finally {
     store.close();
   }

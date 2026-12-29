@@ -1031,6 +1031,27 @@ export function mhShort(store: Store, now: number): { id: number; total: number;
 }
 
 /**
+ * What the sales to come of the UAE lack here, in words for the log: how many cars Marhaba announces, how many of them are in the
+ * sale here, how many its lists show on its day, and what keeps the others of those out of it. Counts alone.
+ */
+export function mhLacks(store: Store, now: number): string[] {
+  const to = store.mhSales().filter((s) => s.startsAt && !s.abroad && !s.off && (s.total ?? 0) >= SHORT_FROM && Date.parse(s.startsAt) > now);
+  if (!to.length) return [];
+  const known = store.mhKnown();
+  const list = [...store.mhList()];
+  return to.flatMap((s) => {
+    const day = dayOf(s);
+    const its = (k: MhKnown | undefined) => !!k && k.saleId === s.id && k.saleDay === day && !k.gone && !k.sold;
+    const here = [...known.values()].filter(its).length;
+    if (here >= s.total!) return [];
+    const those = list.filter(([, l]) => l.saleDay === day).map(([id]) => known.get(id));
+    const out = new Map<string, number>();
+    for (const k of those) if (!its(k)) for (const why of [!k ? 'not known here' : k.sold ? 'sold before' : k.gone ? 'its page gone' : 'in no sale, or another']) out.set(why, (out.get(why) ?? 0) + 1);
+    return [`sale ${s.id} is announced with ${s.total} cars, and ${here} are in it here; the lists show ${those.length} on its day${out.size ? `, some left out: ${[...out].map(([why, n]) => `${n} ${why}`).join(', ')}` : ''}`];
+  });
+}
+
+/**
  * Reads Marhaba once: its sales, its car lists when they are due (listsDue), which put their cars in their sales; then the
  * pages of the cars whose sale has not begun and that are new, changed, moved to another day, known by the lists alone, or
  * read some hours ago (the sitemaps give the day of a change, not its hour). The cars of a sale about to begin come first,

@@ -22,6 +22,7 @@ import {
   MH_BASE,
   mhNews,
   mhSaleOver,
+  mhLacks,
   mhShort,
   NO_PAGE,
   pullMarhaba as readMarhaba,
@@ -181,6 +182,8 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let mhCalendarAt = 0;
   let mhCalendar: { at: number; sales: MhOnCalendar[] } | null = null;
   let mhCalendarSaid = '';
+  /** What the sales to come lacked here last time, as the log said it. */
+  let mhLacksSaid = '';
   /** When its join page was last read, what it announced (cardsSeen), when each news of a sale last made Marhaba read again, and what the log
    *  last said of the page of each sale that gives no day to come. */
   let mhCardsAt = 0;
@@ -595,6 +598,9 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
         if (says !== mhCalendarSaid) say(`marhaba: its calendar ${says.slice(0, 2500)}`);
         mhCalendarSaid = says;
         announced(onCalendar());
+        const lacks = mhLacks(store, Date.now()).join(' // ');
+        if (lacks && lacks !== mhLacksSaid) say(`marhaba: ${lacks}`);
+        mhLacksSaid = lacks;
       } catch (err) {
         mhFailed(err);
       } finally {

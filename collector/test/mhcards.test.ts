@@ -215,7 +215,7 @@ test('its calendar is read too: a sale it adds or puts back by half an hour is s
     for (const time of ['17:21', '17:32', '17:43', '17:54']) assert.deepEqual(await read(time), ['1901 12-21T13:30'], time);
     pages[CALENDAR] = '<html><body>Something else</body></html>';
     for (const time of ['18:05', '18:16', '18:27', '18:38']) assert.deepEqual(await read(time), ['1901 12-21T13:30'], time);
-    assert.deepEqual(log.filter((m) => /sale 190\d (?:is|begins)/.test(m) && !m.includes('WARNING')), [
+    assert.deepEqual(log.filter((m) => /sale 190\d (?:is (?:on|off|not)|begins)/.test(m)), [
       'marhaba: sale 1901 is on 2026-12-21 (13:00 UTC, 80 cars)',
       'marhaba: sale 1901 is not as Raynlens knows it: Marhaba is read again',
       'marhaba: sale 1901 begins at 13:30 UTC, no more at 13:00',
@@ -226,6 +226,7 @@ test('its calendar is read too: a sale it adds or puts back by half an hour is s
     assert.ok(log.includes('marhaba: its calendar shows 1 sale, from 2026-12-21 to 2026-12-21; around now: sale 1901 on 2026-12-21T13:00 (90 cars)'));
     assert.ok(log.some((m) => m.includes('5 sales, from 2026-12-19 to 2026-12-22; around now: sale 1876 on 2026-12-19T13:00 (90 cars), in Oman; sale 1877 on 2026-12-19T14:00 (90 cars), not shown; one without a number on 2026-12-20T13:00 (90 cars); sale 1901')));
     assert.equal(log.filter((m) => m.startsWith('marhaba: its calendar')).length, 6, 'said when it changes');
+    assert.equal(log.filter((m) => m.includes(' are in it here')).length, 3, 'what they lack too');
     assert.ok(!log.join().includes('SECRET'));
   } finally {
     store.close();
