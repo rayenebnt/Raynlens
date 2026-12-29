@@ -7,6 +7,8 @@
 //   its join page     the sales to come, each on a card with its day, its hours and its place (readCards); and the run list of
 //                     each, a PDF on its file server: the order all its cars come up in (mhrun.ts), read again when the link
 //                     changes
+//   its calendar      the same sales, by their data (readCalendar): it keeps those its join page loses for a while, and says first
+//                     that one is put back by half an hour
 //   its car lists     /vehicles, about 75 pages, every two hours, once more just before a sale and while it runs (listsDue):
 //                     the cars on offer, the day of their sale, what the list shows of each, and whether it still waits for its
 //                     turn there. The sale is over once none does (mhturns.ts); between two readings, the pages where some did
@@ -365,22 +367,6 @@ const PLACE = /\b(?:Dubai|Sharjah|Ajman|Abu Dhabi|Al Ain|Umm Al|Ras Al|Fujairah|
 /** What the join page says, the number of each sale where the way to its cars stands. */
 const cardWords = (html: string): string => wordsOf(html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(SALE_LINK, ' §$1§ '));
 
-/** What a page of the site says of its own, for the log: from its title on, without the menus. */
-export function ownWords(html: string, most = 900): string {
-  const words = cardWords(html.slice(Math.max(0, html.lastIndexOf('<h1')))).replace(/[ |]*\|[ |]*/g, ' | ');
-  return words.slice(0, most).trim();
-}
-
-/** How a page writes its data around a word, for the log: the names, and the form of what stands under them ("a" for a letter, "0" for a
- *  figure), never what it is. */
-export function formOf(html: string, word: string, wide = 700): string {
-  const data = dataOf(html);
-  const at = data.indexOf(word);
-  if (at < 0) return 'not in its data';
-  const near = data.slice(Math.max(0, at - wide), at + wide);
-  return near.replace(/"((?:[^"\\]|\\.)*)"(\s*:)?/g, (_, s: string, key?: string) => (key ? `${s}:` : `'${s.slice(0, 40).replace(/\p{L}/gu, 'a').replace(/\d/g, '0')}'`)).replace(/\d{3,}/g, (n) => '0'.repeat(n.length));
-}
-
 /** What it writes around that way, for the log: the site's menus fill the rest. */
 export function besideCard(html: string, id: number): string {
   const words = cardWords(html).replace(/[ |]*\|[ |]*/g, ' | ');
@@ -414,6 +400,49 @@ export function readCards(html: string): MhCard[] {
     from = w.index + w[0].length;
   }
   return [...cards.values()];
+}
+
+/** A sale as Marhaba's calendar gives it. */
+export interface MhOnCalendar extends Omit<MhCard, 'id'> {
+  /** Null while it has none: nothing leads to its cars yet. */
+  id: number | null;
+  /** Held in another country. */
+  abroad: boolean;
+  /** What else its data say of it, for the log, when it is not as the others. */
+  note: string;
+}
+
+/** The sales of Marhaba's calendar, by its data. Only these fields are read: its number, its day and hours, its place, how many cars, its
+ *  country, whether it is shown. Null when the page has no calendar we know. */
+export function readCalendar(html: string): MhOnCalendar[] | null {
+  const all = valueOf(dataOf(html), 'initialAuctions');
+  if (!Array.isArray(all)) return null;
+  const time = (day: unknown, hour: unknown) => (/^\d{1,2}:\d\d/.test(str(hour) ?? '') ? dubaiAt(str(day)?.slice(0, 10) ?? null, str(hour)!.slice(0, 5).replace(/:$/, '')) : null);
+  return all.filter(isObj).map((a) => {
+    const startsAt = time(a.auction_date, a.auction_time);
+    const endsAt = time(a.auction_end_date ?? a.auction_date, a.auction_end_time);
+    const country = str(a.country) ?? '';
+    const id = num(a.new_index);
+    return {
+      id: id && Number.isInteger(id) && id > 0 ? id : null,
+      startsAt,
+      endsAt: startsAt && endsAt && endsAt > startsAt ? endsAt : null,
+      place: str(a.location_id)?.slice(0, 80) ?? null,
+      total: num(a.totalvehicles) || null,
+      abroad: !!country && !/^(?:u\.?a\.?e\.?|ae|united arab emirates)$/i.test(country),
+      note: [a.show_in_list === false && 'not shown', num(a.status) !== 1 && `status ${num(a.status)}`, country && !/^uae$/i.test(country) && `in ${country.slice(0, 20)}`].filter(Boolean).join(', '),
+    };
+  });
+}
+
+/** What of a calendar counts as announced: the sales of the UAE it shows, with their number, their day and their hour. */
+export const calendarCards = (all: MhOnCalendar[]): MhCard[] =>
+  all.flatMap(({ id, abroad, note, ...c }) => (id !== null && !abroad && c.startsAt && !note.includes('not shown') ? [{ id, ...c }] : []));
+
+/** A sale as the calendar puts it on its own day, when that is still to come: a sale's own page may keep the hour it was first given. */
+export function asCalendar(sale: MhSale, card: MhCard | undefined, at: number): MhSale {
+  if (!card?.startsAt || sale.startsAt === card.startsAt || Date.parse(card.startsAt) <= at || dayOf(sale) !== dayOf(card)) return sale;
+  return { ...sale, startsAt: card.startsAt, endsAt: card.endsAt ?? sale.endsAt, total: sale.total ?? card.total };
 }
 
 /** A sale as its card on the join page completes it: its end, its place, its count when nothing else says them; its day, when what is known of
@@ -658,6 +687,8 @@ export interface MhOptions {
   limit?: number;
   /** Sales whose own page is to be read, whatever is known of them: something says that they are to come. */
   sales?: number[];
+  /** What its calendar announced last. */
+  calendar?: MhCard[];
   /** Sales are new or on another day, or the lists were read and changed the cars of the sales: the pages, read next, take minutes. */
   onFiled?: () => void;
   /** What a whole reading of the lists says of a sale (mhturns.ts turnsAfter): it is over since then (UTC), or cars had their turn after that. */
@@ -1060,7 +1091,7 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
       o.told?.set(id, says);
     }
     if (!read) return;
-    keep(keptSale(read, kept, now().getTime()));
+    keep(asCalendar(keptSale(read, kept, now().getTime()), o.calendar?.find((c) => c.id === id), now().getTime()));
     res.sales += 1;
   };
   /** The sales of today or later that the cars' pages name and this reading has not read: the sitemap can name a sale a
@@ -1098,9 +1129,9 @@ export async function pullMarhaba(store: Store, o: MhOptions = {}): Promise<MhPu
     if (stopping()) return res;
     await readSalePage(id, true);
   }
-  // Those its join page announces, which says more of a sale than its own page, sometimes.
+  // Those its calendar and its join page announce, which say more of a sale than its own page, sometimes.
   const join = (await getText(`${MH_BASE}/auctions/live/join`)).data ?? '';
-  for (const card of readCards(join)) {
+  for (const card of [...(o.calendar ?? []), ...readCards(join)]) {
     if (stopping()) return res;
     if (!salesRead.has(card.id)) await readSalePage(card.id, true);
     const whole = withCard(saleOf(card.id), card, now().getTime());

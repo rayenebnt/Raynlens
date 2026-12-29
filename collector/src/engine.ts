@@ -16,21 +16,20 @@ import {
   besideCard,
   cardsNew,
   dubaiDay,
-  formOf,
   listsDue,
   MH_BASE,
   mhNews,
   mhSaleOver,
   mhShort,
   NO_PAGE,
-  ownWords,
   pullMarhaba as readMarhaba,
+  readCalendar,
   readCards,
   stillWaiting,
 } from './marhaba.ts';
 import { leftOut, NOTHING_SEEN, type CardsSeen } from './mhoff.ts';
 import { namesIn, readRooms, sinceNone, type MhRoom } from './mhrooms.ts';
-import type { MhOnPage, MhPull } from './marhaba.ts';
+import type { MhOnCalendar, MhOnPage, MhPull } from './marhaba.ts';
 import { turnsDue } from './mhturns.ts';
 import { DETAIL_READER_VERSION, fromBid, fromDetail, fromListItem } from './normalize.ts';
 import type { BidUpdate } from './normalize.ts';
@@ -173,8 +172,11 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
   let mhOnly: string | null = null;
   let mhAllAt = 0;
   let mhCardsTask: Promise<void> | null = null;
-  let mhElseTask: Promise<void> | null = null;
-  let mhElseAt = 0;
+  /** Its calendar (marhaba.ts readCalendar): when it was last asked for, what it showed and when, and what the log last said of it. */
+  let mhCalendarTask: Promise<void> | null = null;
+  let mhCalendarAt = 0;
+  let mhCalendar: { at: number; sales: MhOnCalendar[] } | null = null;
+  let mhCalendarSaid = '';
   /** When its join page was last read, what it announced (cardsSeen), when each news of a sale last made Marhaba read again, and what the log
    *  last said of the page of each sale that gives no day to come. */
   let mhCardsAt = 0;
@@ -559,30 +561,30 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
     void pullMarhaba({ lists: true, sales: news.map((c) => c.id) });
   }
 
-  /** What its two other pages of sales say, for the log, when its join page announces none though one is to come. */
-  function marhabaElsewhere(): Promise<void> | null {
+  /** Reads Marhaba's calendar, every ten minutes at most. */
+  function marhabaCalendar(): Promise<void> | null {
     const now = Date.now();
-    if (mhElseTask || mhCardsSaid !== 'none' || stopping || now < mhPausedUntil || now - mhElseAt < 30 * 60_000) return mhElseTask;
-    if (!store.mhSales().some((s) => s.startsAt && !s.abroad && !s.off && Date.parse(s.startsAt) > now && Date.parse(s.startsAt) < now + 48 * 3_600_000)) return null;
-    mhElseAt = now;
-    mhElseTask = (async () => {
+    if (mhCalendarTask || mhTask || stopping || now < mhPausedUntil || now - mhCalendarAt < MH_CARDS_MS) return mhCalendarTask;
+    mhCalendarAt = now;
+    mhCalendarTask = (async () => {
       try {
-        for (const path of ['/auctions/today-auctions', '/auctions/calendar']) {
-          const html = (await getText(`${MH_BASE}${path}`)).data ?? '';
-          const cards = readCards(html).map((c) => `sale ${c.id} on ${c.startsAt?.slice(0, 16) ?? 'a day it does not say'}`);
-          say(`marhaba: ${path} announces: ${cards.join('; ').slice(0, 600) || 'none'}`);
-          say(`marhaba: ${path} says: ${ownWords(html, 1600)}`);
-          const id = readCards(html)[0]?.id;
-          if (id) say(`marhaba: ${path} writes: ${formOf(html, String(id))}`);
-          say(`marhaba: ${path} names: ${namesIn(html)}`);
-        }
+        const html = (await getText(`${MH_BASE}/auctions/calendar`)).data ?? '';
+        const sales = readCalendar(html);
+        if (sales) mhCalendar = { at: Date.now(), sales };
+        const near = (sales ?? []).filter((s) => s.startsAt && Math.abs(Date.parse(s.startsAt) - now) < 8 * 86_400_000).sort((a, b) => a.startsAt!.localeCompare(b.startsAt!));
+        const days = (sales ?? []).flatMap((s) => (s.startsAt ? [s.startsAt.slice(0, 10)] : [])).sort();
+        const says = sales
+          ? `${sales.length} sales, ${days[0] ?? 'no day'} to ${days.at(-1) ?? 'no day'}; around now: ${near.map((s) => `${s.id ? `sale ${s.id}` : 'one without a number'} on ${s.startsAt!.slice(0, 16)}${s.total ? ` (${s.total} cars)` : ''}${s.note ? `, ${s.note}` : ''}`).join('; ') || 'none'}`
+          : `is not one we know: ${namesIn(html)}`;
+        if (says !== mhCalendarSaid) say(`marhaba: its calendar: ${says.slice(0, 2500)}`);
+        mhCalendarSaid = says;
       } catch (err) {
         mhFailed(err);
       } finally {
-        mhElseTask = null;
+        mhCalendarTask = null;
       }
     })();
-    return mhElseTask;
+    return mhCalendarTask;
   }
 
   /** Reads that page when nothing else has for a while. */
@@ -1005,7 +1007,7 @@ export function createEngine(store: Store, hooks: Hooks = {}, say: Log = log) {
       );
       timers.push(setInterval(marhabaAround, 60_000));
       timers.push(setInterval(() => void marhabaCards(), 30_000));
-      timers.push(setInterval(() => void marhabaElsewhere(), 20_000));
+      timers.push(setInterval(() => void marhabaCalendar(), 20_000));
       timers.push(setInterval(() => void marhabaRooms(), 2_000));
       // Al Wataneya, the same way.
       const lastAw = Date.parse(store.lastAwPullAt() ?? '') || 0;

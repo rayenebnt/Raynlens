@@ -6,7 +6,7 @@ import type { SeenInHall } from '../src/view.ts';
 // Pages read without waiting between requests: the site is a stand-in here.
 process.env.MH_GAP_MS = '1';
 process.env.MH_PHOTO_GAP_MS = '1';
-const { besideCard, cardsNew, dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCar, readCards, readList, readSale, readSitemap, stillWaiting, withCard } =
+const { asCalendar, besideCard, calendarCards, cardsNew, dubaiDay, idOf, keptSale, listsDue, mhInRoom, mhPhotoIn, pullMarhaba, readCalendar, readCar, readCards, readList, readSale, readSitemap, stillWaiting, withCard } =
   await import('../src/marhaba.ts');
 const { openStore } = await import('../src/store.ts');
 
@@ -284,6 +284,50 @@ test('what a card adds to a sale, and which cards are news', () => {
   const silent = { ...saturday, startsAt: null };
   assert.equal(news({ startsAt: '2026-12-20T13:00:00.000Z' }, silent), false);
   assert.equal(news({ startsAt: '2026-12-11T14:45:00.000Z' }, silent), true);
+});
+
+/** A sale in the data of the calendar's page. */
+const onCalendar = (new_index: number | string | null, day: string, hour: string, over: Record<string, unknown> = {}) => ({
+  _id: 'a1b2'.repeat(6),
+  new_index,
+  country: 'UAE',
+  auctioneer: 'SECRET-NAME',
+  listed_whatsapp_blast_by: 'SECRET-NAME',
+  auction_date: day,
+  auction_time: hour,
+  auction_end_date: day,
+  auction_end_time: '23:30',
+  location_id: '12 Some Road, Industrial Area-2, Sharjah, UAE',
+  totalvehicles: 120,
+  show_in_list: true,
+  status: 1,
+  ...over,
+});
+const calendarPage = (...sales: unknown[]) => `<html><body><h1>Calendar</h1>${pushed(`7:["$","$L2a",null,{"initialAuctions":${JSON.stringify(sales)},"initialRegion":"uae"}]`)}</body></html>`;
+
+test('the calendar gives its sales by its data: number, day and hours, place, how many cars; who holds one is not read', () => {
+  const all = readCalendar(
+    calendarPage(
+      onCalendar(1901, '2026-12-19', '17:30'),
+      onCalendar('1902', '2026-12-20', '18:45:00', { auction_end_date: '2026-12-21', auction_end_time: '02:00', totalvehicles: '80' }),
+      onCalendar(null, '2026-12-21', '17:00', { totalvehicles: 0, auction_end_time: null }),
+      onCalendar(1876, '2026-12-22', '17:00', { country: 'Oman' }),
+      onCalendar(1877, '2026-12-23', '17:00', { show_in_list: false, status: 0 }),
+      onCalendar(1878, '', ''),
+    ),
+  );
+  const place = '12 Some Road, Industrial Area-2, Sharjah, UAE';
+  assert.deepEqual(all, [
+    { id: 1901, startsAt: '2026-12-19T13:30:00.000Z', endsAt: '2026-12-19T19:30:00.000Z', place, total: 120, abroad: false, note: '' },
+    { id: 1902, startsAt: '2026-12-20T14:45:00.000Z', endsAt: '2026-12-20T22:00:00.000Z', place, total: 80, abroad: false, note: '' },
+    { id: null, startsAt: '2026-12-21T13:00:00.000Z', endsAt: null, place, total: null, abroad: false, note: '' },
+    { id: 1876, startsAt: '2026-12-22T13:00:00.000Z', endsAt: '2026-12-22T19:30:00.000Z', place, total: 120, abroad: true, note: 'in Oman' },
+    { id: 1877, startsAt: '2026-12-23T13:00:00.000Z', endsAt: '2026-12-23T19:30:00.000Z', place, total: 120, abroad: false, note: 'not shown, status 0' },
+    { id: 1878, startsAt: null, endsAt: null, place, total: 120, abroad: false, note: '' },
+  ]);
+  assert.ok(!JSON.stringify(all).includes('SECRET'));
+  assert.equal(readCalendar('<html><body>Something else</body></html>'), null);
+  assert.deepEqual(readCalendar(calendarPage()), []);
 });
 
 test('a reading during a sale does not change the sale', async () => {
