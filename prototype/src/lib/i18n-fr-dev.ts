@@ -23,6 +23,7 @@ export const FR_DV: Record<DvKey, string> = {
   'dv.autoCp': "Un onglet pour chaque voie, l'un après l'autre.",
   'dv.autoOn': "Laissez l'ordinateur allumé, le navigateur ouvert et votre compte connecté sur leur site. Ne fermez pas ces onglets pendant la vente.",
   'dv.autoWait': 'Page ouverte, en attente de la vente : {rooms}',
+  'dv.autoNone': "Aucune vente annoncée pour l'instant.",
   'dv.cal': "Ventes d'Al Qaryah",
   'dv.calD': "Ouvrez leur calendrier : les ventes annoncées s'ajoutent toutes seules au site.",
   'dv.onSite': 'Sur le site Raynlens : {n} sur {all}.',

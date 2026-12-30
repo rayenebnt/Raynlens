@@ -24,6 +24,7 @@ export const EN_DV = {
   'dv.autoCp': 'One tab for each lane, opened one after the other.',
   'dv.autoOn': 'Keep the computer on, the browser open and your account signed in on their site. Do not close these tabs during the sale.',
   'dv.autoWait': 'Page open, waiting for the sale: {rooms}',
+  'dv.autoNone': 'No sale announced for now.',
   'dv.cal': "Al Qaryah's sales",
   'dv.calD': 'Open their calendar: the sales it announces are added to the site by themselves.',
   'dv.onSite': 'On the Raynlens site: {n} of {all}.',

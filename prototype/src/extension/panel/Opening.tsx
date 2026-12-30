@@ -66,7 +66,7 @@ export function Opening() {
             {next ? (
               <p>{t('rm.next', { house: t(`h.${next.house}Short`), when: t('h.dayTime', { day: f.day(next.at), time: f.time(next.at) }) })}</p>
             ) : (
-              !opened.tabs.length && !Object.keys(opened.wrong).length && <p>{t('rm.none')}</p>
+              !opened.tabs.length && !Object.keys(opened.wrong).length && <p>{t('dv.autoNone')}</p>
             )}
           </div>
         </>
