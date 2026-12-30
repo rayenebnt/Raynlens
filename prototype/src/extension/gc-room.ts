@@ -94,5 +94,8 @@ export function gcRooms(): () => Room[] {
   };
 }
 
+/** Its room says that the sale is over ("Auction Ended : …"). */
+export const isGcOver = (doc: Document): boolean => [...doc.querySelectorAll('h4')].some((h) => /^auction ended\b/i.test(tidy(h.textContent)));
+
 /** The browser translates the page: the site's later changes to the words it swapped can go unseen. */
 export const isGcTranslated = (doc: Document) => doc.querySelector('h3 > font, h4 > font') !== null;

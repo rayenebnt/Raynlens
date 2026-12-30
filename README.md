@@ -384,11 +384,12 @@ L'extension ne s'installe pas sur un iPhone. Le dossier [`prototype/src/phone/`]
 - il lit le calendrier d'Al Qaryah ;
 - une barre au bas de la page (`bar.ts`) dit où il en est : « 60 voitures sur le site », « 20 lots lus sur 60 », pourquoi une voiture n'est pas reprise, ce qui n'a pas marché. Sa croix la range jusqu'à la page suivante.
 
-**Les ventes en direct** (`live.ts`), dans la salle d'Al Qaryah, celle de Marhaba et les ventes de Copart, tant que la page reste affichée :
+**Les ventes en direct** (`live.ts`), dans les salles d'Al Qaryah, de Marhaba et de Gulf Cars Auction et dans les ventes de Copart, tant que la page reste affichée :
 
 - il dit au site la voiture qui passe, l'enchère, le feu, les voitures suivantes, la pause et la fin, comme l'extension (`extension/hall.ts`, partagé) : à chaque changement, sinon toutes les 25 secondes ;
 - la barre donne le numéro et l'enchère de chaque voie. « Garder l'écran allumé » (`awake.ts`) demande un appui : Safari ne l'accepte pas autrement, et le reprend dès qu'on sort de la page. Le prochain appui, n'importe où dans la page, le redemande ;
 - chez Copart, la vente est dans un cadre d'une autre adresse (`g2auction.copartmea.com`) : le script y tourne aussi, et la page autour dit ce qu'il voit. S'il n'y a pas droit, la barre demande d'autoriser tous les sites web ;
+- chez Gulf Cars Auction, le serveur suit déjà l'ordre de passage, sans les enchères : la salle ouverte les ajoute, avec le feu et la pause (`extension/gc-room.ts`, partagé). Elle ne s'ouvre qu'avec un compte chez elle, et la maison envoie ailleurs qui n'est pas connecté : la barre le dit, puis « Revenir à la vente » ramène dans la salle, dans le même onglet. Ses voitures, comme celles de Marhaba, sont lues par le serveur ;
 - une vente que le site n'a pas encore, une vente hors des Émirats, une page traduite : la barre le dit.
 
 **Les annonces** (`ads.ts`), sur dubizzle et YallaMotor : il lit celles de la page ouverte, comme l'extension (`extension/ads-read.ts`, partagé), puis la barre propose la page la plus utile au site. « Page suivante » l'ouvre dans le même onglet, au plus tôt 30 secondes après la précédente chez dubizzle, 8 chez YallaMotor. Au premier refus, le site est laissé en repos six heures.

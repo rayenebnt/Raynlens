@@ -21,10 +21,10 @@ async function named() {
   const vite = await createServer({ ...shared, appType: 'custom', server: { middlewareMode: true, ws: false, watch: null }, optimizeDeps: { noDiscovery: true, include: [] } });
   try {
     const load = (file) => vite.ssrLoadModule(`/src/${file}.ts`);
-    const [phone, aq, cp, pl, mh, ads] = await Promise.all(['phone/version', ...['aq', 'cp', 'pl', 'mh', 'ads'].map((f) => `extension/${f}`)].map(load));
+    const [phone, aq, cp, pl, mh, gc, ads] = await Promise.all(['phone/version', ...['aq', 'cp', 'pl', 'mh', 'gc', 'ads'].map((f) => `extension/${f}`)].map(load));
     const [en, fr, ar] = await Promise.all(['lib/i18n-phone', 'lib/i18n-fr-phone', 'lib/i18n-ar-phone'].map(load));
     const how = { fr: fr.FR_IP['ip.how'], en: en.EN_IP['ip.how'], ar: ar.AR_IP['ip.how'] };
-    return { ...phone, how, pages: [...cp.CP_PAGES, cp.CP_LIVE_PAGES, ...aq.AQ_PAGES, ...pl.PL_PAGES, ...mh.MH_PAGES, ...ads.AD_PAGES] };
+    return { ...phone, how, pages: [...cp.CP_PAGES, cp.CP_LIVE_PAGES, ...aq.AQ_PAGES, ...pl.PL_PAGES, ...mh.MH_PAGES, ...gc.GC_PAGES, ...ads.AD_PAGES] };
   } finally {
     await vite.close();
   }

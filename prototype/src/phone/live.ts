@@ -17,7 +17,7 @@ import type { Words } from './words';
 
 /** What a page shows of a live sale. */
 export interface Live {
-  house: 'mh' | 'aq' | 'cp';
+  house: 'mh' | 'aq' | 'cp' | 'gc';
   /** The car on the block of each lane, or of each sale. */
   rooms: Room[];
   /** Its browser translates it: its words may no longer follow the sale. */
@@ -26,9 +26,9 @@ export interface Live {
   empty: boolean;
   /** It sells in another country. */
   abroad: boolean;
-  /** Marhaba's says that the sale is over, or that none is live. */
+  /** It says that the sale is over, or, at Marhaba, that none is live. */
   ended: EndSaid | null;
-  /** The number of its room, null when its address has none; and since when the page has that address, ms. */
+  /** The number of its room, at Gulf Cars Auction that of the sale; null when its address has none. And since when the page has that address, ms. */
   room: string | null;
   since: number;
 }
@@ -38,7 +38,8 @@ export interface LiveSays extends Says {
   stay?: true;
 }
 
-/** The number of the room goes with its blocks once the address has been the same for this long: the site changes it before what it shows. */
+/** The number of the room goes with its blocks once the address has been the same for this long: the site changes it before what it shows. At
+ *  Gulf Cars Auction, nothing else says which sale it is: it always goes. */
 const SAME_MS = 15_000;
 /** The answer is waited for this long: the next change is not to wait for one that was lost. */
 const HEAR_MS = 10_000;
@@ -87,7 +88,7 @@ export function follow(soon: (ms: number) => void) {
 
   async function send({ house, room, since: from }: Live, said: { blocks: HallBlock[]; ended?: EndSaid }): Promise<Heard | null> {
     telling += 1;
-    const sure = said.ended || Date.now() - from >= SAME_MS;
+    const sure = said.ended || house === 'gc' || Date.now() - from >= SAME_MS;
     const heard = await tell<Heard>('hall', { house, page: token, ...(room && sure && { room }), ...said }, HEAR_MS);
     telling -= 1;
     return heard;
@@ -120,7 +121,8 @@ export function follow(soon: (ms: number) => void) {
       if (news.again !== null) soon(news.again);
       still = rooms.some(isOn) && news.tell === null && news.again === null;
       if (news.tell) void tellBlocks(live, news.tell);
-      const end = ender.look(live.rooms.length ? null : live.ended, live.room, at);
+      // At Gulf Cars Auction, the server sees it by itself.
+      const end = ender.look(live.rooms.length || live.house !== 'mh' ? null : live.ended, live.room, at);
       if (end.again !== null) soon(end.again);
       if (end.tell && live.ended) void tellEnd(live, live.ended);
     },

@@ -11,7 +11,7 @@ import { gcPhotoName } from '../../collector/src/sheets.ts';
 import { openStore, type Store } from '../../collector/src/store.ts';
 import { afterSale, carFrom, carOf } from '../../prototype/src/lib/car.ts';
 import { blockId, everyOf, isBefore, placeOf, resultNow, stillSince, takeHalls } from '../../prototype/src/lib/hall-now.ts';
-import { GC_CARS, GC_ROOM, GC_TODAY, gcLotOf, gcRoomOf, gcSaleOf, isGcRoom, isGcUrl } from '../../prototype/src/extension/gc.ts';
+import { GC_CARS, GC_ROOM, GC_SIGN_IN, GC_TODAY, gcLotOf, gcRoomOf, gcSaleOf, isGcRoom, isGcSignIn, isGcUrl } from '../../prototype/src/extension/gc.ts';
 import { salesOf, saleKey } from '../../prototype/src/extension/remind.ts';
 import { isStraight, wayTo } from '../../prototype/src/extension/way.ts';
 import { packed, unpack } from '../../prototype/src/lib/light.ts';
@@ -721,6 +721,9 @@ test('the button leads into the room of the sale, whose number is always known; 
   const lots = [`${GC_CARS}/TEST0000003`, 'https://gulfcarauction.com/all-vehicle/test0000003/', GC_CARS, `${GC_CARS}/TEST0000003/edit`, `${GC_CARS}/12`, 'https://example.com/all-vehicle/TEST0000003', null];
   assert.deepEqual(lots.map(gcLotOf), ['TEST0000003', 'TEST0000003', null, null, null, null, null]);
   assert.deepEqual([isGcUrl(GC_CARS), isGcUrl('https://gulfcarauction.com/'), isGcUrl('https://gulfcarauction.com.example.com/'), isGcUrl('http://')], [true, true, false, false]);
+  // Its sign-in page, where the room sends who has no account open.
+  assert.deepEqual([GC_SIGN_IN, `${GC_SIGN_IN}/`, `${GC_SIGN_IN}?back=true`].map(isGcSignIn), [true, true, true]);
+  assert.deepEqual([room, `${GC_SIGN_IN}/reset`, GC_SIGN_IN.replace('gulfcarauction.com', 'example.com'), null].map(isGcSignIn), [false, false, false, false]);
   const { store, make } = site();
   const { feed, halls } = make();
   try {

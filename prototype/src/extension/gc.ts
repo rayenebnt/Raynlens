@@ -12,6 +12,8 @@ export const GC_CARS = `${GC_ORIGIN}/all-vehicle`;
 /** Its live room, by the number of a sale, for who has an account there; and the page of the sales of the day. */
 export const GC_ROOM = `${GC_ORIGIN}/auction-list`;
 export const GC_TODAY = `${GC_ORIGIN}/todays-auction`;
+/** Its sign-in page, where the room sends who is not signed in. */
+export const GC_SIGN_IN = `${GC_ORIGIN}/login`;
 
 /** The links to its cars' pages. */
 export const GC_LINK = 'a[href*="/all-vehicle/"]';
@@ -35,6 +37,8 @@ export const gcLotOf = (url: string | null | undefined): string | null => CAR_PA
 
 /** Its live room: /auction-list, of the sale its address names (?auction_id=7001). */
 export const isGcRoom = (url: string | null | undefined): boolean => /^\/auction-list\/?$/i.test(addressIn(url)?.pathname ?? '');
+
+export const isGcSignIn = (url: string | null | undefined): boolean => /^\/login\/?$/i.test(addressIn(url)?.pathname ?? '');
 
 /** The number of the live room of one of its sales, by the sale's key ("gc-7001"): the sale's own. Null for a sale of another house. */
 export const gcRoomOf = (sale: string): string | null => /^gc-([1-9]\d{0,7})$/.exec(sale)?.[1] ?? null;

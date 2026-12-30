@@ -1,8 +1,8 @@
-// The iPhone's script on a page of Al Qaryah, PLC Auction, Copart or Marhaba. The cars the page shows are read as the extension reads them
-// (../extension/look.ts) and sent to the Raynlens site with the team's code: those new to it, and those that changed; then the photos it lacks
-// (pictures.ts). In the live room of a sale, what happens on its blocks goes too (live.ts). At Marhaba, it is that alone: the server reads the
-// cars there by itself. The bar (bar.ts) says how it goes. As in the extension, nothing is clicked nor opened in the reader's place, and
-// nothing of the reader's own is read nor sent.
+// The iPhone's script on a page of Al Qaryah, PLC Auction, Copart, Marhaba or Gulf Cars Auction. The cars the page shows are read as the
+// extension reads them (../extension/look.ts) and sent to the Raynlens site with the team's code: those new to it, and those that changed; then
+// the photos it lacks (pictures.ts). In the live room of a sale, what happens on its blocks goes too (live.ts). At Marhaba and at Gulf Cars
+// Auction, it is that alone: the server reads their cars by itself. The bar (bar.ts) says how it goes. As in the extension, nothing is clicked
+// nor opened in the reader's place, and nothing of the reader's own is read nor sent.
 
 import { AQ_CARS, aqRoomOf, isAqCalendar, isAqList, isAqRoom, isAqUrl, MOST_CARS } from '../extension/aq';
 import { readAqCalendar } from '../extension/aq-calendar';
@@ -12,10 +12,13 @@ import { cardsOf, groupsOf, isSettled, passStrip } from '../extension/aq-strip';
 import type { PhotoHouse } from '../extension/copy';
 import { CP_CARS, CP_FRAME, CP_MOST, cpListOf, cpListsOf, isCpJoin, isCpLive, isCpPhoto, withCpList, type CpLists } from '../extension/cp';
 import { readCpCars, readCpLive, type CpLiveCar } from '../extension/cp-room';
+import { gcSaleOf, isGcSignIn, isGcUrl } from '../extension/gc';
+import { gcRooms, isGcOver, isGcTranslated } from '../extension/gc-room';
 import { aqData, aqLooks, cpLooks, plLooks } from '../extension/look';
 import { isMhRoom, isMhUrl, mhRoomOf } from '../extension/mh';
 import { isMhTranslated, mhEndSaid, mhRooms } from '../extension/mh-room';
 import { isPlPhoto, isPlUrl, PL_MOST, plRef } from '../extension/pl';
+import { wayTo } from '../extension/way';
 import { REPAIRS_PARAM } from '../lib/repair-ops';
 import { awake, isAwake, onAwake } from './awake';
 import { createBar } from './bar';
@@ -26,7 +29,7 @@ import { code, gone, isLong, letGo, out, readCode, restNow, team, tell } from '.
 import { PHONE_VERSION, SITE } from './version';
 import { words, type Words } from './words';
 
-type House = 'aq' | 'pl' | 'cp' | 'mh';
+type House = 'aq' | 'pl' | 'cp' | 'mh' | 'gc';
 
 /** A car as the page shows it. */
 interface Car {
@@ -88,7 +91,7 @@ const COMING_MS = 60_000;
 const FRAME_LOOK_MS = 2_000;
 const FRAME_MS = 12_000;
 /** What only moves, a bid or a photo that came, goes no more often than this. */
-const MOVES_MS = { aq: 3_000, pl: 5_000, cp: 5_000, mh: 5_000 } as const;
+const MOVES_MS = { aq: 3_000, pl: 5_000, cp: 5_000, mh: 5_000, gc: 5_000 } as const;
 /** A list that shows no car in so long shows none Raynlens can read. */
 const NONE_MS = 8_000;
 /** A calendar that reads the same for so long is all there. */
@@ -171,7 +174,23 @@ const LOOKS: Record<House, () => () => Page> = {
       return pageOf([], { live: { ...ROOM, house: 'mh', rooms, translated, abroad, ended: rooms.length ? null : mhEndSaid(), room: mhRoomOf(location.href), since } });
     };
   },
+  gc() {
+    const read = gcRooms();
+    return () => {
+      const sale = gcSaleOf(location.href);
+      if (sale === null) return pageOf([]);
+      asked = String(sale);
+      const translated = isTranslated() || isGcTranslated(document);
+      return pageOf([], { live: { ...ROOM, house: 'gc', rooms: read(), translated, ended: isGcOver(document) ? 'room' : null, room: asked, since } });
+    };
+  },
 };
+
+/** The sale whose room was asked for at Gulf Cars Auction, which sends who is not signed in to its sign-in page, then to its first one: the bar
+ *  gives the way back. */
+let asked: string | null = null;
+/** The address this page was opened at: it may have been left before the script was there. */
+const openedAt = (): string | undefined => performance.getEntriesByType('navigation')[0]?.name;
 
 /** Copart's live page: the cars on the blocks at each look, those to come now and then. */
 function cpLiveLooks(): () => Page {
@@ -292,7 +311,7 @@ let copying = false;
 let hides = 0;
 
 function queuePhotos(): void {
-  if (house === 'aq' || house === 'mh') return;
+  if (house !== 'cp' && house !== 'pl') return;
   for (const { name, photo, small } of page.cars) {
     const at = site.get(name);
     const once = small ? `${name} small` : name;
@@ -385,8 +404,14 @@ function saysNow(): LiveSays | null {
   if (page.unread || page.live?.translated) return { text: say('ip.en'), more: say('ip.enD') };
   if (out) return { text: say(out === 'wait' ? 'ip.wait' : 'ip.down'), more: say(isLong() ? 'ip.allow' : 'ip.again'), ...(page.live && { stay: true }) };
   if (page.live) return hall.says(my, house === 'aq' ? AQ_CARS : house === 'cp' ? CP_CARS : null);
-  // Its cars are the server's to read.
+  // Their cars are the server's to read.
   if (house === 'mh') return null;
+  if (house === 'gc') {
+    const to = asked;
+    if (to === null) return null;
+    if (isGcSignIn(location.href)) return { text: say('ip.sign'), more: say('ip.signD') };
+    return { text: say('ip.away'), go: { text: say('ip.back'), to: () => location.assign(wayTo('gc', to, null)) } };
+  }
   if (house === 'cp' && isCpJoin(location.href)) {
     if (frame) return frame.says;
     return frameAt !== null && Date.now() - frameAt >= FRAME_MS ? { text: say('ip.frame'), more: say('ip.frameD') } : null;
@@ -502,7 +527,8 @@ async function hearFrame(): Promise<void> {
 }
 
 export async function onHouse(): Promise<void> {
-  house = isAqUrl(location.href) ? 'aq' : isPlUrl(location.href) ? 'pl' : isMhUrl(location.href) ? 'mh' : 'cp';
+  house = isAqUrl(location.href) ? 'aq' : isPlUrl(location.href) ? 'pl' : isMhUrl(location.href) ? 'mh' : isGcUrl(location.href) ? 'gc' : 'cp';
+  asked = gcSaleOf(openedAt())?.toString() ?? null;
   look = LOOKS[house]();
   page = pageOf([]);
   my = await words();

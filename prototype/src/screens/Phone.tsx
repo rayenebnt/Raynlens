@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { cx, useApp } from '../lib/app';
 import { CARS } from '../lib/data';
+import { houseShort } from '../lib/house';
 import { apiBase } from '../lib/snapshot';
 import { calendarSales, carsOfSale, hallsOn, noonOf } from '../lib/sales';
 import { save } from '../lib/saved';
@@ -11,6 +12,7 @@ import { JoinHall } from '../components/JoinHall';
 import { AD_CARS } from '../extension/ads';
 import { AQ_CALENDAR, AQ_CARS } from '../extension/aq';
 import { CP_CARS } from '../extension/cp';
+import { GC_SIGN_IN } from '../extension/gc';
 import { devCodeOf } from '../extension/keep';
 import { PL_CARS } from '../extension/pl';
 import { COPY_KEY } from '../extension/remembered';
@@ -325,8 +327,9 @@ function Taps({ again }: { again: boolean }) {
 
 // ---------------------------------------------------------------- the live sales
 
-/** Those a browser of the team's is needed for: Marhaba's, the server follows by itself. */
-const FOLLOWED = ['aq', 'cp'] as const;
+/** Those a browser of the team's is needed for: Marhaba's, the server follows by itself; at Gulf Cars Auction, it has the order of the cars, not
+ *  their bids. */
+const FOLLOWED = ['aq', 'cp', 'gc'] as const;
 
 function Live() {
   const { t, f } = useApp();
@@ -352,6 +355,15 @@ function Live() {
             ) : (
               <p>{next ? t('ip.nextLive', { day: f.day(noonOf(next.id)), time: f.time(next.first) }) : t('ip.noSale')}</p>
             )}
+            {house === 'gc' && (
+              <>
+                <p>{t('ip.gcD')}</p>
+                <a className="iph__cal" href={GC_SIGN_IN} target="_blank" rel="noopener noreferrer">
+                  {t('ip.signIn')}
+                  <Icon name="ext" size={14} />
+                </a>
+              </>
+            )}
           </div>
         );
       })}
@@ -367,6 +379,8 @@ function Live() {
 
 /** As many sales to come are named at each house. */
 const NEXT = 4;
+/** The server reads the lists of these by itself. */
+const ALONE = ['ea', 'mh', 'aw', 'gc'] as const;
 
 function Lists() {
   const { t, f } = useApp();
@@ -406,6 +420,7 @@ function Lists() {
       <House name={t('h.pl')} at={PL_CARS}>
         <p>{t('ip.onSite', { n: plc })}</p>
       </House>
+      <p className="alcard__sub">{t('ip.listsAlone', { houses: f.list(ALONE.map((house) => houseShort(house, t))) })}</p>
     </section>
   );
 }
