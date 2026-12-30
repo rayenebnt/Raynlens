@@ -106,6 +106,9 @@ export type Message =
    *  `page`: a name drawn at random as the page opened, to tell it from another's; `room`: the number in the address of the room,
    *  when it has one (at Gulf Cars Auction, that of the sale). Its answer: whether it was heard, by the server when it is told. */
   | { type: 'rl:hall'; house: 'mh' | 'aq' | 'cp' | 'gc'; page: string; room?: string; blocks: HallBlock[] }
+  /** Content script → worker: the lanes a page of Copart's live sale has, by their letters, with a car on their block yet or not. For the tabs
+   *  this browser opened by itself (opener.ts), which it stays in. */
+  | { type: 'rl:lanes'; lanes: string[] }
   /** Content script → worker: a page of Marhaba says that a sale is over (hall.ts endTeller), for that server. Its answer: whether it
    *  took it. */
   | { type: 'rl:hall-end'; page: string; room?: string; ended: EndSaid }

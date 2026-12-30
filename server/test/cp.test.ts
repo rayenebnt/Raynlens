@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  categoryOf, countedOf, CP_CARS, CP_FRAME, CP_JOIN, CP_PAGES, cpKey, cpListOf, cpListsOf, cpLotOf, isCpArabic, isCpJoin, isCpKey, isCpLive, isCpPhoto, isCpUrl, isUaeYard, keysOf, liveCategoryOf,
+  categoryOf, countedOf, CP_CARS, CP_FRAME, CP_JOIN, CP_PAGES, cpKey, cpListOf, cpListsOf, cpLotOf, cpYardOf, isCpArabic, isCpJoin, isCpKey, isCpLive, isCpPhoto, isCpUrl, isUaeYard, keysOf, liveCategoryOf,
   whenOf, wholeIn, withCpList, type CpLists,
 } from '../../prototype/src/extension/cp.ts';
 
@@ -46,6 +46,14 @@ test('what was read of the lists of its sales: page after page, for the last of 
   assert.deepEqual(cpListsOf(JSON.parse(JSON.stringify(two))), two);
   for (const odd of [undefined, null, 'x', 3, [], { today: [70000001] }, { '2027-01-18': [70000001] }, { [MON]: 'x' }]) assert.deepEqual(cpListsOf(odd), {}, JSON.stringify(odd));
   assert.deepEqual(cpListsOf({ [MON]: [70000001, 'x', null, 1.5] }), { [MON]: [70000001] });
+});
+
+test("the yard of a sale: that of the longest of its lists opened here, in the Emirates; else its usual one", () => {
+  const lots = (n: number) => Array.from({ length: n }, (_, i) => 70000001 + i);
+  const lists: CpLists = { '2027-01-18/472': lots(2), '2027-01-18/470': lots(3), '2027-01-18/475': lots(9), '2027-01-21/472': lots(1) };
+  assert.deepEqual(['cp-202701180', 'cp-202701210'].map((sale) => cpYardOf(sale, lists)), ['470', '472']);
+  // None of its lists was: the cars of the banks and of the courts are sold on Tuesdays, the others on Mondays and Thursdays.
+  assert.deepEqual(['cp-202701180', 'cp-202701190', 'cp-202701210'].map((sale) => cpYardOf(sale, {})), ['470', '472', '470']);
 });
 
 test('its live sales: the page to pick one, the frame that shows it, and the yards of the Emirates', () => {

@@ -6,7 +6,6 @@ const NB = '\u00a0';
 
 export const FR_CP: Record<CpKey, string> = {
   'h.cp': 'Copart',
-  'h.cpShort': 'Copart',
   'sale.kickerCp': 'Copart · En ligne',
   'sale.metaCp': "Copart · en ligne, les voitures passent une par une · voitures sinistrées le lundi, d'occasion le mardi · voitures aux Émirats seulement",
   'h.saleLblOnline': 'Vente en ligne',

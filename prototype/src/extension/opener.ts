@@ -6,16 +6,18 @@
 // that the browser puts to sleep to go on from there, and for the panel to show where it stands.
 
 import { AQ_CALENDAR, AQ_CARS, AQ_PAGES, isAqCalendar, isAqList, isAqRoom } from './aq';
+import { CP_LIVE_PAGES, CP_PAGES, cpListsOf, cpYardOf, isCpJoin } from './cp';
+import { CP_LISTS_KEY } from './cp-store';
 import { feedsHalls } from './dev';
 import { GC_PAGES, gcRoomOf, isGcRoom } from './gc';
 import { AUTO_KEY, DEV_KEY, HALLS_OFF_KEY, OPENED_KEY, readLang, SALES_KEY, VISITS_KEY } from './keep';
 import { isMhRoom, MH_PAGES } from './mh';
 import { clearNotes, openRoom, openTab, readHalls, readSales, roomOf, showNote } from './notes';
 import {
-  autoOf, closedIn, HEARD_MS, heardIn, houseOf, isAuto, loadedAgain, NO_AUTO, noteOfWrong, NOTHING_OPENED, planOf, tabFor, visited, visitsOf,
+  autoOf, closedIn, HEARD_MS, heardIn, houseOf, isAuto, isSame, loadedAgain, NO_AUTO, noteOfWrong, NOTHING_OPENED, openedWith, planOf, RESTS, visited, visitsOf, withLanes,
   type Auto, type Opened, type OwnTab, type Page, type Seen, type Shown, type Spot, type Warning, type Wrong,
 } from './opening';
-import { HALL_HOUSES as HOUSES, saleKey, salesOf, type HallHouse } from './remind';
+import { LIVE_HOUSES as HOUSES, saleKey, salesIn, type LiveHouse } from './remind';
 import { wayTo } from './way';
 import { EXTENSION_SERVER } from '../lib/snapshot';
 
@@ -26,6 +28,8 @@ const NOTE = 'rl.open.';
 const AGAIN_MS = 60_000;
 /** A page still on its way after this long is taken as it is. */
 const LOADING_MS = 60_000;
+/** The page on which the wall of Copart's site checks its visitor lets most browsers through by itself, within this long. */
+const WALL_MS = 20_000;
 
 /** The houses whose rooms open by themselves now: none without the team's code, nor while the halls are not sent. */
 export async function autoNow(): Promise<Auto> {
@@ -42,18 +46,24 @@ const inTurn = (f: () => Promise<void>): Promise<void> => (last = last.then(f).c
 
 // ---------------------------------------------------------------- the pages, where they are
 
-const PAGES: Record<HallHouse, string[]> = { mh: MH_PAGES, aq: AQ_PAGES, gc: GC_PAGES };
-const IS_ROOM: Record<HallHouse, (url: string | undefined) => boolean> = { mh: isMhRoom, aq: isAqRoom, gc: isGcRoom };
+const PAGES: Record<LiveHouse, string[]> = { mh: MH_PAGES, aq: AQ_PAGES, gc: GC_PAGES, cp: CP_PAGES };
+const IS_ROOM: Record<LiveHouse, (url: string | undefined) => boolean> = { mh: isMhRoom, aq: isAqRoom, gc: isGcRoom, cp: isCpJoin };
 const isAt = ({ purpose, house }: Page, url: string | undefined): boolean => (purpose === 'room' ? IS_ROOM[house] : purpose === 'list' ? isAqList : isAqCalendar)(url);
 
 const addressOf = ({ purpose, house, lane }: Page, room: string | null): string => (purpose === 'room' ? wayTo(house, room, lane) : purpose === 'list' ? AQ_CARS : AQ_CALENDAR);
 
-/** How the house answered for the page in a tab (HTTP); 0 when it cannot be told. */
-async function answerIn(tabId: number): Promise<number> {
+/** How the house answered for the page in a tab (HTTP), 0 when it cannot be told; and whether it is a wall's own page (WALL_MS). */
+async function answerIn(tabId: number): Promise<{ status: number; wall: boolean }> {
   const said = await chrome.scripting
-    .executeScript({ target: { tabId }, func: () => (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStatus ?? 0 })
+    .executeScript({
+      target: { tabId },
+      func: () => ({
+        status: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined)?.responseStatus ?? 0,
+        wall: document.querySelector('iframe[src*="_Incapsula_Resource"]') !== null,
+      }),
+    })
     .catch(() => []);
-  return said[0]?.result ?? 0;
+  return said[0]?.result ?? { status: 0, wall: false };
 }
 
 /** Where one of its tabs is; null once it is gone. */
@@ -63,15 +73,17 @@ async function seeTab(t: OwnTab, now: number): Promise<Seen | null> {
   const front = tab.active && !!(await chrome.windows.get(tab.windowId).catch(() => null))?.focused;
   const spotOf = async (): Promise<Spot> => {
     if (tab.status === 'loading' && now - t.loaded < LOADING_MS) return 'loading';
-    if ([401, 403, 429].includes(await answerIn(t.tab))) return 'refused';
+    const { status, wall } = await answerIn(t.tab);
+    if (wall && now - t.loaded < WALL_MS) return 'loading';
+    if (wall || [401, 403, 429].includes(status)) return 'refused';
     return isAt(t, tab.url) ? 'there' : 'away';
   };
   return { spot: await spotOf(), front };
 }
 
 /** The houses of which another tab than these has a room open, awake. */
-async function roomsOfReader(own: OwnTab[]): Promise<Set<HallHouse>> {
-  const houses: HallHouse[] = [];
+async function roomsOfReader(own: OwnTab[]): Promise<Set<LiveHouse>> {
+  const houses: LiveHouse[] = [];
   for (const house of HOUSES) {
     const tabs = await chrome.tabs.query({ url: PAGES[house] }).catch(() => []);
     if (tabs.some((tab) => IS_ROOM[house](tab.url) && !tab.discarded && tab.status !== 'unloaded' && !own.some((t) => t.tab === tab.id))) houses.push(house);
@@ -81,15 +93,22 @@ async function roomsOfReader(own: OwnTab[]): Promise<Set<HallHouse>> {
 
 // ---------------------------------------------------------------- what the plan says
 
-/** The pages of these houses it may open are drawn even in a tab nobody looks at (draw.ts), from their next load on. */
+/** The pages of these houses it may open are drawn even in a tab nobody looks at (draw.ts), from their next load on: Copart's with its frame. */
 const DRAW = 'rl-draw';
-const DRAWN: Record<HallHouse, string[]> = { mh: ['auctions/live/join*'], aq: ['auction-join*', 'vehicle', 'auction-calender'], gc: ['auction-list*'] };
+const DRAWN: Record<LiveHouse, string[]> = { mh: ['auctions/live/join*'], aq: ['auction-join*', 'vehicle', 'auction-calender'], gc: ['auction-list*'], cp: ['auctionDashboard*'] };
 async function drawing(auto: Auto): Promise<void> {
-  const matches = HOUSES.filter((house) => auto[house]).flatMap((house) => PAGES[house].flatMap((all) => DRAWN[house].flatMap((page) => ['', 'ar/'].map((lang) => all.replace('*', lang + page)))));
+  const pages = HOUSES.filter((house) => auto[house]).flatMap((house) => PAGES[house].flatMap((all) => DRAWN[house].flatMap((page) => ['', 'ar/'].map((lang) => all.replace('*', lang + page)))));
+  const matches = [...pages, ...(auto.cp ? [CP_LIVE_PAGES] : [])];
   const [now] = await chrome.scripting.getRegisteredContentScripts({ ids: [DRAW] });
   if (matches.join() === (now?.matches ?? []).join()) return;
   if (now) await chrome.scripting.unregisterContentScripts({ ids: [DRAW] });
-  if (matches.length) await chrome.scripting.registerContentScripts([{ id: DRAW, matches, js: ['draw.js'], runAt: 'document_start', world: 'MAIN', persistAcrossSessions: false }]);
+  if (matches.length) await chrome.scripting.registerContentScripts([{ id: DRAW, matches, js: ['draw.js'], allFrames: true, runAt: 'document_start', world: 'MAIN', persistAcrossSessions: false }]);
+}
+
+/** The yard of a sale of Copart's, whose number its live page goes by (cp.ts cpYardOf). */
+async function yardFor(): Promise<(sale: string) => string> {
+  const lists = cpListsOf(((await chrome.storage.local.get(CP_LISTS_KEY)) as Record<string, unknown>)[CP_LISTS_KEY]);
+  return (sale) => cpYardOf(sale, lists);
 }
 
 /** Opens a page in a tab aside, without a sound, or in `front` of the reader; its number, null when the browser does not. */
@@ -116,17 +135,18 @@ async function look(): Promise<void> {
   await chrome.alarms.create(ALARM, { when: Date.now() + AGAIN_MS });
 
   const local = await chrome.storage.local.get([SALES_KEY, VISITS_KEY]);
-  const [listed, ahead] = await Promise.all([readSales(), readHalls()]);
+  const [listed, ahead] = await Promise.all([readSales(), readHalls(HOUSES)]);
   if (listed) await chrome.storage.local.set({ [SALES_KEY]: listed });
   const now = Date.now();
-  const sales = salesOf(listed ?? local[SALES_KEY]);
+  const sales = salesIn(listed ?? local[SALES_KEY], HOUSES);
   let visits = visitsOf(local[VISITS_KEY], now);
   const where = await Promise.all(was.tabs.map(async (t) => [t, await seeTab(t, now)] as const));
   const seen = new Map(where.flatMap(([t, s]) => (s ? [[t.tab, s] as const] : [])));
   let opened: Opened = { ...was, tabs: was.tabs.map((t) => (seen.get(t.tab)?.front ? { ...t, looked: now } : t)) };
-  if (where.some(([t, s]) => t.house === 'aq' && s?.spot === 'refused')) visits = { ...visits, refused: now };
+  for (const [t, s] of where) if (s?.spot === 'refused' && RESTS.includes(t.house)) visits = { ...visits, refused: { ...visits.refused, [t.house]: now } };
 
-  const plan = planOf({ now, auto, sales, known: listed !== null, halls: ahead?.halls ?? null, opened, seen, theirs: await roomsOfReader(was.tabs), visits });
+  const within = new Set(heardByReader(was.tabs, now).map((r) => r.sale));
+  const plan = planOf({ now, auto, sales, known: listed !== null, halls: ahead?.halls ?? null, opened, seen, theirs: await roomsOfReader(was.tabs), within, visits });
   if (plan.next !== null) await chrome.alarms.create(ALARM, { when: plan.next });
   if (plan.awake) chrome.power.requestKeepAwake('system');
   else chrome.power.releaseKeepAwake();
@@ -135,15 +155,17 @@ async function look(): Promise<void> {
   for (const page of plan.open) visits = visited(visits, page, now);
   await chrome.storage.local.set({ [VISITS_KEY]: visits });
   const done = [...plan.close, ...plan.leave];
+  const isListed = (sale: string) => !listed || sales.some((s) => saleKey(s) === sale);
   opened = {
-    ...opened,
     tabs: opened.tabs.filter((t) => seen.has(t.tab) && !done.includes(t.tab)).map((t) => (plan.load.includes(t.tab) ? loadedAgain(t, now) : t)),
-    left: Object.fromEntries(Object.entries(opened.left).filter(([sale]) => !plan.resumed.includes(sale) && (!listed || sales.some((s) => saleKey(s) === sale)))),
+    left: Object.fromEntries(Object.entries(opened.left).filter(([sale]) => !plan.resumed.includes(sale) && isListed(sale))),
     wrong: { ...Object.fromEntries(Object.entries(opened.wrong).filter(([sale]) => !plan.fine.includes(sale))), ...Object.fromEntries(plan.warn.map((w): [string, Wrong] => [w.sale, w.why])) },
+    tried: Object.fromEntries(Object.entries(opened.tried).filter(([sale]) => isListed(sale))),
   };
   await keep(opened);
 
-  const roomFor = (sale: string) => gcRoomOf(sale) ?? sales.find((s) => saleKey(s) === sale)?.room ?? null;
+  const yard = await yardFor();
+  const roomFor = (sale: string) => (houseOf(sale) === 'cp' ? yard(sale) : (gcRoomOf(sale) ?? sales.find((s) => saleKey(s) === sale)?.room ?? null));
   for (const id of plan.close) await chrome.tabs.remove(id).catch(() => {});
   for (const id of plan.load) {
     const page = opened.tabs.find((t) => t.tab === id)!;
@@ -152,7 +174,7 @@ async function look(): Promise<void> {
   for (const page of plan.open) {
     const tab = await openPage(addressOf(page, roomFor(page.sale)));
     if (tab === null) continue;
-    opened = { ...opened, tabs: [...opened.tabs, tabFor(page, tab, now)] };
+    opened = openedWith(opened, page, tab, now);
     await keep(opened);
   }
   await clearNotes((id) => id.startsWith(NOTE) && !(id.slice(NOTE.length) in opened.wrong));
@@ -184,16 +206,19 @@ const changeTab = (tabId: number, news: (t: OwnTab) => OwnTab) =>
 
 /** What each tab showed last, and when: those of the reader among them. Started again, the worker hears of them all within half a minute. */
 const heard = new Map<number, { rooms: Shown[]; at: number }>();
+/** What the tabs of the reader's own show now. */
+const heardByReader = (own: OwnTab[], now: number): Shown[] => [...heard].flatMap(([tab, h]) => (now - h.at < HEARD_MS && !own.some((t) => t.tab === tab) ? h.rooms : []));
 /** The server took what the room in this tab shows: of these sales. */
 export function roomHeard(tabId: number, rooms: Shown[]): void {
   const now = Date.now();
   heard.set(tabId, { rooms, at: now });
   change(tabId, (o) => {
-    const theirs = [...heard].flatMap(([tab, h]) => (now - h.at < HEARD_MS && !o.tabs.some((t) => t.tab === tab) ? h.rooms : []));
-    const tabs = heardIn(o.tabs, tabId, rooms, now, theirs);
+    const tabs = heardIn(o.tabs, tabId, rooms, now, heardByReader(o.tabs, now));
     return tabs === o.tabs ? o : { ...o, tabs };
   });
 }
+/** A page of Copart's live sale has these lanes. */
+export const lanesShown = (tabId: number, lanes: string[]): void => changeTab(tabId, (t) => withLanes(t, lanes, Date.now()));
 /** The page of a room says that no sale is live. */
 export const roomQuiet = (tabId: number): void => changeTab(tabId, (t) => ({ ...t, quiet: 'all' }));
 /** A page of Al Qaryah was read: the list of a sale, or the calendar. */
@@ -212,25 +237,30 @@ const lookedAt = () =>
     changeTab(front.id, (t) => ({ ...t, looked: Date.now() }));
   });
 
-/** The room of a sale whose tab the reader had closed, open again at their click: in front of them, and one of its own again. */
+/** The room of a sale whose tab the reader had closed, open again at their click: in front of them, and one of its own again. Of Copart's, the
+ *  lane that nobody follows any more. */
 export const reopen = (sale: string): void =>
   void inTurn(async () => {
-    const { tabs, left, wrong } = await read();
+    const was = await read();
     // Asked for twice, or followed again meanwhile.
-    if (wrong[sale] !== 'closed') return seeSale(sale);
-    const page: Page = { purpose: 'room', house: houseOf(sale), sale, lane: null };
-    const tab = await openPage(addressOf(page, await roomOf(sale)), true);
+    if (was.wrong[sale] !== 'closed') return seeSale(sale);
+    const house = houseOf(sale);
+    const lost = house === 'cp' ? (await readHalls(HOUSES))?.halls.find((h) => h.sale === sale && h.empty !== null && !was.tabs.some((t) => isSame(t, h))) : undefined;
+    const page: Page = { purpose: 'room', house, sale, lane: lost?.lane ?? null };
+    const tab = await openPage(addressOf(page, house === 'cp' ? (await yardFor())(sale) : await roomOf(sale)), true);
     if (tab === null) return;
     const others = <V>(of: Record<string, V>) => Object.fromEntries(Object.entries(of).filter(([key]) => key !== sale));
-    await keep({ tabs: [...tabs, tabFor(page, tab, Date.now())], left: others(left), wrong: others(wrong) });
+    await keep(openedWith({ ...was, left: others(was.left), wrong: others(was.wrong) }, page, tab, Date.now()));
     await clearNotes((id) => id === `${NOTE}${sale}`);
   });
 
-/** At the reader's click on what is wrong with a sale: its tab, in front; else the page to open themselves. */
+/** At the reader's click on what is wrong with a sale: its tab, in front, the one that was silent for the longest when it has several; else the
+ *  page to open themselves. Other lanes are to be added beside the one that goes on. */
 export async function seeSale(sale: string): Promise<void> {
   const { tabs, wrong } = await read();
   if (wrong[sale] === 'cars') return openTab(AQ_CARS);
-  const own = tabs.find((t) => t.purpose === 'room' && t.sale === sale);
+  const its = tabs.filter((t) => t.purpose === 'room' && t.sale === sale).sort((a, b) => (a.heard ?? 0) - (b.heard ?? 0));
+  const own = wrong[sale] === 'lanes' ? its.at(-1) : its[0];
   const tab = own && (await chrome.tabs.update(own.tab, { active: true, muted: false }).catch(() => null));
   if (!tab) return openRoom(houseOf(sale), sale, null);
   await chrome.windows.update(tab.windowId, { focused: true });

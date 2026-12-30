@@ -6,9 +6,9 @@
 
 import { feedsHalls } from './dev';
 import { readLang, REMIND_OFF_KEY, SALES_KEY, TOLD_KEY } from './keep';
-import { clearNotes, keepRoom, oneByOne, openRoom, readSales, showNote, type LiveHouse } from './notes';
+import { clearNotes, keepRoom, oneByOne, openRoom, readSales, showNote } from './notes';
 import { autoNow } from './opener';
-import { dueOf, HALL_HOUSES, isOn, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesOf, toldWith, type HallHouse, type HallSaleAhead, type Told } from './remind';
+import { dueOf, HALL_HOUSES, isOn, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesOf, toldWith, type HallHouse, type HallSaleAhead, type LiveHouse, type Told } from './remind';
 import { EXTENSION_SERVER } from '../lib/snapshot';
 
 const ALARM = 'rl.remind';

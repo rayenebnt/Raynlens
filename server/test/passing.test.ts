@@ -2,7 +2,8 @@
 // once, when it tells again, and what it says; against the halls as this server gives them (GET /api/passing), and made-up ones.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aheadOf, lookAt, LOOK_MS, NEAR_MS, nextLookAt, noteOfCar, noteOfRoom, NOTHING_TOLD, type HallAhead, type Look, type Told } from '../../prototype/src/extension/passing.ts';
+import { aheadIn, aheadOf, lookAt, LOOK_MS, NEAR_MS, nextLookAt, noteOfCar, noteOfRoom, NOTHING_TOLD, type HallAhead, type Look, type Told } from '../../prototype/src/extension/passing.ts';
+import { LIVE_HOUSES } from '../../prototype/src/extension/remind.ts';
 import { frenchText } from '../../prototype/src/lib/lang.ts';
 import type { HallAhead as Said } from '../src/halls.ts';
 
@@ -219,6 +220,12 @@ test('what the server says is taken as far as it makes sense', () => {
     next: null,
     halls: [{ key: 'mh-1874', house: 'mh', sale: 'mh-1874', lane: null, empty: null, alone: null, pause: null, soon: [{ key: 'mh-5', n: 1, run: 2, name: 'Kia Rio', max: undefined, about: false }], left: ['mh-5'], unknown: 0 }],
   });
+});
+
+test("Copart's lanes are read by what opens its pages alone: none of its cars is told", () => {
+  const answer = JSON.parse(JSON.stringify({ next: null, halls: [{ ...said(3), house: 'cp', sale: 202701140, lane: 'b', empty: iso(T0), soon: [] }, said(5)] })) as unknown;
+  assert.deepEqual(aheadOf(answer)!.halls.map((h) => h.key), ['mh-1874']);
+  assert.deepEqual(aheadIn(answer, LIVE_HOUSES)!.halls.map((h) => [h.key, h.house, h.sale, h.lane, h.empty]), [['cp-202701140-b', 'cp', 'cp-202701140', 'b', T0], ['mh-1874', 'mh', 'mh-1874', null, null]]);
 });
 
 test('the words of the alert, in the three languages: the count first, then the max bid, the hall and its pause', () => {

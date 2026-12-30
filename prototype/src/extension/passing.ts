@@ -8,7 +8,7 @@
 import { makeFmt } from '../lib/fmt.ts';
 import { SOON_CARS } from '../lib/hall-now.ts';
 import type { Lang } from '../lib/lang.ts';
-import { clickText, isHallHouse, LATE_MS, LOOK_MS as IDLE_MS, wordsIn, type HallHouse } from './remind.ts';
+import { clickText, HALL_HOUSES, LATE_MS, LOOK_MS as IDLE_MS, wordsIn, type HallHouse, type LiveHouse } from './remind.ts';
 
 /** A car about to come up, or on the block (server/src/halls.ts HallCarAhead). */
 export interface CarAhead {
@@ -24,11 +24,11 @@ export interface CarAhead {
   about: boolean;
 }
 
-/** What is to come on a block (HallAhead there; times in ms). */
-export interface HallAhead {
+/** What is to come on a block (HallAhead there; times in ms): of a hall, or of one of Copart's lanes. */
+export interface HallAhead<House extends LiveHouse = HallHouse> {
   /** The block: its sale, and its lane when the sale has several. */
   key: string;
-  house: HallHouse;
+  house: House;
   sale: string;
   lane: string | null;
   /** Since when nothing says where it stands; null while something does, and as long as its room is not open. */
@@ -45,8 +45,8 @@ export interface HallAhead {
   unknown: number;
 }
 
-export interface Ahead {
-  halls: HallAhead[];
+export interface Ahead<House extends LiveHouse = HallHouse> {
+  halls: HallAhead<House>[];
   /** When the next sale starts; null when none is announced. */
   next: number | null;
 }
@@ -58,15 +58,16 @@ const at = (iso: unknown): number | null => {
 const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter((x) => typeof x === 'object' && x !== null) : []);
 const count = (v: unknown): v is number => Number.isSafeInteger(v) && (v as number) >= 0;
 
-/** What the server says, as far as it makes sense; null when it does not. */
-export function aheadOf(answer: unknown): Ahead | null {
+/** What the server says of these houses, as far as it makes sense; null when it does not. */
+export function aheadIn<House extends LiveHouse>(answer: unknown, houses: readonly House[]): Ahead<House> | null {
   const { halls, next } = (answer ?? {}) as Record<string, unknown>;
   if (!Array.isArray(halls)) return null;
   return {
     next: at(next),
-    halls: list(halls).flatMap((h): HallAhead[] => {
-      const { house, sale } = h;
-      if (!isHallHouse(house) || !count(sale)) return [];
+    halls: list(halls).flatMap((h): HallAhead<House>[] => {
+      const { sale } = h;
+      const house = houses.find((name) => name === h.house);
+      if (!house || !count(sale)) return [];
       const lane = typeof h.lane === 'string' ? h.lane.slice(0, 10) : null;
       const pause = h.pause as Record<string, unknown> | null | undefined;
       return [
@@ -90,6 +91,8 @@ export function aheadOf(answer: unknown): Ahead | null {
     }),
   };
 }
+/** The same of the halls. */
+export const aheadOf = (answer: unknown): Ahead | null => aheadIn(answer, HALL_HOUSES);
 
 /** The server is asked this often while a sale is under way: five cars take some five minutes at least; and this often once a car
  *  followed is about to come up, to call the reader again as it is next. Else as the reminder of the sales looks (remind.ts), and as

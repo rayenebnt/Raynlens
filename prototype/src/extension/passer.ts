@@ -7,9 +7,10 @@
 
 import { feedsHalls } from './dev';
 import { hallCars, PASS_OFF_KEY, PASSED_KEY, readLang, SITE_WATCHED_KEY, STATE_KEY, subscribed, WATCHED_KEY } from './keep';
-import { clearNotes, oneByOne, openRoom, openTab, readHalls, roomOf, roomTab, showNote, type LiveHouse } from './notes';
+import { clearNotes, oneByOne, openRoom, openTab, readHalls, roomOf, roomTab, showNote } from './notes';
 import { autoNow } from './opener';
 import { lookAt, LOOK_MS, nextLookAt, NOTHING_TOLD, noteOfCar, noteOfRoom, roomName, type HallAhead, type PassNote, type Told } from './passing';
+import { HALL_HOUSES, type LiveHouse } from './remind';
 import { forgetSales } from './reminder';
 import { isStraight } from './way';
 import { EXTENSION_SERVER, raynlensAt } from '../lib/snapshot';
@@ -44,7 +45,7 @@ const look = oneByOne(async () => {
   }
   // Whatever happens below, there is a next time.
   await chrome.alarms.create(ALARM, { when: Date.now() + LOOK_MS });
-  const ahead = await readHalls();
+  const ahead = await readHalls(HALL_HOUSES);
   if (!ahead) return;
   const now = Date.now();
   const { tell: due, last, rooms, stay, told } = lookAt(ahead.halls, cars, (kept[PASSED_KEY] as Told | undefined) ?? NOTHING_TOLD, now, new Set(fresh));

@@ -39,7 +39,8 @@ import { JUST_MS, LiveBand, LiveDetail, LiveGauge, LivePay, LiveTiles } from '..
 import { aqRoomOf } from '../aq';
 import { gcSaleOf } from '../gc';
 import type { Block } from '../messages';
-import { openRoom, type LiveHouse } from '../notes';
+import { openRoom } from '../notes';
+import type { LiveHouse } from '../remind';
 import type { Room } from '../room';
 import { useCarBy } from './pageCars';
 

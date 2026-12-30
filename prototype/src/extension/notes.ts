@@ -8,8 +8,8 @@ import { isCpUrl } from './cp';
 import { gcRoomOf, isGcUrl } from './gc';
 import { readSession, ROOMS_KEY, SALES_KEY } from './keep';
 import { isMhUrl } from './mh';
-import { aheadOf, type Ahead } from './passing';
-import { saleKey, salesOf, type HallHouse } from './remind';
+import { aheadIn, type Ahead } from './passing';
+import { saleKey, salesOf, type LiveHouse } from './remind';
 import { wayTo } from './way';
 import { EXTENSION_SERVER, keyHeaders } from '../lib/snapshot';
 
@@ -27,7 +27,7 @@ export function oneByOne(look: () => Promise<void>): () => Promise<void> {
   };
 }
 
-/** The sales in the hall as the server lists them now; null when it does not answer. */
+/** The sales as the server lists them now, Copart's among them; null when it does not answer. */
 export async function readSales(ms = 10_000): Promise<unknown[] | null> {
   try {
     const res = await fetch(`${EXTENSION_SERVER}api/sales`, {
@@ -43,9 +43,9 @@ export async function readSales(ms = 10_000): Promise<unknown[] | null> {
   }
 }
 
-/** The halls under way, as the server says it now: the cars about to come up, with their max bids when the account's plan shows them, and
- *  the rooms nobody has open. Null when it does not answer. */
-export async function readHalls(): Promise<Ahead | null> {
+/** The live sales of these houses under way, as the server says it now: the cars about to come up, with their max bids when the account's
+ *  plan shows them, and the rooms nobody has open. Null when it does not answer. */
+export async function readHalls<House extends LiveHouse>(houses: readonly House[]): Promise<Ahead<House> | null> {
   try {
     const token = await readSession();
     const res = await fetch(`${EXTENSION_SERVER}api/passing`, {
@@ -54,7 +54,7 @@ export async function readHalls(): Promise<Ahead | null> {
       headers: { ...keyHeaders(), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       signal: AbortSignal.timeout(10_000),
     });
-    return res.ok ? aheadOf(await res.json()) : null;
+    return res.ok ? aheadIn(await res.json(), houses) : null;
   } catch {
     return null;
   }
@@ -88,8 +88,6 @@ export async function openTab(url: string): Promise<void> {
   else await chrome.windows.update(tab.windowId, { focused: true });
 }
 
-/** The houses whose live sales the reader's tabs follow: those that sell in a hall, and Copart, which sells online car after car. */
-export type LiveHouse = HallHouse | 'cp';
 const IS_ON: Record<LiveHouse, (url: string | undefined) => boolean> = { mh: isMhUrl, aq: isAqUrl, cp: isCpUrl, gc: isGcUrl };
 
 /** The tab that last followed each block, and when: by its house, and its lane ("mh", "aq-b"). */

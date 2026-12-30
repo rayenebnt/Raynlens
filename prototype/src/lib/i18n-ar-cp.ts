@@ -4,7 +4,6 @@ import type { CpKey } from './i18n-cp';
 
 export const AR_CP: Record<CpKey, string> = {
   'h.cp': 'Copart',
-  'h.cpShort': 'Copart',
   'sale.kickerCp': 'Copart · عبر الإنترنت',
   'sale.metaCp': 'Copart · عبر الإنترنت، تمر السيارات واحدة تلو الأخرى · السيارات المتضررة يوم الاثنين والمستعملة يوم الثلاثاء · السيارات الموجودة في الإمارات فقط',
   'h.saleLblOnline': 'مزاد عبر الإنترنت',

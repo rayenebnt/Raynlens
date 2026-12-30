@@ -1,7 +1,7 @@
 /// <reference types="chrome" />
 // On the page of Copart's live sales, which stands in a frame of its site: the car on the block of each lane, the bid on it and the cars to
 // come (cp-room.ts), for the side panel, which follows the sale by itself, and for the worker, which tells the Raynlens server of it from the
-// team's browsers only (background.ts tellHall). The facts of the cars go the way those of Copart's other pages do (content.ts askWorth): the
+// team's browsers only (background.ts tellHall); and which lanes it has, for the pages this browser opens by itself (opener.ts). The facts of the cars go the way those of Copart's other pages do (content.ts askWorth): the
 // server says what those on the blocks are worth, and is given all of them by the team, with the address of their photo, for its site to have
 // the whole sale in its order.
 //
@@ -130,10 +130,25 @@ function lookAgain(ms: number) {
   }
 }
 
+/** The lanes it has, as the worker last heard of them: a tab it opened for one that never shows is closed (opener.ts). */
+let has = '';
+function tellLanes(letters: string[]) {
+  const is = letters.join('');
+  if (!team || is === has) return;
+  has = is;
+  const news: Message = { type: 'rl:lanes', lanes: letters };
+  try {
+    chrome.runtime.sendMessage(news).catch(() => (has = ''));
+  } catch {
+    // The extension went away between two looks: the next one stops.
+  }
+}
+
 function scan() {
   const now = (looked = Date.now());
   if (!alive()) return stop();
-  const { lanes, abroad, translated, rooms } = readCpLive(document);
+  const { lanes, abroad, letters, translated, rooms } = readCpLive(document);
+  tellLanes(letters);
   if (!translated) {
     giveCars(rooms, now);
     tellSale(readyOf(rooms, now));

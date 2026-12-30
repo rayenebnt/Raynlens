@@ -20,7 +20,8 @@
 // show them before it has any of their cars, and on its lists of cars the number of each sale's live room, with its day (aq-days.ts). On
 // dubizzle and YallaMotor, it is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with
 // them; once the reader asks for those missing in one click, the pages open one after the other in tabs of their own (gatherer.ts).
-// And once they ask for it, the live rooms of Marhaba, Al Qaryah and Gulf Cars Auction open by themselves as their sales start (opener.ts).
+// And once they ask for it, the live rooms of Marhaba, Al Qaryah and Gulf Cars Auction, and the pages of Copart's live sales, one for each lane,
+// open by themselves as their sales start (opener.ts).
 //
 // Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor the cars they follow, nor anything
 // a site's page says of them.
@@ -45,11 +46,11 @@ import { askOf, ASK_KEY, isMessage, type CalendarPage, type HallBid, type PageIn
 import { accountNow } from './account-now';
 import { devHeaders, feedsHalls, heard, openDevAgain } from './dev';
 import { readDev, readSession } from './keep';
-import type { LiveHouse } from './notes';
+import type { LiveHouse } from './remind';
 import { followed, remind, startReminder } from './reminder';
 import { startPasser } from './passer';
 import { gather, gathered, startGatherer } from './gatherer';
-import { pageRead, reopen, roomHeard, roomQuiet, startOpener } from './opener';
+import { lanesShown, pageRead, reopen, roomHeard, roomQuiet, startOpener } from './opener';
 import { laneIn } from '../lib/block';
 import { keyOf, type Band } from '../lib/car';
 import { isKept } from '../lib/late';
@@ -307,6 +308,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     }
     return true;
   }
+  if (msg.type === 'rl:lanes' && Array.isArray(msg.lanes) && tabId !== undefined) lanesShown(tabId, msg.lanes);
   if (msg.type === 'rl:reopen' && typeof msg.sale === 'string') reopen(msg.sale);
   if (msg.type === 'rl:gather') gather(msg.on === true, msg.all === true, typeof msg.window === 'number' ? msg.window : undefined);
   if (msg.type === 'rl:page' && msg.page && tabId !== undefined) {

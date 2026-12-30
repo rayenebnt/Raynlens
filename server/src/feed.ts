@@ -42,7 +42,7 @@ export type Change =
 
 /** A sale in the hall to come or under way (times in UTC). */
 export interface HallSaleAhead {
-  house: 'mh' | 'aq' | 'gc';
+  house: 'mh' | 'aq' | 'gc' | 'cp';
   id: number;
   at: string;
   /** The end its house announces, if any. */
@@ -413,13 +413,15 @@ export function createFeed(
     },
 
     /** The sales in the hall to come and under way, the first to start first, for the extension's reminder: those of the houses it has a
-     *  place on the pages of. `cars`: in the sale, as its house says, else those the site has. */
+     *  place on the pages of; and Copart's, online, whose pages it opens by itself when it is asked to. `cars`: in the sale, as its house
+     *  says, else those the site has. */
     hallSales(): HallSaleAhead[] {
       const at = Date.parse(now());
       const mh = hallSalesOf(store.mhSales(), this.hallCars('mh'), store.lastMhPullAt(), at);
       const aq = aqSalesOf(this.hallCars('aq'), store.lastAqSeenAt(), at, store.aqDays(dubaiDay(new Date(at))));
       const gc = gcSalesOf(store, this.hallCars('gc'), at);
-      return Object.entries({ mh, aq, gc })
+      const cp = cpSalesOf(this.hallCars('cp'), store.lastCpSeenAt(), at);
+      return Object.entries({ mh, aq, gc, cp })
         .flatMap(([key, said]) => {
           const house = key as HallSaleAhead['house'];
           const ends = store.hallEnds(house);

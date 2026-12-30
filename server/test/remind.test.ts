@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  dueOf, isOn, LATE_MS, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesOf, toldWith, underWay, type HallSaleAhead, type Told,
+  dueOf, isOn, LATE_MS, LIVE_HOUSES, LOOK_MS, nextLook, nextSale, noteOf, saleKey, salesIn, salesOf, toldWith, underWay, type HallSaleAhead, type Told,
 } from '../../prototype/src/extension/remind.ts';
 
 // The extension's reminder of the sales in the hall: which sale is told, when, and in which words. What the browser does with
@@ -46,6 +46,13 @@ test('the number of the live room of a sale of Al Qaryah comes with it, written 
 test('the live room of a sale of Gulf Cars Auction has the number of the sale, whatever else is said', () => {
   const gc = { house: 'gc', id: 7001, at: '2027-01-14T13:30:00.000Z', endsAt: null, branch: 'Al Sajaa, Sharjah', cars: 60 };
   assert.deepEqual([gc, { ...gc, room: 'a1b2'.repeat(6) }, { ...gc, room: null }].map((s) => salesOf([s])[0]!.room), ['7001', '7001', '7001']);
+});
+
+test("Copart's sales, online, are told by no reminder; what opens its pages reads them, with the lanes known", () => {
+  const cp = { house: 'cp', id: 202701140, at: '2027-01-14T13:00:00.000Z', endsAt: null, branch: null, cars: 160 };
+  const list = [{ ...cp, lanes: ['a', 'b', 'lane-c', 3], more: true }, { ...cp, id: 202701180, at: '2027-01-18T13:00:00.000Z' }, { ...cp, house: 'mh', id: 901, lanes: ['a'], more: true }];
+  assert.deepEqual(salesOf(list).map(saleKey), ['mh-901']);
+  assert.deepEqual(salesIn(list, LIVE_HOUSES).map((s) => [saleKey(s), s.lanes, s.more]), [['mh-901', undefined, undefined], ['cp-202701140', ['a', 'b'], true], ['cp-202701180', undefined, undefined]]);
 });
 
 test('a sale is told once, as it starts; later too, while there is still time to go', () => {

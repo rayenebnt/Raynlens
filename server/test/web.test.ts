@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { brotliDecompressSync, gunzipSync } from 'node:zlib';
 import { aqCarOf } from '../../collector/src/alqaryah.ts';
+import { cpCarOf, cpSaleId } from '../../collector/src/copart.ts';
 import type { MhCar } from '../../collector/src/marhaba.ts';
 import { GRID_H, GRID_W } from '../../collector/src/sheets.ts';
 import { carLike, painted } from '../../collector/test/pictures.ts';
@@ -786,6 +787,34 @@ test('the numbers of Al Qaryah’s live rooms, as its lists of cars give them, l
     ctl.abort();
     halls.stop();
     await locked.close();
+    own.close();
+  }
+});
+
+test("Copart's sales are listed for the pages that open by themselves, with the lanes known of the one under way", async () => {
+  const own = openStore(':memory:');
+  const now = Date.now();
+  // One that began ten minutes ago, and one in three days.
+  const [on, later] = [now - 10 * 60_000, now + 3 * 86_400_000].map((ms) => new Date(Math.floor(ms / 60_000) * 60_000).toISOString()) as [string, string];
+  const car = (n: number, over: Record<string, unknown>) => cpCarOf({ lot: 70_000_300 + n, name: '2020 TOYOTA COROLLA', km: 80_000, category: 'M', state: [], bid: null, run: n, photos: 1, ...over }, now)!;
+  own.keepCpCars([1, 2, 3, 4].map((n) => ({ ...car(n, { at: on }), lane: null })).concat({ ...car(5, { at: later }), lane: null }), new Date(now).toISOString());
+  const sale = createFeed(own, () => null);
+  const halls = createHalls({ feed: sale, store: own, log: () => {} });
+  const at = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, halls, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const { port } = await at.listen(0, '127.0.0.1');
+  const ask = async <T>(path: string) => (await (await fetch(`http://127.0.0.1:${port}${path}`, { headers: { 'X-Raynlens-Key': 'K7QM-2XPF' } })).json()) as T;
+  const listed = async () => (await ask<{ sales: { house: string; id: number; at: string; cars: number; lanes?: string[]; more?: boolean }[] }>('/api/sales')).sales.map((s) => [s.house, s.id, s.at, s.cars, s.lanes, s.more]);
+  try {
+    assert.deepEqual(await listed(), [['cp', cpSaleId(on), on, 4, [], true], ['cp', cpSaleId(later), later, 1, undefined, undefined]]);
+    // Its first lane's page lists all its cars.
+    sale.estimateCp([2, 3, 4].map((n) => car(n, { at: null, lane: 'lane-a', live: true })), true);
+    halls.report('cp', [{ branch: null, lane: 'a', run: 2, lot: 70_000_302, name: 'TOYOTA COROLLA', year: 2020, age: 0, bid: null, bidAge: 0, green: false, greenBid: null, next: [70_000_303, 70_000_304], whole: true, pause: null }], 'pa');
+    assert.deepEqual((await listed())[0], ['cp', cpSaleId(on), on, 4, ['a'], false]);
+    const { halls: ahead } = await ask<{ halls: { house: string; lane: string | null; empty: string | null; left: number[] }[] }>('/api/passing');
+    assert.deepEqual(ahead.map((h) => [h.house, h.lane, h.empty, h.left]), [['cp', 'a', null, [70_000_303, 70_000_304]]]);
+  } finally {
+    halls.stop();
+    await at.close();
     own.close();
   }
 });

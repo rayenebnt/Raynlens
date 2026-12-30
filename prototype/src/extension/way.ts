@@ -3,16 +3,18 @@
 // it holds several at the same time; each has a room of its own too, by a number. At Al Qaryah, there is no way in without that number
 // (aq.ts): the Raynlens server says it to all once somebody with the extension has had a list of its cars open, or the room itself
 // (server/src/halls.ts rooms). Until then, the way is the page of its auctions. Copart's live sales are held online alone: the way is
-// the page its own « Join Auction » opens. At Gulf Cars Auction, the room of a sale goes by that sale's own number.
+// the page its own « Join Auction » opens; with the number of a yard, one lane of its sale, for the pages that open by themselves (opener.ts).
+// At Gulf Cars Auction, the room of a sale goes by that sale's own number.
 
 import { AQ_AUCTIONS, aqRoom } from './aq.ts';
-import { CP_JOIN } from './cp.ts';
+import { CP_JOIN, cpRoom } from './cp.ts';
 import { GC_ROOM, GC_TODAY } from './gc.ts';
 import { MH_ROOM } from './mh.ts';
 
-/** The address to open. `room`: the number of the sale's room, null when it is not known; `lane`: of a sale on several, which one. */
+/** The address to open. `room`: the number of the sale's room, at Copart that of its yard, null when it is not known; `lane`: of a sale on
+ *  several, which one. */
 export const wayTo = (house: string, room: string | null, lane: string | null): string => {
-  if (house === 'cp') return CP_JOIN;
+  if (house === 'cp') return room === null ? CP_JOIN : cpRoom(room, lane);
   if (house === 'gc') return room === null ? GC_TODAY : `${GC_ROOM}?auction_id=${room}`;
   if (house === 'aq') return room === null ? AQ_AUCTIONS : aqRoom(room, lane);
   return room === null ? MH_ROOM : `${MH_ROOM}/${room}`;

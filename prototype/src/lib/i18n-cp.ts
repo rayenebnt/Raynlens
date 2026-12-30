@@ -4,7 +4,6 @@
 export const EN_CP = {
   // the house and its sales
   'h.cp': 'Copart',
-  'h.cpShort': 'Copart',
   'sale.kickerCp': 'Copart · Online',
   'sale.metaCp': 'Copart · online, the cars coming up one after another · salvage cars on Mondays, used cars on Tuesdays · cars in the UAE only',
   'h.saleLblOnline': 'Online sale',

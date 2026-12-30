@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { aqRoomsOf } from '../../collector/src/alqaryah.ts';
 import { roomsIn, saleListed } from '../../prototype/src/extension/aq-days.ts';
 import { AQ_AUCTIONS, aqRoom, aqRoomOf, isAqRoom } from '../../prototype/src/extension/aq.ts';
-import { CP_JOIN } from '../../prototype/src/extension/cp.ts';
+import { CP_JOIN, isCpJoin } from '../../prototype/src/extension/cp.ts';
 import { endTeller } from '../../prototype/src/extension/hall.ts';
 import { isMhRoom, MH_ROOM, mhRoomOf } from '../../prototype/src/extension/mh.ts';
 import { isStraight, wayTo } from '../../prototype/src/extension/way.ts';
@@ -28,9 +28,13 @@ test('the button leads into the room itself, on the lane asked for; to the sales
   assert.equal(mhRoomOf(wayTo('mh', ROOM, null)), ROOM);
 });
 
-test('Copart sells online: the button leads to the page of its site where a sale is joined', () => {
-  for (const [room, lane] of [[null, null], [ROOM, null], [null, 'a']] as const) assert.equal(wayTo('cp', room, lane), CP_JOIN);
-  assert.deepEqual([isStraight('cp', null), isStraight('cp', ROOM), new URL(CP_JOIN).host], [false, false, 'www.copartmea.com']);
+test('Copart sells online: the button leads to the page of its site where a sale is joined; what opens by itself, to one lane of it', () => {
+  for (const lane of [null, 'a']) assert.equal(wayTo('cp', null, lane), CP_JOIN);
+  assert.deepEqual([isStraight('cp', null), isStraight('cp', '470'), new URL(CP_JOIN).host], [false, false, 'www.copartmea.com']);
+  // As that page writes it once a sale is joined: its yard, then the letter of the lane.
+  const lanes = [wayTo('cp', '470', 'b'), wayTo('cp', '472', null)];
+  assert.deepEqual(lanes, [`${CP_JOIN}?auctionDetails=470-B`, `${CP_JOIN}?auctionDetails=472-A`]);
+  assert.ok(lanes.every(isCpJoin));
 });
 
 test('the number of a room is read in its address alone, in English and in Arabic', () => {

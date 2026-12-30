@@ -492,10 +492,12 @@ export function createWeb(o: WebOptions) {
     json(req, res, 200, { taken: halls.filter((h) => h !== null).length, halls });
   }
 
-  /** The sales in the hall to come and under way, with the number of its live room for one of Al Qaryah whose number is known. */
+  /** The sales in the hall to come and under way, with the number of its live room for one of Al Qaryah whose number is known; and Copart's,
+   *  with the lanes known of the one under way (halls.ts lanesKnown). */
   function hallSales(req: IncomingMessage, res: ServerResponse) {
     const rooms = o.halls?.rooms() ?? {};
     const sales = o.feed.hallSales().map((s) => {
+      if (s.house === 'cp') return { ...s, ...o.halls?.lanesKnown(s.id) };
       // At Marhaba, one address leads to all those that are open.
       const room = s.house === 'aq' ? rooms[`aq-${s.id}`] : undefined;
       return room === undefined ? s : { ...s, room };

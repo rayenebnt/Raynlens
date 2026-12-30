@@ -6,14 +6,14 @@ import { AUTO_KEY, OPENED_KEY, SALES_KEY } from '../keep';
 import type { Message } from '../messages';
 import { seeSale } from '../opener';
 import { autoOf, houseOf, isAuto, NOTHING_OPENED, noteOfWrong, toOpen, waiting, type Opened } from '../opening';
-import { HALL_HOUSES, salesOf } from '../remind';
+import { LIVE_HOUSES, salesIn } from '../remind';
 import { useKept } from './kept';
 
 // The live rooms that open by themselves (../opener.ts), in « Développeur » (Developer.tsx): on or off, house by house; then what is
 // wrong with one, those open before their sale has begun, and the next to open.
 
 const KEYS = [AUTO_KEY, SALES_KEY];
-const read = (kept: Record<string, unknown>) => ({ auto: autoOf(kept[AUTO_KEY]), sales: salesOf(kept[SALES_KEY]) });
+const read = (kept: Record<string, unknown>) => ({ auto: autoOf(kept[AUTO_KEY]), sales: salesIn(kept[SALES_KEY], LIVE_HOUSES) });
 const OPENED = [OPENED_KEY];
 const readOpened = (kept: Record<string, unknown>): Opened => ({ ...NOTHING_OPENED, ...(kept[OPENED_KEY] as Opened | undefined) });
 /** What was opened is the worker's to write. */
@@ -34,12 +34,13 @@ export function Opening() {
         {t('dv.auto')}
       </h2>
       <p>{t('dv.autoD')}</p>
-      {HALL_HOUSES.map((house) => (
+      {LIVE_HOUSES.map((house) => (
         <label key={house} className="switch switch--row">
           <span className="switch__t">
             {t(`h.${house}Short`)}
             {house === 'aq' && <small>{t('dv.autoAq')}</small>}
             {house === 'gc' && <small>{t('dv.autoGc')}</small>}
+            {house === 'cp' && <small>{t('dv.autoCp')}</small>}
           </span>
           <input type="checkbox" role="switch" checked={auto[house]} onChange={() => void chrome.storage.local.set({ [AUTO_KEY]: { ...auto, [house]: !auto[house] } })} />
         </label>

@@ -1568,8 +1568,9 @@ export function createHalls({
    * server is not told which ones they are. A sale under way whose room nobody has open is there too, and so is one of its lanes while
    * somebody follows another: for them to know that no alert can come of it, and for the rooms that open by themselves
    * (../../prototype/src/extension/opener.ts). Not one where nobody is and no car is to come any more: there is nothing left to see
-   * there, except at Marhaba, whose page then says that the sale is over. Of Copart's, whose page nobody is asked to open, only the lanes
-   * somebody follows. Gulf Cars Auction's is one the server follows by itself (`alone`) from its hour on, before it knows where it stands too.
+   * there, except at Marhaba, whose page then says that the sale is over. Of Copart's, on several lanes, those somebody has followed: its
+   * others are not known (lanesKnown). Gulf Cars Auction's is one the server follows by itself (`alone`) from its hour on, before it knows where it
+   * stands too.
    */
   function ahead(): HallAhead[] {
     const t = now();
@@ -1579,7 +1580,7 @@ export function createHalls({
       [...underWay(house)].flatMap(([sale, cars]): HallAhead[] => {
         const { at, branch } = cars[0]!.sale;
         const start = Date.parse(at);
-        const on = house !== 'cp' && start <= t && saleOverAt(house, cars[0]!.sale) > t;
+        const on = start <= t && saleOverAt(house, cars[0]!.sale) > t;
         /** One nobody has opened, with these cars. */
         const unseen = (lane: string | null, its: HallLot[]): HallAhead => {
           const left = its.filter((l) => !l.sale.up && !l.sale.done).sort((a, b) => (a.sale.run ?? Infinity) - (b.sale.run ?? Infinity) || a.id - b.id);
@@ -1631,9 +1632,22 @@ export function createHalls({
               ...(unknown > 0 && { unknown }),
             };
           });
-        return [...seen, ...others].filter((h) => house === 'mh' || h.empty === null || (house !== 'cp' && h.left.length > 0)).sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''));
+        return [...seen, ...others].filter((h) => house === 'mh' || h.empty === null || h.left.length > 0).sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''));
       }),
     );
+  }
+
+  /**
+   * Of a sale of Copart's under way: its lanes that are known, by the cars seen on them, whether they go on or are over; and whether it has `more`,
+   * as far as its cars tell: as many of them are on none of these lanes as on one of them. Its site never says how many it has: the browsers
+   * that open its pages by themselves look for the next one (../../prototype/src/extension/opening.ts). Null for any other sale.
+   */
+  function lanesKnown(sale: number): { lanes: string[]; more: boolean } | null {
+    const cars = underWay('cp').get(sale);
+    if (!cars) return null;
+    const known = lanesIn('cp', sale, cars);
+    const on = cars.filter(({ sale: s }) => s.lane || s.up || s.done || known.some((l) => inLane({ lane: null, run: s.run }, l))).length;
+    return { lanes: known.flatMap((l) => l.lane ?? []), more: (cars.length - on) * known.length >= on };
   }
 
   function tell(): void {
@@ -2167,6 +2181,7 @@ export function createHalls({
 
     bids,
     ahead,
+    lanesKnown,
 
     subscribe(listener: (halls: HallNow[]) => void): () => void {
       listeners.add(listener);

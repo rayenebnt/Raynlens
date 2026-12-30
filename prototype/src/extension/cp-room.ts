@@ -108,10 +108,12 @@ function comingIn(part: Element, lot: number | null): { areas: Element[]; next: 
   return all ? { areas, next, whole } : { areas: [], next: [], whole: false };
 }
 
-/** What the page shows of its sales. `lanes`: how many it has, whatever the country; `abroad`: none of them is in the Emirates. */
+/** What the page shows of its sales. `lanes`: how many it has, whatever the country; `abroad`: none of them is in the Emirates; `letters`:
+ *  those that may be, with a car on their block or not. */
 export interface CpLive {
   lanes: number;
   abroad: boolean;
+  letters: string[];
   /** The browser translates the page: the site's later changes to the words it swapped can go unseen. */
   translated: boolean;
   /** The car on the block of each lane of the Emirates. */
@@ -123,6 +125,7 @@ export function readCpLive(doc: Document): CpLive {
   return {
     lanes: lanes.length,
     abroad: lanes.length > 0 && lanes.every((l) => l.here === false),
+    letters: [...new Set(lanes.flatMap((l) => (l.here === false ? [] : [l.name.slice(-1)])))],
     translated: /\btranslated-(?:ltr|rtl)\b/.test(doc.documentElement.className) || doc.querySelector(`${PART} font`) !== null,
     rooms: lanes.flatMap(({ part, name: lane, here }): Room[] => {
       const block = here && !isCut(part) ? blockIn(part) : null;

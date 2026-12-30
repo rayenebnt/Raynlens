@@ -13,11 +13,14 @@ import { isStraight } from './way.ts';
 /** The houses that sell in the hall. */
 export const HALL_HOUSES = ['mh', 'aq', 'gc'] as const;
 export type HallHouse = (typeof HALL_HOUSES)[number];
-export const isHallHouse = (house: unknown): house is HallHouse => (HALL_HOUSES as readonly unknown[]).includes(house);
+/** And Copart, which sells online alone, one car after the other: the houses whose live sales the reader's tabs follow (notes.ts), and that
+ *  open by themselves (opening.ts). */
+export const LIVE_HOUSES = [...HALL_HOUSES, 'cp'] as const;
+export type LiveHouse = (typeof LIVE_HOUSES)[number];
 
-/** A sale in the hall to come or under way (times in ms). */
-export interface HallSaleAhead {
-  house: HallHouse;
+/** A sale of one of them to come or under way (times in ms). */
+export interface SaleAhead<House extends LiveHouse> {
+  house: House;
   id: number;
   at: number;
   /** The end its house announces, if any. */
@@ -26,31 +29,44 @@ export interface HallSaleAhead {
   cars: number;
   /** Of Al Qaryah's, the number of its live room, once it is known (way.ts); of Gulf Cars Auction's, the sale's own, always. */
   room?: string;
+  /** Of Copart's under way: its lanes the server knows of, over or not; and whether it has more, by its cars (halls.ts lanesKnown). */
+  lanes?: string[];
+  more?: boolean;
 }
+/** A sale in the hall. */
+export type HallSaleAhead = SaleAhead<HallHouse>;
+export type LiveSaleAhead = SaleAhead<LiveHouse>;
 
-/** The sales as the server lists them (GET /api/sales), or as they were kept: the ones that make sense, the first to start
+/** The sales as the server lists them (GET /api/sales), or as they were kept, of these houses: the ones that make sense, the first to start
  *  first. */
-export function salesOf(list: unknown): HallSaleAhead[] {
+export function salesIn<House extends LiveHouse>(list: unknown, houses: readonly House[]): SaleAhead<House>[] {
   if (!Array.isArray(list)) return [];
   return list
-    .flatMap((s: Record<string, unknown> | null): HallSaleAhead[] => {
+    .flatMap((s: Record<string, unknown> | null): SaleAhead<House>[] => {
       const at = Date.parse(String(s?.at));
       const endsAt = Date.parse(String(s?.endsAt));
-      if (!s || !isHallHouse(s.house) || !Number.isSafeInteger(s.id) || Number.isNaN(at)) return [];
+      const house = houses.find((h) => h === s?.house);
+      if (!s || !house || !Number.isSafeInteger(s.id) || Number.isNaN(at)) return [];
       return [
         {
-          house: s.house,
+          house,
           id: s.id as number,
           at,
           endsAt: endsAt > at ? endsAt : null,
           branch: typeof s.branch === 'string' ? s.branch.slice(0, 60) : null,
           cars: Number.isSafeInteger(s.cars) && (s.cars as number) > 0 ? (s.cars as number) : 0,
-          ...(s.house === 'gc' ? { room: String(s.id) } : typeof s.room === 'string' && /^[0-9a-f]{24}$/.test(s.room) ? { room: s.room } : {}),
+          ...(house === 'gc' ? { room: String(s.id) } : typeof s.room === 'string' && /^[0-9a-f]{24}$/.test(s.room) ? { room: s.room } : {}),
+          ...(house === 'cp' && Array.isArray(s.lanes) && {
+            lanes: s.lanes.filter((l): l is string => typeof l === 'string' && /^[a-z]$/.test(l)),
+            more: s.more === true,
+          }),
         },
       ];
     })
     .sort((a, b) => a.at - b.at || a.id - b.id);
 }
+/** Those in the hall. */
+export const salesOf = (list: unknown): HallSaleAhead[] => salesIn(list, HALL_HOUSES);
 
 /** The sales are asked for again this often: one can be added, moved or called off on its very day. */
 export const LOOK_MS = 15 * 60_000;
@@ -66,7 +82,7 @@ const TOLD_MS = 2 * 86_400_000;
 
 /** The sales told: by their key, the hour each was told for. */
 export type Told = Record<string, number>;
-export const saleKey = (s: Pick<HallSaleAhead, 'house' | 'id'>) => `${s.house}-${s.id}`;
+export const saleKey = (s: Pick<LiveSaleAhead, 'house' | 'id'>) => `${s.house}-${s.id}`;
 
 /** A sale started, still worth going to. */
 export const isOn = (s: HallSaleAhead, now: number) => s.at <= now && now < Math.min(s.at + LATE_MS, s.endsAt ?? Infinity);
@@ -76,7 +92,7 @@ export const isOn = (s: HallSaleAhead, now: number) => s.at <= now && now < Math
 const OVERRUN_MS = 2 * 3_600_000;
 const LONGEST_MS = 10 * 3_600_000;
 /** The sales under way, as last listed: the way to their live rooms shows in the panel. */
-export const underWay = (sales: HallSaleAhead[], now: number) =>
+export const underWay = <Sale extends LiveSaleAhead>(sales: Sale[], now: number): Sale[] =>
   sales.filter((s) => s.at <= now && now < (s.endsAt === null ? s.at + LONGEST_MS : s.endsAt + OVERRUN_MS));
 
 /** The sales to tell now. */

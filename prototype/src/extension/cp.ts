@@ -36,6 +36,9 @@ const pathOf = (url: string): string => {
   }
 };
 
+/** The same, on one lane of a sale: by the number of its yard, and the letter of the lane, its first one when none is named. */
+export const cpRoom = (yard: string, lane: string | null): string => `${CP_JOIN}?auctionDetails=${yard}-${(lane ?? 'a').toUpperCase()}`;
+
 /** It is the page of the sales under way, whichever is picked there. */
 export const isCpJoin = (url: string | null | undefined): boolean => isCpUrl(url) && /^\/(?:[a-z]{2}\/)?auctionDashboard\/?$/i.test(pathOf(url));
 
@@ -85,6 +88,19 @@ export function withCpList(lists: CpLists, list: string, lots: number[]): CpList
   const kept: CpLists = { ...lists, [list]: [...all] };
   const last = Object.keys(kept).sort().slice(-LISTS);
   return Object.fromEntries(last.map((name) => [name, kept[name] ?? []]));
+}
+
+/** The yard whose cars a sale sells, by the day in its key ("cp-202701180", collector/src/copart.ts cpSaleId): that of the list of that day
+ *  opened in this browser, the longest one; without any, Dubai's (470), or on a Tuesday the one that sells for the courts and the banks (472). */
+export function cpYardOf(sale: string, lists: CpLists): string {
+  const [, y, m, d] = /^cp-(\d{4})(\d\d)(\d\d)\d$/.exec(sale) ?? [];
+  const day = `${y}-${m}-${d}`;
+  const read = Object.entries(lists).flatMap(([list, lots]) => {
+    const [on, yard = ''] = list.split('/');
+    return on === day && isUaeYard(yard) ? [{ yard, lots: lots.length }] : [];
+  });
+  const [most] = read.sort((a, b) => b.lots - a.lots);
+  return most?.yard ?? (new Date(`${day}T00:00:00Z`).getUTCDay() === 2 ? '472' : '470');
 }
 
 // ---------------------------------------------------------------- the words of its pages

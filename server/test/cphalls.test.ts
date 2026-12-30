@@ -303,6 +303,67 @@ test('with nobody there any more, it is over once the cars left have had the tim
   }
 });
 
+test('what the browsers that open its pages by themselves are told: a sale nobody follows, then each lane somebody did', () => {
+  const { store, clock, make } = site(filled, START - 5 * MIN);
+  const { feed, halls } = make();
+  /** The lanes, since which minute of the sale nobody is there, and how many cars are still to come. */
+  const ahead = () => halls.ahead().filter((h) => h.house === 'cp').map((h) => [h.lane, h.empty && Math.round((Date.parse(h.empty) - START) / MIN), h.left.length]);
+  const known = () => halls.lanesKnown(SALE)!;
+  try {
+    assert.deepEqual(ahead(), [], 'it has not started');
+    clock.at = START + 10_000;
+    assert.deepEqual([ahead(), known()], [[[null, 0, 16]], { lanes: [], more: true }]);
+    assert.equal(halls.lanesKnown(202701250), null, 'no such sale');
+    // Its first lane is there. The cars after it are known; those of the other lane are on none.
+    feed.estimateCp(A.map((n) => live(lotAt(n), n, 'a')), true);
+    halls.report('cp', [on('a', 1)], 'pa');
+    assert.deepEqual([ahead(), known()], [[['a', null, 7]], { lanes: ['a'], more: true }]);
+    // The second one: all its cars are.
+    clock.at += MIN;
+    listed(feed, 1, 41);
+    halls.report('cp', [on('a', 2)], 'pa');
+    halls.report('cp', [on('b', 41)], 'pb');
+    assert.deepEqual([ahead(), known()], [[['a', null, 6], ['b', null, 7]], { lanes: ['a', 'b'], more: false }]);
+    // Its page is gone.
+    const left = clock.at;
+    let run = 2;
+    wait(clock, halls, 4 * MIN, () => {
+      if (clock.at - left > 2 * MIN) run = 3;
+      halls.report('cp', [on('a', run)], 'pa');
+    });
+    assert.deepEqual(ahead(), [['a', null, 5], ['b', Math.round((left - START) / MIN), 7]]);
+    // The first one is over: the second is still to follow, and both are still known.
+    halls.report('cp', [on('a', 8)], 'pa');
+    wait(clock, halls, 6 * MIN);
+    assert.deepEqual([ahead().map(([lane]) => lane), known()], [['b'], { lanes: ['a', 'b'], more: false }]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('its cars say that a sale has more lanes than those known, as far as they can', () => {
+  const others = Array.from({ length: 8 }, (_, i) => ({ ...sent(70_000_100 + i, 100 + i), lane: null }));
+  const known = (n: number) => {
+    const { store, make } = site((s) => {
+      filled(s);
+      s.keepCpCars(others.slice(0, n), iso(START - 60 * MIN));
+    });
+    const { feed, halls } = make();
+    try {
+      listed(feed, 1, 41);
+      halls.report('cp', [on('a', 1)], 'pa');
+      halls.report('cp', [on('b', 41)], 'pb');
+      return halls.lanesKnown(SALE);
+    } finally {
+      halls.stop();
+      store.close();
+    }
+  };
+  // Eight cars on each: a few of no lane may have been withdrawn; as many again are on another one.
+  assert.deepEqual([0, 6, 8].map(known), [false, false, true].map((more) => ({ lanes: ['a', 'b'], more })));
+});
+
 test('the server starts again during a sale: a lane that was over still is, the other one goes on from its page', () => {
   const { store, clock, make } = site(filled);
   const one = make();
