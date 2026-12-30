@@ -989,6 +989,7 @@ export function openStore(path: string) {
     dropHallEnd: db.prepare('DELETE FROM hall_ends WHERE house = ? AND sale = ?'),
     hallEnds: db.prepare('SELECT sale, over FROM hall_ends WHERE house = ?'),
     saveHallRoom: db.prepare('INSERT OR REPLACE INTO hall_rooms (house, sale, room) VALUES (?, ?, ?)'),
+    dropHallRoom: db.prepare('DELETE FROM hall_rooms WHERE house = ? AND sale = ?'),
     hallRooms: db.prepare('SELECT sale, room FROM hall_rooms WHERE house = ?'),
   };
 
@@ -2243,9 +2244,10 @@ export function openStore(path: string) {
       return new Map((q.hallEnds.all(house) as unknown as { sale: number; over: string }[]).map((r) => [r.sale, r.over]));
     },
 
-    /** The number of the live room of a sale, in the address of its page. */
-    saveHallRoom(house: string, sale: number, room: string): void {
-      q.saveHallRoom.run(house, sale, room);
+    /** The number of the live room of a sale, in the address of its page; null: it is not known after all. */
+    saveHallRoom(house: string, sale: number, room: string | null): void {
+      if (room === null) q.dropHallRoom.run(house, sale);
+      else q.saveHallRoom.run(house, sale, room);
     },
 
     /** The numbers of a house's rooms, by sale. */

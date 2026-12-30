@@ -62,6 +62,10 @@
 // The number of a sale's room is in the address of its page; Al Qaryah's lists give it too, before the sale, and Marhaba's page of those
 // that are open. With it, the site and the extension lead straight there (rooms), and what Marhaba's says of the end is that of its own sale.
 //
+// Marhaba sells in Oman too, which the site leaves out: a page of its rooms may show such a hall beside those of the sales it has, or alone.
+// That one is none of theirs (isAbroad), nor is any other whose sale the site does not have: its number tells it, by the page of those that are
+// open (Rooms.others). Should one have been taken for a sale of the site before that is known, what was seen there is forgotten (forget).
+//
 // Copart sells online alone, on up to five lanes at the same time. Its live page says more than any room: the number of the car on the block, and
 // of every car still to come on that lane, in their order. Its cars are known by their numbers alone, those of a lane by what it lists; and a
 // car it lists no more has had its turn, or was withdrawn. Beside each car, it says whether its seller has a minimum: that is its light (green:
@@ -77,7 +81,7 @@
 // in the order alone: those lists tell which they are (numbered).
 import type { AqRoom } from '../../collector/src/alqaryah.ts';
 import type { GcHall, GcTurn } from '../../collector/src/gulf.ts';
-import { dubaiDay } from '../../collector/src/marhaba.ts';
+import { dubaiDay, inOman } from '../../collector/src/marhaba.ts';
 import type { MhRoom } from '../../collector/src/mhrooms.ts';
 import { MH_OVERRUN_HOURS, plannedOver, saleOverAt } from '../../collector/src/view.ts';
 import type { HallSale, SnapshotLot } from '../../collector/src/view.ts';
@@ -619,13 +623,14 @@ export function createHalls({
   const emptied = new Map<number, number>();
   /** The car each lane of a sale showed before its hour (`at`, ms), by its key (keyOf), and how many came after it (waits). */
   const waiting = new Map<string, { at: number; run: number; after: number }>();
-  /** Marhaba's live rooms as its page last showed them (opened): when; the number of each that was open, by sale; the car on the block there, its
-   *  bid and its light, and since when it shows them; the sales whose room was not there, since when; those taken as over since their room had
-   *  gone; and whether it showed no room at all. */
+  /** Marhaba's live rooms as its page last showed them (opened): when; the number of each that was open, by sale; those of sales the site does not
+   *  have; the car on the block there, its bid and its light, and since when it shows them; the sales whose room was not there, since when; those
+   *  taken as over since their room had gone; and whether it showed no room at all. */
   const open = {
     at: -Infinity,
     none: false,
     rooms: new Map<number, string>(),
+    others: new Set<string>(),
     blocks: new Map<number, OnPage>(),
     without: new Map<number, number>(),
     closed: new Set<number>(),
@@ -810,11 +815,27 @@ export function createHalls({
   }
 
   /**
+   * Whether a room of Marhaba that lists no car of the sales the site has sells in Oman: as its name says, else by its cars, most of which stand
+   * there. A sale held here may have some of those too, and end with them: its room is known by the cars of the site that came up in it.
+   */
+  function isAbroad(b: Block, sales: Map<number, HallLot[]>): boolean {
+    const branch = bare(b.branch);
+    if (branch && [...sales].some(([sale, cars]) => branches.get(`mh ${branch}`)?.has(sale) || bare(cars[0]!.sale.branch) === branch)) return false;
+    if (inOman(b.branch)) return true;
+    const its = [...(b.lot === null ? [] : [b.lot]), ...b.next];
+    return its.length >= SOME_NEXT && its.filter((id) => store.mhInOman(id)).length * 2 > its.length;
+  }
+
+  /** Marhaba's page of its rooms was read lately. */
+  const isKnownOpen = (): boolean => now() - open.at <= OPEN_KEPT_MS;
+
+  /**
    * The sale a room is selling, and the car on its block when the site has it (carIn). Among the house's sales under way: the
    * one with the car of the room's own number; else the one of the cars the room lists next; else the one with the car it
-   * names. For a car the site does not have, the sale of the room's branch, or the only one under way.
+   * names. For a car the site does not have, the sale of the room's branch, or the only one under way: not one that has no room open, by its
+   * house's page of them, while a sale the site does not have has one. `other`: that page says the room is of another sale than those.
    */
-  function find(house: HallHouse, b: Block, sales: Map<number, HallLot[]>): { sale: number; car: HallLot | null } | null {
+  function find(house: HallHouse, b: Block, sales: Map<number, HallLot[]>, other = false): { sale: number; car: HallLot | null } | null {
     if (house === 'cp') return findOnline(b, sales);
     if (b.lot !== null)
       for (const [sale, cars] of sales) {
@@ -826,6 +847,7 @@ export function createHalls({
       const of = [...sales].filter(([, cars]) => cars.some((l) => listed.has(l.id)));
       if (of.length === 1) return { sale: of[0]![0], car: carIn(of[0]![0], of[0]![1], house, b) };
     }
+    if (other || (house === 'mh' && isAbroad(b, sales))) return null;
     const named = [...sales].flatMap(([sale, cars]) => {
       const car = carIn(sale, cars, house, b);
       return car ? [{ sale, car }] : [];
@@ -841,9 +863,10 @@ export function createHalls({
     const sale = mine.length === 1 ? mine[0] : next.length === 1 ? next[0] : undefined;
     if (named.length > 1) return named.find((x) => x.sale === sale) ?? null;
     if (mine.length) return sale === undefined ? null : { sale, car: null };
-    const here = [...sales].filter(([, cars]) => {
+    const isShown = (sale: number) => house !== 'mh' || !open.others.size || !isKnownOpen() || open.rooms.has(sale);
+    const here = [...sales].filter(([sale, cars]) => {
       const of = bare(cars[0]?.sale.branch);
-      return !branch || !of || of === branch;
+      return (!branch || !of || of === branch) && isShown(sale);
     });
     return here.length === 1 ? { sale: here[0]![0], car: null } : null;
   }
@@ -1497,6 +1520,29 @@ export function createHalls({
     return true;
   }
 
+  /**
+   * A room was taken for that of a sale of Marhaba, and its house's page of them says that it is of another one: what was seen there is forgotten,
+   * with the end it gave that sale. Unless one of its cars came up in it: that page may give the sale another number since. True when the site is
+   * to hear of it.
+   */
+  function forget(sale: number): boolean {
+    const cars = underWay('mh').get(sale);
+    if (!cars || cars.some((l) => l.sale.up)) return false;
+    rooms.mh.delete(sale);
+    store.saveHallRoom('mh', sale, null);
+    for (const x of lanesHere('mh', sale)) halls.delete(keyOf('mh', sale, x.lane));
+    for (const kept of [waiting, stirring]) kept.delete(keyOf('mh', sale, null));
+    for (const kept of [open.blocks, open.without, open.closed]) kept.delete(sale);
+    const past = cars.flatMap((l) => (l.sale.done || l.sale.given ? [{ ...keptOf(l), run: l.sale.run ?? l.sale.given ?? null, done: null, given: null }] : []));
+    if (past.length) {
+      store.saveHallCars('mh', past, new Date(now()).toISOString());
+      feed.seenInHall('mh', past);
+    }
+    if (cars[0]!.sale.over) overAt('mh', sale, null);
+    log(`halls: the mh sale ${sale} was seen in the room of another one: that is forgotten`);
+    return true;
+  }
+
   /** Nothing sells there now, as far as is known: nobody says where it stands, or its lane is over, though its room is still open, for
    *  another one. */
   const isOff = (x: At): boolean => x.lost || x.closed !== null;
@@ -1536,7 +1582,7 @@ export function createHalls({
   /** The sales of Marhaba whose room is not open though their hour has come, or comes now, by its page of them ("mh-1874"): they have not
    *  begun. None when that page has not been read lately. */
   function shut(): string[] {
-    if (now() - open.at > OPEN_KEPT_MS) return [];
+    if (!isKnownOpen()) return [];
     return [...open.without.keys()].flatMap((sale) => (lanesHere('mh', sale).length ? [] : [`mh-${sale}`])).sort();
   }
 
@@ -1775,13 +1821,17 @@ export function createHalls({
     const sales = underWay(house);
     const taken = blocks.map((): Hall | null => null);
     let changed = false;
-    // The page of one room of Marhaba: its own page of them says which sale that is.
-    const its = only ?? (house === 'mh' && blocks.length === 1 ? [...open.rooms].find(([, r]) => r === room)?.[0] : undefined);
+    // The page of one room of Marhaba: its own page of them says which sale that is, or that the site does not have it. Of several rooms, the
+    // address of their page gives the number of one alone, and not which.
+    const number = house === 'mh' && blocks.length > 1 ? undefined : room;
+    const isMh = house === 'mh' && number !== undefined;
+    const its = only ?? (isMh ? [...open.rooms].find(([, r]) => r === number)?.[0] : undefined);
     const of = its !== undefined && sales.has(its) ? { sale: its, cars: sales.get(its)! } : null;
+    const other = its !== undefined || (isMh && isKnownOpen() && open.others.has(number));
     for (const [i, b] of blocks.entries()) {
-      const hit = of ? { sale: of.sale, car: carIn(of.sale, of.cars, house, b) } : only === undefined ? find(house, b, sales) : null;
+      const hit = of ? { sale: of.sale, car: carIn(of.sale, of.cars, house, b) } : only === undefined ? find(house, b, sales, other) : null;
       if (!hit) continue;
-      if (room !== undefined && keepRoom(house, hit.sale, room)) changed = true;
+      if (number !== undefined && keepRoom(house, hit.sale, number)) changed = true;
       const own = page === OWN;
       const x = placeOf(house, hit.sale, b);
       const lane = b.lane ?? x?.lane ?? null;
@@ -1974,10 +2024,11 @@ export function createHalls({
      */
     opened(said: MhRoom[]): number {
       const t = now();
+      let changed = false;
+      for (const r of said) if (r.sale !== null) for (const [sale, room] of rooms.mh) if (room === r.room && sale !== r.sale && forget(sale)) changed = true;
       const sales = underWay('mh');
       const saleOfRoom = new Map([...rooms.mh].map(([sale, room]) => [room, sale]));
       const before = [...open.rooms.values()].join();
-      let changed = false;
       let every = ROOMS_MS;
       const none = !said.length;
       // It showed no room at all, and shows some again: how long the others are gone counts from now on.
@@ -1985,9 +2036,11 @@ export function createHalls({
       open.none = none;
       open.at = t;
       open.rooms.clear();
+      open.others.clear();
       for (const r of said) {
         const sale = r.sale ?? saleOfRoom.get(r.room);
         const cars = sale === undefined ? undefined : sales.get(sale);
+        if (sale !== undefined && !cars) open.others.add(r.room);
         if (sale === undefined || !cars) continue;
         open.rooms.set(sale, r.room);
         if (keepRoom('mh', sale, r.room)) changed = true;
@@ -2170,7 +2223,7 @@ export function createHalls({
      *  yesterday's on; Marhaba's, those open now. */
     rooms(): Record<string, string> {
       const from = aqSaleOn(dubaiDay(new Date(now() - 24 * HOUR)));
-      const now_ = now() - open.at > OPEN_KEPT_MS ? [] : [...open.rooms].sort(([a], [b]) => a - b);
+      const now_ = isKnownOpen() ? [...open.rooms].sort(([a], [b]) => a - b) : [];
       return Object.fromEntries([...now_.map(([sale, room]) => [`mh-${sale}`, room]), ...[...rooms.aq].flatMap(([sale, room]) => (sale >= from ? [[`aq-${sale}`, room]] : []))]);
     },
 

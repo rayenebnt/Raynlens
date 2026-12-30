@@ -520,3 +520,122 @@ test('the room itself says that its sale has ended, before its page of the open 
     store.close();
   }
 });
+
+/** Cars that stand in Oman, of a sale held there: the server knows them, the site has none. */
+const FAR = [201, 202, 203, 204, 205, 206];
+const abroad = (store: Store) => FAR.forEach((id, i) => store.saveMhCar({ ...car(id, CARS[i]![2], CARS[i]![0], CARS[i]![1], 1876), oman: true }, null, BEFORE));
+
+test('a room that sells in Oman is never taken for a sale the site has: by its name, or by its cars', () => {
+  const { store, clock, make } = serverOf((s) => {
+    saleOf(s, 1874, 1);
+    abroad(s);
+  });
+  const { halls, feed } = make();
+  const says = (b: Block) => {
+    clock.at += MIN;
+    return halls.report('mh', [b], 'a')[0]?.sale ?? null;
+  };
+  try {
+    // Where the only sale under way takes place is not known: any room might be its own.
+    assert.equal(says(block(0, 0, { branch: 'Some Yard', next: FAR })), null, 'its cars stand there, whatever the name of the one on its block');
+    assert.equal(says(block(0, 0, { branch: null, next: FAR.slice(0, 3) })), null);
+    assert.equal(says(block(5, 0, { branch: 'Oman Branch', name: 'HONDA ACCORD', year: 2012 })), null, 'none is left after its last one');
+    assert.equal(says(block(0, 0, { branch: 'Muscat, Oman' })), null);
+    assert.deepEqual([halls.now(), feed.hallCars('mh').filter((l) => l.sale!.up || l.sale!.done)], [[], []]);
+    // The room of that sale lists some that wait in Oman, among its own; then those alone are left.
+    assert.equal(says(block(0, 0, { branch: 'Some Yard', next: [...FAR, 2, 3] })), 1874);
+    assert.equal(says(block(6, 0, { branch: 'Some Yard', next: FAR })), 1874);
+    assert.equal(says(block(7, 0, { branch: 'Some Yard', name: 'NISSAN SUNNY', next: FAR.slice(3) })), 1874);
+    assert.deepEqual(halls.now().map((h) => [h.run, h.id, h.aside]), [[21, null, [22, 23, 24]]]);
+    // Few cars tell nothing, nor do those nobody knows, nor a few among many.
+    assert.equal(says(block(7, 0, { branch: 'Other Yard', name: 'HONDA ACCORD', run: 22, next: FAR.slice(4) })), 1874);
+    assert.equal(says(block(7, 0, { branch: 'Other Yard', name: 'HONDA ACCORD', run: 23, next: [901, 902, 903, 904] })), 1874);
+    assert.equal(says(block(7, 0, { branch: 'Other Yard', name: 'HONDA ACCORD', run: 24, next: [201, 202, 903, 904, 905] })), 1874);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a room of a sale the site does not have, by the page of its house: nothing it shows is said of another one', () => {
+  const { store, clock, make } = serverOf((s) => saleOf(s, 1874, 1));
+  const { halls } = make();
+  const other = block(2, 0, { branch: null, name: 'HONDA ACCORD', year: 2012 });
+  const says = (blocks: Block[], room?: string) => {
+    clock.at += SEC;
+    return halls.report('mh', blocks, 'a', room).map((h) => h?.sale ?? null);
+  };
+  try {
+    halls.opened([room(1876, 2, 201, { room: B })]);
+    assert.deepEqual(says([block(2, 0, { branch: null })], B), [null], 'the number of its room tells it, though one of the cars here has that name');
+    assert.deepEqual(says([other]), [null], 'the sale here has no room open');
+    // Its room may show another one, from which only that one could be read: its cars tell.
+    assert.deepEqual(says([block(0, 0, { branch: null, next: [2, 3] })], B), [1874]);
+    // Two rooms on one page, whose address has the number of one of them.
+    assert.deepEqual(says([block(1, 0, { branch: null, next: [3, 4] }), other], B), [1874, null]);
+    assert.deepEqual([store.hallRooms('mh').get(1874), halls.rooms()], [B, {}], 'as it was said when only one was read');
+    halls.opened([room(1874, 1, 1), room(1876, 2, 201, { room: B })]);
+    assert.deepEqual(says([block(1, 0, { branch: null, next: [3, 4] }), other], B), [1874, 1874], 'once its room is open, it may be that one');
+    assert.deepEqual([store.hallRooms('mh').get(1874), halls.rooms()], [A, { 'mh-1874': A }]);
+    // That page no longer shows it, does not say which sale it is of, or has not been read for a while: it may be any.
+    for (const said of [[], [room(null, 2, 201, { room: B })]]) {
+      halls.opened([room(1876, 2, 201, { room: B })]);
+      assert.deepEqual([says([other], B), says([other])], [[null], [null]]);
+      halls.opened(said);
+      assert.deepEqual([says([other]), says([other], B)], [[1874], [1874]]);
+    }
+    halls.opened([room(1876, 2, 201, { room: B })]);
+    assert.deepEqual(says([other], B), [null]);
+    clock.at += 6 * MIN;
+    assert.deepEqual([says([{ ...other, run: 17 }], B), says([{ ...other, run: 17 }])], [[1874], [1874]]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('what was seen in the room of another sale before its house said so is forgotten', () => {
+  const { store, clock, make, wait } = serverOf((s) => saleOf(s, 1874, 1));
+  const first = make();
+  const placed = (feed: ReturnType<typeof createFeed>) => feed.hallCars('mh').map((l) => [l.id, l.sale!.run, l.sale!.given ?? null, !!l.sale!.done, l.status]);
+  const asBefore = CARS.map((_, i) => [1 + i, 14 + i, null, false, 'open']);
+  /** The hall of a sale its house has just added, far ahead, whose cars nobody knows. */
+  const others = [16, 17, 26].map((run) => block(0, 0, { branch: null, run, name: 'HONDA ACCORD', year: 2012, lot: 900 + run, next: [run + 1, run + 2].map((n) => 900 + n) }));
+  try {
+    assert.deepEqual(placed(first.feed), asBefore);
+    for (const b of others) {
+      assert.deepEqual(first.halls.report('mh', [b], 'a', B), [{ sale: 1874, lane: null }]);
+      wait(first.halls, 20 * SEC);
+    }
+    const past = [null, true];
+    assert.deepEqual(placed(first.feed).map((x) => [x[2], x[3]]), [past, past, [16, false], [17, false], past, past, past, past]);
+    assert.equal(store.hallRooms('mh').get(1874), B);
+    wait(first.halls, 80 * SEC);
+    assert.equal(first.halls.finished('mh', 'a', 'room', B), 1, 'over, for that room');
+    assert.deepEqual([first.halls.now(), store.hallEnds('mh').size], [[], 1]);
+    // The server may have started again since: it is all in the store.
+    for (const { halls, feed, log } of [make(), first]) {
+      halls.opened([room(1876, 3, 201, { room: B, run: 31 })]);
+      assert.deepEqual([halls.now(), halls.rooms(), halls.shut()], [[], {}, ['mh-1874']]);
+      assert.deepEqual([store.hallRooms('mh').size, store.hallEnds('mh').size], [0, 0]);
+      assert.equal(log.filter((m) => m.includes('forgotten')).length, 1);
+      if (halls === first.halls) assert.deepEqual(placed(feed), asBefore);
+      halls.stop();
+    }
+    const again = make();
+    assert.deepEqual(placed(again.feed), asBefore);
+    again.halls.opened([room(1876, 3, 201, { room: B, run: 31 })]);
+    assert.equal(again.log.length, 0);
+    // Not what was seen in the sale's own room, even should its house give it another number.
+    assert.deepEqual(again.halls.report('mh', [block(0, 0, { next: [2, 3] })], 'a', A), [{ sale: 1874, lane: null }]);
+    wait(again.halls, 20 * SEC);
+    clock.at += SEC;
+    again.halls.opened([room(1877, 0, 1)]);
+    assert.deepEqual(at(again.halls.now()), [[1874, 14, 1, 'at once']]);
+    assert.equal(again.log.filter((m) => m.includes('forgotten')).length, 0);
+    again.halls.stop();
+  } finally {
+    first.halls.stop();
+    store.close();
+  }
+});
