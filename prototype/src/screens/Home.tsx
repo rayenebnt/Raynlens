@@ -16,7 +16,8 @@ import { HomeLive } from './HomeLive';
 
 export function Home() {
   const { t, f, account, open } = useApp();
-  const ex = VALUED.find((c) => c.id === SAMPLE_LOT) ?? VALUED[0];
+  // None while no car of the site has a value: the page does without its example.
+  const ex: Valued | undefined = VALUED.find((c) => c.id === SAMPLE_LOT) ?? VALUED[0];
   const visitor = account.plan === 'visitor';
   const signUp = () => open({ kind: 'signup' });
 
@@ -52,7 +53,7 @@ export function Home() {
             </div>
             <p className="hero__note">{visitor ? t('h.note') : <SaleNote />}</p>
           </div>
-          <ExampleCard car={ex} />
+          {ex && <ExampleCard car={ex} />}
         </div>
       </section>
 

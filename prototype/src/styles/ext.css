@@ -52,6 +52,10 @@
   background-image: radial-gradient(rgba(142, 155, 176, 0.14) 1px, transparent 1px);
   background-size: 16px 16px;
 }
+/* no example car to draw */
+.xsf__vis:empty {
+  visibility: hidden;
+}
 .xsf__txt {
   display: grid;
   gap: 8px;

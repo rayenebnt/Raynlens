@@ -67,6 +67,7 @@ export const EN_U = {
   // ---------------------------------------------------------------- the messages we send (a prototype page)
   'ms.title': 'Messages we send',
   'ms.lead': "What Raynlens sends by app notification, WhatsApp and email, in the language of the account. Examples built from today's sale.",
+  'ms.none': 'No example to show for now: no car has a value yet.',
   'ms.demoLink': 'Messages',
   'ms.footLink': 'See the messages we send',
   'ms.seeLink': 'See what a message looks like',

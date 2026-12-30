@@ -67,6 +67,7 @@ export const FR_U: Record<UKey, string> = {
   // ---------------------------------------------------------------- the messages we send (a prototype page)
   'ms.title': 'Les messages envoyés',
   'ms.lead': "Ce que Raynlens envoie par notification de l'appli, WhatsApp et e-mail, dans la langue du compte. Exemples tirés de la vente du jour.",
+  'ms.none': "Pas d'exemple à montrer pour l'instant : aucune voiture n'a encore de valeur.",
   'ms.demoLink': 'Messages',
   'ms.footLink': 'Voir les messages envoyés',
   'ms.seeLink': 'Voir à quoi ressemble un message',

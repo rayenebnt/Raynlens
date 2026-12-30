@@ -28,6 +28,9 @@ const MIN = 60_000;
 /** The code of the log-in email, as the prototype shows it. */
 const CODE = '482913';
 
+/** Whether the data hold what the examples are made of: a sale, and a car with a value. */
+const hasSamples = () => SALES.length > 0 && VALUED.length > 0;
+
 /** The sample cars and sales behind every message. */
 function useSamples() {
   return useMemo(() => {
@@ -40,9 +43,10 @@ function useSamples() {
     const saleAt = noonOf(sale.id);
     const good = goodIn(sale, now);
     const rule = DEFAULT_ALERTS.rules[0];
-    // The examples follow lots online, whose bids move and close: Emirates Auction's.
-    const valued = VALUED.filter((c) => c.house === 'ea');
-    const matches = matchesOf(rule, NO_CRITERIA).filter(isValued).filter((c) => c.house === 'ea');
+    // The examples follow lots online, whose bids move and close: Emirates Auction's. Without any there now, the other houses' cars.
+    const ea = VALUED.filter((c) => c.house === 'ea');
+    const valued = ea.length ? ea : VALUED;
+    const matches = matchesOf(rule, NO_CRITERIA).filter(isValued).filter((c) => !ea.length || c.house === 'ea');
     const best = [...valued].sort((a, b) => b.score - a.score);
     const match = matches[0] ?? best[0];
     const close = valued.find((c) => c.id === SAMPLE_LOT) ?? best[0];
@@ -124,9 +128,17 @@ export function MessagesPage({ msg }: { msg?: string }) {
           ))}
         </div>
         <section className={cx('mspanel', `mspanel--${tab}`)} id={`ms-panel-${tab}`} role="tabpanel" aria-labelledby={`ms-tab-${tab}`}>
-          {tab === 'app' && <AppPanel />}
-          {tab === 'wa' && <WaPanel />}
-          {tab === 'email' && <MailPanel first={firstMail} />}
+          {hasSamples() ? (
+            <>
+              {tab === 'app' && <AppPanel />}
+              {tab === 'wa' && <WaPanel />}
+              {tab === 'email' && <MailPanel first={firstMail} />}
+            </>
+          ) : (
+            <div className="wlempty">
+              <p className="wlempty__d">{t('ms.none')}</p>
+            </div>
+          )}
         </section>
       </div>
     </main>

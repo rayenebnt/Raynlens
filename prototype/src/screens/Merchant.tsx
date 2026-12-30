@@ -48,7 +48,7 @@ function sampleTeam(now: number): Member[] {
 }
 function sampleDone(now: number): Done[] {
   return [
-    { id: 'x1', what: 'sale', format: 'xlsx', rows: SALES[0].cars, at: now - 3 * 3_600_000, by: 'me' },
+    { id: 'x1', what: 'sale', format: 'xlsx', rows: SALES[0]?.cars ?? 0, at: now - 3 * 3_600_000, by: 'me' },
     { id: 'x2', what: 'watch', format: 'csv', rows: 5, at: now - 26 * 3_600_000, by: 'Omar Haddad' },
     { id: 'x3', what: 'sale', format: 'csv', rows: 118, at: now - 4 * DAY, by: 'me' },
   ];
@@ -87,7 +87,13 @@ export function MerchantPage() {
       {merchant ? (
         <div className="wrap albody">
           <div className="almain">
-            <Exporter onDone={(d) => setDone([d, ...done])} />
+            {exportable().length > 0 ? (
+              <Exporter onDone={(d) => setDone([d, ...done])} />
+            ) : (
+              <div className="wlempty">
+                <p className="wlempty__d">{t('cal.none')}</p>
+              </div>
+            )}
           </div>
           <aside className="alside">
             <TeamCard team={team} setTeam={setTeam} />
@@ -463,7 +469,7 @@ function AutoCard() {
 
 function LockedMerchant() {
   const { t, f, open } = useApp();
-  const first = exportable()[0];
+  const first: Sale | undefined = exportable()[0];
   return (
     <div className="wrap albody albody--lock">
       <section className="prolock" aria-labelledby="mc-lock">
@@ -493,17 +499,19 @@ function LockedMerchant() {
           </div>
         </div>
       </section>
-      <section className="alsec" aria-labelledby="mc-prev">
-        <div>
-          <h2 className="alsec__t" id="mc-prev">
-            {t('mc.preview')}
-          </h2>
-          <p className="alsec__sub">{t('mc.previewD')}</p>
-        </div>
-        <div className="acard" inert>
-          <Preview what="sale" sale={first} rows={first.cars} />
-        </div>
-      </section>
+      {first && (
+        <section className="alsec" aria-labelledby="mc-prev">
+          <div>
+            <h2 className="alsec__t" id="mc-prev">
+              {t('mc.preview')}
+            </h2>
+            <p className="alsec__sub">{t('mc.previewD')}</p>
+          </div>
+          <div className="acard" inert>
+            <Preview what="sale" sale={first} rows={first.cars} />
+          </div>
+        </section>
+      )}
     </div>
   );
 }

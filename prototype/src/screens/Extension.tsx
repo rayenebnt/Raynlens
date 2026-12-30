@@ -42,8 +42,8 @@ export function useExtension() {
   };
 }
 
-/** The example car of the site: open to every plan, so its figures can show here. */
-const sample = (): Valued => VALUED.find((c) => c.id === SAMPLE_LOT) ?? VALUED[0];
+/** The example car of the site: open to every plan, so its figures can show here. None while no car has a value. */
+const sample = (): Valued | undefined => VALUED.find((c) => c.id === SAMPLE_LOT) ?? VALUED[0];
 
 export function ExtensionPage() {
   const { t } = useApp();
@@ -77,10 +77,10 @@ export function ExtensionPage() {
       <div className="wrap albody xsbody">
         <div className="almain">
           <Feature n={1}>
-            <BadgeShot car={car} crit />
+            {car && <BadgeShot car={car} crit />}
           </Feature>
           <Feature n={2}>
-            <BoxShot car={car} />
+            {car && <BoxShot car={car} />}
           </Feature>
           <Feature n={3}>
             <PanelShot />
@@ -191,10 +191,11 @@ const RANK: Record<Band, number> = { good: 0, fair: 1, risky: 2, none: 3 };
 function PanelShot() {
   const { t, canSee } = useApp();
   // A list as Emirates Auction shows it: the cars of the first day of the sale.
-  // A page of Emirates Auction: the extension marks its lots only.
+  // A page of Emirates Auction: the extension marks its lots only. Without any lot there now, the other houses' cars.
   const ea = CARS.filter((c) => c.house === 'ea');
-  const first = dayIdOf(Math.min(...ea.map((c) => c.endsAt)));
-  const page = ea.filter((c) => dayIdOf(c.endsAt) === first);
+  const cars = ea.length ? ea : CARS;
+  const first = cars.length ? dayIdOf(Math.min(...cars.map((c) => c.endsAt))) : null;
+  const page = cars.filter((c) => dayIdOf(c.endsAt) === first);
   const good = page.filter((c) => c.band === 'good').length;
   const top = page
     .filter(isValued)
