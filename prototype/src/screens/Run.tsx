@@ -31,7 +31,7 @@ import { CarPhoto } from '../components/CarPhoto';
 import { HouseIcon, HouseLink } from '../components/HouseLink';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
 import { AVERAGE_CREDIT, basisText, CREDIT_KEYS } from '../components/average';
-import { importedAmong, InLine, listingOf, MoreButton, useMore } from './car/parts';
+import { importedAmong, InLine, lessOf, listingOf, MoreButton, useMore } from './car/parts';
 import { RepairParts } from './car/repairs';
 import { heavyWords } from './car/words';
 import { houseShort, OUTCOME_BAND } from '../lib/house';
@@ -879,8 +879,8 @@ function LiveComps({ car, d }: { car: Car; d: CarDetails }) {
       {rows.length > 0 && (
         <p className="rreps__how">
           {t(isImported ? 'run.compsHowImp' : 'run.compsHow')}
-          {isImported && ` ${t(c.specs === 'NA' ? 'run.compsAsImp' : 'run.compsImp')}`}
-          {importedAmong(c, rows) && ` ${t('b.compImpHow')}`}
+          {isImported && ` ${t(c.specs === 'NA' ? 'run.compsAsImp' : 'run.compsImp', { less: lessOf(c, f) })}`}
+          {importedAmong(c, rows) && ` ${t('b.compImpHow', { less: lessOf(c, f) })}`}
         </p>
       )}
       {c.average && (

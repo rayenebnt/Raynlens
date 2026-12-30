@@ -9,9 +9,9 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { indexListings, resaleSourcesOf } from './compare.ts';
+import { resaleSourcesOf } from './compare.ts';
+import { carsForSale } from './forsale.ts';
 import { config } from './config.ts';
-import { keptAverages } from './gccdeals.ts';
 import { getBytes } from './http.ts';
 import { dubaiDay } from './marhaba.ts';
 import { photoAt } from './normalize.ts';
@@ -42,7 +42,7 @@ const store = openStore(config.dbPath);
 const now = Date.now();
 const open = store.lots('open');
 const listings = store.valueListings();
-const index = indexListings(listings, keptAverages(store));
+const index = carsForSale(store);
 const book = withDamage(repairBookOf(store.reports(), store.reportedLots()), store, now);
 const viewed = open.flatMap((l) => {
   const v = lotView(l, index, book);

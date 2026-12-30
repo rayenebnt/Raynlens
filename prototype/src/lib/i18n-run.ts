@@ -66,8 +66,8 @@ export const EN_RUN = {
   'run.compsHow': 'Asking prices. “Adjusted”: brought to this car’s year and mileage.',
   // the car on sale is an imported one, or counted as one: its compared prices are brought to its origin too
   'run.compsHowImp': 'Asking prices. “Adjusted”: brought to this car’s year, mileage and origin.',
-  'run.compsImp': 'It is imported: about 15% less than the same car in GCC specs.',
-  'run.compsAsImp': 'It counts as imported (its meter is in miles): about 15% less than the same car in GCC specs.',
+  'run.compsImp': 'It is imported: {less|zero:at this age, worth about as much as|other:about # less than} the same car in GCC specs.',
+  'run.compsAsImp': 'It counts as imported (its meter is in miles): {less|zero:at this age, worth about as much as|other:about # less than} the same car in GCC specs.',
   'run.see': 'See the analysis',
   'run.doneShow': 'See the lots already closed',
   'run.doneHide': 'Hide the closed lots',

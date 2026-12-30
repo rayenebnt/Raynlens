@@ -6,10 +6,10 @@
 //            and lots to drop
 //   reload   too much changed at once: read all the lots again
 import type { AqCalendar, AqCar } from '../../collector/src/alqaryah.ts';
-import { carKey, indexListings, resaleSourcesOf } from '../../collector/src/compare.ts';
+import { carKey, resaleSourcesOf } from '../../collector/src/compare.ts';
 import { cpDated, cpLiveAt, cpSaleId } from '../../collector/src/copart.ts';
 import type { CpSent } from '../../collector/src/copart.ts';
-import { keptAverages } from '../../collector/src/gccdeals.ts';
+import { carsForSale } from '../../collector/src/forsale.ts';
 import { recentOf, withPast, withRecent } from '../../collector/src/recent.ts';
 import { dubaiDay } from '../../collector/src/marhaba.ts';
 import type { MhCar, MhOnPage } from '../../collector/src/marhaba.ts';
@@ -91,8 +91,8 @@ export function createFeed(
   // An id for this run of the server: a browser that followed another run reads all the lots again.
   const run = Date.parse(since).toString(36);
   let seq = 0;
-  /** What the values compare with: the cars for sale, and the average prices of the models that lack them. */
-  const readIndex = () => indexListings(store.valueListings(), keptAverages(store), new Date(now()));
+  /** What the values compare with: the cars for sale, the average prices of the models that lack them, and what imported cars go for. */
+  const readIndex = () => carsForSale(store, new Date(now()));
   let index = readIndex();
   /** How cars like each lot sold lately: auctions that ended, resale listings that left the sites. `open`: the lots for sale now,
    *  among which some of those closed came back. */

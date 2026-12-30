@@ -1111,7 +1111,10 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
     case 'buyerFee':
       return t(car.house === 'gc' ? 'w.buyerFee.none' : 'w.buyerFee.d', { house: houseShort(car.house, t) });
     case 'asImport':
+      return t('w.asImport.d', { house: houseShort(car.house, t), less: lessOf(car, f) });
     case 'origin':
+      // Without a value, nothing tells by how much.
+      return t(car.less === null ? 'w.origin.none' : 'w.origin.d', { house: houseShort(car.house, t), less: lessOf(car, f) });
     case 'repaired':
     case 'totalled':
     case 'wreck':
@@ -1441,8 +1444,8 @@ function Calculation({ car, d, math }: { car: Valued; d: CarDetails; math: boole
               <li key={n}>
                 {n === 'no_km'
                   ? car.forecast && fcKm(car.forecast, kmWhyOf(car), houseName(car.house, t), t, f)
-                  : n === 'imported' && car.specs === 'NA'
-                    ? t('vn.asImport')
+                  : n === 'imported'
+                    ? t(car.specs === 'NA' ? 'vn.asImport' : 'vn.imported', { less: lessOf(car, f) })
                     : // The house declares a flood or an engine that does not start: no inspection saw it.
                       t(declares(car) && (n === 'flood' || n === 'no_start') ? `vn.${n}.mh` : `vn.${n}`, { house: houseShort(car.house, t) })}
               </li>
@@ -1459,7 +1462,7 @@ function Calculation({ car, d, math }: { car: Valued; d: CarDetails; math: boole
           ) : (
             t('b.compsSrc', { sites })
           )}
-          {importedAmong(car, d.comps) && ` ${t('b.compImpHow')}`}
+          {importedAmong(car, d.comps) && ` ${t('b.compImpHow', { less: lessOf(car, f) })}`}
         </p>
       </div>
 
@@ -1842,6 +1845,12 @@ const goneText = (c: Comp, t: T) => (c.sold ? t('b.compSold') : c.gone ? t('b.co
 /** Some of these compared cars were imported, and the auction's was not: their prices are brought up, which is to be said. An
  *  imported auction car says so itself (its value's notes). */
 export const importedAmong = (car: Pick<Car, 'valueNotes'>, comps: Comp[]) => !car.valueNotes.includes('imported') && comps.some((c) => c.imported);
+
+/** Less than this many hundredths, an imported car is said to be worth about as much as one made for the Gulf. */
+const LESS_SAID = 3;
+/** How much less an imported car of this make and age is worth, for the texts that say it: 0 when it is hardly anything. Without it,
+ *  what is counted with while too few ads tell (collector/src/compare.ts IMPORTED_LESS). */
+export const lessOf = ({ less }: Pick<Car, 'less'>, f: Fmt): string => f.share(less === null ? 0.15 : less < LESS_SAID ? 0 : less / 100);
 
 /** Where a compared car is for sale, and what to know of its listing: its site and city, whether the car was imported, the
  *  month of an old ad, the day an ad was last seen, whether it left its site. */

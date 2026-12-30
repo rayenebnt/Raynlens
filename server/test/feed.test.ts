@@ -10,6 +10,7 @@ import { TYPICAL_MIN } from '../../collector/src/repairs.ts';
 import type { AwListed } from '../../collector/src/wataneya.ts';
 import { openStore } from '../../collector/src/store.ts';
 import type { RawDetail, RawListItem } from '../../collector/src/types.ts';
+import { lightOf } from '../../prototype/src/lib/light.ts';
 import { createFeed } from '../src/feed.ts';
 import type { FeedEvent } from '../src/feed.ts';
 
@@ -488,6 +489,26 @@ test('the bids of a hall take back a forecast, and the usual price at auction of
 const aqCard = (lot: number, over: Partial<AqCar> = {}): AqCar => ({
   lot, year: 2020, make: 'EXAMPLE', model: 'Car', odometer: 50_000, unit: 'mi', fuel: null, body: null, gearbox: null, color: null, keys: null, damage: null,
   state: [], start: 12_000, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: 'ACA - Ind 2', own: false }, run: null, lane: null, photos: 0, photo: null, url: null, ...over,
+});
+
+test('an imported car is valued with the gap measured on the ads, as the store keeps it, and its lot says how wide it is', () => {
+  const store = openStore(':memory:');
+  const at = '2026-12-23T08:00:00.000Z';
+  store.applyResale('cars24', [ad('a', 100_000), ad('b', 104_000, 161_000)].map((listing) => ({ listing, raw: {} })), at);
+  const car = { year: 2019, make: 'NISSAN', model: 'PATROL' };
+  const cards = [aqCard(1, { ...car, odometer: 100_000, unit: 'km' }), aqCard(2, { ...car, odometer: 62_137, unit: 'mi' })];
+  // Too few ads to tell: 15 %.
+  const beside = (feed: ReturnType<typeof createFeed>) => {
+    const [km, mi] = feed.estimate(cards);
+    assert.deepEqual([km!.resale.notes.includes('imported'), mi!.resale.notes.includes('imported')], [false, true]);
+    assert.equal(lightOf(mi!).resale.less, mi!.resale.less, 'the lists say it too');
+    return [mi!.resale.less, Math.round(100 - (100 * mi!.resale.value!) / km!.resale.value!)];
+  };
+  assert.deepEqual(beside(createFeed(store, () => null, () => at)), [15, 15]);
+  // Measured one day, 30 % for a new car and 2 points less for each year of age: 16 % at seven years.
+  store.setMeta('imported_gaps', JSON.stringify({ from: 2026, widest: 0.3, perYear: 0.02, by: { toyota: 1, asia: 1, us: 1, europe: 1 } }));
+  assert.deepEqual(beside(createFeed(store, () => null, () => at)), [16, 16]);
+  store.close();
 });
 
 test('the cars of Al Qaryah the extension reads: kept, in the sale as aq-<lot> once their sale is known, closed after it', () => {

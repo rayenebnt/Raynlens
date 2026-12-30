@@ -211,6 +211,8 @@ export interface Car {
   forecast: ForecastUsed | null;
   conf: Conf | null;
   valueNotes: ValueNote[];
+  /** How much less an imported car of its make and age is worth, in hundredths (lib/lot.ts); null without a value. */
+  less: number | null;
   none: NoValue | null;
   /** Costs on top of the current bid. */
   costs: number;
@@ -633,6 +635,7 @@ export function carFrom(l: LightLot, sheets: PhotoSheets): Car {
     forecast: r.forecast ?? null,
     conf: null,
     valueNotes: r.notes,
+    less: r.less ?? null,
     none: unpriced && r.value !== null ? (tender ? 'no_bid' : 'no_price') : r.outbid ? 'outbid' : (r.none ?? 'not_enough'),
     costs: 0,
     profit: null,

@@ -288,6 +288,9 @@ export interface ResaleValue {
   average?: AverageUsed;
   /** The value is a forecast. */
   forecast?: ForecastUsed;
+  /** How much less than the same car made for the Gulf an imported one of its make and age is asked for, in hundredths, as the ads
+   *  tell it: what its value counts with when it is imported, or counted as imported. */
+  less?: number;
   /** More ads of its model would serve this car: that model, as the sites of the UAE name it. */
   wants?: string;
 }

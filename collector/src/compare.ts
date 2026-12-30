@@ -56,8 +56,22 @@ export const KM_MAX_YEAR = 125_000;
 export const YEARS = 1;
 /** Identical cars needed for a price. */
 export const MIN_IDENTICAL = 2;
-/** What an imported car sells for, beside the same one made for the Gulf. */
-export const IMPORTED_FACTOR = 0.85;
+/** How much less than the same car made for the Gulf an imported one is asked for, in hundredths, until enough ads tell it (gapsOf). */
+export const IMPORTED_LESS = 15;
+/**
+ * What tells it: an imported ad beside GAP_BESIDE ads or more of its model made for the Gulf, built at most YEARS apart from it,
+ * their mileages at most GAP_KM apart; GAP_ADS such ads at least.
+ */
+const GAP_BESIDE = 2;
+const GAP_KM = 40_000;
+const GAP_ADS = 150;
+/** The widest gap a price is brought across. */
+const GAP_MOST = 0.45;
+/** In the gap of the makes of one origin, that of all of them together weighs as much as this many ads. */
+const GAP_SHARED = 30;
+/** A new measure takes the place of the one held only when its errors are smaller by this share: the values, and the highest bids to
+ *  make, do not move with every ad that comes or goes. */
+const GAP_STEADY = 0.01;
 /**
  * Listings that left the site this many days ago at most still count as comparables, as do those of a site that only the
  * visitors of the extension see, from the last time they were seen (sighted); an average price is that old at most.
@@ -169,7 +183,7 @@ export interface Comparable {
   posted?: string;
   /** An ad that only the visitors of the extension see (resale.ts sighted): the day it was last seen for sale. */
   seen?: string;
-  /** Not made for the Gulf: `adjusted` counts it at IMPORTED_FACTOR of a car that is. */
+  /** Not made for the Gulf: `adjusted` counts it as the same car made for the Gulf (importedLess). */
   imported?: true;
 }
 
@@ -260,9 +274,30 @@ export interface ResaleValue {
   average?: AverageUsed;
   /** The value is a forecast. */
   forecast?: ForecastUsed;
+  /** How much less than the same car made for the Gulf an imported one of its make and age is asked for, in hundredths: what its
+   *  value counts with when it is imported itself, and nearly what it counts with for the imported cars among `comps`. */
+  less?: number;
   /** More ads of its model would serve this car: that model, as the sites of the UAE name it (an American Rogue is an
    *  X-Trail there). */
   wants?: string;
+}
+
+/** Where a make comes from: prices fall (FALLS), and imported cars are asked for less, by that. */
+type Origin = 'toyota' | 'asia' | 'us' | 'europe';
+
+/**
+ * How much less an imported car is asked for than the same one made for the Gulf. The gap is the widest for a new car, closes with
+ * every year of age, and nothing is left of it at about fifteen years; it is wider for the American makes. It is measured on the
+ * ads themselves (gapsOf), and so follows the market: no figure of it is written here.
+ */
+export interface ImportedGaps {
+  /** The gap of a car built in the year `from`, as a share of the price of one made for the Gulf, and by how much it closes with each
+   *  year of age. */
+  from: number;
+  widest: number;
+  perYear: number;
+  /** The gap of the makes of each origin, beside that. */
+  by: Record<Origin, number>;
 }
 
 /** The resale listings by car (carKey), ready for many lookups. */
@@ -275,6 +310,8 @@ export interface ListingIndex {
   /** The average prices by car and year, and the day they were taken; none when they are not known, or too old. */
   averages: Map<string, Map<number, AveragePrice>>;
   averagesDay: string;
+  /** How much less the imported cars are asked for, once it is measured (forsale.ts); null counts IMPORTED_LESS. */
+  gaps: ImportedGaps | null;
   /** Listings still on the sites, or seen there lately (sighted), in all and by site. */
   listed: number;
   listedBy: Record<ResaleSource, number>;
@@ -459,6 +496,10 @@ export function believable(km: number | null, year: number, now = new Date()): k
   return !hardlyDriven(km, year, now) && km <= Math.min(KM_MAX, KM_MAX_YEAR * Math.max(1, now.getUTCFullYear() - year + 1));
 }
 
+/** A listing that says all it takes to compare its price: its year, and a mileage that can be believed. */
+type SureListing = ResaleListing & { year: number; km: number; price: number };
+const isSure = (l: ResaleListing, now: Date): l is SureListing => l.year !== null && l.price !== null && believable(l.km, l.year, now);
+
 /** The resale listings grouped by car, ready for many lookups, with the average prices of the models when they are known. */
 export function indexListings(listings: ResaleListing[], known: AveragePrices | null = null, now = new Date()): ListingIndex {
   const exact = new Map<string, ResaleListing[]>();
@@ -504,7 +545,7 @@ export function indexListings(listings: ResaleListing[], known: AveragePrices | 
       averages.set(k, years);
     }
   }
-  return { exact, republished: old, series, averages, averagesDay: known?.day ?? '', listed, listedBy };
+  return { exact, republished: old, series, averages, averagesDay: known?.day ?? '', gaps: null, listed, listedBy };
 }
 
 /** The resale sites and the cars each has for sale, as the snapshot names them. */
@@ -549,10 +590,11 @@ export function adjust(price: number, compYear: number, lotYear: number, compKm:
 export const usualKm = (year: number, day: string) =>
   Math.round(Math.min(KM_TOP, 10_000 + 14_000 * Math.max(0, 1970 + Date.parse(day) / 31_557_600_000 - year)) / 1_000) * 1_000;
 
-const fallOf = (k: string) => {
+const originOf = (k: string): Origin => {
   const make = k.slice(0, k.indexOf('|'));
-  return TOYOTA.has(make) ? FALLS.toyota : AMERICAN.has(make) ? FALLS.us : EUROPEAN.has(make) ? FALLS.europe : FALLS.asia;
+  return TOYOTA.has(make) ? 'toyota' : AMERICAN.has(make) ? 'us' : EUROPEAN.has(make) ? 'europe' : 'asia';
 };
+const fallOf = (k: string) => FALLS[originOf(k)];
 
 /**
  * A price brought to another year and mileage for a forecast, at the rates its make's prices fall at. From KM_UNSURE on,
@@ -562,6 +604,74 @@ export function bring(k: string, price: number, from: { year: number; km: number
   const fall = fallOf(k);
   return price * (1 - fall.year) ** (from.year - to.year) * (1 - fall.km) ** ((Math.min(to.km, KM_UNSURE) - Math.min(from.km, KM_UNSURE)) / 10_000);
 }
+
+/** The gap of an imported car, in whole hundredths, as its page says it: nothing is counted that the reader does not see. */
+function gapAt({ from, widest, perYear, by }: ImportedGaps, origin: Origin, year: number): number {
+  const gap = Math.max(0, widest - perYear * Math.max(0, from - year)) * by[origin];
+  return Math.round(100 * Math.min(GAP_MOST, gap));
+}
+
+/** How much less than the same car made for the Gulf an imported one is asked for, by its key and its year, in hundredths. */
+export const importedLess = (gaps: ImportedGaps | null, k: string, year: number): number =>
+  gaps ? gapAt(gaps, originOf(k), year) : IMPORTED_LESS;
+
+/**
+ * How much less the imported cars are asked for, as the ads tell it. `held`: the measure before this one, which stays while it is
+ * about as good (GAP_STEADY), and when too few ads are left to tell; null when there is neither.
+ *
+ * Each imported ad that stands beside enough ads of its model made for the Gulf tells its own gap: what it asks, over the middle
+ * of what they ask, each brought to its year and mileage. The gap of all of them is the straight line over the ages that leaves the
+ * smallest errors, and that of the makes of an origin, the share of that line that leaves the smallest ones on their own ads.
+ *
+ * Checked on 30 December 2026 on ads of models kept aside: with one gap for all ages, the imported cars of the last years were
+ * valued too high, and those of more than ten years too low; with this one, neither.
+ */
+export function gapsOf({ exact }: Pick<ListingIndex, 'exact'>, now = new Date(), held: ImportedGaps | null = null): ImportedGaps | null {
+  /** What these ads ask beside the same car made for the Gulf, by origin and year, as logarithms: twice as much and half as much err
+   *  alike. */
+  const byCar = new Map<string, { origin: Origin; year: number; asks: number[] }>();
+  for (const [k, ads] of exact) {
+    const sure = ads.filter((l) => isSure(l, now));
+    const made = sure.filter((l) => l.specs !== 'imported');
+    if (made.length < GAP_BESIDE) continue;
+    for (const l of sure) {
+      if (l.specs !== 'imported') continue;
+      const beside = made.filter((g) => Math.abs(g.year - l.year) <= YEARS && Math.abs(g.km - l.km) <= GAP_KM).map((g) => bring(k, g.price, g, l));
+      if (beside.length < GAP_BESIDE) continue;
+      const origin = originOf(k);
+      const car = byCar.get(`${origin} ${l.year}`) ?? { origin, year: l.year, asks: [] };
+      car.asks.push(Math.log(l.price / quantile(beside.sort((a, b) => a - b), 0.5)));
+      byCar.set(`${origin} ${l.year}`, car);
+    }
+  }
+  const told = [...byCar.values()];
+  const adsOf = (cars: typeof told) => cars.reduce((n, { asks }) => n + asks.length, 0);
+  if (adsOf(told) < GAP_ADS) return held;
+  /** How far these ads are, in all, from what a measure says of them. */
+  const errors = (cars: typeof told, gaps: ImportedGaps) =>
+    cars.reduce((all, { origin, year, asks }) => {
+      const is = Math.log(1 - gapAt(gaps, origin, year) / 100);
+      return asks.reduce((sum, ask) => sum + Math.abs(ask - is), all);
+    }, 0);
+  const best = (cars: typeof told, among: ImportedGaps[]) =>
+    among.map((gaps) => ({ gaps, off: errors(cars, gaps) })).reduce((a, b) => (b.off < a.off ? b : a)).gaps;
+  const alike: ImportedGaps['by'] = { toyota: 1, asia: 1, us: 1, europe: 1 };
+  const from = now.getUTCFullYear();
+  const lines = Array.from({ length: 81 }, (_, w) => Array.from({ length: 41 }, (__, y) => ({ from, widest: w / 200, perYear: y / 1_000, by: alike }))).flat();
+  const line = best(told, lines);
+  /** Beside the gap of all makes, that of an origin's: only its ads of an age that has a gap tell it. */
+  const own = (origin: Origin) => {
+    const cars = told.filter((c) => c.origin === origin && gapAt(line, origin, c.year) > 0);
+    const share = best(cars, Array.from({ length: 33 }, (_, s) => ({ ...line, by: { ...alike, [origin]: 0.4 + s / 20 } }))).by[origin];
+    return (share * adsOf(cars) + GAP_SHARED) / (adsOf(cars) + GAP_SHARED);
+  };
+  const measured = { ...line, by: { toyota: own('toyota'), asia: own('asia'), us: own('us'), europe: own('europe') } };
+  return held && errors(told, held) <= errors(told, measured) * (1 + GAP_STEADY) ? held : measured;
+}
+
+/** What a car is asked for beside the same one made for the Gulf: as much, or less when it is imported. */
+const besideGulf = (index: ListingIndex, k: string, car: { specs: ResaleListing['specs']; year: number }) =>
+  car.specs === 'imported' ? 1 - importedLess(index.gaps, k, car.year) / 100 : 1;
 
 /**
  * The average price of a lot's model, brought to its mileage and specs (`factor`); null when it is not known. That of its
@@ -606,7 +716,7 @@ const LEVELS: Confidence[] = ['high', 'medium', 'low'];
 const lower = (c: Confidence): Confidence => LEVELS[Math.min(LEVELS.indexOf(c) + 1, LEVELS.length - 1)] ?? 'low';
 
 /** A listing as a comparable of the lot, its price brought to it. `own`: the lot's own name (nameKey). */
-const comparable = (l: ResaleListing & { year: number; km: number; price: number }, adjusted: number, own: string | null): Comparable => ({
+const comparable = (l: SureListing, adjusted: number, own: string | null): Comparable => ({
   source: l.source,
   id: l.id,
   year: l.year,
@@ -626,16 +736,14 @@ const comparable = (l: ResaleListing & { year: number; km: number; price: number
 
 /** The listings of some cars built at most `years` years apart from a lot, whose mileage can be believed. */
 const near = (listings: ResaleListing[], year: number, years: number, now: Date) =>
-  listings.filter(
-    (l): l is ResaleListing & { year: number; km: number; price: number } =>
-      l.year !== null && l.price !== null && Math.abs(l.year - year) <= years && believable(l.km, l.year, now),
-  );
+  listings.filter((l): l is SureListing => isSure(l, now) && Math.abs(l.year - year) <= years);
 
 /** A listing's price, as if its car were made for the Gulf. */
-const gulf = (l: ResaleListing & { price: number }) => (l.specs === 'imported' ? l.price / IMPORTED_FACTOR : l.price);
-/** What a listing asks for its car today: a republished ad's price, less what the car lost since, and what it asks too much. */
-const priceNow = (k: string, l: ResaleListing & { price: number }, now: Date) =>
-  republished(l) ? gulf(l) * REPUBLISHED.price * (1 - fallOf(k).year) ** ((now.getTime() - Date.parse(l.posted ?? '')) / 31_557_600_000) : gulf(l);
+const gulf = (index: ListingIndex, k: string, l: SureListing) => l.price / besideGulf(index, k, l);
+/** What a listing asks for its car today, as if it were made for the Gulf: a republished ad's price, less what the car lost since,
+ *  and what it asks too much. */
+const priceNow = (index: ListingIndex, k: string, l: SureListing, now: Date) =>
+  gulf(index, k, l) * (republished(l) ? REPUBLISHED.price * (1 - fallOf(k).year) ** ((now.getTime() - Date.parse(l.posted ?? '')) / 31_557_600_000) : 1);
 
 /** What a value rests on: the prices, cheapest first, and where they come from. */
 interface Basis {
@@ -650,7 +758,7 @@ function identical(index: ListingIndex, k: string, own: string | null, year: num
   const band = kmBand(km);
   const comps = near(index.exact.get(k) ?? [], year, YEARS, now)
     .filter((l) => kmBand(l.km) === band)
-    .map((l) => comparable(l, adjust(gulf(l), l.year, year, l.km, km) * factor, own))
+    .map((l) => comparable(l, adjust(gulf(index, k, l), l.year, year, l.km, km) * factor, own))
     .sort(
       (a, b) =>
         Math.abs(a.year - year) - Math.abs(b.year - year) ||
@@ -697,7 +805,7 @@ function closest(index: ListingIndex, k: string, own: string | null, year: numbe
   if (ofSeries) cars = pick((index.series.get(seriesOf(k) ?? '') ?? []).flatMap((x) => index.exact.get(x) ?? []));
   const isNear = (l: { year: number; km: number }) => Math.abs(l.year - year) <= FEW_YEARS && Math.abs(l.km - to.km) <= FEW_KM;
   if (!average && cars.length <= FEW && !cars.some(isNear)) return null;
-  const comps = cars.map((l) => comparable(l, bring(k, priceNow(k, l, now), l, to) * factor, own));
+  const comps = cars.map((l) => comparable(l, bring(k, priceNow(index, k, l, now), l, to) * factor, own));
   const old = cars.filter(republished).length;
   return {
     prices: [...comps.map((c) => c.adjusted), ...(average ? [average.adjusted] : [])].sort((a, b) => a - b),
@@ -747,7 +855,7 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
   if (lot.km !== null && lot.km > 0 && hardlyDriven(lot.km, lot.year, now) && !wrong) return empty('odd_km');
   const km = believable(lot.km, lot.year, now) && !wrong ? lot.km : null;
 
-  const factor = lot.specs === 'imported' ? IMPORTED_FACTOR : 1;
+  const factor = besideGulf(index, k, { specs: lot.specs, year: lot.year });
   const own = nameKey(lot.make, lot.model);
   const basis = (km !== null && identical(index, k, own, lot.year, km, factor, now)) || closest(index, k, own, lot.year, km, factor, now);
   const wants = soldAs(index, k, lot.make!, lot.model!);
@@ -813,6 +921,7 @@ export function resaleValue(lot: LotToValue, index: ListingIndex, now = new Date
     value, low, high, count: n, conf, none: null, notes, comps,
     ...(average ? { average } : {}),
     ...(forecast ? { forecast: { ...forecast, ...(toLower ? { lower: true as const } : {}) } } : {}),
+    less: importedLess(index.gaps, k, lot.year),
     ...(waits ? { wants } : {}),
   };
 }
