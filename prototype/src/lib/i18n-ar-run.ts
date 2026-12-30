@@ -24,7 +24,7 @@ export const AR_RUN: Record<RunKey, string> = {
   'run.why.outbid': 'تجاوزت المزايدات التوقّع.',
   'run.why.not_comparable': 'للقطع أو بلا أوراق أو لا تعمل.',
   'run.why.unknown_car': 'الماركة أو الطراز أو السنة غير مذكورة.',
-  'run.why.no_price': 'لا يوجد سعر بعد.',
+  'run.why.no_price': 'لا مزايدة بعد.',
   'run.why.no_bid': 'لا مزايدة بعد.',
   'run.board': 'بيع {day}',
   'run.now': 'يُغلق الآن',

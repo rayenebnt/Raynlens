@@ -6,6 +6,7 @@ import {
   hasAnalysis,
   heavyOf,
   isEarly,
+  isNoBid,
   isPastUsual,
   isUsual,
   isUsualEarly,
@@ -173,7 +174,9 @@ export function MiniVerdict({
         <RepairsAlone car={c} />
       </span>
     );
-  const band = unknown ? null : c.bid > c.maxBid ? 'risky' : c.band;
+  // Its price not known, the verdict waits for it, unless no bid would leave a margin.
+  const lost = c.band === 'risky' && (c.atMax === true || c.maxBid <= 0);
+  const band = unknown && !lost ? null : c.bid > c.maxBid ? 'risky' : c.band;
   return (
     <span className={cx('rmv num', band && `is-${band}`)}>
       {band && <BandIcon band={band} />}
@@ -638,13 +641,14 @@ function NowCard({ lot, at, live, panel, H }: { lot: RunLot; at: number; live: b
 
 /**
  * The verdict at this bid, in words; above the max bid, said so, unless the figures are locked (it would give the max bid
- * away); a car whose price is not known yet, said so; no verdict without a resale value or a known price: one with a max
- * bid from other auctions says that its profit is unknown.
+ * away). None while the car has no price: its max bid stands in the card, and a word in the verdict's place would read as a missing
+ * forecast; unless no bid would leave a margin. No verdict either without a resale value: a car with a max bid from other auctions
+ * says that its profit is unknown.
  */
 export function LiveBand({ car: c, unknown = false }: { car: Car; unknown?: boolean }) {
   const { t } = useApp();
   const locked = useLocked();
-  if (c.none === 'no_price') return <BandChip band="none" label={t('band.noPrice')} />;
+  if (isNoBid(c)) return c.band === 'risky' ? <BandChip band="risky" /> : null;
   if (isUsual(c)) return !unknown && !locked && isPastUsual(c) ? <BandChip band="risky" label={t('run.over')} /> : <BandChip band="none" label={t('us.band')} />;
   if (!isValued(c)) return <BandChip band="none" />;
   if (unknown) return null;

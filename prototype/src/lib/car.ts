@@ -318,7 +318,8 @@ export const keyOf = (l: Pick<SnapshotLot, 'id' | 'house'>) => (!l.house || l.ho
 /** To sort cars by key or by name, their numbers as numbers: made once, where localeCompare makes a comparer at each call. */
 export const compareText = new Intl.Collator('en', { numeric: true }).compare;
 /** A car with no price to judge yet, its value known: an Al Wataneya vehicle with no bid, a car of Marhaba with neither a
- *  starting price nor an online bid. It gets the highest bid to make, rather than a verdict on a price. */
+ *  starting price nor an online bid. It gets the highest bid to make, rather than a verdict on a price; and « risky » at once when
+ *  no bid is worth making (bandBefore). */
 export const isNoBid = (c: Pick<Car, 'none' | 'later'>): c is Car & { none: 'no_bid' | 'no_price'; later: Later } =>
   c.later !== null && (c.none === 'no_bid' || c.none === 'no_price');
 /** A car without a resale value whose max bid comes from the last bids on identical cars: no profit, no verdict. */
@@ -651,7 +652,7 @@ export function carFrom(l: LightLot, sheets: PhotoSheets): Car {
     maxBid: maxBidFor(basis, r.value, step),
   };
   // A car with no price yet keeps its value for its first price, and gives the highest bid to make.
-  if (unpriced) return priced({ ...car, later: value }, bid, l.bids);
+  if (unpriced) return priced({ ...car, later: value, band: bandBefore(value) }, bid, l.bids);
   return priced({ ...car, ...value, none: null }, bid, l.bids);
 }
 
@@ -676,7 +677,7 @@ export function withPub(c: Car): Car {
   const p = c.pub;
   if (!p) return c;
   const score = c.score === null ? null : p.rank === null ? c.score : RANKED - p.rank;
-  return p.hidden ? { ...c, score, band: c.resale === null ? 'none' : p.band } : { ...c, score };
+  return p.hidden ? { ...c, score, band: c.resale === null && c.later === null ? 'none' : p.band } : { ...c, score };
 }
 
 /**
@@ -703,12 +704,15 @@ export const carAt = (c: Car, bid: number, bids = c.bids): Car => (bid === c.bid
 export const atMaxBid = (c: Car & { later: Later }): Valued =>
   priced({ ...c, ...c.later, none: null, atMax: true }, Math.max(0, c.later.maxBid), c.bids) as Valued;
 
+/** The verdict before any price: none to give yet, unless no bid would leave the margin, however low: its first price will change nothing. */
+const bandBefore = (later: Later): Band => (later.maxBid > 0 ? 'none' : 'risky');
+
 /** A car whose value waits for a price: valued at one, without a verdict again at none. */
 function atPrice(c: Car, bid: number): Car {
   if (!c.later) return c;
   if (bid > 0) return { ...c, ...c.later, none: null };
   const none = c.tender ? 'no_bid' : 'no_price';
-  return { ...c, resale: null, conf: null, maxBid: null, none, profit: null, margin: null, score: null, band: 'none' };
+  return { ...c, resale: null, conf: null, maxBid: null, none, profit: null, margin: null, score: null, band: bandBefore(c.later) };
 }
 
 /**

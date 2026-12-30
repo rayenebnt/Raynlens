@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { CAR_BY_ID, figuresOut, publish, SAMPLE_LOT, SAMPLE_WATCH, stopAt, takeLots, type House } from './data';
+import { CAR_BY_ID, figuresOut, maxBidOf, publish, SAMPLE_LOT, SAMPLE_WATCH, takeLots, type House } from './data';
 import {
   AccountError,
   ACCOUNTS_ON,
@@ -640,7 +640,7 @@ export function AppProvider({ lang: first, children }: { lang: Lang; children: R
           setWatched(next);
           saveWatch(next);
         }
-        const max = car ? stopAt(car) : null;
+        const max = car ? maxBidOf(car) : null;
         if (on) say(t('al.carOff'));
         else if (car && max !== null && car.bid < max) say(t('act.alertSet', { aed: f.aed(max) }));
         else say(t('act.alertEndSet'));

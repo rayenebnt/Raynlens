@@ -26,7 +26,7 @@ export const FR_RUN: Record<RunKey, string> = {
   'run.why.outbid': 'Les enchères ont dépassé la prévision.',
   'run.why.not_comparable': "Pour pièces, sans papiers ou hors d'usage.",
   'run.why.unknown_car': 'Marque, modèle ou année non donnés.',
-  'run.why.no_price': 'Pas encore de prix.',
+  'run.why.no_price': "Pas encore d'enchère.",
   'run.why.no_bid': "Pas encore d'enchère.",
   'run.board': 'Vente du {day}',
   'run.now': 'Se clôture maintenant',

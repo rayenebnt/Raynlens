@@ -20,11 +20,9 @@ export const EN_H = {
   'b.costsAtPrebid': 'At the online pre-bid of {aed}',
   'tc.plusPrice': '+ your winning bid',
   'tc.toAdd': 'To add',
-  'band.noPrice': 'No price yet',
-  'bandShort.noPrice': 'No price',
+  'band.unseen': 'Price not seen',
   'pk.g.goodHall': 'A margin of about 10% or more at the starting price.',
   'pk.g.goodBoth': 'A margin of about 10% or more at the current bid or the starting price.',
-  'h.pkNoPrice': 'No price yet: the max bid for each car, the surest values first.',
   'h.eaWhat': 'Lots close one by one',
   // How bids are made, online or in person in the hall (WayTags), and the two parts of the sales page.
   'way.online': 'Online',
@@ -155,7 +153,7 @@ export const EN_H = {
   'w.buyerFee.t': "Buyer's fee",
   'w.buyerFee.d': "Marhaba says a buyer's fee applies to this car, without publishing it: it is not counted.",
   'ok.runs': 'Starts and drives, as {house} declares',
-  'nv.no_price': 'No price to rate yet. Raynlens gives the highest bid to make.',
+  'nv.no_price': 'The max bid is already worked out. The verdict comes with the first bid.',
   // the highest bid to make, before the first price
   'h.adv': 'Bid at most {max}: that keeps a 10% margin after all costs.',
   'h.advOver': 'Sale over: this advice held until the sale.',

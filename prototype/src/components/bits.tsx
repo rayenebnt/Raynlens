@@ -5,7 +5,7 @@ import { clock, useNow } from '../lib/time';
 import { freshBid } from '../lib/live';
 import { LANGS, looseAed, type Lang } from '../lib/i18n';
 import { BAND_PATH } from '../lib/glyphs';
-import { hallOver, isAbout, isRough, isSold, maxBidOf, repairsAlone, resultOf, type Outcome } from '../lib/car';
+import { hallOver, isAbout, isNoBid, isRough, isSold, maxBidOf, repairsAlone, resultOf, type Outcome } from '../lib/car';
 import { hallNow, isShut, isToStart, pauseNow, placeOf, SOON_CARS, useHalls } from '../lib/halls';
 import { bandName, HOUSE_MARK, houseName, inHall, OUTCOME_BAND, pastEndText } from '../lib/house';
 import { Hide, Tpl, useLocked } from './lock';
@@ -275,8 +275,9 @@ export function BandIcon({ band, size = 8 }: { band: Band; size?: number }) {
 export const approx = (car: Pick<Car, 'forecast' | 'house' | 'repairs'>) => (isAbout(car) ? '\u2248\u00a0' : '');
 
 /**
- * A car's verdict in a list: its word, and under it the max bid (with no price yet, the highest bid to make), blurred while
- * the analysis is locked and red once the bid has gone past it; « ≈ » before a forecast. A car whose max bid comes from other
+ * A car's verdict in a list: its word, and under it the max bid, blurred while the analysis is locked and red once the bid has gone
+ * past it; « ≈ » before a forecast. With no price to judge yet, the max bid comes first, by its name, and the missing bid is said under
+ * it: a word like « no price yet » in the verdict's place looked like a car without a forecast. A car whose max bid comes from other
  * auctions says that its profit is unknown. A car without a reliable resale value has no max to give: what its repairs cost
  * comes in its place. Once its turn in the hall, its lot or its bids are over, what became of the car comes in place of the verdict,
  * as soon as something tells it (lib/outcome.ts); `end`: when the row knows it by itself. `max`: false for the word alone.
@@ -288,6 +289,24 @@ export function VerdictTag({ car, max = true, end = null, className }: { car: Ca
   const over = !locked && amount > 0 && car.bid > amount;
   const is = end ?? resultOf(car, Date.now())?.is;
   const band = is ? OUTCOME_BAND[is] : car.band;
+  const aed = <Hide>{approx(car) + f.aed(amount)}</Hide>;
+  if (!is && band === 'none' && isNoBid(car)) {
+    const why = bandName(car, t);
+    return max && amount > 0 ? (
+      <span className={cx('vt is-max', className)}>
+        <span className="vt__w num">
+          <span>
+            {t(car.fixed ? 'pl.max' : 'v.maxBid')} <b>{aed}</b>
+          </span>
+        </span>
+        <span className="vt__m is-why">{why}</span>
+      </span>
+    ) : (
+      <span className={cx('vt is-none', className)}>
+        <span className="vt__w">{why}</span>
+      </span>
+    );
+  }
   return (
     <span className={cx('vt', `is-${band}`, className)}>
       <span className="vt__w">
@@ -296,7 +315,7 @@ export function VerdictTag({ car, max = true, end = null, className }: { car: Ca
       </span>
       {max && amount > 0 && (
         <span className={cx('vt__m num', over && 'is-over')}>
-          <Tpl text={t('vt.max')} parts={{ aed: <Hide>{approx(car) + f.aed(amount)}</Hide> }} />
+          <Tpl text={t('vt.max')} parts={{ aed }} />
         </span>
       )}
       {max && <RepairsAlone car={car} className="vt__m is-rep" />}

@@ -1,5 +1,5 @@
 import { cx, useApp } from '../lib/app';
-import { atMaxBid, isNoBid, type Car } from '../lib/data';
+import type { Car } from '../lib/data';
 import { BandIcon, VerdictTag } from '../components/bits';
 import { Locked } from '../components/lock';
 
@@ -44,7 +44,7 @@ export function LanePicks({ lanes, on, onPick }: { lanes: LanePick[]; on: string
               {run !== null && (
                 <span className="rpick__bid num">{state === 'paused' ? t('hb.paused') : state === 'last' ? t('hb.lost') : amount !== null ? f.aed(amount) : t(state === 'soon' ? 'x.sFirst' : 'hb.now')}</span>
               )}
-              {car && <VerdictTag car={isNoBid(car) ? atMaxBid(car) : car} max={false} />}
+              {car && <VerdictTag car={car} max={false} />}
               {!car && run !== null && (
                 <span className="vt is-none">
                   <span className="vt__w">

@@ -280,7 +280,7 @@ export type Mark =
       /** The bid is still far below the max bid: no profit to promise yet. */
       early: boolean;
       /** No price yet (Marhaba without a starting price, Al Wataneya without a bid, a fixed price not read): the verdict is
-       *  the max bid, at which `bid` is; its score means nothing to show. */
+       *  the max bid, at which `bid` is; its score means nothing to show. Not for a car no bid is worth: it is risky at any price. */
       noBid?: true;
       /** With noBid: its highest bid is unknown, read neither by Raynlens nor on the page. */
       unread?: true;
@@ -307,19 +307,23 @@ export function hallPriceIs(lot: LiteLot, start: number | null): 'last' | 'prebi
  */
 export const priceOn = (lot: LiteLot, onPage: number | null) => (lot.hall ? hallPrice(lot, onPage) : (onPage ?? lot.bid));
 
+/** A car that can be without a price yet: of a live sale, of Al Wataneya, or sold at a fixed price, which could not be read. */
+export const isUnpriced = (lot: LiteLot, price: number) => (!!lot.hall || !!lot.aw || !!lot.fixed) && price <= 0;
+
 /** A lot's verdict at the price its page shows, else the one collected. */
 export const markOn = (lite: Lite, lot: LiteLot, onPage: number | null) => markAt(lite, lot, priceOn(lot, onPage), !!lot.unread && onPage === null);
 
 /**
- * A lot's verdict at a price; a car of Marhaba or Al Wataneya with no price yet (0), at its max bid (noBid); `unread`: an Al
- * Wataneya vehicle whose highest bid is unknown.
+ * A lot's verdict at a price; a car of Marhaba or Al Wataneya with no price yet (0), at its max bid (noBid), or « risky » at once when
+ * no bid would leave the margin, as on the site (lib/car.ts bandBefore); `unread`: an Al Wataneya vehicle whose highest bid is unknown.
  */
 export function markAt(lite: Lite, lot: LiteLot, price: number, unread = false): Mark {
   const terms = lite.bases[lot.basis];
   if (lot.resale === null || lot.conf === null || lot.maxBid === null || !terms) return { band: 'none', bid: price };
   // Without its figures: the server's verdict.
   if (lot.pub?.band === 'none') return { band: 'none', bid: price };
-  const noBid = (!!lot.hall || !!lot.aw || !!lot.fixed) && price <= 0;
+  const worth = lot.pub ? lot.pub.band !== 'risky' : lot.maxBid > 0;
+  const noBid = isUnpriced(lot, price) && worth;
   const bid = noBid ? Math.max(0, lot.maxBid) : price;
   const basis: CostBasis = { ...terms, repairs: lot.repairs };
   const margin = marginAt(basis, lot.resale, bid);

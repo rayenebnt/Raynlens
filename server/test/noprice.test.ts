@@ -14,6 +14,8 @@ import { createHalls } from '../src/halls.ts';
 const T1 = '2026-12-17T08:00:00.000Z';
 const RESALE = { value: 40_000, low: 37_000, high: 43_000, count: 2, conf: 'low', none: null, notes: [], comps: [] } satisfies SnapshotLot['resale'];
 const LEFT_OUT = { ...RESALE, value: null, low: null, high: null, conf: null, none: 'not_enough' } satisfies SnapshotLot['resale'];
+/** Worth less than its fees: no bid leaves a margin, however low. */
+const POOR = { ...RESALE, value: 1_000, low: 900, high: 1_100 } satisfies SnapshotLot['resale'];
 
 /** Two made-up cars of one live sale, 1 without a starting price and 2 with one, as the sale gives them. */
 function lots(resale: SnapshotLot['resale'] = RESALE): Map<string, SnapshotLot> {
@@ -89,9 +91,22 @@ test('its verdict comes with its first price, at the same max bid', () => {
 test('without a resale value, or worth less than its costs, it has no bid to make', () => {
   const none = carOf(lots(LEFT_OUT).get('mh-1')!, ALONE);
   assert.deepEqual([none.none, isNoBid(none), hasAnalysis(none), maxBidOf(none)], ['not_enough', false, false, null]);
-  const poor = carOf(lots({ ...RESALE, value: 1_000, low: 900, high: 1_100 }).get('mh-1')!, ALONE);
+  const poor = carOf(lots(POOR).get('mh-1')!, ALONE);
   assert.ok(isNoBid(poor) && maxBidOf(poor)! <= 0);
   assert.equal(atMaxBid(poor).bid, 0);
+});
+
+test('a car that no bid is worth is risky at once: its first price changes nothing', () => {
+  const poor = carOf(lots(POOR).get('mh-1')!, ALONE);
+  assert.ok(isNoBid(poor) && !isValued(poor));
+  assert.deepEqual([poor.band, atMaxBid(poor).band], ['risky', 'risky']);
+  const priced = carAt(poor, 500);
+  assert.deepEqual([priced.band, isNoBid(priced)], ['risky', false]);
+  // A bid taken back leaves it as it was, and leaves the others without a verdict.
+  const back = (c: ReturnType<typeof carOf>) => carAt(carAt(c, 500), 0);
+  assert.deepEqual([back(poor).band, isNoBid(back(poor))], ['risky', true]);
+  const worth = carOf(lots().get('mh-1')!, ALONE);
+  assert.deepEqual([worth.band, back(worth).band, isNoBid(back(worth))], ['none', 'none', true]);
 });
 
 test('a viewer without a paid plan gets neither its value nor its max bid', () => {
@@ -104,6 +119,13 @@ test('a viewer without a paid plan gets neither its value nor its max bid', () =
   // Drawn with made-up figures, blurred: what the car would show, at no bid it could be told from.
   const car = carOf(seen, ALONE);
   assert.ok(isNoBid(car) && maxBidOf(car) !== maxBidOf(carOf(store.get('mh-1')!, ALONE)));
+  assert.equal(car.band, 'none');
+
+  // Verdicts are for everyone, that of a car that no bid is worth too; its figures stay hidden.
+  const low = lots(POOR);
+  const its = { snapshot: () => ({ lots: [store.get('mh-2')!, low.get('mh-1')!] }), cursor: 'test.0', lot: (k: string) => (k === 'mh-1' ? low : store).get(k) };
+  const told = (createAccess(its as unknown as Parameters<typeof createAccess>[0], () => Date.parse(T1)).locked().snap.lots as PubLot[]).find((l) => keyOf(l) === 'mh-1')!;
+  assert.deepEqual([told.resale.value, told.pub?.band, told.pub?.hidden, carOf(told, ALONE).band], [null, 'risky', true, 'risky']);
 });
 
 test('the max bid of a car about to come up in the hall is the one the site gives it, with a price or not yet; null without a forecast', () => {

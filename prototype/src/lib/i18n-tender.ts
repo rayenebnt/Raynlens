@@ -21,9 +21,8 @@ export const EN_T = {
   'band.unread': 'Bid not read',
   'bandShort.unread': 'Not read',
   't.noKnown': 'No known bid',
-  't.pkNoKnown': 'No known bid: the max bid for each car, the surest values first.',
-  'nv.no_bid': 'No bid yet: there is no price to rate. Raynlens gives the highest bid to make.',
-  't.pkNoBid': 'No bid yet: the max bid for each car, the surest values first.',
+  'nv.no_bid': 'The max bid is already worked out. The verdict comes with the first bid.',
+  't.pkNoBid': 'Your max bid is already worked out for each car, the surest values first.',
   't.calNoBid': '{n|one:# car worth a bid|other:# cars worth a bid}',
   // the head of its cars' list, of Marhaba's and of Al Qaryah's: how fresh they are
   'data.aw': "Al Wataneya's bids are read again every hour, then every 5 to 10 minutes near the close; last read {when}.",
@@ -54,7 +53,6 @@ export const EN_T = {
   't.vTitle': 'Your max bid',
   't.adv': 'No bid yet. Bid at most {max}: that keeps a 10% margin after all costs.',
   't.advUnread': 'Bid not read yet: see it on the vehicle\u2019s page. Bid at most {max}: that keeps a 10% margin after all costs.',
-  't.advNone': 'Even at a very low bid, the costs leave no margin. We would let this one go.',
   't.advOver': 'Bids closed: this verdict held until the close.',
   // what it costs, at the max bid
   't.costsAtMax': 'At your max bid of {aed}.',

@@ -49,7 +49,7 @@ import { groupsOf, passStrip } from './aq-strip';
 import { endTeller, hallTeller, lightKeeper, type EndSaid } from './hall';
 import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
 import type { PlRead, PlSeen } from './pl-read';
-import { hallPriceIs, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
+import { hallPriceIs, isUnpriced, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
 import { aqData, aqLooks, cpLooks, plLooks } from './look';
 import { isMessage, type CalendarPage, type HallBid, type Message, type PageInfo, type PanelAsk } from './messages';
 import { alive, OWNER, shadowOf, token } from './own';
@@ -876,10 +876,10 @@ function badgeOn({ photo, under, foot }: CardRead): HTMLElement {
  * under the badge.
  */
 type Unpriced = 'no_price' | 'no_bid' | 'unread' | null;
-const UNPRICED = { no_price: 'noPrice', no_bid: 'noBid', unread: 'unread' } as const;
+const UNPRICED = { no_price: 'noBid', no_bid: 'noBid', unread: 'unread' } as const;
 /** The word of such a car, or « no score » for a car without a value; `short` as the badge has room for it. PLC Auction: the
  *  fixed price of a car, when it could not be read. */
-const wordOf = (lot: LiteLot | undefined, word: 'noPrice' | 'noBid' | 'unread' | 'none', short = false) =>
+const wordOf = (lot: LiteLot | undefined, word: 'noBid' | 'unread' | 'none', short = false) =>
   lot?.fixed && word !== 'none' ? t('pl.noPrice') : t(`${short ? 'bandShort' : 'band'}.${word}`);
 /** The name of its max bid; of a car sold at a fixed price, its max price. */
 const maxName = (lot: LiteLot | undefined) => t(lot?.fixed ? 'pl.max' : 'v.maxBid');
@@ -941,14 +941,17 @@ function badgeOnly(id: string, m: Mark, unpriced: Unpriced): string {
     );
   }
   const max = shows(id) && m.maxBid > 0 ? m.maxBid : null;
-  // No price yet: no score, the highest bid to make.
+  // No price yet: no score, the highest bid to make, alone: a word in the verdict's place would read as a missing forecast. Its dash
+  // comes back only where the photo has no room for that bid (fitBadges).
   if (m.noBid) {
-    const word = m.unread ? 'unread' : lot?.hall ? 'noPrice' : 'noBid';
-    const said = [`Raynlens · ${wordOf(lot, word)}`, max === null ? '' : `${maxName(lot)} ${about}${f.aed(max)}`].filter(Boolean).join(' · ');
+    const word = m.unread ? 'unread' : 'noBid';
+    const said = ['Raynlens', max === null ? '' : `${maxName(lot)} ${about}${f.aed(max)}`, wordOf(lot, word)].filter(Boolean).join(' · ');
     return (
-      `<div class="badge is-none" ${langAttrs()} role="img" aria-label="${esc(said)}">${MARK_SVG}` +
-      `<span class="badge__sc">${bandSvg('none')}</span><span class="badge__lb">${esc(wordOf(lot, word, true))}</span>` +
-      (max === null ? '' : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(about + f.num(max))}</span>`) +
+      `<div class="badge is-none${max === null ? '' : ' is-max'}" ${langAttrs()} role="img" aria-label="${esc(said)}">${MARK_SVG}` +
+      `<span class="badge__sc">${bandSvg('none')}</span>` +
+      (max === null
+        ? `<span class="badge__lb">${esc(wordOf(lot, word, true))}</span>`
+        : `<span class="badge__mx num"><small>${esc(t('x.max'))}</small> ${esc(about + f.num(max))}</span>`) +
       `</div>`
     );
   }
@@ -1012,8 +1015,9 @@ function fitBadges(drawn: [HTMLElement, CardRead][]) {
       ? crit.getBoundingClientRect().width +
         (crit.classList.contains('no-lb') ? (crit.querySelector('.crit__lb')?.getBoundingClientRect().width ?? 0) + CRIT_GAP : 0)
       : 0;
-    // A car without a forecast says what its repairs cost, which takes more room: it drops its word without the others'.
-    const alike = `${Math.round(room)}${badge.classList.contains('is-bare') ? ' bare' : ''}`;
+    // A car without a forecast says what its repairs cost, which takes more room: it drops its word without the others'. One without a
+    // price yet has its max bid alone, which takes less: it keeps it when the others drop theirs.
+    const alike = `${Math.round(room)}${badge.classList.contains('is-bare') ? ' bare' : badge.classList.contains('is-max') ? ' max' : ''}`;
     return { badge, drop, size: Math.round(room), alike, crit, critDrop: room > 0 && critWhole > room };
   });
   // Photos of one size show their badges alike: a word dropped on one of a row is dropped on all of them.
@@ -1104,13 +1108,6 @@ const whyHtml = (lot: LiteLot): string => {
   const { greenBid = null, left = null } = lot.hall ?? {};
   return `<p class="say">${esc(whyText({ house: HOUSE, hall: { greenBid, left } }, lot.result, t, f))}</p>`;
 };
-/** The word for a car with no price to judge, as on the site (lib/house.ts noBidKey). */
-const noBidWord = (lot: LiteLot, unread: boolean) =>
-  lot.fixed
-    ? t('pl.noPrice')
-    : lot.hall
-      ? t(isOver(lot) ? 'bandShort.noPrice' : 'band.noPrice')
-      : t(unread ? 'band.unread' : isOver(lot) ? 'bandShort.noBid' : 'band.noBid');
 
 /** The price the figures are made at, as on the site: the max bid while the bid is still far below it, or with no price
  *  yet, else the bid. `none`: no price yet (nor a max bid to make), the costs that do not depend on it. */
@@ -1120,7 +1117,7 @@ function priceOfBox(lot: LiteLot, m: Mark, onPage: number | null) {
   // A max bid that comes from other auctions, while the car is on sale and its bid is far below it. A fixed price is the one
   // to pay, once known.
   const usual = !valued && lot.usual && !isOver(lot) && !(lot.fixed && m.bid > 0) && isEarlyBid(m.bid, lot.usual.maxBid) ? lot.usual.maxBid : null;
-  const none = (!!lot.hall || !!lot.aw || !!lot.fixed) && m.bid <= 0 && usual === null;
+  const none = isUnpriced(lot, m.bid) && usual === null;
   const early = usual ?? (valued && m.early ? m.maxBid : null);
   const atMax = noBid || early !== null;
   const at = lot.fixed
@@ -1212,11 +1209,12 @@ function sayHtml(lot: LiteLot, m: Verdict, locked: boolean, onPage: number | nul
   const why = whyHtml(lot);
   if (why) return why;
   if (locked) return `<p class="say">${esc(t('x.lockLead'))}</p>`;
-  // Over, the verdict was that of the last price seen.
+  // Over, the verdict was that of the last price seen; without any, what was said held until then.
   const over = isOver(lot);
+  if (over && isUnpriced(lot, priceOn(lot, onPage))) return `<p class="say">${esc(t(lot.hall ? 'h.advOver' : 't.advOver'))}</p>`;
   if (m.noBid) {
     const adv = lot.fixed ? 'pl.adv' : lot.hall ? 'h.adv' : m.unread ? 't.advUnread' : 't.adv';
-    return `<p class="say">${esc(over ? t(lot.hall ? 'h.advOver' : 't.advOver') : m.maxBid <= 0 ? t('t.advNone') : t(adv, { max: f.aed(m.maxBid) }))}</p>`;
+    return `<p class="say">${esc(t(adv, { max: f.aed(m.maxBid) }))}</p>`;
   }
   const s = sayOf(m.advice, m.bid, m.maxBid, judgedOn(lot, onPage), lot.repairsFrom, over, !!lot.fixed);
   const text = esc(t(s.key, { aed: f.aed(s.aed) }));
@@ -1289,12 +1287,14 @@ function wonHtml(id: string, lot: LiteLot): string {
   );
 }
 
-/** The box's head, with its verdict in a word; once the sale is over, what became of the car in its place, as on the site. */
+/** The box's head, with its verdict in a word; once the sale is over, what became of the car in its place, as on the site. `chip` empty:
+ *  none to give, for a car without a price yet, whose max bid is the first thing the box says. */
 const headHtml = (lot: LiteLot, chip: string, band: Band) => {
   const is = resultIn(lot);
   return (
     `<header class="box__hd"><span class="brand">${LOGO_SVG}<span class="sr">Raynlens</span></span>` +
-    `<span class="chip">${is ? outcomeSvg(is) : bandSvg(band)}${esc(is ? t(`oc.${is}`) : chip)}</span></header>${lateHtml()}`
+    (is || chip ? `<span class="chip">${is ? outcomeSvg(is) : bandSvg(band)}${esc(is ? t(`oc.${is}`) : chip)}</span>` : '') +
+    `</header>${lateHtml()}`
   );
 };
 
@@ -1324,7 +1324,7 @@ function critHtml(lot: LiteLot, price: number): string {
 function verdictHtml(id: string, lot: LiteLot, m: Verdict, onPage: number | null): string {
   const locked = !shows(id);
   return (
-    headHtml(lot, m.noBid ? noBidWord(lot, !!m.unread) : t(`band.${m.band}`), m.noBid ? 'none' : m.band) +
+    headHtml(lot, m.noBid ? '' : t(`band.${m.band}`), m.noBid ? 'none' : m.band) +
     wonHtml(id, lot) +
     critHtml(lot, priceOn(lot, onPage)) +
     sayHtml(lot, m, locked, onPage) +
@@ -1362,11 +1362,12 @@ function noValueText(lot: LiteLot): string {
   return t(`nv.${lot.none ?? 'unknown_car'}`);
 }
 
-/** In place of the verdict, for a car without a resale value nor a max bid: why, and what the car costs. */
+/** In place of the verdict, for a car without a resale value nor a max bid: why, and what the car costs. For one that waits for its
+ *  first price, whose figures are left out (Unpriced): that they are ready. */
 function noValueHtml(id: string, lot: LiteLot, m: Mark, onPage: number | null): string {
-  const word = lot.none === 'no_bid' || lot.none === 'no_price' ? noBidWord(lot, !!lot.unread && onPage === null) : t('band.none');
+  const waits = lot.none === 'no_bid' || lot.none === 'no_price';
   return (
-    headHtml(lot, word, 'none') +
+    headHtml(lot, waits ? '' : t('band.none'), 'none') +
     wonHtml(id, lot) +
     critHtml(lot, priceOn(lot, onPage)) +
     whyHtml(lot) +

@@ -30,7 +30,6 @@ import {
   SAID_ABOVE,
   judgedIn,
   sayOf,
-  stopAt,
   turnOf,
   usOverKey,
   watchOuts,
@@ -76,7 +75,6 @@ import {
   isLivePrice,
   listOnly,
   lotText,
-  noBidKey,
   ownFee,
   OUTCOME_BAND,
   pastEndText,
@@ -806,11 +804,13 @@ function SeeCalc() {
 export function Say({ car }: { car: Valued }) {
   const { t, f } = useApp();
   const now = useNow();
-  const say = sayOf(adviceOf(car), car.bid, car.maxBid, judgedIn(car.hall), car.repairs?.basis ?? null, !isOpen(car, now), car.fixed);
+  const over = !isOpen(car, now);
+  const say = sayOf(adviceOf(car), car.bid, car.maxBid, judgedIn(car.hall), car.repairs?.basis ?? null, over, car.fixed);
   return (
     <p className={cx('say', say.stop && 'is-stop')}>
       {say.stop && <Icon name="stop" size={20} />}
-      <span>{t(say.key, { aed: f.aed(say.aed) })}</span>
+      {/* Over without any price seen (atMaxBid): it was judged at none. */}
+      <span>{over && car.atMax ? t(car.hall ? 'h.advOver' : 't.advOver') : t(say.key, { aed: f.aed(say.aed) })}</span>
     </p>
   );
 }
@@ -849,7 +849,8 @@ export function Verdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
 /**
  * In place of the verdict, for a car with no price yet, a car of an online sale with no bid or a car of Marhaba without a
  * starting price: no price to judge, so the highest bid to make, what the car costs at it and the profit it leaves if it
- * wins. `car` is the car at that bid (atMaxBid).
+ * wins. `car` is the car at that bid (atMaxBid). Its title is that bid, without a chip beside it: « no price yet » there was read as
+ * « no estimate ». A car no bid is worth gets its verdict (Verdict), whatever its first price.
  */
 export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean }) {
   const { t, f } = useApp();
@@ -864,9 +865,8 @@ export function NoBidVerdict({ car, sum = false }: { car: Valued; sum?: boolean 
         <h2 className="lbl" id="v-title">
           {t(car.fixed ? 'pl.max' : 't.vTitle')}
         </h2>
-        <BandChip band="none" label={t(noBidKey(car))} />
       </header>
-      {!locked && <p className="say">{!open ? t(over) : car.maxBid <= 0 ? t('t.advNone') : t(adv, { max: f.aed(car.maxBid) })}</p>}
+      {!locked && <p className="say">{open ? t(adv, { max: f.aed(car.maxBid) }) : t(over)}</p>}
       <dl className="figs">
         <MaxFig car={car} />
         <CostFig car={car} parts={!sum} />
@@ -960,8 +960,8 @@ export function NoValue({ car, sum = false }: { car: Car; sum?: boolean }) {
 // ---------------------------------------------------------------- actions
 
 /**
- * The bid alert of this car, for a car still on sale whose bid has a max bid to be held against (`max`, lib/car.ts stopAt):
- * Pro sets it here; other plans see that it comes with Pro. Short in the phone bar.
+ * The bid alert of this car, for a car still on sale whose bid has a max bid to be held against (`max`, lib/car.ts maxBidOf), or
+ * will have once it gets a first one: Pro sets it here; other plans see that it comes with Pro. Short in the phone bar.
  */
 export function AlertButton({ car, max, short = false }: { car: Car; max: number; short?: boolean }) {
   const { t, f, account, alerts, toggleCarAlert } = useApp();
@@ -997,7 +997,7 @@ export function Actions({ car }: { car: Car }) {
   const locked = useLocked();
   const now = useEvery(15_000);
   const on = watched.has(car.id);
-  const max = locked || !isOpen(car, now) ? null : stopAt(car);
+  const max = locked || !isOpen(car, now) ? null : maxBidOf(car);
   return (
     <div className="acts d-only">
       <div className={cx('acts__row', max === null && 'acts__row--one')}>
@@ -1017,7 +1017,7 @@ export function ActionBar({ car }: { car: Car }) {
   const page = usePageOf(car);
   const now = useEvery(15_000);
   const on = watched.has(car.id);
-  const max = stopAt(car);
+  const max = maxBidOf(car);
   const freeLeft = !account.freeCar;
   const toOffers = () => {
     const box = document.getElementById('unlock');

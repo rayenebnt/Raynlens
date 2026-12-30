@@ -64,14 +64,14 @@ export const whenRead = (ms: number, now: number, t: T, f: Pick<Fmt, 'day' | 'ti
   f.day(ms) === f.day(now) ? t('t.at', { time: f.time(ms) }) : t('t.on', { day: f.day(ms), time: f.time(ms) });
 
 /**
- * The word for a car with no price to judge (lib/car.ts isNoBid): no price yet at Marhaba, or none seen once its sale is
- * over; on Al Wataneya and PLC Auction its bid not read, no bid yet, or none seen once its bids are closed; the price of a
- * car sold without an auction, not read.
+ * What is missing for a car with no price to judge (lib/car.ts isNoBid): a first bid, or one that Raynlens did not see once its
+ * sale is over; on Al Wataneya, its bid not read; the price of a car sold without an auction, not read. It speaks of the bids, never
+ * of a price: « no price yet » was read as « no estimate », though its max bid is known.
  */
 export const noBidKey = (c: Pick<Car, 'hall' | 'tender' | 'bid' | 'atMax' | 'endsAt' | 'fixed'>) => {
   if (c.fixed) return 'pl.noPrice';
-  if (c.hall) return isOpen(c, Date.now()) ? 'band.noPrice' : 'bandShort.noPrice';
-  return bidUnread(c) ? 'band.unread' : Date.now() >= c.endsAt ? 'bandShort.noBid' : 'band.noBid';
+  if (bidUnread(c)) return 'band.unread';
+  return isOpen(c, Date.now()) ? 'band.noBid' : c.hall ? 'band.unseen' : 'bandShort.noBid';
 };
 
 /**

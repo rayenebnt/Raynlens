@@ -1144,8 +1144,22 @@ svg {
 .vt__m.is-over {
   color: var(--risky-ink);
 }
-.vt__m.is-rep {
+.vt__m.is-rep,
+.vt__m.is-why {
   color: var(--ink-2);
+}
+/* No price to judge yet: the pill holds the max bid, its amount in the ink of a figure; the missing bid is said under it. */
+.vt.is-max .vt__w {
+  border-color: var(--line-2);
+  background: var(--panel);
+  color: var(--ink-2);
+}
+.vt.is-max b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.vt__m.is-why {
+  font-weight: 400;
 }
 .vt.is-good .vt__w,
 .bchip.is-good {

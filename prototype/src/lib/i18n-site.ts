@@ -78,7 +78,7 @@ export const EN_S = {
   'pk.all': 'All the cars, by verdict',
   'pk.g.good': 'A margin of about 10% or more at the current bid.',
   'pk.g.fair': 'A thin margin, or a price that is not sure: worth it only if you stop at the max bid.',
-  'pk.g.risky': 'The price is already above the max bid: too little margin after costs.',
+  'pk.g.risky': 'Too little margin after costs: the price is already above the max bid, or no bid would leave enough.',
   'pk.groupNone': 'None with these filters.',
   'up.visitor': 'Verdicts are free for every car. Max bids and profits are in the full analysis, and your first one is free.',
   'up.free': 'Verdicts are free. To see the max bid and the profit of every car, take a pass or Pro.',

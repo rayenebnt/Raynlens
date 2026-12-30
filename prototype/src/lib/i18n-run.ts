@@ -27,7 +27,7 @@ export const EN_RUN = {
   'run.why.outbid': 'Bids went above the forecast.',
   'run.why.not_comparable': 'For parts, without papers or not running.',
   'run.why.unknown_car': 'Make, model or year not given.',
-  'run.why.no_price': 'No price yet.',
+  'run.why.no_price': 'No bid yet.',
   'run.why.no_bid': 'No bid yet.',
   'run.board': 'Sale of {day}',
   'run.now': 'Closing now',

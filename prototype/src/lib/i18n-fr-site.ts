@@ -73,7 +73,7 @@ export const FR_S: Record<SKey, string> = {
   'pk.all': 'Toutes les voitures, par verdict',
   'pk.g.good': "Une marge d'environ 10 % ou plus à l'enchère actuelle.",
   'pk.g.fair': "Une marge faible, ou un prix peu sûr : intéressant seulement si vous vous arrêtez à l'enchère max.",
-  'pk.g.risky': "Le prix dépasse déjà l'enchère max : trop peu de marge après frais.",
+  'pk.g.risky': "Trop peu de marge après frais : le prix dépasse déjà l'enchère max, ou aucune enchère n'en laisserait assez.",
   'pk.groupNone': 'Aucune avec ces filtres.',
   'up.visitor': "Les verdicts sont gratuits pour chaque voiture. L'enchère max et le profit sont dans l'analyse complète, et la première est offerte.",
   'up.free': "Les verdicts sont gratuits. Pour voir l'enchère max et le profit de chaque voiture, prenez un pass ou le Pro.",

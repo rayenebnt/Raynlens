@@ -141,6 +141,14 @@ svg {
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
+/* No price yet: the max bid alone, without the shape of a verdict, unless the photo is too narrow for it. */
+.badge.is-max:not(.no-mx) .badge__sc {
+  display: none;
+}
+.badge.is-max:not(.no-mx) .badge__mx {
+  padding: 0;
+  border: 0;
+}
 /* Dropped on a narrow photo: out of the row, still measurable (content.ts, fitBadges). */
 .no-lb .badge__lb,
 .no-mx .badge__mx,

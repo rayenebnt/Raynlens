@@ -4,7 +4,7 @@ import { AppProvider, BOUGHT_HREF, COMPARE_HREF, cx, emailOf, isPro, saleDayHref
 import { ACCOUNTS_ON } from '../../lib/account';
 import { EXTENSION_SERVER, raynlensAt } from '../../lib/snapshot';
 import { fitsCriteria, hasCriteria, missedOf } from '../../lib/criteria';
-import { ALL_CARS, atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isOpen, isUsual, isValued, mostOf, onSite, SOURCES, stopAt, VALUED, type Band, type Car } from '../../lib/data';
+import { ALL_CARS, atMaxBid, byEarly, CAR_BY_ID, carAt, DATA_AT, figuresOut, hasAnalysis, isEarly, isNoBid, isOpen, isUsual, isValued, maxBidOf, mostOf, onSite, SOURCES, VALUED, type Band, type Car } from '../../lib/data';
 import { keptLang } from '../../lib/lang';
 import { isLate } from '../../lib/late';
 import { useEvery, useNow } from '../../lib/time';
@@ -461,8 +461,9 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
   const price = base.hall ? (base.hall.bid ?? Math.max(bid ?? base.hall.start ?? 0, base.hall.prebid ?? 0)) : (bid ?? base.bid);
   const car = readOn(base, carAt(base, price, bids ?? base.bids), bid);
   const valued = isValued(car);
-  // No price yet: the verdict is the highest bid to make, and the costs are counted at it.
+  // No price yet: the verdict is the highest bid to make, and the costs are counted at it; « risky » when no bid would leave a margin.
   const atMax = isNoBid(car) ? atMaxBid(car) : null;
+  const judged = valued ? car : atMax?.band === 'risky' ? atMax : null;
   const locked = hasAnalysis(car) && !sees(id);
   // The verdict and its three figures, as on the site; then the sum, line by line, from the resale value to the profit,
   // where there is one to make (not without a resale value, nor for a car of a live sale with no price yet).
@@ -499,7 +500,7 @@ function LotView({ here, id, bid, bids }: { here: Here; id: string; bid: number 
             </>
           )}
           <BuyBox car={car} />
-          {valued ? <Verdict car={car} sum={summed} /> : atMax ? <NoBidVerdict car={atMax} /> : isUsual(car) ? <UsualVerdict car={car} /> : <NoValue car={car} />}
+          {judged ? <Verdict car={judged} sum={summed} /> : atMax ? <NoBidVerdict car={atMax} /> : isUsual(car) ? <UsualVerdict car={car} /> : <NoValue car={car} />}
           {summed && <Sum car={car} />}
           {/* A car of Al Qaryah or Copart whose sale is not known, one of PLC Auction that the site leaves out, or one the team never
               read (pageCars.ts) is not among the cars of the site: nothing to be told of it later, nor to compare. */}
@@ -558,7 +559,7 @@ function LiveNow({ car, live }: { car: Car; live: boolean }) {
 function Acts({ car }: { car: Car }) {
   const locked = useLocked();
   const now = useEvery(15_000);
-  const max = locked || !isOpen(car, now) ? null : stopAt(car);
+  const max = locked || !isOpen(car, now) ? null : maxBidOf(car);
   return (
     <div className="xp-acts">
       {max !== null && <AlertButton car={car} max={max} />}
