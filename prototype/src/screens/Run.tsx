@@ -822,8 +822,9 @@ const COMPS_SHOWN = 4;
 
 /**
  * The cars for sale its resale value comes from, the closest first: their year and mileage, where each is for sale, the
- * price asked and that price brought to this car's year and mileage. Each opens its listing. When the average price of the
- * model counts, its credit.
+ * price asked and that price brought to this car's year and mileage. Each opens its listing. Under them, what an adjusted
+ * price counts with: for a car that is imported, or counted as such, that it is worth less, the largest part of it often.
+ * When the average price of the model counts, its credit.
  */
 function LiveComps({ car, d }: { car: Car; d: CarDetails }) {
   const { t, f } = useApp();
@@ -845,6 +846,7 @@ function LiveComps({ car, d }: { car: Car; d: CarDetails }) {
     ) : null;
   const rows = d.comps.slice(0, more.rows);
   if (!rows.length && !c.average) return null;
+  const isImported = c.valueNotes.includes('imported');
   return (
     <div className="rreps rcomps">
       <p className="lbl">{title}</p>
@@ -876,7 +878,8 @@ function LiveComps({ car, d }: { car: Car; d: CarDetails }) {
       <MoreButton more={more} controls={id} />
       {rows.length > 0 && (
         <p className="rreps__how">
-          {t('run.compsHow')}
+          {t(isImported ? 'run.compsHowImp' : 'run.compsHow')}
+          {isImported && ` ${t(c.specs === 'NA' ? 'run.compsAsImp' : 'run.compsImp')}`}
           {importedAmong(c, rows) && ` ${t('b.compImpHow')}`}
         </p>
       )}
