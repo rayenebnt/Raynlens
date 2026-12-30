@@ -1522,8 +1522,8 @@ export function createHalls({
 
   /**
    * A room was taken for that of a sale of Marhaba, and its house's page of them says that it is of another one: what was seen there is forgotten,
-   * with the end it gave that sale. Unless one of its cars came up in it: that page may give the sale another number since. True when the site is
-   * to hear of it.
+   * with the end it gave that sale. Unless one of its cars came up in it: that page may be wrong, or give the sale another number since. True when
+   * the site is to hear of it.
    */
   function forget(sale: number): boolean {
     const cars = underWay('mh').get(sale);
@@ -1532,7 +1532,7 @@ export function createHalls({
     store.saveHallRoom('mh', sale, null);
     for (const x of lanesHere('mh', sale)) halls.delete(keyOf('mh', sale, x.lane));
     for (const kept of [waiting, stirring]) kept.delete(keyOf('mh', sale, null));
-    for (const kept of [open.blocks, open.without, open.closed]) kept.delete(sale);
+    for (const kept of [open.blocks, open.closed]) kept.delete(sale);
     const past = cars.flatMap((l) => (l.sale.done || l.sale.given ? [{ ...keptOf(l), run: l.sale.run ?? l.sale.given ?? null, done: null, given: null }] : []));
     if (past.length) {
       store.saveHallCars('mh', past, new Date(now()).toISOString());
@@ -2092,21 +2092,29 @@ export function createHalls({
       for (const sale of open.without.keys()) if (!sales.has(sale) || open.rooms.has(sale)) open.without.delete(sale);
       for (const [sale, cars] of sales) {
         const s = cars[0]!.sale;
-        if (saleOverAt('mh', s) <= t) open.without.delete(sale);
-        else if (!unsure && !open.rooms.has(sale) && Date.parse(s.at) - OPEN_BEFORE_MS <= t) {
+        const here = lanesHere('mh', sale);
+        // Its room was never there, none of its cars came up, and a sale the site does not have has one: what was seen of it was seen in that one,
+        // the end it was given included.
+        const isOther =
+          open.others.size > 0 && !rooms.mh.has(sale) && !cars.some((l) => l.sale.up) && (here.length > 0 || cars.some((l) => l.sale.done || l.sale.given));
+        if (!isOther && saleOverAt('mh', s) <= t) open.without.delete(sale);
+        else if (!unsure && !open.rooms.has(sale) && (isOther || Date.parse(s.at) - OPEN_BEFORE_MS <= t)) {
           const since = open.without.get(sale) ?? t;
           open.without.set(sale, since);
-          const here = lanesHere('mh', sale);
-          if (!here.length || Date.parse(s.at) > t || here.some((x) => isTheirs(x, t))) continue;
+          if (!isOther && (!here.length || Date.parse(s.at) > t)) continue;
+          if (here.some((x) => isTheirs(x, t))) continue;
           // A pause seen by nobody any more is forgotten (check): the page knew of it as it last showed that room.
           const paused = here.some((x) => x.pause) || (open.blocks.get(sale)?.paused ?? null) !== null;
           if (t - since < (paused ? PAUSED_SHUT_MS : none ? NONE_SHUT_MS : SHUT_MS)) {
             every = Math.min(every, SURE_MS);
             continue;
           }
-          end('mh', sale, Math.max(...here.map(heardAt)), 'by its house, whose page no longer has its room');
-          open.without.delete(sale);
-          open.closed.add(sale);
+          if (isOther) forget(sale);
+          else {
+            end('mh', sale, Math.max(...here.map(heardAt)), 'by its house, whose page no longer has its room');
+            open.without.delete(sale);
+            open.closed.add(sale);
+          }
           changed = true;
         }
       }
