@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqPhotoIn, aqPhotoOdd, aqRoomsOf, aqSeenAgain, type AqCar } from '../src/alqaryah.ts';
+import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqPhotoIn, aqPhotoOdd, aqRoomsOf, aqSeenAgain, aqStartOf, type AqCar } from '../src/alqaryah.ts';
 import { indexListings } from '../src/compare.ts';
 import { TYPICAL_MIN, typicalRepairs, type RepairSample } from '../src/repairs.ts';
 import type { ResaleListing } from '../src/resale.ts';
@@ -393,6 +397,94 @@ test("a list's date is believed until the cars' own pages say otherwise", () => 
   store.keepAqCars([car({ lot: 3, sale: at(SAT) })], T);
   assert.deepEqual(aqShownLots(store, index, book, NOW).map((x) => x.car.lot), [1, 2, 3], 'the lists mix the sales: only the pages are believed');
   store.close();
+});
+
+test('when a sale starts: by the last page sure of it, else the earliest hour said, and never later than the hour expected', () => {
+  const start = (...said: [at: string, read?: number][]) => aqStartOf('2026-12-23', said.map(([hour, read]) => ({ at: `2026-12-23T${hour}:00.000Z`, ...(read && { read }) })));
+  const on = (hour: string, read?: number) => ({ at: `2026-12-23T${hour}:00.000Z`, ...(read && { read }) });
+  assert.deepEqual(start(), on('13:15'), 'its usual hour, 17:15 in the Emirates');
+  // The count of a page left in the background falls behind: the hour worked out from it comes later and later.
+  assert.deepEqual([start(['13:40']), start(['13:50'], ['13:15']), start(['18:30'])], [on('13:15'), on('13:15'), on('13:15')]);
+  assert.deepEqual(start(['12:30'], ['13:15']), on('12:30'), 'a count never runs ahead');
+  // A page just opened, or whose house wrote the hour, is sure of it; one opened before the hour was changed is not believed any more.
+  assert.deepEqual([start(['14:00', 5]), start(['14:00', 5], ['13:15']), start(['14:00', 5], ['12:00'])], [on('14:00', 5), on('14:00', 5), on('14:00', 5)]);
+  assert.deepEqual([start(['14:00', 5], ['13:15', 9]), start(['13:15', 9], ['14:00', 5])], [on('13:15', 9), on('13:15', 9)]);
+  // The hour the calendar gives is the one expected that day.
+  const said = [on('14:20')];
+  assert.deepEqual([aqStartOf('2026-12-23', said, '18:00'), aqStartOf('2026-12-23', said, null), aqStartOf('2026-12-23', [], '16:30')], [on('14:00'), on('13:15'), on('12:30')]);
+});
+
+test('since when a page says the hour of its sale: a moment gone by, or nothing', () => {
+  const read = (v: unknown) => car({ sale: { ...at(WED), read: v } }).sale;
+  assert.deepEqual(read(NOW - 60_000), { ...at(WED), read: NOW - 60_000 });
+  assert.deepEqual(read(NOW + 60_000), { ...at(WED), read: NOW }, 'a clock ahead of ours');
+  for (const odd of [undefined, null, 0, -5, 1.5, String(NOW), NOW + 365 * 86_400_000]) assert.deepEqual(read(odd), at(WED), String(odd));
+});
+
+test('all the cars of a sale have its hour: a count that falls behind moves none, a page sure of another hour moves them all', () => {
+  const store = openStore(':memory:');
+  const [T, NIGHT] = ['2026-12-22T14:00:00.000Z', '2026-12-22T21:00:00.000Z'];
+  const hours = () => aqShownLots(store, index, book, Date.parse(NIGHT)).map(({ view: v }) => [v.id, v.sale!.at.slice(5, 16), v.price]);
+  const LATE = '2026-12-23T17:40:00.000Z';
+  const by = (sale: string, over: Record<string, unknown> = {}) => ({ ...at(sale), ...over });
+  store.keepAqCars([car({ lot: 1 }), card({ lot: 2 }), card({ lot: 3, start: 9_000 }), card({ lot: 4, sale: at(SAT, false) })], T);
+  const was = [[1, '12-23T13:15', 12_000], [2, '12-23T13:15', 12_000], [3, '12-23T13:15', 9_000], [4, '12-26T13:15', 12_000]];
+  assert.deepEqual(hours(), was);
+  // The page of the first one stayed open all evening, its cars below it: its count is hours behind.
+  const kept = store.keepAqCars([car({ lot: 1, sale: by(LATE) }), card({ lot: 2, sale: by(LATE, { own: false }) })], NIGHT);
+  assert.deepEqual([kept.map((c) => c.sale?.at), hours()], [[WED, WED], was]);
+  assert.deepEqual(store.knownAqCars([car({ lot: 1, sale: by(LATE) })], NIGHT)[0]!.sale, by(WED), 'nor when nothing is kept');
+  // A page opened a while ago said the same hour, and was sure of it: one that is not, earlier or later, changes nothing.
+  const [MOVED, READ] = ['2026-12-23T14:00:00.000Z', Date.parse(NIGHT)];
+  const opened = (lot: number, sale: object, start = 12_000) => aqCarOf(sent({ lot, start, sale }), READ + 60_000)!;
+  store.keepAqCars([opened(1, by(WED, { read: READ - 7_200_000 }))], NIGHT);
+  store.keepAqCars([card({ lot: 2, sale: by('2026-12-23T12:30:00.000Z', { own: false }) })], NIGHT);
+  assert.deepEqual(hours(), was);
+  // An answer alone, by a page opened now that says another hour, moves no car kept.
+  assert.deepEqual([store.knownAqCars([opened(1, by(MOVED, { read: READ }))], NIGHT)[0]!.sale, hours()], [by(MOVED, { read: READ }), was]);
+  // One opened now says another hour: the whole sale goes there, its other cars too, with what they were in; not the next sale.
+  store.keepAqCars([opened(1, by(MOVED, { read: READ }))], NIGHT);
+  const now = was.map(([lot, day, price]) => [lot, lot === 4 ? day : '12-23T14:00', price]);
+  assert.deepEqual(hours(), now);
+  assert.deepEqual([1, 2, 3, 4].map((lot) => store.aqRuns().get(lot)?.map((r) => r.at)), [[MOVED], [MOVED], [MOVED], [SAT]]);
+  // What the pages opened before it say changes nothing any more, sure of it or not.
+  store.keepAqCars([opened(2, by(WED, { read: READ - 1 })), card({ lot: 3, start: 9_000, sale: by(WED, { own: false }) })], NIGHT);
+  assert.deepEqual(hours(), now);
+  // Said again by a page opened since: nothing new for a car that had it.
+  const before = JSON.stringify(store.aqShownCars(T));
+  store.keepAqCars([opened(1, by(MOVED, { read: READ + 60_000 }))], '2026-12-22T21:05:00.000Z');
+  assert.equal(JSON.stringify(store.aqShownCars(T)), before);
+  store.close();
+});
+
+test('a server that starts puts the sales back at their hour, and counts anew the lists found wrong by a late one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'aq-hours-'));
+  const path = join(dir, 'raynlens.db');
+  const first = openStore(path);
+  first.keepAqCars([1, 2, 3, 4].map((lot) => card({ lot })), '2026-12-22T14:00:00.000Z');
+  first.keepAqCars([card({ lot: 5, sale: at(SAT, false) }), card({ lot: 6, sale: at('2026-12-20T13:15:00.000Z', false) })], '2026-12-19T14:00:00.000Z');
+  first.close();
+  // As they were kept before a sale had one hour for all its cars: some later than others, and two lists taken for wrong.
+  const db = new DatabaseSync(path);
+  for (const [lot, sale] of [[1, '2026-12-23T13:50:00.000Z'], [2, '2026-12-23T13:50:00.000Z'], [3, '2026-12-23T17:40:00.000Z'], [6, '2026-12-20T15:00:00.000Z']] as const) {
+    db.prepare("UPDATE aq_cars SET sale_at = ?, car = json_set(car, '$.sale.at', ?) WHERE lot = ?").run(sale, sale, lot);
+    db.prepare('UPDATE aq_runs SET sale_at = ? WHERE lot = ?').run(sale, lot);
+  }
+  db.prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('aq.lists', ?)").run(JSON.stringify({ right: 1, wrong: 2 }));
+  db.close();
+  const store = openStore(path);
+  const hours = () => aqShownLots(store, index, book, Date.parse('2026-12-22T21:00:00.000Z')).map(({ view: v }) => [v.id, v.sale!.at.slice(5, 16)]);
+  assert.deepEqual(hours(), [], 'none is believed');
+  store.settleAqSales('2026-12-22');
+  assert.deepEqual(hours(), [[6, '12-20T15:00'], [1, '12-23T13:15'], [2, '12-23T13:15'], [3, '12-23T13:15'], [4, '12-23T13:15'], [5, '12-26T13:15']], 'a sale of the days before stays as it is');
+  assert.deepEqual([1, 2, 3, 4].map((lot) => store.aqRuns().get(lot)), Array(4).fill([{ at: WED, start: 12_000 }]));
+  // Once they are, nothing changes any more: what is counted since then stays.
+  store.keepAqCars([car({ lot: 1, sale: at(SAT) }), car({ lot: 2, sale: at(SAT) })], '2026-12-22T21:00:00.000Z');
+  assert.deepEqual(hours().map(([lot]) => lot), [1, 2], 'the lists were wrong twice');
+  store.settleAqSales('2026-12-22');
+  assert.deepEqual(hours().map(([lot]) => lot), [1, 2]);
+  store.close();
+  rmSync(dir, { recursive: true });
 });
 
 test('the car on the block of the live room: its sheet there gives its damage, the rest stays as it was known', () => {

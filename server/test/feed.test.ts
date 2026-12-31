@@ -592,6 +592,35 @@ test('the cars of Al Qaryah the extension reads: kept, in the sale as aq-<lot> o
   store.close();
 });
 
+test('the hour of a sale of Al Qaryah: one for all its cars, late counts changing nothing; moved, every page reads the lots again', () => {
+  const store = openStore(':memory:');
+  let at = '2026-12-23T08:00:00.000Z';
+  const [USUAL, LATE, MOVED] = ['2026-12-23T13:15:00.000Z', '2026-12-23T13:55:00.000Z', '2026-12-23T14:00:00.000Z'];
+  const sale = (over: Partial<NonNullable<AqCar['sale']>>) => ({ sale: { at: USUAL, place: 'ACA - Ind 2', own: false, ...over } });
+  store.keepAqCars([1, 2, 3].map((lot) => aqCard(lot)), at);
+  const feed = createFeed(store, () => null, () => at);
+  const events: string[] = [];
+  feed.subscribe((e) => events.push(e.change.type));
+  const hours = () => [feed.snapshot().alqaryah!.sales.map((s) => s.at), feed.snapshot().lots.map((l) => l.sale!.at)];
+  // The page of a car left open, whose count falls behind: its own answer says the hour of the sale too.
+  at = '2026-12-23T12:00:00.000Z';
+  const [own] = feed.estimate([aqCard(1, { damage: [], ...sale({ at: LATE, own: true }) }), aqCard(2, sale({ at: LATE }))], true);
+  assert.deepEqual([own!.sale!.at, hours()], [USUAL, [[USUAL], [USUAL, USUAL, USUAL]]]);
+  events.length = 0;
+  // Opened now, one says another hour: the cars its page does not show go there with it.
+  feed.estimate([aqCard(1, { damage: [], ...sale({ at: MOVED, own: true, read: Date.parse(at) }) })], true);
+  assert.deepEqual([events, hours()], [['reload'], [[MOVED], [MOVED, MOVED, MOVED]]]);
+  // The reading that comes every few minutes finds nothing to tell.
+  feed.refresh();
+  assert.deepEqual(events, ['reload']);
+  // A server that starts puts the sales to come at their hour first (store.ts), then reads the cars.
+  const from: string[] = [];
+  const settleAqSales = (day: string) => void (from.push(day), store.keepAqCars([aqCard(9)], at));
+  const next = createFeed({ ...store, settleAqSales }, () => null, () => '2026-12-22T21:00:00.000Z');
+  assert.deepEqual([from, next.lot('aq-9')?.sale?.at], [['2026-12-23'], MOVED], 'from this day in the Emirates on');
+  store.close();
+});
+
 test('a car of Al Qaryah known by its card alone: counted as those whose page was read, once there are enough of them', () => {
   const store = openStore(':memory:');
   const feed = createFeed(store, () => null, () => '2026-12-23T08:00:00.000Z');

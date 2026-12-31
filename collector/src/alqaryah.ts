@@ -9,7 +9,7 @@
  * Facts of the cars only (sent.ts).
  */
 
-import { dubaiDay } from './marhaba.ts';
+import { dubaiAt, dubaiDay } from './marhaba.ts';
 import { nameOf, whole, words, wordsOf } from './sent.ts';
 
 export const AQ_NAME = 'Al Qaryah Auctions';
@@ -25,6 +25,8 @@ const AQ_LANE = /^(?:[a-z]|\d{1,2})$/;
 export interface AqSale {
   /** UTC: when it starts. */
   at: string;
+  /** When the page that says so was opened (ms); left out when that hour may have come late (aqStartOf). */
+  read?: number;
   /** Where: "ACA - Ind 2". */
   place: string | null;
   /** The car's own page says so. Else the page of another car does, or the site's list, which show it among the cars of its sale. */
@@ -118,7 +120,8 @@ function saleIn(v: unknown, now: number): AqSale | null {
   const o = v as Record<string, unknown>;
   const at = typeof o.at === 'string' ? Date.parse(o.at) : NaN;
   if (!(at > now - AGO_MS && at < now + SOON_MS)) return null;
-  return { at: new Date(at).toISOString(), place: words(o.place, 60), own: o.own === true };
+  const read = whole(o.read, 1, now + AGO_MS);
+  return { at: new Date(at).toISOString(), ...(read !== null && { read: Math.min(read, now) }), place: words(o.place, 60), own: o.own === true };
 }
 
 /** One car the extension sent; null when it is not one. */
@@ -187,6 +190,18 @@ export interface AqCalendar {
 
 /** The hour its sales start at, in both yards, whenever its pages have said one: what a day of its calendar alone is taken for. */
 export const AQ_HOUR = '17:15';
+/**
+ * When its sale of a day starts, by what its pages say of it: it holds one a day. A car's page counts down to it, and that count falls behind
+ * once the browser slows the page down, in a tab left in the background, or while the computer sleeps: the hour worked out from it comes later
+ * and later, by hours in one night. So a page that is sure of the hour is believed (`read`), the last one opened; without one, the earliest hour
+ * said, and none later than the one expected: the calendar's (`time`), else the usual one.
+ */
+export function aqStartOf(day: string, said: Pick<AqSale, 'at' | 'read'>[], time: string | null = null): Pick<AqSale, 'at' | 'read'> {
+  const [sure] = said.filter((s) => s.read !== undefined).sort((a, b) => b.read! - a.read!);
+  if (sure) return { at: sure.at, read: sure.read! };
+  return { at: [dubaiAt(day, time ?? AQ_HOUR)!, ...said.map((s) => s.at)].sort()[0]! };
+}
+
 /** A day there is, "2027-01-14". */
 const dayIn = (v: unknown): string | null => {
   const at = typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) ? Date.parse(v) : NaN;
@@ -245,6 +260,8 @@ export function aqSameCar(a: AqCar, b: AqCar): boolean {
 /** Of the sale known and the one just read, the car's: its own page has the last word, until that sale has begun. */
 function saleNow(was: AqSale | null, seen: AqSale | null, now: number): AqSale | null {
   if (!was || !seen) return seen ?? was;
+  // Said again: nothing new, but by the first page to be sure of its hour.
+  if (seen.at === was.at && seen.place === was.place && seen.own === was.own && (seen.read === undefined || was.read !== undefined)) return was;
   if (seen.own || !was.own) return seen;
   // Its page gave a sale that has begun, and a later one lists it: it is back.
   return Date.parse(was.at) <= now && seen.at > was.at ? seen : was;

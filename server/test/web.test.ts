@@ -332,7 +332,7 @@ const ask = (body: string, headers: Record<string, string> = {}, at = base) =>
 test("Al Qaryah's cars, read by the extension: estimated as lots, and nothing kept on an open site", async () => {
   const before = { ...feed.state() };
   const ext = `chrome-extension://${'a'.repeat(32)}`;
-  const sale = { at: new Date(Date.now() + 86_400_000).toISOString(), place: 'ACA - Ind 2', own: true };
+  const sale = { at: new Date(Date.now() + 86_400_000).toISOString(), read: Date.now(), place: 'ACA - Ind 2', own: true };
   const res = await ask(JSON.stringify({ cars: [aqCar(701, { vin: 'SECRET-VIN', seller: 'SECRET-NAME' }), aqCar(702, { damage: null, sale }), { lot: 'x' }] }), { Origin: ext });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('access-control-allow-origin'), ext);
@@ -458,7 +458,7 @@ test("with the site's access code, the cars the extension reads are kept, and jo
   const told: unknown[] = [];
   sale.subscribe((e) => told.push(e.change));
   try {
-    const cars = [aqCar(701, { vin: 'SECRET-VIN', sale: { at: new Date(Date.now() + 86_400_000).toISOString(), place: 'ACA - Ind 2', own: true } }), aqCar(702)];
+    const cars = [aqCar(701, { vin: 'SECRET-VIN', sale: { at: new Date(Date.now() + 86_400_000).toISOString(), read: Date.now(), place: 'ACA - Ind 2', own: true } }), aqCar(702)];
     assert.equal((await ask(JSON.stringify({ cars }), {}, there)).status, 401);
     assert.equal(own.lastAqSeenAt(), null, 'without the code, nothing is kept');
     const first = await ask(JSON.stringify({ cars }), { 'X-Raynlens-Key': 'K7QM-2XPF' }, there);
@@ -562,7 +562,7 @@ test('the car on the block of a hall is sent by the extension with the access co
   const at = Date.now();
   const own = openStore(':memory:');
   const start = new Date(at - 60 * 60_000).toISOString();
-  own.keepAqCars([aqCarOf(aqCar(900001, { run: 5, sale: { at: start, place: 'Al Sajaa', own: true } }), at)!], start);
+  own.keepAqCars([aqCarOf(aqCar(900001, { run: 5, sale: { at: start, read: at, place: 'Al Sajaa', own: true } }), at)!], start);
   const sale = createFeed(own, () => null);
   const halls = createHalls({ feed: sale, store: own, log: () => {} });
   const locked = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, halls, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
@@ -698,7 +698,7 @@ test('the sales in the hall to come are listed for the extension, the same for a
   const at = Date.now();
   const own = openStore(':memory:');
   const iso = (min: number) => new Date(at + min * 60_000).toISOString();
-  own.keepAqCars([aqCarOf(aqCar(900001, { run: 5, sale: { at: iso(-60), place: 'ACA - Ind 2', own: true } }), at)!], iso(-120));
+  own.keepAqCars([aqCarOf(aqCar(900001, { run: 5, sale: { at: iso(-60), read: at, place: 'ACA - Ind 2', own: true } }), at)!], iso(-120));
   const sale = (id: number, start: number, over: { endsAt?: string | null; abroad?: boolean } = {}) =>
     own.saveMhSale({ id, startsAt: iso(start), endsAt: null, branch: 'Sharjah Al Sajaa Branch', total: 80, runs: {}, ...over }, iso(-600));
   sale(901, 30);
@@ -960,7 +960,7 @@ test('the cards of a list of Al Qaryah: the halls hear which cars it shows, not 
   const at = Date.now();
   const own = openStore(':memory:');
   const start = new Date(at - 60 * 60_000).toISOString();
-  const sale = { at: start, place: 'Al Sajaa', own: true };
+  const sale = { at: start, read: at, place: 'Al Sajaa', own: true };
   const card = (lot: number, over: Record<string, unknown> = {}) => aqCar(lot, { damage: null, url: null, run: lot - 900_000, lane: 'a', ...over });
   own.keepAqCars([1, 2, 3, 4, 5].map((n) => aqCarOf(card(900_000 + n, { sale }), at)!), start);
   const feed2 = createFeed(own, () => null);

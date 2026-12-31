@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { aqOnBlock, aqSameCar, aqSeenAgain, type AqCalendar, type AqCar, type AqDay } from './alqaryah.ts';
+import { aqOnBlock, aqSameCar, aqSeenAgain, aqStartOf, type AqCalendar, type AqCar, type AqDay, type AqSale } from './alqaryah.ts';
 import { cpOlder, cpSaleId, cpSeenAgain, type CpCalendar, type CpCar, type CpKnownDay, type CpRead } from './copart.ts';
 import type { GcCar, GcSale } from './gulf.ts';
 import { plBidRead, plId, plSeenAgain, type PlCar } from './plc.ts';
@@ -10,7 +10,7 @@ import { sighted, soldOnSite, type ResaleListing } from './resale.ts';
 import { HISTORY_DAYS } from './compare.ts';
 import type { BidUpdate, LotCore, LotDetail } from './normalize.ts';
 import type { AwReport } from './awreport.ts';
-import type { MhCar, MhPull, MhSale } from './marhaba.ts';
+import { dubaiAt, dubaiDay, type MhCar, type MhPull, type MhSale } from './marhaba.ts';
 import type { MhRunRow } from './mhrun.ts';
 import type { MhTurns } from './mhturns.ts';
 import type { Cell, Report } from './report.ts';
@@ -966,6 +966,11 @@ export function openStore(path: string) {
     dropAqRuns: db.prepare('DELETE FROM aq_runs WHERE lot = ?'),
     aqRuns: db.prepare('SELECT lot, sale_at, start_bid FROM aq_runs ORDER BY lot, sale_at'),
     aqDays: db.prepare('SELECT day, place, time FROM aq_days WHERE day >= ? ORDER BY day'),
+    aqDay: db.prepare('SELECT time FROM aq_days WHERE day = ?'),
+    aqDates: db.prepare('SELECT DISTINCT sale_at AS at FROM aq_cars WHERE sale_at >= ?'),
+    aqStarts: db.prepare("SELECT sale_at AS at, max(json_extract(car, '$.sale.read')) AS read FROM aq_cars WHERE sale_at >= ? AND sale_at < ? GROUP BY sale_at"),
+    moveAqCars: db.prepare('UPDATE aq_cars SET sale_at = ?1, car = json_patch(car, ?2) WHERE sale_at >= ?3 AND sale_at < ?4 AND sale_at <> ?1'),
+    moveAqRuns: db.prepare('UPDATE OR REPLACE aq_runs SET sale_at = ?1 WHERE sale_at >= ?2 AND sale_at < ?3 AND sale_at <> ?1'),
     saveAqDay: db.prepare('INSERT OR REPLACE INTO aq_days (day, place, time, seen_at) VALUES (?, ?, ?, ?)'),
     dropAqDay: db.prepare('DELETE FROM aq_days WHERE day = ?'),
     dropAqDays: db.prepare('DELETE FROM aq_days WHERE day < ?'),
@@ -1049,6 +1054,27 @@ export function openStore(path: string) {
   const aqLists = (): { right: number; wrong: number } => {
     const row = q.getMeta.get(AQ_LISTS) as { value: string } | undefined;
     return row ? (JSON.parse(row.value) as { right: number; wrong: number }) : { right: 0, wrong: 0 };
+  };
+
+  /** When the sale of Al Qaryah of that day in the Emirates starts, by the cars kept and by what pages say now (alqaryah.ts aqStartOf). `move`: the
+   *  cars kept are put at that hour, all of them. */
+  const aqStart = (day: string, said: AqSale[], move: boolean) => {
+    const from = dubaiAt(day, '00:00')!;
+    const to = new Date(Date.parse(from) + 86_400_000).toISOString();
+    const kept = (q.aqStarts.all(from, to) as { at: string; read: number | null }[]).map(({ at, read }) => ({ at, ...(read !== null && { read }) }));
+    const start = aqStartOf(day, [...kept, ...said], (q.aqDay.get(day) as { time: string | null } | undefined)?.time);
+    if (move && kept.some((k) => k.at !== start.at)) {
+      q.moveAqCars.run(start.at, JSON.stringify({ sale: start }), from, to);
+      q.moveAqRuns.run(start.at, from, to);
+    }
+    return start;
+  };
+  /** These cars, each with the hour its sale starts at. */
+  const aqOnTime = (cars: AqCar[], move = false): AqCar[] => {
+    const dayOf = (sale: AqSale) => dubaiDay(new Date(sale.at));
+    const sales = cars.flatMap((c) => c.sale ?? []);
+    const starts = new Map([...new Set(sales.map(dayOf))].map((day) => [day, aqStart(day, sales.filter((s) => dayOf(s) === day), move)]));
+    return cars.map((c) => (c.sale ? { ...c, sale: { ...c.sale, ...starts.get(dayOf(c.sale)) } } : c));
   };
 
   /** A car of Al Qaryah as a page shows it now, with what is known of it (`car`): what was kept under its number (`before`), if it is the
@@ -1946,7 +1972,8 @@ export function openStore(path: string) {
 
     /**
      * Keeps the cars of Al Qaryah the extension read on a page, each with what was known of it (alqaryah.ts aqSeenAgain), and
-     * the sales it was in: one it was taken out of before it began does not count. Gives them back as they stand now.
+     * the sales it was in: one it was taken out of before it began does not count. All the cars of a day's sale have its hour
+     * (aqStart). Gives them back as they stand now.
      *
      * A list dates its cars by the page it is on. Whenever a car's own page then says its sale, the list was right or not:
      * both are counted (AQ_LISTS), for aqShownCars to tell whether the lists can be believed.
@@ -1956,7 +1983,7 @@ export function openStore(path: string) {
       return tx(() => {
         const lists = aqLists();
         const checked = lists.right + lists.wrong;
-        const kept = cars.map((seen): AqKept => {
+        const kept = aqOnTime(cars, true).map((seen): AqKept => {
           const { row, before, was, car } = aqWith(seen, at);
           // In the live room, a car the store does not have: its sale is not told, it is not kept.
           if (seen.room && !before) return { ...car, pageAt: null };
@@ -1980,9 +2007,19 @@ export function openStore(path: string) {
 
     /** These cars as they would stand, each with what is known of it: nothing is kept. */
     knownAqCars(cars: AqCar[], at: string): AqKept[] {
-      return cars.map((seen) => {
+      return aqOnTime(cars).map((seen) => {
         const { row, was, car } = aqWith(seen, at);
         return { ...car, pageAt: seen.damage ? at : was ? (row?.page_at ?? null) : null };
+      });
+    },
+
+    /** Puts the cars of Al Qaryah's sales, from this day in the Emirates on, at the hour of their sale: those kept before all of them had the same
+     *  may have a later one. The lists found wrong by such an hour were not: they are counted anew. */
+    settleAqSales(from: string): void {
+      tx(() => {
+        const were = (q.aqDates.all(dubaiAt(from, '00:00')) as { at: string }[]).map(({ at }) => at);
+        const starts = new Set([...new Set(were.map((at) => dubaiDay(new Date(at))))].map((day) => aqStart(day, [], true).at));
+        if (were.some((at) => !starts.has(at))) q.setMeta.run(AQ_LISTS, JSON.stringify({ right: 0, wrong: 0 }));
       });
     },
 

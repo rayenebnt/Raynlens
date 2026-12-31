@@ -1731,7 +1731,7 @@ const aqCar = (lot: number, run: number | null, name: [make: string, model: stri
   lot,
   run,
   lane,
-  sale: { at: '2026-12-18T14:45:00.000Z', place: 'ACA - Ind 2', own: true },
+  sale: { at: '2026-12-18T14:45:00.000Z', read: Date.parse(BEFORE), place: 'ACA - Ind 2', own: true },
   year: name[2],
   make: name[0],
   model: name[1],

@@ -20,7 +20,7 @@ import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AwShownCar, GcKept, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpHeld, cpLotView, cpSalesAt, cpSalesOf, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, heard, lotView, mhSalesOf, mhShownLots,
+  aqLotView, aqOverAt, aqPassesOf, aqSaleId, aqSalesOf, aqShownLots, awShownLots, cpHeld, cpLotView, cpSalesAt, cpSalesOf, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, heard, lotView, mhSalesOf, mhShownLots,
   plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots, repairBookOf, repairPricesOf, saleEnded, saleOverAt, saleSeen, tenderSalesOf, withDamage,
 } from '../../collector/src/view.ts';
 import type { RepairBook, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
@@ -92,6 +92,7 @@ export function createFeed(
   gcPhotoOf: (car: Pick<GcKept, 'id' | 'photo'>) => PhotoSpot | null = () => null,
 ) {
   const since = now();
+  store.settleAqSales(dubaiDay(new Date(since)));
   // An id for this run of the server: a browser that followed another run reads all the lots again.
   const run = Date.parse(since).toString(36);
   let seq = 0;
@@ -527,8 +528,12 @@ export function createFeed(
       const at = new Date(now());
       const seen: AqCar[] = keep ? store.keepAqCars(cars, at.toISOString()) : store.knownAqCars(cars, at.toISOString());
       if (keep) {
-        const changed = aqViews(new Set(seen.map((c) => c.lot))).filter(put);
-        if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
+        // A sale whose hour is another one now: all its cars go with it (store.ts keepAqCars), and the sale itself in every page.
+        const starts = new Map(seen.flatMap(({ sale }) => (sale ? [[aqSaleId(sale.at), sale.at] as const] : [])));
+        const moved = this.hallCars('aq').some(({ sale }) => starts.has(sale!.id) && starts.get(sale!.id) !== sale!.at);
+        const changed = aqViews(moved ? undefined : new Set(seen.map((c) => c.lot))).filter(put);
+        if (moved || changed.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
+        else if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
       }
       const runs = store.aqRuns();
       const inHall = hallSeen(store, 'aq', at.getTime());

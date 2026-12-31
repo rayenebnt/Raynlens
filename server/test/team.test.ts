@@ -48,7 +48,7 @@ async function server(over: { devKey?: string; devFrom?: number; key?: string } 
   const store = openStore(':memory:');
   const now = Date.now();
   const start = new Date(now - HOUR).toISOString();
-  store.keepAqCars([aqCarOf(aqCar(900001, { run: 5, sale: { at: start, place: 'Al Sajaa', own: true } }), now)!], start);
+  store.keepAqCars([aqCarOf(aqCar(900001, { run: 5, sale: { at: start, read: now, place: 'Al Sajaa', own: true } }), now)!], start);
   const feed = createFeed(store, () => null);
   const halls = createHalls({ feed, store, log: () => {} });
   const ads: unknown[] = [];
@@ -114,7 +114,7 @@ test("with the team's code set, what feeds the site is taken with it only", asyn
 
 test('the cars any reader has valued are answered, and kept from the team only', async () => {
   const s = await server({ devKey: TEAM });
-  const cars = [aqCar(900002, { sale: { at: new Date(Date.now() + 24 * HOUR).toISOString(), place: 'ACA - Ind 2', own: true } })];
+  const cars = [aqCar(900002, { sale: { at: new Date(Date.now() + 24 * HOUR).toISOString(), read: Date.now(), place: 'ACA - Ind 2', own: true } })];
   const known = () => s.feed.snapshot().lots.map((l) => l.id);
   try {
     const [status, answer] = await s.call('estimate', { cars });
@@ -157,7 +157,7 @@ test("a car the site has is worth the same to any reader: their page is joined t
   try {
     const before = await worth({ cars: [card] });
     assert.equal(before.sale!.undated, true, 'a list does not say when it is sold');
-    await s.call('estimate', { cars: [aqCar(900003, { sale: { at: soon, place: 'ACA - Ind 2', own: true } })] }, team);
+    await s.call('estimate', { cars: [aqCar(900003, { sale: { at: soon, read: Date.now(), place: 'ACA - Ind 2', own: true } })] }, team);
     const site = s.feed.lot('aq-900003')!;
     const after = await worth({ cars: [card] });
     assert.deepEqual(plain(after), { ...plain(site), photo: null });
@@ -259,7 +259,7 @@ test('asked to be brief, the server names the cars, without a figure of theirs',
   };
   try {
     // Al Qaryah's: one whose sale has its date, one without, which the site has nowhere to show.
-    const cars = [aqCar(900002, { sale: { at, place: 'ACA - Ind 2', own: true } }), aqCar(900003)];
+    const cars = [aqCar(900002, { sale: { at, read: Date.now(), place: 'ACA - Ind 2', own: true } }), aqCar(900003)];
     assert.deepEqual(await ask({ cars }), { lots: [{ id: 900002 }, { id: 900003, undated: true }], site: [900002], photos: [] });
     // PLC Auction's go by their name there.
     assert.deepEqual(await ask({ house: 'pl', cars: [plCar()] }), { lots: [{ id: 41_012_345_678, ref: '41-12345678' }], site: [41_012_345_678], wants: [41_012_345_678] });

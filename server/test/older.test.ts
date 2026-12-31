@@ -19,6 +19,8 @@ import type { Photos } from '../src/photos.ts';
 import { createWeb } from '../src/web.ts';
 
 const HOUR = 60 * 60_000;
+/** The sale of its cars, on a page opened now. */
+const SALE = { at: new Date(Date.now() + HOUR).toISOString(), read: Date.now(), place: 'Al Sajaa', own: true };
 /** A car as the extension reads it on Al Qaryah's pages: a luxury one by its make, hit as said. */
 const aqCar = (lot: number, over: Record<string, unknown> = {}) => ({
   lot,
@@ -30,7 +32,7 @@ const aqCar = (lot: number, over: Record<string, unknown> = {}) => ({
   state: ['NO START'],
   start: 12_000,
   url: 'https://alqaryahauction.com/vehicle-details/example/car/2020-0123456789abcdef01234567',
-  sale: { at: new Date(Date.now() + HOUR).toISOString(), place: 'Al Sajaa', own: true },
+  sale: SALE,
   ...over,
 });
 
