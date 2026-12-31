@@ -185,6 +185,32 @@ test('a follower catches up from its cursor, or is told to read everything again
   assert.equal(feed.after('nonsense'), null);
 });
 
+test('the changes kept are the last ones, by the cars they hold; none from before all is to be read again', () => {
+  const { store, feed, events } = setup();
+  const many = (bids: number, n = 150) => {
+    store.applyList(reading(...Array.from({ length: n }, (_, i) => item(1000 + i, { Bids: bids }))), T1);
+    feed.refresh();
+  };
+  const bid = (price: number) => feed.bid({ id: 1000, price, bids: null, endsAt: null, approved: null });
+  many(1);
+  for (let n = 2; n <= 5; n++) many(n);
+  assert.deepEqual(events.slice(-4).map((e) => (e.change.type === 'lots' ? e.change.lots.length : e.change.type)), [150, 150, 150, 150]);
+  // 3 × 150 cars are kept, the fourth reading before them is not.
+  const [a, b] = events.slice(-4).map((e) => e.id);
+  assert.deepEqual([feed.after(a!)?.length, feed.after(`${a!.split('.')[0]}.${events.at(-4)!.seq - 1}`)], [3, null]);
+  // The bids count for little: with these, the first of the three goes.
+  for (let k = 1; k <= 500; k++) bid(10_000 + 100 * k);
+  assert.equal(feed.after(a!)?.length, 503);
+  bid(90_000);
+  assert.deepEqual([feed.after(a!), feed.after(b!)?.length], [null, 503]);
+  // Two hundred and more at once: whoever was behind reads them all.
+  const before = feed.cursor;
+  many(6, 250);
+  assert.equal(events.at(-1)!.change.type, 'reload');
+  bid(95_000);
+  assert.deepEqual([feed.after(before), feed.after(events.at(-2)!.id)?.length], [null, 1]);
+});
+
 test('too many lots at once: followers read everything again', () => {
   const { store, feed, events } = setup();
   const many = Array.from({ length: 220 }, (_, i) => item(100 + i));

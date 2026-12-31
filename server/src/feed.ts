@@ -68,8 +68,10 @@ export const ALONE: PhotoSheets = { width: 320, height: 180, photoWidth: 320, ph
 export const CLOSED_KEPT_MS = 48 * 3_600_000;
 /** Past this many lots changed at once (the hourly resale reading can move many values), browsers read all the lots again. */
 const MAX_LOTS_IN_EVENT = 200;
-/** Changes kept to replay to a browser that lost its connection for a moment. */
+/** The last changes, kept to replay to a browser that lost its connection for a moment: as many bids as this, a car counting as ten. Before them,
+ *  it reads the lots again: they would weigh less than what it missed (web.ts MAX_CAUGHT_UP), and those changes hold cars as they no longer are. */
 const KEPT = 5_000;
+const weightOf = (c: Change): number => (c.type === 'lots' ? 10 * c.lots.length : 1);
 /** The lot pages arrive one by one: their changes go out together, this long after the first. */
 const BATCH_MS = 1_500;
 
@@ -121,6 +123,7 @@ export function createFeed(
   /** Each lot as JSON, to tell a real change from a new reading of the same facts. */
   const json = new Map<string, string>();
   const kept: FeedEvent[] = [];
+  let weight = 0;
   const listeners = new Set<(e: FeedEvent) => void>();
   let pending = new Set<number>();
   let timer: NodeJS.Timeout | null = null;
@@ -130,8 +133,13 @@ export function createFeed(
   function emit(change: Change) {
     seq += 1;
     const e: FeedEvent = { id: `${run}.${seq}`, seq, at: now(), change };
-    kept.push(e);
-    if (kept.length > KEPT) kept.splice(0, kept.length - KEPT);
+    // Whoever is to read the lots again needs nothing of what came before.
+    if (change.type === 'reload') kept.length = weight = 0;
+    else {
+      kept.push(e);
+      weight += weightOf(change);
+      while (weight > KEPT) weight -= weightOf(kept.shift()!.change);
+    }
     for (const l of listeners) {
       try {
         l(e);

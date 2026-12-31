@@ -668,11 +668,10 @@ export function createWeb(o: WebOptions) {
       const open = e.change.type === 'lots' ? acc!.routes.viewerOf(req, url).open : viewer!.open;
       return eventText({ id: e.id, change: lightChange(acc!.access.change(e, open)) });
     };
-    /** The changes it missed; null when the lots are to be read again: too many, or one of them says so. */
+    /** The changes it missed; null when they are so many that the lots are to be read again. */
     const caughtUp = (missed: FeedEvent[]): string | null => {
       let text = '';
       for (const e of missed) {
-        if (e.change.type === 'reload') return null;
         text += textOf(e);
         if (text.length > MAX_CAUGHT_UP[light ? 'light' : 'whole']) return null;
       }
