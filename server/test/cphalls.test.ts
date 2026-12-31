@@ -6,7 +6,7 @@ import { cpCarOf, cpLiveAt, cpSaleId, type CpSent } from '../../collector/src/co
 import { openStore, type Store } from '../../collector/src/store.ts';
 import { carOf } from '../../prototype/src/lib/car.ts';
 import { placeOf, resultNow, runAhead, saleLanes, takeHalls } from '../../prototype/src/lib/hall-now.ts';
-import { ALONE, createFeed } from '../src/feed.ts';
+import { ALONE, createFeed, type Change } from '../src/feed.ts';
 import { blocksOf, createHalls, NEWS_MS, type Block, type HallNow } from '../src/halls.ts';
 
 /** A Monday, 17:00 in the Emirates. */
@@ -97,6 +97,67 @@ test('the cars of a live page join its sale with their lane; not those the site 
     // Of a visitor's page, nothing is kept.
     feed.estimateCp([live(70_000_003, 10, 'd')]);
     assert.equal(feed.lot('cp-70000003'), undefined);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a sale Copart moves leaves the site with the page that says it, its last cars too, which nobody read again', () => {
+  const { store, clock, make } = site(() => {}, START - 24 * 60 * MIN);
+  const { feed, halls } = make();
+  const LATER = '2027-01-25T13:00:00.000Z';
+  const lots = Array.from({ length: 20 }, (_, i) => 70_000_100 + i);
+  const cars = (from: number, to: number, over: Record<string, unknown> = {}) => lots.slice(from, to).map((lot) => sent(lot, null, over));
+  const sales = () => feed.hallSales().map((s) => [s.id, s.cars]);
+  const heard: Change[] = [];
+  feed.subscribe((e) => heard.push(e.change));
+  const drops = () => heard.splice(0).flatMap((c) => (c.type === 'lots' ? c.drop : [c.type]));
+  try {
+    feed.estimateCp(cars(0, 20), true);
+    assert.deepEqual([sales(), drops()], [[[SALE, 20]], []]);
+    // The list of the next one, page after page: at first, a few cars put off.
+    clock.at += MIN;
+    feed.estimateCp(cars(0, 10, { at: LATER }), true);
+    assert.deepEqual([sales(), drops()], [[[SALE, 10], [202701250, 10]], []]);
+    clock.at += 5_000;
+    const [again] = feed.estimateCp(cars(10, 17, { at: LATER }), true);
+    assert.deepEqual([sales(), drops(), again!.sale!.id], [[[202701250, 17]], ['cp-70000117', 'cp-70000118', 'cp-70000119'], 202701250]);
+    // One of these on a page that gives no date: on offer, its sale not known, and still not on the site.
+    const [left] = feed.estimateCp([sent(70_000_117, null, { at: null })], true);
+    assert.deepEqual([left!.sale!.undated, feed.lot('cp-70000117')], [true, undefined]);
+    // The list of the sale itself, opened since, still shows them: it stands.
+    clock.at += MIN;
+    feed.estimateCp(cars(17, 20), true);
+    assert.deepEqual([sales(), drops()], [[[SALE, 3], [202701250, 17]], []]);
+    // The time that passes, and the next reading of the other houses, change nothing of it.
+    clock.at += 5 * MIN;
+    feed.refresh();
+    assert.deepEqual(sales(), [[SALE, 3], [202701250, 17]]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a sale taken for one that was not held, whose live page somebody opens all the same: it is, with the cars left in it', () => {
+  const { store, clock, make } = site(() => {}, START);
+  const { feed, halls } = make();
+  // A Wednesday, at an hour that is not a usual one.
+  const [FIRST, LATER] = ['2027-01-20T10:15:00.000Z', '2027-01-25T13:00:00.000Z'];
+  const sales = () => feed.hallSales().map((s) => [s.id, s.at, s.cars]);
+  try {
+    feed.estimateCp([...A, ...B].map((n) => sent(lotAt(n), n, { at: FIRST })), true);
+    clock.at = Date.parse(FIRST) + 20 * MIN;
+    const said = feed.estimateCp([...B, ...A.slice(0, 6)].map((n) => sent(lotAt(n), null, { at: LATER })), true);
+    assert.deepEqual(sales(), [[202701250, LATER, 14]]);
+    assert.ok(said.every((l) => l.sale!.at === LATER && !l.sale!.passes), 'they come up for the first time');
+    clock.at += 20 * MIN;
+    feed.estimateCp([live(lotAt(7), 7, 'a'), live(lotAt(8), 8, 'a')], true);
+    assert.deepEqual(sales(), [[202701200, FIRST, 2], [202701250, LATER, 14]]);
+    assert.equal(feed.lot(`cp-${lotAt(41)}`)!.sale!.passes?.length, 1);
+    halls.report('cp', [on('a', 7, { next: [lotAt(8)] })], 'pa');
+    assert.deepEqual(where(halls.now()), { a: 7 });
   } finally {
     halls.stop();
     store.close();

@@ -63,6 +63,13 @@ export interface CpCar {
   page: boolean;
   /** UTC: when the earlier sales it was seen in started, and it came back from, the earliest first. */
   before?: string[];
+  /** Each time it was read in the sale of another day (CpMove), the first first. */
+  moved?: CpMove[];
+}
+/** A car put in the sale of another day: when the one it was in was to start (`from`), and when it was read in the other (`at`). UTC. */
+export interface CpMove {
+  from: string;
+  at: string;
 }
 /** The same as the extension sends it. `live`: read on the page of its live sale, which gives no date (`at` is null). */
 export type CpSent = CpCar & { live?: true };
@@ -197,7 +204,7 @@ const SAME_SALE_MS = 3 * 86_400_000;
 export function cpDated({ live: read, ...car }: CpSent, live: string, known: string | null, now: number): CpCar {
   return !read || (known !== null && Date.parse(known) > now - SAME_SALE_MS) ? car : { ...car, at: live };
 }
-/** The earlier sales of a car kept, at most. */
+/** The earlier sales of a car kept, and its moves from one to another, at most. */
 const BEFORE = 8;
 
 /**
@@ -208,7 +215,8 @@ const BEFORE = 8;
 export function cpSeenAgain(was: CpCar, seen: CpCar, now: string): CpCar {
   const [most, less] = seen.page || !was.page ? [seen, was] : [was, seen];
   const moved = seen.at !== null && was.at !== null && cpSaleId(seen.at) !== cpSaleId(was.at);
-  const before = [...(was.before ?? []), ...(moved && was.at! <= now && was.at! < seen.at! ? [was.at!] : [])].slice(-BEFORE);
+  const before = [...new Set([...(was.before ?? []), ...(moved && was.at! <= now && was.at! < seen.at! ? [was.at!] : [])])].slice(-BEFORE);
+  const moves = [...(was.moved ?? []), ...(moved ? [{ from: was.at!, at: now }] : [])].slice(-BEFORE);
   return {
     ...most,
     year: most.year ?? less.year,
@@ -230,7 +238,33 @@ export function cpSeenAgain(was: CpCar, seen: CpCar, now: string): CpCar {
     delivered: most.delivered || less.delivered,
     page: seen.page || was.page,
     ...(before.length ? { before } : {}),
+    ...(moves.length ? { moved: moves } : {}),
   };
+}
+
+/** Copart moved a whole sale, or called it off, when at least this many of its cars were put in others, and this share of those known. */
+const OFF_LEAST = 5;
+const OFF_SHARE = 0.75;
+/**
+ * The sales that were not held (cpSaleId), by all the cars kept: Copart says nothing when it puts a sale on another day, but gives nearly all
+ * its cars that day. Once a sale is held, those that did not sell come back in the next ones, never so many. `held`: somebody followed that
+ * sale live. One of its cars read on its live page, or in it since most of them left and before its hour, says that it stands. `datedAt`:
+ * when a car's sale was last read (UTC).
+ */
+export function cpNotHeld(cars: (Pick<CpCar, 'at' | 'lane' | 'moved'> & { datedAt: string })[], held: (sale: number) => boolean): Set<number> {
+  const sales = new Map<number, { left: string[]; stay: { at: string; lane: string | null; datedAt: string }[] }>();
+  const of = (sale: number) => sales.get(sale) ?? sales.set(sale, { left: [], stay: [] }).get(sale)!;
+  for (const { at, lane, moved, datedAt } of cars) {
+    const is = at && cpSaleId(at);
+    if (is) of(is).stay.push({ at, lane, datedAt });
+    for (const [sale, on] of new Map(moved?.map((m) => [cpSaleId(m.from), m.at]))) if (sale !== is) of(sale).left.push(on);
+  }
+  const off = [...sales].filter(([sale, { left, stay }]) => {
+    if (left.length < OFF_LEAST || left.length < (left.length + stay.length) * OFF_SHARE || held(sale)) return false;
+    const most = left.sort()[left.length >> 1]!;
+    return !stay.some((c) => c.lane || (c.datedAt > most && c.datedAt < c.at));
+  });
+  return new Set(off.map(([sale]) => sale));
 }
 
 /**

@@ -20,7 +20,7 @@ import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AwShownCar, GcKept, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpLotView, cpSalesOf, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, heard, lotView, mhSalesOf, mhShownLots,
+  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpHeld, cpLotView, cpSalesOf, cpSalesOff, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, heard, lotView, mhSalesOf, mhShownLots,
   plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots, repairBookOf, repairPricesOf, saleEnded, saleOverAt, saleSeen, tenderSalesOf, withDamage,
 } from '../../collector/src/view.ts';
 import type { RepairBook, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
@@ -227,6 +227,10 @@ export function createFeed(
 
   /** The cars of the other houses than Emirates Auction, each house's once those before it are in place: PLC Auction's last. */
   const OTHERS = [mhViews, awViews, aqViews, () => cpViews(), gcViews, () => plViews()];
+
+  /** Copart's sales that were not held (view.ts cpSalesOff), as its cars last told. */
+  const namesOf = (off: Set<number>) => [...off].sort().join(' ');
+  let cpOff = namesOf(cpSalesOff(store, Date.parse(now())));
 
   /** Puts a lot's new view in place; true when it changed. */
   function put(v: SnapshotLot): boolean {
@@ -561,19 +565,31 @@ export function createFeed(
      */
     estimateCp(sent: CpSent[], keep = false): SnapshotLot[] {
       const at = new Date(now());
-      const live = sent.some((c) => c.live) ? cpLiveAt(new Set(this.hallCars('cp').map((l) => l.sale!.at)), at.getTime()) : '';
+      // Those of a sale that was not held are not on the site: its live page says that it is, all the same.
+      const starts = () => new Set(store.cpShownCars(new Date(at.getTime() - 86_400_000).toISOString()).map((c) => c.at!));
+      const live = sent.some((c) => c.live) ? cpLiveAt(starts(), at.getTime()) : '';
       const cars = sent.map((c) => cpDated(c, live, lots.get(`cp-${c.lot}`)?.sale?.at ?? null, at.getTime()));
       const seen = keep ? store.keepCpCars(cars, at.toISOString()) : store.knownCpCars(cars, at.toISOString());
+      const off = cpSalesOff(store, at.getTime());
       if (keep) {
-        const changed = cpViews(new Set(cars.map((c) => c.lot))).filter(put);
-        if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
+        // Most of a sale's cars found in another one: those left in it, which nobody read again, go too.
+        const all = namesOf(off) !== cpOff;
+        cpOff = namesOf(off);
+        const shown = cpViews(all ? undefined : new Set(cars.map((c) => c.lot)));
+        const changed = shown.filter(put);
+        const still = new Set(shown.map(keyOf));
+        const dropped = all ? this.hallCars('cp').map(keyOf).filter((k) => !still.has(k)) : [];
+        for (const k of dropped) drop(k);
+        if (changed.length + dropped.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
+        else if (changed.length || dropped.length) emit({ type: 'lots', lots: changed, drop: dropped });
       }
       const inHall = hallSeen(store, 'cp', at.getTime());
       const ends = store.hallEnds('cp');
-      const isOver = (start: string) => saleOverAt('cp', { at: start, endsAt: null, over: ends.get(cpSaleId(start)) }) <= at.getTime();
+      const isOver = (start: string) =>
+        off.has(cpSaleId(start)) || saleOverAt('cp', { at: start, endsAt: null, over: ends.get(cpSaleId(start)) }) <= at.getTime();
       return seen.flatMap((car, i) => {
         // Seen after its last known sale, on a page that does not say the next one: on offer, without a date.
-        const c = !cars[i]!.at && !sent[i]!.live && car.at !== null && isOver(car.at) ? { ...car, at: null } : car;
+        const c = cpHeld(!cars[i]!.at && !sent[i]!.live && car.at !== null && isOver(car.at) ? { ...car, at: null } : car, off);
         const v = cpLotView(c, index, book, at, inHall);
         return v ? [{ ...told(v), photo: null, status: 'open' as const }] : [];
       });

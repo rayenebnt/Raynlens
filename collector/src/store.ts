@@ -635,7 +635,7 @@ export interface AqRun {
 /** A car of PLC Auction as kept: its facts, when its bid was last read, and when its own page was. */
 export type PlKept = PlCar & { bidAt: string | null; pageAt: string | null };
 /** The same for a car of Copart. */
-export type CpKept = CpCar & { bidAt: string | null; pageAt: string | null };
+export type CpKept = CpCar & { bidAt: string | null; pageAt: string | null; datedAt: string };
 
 /** An Al Wataneya vehicle on offer, to tell whether its data are due. */
 export interface AwDue {
@@ -752,6 +752,11 @@ export function openStore(path: string) {
   addColumn('hall_cars', 'lane', 'TEXT');
   addColumn('hall_cars', 'given', 'INTEGER');
   addColumn('mh_runs', 'sold', 'INTEGER');
+  // When the sale of a car of Copart was last read: a page may show the car and not say it. Before that was kept: when the car was.
+  addColumn('cp_cars', 'dated_at', 'TEXT');
+  // Its last move to the sale of another day, for those read before their moves were kept.
+  db.exec(`UPDATE cp_cars SET car = json_set(car, '$.moved', json_array(json_object('from', json_extract(car, '$.before[#-1]'), 'at', changed_at)))
+    WHERE json_extract(car, '$.before[#-1]') IS NOT NULL AND json_extract(car, '$.moved') IS NULL`);
   addColumn('gc_cars', 'listed_at', 'TEXT');
   addColumn('gc_cars', 'left_at', 'TEXT');
   // The cars said withdrawn before GC_EARLY was looked at.
@@ -957,11 +962,11 @@ export function openStore(path: string) {
         changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at`),
     plShown: db.prepare('SELECT car, bid_at, page_at FROM pl_cars WHERE ends_at >= ? ORDER BY ends_at, id'),
     lastPlSeen: db.prepare('SELECT max(seen_at) AS at FROM pl_cars'),
-    getCpCar: db.prepare('SELECT car, first_seen_at, changed_at, bid_at, page_at FROM cp_cars WHERE lot = ?'),
-    saveCpCar: db.prepare(`INSERT INTO cp_cars (lot, sale_at, car, first_seen_at, seen_at, changed_at, bid_at, page_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    getCpCar: db.prepare('SELECT car, first_seen_at, changed_at, bid_at, page_at, COALESCE(dated_at, seen_at) AS dated_at FROM cp_cars WHERE lot = ?'),
+    saveCpCar: db.prepare(`INSERT INTO cp_cars (lot, sale_at, car, first_seen_at, seen_at, changed_at, bid_at, page_at, dated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(lot) DO UPDATE SET sale_at = excluded.sale_at, car = excluded.car, seen_at = excluded.seen_at,
-        changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at`),
-    cpShown: db.prepare('SELECT car, bid_at, page_at FROM cp_cars WHERE sale_at >= ? ORDER BY sale_at, lot'),
+        changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at, dated_at = excluded.dated_at`),
+    cpShown: db.prepare('SELECT car, bid_at, page_at, COALESCE(dated_at, seen_at) AS dated_at FROM cp_cars WHERE sale_at >= ? ORDER BY sale_at, lot'),
     lastCpSeen: db.prepare('SELECT max(seen_at) AS at FROM cp_cars'),
     gcSales: db.prepare(`SELECT id, starts_at AS startsAt, branch, total, off_at AS offAt, read_at AS readAt,
         off_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gc_cars c WHERE c.sale = s.id AND c.gone_at IS NOT NULL AND c.withdrawn != 1) AS off
@@ -1052,11 +1057,13 @@ export function openStore(path: string) {
     return { id, row, car: was ? plSeenAgain(was, now, at) : now, bidAt: read ? at : (row?.bid_at ?? null) };
   };
 
-  /** The same for one of Copart. */
+  /** The same for one of Copart, and when its sale was last read. */
   const cpWith = (seen: CpCar, at: string) => {
-    const row = q.getCpCar.get(seen.lot) as { car: string; first_seen_at: string; changed_at: string; bid_at: string | null; page_at: string | null } | undefined;
+    const row = q.getCpCar.get(seen.lot) as
+      | { car: string; first_seen_at: string; changed_at: string; bid_at: string | null; page_at: string | null; dated_at: string }
+      | undefined;
     const car = row ? cpSeenAgain(JSON.parse(row.car) as CpCar, seen, at) : seen;
-    return { row, car, bidAt: car.bid === null ? null : seen.bid === car.bid ? at : (row?.bid_at ?? null) };
+    return { row, car, bidAt: car.bid === null ? null : seen.bid === car.bid ? at : (row?.bid_at ?? null), datedAt: row && !seen.at ? row.dated_at : at };
   };
 
   return {
@@ -2076,12 +2083,12 @@ export function openStore(path: string) {
       const now = Date.parse(at);
       return tx(() =>
         cars.map((seen): CpKept => {
-          const { row, car, bidAt } = cpWith(seen, at);
+          const { row, car, bidAt, datedAt } = cpWith(seen, at);
           const json = JSON.stringify(car);
           const same = row?.car === json;
           const pageAt = !seen.page ? (row?.page_at ?? null) : same && row?.page_at && now - Date.parse(row.page_at) < AQ_PAGE_MS ? row.page_at : at;
-          q.saveCpCar.run(car.lot, car.at, json, row?.first_seen_at ?? at, at, same && row ? row.changed_at : at, bidAt, pageAt);
-          return { ...car, bidAt, pageAt };
+          q.saveCpCar.run(car.lot, car.at, json, row?.first_seen_at ?? at, at, same && row ? row.changed_at : at, bidAt, pageAt, datedAt);
+          return { ...car, bidAt, pageAt, datedAt };
         }),
       );
     },
@@ -2089,17 +2096,18 @@ export function openStore(path: string) {
     /** These cars as they would stand, each with what is known of it: nothing is kept. */
     knownCpCars(cars: CpCar[], at: string): CpKept[] {
       return cars.map((seen) => {
-        const { row, car, bidAt } = cpWith(seen, at);
-        return { ...car, bidAt, pageAt: seen.page ? at : (row?.page_at ?? null) };
+        const { row, car, bidAt, datedAt } = cpWith(seen, at);
+        return { ...car, bidAt, pageAt: seen.page ? at : (row?.page_at ?? null), datedAt };
       });
     },
 
     /** The cars of Copart whose sale starts at this moment or later: the soonest first. */
     cpShownCars(from: string): CpKept[] {
-      return (q.cpShown.all(from) as { car: string; bid_at: string | null; page_at: string | null }[]).map((r) => ({
+      return (q.cpShown.all(from) as { car: string; bid_at: string | null; page_at: string | null; dated_at: string }[]).map((r) => ({
         ...(JSON.parse(r.car) as CpCar),
         bidAt: r.bid_at,
         pageAt: r.page_at,
+        datedAt: r.dated_at,
       }));
     },
 

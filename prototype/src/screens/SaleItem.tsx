@@ -12,7 +12,7 @@ import { JoinHall } from '../components/JoinHall';
 import { TotalOf } from './Gain';
 import { isMany } from './HallLanes';
 import { pauseShort } from './HallPause';
-import { useRunNow } from './HallRun';
+import { useMayBeOver, useRunNow } from './HallRun';
 
 // One sale, in a line of the sales page (Calendar.tsx), and the parts of it the home page shows of those under way (HomeLive.tsx).
 
@@ -74,7 +74,7 @@ export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: num
         <Name className="sl__name">
           <HouseMark house={sale.house} said={false} />
           {houseName(sale.house, t)}
-          {live && <span className="live">{t('sale.live')}</span>}
+          {live && <LiveTag sale={sale} />}
         </Name>
         <WayTags hall={inHall(sale.house)} className="sl__ways" />
         <p className="sl__meta">
@@ -139,6 +139,12 @@ export function SaleItem({ sale, day, now, live, level }: { sale: Sale; day: num
   );
 }
 
+/** "Live", beside the name of a sale under way: not once it may be over (SellingNow says so). */
+function LiveTag({ sale }: { sale: Sale }) {
+  const { t } = useApp();
+  return useMayBeOver(sale) ? null : <span className="live">{t('sale.live')}</span>;
+}
+
 /** What the day's good deals still open leave at their max bids (lib/gain.ts), with the effects on. */
 function DayGain({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
@@ -160,9 +166,7 @@ function DayGain({ sale }: { sale: Sale }) {
 export function SellingNow({ sale }: { sale: Sale }) {
   const { t, f } = useApp();
   const { runs, pause } = useRunNow(sale);
-  const now = useNow();
-  const on = hallsOn(sale, now);
-  const last = on[on.length - 1];
+  const last = useMayBeOver(sale);
   if (pause) return <span className="cd cd--soon num">{pauseShort(pause, Date.now(), t, f)}</span>;
   if (runs.length && runs.every((r) => r.before)) return <span className="cd cd--soon">{t('hb.before')}</span>;
   if (isMany(runs) && runs.every((r) => r.hall === null)) return <span className="cd cd--now num">{t('hb.lanesNow', { n: runs.length })}</span>;
@@ -176,7 +180,7 @@ export function SellingNow({ sale }: { sale: Sale }) {
         ))}
       </span>
     );
-  if (!runs.length && last && on.every((h) => now >= h.endsAt)) return <span className="cd cd--soon">{t(last.endSaid ? 'h.runsOn' : 'h.mayEnd')}</span>;
+  if (last) return <span className="cd cd--soon">{t(last.endSaid ? 'h.runsOn' : 'h.mayEnd')}</span>;
   return <span className="cd cd--now">{runs.length ? t('hb.runNow', { n: runs[0]!.run }) : t('cal.now')}</span>;
 }
 

@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { adminFee, costsAt, maxBidFor, type CostBasis } from '../../prototype/src/lib/money.ts';
 import { indexListings } from '../src/compare.ts';
-import { CP_LIST, CP_MAX_CARS, cpCarOf, cpCarsOf, cpDated, cpFeesOf, cpOverAt, cpPageOf, cpSaleId, cpSeenAgain, isTotalled, type CpCar } from '../src/copart.ts';
+import { CP_LIST, CP_MAX_CARS, cpCarOf, cpCarsOf, cpDated, cpFeesOf, cpNotHeld, cpOverAt, cpPageOf, cpSaleId, cpSeenAgain, isTotalled, type CpCar } from '../src/copart.ts';
 import { TOTAL_LOSS, totalLoss, TYPICAL_MIN, type Repairs } from '../src/repairs.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { openStore } from '../src/store.ts';
-import { CP_AFTER_DAYS, cpLotView, cpSalesOf, cpShownLots, plOwnLot, repairBookOf, withDamage } from '../src/view.ts';
+import { CP_AFTER_DAYS, cpLotView, cpSalesOf, cpSalesOff, cpShownLots, plOwnLot, repairBookOf, withDamage } from '../src/view.ts';
 
 const NOW = Date.parse('2027-01-15T08:00:00.000Z');
 /** A Monday sale, at 17:00 in the Emirates; the Tuesday's, at 19:00; and the Monday after. */
@@ -333,6 +337,95 @@ test('a car put in the sale of another day: its bids start anew, and the sale it
   // Another hour of the same day is the same sale; and an older page takes it back to none.
   assert.equal(cpSeenAgain(was, { ...was, at: '2027-01-18T13:30:00.000Z' }, '2027-01-18T14:00:00.000Z').before, undefined);
   assert.equal(cpSeenAgain(car({ at: NEXT }), was, '2027-01-26T08:00:00.000Z').before, undefined);
+  // Each of these moves is noted, with when it was read; an older page read in turn with a newer one says the sale it left once.
+  assert.deepEqual(early.moved, [{ from: MON, at: iso(NOW) }]);
+  const stale = cpSeenAgain(cpSeenAgain(back, was, '2027-01-19T09:00:00.000Z'), seen, '2027-01-19T10:00:00.000Z');
+  assert.deepEqual([stale.at, stale.before, stale.moved!.map((m) => m.from)], [NEXT, [MON], [MON, NEXT, MON]]);
+});
+
+/** Cars of a sale, `n` of them, last read then; those `to` another one, since then. */
+const kept = (n: number, at: string, datedAt: string, moved?: CpCar['moved'], lane: string | null = null) =>
+  Array.from({ length: n }, () => ({ at, lane, datedAt, ...(moved ? { moved } : {}) }));
+
+test('a sale Copart moved to another day was not held: nearly all its cars are in the other one', () => {
+  const [read, since] = [iso(NOW), '2027-01-18T10:00:00.000Z'];
+  const off = (left: number, stay: number, held = false, over: Partial<{ read: string; since: string }> = {}) =>
+    [...cpNotHeld([...kept(left, NEXT, over.since ?? since, [{ from: MON, at: over.since ?? since }]), ...kept(stay, MON, over.read ?? read)], () => held)];
+  const ID = cpSaleId(MON);
+  assert.deepEqual([off(18, 2), off(18, 6), off(18, 7), off(5, 0), off(4, 0)], [[ID], [ID], [], [ID], []], 'most of those known, and enough of them');
+  assert.deepEqual(off(18, 2, false, { since: '2027-01-18T16:00:00.000Z' }), [ID], 'once its hour has passed too: a held one sells some');
+  assert.deepEqual(off(18, 2, true), [], 'somebody followed it live');
+  const live = [...kept(18, NEXT, since, [{ from: MON, at: since }]), ...kept(1, MON, read), ...kept(1, MON, '2027-01-18T13:20:00.000Z', undefined, 'a')];
+  assert.deepEqual([...cpNotHeld(live, () => false)], [], 'one of its cars was on its live page');
+  // The cars left in it, read there once the others had gone, say that it still stands; not once its hour has passed.
+  assert.deepEqual([off(18, 2, false, { read: '2027-01-18T11:00:00.000Z' }), off(18, 2, false, { read: '2027-01-18T14:00:00.000Z' })], [[], [ID]]);
+  // Nor when one car had left long before the others.
+  const early = [...kept(1, NEXT, read, [{ from: MON, at: read }]), ...kept(17, NEXT, since, [{ from: MON, at: since }]), ...kept(2, MON, '2027-01-16T08:00:00.000Z')];
+  assert.deepEqual([...cpNotHeld(early, () => false)], [ID]);
+  // One taken out by itself since then changes nothing of it.
+  const one = [...kept(18, NEXT, since, [{ from: MON, at: since }]), ...kept(1, NEXT, '2027-01-18T12:30:00.000Z', [{ from: MON, at: '2027-01-18T12:30:00.000Z' }]), ...kept(2, MON, '2027-01-18T11:00:00.000Z')];
+  assert.deepEqual([...cpNotHeld(one, () => false)], []);
+  // Back in it: none left it. Each car counts once, however many times it went.
+  const back = [{ from: MON, at: read }, { from: NEXT, at: since }];
+  assert.deepEqual([...cpNotHeld(kept(20, MON, since, back), () => false)], [cpSaleId(NEXT)]);
+  assert.deepEqual([...cpNotHeld([...kept(8, NEXT, since, [{ from: MON, at: since }]), ...kept(3, MON, '2027-01-18T14:00:00.000Z', back)], () => false)], []);
+  assert.deepEqual([...cpNotHeld(kept(3, NEXT, since, [...back, { from: MON, at: since }]), () => false)], []);
+  assert.deepEqual([...cpNotHeld([], () => false)], []);
+});
+
+test('the site leaves out a sale that was not held, with the cars left in it, and says no pass of the others', () => {
+  const store = openStore(':memory:');
+  try {
+    const lot = (i: number) => 70000100 + i;
+    const cars = (n: number, over: Record<string, unknown> = {}) => Array.from({ length: n }, (_, i) => row({ lot: lot(i), ...over }));
+    store.keepCpCars(cars(20), iso(NOW));
+    const shown = (now: number) => cpShownLots(store, index, book, now).map((x) => x.view);
+    const sales = (now: number) => cpSalesOf(shown(now), MON, now)!.sales.map((s) => [s.id, s.shown]);
+    assert.deepEqual(sales(NOW), [[202701180, 20]]);
+    // Read in the next one an hour after the first should have started.
+    const then = Date.parse(MON) + HOUR;
+    store.keepCpCars(cars(18, { at: NEXT, bid: 0 }), iso(then));
+    assert.deepEqual([...cpSalesOff(store, then)], [202701180]);
+    assert.deepEqual(sales(then), [[202701250, 18]]);
+    assert.ok(shown(then).every((l) => l.sale!.passes === undefined));
+    // One of those left is read again: in the next sale too, or in this one still, for all the site knows.
+    store.keepCpCars([row({ lot: lot(18), at: NEXT })], iso(then + HOUR));
+    assert.deepEqual(sales(then + HOUR), [[202701250, 19]]);
+    // Followed live, it was held: they were in it.
+    store.saveHallCars('cp', [{ sale: 202701180, car: lot(0), run: 1, up: iso(then), done: null, bid: null, green: null, greenBid: null, lane: 'a' }], iso(then));
+    assert.deepEqual(sales(then + HOUR), [[202701180, 1], [202701250, 19]]);
+    assert.ok(shown(then + HOUR).filter((l) => l.sale!.at === NEXT).every((l) => l.sale!.passes?.length === 1));
+    // Its last cars seen to have come up: the same.
+    store.saveHallCars('cp', [{ sale: 202701180, car: lot(0), run: 1, up: null, done: null, bid: null, green: null, greenBid: null, lane: 'a' }], '2026-01-01T00:00:00.000Z');
+    assert.deepEqual([...cpSalesOff(store, then + HOUR)], [202701180]);
+    store.saveHallEnd('cp', 202701180, iso(then + HOUR));
+    assert.deepEqual([...cpSalesOff(store, then + HOUR)], []);
+  } finally {
+    store.close();
+  }
+});
+
+test('the cars put in another sale before their moves were kept: the last one is known by the sale they came back from', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'cp-'));
+  try {
+    const path = join(dir, 'base.db');
+    const first = openStore(path);
+    const then = iso(Date.parse(MON) + HOUR);
+    first.keepCpCars([...Array.from({ length: 6 }, (_, i) => row({ lot: 70000100 + i })), row({ lot: 70000106 })], iso(NOW));
+    first.keepCpCars(Array.from({ length: 6 }, (_, i) => row({ lot: 70000100 + i, at: NEXT })), then);
+    first.close();
+    const db = new DatabaseSync(path);
+    db.exec("UPDATE cp_cars SET car = json_remove(car, '$.moved'), dated_at = NULL");
+    db.close();
+    const again = openStore(path);
+    const [car0] = again.cpShownCars(NEXT);
+    assert.deepEqual([car0!.before, car0!.moved], [[MON], [{ from: MON, at: then }]]);
+    assert.deepEqual([...cpSalesOff(again, Date.parse(then))], [202701180]);
+    assert.equal(again.cpShownCars(MON).find((c) => c.lot === 70000106)!.moved, undefined);
+    again.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the cars the team sends are kept, and shown from the day their sale is known to a month after it', () => {

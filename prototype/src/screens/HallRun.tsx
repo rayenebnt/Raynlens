@@ -26,7 +26,7 @@ import {
 } from '../lib/halls';
 import { branchText, hallName, houseShort, liveKey, nobodyKey, OUTCOME_BAND, priceKey, untoldKey } from '../lib/house';
 import { hasNoBid, tellsBids } from '../lib/outcome';
-import { carsOfSale, type Sale } from '../lib/sales';
+import { carsOfSale, hallsOn, type DayHall, type Sale } from '../lib/sales';
 import { useEvery, useNow } from '../lib/time';
 import { BandChip, BandIcon, BidNow, Icon, More, OutcomeIcon, SpecsTag } from '../components/bits';
 import { CarPhoto } from '../components/CarPhoto';
@@ -106,6 +106,16 @@ export function useRunNow(sale: Sale): { runs: { key: string; hall: string | nul
     // One lane may go on while the other rests.
     pause: on.some((s) => !pauseNow(s, now)) ? null : (pauses.find(Boolean) ?? null),
   };
+}
+
+/** The live sale under way that may be over: past its time, and nobody follows it to tell. The last of the day's; null: none is. */
+export function useMayBeOver(sale: Sale | null | undefined): DayHall | null {
+  const halls = useHalls();
+  const now = useEvery(15_000);
+  if (!sale?.hall) return null;
+  const on = hallsOn(sale, now);
+  const followed = sessionsOf(sale, halls, now).some((s) => s.lanes.some((l) => !l.lost));
+  return !followed && on.every((h) => now >= h.endsAt) ? (on.at(-1) ?? null) : null;
 }
 
 /** A house's live sales under way that day, and what sells in each now: one block for each lane somebody follows, none when nobody

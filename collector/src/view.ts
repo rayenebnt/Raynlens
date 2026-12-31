@@ -4,7 +4,7 @@ import { AQ_HOUR, AQ_LIST, AQ_NAME } from './alqaryah.ts';
 import type { AqCar, AqDay } from './alqaryah.ts';
 import { carKey, notComparable, outbid, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
-import { CP_NAME, CP_PARTS, cpFeesOf, cpNameOf, cpOverAt, cpPageOf, cpSaleId, isTotalled } from './copart.ts';
+import { CP_NAME, CP_PARTS, cpFeesOf, cpNameOf, cpNotHeld, cpOverAt, cpPageOf, cpSaleId, isTotalled } from './copart.ts';
 import type { CpCar } from './copart.ts';
 import { GC_LIST, GC_NAME, gcPageOf, isKept } from './gulf.ts';
 import { dubaiAt, dubaiDay, MH_NAME, MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver } from './marhaba.ts';
@@ -1333,20 +1333,28 @@ export function cpLotView(
 
 /** How long a car stays on the site after its sale: nothing says which were sold. */
 export const CP_AFTER_DAYS = 30;
+type CpStore = Pick<Store, 'cpShownCars' | 'hallCars' | 'hallEnds'>;
+const cpKeptAt = (store: CpStore, now: number) => store.cpShownCars(new Date(now - CP_AFTER_DAYS * DAY_MS).toISOString());
+
+/** Its sales of those days and to come that were not held (copart.ts cpNotHeld), by all the cars kept. */
+export function cpSalesOff(store: CpStore, now: number, cars = cpKeptAt(store, now)): Set<number> {
+  const followed = new Set([...hallSeen(store, 'cp', now).values()].map((c) => c.sale));
+  const ends = store.hallEnds('cp');
+  return cpNotHeld(cars, (sale) => followed.has(sale) || ends.has(sale));
+}
+/** A car without those of its earlier sales that were not held. */
+export const cpHeld = <C extends CpCar>(c: C, off: Set<number>): C => (c.before ? { ...c, before: c.before.filter((at) => !off.has(cpSaleId(at))) } : c);
 
 /** The cars of Copart the site shows at `now`, as lots without their photo: those whose sale is known, up to CP_AFTER_DAYS after it,
- *  each with what was seen of it in its live sale. `among`: only these lots. */
-export function cpShownLots(
-  store: Pick<Store, 'cpShownCars' | 'hallCars' | 'hallEnds'>,
-  index: ListingIndex,
-  book: RepairBook,
-  now: number,
-  among?: Set<number>,
-): { car: CpKept; view: Omit<SnapshotLot, 'photo'> }[] {
+ *  each with what was seen of it in its live sale. One left in a sale that was not held waits for a page that says its next one.
+ *  `among`: only these lots. */
+export function cpShownLots(store: CpStore, index: ListingIndex, book: RepairBook, now: number, among?: Set<number>): { car: CpKept; view: Omit<SnapshotLot, 'photo'> }[] {
   const seen = hallSeen(store, 'cp', now);
-  const shown = store.cpShownCars(new Date(now - CP_AFTER_DAYS * DAY_MS).toISOString()).flatMap((c) => {
-    if (among && !among.has(c.lot)) return [];
-    const view = cpLotView(c, index, book, new Date(now), seen);
+  const cars = cpKeptAt(store, now);
+  const off = cpSalesOff(store, now, cars);
+  const shown = cars.flatMap((c) => {
+    if ((among && !among.has(c.lot)) || !c.at || off.has(cpSaleId(c.at))) return [];
+    const view = cpLotView(cpHeld(c, off), index, book, new Date(now), seen);
     return view ? [{ car: c, view }] : [];
   });
   return withSeen(shown, seen, store.hallEnds('cp'));
