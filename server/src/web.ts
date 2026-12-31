@@ -2,8 +2,8 @@
 //   /                      the site (../prototype/dist), told that its data are live
 //   /api/lots              every car of the sale now (JSON, compressed), whole for the extension; with ?light=1, for the site,
 //                          only what its lists show (prototype/src/lib/light.ts), eight times smaller
-//   /api/live              the changes as they come (server-sent events), replayed from a cursor after a lost connection; the
-//                          lots light with ?light=1
+//   /api/live              the changes as they come (server-sent events), replayed from a cursor after a lost connection, unless
+//                          they are so many that the lots are to be read again; the lots light with ?light=1
 //   /api/details           (POST) a few cars whole, by their keys, when a page of the site shows what the light ones leave out.
 //                          The keys are in the request's body: no address, and so no log, tells which car a visitor looks at
 //   /api/repair-prices     the prices the repairs are counted at, with their sources, for the method page
@@ -150,6 +150,9 @@ const HEARTBEAT_MS = 20_000;
 const STATUS_MS = 30_000;
 /** A follower that reads slower than the changes come is let go past this much waiting text: its browser reconnects. */
 const MAX_BUFFERED = 1_000_000;
+/** What a browser that comes back catches up on, in characters, at most: past this, reading the lots again weighs less, light for the site or whole
+ *  for the extension. All of it waits at once, so less than MAX_BUFFERED: let go, the browser would come back for the same, without end. */
+const MAX_CAUGHT_UP = { light: 200_000, whole: 800_000 };
 
 export interface WebOptions {
   /** The access code the data ask for; empty, they are open. */
@@ -659,23 +662,32 @@ export function createWeb(o: WebOptions) {
       if (!made) lightChanges.set(c, (made = { ...c, lots: packed(c.lots) }));
       return made;
     };
-    const out = (e: FeedEvent) => {
-      if (!locked()) return write(eventText({ id: e.id, change: lightChange(e.change) }));
+    const textOf = (e: FeedEvent): string => {
+      if (!locked()) return eventText({ id: e.id, change: lightChange(e.change) });
       // The free analysis may have been chosen since the connection opened: its car goes whole, whenever it changes.
       const open = e.change.type === 'lots' ? acc!.routes.viewerOf(req, url).open : viewer!.open;
-      write(eventText({ id: e.id, change: lightChange(acc!.access.change(e, open)) }));
+      return eventText({ id: e.id, change: lightChange(acc!.access.change(e, open)) });
+    };
+    /** The changes it missed; null when the lots are to be read again: too many, or one of them says so. */
+    const caughtUp = (missed: FeedEvent[]): string | null => {
+      let text = '';
+      for (const e of missed) {
+        if (e.change.type === 'reload') return null;
+        text += textOf(e);
+        if (text.length > MAX_CAUGHT_UP[light ? 'light' : 'whole']) return null;
+      }
+      return text;
     };
     write('retry: 3000\n\n');
     // Catch up from where the browser stands: the cursor it was given with the lots, or the last event it saw.
     const cursor = String(req.headers['last-event-id'] ?? url.searchParams.get('since') ?? '');
     const missed = cursor ? o.feed.after(cursor) : null;
-    if (missed === null) write(eventText({ id: o.feed.cursor, change: { type: 'reload' } }));
-    else for (const e of missed) out(e);
+    write((missed && caughtUp(missed)) ?? eventText({ id: o.feed.cursor, change: { type: 'reload' } }));
     if (o.halls) halls(o.halls.now());
     status();
     tease();
     const unsubscribe = o.feed.subscribe((e) => {
-      out(e);
+      write(textOf(e));
       tease();
     });
     const leaveHalls = o.halls?.subscribe(halls);

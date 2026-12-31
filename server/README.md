@@ -106,7 +106,7 @@ Les comptes s'allument seuls quand ces variables sont là : `STRIPE_SECRET_KEY`,
 - **Les offres s'affichent au plus une fois par seconde**, toutes ensemble, pour que les chiffres d'un même affichage concordent : enchère, frais, profit, score, verdict, temps restant. Une enchère qui vient de changer s'allume un instant, sans fondu si l'appareil demande moins d'animations.
 - **L'en-tête de la vente dit où en est la page** : en direct, avec l'heure de la dernière offre ; connexion en cours ; Emirates Auction pas lu pour le moment (par exemple après un refus du site), avec l'heure des données ; connexion perdue, avec une reconnexion automatique. Le pied de page, le calendrier et l'analyse d'une voiture disent aussi « en direct ».
 - **Un lot retiré** quitte la liste ; si sa page est ouverte, elle dit que le lot a quitté la vente. Les lots terminés restent 48 heures, avec leur dernier prix.
-- **Après une coupure**, le navigateur reprend où il en était : il donne le numéro du dernier changement reçu, et le serveur lui renvoie ceux qu'il a manqués (il garde les 5 000 derniers). Si le serveur a redémarré, ou si plus de 200 lots changent d'un coup, il relit toutes les voitures.
+- **Après une coupure**, le navigateur reprend où il en était : il donne le numéro du dernier changement reçu, et le serveur lui renvoie ceux qu'il a manqués (il garde les 5 000 derniers). Si le serveur a redémarré, si plus de 200 lots changent d'un coup, ou s'il en a manqué trop (un ordinateur en veille toute la nuit), il relit toutes les voitures. Coupé cinq fois de suite avant un mot du serveur, il les relit aussi.
 
 ## L'extension
 

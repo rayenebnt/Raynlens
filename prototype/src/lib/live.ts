@@ -17,7 +17,7 @@ import { forgetDetails } from './details';
 import type { PackedLots } from './light';
 import { HOUSES_PARAM } from './lot';
 import { REPAIRS_PARAM } from './repair-ops';
-import { apiBase, EXTENSION_SERVER, keyParam, readLive, snapshot, type Pub, type SnapshotLot, type Teaser } from './snapshot';
+import { apiBase, EXTENSION_SERVER, keyParam, NeedKey, readLive, snapshot, type Pub, type SnapshotLot, type Teaser } from './snapshot';
 
 /**
  * file        the page reads its own file: the data of one moment
@@ -50,6 +50,9 @@ const FRESH_MS = 2_500;
 const RETRY_MS = 5_000;
 /** The changes kept while the lots are read again: the older ones are in the next reading anyway. */
 const WAITING_MAX = 5_000;
+/** Cut this many times in a row before the server said a word, the page no longer asks for what follows its lots: it reads them again, for its
+ *  figures not to stay those of an hour long past. */
+const SILENT_MOST = 5;
 
 let live: Live = { state: apiBase() && snapshot().live ? 'connecting' : 'file', lastBidAt: null, version: 0 };
 const listeners = new Set<() => void>();
@@ -111,6 +114,8 @@ const cursorOf = (id: string): Cursor | null => {
   const m = /^([0-9a-z]+)\.(\d+)$/.exec(id);
   return m ? { run: m[1], seq: Number(m[2]) } : null;
 };
+/** Whether a change comes before another; a run of the server is named by when it began. */
+const isBefore = (a: Cursor, b: Cursor) => (a.run === b.run ? a.seq < b.seq : parseInt(a.run, 36) < parseInt(b.run, 36));
 
 let renew: (() => void) | null = null;
 
@@ -137,6 +142,11 @@ export function startLive(): () => void {
   let retry: number | undefined;
   /** Each reading of the lots, so that one started before the viewer changed is left aside. */
   let reading = 0;
+  /** The connections cut one after another before the server said a word. */
+  let silent = 0;
+  /** Where the server was as it said to read the lots again: a browser started again on the pages it had open gives, while they load, the copy it
+   *  kept of what they ask for, however old. */
+  let least: Cursor | null = null;
 
   /** A change in order: in this run of the server, after the last one taken. */
   function take(id: string, apply: () => void) {
@@ -153,12 +163,14 @@ export function startLive(): () => void {
     changed();
   }
 
-  async function reload(): Promise<void> {
+  /** Reads the lots again, until the server gives them; `then` comes after. */
+  async function reload(then?: () => void): Promise<void> {
     const mine = ++reading;
     try {
       // With accounts, the account comes with the lots: its plan, and the car of its free analysis, whole.
       const [s] = await Promise.all([readLive(api!), ACCOUNTS_ON ? readAccount().catch(() => null) : null]);
       if (stopped || mine !== reading) return;
+      if (least && s.live && isBefore(s.live, least)) throw new Error('an old copy');
       takeAll(s);
       if (s.live) at = { run: s.live.run, seq: s.live.seq };
       const after = waiting.filter((w) => w.cursor.run === at.run && w.cursor.seq > at.seq).sort((a, b) => a.cursor.seq - b.cursor.seq);
@@ -169,13 +181,17 @@ export function startLive(): () => void {
       waiting = [];
       reloading = null;
       changed();
-    } catch {
+      then?.();
+    } catch (err) {
       if (stopped || mine !== reading) return;
-      retry = window.setTimeout(() => void reload(), RETRY_MS);
+      // Its access code is no longer taken: from the start, the page asks for it (main.ts).
+      if (err instanceof NeedKey) return location.reload();
+      retry = window.setTimeout(() => void reload(then), RETRY_MS);
     }
   }
 
-  function readAgain() {
+  function readAgain(from: Cursor | null) {
+    least = from;
     if (reloading) return;
     reloading = reload();
   }
@@ -233,12 +249,23 @@ export function startLive(): () => void {
         /* not one */
       }
     });
-    es.addEventListener('reload', () => readAgain());
-    es.addEventListener('status', (e) => onStatus(e.data));
+    es.addEventListener('reload', (e) => readAgain(cursorOf(e.lastEventId)));
+    // It comes with each connection, after what the page missed.
+    es.addEventListener('status', (e) => {
+      silent = 0;
+      onStatus(e.data);
+    });
     es.onerror = () => {
       if (stopped) return;
       loseHalls();
       set({ state: 'lost' });
+      if (++silent >= SILENT_MOST) {
+        silent = 0;
+        es.close();
+        source = null;
+        reloading = reload(open);
+        return;
+      }
       // Closed for good (the server answered with an error): open again a little later, from the last change taken.
       if (es.readyState === EventSource.CLOSED) {
         source = null;

@@ -238,6 +238,54 @@ test('the live changes: a bid as it comes, a replay from a cursor, a reload when
   assert.match(lost, /event: reload/);
 });
 
+test('a browser back after hours is not sent more changes than a reading of the lots: it reads them again, once', async () => {
+  const all = openStore(':memory:');
+  const at = (n: number) => new Date(Date.UTC(2026, 11, 17, 8, n)).toISOString();
+  const read = (n: number, lots = 150) => all.applyList(Array.from({ length: lots }, (_, i) => item(i + 1, { Bids: n })).map((raw) => ({ core: fromListItem(raw), raw })), at(n));
+  read(1);
+  const busy = createFeed(all, () => null);
+  const again = (n: number, lots?: number) => (read(n, lots), busy.refresh());
+  const there = createWeb({ feed: busy, photos, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const { port } = await there.listen(0, '127.0.0.1');
+  const ctl = new AbortController();
+  const follow = async (since: string, light: string, until: (text: string) => boolean, then = () => {}) => {
+    const res = await fetch(`http://127.0.0.1:${port}/api/live?since=${since}${light}&${REPAIRS_PARAM}&${HOUSES_PARAM}`, { signal: ctl.signal });
+    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+    let text = '';
+    for (let told = false; ; ) {
+      const { value, done } = await reader.read();
+      assert.ok(!done, 'the stream goes on');
+      text += value;
+      if (!told && text.includes('event: status')) told = (then(), true);
+      if (until(text)) return text;
+    }
+  };
+  const names = (text: string) => [...text.matchAll(/^event: (\w+)$/gm)].map((m) => m[1]);
+  try {
+    const cursor = busy.cursor;
+    for (let n = 2; n <= 40; n++) again(n);
+    for (const [light, price] of [['', 12_000], ['&light=1', 13_000]] as const) {
+      const now = busy.cursor;
+      // Then the changes, one by one, on the same connection.
+      const text = await follow(cursor, light, (t) => t.includes('event: bid'), () => busy.bid({ id: 1, price, bids: 50, endsAt: null, approved: null }));
+      assert.deepEqual(names(text), ['reload', 'status', 'bid'], light);
+      assert.ok(text.includes(`id: ${now}\nevent: reload\n`), 'and goes on from there');
+    }
+    // Not for a few changes; at once when the lots are to be read again whatever comes with it.
+    const last = busy.cursor;
+    const missed = async (light: string) => names(await follow(last, light, (t) => t.includes('event: status')));
+    again(41);
+    assert.deepEqual([await missed(''), await missed('&light=1')], [['lots', 'status'], ['lots', 'status']]);
+    again(42, 250);
+    again(43);
+    assert.deepEqual([await missed(''), await missed('&light=1')], [['reload', 'status'], ['reload', 'status']]);
+  } finally {
+    ctl.abort();
+    await there.close();
+    all.close();
+  }
+});
+
 test('the live changes for the site: its lots light; for the extension, whole', async () => {
   const cursor = feed.cursor;
   store.applyList([item(1), item(2, { Title: '2021 Example Car 2', Year: 2021 })].map((r) => ({ core: fromListItem(r), raw: r })), '2026-12-17T08:02:00.000Z');
