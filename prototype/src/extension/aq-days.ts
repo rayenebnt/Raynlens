@@ -6,7 +6,10 @@
 //
 // Here, without the browser: which days the numbers are, and what the cells mean. The page itself is read in aq-calendar.ts,
 // and the Raynlens server checks the whole again (collector/src/alqaryah.ts aqCalendarOf). Here too, what the lists of its cars name in
-// the data they come with: the live room of the sale of a day (roomsIn), and the sale the listed cars go to (saleListed).
+// the data they come with: the live room of the sale of a day (roomsIn), the sale the listed cars go to (saleListed), and their photos
+// (photosIn); and the hour of a sale, out of the time left that the page of a car counts (countOf, hourOf).
+
+import { isAqPhoto } from './aq.ts';
 
 /** A sale the calendar announces: its day in the Emirates ("2027-01-04"), its yard, and its hour ("17:15") when the page
  *  gives it. */
@@ -37,7 +40,7 @@ function salesPart(data: string): string {
   return from < 0 || to < 0 ? '' : data.slice(from, to);
 }
 
-/** Where the list that opens a text ends in it: 0 when it does not. */
+/** Where the list, or the object, that opens a text ends in it: 0 when it does not. */
 function listEnd(text: string): number {
   let depth = 0;
   let quoted = false;
@@ -92,6 +95,75 @@ export function saleListed(data: string): { at: string; place: string | null } |
   return Number.isNaN(at) ? null : { at: new Date(at - DUBAI_MS).toISOString(), place: yardIn(yard) };
 }
 
+/** Where the house's pages show a photo from, whatever store its file lies in. */
+const SHOWN_FROM = 'https://d38ysq0a2r9nxs.cloudfront.net/fit-in/1200x675/';
+
+/**
+ * The photos those data name, by the lot number of their car, as the house's pages show them: a list comes with those of all its cars, and
+ * loads them one screen at a time. Of a car, its number and that address are taken by their names, and nothing else is read: the data hold
+ * its chassis number too. Null for a car the house has no photo of yet: it names a picture of its own site. A car whose photo is written
+ * another way is left out.
+ */
+export function photosIn(data: string): Map<number, string | null> {
+  const photos = new Map<number, string | null>();
+  const from = data.indexOf('"inventoryList":[');
+  let rest = from < 0 ? '' : data.slice(from + '"inventoryList":['.length);
+  while (rest.startsWith('{')) {
+    const end = listEnd(rest);
+    if (!end) break;
+    const car = rest.slice(0, end);
+    rest = rest.slice(end + 1);
+    const lot = Number(/"lotNo":(\d{1,8})[,}]/.exec(car)?.[1]);
+    // Its slashes may be written as codes.
+    const said = /"singleImages":"((?:[!#-[\]-~]|\\u[\da-f]{4}|\\\/)*)"/i.exec(car)?.[1];
+    if (!lot || said === undefined) continue;
+    const url = JSON.parse(`"${said}"`) as string;
+    const file = /\/(assets\/[^?#]+)$/.exec(url)?.[1];
+    if (!isAqPhoto(url)) photos.set(lot, null);
+    else if (file) photos.set(lot, SHOWN_FROM + file);
+  }
+  return photos;
+}
+
+/** When a sale starts (UTC), as a page says it, and since when that page is sure of it, ms: left out when that hour may have come late. */
+export interface AqHour {
+  at: string;
+  read?: number;
+}
+
+/** The time left that the page of a car counts down to its sale, as last looked at. */
+export interface AqCount extends AqHour {
+  lot: number;
+  /** What it said, ms, and when it was looked at. */
+  left: number;
+  looked: number;
+}
+
+/** A count that moved by so much more or less than the time gone by was set anew. */
+const SET_MS = 60_000;
+
+/**
+ * The count of a car's page, looked at once more. The site sets it by the clock as the page opens, then takes a second off it every second:
+ * in a tab left behind another, or on a computer put to sleep, it runs late, and the hour it leads to comes later and later. That hour is
+ * then the one it led to as it began, for as long as it goes on: it went down, by no more than the time gone by. Set anew, it begins again.
+ * It is sure of its hour when it began since a look, or the page's opening, a moment ago (`near`).
+ */
+export function countOf(was: AqCount | null, seen: Omit<AqCount, 'read'>, near: boolean): AqCount {
+  const fell = was?.lot === seen.lot ? was.left - seen.left : NaN;
+  if (was && fell >= -SET_MS && fell <= seen.looked - was.looked + SET_MS) return { ...was, left: seen.left, looked: seen.looked };
+  return near ? { ...seen, read: seen.looked } : seen;
+}
+
+/** The same hour said again so soon is as it was first told: the cars of the sale are not sent anew for it. */
+const AGAIN_MS = 10 * 60_000;
+
+/** Of two hours said of a car's sale, the one to go by. The house holds one sale a day: of the same day, it is the last one a page was sure
+ *  of. */
+export function hourOf(was: AqHour, seen: AqHour): AqHour {
+  if (was.read === undefined || dayAt(Date.parse(was.at)) !== dayAt(Date.parse(seen.at))) return seen;
+  return (seen.read ?? 0) <= was.read + (seen.at === was.at ? AGAIN_MS : 0) ? was : seen;
+}
+
 const DAY_MS = 86_400_000;
 /** The Emirates' clock, all year. */
 const DUBAI_MS = 4 * 3_600_000;
@@ -105,7 +177,7 @@ const AHEAD_DAYS = 80;
 const BEGINS_DAYS = 7;
 
 // The days, counted from the first of January 1970, as a clock in the Emirates has them.
-const todayOf = (now: number) => Math.floor((now + DUBAI_MS) / DAY_MS);
+const dayAt = (ms: number) => Math.floor((ms + DUBAI_MS) / DAY_MS);
 const dateOf = (day: number) => new Date(day * DAY_MS);
 
 /** Which of these numbers are a calendar's days: the longest run of real days, one after the other, in the page's order. Each
@@ -117,7 +189,7 @@ export function runOf<M extends { n: number; weekday: number }>(marks: M[], now:
     before: Link | undefined;
     length: number;
   }
-  const today = todayOf(now);
+  const today = dayAt(now);
   /** The run that ends on each day. */
   const ends = new Map<number, Link>();
   let best: Link | undefined;
@@ -158,7 +230,7 @@ export function hourIn(text: string): string | null {
 /** The sales a run of days announces, by what is written under each; null when it is not that of the days to come, or
  *  announces none: the site has not filled its calendar yet, or writes it in a way Raynlens does not know. */
 export function calendarOf(days: { day: number; lines: string[] }[], now: number): AqCalendar | null {
-  const today = todayOf(now);
+  const today = dayAt(now);
   const [first, last] = [days[0]?.day ?? 0, days.at(-1)?.day ?? 0];
   if (days.length < FEWEST_DAYS || last < today || first > today + BEGINS_DAYS) return null;
   const from = Math.max(first, today - 1);

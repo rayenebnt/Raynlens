@@ -63,6 +63,7 @@ export const EN_IP = {
   'ip.adsLeft': 'Go on with {site} in about {n|one:# hour|other:# hours}.',
   // the photos
   'ip.ph': 'Photos: {n} of {all}',
+  'ip.phNone': 'Photos: {n} of {all}. Al Qaryah shows no others yet.',
   'ip.add': 'Add the photos',
   'ip.keep': 'Keep the page open.',
   'ip.stop': 'Stop',

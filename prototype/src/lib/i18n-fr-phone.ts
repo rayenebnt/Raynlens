@@ -57,6 +57,7 @@ export const FR_IP: Record<IpKey, string> = {
   'ip.adsNoD': 'Réessayez plus tard.',
   'ip.adsLeft': 'Reprenez {site} dans {n|one:# heure|other:# heures} environ.',
   'ip.ph': 'Photos : {n} sur {all}',
+  'ip.phNone': "Photos : {n} sur {all}. Al Qaryah n'en montre pas d'autres pour l'instant.",
   'ip.add': 'Ajouter les photos',
   'ip.keep': 'Gardez la page ouverte.',
   'ip.stop': 'Arrêter',

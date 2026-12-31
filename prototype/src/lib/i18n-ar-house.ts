@@ -181,6 +181,7 @@ export const AR_H: Record<HKey, string> = {
   'aq.ph.stop': 'إيقاف',
   'aq.ph.done': 'أصبحت لدى Raynlens كل الصور: {of}.',
   'aq.ph.part': 'أصبح لدى Raynlens عدد {n} من {of} من الصور. أما الباقي فلم يظهر.',
+  'aq.ph.none': 'لدى Raynlens عدد {n} من {of} من الصور. أما السيارات الباقية ({k}) فلا تعرض القرية صورًا لها بعد.',
   'aq.ph.fail': 'تعذّرت إضافة الصور. أعد المحاولة بعد لحظات.',
   'aq.ph.again': 'أعد المحاولة',
   // مبيعات حديثة لسيارات مثل هذه (screens/car/recent.tsx)

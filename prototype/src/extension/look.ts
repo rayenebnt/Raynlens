@@ -3,7 +3,7 @@
 // extension's script (content.ts) and the iPhone's (../phone/script.ts): one of each for a page.
 
 import { isAqList } from './aq';
-import { saleListed } from './aq-days';
+import { countOf, hourOf, photosIn, saleListed, type AqCount, type AqHour } from './aq-days';
 import { readAq, type AqRead } from './aq-read';
 import { readCp, type CpRead } from './cp-read';
 import { plRef } from './pl';
@@ -11,29 +11,57 @@ import { readPl, type PlRead } from './pl-read';
 
 /** The data an Al Qaryah page came with for its own script; they stay as they came, wherever the reader goes from there. */
 export const aqData = (): string => document.getElementById('ng-state')?.textContent ?? '';
-/** Two hours of a sale's start as close as this are the same one. */
-const SAME_START_MS = 5 * 60_000;
+/** What is new since the last look was written since then: known to the minute when that look, or the page's opening, is this near. */
+const NEAR_MS = 90_000;
+
+export interface AqLook extends AqRead {
+  /** The lots the house had no photo of as the page came in, as the data of its list say (photosIn). */
+  bare: ReadonlySet<number>;
+}
 
 /**
- * Al Qaryah's: the car of the page and its cards. The site shows the time left to the second: the hour worked out from it stays the first
- * one seen, unless the sale moves. The cards of a list do not say their sale: the data say it of those it came with, that is, until
- * another sale may have been `picked` there.
+ * Al Qaryah's: the car of the page and its cards. The page of a car counts the time left before its sale, and may run late: the hour is the
+ * one it began with (aq-days.ts countOf). The cards of a list do not say their sale: the data say it of those it came with, that is, until
+ * another sale may have been `picked` there. Those data also name the photos of cars whose card shows none yet: they are given to those the
+ * Raynlens site `lacks` a photo of, which only the team is told.
  */
-export function aqLooks(picked: () => boolean): () => AqRead {
-  let aq: AqRead = { car: null, cards: [] };
+export function aqLooks(picked: () => boolean, lacks: (lot: number) => boolean): () => AqLook {
   /** The sale the cars of the site's list go to, as it came in (aq-days.ts saleListed); undefined before it is looked for. */
   let listed: ReturnType<typeof saleListed> | undefined;
+  /** The photos of its cars, likewise (photosIn), and the cars that got theirs from there: they keep it. */
+  let named: ReturnType<typeof photosIn> | undefined;
+  const given = new Set<number>();
+  const bare = new Set<number>();
+  /** The count of the page of a car, and the hour of its sale as last said here. */
+  let count: AqCount | null = null;
+  let hour: AqHour | null = null;
+  let looked = 0;
   return () => {
-    const was = aq.car;
-    aq = readAq(document, location.href);
-    const { car, cards } = aq;
+    const now = Date.now();
+    const near = (looked ? now - looked : performance.now()) <= NEAR_MS;
+    looked = now;
+    const aq = readAq(document, location.href, now);
+    const { car, cards, left } = aq;
+    const all = [...(car ? [car] : []), ...cards.map((c) => c.seen)];
     if (cards.length && isAqList(location.href) && !picked()) {
       listed ??= saleListed(aqData());
-      for (const { seen } of cards) seen.sale ??= listed && { ...listed, own: false };
+      for (const seen of all) seen.sale ??= listed && { ...listed, own: false, read: Math.round(performance.timeOrigin) };
     }
-    if (car?.sale && was?.sale && was.lot === car.lot && Math.abs(Date.parse(car.sale.at) - Date.parse(was.sale.at)) <= SAME_START_MS)
-      for (const { sale } of [car, ...cards.map((c) => c.seen)]) if (sale) sale.at = was.sale.at;
-    return aq;
+    if (!car) count = null;
+    else if (car.sale && left !== null) {
+      count = countOf(count, { lot: car.lot, at: car.sale.at, left, looked: now }, near);
+      hour = hour ? hourOf(hour, count) : count;
+      for (const { sale } of all) if (sale) [sale.at, sale.read] = [hour.at, hour.read];
+    }
+    for (const seen of all) {
+      if (seen.photo !== null || !(given.has(seen.lot) || lacks(seen.lot))) continue;
+      named ??= photosIn(aqData());
+      const photo = named.get(seen.lot);
+      if (photo) given.add(seen.lot);
+      else if (photo === null) bare.add(seen.lot);
+      seen.photo = photo ?? null;
+    }
+    return { ...aq, bare };
   };
 }
 
@@ -56,8 +84,7 @@ export function plLooks(): () => PlRead {
   };
 }
 
-/** What is new since the last look was written since then: known to the minute when that look, or the page's opening, is this near. */
-const NEAR_MS = 90_000;
+/** Times left kept, at most. */
 const LEFTS = 2_000;
 
 /** Copart's: the car of the page, or the cars of its list, those in the Emirates. */

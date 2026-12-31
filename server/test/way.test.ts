@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aqRoomsOf } from '../../collector/src/alqaryah.ts';
-import { roomsIn, saleListed } from '../../prototype/src/extension/aq-days.ts';
+import { aqPhotoIn, aqRoomsOf } from '../../collector/src/alqaryah.ts';
+import { countOf, hourOf, photosIn, roomsIn, saleListed, type AqCount } from '../../prototype/src/extension/aq-days.ts';
 import { AQ_AUCTIONS, aqRoom, aqRoomOf, isAqRoom } from '../../prototype/src/extension/aq.ts';
 import { CP_JOIN, isCpJoin } from '../../prototype/src/extension/cp.ts';
 import { endTeller } from '../../prototype/src/extension/hall.ts';
@@ -10,7 +10,8 @@ import { isStraight, wayTo } from '../../prototype/src/extension/way.ts';
 import { allRooms, everyOf, isShut, onHalls, takeHalls } from '../../prototype/src/lib/hall-now.ts';
 
 // The way to the live rooms of the sales in the hall: their addresses, the numbers of Al Qaryah's in the pages of its cars, and what a page
-// of Marhaba says of the end of a sale. The numbers are made up.
+// of Marhaba says of the end of a sale. What else those pages of Al Qaryah give: the sale of the cars listed, its hour, their photos. The
+// numbers are made up.
 
 const ROOM = 'a1b2'.repeat(6);
 const OTHER = 'c3d4'.repeat(6);
@@ -122,6 +123,96 @@ test('the cars of a list of Al Qaryah go to the sale its data name: its day, its
     listed([first], [car]), listed([]), '', '{}', JSON.stringify({ auctionsList: [one()], selectedAuctionId: OTHER }), listed([one()]).replace('"lane-b"', '"lane-b'),
   ])
     assert.equal(saleListed(data), null, data.slice(0, 200));
+});
+
+test('the data of a list of Al Qaryah name the photo of each of its cars, as the server takes them, and nothing else of them is read', () => {
+  const store = 'https://made-up.s3.us-east-2.amazonaws.com/assets/2027/1/9/';
+  const shown = 'https://d38ysq0a2r9nxs.cloudfront.net/fit-in/1200x675/assets/2027/1/9/';
+  const car = (lotNo: number, singleImages: unknown, over: object = {}) => ({ _id: ROOM, lotNo, vin: 'SECRET-VIN', status: { name: 'A } "B" ] {' }, singleImages, carDescription: '\\"lotNo\\":7, "singleImages":"x"', ...over });
+  const data = (...cars: object[]) => listed([sale(OTHER, '2027-01-14')], cars);
+  const two = data(car(900001, `${store}100-myFile-200`), car(900002, `${store}300-myFile-400.jpg`));
+  const photos = photosIn(two);
+  assert.deepEqual([...photos], [[900001, `${shown}100-myFile-200`], [900002, `${shown}300-myFile-400.jpg`]]);
+  for (const url of photos.values()) assert.equal(aqPhotoIn(url!), url);
+  // The site writes the slashes of its data as codes.
+  const coded = two.replaceAll('/', '\\u002F');
+  assert.ok(!coded.includes('/assets/'));
+  assert.deepEqual(photosIn(coded), photos);
+  assert.deepEqual(photosIn(two.replaceAll('/', '\\/')), photos);
+  // A car without one is said to have none: the site names a picture of its own. Written another way, nothing is said of it. Neither gets the
+  // photo of its neighbour.
+  const beside = (photo: unknown) => [...photosIn(data(car(900003, photo), car(900002, `${store}300-myFile-400.jpg`), car(900004, photo)))];
+  const [its] = [[900002, `${shown}300-myFile-400.jpg`]];
+  for (const none of ['/api/public/temp/default-car.jpg', 'https://alqaryahauction.com/assets/images/default-car.jpg', 'https://alqaryahauction.com/assets/images/car.jpg', 'https://example.com/assets/default-car.jpg', ''])
+    assert.deepEqual(beside(none), [[900003, null], its, [900004, null]], none);
+  for (const other of [null, undefined, 5, [`${store}500-myFile-600`], `${store}a b`, `${store}"x`, 'https://example.com/other/500-myFile-600'])
+    assert.deepEqual(beside(other), [its], String(other));
+  assert.deepEqual([...photosIn(data(car(NaN, `${store}100-myFile-200`), car(900002, `${store}300-myFile-400.jpg`)))].map(([lot]) => lot), [900002]);
+  // Another page of the site, a list without a car, or cut short: what stands whole.
+  for (const none of ['', '{}', data(), JSON.stringify([car(900001, `${store}100-myFile-200`)])]) assert.equal(photosIn(none).size, 0, none.slice(0, 80));
+  assert.deepEqual([...photosIn(two.slice(0, two.indexOf('900002') + 9)).keys()], [900001]);
+});
+
+const HOUR = 3_600_000;
+const MIN = 60_000;
+/** When the sale of a car starts, as its page counts down to it. */
+const AT = '2027-01-14T13:15:00.000Z';
+/** What the page of a car says at `looked`, its count being `late` by so much. */
+const looked = (at: number, late = 0, over: Partial<AqCount> = {}): Omit<AqCount, 'read'> => {
+  const left = Date.parse(AT) - at + late;
+  return { lot: 900001, at: new Date(Math.round((at + left) / (5 * MIN)) * 5 * MIN).toISOString(), left, looked: at, ...over };
+};
+
+test("the count of a car's page of Al Qaryah keeps the hour it began with, however late it runs", () => {
+  const start = countOf(null, looked(NOW), true);
+  assert.deepEqual([start.at, start.read], [AT, NOW], 'just opened: it is sure of its hour');
+  // It goes down a second at a time, whenever it is looked at; and the site may set it right by a few.
+  for (const [gone, late] of [[300, -700], [900, 900], [5_000, 20_000], [5_000, -20_000]] as const)
+    assert.deepEqual([countOf(start, looked(NOW + gone, late), true)].map((c) => [c.at, c.read, c.looked]), [[AT, NOW, NOW + gone]], `${gone} ${late}`);
+  // In a tab left behind another, it loses fifty seconds a minute: two hours later it says a sale at another hour.
+  let count = start;
+  for (let m = 1; m <= 120; m++) count = countOf(count, looked(NOW + m * MIN, m * 50_000), true);
+  assert.equal(looked(NOW + 2 * HOUR, 100 * MIN).at, '2027-01-14T14:55:00.000Z');
+  assert.deepEqual([count.at, count.read, count.looked], [AT, NOW, NOW + 2 * HOUR]);
+  // The computer slept an hour: the count stood still, then goes on.
+  count = countOf(count, looked(NOW + 3 * HOUR, 160 * MIN), false);
+  assert.deepEqual([count.at, count.read], [AT, NOW]);
+  // The site sets it by the clock again: the hour is the same, and sure anew.
+  count = countOf(count, looked(NOW + 3 * HOUR + 1_000), true);
+  assert.deepEqual([count.at, count.read], [AT, NOW + 3 * HOUR + 1_000]);
+});
+
+test('a count set anew is that of another hour: the sale moved, or the page shows another car', () => {
+  const start = countOf(null, looked(NOW), true);
+  const next = NOW + 5_000;
+  for (const [moved, at] of [[30 * MIN, '2027-01-14T13:45:00.000Z'], [-HOUR, '2027-01-14T12:15:00.000Z']] as const) {
+    assert.deepEqual((({ at, read }) => [at, read])(countOf(start, looked(next, moved), true)), [at, next]);
+    // Not looked at for long, when it was set is not known.
+    const later = next + 2 * MIN;
+    assert.deepEqual((({ at, read }) => [at, read])(countOf(start, looked(later, moved), false)), [at, undefined]);
+  }
+  const other = countOf(start, looked(next, 0, { lot: 900002 }), true);
+  assert.deepEqual([other.lot, other.at, other.read], [900002, AT, next]);
+  // A page already open for hours when it is first looked at: its count may be late, for as long as it goes on.
+  const old = countOf(null, looked(NOW, 90 * MIN), false);
+  assert.deepEqual([old.at, old.read], ['2027-01-14T14:45:00.000Z', undefined]);
+  assert.deepEqual((({ at, read }) => [at, read])(countOf(old, looked(next, 90 * MIN), true)), ['2027-01-14T14:45:00.000Z', undefined]);
+});
+
+test('of two hours said of a sale of Al Qaryah, the last one a page was sure of is kept', () => {
+  const later = '2027-01-14T13:45:00.000Z';
+  const sure = { at: AT, read: NOW };
+  // A page not sure of its hour, or opened before, changes nothing; one opened since does.
+  assert.equal(hourOf(sure, { at: later }), sure);
+  assert.equal(hourOf(sure, { at: later, read: NOW - 1 }), sure);
+  assert.deepEqual(hourOf(sure, { at: later, read: NOW + 1 }), { at: later, read: NOW + 1 });
+  // The same hour again: as it was first told, for ten minutes.
+  assert.equal(hourOf(sure, { at: AT, read: NOW + 10 * MIN }), sure);
+  assert.deepEqual(hourOf(sure, { at: AT, read: NOW + 10 * MIN + 1 }), { at: AT, read: NOW + 10 * MIN + 1 });
+  // Nobody was sure yet, or the car goes to the sale of another day in the Emirates.
+  assert.deepEqual(hourOf({ at: later }, { at: AT }), { at: AT });
+  assert.deepEqual(hourOf(sure, { at: '2027-01-16T13:15:00.000Z' }), { at: '2027-01-16T13:15:00.000Z' });
+  assert.deepEqual(hourOf(sure, { at: '2027-01-14T20:30:00.000Z' }), { at: '2027-01-14T20:30:00.000Z' }, 'half past midnight there');
 });
 
 test('a page of Marhaba that says a sale is over is told once that has stayed, then until the server takes it', () => {

@@ -130,11 +130,16 @@ const ROOM = { empty: false, abroad: false, ended: null, room: null } as const;
 
 const LOOKS: Record<House, () => () => Page> = {
   aq() {
-    const read = aqLooks(() => picked);
+    const read = aqLooks(
+      () => picked,
+      (lot) => !!site.get(String(lot))?.lacks,
+    );
     return () => {
       const inRoom = isAqRoom(location.href) || hasAqRoom(document);
-      const { car, cards } = read();
-      images = new Map(cards.map((c) => [c.photo, String(c.seen.lot)]));
+      const { car, cards, bare } = read();
+      // On the house's list, a card shows the photo its data name: none will come for a car without one.
+      const shown = isAqList(location.href) ? cards.filter((c) => !bare.has(c.seen.lot)) : cards;
+      images = new Map(shown.map((c) => [c.photo, String(c.seen.lot)]));
       // The sheets of the cars on the blocks, which say their damage: before what a card says of them.
       const all = [...(car ? [car] : []), ...(inRoom ? readAqSheets(document) : []), ...cards.map((c) => c.seen)].slice(0, MOST_CARS);
       const translated = isTranslated() || isAqTranslated(document);
@@ -351,7 +356,10 @@ async function copyPhotos(of: PhotoHouse): Promise<void> {
 
 /** Going through Al Qaryah's cars, for the site to load the photos of those Raynlens lacks: from the reader's tap to theirs, or to the end. */
 let run: { stop: boolean } | null = null;
-const isWanted = (img: HTMLImageElement): boolean => site.get(images.get(img) ?? '')?.lacks !== false;
+const isWanted = (img: HTMLImageElement): boolean => {
+  const name = images.get(img);
+  return name !== undefined && site.get(name)?.lacks !== false;
+};
 
 async function addPhotos(): Promise<void> {
   if (run) return;
@@ -440,8 +448,11 @@ function saysNow(): LiveSays | null {
     const undated = known.filter((s) => s.undated).length;
     if (undated) return { text: say('ip.undated', { n: undated }), more: say('ip.undatedD') };
     if (have < cars.length) {
-      const more = [...images.keys()].some((img) => isWanted(img) && !isSettled(img));
-      return { ...some, good: false, more: say('ip.ph', { n: have, all: cars.length }), ...(more ? { go: { text: say('ip.add'), to: () => void addPhotos() } } : {}) };
+      const said = { n: have, all: cars.length };
+      if ([...images.keys()].some((img) => isWanted(img) && !isSettled(img))) return { ...some, good: false, more: say('ip.ph', said), go: { text: say('ip.add'), to: () => void addPhotos() } };
+      // All those the house shows are there.
+      if (cars.every((c) => !c.photo || !site.get(c.name)?.lacks)) return { ...some, more: say('ip.phNone', said) };
+      return { ...some, good: false, more: say('ip.ph', said) };
     }
     if (coming) return { text: say('ip.send'), more: say('ip.keep') };
     return all ? some : null;

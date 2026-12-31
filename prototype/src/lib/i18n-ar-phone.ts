@@ -57,6 +57,7 @@ export const AR_IP: Record<IpKey, string> = {
   'ip.adsNoD': 'حاول لاحقًا.',
   'ip.adsLeft': 'تابع مع {site} بعد {n|one:ساعة|two:ساعتين|few:# ساعات|many:# ساعة|other:# ساعة} تقريبًا.',
   'ip.ph': 'الصور: {n}\u00a0من\u00a0{all}',
+  'ip.phNone': 'الصور: {n}\u00a0من\u00a0{all}. لا تعرض القرية صورًا أخرى بعد.',
   'ip.add': 'أضف الصور',
   'ip.keep': 'أبقِ الصفحة مفتوحة.',
   'ip.stop': 'إيقاف',

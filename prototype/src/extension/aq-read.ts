@@ -16,6 +16,8 @@ export interface AqSale {
   place: string | null;
   /** The car's own page says so; else the page of another car does, or the site's list, which show it among the cars of its sale. */
   own: boolean;
+  /** Since when the page is sure of that hour, ms; left out when it may have come late (aq-days.ts countOf). */
+  read?: number;
 }
 
 /** A car as the extension sends it to the server, which checks each field again (collector/src/alqaryah.ts). */
@@ -60,6 +62,8 @@ export interface AqRead {
   /** The car of the page, when it is a car's page and its lot number shows. */
   car: AqSeen | null;
   cards: AqCard[];
+  /** The time left before that car's sale, as the page counts it, ms; null when it shows none. */
+  left: number | null;
 }
 
 const tidy = (e: Element | null | undefined) =>
@@ -197,22 +201,25 @@ function dayOf(text: string | undefined): string | null {
   return month ? `${y}-${String(month).padStart(2, '0')}-${d.padStart(2, '0')}` : null;
 }
 
+/** The time left a car's page shows before its sale, "0d 17h 3m 48s", ms. Null once the count is over, or written another way. */
+function leftIn(text: string | undefined): number | null {
+  const [d, h, m, s, more] = (text?.match(/\d+/g) ?? []).map(Number);
+  if (s === undefined || more !== undefined || d > 60 || h > 23 || m > 59 || s > 59 || /[-\u2212]/.test(text ?? '')) return null;
+  return (((d * 24 + h) * 60 + m) * 60 + s) * 1000 || null;
+}
+
 /** The Emirates' clock, all year. */
 const DUBAI_MS = 4 * 3_600_000;
 /**
- * When the sale starts (UTC), from the time left its page shows: "0d 17h 3m 48s". The site keeps the hour of its sales
- * without a time zone (17:15, in the Emirates) and counts down to it on the clock of whoever looks. What that clock will
- * say when the count ends is the hour meant, whatever the visitor's country. To five minutes: it stays the same from one
- * look to the next. Null once the count is over, and when it ends on another day than the sale's, as its page writes it.
+ * When the sale starts (UTC), from that time left. The site keeps the hour of its sales without a time zone (17:15, in the
+ * Emirates) and counts down to it on the clock of whoever looks. What that clock will say when the count ends is the hour
+ * meant, whatever the visitor's country. To five minutes: it stays the same from one look to the next. Null when it ends on
+ * another day than the sale's, as its page writes it.
  */
-function startOf(left: string | undefined, date: string | undefined, now: number): string | null {
-  const [d, h, m, s, more] = (left?.match(/\d+/g) ?? []).map(Number);
-  if (s === undefined || more !== undefined || d > 60 || h > 23 || m > 59 || s > 59 || /[-\u2212]/.test(left ?? '')) return null;
-  const ms = (((d * 24 + h) * 60 + m) * 60 + s) * 1000;
-  if (!ms) return null;
+function startOf(left: number, date: string | undefined, now: number): string | null {
   const step = 5 * 60_000;
   // That clock, written as if it were UTC.
-  const clock = Math.round((now + ms - new Date(now + ms).getTimezoneOffset() * 60_000) / step) * step;
+  const clock = Math.round((now + left - new Date(now + left).getTimezoneOffset() * 60_000) / step) * step;
   const day = dayOf(date);
   return !day || new Date(clock).toISOString().startsWith(day) ? new Date(clock - DUBAI_MS).toISOString() : null;
 }
@@ -232,7 +239,7 @@ const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 const LOT = /^\d{1,8}$/;
 
-function carOfPage(doc: Document, page: AqPage, now: number): AqSeen | null {
+function carOfPage(doc: Document, page: AqPage, now: number): { car: AqSeen; left: number | null } | null {
   const root = doc.querySelector('app-vehicle-details') ?? doc.querySelector('.vehicle-details-wpr');
   if (!root) return null;
   const said = dataOf(doc, page);
@@ -247,9 +254,10 @@ function carOfPage(doc: Document, page: AqPage, now: number): AqSeen | null {
   const facts = factsIn(root.querySelector('.info-details-wpr') ?? root);
   const bids = root.querySelector('.bid-info-card');
   const declared = [rows.damage1, rows.damage2, rows.remarks];
-  const at = startOf(rows.left ?? tidy(bids?.parentElement?.querySelector('.card:not(.bid-info-card) span.text-danger')), rows.date, now);
+  const left = leftIn(rows.left ?? tidy(bids?.parentElement?.querySelector('.card:not(.bid-info-card) span.text-danger')));
+  const at = left && startOf(left, rows.date, now);
   const place = word(rows.place) ?? word(tidy(root.querySelector('.vehicle-details-heading ul.product-details > li:first-child .product-title-info-value')));
-  return {
+  const car: AqSeen = {
     lot,
     name,
     ...(facts.unit ? { odometer: facts.odometer, unit: facts.unit } : (data?.meter ?? { odometer: null, unit: null })),
@@ -270,6 +278,7 @@ function carOfPage(doc: Document, page: AqPage, now: number): AqSeen | null {
     // The address, likewise, may already be the new car's.
     url: data || flat(name) === flat(slug) ? page.url : null,
   };
+  return { car, left };
 }
 
 /** The button of a card that opens the car's page: never the one that bids. */
@@ -324,7 +333,7 @@ export function readAq(doc: Document, url: string, now = Date.now()): AqRead {
     const card = cardOf(item);
     if (card && !cards.has(card.seen.lot)) cards.set(card.seen.lot, card);
   }
-  const car = page && carOfPage(doc, page, now);
+  const { car, left } = (page && carOfPage(doc, page, now)) ?? { car: null, left: null };
   const own = car && cards.get(car.lot);
   if (car && own) {
     // Its card says whether it runs, which its page does not.
@@ -334,5 +343,5 @@ export function readAq(doc: Document, url: string, now = Date.now()): AqRead {
   }
   // Under a car, the site shows the others of its sale.
   if (car?.sale) for (const { seen } of cards.values()) seen.sale = { ...car.sale, own: false };
-  return { car, cards: [...cards.values()] };
+  return { car, cards: [...cards.values()], left };
 }

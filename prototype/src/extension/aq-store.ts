@@ -2,6 +2,7 @@
 // and the address of their photo (aq-read.ts). It keeps them, and shows on the Raynlens site those whose sale it knows.
 
 import { aqKey, MOST_CARS } from './aq';
+import { hourOf } from './aq-days';
 import type { AqSale, AqSeen } from './aq-read';
 import { estimates } from './estimates';
 
@@ -9,11 +10,15 @@ export const AQ_STORE = 'rl.aq';
 
 /** A sale begun this long ago is over: a car a page shows then is on offer in another one. */
 const OVER_MS = 12 * 3_600_000;
-/** Of the sale known and the one just read, the car's: its own page has the last word, until that sale has begun. */
+/** Of the sale known and the one just read, the car's: its own page has the last word, until that sale has begun. Its hour is that of the
+ *  last page sure of it (hourOf). */
 function saleOf(was: AqSale | null, seen: AqSale | null, now: number): AqSale | null {
   if (!was || Date.parse(was.at) + OVER_MS <= now) return seen;
   if (!seen) return was;
-  return seen.own || !was.own || (Date.parse(was.at) <= now && seen.at > was.at) ? seen : was;
+  if (!seen.own && was.own && (Date.parse(was.at) > now || seen.at <= was.at)) return was;
+  // Its fields always in this order: the same facts are the same text (estimates.ts).
+  const { at, read } = hourOf(was, seen);
+  return { at, place: seen.place, own: seen.own, read };
 }
 
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -26,6 +31,7 @@ function sameCar(a: AqSeen, b: AqSeen): boolean {
 
 export const { estimated, known } = estimates<AqSeen>({
   store: AQ_STORE,
+  forAll: ({ sale, ...seen }) => ({ ...seen, sale: sale && { at: sale.at, place: sale.place, own: sale.own } }),
   most: MOST_CARS,
   nameOf: (c) => aqKey(c.lot),
   lotName: (l) => aqKey(l.id),

@@ -186,6 +186,7 @@ export const FR_H: Record<HKey, string> = {
   'aq.ph.stop': 'Arrêter',
   'aq.ph.done': 'Raynlens a maintenant les {of} photos.',
   'aq.ph.part': 'Raynlens a maintenant {n} photos sur {of}. Les autres ne se sont pas affichées.',
+  'aq.ph.none': "Raynlens a {n} photos sur {of}. Al Qaryah n'en montre pas encore pour {k|one:l'autre voiture|other:les # autres voitures}.",
   'aq.ph.fail': "Les photos n'ont pas pu être ajoutées. Réessayez dans un instant.",
   'aq.ph.again': 'Réessayer',
   // Ventes récentes de voitures identiques à celle-ci (screens/car/recent.tsx)

@@ -10,7 +10,9 @@
 //
 // What feeds the Raynlens site is sent from its team's browsers only, with their code (dev.ts). The server then keeps the cars of Al
 // Qaryah, PLC Auction and Copart it is sent, with their photos (Al Qaryah's by their address; the others' as small copies,
-// photos.ts). In a house's live room, it is told which car is on the block, its photo, the highest bid on it, whether the
+// photos.ts). Al Qaryah's list loads its photos one screen at a time: of the cars whose photo that site lacks, the address is looked up by
+// their lot number in the data the list came with, and nothing else is read there of a car (aq-days.ts photosIn). In a house's live room,
+// it is told which car is on the block, its photo, the highest bid on it, whether the
 // hall's light is green, the next ones, the sale's pauses, its end and the number of the room, for its site to follow the hall and
 // lead there (hall.ts); in Copart's live sales online, the same of each of their lanes (cp-live.ts); in Gulf Cars Auction's room, which
 // it shows to who has an account there, the same but the photo, the cars by their places in the sale. On Marhaba's lists of cars and on the
@@ -18,12 +20,13 @@
 // house by itself, says which of them the site has, and reads at once those that are new (mh.ts); not on the page of one car, nor on
 // what is the reader's own there. On the calendars of Al Qaryah and Copart, it is sent the sales they announce, their day, their hour and their
 // yard, for its site to show them before it has any of their cars (calendars.ts), and on Al Qaryah's lists of cars the number of each sale's live
-// room, with its day (aq-days.ts). Copart puts its sales on other days: since when a page has shown its calendar, or a car in its sale, goes
-// with them, for one left open since before to change nothing (look.ts). On dubizzle and YallaMotor, it is sent what the ads of the open page
-// say of their cars (ads.ts), to compare the auctions' cars with them; once the reader asks for those missing in one click, the pages open
-// one after the other in tabs of their own (gatherer.ts). And once they ask for it, the live rooms of Marhaba, Al Qaryah and Gulf Cars Auction,
-// and the pages of Copart's live sales, one for each lane, open by themselves as their sales start, and now and then the calendars of Al Qaryah
-// and Copart, and Al Qaryah's list of cars (opener.ts).
+// room, with its day (aq-days.ts). Copart puts its sales on other days, and a page of Al Qaryah left open counts the time to its sale more and
+// more slowly: since when a page has shown Copart's calendar, or a car in its sale, or was sure of the hour of Al Qaryah's, goes with them, for
+// one left open since before to change nothing (look.ts). On dubizzle and YallaMotor, it is sent what the ads of the open page say of their
+// cars (ads.ts), to compare the auctions' cars with them; once the reader asks for those missing in one click, the pages open one after the
+// other in tabs of their own (gatherer.ts). And once they ask for it, the live rooms of Marhaba, Al Qaryah and Gulf Cars Auction, and the pages
+// of Copart's live sales, one for each lane, open by themselves as their sales start, and now and then the calendars of Al Qaryah and Copart,
+// and Al Qaryah's list of cars (opener.ts).
 //
 // Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor the cars they follow, nor anything
 // a site's page says of them.

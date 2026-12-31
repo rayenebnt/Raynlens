@@ -41,16 +41,16 @@ import { NO_CP, tidy, type CpRead } from './cp-read';
 import { awObjOf, isAwUrl } from './aw';
 import { GC_LINK, gcLotOf, gcSaleOf, isGcRoom, isGcUrl } from './gc';
 import { gcRooms, isGcTranslated } from './gc-room';
-import { aqKey, aqRoomOf, isAqRoom, isAqUrl, MOST_CARS } from './aq';
+import { aqKey, aqRoomOf, isAqList, isAqRoom, isAqUrl, MOST_CARS } from './aq';
 import { roomsIn, type AqRoom } from './aq-days';
-import type { AqRead, AqSeen } from './aq-read';
+import type { AqSeen } from './aq-read';
 import { hasAqRoom, isAqTranslated, readAqRooms, readAqSheets } from './aq-room';
-import { groupsOf, passStrip } from './aq-strip';
+import { groupsOf, isSettled, passStrip } from './aq-strip';
 import { endTeller, hallTeller, lightKeeper, type EndSaid } from './hall';
 import { isFixed, isPlUrl, PL_EA, PL_MOST, PL_WAIT, plKey, plRef, plShort } from './pl';
 import type { PlRead, PlSeen } from './pl-read';
 import { hallPriceIs, isUnpriced, markOn, priceOn, type Lite, type LiteLot, type Mark } from './lite';
-import { aqData, aqLooks, cpLooks, plLooks } from './look';
+import { aqData, aqLooks, cpLooks, plLooks, type AqLook } from './look';
 import { isMessage, type CalendarPage, type HallBid, type Message, type PageInfo, type PanelAsk } from './messages';
 import { alive, OWNER, shadowOf, token } from './own';
 import { latinDigits, type Room } from './room';
@@ -487,11 +487,14 @@ const readGcCards = (current: string | null): CardRead[] => cardsBy(GC_LINK, gcK
 // Al Qaryah
 
 /** What its page shows, as last looked at (aq-read.ts). */
-let aq: AqRead = { car: null, cards: [] };
+let aq: AqLook = { car: null, cards: [], left: null, bare: new Set() };
 /** In its live room, what the page says of the car on each block (aq-room.ts). */
 let onBlock: AqSeen[] = [];
-// Another sale can be picked in the page, with a click.
-const looksAq = aqLooks(() => navigator.userActivation.hasBeenActive);
+// Another sale can be picked in the page, with a click. The photos the Raynlens site has are told to the team alone.
+const looksAq = aqLooks(
+  () => navigator.userActivation.hasBeenActive,
+  (lot) => !!lite?.pics && !lite.pics.includes(aqKey(lot)),
+);
 
 /** Looks at an Al Qaryah page: its car and its cards. */
 function lookAq() {
@@ -1499,6 +1502,8 @@ function askWorth() {
   answer = (chrome.runtime.sendMessage(ask).catch(() => null) as Promise<Lite | null>).then((d) => {
     if (!alive()) return;
     if (d) {
+      // The first one says which photos the Raynlens site lacks: those the page's data name go at once, for the page may close soon (opener.ts).
+      if (!lite) moves = 0;
       lite = d;
       // The toolbar button and the side panel hear of the page again: they now know its cars.
       sent = '';
@@ -1532,20 +1537,44 @@ let run: { at: number; of: number; stop: boolean } | null = null;
 /** The last run on this page: how many photos the Raynlens site had before it, and whether it could not add those that show. */
 let ran: { from: number; failed: boolean } | null = null;
 
-/** Of the cars of the page that the Raynlens site can show: how many it has a photo of (`have`), how many of the others
- *  show theirs on the page (`seen` counts both). Null on another page, or when the server does not say. */
-function photosNow(): { have: number; seen: number; of: number } | null {
-  if (!aq.car || !lite?.pics) return null;
+/** Of the cars of the page that the Raynlens site can show: how many it has a photo of (`have`), how many of the others show theirs on the
+ *  page (`seen` counts both), and how many the house shows without any (`none`). Null on another page than a car's or the list, or when the
+ *  server does not say. */
+function photosNow(): { have: number; seen: number; of: number; none: number } | null {
+  const onList = isAqList(location.href);
+  if (!(aq.car || onList) || !lite?.pics) return null;
   const lots = lite.lots;
   const has = new Set(lite.pics);
-  const cars = [aq.car, ...aq.cards.map((c) => c.seen)].filter((c) => lots[aqKey(c.lot)]);
-  const have = cars.filter((c) => has.has(aqKey(c.lot))).length;
-  return { have, seen: cars.filter((c) => c.photo !== null || has.has(aqKey(c.lot))).length, of: cars.length };
+  const cars = [...(aq.car ? [{ seen: aq.car, photo: null }] : []), ...aq.cards].filter(({ seen }) => lots[aqKey(seen.lot)]);
+  const lacks = cars.filter(({ seen }) => !has.has(aqKey(seen.lot)));
+  const bare = lacks.filter(({ seen }) => seen.photo === null);
+  // On the list, the data it came with say it. The page's own car shows its photo as it opens: it has none if it still shows none once a run
+  // is over.
+  const none = bare.filter(({ seen, photo }) => (onList ? aq.bare.has(seen.lot) : photo ? isSettled(photo) : ran !== null));
+  return { have: cars.length - lacks.length, seen: cars.length - bare.length, of: cars.length, none: none.length };
 }
 
-/** How a run ended, in words. */
-const ranText = (n: { have: number; of: number }) =>
-  n.have >= n.of ? t('aq.ph.done', { of: n.of }) : ran?.failed && n.have <= ran.from ? t('aq.ph.fail') : t('aq.ph.part', { n: n.have, of: n.of });
+/** The Raynlens site has all the photos the house shows: how many, in words. */
+const allText = (n: { have: number; of: number; none: number }) =>
+  n.none ? t('aq.ph.none', { n: n.have, of: n.of, k: n.none }) : t('aq.ph.done', { of: n.of });
+/** How a run that left some out ended, in words. */
+const ranText = (n: { have: number; of: number }) => (ran?.failed && n.have <= ran.from ? t('aq.ph.fail') : t('aq.ph.part', { n: n.have, of: n.of }));
+
+/** The last count of photos told on the house's list, and since when. */
+let counted = { text: '', since: 0 };
+
+/** On that list, once the Raynlens site has all the photos it shows: how many, in words, for a moment. */
+function listNote(): string {
+  const n = aq.car ? null : photosNow();
+  if (!n?.of || n.have + n.none < n.of) return '';
+  const text = allText(n);
+  const now = Date.now();
+  if (text !== counted.text) counted = { text, since: now };
+  const left = counted.since + NOTE_MS - now;
+  if (left <= 0) return '';
+  lookAgain(left);
+  return text;
+}
 
 /** Under the button of a car's box: how many of the sale's photos the Raynlens site has, and the way to add the others. */
 function photosHtml(): string {
@@ -1554,18 +1583,19 @@ function photosHtml(): string {
   const line = (icon: string, text: string, button = '') =>
     `<div class="won ph">${icon}<p class="won__t num" role="status">${esc(text)}</p>${button}</div>`;
   if (run) return line(PHOTO_SVG, t('aq.ph.on'));
-  if (n.have >= n.of) return line(CHECK_SVG(18), ranText(n));
+  // All those the house shows are there: trying again would bring no more.
+  if (n.have + n.none >= n.of) return line(CHECK_SVG(18), allText(n));
   if (groupsOf(document).length < 2) return '';
   const button = `<button class="won__do" type="button" data-do="photos">${PHOTO_SVG}${esc(t(ran ? 'aq.ph.again' : 'aq.ph.add'))}</button>`;
   return line('', ran ? ranText(n) : t('aq.ph.have', { n: n.have, of: n.of }), button);
 }
 
-/** At the foot of the window: how far the photos being added are, with the way to stop; or, a few seconds, that the calendar
- *  was read. */
+/** At the foot of the window: how far the photos being added are, with the way to stop; or, a few seconds, that the calendar was read, or
+ *  that the photos of the list are there. */
 function drawBar() {
   const old = document.querySelector<HTMLElement>(`${BAR}[${OWNER}="${token}"]`);
   const n = photosNow();
-  const note = calendarNote();
+  const note = calendarNote() || listNote();
   if (!note && (!run || !n)) return void old?.remove();
   const host = old ?? document.createElement(BAR);
   if (!old) {
@@ -1739,7 +1769,7 @@ const onCalendar = () => (team && EXTENSION_SERVER ? calendarOn(location.href) :
 const WHOLE_MS = 1_500;
 /** A page with nothing to read by then is not a calendar Raynlens knows. */
 const UNREAD_MS = 10_000;
-/** The page says for this long that its calendar was read; the side panel goes on saying it. */
+/** The page says for this long that its calendar was read, which the side panel goes on saying, or how many photos of its list are there. */
 const NOTE_MS = 9_000;
 
 /** Reads the calendar the page shows, and has the Raynlens server told of the sales it announces: once whole, and again each

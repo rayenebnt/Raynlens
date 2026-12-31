@@ -23,7 +23,8 @@ const show = (groups: HTMLElement[], at: number) => groups.forEach((g, i) => g.m
 /** The photos of a group's cars. */
 const picturesOf = (group: HTMLElement) => [...group.querySelectorAll<HTMLImageElement>(PICTURE)];
 
-/** Nothing more to wait for: its photo is there, or the site is done with it (the classes of its image loader). */
+/** Nothing more to wait for: its photo is there, or the site is done with it (the classes of its image loader). It shows no photo of the car
+ *  then: it has none yet, or its photo did not load, which the site does not try again. */
 export const isSettled = (img: HTMLImageElement) => aqPhotoOf(img) !== null || /(?:^|\s)ng-(?:failed-)?lazyloaded(?:\s|$)/.test(img.className);
 
 const isInView = (img: HTMLImageElement) => {

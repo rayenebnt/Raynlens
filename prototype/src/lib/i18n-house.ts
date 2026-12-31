@@ -199,6 +199,7 @@ export const EN_H = {
   'aq.ph.stop': 'Stop',
   'aq.ph.done': 'Raynlens now has all {of} photos.',
   'aq.ph.part': 'Raynlens now has {n} photos of {of}. The others did not show.',
+  'aq.ph.none': 'Raynlens has {n} photos of {of}. Al Qaryah shows none yet for the other {k|one:car|other:# cars}.',
   'aq.ph.fail': 'The photos could not be added. Try again in a moment.',
   'aq.ph.again': 'Try again',
   // Recent sales of cars identical to this one (screens/car/recent.tsx)

@@ -546,8 +546,8 @@ svg {
   font-size: 11.5px;
 }
 
-/* Al Qaryah: at the foot of the window, while the photos of a sale are added, or once its calendar was read (content.ts,
-   drawBar). */
+/* Al Qaryah: at the foot of the window, while the photos of a sale are added, or once its calendar was read, or the photos of its list
+   are there (content.ts, drawBar). */
 .bar {
   display: grid;
   grid-template-columns: auto 1fr auto;
