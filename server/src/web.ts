@@ -56,7 +56,7 @@ import { extname, resolve, sep } from 'node:path';
 import { brotliCompress, brotliCompressSync, constants as zlib, gzipSync } from 'node:zlib';
 import { adsOf } from '../../collector/src/ads.ts';
 import { aqCalendarOf, aqCarsOf, aqPhotoOdd, aqRoomsOf } from '../../collector/src/alqaryah.ts';
-import { cpCarsOf } from '../../collector/src/copart.ts';
+import { cpCalendarOf, cpCarsOf } from '../../collector/src/copart.ts';
 import { mhOnPageOf, type MhOnPage } from '../../collector/src/marhaba.ts';
 import { plCarsOf, plId } from '../../collector/src/plc.ts';
 import type { Snapshot, SnapshotLot } from '../../collector/src/view.ts';
@@ -506,8 +506,9 @@ export function createWeb(o: WebOptions) {
   }
 
   /**
-   * The calendar of Al Qaryah, as the extension of someone of the team who has it open reads it: the sales it announces, their day
-   * and their yard; or the numbers of the live rooms of its sales, as a list of its cars gives them. Everyone sees them.
+   * The calendar of Al Qaryah or of Copart, as the extension of someone of the team who has it open reads it: the sales it announces, their
+   * day, their hour and their yard; or the numbers of the live rooms of Al Qaryah's sales, as a list of its cars gives them. Everyone sees
+   * them.
    */
   async function calendarSaid(req: IncomingMessage, res: ServerResponse) {
     const no = (status: number, error: string) => {
@@ -519,18 +520,21 @@ export function createWeb(o: WebOptions) {
     const body = Number(req.headers['content-length'] ?? 0) > CALENDAR_BYTES ? null : await bodyOf(req, CALENDAR_BYTES);
     if (!body) return no(413, 'too_large');
     let said: ReturnType<typeof aqCalendarOf> = null;
+    let cp: ReturnType<typeof cpCalendarOf> = null;
     let rooms: ReturnType<typeof aqRoomsOf> = null;
     try {
       const data: unknown = JSON.parse(body.toString('utf8'));
-      said = aqCalendarOf(data);
-      rooms = said ? null : aqRoomsOf(data);
+      cp = cpCalendarOf(data);
+      said = cp ? null : aqCalendarOf(data);
+      rooms = cp || said ? null : aqRoomsOf(data);
     } catch {
       // Not JSON: nothing said.
     }
-    if (!said && !rooms) return json(req, res, 400, { error: 'body' });
-    if (said) o.feed.announce(said);
-    if (rooms) o.halls?.roomed(rooms);
-    json(req, res, 200, { kept: (said?.sales ?? rooms!).length });
+    if (cp) o.feed.announceCp(cp);
+    else if (said) o.feed.announce(said);
+    else if (rooms) o.halls?.roomed(rooms);
+    else return json(req, res, 400, { error: 'body' });
+    json(req, res, 200, { kept: (cp ?? said)?.sales.length ?? rooms!.length });
   }
 
   /**

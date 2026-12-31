@@ -23,7 +23,7 @@ import type { LotRow } from './store.ts';
 import { lastFollowedSale, tapeOf } from './tape.ts';
 import type { SaleTape } from './tape.ts';
 import {
-  aqSalesOf, aqShownLots, awShownLots, cpSalesOf, cpShownLots, detailOf, gcSalesOf, gcShownLots, hallOverAt, heard, lotView, mhSalesOf, mhShownLots, plSalesOf, plShownLots,
+  aqSalesOf, aqShownLots, awShownLots, cpSalesAt, cpSalesOf, cpShownLots, detailOf, gcSalesOf, gcShownLots, hallOverAt, heard, lotView, mhSalesOf, mhShownLots, plSalesOf, plShownLots,
   repairBookOf, repairPricesOf, tenderSalesOf, withDamage,
 } from './view.ts';
 import type { Snapshot, SnapshotLot } from './view.ts';
@@ -233,7 +233,7 @@ const snapshot: Snapshot = {
   wataneya: tenderSalesOf(awLots, store.awOpenCount(at), store.lastAwPullAt(), now),
   alqaryah: aqSalesOf(aqLots, store.lastAqSeenAt(), now, store.aqDays(dubaiDay(new Date(now)))),
   plc: plSalesOf(plLots, store.lastPlSeenAt(), now),
-  copart: cpSalesOf(cpLots, store.lastCpSeenAt(), now),
+  copart: cpSalesOf(cpLots, store.lastCpSeenAt(), now, cpSalesAt(store, now).days),
   gulf: gcSalesOf(store, gcLots, now),
   resale: resaleSourcesOf(index),
   photoSheets: SHEETS,

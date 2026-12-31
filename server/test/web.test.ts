@@ -716,6 +716,44 @@ test("Al Qaryah's calendar is sent by the extension with the access code; the si
   assert.equal((await fetch(`${base}/api/sales`, { method: 'POST', body: calendar })).status, 404, 'an open site keeps nothing of just anyone');
 });
 
+test("Copart's calendar is sent by the extension with the access code, once whole, and once from its list, which only adds", async () => {
+  const own = openStore(':memory:');
+  const sale = createFeed(own, () => null);
+  const locked = createWeb({ key: 'K7QM-2XPF', feed: sale, photos, siteDir: site, log: () => {}, status: () => ({ ok: true }) });
+  const { port } = await locked.listen(0, '127.0.0.1');
+  const there = `http://127.0.0.1:${port}`;
+  const code = { 'X-Raynlens-Key': 'K7QM-2XPF' };
+  const say = (body: string, headers: Record<string, string> = code) => fetch(`${there}/api/sales`, { method: 'POST', body, headers: { 'Content-Type': 'application/json', ...headers } });
+  const DAY = 86_400_000;
+  // Noon in the Emirates, days away.
+  const noon = (n: number) => new Date(Math.floor(Date.now() / DAY) * DAY + n * DAY + 8 * 3_600_000).toISOString();
+  const first = { at: noon(3), place: 'DUBAI INDUSTRIAL CITY - Dubai', yard: 470 };
+  const second = { at: noon(5), place: 'Bank Repo Court Vehicles', yard: 472 };
+  const whole = (...sales: unknown[]) => JSON.stringify({ house: 'cp', now: Date.now(), read: Date.now(), from: noon(-3), to: noon(20), sales, unsure: [] });
+  const told: unknown[] = [];
+  sale.subscribe((e) => told.push(e.change));
+  const sales = async () => {
+    const said = (await (await fetch(`${there}/api/sales`, { headers: code })).json()) as { sales: { house: string; at: string; branch: string; cars: number; yard?: number }[] };
+    return said.sales.map((s) => [s.house, s.at, s.branch, s.cars, s.yard]);
+  };
+  try {
+    assert.equal((await say(whole(first), {})).status, 401);
+    for (const bad of ['{"house":"cp"}', whole(), whole({ ...first, place: '' })]) assert.equal((await say(bad)).status, 400);
+    assert.deepEqual([told, sale.snapshot().copart], [[], undefined]);
+    const r = await say(whole(first, second));
+    assert.deepEqual([r.status, await r.json(), told], [200, { kept: 2 }, [{ type: 'reload' }]]);
+    assert.deepEqual(await sales(), [['cp', first.at, first.place, 0, 470], ['cp', second.at, second.place, 0, 472]]);
+    const third = { at: noon(9), place: first.place, yard: 470 };
+    assert.equal((await say(JSON.stringify({ house: 'cp', now: Date.now(), read: Date.now(), sales: [third] }))).status, 200);
+    assert.deepEqual([(await sales()).length, told.length], [3, 2]);
+    await say(whole(second));
+    assert.deepEqual([(await sales()).map((s) => s[1]), told.length], [[second.at], 3]);
+  } finally {
+    await locked.close();
+    own.close();
+  }
+});
+
 test('a sale of Marhaba followed by its own page, and one whose room is not open: the site is told of both, and of the way there', async () => {
   const own = openStore(':memory:');
   const from = Date.now() - 20 * 60_000;

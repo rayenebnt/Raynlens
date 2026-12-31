@@ -4,6 +4,9 @@
 // times while it goes on, for their order changes; and now and then its calendar, for the sales to come. Copart, which sells online alone, takes a
 // page for each of the lanes of its sale. The panel turns it on, house by house.
 //
+// Copart adds its sales, puts them on another day and calls them off without a word: its calendar says it to whoever opens it, signed in or not. It is
+// opened once a day, and once more in the last hour before a sale, for the pages of one that is not held any more not to open for nothing.
+//
 // These are the pages the reader would open, with the reader's own accounts, few and far between. Nothing is clicked there. A house that
 // turns a page down is left alone until its next sale; one that asks to sign in is the reader's to answer: they are told, once. A room
 // somebody of the team has open, in whatever browser, is not opened a second time.
@@ -141,22 +144,25 @@ export function openedWith(opened: Opened, page: Page, tab: number, now: number)
   return { ...opened, tabs, tried: { ...opened.tried, [page.sale]: { ...its, [laneOf(page)]: [...(its[laneOf(page)] ?? []), now] } } };
 }
 
-/** When the other pages of Al Qaryah were opened (ms): the list of the cars of each sale, and the calendar; and when a house that is then left
- *  alone (RESTS) last turned a page down. */
+type ByHouse = Partial<Record<LiveHouse, number>>;
+/** When the other pages were opened (ms): the list of the cars of each sale of Al Qaryah's, and the calendar of each house; and when a house that is
+ *  then left alone (RESTS) last turned a page down. */
 export interface Visits {
   lists: Record<string, number[]>;
-  calendar: number | null;
-  refused: Partial<Record<LiveHouse, number>>;
+  calendar: ByHouse;
+  refused: ByHouse;
 }
 export function visitsOf(kept: unknown, now: number): Visits {
-  const { lists, calendar, refused } = (kept ?? {}) as Partial<Omit<Visits, 'refused'>> & { refused?: Visits['refused'] | number | null };
-  const lately = Object.entries(lists ?? {}).filter(([, at]) => Array.isArray(at) && now - (at.at(-1) ?? 0) < 48 * HOUR);
+  const { lists, calendar, refused } = (kept ?? {}) as Partial<Record<keyof Visits, unknown>>;
+  const lately = Object.entries((lists ?? {}) as Visits['lists']).filter(([, at]) => Array.isArray(at) && now - (at.at(-1) ?? 0) < 48 * HOUR);
   // A time alone: as kept when Al Qaryah was the only one.
-  return { lists: Object.fromEntries(lately), calendar: calendar ?? null, refused: typeof refused === 'number' ? { aq: refused } : (refused ?? {}) };
+  const byHouse = (at: unknown): ByHouse => (typeof at === 'number' ? { aq: at } : ((at ?? {}) as ByHouse));
+  return { lists: Object.fromEntries(lately), calendar: byHouse(calendar), refused: byHouse(refused) };
 }
 export function visited(v: Visits, page: Page, now: number): Visits {
   if (page.purpose === 'room') return v;
-  return page.purpose === 'calendar' ? { ...v, calendar: now } : { ...v, lists: { ...v.lists, [page.sale]: [...(v.lists[page.sale] ?? []), now] } };
+  if (page.purpose === 'calendar') return { ...v, calendar: { ...v.calendar, [page.house]: now } };
+  return { ...v, lists: { ...v.lists, [page.sale]: [...(v.lists[page.sale] ?? []), now] } };
 }
 
 /** Where one of its tabs is: at its page, on its way, elsewhere, or turned down by the house. */
@@ -280,9 +286,12 @@ function listAt(s: LiveSaleAhead, opened: readonly number[], now: number, unknow
 /** Without its cars, the site can follow nothing of a sale: the reader is told this long before it. */
 const CARS_MS = 30 * MIN;
 const lacksCars = (s: LiveSaleAhead, now: number): boolean => s.house === 'aq' && !s.cars && now >= s.at - CARS_MS && now < s.at + LATE_MS;
-/** The calendar, when the last sale known is this near; once a day at most. */
+/** Al Qaryah's calendar, when the last sale known is this near; once a day at most. */
 const AHEAD_MS = 48 * HOUR;
 const DAILY_MS = 20 * HOUR;
+/** Copart's, once a day whatever is known; and in the last hour before a sale, unless it was so lately. */
+const LAST_MS = HOUR;
+const LATELY_MS = 3 * HOUR;
 /** These houses, whose sites close their doors to programs, turned one of their pages down: none is opened for this long. */
 export const RESTS: readonly LiveHouse[] = ['aq', 'cp'];
 const REST_MS = 12 * HOUR;
@@ -451,12 +460,21 @@ export function planOf({ now, auto, sales, known, halls, opened, seen, theirs, w
     if (over) (spot === 'away' && t.looked !== null ? plan.leave : plan.close).push(t.tab);
   }
 
-  if (auto.aq && known && !rests('aq') && !reads) {
+  /** Its calendar was not opened for this long. */
+  const unseen = (house: LiveHouse, ms: number) => now - (visits.calendar[house] ?? -Infinity) >= ms;
+  let other: Page | null = null;
+  if (auto.aq && !rests('aq')) {
     const due = mine.find((s) => listOf(s) <= now);
     const last = mine.filter((s) => s.house === 'aq').at(-1);
-    if (due) plan.open.push({ purpose: 'list', house: 'aq', sale: saleKey(due), lane: null });
-    else if ((last?.at ?? 0) - now < AHEAD_MS && now - (visits.calendar ?? -Infinity) >= DAILY_MS) plan.open.push({ purpose: 'calendar', house: 'aq', sale: '', lane: null });
+    if (due) other = { purpose: 'list', house: 'aq', sale: saleKey(due), lane: null };
+    else if ((last?.at ?? 0) - now < AHEAD_MS && unseen('aq', DAILY_MS)) other = { purpose: 'calendar', house: 'aq', sale: '', lane: null };
   }
+  // Not beside a live page of Copart's: the reader may be bidding there.
+  if (!other && auto.cp && !rests('cp') && !theirs.has('cp') && !rooms.some((t) => t.house === 'cp') && !on.some((s) => s.house === 'cp')) {
+    const isNear = mine.some((s) => s.house === 'cp' && s.at > now && s.at - now <= LAST_MS);
+    if (unseen('cp', isNear ? LATELY_MS : DAILY_MS)) other = { purpose: 'calendar', house: 'cp', sale: '', lane: null };
+  }
+  if (other && known && !reads) plan.open.push(other);
 
   const starts = on.some((s) => (halls === null || now - s.at < STARTS_MS) && !going.some((h) => h.sale === saleKey(s)));
   const apart = reads || plan.open.some((p) => p.purpose !== 'room') ? SOON_MS : going.length || tabs.length || plan.open.length || starts ? LOOK_MS : IDLE_MS;

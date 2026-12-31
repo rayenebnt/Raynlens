@@ -143,7 +143,8 @@ export interface HallSales {
   at: string | null;
   /** Its cars on the site whose sale is not over. */
   cars: number;
-  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number; usual?: true; planned?: true }[];
+  /** `yard`: at Copart, the house's number of the place its calendar gives. */
+  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number; usual?: true; planned?: true; yard?: number }[];
 }
 
 export interface FeeTier {

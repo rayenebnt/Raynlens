@@ -11,6 +11,8 @@ export const CP_PAGES = ORIGINS.map((o) => `${o}/*`);
 export const CP_CARS = `${CP_ORIGIN}/salesListResult`;
 /** What its own « Join Auction » opens: the sales under way, for its members. */
 export const CP_JOIN = `${CP_ORIGIN}/auctionDashboard`;
+/** Its calendar of the sales to come, which it shows to everyone (cp-days.ts). */
+export const CP_CALENDAR = `${CP_ORIGIN}/auctionCalendar`;
 /** The page that shows those sales, in a frame of that one: the same address whatever the lanes in it (cp-room.ts). */
 const LIVE = 'https://g2auction.copartmea.com';
 export const isCpLive = (url: string | null | undefined): boolean => !!url && (url === LIVE || url.startsWith(`${LIVE}/`));
@@ -20,6 +22,8 @@ export const CP_FRAME = `iframe[src^="${LIVE}/"]`;
 /** Whether a yard is in the Emirates, by the number its live sales bear: Dubai's and Abu Dhabi's are (470 to 472), Oman's and Bahrain's not
  *  (475, 480). Null for another one. */
 export const isUaeYard = (yard: string): boolean | null => (/^47[0-2]$/.test(yard) ? true : /^4(?:75|80)$/.test(yard) ? false : null);
+/** The cities of the Emirates, in the names of its yards. */
+export const IN_UAE = /dubai|sharjah|sajaa|abu\s*dhabi|kizad|al\s+ain|ajman|umm\s+al|ras\s+al|fujairah/i;
 
 /** The address of a photo at its own photo server, whatever its shape: the extension takes no photo of its pages from anywhere else. */
 export const isCpPhoto = (url: unknown): url is string =>
@@ -41,6 +45,9 @@ export const cpRoom = (yard: string, lane: string | null): string => `${CP_JOIN}
 
 /** It is the page of the sales under way, whichever is picked there. */
 export const isCpJoin = (url: string | null | undefined): boolean => isCpUrl(url) && /^\/(?:[a-z]{2}\/)?auctionDashboard\/?$/i.test(pathOf(url));
+
+/** It is the calendar, in English or Arabic. */
+export const isCpCalendar = (url: string | null | undefined): boolean => isCpUrl(url) && /^\/(?:[a-z]{2}\/)?auctionCalendar\/?$/i.test(pathOf(url));
 
 /** The list of a sale's lots an address opens, by the day of the sale and its yard: 2027-01-18/470 for /saleListResult/470/2027-01-18; null
  *  for any other page. */

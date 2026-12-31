@@ -3,8 +3,9 @@
 
 import type { Result } from '../lib/outcome';
 import type { AdSeen, AdsPage } from './ads';
-import type { AqCalendar, AqRoom } from './aq-days';
+import type { AqRoom } from './aq-days';
 import type { AqSeen } from './aq-read';
+import type { CalendarSent } from './calendars';
 import type { CpSeen } from './cp-read';
 import type { EndSaid, HallBlock } from './hall';
 import type { PlSeen } from './pl-read';
@@ -36,7 +37,7 @@ export interface Block {
  *  countries, Marhaba's sales in Oman, priced in rials. PLC Auction's addresses are given without the chassis number they
  *  may hold (pl.ts plShort). A Copart car's id is cp-<lot>, its bid the best one placed online; `unread`: its cars show there in
  *  another language than English, which Raynlens does not read (cp-read.ts); `total`: how many lots the list of one of its sales counts, which
- *  shows them a page at a time. Al Qaryah's calendar is a 'calendar' (CalendarPage). `site`, on Marhaba's, to the team: what the Raynlens site
+ *  shows them a page at a time. The calendar of Al Qaryah or of Copart is a 'calendar' (CalendarPage). `site`, on Marhaba's, to the team: what the Raynlens site
  *  has of what the page shows. */
 export type PageInfo =
   | { kind: 'lot'; url: string; id: string; bid: number | null; bids: number | null; abroad?: true }
@@ -47,9 +48,9 @@ export type PageInfo =
   | CalendarPage
   | { kind: 'other'; url: string; abroad?: true; unread?: true; site?: MhSite };
 
-/** Al Qaryah's calendar, and what became of it: being read (and sent), on the Raynlens site (`kept`), waiting for the server,
- *  which does not answer (`down`) or no longer takes this version of the extension (`key`), or not a calendar Raynlens knows
- *  how to read. `sales`: how many it announces; `until`: noon of the day of the last one, ms. */
+/** The calendar of Al Qaryah or of Copart, and what became of it: being read (and sent), on the Raynlens site (`kept`), waiting for the
+ *  server, which does not answer (`down`) or no longer takes this version of the extension (`key`), or not a calendar Raynlens knows
+ *  how to read. `sales`: how many it announces; `until`: when the last one is, ms. */
 export interface CalendarPage {
   kind: 'calendar';
   url: string;
@@ -115,9 +116,9 @@ export type Message =
   /** Content script → worker: the live rooms of the sales a list of Al Qaryah's cars is of (aq-days.ts roomsIn), for that server. Its
    *  answer: whether the server heard them. */
   | { type: 'rl:rooms'; rooms: AqRoom[] }
-  /** Content script → worker: the sales Al Qaryah's calendar announces (aq-days.ts), for the Raynlens server. Its answer: what
-   *  became of them, as the page's state says it (CalendarPage). */
-  | { type: 'rl:calendar'; calendar: AqCalendar }
+  /** Content script → worker: the sales the calendar of Al Qaryah or of Copart announces (calendars.ts), for the Raynlens server. Its
+   *  answer: what became of them, as the page's state says it (CalendarPage). */
+  | { type: 'rl:calendar'; calendar: CalendarSent }
   /** Content script → worker: the numbers of the cars and of the sales a page of Marhaba shows, for that server too, which reads that house by
    *  itself. Its answer: what the site has of them (mh.ts), or null when it does not say. */
   | { type: 'rl:marhaba'; cars: number[]; sales: number[] }

@@ -26,7 +26,9 @@ export function noteCpList(list: string, lots: number[]): Promise<void> {
 
 export const { estimated, known } = estimates<CpSeen>({
   store: CP_STORE,
-  with: { house: 'cp' },
+  // The team's, with this browser's clock: it says how long ago a page first showed what it does (cp-read.ts `read`).
+  with: (team) => ({ house: 'cp', ...(team && { now: Date.now() }) }),
+  forAll: ({ read: _, ...seen }) => seen,
   most: CP_MOST,
   nameOf: (c) => cpKey(c.lot),
   lotName: (l) => cpKey(l.id),
@@ -46,6 +48,7 @@ export const { estimated, known } = estimates<CpSeen>({
       vat: most.vat ?? less.vat,
       bid: seen.bid ?? was.bid,
       at: seen.at ?? was.at,
+      read: seen.at ? seen.read : was.read,
       place: most.place ?? less.place,
       run: seen.run ?? was.run,
       lane: seen.lane ?? was.lane,

@@ -426,6 +426,11 @@
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
+.xp-dev__two {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .xp-dev__sec > .btn {
   justify-self: start;
 }

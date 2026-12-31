@@ -32,17 +32,19 @@ const hall = (sale: string, empty: number | null, lane: string | null = null, al
 });
 const room = (sale: string, lane: string | null = null): Page => ({ purpose: 'room', house: houseOf(sale), sale, lane });
 const THERE: Seen = { spot: 'there', front: false };
-const nameOf = (p: Page) => (p.purpose === 'room' ? `${p.sale}${p.lane ? `-${p.lane}` : ''}` : p.purpose === 'list' ? `list ${p.sale}` : p.purpose);
+const nameOf = (p: Page) => (p.purpose === 'room' ? `${p.sale}${p.lane ? `-${p.lane}` : ''}` : p.purpose === 'list' ? `list ${p.sale}` : p.house === 'aq' ? p.purpose : `${p.purpose} ${p.house}`);
 
-/** The calendar was read an hour ago, and no list yet. */
-const VISITS: Visits = { lists: {}, calendar: START - HOUR, refused: {} };
+/** The calendars were read an hour ago, and no list yet. */
+const VISITS: Visits = { lists: {}, calendar: { aq: START - HOUR, cp: START - HOUR }, refused: {} };
+/** Nothing was opened yet, but Copart's calendar. */
+const NEVER: Visits = { ...visitsOf(null, START), calendar: { cp: START } };
 const plan = (over: Partial<Situation> = {}): Plan =>
   planOf({ now: START + 5 * SEC, auto: ALL, sales: [mh()], known: true, halls: [], opened: NOTHING_OPENED, seen: new Map(), theirs: new Set(), within: new Set(), visits: VISITS, ...over });
 
 /** An evening in a browser: at each look the plan is carried out, as opener.ts does. */
 function evening(world: { sales?: LiveSaleAhead[] | ((now: number) => LiveSaleAhead[]); within?: (now: number) => string[]; lanes?: (t: OwnTab, now: number, tabs: OwnTab[]) => string[]; auto?: Auto; halls?: (now: number, tabs: OwnTab[]) => HallAhead<LiveHouse>[] | null; seen?: (t: OwnTab, now: number) => Seen; page?: (t: OwnTab, now: number, tabs: OwnTab[]) => { rooms: Shown[]; theirs: Room[] }; heard?: (t: OwnTab, now: number) => string | null; quiet?: (now: number) => boolean; theirs?: Situation['theirs']; visits?: Visits }) {
   let opened: Opened = NOTHING_OPENED;
-  let visits = world.visits ?? visitsOf(null, START);
+  let visits = world.visits ?? NEVER;
   let last = 0;
   const did: string[] = [];
   const say = (now: number, what: string) => did.push(`${Math.round((now - START) / MIN)} ${what}`);
@@ -404,7 +406,7 @@ test('a house that turns the page down is left alone', () => {
   const q = plan({ sales: [aq()], halls: [hall('aq-20270114', START)], visits });
   assert.deepEqual([q.open, q.warn.map((w) => w.why)], [[], ['refused']]);
   assert.equal(plan({ sales: [aq()], halls: [hall('aq-20270114', START, 'a'), hall('aq-20270114', START, 'b')], visits }).warn.length, 1, 'told for the sale, not for each of its lanes');
-  const before = (refused: Visits['refused']) => plan({ now: START - 30 * MIN, sales: [aq()], visits: { lists: {}, calendar: null, refused } }).open.map(nameOf);
+  const before = (refused: Visits['refused']) => plan({ now: START - 30 * MIN, sales: [aq()], visits: { ...NEVER, refused } }).open.map(nameOf);
   assert.deepEqual([before({}), before({ aq: START - 2 * HOUR }), before({ cp: START - 2 * HOUR })], [['list aq-20270114'], [], ['list aq-20270114']], 'another house has nothing to do with it');
   assert.deepEqual(plan({ sales: [aq()], halls: [hall('aq-20270114', START)], visits, now: START + 11 * HOUR }).open.map(nameOf), ['aq-20270114']);
 });
@@ -426,7 +428,7 @@ test("Al Qaryah's list is opened once in the hour before its sale, and a few tim
   assert.deepEqual(bare, [-1200, -900, -600, -300, -60, -50, -40, -30]);
   // One page at a time: the calendar is still open.
   const calendar = tabFor({ purpose: 'calendar', house: 'aq', sale: '', lane: null }, 7, START - 30 * MIN - 5 * SEC);
-  const at = (opened: Opened) => plan({ now: START - 30 * MIN, sales: [aq()], opened, seen: new Map([[7, THERE]]), visits: { ...VISITS, calendar: calendar.at } }).open.map(nameOf);
+  const at = (opened: Opened) => plan({ now: START - 30 * MIN, sales: [aq()], opened, seen: new Map([[7, THERE]]), visits: { ...VISITS, calendar: { ...VISITS.calendar, aq: calendar.at } } }).open.map(nameOf);
   assert.deepEqual([at(NOTHING_OPENED), at({ ...NOTHING_OPENED, tabs: [calendar] })], [['list aq-20270114'], []]);
   // The number of its room is still missing at the hour.
   assert.deepEqual(opens(aq({ room: undefined }), START, START + 90 * MIN).filter((d) => d.includes('open')).length, 4);
@@ -489,11 +491,51 @@ test("Al Qaryah's calendar is opened when few of its sales are known, once a day
   const world = evening({ sales: [aq({ at: START + 40 * HOUR })] });
   world.until(START - 24 * HOUR, START + 19 * HOUR);
   assert.deepEqual(world.did.map((d) => d.split(' ').slice(1).join(' ')), ['open calendar', 'close calendar', 'open calendar', 'close calendar']);
-  const never = visitsOf(null, START);
-  assert.deepEqual(plan({ sales: [], visits: never }).open.map(nameOf), ['calendar']);
-  assert.deepEqual(plan({ sales: [LATER], visits: never }).open, []);
-  assert.deepEqual(plan({ sales: [], visits: never, auto: { ...ALL, aq: false } }).open, []);
-  assert.deepEqual(plan({ sales: [], visits: never, known: false }).open, [], 'the server did not answer: what it has is not known');
+  assert.deepEqual(plan({ sales: [], visits: NEVER }).open.map(nameOf), ['calendar']);
+  assert.deepEqual(plan({ sales: [LATER], visits: NEVER }).open, []);
+  assert.deepEqual(plan({ sales: [], visits: NEVER, auto: { ...ALL, aq: false } }).open, []);
+  assert.deepEqual(plan({ sales: [], visits: NEVER, known: false }).open, [], 'the server did not answer: what it has is not known');
+});
+
+test("Copart's calendar is opened once a day, whatever is known of its sales, and once more in the last hour before one", () => {
+  const auto = { ...NO_AUTO, cp: true };
+  const opens = (sale: LiveSaleAhead | null, from: number, to: number, visits = visitsOf(null, START)) => {
+    const world = evening({ auto, visits, sales: sale ? [sale] : [], halls: (now) => (now < START ? [] : [hall(CP, null)]) });
+    world.until(from, to);
+    return world.did;
+  };
+  assert.deepEqual(opens(null, START - 48 * HOUR, START), ['-2880 open calendar cp', '-2879 close calendar cp', '-1679 open calendar cp', '-1678 close calendar cp', '-478 open calendar cp', '-477 close calendar cp']);
+  assert.deepEqual(opens(cp({ at: START + 200 * HOUR }), START - HOUR, START), ['-60 open calendar cp', '-59 close calendar cp'], 'a sale is known for the week after');
+  // One put on another day since the morning is not waited for.
+  assert.deepEqual(opens(cp(), START - 8 * HOUR, START + 4 * HOUR), ['-480 open calendar cp', '-479 close calendar cp', '-59 open calendar cp', '-58 close calendar cp']);
+  assert.deepEqual(opens(cp(), START - 40 * MIN, START), ['-40 open calendar cp', '-39 close calendar cp'], 'the browser was closed until then');
+  assert.deepEqual(opens(cp(), START - 3 * HOUR, START).filter((d) => d.includes('open')), ['-180 open calendar cp'], 'read two hours before');
+  const read = { ...visitsOf(null, START), calendar: { cp: START - 5 * HOUR } };
+  const soon = (sales: LiveSaleAhead[]) => plan({ now: START - 30 * MIN, auto: { ...ALL, aq: false }, sales, visits: read }).open.map(nameOf);
+  assert.deepEqual([soon([cp()]), soon([mh(), gc()]), soon([cp({ at: START + 3 * HOUR })])], [['calendar cp'], [], []], 'before a sale of its own');
+});
+
+test("Copart's calendar waits: for its live pages, for its sale, for its site after a refusal, and for another page to close", () => {
+  const visits = visitsOf(null, START);
+  const now = START - 30 * MIN;
+  const opens = (over: Partial<Situation> = {}) => plan({ now, sales: [cp()], visits, auto: { ...ALL, aq: false }, ...over }).open.map(nameOf);
+  assert.deepEqual([opens(), opens({ auto: NO_AUTO }), opens({ auto: { ...ALL, aq: false, cp: false } }), opens({ known: false })], [['calendar cp'], [], [], []]);
+  assert.deepEqual([opens({ theirs: new Set<LiveHouse>(['cp']) }), opens({ theirs: new Set<LiveHouse>(['mh']) })], [[], ['calendar cp']], 'the reader may be bidding there');
+  const own = tabFor(room(CP), 7, now - 30 * MIN);
+  assert.deepEqual(opens({ opened: { ...NOTHING_OPENED, tabs: [own] }, seen: new Map([[7, THERE]]) }), []);
+  assert.deepEqual([opens({ now: START + 30 * MIN }), opens({ now: START + 11 * HOUR })], [[], ['calendar cp']], 'under way, as far as is known');
+  const refused = (ago: number) => opens({ visits: { ...visits, refused: { cp: now - ago } } });
+  assert.deepEqual([refused(11 * HOUR), refused(12 * HOUR)], [[], ['calendar cp']]);
+  // One page at a time: Al Qaryah's list first.
+  assert.deepEqual(opens({ auto: ALL, sales: [aq(), cp()] }), ['list aq-20270114']);
+  const list = tabFor({ purpose: 'list', house: 'aq', sale: 'aq-20270114', lane: null }, 8, now - 5 * SEC);
+  assert.deepEqual(opens({ auto: ALL, sales: [aq(), cp()], opened: { ...NOTHING_OPENED, tabs: [list] }, seen: new Map([[8, THERE]]), visits: { ...visits, lists: { 'aq-20270114': [list.at] } } }), []);
+  // Turned down, it says so of the whole house, whose pages then rest; read or not, it is closed.
+  const world = evening({ auto: { ...NO_AUTO, cp: true }, visits, sales: [cp()], seen: () => ({ spot: 'refused', front: false }), halls: (at) => (at < START ? [] : [hall(CP, START)]) });
+  world.until(now, START + 30 * MIN);
+  assert.deepEqual(short(world.did), ['-30 open calendar cp', '-29 close calendar cp', '0 cp refused']);
+  const kept = { ...visits, calendar: { aq: 5, cp: 6 } };
+  assert.deepEqual(visited(kept, { purpose: 'calendar', house: 'cp', sale: '', lane: null }, 9).calendar, { aq: 5, cp: 9 });
 });
 
 test('a page of Al Qaryah that is never read is closed all the same, and so is one it turns down', () => {
@@ -531,11 +573,12 @@ test('the panel says which room opens next, and which one waits for its sale', (
 
 test('the times of the visits are kept two days', () => {
   const v = visited(visited(visitsOf(null, START), { purpose: 'list', house: 'aq', sale: 'aq-20270114', lane: null }, START), { purpose: 'calendar', house: 'aq', sale: '', lane: null }, START + MIN);
-  assert.deepEqual(v, { lists: { 'aq-20270114': [START] }, calendar: START + MIN, refused: {} });
+  assert.deepEqual(v, { lists: { 'aq-20270114': [START] }, calendar: { aq: START + MIN }, refused: {} });
   assert.equal(visited(v, room('aq-20270114'), START), v);
   assert.deepEqual(visitsOf(v, START + 47 * HOUR), v);
   assert.deepEqual(visitsOf(v, START + 48 * HOUR), { ...v, lists: {} });
-  // Kept by a version for which Al Qaryah alone could turn a page down.
+  // Kept by a version for which Al Qaryah's was the only calendar, and for which it alone could turn a page down.
+  assert.deepEqual([visitsOf({ ...v, calendar: START }, START).calendar, visitsOf({ ...v, calendar: null }, START).calendar], [{ aq: START }, {}]);
   assert.deepEqual([visitsOf({ ...v, refused: START }, START).refused, visitsOf({ ...v, refused: null }, START).refused], [{ aq: START }, {}]);
 });
 

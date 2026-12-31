@@ -17,8 +17,10 @@ import { EXTENSION_SERVER, keyHeaders, type SnapshotLot } from '../lib/snapshot'
 export interface Kind<Seen> {
   /** Where the browser's session keeps them. */
   store: string;
-  /** What the request says besides the cars. */
-  with?: Record<string, string>;
+  /** What the request says besides the cars; `team`: it goes with the team's code (dev.ts). */
+  with?(team: boolean): Record<string, string | number>;
+  /** A car as anybody else's browser sends it: without what serves the Raynlens site alone. */
+  forAll?(seen: Seen): Seen;
   /** The most cars asked for at once: those of a page. */
   most: number;
   /** A car's name in the store. */
@@ -127,7 +129,8 @@ export function estimates<Seen>(kind: Kind<Seen>) {
     const old = await readStore();
     const kept = old.who === who ? old.cars : {};
     const now = Date.now();
-    const all = cars.slice(0, kind.most).map((read) => {
+    const all = cars.slice(0, kind.most).map((given) => {
+      const read = (!code && kind.forAll?.(given)) || given;
       const name = kind.nameOf(read);
       const had = kept[name] as Kept | undefined;
       const seen = had ? kind.whole(read, JSON.parse(had.facts) as Seen, now) : read;
@@ -139,7 +142,7 @@ export function estimates<Seen>(kind: Kind<Seen>) {
     let out: Exclude<Out, 'old'> | null = null;
     for (let i = 0; i < due.length; i += AT_ONCE) {
       const some = due.slice(i, i + AT_ONCE);
-      const answer = await ask({ ...kind.with, cars: some.map((c) => c.seen) }, { ...headers, ...devHeaders(code) });
+      const answer = await ask({ ...kind.with?.(!!code), cars: some.map((c) => c.seen) }, { ...headers, ...devHeaders(code) });
       // No answer: what was known of these cars, if anything, holds a while.
       if (typeof answer === 'string') {
         out = answer;

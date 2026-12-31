@@ -10,6 +10,9 @@
  * Its live sales go on several lanes at once. The page of one names it, and lists every car still to come on it, but gives no date: the
  * sale of the cars read there is the one under way (cpLiveAt). Where each lane stands is followed as a hall's is (../../server/src/halls.ts).
  *
+ * It adds, moves and calls off its sales without a word: its calendar has those to come, which the extension reads too (CpCalendar), and the
+ * cars of a sale it moved are found in another one (cpNotHeld).
+ *
  * Facts of the cars only (sent.ts): never a chassis number, nor anything of the visitor's account.
  */
 import { laneIn } from '../../prototype/src/lib/block.ts';
@@ -71,16 +74,27 @@ export interface CpMove {
   from: string;
   at: string;
 }
+/** The same as a page shows it, and since when that page has said its sale (UTC): one left open says what was true then. Those of an older
+ *  extension do not say it. */
+export type CpRead = CpCar & { readAt?: string };
 /** The same as the extension sends it. `live`: read on the page of its live sale, which gives no date (`at` is null). */
-export type CpSent = CpCar & { live?: true };
+export type CpSent = CpRead & { live?: true };
 
 /** A sale further away than this, or over for longer, was misread. */
 const SOON_MS = 90 * 86_400_000;
 const AGO_MS = 2 * 86_400_000;
+/** A page is not told to be open for longer than this. */
+const OPEN_MS = 30 * 86_400_000;
 
 const saleAt = (v: unknown, now: number): string | null => {
   const at = typeof v === 'string' ? Date.parse(v) : NaN;
   return at > now - AGO_MS && at < now + SOON_MS ? new Date(at).toISOString() : null;
+};
+/** UTC: when a page showed what it is sent with, by the hours of its browser, whose clock may be wrong: of that reading (`read`), and as it
+ *  was sent (`sent`), ms. Undefined when they are not said. */
+const readAtOf = (read: unknown, sent: unknown, now: number): string | undefined => {
+  const age = typeof read === 'number' && typeof sent === 'number' ? sent - read : NaN;
+  return Number.isNaN(age) ? undefined : new Date(now - Math.min(Math.max(age, 0), OPEN_MS)).toISOString();
 };
 
 /** "Front End Damage": its lists say "damage" after each, its cars' pages do not. */
@@ -115,8 +129,9 @@ export function cpNameOf(c: Pick<CpCar, 'make' | 'model'>): { make: string; mode
   return { make, model: again ? model.slice(make.length + 1) : model };
 }
 
-/** One car the extension sent; null when it is not one, or not of the Emirates: its category says so. */
-export function cpCarOf(v: unknown, now: number): CpSent | null {
+/** One car the extension sent; null when it is not one, or not of the Emirates: its category says so. `sent`: the hour of its browser as it
+ *  sent it, ms. */
+export function cpCarOf(v: unknown, now: number, sent?: unknown): CpSent | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Record<string, unknown>;
   const lot = whole(o.lot, 1_000, 999_999_999);
@@ -124,6 +139,8 @@ export function cpCarOf(v: unknown, now: number): CpSent | null {
   const named = name ? nameOf(name) : null;
   const category = o.category === 'M' || o.category === 'Q' ? o.category : null;
   if (lot === null || !named || !category) return null;
+  const at = o.live === true ? null : saleAt(o.at, now);
+  const readAt = at ? readAtOf(o.read, sent, now) : undefined;
   return {
     lot,
     ...named,
@@ -138,25 +155,26 @@ export function cpCarOf(v: unknown, now: number): CpSent | null {
     state: wordsOf(o.state, 40),
     vat: typeof o.vat === 'boolean' ? o.vat : null,
     bid: whole(o.bid, 0, 5_000_000),
-    at: o.live === true ? null : saleAt(o.at, now),
+    at,
     place: words(o.place, 60),
     run: whole(o.run, 1, 5_000),
     lane: laneIn(words(o.lane, 12)),
     photos: whole(o.photos, 0, 500) ?? 0,
     delivered: o.delivered === true,
     page: o.page === true,
+    ...(readAt && { readAt }),
     ...(o.live === true ? { live: true as const } : {}),
   };
 }
 
-/** The cars of a request: null when it is not one ({ house: 'cp', cars: […] }, CP_MAX_CARS at most). What is no car of the
+/** The cars of a request: null when it is not one ({ house: 'cp', now, cars: […] }, CP_MAX_CARS at most). What is no car of the
  *  Emirates is left out. */
 export function cpCarsOf(data: unknown, now = Date.now()): CpSent[] | null {
-  const cars = (data as { cars?: unknown } | null)?.cars;
+  const { cars, now: sent } = (data ?? {}) as { cars?: unknown; now?: unknown };
   if (!Array.isArray(cars) || !cars.length || cars.length > CP_MAX_CARS) return null;
   const seen = new Map<number, CpSent>();
   for (const v of cars) {
-    const car = cpCarOf(v, now);
+    const car = cpCarOf(v, now, sent);
     if (car) seen.set(car.lot, car);
   }
   return [...seen.values()];
@@ -201,7 +219,7 @@ const SAME_SALE_MS = 3 * 86_400_000;
  * A car read on the page of a live sale, as one read elsewhere: with the start of the sale under way (`live`, UTC: cpLiveAt), unless the
  * site has the car in one lately begun or to come (`known`, UTC): it is then in that one still.
  */
-export function cpDated({ live: read, ...car }: CpSent, live: string, known: string | null, now: number): CpCar {
+export function cpDated({ live: read, ...car }: CpSent, live: string, known: string | null, now: number): CpRead {
   return !read || (known !== null && Date.parse(known) > now - SAME_SALE_MS) ? car : { ...car, at: live };
 }
 /** The earlier sales of a car kept, and its moves from one to another, at most. */
@@ -242,16 +260,104 @@ export function cpSeenAgain(was: CpCar, seen: CpCar, now: string): CpCar {
   };
 }
 
+/** What a page that has been open since before the car was last read (`was`) says of it: nothing of its sale, which may have changed since;
+ *  nor, when that is of another day, of its bid and its place in the order. */
+export function cpOlder(was: CpCar, seen: CpCar): CpCar {
+  if (!seen.at || !was.at || seen.at === was.at) return seen;
+  return { ...seen, at: null, ...(cpSaleId(seen.at) !== cpSaleId(was.at) && { bid: null, run: null, lane: null }) };
+}
+
+/** A sale its calendar announces in the Emirates: when it starts (UTC), where, as Copart names it ("DUBAI INDUSTRIAL CITY - Dubai"), and the
+ *  number it gives that yard, which its live page goes by; null when it is not known. */
+export interface CpDay {
+  at: string;
+  place: string;
+  yard: number | null;
+}
+/**
+ * Its calendar, as a page open at someone of the team showed it (`readAt`, UTC). From `from` to `to` (UTC) it had all its sales to come;
+ * null for a page that may not have shown them all. `unsure`: when those start whose place Raynlens does not know, in the Emirates or not.
+ */
+export interface CpCalendar {
+  readAt: string;
+  from: string | null;
+  to: string | null;
+  sales: CpDay[];
+  unsure: string[];
+}
+/** Of its calendar, at most. */
+const DAYS_MOST = 100;
+/** Its sales start on a quarter of an hour, between these hours of the day in the Emirates: any other was misread. */
+const FIRST_HOUR = 7;
+const LAST_HOUR = 22;
+const isItsHour = (at: string): boolean => {
+  const hour = (new Date(at).getUTCHours() + 4) % 24;
+  return Date.parse(at) % (15 * 60_000) === 0 && hour >= FIRST_HOUR && hour <= LAST_HOUR;
+};
+
+/** The calendar a request holds ({ house: 'cp', now, read, from, to, sales, unsure }), checked: null when it is not one, or announces no sale in
+ *  the Emirates, where it holds some every week. */
+export function cpCalendarOf(data: unknown, now = Date.now()): CpCalendar | null {
+  const o = (data ?? {}) as Record<string, unknown>;
+  const readAt = readAtOf(o.read, o.now, now);
+  const [given, unsure] = [o.sales, o.unsure ?? []];
+  if (o.house !== 'cp' || !readAt || !Array.isArray(given) || !Array.isArray(unsure) || given.length + unsure.length > DAYS_MOST) return null;
+  const sales = new Map<string, CpDay>();
+  for (const s of given as (Record<string, unknown> | null)[]) {
+    const at = saleAt(s?.at, now);
+    // Over, or too far ahead.
+    if (!at) continue;
+    const place = words(s!.place, 60);
+    if (!isItsHour(at) || !place) return null;
+    const yard = whole(s!.yard, 1, 99_999);
+    // Two that start together are one here (cpSaleId), at its main yard: the first of its numbers.
+    const beside = sales.get(at);
+    if (!beside || (yard ?? Infinity) < (beside.yard ?? Infinity)) sales.set(at, { at, place, yard });
+  }
+  if (!sales.size) return null;
+  const [from, to] = [o.from, o.to].map((v) => (typeof v === 'string' ? Date.parse(v) : NaN)) as [number, number];
+  const isWhole = from < to && from <= now && to > now;
+  return {
+    readAt,
+    from: isWhole ? new Date(from).toISOString() : null,
+    to: isWhole ? new Date(Math.min(to, now + SOON_MS)).toISOString() : null,
+    sales: [...sales.values()].sort((a, b) => a.at.localeCompare(b.at)),
+    unsure: unsure.flatMap((v) => saleAt(v, now) ?? []),
+  };
+}
+
+/** What is kept of its calendar (store.ts cpDays): the sales it announced, each with when it was last seen there, and when it was last seen to
+ *  have it no more (UTC). Those known by their cars alone are there once it did not have them (`seenAt` and `place` are null). */
+export interface CpKnownDay extends Pick<CpDay, 'at' | 'yard'> {
+  place: string | null;
+  seenAt: string | null;
+  offAt: string | null;
+}
+/** What it last said of the sale of that day (cpSaleId): whether it has one, and when that was read; null when it never said. */
+export function cpSaid(sale: number, days: Iterable<CpKnownDay>): { is: boolean; on: string } | null {
+  let said: { is: boolean; on: string } | null = null;
+  for (const { at, seenAt, offAt } of days) {
+    if (cpSaleId(at) !== sale) continue;
+    for (const [is, on] of [[true, seenAt], [false, offAt]] as const) if (on && on > (said?.on ?? '')) said = { is, on };
+  }
+  return said;
+}
+
 /** Copart moved a whole sale, or called it off, when at least this many of its cars were put in others, and this share of those known. */
 const OFF_LEAST = 5;
 const OFF_SHARE = 0.75;
 /**
- * The sales that were not held (cpSaleId), by all the cars kept: Copart says nothing when it puts a sale on another day, but gives nearly all
- * its cars that day. Once a sale is held, those that did not sell come back in the next ones, never so many. `held`: somebody followed that
- * sale live. One of its cars read on its live page, or in it since most of them left and before its hour, says that it stands. `datedAt`:
- * when a car's sale was last read (UTC).
+ * The sales that were not held (cpSaleId): by its calendar (`days`), once it no longer has one that was to come; and by all the cars kept:
+ * Copart says nothing when it puts a sale on another day, but gives nearly all its cars that day. Once a sale is held, those that did not
+ * sell come back in the next ones, never so many. `held`: somebody followed that sale live. One of its cars read on its live page says that
+ * it stands; so does what was read of it since and before its hour, its calendar with it or a car in it. `datedAt`: when a car's sale was
+ * last read (UTC).
  */
-export function cpNotHeld(cars: (Pick<CpCar, 'at' | 'lane' | 'moved'> & { datedAt: string })[], held: (sale: number) => boolean): Set<number> {
+export function cpNotHeld(
+  cars: (Pick<CpCar, 'at' | 'lane' | 'moved'> & { datedAt: string })[],
+  held: (sale: number) => boolean,
+  days: readonly CpKnownDay[] = [],
+): Set<number> {
   const sales = new Map<number, { left: string[]; stay: { at: string; lane: string | null; datedAt: string }[] }>();
   const of = (sale: number) => sales.get(sale) ?? sales.set(sale, { left: [], stay: [] }).get(sale)!;
   for (const { at, lane, moved, datedAt } of cars) {
@@ -259,10 +365,14 @@ export function cpNotHeld(cars: (Pick<CpCar, 'at' | 'lane' | 'moved'> & { datedA
     if (is) of(is).stay.push({ at, lane, datedAt });
     for (const [sale, on] of new Map(moved?.map((m) => [cpSaleId(m.from), m.at]))) if (sale !== is) of(sale).left.push(on);
   }
+  for (const { at } of days) of(cpSaleId(at));
   const off = [...sales].filter(([sale, { left, stay }]) => {
-    if (left.length < OFF_LEAST || left.length < (left.length + stay.length) * OFF_SHARE || held(sale)) return false;
-    const most = left.sort()[left.length >> 1]!;
-    return !stay.some((c) => c.lane || (c.datedAt > most && c.datedAt < c.at));
+    if (held(sale) || stay.some((c) => c.lane)) return false;
+    const said = cpSaid(sale, days);
+    const moved = left.length >= OFF_LEAST && left.length >= (left.length + stay.length) * OFF_SHARE ? left.sort()[left.length >> 1]! : '';
+    // Since when it is known not to be held.
+    const since = said && !said.is && said.on > moved ? said.on : moved;
+    return since !== '' && !(said?.is && said.on > since) && !stay.some((c) => c.datedAt > since && c.datedAt < c.at);
   });
   return new Set(off.map(([sale]) => sale));
 }

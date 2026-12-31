@@ -12,6 +12,8 @@ export const EN_RM = {
   'h.sajaa': 'Al Sajaa (Sharjah)',
   'h.ind2': 'Industrial Area 2 (Sharjah)',
   'h.haraj': 'Souq Al Haraj (Sharjah)',
+  'h.dic': 'Dubai Industrial City',
+  'h.courts': 'Banks and courts',
   // the notification: its title as the sale starts, or once it is under way (short: a browser cuts it at about 40 letters)
   'rm.starts': '{house}: the sale is starting',
   'rm.on': '{house}: sale under way',

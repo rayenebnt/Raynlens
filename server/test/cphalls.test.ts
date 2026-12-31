@@ -2,7 +2,7 @@
 // lane stands, whose turn is over, and when a lane and its sale are (src/halls.ts, ../../collector/src/copart.ts).
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cpCarOf, cpLiveAt, cpSaleId, type CpSent } from '../../collector/src/copart.ts';
+import { cpCalendarOf, cpCarOf, cpLiveAt, cpSaleId, type CpSent } from '../../collector/src/copart.ts';
 import { openStore, type Store } from '../../collector/src/store.ts';
 import { carOf } from '../../prototype/src/lib/car.ts';
 import { placeOf, resultNow, runAhead, saleLanes, takeHalls } from '../../prototype/src/lib/hall-now.ts';
@@ -97,6 +97,96 @@ test('the cars of a live page join its sale with their lane; not those the site 
     // Of a visitor's page, nothing is kept.
     feed.estimateCp([live(70_000_003, 10, 'd')]);
     assert.equal(feed.lot('cp-70000003'), undefined);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('the calendar of Copart: the sales it adds and takes off, told to every page at once; the cars of one it has are dated by it', () => {
+  const { store, clock, make } = site(() => {}, START - 48 * 60 * MIN);
+  const { feed, halls } = make();
+  const [WED, LATER] = ['2027-01-20T10:15:00.000Z', '2027-01-25T13:00:00.000Z'];
+  const DIC = { place: 'DUBAI INDUSTRIAL CITY - Dubai', yard: 470 };
+  const COURTS = { place: 'Bank Repo Court Vehicles', yard: 472 };
+  const read = (...sales: { at: string; place: string; yard: number }[]) =>
+    feed.announceCp(cpCalendarOf({ house: 'cp', now: clock.at, read: clock.at, from: iso(START - 7 * 24 * 60 * MIN), to: iso(START + 21 * 24 * 60 * MIN), sales }, clock.at)!);
+  const sales = () => feed.hallSales().map((s) => [s.id, s.at, s.branch, s.cars, s.yard]);
+  const shown = () => feed.snapshot().copart?.sales.map((s) => [s.id, s.branch, s.shown]);
+  const heard: Change[] = [];
+  feed.subscribe((e) => heard.push(e.change));
+  const told = () => heard.splice(0).map((c) => (c.type === 'lots' ? [c.lots.length, c.drop.length] : c.type));
+  try {
+    feed.estimateCp([sent(70_000_100, null), sent(70_000_101, null)], true);
+    assert.deepEqual([sales(), told()], [[[SALE, iso(START), null, 2, undefined]], [[2, 0]]]);
+    read({ at: iso(START), ...DIC }, { at: WED, ...COURTS });
+    assert.deepEqual(sales(), [[SALE, iso(START), DIC.place, 2, 470], [202701200, WED, COURTS.place, 0, 472]]);
+    assert.deepEqual([shown(), told()], [[[SALE, DIC.place, 2], [202701200, COURTS.place, 0]], ['reload']]);
+    clock.at += MIN;
+    read({ at: iso(START), ...DIC }, { at: WED, ...COURTS });
+    feed.refresh();
+    assert.deepEqual(told(), [], 'the same calendar changes nothing');
+    // The first one is put on another day, at another hour: its cars leave with it, until a page says where they went.
+    clock.at += MIN;
+    read({ at: WED, ...COURTS }, { at: LATER, ...DIC });
+    assert.deepEqual([sales(), told()], [[[202701200, WED, COURTS.place, 0, 472], [202701250, LATER, DIC.place, 0, 470]], ['reload']]);
+    assert.deepEqual([feed.lot('cp-70000100'), feed.lot('cp-70000101')], [undefined, undefined]);
+    clock.at += MIN;
+    const [one] = feed.estimateCp([sent(70_000_100, null, { at: LATER })], true);
+    assert.deepEqual([one!.sale!.at, sales().at(-1), told()], [LATER, [202701250, LATER, DIC.place, 1, 470], [[1, 0]]]);
+    // A quarter past two there on a Wednesday: no usual hour, but its calendar says it. A car of its live page is of that sale.
+    clock.at = Date.parse(WED) + 32 * MIN;
+    feed.estimateCp([live(70_000_201, 1, 'a')], true);
+    assert.deepEqual([feed.lot('cp-70000201')?.sale?.at, sales()[0]], [WED, [202701200, WED, COURTS.place, 1, 472]]);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a sale its calendar announces, none of whose cars the site has: somebody is awaited there from its hour on, and its live page says them', () => {
+  const { store, clock, make } = site(() => {}, START - 3 * 60 * MIN);
+  const { feed, halls } = make();
+  const place = 'Bank Repo Court Vehicles';
+  const ahead = () => halls.ahead().map((h) => [h.house, h.sale, h.lane, h.branch, h.empty, h.left.length]);
+  try {
+    feed.announceCp(cpCalendarOf({ house: 'cp', now: 0, read: 0, sales: [{ at: iso(START), place, yard: 472 }] }, clock.at)!);
+    clock.at = START - 1;
+    assert.deepEqual(ahead(), []);
+    clock.at = START + 3 * MIN;
+    assert.deepEqual([ahead(), halls.lanesKnown(SALE)], [[['cp', SALE, null, place, iso(START), 0]], null]);
+    // Its first lane's page is open: the cars it shows are of that sale.
+    feed.estimateCp(A.map((run) => live(lotAt(run), run, 'a')), true);
+    halls.report('cp', [on('a', 1)], 'one');
+    assert.deepEqual([ahead().map(([, sale, lane, , empty, left]) => [sale, lane, empty, left]), halls.lanesKnown(SALE)], [[[SALE, 'a', null, 7]], { lanes: ['a'], more: false }]);
+    // It lasts five hours at most, as far as anybody knows.
+    clock.at = START + 5 * 60 * MIN;
+    assert.deepEqual(ahead(), []);
+  } finally {
+    halls.stop();
+    store.close();
+  }
+});
+
+test('a sale its calendar announces whose cars are all found in another one: every page reads the sales again', () => {
+  const { store, clock, make } = site(() => {}, START - 12 * 60 * MIN);
+  const { feed, halls } = make();
+  const LATER = '2027-01-25T13:00:00.000Z';
+  const lots = Array.from({ length: 8 }, (_, i) => 70_000_100 + i);
+  const place = 'DUBAI INDUSTRIAL CITY - Dubai';
+  const heard: Change[] = [];
+  feed.subscribe((e) => heard.push(e.change));
+  try {
+    feed.estimateCp(lots.map((lot) => sent(lot, null)), true);
+    feed.announceCp(cpCalendarOf({ house: 'cp', now: 0, read: 0, sales: [{ at: iso(START), place }] }, clock.at)!);
+    heard.length = 0;
+    clock.at += MIN;
+    feed.estimateCp(lots.map((lot) => sent(lot, null, { at: LATER })), true);
+    assert.deepEqual([heard.map((c) => c.type), feed.hallSales().map((s) => [s.id, s.branch])], [['reload'], [[202701250, null]]]);
+    // Its calendar read since still has it: it stands, without a car.
+    clock.at += MIN;
+    feed.announceCp(cpCalendarOf({ house: 'cp', now: 0, read: 0, sales: [{ at: iso(START), place }] }, clock.at)!);
+    assert.deepEqual([heard.map((c) => c.type), feed.hallSales().map((s) => [s.id, s.cars])], [['reload', 'reload'], [[SALE, 0], [202701250, 8]]]);
   } finally {
     halls.stop();
     store.close();

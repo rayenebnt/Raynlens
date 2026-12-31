@@ -16,12 +16,14 @@
 // it shows to who has an account there, the same but the photo, the cars by their places in the sale. On Marhaba's lists of cars and on the
 // pages of its sales, those that show everyone the same, it is told the numbers of the cars and of the sales they show: it reads that
 // house by itself, says which of them the site has, and reads at once those that are new (mh.ts); not on the page of one car, nor on
-// what is the reader's own there. On Al Qaryah's calendar, it is sent the sales it announces, their day and their yard, for its site to
-// show them before it has any of their cars, and on its lists of cars the number of each sale's live room, with its day (aq-days.ts). On
-// dubizzle and YallaMotor, it is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with
-// them; once the reader asks for those missing in one click, the pages open one after the other in tabs of their own (gatherer.ts).
-// And once they ask for it, the live rooms of Marhaba, Al Qaryah and Gulf Cars Auction, and the pages of Copart's live sales, one for each lane,
-// open by themselves as their sales start (opener.ts).
+// what is the reader's own there. On the calendars of Al Qaryah and Copart, it is sent the sales they announce, their day, their hour and their
+// yard, for its site to show them before it has any of their cars (calendars.ts), and on Al Qaryah's lists of cars the number of each sale's live
+// room, with its day (aq-days.ts). Copart puts its sales on other days: since when a page has shown its calendar, or a car in its sale, goes
+// with them, for one left open since before to change nothing (look.ts). On dubizzle and YallaMotor, it is sent what the ads of the open page
+// say of their cars (ads.ts), to compare the auctions' cars with them; once the reader asks for those missing in one click, the pages open
+// one after the other in tabs of their own (gatherer.ts). And once they ask for it, the live rooms of Marhaba, Al Qaryah and Gulf Cars Auction,
+// and the pages of Copart's live sales, one for each lane, open by themselves as their sales start, and now and then the calendars of Al Qaryah
+// and Copart, and Al Qaryah's list of cars (opener.ts).
 //
 // Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor the cars they follow, nor anything
 // a site's page says of them.
@@ -38,7 +40,8 @@ import * as aqStore from './aq-store';
 import * as plStore from './pl-store';
 import * as cpStore from './cp-store';
 import { sendPhotos } from './photos';
-import type { AqCalendar, AqRoom } from './aq-days';
+import type { AqRoom } from './aq-days';
+import type { CalendarSent } from './calendars';
 import type { EndSaid, HallBlock } from './hall';
 import type { Estimated } from './estimates';
 import { liteOf, liteOfLots, markOn, noLots, type Lite } from './lite';
@@ -187,8 +190,8 @@ async function tellEnd(page: string, room: string | undefined, ended: EndSaid): 
   return !!said?.taken;
 }
 
-/** Gives the server the sales Al Qaryah's calendar announces; says what became of them. */
-async function tellCalendar(calendar: AqCalendar): Promise<CalendarPage['state']> {
+/** Gives the server the sales the calendar of Al Qaryah or of Copart announces; says what became of them. */
+async function tellCalendar(calendar: CalendarSent): Promise<CalendarPage['state']> {
   const res = await feed('api/sales', calendar);
   if (res?.ok) void remind();
   return res?.ok ? 'kept' : res?.status === 401 ? 'key' : res?.status === 400 ? 'unread' : 'down';

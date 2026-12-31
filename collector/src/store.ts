@@ -3,7 +3,7 @@ import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { aqOnBlock, aqSameCar, aqSeenAgain, type AqCalendar, type AqCar, type AqDay } from './alqaryah.ts';
-import { cpSeenAgain, type CpCar } from './copart.ts';
+import { cpOlder, cpSaleId, cpSeenAgain, type CpCalendar, type CpCar, type CpKnownDay, type CpRead } from './copart.ts';
 import type { GcCar, GcSale } from './gulf.ts';
 import { plBidRead, plId, plSeenAgain, type PlCar } from './plc.ts';
 import { sighted, soldOnSite, type ResaleListing } from './resale.ts';
@@ -319,6 +319,14 @@ CREATE TABLE IF NOT EXISTS cp_cars (
   page_at TEXT                          -- the last time its own page was read
 );
 CREATE INDEX IF NOT EXISTS cp_cars_sale ON cp_cars(sale_at);
+-- The sales in the Emirates its calendar announces (CpKnownDay), as the extension last read it; and those of its cars it did not have.
+CREATE TABLE IF NOT EXISTS cp_days (
+  at TEXT PRIMARY KEY,                  -- UTC: when it starts
+  place TEXT,
+  yard INTEGER,                         -- the house's number of that place
+  seen_at TEXT,                         -- UTC: when the calendar was last seen to have it; null: never
+  off_at TEXT                           -- UTC: when it was last seen not to have it any more; null: not since
+);
 -- Gulf Cars Auction (gulf.ts): the sales its calendar announces.
 CREATE TABLE IF NOT EXISTS gc_sales (
   id INTEGER PRIMARY KEY,               -- the house's number of it
@@ -532,6 +540,11 @@ const GC_BEFORE = 8;
  *  taken as having had its turn. */
 const GC_EARLY = 10;
 const GC_READ = 'gc.read';
+/** When Copart's calendar was last read whole, and how close to its hour it was seen to have a sale: at first, a day. */
+const CP_CALENDAR = 'cp.calendar';
+const CP_NEAR_MS = 86_400_000;
+/** What it said of a sale is kept as long as the site shows its cars, and more. */
+const CP_DAYS_MS = 40 * 86_400_000;
 /** When all the cars it offers were last read. */
 const GC_OFFERED = 'gc.offered';
 
@@ -968,6 +981,11 @@ export function openStore(path: string) {
         changed_at = excluded.changed_at, bid_at = excluded.bid_at, page_at = excluded.page_at, dated_at = excluded.dated_at`),
     cpShown: db.prepare('SELECT car, bid_at, page_at, COALESCE(dated_at, seen_at) AS dated_at FROM cp_cars WHERE sale_at >= ? ORDER BY sale_at, lot'),
     lastCpSeen: db.prepare('SELECT max(seen_at) AS at FROM cp_cars'),
+    cpDays: db.prepare('SELECT at, place, yard, seen_at AS seenAt, off_at AS offAt FROM cp_days WHERE at >= ? ORDER BY at'),
+    saveCpDay: db.prepare('INSERT OR REPLACE INTO cp_days (at, place, yard, seen_at, off_at) VALUES (?, ?, ?, ?, ?)'),
+    dropCpDay: db.prepare('DELETE FROM cp_days WHERE at = ?'),
+    dropCpDays: db.prepare('DELETE FROM cp_days WHERE at < ?'),
+    cpSaleHours: db.prepare('SELECT DISTINCT sale_at AS at FROM cp_cars WHERE sale_at >= ? AND sale_at < ?'),
     gcSales: db.prepare(`SELECT id, starts_at AS startsAt, branch, total, off_at AS offAt, read_at AS readAt,
         off_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gc_cars c WHERE c.sale = s.id AND c.gone_at IS NOT NULL AND c.withdrawn != 1) AS off
       FROM gc_sales s ORDER BY starts_at, id`),
@@ -1057,13 +1075,17 @@ export function openStore(path: string) {
     return { id, row, car: was ? plSeenAgain(was, now, at) : now, bidAt: read ? at : (row?.bid_at ?? null) };
   };
 
-  /** The same for one of Copart, and when its sale was last read. */
-  const cpWith = (seen: CpCar, at: string) => {
-    const row = q.getCpCar.get(seen.lot) as
+  /** The same for one of Copart, and when its sale was last read: what a page left open says of it was true as it opened (`readAt`). */
+  const cpWith = ({ readAt, ...shown }: CpRead, at: string) => {
+    const row = q.getCpCar.get(shown.lot) as
       | { car: string; first_seen_at: string; changed_at: string; bid_at: string | null; page_at: string | null; dated_at: string }
       | undefined;
-    const car = row ? cpSeenAgain(JSON.parse(row.car) as CpCar, seen, at) : seen;
-    return { row, car, bidAt: car.bid === null ? null : seen.bid === car.bid ? at : (row?.bid_at ?? null), datedAt: row && !seen.at ? row.dated_at : at };
+    const was = row ? (JSON.parse(row.car) as CpCar) : null;
+    const on = readAt ?? at;
+    const seen = was && on < row!.dated_at ? cpOlder(was, shown) : shown;
+    const car = was ? cpSeenAgain(was, seen, on) : seen;
+    const bidAt = car.bid === null ? null : seen.bid === car.bid ? at : (row?.bid_at ?? null);
+    return { row, car, bidAt, datedAt: row && (!seen.at || on < row.dated_at) ? row.dated_at : on };
   };
 
   return {
@@ -2079,7 +2101,7 @@ export function openStore(path: string) {
 
     /** Keeps the cars of Copart the extension read on a page, each with what was known of it (copart.ts cpSeenAgain): its number
      *  there names one car for good. Gives them back as they stand now. */
-    keepCpCars(cars: CpCar[], at: string): CpKept[] {
+    keepCpCars(cars: CpRead[], at: string): CpKept[] {
       const now = Date.parse(at);
       return tx(() =>
         cars.map((seen): CpKept => {
@@ -2094,7 +2116,7 @@ export function openStore(path: string) {
     },
 
     /** These cars as they would stand, each with what is known of it: nothing is kept. */
-    knownCpCars(cars: CpCar[], at: string): CpKept[] {
+    knownCpCars(cars: CpRead[], at: string): CpKept[] {
       return cars.map((seen) => {
         const { row, car, bidAt, datedAt } = cpWith(seen, at);
         return { ...car, bidAt, pageAt: seen.page ? at : (row?.page_at ?? null), datedAt };
@@ -2114,6 +2136,41 @@ export function openStore(path: string) {
     /** When a car of Copart was last read. */
     lastCpSeenAt(): string | null {
       return (q.lastCpSeen.get() as { at: string | null }).at;
+    },
+
+    /**
+     * Keeps the sales its calendar announces. A sale to come that a page showing whole days does not have, be it known by its cars alone, is
+     * called off (copart.ts cpNotHeld); but one so close that the calendar may have dropped it already, as nobody knows how long before their
+     * hour it does: a day, until it is seen to have one closer than that. A page read before the last one says nothing.
+     */
+    keepCpDays({ readAt, from, to, sales, unsure }: CpCalendar): void {
+      tx(() => {
+        const last = JSON.parse((q.getMeta.get(CP_CALENDAR) as { value: string } | undefined)?.value ?? 'null') as { at: string; near: number } | null;
+        if (last && readAt < last.at) return;
+        const read = Date.parse(readAt);
+        const known = new Map((q.cpDays.all('') as unknown as CpKnownDay[]).map((d) => [d.at, d]));
+        for (const { at, place, yard } of sales) {
+          const seen = known.get(at)?.seenAt;
+          q.saveCpDay.run(at, place, yard, seen && seen > readAt ? seen : readAt, null);
+        }
+        q.dropCpDays.run(new Date(read - CP_DAYS_MS).toISOString());
+        if (!from || !to) return;
+        const near = Math.min(last?.near ?? CP_NEAR_MS, ...sales.map((s) => Date.parse(s.at) - read).filter((ms) => ms > 0));
+        q.setMeta.run(CP_CALENDAR, JSON.stringify({ at: readAt, near }));
+        const [given, days, asked] = [new Set(sales.map((s) => s.at)), new Set(sales.map((s) => cpSaleId(s.at))), new Set(unsure.map(cpSaleId))];
+        for (const at of new Set([...known.keys(), ...(q.cpSaleHours.all(from, to) as { at: string }[]).map((r) => r.at)])) {
+          if (at <= readAt || at < from || at >= to || given.has(at)) continue;
+          const was = known.get(at);
+          // Its day has one still, at another hour.
+          if (days.has(cpSaleId(at))) q.dropCpDay.run(at);
+          else if (Date.parse(at) - read >= near && !asked.has(cpSaleId(at))) q.saveCpDay.run(at, was?.place ?? null, was?.yard ?? null, was?.seenAt ?? null, readAt);
+        }
+      });
+    },
+
+    /** What its calendar said of the sales that start at this moment or later. */
+    cpDays(from: string): CpKnownDay[] {
+      return (q.cpDays.all(from) as unknown as CpKnownDay[]).map((d) => ({ ...d }));
     },
 
     // ---------------------------------------------------------------- Gulf Cars Auction

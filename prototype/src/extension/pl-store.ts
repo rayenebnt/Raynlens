@@ -15,7 +15,7 @@ const bidOf = (seen: PlSeen, was: PlSeen, now: number) => {
 
 export const { estimated, known } = estimates<PlSeen>({
   store: PL_STORE,
-  with: { house: 'pl' },
+  with: () => ({ house: 'pl' }),
   most: PL_MOST,
   nameOf: plRef,
   lotName: (l) => l.ref ?? '',

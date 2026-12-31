@@ -35,13 +35,13 @@ import css from './content.css?inline';
 import { lotIdOf } from './ea';
 import { isMhForAll, isMhRoom, isMhUrl, MH_LINK, mhLotIdOf, mhRoomOf, mhSaleIdOf, type MhSite } from './mh';
 import { isMhTranslated, mhEndSaid, mhRooms } from './mh-room';
+import { aheadIn, calendarOn, readCalendar, toSend } from './calendars';
 import { CP_FRAME, CP_MOST, cpKey, cpListOf, isCpUrl } from './cp';
 import { NO_CP, tidy, type CpRead } from './cp-read';
 import { awObjOf, isAwUrl } from './aw';
 import { GC_LINK, gcLotOf, gcSaleOf, isGcRoom, isGcUrl } from './gc';
 import { gcRooms, isGcTranslated } from './gc-room';
-import { aqKey, aqRoomOf, isAqCalendar, isAqRoom, isAqUrl, MOST_CARS } from './aq';
-import { readAqCalendar } from './aq-calendar';
+import { aqKey, aqRoomOf, isAqRoom, isAqUrl, MOST_CARS } from './aq';
 import { roomsIn, type AqRoom } from './aq-days';
 import type { AqRead, AqSeen } from './aq-read';
 import { hasAqRoom, isAqTranslated, readAqRooms, readAqSheets } from './aq-room';
@@ -1720,41 +1720,43 @@ function lookMh(cards: CardRead[]) {
   });
 }
 
-// ---------------------------------------------------------------- Al Qaryah: its calendar
+// ---------------------------------------------------------------- Al Qaryah and Copart: their calendars
 
-/** The calendar of the page as last read: since when it reads so, what became of it, and when it may be sent again. */
+/** The calendar of the page as last read: since when it reads so, since when the page shows it, what became of it, and when it may be sent
+ *  again. */
 interface CalendarRead extends Pick<CalendarPage, 'state' | 'sales' | 'until'> {
   said: string;
   since: number;
+  shown: number;
   again: number;
 }
 let calendar: CalendarRead | null = null;
-/** The page is that calendar, and there is a server to tell, from the team. */
-const onCalendar = () => team && ON_AQ && !!EXTENSION_SERVER && isAqCalendar(location.href);
+/** The page came with the first one it shows. */
+let isFirst = true;
+/** The house whose calendar the page is, when there is a server to tell, from the team. */
+const onCalendar = () => (team && EXTENSION_SERVER ? calendarOn(location.href) : null);
 /** The site fills its calendar bit by bit: it is whole once it has read the same for this long. */
 const WHOLE_MS = 1_500;
 /** A page with nothing to read by then is not a calendar Raynlens knows. */
 const UNREAD_MS = 10_000;
 /** The page says for this long that its calendar was read; the side panel goes on saying it. */
 const NOTE_MS = 9_000;
-/** Noon of a day in the Emirates, ms. */
-const noonOf = (day: string) => Date.parse(`${day}T12:00:00+04:00`);
 
 /** Reads the calendar the page shows, and has the Raynlens server told of the sales it announces: once whole, and again each
  *  time it changes. */
-function lookCalendar() {
+function lookCalendar(house: 'aq' | 'cp') {
   const now = Date.now();
-  const read = readAqCalendar(document, now);
+  const read = readCalendar(house, document, now);
   if (!read) {
     calendar = null;
     if (now < opened + UNREAD_MS) lookAgain(opened + UNREAD_MS - now);
     return;
   }
-  const said = JSON.stringify(read);
+  const said = JSON.stringify(read.calendar);
   if (calendar?.said !== said) {
     // Yesterday's sale, where the page still shows it, is sent (it may run past midnight) but not counted.
-    const ahead = read.sales.filter((s) => noonOf(s.day) > now - 12 * 3_600_000).length;
-    calendar = { said, since: now, again: 0, state: 'reading', sales: ahead || read.sales.length, until: noonOf(read.sales.at(-1)!.day) };
+    calendar = { said, since: now, shown: isFirst ? opened : now, again: 0, state: 'reading', sales: aheadIn(read, now) || read.times.length, until: read.times.at(-1)! };
+    isFirst = false;
   }
   const mine = calendar;
   if (mine.state === 'kept' || mine.state === 'unread') {
@@ -1765,7 +1767,7 @@ function lookCalendar() {
   if (wait > 0) return lookAgain(wait);
   // Until the answer, which says when to ask again.
   mine.again = now + RETRY_MS;
-  const news: Message = { type: 'rl:calendar', calendar: read };
+  const news: Message = { type: 'rl:calendar', calendar: toSend(read, mine.shown) };
   void (chrome.runtime.sendMessage(news).catch(() => 'down') as Promise<CalendarPage['state']>).then((state) => {
     if (!alive() || calendar !== mine) return;
     mine.state = state;
@@ -1963,14 +1965,16 @@ function scan() {
     url = location.href;
     opened = looked;
     calendar = null;
+    isFirst = true;
     mhPage = null;
     hint = false;
     ran = null;
   }
+  const dates = onCalendar();
   if (ON_AQ) {
     lookAq();
     askWorth();
-    if (onCalendar()) lookCalendar();
+    if (dates) lookCalendar(dates);
     lookRooms();
     drawBar();
   }
@@ -1981,6 +1985,8 @@ function scan() {
   if (ON_CP) {
     lookCp();
     askWorth();
+    if (dates) lookCalendar(dates);
+    drawBar();
   }
   const id = carIdOf(url);
   // A lot looked at while it can still be bid on: once its sale is over, the panel's « Mes achats » asks whether it was won.

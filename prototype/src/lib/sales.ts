@@ -1,4 +1,4 @@
-import { afterChange, CARS, hallOver, isNoBid, isOpen, SOURCES, type Car, type City, type Hall, type House } from './data';
+import { afterChange, CARS, hallOver, isNoBid, isOpen, ONLINE_HOURS, SOURCES, type Car, type City, type Hall, type House } from './data';
 import { dubaiMidnight, dubaiWeekday } from './dubai';
 import { isShut } from './hall-now';
 import { inHall } from './house';
@@ -84,16 +84,17 @@ function saleOf(key: string, cars: Car[]): Sale {
 /** The halls of a day, the first to start first. */
 const byHour = (halls: DayHall[]) => halls.sort((a, b) => a.at - b.at || a.id - b.id);
 
-/** A sale in the hall its house announces, before Raynlens has any of its cars. One that has no number yet cannot be followed: it is to come
- *  until its hour, no longer. */
+/** A live sale its house announces, before Raynlens has any of its cars. One that has no number yet cannot be followed: it is to come until its
+ *  hour, no longer. */
 function announcedOf(house: House, s: HallSales['sales'][number]): Sale {
   const first = Date.parse(s.at);
   const id = dayIdOf(first);
   const at = dubaiMidnight(noonOf(id));
-  // With no car to follow, nothing tells when it is over: as its house says, else with its day.
+  // With no car to follow, nothing tells when it is over: as its house says, else with its day; online, hours later, as one with cars.
   const ends = s.endsAt ? Date.parse(s.endsAt) : 0;
-  const last = s.planned ? first : Math.max(at + DAY, ends);
-  const hall = { id: s.id, at: first, endsAt: ends || last, endSaid: ends > 0, branch: s.branch, until: last };
+  const online = inHall(house) ? null : first + ONLINE_HOURS * 3_600_000;
+  const last = s.planned ? first : online ? hallOver({ endsAt: online, over: null }) : Math.max(at + DAY, ends);
+  const hall = { id: s.id, at: first, endsAt: ends || online || last, endSaid: ends > 0, branch: s.branch, until: last };
   return { key: `${house}-${id}`, house, id, at, first, last, hall, halls: [hall], ...(s.usual && { usual: true }), ...(s.planned && { planned: true }), cars: 0, valued: 0, cities: [] };
 }
 
@@ -107,8 +108,8 @@ const byKey = new Map<string, Car[]>();
 const inOrder = (a: Sale, b: Sale) => a.at - b.at || a.first - b.first;
 /** Every sale of the collected lots, first first: by day, then by first close or start. */
 export const SALES: Sale[] = [];
-/** The sales in the hall announced by their house and none of whose cars is in the data yet: Al Qaryah's calendar gives them
- *  days ahead, Marhaba's a month. Only the sales page shows them. */
+/** The live sales announced by their house and none of whose cars is in the data yet: Al Qaryah's and Copart's calendars give them days ahead,
+ *  Marhaba's a month. Only the sales page shows them. */
 export const ANNOUNCED: Sale[] = [];
 
 function group(): void {
@@ -122,8 +123,10 @@ function group(): void {
   }
   SALES.splice(0, SALES.length, ...[...byKey].map(([key, cars]) => saleOf(key, cars)).sort(inOrder));
   const announced = new Map<string, Sale>();
-  for (const [house, said] of [['mh', SOURCES.marhaba], ['aq', SOURCES.alqaryah], ['gc', SOURCES.gulf]] as const) {
+  for (const [house, said] of [['mh', SOURCES.marhaba], ['aq', SOURCES.alqaryah], ['gc', SOURCES.gulf], ['cp', SOURCES.copart]] as const) {
     for (const s of said?.sales ?? []) {
+      // One of Copart's known by its cars alone goes with them.
+      if (house === 'cp' && !s.branch) continue;
       const sale = announcedOf(house, s);
       const its = SALES.find((x) => x.key === sale.key);
       const before = announced.get(sale.key);

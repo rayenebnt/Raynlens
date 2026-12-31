@@ -134,7 +134,7 @@ test('the max bid of a car about to come up in the hall is the one the site give
     const { house } = all[0]!;
     assert.ok(house === 'mh' || house === 'aq');
     const halls = createHalls({
-      feed: { hallCars: (h) => (h === house ? all : []), seenInHall: () => {}, hallEnd: () => {} },
+      feed: { hallCars: (h) => (h === house ? all : []), hallSales: () => [], seenInHall: () => {}, hallEnd: () => {} },
       store: { saveHallCars: () => {}, saveHallEnd: () => {}, saveHallRoom: () => {}, hallRooms: () => new Map(), aqSeen: () => new Map(), mhInOman: () => false },
       log: () => {},
       now: () => Date.parse('2026-12-18T15:00:00.000Z'),

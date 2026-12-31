@@ -32,6 +32,8 @@ export interface SaleAhead<House extends LiveHouse> {
   /** Of Copart's under way: its lanes the server knows of, over or not; and whether it has more, by its cars (halls.ts lanesKnown). */
   lanes?: string[];
   more?: boolean;
+  /** Of Copart's: the number of its yard, once its calendar gave it (cp-days.ts). */
+  yard?: string;
 }
 /** A sale in the hall. */
 export type HallSaleAhead = SaleAhead<HallHouse>;
@@ -60,6 +62,7 @@ export function salesIn<House extends LiveHouse>(list: unknown, houses: readonly
             lanes: s.lanes.filter((l): l is string => typeof l === 'string' && /^[a-z]$/.test(l)),
             more: s.more === true,
           }),
+          ...(house === 'cp' && /^\d{3}$/.test(String(s.yard)) && { yard: String(s.yard) }),
         },
       ];
     })

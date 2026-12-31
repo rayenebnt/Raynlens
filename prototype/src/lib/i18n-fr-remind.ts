@@ -9,6 +9,8 @@ export const FR_RM: Record<RmKey, string> = {
   'h.sajaa': 'Al Sajaa (Sharjah)',
   'h.ind2': 'Zone industrielle 2 (Sharjah)',
   'h.haraj': 'Souq Al Haraj (Sharjah)',
+  'h.dic': 'Dubai Industrial City',
+  'h.courts': 'Banques et tribunaux',
   'rm.starts': '{house} : la vente commence',
   'rm.on': '{house} : vente en cours',
   'rm.cars': '{n|one:# voiture|other:# voitures}',

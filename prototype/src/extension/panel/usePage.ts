@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { carKeyOf, houseOfUrl, isArabicPage, nameIn } from '../site';
 import { mhSaleIdOf } from '../mh';
 import { awObjOf } from '../aw';
-import { isAqCalendar } from '../aq';
+import { calendarOn } from '../calendars';
 import { plPageOf, uaeByNumber } from '../pl';
 import { adPageOf, adSiteOf } from '../ads';
 import { CARS } from '../../lib/data';
@@ -55,7 +55,7 @@ function fromUrl(url: string, team: boolean): PageInfo {
   if (site) return { kind: 'ads', url, site, state: adPageOf(url) === 'other' ? 'none' : 'reading', doc: '', taken: 0, fresh: 0 };
   const id = carKeyOf(url, nameIn(url) ? namesHeld() : {});
   if (id) return { kind: 'lot', url, id, bid: null, bids: null };
-  if (team && EXTENSION_SERVER && isAqCalendar(url)) return { kind: 'calendar', url, state: 'reading', sales: 0, until: null };
+  if (team && EXTENSION_SERVER && calendarOn(url)) return { kind: 'calendar', url, state: 'reading', sales: 0, until: null };
   const sale = mhSaleIdOf(url);
   const pl = plPageOf(url);
   if (pl && uaeByNumber(pl.from) === false) return { kind: 'other', url, abroad: true };

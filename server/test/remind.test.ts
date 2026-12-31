@@ -55,6 +55,13 @@ test("Copart's sales, online, are told by no reminder; what opens its pages read
   assert.deepEqual(salesIn(list, LIVE_HOUSES).map((s) => [saleKey(s), s.lanes, s.more]), [['mh-901', undefined, undefined], ['cp-202701140', ['a', 'b'], true], ['cp-202701180', undefined, undefined]]);
 });
 
+test("a sale of Copart's comes with the number of its yard once its calendar gave it", () => {
+  const cp = { house: 'cp', id: 202701140, at: '2027-01-14T13:00:00.000Z', endsAt: null, branch: 'Bank Repo Court Vehicles', cars: 0 };
+  const yards = [{ ...cp, yard: 472 }, { ...cp, yard: '472' }, cp, { ...cp, yard: 4720 }, { ...cp, yard: 'x' }, { ...cp, yard: null }, { ...cp, house: 'mh', yard: 472 }];
+  assert.deepEqual(yards.map((s) => salesIn([s], LIVE_HOUSES)[0]!.yard), ['472', '472', undefined, undefined, undefined, undefined, undefined]);
+  assert.deepEqual(salesIn([cp], LIVE_HOUSES).map((s) => [s.cars, s.branch]), [[0, cp.branch]], 'without any car');
+});
+
 test('a sale is told once, as it starts; later too, while there is still time to go', () => {
   const s = sale();
   const none: Told = {};

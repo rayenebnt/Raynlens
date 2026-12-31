@@ -517,7 +517,7 @@ export function createHalls({
   photoOf = () => null,
   now = Date.now,
 }: {
-  feed: Pick<Feed, 'hallCars' | 'seenInHall' | 'hallEnd'>;
+  feed: Pick<Feed, 'hallCars' | 'hallSales' | 'seenInHall' | 'hallEnd'>;
   store: Pick<Store, 'saveHallCars' | 'saveHallEnd' | 'saveHallRoom' | 'hallRooms' | 'aqSeen' | 'mhInOman'>;
   log: (msg: string) => void;
   /** Hears of the cars the room of a sale shows, on its block or to come, that the site does not have in that sale: by their
@@ -1614,15 +1614,19 @@ export function createHalls({
    * server is not told which ones they are. A sale under way whose room nobody has open is there too, and so is one of its lanes while
    * somebody follows another: for them to know that no alert can come of it, and for the rooms that open by themselves
    * (../../prototype/src/extension/opener.ts). Not one where nobody is and no car is to come any more: there is nothing left to see
-   * there, except at Marhaba, whose page then says that the sale is over. Of Copart's, on several lanes, those somebody has followed: its
-   * others are not known (lanesKnown). Gulf Cars Auction's is one the server follows by itself (`alone`) from its hour on, before it knows where it
-   * stands too.
+   * there, except at Marhaba, whose page then says that the sale is over; and at Copart, in a sale its calendar announces and none of whose cars
+   * the site has: its live page is to say them. Of Copart's, on several lanes, those somebody has followed: its others are not known
+   * (lanesKnown). Gulf Cars Auction's is one the server follows by itself (`alone`) from its hour on, before it knows where it stands too.
    */
   function ahead(): HallAhead[] {
     const t = now();
     const iso = (ms: number) => new Date(ms).toISOString();
     const closed = new Set(shut());
-    return HALL_HOUSES.flatMap((house) =>
+    const bare = feed
+      .hallSales()
+      .filter((s) => s.house === 'cp' && !s.cars && Date.parse(s.at) <= t)
+      .map(({ id, at, branch }): HallAhead => ({ house: 'cp', sale: id, lane: null, branch, empty: iso(Math.max(Date.parse(at), born)), pause: null, soon: [], left: [] }));
+    const known = HALL_HOUSES.flatMap((house) =>
       [...underWay(house)].flatMap(([sale, cars]): HallAhead[] => {
         const { at, branch } = cars[0]!.sale;
         const start = Date.parse(at);
@@ -1681,6 +1685,7 @@ export function createHalls({
         return [...seen, ...others].filter((h) => house === 'mh' || h.empty === null || h.left.length > 0).sort((a, b) => (a.lane ?? '').localeCompare(b.lane ?? ''));
       }),
     );
+    return [...known, ...bare];
   }
 
   /**

@@ -9,7 +9,7 @@ import { latinDigits } from './room';
 const tidy = (text: string) => latinDigits(text).replace(/\s+/g, ' ').trim();
 
 /** The texts of a part of the page, in its order. Those of its scripts and styles say nothing. */
-function* textsIn(root: Element): Generator<Text> {
+export function* textsIn(root: Element): Generator<Text> {
   const walk = root.ownerDocument.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   while (walk.nextNode()) {
     const node = walk.currentNode as Text;

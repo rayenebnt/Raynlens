@@ -172,6 +172,7 @@ export const FR_H: Record<HKey, string> = {
   'aq.cal.t': 'Calendrier des ventes',
   'aq.cal.kept': "Calendrier lu : {n|one:# vente|other:# ventes} sur Raynlens, jusqu'au {date}.",
   'aq.cal.cars': "Pour ajouter les voitures d'une vente, ouvrez l'une d'elles sur {house} : toutes les autres suivent.",
+  'cp.cal.cars': "Pour ajouter les voitures d'une vente, ouvrez sa liste sur {house}, page après page.",
   'aq.cal.see': 'Voir les ventes',
   'aq.cal.unread': "Raynlens n'a pas pu lire ce calendrier. Rien n'a changé sur le site.",
   'aq.cal.next': "Raynlens ne connaît pas encore les prochaines ventes. Ouvrez leur calendrier : elles s'ajoutent toutes seules.",

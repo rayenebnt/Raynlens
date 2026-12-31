@@ -11,7 +11,7 @@ import { Icon } from '../components/bits';
 import { JoinHall } from '../components/JoinHall';
 import { AD_CARS } from '../extension/ads';
 import { AQ_CALENDAR, AQ_CARS } from '../extension/aq';
-import { CP_CARS } from '../extension/cp';
+import { CP_CALENDAR, CP_CARS } from '../extension/cp';
 import { GC_SIGN_IN } from '../extension/gc';
 import { devCodeOf } from '../extension/keep';
 import { PL_CARS } from '../extension/pl';
@@ -398,6 +398,12 @@ function Lists() {
       </ul>
     );
   };
+  const calendar = (url: string) => (
+    <a className="iph__cal" href={url} target="_blank" rel="noopener noreferrer">
+      {t('ip.calendar')}
+      <Icon name="ext" size={14} />
+    </a>
+  );
   const plc = CARS.filter((c) => c.house === 'pl' && c.endsAt > Date.now()).length;
   return (
     <section className="alcard" aria-labelledby="phone-lists">
@@ -409,13 +415,11 @@ function Lists() {
       </div>
       <House name={t('h.cp')} at={CP_CARS}>
         {sales('cp')}
+        {calendar(CP_CALENDAR)}
       </House>
       <House name={t('h.aq')} at={AQ_CARS}>
         {sales('aq')}
-        <a className="iph__cal" href={AQ_CALENDAR} target="_blank" rel="noopener noreferrer">
-          {t('ip.calendar')}
-          <Icon name="ext" size={14} />
-        </a>
+        {calendar(AQ_CALENDAR)}
       </House>
       <House name={t('h.pl')} at={PL_CARS}>
         <p>{t('ip.onSite', { n: plc })}</p>

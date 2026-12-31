@@ -1,15 +1,17 @@
 /// <reference types="chrome" />
 // « Développeur », the last line of the panel: what feeds the Raynlens site for everyone, for its team alone (../dev.ts). It opens on
 // the field for the team's code; with it, on the live rooms this browser sends the site and those that open by themselves (Opening.tsx),
-// the ads of dubizzle and YallaMotor, and the way to Al Qaryah's calendar. Closed again, or once the server no longer takes the code,
+// the ads of dubizzle and YallaMotor, and the way to the calendars it reads (../calendars.ts). Closed again, or once the server no longer takes the code,
 // nothing more is sent.
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '../../components/bits';
 import { useApp } from '../../lib/app';
+import { houseName } from '../../lib/house';
 import { EXTENSION_SERVER } from '../../lib/snapshot';
 import { useEvery } from '../../lib/time';
 import { AQ_CALENDAR } from '../aq';
+import { CP_CALENDAR } from '../cp';
 import { askDevAgain, closeDev, openDev, type DevSaid } from '../dev';
 import { HALLS_OFF_KEY, ROOMS_KEY } from '../keep';
 import { roomsNow } from '../notes';
@@ -123,10 +125,14 @@ function Tools({ here, inAds, onLeave }: { here: Here; inAds: boolean; onLeave()
           {t('dv.cal')}
         </h2>
         <p>{t('dv.calD')}</p>
-        <button type="button" className="btn btn--line btn--sm" onClick={() => here.open(AQ_CALENDAR)}>
-          {t('aq.cal.go')}
-          <Icon name="ext" size={14} />
-        </button>
+        <div className="xp-dev__two">
+          {([['aq', AQ_CALENDAR], ['cp', CP_CALENDAR]] as const).map(([house, url]) => (
+            <button key={house} type="button" className="btn btn--line btn--sm" onClick={() => here.open(url)}>
+              {houseName(house, t)}
+              <Icon name="ext" size={14} />
+            </button>
+          ))}
+        </div>
       </section>
       <button type="button" className="link xp-dev__leave" onClick={onLeave}>
         {t('dv.leave')}

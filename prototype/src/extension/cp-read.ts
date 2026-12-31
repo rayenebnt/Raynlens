@@ -6,7 +6,7 @@
 // A fact is what follows its own label, in English: the page in another language, the site's own Arabic or one the browser
 // translates it into, is not read, and says so (`unread`).
 
-import { categoryOf, countedOf, cpLotOf, isCpArabic, isCpPhoto, keysOf, whenOf, wholeIn, type CpCategory } from './cp';
+import { categoryOf, countedOf, cpLotOf, IN_UAE, isCpArabic, isCpPhoto, keysOf, whenOf, wholeIn, type CpCategory } from './cp';
 
 /** A car as the extension sends it to the server, which checks each field again (collector/src/copart.ts). */
 export interface CpSeen {
@@ -30,6 +30,8 @@ export interface CpSeen {
   bid: number | null;
   /** UTC: when its sale starts. */
   at: string | null;
+  /** Since when the page shows it in that sale (look.ts), ms, by the browser's clock: one left open for days says an old one. */
+  read?: number;
   /** The yard it stands in. */
   place: string | null;
   /** Its place in the order of the sale, which its own page does not give; null until Copart has set it. */
@@ -185,8 +187,6 @@ export const NAME = /^(?:19|20)\d\d\s+\S.{1,70}$/;
 /** What Copart checked on the car. The other highlights are of the sale (VAT), or of its photos. */
 export const CHECKED = /^(?:run\s+(?:and|&)\s+drive|engine\s+start\s+program|starts?\b.*)$/i;
 const VAT = /^vat\s+to\s+be\s+applied/i;
-/** The yards of the Emirates, by their city. */
-const UAE = /dubai|sharjah|sajaa|abu\s*dhabi|kizad|al\s+ain|ajman|umm\s+al|ras\s+al|fujairah/i;
 
 /** The page of a car: its facts, null while they do not show, or 'abroad'. */
 function carOf(doc: Document, lot: number, pieces: Piece[], since: Since): CpSeen | 'abroad' | null {
@@ -201,7 +201,7 @@ function carOf(doc: Document, lot: number, pieces: Piece[], since: Since): CpSee
   const flag = /(?:^|\/)([a-z]{2})\.svg/i.exec([...doc.querySelectorAll('img[class*="flag"]')].map((i) => i.getAttribute('src')).join(' '))?.[1]?.toLowerCase();
   const { aed, code } = amountIn(said.bid);
   // Where it stands: by the flag beside its yard, else by its currency, else by the yard's name. Null while none of them shows.
-  const here = flag ? flag === 'ae' : code ? code === 'AED' : place && UAE.test(place);
+  const here = flag ? flag === 'ae' : code ? code === 'AED' : place && IN_UAE.test(place);
   if (category === 'other' || here === false) return 'abroad';
   if (!category || !here) return null;
   const marks = (said.state ?? []).map((p) => p.text);

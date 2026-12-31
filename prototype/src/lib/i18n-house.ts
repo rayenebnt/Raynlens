@@ -183,6 +183,7 @@ export const EN_H = {
   'aq.cal.t': 'Auction calendar',
   'aq.cal.kept': 'Calendar read: {n|one:# sale|other:# sales} on Raynlens, up to {date}.',
   'aq.cal.cars': 'To add the cars of a sale, open one of them on {house}: all the others follow.',
+  'cp.cal.cars': 'To add the cars of a sale, open its list on {house}, page after page.',
   'aq.cal.see': 'See the sales',
   'aq.cal.unread': 'Raynlens could not read this calendar. Nothing changed on the site.',
   'aq.cal.next': 'Raynlens does not know the next sales yet. Open their calendar: they are added by themselves.',

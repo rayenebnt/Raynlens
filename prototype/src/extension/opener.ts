@@ -6,7 +6,7 @@
 // that the browser puts to sleep to go on from there, and for the panel to show where it stands.
 
 import { AQ_CALENDAR, AQ_CARS, AQ_PAGES, isAqCalendar, isAqList, isAqRoom } from './aq';
-import { CP_LIVE_PAGES, CP_PAGES, cpListsOf, cpYardOf, isCpJoin } from './cp';
+import { CP_CALENDAR, CP_LIVE_PAGES, CP_PAGES, cpListsOf, cpYardOf, isCpCalendar, isCpJoin } from './cp';
 import { CP_LISTS_KEY } from './cp-store';
 import { feedsHalls } from './dev';
 import { GC_PAGES, gcRoomOf, isGcRoom } from './gc';
@@ -17,7 +17,7 @@ import {
   autoOf, closedIn, HEARD_MS, heardIn, houseOf, isAuto, isSame, loadedAgain, NO_AUTO, noteOfWrong, NOTHING_OPENED, openedWith, planOf, RESTS, visited, visitsOf, withLanes,
   type Auto, type Opened, type OwnTab, type Page, type Seen, type Shown, type Spot, type Warning, type Wrong,
 } from './opening';
-import { LIVE_HOUSES as HOUSES, saleKey, salesIn, type LiveHouse } from './remind';
+import { LIVE_HOUSES as HOUSES, saleKey, salesIn, type LiveHouse, type LiveSaleAhead } from './remind';
 import { wayTo } from './way';
 import { EXTENSION_SERVER } from '../lib/snapshot';
 
@@ -48,9 +48,11 @@ const inTurn = (f: () => Promise<void>): Promise<void> => (last = last.then(f).c
 
 const PAGES: Record<LiveHouse, string[]> = { mh: MH_PAGES, aq: AQ_PAGES, gc: GC_PAGES, cp: CP_PAGES };
 const IS_ROOM: Record<LiveHouse, (url: string | undefined) => boolean> = { mh: isMhRoom, aq: isAqRoom, gc: isGcRoom, cp: isCpJoin };
-const isAt = ({ purpose, house }: Page, url: string | undefined): boolean => (purpose === 'room' ? IS_ROOM[house] : purpose === 'list' ? isAqList : isAqCalendar)(url);
+const isAt = ({ purpose, house }: Page, url: string | undefined): boolean =>
+  (purpose === 'room' ? IS_ROOM[house] : purpose === 'list' ? isAqList : house === 'cp' ? isCpCalendar : isAqCalendar)(url);
 
-const addressOf = ({ purpose, house, lane }: Page, room: string | null): string => (purpose === 'room' ? wayTo(house, room, lane) : purpose === 'list' ? AQ_CARS : AQ_CALENDAR);
+const addressOf = ({ purpose, house, lane }: Page, room: string | null): string =>
+  purpose === 'room' ? wayTo(house, room, lane) : purpose === 'list' ? AQ_CARS : house === 'cp' ? CP_CALENDAR : AQ_CALENDAR;
 
 /** How the house answered for the page in a tab (HTTP), 0 when it cannot be told; and whether it is a wall's own page (WALL_MS). */
 async function answerIn(tabId: number): Promise<{ status: number; wall: boolean }> {
@@ -95,7 +97,7 @@ async function roomsOfReader(own: OwnTab[]): Promise<Set<LiveHouse>> {
 
 /** The pages of these houses it may open are drawn even in a tab nobody looks at (draw.ts), from their next load on: Copart's with its frame. */
 const DRAW = 'rl-draw';
-const DRAWN: Record<LiveHouse, string[]> = { mh: ['auctions/live/join*'], aq: ['auction-join*', 'vehicle', 'auction-calender'], gc: ['auction-list*'], cp: ['auctionDashboard*'] };
+const DRAWN: Record<LiveHouse, string[]> = { mh: ['auctions/live/join*'], aq: ['auction-join*', 'vehicle', 'auction-calender'], gc: ['auction-list*'], cp: ['auctionDashboard*', 'auctionCalendar*'] };
 async function drawing(auto: Auto): Promise<void> {
   const pages = HOUSES.filter((house) => auto[house]).flatMap((house) => PAGES[house].flatMap((all) => DRAWN[house].flatMap((page) => ['', 'ar/'].map((lang) => all.replace('*', lang + page)))));
   const matches = [...pages, ...(auto.cp ? [CP_LIVE_PAGES] : [])];
@@ -105,11 +107,13 @@ async function drawing(auto: Auto): Promise<void> {
   if (matches.length) await chrome.scripting.registerContentScripts([{ id: DRAW, matches, js: ['draw.js'], allFrames: true, runAt: 'document_start', world: 'MAIN', persistAcrossSessions: false }]);
 }
 
-/** The yard of a sale of Copart's, whose number its live page goes by (cp.ts cpYardOf). */
-async function yardFor(): Promise<(sale: string) => string> {
+/** The yard of a sale of Copart's, whose number its live page goes by: as its calendar gave it, else as its day tells (cp.ts cpYardOf). */
+async function yardFor(sales: LiveSaleAhead[]): Promise<(sale: string) => string> {
   const lists = cpListsOf(((await chrome.storage.local.get(CP_LISTS_KEY)) as Record<string, unknown>)[CP_LISTS_KEY]);
-  return (sale) => cpYardOf(sale, lists);
+  return (sale) => sales.find((s) => saleKey(s) === sale)?.yard ?? cpYardOf(sale, lists);
 }
+/** The sales as last listed. */
+const salesKept = async (): Promise<LiveSaleAhead[]> => salesIn((await chrome.storage.local.get(SALES_KEY))[SALES_KEY], HOUSES);
 
 /** Opens a page in a tab aside, without a sound, or in `front` of the reader; its number, null when the browser does not. */
 async function openPage(url: string, front = false): Promise<number | null> {
@@ -164,7 +168,7 @@ async function look(): Promise<void> {
   };
   await keep(opened);
 
-  const yard = await yardFor();
+  const yard = await yardFor(sales);
   const roomFor = (sale: string) => (houseOf(sale) === 'cp' ? yard(sale) : (gcRoomOf(sale) ?? sales.find((s) => saleKey(s) === sale)?.room ?? null));
   for (const id of plan.close) await chrome.tabs.remove(id).catch(() => {});
   for (const id of plan.load) {
@@ -221,7 +225,7 @@ export function roomHeard(tabId: number, rooms: Shown[]): void {
 export const lanesShown = (tabId: number, lanes: string[]): void => changeTab(tabId, (t) => withLanes(t, lanes, Date.now()));
 /** The page of a room says that no sale is live. */
 export const roomQuiet = (tabId: number): void => changeTab(tabId, (t) => ({ ...t, quiet: 'all' }));
-/** A page of Al Qaryah was read: the list of a sale, or the calendar. */
+/** A page was read: the list of a sale of Al Qaryah's, or a calendar. */
 export const pageRead = (tabId: number): void => changeTab(tabId, (t) => (t.purpose === 'room' ? t : { ...t, heard: Date.now() }));
 
 // ---------------------------------------------------------------- the reader
@@ -247,7 +251,7 @@ export const reopen = (sale: string): void =>
     const house = houseOf(sale);
     const lost = house === 'cp' ? (await readHalls(HOUSES))?.halls.find((h) => h.sale === sale && h.empty !== null && !was.tabs.some((t) => isSame(t, h))) : undefined;
     const page: Page = { purpose: 'room', house, sale, lane: lost?.lane ?? null };
-    const tab = await openPage(addressOf(page, house === 'cp' ? (await yardFor())(sale) : await roomOf(sale)), true);
+    const tab = await openPage(addressOf(page, house === 'cp' ? (await yardFor(await salesKept()))(sale) : await roomOf(sale)), true);
     if (tab === null) return;
     const others = <V>(of: Record<string, V>) => Object.fromEntries(Object.entries(of).filter(([key]) => key !== sale));
     await keep(openedWith({ ...was, left: others(was.left), wrong: others(was.wrong) }, page, tab, Date.now()));

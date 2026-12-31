@@ -6,11 +6,14 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { adminFee, costsAt, maxBidFor, type CostBasis } from '../../prototype/src/lib/money.ts';
 import { indexListings } from '../src/compare.ts';
-import { CP_LIST, CP_MAX_CARS, cpCarOf, cpCarsOf, cpDated, cpFeesOf, cpNotHeld, cpOverAt, cpPageOf, cpSaleId, cpSeenAgain, isTotalled, type CpCar } from '../src/copart.ts';
+import {
+  CP_LIST, CP_MAX_CARS, cpCalendarOf, cpCarOf, cpCarsOf, cpDated, cpFeesOf, cpNotHeld, cpOverAt, cpPageOf, cpSaid, cpSaleId, cpSeenAgain, isTotalled,
+  type CpCalendar, type CpCar, type CpKnownDay,
+} from '../src/copart.ts';
 import { TOTAL_LOSS, totalLoss, TYPICAL_MIN, type Repairs } from '../src/repairs.ts';
 import type { ResaleListing } from '../src/resale.ts';
 import { openStore } from '../src/store.ts';
-import { CP_AFTER_DAYS, cpLotView, cpSalesOf, cpSalesOff, cpShownLots, plOwnLot, repairBookOf, withDamage } from '../src/view.ts';
+import { CP_AFTER_DAYS, cpLotView, cpSalesAt, cpSalesOf, cpShownLots, plOwnLot, repairBookOf, withDamage } from '../src/view.ts';
 
 const NOW = Date.parse('2027-01-15T08:00:00.000Z');
 /** A Monday sale, at 17:00 in the Emirates; the Tuesday's, at 19:00; and the Monday after. */
@@ -385,7 +388,7 @@ test('the site leaves out a sale that was not held, with the cars left in it, an
     // Read in the next one an hour after the first should have started.
     const then = Date.parse(MON) + HOUR;
     store.keepCpCars(cars(18, { at: NEXT, bid: 0 }), iso(then));
-    assert.deepEqual([...cpSalesOff(store, then)], [202701180]);
+    assert.deepEqual([...cpSalesAt(store, then).off], [202701180]);
     assert.deepEqual(sales(then), [[202701250, 18]]);
     assert.ok(shown(then).every((l) => l.sale!.passes === undefined));
     // One of those left is read again: in the next sale too, or in this one still, for all the site knows.
@@ -397,12 +400,238 @@ test('the site leaves out a sale that was not held, with the cars left in it, an
     assert.ok(shown(then + HOUR).filter((l) => l.sale!.at === NEXT).every((l) => l.sale!.passes?.length === 1));
     // Its last cars seen to have come up: the same.
     store.saveHallCars('cp', [{ sale: 202701180, car: lot(0), run: 1, up: null, done: null, bid: null, green: null, greenBid: null, lane: 'a' }], '2026-01-01T00:00:00.000Z');
-    assert.deepEqual([...cpSalesOff(store, then + HOUR)], [202701180]);
+    assert.deepEqual([...cpSalesAt(store, then + HOUR).off], [202701180]);
     store.saveHallEnd('cp', 202701180, iso(then + HOUR));
-    assert.deepEqual([...cpSalesOff(store, then + HOUR)], []);
+    assert.deepEqual([...cpSalesAt(store, then + HOUR).off], []);
   } finally {
     store.close();
   }
+});
+
+test('what a page says of a sale was true as it opened: how long ago, by the clock of its own browser', () => {
+  const clock = NOW - 3 * HOUR;
+  const read = (over: Record<string, unknown>) => cpCarsOf({ house: 'cp', now: clock, cars: [sent(over)] }, NOW)![0]!.readAt;
+  assert.deepEqual([read({ read: clock - HOUR }), read({ read: clock }), read({ read: clock + 5_000 })], [iso(NOW - HOUR), iso(NOW), iso(NOW)]);
+  assert.equal(read({ read: clock - 90 * 24 * HOUR }), iso(NOW - 30 * 24 * HOUR));
+  // An older extension does not say it; nor has a page anything to date that does not say the sale.
+  assert.deepEqual([read({}), read({ read: String(clock) }), read({ read: clock, at: null }), read({ read: clock, live: true })], [undefined, undefined, undefined, undefined]);
+  assert.equal(cpCarsOf({ house: 'cp', cars: [sent({ read: clock })] }, NOW)![0]!.readAt, undefined);
+  assert.equal('readAt' in car(), false);
+});
+
+test('a page left open since before a car was put in another sale does not put it back, nor its bid', () => {
+  const store = openStore(':memory:');
+  const keep = (over: Record<string, unknown>, read: number, now = read) => store.keepCpCars([{ ...row(over), readAt: iso(read) }], iso(now))[0]!;
+  try {
+    const first = keep({ bid: 9_000, run: 12 }, NOW - HOUR, NOW);
+    assert.deepEqual([first.datedAt, 'readAt' in first], [iso(NOW - HOUR), false]);
+    keep({ at: NEXT, bid: 0, run: 3 }, NOW + HOUR);
+    const moves = [{ from: MON, at: iso(NOW + HOUR) }];
+    const old = keep({ bid: 9_500, run: 12 }, NOW, NOW + 2 * HOUR);
+    assert.deepEqual([old.at, old.bid, old.run, old.moved, old.datedAt], [NEXT, 0, 3, moves, iso(NOW + HOUR)]);
+    assert.deepEqual([store.cpShownCars('').length, store.cpShownCars(NEXT).length], [1, 1]);
+    // What anyone else reads is judged the same way.
+    const [known] = store.knownCpCars([{ ...row({ bid: 9_500 }), readAt: iso(NOW) }], iso(NOW + 2 * HOUR));
+    assert.deepEqual([known!.at, known!.bid], [NEXT, 0]);
+    // One opened since says that it is back.
+    const back = keep({ bid: 9_500, run: 12 }, NOW + 3 * HOUR);
+    assert.deepEqual([back.at, back.bid, back.run, back.moved!.length, back.datedAt], [MON, 9_500, 12, 2, iso(NOW + 3 * HOUR)]);
+    // Another hour the same day: the older page is wrong on it, not on the bids, which only go up in one sale.
+    const AN_HOUR_LATER = iso(Date.parse(MON) + HOUR);
+    keep({ at: AN_HOUR_LATER, bid: 9_600 }, NOW + 5 * HOUR);
+    const same = keep({ bid: 9_800, run: 14 }, NOW + 4 * HOUR, NOW + 6 * HOUR);
+    assert.deepEqual([same.at, same.bid, same.run, same.moved!.length, same.datedAt], [AN_HOUR_LATER, 9_800, 14, 2, iso(NOW + 5 * HOUR)]);
+    // An older extension does not say since when its page is open: read as it comes.
+    const [plain] = store.keepCpCars([row({ at: NEXT })], iso(NOW + 7 * HOUR));
+    assert.deepEqual([plain!.at, plain!.datedAt], [NEXT, iso(NOW + 7 * HOUR)]);
+    // A page that gives no date tells nothing of it.
+    const [undated] = store.keepCpCars([row({ at: null })], iso(NOW + 8 * HOUR));
+    assert.deepEqual([undated!.at, undated!.datedAt], [NEXT, iso(NOW + 7 * HOUR)]);
+  } finally {
+    store.close();
+  }
+});
+
+const DIC = { place: 'DUBAI INDUSTRIAL CITY - Dubai', yard: 470 };
+const COURTS = { place: 'Bank Repo Court Vehicles', yard: 472 };
+/** Four weeks of its calendar, from a Monday on, by the clock of a browser an hour west of the Emirates' three. */
+const [FROM, TO] = ['2027-01-10T23:00:00.000Z', '2027-02-07T23:00:00.000Z'];
+const asSent = (over: Record<string, unknown> = {}) => ({
+  house: 'cp', now: 9_000_000, read: 9_000_000, from: FROM, to: TO, sales: [{ at: TUE, ...COURTS }, { at: MON, ...DIC }], unsure: [], ...over,
+});
+
+test('its calendar, as the extension sends it: checked, and left when anything of it cannot be', () => {
+  const days = [{ at: MON, ...DIC }, { at: TUE, ...COURTS }];
+  assert.deepEqual(cpCalendarOf(asSent({ read: 9_000_000 - 60_000 }), NOW), { readAt: iso(NOW - 60_000), from: FROM, to: TO, sales: days, unsure: [] });
+  // A page that may not show them all; a yard whose number is not known; what it could not place.
+  assert.deepEqual(cpCalendarOf(asSent({ from: undefined, to: undefined, unsure: undefined }), NOW), { readAt: iso(NOW), from: null, to: null, sales: days, unsure: [] });
+  assert.deepEqual(cpCalendarOf(asSent({ sales: [{ at: MON, place: 'Some Yard - Dubai' }], unsure: [NEXT, 'x'] }), NOW), {
+    readAt: iso(NOW), from: FROM, to: TO, sales: [{ at: MON, place: 'Some Yard - Dubai', yard: null }], unsure: [NEXT],
+  });
+  // Weeks that are over, or that begin later, are not whole ones; it says nothing beyond three months.
+  for (const over of [{ from: TO, to: FROM }, { to: iso(NOW - HOUR) }, { from: iso(NOW + HOUR) }, { from: 5 }]) assert.deepEqual([cpCalendarOf(asSent(over), NOW)!.from, cpCalendarOf(asSent(over), NOW)!.to], [null, null]);
+  assert.equal(cpCalendarOf(asSent({ to: '2028-01-01T00:00:00.000Z' }), NOW)!.to, iso(NOW + 90 * 24 * HOUR));
+  // Two yards that sell from the same hour: one sale here, at the first of their numbers.
+  for (const sales of [[COURTS, DIC], [DIC, COURTS], [{ place: 'Some Yard - Dubai' }, DIC]]) assert.deepEqual(cpCalendarOf(asSent({ sales: sales.map((s) => ({ at: MON, ...s })) }), NOW)!.sales, [days[0]]);
+  // Those over, or too far, are left out.
+  assert.deepEqual(cpCalendarOf(asSent({ sales: [{ at: iso(NOW - 72 * HOUR), ...DIC }, { at: MON, ...DIC }, { at: '2027-06-01T13:00:00.000Z', ...DIC }] }), NOW)!.sales, [days[0]]);
+  for (const over of [
+    { house: 'aq' }, { read: undefined }, { now: undefined }, { sales: undefined }, { sales: [] }, { sales: [{ at: MON }] }, { sales: [null] }, { unsure: 'x' },
+    // At an hour no sale of its starts: the clock of the page was misread.
+    { sales: [{ at: '2027-01-18T13:07:00.000Z', ...DIC }] }, { sales: [{ at: '2027-01-18T01:00:00.000Z', ...DIC }] }, { sales: [{ at: '2027-01-18T19:00:00.000Z', ...DIC }] },
+    { sales: Array.from({ length: 101 }, () => ({ at: MON, ...DIC })) },
+  ])
+    assert.equal(cpCalendarOf(asSent(over), NOW), null, JSON.stringify(over).slice(0, 90));
+  assert.deepEqual([cpCalendarOf(null, NOW), cpCalendarOf('no', NOW)], [null, null]);
+});
+
+/** Its calendar read then, with these sales. */
+const read = (at: number, sales: [string, typeof DIC][], over: Record<string, unknown> = {}): CpCalendar =>
+  cpCalendarOf(asSent({ sales: sales.map(([start, where]) => ({ at: start, ...where })), ...over }), at)!;
+
+test('a sale its calendar adds is on the site before any of its cars; one it no longer has leaves, with its cars', () => {
+  const store = openStore(':memory:');
+  const cars = (n: number, at = MON) => Array.from({ length: n }, (_, i) => row({ lot: 70000100 + i, at }));
+  const sales = (now: number) => {
+    const lots = cpShownLots(store, index, book, now).map((x) => x.view);
+    return cpSalesOf(lots, store.lastCpSeenAt(), now, cpSalesAt(store, now).days)?.sales.map((s) => [s.id, s.branch, s.yard, s.shown]);
+  };
+  const [mon, tue, next] = [MON, TUE, NEXT].map(cpSaleId);
+  try {
+    assert.equal(sales(NOW), undefined);
+    store.keepCpCars(cars(20), iso(NOW));
+    assert.deepEqual(sales(NOW), [[mon, null, undefined, 20]], 'by its cars alone');
+    store.keepCpDays(read(NOW + HOUR, [[MON, DIC], [TUE, COURTS]]));
+    assert.deepEqual(sales(NOW + HOUR), [[mon, DIC.place, 470, 20], [tue, COURTS.place, 472, 0]]);
+    // The next day: both were put off.
+    const off = NOW + 24 * HOUR;
+    store.keepCpDays(read(off, [[NEXT, DIC]]));
+    assert.deepEqual([sales(off), [...cpSalesAt(store, off).off]], [[[next, DIC.place, 470, 0]], [mon, tue]]);
+    // A page read before that one, sent since, says nothing of it.
+    store.keepCpDays(read(off - HOUR, [[MON, DIC], [TUE, COURTS]]));
+    assert.deepEqual(sales(off), [[next, DIC.place, 470, 0]]);
+    // It is still known once their day has passed, which the calendar then says nothing of.
+    const past = Date.parse(TUE) + 24 * HOUR;
+    store.keepCpDays(read(past, [[NEXT, DIC]]));
+    assert.deepEqual([...cpSalesAt(store, past).off], [mon, tue]);
+    // Cars read in it since, before its hour: it stands after all.
+    store.keepCpCars(cars(1), iso(off + HOUR));
+    assert.deepEqual(sales(off + HOUR), [[mon, DIC.place, 470, 20], [next, DIC.place, 470, 0]]);
+  } finally {
+    store.close();
+  }
+});
+
+test('its calendar may drop a sale before its hour: one a day away at most is left, until it is seen to keep one that long', () => {
+  const store = openStore(':memory:');
+  const off = (now: number) => [...cpSalesAt(store, now).off];
+  try {
+    store.keepCpCars([row(), used({ lot: 70000001, at: TUE }), row({ lot: 70000002, at: NEXT })], iso(NOW));
+    const day = Date.parse(MON) - 24 * HOUR;
+    store.keepCpDays(read(day + 1, [[TUE, COURTS], [NEXT, DIC]]));
+    assert.deepEqual(off(day + 1), [], 'a day before, less a moment');
+    // The one of the Tuesday is still there two hours before: from then on, one gone earlier than that is off.
+    store.keepCpDays(read(Date.parse(TUE) - 2 * HOUR, [[TUE, COURTS], [NEXT, DIC]]));
+    const three = Date.parse(NEXT) - 3 * HOUR;
+    const LATER = '2027-02-01T13:00:00.000Z';
+    store.keepCpDays(read(three, [[LATER, DIC]]));
+    assert.deepEqual(off(three), [cpSaleId(NEXT)]);
+    // Back in it since; and an hour before, too close to say.
+    store.keepCpDays(read(three + HOUR / 2, [[NEXT, DIC], [LATER, DIC]]));
+    store.keepCpDays(read(three + 2 * HOUR, [[LATER, DIC]]));
+    assert.deepEqual(off(three + 2 * HOUR), []);
+  } finally {
+    store.close();
+  }
+});
+
+test('what a page of its calendar does not show, or could not be told, is not called off', () => {
+  const run = (calendar: CpCalendar, cars: CpCar[] = [row(), row({ lot: 70000001, at: NEXT })]) => {
+    const store = openStore(':memory:');
+    try {
+      store.keepCpCars(cars, iso(NOW - HOUR));
+      store.keepCpDays(calendar);
+      const { off, days } = cpSalesAt(store, NOW);
+      return [[...off], days.map((d) => d.at)];
+    } finally {
+      store.close();
+    }
+  };
+  const [mon, next] = [MON, NEXT].map(cpSaleId);
+  assert.deepEqual(run(read(NOW, [[TUE, COURTS]])), [[mon, next], [TUE]]);
+  assert.deepEqual(run(read(NOW, [[TUE, COURTS]], { from: undefined })), [[], [TUE]], 'its list, which may not show them all');
+  assert.deepEqual(run(read(NOW, [[TUE, COURTS]], { to: '2027-01-24T23:00:00.000Z' })), [[mon], [TUE]], 'beyond its weeks');
+  assert.deepEqual(run(read(NOW, [[TUE, COURTS]], { unsure: ['2027-01-18T07:00:00.000Z'] })), [[next], [TUE]], 'a yard not known, that day');
+  // Its page a car was read in this sale on, since.
+  assert.deepEqual(run(read(NOW - 2 * HOUR, [[TUE, COURTS]])), [[], [TUE]]);
+});
+
+test('what its calendar said is not undone by a shorter one, by the hour that passes, nor by a page open since before', () => {
+  const store = openStore(':memory:');
+  const days = (now: number) => cpSalesAt(store, now).days.map((d) => [d.at, d.seenAt]);
+  const at = (h: number) => iso(Date.parse(MON) + h * HOUR);
+  try {
+    // Announced beyond the weeks that a later page shows.
+    store.keepCpDays(read(NOW, [[MON, DIC], [NEXT, DIC]]));
+    store.keepCpDays(read(NOW + HOUR, [[MON, DIC]], { to: '2027-01-24T23:00:00.000Z' }));
+    assert.deepEqual(days(NOW + HOUR), [[MON, iso(NOW + HOUR)], [NEXT, iso(NOW)]]);
+    // Its list, read since, has them; a page of its weeks, open since before, comes after: neither is seen any earlier.
+    const later = NOW + 5 * HOUR;
+    store.keepCpDays(read(later, [[MON, DIC], [NEXT, DIC]], { from: undefined }));
+    store.keepCpDays(read(NOW + 3 * HOUR, [[MON, DIC], [NEXT, DIC]]));
+    assert.deepEqual(days(later), [[MON, iso(later)], [NEXT, iso(later)]]);
+    // Two that day: the first under way is no longer there, the second is still to come. The day began with the first all the same.
+    store.keepCpDays(read(later + HOUR, [[MON, DIC], [at(5), COURTS], [NEXT, DIC]]));
+    const between = Date.parse(MON) + 2 * HOUR;
+    store.keepCpDays(read(between, [[at(5), COURTS], [NEXT, DIC]]));
+    assert.deepEqual(days(between).map(([start]) => start), [MON, at(5), NEXT]);
+    assert.deepEqual(cpSalesOf([], null, between, cpSalesAt(store, between).days)!.sales.map((s) => [s.at, s.yard]), [[MON, 470], [NEXT, 470]]);
+  } finally {
+    store.close();
+  }
+});
+
+test('the hour its calendar gives a sale is that of its cars, read there before; not of one read since, nor when it has two that day', () => {
+  const store = openStore(':memory:');
+  const hours = () => cpShownLots(store, index, book, NOW).map(({ view }) => [view.id, view.sale!.at]);
+  const at = (h: number) => iso(Date.parse(MON) + h * HOUR);
+  try {
+    store.keepCpCars([row({ lot: 70000001 }), row({ lot: 70000002 })], iso(NOW - 5 * HOUR));
+    store.keepCpDays(read(NOW - 4 * HOUR, [[MON, DIC]]));
+    assert.deepEqual(hours(), [[70000001, MON], [70000002, MON]]);
+    store.keepCpDays(read(NOW - 3 * HOUR, [[at(1), DIC]]));
+    assert.deepEqual(hours(), [[70000001, at(1)], [70000002, at(1)]]);
+    assert.deepEqual([[...cpSalesAt(store, NOW).off], cpSalesAt(store, NOW).days.map((d) => d.at)], [[], [at(1)]], 'the same sale, at its new hour');
+    store.keepCpCars([row({ lot: 70000002, at: at(2) })], iso(NOW - 2 * HOUR));
+    assert.deepEqual(hours(), [[70000001, at(1)], [70000002, at(2)]]);
+    store.keepCpDays(read(NOW - HOUR, [[at(3), DIC], [at(5), COURTS]]));
+    assert.deepEqual(hours(), [[70000001, MON], [70000002, at(2)]]);
+    const lots = cpShownLots(store, index, book, NOW).map((x) => x.view);
+    assert.deepEqual(cpSalesOf([], null, NOW, cpSalesAt(store, NOW).days)!.sales.map((s) => [s.at, s.branch, s.yard]), [[at(3), DIC.place, 470]], 'the first to start');
+    assert.deepEqual(cpSalesOf(lots, null, NOW, cpSalesAt(store, NOW).days)!.sales.map((s) => [s.at, s.branch, s.shown]), [[MON, DIC.place, 2]]);
+  } finally {
+    store.close();
+  }
+});
+
+test('what is known last of a sale decides: its calendar, or the cars that left it', () => {
+  const ID = cpSaleId(MON);
+  const since = '2027-01-18T06:00:00.000Z';
+  const gone = [...kept(18, NEXT, since, [{ from: MON, at: since }]), ...kept(2, MON, iso(NOW))];
+  const day = (seenAt: string | null, offAt: string | null = null, at = MON): CpKnownDay => ({ at, ...DIC, seenAt, offAt });
+  const off = (days: CpKnownDay[], cars = gone, held = false) => [...cpNotHeld(cars, () => held, days)];
+  const [before, after] = [iso(NOW), '2027-01-18T09:00:00.000Z'];
+  assert.deepEqual([off([]), off([day(before)]), off([day(after)])], [[ID], [ID], []], 'its cars left; its calendar had it before, or still has it since');
+  // The calendar alone: what it said last.
+  const all = kept(20, MON, before);
+  assert.deepEqual([off([day(null, after)], all), off([day(before, after)], all), off([day(after, before)], all)], [[ID], [ID], []]);
+  assert.deepEqual([off([day(before, after)], all, true), off([day(before, after)], kept(20, MON, before, undefined, 'a'))], [[], []], 'followed live, it was held');
+  assert.deepEqual(off([day(before, after)], kept(20, MON, '2027-01-18T10:00:00.000Z')), [], 'read there since');
+  assert.deepEqual(off([day(before, after)], kept(20, MON, '2027-01-18T14:00:00.000Z')), [ID], 'read there once its hour had passed: a page left open');
+  assert.deepEqual(off([day(before, after)], []), [ID], 'none of its cars known');
+  // Another day of its calendar says nothing of this one.
+  assert.deepEqual([off([day(null, after, NEXT)], all), cpSaid(ID, [day(after, null, NEXT)])], [[cpSaleId(NEXT)], null]);
+  assert.deepEqual(cpSaid(ID, [day(before, null, MON), day(null, after, '2027-01-18T15:00:00.000Z')]), { is: false, on: after });
 });
 
 test('the cars put in another sale before their moves were kept: the last one is known by the sale they came back from', () => {
@@ -420,7 +649,7 @@ test('the cars put in another sale before their moves were kept: the last one is
     const again = openStore(path);
     const [car0] = again.cpShownCars(NEXT);
     assert.deepEqual([car0!.before, car0!.moved], [[MON], [{ from: MON, at: then }]]);
-    assert.deepEqual([...cpSalesOff(again, Date.parse(then))], [202701180]);
+    assert.deepEqual([...cpSalesAt(again, Date.parse(then)).off], [202701180]);
     assert.equal(again.cpShownCars(MON).find((c) => c.lot === 70000106)!.moved, undefined);
     again.close();
   } finally {

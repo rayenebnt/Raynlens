@@ -65,17 +65,31 @@ export function cpLooks(): () => CpRead {
   /** The time left before each sale, as the page wrote it, and when it first did, by the page's address: it stays as it was written
    *  until the site writes it again. Null when nobody was looking then. */
   const since = new Map<string, number | null>();
+  /** The sale of each car the page shows, by lot, and since when it does without a break: from its opening on, for those there at the first
+   *  look. */
+  let shown = new Map<number, { at: string; read: number }>();
   let looked = 0;
   return () => {
     const now = Date.now();
     const near = (looked ? now - looked : performance.now()) <= NEAR_MS;
+    const from = looked ? now : Math.round(performance.timeOrigin);
     looked = now;
-    return readCp(document, location.href, (left) => {
+    const cp = readCp(document, location.href, (left) => {
       const key = `${location.href} ${left}`;
       if (!since.has(key)) since.set(key, near ? now : null);
       // A list left open writes one more for each of its cars every minute: the oldest are no longer shown.
       if (since.size > LEFTS) since.delete(since.keys().next().value!);
       return since.get(key) ?? null;
     });
+    const before = shown;
+    shown = new Map();
+    for (const seen of [...(cp.car ? [cp.car] : []), ...cp.cards.map((c) => c.seen)]) {
+      if (!seen.at) continue;
+      const was = before.get(seen.lot);
+      const its = was?.at === seen.at ? was : { at: seen.at, read: from };
+      shown.set(seen.lot, its);
+      seen.read = its.read;
+    }
+    return cp;
   };
 }

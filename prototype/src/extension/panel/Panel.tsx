@@ -30,6 +30,7 @@ import { MH_CARS, type MhSite } from '../mh';
 import { AW_CARS } from '../aw';
 import { AQ_CALENDAR, AQ_CARS, aqPageOf, isAqKey } from '../aq';
 import { isPlKey, PL_CARS } from '../pl';
+import { calendarOn } from '../calendars';
 import { CP_CARS, cpListOf, cpListsOf, isCpJoin, isCpKey } from '../cp';
 import { GC_CARS } from '../gc';
 import { CP_LISTS_KEY } from '../cp-store';
@@ -624,11 +625,12 @@ function HouseNote({ house, children }: { house: House; children: string }) {
   );
 }
 
-// ---------------------------------------------------------------- Al Qaryah: its calendar, and the sale of each car
+// ---------------------------------------------------------------- the calendars of Al Qaryah and Copart, and the sale of each car of the first
 
-/** On its calendar: what became of it (content.ts lookCalendar), and the way to its sales on the Raynlens site. */
+/** On a calendar: what became of it (content.ts lookCalendar), and the way to its sales on the Raynlens site. */
 function CalendarView({ here, page }: { here: Here; page: CalendarPage }) {
   const { t, f } = useApp();
+  const house = calendarOn(page.url) ?? 'aq';
   if (page.state === 'reading') return <p className="xp-wait">{t('x.wait')}</p>;
   return (
     <section className="xp-note">
@@ -638,8 +640,8 @@ function CalendarView({ here, page }: { here: Here; page: CalendarPage }) {
       {page.state === 'kept' && page.until ? (
         <>
           <p role="status">{t('aq.cal.kept', { n: page.sales, date: f.day(page.until) })}</p>
-          <p>{t('aq.cal.cars', { house: houseName('aq', t) })}</p>
-          <button type="button" className="btn btn--pri btn--sm" onClick={() => here.open(raynlensAt('#calendar'))}>
+          <p>{t(`${house}.cal.cars`, { house: houseName(house, t) })}</p>
+          <button type="button" className="btn btn--pri btn--sm" onClick={() => here.open(raynlensAt(`#calendar-${house}`))}>
             {t('aq.cal.see')}
           </button>
         </>

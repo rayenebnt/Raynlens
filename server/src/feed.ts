@@ -8,7 +8,7 @@
 import type { AqCalendar, AqCar } from '../../collector/src/alqaryah.ts';
 import { carKey, resaleSourcesOf } from '../../collector/src/compare.ts';
 import { cpDated, cpLiveAt, cpSaleId } from '../../collector/src/copart.ts';
-import type { CpSent } from '../../collector/src/copart.ts';
+import type { CpCalendar, CpSent } from '../../collector/src/copart.ts';
 import { carsForSale } from '../../collector/src/forsale.ts';
 import { recentOf, withPast, withRecent } from '../../collector/src/recent.ts';
 import { dubaiDay } from '../../collector/src/marhaba.ts';
@@ -20,7 +20,7 @@ import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
 import type { AqKept, AwShownCar, GcKept, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
-  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpHeld, cpLotView, cpSalesOf, cpSalesOff, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, heard, lotView, mhSalesOf, mhShownLots,
+  aqLotView, aqOverAt, aqPassesOf, aqSalesOf, aqShownLots, awShownLots, cpHeld, cpLotView, cpSalesAt, cpSalesOf, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, heard, lotView, mhSalesOf, mhShownLots,
   plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots, repairBookOf, repairPricesOf, saleEnded, saleOverAt, saleSeen, tenderSalesOf, withDamage,
 } from '../../collector/src/view.ts';
 import type { RepairBook, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
@@ -49,6 +49,8 @@ export interface HallSaleAhead {
   endsAt: string | null;
   branch: string | null;
   cars: number;
+  /** Copart's: the number of its yard, once its calendar gave it: its live page goes by it. */
+  yard?: number;
 }
 
 export interface FeedEvent {
@@ -228,9 +230,10 @@ export function createFeed(
   /** The cars of the other houses than Emirates Auction, each house's once those before it are in place: PLC Auction's last. */
   const OTHERS = [mhViews, awViews, aqViews, () => cpViews(), gcViews, () => plViews()];
 
-  /** Copart's sales that were not held (view.ts cpSalesOff), as its cars last told. */
-  const namesOf = (off: Set<number>) => [...off].sort().join(' ');
-  let cpOff = namesOf(cpSalesOff(store, Date.parse(now())));
+  /** Copart's sales as they stand now (view.ts cpSalesAt); and those that were not held, as its cars were last told. */
+  const cpSales = () => cpSalesAt(store, Date.parse(now()));
+  const namesOf = ({ off }: { off: Set<number> }) => [...off].sort().join(' ');
+  let cpOff = namesOf(cpSales());
 
   /** Puts a lot's new view in place; true when it changed. */
   function put(v: SnapshotLot): boolean {
@@ -255,13 +258,16 @@ export function createFeed(
     return [...open, ...closed];
   }
 
-  /** The sales Marhaba and Gulf Cars Auction hold, those Marhaba only plans included, as last told: a page has them from its last whole reading. */
-  const daysHeld = () => [store.mhDays(), store.meta(MH_PLAN), store.gcDays()].join(' ');
+  const cpDays = () => JSON.stringify(cpSales().days.map(({ at, place, yard }) => [at, place, yard]));
+  /** The sales Marhaba and Gulf Cars Auction hold, those Marhaba only plans included, and those Copart announces, as last told: a page has them
+   *  from its last whole reading. */
+  const daysHeld = () => [store.mhDays(), store.meta(MH_PLAN), store.gcDays(), cpDays()].join(' ');
   let held = daysHeld();
 
   /**
    * Reads every lot again and tells what changed. `resale`: the resale sites, or the average prices by model, were read: they
-   * change the values. A sale of Marhaba or of Gulf Cars Auction added, put on another day or taken off: every page reads the sales again.
+   * change the values. A sale of Marhaba, of Gulf Cars Auction or of Copart added, put on another day or taken off: every page reads the
+   * sales again.
    */
   function refresh(resale = false): void {
     if (resale) index = readIndex();
@@ -385,7 +391,7 @@ export function createFeed(
         wataneya: tenderSalesOf(aw, store.awOpenCount(at), store.lastAwPullAt(), Date.parse(at)),
         alqaryah: aqSalesOf(aq, store.lastAqSeenAt(), Date.parse(at), store.aqDays(dubaiDay(new Date(at)))),
         plc: plSalesOf(pl, store.lastPlSeenAt(), Date.parse(at)),
-        copart: cpSalesOf(cp, store.lastCpSeenAt(), Date.parse(at)),
+        copart: cpSalesOf(cp, store.lastCpSeenAt(), Date.parse(at), cpSales().days),
         gulf: gcSalesOf(store, gc, Date.parse(at)),
         resale: resaleSourcesOf(index),
         photoSheets: ALONE,
@@ -424,14 +430,14 @@ export function createFeed(
       const mh = hallSalesOf(store.mhSales(), this.hallCars('mh'), store.lastMhPullAt(), at);
       const aq = aqSalesOf(this.hallCars('aq'), store.lastAqSeenAt(), at, store.aqDays(dubaiDay(new Date(at))));
       const gc = gcSalesOf(store, this.hallCars('gc'), at);
-      const cp = cpSalesOf(this.hallCars('cp'), store.lastCpSeenAt(), at);
+      const cp = cpSalesOf(this.hallCars('cp'), store.lastCpSeenAt(), at, cpSales().days);
       return Object.entries({ mh, aq, gc, cp })
         .flatMap(([key, said]) => {
           const house = key as HallSaleAhead['house'];
           const ends = store.hallEnds(house);
           return (said?.sales ?? [])
             .filter((s) => hallOverAt({ at: s.at, endsAt: s.endsAt, over: ends.get(s.id) }) > at)
-            .map(({ id, at, endsAt, branch, cars, shown }) => ({ house, id, at, endsAt, branch, cars: cars ?? shown }));
+            .map(({ id, at, endsAt, branch, cars, shown, yard }) => ({ house, id, at, endsAt, branch, cars: cars ?? shown, ...(yard && { yard }) }));
         })
         .sort((a, b) => a.at.localeCompare(b.at) || a.id - b.id);
     },
@@ -532,6 +538,13 @@ export function createFeed(
       if (store.keepAqDays(calendar, now())) emit({ type: 'reload' });
     },
 
+    /** The same for Copart's: the cars of a sale it called off, or put at another hour, change with it. */
+    announceCp(calendar: CpCalendar): void {
+      store.keepCpDays(calendar);
+      cpOff = namesOf(cpSales());
+      refresh();
+    },
+
     /**
      * The same for the cars of PLC Auction. It sells cars of other houses: one of Emirates Auction's is given as that lot is
      * known here, with PLC Auction's fee, and never kept, as the site has it already; nor is a dealer's car, sold at a fixed
@@ -566,21 +579,26 @@ export function createFeed(
     estimateCp(sent: CpSent[], keep = false): SnapshotLot[] {
       const at = new Date(now());
       // Those of a sale that was not held are not on the site: its live page says that it is, all the same.
-      const starts = () => new Set(store.cpShownCars(new Date(at.getTime() - 86_400_000).toISOString()).map((c) => c.at!));
+      const lately = new Date(at.getTime() - 86_400_000).toISOString();
+      const starts = () => new Set([...store.cpShownCars(lately), ...cpSales().days.filter((d) => d.at >= lately)].map((c) => c.at!));
       const live = sent.some((c) => c.live) ? cpLiveAt(starts(), at.getTime()) : '';
       const cars = sent.map((c) => cpDated(c, live, lots.get(`cp-${c.lot}`)?.sale?.at ?? null, at.getTime()));
       const seen = keep ? store.keepCpCars(cars, at.toISOString()) : store.knownCpCars(cars, at.toISOString());
-      const off = cpSalesOff(store, at.getTime());
+      const sales = cpSales();
+      const { off } = sales;
       if (keep) {
-        // Most of a sale's cars found in another one: those left in it, which nobody read again, go too.
-        const all = namesOf(off) !== cpOff;
-        cpOff = namesOf(off);
+        // Most of a sale's cars found in another one: those left in it, which nobody read again, go too; and the sale itself, once announced.
+        const all = namesOf(sales) !== cpOff;
+        cpOff = namesOf(sales);
+        const days = all ? daysHeld() : held;
+        const other = days !== held;
+        held = days;
         const shown = cpViews(all ? undefined : new Set(cars.map((c) => c.lot)));
         const changed = shown.filter(put);
         const still = new Set(shown.map(keyOf));
         const dropped = all ? this.hallCars('cp').map(keyOf).filter((k) => !still.has(k)) : [];
         for (const k of dropped) drop(k);
-        if (changed.length + dropped.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
+        if (other || changed.length + dropped.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
         else if (changed.length || dropped.length) emit({ type: 'lots', lots: changed, drop: dropped });
       }
       const inHall = hallSeen(store, 'cp', at.getTime());
@@ -589,7 +607,7 @@ export function createFeed(
         off.has(cpSaleId(start)) || saleOverAt('cp', { at: start, endsAt: null, over: ends.get(cpSaleId(start)) }) <= at.getTime();
       return seen.flatMap((car, i) => {
         // Seen after its last known sale, on a page that does not say the next one: on offer, without a date.
-        const c = cpHeld(!cars[i]!.at && !sent[i]!.live && car.at !== null && isOver(car.at) ? { ...car, at: null } : car, off);
+        const c = cpHeld(!cars[i]!.at && !sent[i]!.live && car.at !== null && isOver(car.at) ? { ...car, at: null } : car, sales);
         const v = cpLotView(c, index, book, at, inHall);
         return v ? [{ ...told(v), photo: null, status: 'open' as const }] : [];
       });

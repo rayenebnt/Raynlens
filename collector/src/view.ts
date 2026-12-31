@@ -5,7 +5,7 @@ import type { AqCar, AqDay } from './alqaryah.ts';
 import { carKey, notComparable, outbid, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
 import { CP_NAME, CP_PARTS, cpFeesOf, cpNameOf, cpNotHeld, cpOverAt, cpPageOf, cpSaleId, isTotalled } from './copart.ts';
-import type { CpCar } from './copart.ts';
+import type { CpCar, CpKnownDay } from './copart.ts';
 import { GC_LIST, GC_NAME, gcPageOf, isKept } from './gulf.ts';
 import { dubaiAt, dubaiDay, MH_NAME, MH_OVERRUN_HOURS, MH_SALE_HOURS, mhSaleEnd, mhSaleOver } from './marhaba.ts';
 import type { MhCar, MhSale } from './marhaba.ts';
@@ -225,9 +225,10 @@ export interface HallSales {
   /**
    * The sales to come and under way. `cars`: in the sale, as its house says (Marhaba, Gulf Cars Auction); `shown`: those Raynlens shows
    * (cars, with a known sale); `usual`: its calendar gives its day alone, `at` is then the hour the house usually starts; `planned`: one its
-   * calendar shows ahead of time (Marhaba), without a number nor a car yet: `id` is then not the house's.
+   * calendar shows ahead of time (Marhaba), without a number nor a car yet: `id` is then not the house's; `yard`: its number there, which the
+   * page of its live sale goes by, once the calendar gave it (Copart).
    */
-  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number; usual?: true; planned?: true }[];
+  sales: { id: number; at: string; endsAt: string | null; branch: string | null; cars: number | null; shown: number; usual?: true; planned?: true; yard?: number }[];
 }
 
 /** The online sales of Al Wataneya, or of PLC Auction: the vehicles on offer, and when their bids close. */
@@ -1333,39 +1334,60 @@ export function cpLotView(
 
 /** How long a car stays on the site after its sale: nothing says which were sold. */
 export const CP_AFTER_DAYS = 30;
-type CpStore = Pick<Store, 'cpShownCars' | 'hallCars' | 'hallEnds'>;
-const cpKeptAt = (store: CpStore, now: number) => store.cpShownCars(new Date(now - CP_AFTER_DAYS * DAY_MS).toISOString());
+type CpStore = Pick<Store, 'cpShownCars' | 'cpDays' | 'hallCars' | 'hallEnds'>;
+const cpSince = (now: number) => new Date(now - CP_AFTER_DAYS * DAY_MS).toISOString();
 
-/** Its sales of those days and to come that were not held (copart.ts cpNotHeld), by all the cars kept. */
-export function cpSalesOff(store: CpStore, now: number, cars = cpKeptAt(store, now)): Set<number> {
+/** What is known of its sales, beside the cars it is given with. */
+export interface CpSales {
+  /** Those that were not held (copart.ts cpNotHeld). */
+  off: Set<number>;
+  /** Those its calendar announces, or announced, but for these. */
+  days: CpKnownDay[];
+}
+/** Its sales of those days and to come, by its calendar and by all the cars kept. */
+export function cpSalesAt(store: CpStore, now: number, cars = store.cpShownCars(cpSince(now))): CpSales {
   const followed = new Set([...hallSeen(store, 'cp', now).values()].map((c) => c.sale));
   const ends = store.hallEnds('cp');
-  return cpNotHeld(cars, (sale) => followed.has(sale) || ends.has(sale));
+  const days = store.cpDays(cpSince(now));
+  const off = cpNotHeld(cars, (sale) => followed.has(sale) || ends.has(sale), days);
+  return { off, days: days.filter((d) => d.seenAt && !off.has(cpSaleId(d.at))) };
 }
-/** A car without those of its earlier sales that were not held. */
-export const cpHeld = <C extends CpCar>(c: C, off: Set<number>): C => (c.before ? { ...c, before: c.before.filter((at) => !off.has(cpSaleId(at))) } : c);
+/** A car as its sales stand: without the earlier ones that were not held; and at the hour the calendar gives its sale since the car was read
+ *  there, when it has a single one that day. */
+export function cpHeld<C extends CpCar & { datedAt: string }>(c: C, { off, days }: CpSales): C {
+  const its = c.at ? days.filter((d) => cpSaleId(d.at) === cpSaleId(c.at!)) : [];
+  const at = its.length === 1 && its[0]!.seenAt! > c.datedAt ? its[0]!.at : c.at;
+  return { ...c, at, ...(c.before && { before: c.before.filter((b) => !off.has(cpSaleId(b))) }) };
+}
 
 /** The cars of Copart the site shows at `now`, as lots without their photo: those whose sale is known, up to CP_AFTER_DAYS after it,
  *  each with what was seen of it in its live sale. One left in a sale that was not held waits for a page that says its next one.
  *  `among`: only these lots. */
 export function cpShownLots(store: CpStore, index: ListingIndex, book: RepairBook, now: number, among?: Set<number>): { car: CpKept; view: Omit<SnapshotLot, 'photo'> }[] {
   const seen = hallSeen(store, 'cp', now);
-  const cars = cpKeptAt(store, now);
-  const off = cpSalesOff(store, now, cars);
+  const cars = store.cpShownCars(cpSince(now));
+  const sales = cpSalesAt(store, now, cars);
   const shown = cars.flatMap((c) => {
-    if ((among && !among.has(c.lot)) || !c.at || off.has(cpSaleId(c.at))) return [];
-    const view = cpLotView(cpHeld(c, off), index, book, new Date(now), seen);
+    if ((among && !among.has(c.lot)) || !c.at || sales.off.has(cpSaleId(c.at))) return [];
+    const view = cpLotView(cpHeld(c, sales), index, book, new Date(now), seen);
     return view ? [{ car: c, view }] : [];
   });
   return withSeen(shown, seen, store.hallEnds('cp'));
 }
 
-/** Copart's sales to come and under way at `now`, by the cars read; undefined before the first. */
-export function cpSalesOf(lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number): HallSales | undefined {
-  if (!at) return undefined;
+/** Copart's sales to come and under way at `now`: those of the cars read, and those its calendar announces (`days`), with the place it names and
+ *  its yard; one known by its cars alone has neither. Undefined before the first. */
+export function cpSalesOf(lots: Pick<SnapshotLot, 'sale'>[], at: string | null, now: number, days: CpKnownDay[] = []): HallSales | undefined {
+  if (!at && !days.length) return undefined;
   const sales = new Map<number, MhSale>();
-  for (const { sale: s } of lots) if (s && !sales.has(s.id)) sales.set(s.id, { id: s.id, startsAt: s.at, endsAt: null, branch: null, total: null, runs: {} });
-  return hallSalesOf([...sales.values()].sort((a, b) => a.id - b.id), lots, at, now, CP_NAME, (s) => saleOverAt('cp', s));
+  const add = (id: number, startsAt: string, branch: string | null) => sales.set(id, { id, startsAt, endsAt: null, branch, total: null, runs: {} });
+  for (const { sale: s } of lots) if (s && !sales.has(s.id)) add(s.id, s.at, null);
+  // Two that day are one here: the first to start names it.
+  const said = new Map<number, CpKnownDay>();
+  for (const d of days) if (!said.has(cpSaleId(d.at))) said.set(cpSaleId(d.at), d);
+  for (const [id, d] of said) add(id, sales.get(id)?.startsAt ?? d.at, d.place);
+  const all = hallSalesOf([...sales.values()].sort((a, b) => a.id - b.id), lots, at, now, CP_NAME, (s) => saleOverAt('cp', s));
+  return { ...all, sales: all.sales.map((s) => ({ ...s, ...(said.get(s.id)?.yard && { yard: said.get(s.id)!.yard! }) })) };
 }
 
 // ---------------------------------------------------------------- Gulf Cars Auction

@@ -25,7 +25,7 @@ function short({ year, resale: r }: Pick<SnapshotLot, 'year' | 'resale'>): boole
 export function carsShort(
   store: Pick<
     Store,
-    'lots' | 'valueListings' | 'meta' | 'reports' | 'reportedLots' | 'mhShownCars' | 'hallCars' | 'hallEnds' | 'mhSales' | 'mhRuns' | 'awShownCars' | 'aqShownCars' | 'aqRuns' | 'plShownCars' | 'cpShownCars' | 'gcShownCars'
+    'lots' | 'valueListings' | 'meta' | 'reports' | 'reportedLots' | 'mhShownCars' | 'hallCars' | 'hallEnds' | 'mhSales' | 'mhRuns' | 'awShownCars' | 'aqShownCars' | 'aqRuns' | 'plShownCars' | 'cpShownCars' | 'cpDays' | 'gcShownCars'
   >,
   known: { has(key: string): boolean },
   now = new Date(),

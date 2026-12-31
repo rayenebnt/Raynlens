@@ -4,11 +4,11 @@
 // Auction, it is that alone: the server reads their cars by itself. The bar (bar.ts) says how it goes. As in the extension, nothing is clicked
 // nor opened in the reader's place, and nothing of the reader's own is read nor sent.
 
-import { AQ_CARS, aqRoomOf, isAqCalendar, isAqList, isAqRoom, isAqUrl, MOST_CARS } from '../extension/aq';
-import { readAqCalendar } from '../extension/aq-calendar';
+import { AQ_CARS, aqRoomOf, isAqList, isAqRoom, isAqUrl, MOST_CARS } from '../extension/aq';
 import { roomsIn } from '../extension/aq-days';
 import { hasAqRoom, isAqTranslated, readAqRooms, readAqSheets } from '../extension/aq-room';
 import { cardsOf, groupsOf, isSettled, passStrip } from '../extension/aq-strip';
+import { aheadIn, calendarOn, readCalendar, toSend } from '../extension/calendars';
 import type { PhotoHouse } from '../extension/copy';
 import { CP_CARS, CP_FRAME, CP_MOST, cpListOf, cpListsOf, isCpJoin, isCpLive, isCpPhoto, withCpList, type CpLists } from '../extension/cp';
 import { readCpCars, readCpLive, type CpLiveCar } from '../extension/cp-room';
@@ -240,7 +240,7 @@ async function sendCars(): Promise<void> {
   if (wait > 0) return soon(wait);
   const some = due.slice(0, AT_ONCE);
   asking = true;
-  const said = await send<Answer>(`estimate?${REPAIRS_PARAM}&brief`, { ...(house === 'aq' ? {} : { house }), cars: some.map((c) => c.seen) });
+  const said = await send<Answer>(`estimate?${REPAIRS_PARAM}&brief`, { ...(house === 'aq' ? {} : { house }), ...(house === 'cp' && { now: Date.now() }), cars: some.map((c) => c.seen) });
   asking = false;
   if (said) {
     // Now that it has them, it may know the sale under way.
@@ -274,24 +274,27 @@ async function sendRooms(): Promise<void> {
   letGo();
 }
 
-/** Al Qaryah's calendar, as last read: since when it says so, how many of its sales are ahead, and what the site made of it. */
-let calendar: { says: string; since: number; ahead: number; state: 'new' | 'sent' | 'kept' | 'unread' } | null = null;
-async function sendCalendar(): Promise<void> {
+/** The calendar of the page, as last read: since when it says so, when the page first showed it, how many of its sales are ahead, and what the
+ *  site made of it. */
+let calendar: { says: string; since: number; shown: number; ahead: number; state: 'new' | 'sent' | 'kept' | 'unread' } | null = null;
+/** The page came with the first one it shows. */
+let isFirst = true;
+async function sendCalendar(of: 'aq' | 'cp'): Promise<void> {
   const now = Date.now();
-  const read = readAqCalendar(document, now);
-  const says = JSON.stringify(read);
+  const read = readCalendar(of, document, now);
+  const says = JSON.stringify(read?.calendar);
   if (!read) calendar = null;
   else if (calendar?.says !== says) {
     // Yesterday's sale, still on the page, goes too: it may run past midnight.
-    const ahead = read.sales.filter((s) => Date.parse(`${s.day}T23:59:59+04:00`) > now).length;
-    calendar = { says, since: now, ahead, state: 'new' };
+    calendar = { says, since: now, shown: isFirst ? since : now, ahead: aheadIn(read, now), state: 'new' };
+    isFirst = false;
   }
   const mine = calendar;
-  if (mine?.state !== 'new' || !code) return;
+  if (!read || mine?.state !== 'new' || !code) return;
   const wait = Math.max(mine.since + STEADY_MS, out ? next : 0) - now;
   if (wait > 0) return soon(wait);
   mine.state = 'sent';
-  const said = await send('sales', read);
+  const said = await send('sales', toSend(read, mine.shown));
   mine.state = said ? 'kept' : out === 'old' ? 'unread' : 'new';
   letGo();
   soon(0);
@@ -416,7 +419,7 @@ function saysNow(): LiveSays | null {
     if (frame) return frame.says;
     return frameAt !== null && Date.now() - frameAt >= FRAME_MS ? { text: say('ip.frame'), more: say('ip.frameD') } : null;
   }
-  if (isAqCalendar(location.href)) {
+  if (calendarOn(location.href)) {
     if (calendar?.state === 'kept') return { text: say('ip.cal', { n: calendar.ahead }), good: true };
     if (calendar?.state === 'unread' || (!calendar && Date.now() >= since + NONE_MS)) return { text: say('ip.calNo') };
     return calendar && { text: say('ip.send') };
@@ -496,6 +499,7 @@ function pass(): void {
     here = location.href;
     since = Date.now();
     calendar = null;
+    isFirst = true;
     bar.again();
   }
   page = look();
@@ -507,10 +511,9 @@ function pass(): void {
   else if (!page.live) void awake(false, 'live');
   if (!page.cars.length && Date.now() < since + NONE_MS) soon(since + NONE_MS - Date.now());
   void sendCars();
-  if (house === 'aq') {
-    void sendRooms();
-    if (isAqCalendar(here)) void sendCalendar();
-  }
+  if (house === 'aq') void sendRooms();
+  const dates = calendarOn(here);
+  if (dates) void sendCalendar(dates);
   keepList();
   queuePhotos();
   draw();
