@@ -489,6 +489,8 @@ test('declared damage: each place a phrase names counts, and both sides are two 
   assert.deepEqual(declared(['REPAIRED IN UAE']).repairs.noted.map((n) => n.why), ['past']);
   // Words no rule knows are told, not priced.
   assert.deepEqual(declared(['Something Else']).unknown, ['Something Else']);
+  // A gearbox, by each of its names.
+  for (const words of ['GEAR ISSUE', 'Gearbox', 'Transmission']) assert.deepEqual(ops(declared([words]).repairs).sort(), ['gearbox', 'gearbox_new'], words);
 });
 
 test('declared damage: a car that no longer starts was hit hard', () => {

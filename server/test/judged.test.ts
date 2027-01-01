@@ -4,10 +4,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { indexListings } from '../../collector/src/compare.ts';
+import { aqCarOf, aqTold } from '../../collector/src/alqaryah.ts';
 import { cpCarOf } from '../../collector/src/copart.ts';
 import type { ResaleListing } from '../../collector/src/resale.ts';
-import { cpLotView, repairBookOf } from '../../collector/src/view.ts';
+import { aqLotView, cpLotView, repairBookOf } from '../../collector/src/view.ts';
 import { carOf, checks, declares, ifHardHit, isAbout, isRough, isValued, judgedIn, repairsSay, sayOf, usOverKey, watchOuts, winKeyOf } from '../../prototype/src/lib/car.ts';
+import { siteWord, untranslated } from '../../prototype/src/lib/ea.ts';
 import { ALONE } from '../src/feed.ts';
 
 const NOW = Date.parse('2027-01-15T08:00:00.000Z');
@@ -129,6 +131,29 @@ test('where it was hit is declared, not how hard: a light hit is counted, and wh
     assert.equal(ifHardHit(x), null);
     assert.ok(!watchOuts(x).some((w) => w.key === 'hit'));
   }
+});
+
+/** A made-up car of Al Qaryah whose page says that of it. */
+function said(...damage: string[]) {
+  const sent = { lot: 900_001, name: '2020 TOYOTA COROLLA', odometer: 50_000, unit: 'mi', damage, state: ['RUN & DRIVE'], start: 9_000, sale: { at: MON, place: 'ACA - Ind 2', own: true }, run: 5 };
+  return carOf({ ...aqLotView(aqCarOf(sent, NOW)!, index, book, new Date(NOW))!, photo: null, status: 'open' }, ALONE);
+}
+
+test('what Al Qaryah writes among the damage of a car is told where it counts, in the words of the reader', () => {
+  const points = (...damage: string[]) => watchOuts(said(...damage)).map((w) => `${w.key} ${w.level}`);
+  assert.ok(points('ONLY FOR EXPORT').includes('export risky'));
+  assert.ok(points('MILEAGE NOT ACTUAL').includes('odometer fair'));
+  // Said to be imported, it is no longer only counted as such; made for the region, it is neither.
+  const [nothing, korean, gulf] = [points('HAYAZA'), points('KOREAN SPECS'), points('HAYAZA (GCC)')];
+  assert.deepEqual([nothing, korean, gulf].map((p) => p.filter((x) => /^(?:as)?import|^export|^odometer/i.test(x))), [['asImport fair'], ['import fair'], []]);
+  assert.ok(checks(said('GCC')).includes('gcc') && !checks(said('HAYAZA')).includes('gcc'));
+  const all = aqTold({
+    damage: ['HAYAZA', 'CLEAN TITLE', 'NON ACCIDENTAL', 'RTA PASSED', 'EXPORT ONLY', 'ELECTRIC CAR', 'HYDROGEN', ...['AMERICAN', 'KOREAN', 'CANADIAN', 'JAPANESE', 'EUROPEAN', 'CHINESE'].map((x) => `${x} SPECS`), 'Unkown'],
+    state: [],
+  });
+  assert.equal(all.state.length, 13);
+  for (const word of [...all.damage, ...all.state]) for (const lang of ['fr', 'ar'] as const) assert.ok(!untranslated(lang, word), `${lang}: ${word}`);
+  assert.equal(siteWord('fr', 'MINOR DENT / SCRATCHES'), siteWord('fr', 'Minor Dent/Scratches'));
 });
 
 test('a flood or an engine that does not start, declared by the house, is told', () => {

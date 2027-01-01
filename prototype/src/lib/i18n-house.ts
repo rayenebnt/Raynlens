@@ -145,6 +145,8 @@ export const EN_H = {
   'rp.said.usual': 'Not declared, but usual',
   'w.noReport.damage':
     '{house} gives no inspection report: the repairs come from the damage it declares and from what cars of its age usually need, not from an inspection. See the car before bidding.',
+  'w.export.t': 'Export only',
+  'w.export.d': '{house} sells it for export only: it cannot be registered in the UAE. Do not buy it to resell it here.',
   'w.repaired.t': 'Already repaired',
   'w.repaired.d': '{house} says the car was damaged, then repaired. Check the body and the chassis before bidding.',
   'w.asImport.t': 'Counted as imported',

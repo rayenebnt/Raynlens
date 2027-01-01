@@ -1,7 +1,7 @@
 // The words the auction houses write on their car pages (in English), in French and Arabic: Emirates Auction's, then
 // Marhaba's (its body styles, colours, declared damage and state). A value that is not here is shown as the site writes it.
 
-import type { Lang } from './i18n';
+import type { Lang } from './lang.ts';
 
 type Words = { fr: string; ar: string };
 
@@ -174,6 +174,75 @@ const WORDS: Record<string, Words> = {
   'no damage': { fr: 'Aucun dommage', ar: 'بلا أضرار' },
   'no damage records': { fr: 'Aucun dommage enregistré', ar: 'لا أضرار مسجلة' },
   'no damage history': { fr: 'Aucun dommage connu', ar: 'لا أضرار معروفة' },
+  // Al Qaryah: what its pages say besides the damage (collector/src/alqaryah.ts aqTold), and the damage in its own words
+  'not specified': { fr: 'Non précisés', ar: 'غير محددة' },
+  'possession certificate (hayaza)': { fr: 'Certificat de possession (hayaza)', ar: 'شهادة حيازة' },
+  'american specs': { fr: 'Spécifications américaines', ar: 'مواصفات أمريكية' },
+  'korean specs': { fr: 'Spécifications coréennes', ar: 'مواصفات كورية' },
+  'canadian specs': { fr: 'Spécifications canadiennes', ar: 'مواصفات كندية' },
+  'japanese specs': { fr: 'Spécifications japonaises', ar: 'مواصفات يابانية' },
+  'european specs': { fr: 'Spécifications européennes', ar: 'مواصفات أوروبية' },
+  'chinese specs': { fr: 'Spécifications chinoises', ar: 'مواصفات صينية' },
+  'no accident': { fr: 'Sans accident déclaré', ar: 'بلا حوادث معلنة' },
+  'rta test passed': { fr: 'Contrôle technique RTA réussi', ar: 'اجتازت فحص هيئة الطرق' },
+  'export only': { fr: 'Export seulement', ar: 'للتصدير فقط' },
+  'electric car': { fr: 'Voiture électrique', ar: 'سيارة كهربائية' },
+  'hydrogen car': { fr: 'Voiture à hydrogène', ar: 'سيارة هيدروجينية' },
+  'front & rear end': { fr: 'Avant et arrière', ar: 'الأمام والخلف' },
+  'rear & front end': { fr: 'Arrière et avant', ar: 'الخلف والأمام' },
+  'left & right': { fr: 'Côtés gauche et droit', ar: 'الجانبان الأيسر والأيمن' },
+  'right & left side': { fr: 'Côtés droit et gauche', ar: 'الجانبان الأيمن والأيسر' },
+  sides: { fr: 'Côtés', ar: 'الجانبان' },
+  'top roof': { fr: 'Toit', ar: 'السقف' },
+  'engine issue': { fr: 'Problème de moteur', ar: 'عطل في المحرك' },
+  'engine missing issue': { fr: 'Ratés du moteur', ar: 'تقطيع في المحرك' },
+  'engine replaced': { fr: 'Moteur remplacé', ar: 'استُبدل المحرك' },
+  'gear issue': { fr: 'Problème de boîte de vitesses', ar: 'عطل في ناقل الحركة' },
+  'only for scrap': { fr: 'Épave seulement', ar: 'سكراب فقط' },
+  'engine start': { fr: 'Le moteur démarre', ar: 'المحرك يشتغل' },
+  'hatch back': { fr: 'Compacte à hayon', ar: 'هاتشباك' },
+  'plug-in-hybrid': { fr: 'Hybride rechargeable', ar: 'هايبرد قابل للشحن' },
+  hydrogen: { fr: 'Hydrogène', ar: 'هيدروجين' },
+  '2tone': { fr: 'Deux tons', ar: 'لونان' },
+  teal: { fr: 'Bleu canard', ar: 'أزرق مخضر' },
+  champagne: { fr: 'Champagne', ar: 'شامبانيا' },
+  // Marhaba and Copart: some more
+  'normal wear & tear': { fr: 'Usure normale', ar: 'استهلاك عادي' },
+  'starts only': { fr: 'Démarre seulement', ar: 'تشتغل فقط' },
+  'engine is started, axle problem': { fr: "Le moteur démarre, problème d'essieu", ar: 'المحرك يشتغل، مشكلة في المحور' },
+  'previous repair': { fr: 'Déjà réparée', ar: 'سبق إصلاحها' },
+  'partial/incomplete repair': { fr: 'Réparation inachevée', ar: 'إصلاح غير مكتمل' },
+  'white and black': { fr: 'Blanc et noir', ar: 'أبيض وأسود' },
+  'black & white': { fr: 'Noir et blanc', ar: 'أسود وأبيض' },
+  'black & orange': { fr: 'Noir et orange', ar: 'أسود وبرتقالي' },
+  'yellow and black': { fr: 'Jaune et noir', ar: 'أصفر وأسود' },
+  'gray and black': { fr: 'Gris et noir', ar: 'رمادي وأسود' },
+  'red and black': { fr: 'Rouge et noir', ar: 'أحمر وأسود' },
+  'dark gray': { fr: 'Gris foncé', ar: 'رمادي داكن' },
+  'dark brown': { fr: 'Marron foncé', ar: 'بني داكن' },
+  // Al Wataneya: its body styles
+  commercial: { fr: 'Utilitaire', ar: 'تجارية' },
+  'four-wheel drive': { fr: 'Tout-terrain', ar: 'دفع رباعي' },
+  'pick up': { fr: 'Pick-up', ar: 'بيك أب' },
+  station: { fr: 'SUV, break', ar: 'ستيشن واجن' },
+  other: { fr: 'Autre', ar: 'أخرى' },
+  // Emirates Auction: what its cars have, and some more notes
+  convertibles: { fr: 'Cabriolet', ar: 'مكشوفة' },
+  'automatic gear': { fr: 'Boîte automatique', ar: 'ناقل أوتوماتيكي' },
+  'manual gear': { fr: 'Boîte manuelle', ar: 'ناقل عادي' },
+  'air condition': { fr: 'Climatisation', ar: 'تكييف' },
+  'power steering': { fr: 'Direction assistée', ar: 'مقود معزز' },
+  'power windows': { fr: 'Vitres électriques', ar: 'نوافذ كهربائية' },
+  'power mirrors': { fr: 'Rétroviseurs électriques', ar: 'مرايا كهربائية' },
+  'central lock': { fr: 'Fermeture centralisée', ar: 'قفل مركزي' },
+  'air bags': { fr: 'Airbags', ar: 'وسائد هوائية' },
+  'cd player': { fr: 'Lecteur CD', ar: 'مشغل أقراص' },
+  'xenon light': { fr: 'Phares au xénon', ar: 'إضاءة زينون' },
+  'agency maintained': { fr: 'Entretenue en concession', ar: 'صيانة الوكالة' },
+  'right-hand drive': { fr: 'Volant à droite', ar: 'المقود على اليمين' },
+  'japan imported': { fr: 'Importée du Japon', ar: 'وارد اليابان' },
+  'this car was a taxi car previously': { fr: 'Ancien taxi', ar: 'كانت سيارة أجرة' },
+  'emirates auction does not guarantee the vehicle registration.': { fr: 'Emirates Auction ne garantit pas son immatriculation.', ar: 'لا تضمن الإمارات للمزادات تسجيل المركبة.' },
   // the sale's conditions
   "conditional on provider's approval": { fr: "Soumise à l'accord du vendeur", ar: 'خاضع لموافقة المزوّد' },
   'to be sold as is where is': { fr: "Vendue en l'état, là où elle se trouve", ar: 'تباع بحالتها الراهنة وفي موقعها' },
@@ -191,11 +260,14 @@ const WORDS: Record<string, Words> = {
   },
 };
 
+/** "MINOR DENT / SCRATCHES" and "Minor Dent/Scratches" are the same words. */
+const keyOf = (value: string) => value.trim().toLowerCase().replace(/\s*\/\s*/g, '/');
+
 /** A value of the site in the reader's language, or as the site writes it. */
 export function siteWord(lang: Lang, value: string): string {
   if (lang === 'en') return value;
-  return WORDS[value.trim().toLowerCase()]?.[lang] ?? value;
+  return WORDS[keyOf(value)]?.[lang] ?? value;
 }
 
 /** True when the value is shown as the site writes it (in English): it then sits in its own direction run. */
-export const untranslated = (lang: Lang, value: string) => lang !== 'en' && !WORDS[value.trim().toLowerCase()];
+export const untranslated = (lang: Lang, value: string) => lang !== 'en' && !WORDS[keyOf(value)];

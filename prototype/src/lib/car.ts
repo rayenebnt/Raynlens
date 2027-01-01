@@ -929,6 +929,7 @@ export type WatchKey =
   | 'totalled'
   | 'wreck'
   | 'noDocs'
+  | 'export'
   | 'noEngine'
   | 'noStart'
   | 'flood'
@@ -982,6 +983,8 @@ export function watchOuts(c: Car): Watch[] {
   // Hit all over, rolled over or bent, as its house declares it.
   if (c.flags.includes('wreck')) out.push({ key: 'wreck', level: 'risky' });
   if (said(/without (documents|papers)/i)) out.push({ key: 'noDocs', level: 'risky' });
+  // Al Qaryah writes it among the damage: no UAE plate for it, whatever it is worth here.
+  if (c.declared?.state.some((x) => /\bexport only\b/i.test(x))) out.push({ key: 'export', level: 'risky' });
   const risks = c.repairs?.risks ?? [];
   if (said(/\bno engine\b/i) || risks.includes('no_engine')) out.push({ key: 'noEngine', level: 'risky' });
   else if (risks.includes('no_start')) out.push({ key: 'noStart', level: 'risky' });

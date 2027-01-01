@@ -266,7 +266,7 @@ export function hallResults(store: HallStore, now = new Date()): HallResult[] {
   const at = now.getTime();
   const out: HallResult[] = [];
   const passed = (p: HallPass): Turn => ({ ...p, over: Date.parse(p.at), again: true });
-  const file = (house: 'mh' | 'aq' | 'gc', id: number, facts: (NonNullable<ReturnType<typeof aqFacts>> & { specs?: Specs }) | null, turns: Turn[]) => {
+  const file = (house: 'mh' | 'aq' | 'gc', id: number, facts: (NonNullable<ReturnType<typeof gcFacts>> & { specs?: Specs }) | null, turns: Turn[]) => {
     const shown = (x: Turn) => ({ bid: x.bid ?? null, start: x.start, green: x.green ?? null });
     // For one sold, the price it was opened at alone tells nothing of what it went for.
     const t = turns.findLast((x) => (x.bid !== undefined || hasNoBid(house, shown(x))) && x.over <= at && !(x.sold && isOpening(house, x.bid ?? null, x.start)));

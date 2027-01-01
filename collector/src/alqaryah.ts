@@ -10,6 +10,7 @@
  */
 
 import { dubaiAt, dubaiDay } from './marhaba.ts';
+import type { Specs } from './normalize.ts';
 import { nameOf, whole, words, wordsOf } from './sent.ts';
 
 export const AQ_NAME = 'Al Qaryah Auctions';
@@ -140,6 +141,69 @@ const ROOM = /^[0-9a-f]{24}$/;
 function listIn(v: unknown): AqListed | null {
   const { room, title } = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
   return typeof room === 'string' && ROOM.test(room) ? { room, title: words(title, 80) } : null;
+}
+
+/** What its page says of a car's condition, each word as what it is (aqTold). */
+export interface AqTold {
+  /** The damage, as the page words it; NOT_SAID alone when its house does not know it. */
+  damage: string[];
+  /** Its state, and what else the page says of the car, in words of ours. */
+  state: string[];
+  /** Where the car was made for, when the page says so. */
+  specs: Specs;
+  /** Its meter does not show its true mileage. */
+  wrong: boolean;
+}
+const NOT_SAID = 'Not specified';
+/** "Unkown", as its pages spell it: in place of the damage, or of the state. */
+const UNTOLD = /^\W*un\s*k\w{0,2}ow\w?\W*$/i;
+/**
+ * Two rows of its pages are for the damage and one for the remarks, and its people write there whatever they have to say of the car: its
+ * papers ("HAYAZA"), where it was made for ("KOREAN SPECS"), a clean record, that its meter is wrong. None of it is damage.
+ */
+const BESIDE: { re: RegExp; said?: string; specs?: Specs; wrong?: true }[] = [
+  { re: /\bh[aie]?y\w{0,2}z\w{0,2}\b/gi, said: 'Possession certificate (hayaza)' },
+  { re: /\bgcc\b(?:\s+spec\w*)?/gi, specs: 'gcc' },
+  { re: /\b(?:americ\w*|usa?)\s+spec\w*/gi, said: 'American specs', specs: 'us' },
+  { re: /\bkor\w*\s+spec\w*/gi, said: 'Korean specs', specs: 'imported' },
+  { re: /\bcanad\w*\s+spec\w*/gi, said: 'Canadian specs', specs: 'imported' },
+  { re: /\bjapan\w*\s+spec\w*/gi, said: 'Japanese specs', specs: 'imported' },
+  { re: /\beurop\w*\s+spec\w*/gi, said: 'European specs', specs: 'imported' },
+  { re: /\bchin\w*\s+spec\w*/gi, said: 'Chinese specs', specs: 'imported' },
+  { re: /\bclean\s+title\b/gi, said: 'Clean title' },
+  { re: /\b(?:non?|not)[-\s]*acc?ident\w*/gi, said: 'No accident' },
+  { re: /\brta\s+(?:test\s+)?pass\w*|\bpass\w*\s+(?:the\s+)?rta\b(?:\s+test\b)?/gi, said: 'RTA test passed' },
+  { re: /\b(?:only\s+)?for\s+export\b(?:\s+only\b)?|\bexport\s+only\b/gi, said: 'Export only' },
+  { re: /\belectric\s+(?:car|vehicle)\b/gi, said: 'Electric car' },
+  { re: /\bhydrogen\b(?:\s+(?:gas|car|vehicle)\b)?/gi, said: 'Hydrogen car' },
+  { re: /\b(?:mileage|odometer|km)\s+(?:is\s+)?not\s+(?:actual|correct|true|real|original)\b|\bnot\s+actual\b(?:\s+(?:mileage|km)\b)?/gi, wrong: true },
+  // Every car is sold as it is: said of one, it tells nothing more.
+  { re: /\bas\s+(?:it\s+)?is\b/gi },
+];
+/** The brackets and the joining words around what such a phrase says besides: "HAYAZA (Engine Issue)". */
+const AROUND = /^(?:[\s()[\]:;,.&/+–—-]|(?:and|with)\b)+|(?:[\s()[\]:;,.&/+–—-]|\b(?:and|with))+$/gi;
+
+export function aqTold(c: Pick<AqCar, 'damage' | 'state'>): AqTold {
+  const damage = new Set<string>();
+  const state = new Set(c.state.filter((x) => !UNTOLD.test(x)));
+  let specs: Specs = null;
+  let wrong = false;
+  for (const phrase of c.damage ?? []) {
+    if (UNTOLD.test(phrase)) continue;
+    let left = phrase;
+    for (const b of BESIDE) {
+      const rest = left.replace(b.re, ' ');
+      if (rest === left) continue;
+      left = rest;
+      if (b.said) state.add(b.said);
+      specs = b.specs ?? specs;
+      wrong ||= b.wrong === true;
+    }
+    if (left !== phrase) left = left.replace(AROUND, '').replace(/\s+/g, ' ');
+    if (left) damage.add(left);
+  }
+  const untold = !damage.size && (c.damage ?? []).some((x) => UNTOLD.test(x));
+  return { damage: untold ? [NOT_SAID] : [...damage], state: [...state], specs, wrong };
 }
 
 /** One car the extension sent; null when it is not one. */

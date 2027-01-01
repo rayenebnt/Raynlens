@@ -137,6 +137,8 @@ export const FR_H: Record<HKey, string> = {
   'rp.said.usual': 'Non déclaré, mais habituel',
   'w.noReport.damage':
     "{house} ne donne pas de rapport d'inspection : les réparations viennent des dommages qu'elle déclare et de l'habituel à cet âge, pas d'une inspection. Voyez la voiture avant d'enchérir.",
+  'w.export.t': 'Export seulement',
+  'w.export.d': "{house} la vend pour l'export seulement : elle ne peut pas être immatriculée aux Émirats. Ne l'achetez pas pour la revendre ici.",
   'w.repaired.t': 'Déjà réparée',
   'w.repaired.d': "{house} indique que la voiture a été endommagée puis réparée. Vérifiez la carrosserie et le châssis avant d'enchérir.",
   'w.asImport.t': 'Comptée comme importée',

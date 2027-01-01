@@ -1118,6 +1118,7 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
       // Without a value, nothing tells by how much.
       return t(car.less === null ? 'w.origin.none' : 'w.origin.d', { house: houseShort(car.house, t), less: lessOf(car, f) });
     case 'repaired':
+    case 'export':
     case 'totalled':
     case 'wreck':
       return t(`w.${w.key}.d`, { house: houseShort(car.house, t) });

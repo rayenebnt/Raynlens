@@ -1,6 +1,6 @@
 // A lot as the site and the extension read it: its facts, its terms and its resale value, from the store's row.
 // `npm run snapshot` writes these for the prototype; the Raynlens server (../server) serves them live.
-import { AQ_HOUR, AQ_LIST, AQ_NAME } from './alqaryah.ts';
+import { AQ_HOUR, AQ_LIST, AQ_NAME, aqTold } from './alqaryah.ts';
 import type { AqCar, AqDay } from './alqaryah.ts';
 import { carKey, notComparable, outbid, resaleValue } from './compare.ts';
 import type { ListingIndex, ResaleValue } from './compare.ts';
@@ -365,7 +365,7 @@ export function withDamage(book: RepairBook, store: Pick<Store, 'aqShownCars' | 
     if (was && Math.abs(known - was.cars) <= was.cars * KNOWN_MOVED) unread[house] = was;
     else if (known >= TYPICAL_MIN) unread[house] = { cars: known, typical: houseRepairs([...said.values()], book.typical) };
   };
-  read('aq', store.aqShownCars(from));
+  read('aq', store.aqShownCars(from).map((c) => ({ ...c, damage: c.damage && aqTold(c).damage })));
   read('cp', store.cpShownCars(from).filter((c) => !isTotalled(c) && !CP_PARTS.test(c.note ?? '')));
   read('pl', store.plShownCars(from));
   read('gc', store.gcShownCars(from));
@@ -951,11 +951,12 @@ export const aqSaleId = (at: string): number => Number(dubaiDay(new Date(at)).re
 export const aqOverAt = (at: string, ends: Map<number, string>): number => hallOverAt({ at, endsAt: null, over: ends.get(aqSaleId(at)) });
 
 /** A car of Al Qaryah's own facts, as the site shows them, and what the damage its page declares needs (a card tells none);
- *  null when it is not a car. */
+ *  null when it is not a car. `told`: what the page says, each word as what it is. */
 export function aqFacts(c: AqCar) {
   const { make, model, title, body, isOne } = called(c);
   if (!isOne) return null;
-  const declared = damageRepairs(c.damage ?? [], c.state, { make, model, body }, { noKey: c.keys === false });
+  const told = aqTold(c);
+  const declared = damageRepairs(told.damage, c.state, { make, model, body }, { noKey: c.keys === false });
   return {
     make,
     model,
@@ -963,9 +964,11 @@ export function aqFacts(c: AqCar) {
     body,
     title,
     km: c.odometer && c.unit ? Math.round(c.unit === 'mi' ? c.odometer * KM_PER_MILE : c.odometer) : null,
+    specs: told.specs,
     // Damage repaired already ("REPAIRED IN UAE") is no repair to count, but the car's history all the same.
-    flags: hitFlags(c.damage ?? [], declared, true),
+    flags: [...hitFlags(told.damage, declared, true), ...(told.wrong ? ['wrong_odometer'] : [])],
     declared,
+    told,
   };
 }
 
@@ -974,9 +977,9 @@ export function aqFacts(c: AqCar) {
  * price, or the highest bid placed online before the sale. Its page declares the damage, which gives its repairs with what
  * inspected cars of its age need besides; read on a card only, it is counted as the cars of the house whose page was read are.
  *
- * Its pages do not say where a car comes from, and give every meter in miles, as an imported car's is. Raynlens takes their
- * word: the car is valued as an imported one, which sells for less, but not shown as one (its `specs` stay unknown). Where
- * the page is wrong, the value errs on the low side.
+ * Few of its pages say where a car comes from ("KOREAN SPECS"), and all give the meter in miles, as an imported car's is. Where
+ * nothing else is said, Raynlens takes their word: the car is valued as an imported one, which sells for less, but not shown as
+ * one (its `specs` stay unknown). Where the page is wrong, the value errs on the low side.
  */
 export function aqLotView(
   c: AqCar & { pageAt?: string | null },
@@ -987,8 +990,8 @@ export function aqLotView(
 ): Omit<SnapshotLot, 'photo'> | null {
   const facts = aqFacts(c);
   if (!facts) return null;
-  const { make, model, body, title, km, flags, declared } = facts;
-  const valuedAs = c.unit === 'mi' ? ('imported' as const) : null;
+  const { make, model, body, title, km, specs, flags, declared, told } = facts;
+  const valuedAs = specs === 'us' ? 'imported' : (specs ?? (c.unit === 'mi' ? 'imported' : null));
   const price = Math.max(c.start ?? 0, c.prebid ?? 0);
   const at = c.sale?.at ?? new Date(now.getTime() + UNDATED_MS).toISOString();
   const place = c.sale?.place ?? null;
@@ -1008,7 +1011,7 @@ export function aqLotView(
     model,
     year: c.year,
     km,
-    specs: null,
+    specs,
     flags,
     body,
     fuel: nameCase(c.fuel),
@@ -1051,7 +1054,7 @@ export function aqLotView(
       ...(passes.length ? { passes } : {}),
       ...(c.sale ? {} : { undated: true as const }),
     },
-    declared: { damage: c.damage ?? [], state: c.state },
+    declared: { damage: told.damage, state: told.state },
   };
 }
 

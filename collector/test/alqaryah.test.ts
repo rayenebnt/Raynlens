@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import {
-  AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqDayOf, aqPhotoIn, aqPhotoOdd, aqRoomsOf, aqSeenAgain, aqStartOf, type AqCar, type AqDay,
+  AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqDayOf, aqPhotoIn, aqPhotoOdd, aqRoomsOf, aqSeenAgain, aqStartOf, aqTold, type AqCar, type AqDay,
 } from '../src/alqaryah.ts';
 import { indexListings } from '../src/compare.ts';
 import { TYPICAL_MIN, typicalRepairs, type RepairSample } from '../src/repairs.ts';
@@ -235,6 +235,58 @@ test('its repairs come from the damage its page declares; a card does not know i
   assert.equal(card.repairs?.ifHard, undefined);
   const burnt = view(car({ damage: ['Burn'] }));
   assert.deepEqual([burnt.defects, burnt.resale.value, burnt.resale.none], [['Burn'], null, 'not_comparable']);
+});
+
+test('what a page writes among the damage without being any is told as what it is, however it is spelt', () => {
+  const told = (...damage: string[]) => {
+    const { damage: hurt, state, specs, wrong } = aqTold(car({ damage }));
+    return [hurt, state, specs, wrong];
+  };
+  const PAPERS = 'Possession certificate (hayaza)';
+  for (const x of ['HAYAZA', 'HAYZA', 'Hiyaza']) assert.deepEqual(told(x), [[], [PAPERS], null, false], x);
+  for (const x of ['KOREAN SPECS', 'KOREAN SPEC', 'Koren Specs']) assert.deepEqual(told(x), [[], ['Korean specs'], 'imported', false], x);
+  assert.deepEqual(told('AMERICAN SPECS'), [[], ['American specs'], 'us', false]);
+  assert.deepEqual(told('CLEAN TITLE - NON ACCIDENTAL', 'RTA PASSED', 'AS IT IS'), [[], ['Clean title', 'No accident', 'RTA test passed'], null, false]);
+  assert.deepEqual(told('ELECTRIC CAR', 'FOR EXPORT ONLY'), [[], ['Electric car', 'Export only'], null, false]);
+  // Several in one phrase; what is left of it is the damage.
+  assert.deepEqual(told('Hayaza & Gcc Specs'), [[], [PAPERS], 'gcc', false]);
+  assert.deepEqual(told('HAYAZA - MILEAGE NOT ACTUAL'), [[], [PAPERS], null, true]);
+  assert.deepEqual(told('Hayaza (Engine Issue)', 'FRONT END'), [['Engine Issue', 'FRONT END'], [PAPERS], null, false]);
+  assert.deepEqual(told('HYDROGEN GAS (ONLY FOR EXPORT)'), [[], ['Export only', 'Hydrogen car'], null, false]);
+  // The damage itself is left as the page words it.
+  const own = ['LEFT & RIGHT', 'MINOR DENT / SCRATCHES', 'REPAIRED IN UAE', 'ELECTRICAL ISSUE', 'NOT REPAIRED'];
+  assert.deepEqual(told(...own), [own, [], null, false]);
+  // Not known, as its pages spell it: said when nothing else is.
+  for (const x of ['Unkown', 'UNKNOWN']) {
+    assert.deepEqual(told(x), [['Not specified'], [], null, false], x);
+    assert.deepEqual(told('REAR END', x), [['REAR END'], [], null, false], x);
+  }
+  assert.deepEqual(told('Unkown', 'HAYAZA'), [['Not specified'], [PAPERS], null, false]);
+  assert.deepEqual(aqTold(car({ damage: [], state: ['RUN & DRIVE', 'Unkown'] })).state, ['RUN & DRIVE']);
+  assert.deepEqual(aqTold(car({ damage: null })).damage, [], 'a card says nothing of it');
+});
+
+test('the site has each of these words in its place: in the value, in the repairs, in what it shows', () => {
+  const value = (over: Record<string, unknown>) => view(car(over)).resale.value!;
+  const [gulf, imported] = [value({ odometer: 80_467, unit: 'km' }), value({})];
+  assert.ok(imported < gulf);
+  // Korean specs are an import's, whatever its meter; GCC specs are not, though its meter is given in miles.
+  const korean = view(car({ damage: ['KOREAN SPECS'], odometer: 80_467, unit: 'km' }));
+  assert.deepEqual([korean.specs, korean.resale.notes.includes('imported'), korean.declared], ['imported', true, { damage: [], state: ['Korean specs'] }]);
+  assert.deepEqual([korean.resale.value, value({ damage: ['HAYAZA (GCC)'] }), value({ damage: ['HAYAZA'] })], [imported, gulf, imported]);
+  assert.equal(view(car({ damage: ['HAYAZA (GCC)'] })).specs, 'gcc');
+  assert.deepEqual([view(car({ damage: ['AMERICAN SPECS'] })).specs, value({ damage: ['AMERICAN SPECS'] })], ['us', imported]);
+  // Its page says that its meter is wrong: its mileage counts for nothing.
+  const wrong = view(car({ damage: ['MILEAGE NOT ACTUAL'] }));
+  assert.deepEqual([wrong.flags, wrong.resale.notes.includes('no_km'), view(car()).resale.notes.includes('no_km')], [['wrong_odometer'], true, false]);
+  // None of it is a hit, nor a repair; and a car whose page was read is no longer counted as those nobody read.
+  const none = view(car({ damage: ['Unkown', 'HAYAZA'], state: ['RUN & DRIVE'] }));
+  assert.deepEqual([none.flags, none.repairs, none.declared], [[], null, { damage: ['Not specified'], state: ['RUN & DRIVE', 'Possession certificate (hayaza)'] }]);
+  assert.ok(none.detailsAt);
+  // What is left is counted.
+  const ops = (...damage: string[]) => view(car({ damage })).repairs!.lines.map((l) => l.op).sort();
+  assert.deepEqual(ops('HAYAZA (Engine Issue)'), ops('ENGINE ISSUE'));
+  assert.ok(ops('ENGINE ISSUE').includes('engine_repair'));
 });
 
 test('a car known by its card only is counted as the cars of the house whose damage is known, and nothing of it is sure', () => {

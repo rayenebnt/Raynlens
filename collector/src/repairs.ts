@@ -608,7 +608,7 @@ const DAMAGE: Damage[] = [
   { re: /\bhail\b/i, found: [part('panel_paint', 4.5, 6)] },
   { re: /\bminor\s+scratch/i, found: [part('panel_paint', 1, 2)] },
   { re: /\bminor\b|\bdents?\b|\bscratch/i, found: [part('panel_paint', 1.5, 2)] },
-  { re: /\btransmission|\bgear\s*box/i, found: [part('gearbox', 0.6), part('gearbox_new', 0.4)] },
+  { re: /\btransmission|\bgears?\b|\bgear\s*box/i, found: [part('gearbox', 0.6), part('gearbox_new', 0.4)] },
   { re: /\bengine\b.*\b(replaced|changed|new)\b/i, noted: 'past' },
   { re: /\bengine/i, found: [part('engine_repair', 0.6), part('engine', 0.4)] },
   { re: /\bmechanical/i, found: [part('engine_repair', 0.35), part('gearbox', 0.35), part('cooling', 0.3)] },
