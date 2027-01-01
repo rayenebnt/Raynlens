@@ -186,7 +186,7 @@ Le but : le prix d'une réparation complète, et dedans, ce qu'il faut pour pass
 
 **Ce qui dit les réparations d'une voiture :**
 - son **rapport d'inspection**, remarque par remarque ;
-- à défaut, les **dommages que sa maison déclare** (« Front End ») : les pièces qu'un tel choc touche, chacune comptée selon le nombre de fois où il la touche (un pare-chocs à chaque choc avant, un radiateur bien plus rarement). Une voiture qui ne démarre plus, ou vendue comme perte totale, a pris un choc fort : airbags, châssis et ceintures s'ajoutent ;
+- à défaut, les **dommages que sa maison déclare** (« Front End ») : les pièces qu'un tel choc touche, chacune comptée selon le nombre de fois où il la touche (un pare-chocs à chaque choc avant, un radiateur bien plus rarement). Une voiture qui ne démarre plus, ou vendue comme perte totale, a pris un choc fort : airbags, châssis et ceintures s'ajoutent. Pour les autres, la maison ne dit pas si le choc est fort : un choc léger est compté, et `ifHard` dit ce que demanderait un gros choc ;
 - avec ces dommages, ou sans rien de déclaré, ce dont les **voitures inspectées du même âge** ont eu besoin (pneus, silentblocs, fuites…) ;
 - et dans tous les cas la **clé**, quand la voiture est vendue sans.
 
@@ -219,14 +219,14 @@ Les pneus sont remplacés quand ils ont 5 ans ou plus à la date de l'inspection
 
 **Ce qui abaisse la confiance.** Des traces d'inondation dans un rapport ne sont pas chiffrées : personne ne sait jusqu'où l'eau est montée. Avec elles, comme avec un moteur qui n'a pas démarré, la valeur reste affichée, mais l'affaire n'est jamais « bonne ». Une voiture sans moteur n'est pas comparable, ni une voiture brûlée, démontée, vendue pour la casse ou sans numéro de châssis : rien n'est compté, et le site dit pourquoi.
 
-**Les prix** viennent de pages publiques de garages indépendants, de carrossiers, de vendeurs de pneus et de pièces, d'assureurs et d'articles de presse aux Émirats, lues en décembre 2026. Chaque prix garde ses sources (lien, date, ce que la page en dit). Pour chaque réparation et chaque catégorie de voiture, trois montants : ce que demande un garage bon marché, ce qu'on paie d'habitude (le seul compté), ce que demande un garage cher. Les catégories :
+**Les prix** viennent de pages publiques de garages indépendants, de carrossiers, de vendeurs de pneus et de pièces, d'assureurs et d'articles de presse aux Émirats, lues en décembre 2026 et en janvier 2027. Chaque prix garde ses sources (lien, date, ce que la page en dit). Pour chaque réparation et chaque catégorie de voiture, trois montants : ce que demande un garage bon marché, ce qu'on paie d'habitude (le seul compté), ce que demande un garage cher. Les catégories :
 - **A** : petites voitures (Sunny, Corolla, Elantra) ;
 - **B** : berlines, SUV moyens et monospaces (Camry, Altima, X-Trail) ;
 - **C** : grands 4x4 et pick-up (Land Cruiser, Patrol, Hilux, Tahoe) ;
 - **E** : autres marques américaines et européennes (Ford, Chevrolet, Jeep, Volkswagen, Peugeot) ;
 - **D** : marques premium japonaises, coréennes et américaines (Lexus, Infiniti, Genesis, Cadillac) ;
 - **G** : marques premium allemandes et européennes (Mercedes, BMW, Audi, Volvo) ;
-- **L** : luxe (Range Rover, Porsche, Maserati, Bentley).
+- **L** : luxe (Range Rover, Porsche, Maserati, Bentley), et ce dont les pièces coûtent autant chez les autres (`BEST`, dans `src/repairs.ts`) : versions sportives (BMW M, AMG, Audi RS), plus grands modèles (Classe S, Série 7, A8…), quelques supercars (Corvette, GT-R).
 
 `published` nomme les catégories pour lesquelles un prix est publié ; pour les autres, il est déduit de l'écart entre les catégories sur les réparations publiées pour toutes. Les prix sont repris tels que publiés, presque toujours avant la TVA de 5 %.
 

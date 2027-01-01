@@ -43,7 +43,7 @@ export const FR_REP: Record<RpKey, string> = {
   'rp.class.E': 'marque américaine ou européenne',
   'rp.class.D': 'marque premium japonaise ou américaine',
   'rp.class.G': 'marque premium européenne',
-  'rp.class.L': 'marque de luxe',
+  'rp.class.L': 'voiture de luxe ou version sportive',
 
   'rp.fam.body': 'Carrosserie et peinture',
   'rp.fam.glass': 'Vitres, feux et rétroviseurs',
@@ -193,6 +193,12 @@ export const FR_REP: Record<RpKey, string> = {
   'w.noReport.t': "Pas de rapport d'inspection",
   'w.noReport.d': "Réparations estimées d'après {n} voitures inspectées de son âge, pas d'après cette voiture. Voyez-la avant d'enchérir.",
   'w.noReport.none': "Réparations non comptées : pas de rapport, et trop peu de voitures inspectées comparables. Voyez-la avant d'enchérir.",
+  'w.hit.t': 'Choc léger ou fort ?',
+  'w.hit.d':
+    "{house} ne dit pas si le choc est fort : Raynlens compte un choc léger. Gros choc sur les photos ? Comptez plutôt {aed} de réparations, et {max} d'enchère max.",
+  'w.hit.none': '{house} ne dit pas si le choc est fort : Raynlens compte un choc léger. Gros choc sur les photos ? Comptez plutôt {aed} de réparations.',
+  'w.hit.no':
+    '{house} ne dit pas si le choc est fort : Raynlens compte un choc léger. Gros choc sur les photos ? Comptez plutôt {aed} de réparations : la voiture ne laisse alors aucun profit.',
   'w.unread.t': 'Dommages pas encore connus',
   'w.unread.d':
     "{house} annonce les dommages de ses voitures, mais personne n'a encore lu ceux de celle-ci : ses réparations sont estimées d'après les autres. Regardez sa fiche et ses photos avant d'enchérir.",
@@ -222,7 +228,7 @@ export const FR_REP: Record<RpKey, string> = {
   'me.rep.d':
     "La plupart des lots renvoient à un rapport d'inspection de Car Check : élément par élément, ce que l'inspecteur a vu. Nous lisons chaque remarque et la traduisons en réparation. Les pneus fabriqués il y a {years} ans ou plus, fissurés ou périmés, sont remplacés : au-delà de cinq ans, ils font échouer le contrôle technique aux Émirats. Un amortisseur qui fuit est remplacé avec son pareil, des phares ternis sont rénovés. Chaque réparation compte le prix que demandent d'habitude les garages pour ce type de voiture.",
   'me.rep.hit':
-    "Sans rapport, les dommages que déclare une maison (« Front End ») sont chiffrés avec les pièces qu'un tel choc abîme d'habitude : pare-chocs, phares, capot, ailes, radiateur…, et davantage quand la voiture ne démarre plus. S'y ajoute ce qu'il faut d'habitude aux voitures de son âge (pneus, silentblocs, fuites) : chaque réparation de {n} voitures inspectées, comptée selon sa fréquence. Tant que personne n'a lu les dommages d'une voiture, elle compte comme les autres voitures de sa maison. Une voiture vendue sinistrée, ou touchée de partout, compte au moins la moitié de sa valeur.",
+    "Sans rapport, les dommages que déclare une maison (« Front End ») sont chiffrés avec les pièces qu'un tel choc abîme d'habitude : pare-chocs, phares, capot, ailes, radiateur…, et davantage quand la voiture ne démarre plus. Une maison dit où est le choc, pas s'il est fort : un choc léger est compté, et ce que demanderait un gros choc est dit à côté. S'y ajoute ce qu'il faut d'habitude aux voitures de son âge (pneus, silentblocs, fuites) : chaque réparation de {n} voitures inspectées, comptée selon sa fréquence. Tant que personne n'a lu les dommages d'une voiture, elle compte comme les autres voitures de sa maison. Une voiture vendue sinistrée, ou touchée de partout, compte au moins la moitié de sa valeur.",
   'me.rep.test':
     "Le coût compte ce qu'il faut à une voiture pour passer le contrôle technique des Émirats (RTA, Tasjeel), sans lequel elle ne peut pas être immatriculée : pneus, freins, direction, suspension, châssis, éclairage, pare-brise, airbags, ceintures, fuites, pièces de carrosserie manquantes, et un moteur et une boîte de vitesses qui la font rouler. La peinture, les bosses, la climatisation, les sièges et les vitres électriques sont chiffrés à part, sans être comptés : nous n'avons trouvé aucune règle publiée qui en fasse une cause d'échec. C'est notre lecture de ces règles ; c'est le centre de contrôle qui décide.",
   'me.rep.testSrc': 'Sources : {rta} · {gulf} · {why}.',

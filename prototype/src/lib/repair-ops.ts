@@ -48,7 +48,8 @@ export const familyOf = (op: RepairOp): RepairFamily => FAMILY.get(op) ?? 'engin
  * A small cars (Sunny, Corolla, Elantra), B mid-size saloons, SUVs and vans (Camry, Altima, X-Trail), C large four-wheel drives
  * and pick-ups (Land Cruiser, Patrol, Hilux, Tahoe), E other American and European makes (Ford, Chevrolet, Jeep, Volkswagen,
  * Peugeot), D Japanese, Korean and American premium makes (Lexus, Infiniti, Genesis, Cadillac), G German and other European
- * premium makes (Mercedes, BMW, Audi, Volvo), L luxury (Range Rover, Porsche, Maserati, Bentley).
+ * premium makes (Mercedes, BMW, Audi, Volvo), L luxury (Range Rover, Porsche, Maserati, Bentley), with the sports versions and the
+ * largest models of the others (BMW M, AMG, Audi RS, an S-Class, a Corvette).
  */
 export const CLASSES = ['A', 'B', 'C', 'E', 'D', 'G', 'L'] as const;
 export type CarClass = (typeof CLASSES)[number];

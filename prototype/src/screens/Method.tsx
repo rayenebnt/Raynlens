@@ -162,7 +162,7 @@ const EXAMPLES: Record<CarClass, string> = {
   E: 'Ford, Volkswagen',
   D: 'Lexus, Infiniti, Cadillac',
   G: 'Mercedes, BMW, Volvo',
-  L: 'Range Rover, Porsche, Bentley',
+  L: 'Range Rover, Porsche, BMW M, AMG',
 };
 const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const host = (url: string) => {

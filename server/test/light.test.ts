@@ -98,6 +98,16 @@ test('a car made from its light lot, with its details, is the one made from the 
   assert.deepEqual([usual!.usual?.near, usual!.details!.recent?.usual?.near?.length], [true, 1]);
 });
 
+test('a light car says what a hard hit would take, when its house tells only where it was hit', () => {
+  const car = carFrom(unpack(sent(packed([mh])))[0]!, ALONE);
+  assert.ok(car.repairs!.ifHard! > car.repairs!.cost);
+  assert.equal(car.repairs!.ifHard, mh.repairs!.ifHard);
+  const keys = (l: SnapshotLot) => watchOuts(carOf(l, ALONE)).map((w) => w.key).filter((k) => k === 'hit' || k === 'noReport' || k === 'accident');
+  assert.deepEqual(keys(mh), ['hit']);
+  // Known by the lists of its house alone, it may have more than that damage: said too.
+  assert.deepEqual(keys({ ...mh, detailsAt: null }), ['hit', 'noReport']);
+});
+
 test('to a viewer without a paid plan, the details give no figure of the analysis', () => {
   const hidden = detailsOf(LOTS.at(-1)!);
   assert.deepEqual(hidden.comps, []);

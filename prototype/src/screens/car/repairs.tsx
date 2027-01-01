@@ -4,7 +4,7 @@
 
 import { Fragment, type ReactNode } from 'react';
 import { useApp } from '../../lib/app';
-import { heavyOf, isRough, wholeOf, type Car, type CarDetails } from '../../lib/data';
+import { heavyOf, ifHardHit, isRough, wholeOf, type Car, type CarDetails } from '../../lib/data';
 import { usePageOf } from '../../lib/details';
 import { houseShort, listOnly } from '../../lib/house';
 import type { T } from '../../lib/i18n';
@@ -185,6 +185,30 @@ export function NotKnown({ car, r }: { car: Car; r: Repairs }) {
         </Out>
       )}
     </div>
+  );
+}
+
+/**
+ * Its house says where the car was hit, not how hard: that a light hit is counted, what a hard one would take, and the most to bid then.
+ * Its photos tell which it is. Nothing for a car without such a doubt.
+ */
+export function HitForce({ car, className }: { car: Car; className?: string }) {
+  const { t, f } = useApp();
+  const hard = ifHardHit(car);
+  if (!hard) return null;
+  const { repairs, maxBid } = hard;
+  const figure = (words: string) => (
+    <b className="num">
+      <Hide>{words}</Hide>
+    </b>
+  );
+  return (
+    <p className={className}>
+      <Tpl
+        text={t(maxBid === null ? 'w.hit.none' : maxBid > 0 ? 'w.hit.d' : 'w.hit.no', { house: houseShort(car.house, t), aed: '{aed}', max: '{max}' })}
+        parts={{ aed: figure(ABOUT + f.aed(repairs)), max: figure(f.aed(maxBid ?? 0)) }}
+      />
+    </p>
   );
 }
 

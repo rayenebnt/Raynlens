@@ -433,6 +433,9 @@ export interface Repairs {
   high: number;
   /** The other repairs (paint, dents, air conditioning, seats…), not counted; absent when there are none. */
   other?: { cost: number; low: number; high: number };
+  /** Its house says where the car was hit, not how hard, and a light hit is counted: what would be were it a hard one, AED. Absent when
+   *  nothing is left unsaid. */
+  ifHard?: number;
   /** One by one, those counted first. Without a report, those known of this very car: its declared damage, its missing key. */
   lines: RepairLine[];
   noted: NotedLine[];

@@ -32,7 +32,7 @@ import { HouseIcon, HouseLink } from '../components/HouseLink';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
 import { AVERAGE_CREDIT, basisText, CREDIT_KEYS } from '../components/average';
 import { importedAmong, InLine, lessOf, listingOf, MoreButton, useMore } from './car/parts';
-import { NotKnown, othersOf, RepairParts } from './car/repairs';
+import { HitForce, NotKnown, othersOf, RepairParts } from './car/repairs';
 import { heavyWords } from './car/words';
 import { houseShort, OUTCOME_BAND } from '../lib/house';
 
@@ -799,6 +799,7 @@ function LiveRepairs({ car: c, d }: { car: Car; d: CarDetails }) {
       <p className="lbl">{t(r.totalled ? 'rp.title' : 'run.reps')}</p>
       {typical && !r.totalled && <p className="rreps__how">{t('run.usualHow', { n: r.of ?? 0 })}</p>}
       {r.unread && <NotKnown car={c} r={r} />}
+      <HitForce car={c} className="rreps__how" />
       {none ? (
         <p className="rreps__how">{t(r.other ? 'tc.repTest0' : 'rp.howNone', { date: r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—' })}</p>
       ) : (

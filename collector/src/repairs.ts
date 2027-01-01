@@ -91,6 +91,11 @@ export interface Repairs {
   high: number;
   /** The other repairs, not counted: what they come to, and their range. Absent when there are none. */
   other?: Sum;
+  /**
+   * Its house declares where the car was hit, not how hard, and a light hit is counted: what would be were it a hard one, AED. Absent
+   * when nothing is left unsaid: no hit declared, or one counted as a hard one already (a car that does not start, a total loss).
+   */
+  ifHard?: number;
   /** One by one, those counted first. Without a report, those known of this very car: its declared damage, its missing key. */
   lines: RepairLine[];
   noted: NotedLine[];
@@ -137,26 +142,46 @@ interface Car {
 
 // ---------------------------------------------------------------- the class of a car
 
-const LUXURY = /^(range rover|land rover|porsche|bentley|rolls[ -]?royce|ferrari|lamborghini|maserati|aston martin|mclaren|maybach|mercedes[- ]maybach|bugatti|lotus)$/i;
+const LUXURY =
+  /^(range rover|land rover|porsche|bentley|rolls[ -]?royce|ferrari|lamborghini|maserati|aston martin|mclaren|maybach|mercedes[- ](?:maybach|amg)|bugatti|lotus|lucid|rivian)$/i;
 const GERMAN = /^(mercedes|mercedes[- ]?benz|bmw|audi|jaguar|mini|volvo|tesla|alfa romeo|polestar|smart|saab|ds)$/i;
 const PREMIUM = /^(lexus|infiniti|genesis|cadillac|lincoln|acura|hummer)$/i;
 const WESTERN = /^(ford|chevrolet|dodge|jeep|gmc|chrysler|ram|buick|pontiac|mercury|volkswagen|vw|peugeot|renault|skoda|seat|cupra|opel|fiat|abarth|citro[eë]n)$/i;
-/** Large four-wheel drives and pick-ups: big tyres, heavy parts. */
+/**
+ * The cars of other makes whose parts cost what a luxury make's do: the sports versions of the premium European makes (BMW M, AMG, Audi
+ * RS) and their largest models, then a few supercars. A garage of Dubai asks AED 8,000 to 11,000 for the front bumper of an M4, before it
+ * is painted and fitted, and 2,200 to 3,500 for an ordinary BMW's. What only dresses a car as one ("M Sport", a C 200 "AMG", "S line")
+ * changes nothing.
+ */
+const BEST: readonly (readonly [make: RegExp, model: RegExp])[] = [
+  [/^bmw$/i, /^(?:(?:m ?[1-8]|xm|x7|i[78]|[78][ -]?series)\b|x[3-6] ?m\b(?! ?(?:sport|pack))|m?[78][2-6]\d(?!\d))/i],
+  // An AMG has two figures after its class: "C 63 S", "G63", "AMG GLE 53".
+  [/^mercedes/i, /(?:^|\s)[a-z]{1,3}[ -]?(?:3[256]|4[35]|5[35]|6[35])(?!\d)|\bamg ?gt\b|^gt\b|\bmaybach\b/i],
+  [/^mercedes/i, /^s[ -]?(?:class\b|[2-6]\d\d(?!\d))|^g[ -]?(?:class\b|wagon\b|\d{3}(?!\d))|^(?:gls|sls?|slr|cl|eqs)(?![a-z])/i],
+  [/^audi$/i, /^(?:rs ?q?\d|r ?8\b|[as] ?8 ?l?\b)|\brs\b|e-?tron ?gt/i],
+  [/^nissan$/i, /^gt-?r\b/i],
+  [/^chevrolet$/i, /^corvette\b/i],
+  [/^dodge$/i, /^viper\b/i],
+  [/^(?:honda|acura)$/i, /^nsx\b/i],
+  [/^lexus$/i, /^lfa\b/i],
+];
+/** Large four-wheel drives and pick-ups: big tyres, heavy parts. Their version may follow their name: "Wrangler Unlimited", "Yukon XL". */
 const LARGE =
-  /^(land cruiser|land cruiser pickup|prado|sequoia|tundra|hilux|fortuner|fj ?cruiser|4 ?runner|patrol|patrol pickup|armada|titan|navara|pickup|pick up|2400|pathfinder|pajero|l ?200|montero|tahoe|suburban|silverado|yukon|sierra|escalade|expedition|f-?150|f-?250|ranger|raptor|ram|durango|wrangler|grand cherokee|gladiator|d-?max|mu-?x|h2|h3|colorado|canyon|everest|tacoma)$/i;
+  /^(?:land cruiser|prado|sequoia|tundra|hilux|fortuner|fj ?cruiser|4 ?runner|patrol|armada|titan|navara|pick ?up|2400|pathfinder|pajero(?! (?:mini|io))|l ?200|montero|tahoe|suburban|silverado|yukon|sierra|escalade|(?:grand )?wagoneer|expedition|excursion|bronco(?! sport)|f[- ]?[1-4]50|ranger|raptor|ram|[1-3]500|durango|wrangler|grand cherokee|gladiator|d-?max|mu-?x|h2|h3|colorado|canyon|everest|tacoma)\b/i;
 /** Small cars: small tyres, cheap parts. */
 const SMALL =
   /^(sunny|corolla|yaris|tiida|micra|versa|sentra|kicks|juke|lancer|attrage|mirage|asx|pajero mini|civic|city|jazz|fit|hr-?v|elantra|accent|i10|i20|i30|creta|venue|kona|veloster|cerato|rio|picanto|pegas|soul|seltos|stonic|cruze|aveo|sonic|spark|trax|focus|fiesta|figo|ecosport|ciaz|swift|dzire|baleno|celerio|ertiga|alto|vitara|jimny|sirion|terios|rush|mazda ?2|mazda ?3|2|3|cx-?3|polo|golf|jetta|duster|symbol|logan|sandero|captur|megane|301|208|2008|zs|mg ?3|mg ?5|5|gt|tiggo|arrizo|emgrand|coolray|qashqai|tivoli|note|almera|corolla cross|raize|vios|wigo|avanza|sail|spin|beat|cr-?z|aygo|clio|ibiza|leon|fabia|octavia|rapid|i40)$/i;
 
 /**
- * The class a car's repair prices are read in (repair-prices.ts): L luxury makes, G German and other European premium makes, D
- * Japanese, Korean and American premium makes, C large four-wheel drives and pick-ups, A small cars, E the other American and
+ * The class a car's repair prices are read in (repair-prices.ts): L luxury makes, and the sports versions and largest models of other
+ * makes (BEST), G German and other European premium makes, D Japanese, Korean and American premium makes, C large four-wheel drives and
+ * pick-ups, A small cars, E the other American and
  * European makes, B every other one (mid-size saloons, SUVs and vans).
  */
 export function classOf(car: Car): CarClass {
   const make = (car.make ?? '').trim();
   const model = (car.model ?? '').trim().replace(/\s+/g, ' ');
-  if (LUXURY.test(make)) return 'L';
+  if (LUXURY.test(make) || BEST.some(([of, its]) => of.test(make) && its.test(model))) return 'L';
   if (GERMAN.test(make)) return 'G';
   if (PREMIUM.test(make)) return 'D';
   if (LARGE.test(model) || /pick-?up/i.test(car.body ?? '')) return 'C';
@@ -622,6 +647,8 @@ export interface Declared {
   wreck: boolean;
   /** Its house says that it runs and drives. */
   drives: boolean;
+  /** Where the car was hit is declared, not how hard: `repairs` are those of a light hit, these those of a hard one. */
+  hard?: Repairs;
 }
 
 /**
@@ -642,6 +669,8 @@ export function damageRepairs(
   const risks = new Set<RepairRisk>();
   const states = state.map((words) => ({ words, rule: STATE.find((r) => r.re.test(words)) }));
   const hard = severe || states.some((s) => s.rule?.risks?.includes('no_start'));
+  /** A hit that could have been a hard one: its house does not say. */
+  let unsaid = false;
   let wreck = false;
   const byOp = new Map<string, Need>();
   const add = (f: Found, said: Said) => {
@@ -678,6 +707,7 @@ export function damageRepairs(
       if (rule.heavy) heavy.push(d);
       if (rule.wreck) wreck = true;
       if (rule.noted) noted.push({ ...said, why: rule.noted });
+      if (rule.severe && !hard) unsaid = true;
       for (const f of (hard && rule.severe) || rule.found || []) add(f, said);
       for (const r of rule.risks ?? []) risks.add(r);
     }
@@ -695,6 +725,7 @@ export function damageRepairs(
     unknown,
     wreck,
     drives,
+    ...(unsaid && !wreck && !heavy.length ? { hard: damageRepairs(damage, state, cls, { usual, severe: true, noKey }).repairs } : {}),
   };
 }
 

@@ -57,6 +57,31 @@ test('the class of a car', () => {
   assert.equal(classOf({ make: null, model: null, body: null }), 'B');
 });
 
+test('a sports version, or the largest model, of a premium European make is priced as a luxury car; one that is only dressed as such is not', () => {
+  const of = (make: string, ...models: string[]) => [...new Set(models.map((model) => classOf({ make, model, body: 'Sedan' })))];
+  assert.deepEqual(of('BMW', 'M4', 'M4 Competition Xdrive', 'M2', 'M 5', 'X5 M', 'X6 M Competition', 'X3M', 'XM', 'X7 XDRIVE40I', 'i7 XDRIVE60', 'I8', '7 Series', '7-Series', '740LI', '760 Li', 'M760LI', 'M850I', '8 Series'), ['L']);
+  assert.deepEqual(of('BMW', '430I', '320 I', 'M340I', 'M235i', 'M 135i', 'X5', 'X5 M50I', 'X5 M Sport', 'X3 M40I', 'X3 M Sport', 'Z4', 'i4 M50', 'IX', '528I', '5 Series'), ['G']);
+  assert.deepEqual(of('Mercedes-Benz', 'C 43 AMG', 'C63S', 'AMG C 43 4MATIC', 'A45', 'AMG CLA 35', 'GLA 45 AMG', 'E 53', 'CLS 53 4MATIC', 'AMG GLE 53', 'AMG G63', 'AMG GT', 'AMG GT 53', 'GT 63 S', 'S 63 AMG 4MATIC'), ['L']);
+  assert.deepEqual(of('Mercedes Benz', 'S 550', 'S500', 'S-Class', 'S Class', 'G 500', 'G-Class', 'GLS 450 4MATIC', 'GLS', 'EQS 450+', 'SL 500', 'SL550', 'SLS AMG', 'CL 500', 'S 580 Maybach'), ['L']);
+  assert.deepEqual(of('Mercedes', 'C 200', 'C 200 AMG', 'C300', 'C 350', 'E 350 4MATIC', 'E-550', 'GLE 350', 'GLC 300 Coupe 4MATIC', 'GLB 250', 'CLA 250', 'CLS 450', 'SLK200', 'SLC 300', 'GL 450', 'ML 350', 'EQE 350', 'EQB 300', 'V250', 'Sprinter', 'A220'), ['G']);
+  assert.deepEqual(of('Audi', 'RS3', 'RS 6 Avant', 'RSQ8', 'RS Q8', 'TT RS', 'R8', 'A8', 'A8 L', 'A8L', 'S8', 'e-tron GT', 'RS e-tron GT'), ['L']);
+  assert.deepEqual(of('Audi', 'A3', 'A6', 'S3', 'S5', 'SQ5', 'Q7', 'Q8', 'e-tron', 'TT'), ['G']);
+  // The supercars of ordinary makes, and the makes that sell nothing else.
+  assert.deepEqual([of('Nissan', 'GT-R', 'GTR'), of('Chevrolet', 'Corvette', 'Corvette Z06 2LZ'), of('Dodge', 'Viper'), of('Lexus', 'LFA'), of('Mercedes-AMG', 'C 43'), of('Rivian', 'R1T'), of('Lucid', 'Air')].flat(), Array(7).fill('L'));
+  assert.deepEqual([of('Nissan', 'Maxima'), of('Chevrolet', 'Malibu'), of('Dodge', 'Charger'), of('Lexus', 'LS 500')].flat(), ['B', 'E', 'E', 'D']);
+});
+
+test('a large four-wheel drive is one whatever its version', () => {
+  const of = (make: string, ...models: string[]) => [...new Set(models.map((model) => classOf({ make, model, body: 'SUV' })))];
+  assert.deepEqual(of('Jeep', 'Wrangler', 'Wrangler Unlimited Sahara', 'Grand Cherokee L', 'Grand Wagoneer'), ['C']);
+  assert.deepEqual(of('GMC', 'Yukon', 'Yukon XL', 'Sierra 1500'), ['C']);
+  assert.deepEqual(of('Nissan', 'Patrol', 'Patrol Platinum', 'Navara Pickup', 'Pathfinder SL'), ['C']);
+  assert.deepEqual(of('Ford', 'F150', 'F-150 Supercrew', 'F 350', 'Expedition MAX', 'Bronco'), ['C']);
+  assert.deepEqual([of('Ram', '1500'), of('Toyota', '4RUNNER SR5'), of('Mitsubishi', 'Pajero Sport')].flat(), ['C', 'C', 'C']);
+  // Small ones whose name begins as a large one's.
+  assert.deepEqual([of('Mitsubishi', 'Pajero Mini'), of('Ford', 'Bronco Sport')].flat(), ['A', 'E']);
+});
+
 test('the slips of the finger in a remark are put right, and the words that are right left alone', () => {
   assert.equal(readable('left mirorr  brokn'), 'LEFT MIRROR BROKEN');
   assert.equal(readable('MIRRORBROKEN'), 'MIRROR BROKEN');
@@ -475,6 +500,22 @@ test('declared damage: a car that no longer starts was hit hard', () => {
   assert.ok(ops(declared(['Front End'], [], { severe: true }).repairs).includes('airbag'));
   assert.deepEqual([...declared(['Water/Flood'], ['NO START']).repairs.risks].sort(), ['flood', 'no_start']);
   assert.ok(ops(declared(['Water/Flood']).repairs).includes('flood'));
+});
+
+test('declared damage: where the car was hit, not how hard: what a hard hit would take is told beside the light one counted', () => {
+  const front = declared(['Front End'], ['RUN & DRIVE'], { noKey: true });
+  // That of a car given up as a total loss, with all the rest of what is known of this one.
+  assert.deepEqual(front.hard, declared(['Front End'], ['RUN & DRIVE'], { noKey: true, severe: true }).repairs);
+  assert.ok(front.hard!.cost > front.repairs.cost * 1.8);
+  assert.deepEqual([ops(front.hard!).includes('key'), front.drives], [true, true], 'it runs and drives all the same');
+  // Two places hit: both of them hard. A small dent beside is no hit.
+  const [both, dent] = [declared(['FRONT & REAR']), declared(['Front End', 'Minor Dent/Scratches'])];
+  assert.deepEqual(both.hard, declared(['FRONT & REAR'], ['RUN & DRIVE'], { severe: true }).repairs);
+  const [light, hard] = [dent.repairs, dent.hard!].map((r) => r.lines.find((l) => l.op === 'panel_paint')!.cost);
+  assert.equal(light, hard);
+  // Nothing is left unsaid: no hit, a car that no longer starts, a total loss, one hit all over, burnt, or repaired since.
+  const none = [[], ['Minor Dent/Scratches'], ['Hail'], ['All Over'], ['Front End', 'Burn'], ['FRONT REPAIRED'], ['Something Else']].map((damage) => declared(damage));
+  for (const x of [...none, declared(['Front End'], ['NO START']), declared(['Front End'], [], { severe: true })]) assert.equal(x.hard, undefined);
 });
 
 test('declared damage: a car hit all over is priced, and more than what shows; a fire has no price', () => {

@@ -7,7 +7,7 @@ import { indexListings } from '../../collector/src/compare.ts';
 import { cpCarOf } from '../../collector/src/copart.ts';
 import type { ResaleListing } from '../../collector/src/resale.ts';
 import { cpLotView, repairBookOf } from '../../collector/src/view.ts';
-import { carOf, checks, declares, isAbout, isRough, isValued, judgedIn, repairsSay, sayOf, usOverKey, watchOuts, winKeyOf } from '../../prototype/src/lib/car.ts';
+import { carOf, checks, declares, ifHardHit, isAbout, isRough, isValued, judgedIn, repairsSay, sayOf, usOverKey, watchOuts, winKeyOf } from '../../prototype/src/lib/car.ts';
 import { ALONE } from '../src/feed.ts';
 
 const NOW = Date.parse('2027-01-15T08:00:00.000Z');
@@ -105,6 +105,30 @@ test('one a court sells is valued as any other car, and one with no bid yet has 
   assert.ok(!watchOuts(c).some((w) => w.key === 'totalled'));
   const none = car({ bid: 0 });
   assert.deepEqual([none.bid, judgedIn(none.hall), isValued(none)], [0, 'before', false]);
+});
+
+test('where it was hit is declared, not how hard: a light hit is counted, and what a hard one would take and leave to bid is told', () => {
+  const COURT = { category: 'Q', note: 'COURT-BANK VEHICLE', vat: false };
+  const c = car(COURT);
+  assert.ok(isValued(c));
+  const hard = ifHardHit(c)!;
+  assert.ok(hard.repairs > c.repairs!.cost);
+  // A margin is kept on the repairs too: a dirham more of them takes a dirham off the bid, but for the fees and the step.
+  const off = c.maxBid - hard.maxBid!;
+  assert.ok(Math.abs(off - (hard.repairs - c.repairs!.cost)) < 1_000, `${off}`);
+  // One point says it, in place of the accident and of the missing report.
+  const keys = watchOuts(c).map((w) => w.key);
+  assert.ok(keys.includes('hit') && !keys.includes('accident') && !keys.includes('noReport'), keys.join());
+  // No bid yet: from the value that waits for the first price.
+  assert.deepEqual(ifHardHit(car({ ...COURT, bid: 0 })), hard);
+  // Without a value, the repairs alone; worth too little, no bid at all.
+  assert.deepEqual(ifHardHit({ ...c, resale: null, later: null }), { repairs: hard.repairs, maxBid: null });
+  assert.deepEqual(ifHardHit({ ...c, resale: 5_000 }), { repairs: hard.repairs, maxBid: 0 });
+  // A total loss counts as hit hard already; and nobody says that the other was hit.
+  for (const x of [car(), car({ ...COURT, damage: [] })]) {
+    assert.equal(ifHardHit(x), null);
+    assert.ok(!watchOuts(x).some((w) => w.key === 'hit'));
+  }
 });
 
 test('a flood or an engine that does not start, declared by the house, is told', () => {

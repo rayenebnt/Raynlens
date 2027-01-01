@@ -59,7 +59,7 @@ import { JoinHall } from '../../components/JoinHall';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from '../../components/average';
-import { RepairsBlock } from './repairs';
+import { HitForce, RepairsBlock } from './repairs';
 import { Unlock } from './Unlock';
 import { heavyWords, SiteWord } from './words';
 import {
@@ -1168,7 +1168,7 @@ export function WatchOuts({ car }: { car: Car }) {
               <BandIcon band={w.level} size={10} />
               <div>
                 <h3 className="wout__t">{t(`w.${w.key}.t`)}</h3>
-                <p className="wout__d">{watchText(car, w, t, f)}</p>
+                {w.key === 'hit' ? <HitForce car={car} className="wout__d" /> : <p className="wout__d">{watchText(car, w, t, f)}</p>}
               </div>
             </li>
           ))}

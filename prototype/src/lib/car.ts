@@ -937,6 +937,7 @@ export type WatchKey =
   | 'insurance'
   | 'odometer'
   | 'accident'
+  | 'hit'
   | 'repaired'
   | 'us'
   | 'import'
@@ -960,9 +961,21 @@ export interface Watch {
 /** A car Marhaba put in its sale too late for its page to be read: its lists alone say what it is, and its main damage. */
 export const byListAlone = (car: Pick<Car, 'house' | 'detailed'>): boolean => car.house === 'mh' && !car.detailed;
 
+/**
+ * Its house says where a car was hit, not how hard, and a light hit is counted (lib/lot.ts Repairs ifHard): what a hard one would take,
+ * and the most to bid then: null for a car without a value, 0 when no bid leaves the margin. Null when nothing is left unsaid.
+ */
+export function ifHardHit(c: Car): { repairs: number; maxBid: number | null } | null {
+  const repairs = c.repairs?.ifHard;
+  if (repairs === undefined || heavyOf(c).length) return null;
+  const value = c.resale ?? c.later?.resale ?? null;
+  return { repairs, maxBid: value === null ? null : maxBidFor({ ...basisOf(c), repairs }, value, c.step) };
+}
+
 export function watchOuts(c: Car): Watch[] {
   const out: Watch[] = [];
   const said = (re: RegExp) => [c.title, ...c.notes, ...c.defects].some((x) => re.test(x));
+  const hit = ifHardHit(c) !== null;
   if (isValued(c) && !c.pub?.hidden && c.bid > c.maxBid) out.push({ key: 'over', level: 'risky' });
   if (c.flags.includes('salvage') || said(/\bscrap\b|\bsalvage\b/i)) out.push({ key: 'scrap', level: 'risky' });
   if (c.flags.includes('totalled')) out.push({ key: 'totalled', level: 'risky' });
@@ -981,7 +994,9 @@ export function watchOuts(c: Car): Watch[] {
   if (c.flags.includes('wrong_odometer')) out.push({ key: 'odometer', level: 'fair' });
   // Damage its house declares as repaired already: said so, rather than an accident.
   if (c.declared?.damage.some((x) => /\brepaired\b/i.test(x) && !/\bnot\b|\bto\s+be\b/i.test(x))) out.push({ key: 'repaired', level: 'fair' });
-  else if (c.flags.includes('accident') && !c.flags.includes('wreck')) out.push({ key: 'accident', level: 'fair' });
+  else if (c.flags.includes('accident') && !c.flags.includes('wreck') && !hit) out.push({ key: 'accident', level: 'fair' });
+  // Where it was hit is declared, not how hard: its photos tell.
+  if (hit) out.push({ key: 'hit', level: 'fair' });
   if (c.specs === 'US') out.push({ key: 'us', level: 'risky' });
   if (c.specs === 'IMPORT') out.push({ key: 'import', level: 'fair' });
   // Al Qaryah and Gulf Cars Auction do not say where a car comes from: its meter in miles has it valued as an imported one.
@@ -991,9 +1006,10 @@ export function watchOuts(c: Car): Watch[] {
   else if ((c.house === 'pl' || c.house === 'gc') && c.specs === 'NA') out.push({ key: 'origin', level: 'fair' });
   if (c.keys && /no keys/i.test(c.keys)) out.push({ key: 'noKeys', level: 'fair' });
   // Without a report, the repairs are no inspector's: the car itself is to be seen before bidding, all the more when its house declares
-  // damage nobody read yet. A car sold as a total loss, or whose damage no price covers, says more.
+  // damage nobody read yet. A car sold as a total loss, or whose damage no price covers, says more; so does one whose hit is of a force
+  // nobody knows, unless only the main damage of it is known.
   if (c.repairs?.unread) out.push({ key: 'unread', level: 'fair' });
-  else if (c.repairs?.basis !== 'report' && !c.flags.includes('totalled') && !heavyOf(c).length) out.push({ key: 'noReport', level: 'fair' });
+  else if ((!hit || byListAlone(c)) && c.repairs?.basis !== 'report' && !c.flags.includes('totalled') && !heavyOf(c).length) out.push({ key: 'noReport', level: 'fair' });
   if (c.km === null) out.push({ key: 'kmUnknown', level: 'fair' });
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
   if (asksSeller(c.conditions)) out.push({ key: 'approval', level: 'fair' });

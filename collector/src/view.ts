@@ -389,7 +389,7 @@ const hasNoKey = (d: Pick<LotDetail, 'keys'> | null): boolean => /\bno\s+keys?\b
  * counted as the others of the house are.
  */
 function repairsWithout(
-  declared: Pick<Declared, 'repairs' | 'heavy' | 'wreck' | 'drives'>,
+  declared: Pick<Declared, 'repairs' | 'heavy' | 'wreck' | 'drives' | 'hard'>,
   year: number | null,
   book: RepairBook,
   now: Date,
@@ -402,9 +402,12 @@ function repairsWithout(
     return { ...rest, cost: 0, low: 0, high: 0, lines: [] };
   }
   const house = unread ? book.unread[unread]?.typical : undefined;
-  const all = withUsual(declared.repairs, house ?? book.typical, { year }, now.getUTCFullYear(), declared.drives);
+  const besides = (own: Repairs) => withUsual(own, house ?? book.typical, { year }, now.getUTCFullYear(), declared.drives);
+  const all = besides(declared.repairs);
   if (declared.wreck) return totalLoss(all ?? declared.repairs, value);
-  return all && unread ? { ...all, unread: house ? 'house' : 'age' } : all;
+  if (!all) return null;
+  const hard = declared.hard ? besides(declared.hard)?.cost : undefined;
+  return { ...all, ...(unread ? { unread: house ? ('house' as const) : ('age' as const) } : {}), ...(hard !== undefined ? { ifHard: hard } : {}) };
 }
 
 /** The value of a car whose damage is not known yet: never a firm one. */

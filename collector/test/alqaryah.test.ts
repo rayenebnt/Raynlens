@@ -220,15 +220,19 @@ test('its repairs come from the damage its page declares; a card does not know i
   assert.deepEqual([worn!.repairs?.basis, hit!.repairs?.basis], ['typical', 'damage']);
   assert.ok(worn!.repairs!.cost > 0);
   assert.equal(hit!.repairs?.cost, front.repairs!.cost + worn!.repairs!.cost);
+  // Where it was hit is declared, not how hard: what a hard hit would take is told, its usual repairs with it.
+  assert.ok(front.repairs!.ifHard! > front.repairs!.cost);
+  assert.deepEqual([hit!.repairs?.ifHard, worn!.repairs?.ifHard], [front.repairs!.ifHard! + worn!.repairs!.cost, undefined]);
   // Repaired already: nothing left to count, but part of its history.
   for (const said of ['FRONT REPAIRED', 'REPAIRED IN UAE']) {
     const past = view(car({ damage: [said] }));
-    assert.deepEqual([past.repairs?.cost, past.flags], [0, ['accident']], said);
+    assert.deepEqual([past.repairs?.cost, past.repairs?.ifHard, past.flags], [0, undefined, ['accident']], said);
   }
   assert.deepEqual(view(car({ damage: ['NOT REPAIRED'] })).flags, []);
   const card = view(car({ damage: null }));
   assert.equal(card.detailsAt, null);
   assert.notEqual(card.repairs?.basis, 'damage');
+  assert.equal(card.repairs?.ifHard, undefined);
   const burnt = view(car({ damage: ['Burn'] }));
   assert.deepEqual([burnt.defects, burnt.resale.value, burnt.resale.none], [['Burn'], null, 'not_comparable']);
 });

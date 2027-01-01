@@ -44,7 +44,7 @@ export const EN_REP = {
   'rp.class.E': 'American or European make',
   'rp.class.D': 'premium Japanese or American make',
   'rp.class.G': 'premium European make',
-  'rp.class.L': 'luxury make',
+  'rp.class.L': 'luxury car or sports version',
 
   'rp.fam.body': 'Body and paint',
   'rp.fam.glass': 'Glass, lights and mirrors',
@@ -193,6 +193,12 @@ export const EN_REP = {
   'w.noReport.t': 'No inspection report',
   'w.noReport.d': 'Repairs estimated from {n} inspected cars of its age, not from this car. See it before bidding.',
   'w.noReport.none': 'Repairs not counted: no report, and too few inspected cars like it. See it before bidding.',
+  'w.hit.t': 'Light or hard hit?',
+  'w.hit.d':
+    '{house} does not say how hard the hit was: Raynlens counts a light one. A hard hit on the photos? Count {aed} of repairs instead, and a max bid of {max}.',
+  'w.hit.none': '{house} does not say how hard the hit was: Raynlens counts a light one. A hard hit on the photos? Count {aed} of repairs instead.',
+  'w.hit.no':
+    '{house} does not say how hard the hit was: Raynlens counts a light one. A hard hit on the photos? Count {aed} of repairs instead: the car then leaves no profit.',
   'w.unread.t': 'Damage not known yet',
   'w.unread.d': "{house} declares the damage of its cars, but nobody has read this one's yet: its repairs are estimated from the others. Look at its page and its photos before bidding.",
 
@@ -220,7 +226,7 @@ export const EN_REP = {
   'me.rep.d':
     'Most lots link an inspection report by Car Check: item by item, what the inspector saw. We read each remark and turn it into a repair. Tyres made {years} years ago or more, cracked or expired, are replaced: past five years they fail the UAE vehicle test. A leaking shock absorber is replaced with its pair, faded headlights are restored. Each repair counts what garages usually ask for that type of car.',
   'me.rep.hit':
-    'Without a report, the damage a house declares ("Front End") is priced with the parts such a hit usually takes: bumper, headlights, bonnet, wings, radiator…, and more of them when the car no longer starts. What cars of its age usually need (tyres, bushes, leaks) comes on top: each repair of {n} inspected cars, for how often it was needed. As long as nobody read the damage of a car, it counts as the other cars of its house. A car sold as salvage, or hit all over, counts half of its value at least.',
+    'Without a report, the damage a house declares ("Front End") is priced with the parts such a hit usually takes: bumper, headlights, bonnet, wings, radiator…, and more of them when the car no longer starts. A house says where the hit was, not how hard: a light one is counted, and what a hard one would take is told beside it. What cars of its age usually need (tyres, bushes, leaks) comes on top: each repair of {n} inspected cars, for how often it was needed. As long as nobody read the damage of a car, it counts as the other cars of its house. A car sold as salvage, or hit all over, counts half of its value at least.',
   'me.rep.test':
     'The cost counts what a car needs to pass the UAE vehicle test (RTA, Tasjeel), without which it cannot be registered: tyres, brakes, steering, suspension, chassis, lights, windscreen, airbags, seat belts, leaks, missing parts of the body, and an engine and a gearbox that make it drive. Paint, dents, air conditioning, seats and power windows are priced apart, not counted: we found no published rule that fails a car for them. This is our reading of those rules; the test centre decides.',
   'me.rep.testSrc': 'Sources: {rta} · {gulf} · {why}.',
