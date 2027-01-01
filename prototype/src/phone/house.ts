@@ -133,6 +133,8 @@ const LOOKS: Record<House, () => () => Page> = {
     const read = aqLooks(
       () => picked,
       (lot) => !!site.get(String(lot))?.lacks,
+      // This script is the team's alone.
+      () => true,
     );
     return () => {
       const inRoom = isAqRoom(location.href) || hasAqRoom(document);

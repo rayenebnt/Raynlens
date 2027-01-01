@@ -494,6 +494,7 @@ let onBlock: AqSeen[] = [];
 const looksAq = aqLooks(
   () => navigator.userActivation.hasBeenActive,
   (lot) => !!lite?.pics && !lite.pics.includes(aqKey(lot)),
+  () => team,
 );
 
 /** Looks at an Al Qaryah page: its car and its cards. */
@@ -1177,9 +1178,11 @@ function costFigHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | nu
       ? esc(t('tc.noRep'))
       : lot.totalled
         ? esc(t(lot.totalled === 'half' ? 'tc.repHalf' : 'tc.repLeast'))
-        : lot.others
-          ? fill(t('tc.repOthers', { aed: '{aed}' }), { aed: hide(about + f.aed(lot.others)) })
-          : '';
+        : lot.guess
+          ? esc(t('tc.repGuess'))
+          : lot.others
+            ? fill(t('tc.repOthers', { aed: '{aed}' }), { aed: hide(about + f.aed(lot.others)) })
+            : '';
   const parts =
     `<dd class="fig__more"><ul class="fig__parts">` +
     part('is-price', t('fig.price'), priceText) +
@@ -1592,11 +1595,22 @@ function photosHtml(): string {
 
 /** At the foot of the window: how far the photos being added are, with the way to stop; or, a few seconds, that the calendar was read, or
  *  that the photos of the list are there. */
+/** The reader stopped the reading of the cars' pages, on this one. */
+let stopped = false;
+/** What goes on at the foot of the window: the photos being added, or the pages of the cars being read one after the other (carpager.ts). */
+function doingNow(): { text: string; name: string; at: number; of: number } | null {
+  const n = run && photosNow();
+  if (run && n) return { text: t('aq.ph.run', { n: n.seen, of: n.of }), name: t('aq.ph.on'), at: run.at, of: run.of };
+  if (!lite?.reading || stopped) return null;
+  const { read, left } = lite.reading;
+  return { text: t('dv.pgRun', { read, left }), name: t('dv.pgOn'), at: read, of: read + left };
+}
+
 function drawBar() {
   const old = document.querySelector<HTMLElement>(`${BAR}[${OWNER}="${token}"]`);
-  const n = photosNow();
+  const doing = doingNow();
   const note = calendarNote() || listNote();
-  if (!note && (!run || !n)) return void old?.remove();
+  if (!note && !doing) return void old?.remove();
   const host = old ?? document.createElement(BAR);
   if (!old) {
     host.setAttribute(OWNER, token);
@@ -1614,11 +1628,13 @@ function drawBar() {
       'pointer-events': 'none',
     });
     shadowOf(host, css).addEventListener('click', (e) => {
-      if (run && (e.target as Element).closest?.('button')) run.stop = true;
+      if (!(e.target as Element).closest?.('button')) return;
+      if (run) run.stop = true;
+      else stopPages();
     });
     document.documentElement.append(host);
   }
-  if (!run || !n) {
+  if (!doing) {
     paint(host, `<div class="bar bar--note" ${langAttrs()} role="status">${MARK_SVG}<p class="bar__t num">${esc(note)}</p>${CHECK_SVG(18)}</div>`);
     return;
   }
@@ -1627,11 +1643,18 @@ function drawBar() {
     host,
     `<div class="bar" ${langAttrs()} role="group" aria-label="Raynlens">${MARK_SVG}<p class="bar__t num"></p>` +
       `<button class="won__do" type="button">${esc(t('aq.ph.stop'))}</button>` +
-      `<progress max="${run.of}" aria-label="${esc(t('aq.ph.on'))}"></progress></div>`,
+      `<progress aria-label="${esc(doing.name)}"></progress></div>`,
   );
   const root = host.shadowRoot!;
-  root.querySelector('.bar__t')!.textContent = t('aq.ph.run', { n: n.seen, of: n.of });
-  root.querySelector('progress')!.value = run.at;
+  root.querySelector('.bar__t')!.textContent = doing.text;
+  const progress = root.querySelector('progress')!;
+  progress.max = doing.of;
+  progress.value = doing.at;
+}
+function stopPages() {
+  stopped = true;
+  void chrome.runtime.sendMessage({ type: 'rl:pages', on: false } satisfies Message).catch(() => {});
+  drawBar();
 }
 
 const onKey = (e: KeyboardEvent) => {

@@ -6,10 +6,11 @@
 //
 // Here, without the browser: which days the numbers are, and what the cells mean. The page itself is read in aq-calendar.ts,
 // and the Raynlens server checks the whole again (collector/src/alqaryah.ts aqCalendarOf). Here too, what the lists of its cars name in
-// the data they come with: the live room of the sale of a day (roomsIn), the sale the listed cars go to (saleListed), and their photos
-// (photosIn); and the hour of a sale, out of the time left that the page of a car counts (countOf, hourOf).
+// the data they come with: the live room of the sale of a day (roomsIn), the sale the listed cars go to (saleListed), their photos
+// (photosIn), and the address of each car's own page (pagesIn); and the hour of a sale, out of the time left that the page of a car counts
+// (countOf, hourOf).
 
-import { isAqPhoto } from './aq.ts';
+import { AQ_ORIGIN, aqPageOf, isAqPhoto } from './aq.ts';
 
 /** A sale the calendar announces: its day in the Emirates ("2027-01-04"), its yard, and its hour ("17:15") when the page
  *  gives it. */
@@ -95,34 +96,63 @@ export function saleListed(data: string): { at: string; place: string | null } |
   return Number.isNaN(at) ? null : { at: new Date(at - DUBAI_MS).toISOString(), place: yardIn(yard) };
 }
 
+/** What those data say of each car, one text after another: they hold its chassis number too. What is looked for there is taken by its name, and
+ *  nothing else is read. */
+function* carsIn(data: string): Generator<string> {
+  const from = data.indexOf('"inventoryList":[');
+  let rest = from < 0 ? '' : data.slice(from + '"inventoryList":['.length);
+  while (rest.startsWith('{')) {
+    const end = listEnd(rest);
+    if (!end) return;
+    yield rest.slice(0, end);
+    rest = rest.slice(end + 1);
+  }
+}
+/** The lot number of a car; 0 when it does not say. */
+const lotIn = (car: string): number => Number(/"lotNo":(\d{1,8})[,}]/.exec(car)?.[1] ?? 0);
+/** The text it gives under that name, whose slashes and signs may be written as codes. */
+function textIn(car: string, name: 'singleImages' | 'make' | 'model'): string | null {
+  const said = new RegExp(`"${name}":"((?:[^"\\\\]|\\\\u[\\da-f]{4}|\\\\/)*)"`, 'i').exec(car)?.[1];
+  return said === undefined ? null : (JSON.parse(`"${said}"`) as string);
+}
+
 /** Where the house's pages show a photo from, whatever store its file lies in. */
 const SHOWN_FROM = 'https://d38ysq0a2r9nxs.cloudfront.net/fit-in/1200x675/';
 
 /**
  * The photos those data name, by the lot number of their car, as the house's pages show them: a list comes with those of all its cars, and
- * loads them one screen at a time. Of a car, its number and that address are taken by their names, and nothing else is read: the data hold
- * its chassis number too. Null for a car the house has no photo of yet: it names a picture of its own site. A car whose photo is written
- * another way is left out.
+ * loads them one screen at a time. Null for a car the house has no photo of yet: it names a picture of its own site. A car whose photo is
+ * written another way is left out.
  */
 export function photosIn(data: string): Map<number, string | null> {
   const photos = new Map<number, string | null>();
-  const from = data.indexOf('"inventoryList":[');
-  let rest = from < 0 ? '' : data.slice(from + '"inventoryList":['.length);
-  while (rest.startsWith('{')) {
-    const end = listEnd(rest);
-    if (!end) break;
-    const car = rest.slice(0, end);
-    rest = rest.slice(end + 1);
-    const lot = Number(/"lotNo":(\d{1,8})[,}]/.exec(car)?.[1]);
-    // Its slashes may be written as codes.
-    const said = /"singleImages":"((?:[!#-[\]-~]|\\u[\da-f]{4}|\\\/)*)"/i.exec(car)?.[1];
-    if (!lot || said === undefined) continue;
-    const url = JSON.parse(`"${said}"`) as string;
+  for (const car of carsIn(data)) {
+    const lot = lotIn(car);
+    const url = textIn(car, 'singleImages');
+    if (!lot || url === null || !/^[!-~]*$/.test(url)) continue;
     const file = /\/(assets\/[^?#]+)$/.exec(url)?.[1];
     if (!isAqPhoto(url)) photos.set(lot, null);
     else if (file) photos.set(lot, SHOWN_FROM + file);
   }
   return photos;
+}
+
+/**
+ * The address of each car's own page, by its lot number, which its card in the list does not give: it is made as the site makes it, of its
+ * make, its model, its year and the page's own id. That id begins what the data say of a car: another one further on is of something else. A car
+ * whose address would not be one of those pages is left out.
+ */
+export function pagesIn(data: string): Map<number, string> {
+  const pages = new Map<number, string>();
+  const word = (said: string | null) => encodeURIComponent((said ?? '').trim().toLowerCase().replace(/ /g, '-')).replace(/'/g, '%27');
+  for (const car of carsIn(data)) {
+    const lot = lotIn(car);
+    const id = /^\{"_id":"([\da-f]{24})"/i.exec(car)?.[1];
+    const year = /"year":"?(\d{4})"?[,}]/.exec(car)?.[1];
+    const page = aqPageOf(`${AQ_ORIGIN}/vehicle-details/${word(textIn(car, 'make'))}/${word(textIn(car, 'model'))}/${year}-${id}`);
+    if (lot && page) pages.set(lot, page.url);
+  }
+  return pages;
 }
 
 /** When a sale starts (UTC), as a page says it, and since when that page is sure of it, ms: left out when that hour may have come late. */

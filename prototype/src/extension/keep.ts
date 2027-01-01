@@ -48,6 +48,10 @@ export const HALLS_OFF_KEY = 'rl.hallsOff';
 export const AUTO_KEY = 'rl.auto';
 export const VISITS_KEY = 'rl.visits';
 export const OPENED_KEY = 'rl.opened';
+/** The pages of Al Qaryah's cars, which open one after the other under the same choice (carpager.ts): those not to open again for a while
+ *  (carpages.ts Kept); and in the session's storage, where it stands (Reading). */
+export const PAGES_KEY = 'rl.pages';
+export const READING_KEY = 'rl.reading';
 
 /** A code as it is kept: what a request's header can carry; '' for anything else. */
 export const devCodeOf = (v: unknown): string => (typeof v === 'string' && /^[\x21-\x7e]{1,64}$/.test(v) ? v : '');

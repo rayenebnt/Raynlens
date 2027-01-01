@@ -51,7 +51,8 @@ export function lightOf(l: SnapshotLot): LightLot {
     repairs: repairs && {
       basis: repairs.basis,
       cost: repairs.cost,
-      ...(repairs.other ? { other: repairs.other.cost } : {}),
+      // While its damage is not known, they are those of an average car: not worth a word.
+      ...(repairs.other && !repairs.unread ? { other: repairs.other.cost } : {}),
       risks: repairs.risks,
       ...(repairs.unread ? { unread: repairs.unread } : {}),
       ...(repairs.of !== undefined ? { of: repairs.of } : {}),

@@ -75,6 +75,8 @@ export interface LiteLot {
   repairsFrom: Repairs['basis'] | null;
   /** Its other repairs, AED, which are not counted; absent when it has none. */
   others?: number;
+  /** Its damage is not known yet: its repairs are those of an average car. */
+  guess?: true;
   /** The damage its house declares that no repair price covers, in its words: those repairs are not all of them. */
   heavy?: string[];
   /** Sold as a total loss: what its repairs count, half of its value or what its declared damage takes (lib/lot.ts Repairs). */
@@ -132,6 +134,8 @@ export interface Lite {
   gc?: Record<string, string>;
   /** Al Qaryah: of the cars asked for, those the Raynlens site has a photo of, by key; left out when the server does not say. */
   pics?: string[];
+  /** Al Qaryah, on the page of a car that opened by itself (carpager.ts): how many of these pages were read, and how many are left. */
+  reading?: { read: number; left: number };
   /** PLC Auction: the key of each of the cars asked for, by its name there ("41-12345678"). */
   refs?: Record<string, string>;
 }
@@ -231,6 +235,7 @@ export function liteOf(snap: Pick<Snapshot, 'at' | 'lots' | 'photoSheets'>): Lit
       repairs: c.repairs?.cost ?? null,
       repairsFrom: c.repairs?.basis ?? null,
       ...(c.repairs?.other && !heavyOf(c).length ? { others: c.repairs.other } : {}),
+      ...(c.repairs?.unread ? { guess: true as const } : {}),
       ...(heavyOf(c).length ? { heavy: heavyOf(c) } : {}),
       ...(c.repairs?.totalled ? { totalled: c.repairs.totalled } : {}),
       ...(c.hall

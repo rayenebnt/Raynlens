@@ -87,7 +87,7 @@ test("with the team's code set, what feeds the site is taken with it only", asyn
   const s = await server({ devKey: TEAM });
   try {
     for (const [path, body] of Object.entries(s.said)) assert.deepEqual(await s.call(path, body), [403, { error: 'dev' }], path);
-    assert.deepEqual(await s.call('wanted'), [403, { error: 'dev' }]);
+    for (const path of ['wanted', 'unread']) assert.deepEqual(await s.call(path), [403, { error: 'dev' }], path);
     assert.deepEqual([s.halls.bids(), s.ads, s.shown, s.feed.hallSales().length], [{}, [], [], 1], 'nothing was taken');
     // A wrong code, a little later.
     const from = Date.now();
@@ -104,6 +104,7 @@ test("with the team's code set, what feeds the site is taken with it only", asyn
     assert.deepEqual(s.shown, [s.said.marhaba]);
     assert.deepEqual(await s.call('marhaba', { cars: ['12345'], sales: [] }, team), [400, { error: 'body' }]);
     assert.equal((await s.call('wanted', undefined, team))[0], 200);
+    assert.equal((await s.call('unread', undefined, team))[0], 200);
     assert.deepEqual(await s.call('photo/pl-41012345678', 'x', team), [404, { error: 'not_found' }], 'the site has no such car');
     // By itself too: the iPhone's script has no access code.
     assert.deepEqual(await s.call('hall', s.said.hall, { ...team, 'X-Raynlens-Key': 'no' }), heard(s));

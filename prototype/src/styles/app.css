@@ -3005,6 +3005,28 @@ svg {
   margin-top: 18px;
   color: var(--ink);
 }
+/* Its damage is not known yet: what is counted meanwhile, and the way to its page. */
+.guess {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.guess p {
+  margin: 0;
+}
+.guess b {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.guess .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
 /* The repairs that are not counted: under a rule, their total in plain ink beside the violet one of those that are. */
 .rep__others {
   margin-top: 22px;

@@ -133,6 +133,8 @@ export type Message =
   | { type: 'rl:team'; team: Category }
   /** Panel → worker: open again the live room of this sale, whose tab the reader had closed (opener.ts). */
   | { type: 'rl:reopen'; sale: string }
+  /** Panel, or the page being read → worker: go on reading the pages of Al Qaryah's cars, one after the other, or stop (carpager.ts). */
+  | { type: 'rl:pages'; on: boolean }
   /** Panel → worker: gather the ads the auctions' cars wait for, on dubizzle and YallaMotor, in tabs of this window, those that
    *  matter first or `all` of them (gather.ts); or stop. */
   | { type: 'rl:gather'; on: boolean; all?: boolean; window?: number }

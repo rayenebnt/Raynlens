@@ -32,7 +32,7 @@ import { HouseIcon, HouseLink } from '../components/HouseLink';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
 import { AVERAGE_CREDIT, basisText, CREDIT_KEYS } from '../components/average';
 import { importedAmong, InLine, lessOf, listingOf, MoreButton, useMore } from './car/parts';
-import { RepairParts } from './car/repairs';
+import { NotKnown, othersOf, RepairParts } from './car/repairs';
 import { heavyWords } from './car/words';
 import { houseShort, OUTCOME_BAND } from '../lib/house';
 
@@ -727,9 +727,7 @@ const repairsFrom = (c: Car, r: NonNullable<Car['repairs']>) =>
       ? 'tc.repHalf'
       : 'tc.repLeast'
     : r.unread
-      ? r.unread === 'house'
-        ? 'run.rep.unread'
-        : 'run.rep.unreadAge'
+      ? 'run.rep.unread'
       : (`run.rep.${r.basis === 'damage' && byListAlone(c) ? 'listed' : r.basis}` as const);
 
 /**
@@ -785,29 +783,28 @@ export function LiveDetail({ car }: { car: Car }) {
 
 /**
  * The repairs counted in the cost, by part of the car: those the vehicle test asks for; under them the others, not counted. A car
- * without a report nor declared damage gets the repairs inspected cars of its age needed, each for how often they did, or those of the
- * other cars of its house as long as its damage is not known, said so; nothing to repair, said too.
+ * without a report nor declared damage gets the repairs inspected cars of its age needed, each for how often they did; one whose damage is
+ * not known yet, a line that says so, and what is counted; nothing to repair, said too.
  */
 function LiveRepairs({ car: c, d }: { car: Car; d: CarDetails }) {
   const { t, f } = useApp();
   const r = heavyOf(c).length ? null : d.repairs;
   if (!r) return null;
-  // Nothing known of this very car, but what cars of its age, or of its house, need.
-  const typical = r.basis === 'typical' && !r.lines.length;
+  // Nothing known of this very car, but what cars of its age need.
+  const typical = r.basis === 'typical' && !r.lines.length && !r.unread;
   if (typical && !r.usual?.length) return null;
   const none = r.basis === 'report' && !r.lines.some((l) => !l.other);
   return (
     <div className="rreps">
       <p className="lbl">{t(r.totalled ? 'rp.title' : 'run.reps')}</p>
-      {typical && !r.totalled && (
-        <p className="rreps__how">{t(r.unread === 'house' ? 'run.unreadHow' : 'run.usualHow', { n: r.of ?? 0, house: houseShort(c.house, t) })}</p>
-      )}
+      {typical && !r.totalled && <p className="rreps__how">{t('run.usualHow', { n: r.of ?? 0 })}</p>}
+      {r.unread && <NotKnown car={c} r={r} />}
       {none ? (
         <p className="rreps__how">{t(r.other ? 'tc.repTest0' : 'rp.howNone', { date: r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—' })}</p>
       ) : (
         <RepairParts r={r} />
       )}
-      {r.other && (
+      {othersOf(r) > 0 && (
         <>
           <p className="lbl rreps__oth">{t('rp.others')}</p>
           <RepairParts r={r} others />

@@ -59,7 +59,7 @@ export function useGathersIn(tab: number | null): boolean {
 }
 
 /** A time to come is a guess: to five minutes, past twenty. */
-const about = (minutes: number) => (minutes > 20 ? Math.round(minutes / 5) * 5 : Math.max(1, minutes));
+export const about = (minutes: number) => (minutes > 20 ? Math.round(minutes / 5) * 5 : Math.max(1, minutes));
 
 /** The tabs open in the panel's own window. `all`: the other cars too, not only those that matter first. */
 async function ask(on: boolean, all = false) {

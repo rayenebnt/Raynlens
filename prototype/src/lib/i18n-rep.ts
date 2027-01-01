@@ -8,10 +8,9 @@ export const EN_REP = {
   'rp.howNone': 'From the inspection report of {date}: nothing to repair.',
   'rp.typical':
     'To repair everything: what {n} inspected cars of its age needed on average, at the prices of its type of car. Between {low} and {high}. This one was not inspected: see it before bidding.',
-  'rp.unread':
-    'To repair everything. Its damage is not known yet: counted as the average of {n} cars sold at {house}, at the prices of its type of car. Between {low} and {high}. Look at its page and its photos before bidding.',
-  'rp.unreadAge':
-    'To repair everything. Its damage is not known yet: only what {n} inspected cars of its age needed on average is counted. Between {low} and {high}. Look at its page and its photos before bidding.',
+  'rp.unread': 'Damage not known yet: {aed} counted as a precaution, the average of the cars sold at {house}.',
+  'rp.unreadAge': 'Damage not known yet: {aed} counted as a precaution, the average of the cars of its age. It often takes more.',
+  'rp.seePage': 'See its page at {house}',
   'rp.wreckHalf':
     '{house} declares a car hit all over, rolled over or with a bent frame: what shows is not all it needs. Raynlens counts half of its value in repairs. Have it examined before you bid.',
   'rp.wreckLeast':
@@ -20,7 +19,6 @@ export const EN_REP = {
   'rp.test': 'To pass the vehicle test',
   'rp.counted': 'counted in the total cost',
   'rp.usualAge': 'Usual at this age',
-  'rp.usualHouse': 'From the other cars of the house',
   'rp.unsure': 'Not certain: {pct} of {aed}',
   'rp.with': 'Goes with the other repairs',
   'rp.said.keys': 'Sold without a key',
@@ -213,8 +211,9 @@ export const EN_REP = {
   'tc.repTest0': 'From the inspection report: nothing to repair for the vehicle test.',
   'tc.repCheck': 'From the inspection report: no sure repair for the vehicle test, points to check, between {low} and {high}.',
   'tc.repTypical': 'No report: what inspected cars of its age need on average for the vehicle test, between {low} and {high}.',
-  'tc.repUnread': 'Its damage is not known yet: counted as the average of {n} cars sold at {house}, between {low} and {high}.',
-  'tc.repUnreadAge': 'Its damage is not known yet: only the usual at its age is counted, between {low} and {high}. It often takes more.',
+  'tc.repUnread': 'Damage not known yet: counted as a precaution, as the average of the cars sold at {house}.',
+  'tc.repUnreadAge': 'Damage not known yet: counted as a precaution, as the average of the cars of its age. It often takes more.',
+  'tc.repGuess': 'Repairs counted as a precaution: its damage is not known yet.',
   'tc.repOthers': 'Repairs: what the vehicle test asks for. The others, {aed}, are not counted.',
 
   'me.rep.t': 'Repairs',

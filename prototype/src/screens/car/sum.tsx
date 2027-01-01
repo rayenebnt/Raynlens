@@ -11,7 +11,7 @@ import { costLines, outlayAt, TARGET_MARGIN, type CostKey, type CostLine } from 
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide } from '../../components/fx';
 import { basisText } from '../../components/average';
-import { RepairParts } from './repairs';
+import { othersOf, RepairParts } from './repairs';
 
 /** The short name of each cost, for the details under its line. */
 const FEE_SHORT = {
@@ -139,12 +139,12 @@ export function Sum({ car }: { car: Valued }) {
           </small>
           {/* Half of the value of a car sold as a total loss, or hit all over, is no sum of repairs. */}
           {r && r.totalled !== 'half' && <RepairParts r={r} />}
-          {r?.other && (
+          {r && othersOf(r) > 0 && (
             <>
               <p className="lbl sum__oth">
                 <span>{t('rp.others')}</span>
                 <b className="num">
-                  <Hide>{(rough ? '≈\u00a0' : '') + f.aed(r.other.cost)}</Hide>
+                  <Hide>{(rough ? '≈\u00a0' : '') + f.aed(othersOf(r))}</Hide>
                 </b>
               </p>
               <RepairParts r={r} others />

@@ -7,10 +7,9 @@ export const FR_REP: Record<RpKey, string> = {
   'rp.howNone': "D'après le rapport d'inspection du {date} : rien à réparer.",
   'rp.typical':
     "Pour tout réparer : ce qu'il a fallu en moyenne à {n} voitures inspectées de son âge, aux prix de sa catégorie. Entre {low} et {high}. Celle-ci n'a pas été inspectée : voyez-la avant d'enchérir.",
-  'rp.unread':
-    "Pour tout réparer. Ses dommages ne sont pas encore connus : elle est comptée comme la moyenne de {n} voitures vendues chez {house}, aux prix de sa catégorie. Entre {low} et {high}. Regardez sa fiche et ses photos avant d'enchérir.",
-  'rp.unreadAge':
-    "Pour tout réparer. Ses dommages ne sont pas encore connus : seul est compté ce qu'il a fallu en moyenne à {n} voitures inspectées de son âge. Entre {low} et {high}. Regardez sa fiche et ses photos avant d'enchérir.",
+  'rp.unread': 'Dommages pas encore connus : {aed} comptés par prudence, la moyenne des voitures vendues chez {house}.',
+  'rp.unreadAge': 'Dommages pas encore connus : {aed} comptés par prudence, la moyenne des voitures de son âge. Il en faut souvent plus.',
+  'rp.seePage': 'Voir sa fiche chez {house}',
   'rp.wreckHalf':
     "{house} déclare une voiture touchée de partout, retournée ou au châssis plié : ce qui se voit n'est pas tout. Raynlens compte la moitié de sa valeur en réparations. Faites-la examiner avant d'enchérir.",
   'rp.wreckLeast':
@@ -19,7 +18,6 @@ export const FR_REP: Record<RpKey, string> = {
   'rp.test': 'Pour passer le contrôle technique',
   'rp.counted': 'comptées dans le coût total',
   'rp.usualAge': 'Habituel à cet âge',
-  'rp.usualHouse': "D'après les autres voitures de la maison",
   'rp.unsure': 'Pas sûr : {pct} de {aed}',
   'rp.with': 'Va avec les autres réparations',
   'rp.said.keys': 'Vendue sans clé',
@@ -215,8 +213,9 @@ export const FR_REP: Record<RpKey, string> = {
   'tc.repTest0': "D'après le rapport d'inspection : rien à réparer pour le contrôle technique.",
   'tc.repCheck': "D'après le rapport d'inspection : aucune réparation sûre pour le contrôle technique, des points à vérifier, entre {low} et {high}.",
   'tc.repTypical': "Pas de rapport : ce qu'il faut en moyenne aux voitures inspectées de son âge pour le contrôle technique, entre {low} et {high}.",
-  'tc.repUnread': 'Ses dommages ne sont pas encore connus : comptée comme la moyenne de {n} voitures vendues chez {house}, entre {low} et {high}.',
-  'tc.repUnreadAge': "Ses dommages ne sont pas encore connus : seul l'habituel à son âge est compté, entre {low} et {high}. Il en faut souvent plus.",
+  'tc.repUnread': 'Dommages pas encore connus : comptées par prudence, comme la moyenne des voitures vendues chez {house}.',
+  'tc.repUnreadAge': 'Dommages pas encore connus : comptées par prudence, comme la moyenne des voitures de son âge. Il en faut souvent plus.',
+  'tc.repGuess': 'Réparations comptées par prudence : ses dommages ne sont pas encore connus.',
   'tc.repOthers': "Réparations : ce qu'il faut pour le contrôle technique. Les autres, {aed}, ne sont pas comptées.",
 
   'me.rep.t': 'Réparations',

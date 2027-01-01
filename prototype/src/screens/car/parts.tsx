@@ -665,6 +665,8 @@ export function CostFig({ car, parts = true }: { car: Car; parts?: boolean }) {
     t('tc.noRep')
   ) : r.totalled ? (
     t(r.totalled === 'half' ? 'tc.repHalf' : 'tc.repLeast')
+  ) : r.unread ? (
+    t('tc.repGuess')
   ) : r.other ? (
     // The repairs the car can pass the vehicle test without are not in that total.
     <Tpl text={t('tc.repOthers', { aed: '{aed}' })} parts={{ aed: <Hide>{about + f.aed(r.other)}</Hide> }} />

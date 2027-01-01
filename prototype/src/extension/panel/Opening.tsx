@@ -7,6 +7,7 @@ import type { Message } from '../messages';
 import { seeSale } from '../opener';
 import { autoOf, houseOf, isAuto, NOTHING_OPENED, noteOfWrong, toOpen, waiting, type Opened } from '../opening';
 import { LIVE_HOUSES, salesIn } from '../remind';
+import { CarPages } from './CarPages';
 import { useKept } from './kept';
 
 // The live rooms that open by themselves (../opener.ts), in « Développeur » (Developer.tsx): on or off, house by house; then what is
@@ -45,6 +46,7 @@ export function Opening() {
           <input type="checkbox" role="switch" checked={auto[house]} onChange={() => void chrome.storage.local.set({ [AUTO_KEY]: { ...auto, [house]: !auto[house] } })} />
         </label>
       ))}
+      {auto.aq && <CarPages />}
       {isAuto(auto) && (
         <>
           <p>{t('dv.autoOn')}</p>

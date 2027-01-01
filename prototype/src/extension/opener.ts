@@ -55,7 +55,7 @@ const addressOf = ({ purpose, house, lane }: Page, room: string | null): string 
   purpose === 'room' ? wayTo(house, room, lane) : purpose === 'list' ? AQ_CARS : house === 'cp' ? CP_CALENDAR : AQ_CALENDAR;
 
 /** How the house answered for the page in a tab (HTTP), 0 when it cannot be told; and whether it is a wall's own page (WALL_MS). */
-async function answerIn(tabId: number): Promise<{ status: number; wall: boolean }> {
+export async function answerIn(tabId: number): Promise<{ status: number; wall: boolean }> {
   const said = await chrome.scripting
     .executeScript({
       target: { tabId },
@@ -68,20 +68,26 @@ async function answerIn(tabId: number): Promise<{ status: number; wall: boolean 
   return said[0]?.result ?? { status: 0, wall: false };
 }
 
+/** It turned the page down. */
+export const isNo = ({ status, wall }: Awaited<ReturnType<typeof answerIn>>): boolean => wall || [401, 403, 429].includes(status);
+
 /** Where one of its tabs is; null once it is gone. */
 async function seeTab(t: OwnTab, now: number): Promise<Seen | null> {
   const tab = await chrome.tabs.get(t.tab).catch(() => null);
   if (!tab) return null;
-  const front = tab.active && !!(await chrome.windows.get(tab.windowId).catch(() => null))?.focused;
+  const front = await isFront(tab);
   const spotOf = async (): Promise<Spot> => {
     if (tab.status === 'loading' && now - t.loaded < LOADING_MS) return 'loading';
     const { status, wall } = await answerIn(t.tab);
     if (wall && now - t.loaded < WALL_MS) return 'loading';
-    if (wall || [401, 403, 429].includes(status)) return 'refused';
+    if (isNo({ status, wall })) return 'refused';
     return isAt(t, tab.url) ? 'there' : 'away';
   };
   return { spot: await spotOf(), front };
 }
+
+/** The reader has that tab before their eyes. */
+export const isFront = async (tab: chrome.tabs.Tab): Promise<boolean> => tab.active && !!(await chrome.windows.get(tab.windowId).catch(() => null))?.focused;
 
 /** The houses of which another tab than these has a room open, awake. */
 async function roomsOfReader(own: OwnTab[]): Promise<Set<LiveHouse>> {
@@ -97,7 +103,7 @@ async function roomsOfReader(own: OwnTab[]): Promise<Set<LiveHouse>> {
 
 /** The pages of these houses it may open are drawn even in a tab nobody looks at (draw.ts), from their next load on: Copart's with its frame. */
 const DRAW = 'rl-draw';
-const DRAWN: Record<LiveHouse, string[]> = { mh: ['auctions/live/join*'], aq: ['auction-join*', 'vehicle', 'auction-calender'], gc: ['auction-list*'], cp: ['auctionDashboard*', 'auctionCalendar*'] };
+const DRAWN: Record<LiveHouse, string[]> = { mh: ['auctions/live/join*'], aq: ['auction-join*', 'vehicle', 'vehicle-details/*', 'auction-calender'], gc: ['auction-list*'], cp: ['auctionDashboard*', 'auctionCalendar*'] };
 async function drawing(auto: Auto): Promise<void> {
   const pages = HOUSES.filter((house) => auto[house]).flatMap((house) => PAGES[house].flatMap((all) => DRAWN[house].flatMap((page) => ['', 'ar/'].map((lang) => all.replace('*', lang + page)))));
   const matches = [...pages, ...(auto.cp ? [CP_LIVE_PAGES] : [])];
@@ -116,7 +122,7 @@ async function yardFor(sales: LiveSaleAhead[]): Promise<(sale: string) => string
 const salesKept = async (): Promise<LiveSaleAhead[]> => salesIn((await chrome.storage.local.get(SALES_KEY))[SALES_KEY], HOUSES);
 
 /** Opens a page in a tab aside, without a sound, or in `front` of the reader; its number, null when the browser does not. */
-async function openPage(url: string, front = false): Promise<number | null> {
+export async function openPage(url: string, front = false): Promise<number | null> {
   // The browser may have no window open: one is made, out of the way.
   const tab =
     (await chrome.tabs.create({ url: 'about:blank', active: front }).catch(() => null)) ??

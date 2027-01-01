@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { aqPhotoIn, aqRoomsOf } from '../../collector/src/alqaryah.ts';
-import { countOf, hourOf, photosIn, roomsIn, saleListed, type AqCount } from '../../prototype/src/extension/aq-days.ts';
-import { AQ_AUCTIONS, aqRoom, aqRoomOf, isAqRoom } from '../../prototype/src/extension/aq.ts';
+import { aqCarOf, aqPhotoIn, aqRoomsOf } from '../../collector/src/alqaryah.ts';
+import { countOf, hourOf, pagesIn, photosIn, roomsIn, saleListed, type AqCount } from '../../prototype/src/extension/aq-days.ts';
+import { AQ_AUCTIONS, aqPageOf, aqRoom, aqRoomOf, isAqRoom } from '../../prototype/src/extension/aq.ts';
 import { CP_JOIN, isCpJoin } from '../../prototype/src/extension/cp.ts';
 import { endTeller } from '../../prototype/src/extension/hall.ts';
 import { isMhRoom, MH_ROOM, mhRoomOf } from '../../prototype/src/extension/mh.ts';
@@ -151,6 +151,32 @@ test('the data of a list of Al Qaryah name the photo of each of its cars, as the
   // Another page of the site, a list without a car, or cut short: what stands whole.
   for (const none of ['', '{}', data(), JSON.stringify([car(900001, `${store}100-myFile-200`)])]) assert.equal(photosIn(none).size, 0, none.slice(0, 80));
   assert.deepEqual([...photosIn(two.slice(0, two.indexOf('900002') + 9)).keys()], [900001]);
+});
+
+test("the data of a list of Al Qaryah give the address of each car's own page, as the site writes it, out of its make, model, year and number", () => {
+  const at = 'https://alqaryahauction.com/vehicle-details';
+  const car = (lotNo: unknown, over: object = {}) => ({
+    _id: ROOM, lotNo, vin: 'SECRET-VIN', year: '2020', make: 'EXAMPLE', model: 'CAR', startCode: { _id: OTHER, name: 'A } "B" ] {' }, carDescription: '\\"model\\":"x"', ...over,
+  });
+  const pagesOf = (...cars: object[]) => [...pagesIn(listed([sale(OTHER, '2027-01-14')], cars))];
+  const two = [car(900001), car(900002, { _id: OTHER, year: 2018, make: 'Made Up', model: ' F 150+ - X/Y ' })];
+  const pages = [[900001, `${at}/example/car/2020-${ROOM}`], [900002, `${at}/made-up/f-150%2B---x%2Fy/2018-${OTHER}`]];
+  assert.deepEqual(pagesOf(...two), pages);
+  // The server keeps them as they are, and the extension knows them as the pages of those cars.
+  const sent = aqCarOf({ lot: 900002, name: '2018 MADE UP F 150', url: pages[1]![1] }, NOW);
+  assert.deepEqual([sent?.url, aqPageOf(sent?.url)?.id, aqPageOf(sent?.url)?.year], [pages[1]![1], OTHER, 2018]);
+  // Its letters and signs may be written as codes, and a name may hold any.
+  const coded = listed([sale(OTHER, '2027-01-14')], two).replaceAll('/', '\\u002F').replaceAll('+', '\\u002B');
+  assert.deepEqual([...pagesIn(coded)], pages);
+  assert.deepEqual(pagesOf(car(900003, { make: 'Citroën', model: "CEE'D" })), [[900003, `${at}/citro%C3%ABn/cee%27d/2020-${ROOM}`]]);
+  // Without one of them, or when another number comes first, no address rather than a wrong one; the neighbour keeps its own.
+  const whole = pages[0];
+  for (const over of [{ _id: undefined }, { _id: 'a1b2' }, { _id: 5 }, { year: undefined }, { year: '20' }, { year: '1820' }, { make: undefined }, { make: '' }, { make: null }, { model: undefined }, { model: '  ' }])
+    assert.deepEqual(pagesOf(car(900004, over), car(900001)), [whole], JSON.stringify(over));
+  const { _id, ...rest } = car(900004);
+  assert.deepEqual(pagesOf({ ...rest, _id }, car('x'), car(900001)), [whole]);
+  for (const none of ['', '{}', JSON.stringify(two)]) assert.equal(pagesIn(none).size, 0);
+  assert.ok(!JSON.stringify(pagesOf(...two)).includes('SECRET'));
 });
 
 const HOUR = 3_600_000;

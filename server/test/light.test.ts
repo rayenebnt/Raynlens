@@ -116,6 +116,9 @@ test('a light car says what its other repairs come to, and that its chassis is b
   assert.deepEqual([light.cost, light.other, light.risks, light.nothing], [both.repairs!.cost, both.repairs!.other!.cost, ['chassis'], undefined]);
   assert.ok(light.cost > 0 && light.other! > 0);
   assert.ok(watchOuts(carOf(both, ALONE)).some((w) => w.key === 'chassis' && w.level === 'risky'));
+  // Nor those of an average car, which stands for one whose damage is not known yet.
+  const unread = lightOf({ ...both, repairs: { ...both.repairs!, unread: 'house' } }).repairs!;
+  assert.deepEqual([unread.cost, 'other' in unread, unread.unread], [both.repairs!.cost, false, 'house']);
   // No other repair: left out. Nothing to repair at all: said so, and not when it has others.
   assert.equal('other' in lightOf(having(['Front Tyre', 'EXPIRED'])).repairs!, false);
   assert.equal(lightOf(having(['Paint', 'OK'])).repairs!.nothing, true);
