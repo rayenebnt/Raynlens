@@ -18,12 +18,13 @@ import type { BidUpdate } from '../../collector/src/normalize.ts';
 import { PL_EA, plAuction, plId, plKeeps, plRef } from '../../collector/src/plc.ts';
 import type { PlCar } from '../../collector/src/plc.ts';
 import type { PhotoSheets, PhotoSpot } from '../../collector/src/sheets.ts';
+import type { Sight } from '../../collector/src/sight.ts';
 import type { AqKept, AwShownCar, GcKept, HallCar, LotRow, Store } from '../../collector/src/store.ts';
 import {
   aqLotView, aqOverAt, aqPassesOf, aqSaleId, aqSalesOf, aqShownLots, awShownLots, cpHeld, cpLotView, cpSalesAt, cpSalesOf, cpShownLots, gcLinked, gcSalesOf, gcShownLots, hallOverAt, hallSalesOf, hallSeen, heard, lotView, mhSalesOf, mhShownLots,
   plLotView, plOfEa, plOfOwn, plOwnLot, plSalesOf, plShownLots, repairBookOf, repairPricesOf, saleEnded, saleOverAt, saleSeen, tenderSalesOf, withDamage,
 } from '../../collector/src/view.ts';
-import type { RepairBook, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
+import type { House, RepairBook, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { wantedAds, wantedPages, type Wanted, type WantedPages } from './ads.ts';
 import type { HallHouse } from './halls.ts';
 
@@ -115,8 +116,10 @@ export function createFeed(
     const v: SnapshotLot = told(bare);
     return v.resale === l.resale && v.recent?.usual?.price === l.recent?.usual?.price ? l : v;
   };
+  /** What the photos of each car show, by its key (looker.ts). */
+  const sights = store.sights();
   // The inspection reports read, and what inspected cars need, for the lots without one.
-  const readBook = (before?: RepairBook) => withDamage(repairBookOf(store.reports(), store.reportedLots(), before), store, Date.parse(now()), before);
+  const readBook = (before?: RepairBook) => withDamage({ ...repairBookOf(store.reports(), store.reportedLots(), before), sights }, store, Date.parse(now()), before);
   let book = readBook();
   let bookStale = false;
   let counts = { open: 0, withDetails: 0 };
@@ -161,9 +164,9 @@ export function createFeed(
    * Marhaba's cars: those of the sales to come and under way, and for a while those whose sale is over (mhShownLots).
    * Its reading every half hour refreshes them; a car whose sale is over is closed.
    */
-  function mhViews(): SnapshotLot[] {
+  function mhViews(among?: Set<number>): SnapshotLot[] {
     const at = Date.parse(now());
-    return mhShownLots(store, index, book, at).map(({ car, view }) => ({
+    return mhShownLots(store, index, book, at, among).map(({ car, view }) => ({
       ...told(view),
       photo: mhPhotoOf(car),
       status: hallStatus(view, at),
@@ -174,8 +177,8 @@ export function createFeed(
    * Al Wataneya's vehicles: those on offer, and for a month those whose sale closed (awShownLots). Its reading every
    * half hour refreshes them, with their highest bids; nothing moves between two readings but the time, which closes them.
    */
-  function awViews(): SnapshotLot[] {
-    return awShownLots(store, index, book, Date.parse(now())).map(({ car, view }) => ({
+  function awViews(among?: Set<number>): SnapshotLot[] {
+    return awShownLots(store, index, book, Date.parse(now()), among).map(({ car, view }) => ({
       ...told(view),
       photo: awPhotoOf(car),
       status: view.status === 'closed' ? ('closed' as const) : ('open' as const),
@@ -215,9 +218,9 @@ export function createFeed(
    * Gulf Cars Auction's cars: those of the sales it announces, and for a while those whose sale is over (gcShownLots). Its reading every
    * ten minutes refreshes them.
    */
-  function gcViews(): SnapshotLot[] {
+  function gcViews(among?: Set<number>): SnapshotLot[] {
     const at = Date.parse(now());
-    return gcShownLots(store, index, book, at).map(({ car, view }) => ({
+    return gcShownLots(store, index, book, at, among).map(({ car, view }) => ({
       ...told(view),
       photo: gcPhotoOf(car),
       status: hallStatus(view, at),
@@ -237,7 +240,8 @@ export function createFeed(
   }
 
   /** The cars of the other houses than Emirates Auction, each house's once those before it are in place: PLC Auction's last. */
-  const OTHERS = [mhViews, awViews, aqViews, () => cpViews(), gcViews, () => plViews()];
+  const OTHERS = { mh: mhViews, aw: awViews, aq: aqViews, cp: cpViews, gc: gcViews, pl: plViews };
+  const allOthers = () => Object.values(OTHERS).map((views) => () => views());
 
   /** Copart's sales as they stand now (view.ts cpSalesAt); and those that were not held, as its cars were last told. */
   const cpSales = () => cpSalesAt(store, Date.parse(now()));
@@ -294,7 +298,7 @@ export function createFeed(
       if (row.status === 'open' && row.detail) counts.withDetails += 1;
       if (put(v)) changed.push(v);
     }
-    for (const views of OTHERS) {
+    for (const views of allOthers()) {
       for (const v of views()) {
         seen.add(keyOf(v));
         if (put(v)) changed.push(v);
@@ -343,7 +347,7 @@ export function createFeed(
     if (row.status === 'open' && row.detail) counts.withDetails += 1;
     put(v);
   }
-  for (const views of OTHERS) for (const v of views()) put(v);
+  for (const views of allOthers()) for (const v of views()) put(v);
 
   return {
     refresh,
@@ -405,7 +409,7 @@ export function createFeed(
         resale: resaleSourcesOf(index),
         photoSheets: ALONE,
         lots: list,
-        repairPrices: repairPricesOf(book),
+        repairPrices: { ...repairPricesOf(book), ...(sights.size ? { seen: sights.size } : {}) },
         recentTotals: recent.totals,
         live: { run, seq, since },
       };
@@ -644,6 +648,33 @@ export function createFeed(
      *  theirs. */
     unpictured(house: 'pl' | 'cp', ids: number[]): number[] {
       return ids.filter((id) => lots.get(`${house}-${id}`)?.photo === null);
+    },
+
+    /** Every car of the site. */
+    cars: (): Iterable<SnapshotLot> => lots.values(),
+
+    /** What the photos of some cars show was told (looker.ts): their repairs, and their value, are worked out again with it. */
+    sighted(cars: [key: string, sight: Sight][]): void {
+      const byHouse = new Map<House, Set<number>>();
+      for (const [key, sight] of cars) {
+        sights.set(key, sight);
+        const lot = lots.get(key);
+        if (!lot) continue;
+        const house = lot.house ?? 'ea';
+        const ids = byHouse.get(house);
+        if (ids) ids.add(lot.id);
+        else byHouse.set(house, new Set([lot.id]));
+      }
+      const changed = [...byHouse].flatMap(([house, ids]) => {
+        if (house !== 'ea') return OTHERS[house](ids).filter(put);
+        return [...ids].flatMap((id) => {
+          const row = store.getLot(id);
+          const v = row && (row.status === 'open' || row.status === 'closed') ? viewOf(row) : null;
+          return v && put(v) ? [v] : [];
+        });
+      });
+      if (changed.length > MAX_LOTS_IN_EVENT) emit({ type: 'reload' });
+      else if (changed.length) emit({ type: 'lots', lots: changed, drop: [] });
     },
 
     /** The photo of one of them was kept: the site shows it. */

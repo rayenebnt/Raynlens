@@ -57,7 +57,7 @@ import { alive, OWNER, shadowOf, token } from './own';
 import { latinDigits, type Room } from './room';
 import { parseState, readState, seesFigures, STATE_KEY, type ExtState } from './state';
 import { BAND_PATH, LOGO_SVG, MARK_SVG } from '../lib/glyphs';
-import { isEarlyBid, isSold, sayOf, usOverKey, type Band, type Judged, type Outcome, type Result, type Usual } from '../lib/car';
+import { heavySay, isEarlyBid, isSold, sayOf, usOverKey, type Band, type Judged, type Outcome, type Result, type Usual } from '../lib/car';
 import { siteWord } from '../lib/ea';
 import { isRtl, makeFmt, makeT, type Fmt, type T } from '../lib/i18n';
 import { aedOf, outlayAt, TARGET_MARGIN, usdOf } from '../lib/money';
@@ -1150,7 +1150,7 @@ function maxHtml(lot: LiteLot, max: number, locked: boolean, hint: 'fig.maxHint'
   return figHtml('fig--max', name, none ? '' : esc(t(hint)), none ? '\u2014' : hider(locked)(f.aed(max)) + usd);
 }
 
-/** The heavy damage a house declares, in the reader's language: "All Over, Burn". */
+/** The heavy damage a house declares, or its photos alone show, in the reader's language: "All Over, Burn". */
 const heavyWords = (words: string[]) => words.map((w) => siteWord(state.lang, w)).join(', ');
 
 /** What the buyer pays in all if they win the lot, and under it its three parts, the repairs among them. */
@@ -1170,7 +1170,7 @@ function costFigHtml(lot: LiteLot, m: Mark, locked: boolean, onPage: number | nu
   const part = (cls: string, name: string, value: string) => `<li class="${cls}"><span>${esc(name)}</span><b class="num">${value}</b></li>`;
   // The repairs it can pass the vehicle test without are not in that total.
   const note = lot.heavy
-    ? esc(t('tc.repDamageHeavy', { words: heavyWords(lot.heavy), house: houseShort(HOUSE, t) }))
+    ? esc(t(heavySay('cost', lot.heavy), { words: heavyWords(lot.heavy), house: houseShort(HOUSE, t) }))
     : !from
       ? esc(t('tc.noRep'))
       : lot.totalled
@@ -1359,7 +1359,7 @@ function usualHtml(id: string, lot: LiteLot, usual: Usual, m: Mark, onPage: numb
 
 /** Why a lot has no resale value; with no car of its model for sale, which ones were looked for, as on the site's car page. */
 function noValueText(lot: LiteLot): string {
-  if (lot.none === 'not_comparable' && lot.heavy) return t('nv.heavyMh', { words: heavyWords(lot.heavy), house: houseShort(HOUSE, t) });
+  if (lot.none === 'not_comparable' && lot.heavy) return t(heavySay('value', lot.heavy), { words: heavyWords(lot.heavy), house: houseShort(HOUSE, t) });
   if (lot.none === 'odd_km' && lot.year !== null && lot.km !== null) return t('nv.odd_km', { km: f.km(lot.km), year: lot.year });
   if (lot.none === 'not_enough' && lot.year !== null) return t('nv.not_enough', { name: lot.name, ...forecastYears(lot.year) });
   return t(`nv.${lot.none ?? 'unknown_car'}`);

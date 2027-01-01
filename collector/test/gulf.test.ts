@@ -163,6 +163,7 @@ test("a car: its own facts and its photos, by name; never its chassis number, it
     start: 12_000,
     photo: `${PHOTOS}/vehicles/made-up-1-1.jpg`,
     photos: 2,
+    views: [`${PHOTOS}/vehicles/made-up-1-1.jpg`, `${PHOTOS}/vehicles/made-up-1-2.jpg`],
   });
   // A meter that was not read, a price not set yet, a sale without its order yet, no word on its key.
   const bare = car(2, { odometer: '1 Mi', start_bid_amount: null, item_number: null, keys: '', model: null, fuel_type: 'Gas' });

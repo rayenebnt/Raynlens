@@ -5,6 +5,7 @@ import {
   byListAlone,
   hasAnalysis,
   heavyOf,
+  heavySay,
   isEarly,
   isNoBid,
   isPastUsual,
@@ -32,7 +33,7 @@ import { HouseIcon, HouseLink } from '../components/HouseLink';
 import { Hide, Locked, Tpl, useLocked } from '../components/lock';
 import { AVERAGE_CREDIT, basisText, CREDIT_KEYS } from '../components/average';
 import { importedAmong, InLine, lessOf, listingOf, MoreButton, useMore } from './car/parts';
-import { HitForce, NotKnown, othersOf, RepairParts } from './car/repairs';
+import { HitForce, NotKnown, othersOf, RepairParts, SeenIn } from './car/repairs';
 import { heavyWords } from './car/words';
 import { houseShort, OUTCOME_BAND } from '../lib/house';
 
@@ -728,7 +729,7 @@ const repairsFrom = (c: Car, r: NonNullable<Car['repairs']>) =>
       : 'tc.repLeast'
     : r.unread
       ? 'run.rep.unread'
-      : (`run.rep.${r.basis === 'damage' && byListAlone(c) ? 'listed' : r.basis}` as const);
+      : (`run.rep.${r.basis !== 'damage' ? r.basis : byListAlone(c) ? 'listed' : r.seen ? 'seen' : 'damage'}` as const);
 
 /**
  * The three figures the verdict rests on, each said in a few words: resale value, max bid, repairs. Heavy damage that no
@@ -757,7 +758,9 @@ export function LiveTiles({ car: c }: { car: Car }) {
       <div className="rtile is-rep">
         <p className="lbl">{t('fee.repairs')}</p>
         <p className={cx('rtile__v num', !r && 'is-none')}>{r ? <Hide>{`${r.cost > 0 ? '≈ ' : ''}${f.aed(r.cost)}`}</Hide> : '—'}</p>
-        <p className="rtile__s">{heavy ? t('tc.repDamageHeavy', { words: heavyWords(c, lang), house: houseShort(c.house, t) }) : r ? t(repairsFrom(c, r), { house: houseShort(c.house, t) }) : t('fee.repairsNA')}</p>
+        <p className="rtile__s">
+          {heavy ? t(heavySay('cost', heavyOf(c)), { words: heavyWords(c, lang), house: houseShort(c.house, t) }) : r ? t(repairsFrom(c, r), { house: houseShort(c.house, t) }) : t('fee.repairsNA')}
+        </p>
         {r?.other ? (
           <p className="rtile__s">
             <Tpl text={t('run.repOthers', { aed: '{aed}' })} parts={{ aed: <Hide>{f.aed(r.other)}</Hide> }} />
@@ -799,6 +802,7 @@ function LiveRepairs({ car: c, d }: { car: Car; d: CarDetails }) {
       <p className="lbl">{t(r.totalled ? 'rp.title' : 'run.reps')}</p>
       {typical && !r.totalled && <p className="rreps__how">{t('run.usualHow', { n: r.of ?? 0 })}</p>}
       {r.unread && <NotKnown car={c} r={r} />}
+      <SeenIn r={r} />
       <HitForce car={c} className="rreps__how" />
       {none ? (
         <p className="rreps__how">{t(r.other ? 'tc.repTest0' : 'rp.howNone', { date: r.inspectedAt ? f.long(Date.parse(r.inspectedAt)) : '—' })}</p>

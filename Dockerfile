@@ -25,7 +25,8 @@ WORKDIR /app
 COPY collector/package.json collector/package-lock.json collector/
 RUN cd collector && npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY collector/src collector/src
-COPY server/package.json server/
+COPY server/package.json server/package-lock.json server/
+RUN cd server && npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 COPY server/src server/src
 # The site's own rules, which the server reads too: the analyses (src/access.ts), the lots as the site takes them (src/web.ts),
 # the car on a hall's block (src/halls.ts) and the prices (src/stripe.ts).

@@ -224,6 +224,7 @@ function RepairTable() {
           </p>
           <p>{t('me.rep.d', { years: rp.tyreLifeYears })}</p>
           <p>{t('me.rep.hit', { n: f.num(rp.inspected) })}</p>
+          {rp.seen !== undefined && <p>{t('me.rep.seen', { n: f.num(rp.seen) })}</p>}
           <p>{t('me.rep.check')}</p>
         </div>
         <div className="merep__prices">

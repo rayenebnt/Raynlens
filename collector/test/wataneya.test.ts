@@ -548,11 +548,11 @@ test('a vehicle as the site shows it: its highest bid, its fees, deposit, yard a
   try {
     store.saveAwList([listed], '2026-12-19T07:00:00Z', true);
     store.saveAwData(listed.lot, data, '2026-12-19T07:00:00Z');
-    const lots = awShownLots(store, index, { reports: new Map(), typical: () => null, untried: {}, inspected: 0, unread: {} }, now.getTime()).map(({ view }) => view);
+    const lots = awShownLots(store, index, { reports: new Map(), typical: () => null, untried: {}, inspected: 0, unread: {}, sights: new Map() }, now.getTime()).map(({ view }) => view);
     assert.deepEqual(lots.map((l) => l.id), [111559]);
     assert.deepEqual(tenderSalesOf(lots, 1, null, now.getTime()), { name: 'Al Wataneya Auctions', at: null, open: 1, cars: 1, closes: [{ at: '2026-12-21T17:00:00.000Z', cars: 1 }] });
     store.saveAwList([], '2026-12-21T19:00:00Z', true);
-    const later = (iso: string) => awShownLots(store, index, { reports: new Map(), typical: () => null, untried: {}, inspected: 0, unread: {} }, Date.parse(iso)).map(({ view }) => [view.id, view.status, view.tender?.left]);
+    const later = (iso: string) => awShownLots(store, index, { reports: new Map(), typical: () => null, untried: {}, inspected: 0, unread: {}, sights: new Map() }, Date.parse(iso)).map(({ view }) => [view.id, view.status, view.tender?.left]);
     assert.deepEqual(later('2026-12-22T08:00:00Z'), [[111559, 'closed', '2026-12-21T19:00:00Z']]);
     assert.deepEqual(later('2027-01-20T16:00:00Z'), [[111559, 'closed', '2026-12-21T19:00:00Z']], 'still kept 30 days after its close');
     assert.deepEqual(later('2027-01-20T18:00:00Z'), [], 'and no longer after');

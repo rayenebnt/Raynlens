@@ -8,6 +8,7 @@ import { classOf, damageRepairs, houseRepairs, OTHERS, repairsOf, sampleOf, tota
 import type { Repairs, RepairSample } from '../src/repairs.ts';
 import { readFindings } from '../src/repair-rules.ts';
 import type { Report } from '../src/report.ts';
+import type { Sight } from '../src/sight.ts';
 
 type Items = [section: string, item: string, remark: string][];
 const report = (items: Items, inspectedAt = '2026-12-11'): Report => ({
@@ -602,4 +603,138 @@ test('the repairs add up by part of the car, the dearest part first, and in it t
     ['engine', 400, ['radiator']],
   ]);
   assert.deepEqual([familyOf('airbag'), isRepairOp('airbag'), isRepairOp('something_new')], ['safety', true, false]);
+});
+
+// ---------------------------------------------------------------- what its photos show
+
+/** Photos that show a car all around and inside, and nothing wrong with it, but for what a test says. */
+const sight = (over: Partial<Sight> = {}): Sight => ({ photos: 8, sharp: true, seen: ['front', 'rear', 'left', 'right', 'cabin'], hits: [], parts: [], airbags: 0, signs: [], ...over });
+const HARD_FRONT: Sight['hits'] = [{ place: 'front', force: 'hard' }];
+const LIGHT_FRONT: Sight['hits'] = [{ place: 'front', force: 'light' }];
+const costs = (r: Repairs) => Object.fromEntries(r.lines.map((l) => [l.op, l.cost]));
+const lineOf = (r: Repairs, op: RepairOp) => r.lines.find((l) => l.op === op);
+
+test('photos: a hit its house declares, and that they do not show, is counted for nothing, and told as repaired since', () => {
+  const r = declared(['Front End'], ['RUN & DRIVE'], { sight: sight() });
+  assert.deepEqual([r.repairs.cost, r.repairs.lines, r.hard, r.hit], [0, [], undefined, undefined]);
+  assert.deepEqual(r.repairs.noted.map((n) => [n.words, n.why]), [['Front End', 'past']]);
+  assert.deepEqual(r.repairs.seen, { photos: 8, hits: [], around: true, intact: ['front'] });
+  // One end intact, the other hit: each tells of itself.
+  const both = declared(['FRONT & REAR'], ['RUN & DRIVE'], { sight: sight({ hits: [{ place: 'rear', force: 'light' }] }) });
+  assert.deepEqual([both.repairs.seen?.intact, ops(both.repairs).includes('taillight'), ops(both.repairs).includes('headlight')], [['front'], true, false]);
+  // Said to be hit all over, and nothing of it left: no total loss.
+  const all = declared(['All Over'], ['RUN & DRIVE'], { sight: sight() });
+  assert.deepEqual([all.wreck, all.repairs.cost, all.repairs.seen?.intact], [false, 0, ['front', 'rear', 'side']]);
+});
+
+test('photos: a hard hit takes what hard hits take, whether its house declares it or not', () => {
+  // The cabin is not seen: nobody knows whether its airbags went off.
+  const outside = sight({ seen: ['front', 'rear', 'left', 'right'], hits: HARD_FRONT });
+  const said = declared(['Front End'], ['RUN & DRIVE'], { sight: outside });
+  assert.deepEqual(costs(said.repairs), costs(declared(['Front End'], [], { severe: true }).repairs));
+  assert.deepEqual([said.hit, said.hard, said.drives], [true, undefined, true], 'nothing is left unsaid');
+  assert.deepEqual(costs(declared([], [], { sight: outside }).repairs), costs(said.repairs));
+  assert.deepEqual(said.repairs.seen, { photos: 8, hits: HARD_FRONT, around: true, declared: ['Front End'] });
+  assert.deepEqual([lineOf(said.repairs, 'radiator')?.said[0]?.words, lineOf(said.repairs, 'radiator')?.said[0]?.see], ['a hard hit at the front', 'front:hard']);
+  // The cabin seen without one: none is counted.
+  const inside = ops(declared([], [], { sight: sight({ hits: HARD_FRONT }) }).repairs);
+  for (const op of ['airbag', 'srs', 'seat_belt'] as const) assert.deepEqual([ops(said.repairs).includes(op), inside.includes(op)], [true, false], op);
+  // And one that went off is, whatever such hits usually take.
+  const bags = declared([], [], { sight: sight({ hits: HARD_FRONT, airbags: 3 }) }).repairs;
+  assert.deepEqual([costs(bags).airbag, costs(bags).srs, costs(bags).seat_belt], [usual('airbag', 3, 'B'), usual('srs', 1, 'B'), usual('seat_belt', 2, 'B')]);
+});
+
+test('photos: the parts seen damaged are counted as seen, those behind them as often as such a hit takes them', () => {
+  const parts: Sight['parts'] = [{ part: 'front_bumper', state: 'missing', n: 1 }, { part: 'headlight', state: 'broken', n: 2 }, { part: 'bonnet', state: 'marked', n: 1 }];
+  const hard = declared([], [], { sight: sight({ hits: HARD_FRONT, parts }) }).repairs;
+  assert.deepEqual([costs(hard).bumper_new, costs(hard).headlight, costs(hard).panel_paint], [usual('bumper_new', 1, 'B'), usual('headlight', 2, 'B'), usual('panel_paint', 1, 'B')]);
+  assert.deepEqual([lineOf(hard, 'headlight')?.odds, lineOf(hard, 'headlight')?.qty, lineOf(hard, 'headlight')?.said.map((s) => [s.code, s.words, s.see])], [undefined, [2, 2], [['photo', 'headlight', 'headlight']]]);
+  const all = declared([], [], { severe: true, sight: null, usual: ['Front End'] }).repairs;
+  assert.equal(costs(hard).radiator, costs(all).radiator);
+  // A part such a hit takes that is not named: half as often.
+  assert.equal(costs(hard).fender, round50(PRICES.fender.B[1] * 1.3 * 0.5));
+  // Of a light hit, no other part that shows than those named.
+  const light = declared([], [], { sight: sight({ hits: LIGHT_FRONT, parts: [{ part: 'front_bumper', state: 'broken', n: 1 }] }) }).repairs;
+  assert.deepEqual([ops(light).includes('headlight'), ops(light).includes('fender'), ops(light).includes('crash_bar')], [false, false, true]);
+  assert.ok(light.cost < declared(['Front End']).repairs.cost);
+  // One that only left marks took nothing behind them.
+  const marks = declared(['Front End'], [], { sight: sight({ hits: LIGHT_FRONT, parts: [{ part: 'front_bumper', state: 'marked', n: 1 }] }) }).repairs;
+  assert.deepEqual(costs(marks), { bumper: usual('bumper', 1, 'B') });
+});
+
+test('photos: what they do not show is counted as its house declares it, and its force left unsaid', () => {
+  const r = declared(['Front End', 'Rear End'], ['RUN & DRIVE'], { sight: sight({ seen: ['front', 'left'], hits: HARD_FRONT }) });
+  const rear = costs(declared(['Rear End']).repairs);
+  assert.deepEqual(r.repairs.seen?.unseen, ['rear']);
+  for (const op of ['taillight', 'boot_lid', 'rear_panel'] as const) assert.equal(costs(r.repairs)[op], rear[op], op);
+  // Both bumpers, one seen and one declared.
+  assert.equal(costs(r.repairs).bumper_new, usual('bumper_new', 2, 'B'));
+  // Only the force of the one they do not show is unknown: what they show is the same in both counts.
+  assert.ok(r.hard && r.hard.cost > r.repairs.cost);
+  assert.equal(costs(r.hard).radiator, costs(r.repairs).radiator);
+  // A car said to be hit all over, its rear unseen: still more than what shows.
+  const all = declared(['All Over'], ['RUN & DRIVE'], { sight: sight({ seen: ['front', 'left', 'right'] }) });
+  assert.deepEqual([all.wreck, all.repairs.seen?.intact, all.repairs.seen?.unseen, ops(all.repairs).includes('taillight'), ops(all.repairs).includes('headlight')], [true, ['front', 'side'], ['rear'], true, false]);
+});
+
+test('photos: dents its house declares and dents they show are the same ones: the more of the two', () => {
+  const paint = (damage: string[], n: number) => costs(declared(damage, [], { sight: sight({ parts: n ? [{ part: 'door', state: 'marked', n }] : [] }) }).repairs).panel_paint;
+  assert.equal(paint(['Minor Dent/Scratches'], 0), usual('panel_paint', 1.5, 'B'));
+  assert.equal(paint(['Minor Dent/Scratches'], 1), usual('panel_paint', 1.5, 'B'));
+  assert.equal(paint(['Minor Dent/Scratches'], 3), usual('panel_paint', 3, 'B'));
+  assert.equal(paint([], 2), usual('panel_paint', 2, 'B'));
+  // Nor does a car that rolled over lose its sides twice.
+  const over = declared(['Rollover'], [], { sight: sight({ hits: [{ place: 'roof', force: 'hard' }, { place: 'side', force: 'hard', n: 2 }] }) });
+  assert.deepEqual([costs(over.repairs), over.wreck], [costs(declared(['Rollover'], []).repairs), true]);
+});
+
+test('photos: what is told of them, once they show the body of the car', () => {
+  const told = (damage: string[], over: Partial<Sight>) => declared(damage, ['RUN & DRIVE'], { sight: sight(over) }).repairs.seen;
+  assert.deepEqual(told(['Front End', 'Minor Dent/Scratches'], { hits: HARD_FRONT, airbags: 2 }), { photos: 8, hits: HARD_FRONT, around: true, airbags: 2, declared: ['Front End'] });
+  // No hit, but a scratched door.
+  assert.deepEqual(told([], { parts: [{ part: 'door', state: 'marked', n: 1 }] }), { photos: 8, hits: [], around: true, marks: true });
+  // One phrase names both ends: one of them was hit, the other is intact.
+  assert.deepEqual(told(['FRONT & REAR'], { hits: HARD_FRONT }), { photos: 8, hits: HARD_FRONT, around: true, declared: ['FRONT & REAR'], intact: ['rear'] });
+  // Not seen all around: nothing says that it was not hit on the other side.
+  assert.deepEqual(told([], { seen: ['front', 'rear', 'left'] }), { photos: 8, hits: [] });
+  // Of its cabin or its engine alone, nothing can be said of a hit.
+  assert.equal(told(['Front End'], { seen: ['cabin', 'engine'] }), undefined);
+  assert.equal(repairsOf(report([['Tyres', 'Front Tyre', 'EXPIRED']]), ROGUE, {}, false, sight({ seen: ['cabin'] })).seen, undefined);
+});
+
+test('photos: a burnt car, or one stripped of its parts, has no price', () => {
+  for (const sign of ['burnt', 'stripped'] as const) assert.equal(declared([], [], { sight: sight({ signs: [sign] }) }).heavy.length, 1, sign);
+  const worn = declared([], [], { sight: sight({ signs: ['rust', 'faded_paint'] }) });
+  assert.deepEqual([worn.heavy, ops(worn.repairs).sort()], [[], ['faded_paint', 'rust']]);
+});
+
+test('photos beside a report: it stands, and a hard hit adds the parts it leaves out', () => {
+  const said = report([['Exterior', 'Bumper', 'FRONT MISSING'], ['Exterior', 'Doors', 'FRONT LEFT DENT']]);
+  const alone = repairsOf(said, ROGUE);
+  assert.ok(ops(alone).includes('bumper_new'));
+  // Nothing of a light hit, nor of a mark: an inspector saw more of them.
+  const light = sight({ hits: LIGHT_FRONT, parts: [{ part: 'headlight', state: 'broken', n: 1 }, { part: 'boot', state: 'marked', n: 1 }], signs: ['rust'] });
+  assert.deepEqual(repairsOf(said, ROGUE, {}, false, light), { ...alone, seen: { photos: 8, hits: LIGHT_FRONT, around: true } }, 'told, not counted');
+  // A hard one: the lamp and the bonnet he left out; but what is behind the bumper, he looked at.
+  const hard = repairsOf(said, ROGUE, {}, false, sight({ hits: HARD_FRONT, parts: [{ part: 'headlight', state: 'broken', n: 2 }, { part: 'boot', state: 'marked', n: 1 }] }));
+  assert.deepEqual([costs(hard).headlight, costs(hard).bumper_new, ops(hard).includes('bonnet'), ops(hard).includes('radiator'), hard.seen], [usual('headlight', 2, 'B'), costs(alone).bumper_new, true, false, { photos: 8, hits: HARD_FRONT, around: true }]);
+  assert.equal(costs(hard).panel_paint, costs(alone).panel_paint);
+  // A report that tells of no part of it: all that such a hit takes.
+  const silent = repairsOf(report([['Tyres', 'Front Tyre', 'EXPIRED']]), ROGUE, {}, false, sight({ hits: HARD_FRONT }));
+  assert.ok(ops(silent).includes('radiator') && ops(silent).includes('bumper_new') && ops(silent).includes('tyre'));
+});
+
+test('photos: what they show sound is left out of what cars of its age usually need', () => {
+  // Every inspected car needed tyres and a headlight; and, which no technical inspection asks for, two panels painted and a seat.
+  const typical = typicalRepairs(times(TYPICAL_MIN, () => sample([sure('tyre', 2), sure('headlight'), sure('panel_paint', 2), sure('seat')], { cls: 'B' })));
+  const of = (x: Sight | null) => withUsual(declared([], [], { sight: x }).repairs, typical, { year: 2014 }, 2026, true, x)!;
+  const [tyres, lamp, paint, seat] = [usual('tyre', 2, 'B'), usual('headlight', 1, 'B'), usual('panel_paint', 2, 'B'), usual('seat', 1, 'B')];
+  assert.deepEqual([of(null).cost, of(null).other?.cost], [tyres + lamp, paint + seat]);
+  const clean = of(sight());
+  assert.deepEqual([clean.cost, clean.other, clean.basis, clean.seen], [tyres, undefined, 'typical', { photos: 8, hits: [], around: true }]);
+  // Small photos show a broken lamp, not a scratch nor a torn seat.
+  assert.deepEqual([of(sight({ sharp: false })).cost, of(sight({ sharp: false })).other?.cost], [tyres, paint + seat]);
+  // What they show is counted in its place, once.
+  const marked = of(sight({ parts: [{ part: 'door', state: 'marked', n: 1 }] }));
+  assert.deepEqual([marked.cost, marked.other?.cost, marked.basis], [tyres, usual('panel_paint', 1, 'B'), 'damage']);
 });

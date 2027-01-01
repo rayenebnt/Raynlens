@@ -3005,6 +3005,21 @@ svg {
   margin-top: 18px;
   color: var(--ink);
 }
+/* What its photos show. */
+.seen {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.seen b {
+  color: var(--ink);
+  font-weight: 600;
+}
+.sum .seen {
+  grid-column: 2 / -1;
+  margin-top: 6px;
+  font-size: 12.5px;
+}
 /* Its damage is not known yet: what is counted meanwhile, and the way to its page. */
 .guess {
   display: grid;

@@ -7,6 +7,7 @@ import { EN_U } from './i18n-auth';
 import { EN_R } from './i18n-real';
 import { EN_X } from './i18n-fx';
 import { EN_REP } from './i18n-rep';
+import { EN_SEEN } from './i18n-seen';
 import { EN_H } from './i18n-house';
 import { EN_T } from './i18n-tender';
 import { EN_PL } from './i18n-pl';
@@ -38,6 +39,7 @@ export const EN = {
   ...EN_R,
   ...EN_X,
   ...EN_REP,
+  ...EN_SEEN,
   ...EN_H,
   ...EN_T,
   ...EN_PL,

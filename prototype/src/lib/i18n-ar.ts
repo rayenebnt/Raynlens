@@ -8,6 +8,7 @@ import { AR_U } from './i18n-ar-auth';
 import { AR_R } from './i18n-ar-real';
 import { AR_X } from './i18n-ar-fx';
 import { AR_REP } from './i18n-ar-rep';
+import { AR_SEEN } from './i18n-ar-seen';
 import { AR_H } from './i18n-ar-house';
 import { AR_T } from './i18n-ar-tender';
 import { AR_PL } from './i18n-ar-pl';
@@ -40,6 +41,7 @@ const texts: Record<Key, string> = {
   ...AR_R,
   ...AR_X,
   ...AR_REP,
+  ...AR_SEEN,
   ...AR_H,
   ...AR_T,
   ...AR_PL,

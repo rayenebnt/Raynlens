@@ -157,6 +157,9 @@ const WORDS: Record<string, Words> = {
   burn: { fr: 'Incendie', ar: 'حريق' },
   'burn - engine': { fr: 'Incendie du moteur', ar: 'حريق في المحرك' },
   'burn - interior': { fr: "Incendie de l'intérieur", ar: 'حريق في المقصورة' },
+  // ours, from its photos (repair-ops.ts HEAVY_SEEN)
+  'burnt, in its photos': { fr: "Brûlée, d'après ses photos", ar: 'محترقة، حسب صورها' },
+  'stripped of its parts, in its photos': { fr: "Vidée de ses pièces, d'après ses photos", ar: 'منزوعة القطع، حسب صورها' },
   // Gulf Cars Auction: the same, in its own words
   crossover: { fr: 'Crossover', ar: 'كروس أوفر' },
   'pickup truck': { fr: 'Pick-up', ar: 'بيك أب' },

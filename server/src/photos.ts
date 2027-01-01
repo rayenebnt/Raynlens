@@ -262,6 +262,12 @@ export function createPhotos(
     spotOfPl: (id: number): PhotoSpot | null => spotOfSent('pl', id),
     spotOfCp: (lot: number): PhotoSpot | null => spotOfSent('cp', lot),
 
+    /** The copy the extension sent of the photo of a car of PLC Auction or of Copart, null when none was. `small`: as `small` below. */
+    sentOf(house: SentHouse, id: number): { name: string; small: boolean; read: () => Uint8Array } | null {
+      const name = sent.get(`${house}-${id}`);
+      return name ? { name, small: isSmall(name), read: () => readFileSync(join(dir, name)) } : null;
+    },
+
     /** The photo kept of a car is a small one: a larger one takes its place. */
     small: (house: SentHouse, id: number): boolean => isSmall(sent.get(`${house}-${id}`)),
 

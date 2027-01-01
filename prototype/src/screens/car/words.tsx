@@ -10,7 +10,7 @@ export function SiteWord({ lang, value }: { lang: Lang; value: string }) {
   return untranslated(lang, value) ? <bdi lang="en">{shown}</bdi> : <>{shown}</>;
 }
 
-/** The heavy damage a house declares, in the reader's language: "Burn, Stripped". */
+/** The heavy damage a house declares, or its photos alone show, in the reader's language: "Burn, Stripped". */
 export const heavyWords = (car: Car, lang: Lang) =>
   heavyOf(car)
     .map((w) => siteWord(lang, w))

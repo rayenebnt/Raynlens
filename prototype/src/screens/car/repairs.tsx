@@ -4,12 +4,13 @@
 
 import { Fragment, type ReactNode } from 'react';
 import { useApp } from '../../lib/app';
-import { heavyOf, ifHardHit, isRough, wholeOf, type Car, type CarDetails } from '../../lib/data';
+import { heavyOf, heavySay, ifHardHit, isRough, wholeOf, type Car, type CarDetails } from '../../lib/data';
 import { usePageOf } from '../../lib/details';
 import { houseShort, listOnly } from '../../lib/house';
+import type { Fmt } from '../../lib/fmt';
 import type { T } from '../../lib/i18n';
 import { byFamily, isRepairOp, usualParts, type RepairFamily, type RepairOp } from '../../lib/repair-ops';
-import type { RepairLine, Repairs, Said as SaidOf, UsualRepair } from '../../lib/snapshot';
+import type { RepairLine, Repairs, Said as SaidOf, Seen, SeenHit, UsualRepair } from '../../lib/snapshot';
 import { Icon, Out } from '../../components/bits';
 import { Hide, Tpl } from '../../components/lock';
 import { heavyWords, SiteWord } from './words';
@@ -33,6 +34,33 @@ const inShort = (t: T, l: RepairLine) => {
 const NAMED = 3;
 const inBrief = (names: string[]) => [...names.slice(0, NAMED), ...(names.length > NAMED ? [`+${names.length - NAMED}`] : [])].join(' · ');
 
+/** The places a hit its photos show is told for: a newer server may tell of another one. */
+const PLACES: readonly string[] = ['front', 'rear', 'side', 'roof'];
+/** A hit its photos show: "hard hit at the front". */
+const hitText = (t: T, { place, force, n = 1 }: SeenHit) => t(`ph.${place === 'side' && n > 1 ? 'sides' : place}.${force}`);
+/** All they show of a hit, the hard ones first; or that they show none. */
+export function seenText(s: Seen, t: T, f: Fmt): string {
+  const hits = s.hits.filter((h) => PLACES.includes(h.place)).sort((a, b) => Number(b.force === 'hard') - Number(a.force === 'hard'));
+  const all = [...hits.map((h) => hitText(t, h)), ...(s.airbags ? [t('ph.airbags')] : [])];
+  return all.length ? f.list(all) : t(s.marks ? 'ph.marks' : 'ph.none');
+}
+
+/** What the photos of a car show, and how many were looked at, in a line. Nothing for a car whose photos were not. */
+export function SeenIn({ r }: { r: Pick<Repairs, 'seen'> }) {
+  const { t, f } = useApp();
+  return r.seen ? (
+    <p className="seen">
+      <Tpl text={t('ph.line', { n: r.seen.photos, what: '{what}' })} parts={{ what: <b>{seenText(r.seen, t, f)}</b> }} />
+    </p>
+  ) : null;
+}
+
+/** Why its photos call for a repair: its part is seen damaged, or the hit it goes with. */
+function seenWhy(t: T, see = ''): string {
+  const [place = '', force] = see.split(':');
+  return force && PLACES.includes(place) ? t('ph.goes', { hit: hitText(t, { place, force } as SeenHit) }) : t(see === 'airbags' ? 'ph.bags' : 'ph.part');
+}
+
 /** What the report or the house says, that calls for a repair or not: an inspector's words in English as written, after the item they
  *  are about; a house's in the reader's language, after our label. */
 function Said({ code, item, words }: SaidOf) {
@@ -52,13 +80,19 @@ function Said({ code, item, words }: SaidOf) {
   );
 }
 
-/** Why a repair is there. The damage a house declares is said once, above all it calls for. */
+/** Why a repair is there. The damage a house declares is said once, above all it calls for; so is what its photos show of several parts. */
 function Why({ line }: { line: RepairLine }) {
   const { t } = useApp();
   if (!line.said.length) return <span className="said">{t(line.op === 'diagnosis' ? 'rp.diagWhy' : 'rp.with')}</span>;
+  const seen = [...new Set(line.said.filter((x) => x.code === 'photo').map((x) => seenWhy(t, x.see)))];
   return (
     <>
-      {line.said.map((x, i) => x.code !== 'damage' && <Said key={`${x.code}-${i}`} {...x} />)}
+      {line.said.map((x, i) => x.code !== 'damage' && x.code !== 'photo' && <Said key={`${x.code}-${i}`} {...x} />)}
+      {seen.map((words) => (
+        <span className="said" key={words}>
+          {words}
+        </span>
+      ))}
     </>
   );
 }
@@ -190,13 +224,17 @@ export function NotKnown({ car, r }: { car: Car; r: Repairs }) {
 
 /**
  * Its house says where the car was hit, not how hard: that a light hit is counted, what a hard one would take, and the most to bid then.
- * Its photos tell which it is. Nothing for a car without such a doubt.
+ * Its photos tell which it is; once they were looked at, what they do not show of it. Nothing for a car without such a doubt.
  */
 export function HitForce({ car, className }: { car: Car; className?: string }) {
   const { t, f } = useApp();
   const hard = ifHardHit(car);
   if (!hard) return null;
   const { repairs, maxBid } = hard;
+  const end = maxBid === null ? 'none' : maxBid > 0 ? 'd' : 'no';
+  const seen = car.repairs?.seen;
+  // Hit under the car, where no photo shows it, when none of its ends and sides is left to see.
+  const places = seen && f.list(seen.unseen?.length ? seen.unseen.map((p) => t(`ph.the.${p}`)) : [t('ph.the.under')]);
   const figure = (words: string) => (
     <b className="num">
       <Hide>{words}</Hide>
@@ -205,7 +243,7 @@ export function HitForce({ car, className }: { car: Car; className?: string }) {
   return (
     <p className={className}>
       <Tpl
-        text={t(maxBid === null ? 'w.hit.none' : maxBid > 0 ? 'w.hit.d' : 'w.hit.no', { house: houseShort(car.house, t), aed: '{aed}', max: '{max}' })}
+        text={t(places ? `ph.hit.${end}` : `w.hit.${end}`, { house: houseShort(car.house, t), places: places ?? '', aed: '{aed}', max: '{max}' })}
         parts={{ aed: figure(ABOUT + f.aed(repairs)), max: figure(f.aed(maxBid ?? 0)) }}
       />
     </p>
@@ -264,7 +302,7 @@ export function RepairsBlock({ car, d }: { car: Car; d: CarDetails }) {
   const r = heavy ? null : d.repairs;
   const about = isRough(r) ? ABOUT : '';
   const others = r ? othersOf(r) : 0;
-  const damage = [...new Set((r?.lines ?? []).flatMap((l) => l.said.filter((x) => x.code === 'damage').map((x) => x.words)))];
+  const damage = [...new Set([...(r?.seen?.declared ?? []), ...(r?.lines ?? []).flatMap((l) => l.said.filter((x) => x.code === 'damage').map((x) => x.words))])];
   return (
     <div className="blk rep" id="repairs">
       <div className="blk__head">
@@ -276,8 +314,11 @@ export function RepairsBlock({ car, d }: { car: Car; d: CarDetails }) {
       {r?.unread ? (
         <NotKnown car={car} r={r} />
       ) : (
-        <p className="blk__how">{heavy ? t('rp.damageHeavy', { words: heavyWords(car, lang), house }) : r ? <How car={car} r={r} /> : t('rp.unknown')}</p>
+        <p className="blk__how">
+          {heavy ? t(heavySay('from', heavyOf(car)), { words: heavyWords(car, lang), house }) : r ? <How car={car} r={r} /> : t('rp.unknown')}
+        </p>
       )}
+      {r && <SeenIn r={r} />}
       {damage.length > 0 && (
         <p className="said">
           <b>{t('rp.said.damage')}</b>{' '}
@@ -364,8 +405,8 @@ export function RepairsBlock({ car, d }: { car: Car; d: CarDetails }) {
   );
 }
 
-/** Where the figures come from: the inspection of this car; without one, the damage its house declares and what cars of its age
- *  usually need; half of its value, for a car sold as a total loss or hit all over. */
+/** Where the figures come from: the inspection of this car; without one, the damage its house declares or its photos show, and what cars of
+ *  its age usually need; half of its value, for a car sold as a total loss or hit all over. */
 function How({ car, r }: { car: Car; r: Repairs }) {
   const { t, f } = useApp();
   const house = houseShort(car.house, t);
@@ -378,6 +419,10 @@ function How({ car, r }: { car: Car; r: Repairs }) {
   const { low, high } = wholeOf(r);
   const at = { low: '{low}', high: '{high}' };
   const text =
-    r.basis === 'report' ? t('rp.how', { date, ...at }) : r.basis === 'damage' ? t('rp.damage', { house, ...at }) : t('rp.typical', { n: r.of ?? 0, ...at });
+    r.basis === 'report'
+      ? t('rp.how', { date, ...at })
+      : r.basis === 'damage'
+        ? t(r.seen ? 'rp.seen' : 'rp.damage', { house, ...at })
+        : t('rp.typical', { n: r.of ?? 0, ...at });
   return <Tpl text={text} parts={{ low: <Hide>{f.aed(low)}</Hide>, high: <Hide>{f.aed(high)}</Hide> }} />;
 }

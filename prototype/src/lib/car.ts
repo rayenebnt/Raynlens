@@ -25,6 +25,7 @@ import { byPages } from './lot.ts';
 import type { AverageUsed, City, Comparable, Confidence, Fees, ForecastUsed, House, NoValue, PastSales, PhotoSheets, PhotoSpot, Pub, RecentSales, Repairs, SnapshotLot, ValueNote } from './lot.ts';
 import { carName, makeModel } from './makes.ts';
 import { asksSeller, hasNoBid, isOpening, isUnbid, outcomeOf, type Result } from './outcome.ts';
+import { isHeavySeen } from './repair-ops.ts';
 
 export type { House } from './lot.ts';
 export { isOpening, isSold, type Outcome, type OutcomeWhy, type Result } from './outcome.ts';
@@ -757,8 +758,21 @@ const ofEa = (c: Pick<Car, 'same'>) => c.same !== null && /^\d+$/.test(c.same);
  *  Auction; PLC Auction but for the cars of Emirates Auction, which come with what their own lot page says). */
 export const declares = (c: Pick<Car, 'house' | 'same'>) =>
   c.house === 'mh' || c.house === 'aq' || c.house === 'cp' || c.house === 'gc' || (c.house === 'pl' && !ofEa(c));
-/** The damage such a house declares that no repair price covers ("All Over", a fire, a frame), kept as the car's defects. */
-export const heavyOf = (c: Pick<Car, 'house' | 'defects' | 'same'>) => (declares(c) ? c.defects : []);
+/** The damage such a house declares that no repair price covers ("All Over", a fire, a frame), kept as the car's defects; or, at any house,
+ *  that which its photos alone show. */
+export const heavyOf = (c: Pick<Car, 'house' | 'defects' | 'same'>) => {
+  const declared = declares(c) ? c.defects.filter((d) => !isHeavySeen(d)) : [];
+  return declared.length ? declared : c.defects.filter(isHeavySeen);
+};
+/** What is said of it, with its words: in place of the cost of the repairs, in place of where they come from, in place of a value, and among
+ *  the points to watch. */
+const HEAVY = {
+  cost: ['tc.repDamageHeavy', 'tc.repSeenHeavy'],
+  from: ['rp.damageHeavy', 'rp.seenHeavy'],
+  value: ['nv.heavyMh', 'nv.seenHeavy'],
+  watch: ['w.heavy.d', 'w.heavy.seen'],
+} as const;
+export const heavySay = <On extends keyof typeof HEAVY>(on: On, heavy: string[]): (typeof HEAVY)[On][number] => HEAVY[on][heavy.some(isHeavySeen) ? 1 : 0];
 
 /**
  * Why a car is counted at the usual mileage for its age: its house says its meter is wrong, or gives a mileage that cannot
@@ -775,7 +789,7 @@ export function kmWhyOf(c: Pick<Car, 'km' | 'keys' | 'flags'>): KmWhy {
 export function repairsSay(r: Repairs) {
   if (r.totalled) return r.totalled === 'half' ? 'tc.repHalf' : 'tc.repLeast';
   if (r.unread) return r.unread === 'house' ? 'tc.repUnread' : 'tc.repUnreadAge';
-  if (r.basis !== 'report') return r.basis === 'damage' ? 'tc.repDamage' : 'tc.repTypical';
+  if (r.basis !== 'report') return r.basis === 'damage' ? (r.seen ? 'tc.repSeen' : 'tc.repDamage') : 'tc.repTypical';
   const fixes = fixesOf(r);
   const { test, others } = repairGroups(r.lines);
   if (!test.length) return others.length ? 'tc.repTest0' : 'tc.repNone';
@@ -928,6 +942,7 @@ export type WatchKey =
   | 'scrap'
   | 'totalled'
   | 'wreck'
+  | 'heavy'
   | 'noDocs'
   | 'export'
   | 'noEngine'
@@ -938,6 +953,8 @@ export type WatchKey =
   | 'insurance'
   | 'odometer'
   | 'accident'
+  | 'seenHard'
+  | 'seenNone'
   | 'hit'
   | 'repaired'
   | 'us'
@@ -977,11 +994,16 @@ export function watchOuts(c: Car): Watch[] {
   const out: Watch[] = [];
   const said = (re: RegExp) => [c.title, ...c.notes, ...c.defects].some((x) => re.test(x));
   const hit = ifHardHit(c) !== null;
+  // What its photos show, unless it says more already: sold as a total loss, hit all over, or burnt.
+  const seen = c.flags.includes('totalled') || c.flags.includes('wreck') || heavyOf(c).length ? undefined : c.repairs?.seen;
+  const seenHard = !!seen?.hits.some((h) => h.force === 'hard');
+  const seenNone = !!seen?.intact?.length;
   if (isValued(c) && !c.pub?.hidden && c.bid > c.maxBid) out.push({ key: 'over', level: 'risky' });
   if (c.flags.includes('salvage') || said(/\bscrap\b|\bsalvage\b/i)) out.push({ key: 'scrap', level: 'risky' });
   if (c.flags.includes('totalled')) out.push({ key: 'totalled', level: 'risky' });
   // Hit all over, rolled over or bent, as its house declares it.
   if (c.flags.includes('wreck')) out.push({ key: 'wreck', level: 'risky' });
+  else if (heavyOf(c).length) out.push({ key: 'heavy', level: 'risky' });
   if (said(/without (documents|papers)/i)) out.push({ key: 'noDocs', level: 'risky' });
   // Al Qaryah writes it among the damage: no UAE plate for it, whatever it is worth here.
   if (c.declared?.state.some((x) => /\bexport only\b/i.test(x))) out.push({ key: 'export', level: 'risky' });
@@ -992,13 +1014,16 @@ export function watchOuts(c: Car): Watch[] {
   // The first reason for a car to fail the technical inspection: its price is counted, but only a body shop can tell it. A car hit
   // all over says so already.
   if (risks.includes('chassis') && !c.flags.includes('wreck')) out.push({ key: 'chassis', level: 'risky' });
+  if (seenHard) out.push({ key: 'seenHard', level: 'risky' });
   if (c.defects.some((d) => /not working/i.test(d))) out.push({ key: 'notWorking', level: 'risky' });
   if (c.flags.includes('insurance_cancelled')) out.push({ key: 'insurance', level: 'fair' });
   if (c.flags.includes('wrong_odometer')) out.push({ key: 'odometer', level: 'fair' });
   // Damage its house declares as repaired already: said so, rather than an accident.
   if (c.declared?.damage.some((x) => /\brepaired\b/i.test(x) && !/\bnot\b|\bto\s+be\b/i.test(x))) out.push({ key: 'repaired', level: 'fair' });
-  else if (c.flags.includes('accident') && !c.flags.includes('wreck') && !hit) out.push({ key: 'accident', level: 'fair' });
-  // Where it was hit is declared, not how hard: its photos tell.
+  else if (c.flags.includes('accident') && !c.flags.includes('wreck') && !hit && !seenHard && !seenNone) out.push({ key: 'accident', level: 'fair' });
+  // A hit its house declares, and its photos do not show.
+  if (seenNone) out.push({ key: 'seenNone', level: 'fair' });
+  // Where it was hit is declared, not how hard: its photos tell, when they show the place.
   if (hit) out.push({ key: 'hit', level: 'fair' });
   if (c.specs === 'US') out.push({ key: 'us', level: 'risky' });
   if (c.specs === 'IMPORT') out.push({ key: 'import', level: 'fair' });
@@ -1009,10 +1034,11 @@ export function watchOuts(c: Car): Watch[] {
   else if ((c.house === 'pl' || c.house === 'gc') && c.specs === 'NA') out.push({ key: 'origin', level: 'fair' });
   if (c.keys && /no keys/i.test(c.keys)) out.push({ key: 'noKeys', level: 'fair' });
   // Without a report, the repairs are no inspector's: the car itself is to be seen before bidding, all the more when its house declares
-  // damage nobody read yet. A car sold as a total loss, or whose damage no price covers, says more; so does one whose hit is of a force
-  // nobody knows, unless only the main damage of it is known.
+  // damage nobody read yet. A car sold as a total loss, or whose damage no price covers, says more; so does one whose hit is hard, or not
+  // to be seen, or of a force nobody knows, unless only the main damage of it is known.
   if (c.repairs?.unread) out.push({ key: 'unread', level: 'fair' });
-  else if ((!hit || byListAlone(c)) && c.repairs?.basis !== 'report' && !c.flags.includes('totalled') && !heavyOf(c).length) out.push({ key: 'noReport', level: 'fair' });
+  else if (((!hit && !seenHard && !seenNone) || byListAlone(c)) && c.repairs?.basis !== 'report' && !c.flags.includes('totalled') && !heavyOf(c).length)
+    out.push({ key: 'noReport', level: 'fair' });
   if (c.km === null) out.push({ key: 'kmUnknown', level: 'fair' });
   else if (c.km > 150_000) out.push({ key: 'km', level: 'fair' });
   if (asksSeller(c.conditions)) out.push({ key: 'approval', level: 'fair' });
@@ -1025,7 +1051,7 @@ export function watchOuts(c: Car): Watch[] {
 }
 
 /** What is in the car's favour, to balance the attention points. */
-export type CheckKey = 'gcc' | 'report' | 'keys' | 'runs' | 'clean';
+export type CheckKey = 'gcc' | 'report' | 'keys' | 'runs' | 'sound' | 'clean';
 export function checks(c: Car): CheckKey[] {
   const out: CheckKey[] = [];
   if (c.specs === 'GCC') out.push('gcc');
@@ -1033,9 +1059,11 @@ export function checks(c: Car): CheckKey[] {
   if (c.keys && (Number(c.keys) > 0 || /^yes$/i.test(c.keys))) out.push('keys');
   // The house's own word, not an inspection: it says the car starts and drives.
   if (c.declared?.state.some((x) => /run\s*(?:&|and)\s*drive/i.test(x)) && !c.declared.state.some((x) => /no start/i.test(x))) out.push('runs');
+  const r = c.repairs;
+  // Its photos show it all around, and nothing of a hit, a scratch at most. A hit its house declares all the same is one to watch.
+  if (r?.seen?.around && !r.seen.hits.length && !r.seen.intact?.length && !heavyOf(c).length) out.push('sound');
   // Many lots list nothing even when damaged: "nothing reported" only counts with an inspection report that finds nothing
   // to repair.
-  const r = c.repairs;
   if (c.detailed && r?.basis === 'report' && r.nothing && !r.risks.length && !c.flags.length && !c.notes.length && !c.defects.length)
     out.push('clean');
   return out;

@@ -7,9 +7,13 @@ import { indexListings } from '../../collector/src/compare.ts';
 import { aqCarOf, aqTold } from '../../collector/src/alqaryah.ts';
 import { cpCarOf } from '../../collector/src/copart.ts';
 import type { ResaleListing } from '../../collector/src/resale.ts';
+import type { Sight } from '../../collector/src/sight.ts';
 import { aqLotView, cpLotView, repairBookOf } from '../../collector/src/view.ts';
-import { carOf, checks, declares, ifHardHit, isAbout, isRough, isValued, judgedIn, repairsSay, sayOf, usOverKey, watchOuts, winKeyOf } from '../../prototype/src/lib/car.ts';
+import { carOf, checks, declares, heavyOf, heavySay, ifHardHit, isAbout, isRough, isValued, judgedIn, repairsSay, sayOf, usOverKey, watchOuts, winKeyOf } from '../../prototype/src/lib/car.ts';
 import { siteWord, untranslated } from '../../prototype/src/lib/ea.ts';
+import { AR_SEEN } from '../../prototype/src/lib/i18n-ar-seen.ts';
+import { FR_SEEN } from '../../prototype/src/lib/i18n-fr-seen.ts';
+import { EN_SEEN, type SeenKey } from '../../prototype/src/lib/i18n-seen.ts';
 import { ALONE } from '../src/feed.ts';
 
 const NOW = Date.parse('2027-01-15T08:00:00.000Z');
@@ -36,8 +40,9 @@ const listing = (i: number): ResaleListing => ({
 const index = indexListings([1, 2, 3, 4, 5, 6, 7, 8].map(listing), null, new Date(NOW));
 const book = repairBookOf(new Map(), []);
 
-/** A made-up car of Copart, one an insurer gave up unless told otherwise, as the site's rules take it from the server. */
-function car(over: Record<string, unknown> = {}) {
+/** A made-up car of Copart, one an insurer gave up unless told otherwise, as the site's rules take it from the server; `sight`: what its
+ *  photos show, once they were looked at. */
+function car(over: Record<string, unknown> = {}, sight: Sight | null = null) {
   const sent = {
     lot: 12345678,
     name: '2020 TOYOTA COROLLA',
@@ -55,7 +60,8 @@ function car(over: Record<string, unknown> = {}) {
     page: true,
     ...over,
   };
-  const view = cpLotView(cpCarOf(sent, NOW)!, index, book, new Date(NOW))!;
+  const seen = new Map(sight ? [[`cp-${sent.lot}`, sight]] : []);
+  const view = cpLotView(cpCarOf(sent, NOW)!, index, { ...book, sights: seen }, new Date(NOW))!;
   return carOf({ ...view, photo: null, status: 'open' }, ALONE);
 }
 
@@ -131,6 +137,60 @@ test('where it was hit is declared, not how hard: a light hit is counted, and wh
     assert.equal(ifHardHit(x), null);
     assert.ok(!watchOuts(x).some((w) => w.key === 'hit'));
   }
+});
+
+test('once its photos were looked at, what they show is said in place of what nobody knew', () => {
+  const COURT = { category: 'Q', note: 'COURT-BANK VEHICLE', vat: false };
+  /** The whole of a made-up car, untouched unless told otherwise. */
+  const sight = (over: Partial<Sight> = {}): Sight => ({ photos: 8, sharp: true, seen: ['front', 'rear', 'left', 'right', 'cabin'], hits: [], parts: [], airbags: 0, signs: [], ...over });
+  const points = (c: ReturnType<typeof car>) => watchOuts(c).filter((w) => /^(?:seen|hit|accident|noReport|totalled)/.test(w.key)).map((w) => `${w.key} ${w.level}`);
+  assert.deepEqual(points(car(COURT)), ['hit fair']);
+
+  // A hard hit: counted as one, and said, in place of the doubt on its force and of the missing report.
+  const hard = car(COURT, sight({ hits: [{ place: 'front', force: 'hard' }] }));
+  assert.deepEqual([points(hard), ifHardHit(hard), checks(hard)], [['seenHard risky'], null, ['keys', 'runs']]);
+  assert.ok(hard.repairs!.cost > car(COURT).repairs!.cost);
+  assert.equal(repairsSay(hard.details!.repairs!), 'tc.repSeen');
+  // A light one: nothing to add, but that there is no report.
+  const light = car(COURT, sight({ hits: [{ place: 'front', force: 'light' }] }));
+  assert.deepEqual([points(light), ifHardHit(light), light.repairs!.cost < hard.repairs!.cost], [['accident fair', 'noReport fair'], null, true]);
+
+  // The hit it declares is not to be seen: not counted, and to be checked. That is one point, not one for it and one against.
+  const none = car(COURT, sight());
+  assert.deepEqual([points(none), none.repairs!.seen!.intact, none.repairs!.cost < light.repairs!.cost], [['seenNone fair'], ['front'], true]);
+  assert.ok(!checks(none).includes('sound'));
+  // Nothing declared, nothing seen: in its favour, as long as they show it all around.
+  const UNHURT = { ...COURT, damage: [], keys: false };
+  assert.ok(checks(car(UNHURT, sight())).includes('sound'));
+  assert.ok(!checks(car(UNHURT, sight({ seen: ['front', 'left'] }))).includes('sound'));
+  // They do not show where it declares a hit: its force stays unknown.
+  const back = car({ ...COURT, damage: ['REAR END'] }, sight({ seen: ['front', 'left', 'right'] }));
+  assert.deepEqual([points(back), back.repairs!.seen!.unseen, ifHardHit(back) !== null], [['hit fair'], ['rear'], true]);
+
+  // A total loss says more than they do.
+  assert.deepEqual(points(car({}, sight({ hits: [{ place: 'front', force: 'hard' }] }))), ['totalled risky']);
+});
+
+test('a car its photos show burnt has no price for its repairs, and it is they that say so, unless its house declares it too', () => {
+  const burnt: Sight = { photos: 8, sharp: true, seen: ['front', 'rear', 'left', 'right'], hits: [], parts: [], airbags: 0, signs: ['burnt'] };
+  const COURT = { category: 'Q', note: 'COURT-BANK VEHICLE', vat: false };
+  const seen = car({ ...COURT, damage: [] }, burnt);
+  assert.deepEqual([heavyOf(seen), heavySay('cost', heavyOf(seen)), seen.none, isValued(seen)], [['Burnt, in its photos'], 'tc.repSeenHeavy', 'not_comparable', false]);
+  for (const lang of ['fr', 'ar'] as const) for (const word of ['Burnt, in its photos', 'Stripped of its parts, in its photos']) assert.ok(!untranslated(lang, word), `${lang}: ${word}`);
+  const both = car({ ...COURT, damage: ['BURN'] }, burnt);
+  assert.deepEqual([heavyOf(both), heavySay('value', heavyOf(both))], [['BURN'], 'nv.heavyMh']);
+  // It is a point to watch, whoever says it; and the only one of its damage.
+  for (const c of [seen, both, car({ ...COURT, damage: ['BURN'] })]) assert.deepEqual(watchOuts(c).filter((w) => !/^(?:km|conf|early|buyerFee|approval)/.test(w.key)), [{ key: 'heavy', level: 'risky' }]);
+  assert.ok(!checks(seen).includes('sound'));
+});
+
+test('what is said of the photos has the same blanks in every language', () => {
+  const blanks = (text: string) => [...new Set(text.match(/\{(?!n\|)\w+\}|\{n\|/g))].sort();
+  for (const key of Object.keys(EN_SEEN) as SeenKey[])
+    for (const words of [FR_SEEN, AR_SEEN]) {
+      assert.deepEqual(blanks(words[key]), blanks(EN_SEEN[key]), key);
+      assert.ok(words[key].length > 0 && words[key] !== EN_SEEN[key], key);
+    }
 });
 
 /** A made-up car of Al Qaryah whose page says that of it. */

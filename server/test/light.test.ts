@@ -108,6 +108,16 @@ test('a light car says what a hard hit would take, when its house tells only whe
   assert.deepEqual(keys({ ...mh, detailsAt: null }), ['hit', 'noReport']);
 });
 
+test('a light car says what its photos show, as the whole one does', () => {
+  const seen = { photos: 8, hits: [{ place: 'front', force: 'hard' }], declared: ['Front End'] } as const;
+  const { ifHard: _, ...repairs } = mh.repairs!;
+  const looked = { ...mh, repairs: { ...repairs, seen } } as unknown as SnapshotLot;
+  const [light] = unpack(sent(packed([looked])));
+  assert.deepEqual(light!.repairs!.seen, seen);
+  const keys = (c: Parameters<typeof watchOuts>[0]) => watchOuts(c).map((w) => w.key).filter((k) => /^(?:seen|hit|noReport|accident)/.test(k));
+  assert.deepEqual([keys(carFrom(light!, ALONE)), keys(carOf(looked, ALONE))], [['seenHard'], ['seenHard']]);
+});
+
 test('to a viewer without a paid plan, the details give no figure of the analysis', () => {
   const hidden = detailsOf(LOTS.at(-1)!);
   assert.deepEqual(hidden.comps, []);

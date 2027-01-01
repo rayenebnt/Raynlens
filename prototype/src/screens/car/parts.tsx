@@ -14,6 +14,7 @@ import {
   expectsNow,
   GONE,
   heavyOf,
+  heavySay,
   isEarly,
   isOpen,
   isRough,
@@ -59,7 +60,7 @@ import { JoinHall } from '../../components/JoinHall';
 import { Hide, Tpl, useLocked } from '../../components/lock';
 import { RollHide, useFx } from '../../components/fx';
 import { AVERAGE_CREDIT, CREDIT_KEYS } from '../../components/average';
-import { HitForce, RepairsBlock } from './repairs';
+import { HitForce, RepairsBlock, seenText } from './repairs';
 import { Unlock } from './Unlock';
 import { heavyWords, SiteWord } from './words';
 import {
@@ -660,7 +661,7 @@ export function CostFig({ car, parts = true }: { car: Car; parts?: boolean }) {
   const fees = o.sale + o.road;
   const priceText = p.none ? t('tc.toAdd') : p.paid ? <Hide>{f.aed(p.price)}</Hide> : f.aed(p.price);
   const note = heavy ? (
-    t('tc.repDamageHeavy', { words: heavyWords(car, lang), house: houseShort(car.house, t) })
+    t(heavySay('cost', heavyOf(car)), { words: heavyWords(car, lang), house: houseShort(car.house, t) })
   ) : !r ? (
     t('tc.noRep')
   ) : r.totalled ? (
@@ -762,7 +763,7 @@ export function ProfitFig({ car }: { car: Valued }) {
  *  the closest cars of the model, and the mileage it counts the car at when its own is not known; for a value of low
  *  confidence, why to take it with care. */
 export function ValueFrom({ car, more }: { car: Valued; more: boolean }) {
-  const { t, f } = useApp();
+  const { t, f, lang } = useApp();
   const low = car.conf === 'low';
   const said = car.valueNotes.some((n) => n === 'totalled' || n === 'wreck' || n === 'flood' || n === 'no_start');
   const why = !low
@@ -773,7 +774,7 @@ export function ValueFrom({ car, more }: { car: Valued; more: boolean }) {
         ? t('av.note')
         : !said && car.valueNotes.includes('few')
           ? t('v.fewNote')
-          : watchText(car, { key: 'conf', level: 'fair' }, t, f);
+          : watchText(car, { key: 'conf', level: 'fair' }, t, f, lang);
   return (
     <div className="vfoot">
       <p className={cx('vfrom', low && 'is-low')}>
@@ -929,7 +930,8 @@ export function UsualVerdict({ car, sum = false }: { car: Car & { usual: Usual }
 
 /** The reason a car has no resale value, in a sentence: with no car of its model for sale, which ones were looked for. */
 export function noValueText(car: Car, t: T, f: Fmt, lang: Lang): string {
-  if (car.none === 'not_comparable' && heavyOf(car).length > 0) return t('nv.heavyMh', { words: heavyWords(car, lang), house: houseShort(car.house, t) });
+  const heavy = heavyOf(car);
+  if (car.none === 'not_comparable' && heavy.length > 0) return t(heavySay('value', heavy), { words: heavyWords(car, lang), house: houseShort(car.house, t) });
   if (car.none === 'odd_km' && car.year !== null && car.km !== null) return t('nv.odd_km', { km: f.km(car.km), year: car.year });
   if (car.none === 'not_enough' && car.year !== null) return t('nv.not_enough', { name: car.name, ...forecastYears(car.year) });
   return t(`nv.${car.none ?? 'unknown_car'}`);
@@ -1082,7 +1084,7 @@ export function ShareButton({ iconOnly = false, label }: { iconOnly?: boolean; l
 // ---------------------------------------------------------------- watch-outs
 
 /** The sentence that explains one watch-out. */
-export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
+export function watchText(car: Car, w: Watch, t: T, f: Fmt, lang: Lang): string {
   switch (w.key) {
     case 'km':
       return t('w.km.d', { km: car.km !== null ? f.km(car.km) : '' });
@@ -1103,7 +1105,7 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
               : t(car.valueNotes.includes('high_km') ? 'w.conf.km' : 'w.conf.other');
     case 'noReport':
       if (byListAlone(car)) return t('mh.listed', { house: houseShort(car.house, t) });
-      if (car.repairs?.basis === 'damage') return t('w.noReport.damage', { house: houseShort(car.house, t) });
+      if (car.repairs?.basis === 'damage') return t(car.repairs.seen ? 'w.noReport.seen' : 'w.noReport.damage', { house: houseShort(car.house, t) });
       // A car of Al Qaryah, PLC Auction or Copart known by its card only: its own page declares its damage.
       if (byPages(car.house) && !car.detailed) return t('aq.card', { house: houseShort(car.house, t) });
       return car.repairs?.of ? t('w.noReport.d', { n: car.repairs.of }) : t('w.noReport.none');
@@ -1124,6 +1126,12 @@ export function watchText(car: Car, w: Watch, t: T, f: Fmt): string {
       return t(`w.${w.key}.d`, { house: houseShort(car.house, t) });
     case 'flood':
       return declares(car) ? t('w.flood.said', { house: houseShort(car.house, t) }) : t('w.flood.d');
+    case 'heavy':
+      return t(heavySay('watch', heavyOf(car)), { words: heavyWords(car, lang), house: houseShort(car.house, t) });
+    case 'seenHard':
+      return t('w.seenHard.d', { what: car.repairs?.seen ? seenText(car.repairs.seen, t, f) : '' });
+    case 'seenNone':
+      return t('w.seenNone.d', { house: houseShort(car.house, t), where: f.list((car.repairs?.seen?.intact ?? []).map((p) => t(`ph.at.${p}`))) });
     case 'early': {
       const at = judgedIn(car.hall);
       return t(at === null ? 'w.early.d' : at === 'block' ? 'w.early.block' : at === 'online' ? 'w.early.online' : 'w.early.hall');
@@ -1146,7 +1154,7 @@ const FIRST_WATCH = 3;
  * others behind a button. Then what is in the car's favour.
  */
 export function WatchOuts({ car }: { car: Car }) {
-  const { t, f } = useApp();
+  const { t, f, lang } = useApp();
   const now = useNow();
   const [all, setAll] = useState(false);
   const above = isOpen(car, now) && winKeyOf(car) !== null;
@@ -1169,7 +1177,7 @@ export function WatchOuts({ car }: { car: Car }) {
               <BandIcon band={w.level} size={10} />
               <div>
                 <h3 className="wout__t">{t(`w.${w.key}.t`)}</h3>
-                {w.key === 'hit' ? <HitForce car={car} className="wout__d" /> : <p className="wout__d">{watchText(car, w, t, f)}</p>}
+                {w.key === 'hit' ? <HitForce car={car} className="wout__d" /> : <p className="wout__d">{watchText(car, w, t, f, lang)}</p>}
               </div>
             </li>
           ))}

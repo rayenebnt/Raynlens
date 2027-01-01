@@ -19,6 +19,7 @@ import { KEPT_MS } from '../../prototype/src/lib/outcome.ts';
 import { getJson, getStatus } from './http.ts';
 import { dubaiAt, mhSaleOver } from './marhaba.ts';
 import { whole, words } from './sent.ts';
+import { someOf } from './sight.ts';
 import type { GcChanges, GcSaleKept, Store } from './store.ts';
 
 export const GC_NAME = 'Gulf Cars Auction';
@@ -72,6 +73,8 @@ export interface GcCar {
   /** Its first photo, on the server of the house's photos, and how many it has. */
   photo: string | null;
   photos: number;
+  /** Those to look at for its damage (sight.ts); absent from a car read before they were kept. */
+  views?: string[];
 }
 
 /** A car of a sale still to come up: all that is needed to follow the hall. */
@@ -175,6 +178,7 @@ export function carOf(o: Obj): GcCar | null {
     start: whole(o.start_bid_amount, 1, 50_000_000),
     photo: photos[0] ?? null,
     photos: photos.length,
+    views: someOf(photos),
   };
 }
 

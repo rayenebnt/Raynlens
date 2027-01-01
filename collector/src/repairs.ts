@@ -3,7 +3,9 @@
 // Four things tell it:
 //   its inspection report, when there is one, read remark by remark (repair-rules.ts);
 //   else the damage its auction house declares ("Front End"), with the parts such a hit usually takes;
-//   then what inspected cars of its age needed (tyres, bushes, leaks…), which no declared damage says;
+//   its photos, once looked at (sight.ts): where the car was hit, how hard, and the parts it shows damaged. They tell better than a
+//   word does what a hit took, and add to a report the serious damage it leaves out;
+//   then what inspected cars of its age needed (tyres, bushes, leaks…), which no declared damage says and no photo shows;
 //   and in every case the key, when its house sells it without one.
 //
 // Each repair is counted at what it usually costs for the class of the car (repair-prices.ts), times the units it takes:
@@ -16,12 +18,14 @@
 // buyer cannot register it, are counted in its costs. The others (OTHERS: paint, dents, air conditioning, seats…) are priced
 // all the same, and told apart. The two together are the whole repair of the car.
 // Signs of something else are risks: a flood, an engine that does not start or is gone, a bent or cracked chassis.
-import { familyOf, type RepairFamily } from '../../prototype/src/lib/repair-ops.ts';
+import { familyOf, HEAVY_SEEN, type RepairFamily } from '../../prototype/src/lib/repair-ops.ts';
 import type { Report } from './report.ts';
 import { PRICES } from './repair-prices.ts';
 import type { CarClass, RepairOp } from './repair-prices.ts';
 import { check, fix, readFindings } from './repair-rules.ts';
 import type { Findings, Found, NotedLine, NotedWhy, RepairKind, RepairRisk } from './repair-rules.ts';
+import { ruleOf, shownBy, shows, showsAll, showsBody, toldBy } from './sight.ts';
+import type { Force, Part, Place, Shown, Sight } from './sight.ts';
 
 export type { CarClass, RepairOp } from './repair-prices.ts';
 export { TYRE_LIFE_YEARS } from './repair-rules.ts';
@@ -67,6 +71,8 @@ export interface Said {
   code: string;
   item: string;
   words: string;
+  /** Of what its photos show (code 'photo'): the part, or the hit as "front:hard", for a reader of another language. */
+  see?: string;
 }
 
 /** What some repairs come to. */
@@ -96,6 +102,8 @@ export interface Repairs {
    * when nothing is left unsaid: no hit declared, or one counted as a hard one already (a car that does not start, a total loss).
    */
   ifHard?: number;
+  /** Its photos were looked at, and show its body. */
+  seen?: Shown;
   /** One by one, those counted first. Without a report, those known of this very car: its declared damage, its missing key. */
   lines: RepairLine[];
   noted: NotedLine[];
@@ -214,6 +222,24 @@ type Need = Found & { said: Said[] };
 const NO_KEY: Need = { ...fix('key'), said: [{ code: 'keys', item: 'Keys', words: 'No Keys' }] };
 
 const none: [number, number] = [0, 0];
+/** What is said to call for a repair, added to what does already (`by`, by repair and kind). A second hit takes other parts; what is one
+ *  job for the car (its frame, its alignment) is done once. */
+function addTo(by: Map<string, Need>, f: Found, said: Said): void {
+  const k = `${f.op}:${f.kind}`;
+  const was = by.get(k);
+  const units = f.units ?? 1;
+  if (!was) {
+    by.set(k, { ...f, ...(f.kind === 'check' ? { odds: f.odds ?? UNTRIED } : {}), said: [said] });
+    return;
+  }
+  if (f.kind === 'fix') {
+    const had = was.units ?? 1;
+    const job = PRICES[f.op].unit === 'job';
+    was.units = job ? 1 - (1 - had) * (1 - units) : had + units;
+    was.qty = job ? [Math.max(was.qty[0], f.qty[0]), Math.max(was.qty[1], f.qty[1])] : [Math.max(was.qty[0] + f.qty[0], was.units >= 1 ? 1 : 0), was.qty[1] + f.qty[1]];
+  } else was.odds = Math.max(was.odds ?? 0, f.odds ?? 0);
+  if (!was.said.some((x) => x.words === said.words)) was.said.push(said);
+}
 /** Units that are sure, and all of them: the rest may not be needed. */
 const isSure = (n: Found) => n.kind === 'fix' && n.qty[0] > 0;
 /** The units to count: those expected, times how likely the repair is. */
@@ -334,11 +360,31 @@ function needsOf({ found }: Findings, cls: CarClass, untried: Untried, noKey: bo
   return whole(noKey && !byOp.has('key:fix') ? [...needs, NO_KEY] : needs);
 }
 
-/** The repairs of a car from its report, priced for its class. `noKey`: its house sells it without one. */
-export function repairsOf(report: Report, car: Car, untried: Untried = {}, noKey = false): Repairs {
+/**
+ * The repairs of a car from its report, priced for its class. `noKey`: its house sells it without one. `sight`: what its photos show. An
+ * inspector sees more than a photo does, and his report stands. Only a hard hit adds to it: the parts it shows damaged that he left out,
+ * and, when he tells of none of them, all that such a hit takes.
+ */
+export function repairsOf(report: Report, car: Car, untried: Untried = {}, noKey = false, sight: Sight | null = null): Repairs {
   const cls = classOf(car);
   const f = readFindings(report);
-  return { basis: 'report', class: cls, inspectedAt: report.inspectedAt, ...priced(needsOf(f, cls, untried, noKey), cls), noted: f.noted, risks: f.risks };
+  const needs = needsOf(f, cls, untried, noKey);
+  const hits = sight?.hits.filter(isHard) ?? [];
+  const more = new Map<string, Need>();
+  if (sight && hits.length) {
+    const had = new Set(needs.map((n) => n.op));
+    const told = new Set(hits.filter(({ place }) => HITS[place].severe.some(({ op }) => ON_SIGHT.has(op) && had.has(op))).map(saidOfHit));
+    const parts = sight.parts.filter((p) => ruleOf(p.part).on.some((place) => hits.some((h) => h.place === place)));
+    for (const [found, said] of needsSeen({ ...sight, hits, parts, signs: [] })) {
+      if (!had.has(found.op) && (ON_SIGHT.has(found.op) || !told.has(said.see!))) addTo(more, found, said);
+    }
+  }
+  const added = [...more.values()].filter((n) => !OTHERS.has(n.op));
+  const covered = new Set(added.filter(isSure).flatMap((n) => COVERS[n.op] ?? []));
+  return {
+    basis: 'report', class: cls, inspectedAt: report.inspectedAt, ...priced([...needs.filter((n) => !covered.has(n.op)), ...added], cls),
+    noted: f.noted, risks: f.risks, ...(sight && showsBody(sight) ? { seen: shownBy(sight) } : {}),
+  };
 }
 
 // ---------------------------------------------------------------- what inspected cars usually need
@@ -581,7 +627,9 @@ interface Damage {
   /** The whole car is hit: what is seen of it is not all it takes (totalLoss). */
   wreck?: true;
   /** A place on the car. One phrase can name two ("FRONT & REAR"): each counts. */
-  place?: true;
+  place?: Place;
+  /** Both ends and the sides of the car. */
+  around?: true;
 }
 /**
  * The damage a house declares, worded as the US auctions word it ("Front End", "Minor Dent/Scratches"), and what such damage
@@ -596,14 +644,14 @@ const DAMAGE: Damage[] = [
   { re: /\bvin\b/i, heavy: true },
   { re: /\bframe\b/i, found: [part('chassis', 1), part('subframe', 0.4), part('arm_bushes', 0.5), part('alignment', 1)], risks: ['chassis'], wreck: true },
   { re: /\broll-?\s?over/i, found: ROLLED, risks: ['chassis'], wreck: true },
-  { re: /\ball\s+over\b/i, found: [...HITS.front.light, ...HITS.rear.light, ...HITS.side.light, part('panel_paint', 2, 4)], severe: [...HITS.front.severe, ...HITS.rear.light, ...HITS.side.severe], wreck: true },
+  { re: /\ball\s+over\b/i, found: [...HITS.front.light, ...HITS.rear.light, ...HITS.side.light, part('panel_paint', 2, 4)], severe: [...HITS.front.severe, ...HITS.rear.light, ...HITS.side.severe], wreck: true, around: true },
   { re: /\bwater\b|\bflood/i, found: [part('flood', 1)], risks: ['flood'] },
-  { re: /\bfront/i, found: HITS.front.light, severe: HITS.front.severe, place: true },
-  { re: /\brear\b|\bback\b/i, found: HITS.rear.light, severe: HITS.rear.severe, place: true },
-  { re: { test: (d) => sidesOf(d) === 1 }, found: HITS.side.light, severe: HITS.side.severe, place: true },
+  { re: /\bfront/i, found: HITS.front.light, severe: HITS.front.severe, place: 'front' },
+  { re: /\brear\b|\bback\b/i, found: HITS.rear.light, severe: HITS.rear.severe, place: 'rear' },
+  { re: { test: (d) => sidesOf(d) === 1 }, found: HITS.side.light, severe: HITS.side.severe, place: 'side' },
   // Both sides: two hits.
-  { re: { test: (d) => sidesOf(d) === 2 }, found: [...HITS.side.light, ...HITS.side.light], severe: [...HITS.side.severe, ...HITS.side.light], place: true },
-  { re: /\broof\b|\btop\b/i, found: HITS.roof.light, severe: HITS.roof.severe, place: true },
+  { re: { test: (d) => sidesOf(d) === 2 }, found: [...HITS.side.light, ...HITS.side.light], severe: [...HITS.side.severe, ...HITS.side.light], place: 'side' },
+  { re: /\broof\b|\btop\b/i, found: HITS.roof.light, severe: HITS.roof.severe, place: 'roof' },
   { re: /\bunder\s*(carriage|body)/i, found: HITS.under.light, severe: HITS.under.severe },
   { re: /\bhail\b/i, found: [part('panel_paint', 4.5, 6)] },
   { re: /\bminor\s+scratch/i, found: [part('panel_paint', 1, 2)] },
@@ -637,6 +685,76 @@ const DRIVES = /\bruns?\b\W+(?:and\s+)?\bdriv/i;
 /** Damage that hit the body: the car had an accident. */
 export const COLLISION = /\bfront|\brear\b|\bback\b|\bsides?\b|\bdoors?\b|\blefts?\b|\bright\b|\broof\b|\btop\b|\ball\s+over\b|\broll-?\s?over|\bunder\s*(carriage|body)|\bframe\b/i;
 
+// ---------------------------------------------------------------- what its photos show
+
+/** The parts of a hit that photos of the place show. The others are behind the skin, or under the car. */
+const ON_SIGHT: ReadonlySet<RepairOp> = new Set<RepairOp>([
+  'bumper_new', 'bonnet', 'fender', 'door_new', 'boot_lid', 'quarter_panel', 'grille', 'panel_paint', 'headlight', 'taillight', 'windshield', 'rear_glass',
+  'door_glass', 'mirror', 'rim', 'headliner',
+]);
+/** What goes with an airbag that went off: photos of the cabin show whether one did. */
+const WITH_AIRBAGS: ReadonlySet<RepairOp> = new Set<RepairOp>(['airbag', 'srs', 'seat_belt']);
+/** Of the parts a hard hit usually takes, those not told one by one are counted for this part of the cars that need them: a photo does not
+ *  show both sides of a crushed front, nor does an answer name every part of it. */
+const MISSED = 0.5;
+
+const SEEN = { code: 'photo', item: 'Seen in the photos' };
+const PLACES: Record<Place, string> = { front: 'at the front', rear: 'at the rear', side: 'on the side', roof: 'on the roof' };
+type Hit = Sight['hits'][number];
+const isHard = ({ force }: Hit) => force === 'hard';
+const saidOfHit = ({ place, force }: Hit) => `${place}:${force}`;
+const exactly = (op: RepairOp, n: number): Found => fix(op, [n, n], n);
+
+/**
+ * What the photos of a car call for. Of each hit they show: the parts seen damaged, and those behind them as often as a hit of that force
+ * takes them, but when it only left marks; of a hit none of whose parts is told, all that such a hit usually takes. Then the damaged
+ * parts that no hit explains, each on its own.
+ */
+function needsSeen(s: Sight): [Found, Said][] {
+  const out: [Found, Said][] = [];
+  const placeOf = (p: Part) => ruleOf(p).on.find((place) => s.hits.some((h) => h.place === place));
+  const cabin = s.airbags > 0 || s.seen.includes('cabin');
+  const own = (parts: Sight['parts'], sure = new Map<RepairOp, number>()): ReadonlyMap<RepairOp, number> => {
+    for (const { part, state, n } of parts) {
+      const op = ruleOf(part).op[state];
+      if (!op) continue;
+      sure.set(op, (sure.get(op) ?? 0) + n);
+      out.push([exactly(op, n), { ...SEEN, words: ruleOf(part).name, see: part }]);
+      // A wheel that is gone took its tyre with it.
+      if (part === 'wheel' && state === 'missing') out.push([exactly('tyre', n), { ...SEEN, words: ruleOf(part).name, see: part }]);
+    }
+    return sure;
+  };
+  own(s.parts.filter((p) => !placeOf(p.part)));
+  for (const hit of s.hits) {
+    const { place, force, n = 1 } = hit;
+    const parts = s.parts.filter((p) => placeOf(p.part) === place);
+    const sure = own(parts);
+    if (force === 'light' && parts.length && parts.every((p) => p.state === 'marked')) continue;
+    const said: Said = { ...SEEN, words: `a ${force} hit ${PLACES[place]}`, see: saidOfHit(hit) };
+    const { light, severe } = HITS[place];
+    for (const f of [...(force === 'hard' ? severe : light), ...(n > 1 ? light : [])]) {
+      if (cabin && WITH_AIRBAGS.has(f.op)) continue;
+      const usual = f.units ?? 1;
+      const named = sure.get(f.op) ?? 0;
+      const left = usual - named;
+      const units = !parts.length || !ON_SIGHT.has(f.op) ? left : force === 'hard' ? MISSED * left : 0;
+      if (units > 0) out.push([units < usual ? fix(f.op, [0, Math.max(1, f.qty[1] - named)], units) : f, said]);
+    }
+  }
+  if (s.airbags > 0) {
+    const said: Said = { ...SEEN, words: 'airbags that went off', see: 'airbags' };
+    out.push([exactly('airbag', s.airbags), said], [exactly('srs', 1), said], [exactly('seat_belt', Math.min(2, s.airbags)), said]);
+  }
+  for (const [sign, op, words] of [['faded_paint', 'faded_paint', 'faded paint'], ['rust', 'rust', 'rust']] as const) {
+    if (s.signs.includes(sign)) out.push([exactly(op, 1), { ...SEEN, words, see: sign }]);
+  }
+  return out;
+}
+
+/** Where a car said to be hit all over was. */
+const AROUND = ['front', 'rear', 'side'] as const;
+
 export interface Declared {
   repairs: Repairs;
   /** The damage no price covers, in the house's words. */
@@ -649,18 +767,21 @@ export interface Declared {
   drives: boolean;
   /** Where the car was hit is declared, not how hard: `repairs` are those of a light hit, these those of a hard one. */
   hard?: Repairs;
+  /** Its photos show that it was hit hard. */
+  hit?: true;
 }
 
 /**
  * The repairs of a car without a report, from the damage and the state its house declares, priced for its class. `usual`: damage
  * not declared, but that most cars like it have, counted and said as such. `severe`: its house gave it up as a total loss.
- * `noKey`: it sells it without one.
+ * `noKey`: it sells it without one. `sight`: what its photos show, which tells of each end and side they show in place of its house: how
+ * hard it was hit, what that took, or that nothing of a declared hit is left.
  */
 export function damageRepairs(
   damage: string[],
   state: string[],
   car: Car | CarClass,
-  { usual = [], severe = false, noKey = false }: { usual?: string[]; severe?: boolean; noKey?: boolean } = {},
+  { usual = [], severe = false, noKey = false, sight = null }: { usual?: string[]; severe?: boolean; noKey?: boolean; sight?: Sight | null } = {},
 ): Declared {
   const cls = typeof car === 'string' ? car : classOf(car);
   const heavy: string[] = [];
@@ -672,24 +793,14 @@ export function damageRepairs(
   /** A hit that could have been a hard one: its house does not say. */
   let unsaid = false;
   let wreck = false;
+  const intact = new Set<Place>();
+  const unseen = new Set<Place>();
+  const shown = new Set<string>();
+  let rolled = false;
+  /** What the hits take, on each end and side of the car. Beside it, all else its house declares: of a part its photos tell of too, the
+   *  more of the two. */
   const byOp = new Map<string, Need>();
-  const add = (f: Found, said: Said) => {
-    const k = `${f.op}:${f.kind}`;
-    const seen = byOp.get(k);
-    const units = f.units ?? 1;
-    if (!seen) {
-      byOp.set(k, { ...f, ...(f.kind === 'check' ? { odds: f.odds ?? UNTRIED } : {}), said: [said] });
-      return;
-    }
-    if (f.kind === 'fix') {
-      // A second hit takes other parts; what is one job for the car (its frame, its alignment) is done once.
-      const had = seen.units ?? 1;
-      const job = PRICES[f.op].unit === 'job';
-      seen.units = job ? 1 - (1 - had) * (1 - units) : had + units;
-      seen.qty = job ? [Math.max(seen.qty[0], f.qty[0]), Math.max(seen.qty[1], f.qty[1])] : [seen.units >= 1 ? 1 : 0, seen.qty[1] + f.qty[1]];
-    } else seen.odds = Math.max(seen.odds ?? 0, f.odds ?? 0);
-    if (!seen.said.some((x) => x.words === said.words)) seen.said.push(said);
-  };
+  const others = sight ? new Map<string, Need>() : byOp;
   const all = [
     ...damage.map((words) => ({ code: 'damage', item: 'Declared damage', words })),
     ...usual.map((words) => ({ code: 'usual', item: 'Not declared, but usual', words })),
@@ -704,28 +815,64 @@ export function damageRepairs(
     // The first rule that knows the words; when they name a place, the other places they name too.
     const rules = first.place ? DAMAGE.filter((r) => r.place && r.re.test(d)) : [first];
     for (const rule of rules) {
+      let { found = [], severe: worse } = rule;
+      if (sight && (rule.place || rule.around)) {
+        // Its photos tell of the ends and sides they show: those of a hit are counted below.
+        const places = rule.place ? [rule.place] : AROUND;
+        const left = places.filter((p) => !shows(sight, p));
+        const sound = places.filter((p) => shows(sight, p) && !sight.hits.some((h) => h.place === p));
+        for (const p of sound) intact.add(p);
+        for (const p of left) unseen.add(p);
+        if (sound.length === places.length) noted.push({ ...said, why: 'past' });
+        else if (left.length + sound.length < places.length) shown.add(d);
+        if (!left.length) continue;
+        if (rule.around) {
+          found = [...left.flatMap((p) => HITS[p].light), part('panel_paint', 2, 4)];
+          worse = left.flatMap((p) => (p === 'rear' ? HITS[p].light : HITS[p].severe));
+        }
+      }
+      if (rule.found === ROLLED) rolled = true;
       if (rule.heavy) heavy.push(d);
       if (rule.wreck) wreck = true;
       if (rule.noted) noted.push({ ...said, why: rule.noted });
-      if (rule.severe && !hard) unsaid = true;
-      for (const f of (hard && rule.severe) || rule.found || []) add(f, said);
+      if (worse && !hard) unsaid = true;
+      for (const f of (hard && worse) || found) addTo(rule.place || rule.around ? byOp : others, f, said);
       for (const r of rule.risks ?? []) risks.add(r);
     }
   }
   for (const { words, rule } of states) {
     const said = { code: 'state', item: 'Declared state', words };
-    for (const f of rule?.found ?? []) add(f, said);
+    for (const f of rule?.found ?? []) addTo(others, f, said);
     for (const r of rule?.risks ?? []) risks.add(r);
   }
   if (noKey) byOp.set('key:fix', NO_KEY);
+  if (sight) {
+    // It rolled over: every side of it is counted already.
+    if (!rolled) for (const [f, said] of needsSeen(sight)) addTo(byOp, f, said);
+    for (const [k, n] of others) {
+      const was = byOp.get(k);
+      if (was) byOp.set(k, { ...(expected(was) >= expected(n) ? was : n), said: [...was.said, ...n.said] });
+      else byOp.set(k, n);
+    }
+    for (const sign of ['burnt', 'stripped'] as const) if (sight.signs.includes(sign)) heavy.push(HEAVY_SEEN[sign]);
+  }
   const drives = !hard && state.some((s) => DRIVES.test(s));
+  const told = {
+    ...(shown.size ? { declared: [...shown] } : {}),
+    ...(intact.size ? { intact: [...intact] } : {}),
+    ...(unseen.size ? { unseen: [...unseen] } : {}),
+  };
   return {
-    repairs: { basis: 'damage', class: cls, inspectedAt: null, ...priced(whole([...byOp.values()]), cls), noted, risks: [...risks] },
+    repairs: {
+      basis: 'damage', class: cls, inspectedAt: null, ...priced(whole([...byOp.values()]), cls), noted, risks: [...risks],
+      ...(sight && showsBody(sight) ? { seen: { ...shownBy(sight), ...told } } : {}),
+    },
     heavy,
     unknown,
     wreck,
     drives,
-    ...(unsaid && !wreck && !heavy.length ? { hard: damageRepairs(damage, state, cls, { usual, severe: true, noKey }).repairs } : {}),
+    ...(unsaid && !wreck && !heavy.length ? { hard: damageRepairs(damage, state, cls, { usual, severe: true, noKey, sight }).repairs } : {}),
+    ...(sight?.hits.some(isHard) ? { hit: true as const } : {}),
   };
 }
 
@@ -734,11 +881,11 @@ const takenBy = ({ op }: Pick<RepairLine, 'op'>): RepairOp[] => [op, ...(COVERS[
 
 /**
  * All a car without a report needs: what is known of it (the damage its house declares, its missing key), and what inspected
- * cars of its age needed besides, which no house says (tyres, bushes, leaks…), left out what the damage has repaired already.
- * Null when nothing is known, nor what such cars need.
+ * cars of its age needed besides, which no house says (tyres, bushes, leaks…), left out what the damage has repaired already, and
+ * what its photos tell by themselves (`sight`). Null when nothing is known, nor what such cars need.
  */
-export function withUsual(declared: Repairs, typical: TypicalRepairs, car: { year: number | null }, year: number, drives: boolean): Repairs | null {
-  const without = new Set(declared.lines.flatMap(takenBy));
+export function withUsual(declared: Repairs, typical: TypicalRepairs, car: { year: number | null }, year: number, drives: boolean, sight: Sight | null = null): Repairs | null {
+  const without = new Set([...declared.lines.flatMap(takenBy), ...(sight ? toldBy(sight) : [])]);
   const t = typical(declared.class, car.year === null ? null : year - car.year, { drives, without });
   if (!t) return declared.lines.length || declared.noted.length ? declared : null;
   const both = (a: Sum, b: Sum): Sum => {

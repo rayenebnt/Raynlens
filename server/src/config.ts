@@ -48,6 +48,15 @@ export const config = {
    * (or shorter than 24 characters), those addresses do not exist. Remove it once the move is done.
    */
   adminKey: (process.env.ADMIN_KEY ?? '').trim(),
+  /**
+   * ANTHROPIC_API_KEY: the key of Claude's API (platform.claude.com), which looks at the photos of the cars and says what they show of their
+   * damage (src/looker.ts). Empty, nobody looks at them: the repairs are worked out without.
+   */
+  aiKey: (process.env.ANTHROPIC_API_KEY ?? '').trim(),
+  /** RAYNLENS_AI_USD: the most that may cost in a month, in US dollars (20): past it, no photo is looked at until the next month. */
+  aiUsd: num('RAYNLENS_AI_USD', 20),
+  /** ANTHROPIC_BASE_URL: another address for that API, for tests. */
+  aiBase: (process.env.ANTHROPIC_BASE_URL ?? '').trim(),
   /** BACKUP_DIR: where the daily copies of the database go (by default, a backups folder beside the database). */
   backupDir: process.env.BACKUP_DIR ?? '',
   /** BACKUP_KEEP: how many daily copies to keep (2); 0, none is made. */

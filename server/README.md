@@ -7,6 +7,7 @@ Le serveur fait tourner la collecte sans arrêt (celle du [collecteur](../collec
 - chaque changement dès qu'il arrive (`/api/live`) : une nouvelle offre, un lot ajouté ou modifié (fiche lue, valeur de revente, clôture), un lot retiré ;
 - l'état de la collecte (`/api/status`) ;
 - les photos des lots, chacune téléchargée une seule fois au format du site (`/photos/lot/…`) ;
+- avec une clé, l'analyse des photos de chaque voiture par une IA, qui dit où elle est touchée et jusqu'où ;
 - un signe de vie pour l'hébergeur (`/health`).
 
 Le site et l'extension suivent ainsi la vente en direct, au lieu d'une copie figée des données. La base garde tout l'historique : chaque offre vue, chaque modification du site, les annonces de revente et leurs prix, le dernier prix de chaque lot terminé.
@@ -66,6 +67,9 @@ npm test
 | `RESEND_API_KEY`, `MAIL_FROM` | (vides) | La clé de Resend, et l'adresse d'où partent les codes (`Raynlens <codes@votre-domaine>`, sur un domaine vérifié chez Resend) |
 | `MAIL_TO_LOG` | (vide) | `1` : les codes vont dans le journal du serveur au lieu d'un e-mail. Pour les essais avec les clés de test de Stripe seulement |
 | `ACCOUNTS_DB` | `accounts.db` à côté de la base | La base des comptes |
+| `ANTHROPIC_API_KEY` | (vide) | La clé de l'IA qui regarde les photos (voir « L'analyse des photos »). Vide : rien n'est envoyé ni dépensé |
+| `RAYNLENS_AI_USD` | `20` | Ce que cette analyse peut coûter dans un mois, en dollars, au plus |
+| `ANTHROPIC_BASE_URL` | (vide) | Une autre adresse pour cette IA : pour les tests |
 | `STRIPE_API_BASE`, `RESEND_API_BASE` | (vides) | D'autres adresses pour les API de Stripe et de Resend : pour les tests |
 
 La collecte garde les réglages du collecteur : la base, le rythme de lecture, le nom donné aux sites (voir [`collector/README.md`](../collector/README.md)).
@@ -100,6 +104,18 @@ Les comptes s'allument seuls quand ces variables sont là : `STRIPE_SECRET_KEY`,
 - **Essai complet sans vrai paiement** : une clé `sk_test_…` de Stripe et `MAIL_TO_LOG=1`. Les paiements d'essai n'ouvrent rien une fois les vraies clés en place, et inversement.
 - **La sauvegarde** : la base des comptes est copiée chaque jour comme celle de la collecte, sous son propre nom.
 
+## L'analyse des photos
+
+Avec `ANTHROPIC_API_KEY`, le serveur donne à regarder à une IA (Claude, d'Anthropic) les photos de **toutes les voitures** que montre le site, et leurs réparations sont comptées d'après ce qu'elles montrent ([`collector/README.md`](../collector/README.md#réparations)). Sans cette clé, rien ne part, et le site reste comme avant.
+
+- **Dans quel ordre** : d'abord les voitures dont la vente est en cours ou commence dans les 3 heures, une par une, tout de suite ; puis les autres à venir, de la plus proche à la plus lointaine, et enfin celles déjà passées, par paquets de 40, à moitié prix, dont la réponse vient le plus souvent dans l'heure.
+- **Une seule fois chacune**. Une voiture n'est regardée de nouveau que si sa maison en montre au moins 3 photos de plus, ou d'autres que celles déjà vues, ou si les consignes ont changé (`SIGHT_VERSION`). « Brûlée » et « vidée de ses pièces » ne sont crues que vues deux fois. Une voiture qui n'a encore qu'une ou deux photos attend les autres, jusqu'à 3 heures de sa vente.
+- **Quelles photos** : 10 au plus, réduites à 800 × 600. Celles d'Emirates Auction, de Marhaba, d'Al Wataneya, d'Al Qaryah et de Gulf Cars Auction viennent de leur serveur de photos, une à la fois, avec la même politesse que la collecte ; une maison qui en refuse une est laissée en paix 30 minutes. Celles de PLC Auction et de Copart sont les copies envoyées par l'extension de l'équipe. Les photos ne sont pas gardées.
+- **Ce qui ne part pas** : le nom de la voiture, celui de sa maison, son numéro de lot, ni les photos où Emirates Auction montre le numéro de châssis et les clés.
+- **Ce que cela coûte** : environ un dixième de centime de dollar par voiture, la moitié par paquets. Une fois `RAYNLENS_AI_USD` atteint, l'analyse attend le mois suivant. Sans crédit, ou si la clé est refusée, elle réessaie toutes les heures ; le reste du site n'en souffre pas.
+
+`GET /api/status` dit où elle en est (`eyes`) : combien de voitures regardées, combien avec un choc fort, un choc léger ou rien, combien attendent, et pourquoi elle se repose. Dans le journal, ses lignes commencent par « eyes: ».
+
 ## Ce que voit le site
 
 - **Le serveur ajoute une balise à la page qu'il sert** : `<meta name="raynlens:api" content="api/">`. Avec elle, le site lit les voitures sur le serveur, puis suit les changements. Sans elle (le site seul, ou la maquette sur claude.ai), il lit son fichier `data/lots.json`, comme avant. Il le lit aussi si le serveur ne répond pas.
@@ -127,7 +143,7 @@ L'adresse doit être en https ; en http, seulement sur l'ordinateur même, pour 
 | `POST /api/details` | Le reste de ces voitures, demandé par le site quand il les montre de près : `{ ids: [...] }`, 40 au plus, réponse `{ lots }` au format de `/api/lots`, avec en plus les voitures semblables déjà passées aux enchères (`past` : cette même voiture lors d'une vente passée, celles du même modèle, de la même année à un an près et du même groupe de kilométrage, puis les autres du modèle ; pour chacune, la dernière enchère et ce qu'elle est devenue) ; celles que le site n'a plus manquent. Les clés sont dans le corps de la demande : ni l'adresse, ni le journal ne disent quelle voiture est regardée. 7 200 par heure et par adresse au plus |
 | `GET /api/repair-prices` | Les prix des réparations, avec leurs sources, pour la page Méthode |
 | `GET /api/live?since=run.seq` | Les changements après ce numéro, en événements envoyés par le serveur (`text/event-stream`) : `bid` `{ id, price, bids, endsAt }`, `hallbid` `{ id, bid }` (l'enchère de la voiture qui passe en salle : le montant seulement), `lots` `{ lots, drop }`, `reload` (relire `/api/lots` : trop de changements à la fois, ou une vente de Marhaba ajoutée, déplacée ou retirée), `halls` `{ halls, rooms, shut }` (`rooms` : le numéro de la salle en direct de chaque vente dont on le connaît, `{ "aq-20270114": "…" }`, chez Marhaba tant qu'elle est ouverte ; `shut`, quand il y en a : les ventes de Marhaba dont l'heure est venue, mais dont la salle n'est pas ouverte, `["mh-1875"]` ; `halls` : où en est chaque vente en salle suivie : numéro de passage, voiture, depuis quand, voitures suivantes ; une voiture que le site n'a pas y est avec ce que la salle en montre, `make`, `model`, `year`, `photo`, `bid` et `green`, et les cinq dernières de ces voitures déjà passées sont dans `gone`, jusqu'à ce que le site les ait ; une vente sur plusieurs voies a une entrée par voie, avec son nom `lane` et les numéros de passage qui lui reviennent, `from` et `to`, et `reached`, le plus loin où elle est allée, quand la salle rappelle une voiture laissée de côté ; `every`, quand personne n'est dans la salle et que le serveur la suit par la page de sa maison : toutes les combien de secondes ; et `still`, depuis quand plus rien n'y bouge, sa salle ouverte et sans pause annoncée (chez Al Qaryah, une voie, tant que l'autre avance) ; et `ended`, quand une voie est terminée alors que l'autre continue : depuis quand plus rien n'y bouge (`lost` y est alors vrai aussi) ; envoyé à la connexion, puis à chaque voiture), et `status` toutes les 30 secondes. Chaque changement porte son numéro (`id: run.seq`) ; le navigateur le redonne de lui-même après une coupure. Avec `&light=1`, les voitures de `lots` sont réduites à l'essentiel, comme dans `/api/lots?light=1` |
-| `GET /api/status` | Où en est la collecte : canal en direct, dernière offre, dernière lecture de la liste, pause éventuelle, nombre de navigateurs qui suivent, photos, place prise sur le disque |
+| `GET /api/status` | Où en est la collecte : canal en direct, dernière offre, dernière lecture de la liste, pause éventuelle, nombre de navigateurs qui suivent, photos, analyse des photos (`eyes`), place prise sur le disque |
 | `POST /api/estimate` | Pour l'extension sur les pages d'Al Qaryah, de PLC Auction et de Copart, que le serveur ne lit pas : elle envoie les voitures affichées à l'écran (`{ cars: [...] }`, avec `house: 'pl'` pour PLC Auction et `house: 'cp'` pour Copart ; 150 au plus, des faits sur la voiture seulement ; `live: true` et `lane` pour une voiture lue dans une vente en direct de Copart, dont la page ne donne pas la date : elle est de la vente en cours), et reçoit `{ lots, site }` : les voitures au format de `/api/lots`, et les numéros de celles que le site a. Avec le code développeur, elles sont gardées, et celles dont la vente est connue rejoignent `/api/lots` ; la réponse dit alors aussi, dans `photos`, les numéros de lot d'Al Qaryah dont le site a la photo, et dans `wants`, les voitures de PLC Auction et de Copart dont il lui en manque une (chez Copart, aussi celles dont il n'a que la petite photo d'une liste, quand leur page est ouverte) ; la liste d'une vente d'Al Qaryah en cours dit aussi quelles voitures restent à venir (`halls.ts`, `listed`). Une liste d'Al Qaryah ne dit pas toujours le jour de sa vente : chaque voiture porte alors, dans `list`, le numéro et le titre de la vente affichée, le serveur retrouve ce jour (`collector/src/alqaryah.ts`, `aqDayOf`), et ce numéro devient celui de la salle. Sans ce code, rien n'est gardé : chaque voiture est seulement jointe à ce que le site sait déjà d'elle, pour que chacun lise la même enchère max. Le journal n'en dit rien, sauf la forme d'une adresse de photo inconnue (chiffres et lettres masqués) ; 1 200 demandes par heure et par adresse au plus |
 | `POST /api/listings` | Pour l'extension sur les pages de dubizzle et de YallaMotor, avec le code développeur : les annonces de voitures d'occasion de la page ouverte à la main, ou par le bouton du panneau (`{ ads: [{ url, year, km, price, trim, specs, fuel }] }` ; 60 au plus, 2 000 demandes par heure et par adresse). Réponse `{ taken, fresh }` : combien peuvent servir, et combien sont nouvelles ou à un autre prix. Les valeurs sont recalculées 30 secondes après, une fois pour toutes les pages reçues entre-temps, et toutes les 2 minutes au plus. Rien n'est retenu de qui a ouvert la page |
 | `POST /api/marhaba` | Pour l'extension sur les pages de Marhaba, que le serveur lit lui-même, avec le code développeur : les numéros des voitures et des ventes que la page montre (`{ cars: [12345], sales: [1875] }` ; 600 voitures et 60 ventes au plus, 1 200 demandes par heure et par adresse). Réponse `{ on, sales: [{ id, at, cars, total }], news: { cars, sales }, reading, readAt }` : combien de ces voitures sont sur le site ; celles de ces ventes qu'il a, à venir ou en cours, avec le nombre de leurs voitures et celui que Marhaba annonce ; combien de voitures et de ventes sont nouvelles pour lui ; si Marhaba est en train d'être lue, et quand elle l'a été. Ce qui est nouveau est lu aussitôt, ou dix minutes après la lecture précédente, une fois chacun |
@@ -166,10 +182,10 @@ Une machine toujours allumée suffit : 1 vCPU, 1 Go de mémoire, Node 22.18 ou p
 
 **Railway** (le choix fait pour Raynlens) construit le serveur depuis le dépôt avec le `Dockerfile` de la racine. Envoyer un commit ne le met pas en ligne : la construction se lance à la main, sur le dernier commit envoyé (« Deploy latest commit » dans Railway, ou `serviceInstanceDeploy` par son API) :
 
-- l'image construit le site, installe les paquets du collecteur et lance `src/main.ts` ; elle écoute sur `0.0.0.0:8080` ;
+- l'image construit le site, installe les paquets du collecteur et du serveur, et lance `src/main.ts` ; elle écoute sur `0.0.0.0:8080` ;
 - un disque monté sur `/data` garde la base (`/data/raynlens.db`), les photos (`/data/photos`) et les copies (`/data/backups`) d'une version à l'autre ;
 - Railway vérifie `/health` avant d'envoyer le trafic à une nouvelle version, et relance le serveur s'il s'arrête (relance « toujours ») ; ces réglages se font sur le service, dans Railway : Railway ne lit plus de fichier `railway.json` ;
-- variables à donner : `RAYNLENS_KEY` et `RAYNLENS_DEV_KEY` (et `ADMIN_KEY` le temps du déménagement) ; pour les comptes, celles de « Comptes et paiements ». Un disque ne peut servir qu'à un seul serveur : une seule copie du service tourne, et une nouvelle version coupe le site quelques secondes.
+- variables à donner : `RAYNLENS_KEY` et `RAYNLENS_DEV_KEY` (et `ADMIN_KEY` le temps du déménagement) ; pour les comptes, celles de « Comptes et paiements » ; pour l'analyse des photos, `ANTHROPIC_API_KEY`. Un disque ne peut servir qu'à un seul serveur : une seule copie du service tourne, et une nouvelle version coupe le site quelques secondes.
 
 **La copie quotidienne** : chaque jour, le serveur copie la base telle qu'elle est (la sauvegarde de SQLite, qui ne l'arrête pas), la compresse et garde les `BACKUP_KEEP` dernières. Ces copies sont sur le même disque : elles protègent d'une base abîmée, pas de la perte du disque. Pour en garder une ailleurs, Railway sait aussi sauvegarder le disque entier.
 
@@ -189,11 +205,12 @@ Le script copie la base sans l'arrêter, envoie les photos que montreront les vo
 - `src/feed.ts` : les voitures de la vente telles que le site les lit, et chaque changement, numéroté et gardé pour un navigateur qui revient.
 - `src/web.ts` : le serveur HTTP (le site, les adresses ci-dessus, les en-têtes).
 - `src/photos.ts` : les photos des lots.
+- `src/looker.ts` : l'analyse des photos, quelle voiture et quand ; `src/eyes.ts` : les demandes à l'IA et leur prix ; `src/shrink.ts` : la photo réduite. Les consignes sont dans `collector/src/sight.ts`.
 - `src/config.ts` : les réglages.
 - `src/admin.ts` : le déménagement (`ADMIN_KEY`) ; `scripts/move.ts` l'utilise.
 - `src/backup.ts` : la copie quotidienne des bases.
 - `src/disk.ts` : le ménage du disque.
 - `src/accounts.ts` : les comptes, les codes et les sessions ; `src/account-routes.ts` : leurs adresses.
 - `src/stripe.ts` : le paiement ; `src/mail.ts` : les e-mails des codes ; `src/access.ts` : ce que voit qui n'a pas de formule payante.
-- `test/` : les tests du flux, du serveur web, des comptes et du paiement (`npm test`, avec un faux Stripe).
+- `test/` : les tests du flux, du serveur web, des comptes et du paiement (`npm test`, avec un faux Stripe et une fausse IA).
 - Le collecteur fournit la collecte (`collector/src/engine.ts`) et la vue d'un lot pour le site (`collector/src/view.ts`), partagées avec `npm start` et `npm run snapshot`.

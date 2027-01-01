@@ -33,6 +33,11 @@ export const FAMILIES = {
   ],
 } as const;
 
+/** Damage no price covers, as the photos of a car show it: kept among its defects, beside those its house names. */
+export const HEAVY_SEEN = { burnt: 'Burnt, in its photos', stripped: 'Stripped of its parts, in its photos' } as const;
+const SEEN_WORDS: ReadonlySet<string> = new Set(Object.values(HEAVY_SEEN));
+export const isHeavySeen = (defect: string): boolean => SEEN_WORDS.has(defect);
+
 export type RepairFamily = keyof typeof FAMILIES;
 export type RepairOp = (typeof FAMILIES)[RepairFamily][number];
 

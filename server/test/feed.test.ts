@@ -6,6 +6,7 @@ import type { MhCar } from '../../collector/src/marhaba.ts';
 import { MH_PLAN } from '../../collector/src/mhweek.ts';
 import { PL_FEE, type PlCar } from '../../collector/src/plc.ts';
 import type { ResaleListing } from '../../collector/src/resale.ts';
+import type { Sight } from '../../collector/src/sight.ts';
 import { TYPICAL_MIN } from '../../collector/src/repairs.ts';
 import type { AwListed } from '../../collector/src/wataneya.ts';
 import { openStore } from '../../collector/src/store.ts';
@@ -534,6 +535,45 @@ test('an imported car is valued with the gap measured on the ads, as the store k
   // Measured one day, 30 % for a new car and 2 points less for each year of age: 16 % at seven years.
   store.setMeta('imported_gaps', JSON.stringify({ from: 2026, widest: 0.3, perYear: 0.02, by: { toyota: 1, asia: 1, us: 1, europe: 1 } }));
   assert.deepEqual(beside(createFeed(store, () => null, () => at)), [16, 16]);
+  store.close();
+});
+
+test('what the photos of a car show changes its repairs at once, at whichever house it is, and after a restart too', () => {
+  const store = openStore(':memory:');
+  const at = '2026-12-23T08:00:00.000Z';
+  store.applyList(reading(item(1, { EndDate: '2026-12-25T18:00:00' }), item(2, { EndDate: '2026-12-25T18:00:00' })), at);
+  store.keepAqCars([aqCard(1, { damage: ['FRONT END'] }), aqCard(2, { damage: ['FRONT END'] })], at);
+  const open = () => createFeed(store, () => null, () => at);
+  const feed = open();
+  const events: FeedEvent[] = [];
+  feed.subscribe((e) => events.push(e));
+  const lot = (f: ReturnType<typeof createFeed>, house: string | undefined, id: number) => f.snapshot().lots.find((l) => (l.house ?? 'ea') === (house ?? 'ea') && l.id === id)!;
+  const before = [lot(feed, 'ea', 1), lot(feed, 'aq', 1), lot(feed, 'aq', 2)];
+  assert.equal(before[0]!.repairs, null, 'nothing is known of it');
+  assert.ok(before[1]!.repairs!.ifHard, 'light or hard: its house does not say');
+
+  const around: Sight['seen'] = ['front', 'rear', 'left', 'right'];
+  const hard: Sight = { photos: 8, sharp: true, seen: around, hits: [{ place: 'front', force: 'hard' }], parts: [], airbags: 0, signs: [] };
+  const sound: Sight = { ...hard, hits: [] };
+  for (const [key, sight] of [['1', hard], ['aq-1', hard], ['aq-2', sound], ['aq-99', hard]] as const) store.saveSighting(key, { of: [], version: 1, sight, doubt: false, tries: 0, at });
+  feed.sighted([['1', hard], ['aq-1', hard], ['aq-2', sound], ['aq-99', hard]]);
+  const change = events.at(-1)!.change;
+  assert.equal(events.length, 1, 'told once for all of them');
+  assert.ok(change.type === 'lots');
+  assert.deepEqual(change.lots.map((l) => `${l.house ?? 'ea'}-${l.id}`).sort(), ['aq-1', 'aq-2', 'ea-1'], 'and the one that is not on the site is left out');
+
+  for (const f of [feed, open()]) {
+    const [ea, hit, clean] = [lot(f, 'ea', 1), lot(f, 'aq', 1), lot(f, 'aq', 2)];
+    assert.ok(ea.repairs!.cost > 0, 'its photos show that it was hit');
+    assert.deepEqual([ea.flags.includes('accident'), lot(f, 'ea', 2).flags.includes('accident')], [true, false]);
+    assert.deepEqual([hit.repairs!.ifHard, hit.repairs!.seen?.hits], [undefined, [{ place: 'front', force: 'hard' }]], 'no longer a question');
+    assert.ok(hit.repairs!.cost > before[1]!.repairs!.cost);
+    assert.ok(clean.repairs!.cost < before[2]!.repairs!.cost, 'declared, and not there any more');
+    assert.deepEqual(clean.repairs!.seen?.intact, ['front']);
+  }
+  // The same again changes nothing.
+  feed.sighted([['aq-1', hard]]);
+  assert.equal(events.length, 1);
   store.close();
 });
 

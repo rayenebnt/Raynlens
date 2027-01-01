@@ -7,6 +7,7 @@ import { FR_U } from './i18n-fr-auth';
 import { FR_R } from './i18n-fr-real';
 import { FR_X } from './i18n-fr-fx';
 import { FR_REP } from './i18n-fr-rep';
+import { FR_SEEN } from './i18n-fr-seen';
 import { FR_H } from './i18n-fr-house';
 import { FR_T } from './i18n-fr-tender';
 import { FR_PL } from './i18n-fr-pl';
@@ -40,6 +41,7 @@ const texts: Record<Key, string> = {
   ...FR_R,
   ...FR_X,
   ...FR_REP,
+  ...FR_SEEN,
   ...FR_H,
   ...FR_T,
   ...FR_PL,

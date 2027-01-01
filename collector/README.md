@@ -181,16 +181,26 @@ Le but : le prix d'une réparation complète, et dedans, ce qu'il faut pour pass
 | `src/repair-words.ts` | corriger les fautes de frappe des remarques |
 | `src/repair-rules.ts` | des remarques aux réparations |
 | `src/repairs.ts` | les réparations d'une voiture, et ce qu'elles coûtent |
+| `src/sight.ts` | les photos à regarder, ce qu'on leur demande, et ce que leurs réponses deviennent |
 | `src/repair-prices.ts`, `src/repair-sources.ts` | les prix, et les pages d'où ils viennent |
 | `../prototype/src/lib/repair-ops.ts` | la liste des réparations par partie de la voiture, la même pour le site |
 
 **Ce qui dit les réparations d'une voiture :**
 - son **rapport d'inspection**, remarque par remarque ;
 - à défaut, les **dommages que sa maison déclare** (« Front End ») : les pièces qu'un tel choc touche, chacune comptée selon le nombre de fois où il la touche (un pare-chocs à chaque choc avant, un radiateur bien plus rarement). Une voiture qui ne démarre plus, ou vendue comme perte totale, a pris un choc fort : airbags, châssis et ceintures s'ajoutent. Pour les autres, la maison ne dit pas si le choc est fort : un choc léger est compté, et `ifHard` dit ce que demanderait un gros choc ;
-- avec ces dommages, ou sans rien de déclaré, ce dont les **voitures inspectées du même âge** ont eu besoin (pneus, silentblocs, fuites…) ;
+- ses **photos**, une fois regardées : où elle est touchée, jusqu'où, et quelles pièces sont abîmées (plus bas) ;
+- avec ces dommages, ou sans rien de connu, ce dont les **voitures inspectées du même âge** ont eu besoin (pneus, silentblocs, fuites…) ;
 - et dans tous les cas la **clé**, quand la voiture est vendue sans.
 
 Personne ne publie combien de pièces prend un choc : ces parts sont réglées pour que le total rejoigne ce que les carrossiers des Émirats annoncent pour un tel choc.
+
+**Ce que montrent les photos** (`src/sight.ts`). La plupart des maisons disent où une voiture est touchée, aucune jusqu'où, et certaines rien du tout. Le serveur donne donc ses photos à regarder à une IA ([`server/README.md`](../server/README.md#lanalyse-des-photos)). Elle ne répond que par les mots d'une liste fermée : les côtés qu'elle voit bien, les chocs (avant, arrière, côté, toit ; léger ou fort), les pièces abîmées (marquée, cassée, absente, mal fixée), les airbags ouverts, et quatre signes (brûlée, vidée de ses pièces, peinture ternie, rouille). Aucun texte libre : ni une plaque, ni un document, ni un visage ne peut en sortir.
+- **Sans rapport d'inspection**, les photos passent avant ce que déclare la maison, partout où elles montrent la voiture. Une pièce vue abîmée est comptée telle quelle ; celles qu'un tel choc cache (radiateur, châssis) gardent leur part. Un choc déclaré qu'elles ne montrent pas n'est plus compté (`intact`) : il est léger, ou déjà réparé. Là où elles ne montrent pas la voiture, il est compté comme sans elles (`unseen`). Et ce qu'elles montreraient d'elles-mêmes (un pare-chocs rayé, des phares ternis) n'est plus ajouté au titre de l'âge.
+- **Avec un rapport**, c'est lui qui compte : seul un choc fort y ajoute les pièces dont il ne parle pas.
+- **Les petites marques** ne comptent que sur des photos assez grandes pour les montrer (`sharp`).
+- **Brûlée ou vidée de ses pièces**, et vue ainsi deux fois, une voiture n'a plus ni prix de réparation ni valeur : le site dit pourquoi.
+
+Le champ `seen` dit au site ce que montrent les photos d'une voiture, et combien ont été regardées. Une IA peut se tromper, et des photos ne montrent pas tout : le site le dit, et demande d'aller voir la voiture.
 
 **Des remarques aux réparations.** Chaque remarque de l'inspecteur devient l'une de ces lignes :
 - **à réparer**, au prix habituel : amortisseur qui fuit, phare fissuré, pneus à remplacer, airbag ouvert ;
@@ -345,6 +355,7 @@ npm test
 | `reports` | Le rapport d'inspection de chaque lot : lien, date de l'inspection, éléments et remarques lus (`read`), PDF illisible (`unknown`) ou absent (`missing`) |
 | `aw_cars` | Un véhicule d'Al Wataneya par ligne : ce que disent sa liste et sa fiche, dont son enchère la plus haute (le montant seulement) |
 | `gc_sales`, `gc_cars` | Les ventes annoncées par Gulf Cars Auction et leurs voitures : les faits de chacune, quand elle a quitté la liste de sa vente (`gone_at`), si elle a été retirée avant son tour (`withdrawn`), quand la maison la proposait encore après la vente (`listed_at`), et depuis quand elle ne la propose plus (`left_at`) |
+| `sights`, `sight_batches` | Ce que montrent les photos de chaque voiture (jamais les photos), lesquelles ont été regardées (une empreinte de leur adresse) et avec quelles consignes ; et les voitures dont la réponse est attendue |
 | `aw_results` | Comment chaque vente d'Al Wataneya s'est terminée : la dernière enchère, lue après la clôture (`after` = 1) ou dans ses dernières minutes (`after` = 0) |
 
 La réponse brute du site est gardée avec chaque lot. Si le site change sa façon d'écrire une donnée, on peut ainsi la relire sans tout recollecter. Quand la lecture des fiches s'améliore, le collecteur relit à son démarrage les fiches qu'il garde, sans rien redemander au site. Les données restent sur la machine qui fait tourner le collecteur : le dossier `data/` n'est pas versionné.

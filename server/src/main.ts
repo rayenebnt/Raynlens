@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { config as collector } from '../../collector/src/config.ts';
 import { createEngine, log } from '../../collector/src/engine.ts';
+import { getBytes } from '../../collector/src/http.ts';
 import { mhInRoom, mhNews } from '../../collector/src/marhaba.ts';
 import { openStore } from '../../collector/src/store.ts';
 import { createAccess } from './access.ts';
@@ -21,6 +22,7 @@ import { accountsAsked, accountsMissing, config } from './config.ts';
 import { makeRoom, startDisk } from './disk.ts';
 import { createFeed } from './feed.ts';
 import { createHalls } from './halls.ts';
+import type { Looker } from './looker.ts';
 import { logMailer, resendMailer } from './mail.ts';
 import { createPhotos, eaImagesOf } from './photos.ts';
 import { createStripe, isLiveKey } from './stripe.ts';
@@ -92,6 +94,21 @@ const engine = config.collect
     )
   : null;
 
+/** What the photos of the cars show, as Claude sees it: with its key only. What that takes is loaded then, and the site does without it if it
+ *  does not load. */
+async function openLooker(): Promise<Looker | null> {
+  if (!config.aiKey) return null;
+  try {
+    const [{ createLooker }, { openEyes }, { shrink }] = await Promise.all([import('./looker.ts'), import('./eyes.ts'), import('./shrink.ts')]);
+    const eyes = openEyes({ key: config.aiKey, base: config.aiBase || undefined });
+    return createLooker({ store, feed, eyes, sentPhoto: photos.sentOf, download: (url) => getBytes(url, { retries: 1 }), shrink, usd: config.aiUsd, log });
+  } catch (err) {
+    log(`server: nobody looks at the photos (${err instanceof Error ? err.message.slice(0, 200) : 'no reason given'})`);
+    return null;
+  }
+}
+const looker = await openLooker();
+
 if (config.adminKey && config.adminKey.length < ADMIN_KEY_MIN) log(`server: ADMIN_KEY is shorter than ${ADMIN_KEY_MIN} characters: the move stays closed`);
 const admin =
   config.adminKey.length >= ADMIN_KEY_MIN
@@ -159,6 +176,8 @@ const web = createWeb({
     /** Browsers and panels following the changes now. */
     followers: web.followers(),
     photos: photos.stats(),
+    /** The photos looked at for the cars' damage (looker.ts); null without a key for Claude. */
+    eyes: looker?.stats() ?? null,
     /** What takes the room on the disk, at the last look. */
     disk: disk.state(),
   }),
@@ -171,6 +190,7 @@ log(
   `server: http://${at.address}:${at.port} · ${lots} cars · database ${collector.dbPath}${engine ? '' : ' · not collecting (COLLECT=0)'}` +
     (config.key ? ' · the data ask for the access code' : ' · the data are open (no RAYNLENS_KEY)') +
     (config.devKey ? " · fed with the team's code" : '') +
+    (looker ? ` · the photos are looked at, for ${config.aiUsd} $ a month at most` : '') +
     (admin ? ' · the move is open (ADMIN_KEY)' : '') +
     (accounts && stripe ? ` · accounts on (${stripe.mode === 'live' ? 'real payments' : "Stripe's test payments"}, ${accounts.counts().accounts} accounts)` : ' · accounts off'),
 );
@@ -188,6 +208,8 @@ feed.subscribe((e) => {
   if (e.change.type === 'reload') photos.prefetch(photosOf(feed.snapshot().lots));
 });
 
+void looker?.run();
+
 // Without the collector, lots still close with time: the sale is read again every few minutes all the same.
 const idle = engine ? null : setInterval(() => feed.refresh(), 5 * 60_000);
 
@@ -201,6 +223,7 @@ const shutdown = (why: string) =>
     accountBackups?.stop();
     disk.stop();
     photos.stop();
+    looker?.stop();
     halls.stop();
     ads.stop();
     feed.stop();

@@ -411,6 +411,35 @@ export interface Said {
   code: string;
   item: string;
   words: string;
+  /** Seen in its photos (code 'photo'): the part, "airbags", or the hit it goes with ("front:hard"). */
+  see?: string;
+}
+
+/** An end or a side of a car, where a hit is. */
+export type Place = 'front' | 'rear' | 'side' | 'roof';
+/** A hit the photos of a car show; `n`: on how many sides, for the sides. */
+export interface SeenHit {
+  place: Place;
+  force: 'light' | 'hard';
+  n?: number;
+}
+/** What the photos of a car show of its body (collector/src/sight.ts). */
+export interface Seen {
+  /** How many were looked at. */
+  photos: number;
+  hits: SeenHit[];
+  /** They show the car all around. */
+  around?: true;
+  /** Airbags that went off. */
+  airbags?: number;
+  /** No hit, but parts that are scratched, broken or missing all the same. */
+  marks?: true;
+  /** What its house declares of the hits they show, in its words. */
+  declared?: string[];
+  /** The places its house declares hit and they show intact: no longer counted. */
+  intact?: Place[];
+  /** Those it declares hit and they do not show: counted as declared. */
+  unseen?: Place[];
 }
 
 export interface NotedLine extends Said {
@@ -436,7 +465,10 @@ export interface Repairs {
   /** Its house says where the car was hit, not how hard, and a light hit is counted: what would be were it a hard one, AED. Absent when
    *  nothing is left unsaid. */
   ifHard?: number;
-  /** One by one, those counted first. Without a report, those known of this very car: its declared damage, its missing key. */
+  /** Its photos were looked at, and show its body. */
+  seen?: Seen;
+  /** One by one, those counted first. Without a report, those known of this very car: its declared damage, what its photos show, its
+   *  missing key. */
   lines: RepairLine[];
   noted: NotedLine[];
   risks: RepairRisk[];
@@ -487,6 +519,8 @@ export interface RepairPrices {
   /** `other`: a repair the technical inspection does not ask for, not counted in a car's costs. */
   prices: Record<RepairOp, RepairPrice & { other?: true }>;
   inspected: number;
+  /** The cars whose photos were looked at; absent when none were. */
+  seen?: number;
 }
 
 /** Where a lot's photo is: its sheet, a JPEG of several photos side by side, and the photo's top left corner in it (pixels). */

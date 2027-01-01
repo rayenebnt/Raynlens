@@ -14,6 +14,8 @@ import { dubaiAt, dubaiDay, type MhCar, type MhPull, type MhSale } from './marha
 import type { MhRunRow } from './mhrun.ts';
 import type { MhTurns } from './mhturns.ts';
 import type { Cell, Report } from './report.ts';
+import { eaViews, someOf } from './sight.ts';
+import type { Sight } from './sight.ts';
 import type { RawDetail, RawListItem } from './types.ts';
 import type { AwData, AwListed, AwPull } from './wataneya.ts';
 
@@ -384,7 +386,40 @@ CREATE TABLE IF NOT EXISTS hall_rooms (
   room TEXT NOT NULL,
   PRIMARY KEY (house, sale)
 );
+-- What was seen in the photos of a car (sight.ts), by its key on the site ("681234", "mh-12345").
+CREATE TABLE IF NOT EXISTS sights (
+  car TEXT PRIMARY KEY,
+  of TEXT NOT NULL,                     -- the photos asked for then, each by a short hash of its address, apart by spaces
+  version INTEGER NOT NULL,             -- that of the instructions (sight.ts SIGHT_VERSION)
+  sight TEXT,                           -- Sight, JSON; null: nothing could be told from them
+  doubt INTEGER NOT NULL DEFAULT 0,     -- 1: seen burnt or stripped of its parts, once: looked at again before it is believed
+  tries INTEGER NOT NULL DEFAULT 0,     -- how many times nothing could be told
+  at TEXT NOT NULL                      -- UTC
+);
+-- The cars sent to be looked at together, for half the price, whose answers are still to come (../server/src/looker.ts).
+CREATE TABLE IF NOT EXISTS sight_batches (
+  id TEXT PRIMARY KEY,
+  cars TEXT NOT NULL,                   -- JSON: each car's key and the photos sent, in the order of the answers' numbers
+  at TEXT NOT NULL                      -- UTC
+);
 `;
+
+/** What was seen in the photos of a car, and which ones (the table `sights`). */
+export interface Sighting {
+  of: string[];
+  version: number;
+  sight: Sight | null;
+  doubt: boolean;
+  tries: number;
+  at: string;
+}
+/** A car sent to be looked at: its key on the site, the photos asked for (`of`), how many could be had (`photos`) and whether they are sharp. */
+export interface SentToSee {
+  car: string;
+  of: string[];
+  photos: number;
+  sharp: boolean;
+}
 
 export interface LotRow {
   id: number;
@@ -917,6 +952,14 @@ export function openStore(path: string) {
     mhRuns: db.prepare('SELECT car_id, sale_day, sale_id, start_bid, prebid, sold FROM mh_runs ORDER BY car_id, sale_day'),
     mhSoldThere: db.prepare('UPDATE mh_runs SET sold = 1 WHERE car_id = ? AND sale_day = ?'),
     lastMhPull: db.prepare('SELECT at FROM mh_pulls ORDER BY at DESC LIMIT 1'),
+    sights: db.prepare('SELECT car, of, version, sight, doubt, tries, at FROM sights'),
+    saveSight: db.prepare('INSERT OR REPLACE INTO sights (car, of, version, sight, doubt, tries, at) VALUES (?, ?, ?, ?, ?, ?, ?)'),
+    dropSights: db.prepare('DELETE FROM sights WHERE at < ?'),
+    sightBatches: db.prepare('SELECT id, cars, at FROM sight_batches ORDER BY at'),
+    saveSightBatch: db.prepare('INSERT OR REPLACE INTO sight_batches (id, cars, at) VALUES (?, ?, ?)'),
+    dropSightBatch: db.prepare('DELETE FROM sight_batches WHERE id = ?'),
+    mhPhotos: db.prepare(`SELECT json_extract(car, '$.photos') AS photos FROM mh_cars WHERE id = ?`),
+    awPhotos: db.prepare(`SELECT json_extract(data, '$.photos') AS photos FROM aw_cars WHERE lot = ?`),
     mhPhoto: db.prepare(`SELECT json_extract(car, '$.photos[0]') AS photo FROM mh_cars WHERE id = ?`),
     getAwCar: db.prepare('SELECT listed, status, changed_at FROM aw_cars WHERE lot = ?'),
     insertAwCar: db.prepare(`INSERT INTO aw_cars (lot, status, ends_at, listed, first_seen_at, seen_at, changed_at) VALUES (?, 'open', ?, ?, ?, ?, ?)`),
@@ -2335,6 +2378,53 @@ export function openStore(path: string) {
     lastGcAt(): string | null {
       return (q.getMeta.get(GC_READ) as { value: string } | undefined)?.value ?? null;
     },
+
+    // ---------------------------------------------------------------- what the photos show
+
+    /**
+     * The addresses of the photos of a car to look at (sight.ts), on its house's own server, Emirates Auction's with [w] and [h] to fill in
+     * (normalize.ts photoAt). None for the cars whose photos the extension sends, nor before the car's page was read.
+     */
+    photosToSee(house: string, id: number): string[] {
+      const list = (row: unknown) => JSON.parse((row as { photos: string | null } | undefined)?.photos ?? '[]') as string[];
+      if (house === 'ea') {
+        const { detail } = (q.getLot.get(id) as unknown as LotRow | undefined) ?? { detail: null };
+        return detail ? eaViews((JSON.parse(detail) as LotDetail).photos) : [];
+      }
+      if (house === 'mh') return someOf(list(q.mhPhotos.get(id)));
+      if (house === 'aw') return someOf(list(q.awPhotos.get(id)));
+      const { views } = house === 'gc' ? (JSON.parse((q.gcCar.get(id) as { car: string } | undefined)?.car ?? '{}') as Partial<GcCar>) : {};
+      const only = house === 'gc' ? this.gcPhotoOf(id) : house === 'aq' ? this.aqPhotoOf(id) : null;
+      return views ?? (only ? [only] : []);
+    },
+
+    /** What was seen of each car, by its key on the site, and when. */
+    sightings(): Map<string, Sighting> {
+      type Row = { car: string; of: string; version: number; sight: string | null; doubt: number; tries: number; at: string };
+      return new Map(
+        (q.sights.all() as Row[]).map((r) => [
+          r.car,
+          { of: r.of ? r.of.split(' ') : [], version: r.version, sight: r.sight === null ? null : (JSON.parse(r.sight) as Sight), doubt: r.doubt === 1, tries: r.tries, at: r.at },
+        ]),
+      );
+    },
+
+    /** The same, of the cars of which something could be told: what the repairs are worked out with (repairs.ts). */
+    sights(): Map<string, Sight> {
+      return new Map([...this.sightings()].flatMap(([car, { sight }]) => (sight ? [[car, sight] as const] : [])));
+    },
+
+    saveSighting: (car: string, s: Sighting): void =>
+      void q.saveSight.run(car, s.of.join(' '), s.version, s.sight && JSON.stringify(s.sight), Number(s.doubt), s.tries, s.at),
+    /** Those of cars looked at before that time: long gone from the site. */
+    dropSightings: (before: string): number => Number(q.dropSights.run(before).changes),
+
+    /** The cars sent together to be looked at, whose answers are still to come, the first sent first. */
+    sightBatches(): { id: string; cars: SentToSee[]; at: string }[] {
+      return (q.sightBatches.all() as { id: string; cars: string; at: string }[]).map((r) => ({ ...r, cars: JSON.parse(r.cars) as SentToSee[] }));
+    },
+    saveSightBatch: (id: string, cars: SentToSee[], at: string): void => void q.saveSightBatch.run(id, JSON.stringify(cars), at),
+    dropSightBatch: (id: string): void => void q.dropSightBatch.run(id),
 
     // ---------------------------------------------------------------- the sales in the hall
 

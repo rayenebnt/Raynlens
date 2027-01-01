@@ -3,12 +3,18 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import type { AqCar } from '../src/alqaryah.ts';
+import type { GcCar } from '../src/gulf.ts';
+import type { MhCar } from '../src/marhaba.ts';
 import { fromDetail, fromListItem } from '../src/normalize.ts';
 import type { LotDetail } from '../src/normalize.ts';
 import { openStore } from '../src/store.ts';
+import type { Sighting } from '../src/store.ts';
 import { resaleDue } from '../src/resale.ts';
+import type { Sight } from '../src/sight.ts';
 import { detailOf, lightDetail } from '../src/view.ts';
 import type { RawDetail, RawListItem } from '../src/types.ts';
+import type { AwData, AwListed } from '../src/wataneya.ts';
 
 const item = (id: number, over: Partial<RawListItem> = {}): RawListItem => ({
   Id: id,
@@ -55,6 +61,62 @@ test('a changed description sends the lot back for a new reading of its page', (
   // And a later reading of the page writes down what changed in it.
   const changed = s.saveDetail(1, { ...detail, notes: ['Salvage'] }, { Data: { Id: 1 } }, T2);
   assert.deepEqual(changed, ['notes']);
+  s.close();
+});
+
+test("the photos of a car to look at, as each house's own are kept", () => {
+  const s = openStore(':memory:');
+  const many = (house: string, n: number) => Array.from({ length: n }, (_, i) => `https://cdn.example/${house}/${i + 1}.jpg`);
+  const numbers = (house: string, id = 1) => s.photosToSee(house, id).map((u) => Number(/(\d+)\.jpg$/.exec(u)![1]));
+  for (const house of ['ea', 'mh', 'aw', 'aq', 'gc', 'cp', 'pl']) assert.deepEqual(s.photosToSee(house, 1), [], `${house}: a car that is not known`);
+
+  s.applyList(reading(item(1)), T1);
+  assert.deepEqual(numbers('ea'), [], 'its page was not read yet');
+  const photos = ['Keys', 'Rear View', 'Full Front View'].map((title, i) => ({ title, url: `https://cdn.example/ea/${i + 1}.jpg` }));
+  s.saveDetail(1, { make: 'Example', model: 'Wagon', trim: null, vin: null, notes: [], options: [], conditions: [], photos, fees: { admin: [] } } as unknown as LotDetail, { Data: { Id: 1 } }, T1);
+  assert.deepEqual(numbers('ea'), [3, 2]);
+
+  s.saveMhCar({ id: 1, saleId: 1870, saleDay: '2026-12-18', saleTime: '18:45', startBid: null, prebid: null, photos: many('mh', 30) } as unknown as MhCar, null, T1);
+  assert.deepEqual(numbers('mh'), [1, 2, 3, 4, 5, 6, 10, 16, 22, 28]);
+
+  const listed = { lot: 1, title: '2020 Example Car', endsAt: '2026-12-21T13:00:00.000Z', photo: 'https://cdn.example/aw/1.jpg' } as unknown as AwListed;
+  s.saveAwList([listed], T1, true);
+  assert.deepEqual(numbers('aw'), [], 'its own data were not read yet');
+  s.saveAwData(1, { photos: many('aw', 3) } as unknown as AwData, T1);
+  assert.deepEqual(numbers('aw'), [1, 2, 3]);
+
+  const aq = { lot: 1, year: 2020, make: 'EXAMPLE', model: 'Car', state: [], start: null, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: null, own: true }, photo: 'https://cdn.example/aq/1.jpg' } as unknown as AqCar;
+  s.keepAqCars([aq], T1);
+  assert.deepEqual(numbers('aq'), [1], 'the one its pages give');
+
+  // A car of Gulf Cars Auction kept before its photos were: its first one.
+  s.keepGcSales([{ id: 7001, startsAt: '2027-01-05T13:30:00.000Z', branch: null, total: 2 }], T1);
+  const gc = (id: number, over: Partial<GcCar>) => ({ id, lot: `TEST000000${id}`, run: id, photos: 12, photo: 'https://cdn.example/gc/1.jpg', ...over }) as GcCar;
+  s.keepGcCars(7001, [gc(1, {}), gc(2, { views: many('gc', 5) })], T1);
+  assert.deepEqual([numbers('gc', 1), numbers('gc', 2)], [[1], [1, 2, 3, 4, 5]]);
+  s.close();
+});
+
+test('what was seen in the photos of each car, and the cars whose answers are still to come, are kept', () => {
+  const s = openStore(':memory:');
+  const sight: Sight = { photos: 2, sharp: false, seen: ['front'], hits: [{ place: 'front', force: 'light' }], parts: [], airbags: 0, signs: [] };
+  const seen: Sighting = { of: ['aaaa1111', 'bbbb2222'], version: 1, sight, doubt: false, tries: 0, at: T1 };
+  const nothing: Sighting = { of: [], version: 1, sight: null, doubt: false, tries: 2, at: T2 };
+  s.saveSighting('mh-1', { ...seen, doubt: true });
+  s.saveSighting('mh-1', seen);
+  s.saveSighting('12', nothing);
+  assert.deepEqual([...s.sightings()], [['mh-1', seen], ['12', nothing]]);
+  assert.deepEqual([...s.sights()], [['mh-1', sight]], 'what the repairs are worked out with');
+
+  const cars = [{ car: 'gc-7100001', of: ['cccc3333'], photos: 1, sharp: false }];
+  s.saveSightBatch('batch_2', cars, T2);
+  s.saveSightBatch('batch_1', [], T1);
+  assert.deepEqual(s.sightBatches(), [{ id: 'batch_1', cars: [], at: T1 }, { id: 'batch_2', cars, at: T2 }]);
+  s.dropSightBatch('batch_1');
+  assert.deepEqual(s.sightBatches().map((b) => b.id), ['batch_2']);
+
+  assert.equal(s.dropSightings(T2), 1);
+  assert.deepEqual([...s.sightings().keys()], ['12']);
   s.close();
 });
 
