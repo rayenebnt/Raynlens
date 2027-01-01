@@ -50,11 +50,19 @@ function reasonOf(err: unknown): unknown {
   return status >= 500 || status === 408 ? new Rest('down') : err;
 }
 
-const paramsOf = (photos: readonly Uint8Array[]): Anthropic.MessageCreateParamsNonStreaming => ({
+/** What is asked, and how: today's instructions, or others on trial. */
+export interface How {
+  asked: string;
+  answer: Record<string, unknown>;
+  effort: 'low' | 'medium' | 'high';
+}
+const TODAY: How = { asked: ASKED, answer: ANSWER, effort: 'low' };
+
+const paramsOf = (photos: readonly Uint8Array[], how = TODAY): Anthropic.MessageCreateParamsNonStreaming => ({
   model: MODEL,
   max_tokens: MOST_TOKENS,
   // The same for every car: read again for a tenth of the price.
-  system: [{ type: 'text', text: ASKED, cache_control: { type: 'ephemeral' } }],
+  system: [{ type: 'text', text: how.asked, cache_control: { type: 'ephemeral' } }],
   messages: [
     {
       role: 'user',
@@ -64,7 +72,7 @@ const paramsOf = (photos: readonly Uint8Array[]): Anthropic.MessageCreateParamsN
       ],
     },
   ],
-  output_config: { effort: 'low', format: { type: 'json_schema', schema: ANSWER } },
+  output_config: { effort: how.effort, format: { type: 'json_schema', schema: how.answer } },
 });
 
 /** What a message says and what it cost. One that was declined, or cut short, says nothing. */
@@ -92,7 +100,7 @@ export function openEyes({ key, base, fetch }: { key: string; base?: string; fet
   };
   return {
     /** One car, at once. */
-    look: (photos: readonly Uint8Array[]): Promise<Look> => ask(async () => lookOf(await client.messages.create(paramsOf(photos)))),
+    look: (photos: readonly Uint8Array[], how?: How): Promise<Look> => ask(async () => lookOf(await client.messages.create(paramsOf(photos, how)))),
 
     /** Several cars together, each by its place among them. Gives the number their answers are asked for with. */
     send: (cars: readonly (readonly Uint8Array[])[]): Promise<string> =>

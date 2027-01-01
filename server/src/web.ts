@@ -130,6 +130,8 @@ const HALLS_PER_HOUR = 20_000;
 const MH_PAGE_BYTES = 8_000;
 /** Photos the team asks for in an hour, at most, to check what was seen of a car: a house is asked for each (looker.ts). */
 const CHECKS_PER_HOUR = 1_200;
+/** A trial of other instructions: ten photos, as they are looked at, and the words. */
+const TRIAL_BYTES = 5_000_000;
 const MH_PAGES_PER_HOUR = 1_200;
 /** The pages of Al Qaryah's cars told of in the log, from a start on, for how many of their photos they give. */
 const PAGES_TOLD = 5;
@@ -173,7 +175,7 @@ export interface WebOptions {
   /** The ads the extension reads. */
   ads?: Ads | null;
   /** Who looks at the photos of the cars; null without a key for Claude. */
-  looker?: Pick<Looker, 'seen' | 'photo'> | null;
+  looker?: (Pick<Looker, 'seen' | 'photo'> & Partial<Pick<Looker, 'tried'>>) | null;
   /** What a page of Marhaba shows (engine.ts marhabaSeen): what of it is new here, which is read at once. */
   marhaba?: ((shown: MhOnPage) => MhOnPage & { reading: boolean; readAt: string | null }) | null;
   /** The built site. */
@@ -808,6 +810,20 @@ export function createWeb(o: WebOptions) {
     send(req, res, 200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600' }, Buffer.from(data));
   }
 
+  /** Photos looked at with other instructions than today's, for the team to tune them (looker.ts). */
+  async function triedEyes(req: IncomingMessage, res: ServerResponse) {
+    const body = Number(req.headers['content-length'] ?? 0) > TRIAL_BYTES || !mayCheck(addressOf(req)) ? null : await bodyOf(req, TRIAL_BYTES);
+    if (!body) return req.resume(), json(req, res, 413, { error: 'too_large' });
+    const { photos, asked, answer, effort = 'low' } = JSON.parse(body.toString('utf8')) as Record<string, unknown>;
+    if (!Array.isArray(photos) || !photos.length || photos.length > 10 || typeof asked !== 'string' || !answer || !['low', 'medium', 'high'].includes(String(effort))) return json(req, res, 400, { error: 'body' });
+    try {
+      const look = await o.looker?.tried?.(photos.map((p) => Buffer.from(String(p), 'base64')), { asked, answer: answer as Record<string, unknown>, effort: effort as 'low' });
+      json(req, res, look ? 200 : 429, look ?? { error: 'wait' });
+    } catch (err) {
+      json(req, res, 502, { error: err instanceof Error ? err.message.slice(0, 300) : 'no reason given' });
+    }
+  }
+
   /** The iPhone's script, with the address of this very site in it: where it sends what it reads, and where its new versions come from. */
   async function phoneScript(req: IncomingMessage, res: ServerResponse) {
     const at = siteAt(req);
@@ -842,8 +858,9 @@ export function createWeb(o: WebOptions) {
     const announcing = req.method === 'POST' && p === '/api/sales';
     const showing = req.method === 'POST' && p === '/api/marhaba';
     const detailing = req.method === 'POST' && p === '/api/details';
+    const trying = req.method === 'POST' && p === '/api/eyes/try' && Boolean(teamKey);
     const posting = acc !== null && req.method === 'POST' && p.startsWith('/api/');
-    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing && !telling && !advertising && !announcing && !showing && !detailing) {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && !posting && !estimating && !picturing && !telling && !advertising && !announcing && !showing && !detailing && !trying) {
       req.resume();
       return send(req, res, 405, { Allow: 'GET, HEAD', 'Content-Type': TYPES['.txt']! }, 'Only GET and HEAD.\n');
     }
@@ -867,6 +884,7 @@ export function createWeb(o: WebOptions) {
     if (announcing) return calendarSaid(req, res);
     if (showing) return marhabaShown(req, res);
     if (detailing) return details(req, res, url);
+    if (trying) return triedEyes(req, res);
     if (key && (p === '/' || p === '/index.html') && url.searchParams.has('key')) return enter(req, res, url);
     // The site's own copy of the data, if it has one, would give them without the code.
     if (key && p.startsWith('/data/')) return send(req, res, 404, { 'Content-Type': TYPES['.txt']! }, 'Not found.\n');

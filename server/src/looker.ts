@@ -12,7 +12,7 @@ import type { Sight } from '../../collector/src/sight.ts';
 import type { SentToSee, Sighting, Store } from '../../collector/src/store.ts';
 import type { House, SnapshotLot } from '../../collector/src/view.ts';
 import { Rest } from './eyes.ts';
-import type { Eyes, Look } from './eyes.ts';
+import type { Eyes, How, Look } from './eyes.ts';
 import { keyOf } from './feed.ts';
 import type { Feed } from './feed.ts';
 import type { SentHouse } from './photos.ts';
@@ -53,6 +53,8 @@ const CLOSING_MS = 30 * MIN;
 const KEPT_MS = 75 * DAY;
 /** What the looks of a month cost so far, in US dollars (the store's `meta`). */
 const SPENT = 'sight.usd';
+/** What trials of other instructions may cost, from a start on, in US dollars. */
+const TRIALS_USD = 1;
 /** Signs that leave a car without a price: believed once they are seen twice. */
 const HEAVY: ReadonlySet<Sight['signs'][number]> = new Set<Sight['signs'][number]>(['burnt', 'stripped']);
 
@@ -106,6 +108,7 @@ export function createLooker({ store, feed, eyes, sentPhoto, download, shrink, u
   /** Cars that were not taken with others: looked at on their own. */
   const single = new Set<string>();
   const counts = { looked: 0, hard: 0, light: 0, sound: 0, nothing: 0 };
+  let trials = 0;
   let polledAt = 0;
   let cleanedAt = 0;
   let restUntil = 0;
@@ -396,6 +399,15 @@ export function createLooker({ store, feed, eyes, sentPhoto, download, shrink, u
         if (err instanceof Refused) resting.set(houseOf(l), now() + REFUSED_MS);
         return null;
       }
+    },
+
+    /** These photos looked at with other instructions, for the team to compare them: nothing of it is kept. Null once the trials cost enough. */
+    async tried(photos: readonly Uint8Array[], how: How): Promise<Look | null> {
+      if (trials >= TRIALS_USD || spent() >= usd) return null;
+      const look = await eyes.look(photos, how);
+      trials += look.usd;
+      spend(look.usd);
+      return look;
     },
 
     /** `waiting`: the cars still to look at, as far as is known without asking for their photos. */
