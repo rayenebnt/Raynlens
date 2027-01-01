@@ -480,6 +480,11 @@ test("with the site's access code, the cars the extension reads are kept, and jo
       assert.deepEqual(((await again.json()) as { photos: number[] }).photos, [701]);
     }
     assert.deepEqual(said, ['web: a photo address of Al Qaryah that is not taken: https://cdn.example/999.png']);
+    // How many of its photos a car's own page gives: told of the first pages read only.
+    const views = [photo('19/701'), photo('19/702')];
+    for (let i = 0; i < 7; i++) await (await ask(JSON.stringify({ cars: [aqCar(701, { photos: 9, views })] }), { 'X-Raynlens-Key': 'K7QM-2XPF' }, there)).text();
+    assert.deepEqual(said.slice(1), Array(5).fill('web: the page of a car of Al Qaryah gives 2 of its 9 photos'));
+    assert.deepEqual(own.photosToSee('aq', 701), views, 'they are looked at');
     // PLC Auction's the same way: one the site has no lot of joins it.
     assert.equal((await ask(JSON.stringify({ house: 'pl', cars: [plCar()] }), {}, there)).status, 401);
     assert.equal(own.lastPlSeenAt(), null, 'without the code, nothing is kept');

@@ -79,7 +79,7 @@ const houseOf = (l: Pick<SnapshotLot, 'house'>): House => l.house ?? 'ea';
 
 export interface LookerDeps {
   store: Pick<Store, 'photosToSee' | 'sightings' | 'saveSighting' | 'dropSightings' | 'sightBatches' | 'saveSightBatch' | 'dropSightBatch' | 'meta' | 'setMeta'>;
-  feed: Pick<Feed, 'cars' | 'sighted'>;
+  feed: Pick<Feed, 'cars' | 'lot' | 'sighted'>;
   eyes: Eyes;
   /** The copy of a car's photo the extension sent (photos.ts). `small`: smaller than the site shows it, until a larger one comes. */
   sentPhoto: (house: SentHouse, id: number) => { name: string; small: boolean; read: () => Uint8Array } | null;
@@ -372,6 +372,29 @@ export function createLooker({ store, feed, eyes, sentPhoto, download, shrink, u
           } else log(`eyes: ${err instanceof Error ? err.message.slice(0, 200) : 'an error'}`);
         }
         if (wait > 0 && !stopped) await pause(wait);
+      }
+    },
+
+    /** What was seen of a car, and how many photos it has to look at: for the team to check the one against the others (web.ts). Null for a car
+     *  the site does not have. */
+    seen(key: string): ({ photos: number } & Partial<Omit<Sighting, 'of'>>) | null {
+      const l = feed.lot(key);
+      if (!l) return null;
+      const { of: _, ...was }: Partial<Sighting> = seen.get(key) ?? {};
+      return { photos: shotsOf(l).length, ...was };
+    },
+
+    /** One of these photos, asked for again and brought down as it is looked at; null when it cannot be had now. */
+    async photo(key: string, i: number): Promise<Uint8Array | null> {
+      const l = feed.lot(key);
+      const shot = l && (resting.get(houseOf(l)) ?? 0) <= now() ? shotsOf(l)[i] : undefined;
+      if (!l || !shot) return null;
+      try {
+        const file = await shot.get();
+        return file?.length ? ((await shrink(file))?.data ?? null) : null;
+      } catch (err) {
+        if (err instanceof Refused) resting.set(houseOf(l), now() + REFUSED_MS);
+        return null;
       }
     },
 

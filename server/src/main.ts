@@ -163,6 +163,7 @@ const web = createWeb({
   photos,
   halls,
   ads,
+  looker,
   // Without a collector, nothing reads Marhaba: what is new on that page stays new.
   marhaba: (shown) => engine?.marhabaSeen(shown) ?? { ...mhNews(store, shown), reading: false, readAt: store.lastMhPullAt() },
   siteDir: config.siteDir,

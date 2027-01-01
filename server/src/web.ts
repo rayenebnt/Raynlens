@@ -36,6 +36,7 @@
 //   /api/wanted            for the team, the models to look at first there, for the most cars of the sale to have a price, then
 //                          the pages its one button opens, those that matter first, and how many cars wait for them
 //   /api/developer         whether the code typed in the extension is the team's
+//   /api/eyes/<car>        for the team, what the photos of a car showed, by its key; /api/eyes/<car>/<n>, one of the photos looked at
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
 //   /admin/…               the move to a new server (src/admin.ts), only with ADMIN_KEY
@@ -68,6 +69,7 @@ import type { Ads } from './ads.ts';
 import { keyOf, type Change, type Feed, type FeedEvent } from './feed.ts';
 import { blocksOf, type HallNow, type Halls } from './halls.ts';
 import { addressOf, hourly } from './limits.ts';
+import type { Looker } from './looker.ts';
 import { isOld, older, siteFor } from './older.ts';
 import type { Photos, SentHouse } from './photos.ts';
 
@@ -126,7 +128,11 @@ const HALLS_PER_HOUR = 20_000;
 /** The numbers a page of Marhaba shows, at most (marhaba.ts mhOnPageOf), and how often an address may send some in an hour: a page asks again
  *  twice a minute while the site reads what is new on it. */
 const MH_PAGE_BYTES = 8_000;
+/** Photos the team asks for in an hour, at most, to check what was seen of a car: a house is asked for each (looker.ts). */
+const CHECKS_PER_HOUR = 1_200;
 const MH_PAGES_PER_HOUR = 1_200;
+/** The pages of Al Qaryah's cars told of in the log, from a start on, for how many of their photos they give. */
+const PAGES_TOLD = 5;
 /** A page of ads, at most: 60 of them, with the longest addresses, come to two thirds of it. */
 const ADS_BYTES = 60_000;
 /** Cars whose details a page asks for at once, at most (prototype/src/lib/details.ts), and the body that names them. */
@@ -166,6 +172,8 @@ export interface WebOptions {
   halls?: Halls | null;
   /** The ads the extension reads. */
   ads?: Ads | null;
+  /** Who looks at the photos of the cars; null without a key for Claude. */
+  looker?: Pick<Looker, 'seen' | 'photo'> | null;
   /** What a page of Marhaba shows (engine.ts marhabaSeen): what of it is new here, which is read at once. */
   marhaba?: ((shown: MhOnPage) => MhOnPage & { reading: boolean; readAt: string | null }) | null;
   /** The built site. */
@@ -309,8 +317,11 @@ export function createWeb(o: WebOptions) {
   const mayShow = hourly(MH_PAGES_PER_HOUR);
   const mayDetail = hourly(DETAILS_PER_HOUR);
   const mayTry = hourly(TRIES_PER_HOUR);
+  const mayCheck = hourly(CHECKS_PER_HOUR);
   /** The shapes of the photo addresses not taken, told in the log already. */
   const odds = new Set<string>();
+  /** And how many pages of Al Qaryah's cars were told of there, for the photos they give. */
+  let pagesTold = 0;
 
   function send(req: IncomingMessage, res: ServerResponse, status: number, headers: Record<string, string>, body: Buffer | string = '') {
     const buf = typeof body === 'string' ? Buffer.from(body) : body;
@@ -441,6 +452,12 @@ export function createWeb(o: WebOptions) {
     if (odd && !odds.has(odd) && odds.size < 20) {
       odds.add(odd);
       o.log(`web: a photo address of Al Qaryah that is not taken: ${odd}`);
+    }
+    // A car's own page may name all its photos, or the first one only: the first pages read tell.
+    const page = kept && pagesTold < PAGES_TOLD ? read.find((c) => c.views && c.photos > 1) : undefined;
+    if (page) {
+      pagesTold += 1;
+      o.log(`web: the page of a car of Al Qaryah gives ${page.views!.length} of its ${page.photos} photos`);
     }
     const { cars, room } = o.feed.dated(read);
     const lots = o.feed.estimate(cars, kept);
@@ -779,6 +796,18 @@ export function createWeb(o: WebOptions) {
     send(req, res, 200, headers, f.raw);
   }
 
+  /** What the photos of a car showed, and how many there are, by its key; `<key>/<n>`: one of them, as it is looked at, from 0 on. For the team, to
+   *  check what was seen (looker.ts). */
+  async function seenOf(req: IncomingMessage, res: ServerResponse, path: string) {
+    const [, car, n] = /^((?:[a-z]{2}-)?\d{1,16})(?:\/(\d{1,2}))?$/.exec(path) ?? [];
+    if (car && n && !mayCheck(addressOf(req))) return json(req, res, 429, { error: 'wait' });
+    const said = car && !n ? o.looker?.seen(car) : null;
+    if (said) return json(req, res, 200, said);
+    const data = car && n ? await o.looker?.photo(car, Number(n)) : null;
+    if (!data) return json(req, res, 404, { error: 'not_found' });
+    send(req, res, 200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=3600' }, Buffer.from(data));
+  }
+
   /** The iPhone's script, with the address of this very site in it: where it sends what it reads, and where its new versions come from. */
   async function phoneScript(req: IncomingMessage, res: ServerResponse) {
     const at = siteAt(req);
@@ -826,8 +855,8 @@ export function createWeb(o: WebOptions) {
       req.resume();
       return json(req, res, shut, { error: shut === 429 ? 'wait' : 'key' });
     }
-    // What feeds the site: from the team only.
-    if (teamKey && (picturing || telling || advertising || announcing || showing || p === '/api/wanted') && !(await ofTeam(req))) {
+    // What feeds the site, and the check of what was seen of its cars: from the team only.
+    if (teamKey && (picturing || telling || advertising || announcing || showing || p === '/api/wanted' || p.startsWith('/api/eyes/')) && !(await ofTeam(req))) {
       req.resume();
       return json(req, res, 403, { error: 'dev' });
     }
@@ -860,6 +889,7 @@ export function createWeb(o: WebOptions) {
     if (p === '/api/sales') return hallSales(req, res);
     if (p === '/api/wanted') return json(req, res, 200, o.feed.wanted());
     if (p === '/api/developer') return developer(req, res);
+    if (p.startsWith('/api/eyes/')) return seenOf(req, res, p.slice('/api/eyes/'.length));
     if (p === '/api/repair-prices' && !isOld(url.search)) return smallJson(req, res, o.feed.snapshot().repairPrices);
     if (p === '/api/status') return json(req, res, 200, o.status());
     if (p.startsWith('/api/')) return json(req, res, 404, { error: 'not_found' });

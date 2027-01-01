@@ -87,7 +87,11 @@ test("the photos of a car to look at, as each house's own are kept", () => {
 
   const aq = { lot: 1, year: 2020, make: 'EXAMPLE', model: 'Car', state: [], start: null, prebid: null, sale: { at: '2026-12-23T13:15:00.000Z', place: null, own: true }, photo: 'https://cdn.example/aq/1.jpg' } as unknown as AqCar;
   s.keepAqCars([aq], T1);
-  assert.deepEqual(numbers('aq'), [1], 'the one its pages give');
+  assert.deepEqual(numbers('aq'), [1], 'the one its card shows');
+  s.keepAqCars([{ ...aq, views: many('aq', 30) }], T1);
+  assert.deepEqual(numbers('aq'), [1, 2, 3, 4, 5, 6, 10, 16, 22, 28], 'those its own page gives');
+  s.keepAqCars([{ ...aq, lot: 2, views: [] }], T1);
+  assert.deepEqual(numbers('aq', 2), [1], 'its page gave none');
 
   // A car of Gulf Cars Auction kept before its photos were: its first one.
   s.keepGcSales([{ id: 7001, startsAt: '2027-01-05T13:30:00.000Z', branch: null, total: 2 }], T1);

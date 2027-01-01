@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import {
-  AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqDayOf, aqPhotoIn, aqPhotoOdd, aqRoomsOf, aqSeenAgain, aqStartOf, aqTold, type AqCar, type AqDay,
+  AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqDayOf, aqOnBlock, aqPhotoIn, aqPhotoOdd, aqRoomsOf, aqSeenAgain, aqStartOf, aqTold, type AqCar, type AqDay,
 } from '../src/alqaryah.ts';
 import { indexListings } from '../src/compare.ts';
 import { TYPICAL_MIN, typicalRepairs, type RepairSample } from '../src/repairs.ts';
@@ -376,6 +376,63 @@ test('a car seen again: its card never takes away what its page said', () => {
   const other = card({ name: '2018 HONDA Civic', odometer: 90_000 });
   assert.deepEqual(aqSeenAgain(page, other, NOW), other);
   assert.deepEqual(aqSeenAgain(page, card({ name: '2018 HONDA Civic', odometer: page.odometer }), NOW).damage, null, 'another year');
+});
+
+/** A photo of one of its stores, as its pages show it. */
+const shot = (n: number, size = 'fit-in/1200x675') => `https://d38ysq0a2r9nxs.cloudfront.net/${size}/assets/2026/12/19/${n}-myFile-${n}.jpeg`;
+const shots = (...numbers: number[]) => numbers.map((n) => shot(n));
+
+test("the photos a car's own page gives: each once, on the house's picture server, none named after a chassis number", () => {
+  const of = (views: unknown) => car({ views }).views;
+  assert.deepEqual(of([shot(1), shot(2), shot(1), shot(2, 'fit-in/200x150')]), shots(1, 2), 'the same one at another size is one');
+  const odd = ['https://cdn.example/2.jpg', 'javascript:alert(1)', null, 5, shot(3).replace('3-myFile-3', 'default-car'), shot(3).replace('3-myFile', 'JTTEST12345678901-myFile')];
+  assert.deepEqual(of([...odd, shot(1)]), shots(1));
+  assert.deepEqual(of([]), [], 'it was read there, and gives none');
+  for (const not of [undefined, null, 'x', {}]) assert.ok(!('views' in car({ views: not })), 'its card, or its page read by an extension that did not take them');
+  assert.equal(of(Array.from({ length: 50 }, (_, i) => shot(100 + i)))!.length, 30);
+});
+
+test('a car seen again: the photos its page gives now, and those it gave before while it gives fewer', () => {
+  const again = (was: number[], seen: number[]) => aqSeenAgain(car({ views: shots(...was) }), car({ views: shots(...seen) }), NOW).views;
+  assert.deepEqual(again([1], [1, 2, 3]), shots(1, 2, 3));
+  assert.deepEqual(again([1, 2, 3], [1]), shots(1, 2, 3), 'the small ones are not loaded yet');
+  assert.deepEqual(again([1, 2, 3], [4]), shots(4, 1, 2, 3));
+  assert.deepEqual(again([1, 2], [3, 4]), shots(3, 4), 'its house put others in their place');
+  const read = car({ views: shots(1, 2) });
+  const known = (c: AqCar) => aqSeenAgain(read, c, NOW).views;
+  assert.deepEqual([known(car({ damage: null, photos: 0 })), known(car()), aqOnBlock(read, car({ room: true, photos: 0, photo: null })).views], [read.views, read.views, read.views], 'nothing else takes them away');
+  assert.deepEqual(aqSeenAgain(car(), read, NOW).views, read.views);
+  assert.ok(!('views' in aqSeenAgain(car(), car(), NOW)));
+  // The same facts are the same text: nothing changed.
+  assert.equal(JSON.stringify(aqSeenAgain(read, read, NOW)), JSON.stringify(read));
+  assert.equal(JSON.stringify(aqSeenAgain(read, car(), NOW)), JSON.stringify(read));
+  assert.equal(known(car({ name: '2015 KIA Optima', odometer: 70_000 })), undefined, 'another car under its number');
+});
+
+test('a page read before the addresses of its photos were taken there is to be read once more, unless such pages give a single one', () => {
+  const store = openStore(':memory:');
+  const keep = (lot: number, over: Record<string, unknown> = {}) => store.keepAqCars([car({ lot, ...over })], new Date(NOW).toISOString());
+  const again = (now = NOW) => aqShownLots(store, index, book, now).flatMap(({ view: v }) => (v.reread ? [v.id] : []));
+  keep(1);
+  keep(2, { views: shots(1, 2, 3) });
+  keep(3, { damage: null, photos: 0 });
+  keep(4, { photos: 1 });
+  keep(5);
+  assert.deepEqual(again(), [1, 5], 'its card says nothing of them, and the one photo of a car is known');
+  assert.deepEqual(again(Date.parse(WED)), [1, 5], 'its sale has begun');
+  assert.deepEqual(again(Date.parse(WED) + 30 * 3_600_000), [], 'it is over');
+  keep(5, { views: shots(1, 2) });
+  assert.deepEqual(again(), [1]);
+  // Five pages tell: half of them give several.
+  for (const lot of [11, 12]) keep(lot, { views: shots(1) });
+  assert.deepEqual(again(), [1], 'too few to tell');
+  keep(13, { views: [] });
+  assert.deepEqual(again(), [], 'two of five');
+  keep(14, { views: shots(1, 2) });
+  assert.deepEqual(again(), [1]);
+  // A car that has one photo says nothing of it.
+  for (const lot of [15, 16, 17]) keep(lot, { photos: 1, views: shots(1) });
+  assert.deepEqual(again(), [1]);
 });
 
 test('the same car under two names: its page words it longer than its card, or its meter was corrected', () => {

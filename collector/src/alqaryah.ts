@@ -76,6 +76,8 @@ export interface AqCar {
   photo: string | null;
   /** Its own page, when it is known. */
   url: string | null;
+  /** The addresses of its photos, as far as its own page gives them; absent while it was only read before they were taken there. */
+  views?: string[];
   /** Read in the live room, while it was on the block (aqOnBlock): never kept. */
   room?: true;
 }
@@ -105,6 +107,27 @@ const PHOTO = new RegExp(
 export const aqPhotoPath = (url: string): string => PHOTO.exec(url)?.[1] ?? url;
 /** The address of a photo there, as it is; null when it is none. */
 export const aqPhotoIn = (url: string): string | null => (PHOTO.test(url) ? url : null);
+
+/** The most photos of a car kept. */
+const MOST_VIEWS = 30;
+/** A chassis number: 17 letters and figures. */
+const CHASSIS = /(?<![a-z0-9])(?=[a-z]*\d)(?=\d*[a-z])[a-z0-9]{17}(?![a-z0-9])/i;
+/** The photos a car's own page gives, each once, at whatever size; null when it was not read there. */
+function viewsIn(v: unknown): string[] | null {
+  if (!Array.isArray(v)) return null;
+  const views = new Map<string, string>();
+  for (const url of v.slice(0, MOST_VIEWS) as unknown[]) {
+    if (typeof url === 'string' && PHOTO.test(url) && !CHASSIS.test(url) && !views.has(aqPhotoPath(url))) views.set(aqPhotoPath(url), url);
+  }
+  return [...views.values()];
+}
+/** Those of a car seen again. Its page loads the ones it shows small as they come into view: when it gives fewer than were known, these stay,
+ *  after its own. */
+function viewsNow(was: AqCar, seen: AqCar): string[] | undefined {
+  if (!was.views || !seen.views || seen.views.length >= was.views.length) return seen.views ?? was.views;
+  const own = new Set(seen.views.map(aqPhotoPath));
+  return [...seen.views, ...was.views.filter((url) => !own.has(aqPhotoPath(url)))].slice(0, MOST_VIEWS);
+}
 
 /**
  * The shape of the first photo address of a request that is not taken, to be told of it: its figures all alike, and no word
@@ -217,6 +240,7 @@ export function aqCarOf(v: unknown, now: number): AqCar | null {
   const odometer = whole(o.odometer, 0, 2_000_000);
   const sale = saleIn(o.sale, now);
   const list = listIn(o.list);
+  const views = viewsIn(o.views);
   return {
     lot,
     ...named,
@@ -237,6 +261,7 @@ export function aqCarOf(v: unknown, now: number): AqCar | null {
     photos: whole(o.photos, 0, 500) ?? 0,
     photo: typeof o.photo === 'string' && PHOTO.test(o.photo) ? o.photo : null,
     url: typeof o.url === 'string' && PAGE.test(o.url) ? o.url : null,
+    ...(views ? { views } : {}),
     ...(list ? { list } : {}),
     ...(o.room === true ? { room: true as const } : {}),
   };
@@ -415,6 +440,7 @@ export function aqSeenAgain(was: AqCar, seen: AqCar, now: number): AqCar {
   const moved = sale !== null && was.sale !== null && sale.at !== was.sale.at;
   // The meter as it was read last.
   const meter = seen.odometer !== null ? seen : was;
+  const views = viewsNow(was, seen);
   return {
     ...most,
     year: most.year ?? less.year,
@@ -435,5 +461,6 @@ export function aqSeenAgain(was: AqCar, seen: AqCar, now: number): AqCar {
     photos: Math.max(seen.photos, was.photos),
     photo: seen.photo ?? was.photo,
     url: seen.url ?? was.url,
+    ...(views ? { views } : {}),
   };
 }

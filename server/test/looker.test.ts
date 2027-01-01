@@ -77,7 +77,7 @@ function setup({ cars, photos = {}, store = openStore(':memory:'), usd = 20, cop
   const made = { cars, photos, copies };
   const looker = createLooker({
     store: { ...store, photosToSee: (house: string, id: number) => made.photos[house === 'ea' ? String(id) : `${house}-${id}`] ?? [] },
-    feed: { cars: () => made.cars, sighted: (list) => void told.push(...list) },
+    feed: { cars: () => made.cars, lot: (k) => made.cars.find((l) => key(l) === k), sighted: (list) => void told.push(...list) },
     eyes,
     sentPhoto: (house, id) => {
       const copy = made.copies[`${house}-${id}`];
@@ -130,6 +130,27 @@ test('a car whose sale is near is looked at at once, those further away together
   await s.all();
   assert.equal(s.asked.length, 16);
   assert.equal(s.went.length, 2);
+});
+
+test('what was seen of a car is checked against its photos, as they are looked at', async () => {
+  const [one, other] = [car(1, 'mh', 1), car(2, 'mh', 30)];
+  const s = setup({ cars: [one, other], photos: { 'mh-1': shots(one, 4), 'mh-2': shots(other, 3) } });
+  s.says.set(shots(one, 1)[0]!, HARD);
+  assert.deepEqual(s.looker.seen('mh-1'), { photos: 4 }, 'not looked at yet');
+  await s.looker.turn();
+  const said = s.looker.seen('mh-1')!;
+  assert.deepEqual([said.photos, said.sight?.hits, said.tries, 'of' in said], [4, [{ place: 'front', force: 'hard' }], 0, false]);
+  assert.equal(s.looker.seen('mh-3'), null, 'the site does not have it');
+  const text = async (k: string, i: number) => { const d = await s.looker.photo(k, i); return d && Buffer.from(d).toString(); };
+  assert.deepEqual([await text('mh-1', 0), await text('mh-1', 3)], [shots(one, 4)[0], shots(one, 4)[3]]);
+  assert.deepEqual([await text('mh-1', 4), await text('mh-3', 0)], [null, null]);
+  // Its house turned one down: none is asked for, for a while.
+  s.state.refuses = 'mh-2/2';
+  assert.equal(await text('mh-2', 1), null);
+  const asked = s.asked.length;
+  assert.deepEqual([await text('mh-1', 0), s.asked.length], [null, asked]);
+  s.later(31 * MIN);
+  assert.equal(await text('mh-1', 0), shots(one, 1)[0]);
 });
 
 test('a photo of Emirates Auction is asked for at the size it is looked at', async () => {

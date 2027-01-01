@@ -608,6 +608,8 @@ export interface SnapshotLot {
   fixed?: true;
   /** Emirates Auction, once closed: the car has been for sale again since, under another number. Its seller did not let it go. */
   again?: true;
+  /** Al Qaryah: its page was read before the addresses of its photos were taken there; the extension reads it once more (../extension/unread.ts). */
+  reread?: true;
   /** The resale listings like it that left their site lately, and its usual price at auction; absent without any, or when it is no
    *  running car. */
   recent?: RecentSales;

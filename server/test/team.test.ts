@@ -10,6 +10,7 @@ import { REPAIRS_PARAM } from '../../prototype/src/lib/repair-ops.ts';
 import type { Ads } from '../src/ads.ts';
 import { createFeed } from '../src/feed.ts';
 import { createHalls } from '../src/halls.ts';
+import type { Looker } from '../src/looker.ts';
 import type { Photos } from '../src/photos.ts';
 import { createWeb } from '../src/web.ts';
 
@@ -44,7 +45,7 @@ const plCar = () => ({
 });
 
 /** A server with a sale of Al Qaryah under way, and what it takes in. */
-async function server(over: { devKey?: string; devFrom?: number; key?: string } = {}) {
+async function server(over: { devKey?: string; devFrom?: number; key?: string; looker?: Pick<Looker, 'seen' | 'photo'> } = {}) {
   const store = openStore(':memory:');
   const now = Date.now();
   const start = new Date(now - HOUR).toISOString();
@@ -78,7 +79,7 @@ async function server(over: { devKey?: string; devFrom?: number; key?: string } 
     await web.close();
     store.close();
   };
-  return { store, feed, halls, ads, shown, call, said, close };
+  return { store, feed, halls, ads, shown, call, said, at, close };
 }
 /** Its answer to who tells it of the hall of that sale. */
 const heard = ({ feed }: Awaited<ReturnType<typeof server>>) => [200, { taken: 1, halls: [{ sale: feed.hallSales()[0]!.id, lane: null }] }];
@@ -310,4 +311,26 @@ test("without the team's code set, the access code is that code; an open site ta
   } finally {
     await open.close();
   }
+});
+
+test('what was seen of a car, and its photos, are shown to the team alone', async () => {
+  const asked: [string, number][] = [];
+  const looker = {
+    seen: (key: string) => (key === 'mh-1' ? { photos: 2, version: 1 } : null),
+    photo: async (key: string, i: number) => (asked.push([key, i]), key === 'mh-1' && i < 2 ? Buffer.from(`photo ${i}`) : null),
+  };
+  const s = await server({ devKey: TEAM, devFrom: 0, looker });
+  const team = { 'X-Raynlens-Key': KEY, 'X-Raynlens-Dev': TEAM };
+  const get = async (path: string, headers: Record<string, string>) => {
+    const res = await fetch(`${s.at}eyes/${path}`, { headers });
+    return [res.status, res.headers.get('content-type'), await res.text()] as const;
+  };
+  for (const path of ['mh-1', 'mh-1/0']) assert.equal((await get(path, { 'X-Raynlens-Key': KEY }))[0], 403, path);
+  assert.equal((await get('mh-1/0', {}))[0], 401);
+  assert.deepEqual(asked, []);
+  assert.deepEqual(JSON.parse((await get('mh-1', team))[2]), { photos: 2, version: 1 });
+  const [status, type, photo] = await get('mh-1/1', team);
+  assert.deepEqual([status, type, photo], [200, 'image/jpeg', 'photo 1']);
+  for (const path of ['mh-2', 'mh-2/0', 'mh-1/2', 'mh-1/', 'mh-1/x', 'mh-1/0/0', 'mh-1%2F0']) assert.equal((await get(path, team))[0], 404, path);
+  await s.close();
 });

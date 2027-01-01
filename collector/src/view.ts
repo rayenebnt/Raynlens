@@ -210,6 +210,8 @@ export interface SnapshotLot {
   fixed?: true;
   /** Emirates Auction, once closed: the car has been for sale again since, under another number (recent.ts backForSale). */
   again?: true;
+  /** Al Qaryah, while its sale is not over: its page was read before the addresses of its photos were taken there (toReread). */
+  reread?: true;
   /** How cars like it sold lately on the resale sites, and its usual price at auction without them (recent.ts): absent when none
    *  did, or when it is no running car. */
   recent?: RecentSales;
@@ -1083,6 +1085,16 @@ export function aqLotView(
 export const aqPassesOf = (c: AqCar, runs: Map<number, AqRun[]>, seen: SeenInHall): HallPass[] =>
   (runs.get(c.lot) ?? []).filter((r) => c.sale !== null && r.at < c.sale.at).map((r) => ({ ...r, ...bidsSeen(seen.get(`${aqSaleId(r.at)}-${c.lot}`)) }));
 
+/** So many pages of cars with several photos, at least, tell whether they give the addresses of more than one. */
+const PAGES_TRIED = 5;
+/** Tells a car of Al Qaryah whose page is worth reading once more: it was before the addresses of its photos were taken there (AqCar.views). None
+ *  is when the pages read since mostly give the address of a single one. */
+function toReread(cars: AqCar[]): (c: AqCar) => boolean {
+  const tried = cars.filter((c) => c.views && c.photos > 1);
+  const several = tried.filter((c) => c.views!.length > 1);
+  return tried.length < PAGES_TRIED || several.length * 2 >= tried.length ? (c) => c.damage !== null && c.photos > 1 && !c.views : () => false;
+}
+
 /**
  * The cars of Al Qaryah the site shows at `now`, as lots without their photo: those whose sale is known, from the first
  * page that says it until MH_AFTER_DAYS after that sale, as Marhaba's are. Nothing says which were sold. `among`: only
@@ -1097,10 +1109,12 @@ export function aqShownLots(
 ): { car: AqKept; view: Omit<SnapshotLot, 'photo'> }[] {
   const runs = store.aqRuns();
   const seen = hallSeen(store, 'aq', now);
-  const shown = store.aqShownCars(new Date(now - (MH_AFTER_DAYS + 1) * DAY_MS).toISOString()).flatMap((c) => {
+  const cars = store.aqShownCars(new Date(now - (MH_AFTER_DAYS + 1) * DAY_MS).toISOString());
+  const again = toReread(cars);
+  const shown = cars.flatMap((c) => {
     if (!c.sale || (among && !among.has(c.lot)) || now - mhSaleOver(null, c.sale.at) > MH_AFTER_DAYS * DAY_MS) return [];
     const view = aqLotView(c, index, book, new Date(now), aqPassesOf(c, runs, seen));
-    return view ? [{ car: c, view }] : [];
+    return view ? [{ car: c, view: again(c) && now < mhSaleOver(null, c.sale.at) ? { ...view, reread: true as const } : view }] : [];
   });
   return withSeen(shown, seen, store.hallEnds('aq'));
 }

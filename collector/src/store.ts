@@ -2393,9 +2393,9 @@ export function openStore(path: string) {
       }
       if (house === 'mh') return someOf(list(q.mhPhotos.get(id)));
       if (house === 'aw') return someOf(list(q.awPhotos.get(id)));
-      const { views } = house === 'gc' ? (JSON.parse((q.gcCar.get(id) as { car: string } | undefined)?.car ?? '{}') as Partial<GcCar>) : {};
-      const only = house === 'gc' ? this.gcPhotoOf(id) : house === 'aq' ? this.aqPhotoOf(id) : null;
-      return views ?? (only ? [only] : []);
+      const row = house === 'gc' ? q.gcCar.get(id) : house === 'aq' ? q.getAqCar.get(id) : undefined;
+      const { views, photo } = JSON.parse((row as { car: string } | undefined)?.car ?? '{}') as Partial<Pick<GcCar | AqCar, 'views' | 'photo'>>;
+      return views?.length ? someOf(views) : photo ? [photo] : [];
     },
 
     /** What was seen of each car, by its key on the site, and when. */
