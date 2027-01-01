@@ -721,6 +721,10 @@ body:has(.rband) .tape {
   font-size: 13px;
   line-height: 1.4;
 }
+.rreps__how b {
+  color: var(--ink);
+  font-weight: 600;
+}
 /* its repairs by part of the car (app.css .rparts), on the colour of repairs; those that are not counted apart, on a plain ground */
 .rreps .rparts {
   padding: 2px 12px;

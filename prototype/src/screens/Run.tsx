@@ -820,9 +820,9 @@ const COMPS_SHOWN = 4;
 
 /**
  * The cars for sale its resale value comes from, the closest first: their year and mileage, where each is for sale, the
- * price asked and that price brought to this car's year and mileage. Each opens its listing. Under them, what an adjusted
- * price counts with: for a car that is imported, or counted as such, that it is worth less, the largest part of it often.
- * When the average price of the model counts, its credit.
+ * price asked and that price brought to this car's year and mileage. Each opens its listing. Above them, what an adjusted
+ * price counts with: first that a car that is imported, or counted as such, is worth less, which is most of the difference and
+ * reads as the mileage's otherwise. When the average price of the model counts, its credit.
  */
 function LiveComps({ car, d }: { car: Car; d: CarDetails }) {
   const { t, f } = useApp();
@@ -849,6 +849,18 @@ function LiveComps({ car, d }: { car: Car; d: CarDetails }) {
     <div className="rreps rcomps">
       <p className="lbl">{title}</p>
       {rows.length > 0 && (
+        <p className="rreps__how">
+          {isImported && (
+            <>
+              <b>{t(c.specs === 'NA' ? 'run.compsAsImp' : 'run.compsImp', { less: lessOf(c, f) })}</b>{' '}
+            </>
+          )}
+          {t(isImported ? 'run.compsHowImp' : 'run.compsHow')}
+          {!c.forecast && ` ${t('run.compsKm')}`}
+          {importedAmong(c, rows) && ` ${t('b.compImpHow', { less: lessOf(c, f) })}`}
+        </p>
+      )}
+      {rows.length > 0 && (
         <ul className="rreps__list" id={id}>
           {rows.map((x) => {
             const names = [x.model, x.variant].filter((n): n is string => !!n);
@@ -874,13 +886,6 @@ function LiveComps({ car, d }: { car: Car; d: CarDetails }) {
         </ul>
       )}
       <MoreButton more={more} controls={id} />
-      {rows.length > 0 && (
-        <p className="rreps__how">
-          {t(isImported ? 'run.compsHowImp' : 'run.compsHow')}
-          {isImported && ` ${t(c.specs === 'NA' ? 'run.compsAsImp' : 'run.compsImp', { less: lessOf(c, f) })}`}
-          {importedAmong(c, rows) && ` ${t('b.compImpHow', { less: lessOf(c, f) })}`}
-        </p>
-      )}
       {c.average && (
         <p className="rreps__how">
           <Tpl text={t('av.foot', CREDIT_KEYS)} parts={AVERAGE_CREDIT} />
