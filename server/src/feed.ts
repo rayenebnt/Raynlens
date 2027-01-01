@@ -26,7 +26,6 @@ import {
 import type { RepairBook, Snapshot, SnapshotLot } from '../../collector/src/view.ts';
 import { wantedAds, wantedPages, type Wanted, type WantedPages } from './ads.ts';
 import type { HallHouse } from './halls.ts';
-import { unreadOf, type Unread } from './unread.ts';
 
 export type Change =
   | { type: 'bid'; id: number; price: number | null; bids: number; endsAt: string | null }
@@ -471,11 +470,6 @@ export function createFeed(
         return !!k && (index.exact.has(k) || index.republished.has(k));
       };
       return { wanted: wantedAds(lots.values()), ...wantedPages(lots.values(), new Date(now()), { seen }) };
-    },
-
-    /** The pages of Al Qaryah's cars that are still to be read, the first first (unread.ts). */
-    unread(): Unread {
-      return unreadOf(this.hallCars('aq'));
     },
 
     /** What is seen now of a house's cars in the hall (halls.ts), as the store knows it too. A car whose bid alone moved goes

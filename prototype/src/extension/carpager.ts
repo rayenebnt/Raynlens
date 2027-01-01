@@ -1,15 +1,18 @@
 /// <reference types="chrome" />
 // The pages of Al Qaryah's cars, opened one after the other, in the browser of the team (dev.ts): carpages.ts says which one, and when. The
-// worker asks the Raynlens server for those still to be read, the same list for everyone, and opens them in one tab aside, without a sound,
-// where the reader sees them go by, and may stop them. Where it stands is kept in the browser's session, for the panel to show it, and for a
+// worker asks the Raynlens server for its cars, as the site does, sees which pages are still to be read (unread.ts), and opens them in one tab
+// aside, without a sound, where the reader sees them go by, and may stop them. Where it stands is kept in the browser's session, for the panel to show it, and for a
 // worker that the browser puts to sleep to go on from there.
 
 import { aqPageOf, isAqList } from './aq';
-import { countOf, heardIn, keptOf, keptOpen, lateIn, NOT_READING, openedIn, restFor, restOf, resumed, stepOf, unreadIn, type Kept, type Reading, type Said, type Unread } from './carpages';
+import { countOf, heardIn, keptOf, keptOpen, lateIn, NOT_READING, openedIn, restFor, restOf, resumed, stepOf, type Kept, type Reading, type Said, type Unread } from './carpages';
 import { devHeaders } from './dev';
 import { AUTO_KEY, DEV_KEY, HALLS_OFF_KEY, PAGES_KEY, readDev, READING_KEY, VISITS_KEY } from './keep';
 import { answerIn, autoNow, isFront, isNo, openPage } from './opener';
 import { visitsOf } from './opening';
+import { unreadIn } from './unread';
+import { HOUSES_PARAM } from '../lib/lot';
+import { REPAIRS_PARAM } from '../lib/repair-ops';
 import { EXTENSION_SERVER, keyHeaders } from '../lib/snapshot';
 
 const ALARM = 'rl.pages';
@@ -20,8 +23,8 @@ const ALARM_MS = 30_000;
 
 async function ask(): Promise<Unread | null> {
   try {
-    const res = await fetch(`${EXTENSION_SERVER}api/unread`, {
-      cache: 'no-store',
+    const res = await fetch(`${EXTENSION_SERVER}api/lots?light=1&${REPAIRS_PARAM}&${HOUSES_PARAM}`, {
+      cache: 'no-cache',
       credentials: 'omit',
       headers: { ...keyHeaders(), ...devHeaders(await readDev()) },
       signal: AbortSignal.timeout(10_000),

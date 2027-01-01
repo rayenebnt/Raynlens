@@ -1,7 +1,7 @@
 // The pages of Al Qaryah's cars, one after the other. Its lists do not say what is wrong with a car: only the car's own page does. What the
-// extension does about it, without the browser (the worker opens the pages: carpager.ts). The Raynlens server lists the pages still to be
-// read, those of the cars that come up first at the head (server/src/unread.ts). They come in one tab, aside, slowly, and are read there as
-// those the reader opens (content.ts); the tab is closed once none is left. The address of a page that the server does not know is in the
+// extension does about it, without the browser (the worker opens the pages: carpager.ts). The cars of the Raynlens site tell which pages are
+// still to be read, those of the cars that come up first at the head (unread.ts). They come in one tab, aside, slowly, and are read there as
+// those the reader opens (content.ts); the tab is closed once none is left. The address of a page that the site does not know is in the
 // list of the cars (aq-days.ts pagesIn): when nothing else is left, that list is opened too, a few times a day at most.
 //
 // For the team alone (dev.ts), once it asked in the panel for Al Qaryah's pages to open by themselves (opening.ts Auto). Nothing is clicked
@@ -25,11 +25,11 @@ export const DOWN_MS = 4 * MIN;
 const LATE_AGAIN_MS = [HOUR, 4 * HOUR, DAY] as const;
 /** So many pages in a row that say nothing: none is opened for an hour. */
 const LATE_MOST = 5;
-/** A page read is not opened again for this long, should the server still list it: it has no photo yet, or says nothing of the car's state. */
+/** A page read is not opened again for this long, should it still be among those to read: it has no photo yet, or says nothing of the car's state. */
 const AGAIN_MS = DAY;
 /** And the list, for the addresses still missing. */
 const LIST_AGAIN_MS = 6 * HOUR;
-/** The server's list is asked for again this often while pages open, and while none is left. */
+/** The site's cars are asked for again this often while pages open, and while none is left. */
 const ASK_MS = 150_000;
 const IDLE_MS = 10 * MIN;
 /** None is opened for this long once the house turned one down, once the reader stopped it, once they closed its tab, and once pages no longer
@@ -38,13 +38,13 @@ export const REST_MS = { refused: 12 * HOUR, stopped: 12 * HOUR, closed: HOUR, l
 const REST_MOST_MS = 12 * HOUR;
 export type Why = keyof typeof REST_MS;
 
-/** What the server says is still to be read. */
+/** What is still to be read, by the cars of the site (unread.ts). */
 export interface Unread {
   /** The addresses of the pages, the first to open first. */
   pages: string[];
-  /** How many more cars have a page whose address it does not know. */
+  /** How many more cars have a page whose address is not known. */
   lost: number;
-  /** When it said so. */
+  /** When the site said so. */
   at: number;
 }
 
@@ -97,13 +97,6 @@ export function keptOf(v: unknown, now: number): Kept {
     listed: typeof listed === 'number' && listed <= now ? listed : 0,
     open: typeof open === 'string' && aqPageOf(open) ? open : null,
   };
-}
-
-/** What the server answered; null when it is not that. */
-export function unreadIn(v: unknown, now: number): Unread | null {
-  const { pages, lost } = (v && typeof v === 'object' ? v : {}) as { pages?: unknown; lost?: unknown };
-  if (!Array.isArray(pages)) return null;
-  return { pages: pages.filter((p): p is string => typeof p === 'string' && !!aqPageOf(p)), lost: typeof lost === 'number' && lost > 0 ? lost : 0, at: now };
 }
 
 const isShut = (k: Kept, id: string, now: number): boolean => (k.shut[id]?.until ?? 0) > now;

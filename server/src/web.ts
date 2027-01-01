@@ -35,8 +35,6 @@
 //                          its visitor has open: kept as cars to compare with (ads.ts)
 //   /api/wanted            for the team, the models to look at first there, for the most cars of the sale to have a price, then
 //                          the pages its one button opens, those that matter first, and how many cars wait for them
-//   /api/unread            for the team too, the pages of Al Qaryah's cars still to be read, for what is wrong with each: the
-//                          extension opens them by itself, one after the other (unread.ts)
 //   /api/developer         whether the code typed in the extension is the team's
 //   /photos/lot/<name>     the lots' photos, each kept once
 //   /health                whether the server is up (for the host's checks): no data
@@ -826,7 +824,7 @@ export function createWeb(o: WebOptions) {
       return json(req, res, shut, { error: shut === 429 ? 'wait' : 'key' });
     }
     // What feeds the site: from the team only.
-    if (teamKey && (picturing || telling || advertising || announcing || showing || p === '/api/wanted' || p === '/api/unread') && !(await ofTeam(req))) {
+    if (teamKey && (picturing || telling || advertising || announcing || showing || p === '/api/wanted') && !(await ofTeam(req))) {
       req.resume();
       return json(req, res, 403, { error: 'dev' });
     }
@@ -858,7 +856,6 @@ export function createWeb(o: WebOptions) {
     if (p === '/api/passing') return passing(req, res, url);
     if (p === '/api/sales') return hallSales(req, res);
     if (p === '/api/wanted') return json(req, res, 200, o.feed.wanted());
-    if (p === '/api/unread') return json(req, res, 200, o.feed.unread());
     if (p === '/api/developer') return developer(req, res);
     if (p === '/api/repair-prices' && !isOld(url.search)) return smallJson(req, res, o.feed.snapshot().repairPrices);
     if (p === '/api/status') return json(req, res, 200, o.status());

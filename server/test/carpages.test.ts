@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AQ_CARS } from '../../prototype/src/extension/aq.ts';
 import {
-  countOf, DOWN_MS, heardIn, keptOf, keptOpen, LATE_MS, lateIn, NOT_READING, openedIn, PACE_MS, REST_MS, restFor, restOf, resumed, stepOf, unreadIn,
+  countOf, DOWN_MS, heardIn, keptOf, keptOpen, LATE_MS, lateIn, NOT_READING, openedIn, PACE_MS, REST_MS, restFor, restOf, resumed, stepOf,
   type Kept, type Reading, type Said, type Step,
 } from '../../prototype/src/extension/carpages.ts';
 
@@ -24,7 +24,7 @@ const said = (n: number, over: Partial<Said> = {}): Said => ({ tab: TAB, url: pa
 const open = (s: { r: Reading; k: Kept }, n: number, at: number) => ({ r: openedIn(s.r, TAB, idOf(n), at), k: keptOpen(s.k, pageOf(n), idOf(n), at) });
 const opens = (n: number): Step => ({ open: pageOf(n), id: idOf(n) });
 
-test('the pages come one after the other, ten seconds apart at least, those the server lists first first', () => {
+test('the pages come one after the other, ten seconds apart at least, those listed first first', () => {
   let s = { r: going([3, 1, 2]), k: FRESH };
   assert.deepEqual(stepOf(s.r, s.k, NOW), opens(3));
   s = open(s, 3, NOW);
@@ -104,7 +104,7 @@ test('after five pages in a row that say nothing none opens for an hour, then fo
   assert.equal(heardIn(back.r, back.k, said(1), NOW).k.stalls, 0);
 });
 
-test('a page read is not opened again that day, should the server still list it', () => {
+test('a page read is not opened again that day, should it still be listed', () => {
   const o = open({ r: going([1]), k: FRESH }, 1, NOW);
   const { k } = heardIn(o.r, o.k, said(1), NOW);
   const at = (ms: number) => stepOf({ ...NOT_READING, unread: unread([1], 0, NOW + ms) }, keptOf(k, NOW + ms), NOW + ms);
@@ -193,12 +193,6 @@ test('what is kept from one day to the next is taken as it may be used', () => {
   const none = { shut: {}, rest: null, stalls: 0, listed: 0, open: null };
   const odd = { shut: { a: { until: NOW + 25 * HOUR, late: 0 }, b: { until: NOW - 24 * HOUR, late: 1 }, c: null, d: { until: 'x' } }, rest: { until: NOW + 13 * HOUR, why: 'stopped' }, listed: NOW + 1, open: AQ_CARS };
   for (const v of [undefined, null, 'x', {}, odd, { shut: 'x', rest: { until: NOW, why: 'late' }, listed: 'x', open: 5 }, { rest: { until: NOW + HOUR, why: 'other' } }]) assert.deepEqual(keptOf(v, NOW), none, JSON.stringify(v));
-});
-
-test("the server's list, as it may be used", () => {
-  assert.deepEqual(unreadIn({ pages: [pageOf(1), AQ_CARS, 'https://example.com/vehicle-details/a/b/2020-' + idOf(2), 5, null], lost: 4 }, NOW), unread([1], 4));
-  assert.deepEqual(unreadIn({ pages: [] }, NOW), unread([]));
-  for (const v of [null, undefined, 'x', {}, { pages: 'x' }, { error: 'dev' }]) assert.equal(unreadIn(v, NOW), null);
 });
 
 test('a new tab starts the count again; the same one goes on', () => {
