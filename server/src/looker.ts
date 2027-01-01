@@ -102,8 +102,9 @@ export interface LookerDeps {
   store: Pick<Store, 'photosToSee' | 'sightings' | 'saveSighting' | 'dropSightings' | 'sightBatches' | 'saveSightBatch' | 'dropSightBatch' | 'meta' | 'setMeta'>;
   feed: Pick<Feed, 'cars' | 'lot' | 'sighted'>;
   eyes: Eyes;
-  /** The copy of a car's photo the extension sent (photos.ts). `small`: smaller than the site shows it, until a larger one comes. */
-  sentPhoto: (house: SentHouse, id: number) => { name: string; small: boolean; read: () => Uint8Array } | null;
+  /** The copy of a car's photo the extension sent (photos.ts). Even a small one shows where a car was hit hard; a larger one that comes later
+   *  has another name, and is looked at too. */
+  sentPhoto: (house: SentHouse, id: number) => { name: string; read: () => Uint8Array } | null;
   download: (url: string) => Promise<{ data: Uint8Array | null }>;
   shrink: (file: Uint8Array) => Promise<Shrunk | null>;
   /** The most the looks may cost in a month, in US dollars. */
@@ -170,7 +171,7 @@ export function createLooker({ store, feed, eyes, sentPhoto, download, shrink, u
     const house = houseOf(l);
     if (isSent(house)) {
       const photo = sentPhoto(house, l.id);
-      return photo && (!photo.small || isNear(l) || isPast(l)) ? [{ name: shortName(photo.name), get: async () => photo.read() }] : [];
+      return photo ? [{ name: shortName(photo.name), get: async () => photo.read() }] : [];
     }
     return store.photosToSee(house, l.id).map((url) => ({ name: shortName(url), get: async () => (await download(house === 'ea' ? photoAt(url, SEE_W, SEE_H) : url)).data }));
   }

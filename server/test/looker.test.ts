@@ -38,8 +38,8 @@ interface Setup {
   photos?: Record<string, string[]>;
   store?: Store;
   usd?: number;
-  /** The copies the extension sent, by the car's key. */
-  copies?: Record<string, { name: string; small: boolean }>;
+  /** The names of the copies the extension sent, by the car's key. */
+  copies?: Record<string, string>;
 }
 /** The second look at a car, among those that were sent: its first photo's address after this. */
 const AGAIN = 'again: ';
@@ -88,8 +88,8 @@ function setup({ cars, photos = {}, store = openStore(':memory:'), usd = 20, cop
     feed: { cars: () => made.cars, lot: (k) => made.cars.find((l) => key(l) === k), sighted: (list) => void told.push(...list) },
     eyes,
     sentPhoto: (house, id) => {
-      const copy = made.copies[`${house}-${id}`];
-      return copy ? { ...copy, read: () => Buffer.from(copy.name) } : null;
+      const name = made.copies[`${house}-${id}`];
+      return name ? { name, read: () => Buffer.from(name) } : null;
     },
     download: async (url) => {
       asked.push(url);
@@ -556,16 +556,22 @@ test('Copart and PLC Auction: the copy the extension sent is looked at, nothing 
   const s = setup({
     cars: [near, far, none],
     photos: { 'cp-1': ['https://cdn.example/never.jpg'], 'cp-2': ['https://cdn.example/never.jpg'], 'pl-3': ['https://cdn.example/never.jpg'] },
-    copies: { 'cp-1': { name: 'cp-1-s.jpg', small: true }, 'cp-2': { name: 'cp-2-s.jpg', small: true } },
+    copies: { 'cp-1': 'cp-1-s.jpg', 'cp-2': 'cp-2-s.jpg' },
   });
+  s.state.ended = true;
   await s.all();
-  assert.deepEqual(s.went, [['cp-1-s.jpg']], 'a small copy waits for a larger one, unless the sale is near');
-  s.made.copies['cp-1'] = { name: 'cp-1.jpg', small: false };
-  s.made.copies['cp-2'] = { name: 'cp-2.jpg', small: false };
   s.later(11 * MIN);
   await s.all();
-  assert.deepEqual(s.went.slice(1), [['cp-1.jpg'], ['cp-2.jpg']]);
-  assert.deepEqual(s.asked, []);
+  assert.deepEqual(s.went, [['cp-1-s.jpg'], ['cp-2-s.jpg']]);
+  // Larger ones come in their place.
+  s.made.copies['cp-1'] = 'cp-1.jpg';
+  s.made.copies['cp-2'] = 'cp-2.jpg';
+  s.later(11 * MIN);
+  await s.all();
+  assert.deepEqual(s.went.slice(2), [['cp-1.jpg'], ['cp-2.jpg']]);
+  s.later(11 * MIN);
+  await s.all();
+  assert.deepEqual([s.went.length, s.asked], [4, []]);
 });
 
 test('a car of Marhaba waits for the photos of its own page, and for those put in place of its card', async () => {
