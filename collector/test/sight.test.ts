@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { PRICES } from '../src/repair-prices.ts';
-import { ANSWER, ASKED, eaViews, MOST_PHOTOS, PARTS, ruleOf, shows, showsAll, sightOf, someOf, toldBy } from '../src/sight.ts';
+import { ANSWER, ANSWER_AGAIN, ASKED, ASKED_AGAIN, eaViews, MOST_PHOTOS, PARTS, ruleOf, shows, showsAll, sightOf, someOf, toldBy } from '../src/sight.ts';
 import type { Part, Sight } from '../src/sight.ts';
 
 /** An answer about a car whose photos show it all around, with nothing wrong, but for what a test says. */
@@ -31,6 +31,9 @@ test("Emirates Auction's photos are chosen by their titles, and those that show 
   assert.equal(eaViews(all)[0], '5-Full Front View', 'the first of a title: the next one may be the sheet stuck on the windscreen');
   assert.equal(eaViews(titled(...Array.from({ length: 25 }, () => 'General'))).length, MOST_PHOTOS);
   assert.deepEqual(eaViews(titled('VIN on Frame', 'Keys')), []);
+  // Its cabin, its tyres and its engine, and not one side of it: they would be taken for a car without a scratch.
+  assert.deepEqual(eaViews(titled('Engine Bay', 'General', 'Full Dashboard View', 'Front Left Tyre', 'VIN on Frame')), []);
+  assert.deepEqual(eaViews(titled('Keys', 'General', '', 'VIN on Frame')), ['1-General', '2-'], 'no title says what they show: they may show it all');
 });
 
 test('an answer holds words of the lists given and numbers, no text of its own: nothing a plate or a paper says can come out', () => {
@@ -45,6 +48,7 @@ test('an answer holds words of the lists given and numbers, no text of its own: 
     else assert.equal(x.type, 'integer', at);
   };
   walk('answer', ANSWER);
+  walk('second answer', ANSWER_AGAIN);
 });
 
 test('each part asked about calls for repairs that have a price, and the instructions explain each list', () => {
@@ -53,7 +57,9 @@ test('each part asked about calls for repairs that have a price, and the instruc
     assert.ok(most > 0 && name.length > 0 && Object.values(op).length > 0, part);
     for (const x of Object.values(op)) assert.ok(PRICES[x], `${part}: ${x}`);
   }
-  for (const field of Object.keys((ANSWER as unknown as { properties: Record<string, unknown> }).properties)) assert.ok(ASKED.includes(`\n${field}:`), field);
+  const fields = (answer: unknown) => Object.keys((answer as { properties: Record<string, unknown> }).properties);
+  for (const field of fields(ANSWER)) assert.ok(ASKED.includes(`\n${field}:`), field);
+  for (const field of fields(ANSWER_AGAIN)) assert.ok(ASKED_AGAIN.includes(`\n${field}:`), field);
 });
 
 test('what the photos of a car show, as the answer says it', () => {
@@ -72,6 +78,35 @@ test('what the photos of a car show, as the answer says it', () => {
     airbags: 0,
     signs: ['rust'],
   });
+});
+
+test('the second look says what each photo shows, and tells a scratch from a dent: it is read into the same words, and known for what it is', () => {
+  const s = sightOf(
+    {
+      subject: 'car',
+      views: ['front_left', 'rear', 'close', 'other', 'cabin', 'from above'],
+      parts: [{ part: 'door', state: 'scratched', count: 1, photo: 1 }, { part: 'bonnet', state: 'dented', count: 1, photo: 1 }, { part: 'grille', state: 'broken', count: 1, photo: 1 }, { part: 'boot', state: 'bent', count: 1, photo: 2 }],
+      airbags: 0,
+      hits: [{ place: 'front', force: 'light' }],
+      signs: [],
+    },
+    5,
+    true,
+  );
+  assert.deepEqual(s, {
+    photos: 5,
+    sharp: true,
+    seen: ['front', 'rear', 'left', 'cabin'],
+    hits: [{ place: 'front', force: 'light' }],
+    parts: [{ part: 'door', state: 'marked', n: 1 }, { part: 'bonnet', state: 'marked', n: 1 }, { part: 'grille', state: 'broken', n: 1 }],
+    airbags: 0,
+    signs: [],
+    sure: true,
+  });
+  const corners = (...views: string[]) => sightOf({ subject: 'car', views }, 1, false)!.seen;
+  assert.deepEqual(corners('front_right', 'rear_left'), ['front', 'rear', 'left', 'right'], 'two corners go around the car');
+  assert.deepEqual(corners('engine', 'close'), ['engine'], 'a wheel from near shows no side of it');
+  assert.equal(read().sure, undefined);
 });
 
 test('no car in the photos, or no answer: nothing is known', () => {

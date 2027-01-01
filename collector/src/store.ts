@@ -419,6 +419,8 @@ export interface SentToSee {
   of: string[];
   photos: number;
   sharp: boolean;
+  /** For the second look. */
+  again?: boolean;
 }
 
 export interface LotRow {

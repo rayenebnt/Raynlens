@@ -4,7 +4,7 @@ import { Refused } from '../../collector/src/http.ts';
 import type { Sight } from '../../collector/src/sight.ts';
 import { openStore, type Store } from '../../collector/src/store.ts';
 import type { House, SnapshotLot } from '../../collector/src/view.ts';
-import { Rest, type Eyes, type Look } from '../src/eyes.ts';
+import { Rest, type Eyes, type Look, type ToSee } from '../src/eyes.ts';
 import { createLooker } from '../src/looker.ts';
 
 const MIN = 60_000;
@@ -29,6 +29,8 @@ const shots = (l: SnapshotLot, n: number, from = 1) => Array.from({ length: n },
 const SOUND = { subject: 'car', seen: ['front', 'rear', 'left', 'right'], hits: [], parts: [], airbags: 0, signs: [] };
 const HARD = { ...SOUND, hits: [{ place: 'front', force: 'hard' }] };
 const BURNT = { ...SOUND, signs: ['burnt', 'rust'] };
+/** The same, as the second look says it. */
+const second = ({ seen: views, ...said }: typeof SOUND) => ({ ...said, views });
 
 interface Setup {
   cars: SnapshotLot[];
@@ -39,10 +41,12 @@ interface Setup {
   /** The copies the extension sent, by the car's key. */
   copies?: Record<string, { name: string; small: boolean }>;
 }
+/** The second look at a car, among those that were sent: its first photo's address after this. */
+const AGAIN = 'again: ';
 
 /**
  * A looker over made-up cars, whose clock the test moves. Its photos are the bytes of their own addresses, and what it is told of a car is
- * what `says` holds for the first address, or that it is sound.
+ * what `says` holds for the first address, or that it is sound; of a second look, what it holds for that address after AGAIN, or the same.
  */
 function setup({ cars, photos = {}, store = openStore(':memory:'), usd = 20, copies = {} }: Setup) {
   let at = NOW;
@@ -54,13 +58,17 @@ function setup({ cars, photos = {}, store = openStore(':memory:'), usd = 20, cop
   const says = new Map<string, unknown>();
   const batches = new Map<string, string[]>();
   const state = { ended: false, lost: false, fails: null as Error | null, refuses: '' };
-  const nameOf = (list: readonly Uint8Array[]) => Buffer.from(list[0]!).toString();
-  const lookOf = (first: string, price: number): Look => ({ answer: says.has(first) ? says.get(first) : SOUND, usd: price });
+  const nameOf = (c: ToSee) => `${c.again ? AGAIN : ''}${Buffer.from(c.data[0]!)}`;
+  function lookOf(name: string, share = 1): Look {
+    const first = name.replace(AGAIN, '');
+    if (first === name) return { answer: says.has(first) ? says.get(first) : SOUND, usd: 0.001 * share };
+    return { answer: says.has(name) ? says.get(name) : second((says.get(first) as typeof SOUND | undefined) ?? SOUND), usd: 0.02 * share };
+  }
   const eyes: Eyes = {
-    look: async (list) => {
+    look: async (c) => {
       if (state.fails) throw state.fails;
-      went.push([nameOf(list)]);
-      return lookOf(nameOf(list), 0.001);
+      went.push([nameOf(c)]);
+      return lookOf(nameOf(c));
     },
     send: async (list) => {
       if (state.fails) throw state.fails;
@@ -71,7 +79,7 @@ function setup({ cars, photos = {}, store = openStore(':memory:'), usd = 20, cop
     },
     answers: async (id) => {
       if (state.lost) throw new Error('not found');
-      return state.ended ? new Map(batches.get(id)!.map((first, i) => [i, lookOf(first, 0.0005)])) : null;
+      return state.ended ? new Map(batches.get(id)!.map((name, i) => [i, lookOf(name, 0.5)])) : null;
     },
   };
   const made = { cars, photos, copies };
@@ -88,7 +96,11 @@ function setup({ cars, photos = {}, store = openStore(':memory:'), usd = 20, cop
       if (state.refuses && url.includes(state.refuses)) throw new Refused('403');
       return { data: Buffer.from(url) };
     },
-    shrink: async (file) => (Buffer.from(file).toString().endsWith('.pdf') ? null : { data: Buffer.from(file), width: 800, height: 600, from: 1_600 }),
+    shrink: async (file) => {
+      const name = Buffer.from(file).toString();
+      if (name.endsWith('.pdf')) return null;
+      return { data: name.endsWith('huge.jpg') ? Buffer.alloc(41_000_000) : Buffer.from(file), width: 800, height: 600, from: 1_600 };
+    },
     usd,
     log: (m) => logs.push(m),
     now: () => at,
@@ -195,21 +207,39 @@ test('a car whose sale comes near while its answer is late is looked at on its o
   assert.deepEqual(s.told.map(([k]) => k), [key(l)]);
 });
 
-test('a house that refuses a photo is left alone for half an hour; the others are not', async () => {
-  const [mh, gc] = [car(1, 'mh', 1), car(2, 'gc', 2)];
-  const s = setup({ cars: [mh, gc], photos: { [key(mh)]: shots(mh, 4), [key(gc)]: shots(gc, 4) } });
+test('a house that refuses a photo is left alone for half an hour, and the car it is of an hour more; the others are not', async () => {
+  const [mh, next, gc] = [car(1, 'mh', 1), car(3, 'mh', 2), car(2, 'gc', 2)];
+  const s = setup({ cars: [mh, next, gc], photos: Object.fromEntries([mh, next, gc].map((l) => [key(l), shots(l, 4)])) });
   s.state.refuses = 'mh-1';
   await s.all();
   assert.deepEqual(s.told.map(([k]) => k), ['gc-2']);
-  assert.equal(s.asked.filter((u) => u.includes('mh-1')).length, 1, 'not one more');
-  assert.ok(s.logs.some((m) => m.includes('REFUSED')));
+  assert.equal(s.asked.filter((u) => u.includes('mh-')).length, 1, 'not one more');
+  assert.ok(s.logs.some((m) => m.includes('REFUSED') && m.includes('mh-1')));
   s.state.refuses = '';
   s.later(29 * MIN);
   await s.all();
   assert.equal(s.told.length, 1);
   s.later(2 * MIN);
   await s.all();
-  assert.equal(s.told.length, 2);
+  assert.deepEqual(s.told.map(([k]) => k), ['gc-2', 'mh-3'], 'the other cars of the house do not wait behind it');
+  s.later(HOUR);
+  await s.all();
+  assert.deepEqual(s.told.map(([k]) => k), ['gc-2', 'mh-3', 'mh-1']);
+});
+
+test('a photo that is refused twice is done without: the car is looked at on the others', async () => {
+  const l = car(1, 'mh', 20);
+  const s = setup({ cars: [l], photos: { [key(l)]: shots(l, 5) } });
+  s.state.refuses = 'mh-1/2';
+  s.state.ended = true;
+  for (let i = 0; i < 4; i += 1) {
+    await s.all();
+    s.later(91 * MIN);
+  }
+  await s.all();
+  assert.deepEqual([s.told.length, s.told[0]?.[1].photos], [1, 4]);
+  assert.equal(s.asked.filter((u) => u === shots(l, 2)[1]).length, 2);
+  assert.equal(s.logs.filter((m) => m.includes('REFUSED')).length, 2);
 });
 
 test('a look that says nothing is made three times at most; photos that show no car, once', async () => {
@@ -242,10 +272,243 @@ test('a look that says nothing is made three times at most; photos that show no 
   assert.deepEqual(s.told.map(([k]) => k), ['mh-1']);
 });
 
-test('burnt, or stripped of its parts: believed once it is seen twice', async () => {
+/** The month's money for the second looks, all of it spent, and of the first ones a little. */
+const poor = () => {
+  const store = openStore(':memory:');
+  store.setMeta('sight.usd', JSON.stringify({ month: '2027-01', usd: 10.5, again: 10 }));
+  return store;
+};
+
+test('a hard hit, an airbag, or a declared hit that does not show: looked at a second time by the better eyes, whose word stands', async () => {
+  const cars = [car(1, 'mh', 30), car(2, 'mh', 31), car(3, 'mh', 32), car(4, 'mh', 33), car(5, 'mh', 34, { repairs: { seen: { intact: ['front'] } } } as Partial<SnapshotLot>)];
+  const first = (n: number) => shots(cars[n - 1]!, 1)[0]!;
+  const s = setup({ cars, photos: Object.fromEntries(cars.map((l) => [key(l), shots(l, 4)])) });
+  s.says.set(first(1), HARD);
+  s.says.set(first(2), { ...SOUND, hits: [{ place: 'rear', force: 'light' }] });
+  s.says.set(first(4), { ...SOUND, airbags: 1 });
+  for (const n of [1, 4]) s.says.set(AGAIN + first(n), second(SOUND));
+  s.says.set(AGAIN + first(5), second(HARD as typeof SOUND));
+  s.state.ended = true;
+  await s.all();
+  s.later(3 * MIN);
+  await s.all();
+  assert.deepEqual(s.went, [[1, 2, 3, 4, 5].map(first), [1, 4, 5].map((n) => AGAIN + first(n))], 'not a light hit, nor a sound car nothing is declared of');
+  assert.equal(s.asked.length, 20, 'their photos are at hand');
+  assert.deepEqual(s.told.length, 5, 'what the first look said stands meanwhile');
+  assert.deepEqual([s.looker.stats().doubtful, s.looker.stats().sure], [3, 0]);
+
+  s.later(3 * MIN);
+  await s.all();
+  const now = new Map(s.told);
+  assert.deepEqual([now.get('mh-1')!.hits, now.get('mh-5')!.hits], [[], [{ place: 'front', force: 'hard' }]]);
+  assert.deepEqual([1, 2, 3, 4, 5].map((n) => now.get(`mh-${n}`)!.sure === true), [true, false, false, true, true]);
+  assert.deepEqual(s.store.sights().get('mh-1'), now.get('mh-1'));
+  const { looked, again, harder, softer, doubtful, sure } = s.looker.stats();
+  assert.deepEqual([looked, again, harder, softer, doubtful, sure], [5, 3, 1, 2, 0, 3]);
+  assert.deepEqual(JSON.parse(s.store.meta('sight.usd')!), { month: '2027-01', usd: 0.0325, again: 0.03 });
+  assert.ok(s.logs.some((m) => m.includes('a second time: 1')));
+
+  s.later(24 * HOUR);
+  await s.all();
+  assert.equal(s.went.length, 2, 'twice, and no more');
+});
+
+test('the second look: at once when the sale is near, after the first of every car of it, and never once it is over', async () => {
+  const [near, other, past] = [car(1, 'mh', 1), car(3, 'mh', 1), car(2, 'mh', -5)];
+  const s = setup({ cars: [near, other, past], photos: Object.fromEntries([near, other, past].map((l) => [key(l), shots(l, 4)])) });
+  for (const l of [near, past]) s.says.set(shots(l, 1)[0]!, HARD);
+  s.state.ended = true;
+  await s.all();
+  s.later(3 * MIN);
+  await s.all();
+  s.later(3 * MIN);
+  await s.all();
+  const name = shots(near, 1)[0]!;
+  assert.deepEqual(s.went, [[name], [shots(other, 1)[0]], [AGAIN + name], [shots(past, 1)[0]]]);
+  assert.equal(s.asked.length, 12);
+  assert.equal(s.looker.stats().doubtful, 0);
+});
+
+test('the second look goes by the photos of the day, should they have changed since the first', async () => {
+  const l = car(1, 'aq', 40, { photos: 1 });
+  const s = setup({ cars: [l], photos: { [key(l)]: shots(l, 1) } });
+  s.says.set(shots(l, 1)[0]!, HARD);
+  await s.all();
+  s.made.photos[key(l)] = shots(l, 7);
+  s.made.cars = [{ ...l, photos: 7 }];
+  s.state.ended = true;
+  for (let i = 0; i < 2; i += 1) {
+    s.later(3 * MIN);
+    await s.all();
+  }
+  assert.equal(s.asked.length, 8);
+  assert.deepEqual([s.looker.seen('aq-1')!.sight!.photos, s.looker.seen('aq-1')!.sight!.sure], [7, true]);
+});
+
+test('what the second look says is believed at once: a fire the first did not see', async () => {
+  const l = car(1, 'mh', 40);
+  const name = shots(l, 1)[0]!;
+  const s = setup({ cars: [l], photos: { [key(l)]: shots(l, 4) } });
+  s.says.set(name, HARD);
+  s.says.set(AGAIN + name, second(BURNT as typeof SOUND));
+  s.state.ended = true;
+  for (let i = 0; i < 4; i += 1) {
+    await s.all();
+    s.later(3 * MIN);
+  }
+  assert.deepEqual(s.went, [[name], [AGAIN + name]]);
+  assert.deepEqual(s.told.at(-1)![1].signs, ['burnt', 'rust']);
+});
+
+test('the second looks keep to their part of the money, a little more of it each day, for the nearest sales', async () => {
+  const cars = Array.from({ length: 6 }, (_, i) => car(i + 1, 'mh', 200 - i * 10, { photos: 4 }));
+  const photos = Object.fromEntries(cars.map((l) => [key(l), shots(l, 4)]));
+  const start = (usd: number, spent: number) => {
+    const store = openStore(':memory:');
+    store.setMeta('sight.usd', JSON.stringify({ month: '2027-01', usd: spent, again: spent }));
+    const s = setup({ cars, photos, store, usd });
+    for (const l of cars) s.says.set(shots(l, 1)[0]!, HARD);
+    s.state.ended = true;
+    return s;
+  };
+  const again = (s: ReturnType<typeof setup>) => s.went.flat().filter((n) => n.startsWith(AGAIN)).map((n) => Number(/mh-(\d)/.exec(n)![1]));
+  // The 15th at 8:00: ten dollars of the twenty are theirs, 46 % of the month is gone, a tenth more is at hand: 5.62.
+  const s = start(20, 5.6);
+  await s.all();
+  s.later(3 * MIN);
+  await s.all();
+  assert.deepEqual(again(s), [6, 5, 4]);
+  await s.all();
+  assert.deepEqual(again(s), [6, 5, 4], 'those sent count before they are answered');
+  s.later(3 * MIN);
+  await s.all();
+  s.later(1.5 * HOUR);
+  await s.all();
+  assert.deepEqual(again(s), [6, 5, 4, 3, 2], 'as the day goes');
+  s.later(24 * HOUR);
+  await s.all();
+  assert.deepEqual(again(s), [6, 5, 4, 3, 2, 1]);
+  // What is over the ten dollars of the first looks is theirs, and never less than half.
+  const all = [6, 5, 4, 3, 2, 1];
+  for (const [usd, spent, sent] of [[50, 22, all], [50, 23, []], [12, 3, all], [12, 4, []]] as const) {
+    const t = start(usd, spent);
+    await t.all();
+    t.later(3 * MIN);
+    await t.all();
+    assert.deepEqual(again(t), sent, `${spent} of ${usd}`);
+  }
+});
+
+test('a second look that says nothing is made three times at most: what the first said stays', async () => {
+  const l = car(1, 'mh', 40);
+  const s = setup({ cars: [l], photos: { [key(l)]: shots(l, 4) } });
+  const name = shots(l, 1)[0]!;
+  s.says.set(name, HARD);
+  s.says.set(AGAIN + name, null);
+  s.state.ended = true;
+  for (let i = 0; i < 10; i += 1) {
+    await s.all();
+    s.later(3 * HOUR);
+  }
+  assert.deepEqual(s.went, [[name], [AGAIN + name], [AGAIN + name], [AGAIN + name]]);
+  assert.equal(s.told.length, 1);
+  assert.deepEqual(s.looker.seen('mh-1')!.sight!.hits, [{ place: 'front', force: 'hard' }]);
+});
+
+test("the first look's answer, come after the second's, changes nothing", async () => {
+  const l = car(1, 'mh', 4);
+  const name = shots(l, 1)[0]!;
+  const s = setup({ cars: [l], photos: { [key(l)]: shots(l, 4) } });
+  s.says.set(name, HARD);
+  s.says.set(AGAIN + name, second(SOUND));
+  await s.all();
+  s.later(2.5 * HOUR);
+  await s.all();
+  assert.deepEqual(s.went, [[name], [name], [AGAIN + name]], 'its sale came near before the answer');
+  s.state.ended = true;
+  s.later(3 * MIN);
+  await s.all();
+  assert.deepEqual(s.told.map(([, x]) => x.hits.length), [1, 0]);
+  assert.equal(s.went.length, 3);
+});
+
+test('a second look under way is found again after a restart', async () => {
+  const l = car(1, 'mh', 40);
+  const photos = { [key(l)]: shots(l, 4) };
+  const before = setup({ cars: [l], photos });
+  before.says.set(shots(l, 1)[0]!, HARD);
+  before.state.ended = true;
+  await before.all();
+  before.later(3 * MIN);
+  await before.all();
+  assert.deepEqual(before.store.sightBatches().map((b) => b.cars.map((c) => c.again)), [[true]]);
+
+  const after = setup({ cars: [l], photos, store: before.store });
+  after.later(4 * MIN);
+  await after.all();
+  assert.deepEqual([after.asked, after.went], [[], []], 'its answer is waited for');
+});
+
+test('other photos of a car looked at twice go to the better eyes, and wait while they cannot be paid for', async () => {
+  const l = car(1, 'aq', 40, { photos: 1 });
+  const s = setup({ cars: [l], photos: { [key(l)]: shots(l, 1) } });
+  const name = shots(l, 1)[0]!;
+  s.says.set(name, HARD);
+  s.state.ended = true;
+  const settled = async () => {
+    for (let i = 0; i < 3; i += 1) {
+      await s.all();
+      s.later(3 * MIN);
+    }
+  };
+  await settled();
+  assert.deepEqual(s.went, [[name], [AGAIN + name]]);
+  const money = s.store.meta('sight.usd')!;
+  s.store.setMeta('sight.usd', JSON.stringify({ month: '2027-01', usd: 10.5, again: 10 }));
+  s.made.photos[key(l)] = shots(l, 9);
+  s.made.cars = [{ ...l, photos: 9 }];
+  await settled();
+  assert.equal(s.went.length, 2);
+  assert.equal(s.looker.seen('aq-1')!.sight!.photos, 1, 'what was seen of it stays');
+  s.store.setMeta('sight.usd', money);
+  s.later(11 * MIN);
+  await settled();
+  assert.deepEqual(s.went.slice(2), [[AGAIN + name]]);
+  assert.deepEqual([s.looker.seen('aq-1')!.sight!.photos, s.looker.seen('aq-1')!.sight!.sure], [9, true]);
+});
+
+test('the photos kept at hand for a second look have a limit: the oldest are asked for again', async () => {
+  const cars = [car(1, 'mh', 40), car(2, 'mh', 41)];
+  const s = setup({ cars, photos: Object.fromEntries(cars.map((l) => [key(l), [...shots(l, 2), `https://cdn.example/${key(l)}/huge.jpg`]])) });
+  for (const l of cars) s.says.set(shots(l, 1)[0]!, HARD);
+  await s.all();
+  assert.equal(s.asked.length, 6);
+  s.state.ended = true;
+  s.later(3 * MIN);
+  await s.all();
+  assert.equal(s.went.flat().filter((n) => n.startsWith(AGAIN)).length, 2);
+  assert.deepEqual(s.asked.slice(6), s.made.photos['mh-1'], 'those of the first car only');
+});
+
+test('burnt, or stripped of its parts: believed once the better eyes see it too', async () => {
   const l = car(1, 'mh', 30);
   const first = shots(l, 1)[0]!;
   const s = setup({ cars: [l], photos: { [key(l)]: shots(l, 5) } });
+  s.says.set(first, BURNT);
+  s.state.ended = true;
+  for (let i = 0; i < 3; i += 1) {
+    await s.all();
+    s.later(3 * MIN);
+  }
+  assert.deepEqual(s.went, [[first], [AGAIN + first]]);
+  assert.deepEqual(s.told.map(([, x]) => x.signs), [['rust'], ['burnt', 'rust']]);
+  assert.equal(JSON.parse(s.store.meta('sight.usd')!).again, 0.01, 'with others, for half the price');
+});
+
+test('burnt, or stripped of its parts, with no money for the better eyes: believed once it is seen twice', async () => {
+  const l = car(1, 'mh', 30);
+  const first = shots(l, 1)[0]!;
+  const s = setup({ cars: [l], photos: { [key(l)]: shots(l, 5) }, store: poor() });
   s.says.set(first, BURNT);
   s.state.ended = true;
   await s.all();
@@ -256,9 +519,14 @@ test('burnt, or stripped of its parts: believed once it is seen twice', async ()
   s.later(24 * HOUR);
   await s.all();
   assert.equal(s.went.length, 2, 'and no more');
+  // Once there is money again, the better eyes check it all the same: such a car is left without a price.
+  s.store.setMeta('sight.usd', JSON.stringify({ month: '2027-01', usd: 1, again: 0 }));
+  s.later(11 * MIN);
+  await s.all();
+  assert.deepEqual(s.went.slice(2), [[AGAIN + first]]);
 
   const other = car(2, 'mh', 1);
-  const t = setup({ cars: [other], photos: { [key(other)]: shots(other, 5) } });
+  const t = setup({ cars: [other], photos: { [key(other)]: shots(other, 5) }, store: poor() });
   t.says.set(shots(other, 1)[0]!, BURNT);
   await t.looker.turn();
   t.says.delete(shots(other, 1)[0]!);
