@@ -321,7 +321,7 @@ export const NOT_A_CAR =
   /motor ?cycle|bikes?\b|\bbus\b|coaster|aero ?city|\bcivilian\b|\bunicorn\b|\bfuzo\b|(?<!cyber)truck|trailer|buggy|generator|crane|golf cart|man lift|boat|compressor|loader|machinery|\bmachines?\b|jet ?ski|fork ?lift|tractor|excavator|scooter|tricycle|\batv\b|food caravan|concrete|roller|sweeper|tanker|mixer|canter|\bfuso\b|\brosa\b|\bdyna\b|dutro|actros|\bn[kpq]r\b|\bhd ?\d{2,3}\b|daihatsu delta|stacker|\bcargo ?\d{4}\b|\bcbr ?\d|\bgsx|bicycle|kayak/i;
 /** Makes of trucks, buses, machines and motorbikes only. */
 const NOT_A_CAR_MAKE =
-  /^(man|scania|kenworth|caterpillar|dynapac|bomag|manitou|thwaites|golden dragon|hangcha|jcb|komatsu|fuso|polaris\b.*|can-am|ashok\b.*|howo|sinotruk|shacman|nissan diesel|ud trucks|hino|iveco|bedford|hamm|dulevo|arctic\b.*|cf ?moto|harley\b.*|victory|caravan|hyster|yale|ausa|bobcat|jlg|genie|haulotte|doosan|john deere|kubota|massey\b.*|new holland|xcmg|sany|liebherr|kobelco|tadano|sumitomo|wirtgen|k[aä]rcher|yamaha|kawasaki|ducati|ktm|moto guzzi|vespa|royal enfield|benelli|bajaj|yutong|temsa|daf|freightliner|peterbilt|mack)$/i;
+  /^(man|scania|kenworth|caterpillar|dynapac|bomag|manitou|thwaites|golden dragon|hangcha|jcb|komatsu|fuso|polaris\b.*|can-am|ashok\b.*|howo|sinotruk|shacman|nissan diesel|ud trucks|hino|iveco|bedford|hamm|dulevo|arctic\b.*|cf ?moto|harley\b.*|victory|caravan|hyster|yale|ausa|bobcat|jlg|genie|haulotte|doosan|john deere|kubota|massey\b.*|new holland|xcmg|sany|liebherr|kobelco|tadano|sumitomo|wirtgen|k[aä]rcher|yamaha|kawasaki|ducati|ktm|moto guzzi|vespa|royal enfield|benelli|bajaj?|yutong|temsa|daf|freightliner|peterbilt|mack)$/i;
 
 /** Pick-ups, by their name. Not the heavier Ford and Ram of the same families, which are trucks. */
 const PICKUP =

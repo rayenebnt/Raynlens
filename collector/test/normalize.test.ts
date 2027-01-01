@@ -202,6 +202,8 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     lot('Kia Rio - Scrap no document', 'Kia', 'Rio'),
     lot('PickUp - Scrap no document', 'Pick-Up'),
     lot('2012 Morgan', 'Morgan'),
+    lot('2020 Subaru Baja', 'Subaru', 'Baja'),
+    lot('2020 Nissan Pulsar', 'Nissan', 'Pulsar'),
     // Pick-ups that their house calls trucks.
     { ...lot('2020 Ford F-150', 'Ford', 'F-150'), body: 'Truck' },
     { ...lot('2020 Ford F150 - Raptor', 'Ford', 'F150 - Raptor'), body: 'TRUCK' },
@@ -245,6 +247,8 @@ test('the yard gives the emirate, the notes give the specs, and only cars are ke
     { ...lot('2012 Toyota', 'Toyota'), body: 'Fork lift' },
     lot('2012 Ausa', 'Ausa'),
     lot('Yamaha', 'Yamaha'),
+    lot('2020 Baja Pulsar', 'Baja', 'Pulsar'),
+    lot('2020 Bajaj', 'Bajaj'),
     { ...lot('2020 Moto Guzzi GT', 'Moto Guzzi', 'GT'), body: 'Van' },
     { ...lot('2020 Example Bike', 'Example Bike'), body: 'Saloon' },
     // Trucks, whatever else is said of them.
