@@ -2,8 +2,9 @@
 // extension does about it, without the browser (the worker opens the pages: carpager.ts). The cars of the Raynlens site tell which pages are
 // still to be read, those of the cars that come up first at the head (unread.ts). They come in one tab, aside, slowly, and are read there as
 // those the reader opens (content.ts); the tab is closed once none is left. The address of a page that the site does not know is on the card
-// of its car, in the list of the cars (aq-read.ts): when nothing else is left, that list is opened too, a few times a day at most. The site
-// has none of the cars of a list whose sale it cannot date: the page of one of them, which says it for them all, is opened before any other.
+// of its car, in the list of the cars (aq-read.ts): when nothing else is left, that list is opened too, a few times a day at most, unless it
+// is open for a sale already (opener.ts). The site has none of the cars of a list whose sale it cannot date: the page of one of them, which
+// says it for them all, is opened before any other.
 //
 // For the team alone (dev.ts), once it asked in the panel for Al Qaryah's pages to open by themselves (opening.ts Auto). Nothing is clicked
 // on the pages. When the house turns one down, no other is opened for half a day; when the reader stops it, or closes its tab, it waits too.
@@ -124,10 +125,11 @@ export function countOf(r: Reading, k: Kept, now: number): { read: number; left:
 /**
  * What to do now. What is in the tab is waited for, until then; or it said nothing for too long (`late`). Then the server is to be asked what
  * is left (`ask`), for no page opens while it does not answer: nobody would keep what it says. Then the next page opens, by its address, and
- * its id ('' for the list). Or nothing is left, until the server is to be asked again.
+ * its id ('' for the list). Or nothing is left, until the server is to be asked again. `listed`: until when the list, opened for a sale
+ * (opening.ts listUntil), may still give the addresses that are missing.
  */
 export type Step = { wait: number } | 'late' | 'ask' | { open: string; id: string } | { over: number };
-export function stepOf(r: Reading, k: Kept, now: number): Step {
+export function stepOf(r: Reading, k: Kept, now: number, listed = 0): Step {
   const { page, unread } = r;
   if (page) {
     const until =
@@ -143,7 +145,8 @@ export function stepOf(r: Reading, k: Kept, now: number): Step {
   const settled = r.undatedAt + LIST_READ_MS;
   if (next && r.undated.includes(next) && r.undatedAt <= now && now < settled) return { wait: settled };
   if (next) return { open: next, id: aqPageOf(next)!.id };
-  return unread.lost && now - k.listAt >= LIST_AGAIN_MS ? { open: AQ_CARS, id: '' } : { over: unread.at + IDLE_MS };
+  if (!unread.lost || now - k.listAt < LIST_AGAIN_MS) return { over: unread.at + IDLE_MS };
+  return now < listed ? { wait: listed } : { open: AQ_CARS, id: '' };
 }
 
 /** That page is now in the tab. */
@@ -167,12 +170,13 @@ export interface Said {
 const askAgain = ({ unread }: Reading): Pick<Reading, 'unread'> => ({ unread: unread && { ...unread, at: 0 } });
 
 /** A page said what its cars are. The one in its tab says it again when something changes there, and what the page before said may still come.
- *  A list in any tab says which cars the site has no sale for: its last word is the right one. */
+ *  A list in any tab says which cars the site has no sale for: its last word is the right one. And it gives the addresses that were missing. */
 export function heardIn(r: Reading, k: Kept, { tab, url, cars, out }: Said, now: number): { r: Reading; k: Kept } {
   const { page } = r;
-  const undated = isAqList(url) && !out ? cars.flatMap((c) => (c.undated && aqPageOf(c.url) ? [c.url!] : [])).slice(0, UNDATED_MOST) : r.undated;
+  const isList = isAqList(url) && !out;
+  const undated = isList ? cars.flatMap((c) => (c.undated && aqPageOf(c.url) ? [c.url!] : [])).slice(0, UNDATED_MOST) : r.undated;
   if (undated.join() !== r.undated.join()) r = { ...r, undated, undatedAt: now };
-  if (!page || tab !== r.tab || (page.id ? aqPageOf(url)?.id !== page.id : !isAqList(url))) return { r, k };
+  if (!page || tab !== r.tab || (page.id ? aqPageOf(url)?.id !== page.id : !isAqList(url))) return { r: isList && r.unread?.lost ? { ...r, ...askAgain(r) } : r, k };
   const says = (over: Partial<Page>, more: Partial<Reading> = {}) => ({ ...r, ...more, page: { ...page, ...over } });
   if (out) return { r: page.read === null && !page.said ? says({ said: 'down' }) : r, k };
   // The addresses it gave are known to the server now.

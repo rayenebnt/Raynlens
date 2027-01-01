@@ -164,6 +164,8 @@ export function visited(v: Visits, page: Page, now: number): Visits {
   if (page.purpose === 'calendar') return { ...v, calendar: { ...v.calendar, [page.house]: now } };
   return { ...v, lists: { ...v.lists, [page.sale]: [...(v.lists[page.sale] ?? []), now] } };
 }
+/** Until when the list of Al Qaryah's cars, opened for a sale, may still be read there. */
+export const listUntil = ({ lists }: Visits, now: number): number => Math.max(0, ...Object.values(lists).flat().filter((at) => at <= now)) + UNREAD_MS;
 
 /** Where one of its tabs is: at its page, on its way, elsewhere, or turned down by the house. */
 export type Spot = 'there' | 'loading' | 'away' | 'refused';

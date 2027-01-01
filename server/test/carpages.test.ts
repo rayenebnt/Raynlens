@@ -7,6 +7,7 @@ import {
   countOf, DOWN_MS, heardIn, keptOf, keptOpen, LATE_MS, lateIn, NOT_READING, openedIn, PACE_MS, REST_MS, restFor, restOf, resumed, stepOf,
   type Kept, type Reading, type Said, type Step,
 } from '../../prototype/src/extension/carpages.ts';
+import { listUntil, visited, visitsOf } from '../../prototype/src/extension/opening.ts';
 
 const NOW = Date.parse('2027-01-14T10:00:00.000Z');
 const SEC = 1_000;
@@ -173,6 +174,24 @@ test('when only pages without a known address are left, the list of the cars ope
   // It does not come: given up as a page is.
   const late = lateIn(openedIn(r, TAB, '', NOW), FRESH, NOW + LATE_MS);
   assert.deepEqual([late.r.late, late.k.shut], [1, {}]);
+});
+
+test('the list just opened for a sale gives the addresses that are missing: no other opens beside it', () => {
+  const r = { ...NOT_READING, unread: unread([], 3) };
+  const page = { purpose: 'list', house: 'aq', lane: null } as const;
+  const visits = visited(visited(visitsOf(null, NOW), { ...page, sale: 'aq-20270114' }, NOW - 10 * SEC), { ...page, sale: 'aq-20270115' }, NOW - HOUR);
+  const until = listUntil(visits, NOW);
+  assert.equal(until, NOW + 80 * SEC);
+  assert.deepEqual([stepOf(r, FRESH, NOW, until), stepOf(r, FRESH, until, until)], [{ wait: until }, { open: AQ_CARS, id: '' }], 'it gave none');
+  assert.deepEqual(stepOf({ ...r, unread: unread([1], 3) }, FRESH, NOW, until), opens(1), 'the pages already known do not wait for it');
+  // The server has its cars: what is left is asked for at once. It is not the list opened here, which may still open.
+  const list: Said = { tab: 8, url: AQ_CARS, cars: [{ url: pageOf(1), damage: null }], out: false };
+  const heard = heardIn(r, FRESH, list, NOW + SEC);
+  assert.deepEqual([stepOf(heard.r, heard.k, NOW + SEC, until), heard.k], ['ask', FRESH]);
+  // Nothing was missing, nothing is known yet, the server did not take it, or it is the page of a car.
+  for (const [was, its] of [[going([1]), list], [NOT_READING, list], [r, { ...list, out: true }], [r, { ...said(1), tab: 8 }]] as const) assert.equal(heardIn(was, FRESH, its, NOW + SEC).r, was);
+  // None was opened; or the computer's clock was put back since.
+  for (const never of [listUntil(visitsOf(null, NOW), NOW), listUntil(visits, NOW - 2 * HOUR)]) assert.deepEqual(stepOf(r, FRESH, NOW, never), { open: AQ_CARS, id: '' });
 });
 
 test('the cars of a list whose sale nobody can tell are not on the site: the page of one of them comes first, which tells it for them all', () => {

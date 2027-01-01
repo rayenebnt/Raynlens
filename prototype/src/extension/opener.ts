@@ -43,6 +43,8 @@ const keep = (opened: Opened) => chrome.storage.session.set({ [OPENED_KEY]: open
 /** One thing at a time: a look, what a page says and a tab closed each read what was opened, then write it. */
 let last: Promise<void> = Promise.resolve();
 const inTurn = (f: () => Promise<void>): Promise<void> => (last = last.then(f).catch(() => {}));
+/** What it is now doing is done: the pages it opens are known (carpager.ts). */
+export const settled = (): Promise<void> => last;
 
 // ---------------------------------------------------------------- the pages, where they are
 

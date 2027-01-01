@@ -8,8 +8,8 @@ import { aqPageOf, isAqList } from './aq';
 import { countOf, heardIn, keptOf, keptOpen, lateIn, NOT_READING, openedIn, restFor, restOf, resumed, stepOf, type Kept, type Reading, type Said, type Unread } from './carpages';
 import { devHeaders } from './dev';
 import { AUTO_KEY, DEV_KEY, HALLS_OFF_KEY, PAGES_KEY, readDev, READING_KEY, VISITS_KEY } from './keep';
-import { answerIn, autoNow, isFront, isNo, openPage } from './opener';
-import { visitsOf } from './opening';
+import { answerIn, autoNow, isFront, isNo, openPage, settled } from './opener';
+import { listUntil, visitsOf } from './opening';
 import { unreadIn } from './unread';
 import { HOUSES_PARAM } from '../lib/lot';
 import { REPAIRS_PARAM } from '../lib/repair-ops';
@@ -22,6 +22,8 @@ const TRY_MS = 30_000;
 const ALARM_MS = 30_000;
 /** Its tab is gone: the browser says who closed it within this long. */
 const CLOSED_MS = 1_000;
+/** What opens for the sales is waited for this long at most. */
+const SETTLED_MS = 5_000;
 
 async function ask(): Promise<Unread | null> {
   try {
@@ -75,10 +77,14 @@ async function tabLeft({ r, k }: State): Promise<number | null> {
 /** The tab last found gone before the browser said so. */
 let missing: number | null = null;
 
+/** What opened by itself for the sales (opener.ts), which looks at the same moments as this does: once its look is over. */
+async function visits(): Promise<ReturnType<typeof visitsOf>> {
+  await Promise.race([settled(), new Promise((done) => setTimeout(done, SETTLED_MS))]);
+  return visitsOf((await chrome.storage.local.get(VISITS_KEY))[VISITS_KEY], Date.now());
+}
+
 /** Goes on from there, as far as it can now. */
 async function go(s: State): Promise<void> {
-  const local = await chrome.storage.local.get(VISITS_KEY);
-  const refused = visitsOf(local[VISITS_KEY], Date.now()).refused.aq;
   const left = await tabLeft(s);
   if (left !== null) s = { ...s, r: { ...s.r, tab: left, page: null } };
   const tab = await tabOf(s);
@@ -99,10 +105,12 @@ async function go(s: State): Promise<void> {
     await watch(next);
   };
   for (;;) {
+    // It may have changed while the server was asked.
+    const its = await visits();
     const now = Date.now();
-    const rest = restOf(s.k, refused, now);
+    const rest = restOf(s.k, its.refused.aq, now);
     if (rest) return over(rest.until);
-    const step = stepOf(s.r, s.k, now);
+    const step = stepOf(s.r, s.k, now, listUntil(its, now));
     if (step === 'late') {
       // No page opens after one that was turned down.
       s = tab && !tab.theirs && isNo(await answerIn(tab.id)) ? { r: { ...s.r, page: null }, k: restFor(s.k, 'refused', now) } : lateIn(s.r, s.k, now);
