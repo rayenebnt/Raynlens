@@ -141,6 +141,29 @@ test('the cars any reader has valued are answered, and kept from the team only',
   }
 });
 
+test('a list of Al Qaryah that does not say when its sale is: the server finds out; from the team, its cars join the site and its number leads to the room', async () => {
+  const s = await server({ devKey: TEAM });
+  const day = new Date(Date.now() + 28 * HOUR).toISOString().slice(0, 10);
+  const title = `Onsite & Online Auction (${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(day).getUTCDay()]})`;
+  const list = { room: 'a1b2'.repeat(6), title };
+  const cars = [900002, 900003].map((lot) => aqCar(lot, { damage: null, sale: null, run: lot - 900000, lane: 'a', list }));
+  const at = `${day}T13:15:00.000Z`;
+  const answered = async (headers?: Record<string, string>) => {
+    const [status, { lots }] = await s.call('estimate', { cars }, headers);
+    return [status, (lots as SnapshotLot[]).map((l) => [l.id, l.sale?.at, l.sale?.undated])];
+  };
+  const found = [200, [[900002, at, undefined], [900003, at, undefined]]];
+  try {
+    assert.deepEqual(await answered(), found);
+    assert.deepEqual([s.feed.snapshot().lots.length, s.halls.rooms()], [1, {}]);
+    assert.deepEqual(await answered({ 'X-Raynlens-Dev': TEAM }), found);
+    assert.deepEqual([s.feed.snapshot().lots.map((l) => l.id).sort(), s.halls.rooms()], [[900001, 900002, 900003], { [`aq-${day.replaceAll('-', '')}`]: list.room }]);
+    assert.doesNotMatch(JSON.stringify(s.feed.snapshot()), /a1b2a1b2|Onsite/);
+  } finally {
+    await s.close();
+  }
+});
+
 test("a car the site has is worth the same to any reader: their page is joined to what is known of it", async () => {
   const s = await server({ devKey: TEAM });
   const team = { 'X-Raynlens-Dev': TEAM };

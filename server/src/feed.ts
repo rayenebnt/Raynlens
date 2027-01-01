@@ -546,6 +546,12 @@ export function createFeed(
       });
     },
 
+    /** The cars of Al Qaryah a page shows, with their sale when it is a list that does not say when that is; and the number of its live room
+     *  (store.ts aqListed). */
+    dated(cars: AqCar[]): ReturnType<Store['aqListed']> {
+      return store.aqListed(cars, new Date(now()).toISOString());
+    },
+
     /** The sales the calendar of Al Qaryah announces, as the extension read it: kept, and told to every page when they changed. */
     announce(calendar: AqCalendar): void {
       if (store.keepAqDays(calendar, now())) emit({ type: 'reload' });

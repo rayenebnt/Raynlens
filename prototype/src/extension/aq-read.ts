@@ -6,7 +6,8 @@
 // of the sheet are found by their place, once two of them are what the page's own data say (the lot number and the body).
 
 import { laneIn } from '../lib/block';
-import { aqPageOf, aqPhotoOf, isAqPhoto, type AqPage } from './aq';
+import { aqPageOf, aqPhotoOf, isAqList, isAqPhoto, type AqPage } from './aq';
+import type { AqListed } from './aq-days';
 
 /** The sale a car goes to. */
 export interface AqSale {
@@ -38,8 +39,10 @@ export interface AqSeen {
   state: string[];
   start: number | null;
   prebid: number | null;
-  /** Null when the page does not say. The cards of the site's list give no date: the data it came with do (aq-days.ts saleListed). */
+  /** Null when the page does not say: the cards of the site's list give no date (aq-days.ts saleOfCards). */
   sale: AqSale | null;
+  /** The sale the list with its card shows, when the page does not say when that is: the server finds out. */
+  list?: AqListed;
   /** Its place in the run order, and the lane of the sale it goes to, "a": "20 (lane-a)". */
   run: number | null;
   lane: string | null;
@@ -51,7 +54,7 @@ export interface AqSeen {
   room?: true;
 }
 
-/** A car of a list: what its card says, its photo, and the way to its page (its card has no address, only a button). */
+/** A car of a list: what its card says, its photo, and the way to its page (the cards under a car have no address, only a button). */
 export interface AqCard {
   seen: AqSeen;
   photo: HTMLImageElement;
@@ -64,6 +67,8 @@ export interface AqRead {
   cards: AqCard[];
   /** The time left before that car's sale, as the page counts it, ms; null when it shows none. */
   left: number | null;
+  /** The sale whose cars the site's list shows, as it names it there; null when it does not, and on any other page. */
+  listed: AqListed | null;
 }
 
 const tidy = (e: Element | null | undefined) =>
@@ -293,6 +298,24 @@ function cardTurn(item: Element): Pick<AqSeen, 'run' | 'lane'> {
   return turnIn(/^seq[a-z]*\W*(?:no\b)?\W*(\d.*)$/i.exec(tidy(line))?.[1]);
 }
 
+/** The page of the car a card links to, as those of the site's list do; null when it links to none, or to several. */
+function pageIn(item: Element): string | null {
+  const pages = new Set([...item.querySelectorAll('a')].flatMap((a) => aqPageOf(a.href)?.url ?? []));
+  return pages.size === 1 ? [...pages][0] : null;
+}
+
+/** The sale a list shows, by its choice of sales: the one picked there, else the only one there is. The page has other choices, of a make, of a
+ *  fuel: this one gives each sale by its number, and calls them auctions. The title ends with the number of cars left, which falls all along. */
+function listedIn(doc: Document): AqListed | null {
+  for (const select of doc.querySelectorAll('select')) {
+    const sales = [...select.options].filter((o) => /^[0-9a-f]{24}$/.test(o.value));
+    if (!/auction|مزاد|مزايدة/i.test([select.getAttribute('placeholder'), ...(sales.length ? [...select.options] : []).map(tidy)].join(' '))) continue;
+    const sale = sales.find((o) => o.selected) ?? (sales.length === 1 ? sales[0] : undefined);
+    if (sale) return { room: sale.value, title: tidy(sale).replace(/\s*\(\d+\)$/, '').slice(0, 80) };
+  }
+  return null;
+}
+
 function cardOf(item: Element): AqCard | null {
   // Its lot number has a line of its own under the price, the first one; the next is a chassis number, left alone.
   const lines = [...item.querySelectorAll('ul.product-details > li')];
@@ -318,7 +341,7 @@ function cardOf(item: Element): AqCard | null {
       ...cardTurn(item),
       photos: 0,
       photo: photoIn([photo]),
-      url: null,
+      url: pageIn(item),
     },
     photo,
     open: [...item.querySelectorAll<HTMLElement>('.product-button a')].find((a) => DETAILS.test(tidy(a))) ?? null,
@@ -343,5 +366,5 @@ export function readAq(doc: Document, url: string, now = Date.now()): AqRead {
   }
   // Under a car, the site shows the others of its sale.
   if (car?.sale) for (const { seen } of cards.values()) seen.sale = { ...car.sale, own: false };
-  return { car, cards: [...cards.values()], left };
+  return { car, cards: [...cards.values()], left, listed: isAqList(url) ? listedIn(doc) : null };
 }

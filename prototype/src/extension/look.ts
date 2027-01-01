@@ -3,7 +3,7 @@
 // extension's script (content.ts) and the iPhone's (../phone/script.ts): one of each for a page.
 
 import { isAqList } from './aq';
-import { countOf, hourOf, pagesIn, photosIn, saleListed, type AqCount, type AqHour } from './aq-days';
+import { cameWith, countOf, hourOf, photosIn, saleOfCards, type AqCame, type AqCount, type AqHour } from './aq-days';
 import { readAq, type AqRead } from './aq-read';
 import { readCp, type CpRead } from './cp-read';
 import { plRef } from './pl';
@@ -21,16 +21,15 @@ export interface AqLook extends AqRead {
 
 /**
  * Al Qaryah's: the car of the page and its cards. The page of a car counts the time left before its sale, and may run late: the hour is the
- * one it began with (aq-days.ts countOf). The cards of a list do not say their sale: the data say it of those it came with, that is, until
- * another sale may have been `picked` there. Those data also name the photos of cars whose card shows none yet: they are given to those the
- * Raynlens site `lacks` a photo of, which only the team is told; and to the `team`, the address of each card's own page.
+ * one it began with (aq-days.ts countOf). The cards of a list do not say their sale: it is worked out from the data the page came with and from
+ * the sale it shows (saleOfCards). Those data may be days old: since when they are sure of its hour is not known. They also name the photos of
+ * cars whose card shows none yet: they are given to those the Raynlens site `lacks` a photo of, which only the team is told.
  */
-export function aqLooks(picked: () => boolean, lacks: (lot: number) => boolean, team: () => boolean): () => AqLook {
-  /** The sale the cars of the site's list go to, as it came in (aq-days.ts saleListed); undefined before it is looked for. */
-  let listed: ReturnType<typeof saleListed> | undefined;
+export function aqLooks(lacks: (lot: number) => boolean): () => AqLook {
+  /** What the site's list came with (aq-days.ts cameWith); undefined before it is looked for. */
+  let came: AqCame | undefined;
   /** The photos of its cars, likewise (photosIn), and the cars that got theirs from there: they keep it. */
   let named: ReturnType<typeof photosIn> | undefined;
-  let pages: ReturnType<typeof pagesIn> | undefined;
   const given = new Set<number>();
   const bare = new Set<number>();
   /** The count of the page of a car, and the hour of its sale as last said here. */
@@ -42,15 +41,15 @@ export function aqLooks(picked: () => boolean, lacks: (lot: number) => boolean, 
     const near = (looked ? now - looked : performance.now()) <= NEAR_MS;
     looked = now;
     const aq = readAq(document, location.href, now);
-    const { car, cards, left } = aq;
+    const { car, cards, left, listed } = aq;
     const all = [...(car ? [car] : []), ...cards.map((c) => c.seen)];
-    if (cards.length && isAqList(location.href) && !picked()) {
-      listed ??= saleListed(aqData());
-      for (const seen of all) seen.sale ??= listed && { ...listed, own: false, read: Math.round(performance.timeOrigin) };
-    }
-    if (cards.length && isAqList(location.href) && team()) {
-      pages ??= pagesIn(aqData());
-      for (const { seen } of cards) seen.url ??= pages.get(seen.lot) ?? null;
+    if (cards.length && isAqList(location.href)) {
+      came ??= cameWith(aqData());
+      const { sale, list } = saleOfCards(came, cards.map((c) => c.seen.lot), listed, Date.now());
+      for (const { seen } of cards) {
+        if (sale) seen.sale = { ...sale, own: false };
+        if (list) seen.list = list;
+      }
     }
     if (!car) count = null;
     else if (car.sale && left !== null) {

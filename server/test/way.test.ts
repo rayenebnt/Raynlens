@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { aqCarOf, aqPhotoIn, aqRoomsOf } from '../../collector/src/alqaryah.ts';
-import { countOf, hourOf, pagesIn, photosIn, roomsIn, saleListed, type AqCount } from '../../prototype/src/extension/aq-days.ts';
+import { cameWith, countOf, hourOf, isOver, photosIn, roomsIn, saleOfCards, type AqCount, type AqListed } from '../../prototype/src/extension/aq-days.ts';
 import { AQ_AUCTIONS, aqPageOf, aqRoom, aqRoomOf, isAqRoom } from '../../prototype/src/extension/aq.ts';
 import { CP_JOIN, isCpJoin } from '../../prototype/src/extension/cp.ts';
 import { endTeller } from '../../prototype/src/extension/hall.ts';
@@ -15,7 +15,10 @@ import { allRooms, everyOf, isShut, onHalls, takeHalls } from '../../prototype/s
 
 const ROOM = 'a1b2'.repeat(6);
 const OTHER = 'c3d4'.repeat(6);
+const THIRD = 'e5f6'.repeat(6);
 const NOW = Date.parse('2027-01-14T10:00:00.000Z');
+const HOUR = 3_600_000;
+const MIN = 60_000;
 
 test('the button leads into the room itself, on the lane asked for; to the sales of Al Qaryah while its number is not known', () => {
   assert.equal(wayTo('mh', null, null), MH_ROOM);
@@ -101,28 +104,55 @@ test('the live room of a sale is found however its title is typed and its data a
   assert.deepEqual(roomsIn(listed([sale(ROOM, first.day), turned])), [first, next]);
   assert.deepEqual(roomsIn(listed([sale(ROOM, first.day), sale(OTHER, next.day)]).replace(`"selectedAuctionId":"${OTHER}",`, '')), [first, next]);
   // Two for one day: the one whose cars are listed, else the one called an auction, else both, of which the server keeps none.
-  const third = 'e5f6'.repeat(6);
   assert.deepEqual(roomsIn(listed([sale(ROOM, next.day), sale(OTHER, next.day, { title: 'Friday' })])), [next]);
-  assert.deepEqual(roomsIn(listed([sale(ROOM, first.day, { title: 'Spare parts' }), sale(third, first.day), sale(OTHER, next.day)])), [{ day: first.day, room: third }, next]);
-  const both = roomsIn(listed([sale(ROOM, first.day), sale(third, first.day)]));
+  assert.deepEqual(roomsIn(listed([sale(ROOM, first.day, { title: 'Spare parts' }), sale(THIRD, first.day), sale(OTHER, next.day)])), [{ day: first.day, room: THIRD }, next]);
+  const both = roomsIn(listed([sale(ROOM, first.day), sale(THIRD, first.day)]));
   assert.deepEqual([both.length, aqRoomsOf({ rooms: both }, NOW)], [2, []]);
 });
 
-test('the cars of a list of Al Qaryah go to the sale its data name: its day, its hour in the Emirates and its yard', () => {
+test('the cars a list of Al Qaryah came with go to the sale its data name: its day, its hour in the Emirates and its yard', () => {
   const one = (over: object = {}) => sale(OTHER, '2027-01-14', { auctionTime: '2027-01-14 17:15', branchName: 'ACA - Ind 2 ', ...over });
   const first = sale(ROOM, '2027-01-13', { auctionTime: '2027-01-13 17:15', branchName: 'ACA - Al Sajaa ' });
-  const car = { _id: 'e5f6'.repeat(6), title: 'Another Auction', auctionDate: '2027-01-16T17:15:00.000Z', branchName: 'ACA - Al Sajaa' };
+  const car = { _id: THIRD, lotNo: 900001, title: 'Another Auction', auctionDate: '2027-01-16T17:15:00.000Z', branchName: 'ACA - Al Sajaa' };
   const said = { at: '2027-01-14T13:15:00.000Z', place: 'ACA - Ind 2' };
-  assert.deepEqual(saleListed(listed([first, one()], [car])), said);
-  assert.deepEqual(saleListed(listed([one({ auctionTime: null }), first])), said, 'its day gives the hour too');
-  assert.deepEqual(saleListed(listed([one({ auctionDate: '2027-01-14T09:00:00.000Z' })])), said, 'its own hour comes first');
-  assert.deepEqual(saleListed(listed([one({ branchName: 'Somewhere else' })])), { ...said, place: null });
+  const saleIn = (data: string) => saleOfCards(cameWith(data), [900001], null, NOW);
+  const its = (...sales: object[]) => saleIn(listed(sales, [car]));
+  assert.deepEqual(its(first, one()), { sale: said, list: null });
+  assert.deepEqual(its(one({ auctionTime: null }), first).sale, said, 'its day gives the hour too');
+  assert.deepEqual(its(one({ auctionDate: '2027-01-14T09:00:00.000Z' })).sale, said, 'its own hour comes first');
+  assert.deepEqual(its(one({ branchName: 'Somewhere else' })).sale, { ...said, place: null });
   // Its hour is not filled yet, its day is written another way, it is not among the sales, or these are not the data of a list: not said.
   for (const data of [
-    listed([one({ auctionTime: '2027-01-14 00:00', auctionDate: '2027-01-14T00:00:00.000Z' })]), listed([one({ auctionDate: '14/01/2027' })]), listed([one({ auctionDate: null, auctionTime: null })]),
-    listed([first], [car]), listed([]), '', '{}', JSON.stringify({ auctionsList: [one()], selectedAuctionId: OTHER }), listed([one()]).replace('"lane-b"', '"lane-b'),
+    ...[{ auctionTime: '2027-01-14 00:00', auctionDate: '2027-01-14T00:00:00.000Z' }, { auctionDate: '14/01/2027' }, { auctionDate: null, auctionTime: null }].map((over) => listed([one(over)], [car])),
+    listed([first], [car]), listed([], [car]), '', '{}', JSON.stringify({ auctionsList: [one()], selectedAuctionId: OTHER }), listed([one()], [car]).replace('"lane-b"', '"lane-b'),
   ])
-    assert.equal(saleListed(data), null, data.slice(0, 200));
+    assert.deepEqual(saleIn(data), { sale: null, list: null }, data.slice(0, 200));
+});
+
+test('a list of Al Qaryah may come with the cars of a sale long over: those shown are of that sale when they are its own, else of the one it shows', () => {
+  const [OLD, NOW_ON] = [OTHER, ROOM];
+  const car = (lotNo: number) => ({ _id: THIRD, lotNo, vin: 'SECRET-VIN', carDescription: '"lotNo":900009' });
+  const shown = (room: string): AqListed => ({ room, title: 'Onsite & Online Auction (Thursday)' });
+  const old = cameWith(listed([sale(OLD, '2027-01-12')], [car(900001), car(900002)]));
+  const was = { at: '2027-01-12T13:15:00.000Z', place: null };
+  assert.deepEqual([[...old.sales], old.listed, [...old.lots]], [[[OLD, was]], OLD, [900001, 900002]]);
+  const of = (cards: number[], list: AqListed | null, came = old) => saleOfCards(came, cards, list, NOW);
+  // The page first draws what it came with.
+  assert.deepEqual(of([900001, 900002], null), { sale: was, list: null });
+  assert.deepEqual(of([900002], shown(OLD)), { sale: was, list: null });
+  // Then the site puts the sale of now in its choice, and its cars: these data know nothing of them.
+  assert.deepEqual(of([900001, 900002], shown(NOW_ON)), { sale: null, list: null }, 'the page is changing');
+  assert.deepEqual(of([900003, 900004], shown(NOW_ON)), { sale: null, list: shown(NOW_ON) });
+  assert.deepEqual(of([900001, 900003], shown(NOW_ON)), { sale: null, list: shown(NOW_ON) }, 'one of them was there before');
+  assert.deepEqual(of([900003], null), { sale: null, list: null }, 'nothing tells');
+  assert.deepEqual(of([900003, 900004], shown(OLD)), { sale: null, list: null }, 'its cars first, its choice of sales later: they are not of that one');
+  // Data of these days name the sale picked. One whose day they do not give is left to the server.
+  const on = { at: '2027-01-14T13:15:00.000Z', place: null };
+  const fresh = (day: string | null) => cameWith(listed([sale(ROOM, '2027-01-14', day === null ? { auctionDate: null } : { auctionDate: day }), sale(OTHER, '2027-01-15')], [car(900001)]));
+  assert.deepEqual(of([900003], shown(ROOM), fresh('2027-01-14T17:15:00.000Z')), { sale: on, list: null });
+  assert.deepEqual(of([900003], shown(ROOM), fresh(null)), { sale: null, list: shown(ROOM) });
+  assert.deepEqual(of([900003], shown(ROOM), fresh('2027-01-13T17:15:00.000Z')), { sale: null, list: null }, 'it is over');
+  assert.deepEqual([isOver(on, NOW), isOver(on, Date.parse(on.at) + 12 * HOUR - 1), isOver(on, Date.parse(on.at) + 12 * HOUR)], [false, false, true]);
 });
 
 test('the data of a list of Al Qaryah name the photo of each of its cars, as the server takes them, and nothing else of them is read', () => {
@@ -153,34 +183,20 @@ test('the data of a list of Al Qaryah name the photo of each of its cars, as the
   assert.deepEqual([...photosIn(two.slice(0, two.indexOf('900002') + 9)).keys()], [900001]);
 });
 
-test("the data of a list of Al Qaryah give the address of each car's own page, as the site writes it, out of its make, model, year and number", () => {
+test("the address of a car's own page, as the cards of a list link to it, is kept as it is, whatever its name holds", () => {
   const at = 'https://alqaryahauction.com/vehicle-details';
-  const car = (lotNo: unknown, over: object = {}) => ({
-    _id: ROOM, lotNo, vin: 'SECRET-VIN', year: '2020', make: 'EXAMPLE', model: 'CAR', startCode: { _id: OTHER, name: 'A } "B" ] {' }, carDescription: '\\"model\\":"x"', ...over,
-  });
-  const pagesOf = (...cars: object[]) => [...pagesIn(listed([sale(OTHER, '2027-01-14')], cars))];
-  const two = [car(900001), car(900002, { _id: OTHER, year: 2018, make: 'Made Up', model: ' F 150+ - X/Y ' })];
-  const pages = [[900001, `${at}/example/car/2020-${ROOM}`], [900002, `${at}/made-up/f-150%2B---x%2Fy/2018-${OTHER}`]];
-  assert.deepEqual(pagesOf(...two), pages);
-  // The server keeps them as they are, and the extension knows them as the pages of those cars.
-  const sent = aqCarOf({ lot: 900002, name: '2018 MADE UP F 150', url: pages[1]![1] }, NOW);
-  assert.deepEqual([sent?.url, aqPageOf(sent?.url)?.id, aqPageOf(sent?.url)?.year], [pages[1]![1], OTHER, 2018]);
-  // Its letters and signs may be written as codes, and a name may hold any.
-  const coded = listed([sale(OTHER, '2027-01-14')], two).replaceAll('/', '\\u002F').replaceAll('+', '\\u002B');
-  assert.deepEqual([...pagesIn(coded)], pages);
-  assert.deepEqual(pagesOf(car(900003, { make: 'Citroën', model: "CEE'D" })), [[900003, `${at}/citro%C3%ABn/cee%27d/2020-${ROOM}`]]);
-  // Without one of them, or when another number comes first, no address rather than a wrong one; the neighbour keeps its own.
-  const whole = pages[0];
-  for (const over of [{ _id: undefined }, { _id: 'a1b2' }, { _id: 5 }, { year: undefined }, { year: '20' }, { year: '1820' }, { make: undefined }, { make: '' }, { make: null }, { model: undefined }, { model: '  ' }])
-    assert.deepEqual(pagesOf(car(900004, over), car(900001)), [whole], JSON.stringify(over));
-  const { _id, ...rest } = car(900004);
-  assert.deepEqual(pagesOf({ ...rest, _id }, car('x'), car(900001)), [whole]);
-  for (const none of ['', '{}', JSON.stringify(two)]) assert.equal(pagesIn(none).size, 0);
-  assert.ok(!JSON.stringify(pagesOf(...two)).includes('SECRET'));
+  for (const [href, url] of [
+    [`${at}/example/car/2020-${ROOM}`, `${at}/example/car/2020-${ROOM}`],
+    [`${at}/made-up/f-150%2B---x%2Fy/2018-${ROOM}?from=list#top`, `${at}/made-up/f-150%2B---x%2Fy/2018-${ROOM}`],
+    [`${at}/citroën/cee'd/2020-${ROOM}`, `${at}/citro%C3%ABn/cee%27d/2020-${ROOM}`],
+  ]) {
+    const page = aqPageOf(new URL(href!).href);
+    assert.deepEqual([page?.url, page?.id], [url, ROOM]);
+    const kept = aqCarOf({ lot: 900002, name: '2018 EXAMPLE Car', url }, NOW)?.url;
+    assert.deepEqual([kept, aqPageOf(kept)?.url], [url, url]);
+  }
 });
 
-const HOUR = 3_600_000;
-const MIN = 60_000;
 /** When the sale of a car starts, as its page counts down to it. */
 const AT = '2027-01-14T13:15:00.000Z';
 /** What the page of a car says at `looked`, its count being `late` by so much. */

@@ -4,7 +4,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqPhotoIn, aqPhotoOdd, aqRoomsOf, aqSeenAgain, aqStartOf, type AqCar } from '../src/alqaryah.ts';
+import {
+  AQ_LIST, AQ_MAX_CARS, AQ_NAME, aqCalendarOf, aqCarOf, aqCarsOf, aqDayOf, aqPhotoIn, aqPhotoOdd, aqRoomsOf, aqSeenAgain, aqStartOf, type AqCar, type AqDay,
+} from '../src/alqaryah.ts';
 import { indexListings } from '../src/compare.ts';
 import { TYPICAL_MIN, typicalRepairs, type RepairSample } from '../src/repairs.ts';
 import type { ResaleListing } from '../src/resale.ts';
@@ -396,6 +398,95 @@ test("a list's date is believed until the cars' own pages say otherwise", () => 
   assert.equal(count(), 8, 'one car moved to another sale says nothing of the others');
   store.keepAqCars([car({ lot: 3, sale: at(SAT) })], T);
   assert.deepEqual(aqShownLots(store, index, book, NOW).map((x) => x.car.lot), [1, 2, 3], 'the lists mix the sales: only the pages are believed');
+  store.close();
+});
+
+test('a list, or the page of another car, may come with a sale long over: it says nothing of the sale of a car', () => {
+  const HOUR = 3_600_000;
+  const START = Date.parse(WED);
+  const by = (own: boolean, now: number) => aqCarOf(sent({ sale: at(WED, own) }), now)!.sale?.at;
+  assert.deepEqual([by(false, START + 12 * HOUR - 1), by(false, START + 12 * HOUR)], [WED, undefined], 'its sale may still be on that night');
+  assert.deepEqual([by(true, START + 48 * HOUR - 1), by(true, START + 48 * HOUR)], [WED, undefined], 'its own page tells where it was for two days');
+  // Dated by lists alone, a car goes from one sale to another as they say, but from no sale to come to one that has begun.
+  const store = openStore(':memory:');
+  const list = (sale: object) => store.keepAqCars([card({ sale })], new Date(START - HOUR).toISOString())[0]!.sale;
+  assert.deepEqual([list(at(WED, false)), list(at(SAT, false)), list(at(WED, false))], [at(WED, false), at(SAT, false), at(WED, false)], 'both are to come');
+  const evening = new Date(START + HOUR).toISOString();
+  const again = (sale: object) => store.keepAqCars([card({ sale })], evening)[0]!.sale;
+  assert.deepEqual([again(at(SAT, false)), again(at(WED, false))], [at(SAT, false), at(SAT, false)], 'one has begun');
+  // Nor does a list take it back from the sale its own page gave, once that one has begun.
+  const late = new Date(Date.parse(SAT) + HOUR).toISOString();
+  const passed = (own: boolean, sale: string) => store.keepAqCars([car({ lot: 77, sale: at(sale, own) })], late)[0]!.sale;
+  const SUN = '2026-12-27T13:15:00.000Z';
+  assert.deepEqual([passed(true, SAT), passed(false, WED), passed(false, SUN)], [at(SAT), at(SAT), at(SUN, false)], 'only to a later one');
+  // A list that does not say the yard leaves the one known of that sale, and of no other.
+  const bare = (sale: string) => ({ at: sale, place: null, own: false });
+  assert.deepEqual([again(bare(SAT)), again(bare('2026-12-27T13:15:00.000Z'))], [at(SAT, false), bare('2026-12-27T13:15:00.000Z')]);
+  store.close();
+});
+
+const [ONE, TWO] = ['a1b2'.repeat(6), 'c3d4'.repeat(6)];
+test('the day of the sale a list shows without its date: by the pages of its cars, else by its number, else by the day of the week in its title', () => {
+  // Friday 15 January 2027, two in the afternoon in the Emirates.
+  const FRI = Date.parse('2027-01-15T10:00:00.000Z');
+  const day = (title: string | null, { own = [], rooms = [], days = [], now = FRI }: { own?: string[]; rooms?: [string, string][]; days?: string[]; now?: number } = {}) =>
+    aqDayOf({ room: ONE, title }, { own, rooms: new Map(rooms), days: days.map((d): AqDay => ({ day: d, place: null, time: null })) }, now)?.slice(8) ?? null;
+  const titled = (word: string) => day(`Onsite & Online Auction (${word})`);
+  assert.deepEqual(['Friday', 'saturday', 'SUNDAY', 'Monday', 'Tuesday', 'Wednesday', 'Thursday'].map(titled), ['15', '16', '17', '18', null, null, null], 'of the days to come, not of a week ahead');
+  // As a hand types them, in either language; not one that may be another.
+  assert.deepEqual(['Firday', 'Saterday', 'Sundday', 'الجمعة', 'الأحد', 'الاحد', 'الإثنين'].map(titled), ['15', '16', '17', '15', '17', '17', '18']);
+  assert.deepEqual(['Wensday', 'Wendesday', 'Thursay', 'Thusday', 'Tusday', 'Thuesday', 'Tursday'].map((word) => day(word, { now: FRI + 4 * 86_400_000 })), ['20', '20', null, '21', '19', null, null]);
+  for (const none of [null, '', 'Online Auction', 'Friday & Saturday', 'Sanday', 'Suturday', 'Holiday', 'Someday']) assert.equal(day(none), null, String(none));
+  // That evening it is still today's; its sale may go on after midnight, and is over in the morning.
+  const at = (time: string) => day('Friday', { now: Date.parse(`2027-01-${time}:00.000Z`) });
+  assert.deepEqual([at('15T19:00'), at('15T21:00'), at('16T07:59'), at('16T08:00')], ['15', '15', '15', null]);
+  // Its calendar has no sale that day, and goes further: the title is wrong. One that stops before says nothing of it.
+  assert.deepEqual([day('Saturday', { days: ['2027-01-17'] }), day('Saturday', { days: ['2027-01-16', '2027-01-17'] }), day('Saturday', { days: ['2027-01-15'] })], [null, '16', '16']);
+  // The sale of that number is known, whatever its title says; not once it is over, nor another number.
+  assert.deepEqual([day('Saturday', { rooms: [['2027-01-15', TWO], ['2027-01-17', ONE]] }), day('Saturday', { rooms: [['2027-01-14', ONE], ['2027-01-17', TWO]] }), day(null, { rooms: [['2027-01-15', ONE]] })], ['17', '16', '15']);
+  // Before anything else, what the pages of more than half of its cars say; a few of them at least.
+  const own = (...of: [string, number][]) => of.flatMap(([d, n]) => Array<string>(n).fill(`2027-01-${d}`));
+  const rooms: [string, string][] = [['2027-01-17', ONE]];
+  assert.deepEqual([day('Saturday', { rooms, own: own(['18', 3]) }), day('Saturday', { rooms, own: own(['18', 2]) })], ['18', '17']);
+  assert.deepEqual([day('Saturday', { rooms, own: own(['16', 2], ['18', 3]) }), day('Saturday', { rooms, own: own(['16', 3], ['18', 3]) })], ['18', '17']);
+});
+
+test('the cars of a list that does not say when its sale is go to the one found out; nothing of that list is kept', () => {
+  const store = openStore(':memory:');
+  const now = Date.parse('2027-01-15T10:00:00.000Z');
+  const T = new Date(now).toISOString();
+  const list = { room: ONE, title: 'Onsite & Online Auction (Saturday)' };
+  const listed = (lot: number, over: Record<string, unknown> = {}) => aqCarOf(sent({ lot, sale: null, damage: null, list, ...over }), now)!;
+  const [d15, d16, d17] = ['15', '16', '17'].map((d) => `2027-01-${d}T13:15:00.000Z`);
+  const on = (sale: string | undefined, place: string | null = null) => ({ at: sale, place, own: false });
+  // The words of the list are checked as the others are.
+  assert.deepEqual([listed(1).list, listed(1, { list: { ...list, title: 'Call 050 123 4567' } }).list, listed(1, { sale: at(d16!) }).list], [list, { room: ONE, title: null }, list]);
+  for (const odd of [null, 'x', {}, { room: 'A1B2', title: 'Friday' }, { room: `${ONE}0` }, { title: 'Friday' }]) assert.ok(!('list' in listed(1, { list: odd })), JSON.stringify(odd));
+
+  const first = store.aqListed([listed(1), listed(2), car({ lot: 3, sale: null })], T);
+  assert.deepEqual([first.cars.map((c) => c.sale), first.room], [[on(d16), on(d16), null], { day: '2027-01-16', room: ONE }], 'the third was not in that list');
+  assert.ok(first.cars.every((c) => !('list' in c)));
+  // With the yard and the hour its calendar announces that day.
+  store.keepAqDays(calendar([{ day: '2027-01-16', place: SAJAA, time: '18:00' }, { day: '2027-01-17', place: IND2 }])!, T);
+  const known = store.aqListed([listed(1), listed(2)], T).cars;
+  assert.deepEqual(known.map((c) => c.sale), Array(2).fill(on('2027-01-16T14:00:00.000Z', SAJAA)));
+  store.keepAqCars(known, T);
+  // The pages of three of its cars say another day: the whole list goes there. What is known of their sale stays when nothing tells.
+  for (const lot of [5, 6, 7]) store.keepAqCars([aqCarOf(sent({ lot, sale: at(d17!) }), now)!], T);
+  const moved = store.aqListed([1, 5, 6, 7].map((lot) => listed(lot)), T);
+  assert.deepEqual([moved.cars.map((c) => c.sale), moved.room], [Array(4).fill(on(d17, IND2)), { day: '2027-01-17', room: ONE }]);
+  // Not the pages of a sale that has begun, since when its cars may be in another; nor what lists alone have said of their sale.
+  for (const lot of [11, 12, 13]) store.keepAqCars([aqCarOf(sent({ lot, sale: at('2027-01-14T13:15:00.000Z') }), now)!], T);
+  for (const lot of [14, 15, 16]) store.keepAqCars([aqCarOf(sent({ lot, sale: at(d17!, false) }), now)!], T);
+  for (const lots of [[11, 12, 13], [14, 15, 16]])
+    assert.deepEqual(store.aqListed(lots.map((lot) => listed(lot)), T).cars.map((c) => c.sale), Array(3).fill(on('2027-01-16T14:00:00.000Z', SAJAA)), String(lots));
+  const untold = { ...list, title: 'Online Auction' };
+  const none = store.aqListed([listed(8, { list: untold }), listed(9, { list: untold, sale: at(d15!) })], T);
+  assert.deepEqual([none.cars.map((c) => c.sale), none.room], [[null, at(d15!)], null]);
+  // The number of a sale that a page gave with its day (../../server/src/halls.ts) tells it too; not once that sale is over.
+  store.saveHallRoom('aq', 20270115, TWO);
+  const by = (when: string) => store.aqListed([listed(8, { list: { room: TWO, title: null } })], when);
+  assert.deepEqual([by('2027-01-16T01:14:59.000Z').cars[0]!.sale, by('2027-01-16T01:15:00.000Z')], [on(d15), { cars: [listed(8)].map(({ list: _, ...c }) => c), room: null }]);
   store.close();
 });
 

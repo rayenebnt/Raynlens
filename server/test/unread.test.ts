@@ -54,5 +54,5 @@ test('they are told from the cars as the Raynlens server gives them to its site'
   assert.deepEqual(unreadIn(JSON.parse(JSON.stringify(given(lots))), now), { pages: [pageOf(2), pageOf(3)], lost: 1, at: now });
   assert.deepEqual(unreadIn(given([]), now), { pages: [], lost: 0, at: now });
   // What is not that: an error, or the cars as the extension reads them elsewhere.
-  for (const other of [null, undefined, 'x', {}, { error: 'key' }, { lots }, { lots: { n: 2 } }, { lots: { n: 2, of: { house: 5 } } }]) assert.equal(unreadIn(other, now), null, JSON.stringify(other)?.slice(0, 60));
+  for (const other of [null, undefined, 'x', {}, { error: 'key' }, { lots }, { lots: { n: 2 } }, { lots: { of: {} } }, { lots: { n: 2, of: { house: 5 } } }]) assert.equal(unreadIn(other, now), null, JSON.stringify(other)?.slice(0, 60));
 });

@@ -1512,9 +1512,15 @@ export function createHalls({
 
   const pauseSaid = ({ pause: p }: At): HallNow['pause'] => p && { prayer: p.prayer, until: p.until === null ? null : new Date(p.until).toISOString() };
 
-  /** The number of a sale's room, as a page has just said it: kept. True when it is news. */
+  /** The number of a sale's room, as a page has just said it: kept. True when it is news. At Al Qaryah, a room is that of one sale: of the last one
+   *  it was said of. */
   function keepRoom(house: HallHouse, sale: number, room: string): boolean {
     if (rooms[house].get(sale) === room) return false;
+    for (const [other, its] of house === 'aq' ? [...rooms.aq] : []) {
+      if (its !== room) continue;
+      rooms.aq.delete(other);
+      store.saveHallRoom('aq', other, null);
+    }
     rooms[house].set(sale, room);
     store.saveHallRoom(house, sale, room);
     return true;

@@ -20,7 +20,8 @@
 // the team, those of the whole sale are brought into view, then sent too (addPhotos). Its live room is read as Marhaba's is
 // (aq-room.ts), and its car on the block goes to the server the same way; so do the sales its calendar announces
 // (aq-calendar.ts), and the number of the live room of each sale its lists are of, for the way straight there (aq-days.ts): both
-// are the team's. A list says as well which sale its cars go to, as long as nobody has clicked in it (saleListed). PLC Auction's
+// are the team's. A list says as well which sale its cars go to, by what it came with or by its choice of sales (saleOfCards), and the
+// address of each one's page. PLC Auction's
 // cars go the same way: those in the Emirates only (pl-read.ts), and from the team a small copy of the photo of those the Raynlens
 // site has none of (photos.ts); its pages of cars elsewhere are left as they are. So do Copart's (cp-read.ts), its lists giving a
 // small photo of each car, and the car's own page a larger one. Its live sales stand in a frame of its page, which another script
@@ -487,15 +488,11 @@ const readGcCards = (current: string | null): CardRead[] => cardsBy(GC_LINK, gcK
 // Al Qaryah
 
 /** What its page shows, as last looked at (aq-read.ts). */
-let aq: AqLook = { car: null, cards: [], left: null, bare: new Set() };
+let aq: AqLook = { car: null, cards: [], left: null, listed: null, bare: new Set() };
 /** In its live room, what the page says of the car on each block (aq-room.ts). */
 let onBlock: AqSeen[] = [];
-// Another sale can be picked in the page, with a click. The photos the Raynlens site has are told to the team alone.
-const looksAq = aqLooks(
-  () => navigator.userActivation.hasBeenActive,
-  (lot) => !!lite?.pics && !lite.pics.includes(aqKey(lot)),
-  () => team,
-);
+// The photos the Raynlens site has are told to the team alone.
+const looksAq = aqLooks((lot) => !!lite?.pics && !lite.pics.includes(aqKey(lot)));
 
 /** Looks at an Al Qaryah page: its car and its cards. */
 function lookAq() {

@@ -154,19 +154,70 @@ test('when only pages without a known address are left, the list of the cars ope
   assert.deepEqual(stepOf(r, FRESH, NOW), { open: AQ_CARS, id: '' });
   let s = { r: openedIn(r, TAB, '', NOW), k: keptOpen(FRESH, AQ_CARS, '', NOW) };
   assert.deepEqual(countOf(s.r, s.k, NOW), { read: 0, left: 0 });
-  s = heardIn(s.r, s.k, { tab: TAB, url: AQ_CARS, cars: [{ url: pageOf(1), damage: null }], out: false }, NOW + 8 * SEC);
-  assert.deepEqual(stepOf(s.r, s.k, NOW + 12 * SEC), { wait: NOW + 13 * SEC }, 'its photos follow');
-  assert.equal(stepOf(s.r, s.k, NOW + 13 * SEC), 'ask', 'the server knows the addresses now');
+  const list = (over: Partial<Said> = {}): Said => ({ tab: TAB, url: AQ_CARS, cars: [{ url: pageOf(1), damage: null }], out: false, ...over });
+  s = heardIn(s.r, s.k, list(), NOW + 8 * SEC);
+  assert.deepEqual(stepOf(s.r, s.k, NOW + 17 * SEC), { wait: NOW + 18 * SEC });
+  // It had the cars of an old sale at first, and its photos come last: it is waited for again each time it says more, for a minute at most.
+  const more = heardIn(s.r, s.k, list(), NOW + 15 * SEC);
+  assert.deepEqual([stepOf(more.r, more.k, NOW + 18 * SEC), stepOf(more.r, more.k, NOW + 25 * SEC)], [{ wait: NOW + 25 * SEC }, 'ask']);
+  const on = heardIn(s.r, s.k, list(), NOW + 54 * SEC);
+  assert.deepEqual([stepOf(on.r, on.k, NOW + 54 * SEC), stepOf(on.r, on.k, NOW + 55 * SEC)], [{ wait: NOW + 55 * SEC }, 'ask']);
+  assert.equal(stepOf(s.r, s.k, NOW + 18 * SEC), 'ask', 'the server knows the addresses now');
   // What a car's page says there is not the list's.
   const listing = openedIn(r, TAB, '', NOW);
   assert.equal(heardIn(listing, FRESH, said(1), NOW + SEC).r, listing);
-  assert.deepEqual(stepOf({ ...s.r, unread: unread([1, 2], 1, NOW + 13 * SEC) }, s.k, NOW + 13 * SEC), opens(1));
+  assert.deepEqual(stepOf({ ...s.r, unread: unread([1, 2], 1, NOW + 18 * SEC) }, s.k, NOW + 18 * SEC), opens(1));
   // Some are still missing: in the list of another sale.
   const later = (ms: number) => stepOf({ ...NOT_READING, unread: unread([], 1, NOW + ms) }, keptOf(s.k, NOW + ms), NOW + ms);
   assert.deepEqual([later(6 * HOUR - 1), later(6 * HOUR)], [{ over: NOW + 6 * HOUR - 1 + 10 * MIN }, { open: AQ_CARS, id: '' }]);
   // It does not come: given up as a page is.
   const late = lateIn(openedIn(r, TAB, '', NOW), FRESH, NOW + LATE_MS);
   assert.deepEqual([late.r.late, late.k.shut], [1, {}]);
+});
+
+test('the cars of a list whose sale nobody can tell are not on the site: the page of one of them comes first, which tells it for them all', () => {
+  const undated = (n: number, over: object = {}) => ({ url: pageOf(n), damage: null, undated: true, ...over });
+  const list = (cars: Said['cars'], over: Partial<Said> = {}): Said => ({ tab: TAB, url: AQ_CARS, cars, out: false, ...over });
+  const r = { ...going([1], { unread: unread([1], 3) }), tab: TAB };
+  // The list speaks, here in the tab of the pages: first its old cars, whose sale is known.
+  let s = { r: openedIn(r, TAB, '', NOW), k: keptOpen(FRESH, AQ_CARS, '', NOW) };
+  s = heardIn(s.r, s.k, list([{ url: pageOf(50), damage: null }]), NOW + SEC);
+  assert.deepEqual(s.r.undated, []);
+  s = heardIn(s.r, s.k, list([undated(9, { undated: false }), undated(4, { url: null }), undated(5), undated(6), undated(7), undated(8)]), NOW + 2 * SEC);
+  assert.deepEqual(s.r.undated, [5, 6, 7].map(pageOf), 'a few of them');
+  assert.equal(stepOf(s.r, s.k, NOW + 12 * SEC), 'ask', 'their photos may have come with their addresses');
+  s = { ...s, r: { ...s.r, unread: unread([1], 0, NOW + 12 * SEC) } };
+  assert.deepEqual([stepOf(s.r, s.k, NOW + 12 * SEC), countOf(s.r, s.k, NOW + 12 * SEC).left], [opens(5), 4]);
+  // Its page is read: the server has those around it, and is asked at once what is left. No other page does that.
+  s = open(s, 5, NOW + 12 * SEC);
+  s = heardIn(s.r, s.k, said(5), NOW + 14 * SEC);
+  assert.equal(stepOf(s.r, s.k, NOW + 22 * SEC), 'ask');
+  s = { ...s, r: { ...s.r, unread: unread([8, 6, 7, 1], 0, NOW + 22 * SEC) } };
+  assert.deepEqual([stepOf(s.r, s.k, NOW + 22 * SEC), countOf(s.r, s.k, NOW + 22 * SEC)], [opens(6), { read: 1, left: 4 }]);
+  const other = heardIn(openedIn(s.r, TAB, idOf(8), NOW), s.k, said(8), NOW + SEC);
+  assert.equal(other.r.unread, s.r.unread);
+  // None of them said it: each is read once, and no more until a list says so again.
+  let k = s.k;
+  for (const n of [5, 6, 7]) k = heardIn(openedIn(s.r, TAB, idOf(n), NOW), k, said(n), NOW).k;
+  assert.deepEqual(stepOf({ ...s.r, page: null, unread: unread([], 0, NOW + MIN) }, k, NOW + MIN), { over: NOW + 11 * MIN });
+
+  // A list the reader opened says it too, before any tab is there or beside it; its last word is the right one.
+  const theirs = heardIn(NOT_READING, FRESH, list([undated(5)], { tab: 8 }), NOW);
+  assert.deepEqual([theirs.r, theirs.k], [{ ...NOT_READING, undated: [pageOf(5)], undatedAt: NOW }, FRESH]);
+  assert.deepEqual(heardIn(theirs.r, FRESH, list([undated(5, { undated: false })], { tab: 8 }), NOW).r.undated, []);
+  assert.deepEqual(heardIn(s.r, s.k, list([undated(1)], { tab: 8 }), NOW + 23 * SEC).r, { ...s.r, undated: [pageOf(1)], undatedAt: NOW + 23 * SEC }, 'the page under way goes on');
+  // It may still be changing, from the cars of an old sale to those of now: nothing opens for them until it says the same for ten seconds.
+  const at = (r: Reading, ms: number) => stepOf({ ...r, unread: unread([1]) }, FRESH, NOW + ms);
+  assert.deepEqual([at(theirs.r, 0), at(theirs.r, 10 * SEC - 1), at(theirs.r, 10 * SEC)], [{ wait: NOW + 10 * SEC }, { wait: NOW + 10 * SEC }, opens(5)]);
+  const same = heardIn(theirs.r, FRESH, list([undated(5)], { tab: 8 }), NOW + 4 * SEC);
+  assert.equal(same.r, theirs.r);
+  const changed = heardIn(theirs.r, FRESH, list([undated(6)], { tab: 8 }), NOW + 4 * SEC);
+  assert.deepEqual([at(changed.r, 10 * SEC), at(changed.r, 14 * SEC)], [{ wait: NOW + 14 * SEC }, opens(6)]);
+  assert.deepEqual(at(heardIn(theirs.r, FRESH, list([undated(6, { undated: false })], { tab: 8 }), NOW + 4 * SEC).r, 4 * SEC), opens(1), 'the site has them: the other pages do not wait');
+  assert.deepEqual(at(theirs.r, -SEC), 'ask', "the computer's clock was put back");
+  assert.deepEqual(stepOf({ ...theirs.r, unread: unread([1], 0, NOW - HOUR) }, FRESH, NOW - HOUR), opens(5), 'by an hour: not waited for');
+  // Not while the Raynlens server does not answer, nor the cars under the page of another.
+  for (const not of [list([undated(1)], { out: true }), list([undated(1)], { url: pageOf(1), tab: 8 })]) assert.equal(heardIn(theirs.r, FRESH, not, NOW).r, theirs.r);
 });
 
 test('none opens for a while once the house turned a page down, here or elsewhere; the reader may only go on with what they stopped', () => {
@@ -177,6 +228,8 @@ test('none opens for a while once the house turned a page down, here or elsewher
     assert.equal(restOf(keptOf(k, NOW + hours * HOUR), undefined, NOW + hours * HOUR), null);
     assert.equal(resumed(k).rest?.why, why === 'refused' ? 'refused' : undefined);
   }
+  // The list may open again with them.
+  assert.deepEqual([resumed(keptOpen(FRESH, AQ_CARS, '', NOW)).listAt, resumed(restFor(keptOpen(FRESH, AQ_CARS, '', NOW), 'refused', NOW)).listAt], [0, NOW]);
   // Another page that opened by itself was turned down (opener.ts).
   const house = { until: NOW + 12 * HOUR, why: 'refused' };
   assert.deepEqual(restOf(FRESH, NOW, NOW + HOUR), house);
@@ -188,11 +241,11 @@ test('none opens for a while once the house turned a page down, here or elsewher
 });
 
 test('what is kept from one day to the next is taken as it may be used', () => {
-  const k: Kept = { shut: { a: { until: NOW + HOUR, late: 2 }, b: { until: NOW - HOUR, late: 1 } }, rest: { until: NOW + HOUR, why: 'stopped' }, stalls: 1, listed: NOW - HOUR, open: pageOf(1) };
+  const k: Kept = { shut: { a: { until: NOW + HOUR, late: 2 }, b: { until: NOW - HOUR, late: 1 } }, rest: { until: NOW + HOUR, why: 'stopped' }, stalls: 1, listAt: NOW - HOUR, open: pageOf(1) };
   assert.deepEqual(keptOf(k, NOW), k, 'one given up lately is known for a day: it is left for longer the next time');
-  const none = { shut: {}, rest: null, stalls: 0, listed: 0, open: null };
-  const odd = { shut: { a: { until: NOW + 25 * HOUR, late: 0 }, b: { until: NOW - 24 * HOUR, late: 1 }, c: null, d: { until: 'x' } }, rest: { until: NOW + 13 * HOUR, why: 'stopped' }, listed: NOW + 1, open: AQ_CARS };
-  for (const v of [undefined, null, 'x', {}, odd, { shut: 'x', rest: { until: NOW, why: 'late' }, listed: 'x', open: 5 }, { rest: { until: NOW + HOUR, why: 'other' } }]) assert.deepEqual(keptOf(v, NOW), none, JSON.stringify(v));
+  const none = { shut: {}, rest: null, stalls: 0, listAt: 0, open: null };
+  const odd = { shut: { a: { until: NOW + 25 * HOUR, late: 0 }, b: { until: NOW - 24 * HOUR, late: 1 }, c: null, d: { until: 'x' } }, rest: { until: NOW + 13 * HOUR, why: 'stopped' }, listAt: NOW + 1, open: AQ_CARS };
+  for (const v of [undefined, null, 'x', {}, odd, { shut: 'x', rest: { until: NOW, why: 'late' }, listAt: 'x', open: 5 }, { rest: { until: NOW + HOUR, why: 'other' } }]) assert.deepEqual(keptOf(v, NOW), none, JSON.stringify(v));
 });
 
 test('a new tab starts the count again; the same one goes on', () => {

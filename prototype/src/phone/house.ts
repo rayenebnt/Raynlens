@@ -103,8 +103,6 @@ let page: Page;
 /** The address of the page looked at, and since when, ms. */
 let here = '';
 let since = 0;
-/** Another sale may have been picked in Al Qaryah's list (../extension/look.ts). */
-let picked = false;
 const site = new Map<string, OnSite>();
 let my: Words;
 let bar: ReturnType<typeof createBar>;
@@ -130,12 +128,7 @@ const ROOM = { empty: false, abroad: false, ended: null, room: null } as const;
 
 const LOOKS: Record<House, () => () => Page> = {
   aq() {
-    const read = aqLooks(
-      () => picked,
-      (lot) => !!site.get(String(lot))?.lacks,
-      // This script is the team's alone.
-      () => true,
-    );
+    const read = aqLooks((lot) => !!site.get(String(lot))?.lacks);
     return () => {
       const inRoom = isAqRoom(location.href) || hasAqRoom(document);
       const { car, cards, bare } = read();
@@ -569,13 +562,11 @@ export async function onHouse(): Promise<void> {
     'click',
     (e) => {
       if (!e.isTrusted || bar.owns(e.target)) return;
-      picked = true;
       if (copying) void awake(true, 'photos');
       if (isLive()) void keepOn().then(draw);
     },
     true,
   );
-  document.addEventListener('change', (e) => void (picked ||= e.isTrusted), true);
   // The button that goes down to a list's foot leaves once it is in sight.
   let moved = 0;
   window.addEventListener('scroll', () => void (moved ||= window.setTimeout(() => ((moved = 0), draw()), 250)), { passive: true });

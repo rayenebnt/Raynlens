@@ -961,7 +961,8 @@ test('the cards of a list of Al Qaryah: the halls hear which cars it shows, not 
   const own = openStore(':memory:');
   const start = new Date(at - 60 * 60_000).toISOString();
   const sale = { at: start, read: at, place: 'Al Sajaa', own: true };
-  const card = (lot: number, over: Record<string, unknown> = {}) => aqCar(lot, { damage: null, url: null, run: lot - 900_000, lane: 'a', ...over });
+  const on = (time: number) => ({ at: new Date(time).toISOString(), place: null, own: false });
+  const card = (lot: number, over: Record<string, unknown> = {}) => aqCar(lot, { damage: null, url: null, run: lot - 900_000, lane: 'a', sale: on(Date.parse(start)), ...over });
   own.keepAqCars([1, 2, 3, 4, 5].map((n) => aqCarOf(card(900_000 + n, { sale }), at)!), start);
   const feed2 = createFeed(own, () => null);
   const heard: number[][] = [];
@@ -977,8 +978,13 @@ test('the cards of a list of Al Qaryah: the halls hear which cars it shows, not 
     assert.equal(await send([card(900_005, { damage: [], sale }), card(900_004)]), 200);
     assert.equal(await send([card(900_005, { room: true }), card(900_003, { room: true, damage: [] })]), 200);
     assert.deepEqual(heard, [[900_001, 900_002], [900_004], []]);
+    // A list of days before shows some of the same cars; so may one whose sale nobody can tell. The one that names the sale under way counts.
+    const named = (day: number) => ({ room: 'a1b2'.repeat(6), title: `Auction (${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][new Date(Date.parse(start) + (4 + 24 * day) * 3_600_000).getUTCDay()]})` });
+    for (const over of [{ sale: on(at - 72 * 3_600_000) }, { sale: null }, { sale: null, list: named(5) }, { sale: null, list: named(0) }])
+      assert.equal(await send([card(900_001, over), card(900_002, over)]), 200);
+    assert.deepEqual(heard.slice(3), [[], [], [], [900_001, 900_002]]);
     assert.equal(await send([card(900_001)], {}), 401);
-    assert.equal(heard.length, 3);
+    assert.equal(heard.length, 7);
   } finally {
     halls.stop();
     await locked.close();

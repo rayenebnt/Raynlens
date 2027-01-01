@@ -2,19 +2,18 @@
 // and the address of their photo (aq-read.ts). It keeps them, and shows on the Raynlens site those whose sale it knows.
 
 import { aqKey, MOST_CARS } from './aq';
-import { hourOf } from './aq-days';
+import { hourOf, isOver } from './aq-days';
 import type { AqSale, AqSeen } from './aq-read';
 import { estimates } from './estimates';
 
 export const AQ_STORE = 'rl.aq';
 
-/** A sale begun this long ago is over: a car a page shows then is on offer in another one. */
-const OVER_MS = 12 * 3_600_000;
 /** Of the sale known and the one just read, the car's: its own page has the last word, until that sale has begun. Its hour is that of the
- *  last page sure of it (hourOf). */
+ *  last page sure of it (hourOf). One that is over says nothing: a car a page shows then is on offer in another one, and a list may come with
+ *  the sale of days before (aq-days.ts saleOfCards). */
 function saleOf(was: AqSale | null, seen: AqSale | null, now: number): AqSale | null {
-  if (!was || Date.parse(was.at) + OVER_MS <= now) return seen;
-  if (!seen) return was;
+  if (!was || isOver(was, now)) return seen;
+  if (!seen || isOver(seen, now)) return was;
   if (!seen.own && was.own && (Date.parse(was.at) > now || seen.at <= was.at)) return was;
   // Its fields always in this order: the same facts are the same text (estimates.ts).
   const { at, read } = hourOf(was, seen);
@@ -31,7 +30,7 @@ function sameCar(a: AqSeen, b: AqSeen): boolean {
 
 export const { estimated, known } = estimates<AqSeen>({
   store: AQ_STORE,
-  forAll: ({ sale, ...seen }) => ({ ...seen, sale: sale && { at: sale.at, place: sale.place, own: sale.own } }),
+  forAll: ({ sale, list: _, ...seen }) => ({ ...seen, sale: sale && { at: sale.at, place: sale.place, own: sale.own } }),
   most: MOST_CARS,
   nameOf: (c) => aqKey(c.lot),
   lotName: (l) => aqKey(l.id),
@@ -47,6 +46,8 @@ export const { estimated, known } = estimates<AqSeen>({
           start: seen.start ?? was.start,
           state: seen.state.length ? seen.state : was.state,
           sale: saleOf(was.sale, seen.sale, now),
+          // Of this very look. The sale it names may be another one than the one known: the server tells.
+          list: seen.list,
           run: seen.run ?? was.run,
           // The lane goes with the place it was read with.
           lane: seen.lane ?? (seen.run === null || seen.run === was.run ? (was.lane ?? null) : null),

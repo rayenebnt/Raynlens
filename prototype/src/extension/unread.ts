@@ -35,7 +35,7 @@ const isToCome = ({ status, sale }: Coming): boolean => status !== 'closed' && !
 /**
  * Those of the cars to come whose damage is not known come first, as their turns will; then those whose damage was read in the hall of an
  * earlier sale: their own page says more of them. Last of each, the cars the hall seems to have gone past. Counted apart, those whose page
- * has no known address: the list of the cars of their sale gives it (aq-days.ts pagesIn).
+ * has no known address: their cards in the list of the cars of their sale give it (aq-read.ts).
  */
 export function unreadOf(lots: Iterable<Car>): Omit<Unread, 'at'> {
   const cars = [...lots].filter((l): l is Coming => l.house === 'aq' && !!l.sale);

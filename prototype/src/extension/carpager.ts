@@ -20,6 +20,8 @@ const ALARM = 'rl.pages';
 const TRY_MS = 30_000;
 /** The alarm of a worker put to sleep comes this long after at least; a page due sooner is opened by the clock of a worker still awake. */
 const ALARM_MS = 30_000;
+/** Its tab is gone: the browser says who closed it within this long. */
+const CLOSED_MS = 1_000;
 
 async function ask(): Promise<Unread | null> {
   try {
@@ -70,6 +72,9 @@ async function tabLeft({ r, k }: State): Promise<number | null> {
   return tabs.find((t) => !t.active)?.id ?? null;
 }
 
+/** The tab last found gone before the browser said so. */
+let missing: number | null = null;
+
 /** Goes on from there, as far as it can now. */
 async function go(s: State): Promise<void> {
   const local = await chrome.storage.local.get(VISITS_KEY);
@@ -77,7 +82,15 @@ async function go(s: State): Promise<void> {
   const left = await tabLeft(s);
   if (left !== null) s = { ...s, r: { ...s.r, tab: left, page: null } };
   const tab = await tabOf(s);
-  if (!tab && s.r.tab !== null) s = { ...s, r: { ...s.r, tab: null, page: null } };
+  if (!tab && s.r.tab !== null) {
+    // No other opens before it is known whether the reader closed that one (onRemoved, below).
+    if (missing !== s.r.tab) {
+      missing = s.r.tab;
+      await keep(s);
+      return watch(Date.now() + CLOSED_MS);
+    }
+    s = { ...s, r: { ...s.r, tab: null, page: null } };
+  }
   if (tab?.front) s = { ...s, r: { ...s.r, seen: true } };
   /** Its tab has served: closed, unless the reader looks at it. */
   const over = async (next: number) => {
@@ -135,14 +148,15 @@ async function look(): Promise<void> {
 const lookSoon = () => void inTurn(look);
 
 /** What a page of Al Qaryah's says of its cars, in whatever tab. For the one opened here, how many were read and how many are left, which it
- *  shows its reader; null for any other. */
+ *  shows its reader; null for any other, of which only a list matters (heardIn). */
 export async function carsHeard(said: Said): Promise<{ read: number; left: number } | null> {
-  if ((await reading()).tab !== said.tab) return null;
+  const isHere = (await reading()).tab === said.tab;
+  if (!isHere && !isAqList(said.url)) return null;
   let count: ReturnType<typeof countOf> | null = null;
   await inTurn(async () => {
     const was = await read();
     const is = heardIn(was.r, was.k, said, Date.now());
-    count = countOf(is.r, is.k, Date.now());
+    if (isHere) count = countOf(is.r, is.k, Date.now());
     if (is.r === was.r) return;
     await keep(is);
     if ((await autoNow()).aq) await go(is);

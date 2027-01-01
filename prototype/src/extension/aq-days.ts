@@ -6,11 +6,10 @@
 //
 // Here, without the browser: which days the numbers are, and what the cells mean. The page itself is read in aq-calendar.ts,
 // and the Raynlens server checks the whole again (collector/src/alqaryah.ts aqCalendarOf). Here too, what the lists of its cars name in
-// the data they come with: the live room of the sale of a day (roomsIn), the sale the listed cars go to (saleListed), their photos
-// (photosIn), and the address of each car's own page (pagesIn); and the hour of a sale, out of the time left that the page of a car counts
-// (countOf, hourOf).
+// the data they come with (cameWith): the live room of the sale of a day (roomsIn), their photos (photosIn), and the sale of the cards shown,
+// as long as they are its own (saleOfCards); and the hour of a sale, out of the time left that the page of a car counts (countOf, hourOf).
 
-import { AQ_ORIGIN, aqPageOf, isAqPhoto } from './aq.ts';
+import { isAqPhoto } from './aq.ts';
 
 /** A sale the calendar announces: its day in the Emirates ("2027-01-04"), its yard, and its hour ("17:15") when the page
  *  gives it. */
@@ -31,6 +30,13 @@ export interface AqCalendar {
 export interface AqRoom {
   day: string;
   room: string;
+}
+
+/** A sale as a list of cars names the one it shows, in its choice of sales: by its number, which is that of its live room, and the title the
+ *  house typed for it, "Onsite & Online Auction (Friday)". Neither says when it is. */
+export interface AqListed {
+  room: string;
+  title: string;
 }
 
 /** The part of the data a list of cars carries for its own script that names the sales, never the cars after it, with their chassis
@@ -83,12 +89,10 @@ export function roomsIn(data: string): AqRoom[] {
   return rooms.filter((r) => !rooms.some((o) => o.day === r.day && o.sure > r.sure)).map(({ day, room }) => ({ day, room }));
 }
 
-/** The sale the cars a page lists as it comes in go to, by those data: when it starts (UTC), and its yard. Null when they are written
- *  another way, or do not give its hour yet. */
-export function saleListed(data: string): { at: string; place: string | null } | null {
-  const { sales, listed } = salesIn(data);
-  const sale = listed && sales.find((s) => s._id === listed);
-  if (!sale) return null;
+/** When a sale starts (UTC), and its yard. */
+type Dated = { at: string; place: string | null };
+/** The same of one of those sales. Null when it is written another way, or does not give its hour yet. */
+function datedIn(sale: Record<string, unknown>): Dated | null {
   const [date, time, yard] = [sale.auctionDate, sale.auctionTime, sale.branchName].map((v) => (typeof v === 'string' ? v : '')) as [string, string, string];
   const day = /^\d{4}-\d\d-\d\dT/.exec(date)?.[0];
   const hour = hourIn(time) ?? hourIn(date);
@@ -111,9 +115,42 @@ function* carsIn(data: string): Generator<string> {
 /** The lot number of a car; 0 when it does not say. */
 const lotIn = (car: string): number => Number(/"lotNo":(\d{1,8})[,}]/.exec(car)?.[1] ?? 0);
 /** The text it gives under that name, whose slashes and signs may be written as codes. */
-function textIn(car: string, name: 'singleImages' | 'make' | 'model'): string | null {
+function textIn(car: string, name: 'singleImages'): string | null {
   const said = new RegExp(`"${name}":"((?:[^"\\\\]|\\\\u[\\da-f]{4}|\\\\/)*)"`, 'i').exec(car)?.[1];
   return said === undefined ? null : (JSON.parse(`"${said}"`) as string);
+}
+
+/** What a list of cars came with: the sales its data name, by their number, the one whose cars they give, and the lots of these. */
+export interface AqCame {
+  sales: ReadonlyMap<string, Dated | null>;
+  listed: string | null;
+  lots: ReadonlySet<number>;
+}
+export function cameWith(data: string): AqCame {
+  const { sales, listed } = salesIn(data);
+  return {
+    sales: new Map(sales.flatMap((s) => (typeof s._id === 'string' ? [[s._id, datedIn(s)] as const] : []))),
+    listed,
+    lots: new Set([...carsIn(data)].map(lotIn)),
+  };
+}
+
+/** A sale begun this long ago is over. */
+const OVER_MS = 12 * 3_600_000;
+export const isOver = (sale: { at: string }, now: number): boolean => Date.parse(sale.at) + OVER_MS <= now;
+
+/**
+ * The sale of the cards a list shows. The house gives the same page out for days: its data, and its first cards, may be those of a sale long
+ * over, until the site's script puts the cars of now there, and their sale in its choice of sales (`shown`). So its data date the cards that
+ * are all its own. Any other cards are of the sale shown: dated by those data when they name that one too; else by the server, which finds out
+ * from what the page says of it (`list`, collector/src/alqaryah.ts aqDayOf). Nothing is said while the page is changing: of its own cards under
+ * another sale, nor of other cards under one that those data know to be over.
+ */
+export function saleOfCards({ sales, listed, lots }: AqCame, cards: readonly number[], shown: AqListed | null, now: number): { sale: Dated | null; list: AqListed | null } {
+  const dated = (room: string | null) => (room !== null && sales.get(room)) || null;
+  if (cards.every((lot) => lots.has(lot))) return { sale: !shown || shown.room === listed ? dated(listed) : null, list: null };
+  const sale = shown && dated(shown.room);
+  return sale ? { sale: isOver(sale, now) ? null : sale, list: null } : { sale: null, list: shown };
 }
 
 /** Where the house's pages show a photo from, whatever store its file lies in. */
@@ -135,24 +172,6 @@ export function photosIn(data: string): Map<number, string | null> {
     else if (file) photos.set(lot, SHOWN_FROM + file);
   }
   return photos;
-}
-
-/**
- * The address of each car's own page, by its lot number, which its card in the list does not give: it is made as the site makes it, of its
- * make, its model, its year and the page's own id. That id begins what the data say of a car: another one further on is of something else. A car
- * whose address would not be one of those pages is left out.
- */
-export function pagesIn(data: string): Map<number, string> {
-  const pages = new Map<number, string>();
-  const word = (said: string | null) => encodeURIComponent((said ?? '').trim().toLowerCase().replace(/ /g, '-')).replace(/'/g, '%27');
-  for (const car of carsIn(data)) {
-    const lot = lotIn(car);
-    const id = /^\{"_id":"([\da-f]{24})"/i.exec(car)?.[1];
-    const year = /"year":"?(\d{4})"?[,}]/.exec(car)?.[1];
-    const page = aqPageOf(`${AQ_ORIGIN}/vehicle-details/${word(textIn(car, 'make'))}/${word(textIn(car, 'model'))}/${year}-${id}`);
-    if (lot && page) pages.set(lot, page.url);
-  }
-  return pages;
 }
 
 /** When a sale starts (UTC), as a page says it, and since when that page is sure of it, ms: left out when that hour may have come late. */

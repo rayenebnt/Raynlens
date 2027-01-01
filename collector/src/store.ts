@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
-import { aqOnBlock, aqSameCar, aqSeenAgain, aqStartOf, type AqCalendar, type AqCar, type AqDay, type AqSale } from './alqaryah.ts';
+import { AQ_UNDER_WAY_MS, aqDayOf, aqOnBlock, aqSameCar, aqSeenAgain, aqStartOf, type AqCalendar, type AqCar, type AqDay, type AqRoom, type AqSale } from './alqaryah.ts';
 import { cpOlder, cpSaleId, cpSeenAgain, type CpCalendar, type CpCar, type CpKnownDay, type CpRead } from './copart.ts';
 import type { GcCar, GcSale } from './gulf.ts';
 import { plBidRead, plId, plSeenAgain, type PlCar } from './plc.ts';
@@ -966,7 +966,7 @@ export function openStore(path: string) {
     dropAqRuns: db.prepare('DELETE FROM aq_runs WHERE lot = ?'),
     aqRuns: db.prepare('SELECT lot, sale_at, start_bid FROM aq_runs ORDER BY lot, sale_at'),
     aqDays: db.prepare('SELECT day, place, time FROM aq_days WHERE day >= ? ORDER BY day'),
-    aqDay: db.prepare('SELECT time FROM aq_days WHERE day = ?'),
+    aqDay: db.prepare('SELECT place, time FROM aq_days WHERE day = ?'),
     aqDates: db.prepare('SELECT DISTINCT sale_at AS at FROM aq_cars WHERE sale_at >= ?'),
     aqStarts: db.prepare("SELECT sale_at AS at, max(json_extract(car, '$.sale.read')) AS read FROM aq_cars WHERE sale_at >= ? AND sale_at < ? GROUP BY sale_at"),
     moveAqCars: db.prepare('UPDATE aq_cars SET sale_at = ?1, car = json_patch(car, ?2) WHERE sale_at >= ?3 AND sale_at < ?4 AND sale_at <> ?1'),
@@ -2003,6 +2003,27 @@ export function openStore(path: string) {
         if (lists.right + lists.wrong > checked) q.setMeta.run(AQ_LISTS, JSON.stringify(lists));
         return kept;
       });
+    },
+
+    /**
+     * These cars of Al Qaryah, read on a page: when it is a list that does not say when the sale it shows is (alqaryah.ts AqListed), with that
+     * sale, as far as it is found out (aqDayOf), and the number of its live room.
+     */
+    aqListed(cars: AqCar[], at: string): { cars: AqCar[]; room: AqRoom | null } {
+      const list = cars.find((c) => c.list)?.list;
+      if (!list) return { cars, room: null };
+      const from = dubaiDay(new Date(Date.parse(at) - AQ_UNDER_WAY_MS));
+      const own = cars.flatMap(({ lot }) => {
+        const row = q.getAqCar.get(lot) as { car: string } | undefined;
+        const sale = row && (JSON.parse(row.car) as AqCar).sale;
+        return sale?.own && sale.at > at ? [dubaiDay(new Date(sale.at))] : [];
+      });
+      const rooms = new Map((q.hallRooms.all('aq') as { sale: number; room: string }[]).map((r) => [String(r.sale).replace(/^(\d{4})(\d\d)/, '$1-$2-'), r.room]));
+      const day = aqDayOf(list, { own, rooms, days: q.aqDays.all(from) as unknown as AqDay[] }, Date.parse(at));
+      const start = day && aqStart(day, [], false).at;
+      const isOn = day && start && Date.parse(start) + AQ_UNDER_WAY_MS > Date.parse(at);
+      const sale: AqSale | null = isOn ? { at: start, place: (q.aqDay.get(day) as { place: string | null } | undefined)?.place ?? null, own: false } : null;
+      return { cars: cars.map(({ list: its, ...c }) => (its && sale ? { ...c, sale } : c)), room: isOn ? { day, room: list.room } : null };
     },
 
     /** These cars as they would stand, each with what is known of it: nothing is kept. */

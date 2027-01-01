@@ -26,7 +26,7 @@ export interface AqPage {
   make: string;
   model: string;
   year: number | null;
-  /** The address without what follows it (?…, #…). */
+  /** The address without what follows it (?…, #…), and as the server takes it. */
   url: string;
 }
 
@@ -38,7 +38,7 @@ export function aqPageOf(url: string | null | undefined): AqPage | null {
     const m = CAR_PATH.exec(u.pathname);
     if (!m) return null;
     const words = (s: string) => decodeURIComponent(s).replace(/-+/g, ' ').trim();
-    return { id: m[4]!.toLowerCase(), make: words(m[1]!), model: words(m[2]!), year: m[3] ? Number(m[3]) : null, url: u.origin + u.pathname };
+    return { id: m[4]!.toLowerCase(), make: words(m[1]!), model: words(m[2]!), year: m[3] ? Number(m[3]) : null, url: u.origin + u.pathname.replace(/'/g, '%27') };
   } catch {
     return null;
   }

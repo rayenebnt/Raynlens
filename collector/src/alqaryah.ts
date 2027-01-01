@@ -33,6 +33,12 @@ export interface AqSale {
   own: boolean;
 }
 
+/** How the site's list names the sale whose cars it shows, without its date: its number, that of its live room, and the title its house typed. */
+export interface AqListed {
+  room: string;
+  title: string | null;
+}
+
 /** A car of Al Qaryah as its page, or its card in a list, shows it. */
 export interface AqCar {
   /** Its lot number. */
@@ -59,6 +65,8 @@ export interface AqCar {
   prebid: number | null;
   /** Its sale, when it is known. */
   sale: AqSale | null;
+  /** The one the list with its card shows, when it does not say when that is: never kept (store.ts aqListed). */
+  list?: AqListed;
   /** Its place in the run order ("Sequence No"), and the lane of the sale that has it ("a"), when its page says so. */
   run: number | null;
   lane: string | null;
@@ -76,6 +84,8 @@ const PAGE = /^https:\/\/(?:www\.)?alqaryahauction\.com\/(?:ar\/)?vehicle-detail
 /** A sale further away than this, or longer ago, is a page misread. */
 const SOON_MS = 90 * 86_400_000;
 const AGO_MS = 2 * 86_400_000;
+/** A sale begun this long ago is over, for a list and for the page of another car: the house gives out pages of days before, with their cars. */
+export const AQ_UNDER_WAY_MS = 12 * 3_600_000;
 
 /** Its picture server. */
 export const AQ_PHOTOS = 'd38ysq0a2r9nxs.cloudfront.net';
@@ -119,9 +129,17 @@ function saleIn(v: unknown, now: number): AqSale | null {
   if (!v || typeof v !== 'object') return null;
   const o = v as Record<string, unknown>;
   const at = typeof o.at === 'string' ? Date.parse(o.at) : NaN;
-  if (!(at > now - AGO_MS && at < now + SOON_MS)) return null;
+  const own = o.own === true;
+  if (!(at > now - (own ? AGO_MS : AQ_UNDER_WAY_MS) && at < now + SOON_MS)) return null;
   const read = whole(o.read, 1, now + AGO_MS);
-  return { at: new Date(at).toISOString(), ...(read !== null && { read: Math.min(read, now) }), place: words(o.place, 60), own: o.own === true };
+  return { at: new Date(at).toISOString(), ...(read !== null && { read: Math.min(read, now) }), place: words(o.place, 60), own };
+}
+
+/** The number of a live room, or of a sale. */
+const ROOM = /^[0-9a-f]{24}$/;
+function listIn(v: unknown): AqListed | null {
+  const { room, title } = (v && typeof v === 'object' ? v : {}) as Record<string, unknown>;
+  return typeof room === 'string' && ROOM.test(room) ? { room, title: words(title, 80) } : null;
 }
 
 /** One car the extension sent; null when it is not one. */
@@ -133,6 +151,8 @@ export function aqCarOf(v: unknown, now: number): AqCar | null {
   const named = name ? nameOf(name) : null;
   if (lot === null || !named) return null;
   const odometer = whole(o.odometer, 0, 2_000_000);
+  const sale = saleIn(o.sale, now);
+  const list = listIn(o.list);
   return {
     lot,
     ...named,
@@ -147,12 +167,13 @@ export function aqCarOf(v: unknown, now: number): AqCar | null {
     state: wordsOf(o.state, 40),
     start: whole(o.start, 1, 50_000_000),
     prebid: whole(o.prebid, 1, 50_000_000),
-    sale: saleIn(o.sale, now),
+    sale,
     run: whole(o.run, 1, 9_999),
     lane: typeof o.lane === 'string' && AQ_LANE.test(o.lane) ? o.lane : null,
     photos: whole(o.photos, 0, 500) ?? 0,
     photo: typeof o.photo === 'string' && PHOTO.test(o.photo) ? o.photo : null,
     url: typeof o.url === 'string' && PAGE.test(o.url) ? o.url : null,
+    ...(list ? { list } : {}),
     ...(o.room === true ? { room: true as const } : {}),
   };
 }
@@ -240,9 +261,36 @@ export function aqRoomsOf(data: unknown, now = Date.now()): AqRoom[] | null {
   for (const v of rooms as unknown[]) {
     const s = (v ?? {}) as Record<string, unknown>;
     const day = dayIn(s.day);
-    if (day && day >= from && day <= to && typeof s.room === 'string' && /^[0-9a-f]{24}$/.test(s.room)) days.set(day, (days.get(day) ?? new Set()).add(s.room));
+    if (day && day >= from && day <= to && typeof s.room === 'string' && ROOM.test(s.room)) days.set(day, (days.get(day) ?? new Set()).add(s.room));
   }
   return [...days].flatMap(([day, those]) => (those.size === 1 ? [{ day, room: [...those][0]! }] : []));
+}
+
+/** The days of the week from Sunday on, as its titles name them, typed by hand: "(Friday)", "Wendesday", "الجمعة". Not when it could be another
+ *  one of them: "Thuesday". */
+const WEEK = (
+  [['su(?!t)', 'احد'], ['mo', 'اثنين'], ['tu(?!r)', 'ثلاثاء'], ['we[dn]', 'اربعاء'], ['th(?!ue)', 'خميس'], ['f', 'جمعه'], ['sa(?!n)', 'سبت']] as const
+).map(([en, ar]) => new RegExp(`\\b${en}[a-z]{1,8}day\\b|ال${ar}`, 'i'));
+/** Its list shows the cars of the next sale: one of the same day of the week further ahead than this is not it. */
+const LISTED_DAYS = 3;
+/** So many of its cars, at least, tell the day of a sale by their own pages. */
+const LISTED_PAGES = 3;
+/**
+ * The day in the Emirates of the sale a list shows without its date. First the one that the own pages of its cars gave, for more than half of those
+ * whose sale is still to come (`own`, a day for each). Else the day of the sale whose room has that number (`rooms`, by day). Else the day of the
+ * week in its title: the next one, today's included, unless its calendar, known further than that, has no sale then (`days`). Each of them from
+ * the first day whose sale may still go on. Null when none tells.
+ */
+export function aqDayOf({ room, title }: AqListed, { own, rooms, days }: { own: string[]; rooms: Map<string, string>; days: AqDay[] }, now: number): string | null {
+  const from = now - AQ_UNDER_WAY_MS;
+  const most = [...new Set(own)].map((day) => ({ day, of: own.filter((d) => d === day).length })).find(({ of }) => of >= LISTED_PAGES && of * 2 > own.length);
+  if (most) return most.day;
+  const known = [...rooms].find(([day, its]) => its === room && day >= dubaiDay(new Date(from)));
+  if (known) return known[0];
+  const named = (title ?? '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
+  const said = WEEK.flatMap((name, i) => (name.test(named) ? [i] : []));
+  const next = Array.from({ length: LISTED_DAYS + 1 }, (_, i) => dubaiDay(new Date(from + i * 86_400_000))).find((day) => said.length === 1 && new Date(day).getUTCDay() === said[0]);
+  return next && (days.some((d) => d.day === next) || !days.some((d) => d.day > next)) ? next : null;
 }
 
 const flat = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -258,13 +306,17 @@ export function aqSameCar(a: AqCar, b: AqCar): boolean {
 }
 
 /** Of the sale known and the one just read, the car's: its own page has the last word, until that sale has begun. */
-function saleNow(was: AqSale | null, seen: AqSale | null, now: number): AqSale | null {
-  if (!was || !seen) return seen ?? was;
+function saleNow(was: AqSale | null, read: AqSale | null, now: number): AqSale | null {
+  if (!was || !read) return read ?? was;
+  // Its yard is known from elsewhere.
+  const seen = read.place === null && dubaiDay(new Date(read.at)) === dubaiDay(new Date(was.at)) ? { ...read, place: was.place } : read;
   // Said again: nothing new, but by the first page to be sure of its hour.
   if (seen.at === was.at && seen.place === was.place && seen.own === was.own && (seen.read === undefined || was.read !== undefined)) return was;
-  if (seen.own || !was.own) return seen;
-  // Its page gave a sale that has begun, and a later one lists it: it is back.
-  return Date.parse(was.at) <= now && seen.at > was.at ? seen : was;
+  if (seen.own) return seen;
+  const begun = Date.parse(was.at) <= now;
+  // Its page gave a sale that has begun, and a later one lists it: it is back. Dated by a list alone, it goes to the sale another one gives it, but
+  // to none begun already while its own is to come: the house gives out lists of days before.
+  return (was.own ? begun && seen.at > was.at : begun || Date.parse(seen.at) > now) ? seen : was;
 }
 
 /**

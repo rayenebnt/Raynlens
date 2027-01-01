@@ -10,24 +10,24 @@
 //
 // What feeds the Raynlens site is sent from its team's browsers only, with their code (dev.ts). The server then keeps the cars of Al
 // Qaryah, PLC Auction and Copart it is sent, with their photos (Al Qaryah's by their address; the others' as small copies,
-// photos.ts). Al Qaryah's list loads its photos one screen at a time, and does not give the address of each car's own page: both are looked up
-// by the car's lot number in the data the list came with, and nothing else is read there of a car (aq-days.ts photosIn, pagesIn). In a house's
-// live room, it is told which car is on the block, its photo, the highest bid on it, whether the
-// hall's light is green, the next ones, the sale's pauses, its end and the number of the room, for its site to follow the hall and
+// photos.ts). Al Qaryah's list loads its photos one screen at a time: they are looked up by the car's lot number in the data the list came with,
+// and nothing else is read there of a car (aq-days.ts photosIn); in anyone's browser, that number alone is, to know whether the cars shown are
+// those the page came with (saleOfCards). In a house's live room, it is told which car is on the block, its photo, the highest bid on it, whether
+// the hall's light is green, the next ones, the sale's pauses, its end and the number of the room, for its site to follow the hall and
 // lead there (hall.ts); in Copart's live sales online, the same of each of their lanes (cp-live.ts); in Gulf Cars Auction's room, which
 // it shows to who has an account there, the same but the photo, the cars by their places in the sale. On Marhaba's lists of cars and on the
 // pages of its sales, those that show everyone the same, it is told the numbers of the cars and of the sales they show: it reads that
 // house by itself, says which of them the site has, and reads at once those that are new (mh.ts); not on the page of one car, nor on
 // what is the reader's own there. On the calendars of Al Qaryah and Copart, it is sent the sales they announce, their day, their hour and their
 // yard, for its site to show them before it has any of their cars (calendars.ts), and on Al Qaryah's lists of cars the number of each sale's live
-// room, with its day (aq-days.ts). Copart puts its sales on other days, and a page of Al Qaryah left open counts the time to its sale more and
-// more slowly: since when a page has shown Copart's calendar, or a car in its sale, or was sure of the hour of Al Qaryah's, goes with them, for
-// one left open since before to change nothing (look.ts). On dubizzle and YallaMotor, it is sent what the ads of the open page say of their
-// cars (ads.ts), to compare the auctions' cars with them; once the reader asks for those missing in one click, the pages open one after the
-// other in tabs of their own (gatherer.ts). And once they ask for it, the live rooms of Marhaba, Al Qaryah and Gulf Cars Auction, and the pages
-// of Copart's live sales, one for each lane, open by themselves as their sales start, and now and then the calendars of Al Qaryah and Copart,
-// and Al Qaryah's list of cars (opener.ts); so do the pages of Al Qaryah's cars still to be read, one after the other, for what is wrong with
-// each (carpager.ts).
+// room, with its day, or with the title of the sale shown when the page does not give that day (aq-days.ts). Copart puts its sales on other
+// days, and a page of Al Qaryah left open counts the time to its sale more and more slowly: since when a page has shown Copart's calendar, or a
+// car in its sale, or was sure of the hour of Al Qaryah's, goes with them, for one left open since before to change nothing (look.ts). On
+// dubizzle and YallaMotor, it is sent what the ads of the open page say of their cars (ads.ts), to compare the auctions' cars with them; once
+// the reader asks for those missing in one click, the pages open one after the other in tabs of their own (gatherer.ts). And once they ask for
+// it, the live rooms of Marhaba, Al Qaryah and Gulf Cars Auction, and the pages of Copart's live sales, one for each lane, open by themselves
+// as their sales start, and now and then the calendars of Al Qaryah and Copart, and Al Qaryah's list of cars (opener.ts); so do the pages of
+// Al Qaryah's cars still to be read, one after the other, for what is wrong with each (carpager.ts).
 //
 // Nothing about the reader leaves the browser: neither which lots of the sale they look at, nor the cars they follow, nor anything
 // a site's page says of them.
@@ -35,7 +35,7 @@
 import { EA_PAGES } from './ea';
 import { MH_PAGES, mhSiteOf, type MhSite } from './mh';
 import { AW_PAGES } from './aw';
-import { AQ_PAGES, isAqUrl } from './aq';
+import { AQ_PAGES, aqKey, isAqUrl } from './aq';
 import { isPlUrl, PL_PAGES } from './pl';
 import { CP_PAGES, isCpUrl } from './cp';
 import { GC_PAGES } from './gc';
@@ -45,6 +45,7 @@ import * as plStore from './pl-store';
 import * as cpStore from './cp-store';
 import { sendPhotos } from './photos';
 import type { AqRoom } from './aq-days';
+import type { AqSeen } from './aq-read';
 import type { CalendarSent } from './calendars';
 import type { EndSaid, HallBlock } from './hall';
 import type { Estimated } from './estimates';
@@ -204,6 +205,11 @@ async function tellCalendar(calendar: CalendarSent): Promise<CalendarPage['state
 }
 
 /** Gives it the numbers of the live rooms of Al Qaryah's sales; true once it heard. */
+/** What a page of Al Qaryah's says of its cars, for the pages still to be read (carpager.ts): `e`, what the server answered for them. */
+const carsSaid = (cars: AqSeen[], { off }: Estimated) => {
+  const missing = new Set(off);
+  return cars.map(({ lot, url, damage, sale }) => ({ url, damage, undated: !sale && missing.has(aqKey(lot)) }));
+};
 const tellRooms = async (rooms: AqRoom[]): Promise<boolean> => !!(await feed('api/sales', { rooms }))?.ok;
 
 /** Tells it which cars and which sales a page of Marhaba shows; what the site has of them, or null when it does not say. */
@@ -244,7 +250,7 @@ chrome.runtime.onMessage.addListener((msg: unknown, sender, reply) => {
     found.then(
       async (e) => {
         if (e && !e.out && !msg.house && tabId !== undefined) pageRead(tabId);
-        const reading = e && !msg.house && tabId !== undefined ? await carsHeard({ tab: tabId, url: sender.url, cars: msg.cars, out: !!e.out }).catch(() => null) : null;
+        const reading = e && !msg.house && tabId !== undefined ? await carsHeard({ tab: tabId, url: sender.url, cars: carsSaid(msg.cars, e), out: !!e.out }).catch(() => null) : null;
         if (e && !e.out && msg.house === 'cp' && msg.list) void cpStore.noteCpList(msg.list.name, msg.list.lots);
         reply(e && { ...liteOfLots(e.lots, new Date(e.at), e.off), ...(e.pics ? { pics: e.pics } : {}), ...(e.out ? { out: e.out } : {}), ...(reading ? { reading } : {}) });
         if (!msg.house || !e?.wants.length) return;

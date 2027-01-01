@@ -3721,6 +3721,13 @@ test('the lists of Al Qaryah give the numbers of its rooms before anybody is the
   // The house made that sale anew: the last number said is its own.
   halls.roomed([{ day: '2026-12-18', room: 'e5f6'.repeat(6) }]);
   assert.deepEqual([halls.rooms()['aq-20261218'], told.length], ['e5f6'.repeat(6), 2]);
+  // A number is that of one sale: said of another day, it is no longer that of the first.
+  halls.roomed([{ day: '2026-12-21', room: next }]);
+  assert.deepEqual([halls.rooms(), told.length], [{ 'aq-20261218': 'e5f6'.repeat(6), 'aq-20261221': next }, 3]);
+  const again = make();
+  assert.deepEqual(again.halls.rooms(), halls.rooms(), 'kept so');
+  again.halls.stop();
+  halls.roomed([{ day: '2026-12-20', room: next }]);
   clock.at = Date.parse('2026-12-19T19:59:00Z');
   assert.deepEqual(Object.keys(halls.rooms()), ['aq-20261218', 'aq-20261220']);
   clock.at += MIN;
