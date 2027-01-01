@@ -814,10 +814,10 @@ export function createWeb(o: WebOptions) {
   async function triedEyes(req: IncomingMessage, res: ServerResponse) {
     const body = Number(req.headers['content-length'] ?? 0) > TRIAL_BYTES || !mayCheck(addressOf(req)) ? null : await bodyOf(req, TRIAL_BYTES);
     if (!body) return req.resume(), json(req, res, 413, { error: 'too_large' });
-    const { photos, asked, answer, effort = 'low' } = JSON.parse(body.toString('utf8')) as Record<string, unknown>;
+    const { photos, asked, answer, effort = 'low', model = 'quick' } = JSON.parse(body.toString('utf8')) as Record<string, unknown>;
     if (!Array.isArray(photos) || !photos.length || photos.length > 10 || typeof asked !== 'string' || !answer || !['low', 'medium', 'high'].includes(String(effort))) return json(req, res, 400, { error: 'body' });
     try {
-      const look = await o.looker?.tried?.(photos.map((p) => Buffer.from(String(p), 'base64')), { asked, answer: answer as Record<string, unknown>, effort: effort as 'low' });
+      const look = await o.looker?.tried?.(photos.map((p) => Buffer.from(String(p), 'base64')), { asked, answer: answer as Record<string, unknown>, effort: effort as 'low', model: model === 'sharp' ? 'sharp' : 'quick' });
       json(req, res, look ? 200 : 429, look ?? { error: 'wait' });
     } catch (err) {
       json(req, res, 502, { error: err instanceof Error ? err.message.slice(0, 300) : 'no reason given' });

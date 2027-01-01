@@ -54,7 +54,7 @@ const KEPT_MS = 75 * DAY;
 /** What the looks of a month cost so far, in US dollars (the store's `meta`). */
 const SPENT = 'sight.usd';
 /** What trials of other instructions may cost, from a start on, in US dollars. */
-const TRIALS_USD = 1;
+const TRIALS_USD = 2;
 /** Signs that leave a car without a price: believed once they are seen twice. */
 const HEAVY: ReadonlySet<Sight['signs'][number]> = new Set<Sight['signs'][number]>(['burnt', 'stripped']);
 

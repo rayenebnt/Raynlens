@@ -4,9 +4,12 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { ANSWER, ASKED } from '../../collector/src/sight.ts';
 
-/** The cheapest model: thousands of cars a month are looked at. What it costs, in US dollars for a million tokens. */
-const MODEL = 'claude-haiku-5-5';
-const USD = { read: 0.1, cached: 0.01, kept: 0.125, written: 0.5 };
+/** The models, and what each costs in US dollars for a million tokens. The cheapest looks at every car, thousands a month; the other sees
+ *  better, for twenty times the price. */
+const MODELS = {
+  quick: { name: 'claude-haiku-5-5', read: 0.1, cached: 0.01, kept: 0.125, written: 0.5 },
+  sharp: { name: 'claude-sonnet-5-6', read: 2, cached: 0.1, kept: 2.5, written: 10 },
+};
 /** A batch costs this part of it. */
 const BATCH_SHARE = 0.5;
 /** Room for it to think a little, then for the answer, which takes a few hundred tokens at most. */
@@ -55,11 +58,12 @@ export interface How {
   asked: string;
   answer: Record<string, unknown>;
   effort: 'low' | 'medium' | 'high';
+  model: keyof typeof MODELS;
 }
-const TODAY: How = { asked: ASKED, answer: ANSWER, effort: 'low' };
+const TODAY: How = { asked: ASKED, answer: ANSWER, effort: 'low', model: 'quick' };
 
 const paramsOf = (photos: readonly Uint8Array[], how = TODAY): Anthropic.MessageCreateParamsNonStreaming => ({
-  model: MODEL,
+  model: MODELS[how.model].name,
   max_tokens: MOST_TOKENS,
   // The same for every car: read again for a tenth of the price.
   system: [{ type: 'text', text: how.asked, cache_control: { type: 'ephemeral' } }],
@@ -76,8 +80,9 @@ const paramsOf = (photos: readonly Uint8Array[], how = TODAY): Anthropic.Message
 });
 
 /** What a message says and what it cost. One that was declined, or cut short, says nothing. */
-function lookOf({ content, stop_reason, usage }: Anthropic.Message, share = 1): Look {
-  const tokens = usage.input_tokens * USD.read + (usage.cache_read_input_tokens ?? 0) * USD.cached + (usage.cache_creation_input_tokens ?? 0) * USD.kept + usage.output_tokens * USD.written;
+function lookOf({ content, stop_reason, usage }: Anthropic.Message, { model }: How, share = 1): Look {
+  const { read, cached, kept, written } = MODELS[model];
+  const tokens = usage.input_tokens * read + (usage.cache_read_input_tokens ?? 0) * cached + (usage.cache_creation_input_tokens ?? 0) * kept + usage.output_tokens * written;
   const usd = (tokens / 1_000_000) * share;
   if (stop_reason !== 'end_turn') return { answer: null, usd };
   try {
@@ -100,7 +105,7 @@ export function openEyes({ key, base, fetch }: { key: string; base?: string; fet
   };
   return {
     /** One car, at once. */
-    look: (photos: readonly Uint8Array[], how?: How): Promise<Look> => ask(async () => lookOf(await client.messages.create(paramsOf(photos, how)))),
+    look: (photos: readonly Uint8Array[], how = TODAY): Promise<Look> => ask(async () => lookOf(await client.messages.create(paramsOf(photos, how)), how)),
 
     /** Several cars together, each by its place among them. Gives the number their answers are asked for with. */
     send: (cars: readonly (readonly Uint8Array[])[]): Promise<string> =>
@@ -116,7 +121,7 @@ export function openEyes({ key, base, fetch }: { key: string; base?: string; fet
         if ((await client.messages.batches.retrieve(id)).processing_status !== 'ended') return null;
         const looks = new Map<number, Look>();
         for await (const { custom_id, result } of await client.messages.batches.results(id)) {
-          if (result.type === 'succeeded') looks.set(Number(custom_id.slice('car-'.length)), lookOf(result.message, BATCH_SHARE));
+          if (result.type === 'succeeded') looks.set(Number(custom_id.slice('car-'.length)), lookOf(result.message, TODAY, BATCH_SHARE));
         }
         return looks;
       }),
