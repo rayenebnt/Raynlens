@@ -1,5 +1,6 @@
 // What the cars of Al Qaryah read on the visitor's pages are worth (estimates.ts): the server is sent their facts, their sale
-// and the address of their photo (aq-read.ts). It keeps them, and shows on the Raynlens site those whose sale it knows.
+// and the address of their photo (aq-read.ts), from the team's browsers those of all the photos their pages give. It keeps them,
+// and shows on the Raynlens site those whose sale it knows.
 
 import { aqKey, MOST_CARS } from './aq';
 import { hourOf, isOver } from './aq-days';
@@ -30,7 +31,7 @@ function sameCar(a: AqSeen, b: AqSeen): boolean {
 
 export const { estimated, known } = estimates<AqSeen>({
   store: AQ_STORE,
-  forAll: ({ sale, list: _, ...seen }) => ({ ...seen, sale: sale && { at: sale.at, place: sale.place, own: sale.own } }),
+  forAll: ({ sale, list: _, views: __, ...seen }) => ({ ...seen, sale: sale && { at: sale.at, place: sale.place, own: sale.own } }),
   most: MOST_CARS,
   nameOf: (c) => aqKey(c.lot),
   lotName: (l) => aqKey(l.id),
@@ -52,6 +53,8 @@ export const { estimated, known } = estimates<AqSeen>({
           // The lane goes with the place it was read with.
           lane: seen.lane ?? (seen.run === null || seen.run === was.run ? (was.lane ?? null) : null),
           photo: seen.photo ?? was.photo,
+          // Of this very look, too: the server keeps them, and a page of cards is not to be sent again with those of each.
+          views: seen.views,
           url: seen.url ?? was.url,
           // Of this very look: a card seen after the room says its sale and its price again.
           room: seen.room,

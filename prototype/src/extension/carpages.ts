@@ -82,8 +82,11 @@ export interface Reading {
 }
 export const NOT_READING: Reading = { unread: null, undated: [], undatedAt: 0, tab: null, page: null, seen: false, read: 0, late: 0 };
 
+/** What is taken from a page, counted by the versions of this extension that take more: the pages an earlier one read may open again. */
+const READS = 2;
 /** What the browser keeps of it from one day to the next. */
 export interface Kept {
+  reads: number;
   /** Until when a page is not opened again, by its id; and how many times in a row it said nothing. */
   shut: Record<string, { until: number; late: number }>;
   /** None is opened until then, and why; and how many times in a row it was because pages no longer came. */
@@ -97,9 +100,12 @@ export interface Kept {
 
 /** As the browser's storage gives it: what no longer serves left out. Its clock may have been put back since. */
 export function keptOf(v: unknown, now: number): Kept {
-  const { shut, rest, stalls, listAt, open } = (v && typeof v === 'object' ? v : {}) as Partial<Kept>;
-  const pages = Object.entries(shut && typeof shut === 'object' ? shut : {}).filter(([, s]) => typeof s?.until === 'number' && s.until - now <= DAY && now - s.until < DAY);
+  const { reads, shut, rest, stalls, listAt, open } = (v && typeof v === 'object' ? v : {}) as Partial<Kept>;
+  const pages = Object.entries(shut && typeof shut === 'object' ? shut : {}).filter(
+    ([, s]) => typeof s?.until === 'number' && s.until - now <= DAY && now - s.until < DAY && (reads === READS || s.late > 0),
+  );
   return {
+    reads: READS,
     shut: Object.fromEntries(pages.map(([id, { until, late }]) => [id, { until, late: late || 0 }])),
     rest: rest && rest.why in REST_MS && rest.until > now && rest.until - now <= REST_MOST_MS ? rest : null,
     stalls: stalls || 0,

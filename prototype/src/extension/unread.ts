@@ -8,7 +8,7 @@ import { aqPageOf } from './aq.ts';
 import type { Unread } from './carpages.ts';
 import { unpack, type LightLot, type PackedLots } from '../lib/light.ts';
 
-type Car = Pick<LightLot, 'house' | 'url' | 'status' | 'detailed' | 'photos'> & { sale?: Pick<NonNullable<LightLot['sale']>, 'id' | 'at' | 'run' | 'lane' | 'up' | 'done'> | null };
+type Car = Pick<LightLot, 'house' | 'url' | 'status' | 'detailed' | 'photos' | 'reread'> & { sale?: Pick<NonNullable<LightLot['sale']>, 'id' | 'at' | 'run' | 'lane' | 'up' | 'done'> | null };
 type Coming = Car & { sale: NonNullable<Car['sale']> };
 
 /** The place of each car to come on its lane (0: the next one), those without a number last; `past`: the cars whose place the hall has gone
@@ -34,15 +34,16 @@ const isToCome = ({ status, sale }: Coming): boolean => status !== 'closed' && !
 
 /**
  * Those of the cars to come whose damage is not known come first, as their turns will; then those whose damage was read in the hall of an
- * earlier sale: their own page says more of them. Last of each, the cars the hall seems to have gone past. Counted apart, those whose page
- * has no known address: their cards in the list of the cars of their sale give it (aq-read.ts).
+ * earlier sale, for their own page says more of them, and those whose page was read before the addresses of its photos were taken there
+ * (`reread`). Last of each, the cars the hall seems to have gone past. Counted apart, those whose page has no known address: their cards in the
+ * list of the cars of their sale give it (aq-read.ts).
  */
 export function unreadOf(lots: Iterable<Car>): Omit<Unread, 'at'> {
   const cars = [...lots].filter((l): l is Coming => l.house === 'aq' && !!l.sale);
   const { place, past } = placesOf(cars);
   const keyOf = (c: Coming) => [c.detailed ? 1 : 0, past.has(c) ? 1 : 0, Date.parse(c.sale.at), place.get(c)!] as const;
   const left = cars
-    .filter((c) => isToCome(c) && (!c.detailed || !c.photos))
+    .filter((c) => isToCome(c) && (!c.detailed || !c.photos || c.reread))
     .map((c) => ({ c, key: keyOf(c) }))
     .sort((a, b) => a.key.map((n, i) => n - b.key[i]!).find((d) => d) ?? (a.c.sale.lane ?? '').localeCompare(b.c.sale.lane ?? ''));
   const pages = left.flatMap(({ c: { url } }) => (url && aqPageOf(url) ? [url] : []));

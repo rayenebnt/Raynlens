@@ -260,11 +260,18 @@ test('none opens for a while once the house turned a page down, here or elsewher
 });
 
 test('what is kept from one day to the next is taken as it may be used', () => {
-  const k: Kept = { shut: { a: { until: NOW + HOUR, late: 2 }, b: { until: NOW - HOUR, late: 1 } }, rest: { until: NOW + HOUR, why: 'stopped' }, stalls: 1, listAt: NOW - HOUR, open: pageOf(1) };
+  const k: Kept = { ...FRESH, shut: { a: { until: NOW + HOUR, late: 2 }, b: { until: NOW - HOUR, late: 1 } }, rest: { until: NOW + HOUR, why: 'stopped' }, stalls: 1, listAt: NOW - HOUR, open: pageOf(1) };
   assert.deepEqual(keptOf(k, NOW), k, 'one given up lately is known for a day: it is left for longer the next time');
-  const none = { shut: {}, rest: null, stalls: 0, listAt: 0, open: null };
+  const none = { reads: FRESH.reads, shut: {}, rest: null, stalls: 0, listAt: 0, open: null };
   const odd = { shut: { a: { until: NOW + 25 * HOUR, late: 0 }, b: { until: NOW - 24 * HOUR, late: 1 }, c: null, d: { until: 'x' } }, rest: { until: NOW + 13 * HOUR, why: 'stopped' }, listAt: NOW + 1, open: AQ_CARS };
   for (const v of [undefined, null, 'x', {}, odd, { shut: 'x', rest: { until: NOW, why: 'late' }, listAt: 'x', open: 5 }, { rest: { until: NOW + HOUR, why: 'other' } }]) assert.deepEqual(keptOf(v, NOW), none, JSON.stringify(v));
+});
+
+test('a page read by a version of the extension that took less from it may open again; one that said nothing waits as it did', () => {
+  const k: Kept = { ...FRESH, shut: { a: { until: NOW + HOUR, late: 0 }, b: { until: NOW + HOUR, late: 2 } } };
+  assert.deepEqual(keptOf(k, NOW), k);
+  const { reads: _, ...before } = k;
+  for (const was of [before, { ...before, reads: 1 }]) assert.deepEqual(keptOf(was, NOW), { ...k, shut: { b: k.shut.b } });
 });
 
 test('a new tab starts the count again; the same one goes on', () => {

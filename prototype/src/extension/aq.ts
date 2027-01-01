@@ -99,6 +99,14 @@ export const isAqPhoto = (url: unknown): url is string => typeof url === 'string
 /** The photo an image shows, or will once it is loaded: the site just gave it its address. Null when it is another picture. */
 export const aqPhotoOf = (image: { currentSrc: string; src: string }): string | null => [image.currentSrc, image.src].find(isAqPhoto) ?? null;
 
+/** Where the house's pages show a photo from, whatever store its file lies in. */
+const SHOWN_FROM = 'https://d38ysq0a2r9nxs.cloudfront.net/fit-in/1200x675/';
+/** The address they show that photo at, in large: its file has the same path everywhere. Null when it is written another way. */
+export function aqLargePhoto(url: string): string | null {
+  const file = /\/(assets\/[^?#]+)$/.exec(url)?.[1];
+  return file ? SHOWN_FROM + file : null;
+}
+
 /** The most cars asked for at once: the whole of a large sale. */
 export const MOST_CARS = 600;
 

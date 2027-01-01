@@ -6,8 +6,9 @@
 // of the sheet are found by their place, once two of them are what the page's own data say (the lot number and the body).
 
 import { laneIn } from '../lib/block';
-import { aqPageOf, aqPhotoOf, isAqList, isAqPhoto, type AqPage } from './aq';
+import { aqLargePhoto, aqPageOf, aqPhotoOf, isAqList, isAqPhoto, type AqPage } from './aq';
 import type { AqListed } from './aq-days';
+import { holdsChassis } from './room';
 
 /** The sale a car goes to. */
 export interface AqSale {
@@ -49,6 +50,8 @@ export interface AqSeen {
   photos: number;
   /** The address of its main photo, once the page has loaded it. */
   photo: string | null;
+  /** Those of all its photos, as far as its own page gives them (viewsOf): the Raynlens server has them looked at. Left out of its card. */
+  views?: string[];
   url: string | null;
   /** Read in the live room (aq-room.ts): its sheet there completes what the server knows of the car, by its number. */
   room?: true;
@@ -119,7 +122,7 @@ interface AqData {
   fuel: string | null;
   gearbox: string | null;
   meter: Pick<AqSeen, 'odometer' | 'unit'> | null;
-  photo: string | null;
+  photos: string[];
 }
 function dataOf(doc: Document, page: AqPage): AqData | null {
   for (const script of doc.querySelectorAll('script[type="application/ld+json"]')) {
@@ -141,7 +144,7 @@ function dataOf(doc: Document, page: AqPage): AqData | null {
         fuel: text(car.fuelType),
         gearbox: text(car.vehicleTransmission),
         meter: Number.isInteger(value) && value >= 0 && unit ? { odometer: value, unit } : null,
-        photo: [car.image].flat().find(isAqPhoto) ?? null,
+        photos: [car.image].flat().filter(isAqPhoto),
       };
     } catch {
       // Not data: the page's own words, then.
@@ -229,13 +232,17 @@ function startOf(left: number, date: string | undefined, now: number): string | 
   return !day || new Date(clock).toISOString().startsWith(day) ? new Date(clock - DUBAI_MS).toISOString() : null;
 }
 
-/** The address of the first of these pictures that is a car's photo: until it is loaded, another picture stands in. */
-function photoIn(images: Iterable<HTMLImageElement>): string | null {
-  for (const image of images) {
-    const photo = aqPhotoOf(image);
-    if (photo) return photo;
-  }
-  return null;
+/** The most photos of a car told. */
+const MOST_VIEWS = 30;
+/**
+ * The photos of the car of a page: those its data name, then those it shows small, once loaded. It loads them as they come into view, and none in
+ * a tab left behind another. While the site moves to another car, they may still be those of the car before: they are taken beside one its data
+ * name.
+ */
+function viewsOf(named: string[], loaded: string[]): string[] {
+  const [its, others] = [named, loaded].map((urls) => urls.map((url) => aqLargePhoto(url) ?? url));
+  const all = new Set(others.some((url) => its.includes(url)) ? [...its, ...others] : its);
+  return [...all].filter((url) => !holdsChassis(url)).slice(0, MOST_VIEWS);
 }
 
 /** The name with letters Raynlens can look for: the page's, its data's, else its address's (an Arabic page). */
@@ -262,6 +269,10 @@ function carOfPage(doc: Document, page: AqPage, now: number): { car: AqSeen; lef
   const left = leftIn(rows.left ?? tidy(bids?.parentElement?.querySelector('.card:not(.bid-info-card) span.text-danger')));
   const at = left && startOf(left, rows.date, now);
   const place = word(rows.place) ?? word(tidy(root.querySelector('.vehicle-details-heading ul.product-details > li:first-child .product-title-info-value')));
+  // The photos shown, small ones in a row and one of them in large. Until one is loaded, another picture stands in.
+  const small = [...root.querySelectorAll<HTMLImageElement>('.slider-thumbnail img')];
+  const loadedOf = (images: HTMLImageElement[]) => images.flatMap((image) => aqPhotoOf(image) ?? []);
+  const loaded = loadedOf(small);
   const car: AqSeen = {
     lot,
     name,
@@ -278,8 +289,9 @@ function carOfPage(doc: Document, page: AqPage, now: number): { car: AqSeen; lef
     prebid: rows.prebid !== undefined ? amountIn(rows.prebid) : null,
     sale: at ? { at, place, own: true } : null,
     ...turnIn(rows.run),
-    photos: root.querySelectorAll('.slider-thumbnail img').length,
-    photo: data?.photo ?? photoIn(root.querySelectorAll<HTMLImageElement>('.slider-thumbnail img, .slider-details-wpr img')),
+    photos: small.length,
+    photo: data?.photos[0] ?? loaded[0] ?? loadedOf([...root.querySelectorAll<HTMLImageElement>('.slider-details-wpr img')])[0] ?? null,
+    ...(data ? { views: viewsOf(data.photos, loaded) } : {}),
     // The address, likewise, may already be the new car's.
     url: data || flat(name) === flat(slug) ? page.url : null,
   };
@@ -340,7 +352,7 @@ function cardOf(item: Element): AqCard | null {
       sale: null,
       ...cardTurn(item),
       photos: 0,
-      photo: photoIn([photo]),
+      photo: aqPhotoOf(photo),
       url: pageIn(item),
     },
     photo,

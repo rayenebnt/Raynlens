@@ -9,7 +9,7 @@
 // the data they come with (cameWith): the live room of the sale of a day (roomsIn), their photos (photosIn), and the sale of the cards shown,
 // as long as they are its own (saleOfCards); and the hour of a sale, out of the time left that the page of a car counts (countOf, hourOf).
 
-import { isAqPhoto } from './aq.ts';
+import { aqLargePhoto, isAqPhoto } from './aq.ts';
 
 /** A sale the calendar announces: its day in the Emirates ("2027-01-04"), its yard, and its hour ("17:15") when the page
  *  gives it. */
@@ -153,9 +153,6 @@ export function saleOfCards({ sales, listed, lots }: AqCame, cards: readonly num
   return sale ? { sale: isOver(sale, now) ? null : sale, list: null } : { sale: null, list: shown };
 }
 
-/** Where the house's pages show a photo from, whatever store its file lies in. */
-const SHOWN_FROM = 'https://d38ysq0a2r9nxs.cloudfront.net/fit-in/1200x675/';
-
 /**
  * The photos those data name, by the lot number of their car, as the house's pages show them: a list comes with those of all its cars, and
  * loads them one screen at a time. Null for a car the house has no photo of yet: it names a picture of its own site. A car whose photo is
@@ -167,9 +164,8 @@ export function photosIn(data: string): Map<number, string | null> {
     const lot = lotIn(car);
     const url = textIn(car, 'singleImages');
     if (!lot || url === null || !/^[!-~]*$/.test(url)) continue;
-    const file = /\/(assets\/[^?#]+)$/.exec(url)?.[1];
-    if (!isAqPhoto(url)) photos.set(lot, null);
-    else if (file) photos.set(lot, SHOWN_FROM + file);
+    const photo = isAqPhoto(url) ? aqLargePhoto(url) : null;
+    if (photo || !isAqPhoto(url)) photos.set(lot, photo);
   }
   return photos;
 }

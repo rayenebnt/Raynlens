@@ -9,8 +9,8 @@
 // are looked for in its answer here (passer.ts). That is all in anyone's browser.
 //
 // What feeds the Raynlens site is sent from its team's browsers only, with their code (dev.ts). The server then keeps the cars of Al
-// Qaryah, PLC Auction and Copart it is sent, with their photos (Al Qaryah's by their address; the others' as small copies,
-// photos.ts). Al Qaryah's list loads its photos one screen at a time: they are looked up by the car's lot number in the data the list came with,
+// Qaryah, PLC Auction and Copart it is sent, with their photos (Al Qaryah's by their addresses, all those a car's own page gives; the others' as
+// small copies, photos.ts). Al Qaryah's list loads its photos one screen at a time: they are looked up by the car's lot number in the data the list came with,
 // and nothing else is read there of a car (aq-days.ts photosIn); in anyone's browser, that number alone is, to know whether the cars shown are
 // those the page came with (saleOfCards). In a house's live room, it is told which car is on the block, its photo, the highest bid on it, whether
 // the hall's light is green, the next ones, the sale's pauses, its end and the number of the room, for its site to follow the hall and
