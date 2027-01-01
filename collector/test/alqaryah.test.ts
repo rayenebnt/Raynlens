@@ -414,18 +414,21 @@ test('a page read before the addresses of its photos were taken there is to be r
   const keep = (lot: number, over: Record<string, unknown> = {}) => store.keepAqCars([car({ lot, ...over })], new Date(NOW).toISOString());
   const again = (now = NOW) => aqShownLots(store, index, book, now).flatMap(({ view: v }) => (v.reread ? [v.id] : []));
   keep(1);
+  keep(2, { views: shots(1) });
+  assert.deepEqual(again(), [1], 'one page is too few to tell');
   keep(2, { views: shots(1, 2, 3) });
   keep(3, { damage: null, photos: 0 });
   keep(4, { photos: 1 });
   keep(5);
-  assert.deepEqual(again(), [1, 5], 'its card says nothing of them, and the one photo of a car is known');
+  keep(6, { damage: null });
+  assert.deepEqual(again(), [1, 5], 'its card says nothing of them, the one photo of a car is known, and a page nobody has read is no page to read again');
   assert.deepEqual(again(Date.parse(WED)), [1, 5], 'its sale has begun');
   assert.deepEqual(again(Date.parse(WED) + 30 * 3_600_000), [], 'it is over');
   keep(5, { views: shots(1, 2) });
   assert.deepEqual(again(), [1]);
   // Five pages tell: half of them give several.
   for (const lot of [11, 12]) keep(lot, { views: shots(1) });
-  assert.deepEqual(again(), [1], 'too few to tell');
+  assert.deepEqual(again(), [1], 'two of four');
   keep(13, { views: [] });
   assert.deepEqual(again(), [], 'two of five');
   keep(14, { views: shots(1, 2) });
