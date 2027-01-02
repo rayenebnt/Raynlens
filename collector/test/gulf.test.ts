@@ -83,7 +83,7 @@ const sale = (id: number, when: string, total: number, over: Record<string, unkn
   status_name: 'Running',
   ...over,
 });
-const TUESDAY = sale(7001, '05/01/2027 05:30 pm', 3);
+const TUESDAY = sale(7001, '05/01/2027 05:30 pm', 30);
 
 /** Its service: its calendar, the cars of each sale, the page of each car as long as it is in one. `between` runs before a page after the first. */
 function service() {
@@ -131,7 +131,7 @@ test('its calendar gives the sales held in the Emirates, at the hour of Dubai; a
     }),
     [
       { id: 7003, startsAt: '2027-01-04T20:05:00.000Z', branch: null, total: null },
-      { id: 7001, startsAt: '2027-01-05T13:30:00.000Z', branch: 'Al Sajaa, Sharjah', total: 3 },
+      { id: 7001, startsAt: '2027-01-05T13:30:00.000Z', branch: 'Al Sajaa, Sharjah', total: 30 },
       { id: 7002, startsAt: '2027-01-08T13:30:00.000Z', branch: 'Al Sajaa, Sharjah', total: 80 },
     ],
   );
@@ -225,15 +225,15 @@ test('its sales and their cars are kept: read when they are announced, after a c
     return [site.since(), news];
   };
   try {
-    assert.deepEqual(await pull(), [['calendar', 'cars 7001 1'], ['sale 7001 announced: 2027-01-05T13:30:00.000Z, 3 cars', 'sale 7001: 3 new cars · 0 changed · 0 had their turn · 0 withdrawn']]);
+    assert.deepEqual(await pull(), [['calendar', 'cars 7001 1'], ['sale 7001 announced: 2027-01-05T13:30:00.000Z, 30 cars', 'sale 7001: 3 new cars · 0 changed · 0 had their turn · 0 withdrawn']]);
     now += 10 * MIN;
     assert.deepEqual(await pull(), [['calendar'], []], 'its cars are known, and nothing changed');
     assert.equal(store.lastGcAt(), iso(now));
     // A fourth car, a price: the calendar tells of the first one, the half hour of the other.
-    site.calendar = { '05/01/2027': [{ ...TUESDAY, total_vehicles: 4 }] };
+    site.calendar = { '05/01/2027': [{ ...TUESDAY, total_vehicles: 31 }] };
     site.cars.set(7001, [row(1), row(2), row(3), row(4)]);
     now += 10 * MIN;
-    assert.deepEqual(await pull(), [['calendar', 'cars 7001 1'], ['sale 7001 changed: 2027-01-05T13:30:00.000Z, 4 cars', 'sale 7001: 1 new cars · 0 changed · 0 had their turn · 0 withdrawn']]);
+    assert.deepEqual(await pull(), [['calendar', 'cars 7001 1'], ['sale 7001 changed: 2027-01-05T13:30:00.000Z, 31 cars', 'sale 7001: 1 new cars · 0 changed · 0 had their turn · 0 withdrawn']]);
     site.cars.set(7001, [row(1, { start_bid_amount: 9_000 }), row(2), row(4)]);
     now += 20 * MIN;
     assert.deepEqual(await pull(), [['calendar'], []]);
@@ -267,23 +267,72 @@ test('a sale moved, taken off or put back: the site follows its calendar', async
   const shown = () => store.gcShownCars(iso(0)).length;
   try {
     await pull();
-    assert.equal(store.gcDays(), '7001 2027-01-05T13:30:00.000Z 3');
-    site.calendar = { '06/01/2027': [sale(7001, '06/01/2027 05:30 pm', 3)] };
-    assert.deepEqual((await pull()).news, ['sale 7001 moved from 2027-01-05T13:30:00.000Z: 2027-01-06T13:30:00.000Z, 3 cars']);
+    assert.equal(store.gcDays(), '7001 2027-01-05T13:30:00.000Z 30');
+    site.calendar = { '06/01/2027': [sale(7001, '06/01/2027 05:30 pm', 30)] };
+    assert.deepEqual((await pull()).news, ['sale 7001 moved from 2027-01-05T13:30:00.000Z: 2027-01-06T13:30:00.000Z, 30 cars']);
     // Gone before its day: taken off, and its cars with it.
     site.calendar = [];
     site.since();
     assert.deepEqual((await pull()).news, ['sale 7001 of 2027-01-06T13:30:00.000Z no longer announced']);
     assert.deepEqual([site.since(), store.gcDays(), shown()], [['calendar'], '', 0]);
-    site.calendar = { '06/01/2027': [sale(7001, '06/01/2027 05:30 pm', 3)] };
-    assert.deepEqual((await pull()).news, ['sale 7001 announced again: 2027-01-06T13:30:00.000Z, 3 cars']);
-    assert.deepEqual([store.gcDays(), shown()], ['7001 2027-01-06T13:30:00.000Z 3', 3]);
+    site.calendar = { '06/01/2027': [sale(7001, '06/01/2027 05:30 pm', 30)] };
+    assert.deepEqual((await pull()).news, ['sale 7001 announced again: 2027-01-06T13:30:00.000Z, 30 cars']);
+    assert.deepEqual([store.gcDays(), shown()], ['7001 2027-01-06T13:30:00.000Z 30', 3]);
     // Two days after its hour, nobody looks at it any more.
     now = START + 80 * 60 * MIN;
-    site.calendar = { '06/01/2027': [sale(7001, '06/01/2027 05:30 pm', 4)] };
+    site.calendar = { '06/01/2027': [sale(7001, '06/01/2027 05:30 pm', 31)] };
     site.since();
     await pull();
     assert.deepEqual(site.since(), ['calendar']);
+  } finally {
+    store.close();
+  }
+});
+
+test('a sale of a few cars is a try of its house: its cars are not even asked for, and nothing of it is shown; with more it is one like any other, for good', async () => {
+  const store = openStore(':memory:');
+  const site = service();
+  let now = START - 60 * MIN;
+  const pull = async () => {
+    const { news } = await pullGulf(store, { now: () => now });
+    now += 10 * MIN;
+    return [site.since(), news];
+  };
+  const counts = (total: number) => (site.calendar = { '05/01/2027': [{ ...TUESDAY, total_vehicles: total }] });
+  /** Whether its hall is followed, what the site is told of it, and how many of its cars are shown. */
+  const told = () => [underWay(store.gcSales(), START + MIN).length, gcSalesOf(store, [], now)!.sales.length, store.gcDays() !== '', store.gcShownCars(iso(0)).length];
+  try {
+    for (const few of [3, 9, 0]) {
+      counts(few);
+      assert.deepEqual(await pull(), [['calendar'], [`sale 7001 ${few === 3 ? 'announced' : 'changed'}: 2027-01-05T13:30:00.000Z, ${few} cars, too few for a real one: left out`]]);
+      assert.deepEqual(told(), [0, 0, false, 0], `${few} cars`);
+    }
+    // The house was filling it.
+    site.cars.set(7001, Array.from({ length: 10 }, (_, i) => row(i + 1)));
+    counts(10);
+    assert.deepEqual(await pull(), [['calendar', 'cars 7001 1'], ['sale 7001 changed: 2027-01-05T13:30:00.000Z, 10 cars', 'sale 7001: 10 new cars · 0 changed · 0 had their turn · 0 withdrawn']]);
+    assert.deepEqual(told(), [1, 1, true, 10]);
+    // A real one stays one, even if the calendar counted the cars it has left.
+    counts(2);
+    assert.deepEqual((await pull())[1], ['sale 7001 changed: 2027-01-05T13:30:00.000Z, 2 cars']);
+    assert.deepEqual(told(), [1, 1, true, 10]);
+  } finally {
+    store.close();
+  }
+});
+
+test('the cars of such a try, when they were read: shown nowhere, not looked for after it, and not said to come back from it', () => {
+  const store = openStore(':memory:');
+  const friday = START + 3 * 24 * 60 * MIN;
+  const announce = (...sales: [number, number, number | null][]) => store.keepGcSales(sales.map(([id, at, total]) => ({ id, startsAt: iso(at), branch: null, total })), iso(START - 60 * MIN));
+  try {
+    // Of the other one, the calendar does not tell how many it has.
+    announce([7001, START, 3], [7002, friday, null]);
+    store.keepGcCars(7001, [car(1), car(2), car(3)], iso(START - 60 * MIN));
+    store.keepGcCars(7001, [], iso(START + 30 * MIN));
+    assert.deepEqual([store.gcShownCars(iso(0)), store.gcPast(iso(0))], [[], []]);
+    store.keepGcCars(7002, [car(1), car(4)], iso(START + 60 * MIN));
+    assert.deepEqual(store.gcShownCars(iso(0)).map((c) => [c.id, c.sale.id, c.before]), [[idOf(1), 7002, []], [idOf(4), 7002, []]]);
   } finally {
     store.close();
   }
@@ -383,7 +432,7 @@ test('after a sale, its cars are looked for among all those its house offers: of
     assert.deepEqual(await look(120 * MIN, [2]), ['', null]);
     assert.deepEqual(said(), ['left -20', 'kept', 'kept', 'left 260', 'kept']);
     // Put in a later sale: it is to come there, and nothing is known of what follows.
-    store.keepGcSales([{ id: 7002, startsAt: iso(START + 7 * 24 * 60 * MIN), branch: null, total: 1 }], iso(now));
+    store.keepGcSales([{ id: 7002, startsAt: iso(START + 7 * 24 * 60 * MIN), branch: null, total: 30 }], iso(now));
     store.keepGcCars(7002, [car(2)], iso(now));
     const again = store.gcShownCars(iso(0)).find((c) => c.id === idOf(2))!;
     assert.deepEqual([again.sale.id, again.before.length, again.goneAt, again.listedAt, again.leftAt], [7002, 1, null, null, null]);
@@ -405,7 +454,7 @@ test('a car back in a later sale keeps the earlier one, when it was held there; 
   const store = openStore(':memory:');
   const friday = START + 3 * 24 * 60 * MIN;
   try {
-    store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: null, total: 3 }, { id: 7002, startsAt: iso(friday), branch: null, total: 3 }], iso(START - 60 * MIN));
+    store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: null, total: 30 }, { id: 7002, startsAt: iso(friday), branch: null, total: 30 }], iso(START - 60 * MIN));
     store.keepGcCars(7001, [car(1), car(2), car(3)], iso(START - 60 * MIN));
     store.keepGcCars(7001, [car(1), car(2)], iso(START - 10 * MIN));
     store.keepGcCars(7001, [car(2)], iso(START + 5 * MIN), 2);
@@ -582,7 +631,7 @@ test('its hall is over once its list has had no car for a minute, and not in its
   assert.equal(isOver(h.hall!, iso(START), h.now), true);
   assert.equal(isOver(h.hall!, iso(h.now - 19 * MIN), h.now), false, 'a list may come late');
   // Which halls are followed: a little before their hour, until they are over.
-  const kept = { id: 7001, startsAt: iso(START), branch: null, total: 2, offAt: null, readAt: null, off: false };
+  const kept = { id: 7001, startsAt: iso(START), branch: null, total: 30, offAt: null, readAt: null, off: false, few: false };
   const on = (now: number, over = {}, ended = false) => underWay([{ ...kept, ...over }], now, () => ended).length;
   assert.deepEqual([on(START - 3 * MIN), on(START - MIN), on(START + 6 * 60 * MIN), on(START + 11 * 60 * MIN), on(START + MIN, { off: true }), on(START + MIN, {}, true)], [0, 1, 1, 0, 0, 0]);
   assert.deepEqual(turnsOf([car(3), car(1), car(2, { item_number: null })]).map((t) => t.run), [1, 3]);
@@ -608,7 +657,7 @@ test('the collector follows a sale from its hour to its end, says when its cars 
   try {
     mock.timers.setTime(START - 60 * MIN);
     await engine.pullGulf();
-    assert.deepEqual([site.since(), log.splice(0), told], [['calendar', 'cars 7001 1'], ['gulf: 1 sales announced · 3 cars read · sale 7001 announced: 2027-01-05T13:30:00.000Z, 3 cars · sale 7001: 3 new cars · 0 changed · 0 had their turn · 0 withdrawn'], 1]);
+    assert.deepEqual([site.since(), log.splice(0), told], [['calendar', 'cars 7001 1'], ['gulf: 1 sales announced · 3 cars read · sale 7001 announced: 2027-01-05T13:30:00.000Z, 30 cars · sale 7001: 3 new cars · 0 changed · 0 had their turn · 0 withdrawn'], 1]);
     assert.deepEqual(await look(START - 10 * MIN), [[], [], []], 'its hall is not open');
     assert.deepEqual(await look(START), [['cars 7001 1'], ['1 2 3'], []]);
     assert.deepEqual(await look(START + 10_000), [['HEAD 1'], ['1 2 3'], []], 'nothing of the page itself is downloaded');
@@ -665,7 +714,7 @@ test('the collector follows a sale from its hour to its end, says when its cars 
 /** A store with one sale of these cars, announced since the day before. */
 function shopOf(cars: GcCar[], startsAt = iso(START)) {
   const store = openStore(':memory:');
-  store.keepGcSales([{ id: 7001, startsAt, branch: 'Al Sajaa, Sharjah', total: cars.length }], iso(START - 24 * 60 * MIN));
+  store.keepGcSales([{ id: 7001, startsAt, branch: 'Al Sajaa, Sharjah', total: 30 }], iso(START - 24 * 60 * MIN));
   store.keepGcCars(7001, cars, iso(START - 24 * 60 * MIN));
   return store;
 }
@@ -705,7 +754,7 @@ test('on the site: a car with its price, its place in the sale, what it is decla
       },
     );
     assert.deepEqual([one!.fees, one!.deposit], [GC_FEES, GC_DEPOSIT]);
-    assert.deepEqual(one!.sale, { id: 7001, at: iso(START), endsAt: null, branch: 'Al Sajaa, Sharjah', run: 1, cars: 3, start: 12_000, prebid: null });
+    assert.deepEqual(one!.sale, { id: 7001, at: iso(START), endsAt: null, branch: 'Al Sajaa, Sharjah', run: 1, cars: 30, start: 12_000, prebid: null });
     assert.deepEqual([two!.keys, two!.declared], [null, { damage: [], state: ['Run & Drive'] }]);
     assert.match(gcPhotoName(one!.id, kept[0]!.photo!), /^gc-7100001-[0-9a-f]{10}\.jpg$/);
     assert.equal(gcPageOf('TEST0000001'), one!.url);
@@ -772,14 +821,14 @@ test('its sales to come, for the calendar of the site: those announced, whether 
   const store = openStore(':memory:');
   try {
     assert.equal(gcSalesOf(store, [], START), undefined, 'never read yet');
-    store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: 'Al Sajaa, Sharjah', total: 3 }, { id: 7002, startsAt: iso(START + 3 * 24 * 60 * MIN), branch: null, total: 80 }], iso(START - 60 * MIN));
+    store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: 'Al Sajaa, Sharjah', total: 30 }, { id: 7002, startsAt: iso(START + 3 * 24 * 60 * MIN), branch: null, total: 80 }], iso(START - 60 * MIN));
     store.keepGcCars(7001, [car(1), car(2), car(3)], iso(START - 60 * MIN));
     const now = START - 30 * MIN;
     const sales = gcSalesOf(store, gcShownLots(store, indexListings([]), undefined, now).map((c) => c.view), now)!;
     assert.deepEqual([sales.name, sales.at, sales.cars], ['Gulf Cars Auction', iso(START - 60 * MIN), 3]);
-    assert.deepEqual(sales.sales.map((s) => [s.id, s.at, s.branch, s.cars, s.shown]), [[7001, iso(START), 'Al Sajaa, Sharjah', 3, 3], [7002, iso(START + 3 * 24 * 60 * MIN), null, 80, 0]]);
+    assert.deepEqual(sales.sales.map((s) => [s.id, s.at, s.branch, s.cars, s.shown]), [[7001, iso(START), 'Al Sajaa, Sharjah', 30, 3], [7002, iso(START + 3 * 24 * 60 * MIN), null, 80, 0]]);
     // Taken off: it is not one any more.
-    store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: 'Al Sajaa, Sharjah', total: 3 }], iso(START - 40 * MIN));
+    store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: 'Al Sajaa, Sharjah', total: 30 }], iso(START - 40 * MIN));
     assert.deepEqual(gcSalesOf(store, [], now)!.sales.map((s) => s.id), [7001]);
   } finally {
     store.close();

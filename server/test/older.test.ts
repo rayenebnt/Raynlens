@@ -160,7 +160,7 @@ test("a version from before Gulf Cars Auction's cars were on the site gets those
     keys: true, damage: [], state: ['Run & Drive'], run: n, start: 12_000, photo: null, photos: 0,
   });
   try {
-    s.store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: 'Al Sajaa, Sharjah', total: 3 }], iso(START - HOUR));
+    s.store.keepGcSales([{ id: 7001, startsAt: iso(START), branch: 'Al Sajaa, Sharjah', total: 30 }], iso(START - HOUR));
     s.store.keepGcCars(7001, [1, 2, 3].map(gcCar), iso(START - HOUR));
     s.feed.refresh();
     const read = async (path: string) => (await (await fetch(`${s.at}${path}`)).json()) as { lots: Lot[] & PackedLots };

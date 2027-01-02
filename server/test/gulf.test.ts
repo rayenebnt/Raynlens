@@ -56,7 +56,7 @@ const car = (n: number, over: Partial<GcCar> = {}): GcCar => ({
   ...over,
 });
 const RUNS = [1, 2, 3, 4, 5, 6];
-const sale: GcSale = { id: SALE, startsAt: iso(START), branch: 'Al Sajaa, Sharjah', total: RUNS.length };
+const sale: GcSale = { id: SALE, startsAt: iso(START), branch: 'Al Sajaa, Sharjah', total: 30 };
 
 /** The hall as its lists show it: the cars left, the first since `since`. */
 const hall = (left: number[], since: number, over: Partial<GcHall> = {}): GcHall => ({
@@ -662,16 +662,16 @@ test('the extension is told where its hall stands, for the alert of a car about 
   }
 });
 
-test('the sales it announces are told to the extension, for its reminder and for its room to open by itself; not one that is over', () => {
+test('the sales it announces are told to the extension, for its reminder and for its room to open by itself; not one that is over, nor a try of its house', () => {
   const { store, clock, make } = site(START - 60 * MIN);
   const { feed, halls } = make();
   const later = 3 * 24 * 60 * MIN;
   const told = () => salesOf(JSON.parse(JSON.stringify(feed.hallSales()))).map((s) => [saleKey(s), s.at - START, s.cars, s.room]);
   try {
-    store.keepGcSales([sale, { ...sale, id: 7002, startsAt: iso(START + later), total: 40 }], iso(clock.at));
+    store.keepGcSales([sale, { ...sale, id: 7002, startsAt: iso(START + later), total: 40 }, { ...sale, id: 7003, startsAt: iso(START + 10 * MIN), total: 4 }], iso(clock.at));
     feed.refresh();
     const next = ['gc-7002', later, 40, '7002'];
-    assert.deepEqual([told(), halls.ahead()], [[['gc-7001', 0, 6, '7001'], next], []]);
+    assert.deepEqual([told(), halls.ahead()], [[['gc-7001', 0, 30, '7001'], next], []]);
     clock.at = START + 30 * MIN;
     halls.gulf(hall([6], clock.at));
     assert.deepEqual([told().length, halls.ahead().length], [2, 1], 'under way');

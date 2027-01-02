@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { AQ_UNDER_WAY_MS, aqDayOf, aqOnBlock, aqSameCar, aqSeenAgain, aqStartOf, type AqCalendar, type AqCar, type AqDay, type AqRoom, type AqSale } from './alqaryah.ts';
 import { cpOlder, cpSaleId, cpSeenAgain, type CpCalendar, type CpCar, type CpKnownDay, type CpRead } from './copart.ts';
-import type { GcCar, GcSale } from './gulf.ts';
+import { GC_FEWEST, type GcCar, type GcSale } from './gulf.ts';
 import { plBidRead, plId, plSeenAgain, type PlCar } from './plc.ts';
 import { sighted, soldOnSite, type ResaleListing } from './resale.ts';
 import { HISTORY_DAYS } from './compare.ts';
@@ -653,8 +653,9 @@ export interface HallCar {
 export type MhSaleKept = MhSale & { readAt: string; runList: string | null; runRows: MhRunRow[] };
 
 /** A sale of Gulf Cars Auction as kept: since when its calendar no longer has it, and when all its cars were last read, null when that was
- *  before the calendar changed it (UTC). `off`: it was taken off, for the calendar no longer has it and none of its cars had its turn. */
-export type GcSaleKept = GcSale & { offAt: string | null; readAt: string | null; off: boolean };
+ *  before the calendar changed it (UTC). `few`: it has too few cars to be a real one (gulf.ts GC_FEWEST). `off`: it is not shown, being such a
+ *  one, or taken off: the calendar no longer has it and none of its cars had its turn. */
+export type GcSaleKept = GcSale & { offAt: string | null; readAt: string | null; off: boolean; few: boolean };
 /** An earlier sale of one of its cars, which came back from it. */
 export interface GcRun {
   sale: number;
@@ -1037,7 +1038,8 @@ export function openStore(path: string) {
     dropCpDays: db.prepare('DELETE FROM cp_days WHERE at < ?'),
     cpSaleHours: db.prepare('SELECT DISTINCT sale_at AS at FROM cp_cars WHERE sale_at >= ? AND sale_at < ?'),
     gcSales: db.prepare(`SELECT id, starts_at AS startsAt, branch, total, off_at AS offAt, read_at AS readAt,
-        off_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gc_cars c WHERE c.sale = s.id AND c.gone_at IS NOT NULL AND c.withdrawn != 1) AS off
+        off_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM gc_cars c WHERE c.sale = s.id AND c.gone_at IS NOT NULL AND c.withdrawn != 1) AS off,
+        (SELECT COUNT(*) FROM gc_cars c WHERE c.sale = s.id) AS known
       FROM gc_sales s ORDER BY starts_at, id`),
     saveGcSale: db.prepare(`INSERT INTO gc_sales (id, starts_at, branch, total, first_seen_at) VALUES (?, ?, ?, ?, ?)
       ON CONFLICT(id) DO UPDATE SET starts_at = excluded.starts_at, branch = excluded.branch, total = excluded.total, off_at = NULL, read_at = NULL`),
@@ -1093,8 +1095,12 @@ export function openStore(path: string) {
 
   const getLot = (id: number) => q.getLot.get(id) as unknown as LotRow | undefined;
 
-  /** The sales the calendar of Gulf Cars Auction announced so far, the first one first. */
-  const gcSales = (): GcSaleKept[] => (q.gcSales.all() as unknown as (Omit<GcSaleKept, 'off'> & { off: number })[]).map((s) => ({ ...s, off: s.off === 1 }));
+  /** The sales the calendar of Gulf Cars Auction announced so far, the first one first. One whose cars were many once stays a real one. */
+  const gcSales = (): GcSaleKept[] =>
+    (q.gcSales.all() as unknown as (Omit<GcSaleKept, 'off' | 'few'> & { off: number; known: number })[]).map(({ known, ...s }) => {
+      const few = Math.max(s.total ?? GC_FEWEST, known) < GC_FEWEST;
+      return { ...s, off: s.off === 1 || few, few };
+    });
 
   const aqLists = (): { right: number; wrong: number } => {
     const row = q.getMeta.get(AQ_LISTS) as { value: string } | undefined;
@@ -2290,7 +2296,8 @@ export function openStore(path: string) {
           was.delete(s.id);
           if (k && !k.offAt && k.startsAt === s.startsAt && k.branch === s.branch && k.total === s.total) continue;
           q.saveGcSale.run(s.id, s.startsAt, s.branch, s.total, at);
-          said.push(`sale ${s.id} ${!k ? 'announced' : k.offAt ? 'announced again' : k.startsAt !== s.startsAt ? `moved from ${k.startsAt}` : 'changed'}: ${s.startsAt}, ${s.total ?? '?'} cars`);
+          const few = gcSales().some((x) => x.id === s.id && x.few) ? ', too few for a real one: left out' : '';
+          said.push(`sale ${s.id} ${!k ? 'announced' : k.offAt ? 'announced again' : k.startsAt !== s.startsAt ? `moved from ${k.startsAt}` : 'changed'}: ${s.startsAt}, ${s.total ?? '?'} cars${few}`);
         }
         for (const k of was.values()) {
           if (k.offAt) continue;
@@ -2345,7 +2352,7 @@ export function openStore(path: string) {
       return (q.gcReached.get(sale) as { run: number | null }).run ?? 0;
     },
 
-    /** The cars of its sales that start at this moment or later, but for those taken off; the soonest first. */
+    /** The cars of its sales that start at this moment or later, but for those not shown; the soonest first. */
     gcShownCars(from: string): GcKept[] {
       const sales = new Map(gcSales().map((s) => [s.id, s]));
       type Row = { sale: number; car: string; changed_at: string; gone_at: string | null; withdrawn: number; listed_at: string | null; left_at: string | null };
@@ -2357,15 +2364,18 @@ export function openStore(path: string) {
       });
     },
 
-    /** The cars whose turn was over at this moment or later (UTC), of the sales that have none left to come. */
-    gcPast: (from: string): GcPast[] => q.gcPast.all(from) as unknown as GcPast[],
+    /** The cars whose turn was over at this moment or later (UTC), of the sales that have none left to come; but for those not shown. */
+    gcPast(from: string): GcPast[] {
+      const off = new Set(gcSales().flatMap((s) => (s.off ? s.id : [])));
+      return (q.gcPast.all(from) as unknown as GcPast[]).filter((c) => !off.has(c.sale));
+    },
     /** Such a car is offered again at that moment, or is no longer since then; and all those the house offers were read then. */
     gcOffered: (id: number, at: string): void => void q.gcOffered.run(at, id),
     gcLeft: (id: number, at: string): void => void q.gcLeft.run(at, id),
     gcOfferedRead: (at: string): void => void q.setMeta.run(GC_OFFERED, at),
     lastGcOfferedAt: (): string | null => (q.getMeta.get(GC_OFFERED) as { value: string } | undefined)?.value ?? null,
 
-    /** Its sales, but for those taken off, with the hour and the number of cars of each: one added, moved or removed changes it. */
+    /** Its sales, but for those not shown, with the hour and the number of cars of each: one added, moved or removed changes it. */
     gcDays(): string {
       return gcSales().flatMap((s) => (s.off ? [] : [`${s.id} ${s.startsAt} ${s.total}`])).join(', ');
     },

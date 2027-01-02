@@ -42,6 +42,10 @@ export interface GcSale {
   total: number | null;
 }
 
+/** Its house tries its own site now and then with a sale of a few made-up cars, bids on them included, and its calendar announces it as any
+ *  other. A real one is announced with more than a hundred: one of fewer than so many is left out, for as long as it has no more. */
+export const GC_FEWEST = 10;
+
 /** A car of one of its sales. */
 export interface GcCar {
   /** Its number, for good. */
@@ -361,9 +365,9 @@ export async function pullGulf(store: Store, { followed = () => false, stopping 
   const announced = await askSales();
   const news = store.keepGcSales(announced, at());
   let read = 0;
-  for (const { id, startsAt, offAt, readAt } of store.gcSales()) {
+  for (const { id, startsAt, offAt, readAt, few } of store.gcSales()) {
     const start = Date.parse(startsAt);
-    if (stopping() || now() - start > OLD_MS || followed(id) || (offAt !== null && offAt < startsAt)) continue;
+    if (stopping() || now() - start > OLD_MS || followed(id) || (offAt !== null && offAt < startsAt) || few) continue;
     if (readAt !== null && (offAt !== null || start <= now() || now() - Date.parse(readAt) < AGAIN_MS)) continue;
     const cars = await askCars(id, stopping);
     if (!cars) continue;
