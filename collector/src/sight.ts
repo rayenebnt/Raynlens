@@ -114,7 +114,7 @@ export interface Shown {
   declared?: string[];
   /** The places its house declares hit and they show intact: repaired since, as it seems, and no longer counted. */
   intact?: Place[];
-  /** Those it declares hit and they do not show: counted as without them. */
+  /** Those it declares hit and they do not tell of (`shows`): counted as without them. */
   unseen?: Place[];
 }
 export const shownBy = (s: Sight): Shown => ({
@@ -323,9 +323,13 @@ export function sightOf(answer: unknown, photos: number, sharp: boolean): Sight 
   };
 }
 
-/** Whether the photos tell whether that end of the car was hit: both sides have to be seen to say that none was. */
+/**
+ * Whether the photos tell whether that end of the car was hit: a hit shows there; or both its corners do, and both sides of the car. A
+ * photo taken from one corner says nothing of the other, and a house often shows the good one first.
+ */
 export const shows = (s: Sight, place: Place): boolean =>
-  s.hits.some((h) => h.place === place) || (place === 'side' ? s.seen.includes('left') && s.seen.includes('right') : s.seen.includes(place));
+  s.hits.some((h) => h.place === place) ||
+  (place === 'roof' ? s.seen.includes('roof') : s.seen.includes('left') && s.seen.includes('right') && (place === 'side' || s.seen.includes(place)));
 /** They show something of its outside: not its cabin or its engine alone. */
 export const showsBody = (s: Sight): boolean => s.hits.length > 0 || s.seen.some((x) => x !== 'cabin' && x !== 'engine');
 /** They show the car all around. */

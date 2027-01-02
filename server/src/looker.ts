@@ -94,9 +94,12 @@ const houseOf = (l: Pick<SnapshotLot, 'house'>): House => l.house ?? 'ea';
 const sizeOf = (list: Iterable<Ready>) => [...list].reduce((n, r) => n + r.data.reduce((m, p) => m + p.length, 0), 0);
 const isHard = (s: Sight) => s.hits.some((h) => h.force === 'hard');
 /** What the first look said of a car is to be checked: a hard hit (an airbag that went off is one) or a fire, which cost the most; or nothing
- *  where its house declares a hit. */
-const isDoubtful = (l: SnapshotLot, { sight, doubt }: Sighting): boolean =>
-  !!sight && !sight.sure && (doubt || isHard(sight) || sight.signs.some((s) => HEAVY.has(s)) || !!l.repairs?.seen?.intact?.length);
+ *  where its house declares a hit, on an end that they show, even from one corner only. */
+function isDoubtful(l: SnapshotLot, { sight, doubt }: Sighting): boolean {
+  if (!sight || sight.sure) return false;
+  const { intact = [], unseen = [] } = l.repairs?.seen ?? {};
+  return doubt || isHard(sight) || sight.signs.some((s) => HEAVY.has(s)) || intact.length > 0 || unseen.some((p) => p !== 'side' && sight.seen.includes(p));
+}
 
 export interface LookerDeps {
   store: Pick<Store, 'photosToSee' | 'sightings' | 'saveSighting' | 'dropSightings' | 'sightBatches' | 'saveSightBatch' | 'dropSightBatch' | 'meta' | 'setMeta'>;

@@ -166,6 +166,10 @@ test('once its photos were looked at, what they show is said in place of what no
   // They do not show where it declares a hit: its force stays unknown.
   const back = car({ ...COURT, damage: ['REAR END'] }, sight({ seen: ['front', 'left', 'right'] }));
   assert.deepEqual([points(back), back.repairs!.seen!.unseen, ifHardHit(back) !== null], [['hit fair'], ['rear'], true]);
+  // Nor when they show that end from one corner only: counted and told as if they were not there.
+  const corner = car(COURT, sight({ photos: 1, seen: ['front', 'left'] }));
+  assert.deepEqual([points(corner), corner.repairs!.seen!.unseen, ifHardHit(corner)], [['hit fair'], ['front'], ifHardHit(car(COURT))]);
+  assert.equal(corner.repairs!.cost, car(COURT).repairs!.cost);
 
   // A total loss says more than they do.
   assert.deepEqual(points(car({}, sight({ hits: [{ place: 'front', force: 'hard' }] }))), ['totalled risky']);

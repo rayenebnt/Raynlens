@@ -677,6 +677,20 @@ test('photos: what they do not show is counted as its house declares it, and its
   assert.deepEqual([all.wreck, all.repairs.seen?.intact, all.repairs.seen?.unseen, ops(all.repairs).includes('taillight'), ops(all.repairs).includes('headlight')], [true, ['front', 'side'], ['rear'], true, false]);
 });
 
+test('photos: an end seen from one of its corners is not said intact: the hit its house declares there stays counted, and its force unsaid', () => {
+  const corner = sight({ photos: 1, sharp: false, seen: ['front', 'left'] });
+  const [r, without] = [declared(['Front End'], ['RUN & DRIVE'], { sight: corner }), declared(['Front End'], ['RUN & DRIVE'])];
+  assert.deepEqual([costs(r.repairs), r.hard?.cost, r.repairs.noted], [costs(without.repairs), without.hard?.cost, []]);
+  assert.deepEqual(r.repairs.seen, { photos: 1, hits: [], unseen: ['front'] });
+  // Both corners seen, they tell; and a hit that shows from one of them is told as they show it.
+  assert.deepEqual(declared(['Front End'], [], { sight: sight({ seen: ['front', 'left', 'right'] }) }).repairs.seen?.intact, ['front']);
+  const light = declared(['Front End'], [], { sight: { ...corner, hits: LIGHT_FRONT } });
+  assert.deepEqual([light.repairs.seen, light.hard], [{ photos: 1, hits: LIGHT_FRONT, declared: ['Front End'] }, undefined]);
+  // Said to be hit all over, and seen from one corner: still a total loss, each end of it counted.
+  const all = declared(['All Over'], ['RUN & DRIVE'], { sight: corner });
+  assert.deepEqual([all.wreck, all.repairs.seen?.intact, all.repairs.seen?.unseen], [true, undefined, ['front', 'rear', 'side']]);
+});
+
 test('photos: dents its house declares and dents they show are the same ones: the more of the two', () => {
   const paint = (damage: string[], n: number) => costs(declared(damage, [], { sight: sight({ parts: n ? [{ part: 'door', state: 'marked', n }] : [] }) }).repairs).panel_paint;
   assert.equal(paint(['Minor Dent/Scratches'], 0), usual('panel_paint', 1.5, 'B'));

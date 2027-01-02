@@ -313,6 +313,20 @@ test('a hard hit, an airbag, or a declared hit that does not show: looked at a s
   assert.equal(s.went.length, 2, 'twice, and no more');
 });
 
+test('no hit where its house declares one: looked at a second time where the photos show that end, even from one corner, and not where they do not', async () => {
+  const unseen = (id: number, ...places: string[]) => car(id, 'aq', 30, { repairs: { seen: { unseen: places } } } as Partial<SnapshotLot>);
+  const cars = [unseen(1, 'front'), unseen(2, 'rear'), unseen(3, 'side'), unseen(4, 'rear', 'front')];
+  const s = setup({ cars, photos: Object.fromEntries(cars.map((l) => [key(l), shots(l, 1)])) });
+  for (const l of cars) s.says.set(shots(l, 1)[0]!, { ...SOUND, seen: ['front', 'left'] });
+  s.state.ended = true;
+  for (let i = 0; i < 3; i += 1) {
+    await s.all();
+    s.later(3 * MIN);
+  }
+  assert.deepEqual(s.went.flat().filter((name) => name.startsWith(AGAIN)), [1, 4].map((n) => AGAIN + shots(cars[n - 1]!, 1)[0]));
+  assert.deepEqual([s.looker.stats().sure, s.looker.stats().doubtful], [2, 0]);
+});
+
 test('the second look: at once when the sale is near, after the first of every car of it, and never once it is over', async () => {
   const [near, other, past] = [car(1, 'mh', 1), car(3, 'mh', 1), car(2, 'mh', -5)];
   const s = setup({ cars: [near, other, past], photos: Object.fromEntries([near, other, past].map((l) => [key(l), shots(l, 4)])) });

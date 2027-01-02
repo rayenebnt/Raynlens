@@ -33,12 +33,13 @@ export const EN_SEEN = {
   'ph.part': 'Seen in the photos',
   'ph.goes': 'Goes with: {hit}',
   'ph.bags': 'Airbags that went off, seen in the photos',
-  // the force of a hit declared where the photos do not show the car
+  // the force of a hit declared where the photos do not show the car, or from one corner only
   'ph.hit.d':
-    'Its photos do not show {places}, where {house} declares a hit: Raynlens counts a light one. If it is a hard one, count {aed} of repairs instead, and a max bid of {max}.',
-  'ph.hit.none': 'Its photos do not show {places}, where {house} declares a hit: Raynlens counts a light one. If it is a hard one, count {aed} of repairs instead.',
+    'Its photos are not enough to judge {places}, where {house} declares a hit: Raynlens counts a light one. If it is a hard one, count {aed} of repairs instead, and a max bid of {max}.',
+  'ph.hit.none':
+    'Its photos are not enough to judge {places}, where {house} declares a hit: Raynlens counts a light one. If it is a hard one, count {aed} of repairs instead.',
   'ph.hit.no':
-    'Its photos do not show {places}, where {house} declares a hit: Raynlens counts a light one. If it is a hard one, count {aed} of repairs instead: the car then leaves no profit.',
+    'Its photos are not enough to judge {places}, where {house} declares a hit: Raynlens counts a light one. If it is a hard one, count {aed} of repairs instead: the car then leaves no profit.',
   // the points to watch, and the one in the car's favour
   'w.heavy.t': 'Heavy damage',
   'w.heavy.d': '{house} declares: {words}. Have a garage see the car before bidding.',
@@ -61,7 +62,7 @@ export const EN_SEEN = {
   'nv.seenHeavy': 'Heavy damage: {words}. The prices of cars that run do not apply.',
   // the method page
   'me.rep.seen':
-    'AI has looked at the photos of {n} cars: where each was hit, whether the hit is light or hard, and which parts are damaged. Without an inspection report, the photos come before what the house declares, wherever they show the car. With a report, only a hard hit is added to it. AI can be wrong, and photos do not show everything: see the car before bidding.',
+    'AI has looked at the photos of {n} cars: where each was hit, whether the hit is light or hard, and which parts are damaged. Without an inspection report, the photos come before what the house declares, wherever they are enough to judge the car. With a report, only a hard hit is added to it. AI can be wrong, and photos do not show everything: see the car before bidding.',
 };
 
 export type SeenKey = keyof typeof EN_SEEN;

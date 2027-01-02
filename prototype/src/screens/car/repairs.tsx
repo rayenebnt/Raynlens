@@ -224,7 +224,7 @@ export function NotKnown({ car, r }: { car: Car; r: Repairs }) {
 
 /**
  * Its house says where the car was hit, not how hard: that a light hit is counted, what a hard one would take, and the most to bid then.
- * Its photos tell which it is; once they were looked at, what they do not show of it. Nothing for a car without such a doubt.
+ * Its photos tell which it is; once they were looked at, where they are not enough to. Nothing for a car without such a doubt.
  */
 export function HitForce({ car, className }: { car: Car; className?: string }) {
   const { t, f } = useApp();

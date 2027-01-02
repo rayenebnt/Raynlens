@@ -29,10 +29,11 @@ export const FR_SEEN: Record<SeenKey, string> = {
   'ph.goes': 'Va avec : {hit}',
   'ph.bags': 'Airbags déclenchés, vus sur les photos',
   'ph.hit.d':
-    "Ses photos ne montrent pas {places}, où {house} déclare un choc : Raynlens compte un choc léger. S'il est fort, comptez plutôt {aed} de réparations, et {max} d'enchère max.",
-  'ph.hit.none': "Ses photos ne montrent pas {places}, où {house} déclare un choc : Raynlens compte un choc léger. S'il est fort, comptez plutôt {aed} de réparations.",
+    "Ses photos ne suffisent pas pour juger {places}, où {house} déclare un choc : Raynlens compte un choc léger. S'il est fort, comptez plutôt {aed} de réparations, et {max} d'enchère max.",
+  'ph.hit.none':
+    "Ses photos ne suffisent pas pour juger {places}, où {house} déclare un choc : Raynlens compte un choc léger. S'il est fort, comptez plutôt {aed} de réparations.",
   'ph.hit.no':
-    "Ses photos ne montrent pas {places}, où {house} déclare un choc : Raynlens compte un choc léger. S'il est fort, comptez plutôt {aed} de réparations : la voiture ne laisse alors aucun profit.",
+    "Ses photos ne suffisent pas pour juger {places}, où {house} déclare un choc : Raynlens compte un choc léger. S'il est fort, comptez plutôt {aed} de réparations : la voiture ne laisse alors aucun profit.",
   'w.heavy.t': 'Dégâts lourds',
   'w.heavy.d': "{house} déclare : {words}. Faites voir la voiture par un garage avant d'enchérir.",
   'w.heavy.seen': "{words}. Faites voir la voiture par un garage avant d'enchérir.",
@@ -52,5 +53,5 @@ export const FR_SEEN: Record<SeenKey, string> = {
   'rp.seenHeavy': "Dégâts lourds qu'aucun prix de réparation ne couvre : {words}. Voyez la voiture avant d'enchérir.",
   'nv.seenHeavy': "Dégâts lourds : {words}. Les prix des voitures qui roulent ne s'appliquent pas.",
   'me.rep.seen':
-    "L'IA a regardé les photos de {n} voitures : où chacune est touchée, si le choc est léger ou fort, et quelles pièces sont abîmées. Sans rapport d'inspection, les photos passent avant ce que déclare la maison, partout où elles montrent la voiture. Avec un rapport, seul un choc fort s'y ajoute. L'IA peut se tromper, et les photos ne montrent pas tout : voyez la voiture avant d'enchérir.",
+    "L'IA a regardé les photos de {n} voitures : où chacune est touchée, si le choc est léger ou fort, et quelles pièces sont abîmées. Sans rapport d'inspection, les photos passent avant ce que déclare la maison, partout où elles suffisent pour juger la voiture. Avec un rapport, seul un choc fort s'y ajoute. L'IA peut se tromper, et les photos ne montrent pas tout : voyez la voiture avant d'enchérir.",
 };

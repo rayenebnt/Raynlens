@@ -438,7 +438,7 @@ export interface Seen {
   declared?: string[];
   /** The places its house declares hit and they show intact: no longer counted. */
   intact?: Place[];
-  /** Those it declares hit and they do not show: counted as declared. */
+  /** Those it declares hit and they do not show, or from one corner only: counted as declared. */
   unseen?: Place[];
 }
 

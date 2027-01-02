@@ -139,9 +139,15 @@ test('what an answer says of a part makes the hit it comes with a hard one: meta
 });
 
 test('which ends and sides the photos tell of', () => {
+  // Seen from one corner: the other one may be torn off.
   const corner = read({ seen: ['front', 'left'] });
-  assert.deepEqual([shows(corner, 'front'), shows(corner, 'rear'), shows(corner, 'side'), shows(corner, 'roof'), showsAll(corner)], [true, false, false, false, false]);
-  // One side is not both of them, but a hit seen on one is told.
+  assert.deepEqual([shows(corner, 'front'), shows(corner, 'rear'), shows(corner, 'side'), shows(corner, 'roof'), showsAll(corner)], [false, false, false, false, false]);
+  assert.equal(shows(read({ seen: ['front', 'right'] }), 'front'), false);
+  const front = read({ seen: ['front', 'left', 'right'] });
+  assert.deepEqual([shows(front, 'front'), shows(front, 'rear'), shows(front, 'side'), shows(front, 'roof'), showsAll(front)], [true, false, true, false, false]);
+  assert.deepEqual([shows(read({ seen: ['left', 'right'] }), 'front'), shows(read({ seen: ['roof'] }), 'roof')], [false, true]);
+  // A hit that shows is told, from wherever it is seen; and one side is not both of them.
+  assert.equal(shows(read({ seen: ['front', 'left'], hits: [{ place: 'front', force: 'light' }] }), 'front'), true);
   assert.equal(shows(read({ seen: ['front'], hits: [{ place: 'left', force: 'light' }] }), 'side'), true);
   const all = read();
   assert.deepEqual([shows(all, 'front'), shows(all, 'rear'), shows(all, 'side'), showsAll(all)], [true, true, true, true]);
